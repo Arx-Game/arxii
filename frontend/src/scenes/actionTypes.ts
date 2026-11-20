@@ -214,10 +214,10 @@ export interface CastPreview {
 
 /** One line a cast card shows about where she stands (#5018). */
 export interface SurroundingsLine {
-  /** heading | source | power | call_up | blocked | needs | hint */
+  /** heading | source | power | match | call_up | blocked | needs | hint */
   kind: string;
   text: string;
-  /** Signed points (source), signed power (power), or the penalty (needs). */
+  /** Signed points (source), signed power (power, match), or the penalty (needs). */
   amount: number;
   anima: number;
   /** A call-up line's right-hand cost; empty for the other kinds. */

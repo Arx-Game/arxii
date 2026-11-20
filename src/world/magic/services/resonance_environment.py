@@ -23,7 +23,7 @@ from world.checks.types import ResolutionContext
 from world.conditions.services import apply_condition, remove_condition
 from world.locations.constants import KeyType
 from world.locations.models import LocationValueModifier
-from world.locations.services import effective_value
+from world.locations.services import effective_value, effective_values_for_rooms
 from world.magic.constants import (
     ENDURE_HALLOWED_GROUND_CHECK_TYPE_NAME,
     AffinityInteractionAggressor,
@@ -168,27 +168,36 @@ class ResonanceReading(NamedTuple):
     magnitude: int
 
 
+def room_resonance_values(room: DefaultObject) -> dict[Resonance, int]:
+    """Every cascade resonance holding at a room with its resolved magnitude, one fixed read.
+
+    ``_get_room_resonances`` for the candidate set, then ``effective_values_for_rooms`` for
+    the resolved magnitudes in one batch (override-beats-modifiers, most-specific-wins: the
+    same resolution every mechanical consumer uses), so the staff panel, the room panel, the
+    cast and the lingering tick all share one read whose cost does not grow with the number of
+    resonances (#3771). Zero-magnitude rows are dropped; a room with no profile holds none.
+    """
+    resonances = _get_room_resonances(room)
+    if not resonances:
+        return {}
+    values = effective_values_for_rooms([room], resonances=resonances)[room.pk]
+    return {resonance: value for resonance, value in values.items() if value != 0}
+
+
 def room_resonance_readings(room: DefaultObject) -> list[ResonanceReading]:
     """Every cascade resonance holding at a room with its resolved magnitude (#3534).
 
-    The builder Resonance panel's read: ``_get_room_resonances`` for the
-    candidate set, ``effective_value`` per row for the resolved magnitude
-    (override-beats-modifiers, most-specific-wins — the same resolution every
-    mechanical consumer uses). Zero-magnitude rows are dropped; sorted
-    strongest-first, name ascending on ties.
+    The builder Resonance panel's read, built on ``room_resonance_values``. Zero-magnitude
+    rows are dropped; sorted strongest-first, name ascending on ties.
     """
-    readings = []
-    for resonance in _get_room_resonances(room):
-        magnitude = effective_value(room, resonance=resonance)
-        if magnitude == 0:
-            continue
-        readings.append(
-            ResonanceReading(
-                name=resonance.name,
-                affinity=resonance.affinity.name if resonance.affinity_id else None,
-                magnitude=magnitude,
-            )
+    readings = [
+        ResonanceReading(
+            name=resonance.name,
+            affinity=resonance.affinity.name if resonance.affinity_id else None,
+            magnitude=magnitude,
         )
+        for resonance, magnitude in room_resonance_values(room).items()
+    ]
     readings.sort(key=lambda r: (-r.magnitude, r.name))
     return readings
 

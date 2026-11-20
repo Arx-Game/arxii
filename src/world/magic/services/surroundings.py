@@ -121,11 +121,25 @@ def cast_surroundings_lines(
     character: ObjectDB,  # noqa: OBJECTDB_PARAM - a caster
     technique: Technique,
     plan: SubstancePlan,
+    *,
+    lines_cache: dict | None = None,
 ) -> list[SurroundingsLine]:
-    """Everything the cast card shows under its cost about where she stands (#5018)."""
+    """Everything the cast card shows under its cost about where she stands (#5018, #3771).
+
+    The Primum lines, then a line for each resonance of hers the room is charged with (the
+    same lines the cast's power ledger carries), then any unmet surroundings restriction.
+    ``lines_cache`` is the dict a caller pricing a whole list keeps.
+    """
+    from world.magic.services.resonance_match import resonance_match_lines  # noqa: PLC0415
     from world.magic.services.substance import surroundings_lines  # noqa: PLC0415
 
     lines = surroundings_lines(plan)
+    lines.extend(
+        SurroundingsLine(kind=SurroundingsKind.MATCH, text=label, amount=power)
+        for label, power in resonance_match_lines(
+            character, technique, character.location, cache=lines_cache
+        )
+    )
     for item in unmet_surroundings(character, technique):
         lines.append(
             SurroundingsLine(

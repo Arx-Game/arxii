@@ -514,6 +514,7 @@ class RoomStatePayloadSerializer(serializers.Serializer):
             "comfort_level": self._get_comfort_level(room),
             "has_unseen_presence": self._has_unseen_presence(room),
             "primum": self._get_primum(caller, room),
+            "charge": self._get_charge(caller, room),
         }
 
     def _get_primum(self, caller: BaseState, room: BaseState) -> dict[str, object]:
@@ -525,6 +526,15 @@ class RoomStatePayloadSerializer(serializers.Serializer):
         from world.magic.serializers_primum import primum_block  # noqa: PLC0415
 
         return primum_block(caller.obj, room.obj)
+
+    def _get_charge(self, caller: BaseState, room: BaseState) -> dict[str, object]:
+        """#3771 - the charge the viewer senses here (viewer-relative).
+
+        Only resonances the caller holds or has sighted here appear, as bands, never numbers.
+        """
+        from world.magic.serializers_charge import charge_block  # noqa: PLC0415
+
+        return charge_block(caller.obj, room.obj)
 
     def _has_unseen_presence(self, room: BaseState) -> bool:
         """#3288 — whether ANY occupant carries active concealment, room-derived.

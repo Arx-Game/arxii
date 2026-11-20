@@ -1,0 +1,462 @@
+"""Journeys for rooms with a magical charge (#3771).
+
+The Ashen Chapel is charged with Dread (Abyssal) at 100; the Cold Crypt holds Dread at 30; the
+Quiet Shrine holds Prayer (Celestial) at 20. The charge steps are the starter rows
+(``seed_resonance_charge_tuning``): Faint from 1, Marked from 25, Heavy from 60, Overwhelming
+from 100, each worth its rank in match power and in corruption per round.
+
+Maren is Celestial-led (80 percent), Isolde Celestial-led with a weaker aura (40), Tobias
+Primal-led (60) and Vesna Abyssal-led with a strong aura (90). Staff authored two hindrance
+tiers for a Celestial visitor in an Abyssal place (from 1 and from 60) and one for a Primal
+visitor. Names are invented.
+"""
+
+from __future__ import annotations
+
+from decimal import Decimal
+
+from django.urls import reverse
+from rest_framework import status
+
+from actions.factories import ConsequencePoolEntryFactory, ConsequencePoolFactory
+from flows.service_functions.serializers.room_state import build_room_state_payload
+from integration_tests.harness import JourneyCase
+from world.checks.constants import EffectType, PrimumRevealScope
+from world.checks.factories import ConsequenceEffectFactory, ConsequenceFactory
+from world.checks.test_helpers import force_check_outcome
+from world.conditions.factories import ConditionTemplateFactory
+from world.conditions.models import ConditionInstance
+from world.magic.constants import (
+    AffinityInteractionAggressor,
+    AffinityInteractionKind,
+    ResonanceValence,
+    TargetKind,
+)
+from world.magic.factories import (
+    AffinityInteractionFactory,
+    CharacterAnimaFactory,
+    CharacterAuraFactory,
+    CharacterResonanceFactory,
+    GiftFactory,
+    ResonanceFactory,
+    ThreadFactory,
+    ensure_canonical_affinities,
+    seed_resonance_charge_tuning,
+)
+from world.magic.models import Affinity, CharacterResonance, PrimumSighting
+from world.magic.models.resonance_environment import ResonanceAlignmentBoonTier
+from world.magic.services.gain import tag_room_resonance
+from world.magic.tests._cache_isolation import ResonanceCacheIsolationMixin
+from world.scenes.constants import RoundStatus, SceneRoundMode, SceneRoundStartReason
+from world.scenes.factories import SceneFactory, SceneRoundFactory, SceneRoundParticipantFactory
+from world.scenes.tests.cast_test_helpers import grant_technique, make_benign_castable_technique
+from world.traits.factories import CheckOutcomeFactory, CheckSystemSetupFactory
+from world.vitals.models import CharacterVitals
+
+HEAVY_LINE = "The chapel's dread bears down on you like a hand on the neck."
+LIGHT_LINE = "A chill of dread follows you in."
+PRIMAL_LINE = "The place is working on you. Staying will change you."
+
+
+class _ChargedRooms(ResonanceCacheIsolationMixin, JourneyCase):
+    """The chapel, the crypt and the shrine, and four visitors with different auras."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        CheckSystemSetupFactory.create()
+        Affinity.objects.clear_cache()
+        self.celestial, self.primal, self.abyssal = ensure_canonical_affinities()
+        seed_resonance_charge_tuning()
+        self.dread = ResonanceFactory(name="Dread", affinity=self.abyssal)
+        self.ember = ResonanceFactory(name="Ember", affinity=self.primal)
+        self.prayer = ResonanceFactory(name="Prayer", affinity=self.celestial)
+        self._pairings()
+        self._tiers()
+
+        self.chapel = self.charged_room("The Ashen Chapel", self.dread, 100)
+        self.crypt = self.charged_room("The Cold Crypt", self.dread, 30)
+        self.shrine = self.charged_room("The Quiet Shrine", self.prayer, 20)
+        self.yard = self.make_room("The Yard")
+
+        self.maren = self.visitor("Maren", celestial=80, primal=10, abyssal=10)
+        self.isolde = self.visitor("Isolde", celestial=40, primal=30, abyssal=30)
+        self.tobias = self.visitor("Tobias", celestial=20, primal=60, abyssal=20)
+        self.vesna = self.visitor("Vesna", celestial=5, primal=5, abyssal=90)
+        self.watch(self.maren, self.isolde, self.tobias, self.vesna)
+
+    # -- the world ------------------------------------------------------------------
+
+    def _pairings(self) -> None:
+        """The seeded pairings that matter here (caster affinity, place affinity)."""
+        env = AffinityInteractionAggressor.ENVIRONMENT
+        rows = (
+            (self.celestial, self.abyssal, "opposed", "reject", env, False),
+            (self.primal, self.abyssal, "opposed", "corrupt", env, False),
+            (self.abyssal, self.abyssal, "aligned", "amplify", env, False),
+            (self.abyssal, self.celestial, "opposed", "reject", env, True),
+        )
+        for source, place, valence, kind, aggressor, defiles in rows:
+            AffinityInteractionFactory(
+                source_affinity=source,
+                environment_affinity=place,
+                valence=ResonanceValence(valence),
+                kind=AffinityInteractionKind(kind),
+                aggressor=aggressor,
+                severity_multiplier=Decimal("1.00"),
+                caster_dominance_defiles=defiles,
+            )
+
+    def _tiers(self) -> None:
+        """Hindrance tiers staff authored: a heavy and a light one, and one for a Primal visitor."""
+        from world.magic.models import AffinityInteraction
+
+        def tier(source, place, minimum: int, name: str, line: str) -> None:
+            row = ResonanceAlignmentBoonTier(
+                affinity_interaction=AffinityInteraction.objects.get(
+                    source_affinity=source, environment_affinity=place
+                ),
+                min_magnitude=minimum,
+                condition_template=ConditionTemplateFactory(name=name, player_description=line),
+            )
+            row.full_clean()
+            row.save()
+
+        tier(self.celestial, self.abyssal, 1, "Chilled by Dread", LIGHT_LINE)
+        tier(self.celestial, self.abyssal, 60, "Crushed by Dread", HEAVY_LINE)
+        tier(self.primal, self.abyssal, 1, "Worked on by Dread", PRIMAL_LINE)
+
+    def charged_room(self, name: str, resonance, value: int):
+        room = self.make_room(name)
+        row = tag_room_resonance(room.room_profile, resonance)
+        row.value = value
+        row.save(update_fields=["value"])
+        return room
+
+    def visitor(self, name: str, *, celestial: int, primal: int, abyssal: int):
+        character = self.make_player(name, room=self.yard)
+        CharacterAuraFactory(
+            character=character.sheet_data,
+            celestial=Decimal(celestial),
+            primal=Decimal(primal),
+            abyssal=Decimal(abyssal),
+        )
+        return character
+
+    # -- seams ------------------------------------------------------------------------
+
+    def enter(self, who, room) -> None:
+        """Move ``who`` into ``room`` through the real move, as walking through an exit does."""
+        self.assertTrue(who.move_to(room, quiet=True))
+
+    def carried(self, who) -> set[str]:
+        return set(
+            ConditionInstance.objects.filter(target=who).values_list("condition__name", flat=True)
+        )
+
+    def corruption(self, who, resonance) -> int:
+        row = CharacterResonance.objects.filter(
+            character_sheet=who.sheet_data, resonance=resonance
+        ).first()
+        return row.corruption_current if row is not None else 0
+
+    def charge_block(self, who) -> dict:
+        """The ``charge`` block of the room frame ``who`` is sent, as the game builds it."""
+        return build_room_state_payload(who.scene_state, who.location.scene_state)["charge"]
+
+
+class ArrivingInAChargedRoom(_ChargedRooms):
+    def test_an_opposed_visitor_reads_the_tier_her_aura_reaches(self) -> None:
+        self.enter(self.maren, self.chapel)
+        self.enter(self.isolde, self.chapel)
+
+        self.assertEqual(self.carried(self.maren), {"Crushed by Dread"})
+        self.assertIn(HEAVY_LINE, self.said(self.maren))
+        self.assertEqual(self.carried(self.isolde), {"Chilled by Dread"})
+        self.assertIn(LIGHT_LINE, self.said(self.isolde))
+
+    def test_a_lighter_charge_reads_a_lighter_tier(self) -> None:
+        self.enter(self.maren, self.crypt)
+
+        self.assertEqual(self.carried(self.maren), {"Chilled by Dread"})
+
+    def test_the_line_names_no_resonance_to_someone_who_cannot_sense_it(self) -> None:
+        self.enter(self.isolde, self.chapel)
+
+        self.assertNotTold(self.isolde, "Dread")
+        self.assertEqual(self.charge_block(self.isolde)["sensed"], [])
+
+    def test_a_primal_visitor_is_told_the_place_works_on_her_and_gains_no_corruption(self) -> None:
+        self.enter(self.tobias, self.chapel)
+
+        self.assertEqual(self.carried(self.tobias), {"Worked on by Dread"})
+        self.assertIn(PRIMAL_LINE, self.said(self.tobias))
+        self.assertEqual(self.corruption(self.tobias, self.dread), 0)
+
+    def test_a_strong_abyssal_visitor_overpowers_a_celestial_place_and_feels_nothing(self) -> None:
+        self.enter(self.vesna, self.shrine)
+
+        self.assertEqual(self.carried(self.vesna), set())
+        self.assertEqual(self.said(self.vesna).strip(), "")
+
+    def test_leaving_clears_the_condition_and_nobody_is_ever_blocked(self) -> None:
+        self.enter(self.maren, self.chapel)
+        self.assertEqual(self.carried(self.maren), {"Crushed by Dread"})
+
+        self.enter(self.maren, self.yard)
+
+        self.assertEqual(self.carried(self.maren), set())
+
+
+class ReadingARoomsCharge(_ChargedRooms):
+    """Maren holds Dread; Tobias holds nothing the chapel is charged with until Magesight."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        CharacterResonanceFactory(
+            character_sheet=self.maren.sheet_data,
+            resonance=self.dread,
+            balance=5,
+            lifetime_earned=5,
+        )
+        CharacterAnimaFactory(character=self.tobias.sheet_data, current=40, maximum=40)
+        CharacterVitals.objects.create(
+            character_sheet=self.tobias.sheet_data, health=50, max_health=50, base_max_health=50
+        )
+        self.scene = SceneFactory(room=self.chapel)
+        self.magesight = self._magesight_technique()
+        self.enter(self.maren, self.chapel)
+        self.enter(self.tobias, self.chapel)
+
+    def _magesight_technique(self):
+        pool = ConsequencePoolFactory(name="Magesight")
+        tier = CheckOutcomeFactory(name="Success", success_level=1)
+        consequence = ConsequenceFactory(outcome_tier=tier, label="Sense one")
+        ConsequenceEffectFactory(
+            consequence=consequence,
+            effect_type=EffectType.REVEAL_PRIMUM,
+            primum_reveal=PrimumRevealScope.STRONGEST,
+        )
+        ConsequencePoolEntryFactory(pool=pool, consequence=consequence)
+        technique = make_benign_castable_technique()
+        technique.name = "Magesight"
+        technique.anima_cost = 1
+        technique.save()
+        template = technique.action_template
+        template.consequence_pool = pool
+        template.save(update_fields=["consequence_pool"])
+        grant_technique(self.tobias.sheet_data.primary_persona, technique)
+        return technique
+
+    def cast_magesight(self) -> None:
+        with force_check_outcome(CheckOutcomeFactory(name="Success")):
+            response = self.api(self.account_of(self.tobias)).post(
+                reverse("sceneactionrequest-cast"),
+                {
+                    "scene": self.scene.pk,
+                    "initiator_persona": self.tobias.sheet_data.primary_persona.pk,
+                    "technique_id": self.magesight.pk,
+                },
+                format="json",
+            )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.content)
+
+    def test_a_character_who_holds_the_resonance_reads_a_band_word_and_no_number(self) -> None:
+        block = self.charge_block(self.maren)
+
+        self.assertEqual(block["line"], "You sense Dread here: Overwhelming.")
+        (row,) = block["sensed"]
+        self.assertEqual(row["step_name"], "Overwhelming")
+        self.assertNotIn("100", str(block))
+        self.assertIn("You sense Dread here: Overwhelming.", self.telnet(self.maren, "look"))
+
+    def test_a_character_who_holds_nothing_reads_no_line_and_no_heading(self) -> None:
+        self.assertEqual(self.charge_block(self.tobias), {"sensed": [], "line": ""})
+        self.assertNotIn("You sense", self.telnet(self.tobias, "look"))
+
+    def test_a_magesight_check_shows_it_until_she_leaves(self) -> None:
+        self.cast_magesight()
+
+        self.assertEqual(
+            self.charge_block(self.tobias)["line"], "You sense Dread here: Overwhelming."
+        )
+        self.assertTrue(self.charge_block(self.tobias)["sensed"][0]["from_sighting"])
+        self.enter(self.tobias, self.yard)
+        self.enter(self.tobias, self.chapel)
+        self.assertEqual(self.charge_block(self.tobias)["sensed"], [])
+        self.assertFalse(PrimumSighting.objects.filter(resonance__isnull=False).exists())
+
+    def test_renaming_a_band_changes_the_word_on_the_next_look(self) -> None:
+        from world.magic.models import ResonanceChargeStep
+
+        step = ResonanceChargeStep.objects.get(rank=4)
+        step.name = "Smothering"
+        step.save(update_fields=["name"])
+
+        self.assertEqual(self.charge_block(self.maren)["line"], "You sense Dread here: Smothering.")
+
+
+class CastingWhereTheRoomAnswers(_ChargedRooms):
+    """Tobias works an Ember gift (his thread at level 100); the hall holds Ember."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        from world.magic.factories import _make_resist_corruption_check_type
+
+        _make_resist_corruption_check_type()
+        from unittest.mock import patch
+
+        accrue = patch("world.scenes.action_services.accrue")
+        accrue.start()
+        self.addCleanup(accrue.stop)
+        self.sheet = self.tobias.sheet_data
+        CharacterAnimaFactory(character=self.sheet, current=30, maximum=30)
+        CharacterVitals.objects.create(
+            character_sheet=self.sheet, health=50, max_health=50, base_max_health=50
+        )
+        gift = GiftFactory(name="Pyrecraft")
+        gift.resonances.add(self.ember)
+        ThreadFactory(
+            owner=self.sheet,
+            target_kind=TargetKind.GIFT,
+            target_trait=None,
+            target_gift=gift,
+            resonance=self.ember,
+            level=100,
+            developed_points=100,
+        )
+        CharacterResonanceFactory(
+            character_sheet=self.sheet, resonance=self.ember, balance=10, lifetime_earned=10
+        )
+        self.technique = make_benign_castable_technique()
+        self.technique.name = "Gout of Cinders"
+        self.technique.gift = gift
+        self.technique.anima_cost = 4
+        self.technique.intensity = 6
+        self.technique.control = 6
+        self.technique.save()
+        grant_technique(self.sheet.primary_persona, self.technique)
+        self.tobias.threads.invalidate()
+        self.hall = self.charged_room("The Forge Hall", self.ember, 30)
+        self.cold = self.make_room("The Bare Hall")
+        self.scene_hall = SceneFactory(room=self.hall)
+        self.scene_cold = SceneFactory(room=self.cold)
+
+    def card(self) -> list[tuple[str, str, int]]:
+        response = self.api(self.account_of(self.tobias)).get(
+            reverse("sceneactionrequest-castable-techniques"),
+            {"initiator_persona": self.sheet.primary_persona.pk},
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.content)
+        (row,) = [r for r in response.json() if r["id"] == self.technique.pk]
+        return [
+            (line["kind"], line["text"], line["amount"])
+            for line in row["cast_preview"]["surroundings"]
+        ]
+
+    def cast(self, scene) -> dict[str, int]:
+        response = self.api(self.account_of(self.tobias)).post(
+            reverse("sceneactionrequest-cast"),
+            {
+                "scene": scene.pk,
+                "initiator_persona": self.sheet.primary_persona.pk,
+                "technique_id": self.technique.pk,
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.content)
+        return {
+            entry["source_label"]: entry["amount"]
+            for entry in response.json()["result"]["power_ledger"]["entries"]
+            if entry["stage"] == "environment"
+        }
+
+    def test_the_card_and_the_ledger_agree_and_an_uncharged_room_has_neither(self) -> None:
+        self.enter(self.tobias, self.hall)
+        label = "Your Ember answers the place"
+
+        self.assertEqual(self.card(), [("match", label, 2)])
+        self.assertEqual(self.cast(self.scene_hall), {label: 2})
+
+        self.enter(self.tobias, self.cold)
+        self.assertEqual(self.card(), [])
+        self.assertEqual(self.cast(self.scene_cold), {})
+
+    def test_a_higher_band_gives_more_power(self) -> None:
+        self.enter(self.tobias, self.hall)
+        row = tag_room_resonance(self.hall.room_profile, self.ember)
+        row.value = 100
+        row.save(update_fields=["value"])
+
+        self.assertEqual(self.card(), [("match", "Your Ember answers the place", 4)])
+
+
+class LingeringInACorruptingPlace(_ChargedRooms):
+    """Scene rounds in the chapel (Dread 100, Overwhelming: 4 a round) and the crypt (30: 2).
+
+    Tobias is Primal at 60 percent: ceil(4 x 0.6) = 3 in the chapel, ceil(2 x 0.6) = 2 in the
+    crypt, each for a round he takes part in.
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.pip = self.visitor("Pip", celestial=20, primal=60, abyssal=20)
+        self.wren = self.visitor("Wren", celestial=20, primal=60, abyssal=20)
+
+    def strict_round(self, room, *who):
+        rnd = SceneRoundFactory(
+            room=room.room_profile,
+            status=RoundStatus.DECLARING,
+            round_number=1,
+            mode=SceneRoundMode.STRICT,
+            start_reason=SceneRoundStartReason.OPT_IN,
+            advance_quorum_pct=100,
+        )
+        for character in who:
+            self.enter(character, room)
+            SceneRoundParticipantFactory(scene_round=rnd, character_sheet=character.sheet_data)
+        return rnd
+
+    def test_only_the_character_who_took_part_gains_corruption_and_more_in_a_heavier_band(
+        self,
+    ) -> None:
+        self.strict_round(self.chapel, self.tobias, self.pip, self.wren, self.vesna)
+        self.enter(self.wren, self.yard)  # left the room: she reads a different place
+
+        self.web(self.tobias, "pass_round")
+        self.web(self.vesna, "pass_round")
+        self.web(self.vesna, "force_resolve_round")
+
+        self.assertEqual(self.corruption(self.tobias, self.dread), 3)
+        self.assertEqual(self.corruption(self.pip, self.dread), 0)  # did not declare
+        self.assertEqual(self.corruption(self.wren, self.dread), 0)  # left
+        self.assertEqual(self.corruption(self.vesna, self.dread), 0)  # her own place
+
+    def test_a_lighter_band_costs_less(self) -> None:
+        self.strict_round(self.crypt, self.tobias, self.pip)
+
+        self.web(self.tobias, "pass_round")
+        self.web(self.pip, "force_resolve_round")
+
+        self.assertEqual(self.corruption(self.tobias, self.dread), 2)
+
+    def test_a_round_nobody_runs_gives_nothing(self) -> None:
+        self.enter(self.tobias, self.chapel)
+
+        self.assertEqual(self.corruption(self.tobias, self.dread), 0)
+
+    def test_an_open_round_ticks_only_the_character_whose_action_drove_it(self) -> None:
+        rnd = SceneRoundFactory(
+            room=self.chapel.room_profile,
+            status=RoundStatus.BETWEEN_ROUNDS,
+            round_number=0,
+            mode=SceneRoundMode.OPEN,
+            start_reason=SceneRoundStartReason.OPT_IN,
+        )
+        for character in (self.tobias, self.pip):
+            self.enter(character, self.chapel)
+            SceneRoundParticipantFactory(scene_round=rnd, character_sheet=character.sheet_data)
+
+        self.web(self.tobias, "pass_round")
+
+        self.assertEqual(self.corruption(self.tobias, self.dread), 3)
+        self.assertEqual(self.corruption(self.pip, self.dread), 0)

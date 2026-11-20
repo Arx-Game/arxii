@@ -1,0 +1,119 @@
+"""Corruption from lingering in a place that corrupts the visitor (#3771).
+
+A place whose affinity corrupts a visitor of another affinity (an interaction row of the
+CORRUPT kind with the environment acting, in the seeded table a Primal visitor in an Abyssal
+place) costs her corruption for each scene round she takes part in there. It is not time
+passing: nothing runs on a wall clock, and a character who is away, idle, or unable to act is
+never ticked. ADR-0004 (tempo is action-driven) and the owner's 2026-11-20 ruling.
+
+``tick_place_dwell`` is called from the one end-of-round tick every scene round advance runs
+(``round_services._tick_end_of_round``), with the characters who took part in that round.
+Corruption accrues only through ``accrue_corruption``, so everything that already modulates it
+applies (the Sinner's Hollow, a Sineater's resistance, stage conditions and the protagonism
+lock) and nothing here lowers it: it comes down only through a Sineater. A tick refuses nothing.
+"""
+
+from __future__ import annotations
+
+from decimal import Decimal
+import math
+from typing import TYPE_CHECKING
+
+from evennia_extensions.models import RoomProfile
+from world.magic.constants import AffinityInteractionKind
+from world.magic.services.acting_aura import acting_aura
+from world.magic.services.corruption import accrue_corruption
+from world.magic.services.resonance_charge import charge_step_in, charge_steps
+from world.magic.services.resonance_environment import (
+    environment_acts_unopposed,
+    evaluate_resonance_environment,
+    magical_profile,
+    room_resonance_values,
+)
+from world.magic.types.corruption import CorruptionSource
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+
+    from evennia.objects.models import ObjectDB
+
+    from world.character_sheets.models import CharacterSheet
+    from world.magic.models import ResonanceChargeStep
+    from world.magic.services.resonance_environment import ResonanceEnvironmentEffect
+
+
+def _corrupting_effect(sheet: CharacterSheet) -> tuple[ResonanceEnvironmentEffect, ObjectDB] | None:
+    """The effect and room, when the room she stands in corrupts her and she has not overpowered it.
+
+    None without an aura, a location with a room profile, or a CORRUPT pairing where the place
+    acts on her with a magnitude above zero.
+    """
+    if magical_profile(sheet) is None:
+        return None
+    character = sheet.character
+    room = character.location
+    if room is None:
+        return None
+    try:
+        room.room_profile  # noqa: B018  # access for existence check
+    except RoomProfile.DoesNotExist:
+        return None
+    effect = evaluate_resonance_environment(caster=character, room=room, technique=None)
+    if (
+        effect.interaction is None
+        or effect.magnitude <= 0
+        or effect.kind != AffinityInteractionKind.CORRUPT
+        or not environment_acts_unopposed(effect)
+        or effect.environment_affinity is None
+        or effect.source_affinity is None
+    ):
+        return None
+    return effect, room
+
+
+def _tick_one(sheet: CharacterSheet, steps: list[ResonanceChargeStep]) -> None:
+    """One character's lingering corruption for one round she took part in."""
+    found = _corrupting_effect(sheet)
+    aura = acting_aura(sheet)
+    if found is None or aura is None:
+        return
+    effect, room = found
+    share = aura.percent_for(effect.source_affinity) / Decimal(100)
+    if share <= 0:
+        return
+    for resonance, charge in room_resonance_values(room).items():
+        if resonance.affinity_id != effect.environment_affinity.pk:
+            continue
+        step = charge_step_in(steps, charge)
+        if step is None or step.dwell_corruption <= 0:
+            continue
+        amount = math.ceil(
+            Decimal(step.dwell_corruption) * share * effect.interaction.severity_multiplier
+        )
+        if amount > 0:
+            accrue_corruption(
+                character_sheet=sheet,
+                resonance=resonance,
+                amount=amount,
+                source=CorruptionSource.PLACE,
+            )
+
+
+def tick_place_dwell(sheets: Iterable[CharacterSheet]) -> None:
+    """Accrue lingering corruption for each of ``sheets``, who took part in a scene round.
+
+    Per character: she needs an aura and a location with a room profile; the room, evaluated
+    for her, must be of the CORRUPT kind with the place acting and not overpowered; then for
+    each resonance of the place's affinity the room is charged with, the band's corruption
+    per round, times her acting-aura share in her working affinity, times the pairing's
+    severity, rounded up, accrues as ``CorruptionSource.PLACE``. A share of zero, a room below
+    the first band, or no authored bands accrue nothing.
+
+    The caller decides who took part (declared, present, able to act); this never decides
+    that and never ticks anyone else.
+    """
+    steps = charge_steps()
+    if not steps:
+        return
+    for sheet in sheets:
+        _tick_one(sheet, steps)

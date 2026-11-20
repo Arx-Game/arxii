@@ -7,6 +7,7 @@ import { startScene, finishScene } from '@/scenes/queries';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { setSessionScene, type RoomStateResyncStatus } from '@/store/gameSlice';
 import type {
+  ChargeBlock,
   HubTidings,
   NpcGiver,
   PrimumBlock,
@@ -40,6 +41,7 @@ import { BoardPanel } from '@/boards/components/BoardPanel';
 import { useBoardForRoomQuery } from '@/boards/queries';
 import { RoomAuraPicker } from './room-panel/RoomAuraPicker';
 import { SceneHighlightsPanel } from './room-panel/SceneHighlightsPanel';
+import { ChargePanel } from './room-panel/ChargePanel';
 import { PrimumPanel } from './room-panel/PrimumPanel';
 
 /** Resolves the room's LOCATION board and renders it once loaded (#3286). */
@@ -74,6 +76,8 @@ export interface RoomData {
   has_unseen_presence?: boolean;
   /** What the viewer senses here and can extract (#5125). */
   primum?: PrimumBlock;
+  /** The charge the viewer senses here, as band words (#3771). */
+  charge?: ChargeBlock;
 }
 
 interface RoomPanelProps {
@@ -391,6 +395,8 @@ export function RoomPanel({
       {scene && <SceneHighlightsPanel sceneId={scene.id} />}
 
       {room.primum && <PrimumPanel primum={room.primum} characterId={characterId ?? null} />}
+
+      {room.charge && <ChargePanel charge={room.charge} />}
 
       <CharactersList
         characters={room.characters}

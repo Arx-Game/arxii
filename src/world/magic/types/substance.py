@@ -40,6 +40,8 @@ class SurroundingsKind:
     NEEDS = "needs"
     #: A plain sentence under the total that explains it (text only).
     HINT = "hint"
+    #: A resonance of hers the room is charged with: signed power in ``amount`` (#3771).
+    MATCH = "match"
 
 
 class MarkOutcome:
@@ -119,7 +121,8 @@ class SurroundingsLine:
     ``kind``: ``heading`` (text only), ``source`` (signed points in ``amount``), ``power``
     (signed power in ``amount``: the total, or a lone unperceived opposing source),
     ``call_up`` (``anima``; 0 means control covers it), ``blocked``, or ``needs`` (a
-    technique's unmet surroundings restriction).
+    technique's unmet surroundings restriction), or ``match`` (a resonance of hers the room is
+    charged with, signed power in ``amount``, #3771).
     """
 
     kind: str

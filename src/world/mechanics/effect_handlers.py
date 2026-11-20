@@ -1758,11 +1758,12 @@ def _reveal_primum(
     effect: "ConsequenceEffect",
     context: "ResolutionContext",
 ) -> AppliedEffect:
-    """Let the acting character perceive the Primum where she stands (#5125).
+    """Let the acting character perceive the Primum and the charge where she stands (#5125, #3771).
 
-    A plain success names the strongest substance, a good success names them all (the scope the
-    consequence carries). The sightings last until she leaves the room or goes offline. Her room
-    state is pushed afterwards so the web client shows what she now senses.
+    A plain success names the strongest substance and the strongest resonance, a good success
+    names them all (the scope the consequence carries). The sightings last until she leaves the
+    room or goes offline. Her room state is pushed afterwards so the web client shows what she
+    now senses.
     """
     from world.magic.services.primum_perception import reveal  # noqa: PLC0415
 
@@ -1788,14 +1789,16 @@ def _reveal_primum(
     if not named:
         return AppliedEffect(
             effect_type=EffectType.REVEAL_PRIMUM,
-            description="You sense no Primum here",
+            description="You sense no Primum or charge here",
             applied=False,
-            skip_reason="No Primum to sense",
+            skip_reason="No Primum or charge to sense",
         )
     character.send_room_state()
+    sensed = [f"{substance.name} Primum" for substance in named.substances]
+    sensed += [f"{resonance.name} charge" for resonance in named.resonances]
     return AppliedEffect(
         effect_type=EffectType.REVEAL_PRIMUM,
-        description="You sense " + ", ".join(f"{substance.name} Primum" for substance in named),
+        description="You sense " + ", ".join(sensed),
         applied=True,
     )
 

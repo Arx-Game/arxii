@@ -1,14 +1,15 @@
 /**
  * The lines a cast card shows under its cost about where she stands (#5018, #5125): calling
  * up her gift's substance (free, or what it costs), a heading over each source of Primum
- * with its points, the power they add, and any surroundings a technique needs that the room
- * lacks. Server-written text; this only colours it.
+ * with its points, the power they add, a line for each of her resonances the room is charged
+ * with (#3771), and any surroundings a technique needs that the room lacks. Server-written text;
+ * this only colours it.
  */
 import { cn } from '@/lib/utils';
 import type { SurroundingsLine } from '@/scenes/actionTypes';
 
 function amountText(line: SurroundingsLine): string {
-  if (line.kind === 'power') {
+  if (line.kind === 'power' || line.kind === 'match') {
     return `${line.amount > 0 ? '+' : ''}${line.amount} power`;
   }
   if (line.kind === 'source') {
@@ -18,7 +19,7 @@ function amountText(line: SurroundingsLine): string {
 }
 
 function toneFor(line: SurroundingsLine): string {
-  if (line.kind === 'power') {
+  if (line.kind === 'power' || line.kind === 'match') {
     return line.amount >= 0
       ? 'text-emerald-600 dark:text-emerald-400'
       : 'text-amber-700 dark:text-amber-400';
@@ -38,6 +39,11 @@ function toneFor(line: SurroundingsLine): string {
     return 'text-amber-700 dark:text-amber-400';
   }
   return 'text-muted-foreground';
+}
+
+/** A line whose right-hand side is a number, set in the mono face. */
+function isNumeric(line: SurroundingsLine): boolean {
+  return line.kind === 'power' || line.kind === 'source' || line.kind === 'match';
 }
 
 /**
@@ -77,8 +83,8 @@ export function SurroundingsLines({ lines }: { lines: SurroundingsLine[] }) {
               <span
                 className={cn(
                   'text-right',
-                  line.kind === 'power' || line.kind === 'source' ? 'shrink-0' : 'basis-1/2',
-                  (line.kind === 'power' || line.kind === 'source') && 'font-mono',
+                  isNumeric(line) ? 'shrink-0' : 'basis-1/2',
+                  isNumeric(line) && 'font-mono',
                   toneFor(line)
                 )}
               >

@@ -551,17 +551,19 @@ def _add_environment_stage(
     *,
     environment: ResonanceEnvironmentEffect | None,
     substance_lines: Sequence[tuple[str, int]],
+    match_lines: Sequence[tuple[str, int]] = (),
 ) -> None:
-    """The ENVIRONMENT stage: the place's resonance reaction (#639) and her Primum (#5125).
+    """The ENVIRONMENT stage: the place's reaction (#639), her Primum (#5125), her matches (#3771).
 
-    The lines read different things, so affinity is not counted twice: the first reads the
-    room's resonances, the rest are one line per Primum source her gift's substance draws on.
+    The lines read different things, so nothing is counted twice: the first reads the room's
+    affinities, the next are one line per resonance of hers the room is charged with, the rest
+    are one line per Primum source her gift's substance draws on.
     """
     if _environment_amplifies(environment):
         builder.add(
             PowerStage.ENVIRONMENT, RESONANCE_ENVIRONMENT_LEDGER_LABEL, environment.magnitude
         )
-    for label, amount in substance_lines:
+    for label, amount in (*match_lines, *substance_lines):
         if amount:
             builder.add(PowerStage.ENVIRONMENT, label, amount)
 
@@ -577,8 +579,12 @@ def _derive_power(  # noqa: PLR0913 — internal helper, one kwarg per orthogona
     target_sheet: CharacterSheet | None = None,
     price_payment: PricePayment | None = None,
     substance_lines: Sequence[tuple[str, int]] = (),
+    match_lines: Sequence[tuple[str, int]] = (),
 ) -> PowerLedger:
     """Derive effective power as an ordered ledger. NEVER stored — recomputed each cast.
+
+    ``match_lines`` (#3771): ``(label, power)`` per resonance of hers the room is charged with
+    ("Your Flame answers the place"), from ``resonance_match_lines``; one ENVIRONMENT line each.
 
     ``substance_lines`` (#5125): ``(label, power)`` per Primum source her gift's substance
     draws on, after any call-up this cast makes, one ENVIRONMENT line each ("Surroundings:
@@ -684,6 +690,7 @@ def _derive_power(  # noqa: PLR0913 — internal helper, one kwarg per orthogona
         builder,
         environment=environment,
         substance_lines=substance_lines,
+        match_lines=match_lines,
     )
 
     return builder.clamp_floor().build()
@@ -1480,6 +1487,7 @@ def _prepare_technique_cast(  # noqa: PLR0913
     substance_plan: SubstancePlan | None = None,
 ) -> _CastPreparation | None:
     """Run the pre-cast event and prepare power and pull effects."""
+    from world.magic.services.resonance_match import resonance_match_lines  # noqa: PLC0415
     from world.magic.services.substance import source_power_lines  # noqa: PLC0415
 
     effective_targets = targets or []
@@ -1499,6 +1507,7 @@ def _prepare_technique_cast(  # noqa: PLR0913
             if substance_plan is not None
             else ()
         ),
+        match_lines=resonance_match_lines(character, technique, caster_room),
     )
     pre_payload = TechniquePreCastPayload(
         caster=character,

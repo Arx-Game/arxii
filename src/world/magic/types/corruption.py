@@ -24,6 +24,7 @@ class CorruptionSource(models.TextChoices):
     DEFILEMENT = "DEFILEMENT", "World defilement (caster overpowers an opposed place)"
     SINEATING_CARRIED = "SINEATING_CARRIED", "Carried for a Sinner (Sineating)"
     INDULGED = "INDULGED", "Given in to a Compulsion"
+    PLACE = "PLACE", "Lingering in a place that corrupts a visitor"
 
 
 class CorruptionRecoverySource(models.TextChoices):

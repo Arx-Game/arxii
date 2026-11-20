@@ -64,6 +64,7 @@ export function handleRoomStatePayload(
         npc_givers: payload.npc_givers ?? [],
         has_unseen_presence: payload.has_unseen_presence ?? false,
         primum: payload.primum,
+        charge: payload.charge,
         viewer_place_id: payload.viewer_place_id ?? null,
       },
       ...(revision ? { revision, scene: payload.scene ?? null } : {}),

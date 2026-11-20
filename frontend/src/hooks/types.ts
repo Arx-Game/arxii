@@ -296,6 +296,24 @@ export interface PrimumBlock {
   harvestable: HarvestOffer[];
 }
 
+/** One resonance the viewer senses a charge in here, and the band it reads at (#3771). */
+export interface ChargeSense {
+  resonance_id: number;
+  resonance_name: string;
+  affinity_name: string;
+  /** The staff-written band word; never a number. */
+  step_name: string;
+  /** Sensed through a sighting here, not a resonance she holds: gone when she leaves. */
+  from_sighting?: boolean;
+}
+
+/** The `charge` block of a `room_state` frame, written for one viewer (#3771). */
+export interface ChargeBlock {
+  sensed: ChargeSense[];
+  /** The look sentence; empty when nothing is sensed. */
+  line: string;
+}
+
 export interface RoomStatePayload {
   room: RoomStateObject;
   /** Server revision used to reject stale same-socket snapshots. */
@@ -324,6 +342,8 @@ export interface RoomStatePayload {
   has_unseen_presence?: boolean;
   /** What the viewer senses here and can extract (#5125). */
   primum?: PrimumBlock;
+  /** The charge the viewer senses here, as band words (#3771). */
+  charge?: ChargeBlock;
 }
 
 export interface SceneSummary {

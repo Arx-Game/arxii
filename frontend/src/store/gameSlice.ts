@@ -1,5 +1,6 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
 import type {
+  ChargeBlock,
   ConsoleLine,
   FeedNote,
   GameMessage,
@@ -46,6 +47,8 @@ interface RoomData {
   has_unseen_presence?: boolean;
   /** What the viewer senses here and can extract (#5125). */
   primum?: PrimumBlock;
+  /** The charge she senses here, as band words (#3771). */
+  charge?: ChargeBlock;
   /** The viewer's own current Place, if any (#3810); sourced from the room_state push. */
   viewer_place_id: number | null;
 }

@@ -236,7 +236,7 @@ def _dispatch_registry(
     if ref.approach_id is not None:
         merged_kwargs["approach_id"] = ref.approach_id
     result = action_obj.run(actor=character, **merged_kwargs)
-    _drive_scene_round_for_turn_cost(action_obj, ctx)
+    _drive_scene_round_for_turn_cost(action_obj, ctx, character)
     return DispatchResult(backend=ActionBackend.REGISTRY, deferred=False, detail=result)
 
 
@@ -362,7 +362,7 @@ def _dispatch_immediate_challenge(
     )
 
     # Post-dispatch tick: a CHALLENGE action costs a turn; advance the scene round if active.
-    _tick_scene_round_if_active(ctx)
+    _tick_scene_round_if_active(ctx, character)
 
     return DispatchResult(backend=ActionBackend.CHALLENGE, deferred=False, detail=resolution)
 
@@ -414,7 +414,7 @@ def _dispatch_world_interaction(
 
     # Post-dispatch tick: a WORLD_INTERACTION action costs a turn; advance the scene
     # round if active (mirrors _dispatch_immediate_challenge's tail).
-    _tick_scene_round_if_active(ctx)
+    _tick_scene_round_if_active(ctx, character)
 
     return DispatchResult(
         backend=ActionBackend.WORLD_INTERACTION,
@@ -454,8 +454,14 @@ def _find_available_action_for_world_interaction_ref(
     raise ActionDispatchError(ActionDispatchError.UNKNOWN_ACTION_REF)
 
 
-def _tick_scene_round_if_active(ctx: RoundContext | None) -> None:
+def _tick_scene_round_if_active(
+    ctx: RoundContext | None,
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character, resolved to her sheet here
+) -> None:
     """Advance the scene round (tick DoTs) if *ctx* is a ``SceneRoundContext``.
+
+    *character* is whose action drove the tick: the round's lingering-corruption tick (#3771)
+    reaches her alone, never the other participants.
 
     Called after an immediate CHALLENGE resolution. COMBAT cannot occur inside a scene round
     (``get_active_round_context`` returns combat context first), so only CHALLENGE reaches the
@@ -466,10 +472,14 @@ def _tick_scene_round_if_active(ctx: RoundContext | None) -> None:
     if isinstance(ctx, SceneRoundContext):
         from world.scenes.round_services import advance_scene_round_for_action  # noqa: PLC0415
 
-        advance_scene_round_for_action(ctx.scene_round)
+        advance_scene_round_for_action(ctx.scene_round, actor=_get_character_sheet(character))
 
 
-def _drive_scene_round_for_turn_cost(action_obj: Action, ctx: RoundContext | None) -> None:
+def _drive_scene_round_for_turn_cost(
+    action_obj: Action,
+    ctx: RoundContext | None,
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character, passed to the tick
+) -> None:
     """Drive an active scene round after a turn-costing REGISTRY action.
 
     No-op unless *action_obj* is turn-costing and a scene round is active. STRICT
@@ -481,7 +491,7 @@ def _drive_scene_round_for_turn_cost(action_obj: Action, ctx: RoundContext | Non
     if ctx.is_declaration_open:
         _maybe_resolve_scene_round(ctx)
     else:
-        _tick_scene_round_if_active(ctx)
+        _tick_scene_round_if_active(ctx, character)
 
 
 def _maybe_resolve_scene_round(ctx: RoundContext | None) -> None:
@@ -851,7 +861,9 @@ def _cast_preview(
         intensity=stats.intensity,
         control=stats.control,
         effective_anima_cost=cost.effective_cost,
-        surroundings=tuple(cast_surroundings_lines(character, technique, plan)),
+        surroundings=tuple(
+            cast_surroundings_lines(character, technique, plan, lines_cache=lines_cache)
+        ),
     )
 
 
