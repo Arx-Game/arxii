@@ -74,6 +74,34 @@ class TierRefusalTest(ResonanceCacheIsolationMixin, TestCase):
         self.assertIn("condition_template", caught.exception.message_dict)
 
 
+class OpposedArrivalHindranceProbeTest(ResonanceCacheIsolationMixin, TestCase):
+    """The Required content page lists an opposed pairing the place acts on that has no tier."""
+
+    def test_a_pairing_with_no_tier_is_listed_until_one_is_authored(self) -> None:
+        from web.admin.tuning.required_content import _probe_opposed_arrival_hindrances
+
+        pairing = AffinityInteractionFactory(
+            valence=ResonanceValence.OPPOSED,
+            kind=AffinityInteractionKind.REJECT,
+            aggressor=AffinityInteractionAggressor.ENVIRONMENT,
+        )
+        AffinityInteractionFactory(
+            valence=ResonanceValence.OPPOSED,
+            kind=AffinityInteractionKind.CORRUPT,
+            aggressor=AffinityInteractionAggressor.CASTER,
+        )
+        label = f"{pairing.source_affinity.name} in {pairing.environment_affinity.name}"
+
+        self.assertEqual(_probe_opposed_arrival_hindrances().missing, (label,))
+
+        ResonanceAlignmentBoonTier.objects.create(
+            affinity_interaction=pairing,
+            min_magnitude=1,
+            condition_template=ConditionTemplateFactory(),
+        )
+        self.assertTrue(_probe_opposed_arrival_hindrances().present)
+
+
 class MatchPowerTest(ResonanceCacheIsolationMixin, TestCase):
     """The summed match power is capped, and only a resonance her gift thread holds counts."""
 

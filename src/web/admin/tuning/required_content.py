@@ -2343,6 +2343,38 @@ def _probe_affinity_conversion_pairs() -> ProbeResult:
     return ProbeResult(present=True)
 
 
+def _probe_opposed_arrival_hindrances() -> ProbeResult:
+    """Every opposed pairing where the place acts has an arrival hindrance tier (#3771).
+
+    Consumer: `world/magic/services/resonance_environment.py refresh_resonance_alignment()`,
+    which picks the highest `ResonanceAlignmentBoonTier` row of the pairing that the visitor's
+    magnitude reaches. A pairing is an `AffinityInteraction` row that is OPPOSED with the
+    environment as aggressor (the rule `environment_acts_unopposed` reads); one with no tier row
+    puts nothing on a visitor who walks in. The probe lists each such pairing.
+    """
+    from world.magic.constants import (  # noqa: PLC0415
+        AffinityInteractionAggressor,
+        ResonanceValence,
+    )
+    from world.magic.models import AffinityInteraction  # noqa: PLC0415
+
+    pairings = AffinityInteraction.objects.filter(
+        valence=ResonanceValence.OPPOSED, aggressor=AffinityInteractionAggressor.ENVIRONMENT
+    ).select_related("source_affinity", "environment_affinity")
+    missing = [
+        f"{pairing.source_affinity.name} in {pairing.environment_affinity.name}"
+        for pairing in pairings
+        if not pairing.alignment_boon_tiers.exists()
+    ]
+    if missing:
+        return ProbeResult(
+            present=False,
+            missing=tuple(missing),
+            detail=f"No arrival hindrance is authored for: {', '.join(missing)}.",
+        )
+    return ProbeResult(present=True)
+
+
 def _probe_thread_resonance_ritual() -> ProbeResult:
     """A SERVICE ritual moves a thread to another resonance (slice 6 of #4672).
 
@@ -5815,9 +5847,41 @@ def _declarations() -> tuple[ContentDependency, ...]:
             ),
             consequence=(
                 "An aligned resonance environment grants no boon at any tier - there is no "
-                "authored row for a character's alignment to qualify against."
+                "authored row for a character's alignment to qualify against. (Hindrances for "
+                "an opposed visitor are checked by 'opposed-arrival-hindrances'.)"
             ),
             probe=AnyRowProbe(label="ResonanceAlignmentBoonTier"),
+        ),
+        ContentDependency(
+            key="resonance-charge-steps",
+            label="Resonance charge steps",
+            tier=DependencyTier.TUNING,
+            consumer=(
+                "world/magic/services/resonance_charge.py charge_rows_for(), "
+                "world/magic/services/resonance_match.py resonance_match_lines(), "
+                "world/magic/services/place_dwell.py tick_place_dwell()"
+            ),
+            consequence=(
+                "A room's charge reads as no band to a character who senses it, a matching cast "
+                "gains no power, and lingering in a place that corrupts a visitor costs her "
+                "nothing."
+            ),
+            probe=AnyRowProbe(label="ResonanceChargeStep"),
+            admin_model="ResonanceEnvironmentConfig",
+        ),
+        ContentDependency(
+            key="opposed-arrival-hindrances",
+            label="An arrival hindrance for every opposed pairing where the place acts",
+            tier=DependencyTier.TUNING,
+            consumer=(
+                "world/magic/services/resonance_environment.py refresh_resonance_alignment()"
+            ),
+            consequence=(
+                "A visitor of that pairing walks into the place and is told and hindered by "
+                "nothing, however strongly it is charged."
+            ),
+            probe=CustomProbe(fn=_probe_opposed_arrival_hindrances),
+            admin_model="ResonanceAlignmentBoonTier",
         ),
         ContentDependency(
             key="beginnings-ritual-grants",
