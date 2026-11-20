@@ -110,6 +110,7 @@ from world.magic.models import (
     Reincarnation,
     RelationshipBondPullTuning,
     Resonance,
+    ResonanceChargeStep,
     ResonanceEnvironmentConfig,
     ResonanceGainConfig,
     ResonanceGrant,
@@ -3227,10 +3228,39 @@ class ResonanceTierAdmin(admin.ModelAdmin):
     search_fields = ["name"]
 
 
+class ResonanceAlignmentBoonTierForm(forms.ModelForm):
+    """The tier row's form: Min magnitude carries a note of what it is compared against (#3771)."""
+
+    class Meta:
+        model = ResonanceAlignmentBoonTier
+        fields = ["affinity_interaction", "min_magnitude", "condition_template"]
+        labels = {
+            "affinity_interaction": "Affinity interaction",
+            "min_magnitude": "Min magnitude",
+            "condition_template": "Condition template",
+        }
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        steps = ", ".join(
+            f"{step.name} from {step.starts_at}" for step in ResonanceChargeStep.objects.all()
+        )
+        self.fields["min_magnitude"].help_text = format_html(
+            "Compared with: the room's charge in the place's affinity, added up over its "
+            "resonances, times the visitor's aura share, times this pairing's severity.<br>"
+            "Charge steps now: {}.",
+            steps or "none",
+        )
+
+
 @admin.register(ResonanceAlignmentBoonTier)
 class ResonanceAlignmentBoonTierAdmin(admin.ModelAdmin):
-    """#3831 - which named buff an ALIGNED affinity pairing grants at a magnitude threshold."""
+    """#3831, #3771 - the condition a pairing puts on a visitor at a magnitude threshold.
 
+    An aligned pairing takes a boon. An opposed pairing where the place acts takes a hindrance.
+    """
+
+    form = ResonanceAlignmentBoonTierForm
     list_display = ["affinity_interaction", "min_magnitude", "condition_template"]
     list_select_related = ["affinity_interaction", "condition_template"]
     autocomplete_fields = ["condition_template"]
@@ -3784,6 +3814,30 @@ class PrimumStepForm(forms.ModelForm):
         }
 
 
+class ResonanceChargeStepForm(forms.ModelForm):
+    """The charge step row's form: staff-facing column names (#3771)."""
+
+    class Meta:
+        model = ResonanceChargeStep
+        fields = ["rank", "name", "starts_at", "match_power", "dwell_corruption"]
+        labels = {
+            "rank": "Order",
+            "name": "Name",
+            "starts_at": "Starts at",
+            "match_power": "Match power",
+            "dwell_corruption": "Corruption per round",
+        }
+        help_texts = {
+            "rank": "1 is the least charge. The game knows only this order.",
+            "starts_at": "The least charge a room holds in a resonance to read as this step.",
+            "match_power": "The power a cast gains when its resonance matches a room at this step.",
+            "dwell_corruption": (
+                "A base for a round a visitor takes part in. Her aura share and the "
+                "pairing's severity scale it."
+            ),
+        }
+
+
 class SubstancePowerStepForm(forms.ModelForm):
     """The power curve row's form (#5125)."""
 
@@ -3832,6 +3886,20 @@ class PrimumStepInline(ConfigRowsInline):
     )
 
 
+class ResonanceChargeStepInline(ConfigRowsInline):
+    """How charged a room is in a resonance, in named steps, and what each step does."""
+
+    model = ResonanceChargeStep
+    form = ResonanceChargeStepForm
+    extra = 1
+    verbose_name_plural = "Resonance charge steps"
+    fields = ["rank", "name", "starts_at", "match_power", "dwell_corruption"]
+    note = (
+        "Power rises by step. Space the Starts at values so each step takes more charge to "
+        "reach than the one before. Staff can rename a step; the game knows only their order."
+    )
+
+
 class SubstancePowerStepInline(ConfigRowsInline):
     """The power a caster's summed Primum points reach, so each extra source adds less."""
 
@@ -3874,7 +3942,14 @@ class ResonanceEnvironmentConfigAdmin(admin.ModelAdmin):
         "updated_at",
     )
 
-    inlines = [PrimumStepInline, SubstancePowerStepInline, HarvestOutcomeInline]
+    inlines = [
+        ResonanceChargeStepInline,
+        PrimumStepInline,
+        SubstancePowerStepInline,
+        HarvestOutcomeInline,
+    ]
+
+    _MATCH_FIELDS = ("resonance_match_power_cap",)
 
     _SUBSTANCE_FIELDS = (
         "substance_place_cap_pct",
@@ -3894,10 +3969,11 @@ class ResonanceEnvironmentConfigAdmin(admin.ModelAdmin):
 
     def get_fieldsets(self, request, obj=None):
         """The existing settings, the #5018 gift-substance numbers, then the Primum numbers."""
-        grouped = {*self._SUBSTANCE_FIELDS, *self._PRIMUM_FIELDS}
+        grouped = {*self._MATCH_FIELDS, *self._SUBSTANCE_FIELDS, *self._PRIMUM_FIELDS}
         fields = [f for f in self.get_fields(request, obj) if f not in grouped]
         return [
             (None, {"fields": fields}),
+            ("Resonance match", {"fields": list(self._MATCH_FIELDS)}),
             ("Gift substance", {"fields": list(self._SUBSTANCE_FIELDS)}),
             ("Substances and Primum", {"fields": list(self._PRIMUM_FIELDS)}),
         ]

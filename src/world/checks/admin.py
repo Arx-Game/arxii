@@ -191,9 +191,10 @@ class ConsequenceEffectAdmin(admin.ModelAdmin):
                 {
                     "fields": _PRIMUM_FIELDS,
                     "description": (
-                        "Reveal Primum lets the actor sense the Primum where she stands: the "
-                        "strongest substance only (a plain success) or every substance (a "
-                        "good success). Put it on the matching outcome's consequence."
+                        "Reveal Primum and place charge lets the actor sense the Primum and the "
+                        "charge where she stands: the strongest substance and resonance only "
+                        "(a plain success) or every one (a good success). Put it on the "
+                        "matching outcome's consequence."
                     ),
                 },
             ),

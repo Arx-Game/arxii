@@ -14,12 +14,13 @@ from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from django.core.exceptions import ValidationError
-from django.core.validators import MaxValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils.functional import cached_property
 
 from core.managers import ArxSharedMemoryManager, GuardedSharedMemoryManager
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
+from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
 from core.testing import register_test_cache_flusher
 from world.magic.constants import (
     AffinityInteractionAggressor,
@@ -415,6 +416,16 @@ class ResonanceEnvironmentConfig(SharedMemoryModel):
         ),
     )
 
+    # --- Resonance match (#3771) ---
+    resonance_match_power_cap = models.PositiveSmallIntegerField(
+        verbose_name="Most match power a cast can gain",
+        default=6,
+        help_text=(
+            "Several matching resonances add up to this much power and no more, before her "
+            "gift thread scales each one."
+        ),
+    )
+
     updated_at = models.DateTimeField(auto_now=True)
     updated_by = models.ForeignKey(
         "accounts.AccountDB",
@@ -426,6 +437,68 @@ class ResonanceEnvironmentConfig(SharedMemoryModel):
 
     def __str__(self) -> str:
         return f"ResonanceEnvironmentConfig(pk={self.pk})"
+
+
+class ResonanceChargeStepManager(NaturalKeyManager):
+    """Manager for ResonanceChargeStep with natural key support."""
+
+
+class ResonanceChargeStep(NaturalKeyMixin, SharedMemoryModel):
+    """One named step of how charged a room is in a resonance (#3771).
+
+    The shape of ``PrimumStep``: code compares only ``rank``; ``name`` is the word a
+    character who senses the charge reads, and staff may rename it. A room holding at least
+    ``starts_at`` in a resonance reads as the highest step it reaches. A step also says what a
+    cast whose resonance matches the room gains (``match_power``) and what a round a visitor
+    takes part in, in a place that corrupts her, costs her (``dwell_corruption``).
+
+    Tuning, not authored content: it stays out of the content export, like ``PrimumStep``.
+    A room's Primum and a room's resonance charge are separate scales, so they are separate
+    tables.
+    """
+
+    rank = models.PositiveSmallIntegerField(
+        unique=True,
+        validators=[MinValueValidator(1)],
+        help_text="The order of the step (1, 2, 3...). Code knows only this.",
+    )
+    name = models.CharField(
+        max_length=50, unique=True, help_text="The word a character who senses the charge reads."
+    )
+    starts_at = models.PositiveIntegerField(
+        unique=True,
+        help_text="The least charge a room holds in a resonance to read as this step.",
+    )
+    match_power = models.PositiveSmallIntegerField(
+        help_text="The power a cast gains when its resonance matches a room at this step.",
+    )
+    dwell_corruption = models.PositiveSmallIntegerField(
+        help_text=(
+            "A base for a round a visitor takes part in. Her aura share and the pairing's "
+            "severity scale it."
+        ),
+    )
+
+    objects = ResonanceChargeStepManager()
+
+    class NaturalKeyConfig:
+        fields = ["rank"]
+
+    class Meta:
+        ordering = ["rank"]
+
+    def __str__(self) -> str:
+        return self.name
+
+    def clean(self) -> None:
+        super().clean()
+        if self.rank is None or self.starts_at is None:
+            return
+        others = type(self).objects.exclude(pk=self.pk)
+        if any(o.rank < self.rank and o.starts_at >= self.starts_at for o in others):
+            raise ValidationError({"starts_at": "A higher step must start at more charge."})
+        if any(o.rank > self.rank and o.starts_at <= self.starts_at for o in others):
+            raise ValidationError({"starts_at": "A lower step must start at less charge."})
 
 
 class ResonanceAlignmentBoonTierManager(GuardedSharedMemoryManager):
@@ -462,10 +535,14 @@ register_test_cache_flusher(ResonanceAlignmentBoonTierManager.clear_cache)
 
 
 class ResonanceAlignmentBoonTier(SharedMemoryModel):
-    """Authored: which named buff ConditionTemplate an ALIGNED pairing grants
+    """Authored: which named ConditionTemplate a pairing puts on a visitor
     at or above a magnitude threshold. Few rows, staff-tunable.
 
-    affinity_interaction — must reference an ALIGNED (diagonal) interaction row.
+    An ALIGNED pairing grants a boon. An OPPOSED pairing where the place acts (the
+    interaction's aggressor is the environment) puts a hindrance on the visitor (#3771). The
+    name says boon for history; the table holds both.
+
+    affinity_interaction — an ALIGNED interaction row, or an OPPOSED one the place acts on.
     min_magnitude        — applies when evaluated magnitude >= this value.
                            Highest matching tier wins (selection done in Python).
     condition_template   — the named, player-visible buff applied while present.
@@ -479,7 +556,10 @@ class ResonanceAlignmentBoonTier(SharedMemoryModel):
         "arxii.AffinityInteraction",
         on_delete=models.CASCADE,
         related_name="alignment_boon_tiers",
-        help_text="Must reference an ALIGNED (diagonal) interaction row.",
+        help_text=(
+            "An aligned pairing takes a boon. An opposed pairing where the place acts takes "
+            "a hindrance."
+        ),
     )
     min_magnitude = models.PositiveIntegerField(
         help_text=(
@@ -491,7 +571,10 @@ class ResonanceAlignmentBoonTier(SharedMemoryModel):
         "arxii.ConditionTemplate",
         on_delete=models.PROTECT,
         related_name="resonance_alignment_tiers",
-        help_text="The named, player-visible buff applied while present.",
+        help_text=(
+            "The named condition applied while present. A condition whose category takes "
+            "control from a player is refused on an opposed pairing."
+        ),
     )
 
     class Meta:
@@ -504,15 +587,33 @@ class ResonanceAlignmentBoonTier(SharedMemoryModel):
 
     def clean(self) -> None:
         super().clean()
+        if self.affinity_interaction_id is None:
+            return
+        interaction = self.affinity_interaction
+        if interaction.valence == ResonanceValence.ALIGNED:
+            return
         if (
-            self.affinity_interaction_id is not None
-            and self.affinity_interaction.valence != ResonanceValence.ALIGNED
+            interaction.valence != ResonanceValence.OPPOSED
+            or interaction.aggressor != AffinityInteractionAggressor.ENVIRONMENT
         ):
             raise ValidationError(
                 {
                     "affinity_interaction": (
-                        "ResonanceAlignmentBoonTier requires an ALIGNED interaction row; "
-                        f"got valence='{self.affinity_interaction.valence}'."
+                        "A tier needs an aligned pairing, or an opposed pairing where the "
+                        f"place acts; got {interaction.valence} with the "
+                        f"{interaction.aggressor} acting."
+                    )
+                }
+            )
+        if (
+            self.condition_template_id is not None
+            and self.condition_template.category.alters_behavior
+        ):
+            raise ValidationError(
+                {
+                    "condition_template": (
+                        "A hindrance cannot use a condition whose category takes control "
+                        "from a player."
                     )
                 }
             )

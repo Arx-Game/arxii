@@ -28,6 +28,7 @@ from world.magic.constants import (
     SOULFRAY_SEED_TEMPLATE_NAME,
     STARTER_POWER_CURVE,
     STARTER_PRIMUM_STEPS,
+    STARTER_RESONANCE_CHARGE_STEPS,
     AffinityInteractionAggressor,
     AffinityInteractionKind,
     AlterationKind,
@@ -88,6 +89,7 @@ from world.magic.models import (
     PortalAnchorKind,
     PrimumStep,
     Resonance,
+    ResonanceChargeStep,
     Restriction,
     Ritual,
     RitualCheckConfig,
@@ -862,6 +864,56 @@ class PrimumSightingFactory(factory.django.DjangoModelFactory):
     character_sheet = factory.SubFactory(CharacterSheetFactory)
     room_profile = factory.SubFactory("evennia_extensions.factories.RoomProfileFactory")
     substance = factory.SubFactory(SubstanceFactory)
+
+
+class ResonanceChargeStepFactory(factory.django.DjangoModelFactory):
+    """One resonance charge step, keyed on its rank. Defaults rise with rank so the order holds."""
+
+    class Meta:
+        model = "arxii.ResonanceChargeStep"
+
+    rank = factory.Sequence(lambda n: n + 1)
+    name = factory.LazyAttribute(lambda o: f"Charge {o.rank}")
+    starts_at = factory.LazyAttribute(lambda o: o.rank * 10)
+    match_power = factory.LazyAttribute(lambda o: o.rank)
+    dwell_corruption = factory.LazyAttribute(lambda o: o.rank)
+
+    @classmethod
+    def _create(cls, model_class, *args, **kwargs):
+        """Update-or-create on rank so passed fields land on a row that already exists."""
+        rank = kwargs.pop("rank")
+        instance, _ = model_class.objects.update_or_create(rank=rank, defaults=kwargs)
+        return instance
+
+
+class ResonanceSightingFactory(factory.django.DjangoModelFactory):
+    """A character having perceived a resonance's charge in a place (a resonance sighting)."""
+
+    class Meta:
+        model = "arxii.PrimumSighting"
+
+    character_sheet = factory.SubFactory(CharacterSheetFactory)
+    room_profile = factory.SubFactory("evennia_extensions.factories.RoomProfileFactory")
+    resonance = factory.SubFactory("world.magic.factories.ResonanceFactory")
+    substance = None
+
+
+def seed_resonance_charge_tuning() -> None:
+    """Get-or-create the starter resonance charge steps (#3771).
+
+    Rows that already exist keep their staff-edited values. Written from the constants'
+    explicit values, never through a factory.
+    """
+    for rank, name, starts_at, match_power, dwell_corruption in STARTER_RESONANCE_CHARGE_STEPS:
+        ResonanceChargeStep.objects.get_or_create(
+            rank=rank,
+            defaults={
+                "name": name,
+                "starts_at": starts_at,
+                "match_power": match_power,
+                "dwell_corruption": dwell_corruption,
+            },
+        )
 
 
 def seed_primum_tuning() -> None:

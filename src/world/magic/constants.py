@@ -1101,6 +1101,18 @@ STARTER_PRIMUM_STEPS: tuple[tuple[int, str, int, int], ...] = (
     (4, "Massive", 100, 10),
 )
 
+#: The starter resonance charge steps as ``(rank, name, starts_at, match_power,
+#: dwell_corruption)`` (#3771): how charged a room is in a resonance before it reads as that
+#: step, the power a matching cast gains there, and the base corruption a round of lingering in
+#: a place that corrupts her costs. Placeholders: staff own the real rows;
+#: ``seed_resonance_charge_tuning`` writes these where none exist.
+STARTER_RESONANCE_CHARGE_STEPS: tuple[tuple[int, str, int, int, int], ...] = (
+    (1, "Faint", 1, 1, 1),
+    (2, "Marked", 25, 2, 2),
+    (3, "Heavy", 60, 3, 3),
+    (4, "Overwhelming", 100, 4, 4),
+)
+
 #: The starter power curve as ``(points_reached, power)`` (#5125): the power a caster's summed
 #: Primum points reach. Each extra point buys less than the one before.
 STARTER_POWER_CURVE: tuple[tuple[int, int], ...] = (

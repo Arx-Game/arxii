@@ -237,7 +237,13 @@ class PrimumCallUp(SharedMemoryModel):
 
 
 class PrimumSighting(SharedMemoryModel):
-    """A character having perceived a substance's Primum in a place (#5125)."""
+    """A character having perceived a substance's Primum, or a resonance's charge, in a place.
+
+    One row says one thing: she perceived X here, where X is a substance (#5125) or a resonance
+    (#3771). The table keeps its name for the substance rows it began with. Exactly one of
+    ``substance`` and ``resonance`` is set. A Magesight check writes the rows, and
+    ``clear_sightings`` takes them all back when she leaves.
+    """
 
     character_sheet = models.ForeignKey(
         _CHARACTER_SHEET_MODEL,
@@ -254,17 +260,41 @@ class PrimumSighting(SharedMemoryModel):
     substance = models.ForeignKey(
         _SUBSTANCE_MODEL,
         on_delete=models.CASCADE,
+        null=True,
+        blank=True,
         related_name="sightings",
-        help_text="The substance perceived.",
+        help_text="The substance perceived. Blank on a resonance sighting.",
+    )
+    resonance = models.ForeignKey(
+        "arxii.Resonance",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="charge_sightings",
+        help_text="The resonance whose charge was perceived. Blank on a substance sighting.",
     )
 
     class Meta:
         constraints = [
             models.UniqueConstraint(
                 fields=["character_sheet", "room_profile", "substance"],
+                condition=Q(substance__isnull=False),
                 name="magic_primumsighting_unique",
+            ),
+            models.UniqueConstraint(
+                fields=["character_sheet", "room_profile", "resonance"],
+                condition=Q(resonance__isnull=False),
+                name="magic_primumsighting_resonance_unique",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(substance__isnull=False, resonance__isnull=True)
+                    | Q(substance__isnull=True, resonance__isnull=False)
+                ),
+                name="magic_primumsighting_one_kind",
             ),
         ]
 
     def __str__(self) -> str:
-        return f"{self.character_sheet_id} sensed {self.substance_id} in {self.room_profile_id}"
+        sensed = self.substance_id if self.substance_id is not None else self.resonance_id
+        return f"{self.character_sheet_id} sensed {sensed} in {self.room_profile_id}"

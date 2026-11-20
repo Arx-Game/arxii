@@ -206,7 +206,12 @@ from world.magic.models.progression_milestone import MagicProgressionMilestone
 from world.magic.models.reflection import Reflection, SettlingRite
 from world.magic.models.reincarnation import Reincarnation
 from world.magic.models.relationship_bond_pull_tuning import RelationshipBondPullTuning
-from world.magic.models.resonance_environment import AffinityInteraction, ResonanceEnvironmentConfig
+from world.magic.models.resonance_environment import (
+    AffinityInteraction,
+    ResonanceAlignmentBoonTier,
+    ResonanceChargeStep,
+    ResonanceEnvironmentConfig,
+)
 from world.magic.models.ritual_check_config import RitualCheckConfig
 from world.magic.models.ritual_pool import RitualAnimaContribution
 from world.magic.models.rituals import (
@@ -485,6 +490,8 @@ __all__ = [
     # renown award config abstract base (#953)
     "Resonance",
     # resonance-environment config
+    "ResonanceAlignmentBoonTier",
+    "ResonanceChargeStep",
     "ResonanceConversion",
     "ResonanceEnvironmentConfig",
     # gain config (Spec C §2.1)

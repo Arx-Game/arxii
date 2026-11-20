@@ -26,6 +26,7 @@ from world.locations.models import LocationValueModifier
 from world.locations.services import effective_value
 from world.magic.constants import (
     ENDURE_HALLOWED_GROUND_CHECK_TYPE_NAME,
+    AffinityInteractionAggressor,
     AffinityInteractionKind,
     MagicActivity,
     ResonanceDirection,
@@ -588,20 +589,52 @@ def clear_resonance_alignment(*, character_sheet: CharacterSheet) -> None:
         remove_condition(character, template)
 
 
+def environment_acts_unopposed(effect: ResonanceEnvironmentEffect) -> bool:
+    """True when the place is the one acting on her and she has not overpowered it (#3771).
+
+    An OPPOSED pairing whose aggressor is the environment, unless her aura strength beats the
+    place's by more than the tolerance (CASTER_DOMINANT). The one rule cast backfire, the
+    arrival hindrance and the lingering tick share, so they cannot drift apart. Each adds its
+    own further conditions (a kind, an authored pool, a tier row).
+    """
+    return (
+        effect.valence == ResonanceValence.OPPOSED
+        and effect.interaction is not None
+        and effect.interaction.aggressor == AffinityInteractionAggressor.ENVIRONMENT
+        and effect.direction != ResonanceDirection.CASTER_DOMINANT
+    )
+
+
+def _place_acts_on_presence(effect: ResonanceEnvironmentEffect) -> bool:
+    """Whether the place puts a condition on a visitor who has just arrived (#3771).
+
+    ALIGNED with magnitude above zero (the boon), or OPPOSED with magnitude above zero where
+    the place acts and she has not overpowered it, whatever the interaction's kind (a REJECT,
+    REPEL or CORRUPT pairing).
+    """
+    if effect.magnitude <= 0 or effect.interaction is None:
+        return False
+    if effect.valence == ResonanceValence.ALIGNED:
+        return True
+    return environment_acts_unopposed(effect)
+
+
 def refresh_resonance_alignment(*, character_sheet: CharacterSheet) -> None:
-    """Apply (or refresh) the presence-tied ALIGNED resonance-environment buff.
+    """Apply (or refresh) the presence-tied resonance-environment condition.
 
-    Integration-point B from the resonance-environment spec. Steps:
+    Integration-point B from the resonance-environment spec, extended by #3771. Steps:
 
-    1. Clear any existing resonance-alignment buff (idempotent reconcile).
+    1. Clear any existing tier condition (idempotent reconcile).
     2. Gate: character must be magically active (CharacterAura exists).
     3. Gate: character must have a location with a RoomProfile.
     4. Evaluate presence-time resonance environment (technique=None).
-    5. Gate: effect must be ALIGNED with magnitude > 0.
+    5. Gate: the place must act on her: ALIGNED, or OPPOSED where the place is the aggressor
+       and she has not overpowered it (``_place_acts_on_presence``).
     6. Band-select the highest authored tier whose min_magnitude <= magnitude (in Python,
        using the ascending-ordered cached_alignment_boon_tiers list on the interaction).
     7. Apply the tier's ConditionTemplate to the character (no duration_rounds — persists
-       until cleared on next move or explicit clear).
+       until cleared on next move or explicit clear). An opposed visitor reads the
+       condition's player description as one line, verbatim; the boon stays silent.
     """
     # Step 1: idempotent clear.
     clear_resonance_alignment(character_sheet=character_sheet)
@@ -625,16 +658,13 @@ def refresh_resonance_alignment(*, character_sheet: CharacterSheet) -> None:
     # Step 4: presence-time evaluation.
     effect = evaluate_resonance_environment(caster=character, room=room_obj, technique=None)
 
-    # Step 5: must be ALIGNED with non-zero magnitude.
-    if effect.valence != ResonanceValence.ALIGNED or effect.magnitude == 0:
+    # Step 5: the place must act on her, with non-zero magnitude.
+    if not _place_acts_on_presence(effect):
         return
 
     # Step 6: band-select highest tier whose min_magnitude <= effect.magnitude.
     # interaction is carried on the effect (no re-query).
     interaction = effect.interaction
-    if interaction is None:
-        return
-
     tier = max(
         (t for t in interaction.cached_alignment_boon_tiers if t.min_magnitude <= effect.magnitude),
         key=lambda t: t.min_magnitude,
@@ -643,12 +673,14 @@ def refresh_resonance_alignment(*, character_sheet: CharacterSheet) -> None:
     if tier is None:
         return
 
-    # Step 7: apply; idempotent by construction (step 1 cleared all prior boons).
+    # Step 7: apply; idempotent by construction (step 1 cleared all prior tier conditions).
     apply_condition(
         character,
         tier.condition_template,
         source_description="resonance environment alignment",
     )
+    if effect.valence == ResonanceValence.OPPOSED and tier.condition_template.player_description:
+        character.msg(tier.condition_template.player_description)
 
 
 @dataclass(frozen=True)
@@ -681,22 +713,17 @@ def _get_endure_hallowed_ground_check_type() -> CheckType:
 def _is_opposed_backfire(effect: ResonanceEnvironmentEffect) -> bool:
     """Return True when the effect should trigger the OPPOSED backfire pipeline.
 
-    Suppressed when defilement fires: a CASTER_DOMINANT caster on a
-    ``caster_dominance_defiles`` interaction overpowers the place and defiles it
-    instead of suffering the reject/repel backfire (e.g. a strong Abyssal caster
+    The place acts and she has not overpowered it (``environment_acts_unopposed``): a
+    CASTER_DOMINANT caster on a ``caster_dominance_defiles`` interaction overpowers the place
+    and defiles it instead of suffering the reject/repel backfire (e.g. a strong Abyssal caster
     defiles a Celestial place rather than taking Hallowed Burn). A weak caster
-    (ENVIRONMENT_DOMINANT) still backfires normally.
+    (ENVIRONMENT_DOMINANT) still backfires normally. Only a REJECT or REPEL pairing with an
+    authored pool backfires.
     """
     return (
-        effect.kind != AffinityInteractionKind.CORRUPT
-        and effect.valence == ResonanceValence.OPPOSED
+        environment_acts_unopposed(effect)
         and effect.kind in (AffinityInteractionKind.REJECT, AffinityInteractionKind.REPEL)
-        and effect.interaction is not None
         and effect.interaction.consequence_pool is not None
-        and not (
-            effect.direction == ResonanceDirection.CASTER_DOMINANT
-            and effect.interaction.caster_dominance_defiles
-        )
     )
 
 
