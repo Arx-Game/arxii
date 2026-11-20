@@ -572,8 +572,9 @@ class ResonanceAlignmentBoonTier(SharedMemoryModel):
         on_delete=models.PROTECT,
         related_name="resonance_alignment_tiers",
         help_text=(
-            "The named condition applied while present. A condition whose category takes "
-            "control from a player is refused on an opposed pairing."
+            "The condition applied while present. Use one made for this tier: it is removed "
+            "from a character whenever she moves. A condition that takes control from a "
+            "player is refused on an opposed pairing."
         ),
     )
 
@@ -605,18 +606,41 @@ class ResonanceAlignmentBoonTier(SharedMemoryModel):
                     )
                 }
             )
-        if (
-            self.condition_template_id is not None
-            and self.condition_template.category.alters_behavior
-        ):
+        if self.condition_template_id is not None and self._takes_control():
             raise ValidationError(
                 {
                     "condition_template": (
-                        "A hindrance cannot use a condition whose category takes control "
-                        "from a player."
+                        "A hindrance cannot use a condition that takes control from a "
+                        "player: one whose category changes behaviour, or one with a "
+                        "compulsion or a loss-of-control trigger."
                     )
                 }
             )
+
+    def _takes_control(self) -> bool:
+        """Whether the condition takes a decision from a player (behaviour, compulsion, form)."""
+        template = self.condition_template
+        return (
+            template.category.alters_behavior
+            or template.control_loss_triggers.exists()
+            or hasattr(template, "compulsion")
+        )
+
+    def save(self, *args, **kwargs) -> None:
+        """Save, then drop the caches that read this table (a tier edit is seen at once)."""
+        super().save(*args, **kwargs)
+        self._clear_caches()
+
+    def delete(self, *args, **kwargs):
+        """Delete, then drop the caches that read this table."""
+        result = super().delete(*args, **kwargs)
+        self._clear_caches()
+        return result
+
+    @staticmethod
+    def _clear_caches() -> None:
+        ResonanceAlignmentBoonTierManager.clear_cache()
+        AffinityInteraction.objects.clear_cache()
 
     def __str__(self) -> str:
         return (

@@ -11,6 +11,18 @@
 
 ### Magic
 
+- **Charged rooms (#3771, ADR-3771-A, ADR-3771-B):** a room's resonance charge reads as
+  named bands (`ResonanceChargeStep`, tuning: `rank`, `name`, `starts_at`, `match_power`,
+  `dwell_corruption`) only to a character who senses it (a resonance she holds, or a
+  `PrimumSighting` with `resonance` set, written by the Magesight effect `REVEAL_PRIMUM`).
+  `ResonanceAlignmentBoonTier` also holds hindrance rows for an opposed pairing where the place
+  acts; `ResonanceEnvironmentConfig.resonance_match_power_cap` caps matched power. Services:
+  `resonance_charge.py` (`charge_rows_for`, `perceived_resonance_ids`, `reveal_charge`),
+  `resonance_match.py` (`resonance_match_lines`), `place_dwell.py` (`tick_place_dwell`),
+  `resonance_environment.py` (`room_resonance_values`, `environment_acts_unopposed`,
+  `refresh_resonance_alignment`); `round_services._tick_end_of_round`. `CorruptionSource.PLACE`;
+  the `charge` block of `room_state`; cast card line kind `match`. Details:
+  [magic.md](magic.md) "Charged rooms".
 - **Substances and Primum (#5018, #5125, ADR-5018, ADR-5125):** `Substance` is one shared
   staff-authored list that a major `Gift.substance` (null on a minor gift), a lair's
   `PlacePrimum`, a creature kind's `CreaturePrimum`, a Primum `ItemTemplate.primum_substance`

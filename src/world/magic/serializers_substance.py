@@ -10,12 +10,18 @@ class SurroundingsLineSerializer(serializers.Serializer):
 
     kind = serializers.CharField(
         read_only=True,
-        help_text="heading | source | power | call_up | blocked | needs (an unmet restriction).",
+        help_text=(
+            "heading | source | power | match (a resonance of hers the room is charged with) "
+            "| call_up | blocked | needs (an unmet restriction)."
+        ),
     )
     text = serializers.CharField(read_only=True)
     amount = serializers.IntegerField(
         read_only=True,
-        help_text="Signed points for a source line, signed power for a power line, or the penalty.",
+        help_text=(
+            "Signed points for a source line, signed power for a power or match line, "
+            "or the penalty."
+        ),
     )
     anima = serializers.IntegerField(read_only=True)
     detail = serializers.CharField(

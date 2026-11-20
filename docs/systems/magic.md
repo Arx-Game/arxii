@@ -5102,8 +5102,9 @@ out of the rite settled, `steps_past == 0` (owner ruling 2026-11-14). Journeys a
 | Model | Purpose | Key Fields |
 |-------|---------|------------|
 | `AffinityInteraction` | 9 directed (caster, place) affinity pairing rows; tuning table | `source_affinity` FK, `environment_affinity` FK, `valence` (ALIGNED/OPPOSED), `kind` (AMPLIFY/REJECT/REPEL/CORRUPT), `severity`, `consequence_pool` FK (nullable — OPPOSED backfire pool) |
-| `ResonanceEnvironmentConfig` | Singleton with scalar tuning coefficients | `backfire_base_difficulty_level`, `backfire_difficulty_per_magnitude_tenths`, the Primum and harvest tuning numbers (#5125, see "Substances and Primum") |
-| `ResonanceAlignmentBoonTier` | Authored: which buff `ConditionTemplate` an ALIGNED pairing grants at or above a magnitude band | `affinity_interaction` FK (must be ALIGNED diagonal row), `min_magnitude`, `condition_template` FK. `UniqueConstraint(affinity_interaction, min_magnitude)`. `clean()` validates ALIGNED valence. Tier selection is Python `max()` over `interaction.cached_alignment_boon_tiers` — no `Meta.ordering` |
+| `ResonanceEnvironmentConfig` | Singleton with scalar tuning coefficients | `backfire_base_difficulty_level`, `backfire_difficulty_per_magnitude_tenths`, `resonance_match_power_cap` (#3771), the Primum and harvest tuning numbers (#5125, see "Substances and Primum") |
+| `ResonanceAlignmentBoonTier` | Authored: which `ConditionTemplate` a pairing puts on a visitor at or above a magnitude band: a boon for an ALIGNED pairing, a hindrance for an OPPOSED one where the place acts (#3771) | `affinity_interaction` FK (ALIGNED, or OPPOSED with the environment as aggressor), `min_magnitude`, `condition_template` FK. `UniqueConstraint(affinity_interaction, min_magnitude)`. `clean()` refuses any other pairing and an opposed row whose condition's category has `alters_behavior`. Tier selection is Python `max()` over `interaction.cached_alignment_boon_tiers` — no `Meta.ordering` |
+| `ResonanceChargeStep` | Tuning: a named band of how charged a room is in one resonance (#3771) | `rank`, `name`, `starts_at`, `match_power`, `dwell_corruption`; all four unique per column but `match_power` and `dwell_corruption`. Staff edit it as an inline on the config page; never in the content export |
 
 `AffinityInteraction.consequence_pool` (added migration `magic/0064`) is a nullable FK to
 `actions.ConsequencePool`. `None` = inert (CORRUPT-deferred or no authored content yet).
@@ -5120,6 +5121,48 @@ Cached accessors (never query directly):
   boon `ConditionTemplate`s; used by the movement service's clear step.
 - `ConsequencePool.cached_consequences` — `cached_property` returning the resolved
   `Consequence` list; the OPPOSED service reads this, never `pool.entries.filter(...)`.
+
+### Charged rooms (#3771, ADR-3771-A, ADR-3771-B) [BUILT & WIRED]
+
+A room's charge is the magnitude of its resonance rows (the locations cascade), read through
+`room_resonance_values` (`services/resonance_environment.py`: one bulk read, `effective_values_for_rooms`,
+shared by the staff panel, the room panel, the cast and the tick). Four parts:
+
+1. **Arrival.** `refresh_resonance_alignment` (called by `Character.at_post_move` and
+   `at_post_puppet`) applies a tier for any pairing the place acts on (`_place_acts_on_presence`):
+   ALIGNED with magnitude above zero, or OPPOSED where the interaction's aggressor is the environment
+   and her aura has not overpowered it (`environment_acts_unopposed`, the rule `_is_opposed_backfire`
+   shares). The tier is the highest `ResonanceAlignmentBoonTier` the magnitude reaches; the condition
+   clears on the next move (`clear_resonance_alignment`). An opposed visitor reads the condition's
+   `player_description` as one line, verbatim; the aligned boon stays silent. Nothing blocks a move.
+2. **Matched power.** `resonance_match_lines(character, technique, room)`
+   (`services/resonance_match.py`) returns one `(label, power)` per resonance the cast works in
+   (`gift_resonances_for`, replaced by a worn alternate self's resonance) that the room is charged
+   with: the band's `match_power`, scaled by her GIFT thread in that resonance (`payer_level_read`,
+   rung multiplier as a gift's substance), summed up to `resonance_match_power_cap`. The label is
+   `Your <resonance> answers the place`. The card (`cast_surroundings_lines`, kind `match`) and the
+   ledger (`_add_environment_stage`) read the same function; the affinity-level line is unchanged.
+3. **Sensing.** `perceived_resonance_ids` / `charge_rows_for` / `charge_line` / `reveal_charge`
+   (`services/resonance_charge.py`): a character reads a resonance she holds (a `CharacterResonance`
+   row or a resonance on a live Gift thread) or has sighted here; `PrimumSighting` holds either a
+   substance or a resonance (one, by a check constraint), written by the `REVEAL_PRIMUM` Magesight
+   effect (`reveal` returns `Revealed`) and cleared by `clear_sightings`. The `room_state` frame carries
+   a viewer-relative `charge` block (`serializers_charge.py`), `look` ends with `You sense <resonance>
+   here: <band>.`, and the room panel shows `ChargePanel`. Band words only, never a number.
+4. **Lingering.** `tick_place_dwell(sheets)` (`services/place_dwell.py`, `CorruptionSource.PLACE`)
+   accrues corruption for a visitor whose acting aura a CORRUPT pairing makes the place act on: the
+   band's `dwell_corruption` for each resonance of the place's affinity, times her aura share in her
+   working affinity, times the pairing's severity, rounded up, through `accrue_corruption`. It runs from
+   `round_services._tick_end_of_round`, the one end-of-round tick `resolve_scene_round` (strict rounds:
+   participants who declared, are present and able to act) and `advance_scene_round` (open and pose-order
+   rounds: only the actor whose action drove the tick, `advance_scene_round_for_action(actor=)`) both
+   end through. Never in a combat round, never on a wall clock, never for an away character.
+
+Required content: `resonance-charge-steps` and `opposed-arrival-hindrances` (the Required content page
+lists each opposed pairing the place acts on that has no tier). Staff author the band words and numbers
+(four placeholder rows come from migration 0467), a hindrance condition and tier rows per pairing, and
+the cap. Tests: `integration_tests/test_charged_rooms_journeys.py`,
+`world/magic/tests/test_charged_rooms.py`.
 
 ### Substances and Primum (#5018, #5125, ADR-5018, ADR-5125) [BUILT & WIRED]
 

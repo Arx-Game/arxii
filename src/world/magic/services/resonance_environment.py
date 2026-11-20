@@ -47,6 +47,12 @@ if TYPE_CHECKING:
     from world.magic.models.techniques import Technique
 
 
+#: The ``source_description`` a tier condition is applied with, so it can be cleared by where it
+#: came from and not only by which template it is (#3771): staff editing a tier cannot strand a
+#: condition the cleared-template cache has not heard of.
+RESONANCE_ALIGNMENT_SOURCE = "resonance environment alignment"
+
+
 @dataclass(frozen=True)
 class ResonanceEnvironmentEffect:
     """Result of evaluate_resonance_environment.
@@ -568,8 +574,10 @@ def clear_resonance_alignment(*, character_sheet: CharacterSheet) -> None:
 
     Membership is data-derived from
     ``ResonanceAlignmentBoonTier.objects.boon_condition_templates()``
-    (the cached accessor). Only ConditionInstances whose template is in that set are removed;
-    all others are untouched. Idempotent — no-op if no buff is present.
+    (the cached accessor), plus any instance this module applied (``RESONANCE_ALIGNMENT_SOURCE``).
+    A tier's condition is removed from a character whenever she moves, so staff give a tier a
+    condition of its own. Every other ConditionInstance is untouched. Idempotent — no-op if no
+    buff is present.
 
     Hot-path zero-repeated-query design: called on every character move (T9 wires it into
     at_post_move). Uses ``character.conditions`` (the cached ConditionHandler installed as a
@@ -581,18 +589,19 @@ def clear_resonance_alignment(*, character_sheet: CharacterSheet) -> None:
     → boon_templates cached → empty Python intersection → return. ZERO queries.
     """
     boon_templates = ResonanceAlignmentBoonTier.objects.boon_condition_templates()
-    if not boon_templates:
-        return
-
     character = character_sheet.character
 
-    # instances_for_templates: Python filter over the cached active list — zero queries
+    # instances_for_templates: Python filter over the cached active list — zero DB queries
     # after the handler is warm. ``remove_condition`` invalidates the handler so the
-    # next ``active()`` call re-queries; that is correct and intentional.
-    to_remove = [
+    # next ``active()`` call re-queries; that is correct and intentional. A condition is also
+    # ours when it was applied by this module (its source), so a tier staff added or changed
+    # after the template cache loaded is still cleared when she leaves.
+    to_remove = {
         instance.condition
-        for instance in character.conditions.instances_for_templates(boon_templates)
-    ]
+        for instance in character.conditions.active()
+        if instance.condition in boon_templates
+        or instance.source_description == RESONANCE_ALIGNMENT_SOURCE
+    }
 
     for template in to_remove:
         remove_condition(character, template)
@@ -686,7 +695,7 @@ def refresh_resonance_alignment(*, character_sheet: CharacterSheet) -> None:
     apply_condition(
         character,
         tier.condition_template,
-        source_description="resonance environment alignment",
+        source_description=RESONANCE_ALIGNMENT_SOURCE,
     )
     if effect.valence == ResonanceValence.OPPOSED and tier.condition_template.player_description:
         character.msg(tier.condition_template.player_description)

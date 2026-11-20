@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING
 
 from evennia_extensions.models import RoomProfile
 from world.magic.constants import AffinityInteractionKind
+from world.magic.models import CharacterResonance
 from world.magic.services.acting_aura import acting_aura
 from world.magic.services.corruption import accrue_corruption
 from world.magic.services.resonance_charge import charge_step_in, charge_steps
@@ -91,12 +92,19 @@ def _tick_one(sheet: CharacterSheet, steps: list[ResonanceChargeStep]) -> None:
             Decimal(step.dwell_corruption) * share * effect.interaction.severity_multiplier
         )
         if amount > 0:
+            held_before = CharacterResonance.objects.filter(
+                character_sheet=sheet, resonance=resonance
+            ).exists()
             accrue_corruption(
                 character_sheet=sheet,
                 resonance=resonance,
                 amount=amount,
                 source=CorruptionSource.PLACE,
             )
+            if not held_before:
+                # Corruption makes her a holder of the resonance (ADR-3771-A, the recorded
+                # exception), so what she senses here changed: show her panel the new band.
+                sheet.character.send_room_state()
 
 
 def tick_place_dwell(sheets: Iterable[CharacterSheet]) -> None:
@@ -110,7 +118,9 @@ def tick_place_dwell(sheets: Iterable[CharacterSheet]) -> None:
     the first band, or no authored bands accrue nothing.
 
     The caller decides who took part (declared, present, able to act); this never decides
-    that and never ticks anyone else.
+    that and never ticks anyone else. "Idle" means has not acted in the round, not "has no
+    live session": there is no clock here, so a character who declared and then went away is
+    ticked only when the round she declared in resolves.
     """
     steps = charge_steps()
     if not steps:

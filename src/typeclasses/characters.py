@@ -658,6 +658,9 @@ class Character(ObjectParent, DefaultCharacter):
     def _run_first_session_entry(self, joining) -> None:
         """Run best-effort work that applies only to the first session."""
         self._run_entry_step("arrival", self._announce_arrival, joining)
+        # Logging out clears the tier condition, so logging back in to the same place is an
+        # arrival too: she meets the place again, and a relog does not shed a hindrance (#3771).
+        self._run_entry_step("alignment", self._reconcile_alignment, joining)
 
         from world.stories.services.login import catch_up_character_stories
 
@@ -668,6 +671,11 @@ class Character(ObjectParent, DefaultCharacter):
         self._run_entry_step(
             "friends", lambda: notify_friends_of_status(self, online=True), joining
         )
+
+    def _reconcile_alignment(self) -> None:
+        """Apply the presence-tied tier condition for the place she logs in to (#3771)."""
+        with contextlib.suppress(RosterEntry.DoesNotExist, ObjectDoesNotExist):
+            refresh_resonance_alignment(character_sheet=self.sheet_data)
 
     def _announce_become(self) -> None:
         """The per-window ``You become`` line, tagged ``lifecycle`` (#3933).
@@ -935,8 +943,8 @@ class Character(ObjectParent, DefaultCharacter):
         # pressure (event-driven; never offline, never in private rooms).
         self._maybe_justice_room_arrival()
 
-        # Reconcile presence-tied ALIGNED resonance buff for arrival location.
-        # Guard mirrors at_post_puppet: some Character-typeclass objects have no sheet.
+        # Reconcile the presence-tied resonance tier condition for the arrival location.
+        # Some Character-typeclass objects have no sheet (the guard below).
         with contextlib.suppress(RosterEntry.DoesNotExist, ObjectDoesNotExist):
             refresh_resonance_alignment(character_sheet=self.sheet_data)
 

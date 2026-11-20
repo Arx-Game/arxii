@@ -14,6 +14,7 @@ visitor. Names are invented.
 from __future__ import annotations
 
 from decimal import Decimal
+from unittest.mock import PropertyMock, patch
 
 from django.urls import reverse
 from rest_framework import status
@@ -198,6 +199,19 @@ class ArrivingInAChargedRoom(_ChargedRooms):
         self.assertEqual(self.carried(self.vesna), set())
         self.assertEqual(self.said(self.vesna).strip(), "")
 
+    def test_logging_back_in_to_the_place_meets_it_again(self) -> None:
+        self.enter(self.maren, self.chapel)
+        self.maren.at_post_unpuppet()
+        self.assertEqual(self.carried(self.maren), set())
+        self.maren.location = self.chapel
+
+        with patch.object(type(self.maren), "has_account", new_callable=PropertyMock) as has:
+            has.return_value = True
+            self.maren.at_post_puppet()
+
+        self.assertEqual(self.carried(self.maren), {"Crushed by Dread"})
+        self.assertIn(HEAVY_LINE, self.said(self.maren))
+
     def test_leaving_clears_the_condition_and_nobody_is_ever_blocked(self) -> None:
         self.enter(self.maren, self.chapel)
         self.assertEqual(self.carried(self.maren), {"Crushed by Dread"})
@@ -268,6 +282,21 @@ class ReadingARoomsCharge(_ChargedRooms):
         self.assertEqual(row["step_name"], "Overwhelming")
         self.assertNotIn("100", str(block))
         self.assertIn("You sense Dread here: Overwhelming.", self.telnet(self.maren, "look"))
+
+    def test_the_frame_arrives_as_the_one_room_state_frame_with_the_block(self) -> None:
+        with patch.object(type(self.maren), "has_account", new_callable=PropertyMock) as has:
+            has.return_value = True
+            self.maren.send_room_state()
+
+        frames = [
+            kwargs["room_state"]
+            for _args, kwargs in self.mailbox(self.maren).calls
+            if "room_state" in kwargs
+        ]
+        self.assertEqual(len(frames), 1)
+        args, payload = frames[0]
+        self.assertEqual(args, ())
+        self.assertEqual(payload["charge"]["line"], "You sense Dread here: Overwhelming.")
 
     def test_a_character_who_holds_nothing_reads_no_line_and_no_heading(self) -> None:
         self.assertEqual(self.charge_block(self.tobias), {"sensed": [], "line": ""})
@@ -427,6 +456,12 @@ class LingeringInACorruptingPlace(_ChargedRooms):
         self.web(self.vesna, "force_resolve_round")
 
         self.assertEqual(self.corruption(self.tobias, self.dread), 3)
+        # Corruption made him a holder of Dread, so he now reads the chapel's charge (the
+        # recorded exception to sensing); Pip, who took none, still reads nothing.
+        self.assertEqual(
+            self.charge_block(self.tobias)["line"], "You sense Dread here: Overwhelming."
+        )
+        self.assertEqual(self.charge_block(self.pip)["sensed"], [])
         self.assertEqual(self.corruption(self.pip, self.dread), 0)  # did not declare
         self.assertEqual(self.corruption(self.wren, self.dread), 0)  # left
         self.assertEqual(self.corruption(self.vesna, self.dread), 0)  # her own place

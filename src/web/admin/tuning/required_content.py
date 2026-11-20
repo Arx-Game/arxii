@@ -5842,9 +5842,7 @@ def _declarations() -> tuple[ContentDependency, ...]:
             key="resonance-alignment-boon-tiers",
             label="Resonance alignment boon tiers",
             tier=DependencyTier.TUNING,
-            consumer=(
-                "world/magic/services/resonance_environment.py:556 clear_resonance_alignment()"
-            ),
+            consumer=("world/magic/services/resonance_environment.py clear_resonance_alignment()"),
             consequence=(
                 "An aligned resonance environment grants no boon at any tier - there is no "
                 "authored row for a character's alignment to qualify against. (Hindrances for "

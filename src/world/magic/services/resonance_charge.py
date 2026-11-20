@@ -79,6 +79,18 @@ def sighted_resonance_ids(sheet: CharacterSheet, room: ObjectDB) -> frozenset[in
     )
 
 
+def _perception(
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - a character
+    room: ObjectDB | None,  # noqa: OBJECTDB_PARAM - a room
+) -> tuple[frozenset[int], frozenset[int]]:
+    """``(held, sighted)`` resonance ids for ``character`` in ``room``; empty without a sheet."""
+    sheet = _sheet_of(character)
+    if sheet is None:
+        return frozenset(), frozenset()
+    sighted = sighted_resonance_ids(sheet, room) if room is not None else frozenset()
+    return held_resonance_ids(character, sheet), sighted
+
+
 def perceived_resonance_ids(
     character: ObjectDB,  # noqa: OBJECTDB_PARAM - a character
     room: ObjectDB | None,  # noqa: OBJECTDB_PARAM - a room
@@ -86,15 +98,10 @@ def perceived_resonance_ids(
     """The resonances ``character`` perceives in ``room``.
 
     The resonances she holds herself, plus her sightings for that room. A character with no
-    sheet perceives nothing.
+    sheet perceives nothing. ``charge_rows_for`` reads the same two sets.
     """
-    sheet = _sheet_of(character)
-    if sheet is None:
-        return frozenset()
-    perceived = set(held_resonance_ids(character, sheet))
-    if room is not None:
-        perceived.update(sighted_resonance_ids(sheet, room))
-    return frozenset(perceived)
+    held, sighted = _perception(character, room)
+    return held | sighted
 
 
 def charge_rows_for(
@@ -108,14 +115,11 @@ def charge_rows_for(
     authored: her panel then shows no heading and ``look`` adds no sentence. Band words only,
     never a magnitude.
     """
-    sheet = _sheet_of(character)
-    if sheet is None:
-        return []
     values = room_resonance_values(room)
     if not values:
         return []
-    held = held_resonance_ids(character, sheet)
-    perceived = held | sighted_resonance_ids(sheet, room)
+    held, sighted = _perception(character, room)
+    perceived = held | sighted
     steps = charge_steps()
     rows: list[tuple[int, Resonance, str]] = []
     for resonance, magnitude in values.items():

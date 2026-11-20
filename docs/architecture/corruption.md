@@ -640,7 +640,8 @@ Spec B's Soul Tether redirect handler listens on this event and, when the Sinner
 Hollow capacity in the resonance, lowers `payload.amount` by what the Hollow absorbs. A
 payload amount of 0 ends the accrual. The unabsorbed remainder accrues to the Sinner as
 this same accrual; nothing is passed to the Sineater. The handler skips sources
-`SINEATING_CARRIED` and `INDULGED`. Foundation does nothing tether-specific.
+`SINEATING_CARRIED` and `INDULGED`, so it absorbs `PLACE` (lingering in a place that
+corrupts a visitor, #3771, ADR-3771-B) as it absorbs cast corruption. Foundation does nothing tether-specific.
 
 ### 3.3 `reduce_corruption` — canonical recovery entry point
 

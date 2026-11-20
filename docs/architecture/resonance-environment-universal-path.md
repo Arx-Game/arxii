@@ -509,12 +509,16 @@ rows.
 
 ## Out of scope — deferred (unchanged from 2026-05-15; still additive)
 
-1. **Per-character scar-gated presence-escalation.** Heavily-scarred/corrupted
-   characters harmed on mere *entry* (OPPOSED presence). This is a genuine
-   per-entity exception → correctly a scar-gated MOVED `TriggerDefinition` via
-   `ConditionTemplate.reactive_triggers` (the legitimate flow/trigger use). The
-   universal ALIGNED presence path added here does **not** subsume it and does
-   not block it; `evaluate_resonance_environment(technique=None)` serves both.
+1. **Presence escalation for an opposed visitor: built by #3771.** The tier table
+   (`ResonanceAlignmentBoonTier`) now also holds hindrance rows for an OPPOSED pairing where the
+   place is the aggressor, and `refresh_resonance_alignment` applies the highest tier the
+   visitor's magnitude reaches on arrival (unless she has overpowered the place), with the
+   condition's player description as one line. Lingering in a place that CORRUPTS a visitor
+   accrues corruption per scene round she takes part in (`tick_place_dwell`; ADR-3771-B). A
+   **per-character scar-gated** escalation on entry remains possible beside it: heavily
+   scarred or corrupted characters harmed on mere *entry* is a genuine per-entity exception,
+   correctly a scar-gated MOVED `TriggerDefinition` via `ConditionTemplate.reactive_triggers`.
+   `evaluate_resonance_environment(technique=None)` serves all of them.
 2. **Defilement (`CASTER_DOMINANT`).** The primitive still returns the correct
    `direction`; the cast service treats CORRUPT as inert. The deferred work must
    route caster→world corruption through the interceptable `CORRUPTION_ACCRUING`

@@ -102,6 +102,45 @@ class OpposedArrivalHindranceProbeTest(ResonanceCacheIsolationMixin, TestCase):
         self.assertTrue(_probe_opposed_arrival_hindrances().present)
 
 
+class TierConditionClearingTest(ResonanceCacheIsolationMixin, TestCase):
+    """A tier's condition is cleared by where it came from, and a hindrance never takes control."""
+
+    def test_a_condition_this_module_applied_is_cleared_even_when_no_tier_names_it(self) -> None:
+        from world.conditions.services import apply_condition
+        from world.magic.services.resonance_environment import (
+            RESONANCE_ALIGNMENT_SOURCE,
+            clear_resonance_alignment,
+        )
+
+        sheet = CharacterSheetFactory()
+        stale = ConditionTemplateFactory(name="Left behind by a tier edit")
+        apply_condition(sheet.character, stale, source_description=RESONANCE_ALIGNMENT_SOURCE)
+        other = ConditionTemplateFactory(name="From a spell")
+        apply_condition(sheet.character, other, source_description="a spell")
+
+        clear_resonance_alignment(character_sheet=sheet)
+
+        left = {i.condition.name for i in sheet.character.conditions.active()}
+        self.assertEqual(left, {"From a spell"})
+
+    def test_a_hindrance_with_a_loss_of_control_trigger_is_refused(self) -> None:
+        from world.conditions.factories import ControlLossTriggerFactory
+
+        template = ConditionTemplateFactory()
+        ControlLossTriggerFactory(vulnerability=template)
+        with self.assertRaises(ValidationError) as caught:
+            ResonanceAlignmentBoonTier(
+                affinity_interaction=AffinityInteractionFactory(
+                    valence=ResonanceValence.OPPOSED,
+                    kind=AffinityInteractionKind.REJECT,
+                    aggressor=AffinityInteractionAggressor.ENVIRONMENT,
+                ),
+                min_magnitude=1,
+                condition_template=template,
+            ).full_clean()
+        self.assertIn("condition_template", caught.exception.message_dict)
+
+
 class MatchPowerTest(ResonanceCacheIsolationMixin, TestCase):
     """The summed match power is capped, and only a resonance her gift thread holds counts."""
 
@@ -223,11 +262,23 @@ class EveryRoundAdvanceRunsTheDwellTickTest(TestCase):
         ]
         self.assertEqual(len(dwell), 1)
 
-    def test_both_advance_paths_end_through_it(self) -> None:
+    def test_every_function_that_resolves_a_round_ends_through_it(self) -> None:
         functions = self.functions("world/scenes/round_services.py")
 
-        for advance in ("advance_scene_round", "resolve_scene_round"):
-            self.assertIn("_tick_end_of_round", self.calls(functions[advance]), advance)
+        resolving = [
+            name
+            for name, node in functions.items()
+            if any(
+                isinstance(attr, ast.Attribute) and attr.attr == "RESOLVING"
+                for attr in ast.walk(node)
+            )
+        ]
+
+        # The two advance paths today; a new function that moves a round into RESOLVING
+        # without the end-of-round tick fails here.
+        self.assertCountEqual(resolving, ["advance_scene_round", "resolve_scene_round"])
+        for name in resolving:
+            self.assertIn("_tick_end_of_round", self.calls(functions[name]), name)
 
     def test_a_combat_round_never_runs_the_tick(self) -> None:
         for path in (SRC / "world" / "combat").rglob("*.py"):

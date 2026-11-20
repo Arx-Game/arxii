@@ -679,3 +679,18 @@ Raising the Primum of a gift's substance in the place she stands by one step, fo
 
 **Present (substance)**:
 A place that holds at least the first Primum step of a substance (Trace), whether from its ordinary condition, a call-up or a scene's GM mark (`stage_substance`). _Avoid_: available, active.
+
+**Charge band** (#3771):
+One named step of how charged a room is in one resonance (`ResonanceChargeStep`, ordered by `rank`; the starter names are Faint, Marked, Heavy and Overwhelming). A room's charge in a resonance reads as the highest band it reaches, and only a character who senses it (holds the resonance, or has sighted it with a Magesight check) is told the band word, never a number. A band also says what a matching cast gains and what a round of lingering costs. Staff own the rows; code compares only the rank. It is a separate table from the Primum steps, because a room's Primum and its resonance charge are separate scales. _Avoid_: level, tier (those name the Kindled and quality scales), intensity, aura strength.
+
+**Arrival hindrance** (#3771):
+The condition an opposed visitor carries from the moment she enters a place whose pairing with her aura the place acts on, until she leaves: a `ResonanceAlignmentBoonTier` row of an OPPOSED pairing, chosen by how strongly the place charges her (the room's charge in the place's affinity, times her aura share, times the pairing's severity). She reads the condition's player description as one line. It never takes control from a player. The table keeps its older name and also holds the aligned boon. _Avoid_: curse, debuff aura, presence damage.
+
+**Matched resonance** (#3771):
+A resonance a cast works in that the room is also charged with. It adds power to the cast, by the band the room reaches and the depth of her gift thread in that resonance, up to a cap (`resonance_match_power_cap`); the card and the ledger say "Your Flame answers the place". _Avoid_: resonance bonus, attunement.
+
+**Lingering corruption** (#3771):
+Corruption a visitor takes for each scene round she takes part in, in a place whose affinity corrupts her (a CORRUPT pairing where the place acts: in the seeded table a Primal visitor in an Abyssal place), recorded as `CorruptionSource.PLACE`. Never on a wall clock, never in a combat round, never for a character who is away or idle. It comes down only through a Sineater. _Avoid_: dwell damage, taint tick, presence corruption.
+
+**Primum sighting** (#5125, #3771):
+A character's record that she has sensed one thing in one room (`PrimumSighting`): a substance's Primum, or (since #3771) a resonance's charge. Exactly one of the two is set. Written by a perception check, ended when she leaves.

@@ -406,6 +406,19 @@ call-up is priced as one step for one shared anima cost with no resonance charge
 Remains for staff: authoring substances on real gifts, dark weather types and styles, and
 tuning the numbers on Resonance environment settings.
 
+## Charged rooms (#3771, ADR-3771-A, ADR-3771-B, BUILT 2026-11-20)
+
+Built in one PR, in this order: (1) an arrival hindrance for an opposed visitor, from the existing tier
+table; (2) a matched-resonance power line, graded by the room's charge band and her gift thread, capped;
+(3) named charge bands that only a character who senses the charge reads (the room panel, the `look`
+sentence, the Magesight check extended to resonances); (4) corruption from lingering in a place that
+corrupts a visitor, ticked inside every non-combat scene round advance for the characters who took part.
+Two schema migrations (0465, 0466) and one data migration (0467, four placeholder bands). Remains for
+staff: real band words and numbers, a hindrance condition and tier rows for each opposed pairing where the
+place acts (the Required content page lists the gaps), room resonance rows, and the match power cap.
+`[ABSENT]` by decision: refusing entry or a cast because of a room, and corruption from combat rounds or
+from time passing. Detail: `docs/systems/magic.md` "Charged rooms".
+
 ## Substances and Primum (#5125, ADR-5125, BUILT 2026-11-17)
 
 Design record #5121. Built in one PR, in this order:

@@ -46,12 +46,20 @@ def _tick_end_of_round(
     this round (#3771). Both round-advance paths (``advance_scene_round`` for OPEN and
     POSE_ORDER rounds, ``resolve_scene_round`` for STRICT ones) end through here, and a test
     pins that nothing else in this module calls ``tick_round_for_targets``, so a new advance
-    path cannot skip the dwell tick. Combat rounds never come through here.
+    path cannot skip the dwell tick. Combat rounds never come through here. The dwell tick is
+    best effort: a failure is captured as a system error report and never stops a round (or a
+    rescue's bleed-out tick) from resolving.
     """
     from world.magic.services.place_dwell import tick_place_dwell  # noqa: PLC0415
+    from world.player_submissions.services import run_safely  # noqa: PLC0415
 
     tick_round_for_targets(targets, timing="end")
-    tick_place_dwell(dwell_sheets)
+
+    def dwell() -> None:
+        with transaction.atomic():  # a savepoint: a failed accrual cannot wedge the round
+            tick_place_dwell(dwell_sheets)
+
+    run_safely("place_dwell_tick", dwell)
 
 
 def _can_dwell(sheet: CharacterSheet, present_ids: set[int]) -> bool:
