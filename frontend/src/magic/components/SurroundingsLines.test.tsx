@@ -40,4 +40,16 @@ describe('SurroundingsLines', () => {
     const power = screen.getByText('-6 power');
     expect(power).toHaveClass('text-amber-700');
   });
+
+  it('shows a matched resonance as a power line with its plus', () => {
+    render(
+      <SurroundingsLines
+        lines={[line({ kind: 'match', text: 'Your Flame answers the place', amount: 3 })]}
+      />
+    );
+
+    expect(screen.getByText('Your Flame answers the place').nextSibling).toHaveTextContent(
+      '+3 power'
+    );
+  });
 });
