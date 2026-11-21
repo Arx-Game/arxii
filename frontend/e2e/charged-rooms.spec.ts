@@ -14,8 +14,8 @@ import { test, expect, type Page } from '@playwright/test';
  */
 
 const LINES = {
-  heavy: "The chapel's dread bears down on you like a hand on the neck.",
-  light: 'A chill of dread follows you in.',
+  heavy: 'The chapel bears down on you like a hand on the neck.',
+  light: 'A chill follows you in.',
   primal: 'The place is working on you. Staying will change you.',
 };
 

@@ -53,8 +53,8 @@ from world.scenes.tests.cast_test_helpers import grant_technique, make_benign_ca
 from world.traits.factories import CheckOutcomeFactory, CheckSystemSetupFactory
 from world.vitals.models import CharacterVitals
 
-HEAVY_LINE = "The chapel's dread bears down on you like a hand on the neck."
-LIGHT_LINE = "A chill of dread follows you in."
+HEAVY_LINE = "The chapel bears down on you like a hand on the neck."
+LIGHT_LINE = "A chill follows you in."
 PRIMAL_LINE = "The place is working on you. Staying will change you."
 
 

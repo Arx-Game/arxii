@@ -248,7 +248,10 @@ function GameRightSidebar({
             {/* #5124 Your resonances: in a scene with no fight rail (the rail carries its own). */}
             {sceneData && !showCombatRail && activeCharacterId && (
               <div className="mt-2">
-                <KindledResonancesPanel characterSheetId={activeCharacterId} />
+                <KindledResonancesPanel
+                  characterSheetId={activeCharacterId}
+                  refreshKey={roomData?.charge?.sensed.length ?? 0}
+                />
               </div>
             )}
             {sceneData && showCombatRail && (

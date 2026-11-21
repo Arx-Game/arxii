@@ -541,8 +541,8 @@ CHARGED_SPEC_PEOPLE = {
     "tobias": ("Tobias Reed", (20, 60, 20)),
 }
 CHARGED_SPEC_LINES = {
-    "heavy": "The chapel's dread bears down on you like a hand on the neck.",
-    "light": "A chill of dread follows you in.",
+    "heavy": "The chapel bears down on you like a hand on the neck.",
+    "light": "A chill follows you in.",
     "primal": "The place is working on you. Staying will change you.",
 }
 
