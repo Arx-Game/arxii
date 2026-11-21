@@ -572,9 +572,9 @@ class ResonanceAlignmentBoonTier(SharedMemoryModel):
         on_delete=models.PROTECT,
         related_name="resonance_alignment_tiers",
         help_text=(
-            "The condition applied while present. Use one made for this tier: it is removed "
-            "from a character whenever she moves. A condition that takes control from a "
-            "player is refused on an opposed pairing."
+            "Removed from a character whenever she moves, so use a condition made for this "
+            "tier. A condition that takes control from a player is refused on an opposed "
+            "pairing."
         ),
     )
 

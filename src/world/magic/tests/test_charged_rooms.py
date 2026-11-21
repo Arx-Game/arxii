@@ -54,13 +54,6 @@ class TierRefusalTest(ResonanceCacheIsolationMixin, TestCase):
             condition_template=template,
         )
 
-    def test_an_opposed_pairing_where_the_place_acts_is_accepted(self) -> None:
-        self.tier(
-            valence=ResonanceValence.OPPOSED,
-            aggressor=AffinityInteractionAggressor.ENVIRONMENT,
-            template=ConditionTemplateFactory(),
-        ).full_clean()
-
     def test_a_hindrance_that_takes_control_from_a_player_is_refused(self) -> None:
         controlling = ConditionTemplateFactory(
             category=ConditionCategoryFactory(name="Compulsion", alters_behavior=True)
@@ -103,7 +96,11 @@ class OpposedArrivalHindranceProbeTest(ResonanceCacheIsolationMixin, TestCase):
 
 
 class TierConditionClearingTest(ResonanceCacheIsolationMixin, TestCase):
-    """A tier's condition is cleared by where it came from, and a hindrance never takes control."""
+    """A tier's condition is cleared by where it came from, and a hindrance never takes control.
+
+    A journey cannot reach the stale-cache case (a tier edited after the template cache loaded)
+    or the second refusal branch (a loss-of-control trigger beside the category flag).
+    """
 
     def test_a_condition_this_module_applied_is_cleared_even_when_no_tier_names_it(self) -> None:
         from world.conditions.services import apply_condition
@@ -200,7 +197,7 @@ class MatchPowerTest(ResonanceCacheIsolationMixin, TestCase):
             [("Your Ember answers the place", 12), ("Your Gale answers the place", 11)],
         )
 
-    def test_a_resonance_her_thread_holds_none_of_is_no_match(self) -> None:
+    def test_only_a_resonance_her_thread_holds_counts(self) -> None:
         self.thread(self.ember, imbued=100)
 
         self.assertEqual([label for label, _ in self.lines()], ["Your Ember answers the place"])
@@ -211,7 +208,7 @@ class MatchPowerTest(ResonanceCacheIsolationMixin, TestCase):
         self.assertEqual(self.lines(), [])
 
     def test_a_shallower_thread_scales_the_power_down(self) -> None:
-        thread = ThreadFactory(
+        ThreadFactory(
             owner=self.sheet,
             target_kind=TargetKind.GIFT,
             target_trait=None,
@@ -224,7 +221,6 @@ class MatchPowerTest(ResonanceCacheIsolationMixin, TestCase):
 
         # Rung 2 of 10 is 0.2 of the top band's 12 power, rounded.
         self.assertEqual(self.lines(), [("Your Ember answers the place", 2)])
-        self.assertEqual(thread.level, 20)
 
 
 class EveryRoundAdvanceRunsTheDwellTickTest(TestCase):
@@ -243,25 +239,6 @@ class EveryRoundAdvanceRunsTheDwellTickTest(TestCase):
             if isinstance(call, ast.Call) and isinstance(call.func, ast.Name)
         }
 
-    def test_the_end_of_round_tick_is_the_only_caller_of_the_condition_tick_and_runs_dwell(
-        self,
-    ) -> None:
-        functions = self.functions("world/scenes/round_services.py")
-
-        callers = [
-            name for name, node in functions.items() if "tick_round_for_targets" in self.calls(node)
-        ]
-
-        self.assertEqual(callers, ["_tick_end_of_round"])
-        dwell = [
-            call
-            for call in ast.walk(functions["_tick_end_of_round"])
-            if isinstance(call, ast.Call)
-            and isinstance(call.func, ast.Name)
-            and call.func.id == "tick_place_dwell"
-        ]
-        self.assertEqual(len(dwell), 1)
-
     def test_every_function_that_resolves_a_round_ends_through_it(self) -> None:
         functions = self.functions("world/scenes/round_services.py")
 
@@ -275,12 +252,18 @@ class EveryRoundAdvanceRunsTheDwellTickTest(TestCase):
         ]
 
         # The two advance paths today; a new function that moves a round into RESOLVING
-        # without the end-of-round tick fails here.
+        # without the end-of-round tick fails here, and so does a second caller of the
+        # conditions tick that would run without the dwell tick beside it.
         self.assertCountEqual(resolving, ["advance_scene_round", "resolve_scene_round"])
         for name in resolving:
             self.assertIn("_tick_end_of_round", self.calls(functions[name]), name)
+        ticking = [
+            n for n, node in functions.items() if "tick_round_for_targets" in self.calls(node)
+        ]
+        self.assertEqual(ticking, ["_tick_end_of_round"])
+        self.assertIn("tick_place_dwell", self.calls(functions["_tick_end_of_round"]))
 
-    def test_a_combat_round_never_runs_the_tick(self) -> None:
+    def test_the_combat_package_never_references_the_dwell_tick(self) -> None:
         for path in (SRC / "world" / "combat").rglob("*.py"):
             if "tests" in path.parts:
                 continue

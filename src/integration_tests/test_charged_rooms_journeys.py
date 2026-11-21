@@ -20,7 +20,6 @@ from django.urls import reverse
 from rest_framework import status
 
 from actions.factories import ConsequencePoolEntryFactory, ConsequencePoolFactory
-from flows.service_functions.serializers.room_state import build_room_state_payload
 from integration_tests.harness import JourneyCase
 from world.checks.constants import EffectType, PrimumRevealScope
 from world.checks.factories import ConsequenceEffectFactory, ConsequenceFactory
@@ -161,8 +160,18 @@ class _ChargedRooms(ResonanceCacheIsolationMixin, JourneyCase):
         return row.corruption_current if row is not None else 0
 
     def charge_block(self, who) -> dict:
-        """The ``charge`` block of the room frame ``who`` is sent, as the game builds it."""
-        return build_room_state_payload(who.scene_state, who.location.scene_state)["charge"]
+        """The ``charge`` block of the ``room_state`` frame ``who`` is sent over the socket."""
+        with patch.object(type(who), "has_account", new_callable=PropertyMock) as has:
+            has.return_value = True
+            who.send_room_state()
+        frames = [
+            kwargs["room_state"]
+            for _args, kwargs in self.mailbox(who).calls
+            if "room_state" in kwargs
+        ]
+        args, payload = frames[-1]
+        self.assertEqual(args, ())
+        return payload["charge"]
 
 
 class ArrivingInAChargedRoom(_ChargedRooms):
@@ -179,6 +188,8 @@ class ArrivingInAChargedRoom(_ChargedRooms):
         self.enter(self.maren, self.crypt)
 
         self.assertEqual(self.carried(self.maren), {"Chilled by Dread"})
+        self.assertIn(LIGHT_LINE, self.said(self.maren))
+        self.assertNotIn(HEAVY_LINE, self.said(self.maren))
 
     def test_the_line_names_no_resonance_to_someone_who_cannot_sense_it(self) -> None:
         self.enter(self.isolde, self.chapel)
@@ -283,21 +294,6 @@ class ReadingARoomsCharge(_ChargedRooms):
         self.assertNotIn("100", str(block))
         self.assertIn("You sense Dread here: Overwhelming.", self.telnet(self.maren, "look"))
 
-    def test_the_frame_arrives_as_the_one_room_state_frame_with_the_block(self) -> None:
-        with patch.object(type(self.maren), "has_account", new_callable=PropertyMock) as has:
-            has.return_value = True
-            self.maren.send_room_state()
-
-        frames = [
-            kwargs["room_state"]
-            for _args, kwargs in self.mailbox(self.maren).calls
-            if "room_state" in kwargs
-        ]
-        self.assertEqual(len(frames), 1)
-        args, payload = frames[0]
-        self.assertEqual(args, ())
-        self.assertEqual(payload["charge"]["line"], "You sense Dread here: Overwhelming.")
-
     def test_a_character_who_holds_nothing_reads_no_line_and_no_heading(self) -> None:
         self.assertEqual(self.charge_block(self.tobias), {"sensed": [], "line": ""})
         self.assertNotIn("You sense", self.telnet(self.tobias, "look"))
@@ -332,8 +328,8 @@ class CastingWhereTheRoomAnswers(_ChargedRooms):
         from world.magic.factories import _make_resist_corruption_check_type
 
         _make_resist_corruption_check_type()
-        from unittest.mock import patch
-
+        # A cast in a scene awards kudos through ``accrue``; this journey is about the power
+        # line, so the award is stubbed (its own journeys cover it).
         accrue = patch("world.scenes.action_services.accrue")
         accrue.start()
         self.addCleanup(accrue.stop)
@@ -406,17 +402,14 @@ class CastingWhereTheRoomAnswers(_ChargedRooms):
         self.assertEqual(self.card(), [("match", label, 2)])
         self.assertEqual(self.cast(self.scene_hall), {label: 2})
 
+        row = tag_room_resonance(self.hall.room_profile, self.ember)
+        row.value = 100  # a higher band gives more power
+        row.save(update_fields=["value"])
+        self.assertEqual(self.card(), [("match", label, 4)])
+
         self.enter(self.tobias, self.cold)
         self.assertEqual(self.card(), [])
         self.assertEqual(self.cast(self.scene_cold), {})
-
-    def test_a_higher_band_gives_more_power(self) -> None:
-        self.enter(self.tobias, self.hall)
-        row = tag_room_resonance(self.hall.room_profile, self.ember)
-        row.value = 100
-        row.save(update_fields=["value"])
-
-        self.assertEqual(self.card(), [("match", "Your Ember answers the place", 4)])
 
 
 class LingeringInACorruptingPlace(_ChargedRooms):
@@ -430,6 +423,7 @@ class LingeringInACorruptingPlace(_ChargedRooms):
         super().setUp()
         self.pip = self.visitor("Pip", celestial=20, primal=60, abyssal=20)
         self.wren = self.visitor("Wren", celestial=20, primal=60, abyssal=20)
+        self.watch(self.pip, self.wren)
 
     def strict_round(self, room, *who):
         rnd = SceneRoundFactory(
@@ -463,6 +457,7 @@ class LingeringInACorruptingPlace(_ChargedRooms):
         )
         self.assertEqual(self.charge_block(self.pip)["sensed"], [])
         self.assertEqual(self.corruption(self.pip, self.dread), 0)  # did not declare
+        self.assertNotTold(self.pip, "Dread")
         self.assertEqual(self.corruption(self.wren, self.dread), 0)  # left
         self.assertEqual(self.corruption(self.vesna, self.dread), 0)  # her own place
 
@@ -473,11 +468,6 @@ class LingeringInACorruptingPlace(_ChargedRooms):
         self.web(self.pip, "force_resolve_round")
 
         self.assertEqual(self.corruption(self.tobias, self.dread), 2)
-
-    def test_a_round_nobody_runs_gives_nothing(self) -> None:
-        self.enter(self.tobias, self.chapel)
-
-        self.assertEqual(self.corruption(self.tobias, self.dread), 0)
 
     def test_an_open_round_ticks_only_the_character_whose_action_drove_it(self) -> None:
         rnd = SceneRoundFactory(

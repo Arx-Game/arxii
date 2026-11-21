@@ -3895,8 +3895,8 @@ class ResonanceChargeStepInline(ConfigRowsInline):
     verbose_name_plural = "Resonance charge steps"
     fields = ["rank", "name", "starts_at", "match_power", "dwell_corruption"]
     note = (
-        "Power rises by step. Space the Starts at values so each step takes more charge to "
-        "reach than the one before. Staff can rename a step; the game knows only their order."
+        "Power rises by step. The gaps between Starts at values widen, so each step takes "
+        "more charge to reach than the one before."
     )
 
 

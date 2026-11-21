@@ -671,8 +671,8 @@ The magical essence of one substance, always typed: fire Primum, ice Primum, nev
 **Primum step** (#5125):
 One named band of how much Primum a place or creature holds (`PrimumStep`, ordered by `rank`; the starter names are Trace, Some, Rich and Massive), worth a number of power points to a caster whose gift matches when a place holds it (a creature's step is only sensed and harvested, never drawn on by a cast). Staff own the rows; code compares only the rank. The lowest step, Trace, is what an ordinary room whose condition leans the substance's way reads. _Avoid_: level, tier (those name the Kindled and quality scales), measure.
 
-**Sighting** (#5125):
-A character's record that she has sensed one substance's Primum in one room (`PrimumSighting`), written by a perception check and ended when she leaves. A mage always perceives her own gift's substance without one. A source of another substance she has not perceived is never named to her. _Avoid_: scan, detection, discovery.
+**Sighting** (#5125, #3771):
+A character's record that she has sensed one substance's Primum, or one resonance's charge, in one room (`PrimumSighting`; exactly one of the two is set), written by a perception check and ended when she leaves. A mage always perceives her own gift's substance without one. A source of another substance she has not perceived is never named to her. _Avoid_: scan, detection, discovery.
 
 **Calling up** (#5018; reshaped by #5125):
 Raising the Primum of a gift's substance in the place she stands by one step, for one shared anima amount set once for every substance, with no resonance charge. It happens automatically as part of a cast where the substance is missing (only up to Trace), or with no technique (`call_up_substance`, telnet `callup`). It writes a `PrimumCallUp` that lasts while she stays, and the room sees one line the game writes ("<name> begins to manifest fire in the area."). Never refused for anima. _Avoid_: summon, conjure, generate.
@@ -691,6 +691,3 @@ A resonance a cast works in that the room is also charged with. It adds power to
 
 **Lingering corruption** (#3771):
 Corruption a visitor takes for each scene round she takes part in, in a place whose affinity corrupts her (a CORRUPT pairing where the place acts: in the seeded table a Primal visitor in an Abyssal place), recorded as `CorruptionSource.PLACE`. Never on a wall clock, never in a combat round, never for a character who is away or idle. It comes down only through a Sineater. _Avoid_: dwell damage, taint tick, presence corruption.
-
-**Primum sighting** (#5125, #3771):
-A character's record that she has sensed one thing in one room (`PrimumSighting`): a substance's Primum, or (since #3771) a resonance's charge. Exactly one of the two is set. Written by a perception check, ended when she leaves.

@@ -367,8 +367,8 @@ attachments (both the primary persona's authored identity tags and runtime
 Full reference: `docs/systems/magic.md` "Substances and Primum". `Substance` is one shared list
 (`models/substance.py`); a major gift points at one (`Gift.substance`, null on a minor gift,
 `primum.gift_substance` walks the lineage), and places (`PlacePrimum`), creature kinds
-(`CreaturePrimum`), call-ups (`PrimumCallUp`), sightings (`PrimumSighting`) and items
-(`ItemSubstance`, in `world/items/`) all name it. Rules for code in this area:
+(`CreaturePrimum`), call-ups (`PrimumCallUp`), sightings (`PrimumSighting`, which also
+holds a sighted resonance, #3771) and items (`ItemSubstance`, in `world/items/`) all name it. Rules for code in this area:
 
 - **Compare rows, never names.** A rule reads a substance row and its `SubstanceRelation` rows
   (`relation_kinds_for`), never a gift or a substance by name, and relations never chain.
@@ -1476,7 +1476,8 @@ with a roll that moves it onto the Sineater, who carries it as **the Mire** and 
   `accrue_corruption`, not through `resolve_pull_effects`.
 - `SoulTetherRole` (SINNER / SINEATER), `SineatingPoseRole`, `MagicActivity.SINEATING`, `GainSource`
   `SINEATING`, `MIRE_PURIFIED`, `SUCCUMBED`, `SUCCUMB_BONUS`, `SINEATER_FALL`, `CorruptionSource`
-  `SINEATING_CARRIED` / `INDULGED`, `CorruptionRecoverySource` `SINEATING` / `MIRE_SETTLED`.
+  `SINEATING_CARRIED` / `INDULGED` / `PLACE` (#3771), `CorruptionRecoverySource` `SINEATING` /
+  `MIRE_SETTLED`.
 - `exceptions.py`: `SoulTetherError` (base), `AffinityGateError`, `NoSoulTetherUnlockError`,
   `SoulTetherFormationError`, `SineatingValidationError`, `RescueValidationError`, `SineaterFallenError`
   (both a Sineating and a rescue refusal), `StageAdvanceBonusError`.

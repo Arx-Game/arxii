@@ -1239,7 +1239,8 @@ For implementation reference, the names introduced or finalized:
 - `AlterationKind.MAGE_SCAR`, `AlterationKind.CORRUPTION_TWIST`
 - `CorruptionSource.TECHNIQUE_USE`, `CorruptionSource.SPEC_B_REDIRECT`,
   `CorruptionSource.STAFF_GRANT`, `CorruptionSource.DEFILEMENT`, and, from #5177,
-  `CorruptionSource.SINEATING_CARRIED` and `CorruptionSource.INDULGED`
+  `CorruptionSource.SINEATING_CARRIED` and `CorruptionSource.INDULGED`, and, from #3771,
+  `CorruptionSource.PLACE`
 - `CorruptionRecoverySource.SPEC_B_RESCUE`,
   `CorruptionRecoverySource.PASSIVE_DECAY`,
   `CorruptionRecoverySource.STAFF_GRANT`, and, from #5177,

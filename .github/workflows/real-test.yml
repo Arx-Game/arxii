@@ -205,6 +205,16 @@ jobs:
           from integration_tests.live_seeds import seed_channels_spec
           print(seed_channels_spec(username='e2e_channels_reader'))
           "
+      - name: Seed the rooms and visitors the charged-rooms spec reads
+        # #3771: three accounts, one visitor each, standing beside the Ashen Chapel.
+        run: |
+          uv run arx manage shell -c "
+          from world.seeds.test_account import seed_test_account
+          from integration_tests.live_seeds import seed_charged_rooms_spec
+          for who in ('maren', 'isolde', 'tobias'):
+              print(seed_test_account(username='e2e_charged_' + who, email='e2e_charged_' + who + '@example.com', password='TestPass123!'))
+              print(seed_charged_rooms_spec(username='e2e_charged_' + who, who=who))
+          "
       - name: Seed the fight the thrown-strike spec reads
         # #5026: a character with a throwable dagger and a fire weapon technique, an
         # archer two positions away, and admin rows. The ids go to a JSON file the spec
@@ -274,6 +284,7 @@ jobs:
           e2e/motif-facets.spec.ts e2e/gift-substance.spec.ts
           e2e/thrown-and-enchanted-strike.spec.ts e2e/missives.spec.ts e2e/channels.spec.ts e2e/one-scale.spec.ts
           e2e/family-seats.spec.ts e2e/home-while-connected.spec.ts e2e/life-points.spec.ts
+          e2e/charged-rooms.spec.ts
       - name: Stop the server
         if: always()
         run: uv run arx stop || true

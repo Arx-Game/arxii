@@ -184,9 +184,9 @@ class _Magesight(ResonanceCacheIsolationMixin, JourneyCase):
         sheet = sheet or self.sheet
         return {
             s.substance.name
-            for s in PrimumSighting.objects.filter(character_sheet=sheet).select_related(
-                "substance"
-            )
+            for s in PrimumSighting.objects.filter(
+                character_sheet=sheet, substance__isnull=False
+            ).select_related("substance")
         }
 
 

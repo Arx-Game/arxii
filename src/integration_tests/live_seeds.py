@@ -524,6 +524,187 @@ def seed_gift_substance_spec(*, username: str) -> SubstanceSpecSeed:  # noqa: PL
 
 
 @dataclass(frozen=True)
+class ChargedRoomsSeed:
+    """What `frontend/e2e/charged-rooms.spec.ts` reads back (#3771)."""
+
+    character_id: int
+    character_name: str
+    round_id: int | None
+
+
+#: Names the charged-rooms spec shows on screen. Aura percents are (celestial, primal, abyssal).
+CHARGED_SPEC_ROOM = "The Ashen Chapel"
+CHARGED_SPEC_YARD = "The Cloister Yard"
+CHARGED_SPEC_PEOPLE = {
+    "maren": ("Maren Ashgrave", (80, 10, 10)),
+    "isolde": ("Isolde Vane", (40, 30, 30)),
+    "tobias": ("Tobias Reed", (20, 60, 20)),
+}
+CHARGED_SPEC_LINES = {
+    "heavy": "The chapel's dread bears down on you like a hand on the neck.",
+    "light": "A chill of dread follows you in.",
+    "primal": "The place is working on you. Staying will change you.",
+}
+
+
+def seed_charged_rooms_spec(*, username: str, who: str) -> ChargedRoomsSeed:  # noqa: PLR0915
+    """The Ashen Chapel (Dread 100) off a yard, and *who*, a visitor of *username*'s, in the yard.
+
+    ``who`` is ``maren`` (Celestial-led 80, holds Dread), ``isolde`` (Celestial-led 40) or
+    ``tobias`` (Primal-led 60; a strict scene round is open in the chapel with him and Pip).
+    The world is written once: the two rooms and their exits, Dread at 100 in the chapel, the
+    starter charge steps, the pairings, and the staff's hindrance tiers.
+    """
+    from decimal import Decimal  # noqa: PLC0415
+
+    from django.db import transaction  # noqa: PLC0415
+    from evennia.accounts.models import AccountDB  # noqa: PLC0415
+    from evennia.utils import create  # noqa: PLC0415
+
+    from evennia_extensions.factories import CharacterFactory  # noqa: PLC0415
+    from evennia_extensions.models import PlayerData  # noqa: PLC0415
+    from world.character_sheets.factories import CharacterSheetFactory  # noqa: PLC0415
+    from world.conditions.factories import ConditionTemplateFactory  # noqa: PLC0415
+    from world.magic.constants import (  # noqa: PLC0415
+        AffinityInteractionAggressor,
+        AffinityInteractionKind,
+        ResonanceValence,
+    )
+    from world.magic.factories import (  # noqa: PLC0415
+        AffinityInteractionFactory,
+        CharacterAuraFactory,
+        CharacterResonanceFactory,
+        ResonanceFactory,
+        ensure_canonical_affinities,
+        seed_resonance_charge_tuning,
+    )
+    from world.magic.models import AffinityInteraction  # noqa: PLC0415
+    from world.magic.models.resonance_environment import (  # noqa: PLC0415
+        ResonanceAlignmentBoonTier,
+    )
+    from world.magic.services.gain import tag_room_resonance  # noqa: PLC0415
+    from world.roster.factories import (  # noqa: PLC0415
+        RosterEntryFactory,
+        RosterTenureFactory,
+    )
+    from world.roster.models import RosterEntry  # noqa: PLC0415
+    from world.roster.services.selection import set_selected_entry  # noqa: PLC0415
+    from world.scenes.constants import (  # noqa: PLC0415
+        RoundStatus,
+        SceneRoundMode,
+        SceneRoundStartReason,
+    )
+    from world.scenes.factories import (  # noqa: PLC0415
+        SceneRoundFactory,
+        SceneRoundParticipantFactory,
+    )
+    from world.scenes.models import SceneRound  # noqa: PLC0415
+
+    name, (celestial_pct, primal_pct, abyssal_pct) = CHARGED_SPEC_PEOPLE[who]
+
+    def person(person_name: str, percents: tuple[int, int, int], room, account=None):
+        character = CharacterFactory(db_key=person_name, location=room)
+        sheet = CharacterSheetFactory(character=character)
+        CharacterAuraFactory(
+            character=sheet,
+            celestial=Decimal(percents[0]),
+            primal=Decimal(percents[1]),
+            abyssal=Decimal(percents[2]),
+        )
+        entry = RosterEntryFactory(character_sheet=sheet)
+        if account is not None:
+            player_data, _ = PlayerData.objects.get_or_create(account=account)
+            RosterTenureFactory(roster_entry=entry, player_data=player_data, end_date=None)
+            character.db_account = account
+            character.save()
+        return sheet, entry
+
+    with transaction.atomic():
+        celestial, primal, abyssal = ensure_canonical_affinities()
+        seed_resonance_charge_tuning()
+        account = AccountDB.objects.get(username=username)
+        existing = RosterEntry.objects.filter(character_sheet__character__db_key=name).first()
+        yard = chapel = None
+        if not AffinityInteraction.objects.filter(
+            source_affinity=celestial, environment_affinity=abyssal
+        ).exists():
+            env = AffinityInteractionAggressor.ENVIRONMENT
+            for source, place, valence, kind in (
+                (celestial, abyssal, ResonanceValence.OPPOSED, AffinityInteractionKind.REJECT),
+                (primal, abyssal, ResonanceValence.OPPOSED, AffinityInteractionKind.CORRUPT),
+                (abyssal, abyssal, ResonanceValence.ALIGNED, AffinityInteractionKind.AMPLIFY),
+            ):
+                AffinityInteractionFactory(
+                    source_affinity=source,
+                    environment_affinity=place,
+                    valence=valence,
+                    kind=kind,
+                    aggressor=env,
+                )
+            AffinityInteraction.objects.clear_cache()
+            for source, minimum, template_name, line in (
+                (celestial, 1, "Chilled by Dread", CHARGED_SPEC_LINES["light"]),
+                (celestial, 60, "Crushed by Dread", CHARGED_SPEC_LINES["heavy"]),
+                (primal, 1, "Worked on by Dread", CHARGED_SPEC_LINES["primal"]),
+            ):
+                tier = ResonanceAlignmentBoonTier(
+                    affinity_interaction=AffinityInteraction.objects.get(
+                        source_affinity=source, environment_affinity=abyssal
+                    ),
+                    min_magnitude=minimum,
+                    condition_template=ConditionTemplateFactory(
+                        name=template_name, player_description=line
+                    ),
+                )
+                tier.full_clean()
+                tier.save()
+            dread = ResonanceFactory(name="Dread", affinity=abyssal)
+            yard = create.create_object("typeclasses.rooms.Room", key=CHARGED_SPEC_YARD)
+            chapel = create.create_object("typeclasses.rooms.Room", key=CHARGED_SPEC_ROOM)
+            create.create_object(
+                "typeclasses.exits.Exit", key="chapel", location=yard, destination=chapel
+            )
+            create.create_object(
+                "typeclasses.exits.Exit", key="yard", location=chapel, destination=yard
+            )
+            row = tag_room_resonance(chapel.room_profile, dread)
+            row.value = 100
+            row.save(update_fields=["value"])
+        else:
+            from evennia.objects.models import ObjectDB  # noqa: PLC0415
+
+            yard = ObjectDB.objects.get(db_key=CHARGED_SPEC_YARD)
+            chapel = ObjectDB.objects.get(db_key=CHARGED_SPEC_ROOM)
+        if existing is None:
+            sheet, entry = person(name, (celestial_pct, primal_pct, abyssal_pct), yard, account)
+            if who == "maren":
+                dread = ResonanceFactory(name="Dread", affinity=abyssal)
+                CharacterResonanceFactory(
+                    character_sheet=sheet, resonance=dread, balance=5, lifetime_earned=5
+                )
+        else:
+            sheet, entry = existing.character_sheet, existing
+        set_selected_entry(PlayerData.objects.get(account=account), entry)
+        round_id = None
+        if who == "tobias":
+            open_round = SceneRound.objects.filter(room=chapel.room_profile).first()
+            if open_round is None:
+                open_round = SceneRoundFactory(
+                    room=chapel.room_profile,
+                    status=RoundStatus.DECLARING,
+                    round_number=1,
+                    mode=SceneRoundMode.STRICT,
+                    start_reason=SceneRoundStartReason.OPT_IN,
+                    advance_quorum_pct=100,
+                )
+                SceneRoundParticipantFactory(scene_round=open_round, character_sheet=sheet)
+                pip_sheet, _pip_entry = person("Pip Marlow", (20, 60, 20), chapel)
+                SceneRoundParticipantFactory(scene_round=open_round, character_sheet=pip_sheet)
+            round_id = open_round.pk
+    return ChargedRoomsSeed(character_id=sheet.character.pk, character_name=name, round_id=round_id)
+
+
+@dataclass(frozen=True)
 class ChannelsSeed:
     """What `frontend/e2e/channels.spec.ts` reads back (#3299)."""
 
