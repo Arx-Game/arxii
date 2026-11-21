@@ -84,7 +84,7 @@ test.describe('walking into the Ashen Chapel', () => {
 
     await expect(page.getByText(LINES.heavy).first()).toBeVisible({ timeout: 15000 });
     await expect(page.getByText(LINES.light)).toHaveCount(0);
-    await expect.poll(() => carried(page)).toContain('Crushed by Dread');
+    await expect.poll(() => carried(page)).toContain('Crushed by the Place');
     const panel = page.getByTestId('primum-panel');
     await expect(panel).toContainText('You sense');
     await expect(page.getByTestId('charge-row')).toContainText('Dread: Overwhelming');
@@ -92,7 +92,7 @@ test.describe('walking into the Ashen Chapel', () => {
     await page.screenshot({ path: test.info().outputPath('01-maren-chapel.png'), fullPage: true });
 
     await walk(page, 'yard');
-    await expect.poll(() => carried(page)).not.toContain('Crushed by Dread');
+    await expect.poll(() => carried(page)).not.toContain('Crushed by the Place');
     await expect(page.getByTestId('charge-row')).toHaveCount(0);
   });
 
@@ -103,7 +103,7 @@ test.describe('walking into the Ashen Chapel', () => {
 
     await expect(page.getByText(LINES.light).first()).toBeVisible({ timeout: 15000 });
     await expect(page.getByText(LINES.heavy)).toHaveCount(0);
-    await expect.poll(() => carried(page)).toContain('Chilled by Dread');
+    await expect.poll(() => carried(page)).toContain('Chilled by the Place');
     await expect(page.getByTestId('charge-row')).toHaveCount(0);
     await expect(page.getByText('Dread', { exact: false })).toHaveCount(0);
     await page.screenshot({
@@ -121,7 +121,7 @@ test.describe('walking into the Ashen Chapel', () => {
     await walk(page, 'chapel');
 
     await expect(page.getByText(LINES.primal).first()).toBeVisible({ timeout: 15000 });
-    await expect.poll(() => carried(page)).toContain('Worked on by Dread');
+    await expect.poll(() => carried(page)).toContain('Worked on by the Place');
     await expect(page.getByTestId('charge-row')).toHaveCount(0);
 
     const dispatch = async (key: string) => {

@@ -614,9 +614,12 @@ def seed_charged_rooms_spec(*, username: str, who: str) -> ChargedRoomsSeed:  # 
         entry = RosterEntryFactory(character_sheet=sheet)
         if account is not None:
             player_data, _ = PlayerData.objects.get_or_create(account=account)
-            RosterTenureFactory(roster_entry=entry, player_data=player_data, end_date=None)
+            RosterTenureFactory(
+                roster_entry=entry, player_data=player_data, player_number=1, end_date=None
+            )
             character.db_account = account
             character.save()
+            account.at_post_create_character(character)
         return sheet, entry
 
     with transaction.atomic():
@@ -643,9 +646,9 @@ def seed_charged_rooms_spec(*, username: str, who: str) -> ChargedRoomsSeed:  # 
                 )
             AffinityInteraction.objects.clear_cache()
             for source, minimum, template_name, line in (
-                (celestial, 1, "Chilled by Dread", CHARGED_SPEC_LINES["light"]),
-                (celestial, 60, "Crushed by Dread", CHARGED_SPEC_LINES["heavy"]),
-                (primal, 1, "Worked on by Dread", CHARGED_SPEC_LINES["primal"]),
+                (celestial, 1, "Chilled by the Place", CHARGED_SPEC_LINES["light"]),
+                (celestial, 60, "Crushed by the Place", CHARGED_SPEC_LINES["heavy"]),
+                (primal, 1, "Worked on by the Place", CHARGED_SPEC_LINES["primal"]),
             ):
                 tier = ResonanceAlignmentBoonTier(
                     affinity_interaction=AffinityInteraction.objects.get(
