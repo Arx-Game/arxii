@@ -5133,7 +5133,10 @@ shared by the staff panel, the room panel, the cast and the tick). Four parts:
    ALIGNED with magnitude above zero, or OPPOSED where the interaction's aggressor is the environment
    and her aura has not overpowered it (`environment_acts_unopposed`, the rule `_is_opposed_backfire`
    shares). The tier is the highest `ResonanceAlignmentBoonTier` the magnitude reaches; the condition
-   clears on the next move (`clear_resonance_alignment`). An opposed visitor reads the condition's
+   clears on the next move (`clear_resonance_alignment`). Logging in meets the place again: the first
+   session's entry (`Character._reconcile_alignment`) runs the same reconcile, so a relog does not
+   shed a hindrance. Arrival by a dream, wake or starting-room door that sets the location directly
+   does not reach the hook (the aligned boon already behaved so). An opposed visitor reads the condition's
    `player_description` as one line, verbatim; the aligned boon stays silent. Nothing blocks a move.
 2. **Matched power.** `resonance_match_lines(character, technique, room)`
    (`services/resonance_match.py`) returns one `(label, power)` per resonance the cast works in

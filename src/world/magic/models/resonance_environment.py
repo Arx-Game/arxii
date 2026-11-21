@@ -420,10 +420,7 @@ class ResonanceEnvironmentConfig(SharedMemoryModel):
     resonance_match_power_cap = models.PositiveSmallIntegerField(
         verbose_name="Most match power a cast can gain",
         default=6,
-        help_text=(
-            "Several matching resonances add up to this much power and no more, before her "
-            "gift thread scales each one."
-        ),
+        help_text="Several matching resonances add up to this much power and no more.",
     )
 
     updated_at = models.DateTimeField(auto_now=True)
@@ -462,9 +459,7 @@ class ResonanceChargeStep(NaturalKeyMixin, SharedMemoryModel):
         validators=[MinValueValidator(1)],
         help_text="The order of the step (1, 2, 3...). Code knows only this.",
     )
-    name = models.CharField(
-        max_length=50, unique=True, help_text="The word a character who senses the charge reads."
-    )
+    name = models.CharField(max_length=50, unique=True)
     starts_at = models.PositiveIntegerField(
         unique=True,
         help_text="The least charge a room holds in a resonance to read as this step.",

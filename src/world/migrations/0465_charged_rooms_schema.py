@@ -36,7 +36,6 @@ class Migration(migrations.Migration):
                 (
                     "name",
                     models.CharField(
-                        help_text="The word a character who senses the charge reads.",
                         max_length=50,
                         unique=True,
                     ),
@@ -87,7 +86,7 @@ class Migration(migrations.Migration):
             name="resonance_match_power_cap",
             field=models.PositiveSmallIntegerField(
                 default=6,
-                help_text="Several matching resonances add up to this much power and no more, before her gift thread scales each one.",
+                help_text="Several matching resonances add up to this much power and no more.",
                 verbose_name="Most match power a cast can gain",
             ),
         ),
