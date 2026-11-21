@@ -3241,27 +3241,26 @@ class ResonanceAlignmentBoonTierAdmin(admin.ModelAdmin):
     list_select_related = ["affinity_interaction", "condition_template"]
     autocomplete_fields = ["condition_template"]
     raw_id_fields = ["affinity_interaction"]
-    readonly_fields = ["compared_with"]
-    fields = ["affinity_interaction", "min_magnitude", "compared_with", "condition_template"]
 
-    @admin.display(description="")
-    def compared_with(self, obj: ResonanceAlignmentBoonTier | None) -> str:
-        """What Min magnitude is compared with, and the charge steps now (the demo's note)."""
+    def get_form(self, request, obj=None, **kwargs):
+        """Put the read-only note in Min magnitude's help line, as the demo draws it."""
+        form = super().get_form(request, obj, **kwargs)
         severity = ""
         if obj is not None and obj.affinity_interaction_id is not None:
             severity = f" ({obj.affinity_interaction.severity_multiplier})"
         steps = " · ".join(
             f"{step.name} from {step.starts_at}" for step in ResonanceChargeStep.objects.all()
         )
-        return format_html(
+        form.base_fields["min_magnitude"].help_text = format_html(
             '<div style="border:1px solid var(--hairline-color,#ccc);border-radius:3px;'
-            'padding:6px 8px;color:var(--body-quiet-color,#666);font-size:12px">'
+            'padding:6px 8px;font-size:12px">'
             "Compared with: the room's charge in the place's affinity, added up over its "
             "resonances, times the visitor's aura share, times this pairing's severity{}.<br>"
             "Charge steps now: {}.</div>",
             severity,
             steps or "none",
         )
+        return form
 
 
 @admin.register(BeginningsRitualGrant)
