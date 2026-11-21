@@ -138,6 +138,48 @@ class TierConditionClearingTest(ResonanceCacheIsolationMixin, TestCase):
         self.assertIn("condition_template", caught.exception.message_dict)
 
 
+class ChargedRoomAdminPagesTest(ResonanceCacheIsolationMixin, TestCase):
+    """The admin pages staff author charged rooms on show what the approved demo draws."""
+
+    def test_the_tier_form_lists_the_steps_in_a_note_beside_min_magnitude(self) -> None:
+        from django.urls import reverse
+        from evennia.accounts.models import AccountDB
+
+        staff = AccountDB.objects.create_superuser(
+            "charged3771", "charged@example.com", "pw-123456"
+        )
+        ResonanceChargeStepFactory(rank=1, name="Faint", starts_at=1)
+        ResonanceChargeStepFactory(rank=2, name="Marked", starts_at=25)
+        self.client.force_login(staff)
+
+        page = self.client.get(reverse("admin:arxii_resonancealignmentboontier_add"))
+
+        self.assertContains(page, "Compared with: the room's charge in the place's")
+        self.assertContains(page, "Faint from 1 · Marked from 25")
+        self.assertContains(page, "Min magnitude")
+
+    def test_the_config_page_has_the_steps_inline_and_the_cap_field(self) -> None:
+        from django.urls import reverse
+        from evennia.accounts.models import AccountDB
+
+        staff = AccountDB.objects.create_superuser(
+            "charged3772", "charged2@example.com", "pw-123456"
+        )
+        config = get_resonance_environment_config()
+        self.client.force_login(staff)
+
+        page = self.client.get(
+            reverse("admin:arxii_resonanceenvironmentconfig_change", args=[config.pk])
+        )
+
+        for label in (
+            "Resonance charge steps",
+            "Corruption per round",
+            "Most match power a cast can gain",
+        ):
+            self.assertContains(page, label)
+
+
 class MatchPowerTest(ResonanceCacheIsolationMixin, TestCase):
     """The summed match power is capped, and only a resonance her gift thread holds counts."""
 

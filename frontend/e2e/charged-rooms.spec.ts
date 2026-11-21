@@ -78,22 +78,22 @@ test.describe('walking into the Ashen Chapel', () => {
     page,
   }) => {
     await enterWorld(page, 'maren');
-    await expect(page.getByTestId('charge-panel')).toHaveCount(0);
+    await expect(page.getByTestId('charge-row')).toHaveCount(0);
 
     await walk(page, 'chapel');
 
     await expect(page.getByText(LINES.heavy).first()).toBeVisible({ timeout: 15000 });
     await expect(page.getByText(LINES.light)).toHaveCount(0);
     await expect.poll(() => carried(page)).toContain('Crushed by Dread');
-    const panel = page.getByTestId('charge-panel');
+    const panel = page.getByTestId('primum-panel');
     await expect(panel).toContainText('You sense');
-    await expect(panel).toContainText('Dread: Overwhelming');
+    await expect(page.getByTestId('charge-row')).toContainText('Dread: Overwhelming');
     await expect(panel).not.toContainText(/100/);
     await page.screenshot({ path: test.info().outputPath('01-maren-chapel.png'), fullPage: true });
 
     await walk(page, 'yard');
     await expect.poll(() => carried(page)).not.toContain('Crushed by Dread');
-    await expect(page.getByTestId('charge-panel')).toHaveCount(0);
+    await expect(page.getByTestId('charge-row')).toHaveCount(0);
   });
 
   test('a weaker Celestial reads the lighter line and no charge', async ({ page }) => {
@@ -104,7 +104,7 @@ test.describe('walking into the Ashen Chapel', () => {
     await expect(page.getByText(LINES.light).first()).toBeVisible({ timeout: 15000 });
     await expect(page.getByText(LINES.heavy)).toHaveCount(0);
     await expect.poll(() => carried(page)).toContain('Chilled by Dread');
-    await expect(page.getByTestId('charge-panel')).toHaveCount(0);
+    await expect(page.getByTestId('charge-row')).toHaveCount(0);
     await expect(page.getByText('Dread', { exact: false })).toHaveCount(0);
     await page.screenshot({
       path: test.info().outputPath('02-isolde-chapel.png'),
@@ -122,7 +122,7 @@ test.describe('walking into the Ashen Chapel', () => {
 
     await expect(page.getByText(LINES.primal).first()).toBeVisible({ timeout: 15000 });
     await expect.poll(() => carried(page)).toContain('Worked on by Dread');
-    await expect(page.getByTestId('charge-panel')).toHaveCount(0);
+    await expect(page.getByTestId('charge-row')).toHaveCount(0);
 
     const dispatch = async (key: string) => {
       const res = await page.request.post(`/api/actions/characters/${id}/dispatch/`, {
@@ -134,7 +134,7 @@ test.describe('walking into the Ashen Chapel', () => {
     await dispatch('force_resolve_round');
 
     // Corruption made him a holder of Dread, so the panel now shows him the band.
-    await expect(page.getByTestId('charge-panel')).toContainText('Dread: Overwhelming', {
+    await expect(page.getByTestId('charge-row')).toContainText('Dread: Overwhelming', {
       timeout: 15000,
     });
     await page.screenshot({

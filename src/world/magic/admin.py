@@ -3228,43 +3228,40 @@ class ResonanceTierAdmin(admin.ModelAdmin):
     search_fields = ["name"]
 
 
-class ResonanceAlignmentBoonTierForm(forms.ModelForm):
-    """The tier row's form: Min magnitude carries a note of what it is compared against (#3771)."""
-
-    class Meta:
-        model = ResonanceAlignmentBoonTier
-        fields = ["affinity_interaction", "min_magnitude", "condition_template"]
-        labels = {
-            "affinity_interaction": "Affinity interaction",
-            "min_magnitude": "Min magnitude",
-            "condition_template": "Condition template",
-        }
-
-    def __init__(self, *args, **kwargs) -> None:
-        super().__init__(*args, **kwargs)
-        steps = ", ".join(
-            f"{step.name} from {step.starts_at}" for step in ResonanceChargeStep.objects.all()
-        )
-        self.fields["min_magnitude"].help_text = format_html(
-            "Compared with: the room's charge in the place's affinity, added up over its "
-            "resonances, times the visitor's aura share, times this pairing's severity.<br>"
-            "Charge steps now: {}.",
-            steps or "none",
-        )
-
-
 @admin.register(ResonanceAlignmentBoonTier)
 class ResonanceAlignmentBoonTierAdmin(admin.ModelAdmin):
     """#3831, #3771 - the condition a pairing puts on a visitor at a magnitude threshold.
 
     An aligned pairing takes a boon. An opposed pairing where the place acts takes a hindrance.
+    A read-only box beside Min magnitude says what the number is compared with and lists the
+    charge steps now.
     """
 
-    form = ResonanceAlignmentBoonTierForm
     list_display = ["affinity_interaction", "min_magnitude", "condition_template"]
     list_select_related = ["affinity_interaction", "condition_template"]
     autocomplete_fields = ["condition_template"]
     raw_id_fields = ["affinity_interaction"]
+    readonly_fields = ["compared_with"]
+    fields = ["affinity_interaction", "min_magnitude", "compared_with", "condition_template"]
+
+    @admin.display(description="")
+    def compared_with(self, obj: ResonanceAlignmentBoonTier | None) -> str:
+        """What Min magnitude is compared with, and the charge steps now (the demo's note)."""
+        severity = ""
+        if obj is not None and obj.affinity_interaction_id is not None:
+            severity = f" ({obj.affinity_interaction.severity_multiplier})"
+        steps = " · ".join(
+            f"{step.name} from {step.starts_at}" for step in ResonanceChargeStep.objects.all()
+        )
+        return format_html(
+            '<div style="border:1px solid var(--hairline-color,#ccc);border-radius:3px;'
+            'padding:6px 8px;color:var(--body-quiet-color,#666);font-size:12px">'
+            "Compared with: the room's charge in the place's affinity, added up over its "
+            "resonances, times the visitor's aura share, times this pairing's severity{}.<br>"
+            "Charge steps now: {}.</div>",
+            severity,
+            steps or "none",
+        )
 
 
 @admin.register(BeginningsRitualGrant)

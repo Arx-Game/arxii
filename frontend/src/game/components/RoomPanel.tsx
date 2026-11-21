@@ -41,7 +41,6 @@ import { BoardPanel } from '@/boards/components/BoardPanel';
 import { useBoardForRoomQuery } from '@/boards/queries';
 import { RoomAuraPicker } from './room-panel/RoomAuraPicker';
 import { SceneHighlightsPanel } from './room-panel/SceneHighlightsPanel';
-import { ChargePanel } from './room-panel/ChargePanel';
 import { PrimumPanel } from './room-panel/PrimumPanel';
 
 /** Resolves the room's LOCATION board and renders it once loaded (#3286). */
@@ -394,9 +393,9 @@ export function RoomPanel({
 
       {scene && <SceneHighlightsPanel sceneId={scene.id} />}
 
-      {room.primum && <PrimumPanel primum={room.primum} characterId={characterId ?? null} />}
-
-      {room.charge && <ChargePanel charge={room.charge} />}
+      {room.primum && (
+        <PrimumPanel primum={room.primum} charge={room.charge} characterId={characterId ?? null} />
+      )}
 
       <CharactersList
         characters={room.characters}

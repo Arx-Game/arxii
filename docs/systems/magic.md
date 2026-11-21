@@ -5151,7 +5151,7 @@ shared by the staff panel, the room panel, the cast and the tick). Four parts:
    substance or a resonance (one, by a check constraint), written by the `REVEAL_PRIMUM` Magesight
    effect (`reveal` returns `Revealed`) and cleared by `clear_sightings`. The `room_state` frame carries
    a viewer-relative `charge` block (`serializers_charge.py`), `look` ends with `You sense <resonance>
-   here: <band>.`, and the room panel shows `ChargePanel`. Band words only, never a number.
+   here: <band>.`, and the room panel lists it under the one "You sense" heading beside Primum (`PrimumPanel`). Band words only, never a number.
 4. **Lingering.** `tick_place_dwell(sheets)` (`services/place_dwell.py`, `CorruptionSource.PLACE`)
    accrues corruption for a visitor whose acting aura a CORRUPT pairing makes the place act on: the
    band's `dwell_corruption` for each resonance of the place's affinity, times her aura share in her

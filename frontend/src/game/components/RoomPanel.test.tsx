@@ -166,6 +166,58 @@ describe('RoomPanel Primum', () => {
     expect(screen.getByText('You see this until you leave the place.')).toBeInTheDocument();
   });
 
+  it('shows the charge she senses under the one "You sense" heading, beside Primum', () => {
+    renderWithProviders(
+      <RoomPanel
+        character="Aria"
+        room={{
+          ...room,
+          primum: {
+            sensed: [{ substance_id: 3, substance_name: 'fire', step_name: 'Massive' }],
+            line: 'You sense fire Primum: Massive.',
+            harvestable: [],
+          },
+          charge: {
+            sensed: [
+              {
+                resonance_id: 7,
+                resonance_name: 'Dread',
+                affinity_name: 'Abyssal',
+                step_name: 'Heavy',
+                from_sighting: true,
+              },
+            ],
+            line: 'You sense Dread here: Heavy.',
+          },
+        }}
+        scene={null}
+      />
+    );
+
+    expect(screen.getAllByText('You sense')).toHaveLength(1);
+    const rows = within(screen.getByTestId('primum-panel'))
+      .getAllByRole('listitem')
+      .map((item) => item.textContent);
+    expect(rows).toEqual(['Fire Primum: Massive', 'Dread: Heavy']);
+    expect(screen.getByText('You see this until you leave the place.')).toBeInTheDocument();
+  });
+
+  it('draws no heading when she senses neither Primum nor charge', () => {
+    renderWithProviders(
+      <RoomPanel
+        character="Aria"
+        room={{
+          ...room,
+          primum: { sensed: [], line: '', harvestable: [] },
+          charge: { sensed: [], line: '' },
+        }}
+        scene={null}
+      />
+    );
+
+    expect(screen.queryByText('You sense')).not.toBeInTheDocument();
+  });
+
   it('shows nothing about Primum the viewer does not sense', () => {
     renderWithProviders(
       <RoomPanel
