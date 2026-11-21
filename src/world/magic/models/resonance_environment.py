@@ -457,7 +457,7 @@ class ResonanceChargeStep(NaturalKeyMixin, SharedMemoryModel):
     rank = models.PositiveSmallIntegerField(
         unique=True,
         validators=[MinValueValidator(1)],
-        help_text="The order of the step (1, 2, 3...). Code knows only this.",
+        help_text="1 is the least charge. The game knows only this order.",
     )
     name = models.CharField(max_length=50, unique=True)
     starts_at = models.PositiveIntegerField(

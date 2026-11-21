@@ -28,7 +28,7 @@ class Migration(migrations.Migration):
                 (
                     "rank",
                     models.PositiveSmallIntegerField(
-                        help_text="The order of the step (1, 2, 3...). Code knows only this.",
+                        help_text="1 is the least charge. The game knows only this order.",
                         unique=True,
                         validators=[django.core.validators.MinValueValidator(1)],
                     ),
