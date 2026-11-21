@@ -5194,7 +5194,7 @@ state on a room and the tuning rows are config, so neither is exported.
 - `CreaturePrimum` (a kind of creature, on `CreatureTemplate`): the `amount` a slain one
   carries. `CombatOpponent.primum_harvested_at` stamps a slain creature once harvested.
 - `PrimumCallUp`: what a caster (or a scene's GM) called up. Transient.
-- `PrimumSighting`: what a character has sensed in a room. Transient.
+- `PrimumSighting`: what a character has sensed in a room (a substance's Primum or a resonance's charge). Transient.
 - `ItemSubstance` (`world/items/primum_models.py`): the substance an item carries and the step
   it carries it at (see `docs/systems/items.md` "Crafting with Primum").
 
