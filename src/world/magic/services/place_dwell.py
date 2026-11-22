@@ -19,6 +19,8 @@ from decimal import Decimal
 import math
 from typing import TYPE_CHECKING
 
+from django.db import transaction
+
 from evennia_extensions.models import RoomProfile
 from world.magic.constants import AffinityInteractionKind
 from world.magic.models import CharacterResonance
@@ -75,8 +77,10 @@ def _corrupting_effect(sheet: CharacterSheet) -> tuple[ResonanceEnvironmentEffec
 def _tick_one(sheet: CharacterSheet, steps: list[ResonanceChargeStep]) -> None:
     """One character's lingering corruption for one round she took part in."""
     found = _corrupting_effect(sheet)
+    if found is None:
+        return
     aura = acting_aura(sheet)
-    if found is None or aura is None:
+    if aura is None:
         return
     effect, room = found
     share = aura.percent_for(effect.source_affinity) / Decimal(100)
@@ -104,7 +108,9 @@ def _tick_one(sheet: CharacterSheet, steps: list[ResonanceChargeStep]) -> None:
             if not held_before:
                 # Corruption makes her a holder of the resonance (ADR-3771-A, the recorded
                 # exception), so what she senses here changed: show her panel the new band.
-                sheet.character.send_room_state()
+                # After the commit, so the frame reads the corruption row this round wrote
+                # (and is never sent for a round that rolled back).
+                transaction.on_commit(sheet.character.send_room_state)
 
 
 def tick_place_dwell(sheets: Iterable[CharacterSheet]) -> None:
@@ -118,9 +124,11 @@ def tick_place_dwell(sheets: Iterable[CharacterSheet]) -> None:
     the first band, or no authored bands accrue nothing.
 
     The caller decides who took part (declared, present, able to act); this never decides
-    that and never ticks anyone else. "Idle" means has not acted in the round, not "has no
-    live session": there is no clock here, so a character who declared and then went away is
-    ticked only when the round she declared in resolves.
+    that and never ticks anyone else. The aura gate in ``_corrupting_effect`` is also the NPC
+    exclusion: only a character with a ``CharacterAura`` is ever ticked, so a non-player
+    character in the room, or a sheet not yet finalized, accrues nothing. "Idle" means has not
+    acted in the round, not "has no live session": there is no clock here, so a character who
+    declared and then went away is ticked only when the round she declared in resolves.
     """
     steps = charge_steps()
     if not steps:

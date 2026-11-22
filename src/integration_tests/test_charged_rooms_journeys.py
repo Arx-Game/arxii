@@ -16,6 +16,7 @@ from __future__ import annotations
 from decimal import Decimal
 from unittest.mock import PropertyMock, patch
 
+from django.test import override_settings
 from django.urls import reverse
 from rest_framework import status
 
@@ -26,6 +27,7 @@ from world.checks.factories import ConsequenceEffectFactory, ConsequenceFactory
 from world.checks.test_helpers import force_check_outcome
 from world.conditions.factories import ConditionTemplateFactory
 from world.conditions.models import ConditionInstance
+from world.dreams.services import start_dreamwalk
 from world.magic.constants import (
     AffinityInteractionAggressor,
     AffinityInteractionKind,
@@ -231,6 +233,50 @@ class ArrivingInAChargedRoom(_ChargedRooms):
         self.enter(self.maren, self.yard)
 
         self.assertEqual(self.carried(self.maren), set())
+
+
+@override_settings(SEED_SAMPLE_CONTENT=True)
+class WakingFromADreamIntoAnotherRoom(_ChargedRooms):
+    """The dream's escape lever puts a waking dreamer in her host's room without a move.
+
+    The location is written directly, so no arrival hook runs: the place's condition has to be
+    reconciled on that path too, or the old room's hindrance stays and the new room's is
+    never laid.
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+        from world.vitals.seeds import (
+            ensure_dream_room,
+            ensure_foundational_capabilities,
+            ensure_sleeping_condition,
+        )
+
+        ensure_foundational_capabilities()
+        ensure_sleeping_condition()
+        ensure_dream_room()
+        self.host = self.make_player("Host", room=self.yard)
+
+    def sleep_and_wake_at(self, sleeper, host_room) -> None:
+        self.host.move_to(host_room, quiet=True)
+        self.assertTrue(self.web(sleeper, "sleep").detail.success)
+        start_dreamwalk(dreamer=sleeper.sheet_data, host=self.host.sheet_data)
+        self.assertTrue(self.web(sleeper, "wake").detail.success)
+        self.assertEqual(sleeper.location, host_room)
+
+    def test_the_hindrance_of_the_room_she_fell_asleep_in_does_not_follow_her(self) -> None:
+        self.enter(self.maren, self.chapel)
+        self.assertEqual(self.carried(self.maren), {"Crushed by Dread"})
+
+        self.sleep_and_wake_at(self.maren, self.yard)
+
+        self.assertEqual(self.carried(self.maren), set())
+
+    def test_the_room_she_wakes_in_lays_its_hindrance_and_tells_her(self) -> None:
+        self.sleep_and_wake_at(self.maren, self.chapel)
+
+        self.assertEqual(self.carried(self.maren), {"Crushed by Dread"})
+        self.assertIn(HEAVY_LINE, self.said(self.maren))
 
 
 class ReadingARoomsCharge(_ChargedRooms):

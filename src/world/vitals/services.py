@@ -1786,16 +1786,27 @@ def _wake_roll_blocked(
     return None
 
 
-def _maybe_move_to_destination(character: ObjectDB, destination_room: ObjectDB | None) -> None:  # noqa: OBJECTDB_PARAM
+def _maybe_move_to_destination(
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM
+    destination_room: ObjectDB | None,  # noqa: OBJECTDB_PARAM
+    character_sheet: CharacterSheet,
+) -> None:
     """Move a waking character to their dreamwalk destination (#2290 escape lever).
 
-    Called after a successful wake when ``destination_room`` is provided.
-    Uses Evennia's ``move_object`` so room-state broadcasts fire normally.
+    Called after a successful wake when ``destination_room`` is provided. The location is
+    written directly, so no ``at_post_move`` runs: the place's resonance condition is
+    reconciled here instead, so the old room's hindrance goes and the new room's is laid
+    (#3771).
     """
+    from world.magic.services.resonance_environment import (  # noqa: PLC0415
+        refresh_resonance_alignment,
+    )
+
     if destination_room is None:
         return
     character.location = destination_room
     character.save(update_fields=["db_location"])
+    refresh_resonance_alignment(character_sheet=character_sheet)
 
 
 def attempt_wake(
@@ -1835,7 +1846,7 @@ def attempt_wake(
     character = character_sheet.character
     if instance.expires_at is not None and now >= instance.expires_at:
         remove_condition(character, instance.condition)
-        _maybe_move_to_destination(character, destination_room)
+        _maybe_move_to_destination(character, destination_room, character_sheet)
         return WakeResult(
             attempted=True, woke=True, message="You claw your way back to consciousness."
         )
@@ -1859,7 +1870,7 @@ def attempt_wake(
     result = perform_check_with_modifiers(character, check_type, target_difficulty=difficulty)
     if int(result.success_level) >= 0:
         remove_condition(character, instance.condition)
-        _maybe_move_to_destination(character, destination_room)
+        _maybe_move_to_destination(character, destination_room, character_sheet)
         return WakeResult(
             attempted=True, woke=True, message="You claw your way back to consciousness."
         )

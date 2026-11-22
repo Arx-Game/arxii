@@ -588,14 +588,12 @@ def clear_resonance_alignment(*, character_sheet: CharacterSheet) -> None:
     condition of its own. Every other ConditionInstance is untouched. Idempotent — no-op if no
     buff is present.
 
-    Hot-path zero-repeated-query design: called on every character move (T9 wires it into
-    at_post_move). Uses ``character.conditions`` (the cached ConditionHandler installed as a
-    cached_property on ObjectParent/Character). After the handler is warmed (first access per
-    identity-map lifetime), subsequent calls are query-free — the handler caches active
-    ConditionInstances; ``instances_for_templates`` filters in Python.
-
-    Common no-buff case (non-magical characters / non-aligned rooms): handler already warm
-    → boon_templates cached → empty Python intersection → return. ZERO queries.
+    Hot path, called on every character move (``at_post_move``) and on logout. The tier
+    templates come from a process-cached set, and ``character.conditions`` is the cached
+    ConditionHandler: once it is warm the match is a Python filter over its active list. The
+    first call after the handler is cold (or after ``remove_condition`` invalidates it) reads
+    the character's active conditions once. A character carrying none of ours costs that read
+    and no write.
     """
     boon_templates = ResonanceAlignmentBoonTier.objects.boon_condition_templates()
     character = character_sheet.character
@@ -701,12 +699,18 @@ def refresh_resonance_alignment(*, character_sheet: CharacterSheet) -> None:
         return
 
     # Step 7: apply; idempotent by construction (step 1 cleared all prior tier conditions).
-    apply_condition(
+    applied = apply_condition(
         character,
         tier.condition_template,
         source_description=RESONANCE_ALIGNMENT_SOURCE,
     )
-    if effect.valence == ResonanceValence.OPPOSED and tier.condition_template.player_description:
+    # The line tells her the place is working on her, so it is sent only when the condition
+    # landed: a prevented or cancelled application leaves her carrying nothing to explain.
+    if (
+        applied.success
+        and effect.valence == ResonanceValence.OPPOSED
+        and tier.condition_template.player_description
+    ):
         character.msg(tier.condition_template.player_description)
 
 

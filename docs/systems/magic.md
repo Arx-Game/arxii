@@ -5238,7 +5238,7 @@ out of the rite settled, `steps_past == 0` (owner ruling 2026-11-14). Journeys a
 |-------|---------|------------|
 | `AffinityInteraction` | 9 directed (caster, place) affinity pairing rows; tuning table | `source_affinity` FK, `environment_affinity` FK, `valence` (ALIGNED/OPPOSED), `kind` (AMPLIFY/REJECT/REPEL/CORRUPT), `severity`, `consequence_pool` FK (nullable — OPPOSED backfire pool) |
 | `ResonanceEnvironmentConfig` | Singleton with scalar tuning coefficients | `backfire_base_difficulty_level`, `backfire_difficulty_per_magnitude_tenths`, `resonance_match_power_cap` (#3771), the Primum and harvest tuning numbers (#5125, see "Substances and Primum") |
-| `ResonanceAlignmentBoonTier` | Authored: which `ConditionTemplate` a pairing puts on a visitor at or above a magnitude band: a boon for an ALIGNED pairing, a hindrance for an OPPOSED one where the place acts (#3771) | `affinity_interaction` FK (ALIGNED, or OPPOSED with the environment as aggressor), `min_magnitude`, `condition_template` FK. `UniqueConstraint(affinity_interaction, min_magnitude)`. `clean()` refuses any other pairing and an opposed row whose condition's category has `alters_behavior`. Tier selection is Python `max()` over `interaction.cached_alignment_boon_tiers` — no `Meta.ordering` |
+| `ResonanceAlignmentBoonTier` | Authored: which `ConditionTemplate` a pairing puts on a visitor at or above a magnitude band: a boon for an ALIGNED pairing, a hindrance for an OPPOSED one where the place acts (#3771) | `affinity_interaction` FK (ALIGNED, or OPPOSED with the environment as aggressor), `min_magnitude`, `condition_template` FK. `UniqueConstraint(affinity_interaction, min_magnitude)`. `clean()` refuses any other pairing, and an opposed row whose condition takes control from a player or has no `player_description`. Tier selection is Python `max()` over `interaction.cached_alignment_boon_tiers` — no `Meta.ordering` |
 | `ResonanceChargeStep` | Tuning: a named band of how charged a room is in one resonance (#3771) | `rank`, `name`, `starts_at`, `match_power`, `dwell_corruption`; all four unique per column but `match_power` and `dwell_corruption`. Staff edit it as an inline on the config page; never in the content export |
 
 `AffinityInteraction.consequence_pool` (added migration `magic/0064`) is a nullable FK to
@@ -5270,9 +5270,14 @@ shared by the staff panel, the room panel, the cast and the tick). Four parts:
    shares). The tier is the highest `ResonanceAlignmentBoonTier` the magnitude reaches; the condition
    clears on the next move (`clear_resonance_alignment`). Logging in meets the place again: the first
    session's entry (`Character._reconcile_alignment`) runs the same reconcile, so a relog does not
-   shed a hindrance. Arrival by a dream, wake or starting-room door that sets the location directly
-   does not reach the hook (the aligned boon already behaved so). An opposed visitor reads the condition's
-   `player_description` as one line, verbatim; the aligned boon stays silent. Nothing blocks a move.
+   shed a hindrance. A dream wake that moves her to her host's room writes the location directly, so
+   it calls `refresh_resonance_alignment` itself (`WakeAction`, `_maybe_move_to_destination`); a
+   starting-room door that sets the location directly still does not reach the hook (the aligned boon
+   already behaved so). The tier is an arrival-time snapshot: it is read when she arrives or logs in
+   and is not re-read while she stays, so a change to the room's charge or her aura shows on her next
+   arrival or login. An opposed visitor reads the condition's `player_description` as one line,
+   verbatim, and only when the condition was applied (a tier's condition must have one: the form
+   refuses a blank line); the aligned boon stays silent. Nothing blocks a move.
 2. **Matched power.** `resonance_match_lines(character, technique, room, cast_resonance)`
    (`services/resonance_match.py`) returns the `(label, power)` line for the resonance the cast is
    worked in, when the room is charged with it. A cast is worked in ONE resonance (ADR-5231, "A cast

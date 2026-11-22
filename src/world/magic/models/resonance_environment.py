@@ -537,6 +537,11 @@ class ResonanceAlignmentBoonTier(SharedMemoryModel):
     interaction's aggressor is the environment) puts a hindrance on the visitor (#3771). The
     name says boon for history; the table holds both.
 
+    The tier is an arrival-time snapshot: ``refresh_resonance_alignment`` reads the room and
+    her aura when she arrives (a move, or logging back in) and picks the tier then. It is not
+    re-read while she stays, so a change to the room's charge or her aura shows on her next
+    arrival or login, and the spec asks for nothing more.
+
     affinity_interaction — an ALIGNED interaction row, or an OPPOSED one the place acts on.
     min_magnitude        — applies when evaluated magnitude >= this value.
                            Highest matching tier wins (selection done in Python).
@@ -608,6 +613,17 @@ class ResonanceAlignmentBoonTier(SharedMemoryModel):
                         "A hindrance cannot use a condition that takes control from a "
                         "player: one whose category changes behaviour, or one with a "
                         "compulsion or a loss-of-control trigger."
+                    )
+                }
+            )
+        if self.condition_template_id is not None and not (
+            self.condition_template.player_description.strip()
+        ):
+            raise ValidationError(
+                {
+                    "condition_template": (
+                        "A hindrance needs a player description: that line is how a visitor "
+                        "learns the place is working on her. Write it on the condition first."
                     )
                 }
             )
