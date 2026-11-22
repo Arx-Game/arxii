@@ -774,6 +774,41 @@ class LingeringInACorruptingPlace(_ChargedRooms):
         self.assertNotTold(self.pip, "Dread")
 
 
+class StayingInAChargedPlace(_ChargedRooms):
+    """What the place lays on her on arrival lasts until she leaves, however long she stays.
+
+    The spec gives the arrival condition no duration of its own: it is cleared on every move
+    and on logout, so a tier's condition template may carry a three-round duration for other
+    uses and the place still holds her for as long as she is in it.
+    """
+
+    def test_the_hindrance_outlasts_the_templates_own_duration_and_goes_when_she_leaves(
+        self,
+    ) -> None:
+        heavy = ResonanceAlignmentBoonTier.objects.get(min_magnitude=60).condition_template
+        self.assertEqual((heavy.default_duration_type, heavy.default_duration_value), ("rounds", 3))
+        rnd = SceneRoundFactory(
+            room=self.chapel.room_profile,
+            status=RoundStatus.BETWEEN_ROUNDS,
+            round_number=0,
+            mode=SceneRoundMode.OPEN,
+            start_reason=SceneRoundStartReason.OPT_IN,
+        )
+        self.enter(self.maren, self.chapel)
+        SceneRoundParticipantFactory(scene_round=rnd, character_sheet=self.maren.sheet_data)
+
+        for _ in range(4):
+            self.web(self.maren, "pass_round")
+
+        rnd.refresh_from_db()
+        self.assertEqual(rnd.round_number, 4)
+        self.assertEqual(self.carried(self.maren), {"Crushed by Dread"})
+
+        self.enter(self.maren, self.yard)
+
+        self.assertEqual(self.carried(self.maren), set())
+
+
 class FightingInACorruptingPlace(_ChargedRooms):
     """Tobias takes part in a combat round in the chapel: a fight never runs the dwell tick."""
 

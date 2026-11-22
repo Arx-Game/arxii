@@ -169,7 +169,7 @@ class Migration(migrations.Migration):
             model_name="resonancealignmentboontier",
             name="condition_template",
             field=models.ForeignKey(
-                help_text="Removed from a character whenever she moves, so use a condition made for this tier. A condition that takes control from a player is refused on an opposed pairing.",
+                help_text="Laid on a character when she arrives and removed whenever she moves or logs out, so it lasts until she leaves, whatever duration the condition itself carries. Use a condition made for this tier. A condition that takes control from a player is refused on an opposed pairing.",
                 on_delete=django.db.models.deletion.PROTECT,
                 related_name="resonance_alignment_tiers",
                 to="arxii.conditiontemplate",

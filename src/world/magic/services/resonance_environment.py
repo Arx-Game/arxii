@@ -44,6 +44,7 @@ if TYPE_CHECKING:
     from evennia.objects.objects import DefaultObject
 
     from world.character_sheets.models import CharacterSheet
+    from world.conditions.models import ConditionInstance
     from world.magic.models.techniques import Technique
 
 
@@ -644,6 +645,19 @@ def _place_acts_on_presence(effect: ResonanceEnvironmentEffect) -> bool:
     return environment_acts_unopposed(effect)
 
 
+def _hold_until_she_leaves(instance: ConditionInstance) -> None:
+    """Drop the round count and the clock on a tier condition: the place holds her, not time.
+
+    ``apply_condition`` always falls back to the template's own duration, so the expiry it
+    set is cleared here; the next move or logout removes the condition instead.
+    """
+    if instance.rounds_remaining is None and instance.expires_at is None:
+        return
+    instance.rounds_remaining = None
+    instance.expires_at = None
+    instance.save(update_fields=["rounds_remaining", "expires_at"])
+
+
 def refresh_resonance_alignment(*, character_sheet: CharacterSheet) -> None:
     """Apply (or refresh) the presence-tied resonance-environment condition.
 
@@ -657,9 +671,10 @@ def refresh_resonance_alignment(*, character_sheet: CharacterSheet) -> None:
        and she has not overpowered it (``_place_acts_on_presence``).
     6. Band-select the highest authored tier whose min_magnitude <= magnitude (in Python,
        using the ascending-ordered cached_alignment_boon_tiers list on the interaction).
-    7. Apply the tier's ConditionTemplate to the character (no duration_rounds — persists
-       until cleared on next move or explicit clear). An opposed visitor reads the
-       condition's player description as one line, verbatim; the boon stays silent.
+    7. Apply the tier's ConditionTemplate to the character and strip its expiry, so it lasts
+       until she leaves whatever duration the template carries for other uses (it is cleared
+       on the next move or logout). An opposed visitor reads the condition's player
+       description as one line, verbatim; the boon stays silent.
     """
     # Step 1: idempotent clear.
     clear_resonance_alignment(character_sheet=character_sheet)
@@ -704,6 +719,8 @@ def refresh_resonance_alignment(*, character_sheet: CharacterSheet) -> None:
         tier.condition_template,
         source_description=RESONANCE_ALIGNMENT_SOURCE,
     )
+    if applied.success and applied.instance is not None:
+        _hold_until_she_leaves(applied.instance)
     # The line tells her the place is working on her, so it is sent only when the condition
     # landed: a prevented or cancelled application leaves her carrying nothing to explain.
     if (
