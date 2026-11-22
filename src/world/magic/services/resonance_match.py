@@ -22,6 +22,7 @@ a refusal: no band, no thread or no room reads as no line.
 
 from __future__ import annotations
 
+from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from world.magic.services.resonance_charge import charge_step_in, charge_steps
@@ -69,7 +70,7 @@ def room_charge(
     return charge
 
 
-def _thread_scale(character: ObjectDB, gift: Gift, resonance: Resonance) -> float | None:  # noqa: OBJECTDB_PARAM - a caster
+def _thread_scale(character: ObjectDB, gift: Gift, resonance: Resonance) -> Decimal | None:  # noqa: OBJECTDB_PARAM - a caster
     """Her GIFT thread's scaling for ``resonance``, or None when the thread holds none of it.
 
     0.1 at rung 1 to 1.0 at rung 10, as a gift's substance power is scaled (rung floored at 1).
@@ -84,7 +85,7 @@ def _thread_scale(character: ObjectDB, gift: Gift, resonance: Resonance) -> floa
             best = level
     if best is None:
         return None
-    return float(thread_level_multiplier(max(thread_rung(best), 1)))
+    return thread_level_multiplier(max(thread_rung(best), 1))
 
 
 def _gift_match_lines(
@@ -109,6 +110,7 @@ def _gift_match_lines(
         scale = _thread_scale(character, gift, resonance)
         if scale is None:
             continue
+        # Exact decimal arithmetic: a float product could land a hair either side of a half.
         power = round(step.match_power * scale)
         if power > 0:
             scored.append((resonance.name, power))
