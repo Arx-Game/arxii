@@ -452,6 +452,7 @@ describe('ActionPanel', () => {
     reasons: [],
     stronger: false,
     adds_corruption: false,
+    place_match: null,
     ...overrides,
   });
 

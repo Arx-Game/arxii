@@ -216,8 +216,11 @@ class MatchPowerTest(ResonanceCacheIsolationMixin, TestCase):
             ThreadResonanceFactory(thread=thread, resonance=extra, amount=imbued)
         self.character.threads.invalidate()
 
-    def lines(self) -> list[tuple[str, int]]:
-        return resonance_match_lines(self.character, self.technique, self.room_profile.objectdb)
+    def lines(self, cast_resonance=None) -> list[tuple[str, int]]:
+        # No cast resonance reads every resonance of the gift (the non-cast fallback).
+        return resonance_match_lines(
+            self.character, self.technique, self.room_profile.objectdb, cast_resonance
+        )
 
     def test_the_sum_over_resonances_is_capped(self) -> None:
         self.thread(self.ember, self.gale)
@@ -242,12 +245,14 @@ class MatchPowerTest(ResonanceCacheIsolationMixin, TestCase):
     def test_only_a_resonance_her_thread_holds_counts(self) -> None:
         self.thread(self.ember, imbued=100)
 
-        self.assertEqual([label for label, _ in self.lines()], ["Your Ember answers the place"])
+        self.assertEqual(
+            [label for label, _ in self.lines(self.ember)], ["Your Ember answers the place"]
+        )
 
     def test_no_thread_and_no_imbued_amount_read_as_no_match(self) -> None:
-        self.assertEqual(self.lines(), [])
+        self.assertEqual(self.lines(self.ember), [])
         self.thread(self.ember, imbued=0)
-        self.assertEqual(self.lines(), [])
+        self.assertEqual(self.lines(self.ember), [])
 
     def test_a_shallower_thread_scales_the_power_down(self) -> None:
         ThreadFactory(
@@ -262,7 +267,7 @@ class MatchPowerTest(ResonanceCacheIsolationMixin, TestCase):
         self.character.threads.invalidate()
 
         # Rung 2 of 10 is 0.2 of the top band's 12 power, rounded.
-        self.assertEqual(self.lines(), [("Your Ember answers the place", 2)])
+        self.assertEqual(self.lines(self.ember), [("Your Ember answers the place", 2)])
 
 
 class EveryRoundAdvanceRunsTheDwellTickTest(TestCase):

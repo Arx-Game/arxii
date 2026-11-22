@@ -1523,7 +1523,7 @@ def _prepare_technique_cast(  # noqa: PLR0913
             if substance_plan is not None
             else ()
         ),
-        match_lines=resonance_match_lines(character, technique, caster_room),
+        match_lines=resonance_match_lines(character, technique, caster_room, cast_resonance),
     )
     pre_payload = TechniquePreCastPayload(
         caster=character,

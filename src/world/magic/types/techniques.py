@@ -11,7 +11,7 @@ if TYPE_CHECKING:
     from world.conditions.models import ConditionStage
     from world.magic.models import KindledStrengthTier, Resonance, Restriction, Technique
     from world.magic.types.drift import FocusOutcome
-    from world.magic.types.substance import SubstanceCallUp
+    from world.magic.types.substance import SubstanceCallUp, SurroundingsLine
     from world.mechanics.types import AppliedEffect
 
 
@@ -145,8 +145,9 @@ class CastResonanceOption:
     is the strength row she is kindled at in this resonance now, or None, and ``reasons`` are
     its player-word lines (already masked by persona). ``stronger`` marks the one option whose
     kindled cast power is the highest and above the default's, and ``adds_corruption`` that
-    working a cast in it adds corruption (its affinity's coefficient is above 0). No tuning
-    number is held here: the strength is sent as the word staff wrote for it.
+    working a cast in it adds corruption (its affinity's coefficient is above 0). ``place_match``
+    is the line a cast worked in this resonance gets from the room she stands in (#3771), or
+    None. No tuning number is held here: the strength is sent as the word staff wrote for it.
     """
 
     resonance: Resonance
@@ -155,6 +156,7 @@ class CastResonanceOption:
     reasons: tuple[str, ...]
     stronger: bool
     adds_corruption: bool
+    place_match: SurroundingsLine | None = None
 
 
 @dataclass

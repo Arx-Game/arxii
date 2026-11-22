@@ -422,6 +422,7 @@ class CastableTechniqueSerializer(serializers.Serializer):
             kindling=self.context.get("cast_kindling"),
             # Her worn alternate self's resonance, when the view read it once for every technique.
             alt_resonance=self.context.get("cast_alt_resonance", ALT_RESONANCE_UNSET),
+            lines_cache=self.context.get("substance_lines"),
         )
         return list(CastResonanceOptionSerializer(options, many=True).data)
 

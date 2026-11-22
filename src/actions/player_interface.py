@@ -832,6 +832,7 @@ def _combat_actions(
                             sheet=sheet,
                             kindling=kindling,
                             alt_resonance=alt_resonance,
+                            lines_cache=lines_cache,
                         )
                     )
                 ),

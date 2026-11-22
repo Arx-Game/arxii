@@ -2183,6 +2183,7 @@ describe('YourTurn — soulfray and fury declaration wiring (issue-1543)', () =>
           reasons: [],
           stronger: false,
           adds_corruption: false,
+          place_match: null,
         },
         {
           resonance_id: 9,
@@ -2193,6 +2194,7 @@ describe('YourTurn — soulfray and fury declaration wiring (issue-1543)', () =>
           reasons: ['Someone is at your mercy.'],
           stronger: true,
           adds_corruption: true,
+          place_match: null,
         },
       ],
     });
@@ -2245,6 +2247,7 @@ describe('YourTurn — soulfray and fury declaration wiring (issue-1543)', () =>
         reasons: [],
         stronger: false,
         adds_corruption: false,
+        place_match: null,
       },
       {
         resonance_id: 9,
@@ -2255,6 +2258,7 @@ describe('YourTurn — soulfray and fury declaration wiring (issue-1543)', () =>
         reasons: [],
         stronger: true,
         adds_corruption: true,
+        place_match: null,
       },
     ];
     const castA = makeCastPlayerAction(9, 'Ember Touch', { cast_resonance_options: options });

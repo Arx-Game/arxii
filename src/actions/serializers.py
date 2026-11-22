@@ -134,6 +134,8 @@ class CastResonanceOptionSerializer(serializers.Serializer):
     reasons = serializers.ListField(child=serializers.CharField(), read_only=True)
     stronger = serializers.BooleanField(read_only=True)
     adds_corruption = serializers.BooleanField(read_only=True)
+    # #3771: the power line a cast worked in this resonance gets from the room she stands in.
+    place_match = SurroundingsLineSerializer(allow_null=True, default=None, read_only=True)
 
 
 class AvailableEnhancementSerializer(serializers.Serializer):

@@ -18,7 +18,8 @@
   `ResonanceAlignmentBoonTier` also holds hindrance rows for an opposed pairing where the place
   acts; `ResonanceEnvironmentConfig.resonance_match_power_cap` caps matched power. Services:
   `resonance_charge.py` (`charge_rows_for`, `perceived_resonance_ids`, `reveal_charge`),
-  `resonance_match.py` (`resonance_match_lines`), `place_dwell.py` (`tick_place_dwell`),
+  `resonance_match.py` (`resonance_match_lines`, read for the one resonance a cast is worked in,
+  ADR-5231), `place_dwell.py` (`tick_place_dwell`),
   `resonance_environment.py` (`room_resonance_values`, `environment_acts_unopposed`,
   `refresh_resonance_alignment`); `round_services._tick_end_of_round`. `CorruptionSource.PLACE`;
   the `charge` block of `room_state`; cast card line kind `match`. Details:

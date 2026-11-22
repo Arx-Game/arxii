@@ -11,6 +11,11 @@ the default entry.
 
 A caller listing several techniques reads the kindling once with ``kindling_by_resonance`` and
 passes it to each call, so the list costs no kindling queries per technique.
+
+Each entry also carries ``place_match`` (#3771): the "Your Ember answers the place" power line
+the cast would get worked in that resonance in the room she stands in, read from
+``resonance_match_lines`` (the line the cast's ledger and the card's default read), so picking
+a resonance shows what that pick is worth here and the card can swap it in for the default's.
 """
 
 from __future__ import annotations
@@ -25,12 +30,14 @@ from world.magic.services.kindling import (
     kindling_context_for,
 )
 from world.magic.services.power_terms import kindled_cast_strength
+from world.magic.services.resonance_match import resonance_match_lines
 from world.magic.specialization.services import (
     ALT_RESONANCE_UNSET,
     cast_resonance_for,
     gift_resonances_for,
     gift_threads_for,
 )
+from world.magic.types.substance import SurroundingsKind, SurroundingsLine
 from world.magic.types.techniques import CastResonanceOption
 
 if TYPE_CHECKING:
@@ -61,7 +68,7 @@ def kindling_by_resonance(
     }
 
 
-def cast_resonance_options(
+def cast_resonance_options(  # noqa: PLR0913 - the caller hands in what it reads once per list
     # the thread handler and sheet lookups take the character
     character: ObjectDB,  # noqa: OBJECTDB_PARAM
     technique: Technique,
@@ -69,6 +76,7 @@ def cast_resonance_options(
     sheet: CharacterSheet | None = None,
     kindling: Mapping[int, KindledResonance] | None = None,
     alt_resonance: Resonance | None | object = ALT_RESONANCE_UNSET,
+    lines_cache: dict | None = None,
 ) -> list[CastResonanceOption]:
     """Every resonance a cast of ``technique`` may be worked in, the default first if off-thread.
 
@@ -82,6 +90,7 @@ def cast_resonance_options(
     A caller that lists several techniques passes the ``sheet`` it holds, the ``kindling``
     it read once (``kindling_by_resonance``) and the worn alternate self's resonance
     (``alt_resonance``, None for none worn); left out, they are read for this call alone.
+    ``lines_cache`` is the dict such a caller keeps for the place's lines, shared with the card.
     """
     from world.magic.services.techniques import _get_character_sheet  # noqa: PLC0415
 
@@ -106,13 +115,32 @@ def cast_resonance_options(
         return []
     if kindling is None:
         kindling = kindling_by_resonance(sheet)
-    return _options_for(resonances, default, kindling)
+    return _options_for(character, technique, resonances, default, kindling, lines_cache)
 
 
-def _options_for(
+def _place_match(
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - a caster
+    technique: Technique,
+    resonance: Resonance,
+    lines_cache: dict | None,
+) -> SurroundingsLine | None:
+    """The power line a cast worked in ``resonance`` gets from the room she stands in, if any."""
+    lines = resonance_match_lines(
+        character, technique, character.location, resonance, cache=lines_cache
+    )
+    if not lines:
+        return None
+    label, power = lines[0]
+    return SurroundingsLine(kind=SurroundingsKind.MATCH, text=label, amount=power)
+
+
+def _options_for(  # noqa: PLR0913 - the caster and technique price the place's line per option
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - a caster
+    technique: Technique,
     resonances: list[Resonance],
     default: Resonance | None,
     kindling: Mapping[int, KindledResonance],
+    lines_cache: dict | None,
 ) -> list[CastResonanceOption]:
     answers = [kindling.get(resonance.pk) for resonance in resonances]
     tiers = [answer.tier if answer is not None else None for answer in answers]
@@ -134,6 +162,7 @@ def _options_for(
             reasons=answers[i].reasons if answers[i] is not None and tiers[i] is not None else (),
             stronger=stronger[i],
             adds_corruption=resonance.affinity.corruption_coefficient > 0,
+            place_match=_place_match(character, technique, resonance, lines_cache),
         )
         for i, resonance in enumerate(resonances)
     ]

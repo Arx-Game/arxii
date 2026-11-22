@@ -51311,12 +51311,18 @@ components:
         adds_corruption:
           type: boolean
           readOnly: true
+        place_match:
+          allOf:
+          - $ref: '#/components/schemas/SurroundingsLine'
+          readOnly: true
+          nullable: true
       required:
       - adds_corruption
       - color_hex
       - is_default
       - kindled_strength
       - name
+      - place_match
       - reasons
       - resonance_id
       - stronger
@@ -97689,16 +97695,16 @@ components:
         kind:
           type: string
           readOnly: true
-          description: heading | source | power | call_up | blocked | needs (an unmet
-            restriction).
+          description: heading | source | power | match (a resonance of hers the room
+            is charged with) | call_up | blocked | needs (an unmet restriction).
         text:
           type: string
           readOnly: true
         amount:
           type: integer
           readOnly: true
-          description: Signed points for a source line, signed power for a power line,
-            or the penalty.
+          description: Signed points for a source line, signed power for a power or
+            match line, or the penalty.
         anima:
           type: integer
           readOnly: true

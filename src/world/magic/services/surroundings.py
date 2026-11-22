@@ -126,18 +126,26 @@ def cast_surroundings_lines(
 ) -> list[SurroundingsLine]:
     """Everything the cast card shows under its cost about where she stands (#5018, #3771).
 
-    The Primum lines, then a line for each resonance of hers the room is charged with (the
-    same lines the cast's power ledger carries), then any unmet surroundings restriction.
-    ``lines_cache`` is the dict a caller pricing a whole list keeps.
+    The Primum lines, then the line for the resonance the cast is worked in when the room is
+    charged with it (the same line the cast's power ledger carries). A cast is worked in one
+    resonance (ADR-5231) and this card prices the default one, ``cast_resonance_for``; the
+    line for a resonance she picks instead is ``CastResonanceOption.place_match``. Then any
+    unmet surroundings restriction. ``lines_cache`` is the dict a caller pricing a whole list
+    keeps.
     """
     from world.magic.services.resonance_match import resonance_match_lines  # noqa: PLC0415
     from world.magic.services.substance import surroundings_lines  # noqa: PLC0415
+    from world.magic.specialization.services import cast_resonance_for  # noqa: PLC0415
 
     lines = surroundings_lines(plan)
     lines.extend(
         SurroundingsLine(kind=SurroundingsKind.MATCH, text=label, amount=power)
         for label, power in resonance_match_lines(
-            character, technique, character.location, cache=lines_cache
+            character,
+            technique,
+            character.location,
+            cast_resonance_for(character, technique),
+            cache=lines_cache,
         )
     )
     for item in unmet_surroundings(character, technique):

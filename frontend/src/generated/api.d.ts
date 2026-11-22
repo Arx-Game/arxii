@@ -30903,6 +30903,7 @@ export interface components {
       readonly reasons: string[];
       readonly stronger: boolean;
       readonly adds_corruption: boolean;
+      readonly place_match: components['schemas']['SurroundingsLine'] | null;
     };
     /**
      * @description Serializes a Technique for the castable-techniques list endpoint.
@@ -54054,10 +54055,10 @@ export interface components {
     };
     /** @description One line the cast card shows under its cost about where she stands (#5018). */
     SurroundingsLine: {
-      /** @description heading | source | power | call_up | blocked | needs (an unmet restriction). */
+      /** @description heading | source | power | match (a resonance of hers the room is charged with) | call_up | blocked | needs (an unmet restriction). */
       readonly kind: string;
       readonly text: string;
-      /** @description Signed points for a source line, signed power for a power line, or the penalty. */
+      /** @description Signed points for a source line, signed power for a power or match line, or the penalty. */
       readonly amount: number;
       readonly anima: number;
       /** @description A call-up line's right-hand cost; blank otherwise. */

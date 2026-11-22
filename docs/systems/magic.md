@@ -2433,7 +2433,9 @@ cast's power and its corruption both follow it. The record of why is `docs/adr/a
   true for the single entry whose cast strength (`kindled_cast_strength`) is highest and above the default entry's
   (`stronger_marks` in `services/kindled_math.py`, one rule with a per-entry baseline that the pull dialog's payer
   options use too); a tie marks none. A caller listing several techniques reads the kindling once
-  (`kindling_by_resonance`), and her sheet and worn alternate self's resonance once. It is separate from `available_technique_forms`, which lists a resonance only where
+  (`kindling_by_resonance`), and her sheet and worn alternate self's resonance once. Each entry also carries
+  `place_match`, the "Your Ember answers the place" line a cast worked in it gets from the room she stands in
+  (#3771, `resonance_match_lines`), or none. It is separate from `available_technique_forms`, which lists a resonance only where
   a variant form resolves and also feeds the sheet and two staff builders. The scene cast payload
   (`resonance_options` on each castable technique, `world/scenes/action_serializers.py`) and the combat availability
   descriptor (`cast_resonance_options`, `actions/player_interface.py`) both carry it; the pickers
@@ -5271,13 +5273,22 @@ shared by the staff panel, the room panel, the cast and the tick). Four parts:
    shed a hindrance. Arrival by a dream, wake or starting-room door that sets the location directly
    does not reach the hook (the aligned boon already behaved so). An opposed visitor reads the condition's
    `player_description` as one line, verbatim; the aligned boon stays silent. Nothing blocks a move.
-2. **Matched power.** `resonance_match_lines(character, technique, room)`
-   (`services/resonance_match.py`) returns one `(label, power)` per resonance the cast works in
-   (`gift_resonances_for`, replaced by a worn alternate self's resonance) that the room is charged
-   with: the band's `match_power`, scaled by her GIFT thread in that resonance (`payer_level_read`,
-   rung multiplier as a gift's substance), summed up to `resonance_match_power_cap`. The label is
-   `Your <resonance> answers the place`. The card (`cast_surroundings_lines`, kind `match`) and the
-   ledger (`_add_environment_stage`) read the same function; the affinity-level line is unchanged.
+2. **Matched power.** `resonance_match_lines(character, technique, room, cast_resonance)`
+   (`services/resonance_match.py`) returns the `(label, power)` line for the resonance the cast is
+   worked in, when the room is charged with it. A cast is worked in ONE resonance (ADR-5231, "A cast
+   is worked in one resonance"), so the function reads only `cast_working_resonances(character,
+   technique, cast_resonance)`: the cast's one resonance (`cast_resonance_for`, which already
+   resolves a worn alternate self's resonance), and every resonance of the Gift only where no cast
+   resonance exists. The line is the band's `match_power`, scaled by her GIFT thread in that
+   resonance (`payer_level_read`, rung multiplier as a gift's substance), capped by
+   `resonance_match_power_cap`. The label is `Your <resonance> answers the place`. A caster who
+   holds Ember and Prayer on one Gift thread, in a room charged with Ember, gets the line when the
+   cast is worked in Ember and none when it is worked in Prayer. The cast (`_prepare_technique_cast`
+   passes its `cast_resonance`), the card's default (`cast_surroundings_lines`, kind `match`,
+   priced for `cast_resonance_for`) and each picker option (`CastResonanceOption.place_match`,
+   so the card can show the line for the resonance she picks, `surroundingsForPick`) all read this
+   one function; the `lines_cache` key is `(gift pk, MATCH_CACHE_SLOT, cast resonance pk)`. The
+   affinity-level line is unchanged.
 3. **Sensing.** `perceived_resonance_ids` / `charge_rows_for` / `charge_line` / `reveal_charge`
    (`services/resonance_charge.py`): a character reads a resonance she holds (a `CharacterResonance`
    row or a resonance on a live Gift thread) or has sighted here; `PrimumSighting` holds either a

@@ -3044,6 +3044,7 @@ export function YourTurn({
             positions={focusedPositions}
             castPosition={castPosition}
             onCastPositionChange={setCastPosition}
+            castResonanceId={chosenCastResonanceId}
             strainMax={strainMax}
             strainPreview={focusedCastDescriptor?.strain}
             strainBurn={

@@ -431,7 +431,10 @@ The resonances a cast may be worked in, one row each, on the scene cast panel (`
 `CastableTechnique.resonance_options`) and the combat cast declaration (`YourTurn`, from the
 descriptor's `cast_resonance_options`). A row shows the resonance's colour and name, "your usual" on
 the default, the kindled word and its reason, "Stronger here than <the usual one>." on the single option
-the server marked `stronger`, and "Adds corruption." where `adds_corruption` is set. Nothing is drawn
+the server marked `stronger`, "Adds corruption." where `adds_corruption` is set, and the room's matched
+power line (`place_match`, "Your Ember answers the place +2 power", #3771) for a cast worked in it. The cast
+card prices her usual resonance, so `surroundingsForPick` (`surroundingsForPick.ts`) swaps the card's `match`
+line for the picked option's `place_match` (`ActionPanel`, and `ActionDeclarationCard` via `castResonanceId`). Nothing is drawn
 with fewer than two options. Picking the default sends nothing (a worn alternate self's resonance is
 its own default entry and is not on the Gift's thread, so the server would refuse its id); picking
 any other sends `preferred_resonance_id`. It is separate from `TechniqueFormPicker`, which keeps choosing

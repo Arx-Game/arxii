@@ -40,10 +40,11 @@ from world.magic.factories import (
     GiftFactory,
     ResonanceFactory,
     ThreadFactory,
+    ThreadResonanceFactory,
     ensure_canonical_affinities,
     seed_resonance_charge_tuning,
 )
-from world.magic.models import Affinity, CharacterResonance, PrimumSighting
+from world.magic.models import Affinity, CharacterResonance, PrimumSighting, Thread
 from world.magic.models.resonance_environment import ResonanceAlignmentBoonTier
 from world.magic.services.gain import tag_room_resonance
 from world.magic.tests._cache_isolation import ResonanceCacheIsolationMixin
@@ -378,15 +379,16 @@ class CastingWhereTheRoomAnswers(_ChargedRooms):
             for line in row["cast_preview"]["surroundings"]
         ]
 
-    def cast(self, scene) -> dict[str, int]:
+    def cast(self, scene, *, worked_in=None) -> dict[str, int]:
+        body = {
+            "scene": scene.pk,
+            "initiator_persona": self.sheet.primary_persona.pk,
+            "technique_id": self.technique.pk,
+        }
+        if worked_in is not None:
+            body["preferred_resonance_id"] = worked_in.pk
         response = self.api(self.account_of(self.tobias)).post(
-            reverse("sceneactionrequest-cast"),
-            {
-                "scene": scene.pk,
-                "initiator_persona": self.sheet.primary_persona.pk,
-                "technique_id": self.technique.pk,
-            },
-            format="json",
+            reverse("sceneactionrequest-cast"), body, format="json"
         )
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.content)
         return {
@@ -410,6 +412,40 @@ class CastingWhereTheRoomAnswers(_ChargedRooms):
         self.enter(self.tobias, self.cold)
         self.assertEqual(self.card(), [])
         self.assertEqual(self.cast(self.scene_cold), {})
+
+    def test_a_cast_worked_in_the_other_resonance_on_her_thread_gets_no_line(self) -> None:
+        """A cast is worked in ONE resonance (ADR-5231): the hall's Ember answers only that one.
+
+        Tobias's thread on the gift holds Ember and Prayer. The hall is charged with Ember, so
+        the line is "Your Ember answers the place" for a cast worked in Ember (his usual) and
+        there is none for a cast worked in Prayer: he does not collect power tied to a
+        resonance he did not work the cast in.
+        """
+        thread = Thread.objects.get(owner=self.sheet, target_gift=self.technique.gift)
+        ThreadResonanceFactory(thread=thread, resonance=self.prayer, amount=100)
+        CharacterResonanceFactory(
+            character_sheet=self.sheet, resonance=self.prayer, balance=10, lifetime_earned=10
+        )
+        self.tobias.threads.invalidate()
+        self.enter(self.tobias, self.hall)
+        label = "Your Ember answers the place"
+        response = self.api(self.account_of(self.tobias)).get(
+            reverse("sceneactionrequest-castable-techniques"),
+            {"initiator_persona": self.sheet.primary_persona.pk},
+        )
+        (row,) = [r for r in response.json() if r["id"] == self.technique.pk]
+        options = {o["name"]: o for o in row["resonance_options"]}
+
+        # The picker shows what each choice is worth here: the line for Ember, none for Prayer.
+        self.assertEqual(set(options), {"Ember", "Prayer"})
+        self.assertEqual(options["Ember"]["place_match"]["text"], label)
+        self.assertEqual(options["Ember"]["place_match"]["amount"], 2)
+        self.assertIsNone(options["Prayer"]["place_match"])
+        # The card prices the usual resonance (Ember, the thread's own), the same line.
+        self.assertEqual(self.card(), [("match", label, 2)])
+        # The cast takes the line only in the resonance it is worked in.
+        self.assertEqual(self.cast(self.scene_hall, worked_in=self.ember), {label: 2})
+        self.assertNotIn(label, self.cast(self.scene_hall, worked_in=self.prayer))
 
 
 class LingeringInACorruptingPlace(_ChargedRooms):

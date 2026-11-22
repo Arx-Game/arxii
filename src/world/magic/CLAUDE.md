@@ -1304,7 +1304,9 @@ Full reference: `docs/systems/magic.md` "A cast is worked in one resonance".
   touchstone term, the aura term's standing and alignment (pulled threads' payers still join the alignment),
   the resonance scope of POWER and maneuver-effect targets (`technique_effect_context(cast_resonance=)`) and
   the place's reaction (`evaluate_resonance_environment(cast_resonance=)`, a worn alternate self's affinity still
-  winning). A clash contribution reads the default (`cast_resonance_for`, nothing named). `kindled_cast_power_term`
+  winning) and the charged room's matched-resonance line (`resonance_match_lines(..., cast_resonance)`, #3771:
+  "Your Ember answers the place" only for the resonance the cast is worked in, read by the cast, the card's
+  default and each option's `place_match`; its `lines_cache` key carries the resonance). A clash contribution reads the default (`cast_resonance_for`, nothing named). `kindled_cast_power_term`
   adds `kindled_cast_strength` (`cast_power` through `scale_by_kindled_boost` in `services/kindled_math.py`, the
   scaling the pull levels use too) of the cast's resonance, read with `kindled_strength_now`, whether or not the
   cast pulls a thread: kindling's levers stack (giving in, Dig deep, a pull's boost, the cast power) and staff tune

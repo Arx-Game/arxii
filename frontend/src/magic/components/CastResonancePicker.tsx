@@ -4,8 +4,9 @@
  *
  * A row carries the resonance's colour and name, "your usual" on the default, the kindled
  * word and its reason when the resonance is kindled, "Stronger here than <the usual one>."
- * on the single option the server marked stronger, and "Adds corruption." on one that adds
- * it. Choosing nothing works the default, so the picker never blocks a cast. With fewer than
+ * on the single option the server marked stronger, "Adds corruption." on one that adds
+ * it, and the power the place gives a cast worked in it ("Your Ember answers the place", #3771).
+ * Choosing nothing works the default, so the picker never blocks a cast. With fewer than
  * two options there is nothing to choose and nothing is drawn.
  */
 import { useId } from 'react';
@@ -83,6 +84,15 @@ export function CastResonancePicker({
                   {reason}
                 </span>
               ))}
+              {option.place_match && (
+                <span
+                  className="col-start-2 flex justify-between gap-2 text-emerald-600 dark:text-emerald-400"
+                  data-testid={`cast-resonance-place-${option.resonance_id}`}
+                >
+                  <span>{option.place_match.text}</span>
+                  <span className="shrink-0 font-mono">+{option.place_match.amount} power</span>
+                </span>
+              )}
               {(option.stronger || option.adds_corruption) && (
                 <span className="col-start-2 text-muted-foreground">
                   {option.stronger && (
