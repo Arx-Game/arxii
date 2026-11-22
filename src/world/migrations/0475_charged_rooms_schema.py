@@ -86,7 +86,7 @@ class Migration(migrations.Migration):
             name="resonance_match_power_cap",
             field=models.PositiveSmallIntegerField(
                 default=6,
-                help_text="Several matching resonances add up to this much power and no more.",
+                help_text="The most power one cast gains from the room's charge in the resonance it is worked in.",
                 verbose_name="Most match power a cast can gain",
             ),
         ),

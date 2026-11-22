@@ -436,7 +436,9 @@ class ResonanceEnvironmentConfig(SharedMemoryModel):
     resonance_match_power_cap = models.PositiveSmallIntegerField(
         verbose_name="Most match power a cast can gain",
         default=6,
-        help_text="Several matching resonances add up to this much power and no more.",
+        help_text=(
+            "The most power one cast gains from the room's charge in the resonance it is worked in."
+        ),
     )
 
     updated_at = models.DateTimeField(auto_now=True)
