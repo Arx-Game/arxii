@@ -5308,13 +5308,15 @@ shared by the staff panel, the room panel, the cast and the tick). Four parts:
    `round_services._tick_end_of_round`, the one end-of-round tick `resolve_scene_round` (strict rounds:
    participants who declared, are present and able to act) and `advance_scene_round` (open and pose-order
    rounds: only the actor whose action drove the tick, `advance_scene_round_for_action(actor=)`) both
-   end through. Never in a combat round, never on a wall clock, never for an away character.
+   end through. A round first asks `place_may_corrupt(room)` (a cached-steps and cached-interaction
+   precheck over the room's charge), so an ordinary room costs no participant a `can_act` read. Never in
+   a combat round, never on a wall clock, never for an away character.
 
 Required content: `resonance-charge-steps` and `opposed-arrival-hindrances` (the Required content page
 lists each opposed pairing the place acts on that has no tier). Staff author the band words and numbers
 (four placeholder rows come from migration 0467), a hindrance condition and tier rows per pairing, and
-the cap. Tests: `integration_tests/test_charged_rooms_journeys.py`,
-`world/magic/tests/test_charged_rooms.py`.
+the cap. Tests: `integration_tests/test_charged_rooms_journeys.py` (player and staff journeys) and
+`integration_tests/fuzz/test_resonance_match_power_fuzz.py` (the matched power).
 
 ### Substances and Primum (#5018, #5125, ADR-5018, ADR-5125) [BUILT & WIRED]
 
