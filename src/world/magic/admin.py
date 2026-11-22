@@ -390,6 +390,18 @@ class AffinityInteractionAdmin(admin.ModelAdmin):
     list_filter = ["valence", "kind", "conversion_type"]
     raw_id_fields = ["source_affinity", "environment_affinity"]
 
+    def formfield_for_dbfield(self, db_field, request, **kwargs):
+        """Say what the aggressor changes about a cast backfire (it is not on the model)."""
+        field = super().formfield_for_dbfield(db_field, request, **kwargs)
+        if db_field == AffinityInteraction.aggressor.field and field is not None:
+            field.help_text = (
+                "Whether the environment acts on the caster, or vice versa. "
+                "A reject or repel row backfires a cast only when the environment acts and the "
+                "caster has not overpowered the place. A row where the caster acts never "
+                "backfires a cast."
+            )
+        return field
+
 
 @admin.register(EffectType)
 class EffectTypeAdmin(admin.ModelAdmin):

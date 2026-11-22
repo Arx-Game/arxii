@@ -20,12 +20,14 @@ from world.checks.types import ModifierContribution
 from world.locations.constants import StatKey
 from world.locations.services import felt_exposure
 from world.magic.constants import RestrictionKind
+from world.magic.specialization.services import ALT_RESONANCE_UNSET, SHEET_UNSET
 from world.magic.types.substance import SurroundingsKind, SurroundingsLine
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
-    from world.magic.models import Restriction, Technique
+    from world.character_sheets.models import CharacterSheet
+    from world.magic.models import Resonance, Restriction, Technique
     from world.magic.types.substance import SubstancePlan
 
 
@@ -117,12 +119,14 @@ def surroundings_contributions(
     ]
 
 
-def cast_surroundings_lines(
+def cast_surroundings_lines(  # noqa: PLR0913 - the caller hands in what it reads once per list
     character: ObjectDB,  # noqa: OBJECTDB_PARAM - a caster
     technique: Technique,
     plan: SubstancePlan,
     *,
     lines_cache: dict | None = None,
+    sheet: CharacterSheet | None | object = SHEET_UNSET,
+    alt_resonance: Resonance | None | object = ALT_RESONANCE_UNSET,
 ) -> list[SurroundingsLine]:
     """Everything the cast card shows under its cost about where she stands (#5018, #3771).
 
@@ -131,23 +135,39 @@ def cast_surroundings_lines(
     resonance (ADR-5231) and this card prices the default one, ``cast_resonance_for``; the
     line for a resonance she picks instead is ``CastResonanceOption.place_match``. Then any
     unmet surroundings restriction. ``lines_cache`` is the dict a caller pricing a whole list
-    keeps.
+    keeps. Such a caller also passes the ``sheet`` and worn alternate self's resonance
+    (``alt_resonance``, None for none worn) it read once, so no technique costs a sheet or
+    alternate-self query; left out, they are read per call.
+
+    The cast's resonance is resolved only when it can matter: with no charge steps authored, or
+    a room that holds no resonance, the line is empty and nothing of hers is read.
     """
-    from world.magic.services.resonance_match import resonance_match_lines  # noqa: PLC0415
+    from world.magic.services.resonance_charge import charge_steps  # noqa: PLC0415
+    from world.magic.services.resonance_match import (  # noqa: PLC0415
+        resonance_match_lines,
+        room_charge,
+    )
     from world.magic.services.substance import surroundings_lines  # noqa: PLC0415
     from world.magic.specialization.services import cast_resonance_for  # noqa: PLC0415
 
     lines = surroundings_lines(plan)
-    lines.extend(
-        SurroundingsLine(kind=SurroundingsKind.MATCH, text=label, amount=power)
-        for label, power in resonance_match_lines(
-            character,
-            technique,
-            character.location,
-            cast_resonance_for(character, technique),
-            cache=lines_cache,
+    room = character.location
+    if (
+        room is not None
+        and technique.gift_id is not None
+        and charge_steps()
+        and room_charge(room, lines_cache)
+    ):
+        lines.extend(
+            SurroundingsLine(kind=SurroundingsKind.MATCH, text=label, amount=power)
+            for label, power in resonance_match_lines(
+                character,
+                technique,
+                room,
+                cast_resonance_for(character, technique, sheet=sheet, alt_resonance=alt_resonance),
+                cache=lines_cache,
+            )
         )
-    )
     for item in unmet_surroundings(character, technique):
         lines.append(
             SurroundingsLine(

@@ -30,8 +30,13 @@ if TYPE_CHECKING:
 
 
 def charge_steps() -> list[ResonanceChargeStep]:
-    """Every authored charge step, lowest rank first, read once for a caller that needs several."""
-    return list(ResonanceChargeStep.objects.all())
+    """Every authored charge step, lowest rank first, from the cached catalog.
+
+    Reads the table once per process (``cached_all``, the identity-mapped small-catalog cache
+    every staff-authored tuning table uses), so the card, the cast and the tick can each ask
+    for the steps without a query.
+    """
+    return sorted(ResonanceChargeStep.objects.cached_all(), key=lambda step: step.rank)
 
 
 def charge_step_in(steps: Sequence[ResonanceChargeStep], amount: int) -> ResonanceChargeStep | None:

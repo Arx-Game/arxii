@@ -23,7 +23,7 @@ from django.db import transaction
 
 from evennia_extensions.models import RoomProfile
 from world.magic.constants import AffinityInteractionKind
-from world.magic.models import CharacterResonance
+from world.magic.models import AffinityInteraction, CharacterResonance
 from world.magic.services.acting_aura import acting_aura
 from world.magic.services.corruption import accrue_corruption
 from world.magic.services.resonance_charge import charge_step_in, charge_steps
@@ -43,6 +43,29 @@ if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.magic.models import ResonanceChargeStep
     from world.magic.services.resonance_environment import ResonanceEnvironmentEffect
+
+
+def place_may_corrupt(room: ObjectDB) -> bool:  # noqa: OBJECTDB_PARAM - a room
+    """Whether ``room`` could cost any visitor corruption by lingering, read before any visitor.
+
+    A cheap necessary condition the round services check once per round, before they ask who
+    can act or evaluate the room for anyone: some charge step costs corruption, and the room is
+    charged to at least the cheapest such step in a resonance of an affinity a place can
+    corrupt from (an OPPOSED, CORRUPT pairing with the environment acting). It is a superset of
+    where ``tick_place_dwell`` accrues anything (the tick still decides per character), so it
+    never stops a tick that would have run, and an ordinary room returns on the first lines.
+    """
+    costly = [step.starts_at for step in charge_steps() if step.dwell_corruption > 0]
+    if not costly:
+        return False
+    corrupting = AffinityInteraction.objects.corrupting_place_affinity_ids()
+    if not corrupting:
+        return False
+    first = min(costly)
+    return any(
+        resonance.affinity_id in corrupting and charge >= first
+        for resonance, charge in room_resonance_values(room).items()
+    )
 
 
 def _corrupting_effect(sheet: CharacterSheet) -> tuple[ResonanceEnvironmentEffect, ObjectDB] | None:

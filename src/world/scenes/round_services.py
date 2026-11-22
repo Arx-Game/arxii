@@ -62,11 +62,27 @@ def _tick_end_of_round(
     run_safely("place_dwell_tick", dwell)
 
 
-def _can_dwell(sheet: CharacterSheet, present_ids: set[int]) -> bool:
-    """Whether ``sheet``'s character is in the round's room and able to act."""
+def _corrupting_room(room: ObjectDB) -> bool:  # noqa: OBJECTDB_PARAM - the round's room
+    """Whether ``room`` could cost a visitor lingering corruption, best effort.
+
+    A failure of the check is captured like the tick's and reads as no: a round always
+    resolves.
+    """
+    from world.magic.services.place_dwell import place_may_corrupt  # noqa: PLC0415
+    from world.player_submissions.services import run_safely  # noqa: PLC0415
+
+    return run_safely("place_dwell_check", lambda: place_may_corrupt(room)) is True
+
+
+def _can_dwell(sheet: CharacterSheet, *, present: bool) -> bool:
+    """Whether ``sheet``'s character, already known to be ``present`` in the round's room, can act.
+
+    The presence test is the caller's (it already holds the room's occupants, or compares one
+    character's location), and goes first: ``can_act`` is only asked of someone who is there.
+    """
     from world.vitals.services import can_act  # noqa: PLC0415
 
-    return sheet.character_id in present_ids and can_act(sheet)
+    return present and can_act(sheet)
 
 
 def _validate_reactive_declaration(
@@ -344,8 +360,15 @@ def advance_scene_round(
     targets = [p.character_sheet.character for p in active]
     dwell_sheets: list[CharacterSheet] = []
     if actor is not None and any(p.character_sheet_id == actor.pk for p in active):
-        present_ids = {s.character_id for s in _present_character_sheets(rnd.room.objectdb)}
-        if _can_dwell(actor, present_ids):
+        # Cheapest first: a room that could cost nobody anything ends it here, then her own
+        # location against the round's room (no one else's sheet is read), then can_act.
+        location = actor.character.location
+        if (
+            location is not None
+            and location.pk == rnd.room_id
+            and _corrupting_room(location)
+            and _can_dwell(actor, present=True)
+        ):
             dwell_sheets.append(actor)
     _tick_end_of_round(targets, dwell_sheets=dwell_sheets)
 
@@ -770,6 +793,9 @@ def resolve_scene_round(scene_round: SceneRound) -> SceneRound:
     # Who took part in this round for the lingering-corruption tick (#3771): a present,
     # conscious participant who declared. Collected whatever happens to their own peril below.
     dwell_sheets: list[CharacterSheet] = []
+    # Checked once, before anyone is asked whether they can act: an ordinary room accrues
+    # nothing, so no participant costs a can_act read for it.
+    corrupting_room = _corrupting_room(rnd.room.objectdb)
     # Held-bleed-out+plummeting victims are excluded from the main tick (to keep their
     # bleed-out held) but must still have their plummet advanced this round.
     held_plummet_targets = []
@@ -777,7 +803,11 @@ def resolve_scene_round(scene_round: SceneRound) -> SceneRound:
         "character_sheet__character"
     ):
         sheet = p.character_sheet
-        if p.pk in declared_ids and _can_dwell(sheet, present_ids):
+        if (
+            corrupting_room
+            and p.pk in declared_ids
+            and _can_dwell(sheet, present=sheet.character_id in present_ids)
+        ):
             dwell_sheets.append(sheet)
         # #1480: a present, conscious, undeclared participant's OWN peril does not
         # advance from a round they didn't engage in (AFK own-peril skip) — UNLESS

@@ -24,9 +24,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from world.locations.services import effective_values_for_rooms
 from world.magic.services.resonance_charge import charge_step_in, charge_steps
-from world.magic.services.resonance_environment import get_resonance_environment_config
+from world.magic.services.resonance_environment import (
+    get_resonance_environment_config,
+    room_resonance_values,
+)
 from world.magic.services.thread_rows import payer_level_read
 from world.magic.services.threads import thread_level_multiplier, thread_rung
 from world.magic.specialization.services import cast_working_resonances, gift_threads_for
@@ -34,13 +36,37 @@ from world.magic.specialization.services import cast_working_resonances, gift_th
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
-    from world.magic.models import Gift, Resonance, Technique
+    from world.magic.models import Gift, Resonance, ResonanceChargeStep, Technique
 
 #: ``lines_cache`` slot a gift's match lines are kept in, beside the Primum lines
 #: (``(gift pk, call-up amount)``, and an amount is never negative). The key is
 #: ``(gift pk, MATCH_CACHE_SLOT, cast resonance pk)``: the lines follow the one resonance the
 #: cast is worked in, so two resonances of one gift never share an entry (0 = names none).
 MATCH_CACHE_SLOT = -1
+
+#: ``lines_cache`` slot a room's resonance charge is kept in: ``(room pk, ROOM_CHARGE_SLOT)``,
+#: so a card pricing many gifts in one room reads the room once.
+ROOM_CHARGE_SLOT = -2
+
+
+def room_charge(
+    room: ObjectDB,  # noqa: OBJECTDB_PARAM - a room
+    cache: dict | None = None,
+) -> dict[Resonance, int]:
+    """The room's charge in each resonance it holds, empty for a room with no resonance rows.
+
+    One fixed read (``room_resonance_values``: the room's resonance modifier rows, then their
+    resolved magnitudes), kept in ``cache`` under ``(room pk, ROOM_CHARGE_SLOT)`` when a caller
+    prices a whole list. An uncharged room is the common case, so a caller checks this first and
+    stops before it resolves any resonance of hers.
+    """
+    key = (room.pk, ROOM_CHARGE_SLOT)
+    if cache is not None and key in cache:
+        return cache[key]
+    charge = room_resonance_values(room)
+    if cache is not None:
+        cache[key] = charge
+    return charge
 
 
 def _thread_scale(character: ObjectDB, gift: Gift, resonance: Resonance) -> float | None:  # noqa: OBJECTDB_PARAM - a caster
@@ -64,16 +90,17 @@ def _thread_scale(character: ObjectDB, gift: Gift, resonance: Resonance) -> floa
 def _gift_match_lines(
     character: ObjectDB,  # noqa: OBJECTDB_PARAM - a caster
     technique: Technique,
-    room: ObjectDB,  # noqa: OBJECTDB_PARAM - a room
     cast_resonance: Resonance | None,
+    charge: dict[Resonance, int],
+    steps: list[ResonanceChargeStep],
 ) -> tuple[tuple[str, int], ...]:
-    """The line for the resonance the cast is worked in, if the room is charged with it."""
+    """The line for the resonance the cast is worked in, if the room is charged with it.
+
+    ``charge`` is the room's non-empty charge by resonance (``room_charge``) and ``steps`` the
+    authored charge steps, both read by the caller before it got here.
+    """
     gift = technique.gift
     resonances = cast_working_resonances(character, technique, cast_resonance)
-    steps = charge_steps()
-    if not resonances or not steps:
-        return ()
-    charge = effective_values_for_rooms([room], resonances=resonances)[room.pk]
     scored: list[tuple[str, int]] = []
     for resonance in resonances:
         step = charge_step_in(steps, charge.get(resonance, 0))
@@ -117,10 +144,18 @@ def resonance_match_lines(
     """
     if character is None or technique is None or room is None or technique.gift_id is None:
         return []
+    # Cheapest first: the cached steps, then the room's own rows. Only a charged room in a
+    # system with steps goes on to resolve any resonance of hers.
+    steps = charge_steps()
+    if not steps:
+        return []
+    charge = room_charge(room, cache)
+    if not charge:
+        return []
     key = (technique.gift_id, MATCH_CACHE_SLOT, cast_resonance.pk if cast_resonance else 0)
     if cache is not None and key in cache:
         return list(cache[key])
-    lines = _gift_match_lines(character, technique, room, cast_resonance)
+    lines = _gift_match_lines(character, technique, cast_resonance, charge, steps)
     if cache is not None:
         cache[key] = lines
     return list(lines)

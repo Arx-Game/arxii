@@ -96,6 +96,22 @@ class AffinityInteractionManager(GuardedSharedMemoryManager):
             return None
         return result  # type: ignore[return-value]
 
+    def corrupting_place_affinity_ids(self) -> frozenset[int]:
+        """The affinities a place can corrupt a visitor from, read off the cached table (#3771).
+
+        The place affinity of every OPPOSED row of the CORRUPT kind with the environment
+        acting. A place of any other affinity never corrupts anyone by lingering, so a caller
+        stops there before it reads a character. Zero SQL after the table loads.
+        """
+        return frozenset(
+            row.environment_affinity_id
+            for row in self._load_cache().values()
+            if row is not None
+            and row.valence == ResonanceValence.OPPOSED
+            and row.kind == AffinityInteractionKind.CORRUPT
+            and row.aggressor == AffinityInteractionAggressor.ENVIRONMENT
+        )
+
 
 register_test_cache_flusher(AffinityInteractionManager.clear_cache)
 
