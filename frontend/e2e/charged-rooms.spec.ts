@@ -44,8 +44,11 @@ async function enterWorld(page: Page, who: keyof typeof PEOPLE) {
   await expect(page.getByText('The Cloister Yard').first()).toBeVisible({ timeout: 15000 });
 }
 
-async function carried(page: Page): Promise<string[]> {
-  const res = await page.request.get('/api/conditions/character/');
+/** The conditions endpoint reads the acting character from `X-Character-ID`. */
+async function carried(page: Page, id: number): Promise<string[]> {
+  const res = await page.request.get('/api/conditions/character/', {
+    headers: { 'X-Character-ID': String(id) },
+  });
   expect(res.ok()).toBe(true);
   const body = (await res.json()) as unknown;
   const rows = (Array.isArray(body) ? body : ((body as { results?: unknown[] }).results ?? [])) as {
@@ -66,6 +69,11 @@ async function characterId(page: Page, name: string): Promise<number> {
   return rows.find((row) => row.name === name)!.character_id;
 }
 
+async function csrfToken(page: Page): Promise<string> {
+  const cookies = await page.context().cookies();
+  return cookies.find((cookie) => cookie.name === 'csrftoken')?.value ?? '';
+}
+
 async function walk(page: Page, exit: string) {
   await page.getByRole('button', { name: exit, exact: true }).click();
 }
@@ -78,13 +86,14 @@ test.describe('walking into the Ashen Chapel', () => {
     page,
   }) => {
     await enterWorld(page, 'maren');
+    const id = await characterId(page, PEOPLE.maren.name);
     await expect(page.getByTestId('charge-row')).toHaveCount(0);
 
     await walk(page, 'chapel');
 
     await expect(page.getByText(LINES.heavy).first()).toBeVisible({ timeout: 15000 });
     await expect(page.getByText(LINES.light)).toHaveCount(0);
-    await expect.poll(() => carried(page)).toContain('Crushed by the Place');
+    await expect.poll(() => carried(page, id)).toContain('Crushed by the Place');
     const panel = page.getByTestId('primum-panel');
     await expect(panel).toContainText('You sense');
     await expect(page.getByTestId('charge-row')).toContainText('Dread: Overwhelming');
@@ -92,18 +101,19 @@ test.describe('walking into the Ashen Chapel', () => {
     await page.screenshot({ path: test.info().outputPath('01-maren-chapel.png'), fullPage: true });
 
     await walk(page, 'yard');
-    await expect.poll(() => carried(page)).not.toContain('Crushed by the Place');
+    await expect.poll(() => carried(page, id)).not.toContain('Crushed by the Place');
     await expect(page.getByTestId('charge-row')).toHaveCount(0);
   });
 
   test('a weaker Celestial reads the lighter line and no charge', async ({ page }) => {
     await enterWorld(page, 'isolde');
+    const id = await characterId(page, PEOPLE.isolde.name);
 
     await walk(page, 'chapel');
 
     await expect(page.getByText(LINES.light).first()).toBeVisible({ timeout: 15000 });
     await expect(page.getByText(LINES.heavy)).toHaveCount(0);
-    await expect.poll(() => carried(page)).toContain('Chilled by the Place');
+    await expect.poll(() => carried(page, id)).toContain('Chilled by the Place');
     await expect(page.getByTestId('charge-row')).toHaveCount(0);
     await expect(page.getByText('Dread', { exact: false })).toHaveCount(0);
     await page.screenshot({
@@ -121,14 +131,15 @@ test.describe('walking into the Ashen Chapel', () => {
     await walk(page, 'chapel');
 
     await expect(page.getByText(LINES.primal).first()).toBeVisible({ timeout: 15000 });
-    await expect.poll(() => carried(page)).toContain('Worked on by the Place');
+    await expect.poll(() => carried(page, id)).toContain('Worked on by the Place');
     await expect(page.getByTestId('charge-row')).toHaveCount(0);
 
     const dispatch = async (key: string) => {
       const res = await page.request.post(`/api/actions/characters/${id}/dispatch/`, {
+        headers: { 'X-CSRFToken': await csrfToken(page) },
         data: { ref: { backend: 'registry', registry_key: key }, kwargs: {} },
       });
-      expect(res.ok()).toBe(true);
+      expect(res.ok(), await res.text()).toBe(true);
     };
     await dispatch('pass_round');
     await dispatch('force_resolve_round');
