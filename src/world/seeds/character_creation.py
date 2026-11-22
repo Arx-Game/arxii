@@ -77,6 +77,7 @@ from world.forms.models import (
     SpeciesFormTrait,
     TraitType as FormTraitType,
 )
+from world.forms.swatches import default_swatch
 from world.magic.constants import ParticipationRule, RitualExecutionKind
 from world.magic.models import Ritual
 from world.missions.constants import (
@@ -330,6 +331,26 @@ CG_EXPLANATION_COPY: dict[str, str] = {
     # name, so an authored override can name the tradition without a static
     # seed value trying to reproduce it itself.
     "gift_schooling_label": "How you came to {tradition}",
+    # The Gift stage's "where your strength comes from" step (#5231): one Primal feeling,
+    # and at most one Celestial or Abyssal resonance for what the character does to
+    # others. `{points}` in the skipped line is the creation points, filled by the stage.
+    "gift_strength_heading": "Where your strength comes from",
+    "gift_strength_intro": "Resonance is what powers your magic.",
+    "gift_strength_feeling_question": "Which feeling gives you strength",
+    "gift_strength_others_question": "Does what you do to other people give you strength",
+    "gift_strength_outward_question": "Which of these gives you strength",
+    "gift_strength_balance_question": "Which gives you more strength",
+    "gift_strength_answer_helping": "Helping them",
+    "gift_strength_answer_hurting": "Hurting them",
+    "gift_strength_answer_neither": "Neither",
+    "gift_strength_slider_feeling": "What you feel",
+    "gift_strength_slider_others": "What you do to others",
+    "gift_strength_skipped": (
+        "With no second pick there is nothing to balance. All {points} points go to the feeling."
+    ),
+    "gift_strength_aura_all_feeling": "All your strength comes from what you feel.",
+    "gift_strength_aura_mostly_feeling": "Most of your strength comes from what you feel.",
+    "gift_strength_aura_mostly_others": "Most of your strength comes from what you do to others.",
     # The Glimpse's own offered distinctions (#3675 fix round 1), one
     # sub-block per chosen tag, and the CG-only axis layout's own copy.
     # Only an axis that takes several answers is marked (#5191); "choose one"
@@ -396,17 +417,11 @@ CG_EXPLANATION_COPY: dict[str, str] = {
     # shows offers here, in place of the retired Distinctions stage.
     "appearance_offers_heading": "What people notice first",
     "appearance_offers_note": "offered here",
-    # Distinctive physical features (#3739). The unlock's own words, the two
-    # glosses that say what the point buys (a trait row also buys its palette and
-    # its description; a marking's name and description were always free), and the
-    # axis price word. PLACEHOLDER prose, authored over by staff.
-    "appearance_make_distinctive": "Make it distinctive",
-    "appearance_make_distinctive_why": ("any colour, a description, and what people feel about it"),
-    "appearance_marking_distinctive_why": "what people feel about it",
-    "appearance_per_tier": "per tier",
     "identity_name_heading": "Name",
     "identity_concept_heading": "Concept",
     "identity_quote_heading": "Quote",
+    # The cards picked on Identity (#5255): the block's heading, between quote and worship.
+    "identity_personality_heading": "Personality",
     "identity_worship_heading": "Worship",
     # The Actor's Sheet (#3621): the three questions and their example lines, the
     # reviewer's own wording. The set is fixed in code (ACTOR_SHEET_QUESTIONS); the
@@ -437,7 +452,8 @@ CG_EXPLANATION_COPY: dict[str, str] = {
         "so a goal can be named in play. Add more, and change these, from your sheet as "
         "the character goes on."
     ),  # PLACEHOLDER: Apostate rewrite
-    "finaltouches_enemy_heading": "Who wants you to fail",
+    # The enemy section is headed by the card that asks for it (#5255), so it has no
+    # heading key of its own; "finaltouches_enemy_heading" is retired and not read.
     "finaltouches_enemy_intro": (
         "A person or a group. Offered from your Lineage and your Beginning, or write your "
         "own. The price is what the world owes you for carrying them, and the worst of "
@@ -2238,7 +2254,12 @@ def _seed_form_traits(species: Species | None) -> None:
         for opt_sort_idx, (opt_name, opt_display) in enumerate(options):
             authored_or_sample(
                 FormTraitOption,
-                {"display_name": opt_display, "sort_order": opt_sort_idx},
+                {
+                    "display_name": opt_display,
+                    "sort_order": opt_sort_idx,
+                    # A first-pass colour for a colour option (#5241); blank otherwise.
+                    "color_hex": default_swatch(name, opt_name),
+                },
                 trait=trait,
                 name=opt_name,
             )

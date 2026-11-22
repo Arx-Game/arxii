@@ -16,7 +16,7 @@ term is chosen and the rest are listed under `_Avoid_`.
   Personalized name; and Prepared Text (#4101); and Cosmetic Mage Scar (#4501); and Magical training points and Teaching fit (#4659,
   ADR-4659-B; replaced the #4457 Magic skill floor); and Thread level / level cap (#4585; one scale since #5091); and Drift, Drift correction, Conversion offer,
   Rite of settling (#4733, #5124); and Thread retune (#4735, slice 6 of #4672, reshaped by #5123); and the several-resonances terms (#5123,
-  ADR-5123-A and B): Unsettled, Range before Unsettled (_Avoid_: room, headroom; #4751), Settled share, Leading resonance, Paying resonance; and the kindled-resonance terms (#5124, ADR-5124): Kindled (_Avoid_: stirred), Kindling situation, Kindled strength, Reflection, Embrace, Disown; and the claiming terms (#5181, ADR-5181): Claim, Drawing strength ("feed" is for Abyssal only), Earn rate, Learn rate; and the Sineating terms (#5177, ADR-5177): Mire (the corruption a Sineater carries for their Sinners, held per Sinner in `MireHolding`; _Avoid_: Mire share, burden share; replaces the Mire share of #5123), Sineating, Sinner, Sineater, Burden reflection, Absolve, Condemn, Succumb, Jackpot, Fall of a Sineater, Intrusive Thoughts, and the corruption Compulsion (not the conditions app's `Compulsion` model)
+  ADR-5123-A and B): Unsettled, Range before Unsettled (_Avoid_: room, headroom; #4751), Settled share, Leading resonance, Paying resonance; and the kindled-resonance terms (#5124, ADR-5124): Kindled (_Avoid_: stirred), Kindling situation, Kindled strength, Reflection, Embrace, Disown; and the claiming terms (#5181, ADR-5181): Claim, Drawing strength ("feed" is for Abyssal only), Earn rate, Learn rate; and the Sineating terms (#5177, ADR-5177): Mire (the corruption a Sineater carries for their Sinners, held per Sinner in `MireHolding`; _Avoid_: Mire share, burden share; replaces the Mire share of #5123), Sineating, Sinner, Sineater, Burden reflection, Absolve, Condemn, Succumb, Jackpot, Fall of a Sineater, Intrusive Thoughts, and the corruption Compulsion (not the conditions app's `Compulsion` model); and the resonance-in-casting terms (#5231, ADR-5231): Worked in (the one resonance a cast is made in; _Avoid_: cast in), Own-side range (a Primal character's range on the side she leans to; _Avoid_: room, headroom), and Earn rate now read by the resonance earned
 - [covenants](src/world/covenants/AGENT_GLOSSARY.md) - also holds the #4581 vow added effect terms
   (ADR-4581-A): Vow added effect, Upgrade (of a vow added effect), Added-effect firing
   (_Avoid_: vow rider, vow switch); and Focus pick and Combat style (#4759, ADR-4759)
@@ -46,7 +46,8 @@ term is chosen and the rest are listed under `_Avoid_`.
   (#4520): Worn piece, Resonance fed; and the slice 4 terms (#4530): Requested item, Relic
   ease; and the being pact terms (#4341, ADR-4341; code in `world/pacts`): Pact (being pact,
   follower pact), Pact offer, Pact commitment, Holder, Pact period, Patronage, Chosen, Patron
-  target (_Avoid_: bond, compact, contract, terms, obligation, vow, oath, tithe, debt, deal)
+  target (_Avoid_: bond, compact, contract, terms, obligation, vow, oath, tithe, debt, deal); and the #4349 intervention terms (ADR-4349): Divine Intervention (one graded roll),
+  Backfire, Lesser answer, Intervention pool, Owed favor, Minimum wait
 - [ceremonies](src/world/ceremonies/AGENT_GLOSSARY.md)
 - [estates](src/world/estates/AGENT_GLOSSARY.md)
 - [checks](src/world/checks/AGENT_GLOSSARY.md) - also holds Favor as a modifier source (#4333); band position, the slide and own standing (#4601; the hopeless pin was removed by #4723); and modifier level, size, value table, level baseline, taper and lane (#4594), and size fraction, level width, level tier and tier bonus (#5093), with worn items' level from quality (#4628) and distinctions' from their holder (#4638); the stat lane (#4726); niche and botch immunity (#4386)
@@ -96,7 +97,8 @@ term is chosen and the rest are listed under `_Avoid_`.
 - [beta_reset](src/world/beta_reset/AGENT_GLOSSARY.md)
 - [achievements](src/world/achievements/AGENT_GLOSSARY.md)
 - [goals](src/world/goals/AGENT_GLOSSARY.md)
-- [items](src/world/items/AGENT_GLOSSARY.md) - also holds Keepsake and Trophy (#4530), and natural weapon (#4898), and also protects against and can be thrown (#5026), and item template family (#5041), and Primum item and Carried substance (#5125)
+- [game_clock](src/world/game_clock/AGENT_GLOSSARY.md) - Clock jump, Age handling, Birth-year shift (#5248, ADR-5248)
+- [items](src/world/items/AGENT_GLOSSARY.md) - also holds Keepsake and Trophy (#4530), and natural weapon (#4898), and also protects against and can be thrown (#5026), and item template family (#5041), and Primum item and Carried substance (#5125), and Worn condition (#5074)
 - [traits](src/world/traits/AGENT_GLOSSARY.md)
 - [areas](src/world/areas/AGENT_GLOSSARY.md) - also holds Rung (#3983), the canonical
   feudal-ladder-step definition Almanach de Catenys vocabulary (societies glossary) points back to,
@@ -108,7 +110,7 @@ term is chosen and the rest are listed under `_Avoid_`.
 - [forms](src/world/forms/AGENT_GLOSSARY.md) - also holds Audere alternate self (#4731)
 - [ships](src/world/ships/AGENT_GLOSSARY.md)
 - [assets](src/world/assets/AGENT_GLOSSARY.md)
-- [distinctions](src/world/distinctions/AGENT_GLOSSARY.md) - also holds rank size, the size a sized effect steps to at a rank (#4660)
+- [distinctions](src/world/distinctions/AGENT_GLOSSARY.md) - also holds rank size, the size a sized effect steps to at a rank (#4660); and feature, distinctive, feature quality (formerly presence axis) and feature points (#3739, #5241)
 - [narrative](src/world/narrative/AGENT_GLOSSARY.md)
 - [boards](src/world/boards/AGENT_GLOSSARY.md)
 - [messengers](src/world/messengers/AGENT_GLOSSARY.md) - IC missives (#3289): Missive, Transmission method, Messenger, Undeliverable, Attachment resolution (_Avoid_: letter, mail for an IC missive)

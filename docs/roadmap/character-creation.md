@@ -1,5 +1,90 @@
 # Character Creation & Identity
 
+## Built (2026-11-21, #5255: the enemy is asked only of a card that starts with one; personality cards are picked on Identity)
+
+Owner rulings 2026-11-21 on the last writing stages. The enemy section of Final Touches is
+no longer asked of every draft ("feels like a non-sequitur that wouldn't be applicable to
+many PCs"). It shows only to a draft holding a card that starts the character with an
+enemy (`FinalTouchesPrompt.ENEMY`, set by staff on the card), under that card's name; the
+words "Who wants you to fail" are gone from the page. Without such a card a saved enemy
+pays no CG points, opens no reason or degree offer and reaches no sheet, and the answer is
+kept for the card's return. Nothing about a finished character's enemy record changed.
+
+The personality cards have a home again: the Identity stage has a Personality block
+between the quote and worship, the life page's cards two across, four at rest and the
+rest under "See N more", or every card under its heading once staff group the lines. It
+reads a new offer chapter, Identity, which takes no opener, and the Distinction Builder
+and its paste table (`identity`, `identity:<heading>`) place cards there; for cards that
+already exist, the Distinction list has an "Offer on the Identity stage" action that
+places every selected card at once. A card has one line there and it is always a choice.
+Migration `identity_chapter_and_enemy_prompt` changes choices and help text and adds the
+one-line-per-card constraint; it writes no row. The Required content page gains a row for an Identity stage
+with no card, and its row for enemy reasons is a gap only once a card asks for an enemy.
+See ADR-5255, which supersedes ADR-0279 in part.
+
+**Owed on production:** the Personality block is empty until staff place the cards: on
+the Distinction list, filter by the Personality category, select the cards and run "Offer
+on the Identity stage". No card asks for an enemy yet, so nobody sees the enemy section
+until the owner authors one (the Distinction Builder's "Final Touches prompt" field).
+Attractive, Leal Agent and Generational Talent still have no offer line anywhere, the
+three Actor's Sheet questions and the Appearance sections still offer no card, and the
+Appearance stage has no section to put one in.
+
+## Built (2026-11-22, #5201: Lineage folds its tarot deck and loses the per-beat Next and the boxes at its foot)
+
+Owner rulings 2026-11-18 on the Lineage stage. On a route with no family the Naming Ritual
+shows the surname, "Draw Random Card", the upright and reversed switch, and one closed door,
+"Choose a card"; the 78 cards are drawn only while that door is open
+(`TarotNamingRitual` in `LineageStage.tsx`). A beat has no Next of its own: the fold arrow
+at its heading closes it and the page's Next is the only Next. The foot of the life holds
+no box: the "N taken, N of M points spent" line, the paragraph of the picks and the
+`LineageRecord` box (the route, its priced answers and the CG points again) are removed,
+since the selections panel lists the picks and the points and each priced answer prints
+its own price. The "CG points" row of the selections panel says on hover what becomes of
+unspent points ("CG points left unspent convert to XP when the character is approved, N XP
+for each point."), on the nine stages that show the panel (Review has none and says the
+same in its own sentence). N is the active budget's rate, or 2 when no budget row exists,
+which is production's state (`folio/pointsHint.ts`, provided once by
+`CharacterCreationPage`). The copy keys
+`life_next`, `beats_foot` and `life_testament_empty` are no longer read. Lineage keeps its
+older card style; restyling it in the Folio style is not part of this.
+
+## Built (2026-11-21, #5241: Appearance in compact controls, colour swatches, ten free points of feature qualities)
+
+Owner rulings 2026-11-21 on the Appearance stage. The birthday is typed as two numbers,
+month then day, on one line with the age, and read back as "Day 14 of <the game's name for
+that month>"; the row of twelve month names is gone. Height band and build are dropdowns on
+one line with the height in inches. Each physical feature is one compact control, two
+across: a dropdown for a list of names, and for a colour a strip of swatches drawn in each
+option's own colour (`FormTraitOption.color_hex`, new; a first pass of values for the 62
+single-colour options production held, which staff correct in the admin with a colour
+picker). A marking's name, kind and region are asked on one line, the kind and region as
+dropdowns. The qualities (Alluring, Menacing, Majestic) sit on one line under every feature
+and marking, always visible, and a click sets a tier: the one-point "Make It Distinctive"
+pick of #3739 and the two flags behind it are removed, a feature holding any tier is
+distinctive, and the first ten points of qualities cost no CG points
+(`FEATURE_FREE_POINTS`), further tiers costing CG points at the quality's own price. The
+page and the side panel say how many of the ten are spent. Migrations
+`feature_qualities_and_swatch_colour` and `swatch_colour_fill`. See ADR-5241, which
+supersedes ADR-0287 in part.
+
+**Owed on production:** the three quality rows are authored content and production has
+none, so the qualities line shows nothing there until staff add them (the walkthrough is
+on #5241; the Required content page lists them as "Per-feature Appearance distinctions").
+
+## Built (2026-11-21, #5231: creation asks what gives a character strength)
+
+The Gift stage's Resonance step replaces the weighted collection of resonances (#5123) with one Primal pick, the
+feeling that gives the character strength, and at most one Celestial or Abyssal pick for what she does to others.
+`resonance_weights_error` refuses a list with no Primal pick ("Pick the feeling that gives you strength."), more
+than one ("Pick one feeling."), or a second pick that is not Celestial or Abyssal ("Pick one resonance for what
+you do to others, or none."); a draft saved under the old rule reads the stage incomplete. The step is
+`StrengthStep` (three questions, the cards with each resonance's `color_hex`, one slider that splits the creation
+points, and `AuraSwirl` drawing the aura as one swirling mass) and it renders whole from the start; fifteen
+`gift_strength_*` CG explanation keys hold its words. A stored list that breaks the rule shows nothing chosen. An even
+split is Primal. Staff's Grant magic is unchanged. Journey: `test_strength_in_creation_journeys.py`. Staff owe each
+resonance a colour (it starts grey).
+
 ## Built (2026-11-17, #5178: one Background box on Final Touches)
 
 Character creation asks for the character's history once. The owner ruled that a text box
@@ -24,7 +109,7 @@ The life page opens with every life stage and every section in it expanded (owne
 with the rest folded, and opening one fold shut the one that was open. Each fold now opens
 and closes by itself. Next folds its own section, opens the one below if the player had
 folded it, and brings the folded section's line back into the window so the one below reads
-from its top. An open section prints its prompt once, in its body, not again on its line.
+from its top (*changed by #5201, above: a section has no Next of its own*). An open section prints its prompt once, in its body, not again on its line.
 The box at the end of a stage is labelled "Background Notes" (it was "Description
 (Optional)", which the owner expected to confuse people) and, while empty, shows in italics
 the owner's sentence saying the text joins the Background on the character sheet. The box is
@@ -74,7 +159,8 @@ waited for the save and then for a whole draft fetch, so the totals named a list
 no longer showed. The page now re-prices them itself (`useShownPicks`): the draft's total,
 less the prices in the draft's own list, plus the prices in the list on screen, with a
 save in flight laid over the saved list. The ledger's rows, its totals, the foot line, the
-Lineage record's line and the Gift summary all move with the click; the save's answer is
+Lineage record's line and the Gift summary all move with the click (*the foot line and the
+Lineage record were removed by #5201, above*); the save's answer is
 written into the cached draft at once and the draft fetch replaces it with the server's
 figures. The ledger's Spent and Gained lines are gone (owner ruling 2026-11-15): it prints
 Starting and Remaining.
@@ -119,6 +205,9 @@ builder for beats and beginnings; a Glimpse row "you remember a life you never l
 (a past-life source exists, `PAST_LIFE`, the option is content).
 
 ## Built (2026-09-10, #3739: distinctive physical features)
+
+*Changed by #5241 (above): there is no one-point pick any more, a tier costs 1, and the
+first ten points are free.*
 
 A feature is any trait row or any marking, species-required markers included.
 One CG point on "Make It Distinctive" opens that feature's description, widens

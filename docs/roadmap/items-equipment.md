@@ -601,9 +601,9 @@ What landed:
     `OutfitSlotWritePermission` to inherit `PlayerOrStaffPermission` and
     drop their inline `is_staff` short-circuits. Behavior preserved.
   - **`world.scenes.interaction_permissions.CanViewInteraction` flagged
-    during the audit** — has a non-uniform staff bypass policy (excludes
-    staff from very_private interactions). Worth a separate review before
-    refactoring; left untouched in this PR.
+    during the audit** — had a non-uniform staff bypass policy. It was
+    removed in #3751: the interaction detail now uses the same
+    `readable_by` gate as the list.
 
 Explicitly NOT in this slice (parked):
 
@@ -615,8 +615,7 @@ Explicitly NOT in this slice (parked):
 - **Examining items in containers belonging to others** — only the
   requester's own / same-room containers work today.
 - **Right-click context menu on worn items** ("compliment outfit", etc.).
-- **`CanViewInteraction` permission refactor** — flagged for separate
-  review as noted above.
+- **`CanViewInteraction` permission refactor** — done in #3751 by removing it, as noted above.
 
 ## What's Needed for MVP
 - ~~Equipment slot / body part model~~ — **done** (TemplateSlot with BodyRegion + EquipmentLayer)
@@ -678,3 +677,14 @@ consent category defaulted to allowlist and no row existed on production. Built:
   (RunPython seeds are banned, ADR-0013). Player-facing copy is PLACEHOLDER.
 - Not built: asks for any other category (body handling, treatment); a timer; a card
   pinned in `/game` beyond the toast.
+
+## Magical Gear Puts a Condition on Its Wearer (DONE, #5074)
+
+Built: `ItemWornCondition` (an item gives its wearer a condition, optionally from a mantle
+level), `ConditionInstance.source_item`, `reconcile_worn_conditions` called from
+`equip_item`, `unequip_item`, the mantle thread's level raise and the item admin, per-use
+anima for a gear condition's movement and dodge powers (overspend into Soulfray, never
+refused), the admin refusal of a condition both an item and a technique give, and the
+owner's name shown to the wearer only. Staff author the rows on the item's admin page.
+Decisions: ADR-5074. Not built: a crafting recipe that works an enchantment onto an item
+(a later question, asked before it is filed), and a spell cast from an item on each use.

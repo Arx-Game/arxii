@@ -38,16 +38,33 @@ Character creation is a multi-stage process that guides players through creating
    "let's make the budget 350, so 110 starts unspent"): the default spread of twelve at 20
    uses 240, every point has to be placed, and a stat stays within 10 to 50 in steps of 10.
    Until #5223 the budget was the default spread itself, with nothing to place
-8. **Appearance** - Height, build, form traits (hair/eye color, etc.); its offered
-   distinctions in authored sections (`AppearanceSection`, #3709)
-9. **Identity** - Name (shown; asked on Origin), concept, quote, worship
+8. **Appearance** - Age, birthday, height, build, form traits (hair/eye color, etc.); its
+   offered distinctions in authored sections (`AppearanceSection`, #3709); and the feature
+   qualities (#3739, #5241, ADR-5241): Alluring, Menacing and Majestic go on any trait or
+   marking directly, a feature holding any tier is distinctive (`offers.opened_features`:
+   every option of its trait and a description), and the first `FEATURE_FREE_POINTS` (10)
+   the qualities cost are free, taken back off the CG total by one breakdown line
+   (`CharacterDraft._append_feature_allowance`); past ten they cost CG points. The draft
+   API reports `feature_points_spent` and `feature_points_free`. A colour option carries
+   `forms.FormTraitOption.color_hex` for the page's swatches
+9. **Identity** - Name (shown; asked on Origin), concept, quote, the Personality cards
+   (#5255, ADR-5255: `OfferChapter.IDENTITY` lines, a chapter that takes no opener, so
+   every active line shows, a line is always a choice and a card has one; staff place
+   cards there on the Distinction Builder, or many at once with the Distinction list's
+   "Offer on the Identity stage" action), worship
 10. **Final Touches** - The Background (#5178, ADR-5178: one free text,
     `draft_data.background`, written to `Profile.background` word for word at finalize;
     it replaced the per-stage notes and Recent History, whose keys the draft serializer
     refuses) and the Actor's Sheet (#3621): three questions, each with the
     distinctions that answer it under it (#3709), numbered goals, one priced enemy whose
     why is picked from the authored `EnemyReason` list before the own words and whose
-    reason and degree open offers, the Officially dead door (#4396, opened by a held
+    reason and degree open offers, asked only of a draft holding a card that starts the
+    character with an enemy (#5255, ADR-5255: `FinalTouchesPrompt.ENEMY` on the card;
+    `enemies.enemy_answer` is the one read of `draft_data.enemy` and is empty without
+    such a card, so the enemy is then not priced, opens no offer and is not written;
+    `reconcile_offer_picks` repeats its pass while the held cards keep changing, so the
+    degree's mark leaves in the pass that drops the card),
+    the Officially dead door (#4396, opened by a held
     Presumed Dead since #4856), the card-unlocked
     chapter (#4846: `OfferChapter.FINAL_TOUCHES` lines opened by `unlocked_by`, and the
     prompt a held card asks, `Distinction.final_touches_prompt`; Jailbird's crime in
@@ -194,12 +211,24 @@ for the five-branch validation gate this data must satisfy before submission.
   uses for path-crossing grants. No-op (early return, nothing created) when the
   draft has no `selected_gift_id` — only legacy/test-only draft_data reaches this,
   since `compute_magic_errors` requires the key on any draft that reaches submission.
-- **Several weighted resonances (#5123).** The picks are read from
+- **One feeling and at most one other (#5231, replacing the #5123 weighted collection).** The picks are read from
   `draft.draft_data["gift_resonance_weights"]` (`GIFT_RESONANCE_WEIGHTS_KEY`), a list of
   `{resonance_id, weight}` parsed in one place, `resonance_weights.py` (heaviest first, a tie
   keeping the order given). `compute_magic_errors` requires distinct, existing resonances,
-  each weighted at least 1, summing to `DriftConfig.creation_points` (a stale or missing
-  pick reads "Select a gift resonance"). `provision_magic` writes them in order: the Gift
+  each weighted at least 1, summing to `DriftConfig.creation_points` (a stale pick, or a
+  draft with no picks, reads "Pick the feeling that gives you strength."), exactly one of
+  them Primal (the feeling that gives the character strength) and at most one other, which
+  must be Celestial or Abyssal (what she does to others), through `_affinity_picks_error` in
+  `validators.py`. The three refusals are "Pick the feeling that gives you strength." (no
+  Primal pick), "Pick one feeling." (more than one
+  Primal pick) and "Pick one resonance for what you do to others, or none." (a second pick that is
+  not Celestial or Abyssal, or a third pick). The draft serializer applies the same check
+  while a draft is saved, minus the full spread and minus the Primal requirement (a second pick
+  may be made first); the stage itself still asks for both before it reads complete, and a draft
+  saved under the old rule reads incomplete with the reason above. The Gift stage's player text
+  is fifteen `gift_strength_*` keys in `CG_EXPLANATION_COPY` (`world/seeds/character_creation.py`),
+  staff-editable, with the plain wording as the fallback; the aura's name line is built in the
+  frontend from affinity names and is not a key. `provision_magic` writes them in order: the Gift
   thread (and species gift threads) are provisioned with a `ThreadResonance` row per pick at
   amount 0, the heaviest leading, on first provision (an existing thread ignores the list);
   the settled shares start as the weights, the Glimpse nudge moves them (the one place it is
@@ -327,6 +356,20 @@ Checks if account can create characters (email verified, under the character lim
 - Staff bypass all access restrictions and limits
 - Navigation between stages is free; incomplete stages are highlighted but not blocked
 - Submit is blocked until all required stages are complete
+- **What the stage list is told (#5199, owner rulings 2026-11-18).** A stage's to-do shows
+  only once the draft has been opened on that stage, so the draft keeps which stages those
+  are: `DraftStageVisit` (one row per draft and stage, written by
+  `CharacterDraft.record_stage_visit` when `CharacterDraftSerializer.update` changes
+  `current_stage`, for the stage left and the stage opened) and read as `visited_stages`,
+  which always includes the current stage. A row and not a `draft_data` key, because the
+  client merges `draft_data` on every save and must not write this. `optional_stages` is
+  `constants.OPTIONAL_STAGES` (Identity, Final Touches): the stages whose validators ask
+  nothing, which the list reads as "optional" in place of "complete". A requirement added
+  to either validator has to take the stage out of that tuple (`test_stage_list.py` holds
+  it). A stage's validator returns only what that stage asks: Heritage no longer repeats
+  Lineage's errors (left from #313, when the family was chosen on Heritage). `surname` is
+  `CharacterDraft.surname()`: the claimed family's name, the new family's, or the drawn
+  tarot card's on a route with no family.
 - **Stage completion is computed per call, never cached on the draft.**
   `get_stage_validation_errors()` / `get_stage_completion()` back both the stepper
   badges (`stage_completion`/`stage_errors` on `CharacterDraftSerializer`) and the

@@ -34,6 +34,14 @@ import {
   seedQueryData,
 } from './testUtils';
 
+// The Review stage asks which tables the account runs (`useTables`, which throws its
+// error into the stage's boundary). Unmocked, that was a real request the test machine
+// refuses, and the stage crashed as soon as the refusal came back: the staff test
+// passed only while its assertions ran first (#5201 lost that race).
+vi.mock('@/tables/api', () => ({
+  getTables: vi.fn().mockResolvedValue({ count: 0, next: null, previous: null, results: [] }),
+}));
+
 // Mock the API module
 vi.mock('../api', () => ({
   canCreateCharacter: vi.fn(),
@@ -196,6 +204,28 @@ describe('CharacterCreationPage', () => {
       expect(within(nav).getByText('Origin')).toBeInTheDocument();
     });
 
+    it("the CG points row carries the budget's conversion on hover, on the stage shown (#5201)", async () => {
+      const queryClient = createTestQueryClient();
+      seedCharacterCreationQueries(queryClient, {
+        canCreate: mockCanCreateYes,
+        draft: mockEmptyDraft,
+        startingAreas: mockStartingAreas,
+      });
+
+      renderWithCharacterCreationProviders(<CharacterCreationPage />, {
+        queryClient,
+        account: mockPlayerAccount,
+      });
+
+      // The mocked budget converts one for one.
+      await waitFor(() => {
+        expect(screen.getByText('CG points').closest('.row')).toHaveAttribute(
+          'title',
+          'CG points left unspent convert to XP when the character is approved, 1 XP for each point.'
+        );
+      });
+    });
+
     it('renders the current stage component', async () => {
       const queryClient = createTestQueryClient();
       seedCharacterCreationQueries(queryClient, {
@@ -239,6 +269,41 @@ describe('CharacterCreationPage', () => {
       expect(screen.getByRole('button', { name: /^next:/i })).toBeInTheDocument();
       // The Restart door between them is the Lineage stage's alone (#5146).
       expect(screen.queryByRole('button', { name: /^restart: clear/i })).not.toBeInTheDocument();
+    });
+
+    // #5199, owner ruling 2026-11-18: Next is held only on Origin, until a realm is
+    // chosen. No later stage holds it; an unfinished stage is shown by the stage list.
+    it.each([
+      ['Heritage', Stage.HERITAGE],
+      ['Lineage', Stage.LINEAGE],
+      ['Path', Stage.PATH],
+      ['Gift', Stage.GIFT],
+      ['Attributes & Skills', Stage.ATTRIBUTES],
+      ['Appearance', Stage.APPEARANCE],
+      ['Identity', Stage.IDENTITY],
+      ['Final Touches', Stage.FINAL_TOUCHES],
+    ])('leaves Next open on %s with the stage unfinished', async (_label, stage) => {
+      const queryClient = createTestQueryClient();
+      seedCharacterCreationQueries(queryClient, {
+        canCreate: mockCanCreateYes,
+        // Nothing chosen past the realm: every stage here has something left to ask.
+        draft: {
+          ...mockDraftWithArea,
+          current_stage: stage,
+          stage_errors: { [stage]: ['Something is still asked here'] },
+        },
+        startingAreas: mockStartingAreas,
+        explanations: mockCGExplanations,
+      });
+
+      renderWithCharacterCreationProviders(<CharacterCreationPage />, {
+        queryClient,
+        account: mockPlayerAccount,
+      });
+
+      const next = await screen.findByRole('button', { name: /^next:/i });
+      expect(next).toBeEnabled();
+      expect(next).not.toHaveAttribute('aria-disabled');
     });
 
     // Origin and Review are the first and last chapters; the shell renders no

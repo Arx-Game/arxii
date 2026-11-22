@@ -199,11 +199,15 @@ describe('LineageStage', () => {
         row.querySelector('dt')?.textContent,
         row.querySelector('dd')?.textContent,
       ]);
+      // The one record every stage shows (#5199); the draft has no first name, so no Name row.
       expect(rows).toEqual([
         ['Origin', draft.selected_area!.name],
         ['Beginning', draft.selected_beginnings!.name],
         ['Species', draft.selected_species?.name ?? 'not yet chosen'],
         ['Gender', draft.selected_gender?.display_name ?? 'not yet chosen'],
+        ['Family', 'not yet chosen'],
+        ['Path', 'not yet chosen'],
+        ['Tradition', 'not yet chosen'],
         ['CG points', '20 of 100 spent'],
       ]);
       expect(within(panel).getByText('Stage 3 of 10')).toHaveClass('rail-ledger');
@@ -786,8 +790,8 @@ describe('LineageStage', () => {
     });
   });
 
-  describe('LineageRecord (#3660)', () => {
-    it('shows a plain pick answer as "choice · cost", with no group and no double separator', async () => {
+  describe('The foot of the stage (#5201)', () => {
+    it('ends on the life: no box repeats the route, its answers or the CG points', async () => {
       const draft = createMockDraft({
         ...mockDraftWithUpbringing,
         family: mockNobleFamily,
@@ -798,22 +802,11 @@ describe('LineageStage', () => {
         queryClient,
       });
 
-      expect(await screen.findByText('A private tutor · 2 pts')).toBeInTheDocument();
-    });
-
-    it('shows a group answer as "choice · group · cost"', async () => {
-      const draft = createMockDraft({
-        ...mockDraftWithHeritageNoUpbringing,
-        selected_origin_template: mockUpbringingConnections,
-        family_path: 'none',
-        draft_data: { origin_anchors: { '401': 9001 }, origin_choices: { '401': 502 } },
-      });
-      const queryClient = createTestQueryClient();
-      renderWithCharacterCreationProviders(<LineageStage draft={draft} onStageSelect={vi.fn()} />, {
-        queryClient,
-      });
-
-      expect(await screen.findByText('Courier · House Orisant · 10 pts')).toBeInTheDocument();
+      // The answer's own price is on the answer; the record line that priced it again is not.
+      expect(await screen.findByText('2 pts')).toBeInTheDocument();
+      expect(screen.queryByTestId('lineage-record')).toBeNull();
+      expect(screen.queryByText('A private tutor · 2 pts')).toBeNull();
+      expect(screen.queryByText(/^CG points: \d+ of \d+$/)).toBeNull();
     });
   });
 

@@ -24,6 +24,13 @@ Command reference for working on Arx II. The load-bearing *rules* live in
   go through `just test-parity` / `just build-test-schema` rather than bare
   `arx test`/`arx test --keepdb` — see the `running-tests` skill)
 - `arx test <args>` — Run specific tests with additional arguments
+- `arx test --tag <name>` — Run only tests decorated with `@tag(<name>)`;
+  `--exclude-tag <name>` skips them. Both repeat.
+- `just mutate <source-file> --kept <label>... --units <label>...` — Change one
+  source file a small edit at a time and report whether the kept group
+  (journeys and properties) or only the units group notices each edit. A
+  measurement, never a gate; it edits the file on disk while it runs and puts
+  it back. See `tools/mutation_run.py` and `.mutation/<file stem>/report.md`.
 - `arx shell` — Start Evennia Django shell with correct settings
 - `arx manage <command>` — Run arbitrary Django management commands
 - `arx build` — Build docker images (runs `make build`)
@@ -63,9 +70,18 @@ Loads/exports the private lore-repo content checkout (`CONTENT_REPO_PATH` in
 
 ## Server Management
 
-- `arx start` — Start the Evennia server (**PREFERRED** for running the server)
+- `arx start` — Start the Evennia server (**PREFERRED** for running the server).
+  First removes this checkout's own stale server and portal (a crash or unclean
+  stop leaves them behind). It leaves test runs (`evennia test`, `arx test`) and
+  every process of another checkout or worktree alone, and prints one line per
+  process saying which it killed and which it left alone and why. It cannot tell
+  which checkout a process belongs to where `/proc` is not readable (Windows, macOS);
+  there it still removes server and portal processes but spares test runs.
+  A server in another worktree still holds ports 4001 and 4002, so it stays a
+  port conflict: only one worktree runs a server at a time.
 - `arx stop` — Stop the Evennia server
-- `arx stop --hard` — Force-kill all Evennia processes (use when server hangs)
+- `arx stop --hard` — Force-kill all Evennia processes of every checkout, test runs
+  included (use when server hangs; not while another worktree runs tests)
 - `arx reload` — Reload the Evennia server (picks up code changes)
 - `arx ngrok` — Start ngrok tunnel and auto-update .env for manual testing
   - Updates `src/.env` with `FRONTEND_URL` and `CSRF_TRUSTED_ORIGINS`

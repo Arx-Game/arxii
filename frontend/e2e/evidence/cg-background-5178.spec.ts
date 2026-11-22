@@ -62,8 +62,6 @@ const offer = (offerId: number, beatId: number, name: string, cost: number) => (
   held: false,
   effect_line: '',
   taken_per_feature: false,
-  opens_feature: false,
-  requires_feature_opened: false,
   cg_max_rank: 0,
   group: '',
   asks_figure_name: false,
@@ -183,15 +181,16 @@ test.describe('one Background box on Final Touches replaces the life page’s te
     await openStage(page, 3);
     await expect(page.getByRole('region', { name: 'Childhood' })).toBeVisible({ timeout: 15000 });
     await expect(page.locator('.interview .stage-acc')).toHaveCount(3);
-    await page.locator('.interview .life-foot').scrollIntoViewIfNeeded();
+    await page.locator('.interview .stage-acc').last().scrollIntoViewIfNeeded();
     await page.screenshot({ path: shot('life-1920.png') });
     if (oldBuild) return;
     await expect(page.getByText('Background Notes')).toHaveCount(0);
     await expect(page.getByText(/Recent History/)).toHaveCount(0);
     await expect(page.locator('.interview .life textarea')).toHaveCount(0);
-    // Every stage is still there with its cards, and the foot line follows the last one.
+    // Every stage is still there with its cards. The life ends on the last one: the foot
+    // line this once checked for is gone (#5201).
     await expect(page.locator('.interview .stage-acc[data-open="true"]')).toHaveCount(3);
-    await expect(page.locator('.interview .life-foot')).toBeVisible();
+    await expect(page.locator('.interview .life-foot')).toHaveCount(0);
   });
 
   test('a Sleeper’s life page shows the beginning’s line and nothing to fill in', async ({
@@ -243,7 +242,8 @@ test.describe('one Background box on Final Touches replaces the life page’s te
       const empty = await heightOf(page, '#background', PLACEHOLDER);
       expect(empty.needed).toBeLessThanOrEqual(empty.room);
 
-      // The box sits after the enemy and before The Introductions.
+      // The box sits after the goals and before The Introductions. (The enemy section
+      // that used to stand above it shows only to a draft holding an enemy card, #5255.)
       const order = await page.evaluate(() => {
         const top = (el: Element | null) => el!.getBoundingClientRect().top + window.scrollY;
         const named = (text: string) =>
@@ -251,12 +251,12 @@ test.describe('one Background box on Final Touches replaces the life page’s te
             (h) => h.textContent?.trim() === text
           ) ?? null;
         return {
-          enemy: top(named('Who wants you to fail')),
+          goals: top(named('Goals')),
           background: top(document.querySelector('#background')),
           introductions: top(named('The Introductions')),
         };
       });
-      expect(order.enemy).toBeLessThan(order.background);
+      expect(order.goals).toBeLessThan(order.background);
       expect(order.background).toBeLessThan(order.introductions);
 
       await heading.scrollIntoViewIfNeeded();

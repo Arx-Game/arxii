@@ -122,9 +122,12 @@ back from the creating command's own stdout.
   sequence, one `max_migration.txt`). CI fixes the routine case: when the PR's only
   conflict is `max_migration.txt` and its migrations are one linear chain, the
   `migration-conflict-rebase` workflow renumbers them after main's tip, proves it,
-  pushes and re-arms the queue (#4879, ADR-4879). Pull its commit. When it
-  refuses (its PR comment says why), fix the collision with
-  `arx manage rebase_migration arxii`
+  pushes and re-arms the queue (#4879, ADR-4879). Pull its commit. If it has not
+  run and `max_migration.txt` is the only conflict, run `just
+  migration-rebase-like-bot`: the same transform under your own identity, so a
+  review report on the PR still carries forward (#5254). When it refuses (its PR
+  comment says why), fix the collision with `arx manage rebase_migration arxii`,
+  then refresh any visual review
   (leave `max_migration.txt`'s conflict markers IN - the tool reads them, and it
   renames YOUR side: it reads `MERGE_HEAD` to tell a merge from a rebase and
   swaps the sides itself, so never swap them by hand; a hand swap double-flips
@@ -196,6 +199,12 @@ drafts the spec, flags the team, then **stops** until a human org member approve
   approved spec otherwise ships as one PR (ADR-5072). The validator and issue-to-merged-pr skill
   must accept no other marker-based bypass, and a slice never writes a lightweight
   marker to pass.
+
+Standard and heavyweight discovery starts with a **grilling session**
+(`tools/skills/grilling-session/`): the maintainer talks the design through in
+their own words and the agent asks open questions and records rules with quotes,
+before any option or drafted brief is put in front of them. A menu of discrete
+decisions implies the direction is already set (owner ruling 2026-11-21).
 
 Discovery markers record the collaborative product gate before the technical spec:
 `lane=lightweight|standard|heavyweight` and
@@ -543,7 +552,7 @@ no-backwards-compat, `# noqa` policy + custom-linter tokens) live in `django_not
 
 ## Testing
 
-For bug fixes with a new or updated regression test, follow the [regression evidence workflow](tools/skills/running-tests/SKILL.md#bug-fix-regression-evidence). Run the test on unfixed code and capture the relevant failure before implementing the fix, then capture the same test passing with the fix. The focused baseline run precedes implementation even when longer suites run after committing.
+For bug fixes with a new or updated regression test, follow the [regression evidence workflow](tools/skills/running-tests/SKILL.md#bug-fix-regression-evidence). Run the test on unfixed code and capture the relevant failure before implementing the fix, then capture the same test passing with the fix. Mark that test `@tag("regression")` and begin its docstring with `Regression for #<issue>.`; it stays after the fix. The focused baseline run precedes implementation even when longer suites run after committing.
 
 **Unit tests alone are not proof that a change works** (ADR-4246). Before a PR,
 operate the change through the interface a person or caller uses, against isolated
@@ -557,7 +566,11 @@ a maintainer approval overrides it, but its challenges get real answers.
 does, on the real seam (`integration_tests.harness.JourneyCase`: `telnet()`
 through the command handler, `web()` through dispatch, `api()`), fuzz at those
 seams (Hypothesis, `integration_tests/fuzz/`), cross-system integration. A unit
-test is kept only where a journey cannot reach. Never build a `Cmd` and call
+test is written only as the failing-first evidence of a bug fix (ADR-4248); a
+rule gets a Hypothesis property whose statement comes from a spec, a docstring
+or a ruling. An existing unit test is removed only when a mutation run
+(`just mutate`) shows the kept tests catch every change it catches; where they
+do not, the property or journey is written first. Never build a `Cmd` and call
 `.func()` by hand. The curated journeys live in `docs/testing/journeys.md` and a
 PR names the row its change is covered by; `docs/testing/README.md` has the
 rubric and recipes.
@@ -569,7 +582,8 @@ iteration (`just test-fast <app>`), Postgres for parity (`just test-parity` /
 
 **Locally, run only the test module you added or changed**, on the SQLite tier,
 serially, one app per invocation (`just test-fast <app>.tests.test_module`). Never
-the Postgres tier locally, and never several apps in one run (that turns on
+the Postgres tier locally, except a `just mutate --tier postgres` run made to retire
+unit tests (ADR-4248), and never several apps in one run (that turns on
 `--parallel` and can crash the shared devcontainer); the `running-tests` skill
 has the detail (#4924).
 

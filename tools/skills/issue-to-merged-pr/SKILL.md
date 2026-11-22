@@ -218,14 +218,24 @@ visible in the assessment. Do not use the lightweight lane merely because a labe
 looks simple.
 
 For standard or heavyweight work, write the corresponding awaiting marker outside
-the spec markers and use the collaborative brainstorming lane. The root agent and
-stakeholder produce a product brief/PRD together: users, desired outcome, success
-signal, non-goals, provenance, outcome-changing assumptions, 1–3 options with
-consequences, and concrete scenarios or state transitions. The agent facilitates
-and records decisions; it must not silently choose taste or priorities. Dispatch
-`intent-ambiguity-critic` and `scope-simplicity-critic` in parallel before the
-stakeholder conversation; fold their evidence into the PRD, then record the
-stakeholder ruling.
+the spec markers and **run a grilling session first**
+(`tools/skills/grilling-session/SKILL.md`). The stakeholder talks the design
+through and the agent asks open questions, keeps the words verbatim in a private
+transcript, extracts rules with the stakeholder's quotes beside them, plays them
+back as one walkthrough plus the agent's own inferences, and ends with a pitch
+that carries no agent verdict. Do not open with a menu of options or a drafted
+brief: that framing implies the direction is already set (owner ruling
+2026-11-21). Keep `AskUserQuestion` for a real fork left once the rules settle.
+
+Only after the session, and only once the stakeholder finds the pitch compelling,
+write the product brief/PRD from the extracted rules: users, desired outcome,
+success signal, non-goals, provenance, outcome-changing assumptions, and concrete
+scenarios or state transitions. Every rule cites the stakeholder's words; anything
+the agent inferred sits in its own section. The agent must not silently choose
+taste or priorities. Dispatch `intent-ambiguity-critic` and
+`scope-simplicity-critic` in parallel on the extracted rules, fold their evidence
+into the brief, and take any new question back to the stakeholder. #5280 is the
+worked example.
 
 For player- or staff-facing or otherwise high-risk work, use the heavyweight lane
 when the discovery assessment says alternatives need to be made visible. Invoke
@@ -248,6 +258,23 @@ For the issue body, use `<!-- discovery:... -->` outside the
 markers and uses `docs/spec-template.md`; consult `docs/adr/` and
 `AGENT_GLOSSARY_MAP.md` before drafting. Do not create a committed
 `docs/superpowers/` spec file.
+
+**A posted spec reads at a glance on one page, with everything else expandable.**
+Format the issue body this way before the plain-prose review, using the skeleton in
+`docs/spec-template.md`:
+
+- An "At a glance" list comes first and stays open: what the work does in one or
+  two sentences, the demo link, the size (files and migrations), how many decisions
+  are ruled and how many are waiting, how it will be proved, and what is left out.
+- Every other section is wrapped in a `<details>` block whose `<summary>` is one
+  plain line saying what is inside and how much of it. This includes the discovery
+  assessment, the goal, the walkthrough, the ruled decisions, the pending decisions,
+  the ledger, the schema answers, the build steps and the verification.
+- Headings stay outside the blocks, and so do the `<!-- spec:start -->`,
+  `<!-- spec:end -->` and discovery markers. A blank line follows `</summary>`, or
+  GitHub does not render the markdown inside the block.
+- Run `scripts/validate-discovery.sh <N>` after formatting, since the body was
+  edited. The body of #5231 is the worked example.
 
 **Spec-review dispatch:** when the brainstorming flow reaches
 "dispatch spec-document-reviewer," dispatch with the prompt at
@@ -444,6 +471,7 @@ do not convene a permanent council. Existing narrow reviewers take precedence:
 | Portal, websocket, telnet protocol, or Portal-read setting | `portal-code-deploy-reviewer` |
 | Approved visual/demo surface | `demo-fidelity-reviewer` |
 | Any behavior claim | `evidence-challenge-reviewer` runs on the PR automatically (Step 6a); dispatch it locally first when you want the challenge before the PR opens |
+| New helper, class, option, wrapper, or abstraction | `lean-diff-reviewer` |
 | Auth, permissions, privileged writes, input/trust boundary, IC/OOC audience, private content, query/resource cost, recovery, or operational burden with no narrower trigger | `implementation-quality-reviewer` with exactly the selected lens and a focused prompt |
 
 The fallback reviewer is not a generic approval. Its report must name the lens,
@@ -489,11 +517,25 @@ red, so do not treat it as cleanup to get to later:
    `review-evidence` job reads that line; a stale path there fails it.
 4. **Delete `docs/reviews/` and `.github/issue-evidence/`, then push again.**
 5. Keep the report's `Reviewed revision` as the exact commit reviewed. The gate
-   verifies later clean main merges, reproducible migration updates, and changes
-   confined to the temporary evidence directories. Other changes, including
-   manual conflict resolutions, require review and an updated report. Once
-   that review is complete, `scripts/sync-evidence-revision.sh <pr>` can point
-   the report at the reviewed HEAD; it does not perform the review itself.
+   carries the report across later commits that cannot change what a screen
+   renders: commits that touch only test files, documents or `.github/`; clean
+   main merges that it reproduces; and merges of main that renumber the
+   branch's migrations, whether the bot or a person made them, provided the
+   gate rebuilds the same tree from main (`just migration-rebase-like-bot` makes
+   that merge by hand under your own identity; `arx manage rebase_migration`
+   does not produce the same bytes, so a merge made with it needs a fresh
+   review). Test files are `src/integration_tests/`,
+   any `tests/` directory under `src/` or `tools/`, `frontend/e2e/`,
+   `frontend/src/test/`, frontend `*.test.ts` and `*.test.tsx` files, and
+   frontend `__tests__/` directories. Documents are `docs/` and any `*.md`
+   file. A commit that touches any other path is a change to application code
+   and needs a fresh review and an updated report. That includes
+   `src/world/seeds/`, factories modules and `conftest.py` files outside a
+   `tests/` directory, and a source file moved into a `tests/` directory.
+   A merge of main whose conflict resolution is anything beyond the migration
+   renumbering also needs a fresh review. Once that review is complete,
+   `scripts/sync-evidence-revision.sh <pr>` can point the report at the
+   reviewed HEAD; it does not perform the review itself.
 
 See `references/evidence-screenshots-not-in-main.md` for the underlying
 technique.

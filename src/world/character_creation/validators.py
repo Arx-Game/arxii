@@ -83,7 +83,7 @@ def get_heritage_errors(draft: CharacterDraft) -> list[str]:
     """Return validation errors for the Heritage stage."""
     errors: list[str] = []
     if not draft.selected_beginnings:
-        errors.append("Select a beginnings path")
+        errors.append("Select a beginning")
     if not draft.selected_species:
         errors.append("Select a species")
     if not draft.selected_gender:
@@ -93,10 +93,11 @@ def get_heritage_errors(draft: CharacterDraft) -> list[str]:
     if draft.selected_beginnings and draft.selected_species:
         available_species = draft.selected_beginnings.get_available_species()
         if draft.selected_species not in available_species:
-            errors.append("Selected species is not allowed for this beginnings path")
+            errors.append("Selected species is not allowed for this beginning")
 
-    # Lineage must be complete (family or tarot card)
-    errors.extend(get_lineage_errors(draft))
+    # Lineage's errors are Lineage's own row in the stage table (#5199). They were
+    # repeated here from when the family was chosen on this stage (#313), which made
+    # Heritage ask for a surname it has no way to give.
 
     # CG points must not be over budget
     remaining = draft.calculate_cg_points_remaining()
@@ -183,6 +184,11 @@ def get_lineage_errors(draft: CharacterDraft) -> list[str]:
     errors.extend(_get_heredity_species_errors(draft))
 
     template = draft.selected_origin_template
+    if template is None and draft.selected_beginnings_id is None:
+        # No beginning yet, so no route to be missing (#5199): say what comes first.
+        # PLACEHOLDER: Apostate rewrite
+        errors.append("Choose a beginning on Heritage first")
+        return errors
     if template is None:
         # The route is the beginning's own, assigned with it (#4395); none authored yet
         # is a staff gap the player cannot close.
@@ -428,12 +434,15 @@ def stat_value_error(stat_name: str, value: int) -> str | None:
 def get_attributes_errors(draft: CharacterDraft) -> list[str]:
     """Return validation errors for the Attributes & Skills stage."""
     errors: list[str] = [*get_skill_allocation_errors(draft)]
-    stats = draft.draft_data.get("stats", {})
+    # `or {}`: a client that clears the key leaves it holding None (#5199).
+    stats = draft.draft_data.get("stats") or {}
 
     # All 12 stats must exist
     missing = [s for s in REQUIRED_STATS if s not in stats]
     if missing:
-        errors.append(f"Missing stats: {', '.join(missing)}")
+        # Plain words, never the list of field names (#5199).
+        # PLACEHOLDER: Apostate rewrite
+        errors.append("Set your statistics")
         return errors  # Can't validate values if stats are missing
 
     # Validate each stat value
@@ -461,9 +470,9 @@ def _get_form_trait_errors(draft: CharacterDraft) -> list[str]:
     selected option must sit in the species' own palette or among the
     inherited options a cross-species parent makes legal (pinned-aware).
 
-    A trait the draft has made distinctive (#3739) is exempt from the palette
-    check: the point the player spent buys exactly that, every option the trait
-    carries including the Unnatural umbrella, on the standing assumption that
+    A trait the draft has made distinctive (#3739; since #5241, one holding a tier
+    of any quality) is exempt from the palette check: it reaches every option the
+    trait carries including the Unnatural umbrella, on the standing assumption that
     an off-species colour has a magical explanation. The required-trait check
     still applies — a distinctive trait is still a trait you have to choose.
     """
@@ -579,6 +588,30 @@ def _technique_personalization_errors(
     )
 
 
+def _affinity_picks_error(affinities: list[str], *, require_full_spread: bool) -> str | None:
+    """Why these picks' affinity names are not one Primal feeling plus at most one other (#5231).
+
+    The other pick is for what the character does to others and must be Celestial or Abyssal.
+    A draft being saved partway (``require_full_spread`` false) may hold no Primal pick yet.
+    """
+    from world.magic.constants import (  # noqa: PLC0415
+        AFFINITY_ABYSSAL,
+        AFFINITY_CELESTIAL,
+        AFFINITY_PRIMAL,
+    )
+
+    primal_count = affinities.count(AFFINITY_PRIMAL)
+    if primal_count > 1:
+        return "Pick one feeling."
+    others = [name for name in affinities if name != AFFINITY_PRIMAL]
+    outward = (AFFINITY_CELESTIAL, AFFINITY_ABYSSAL)
+    if len(others) > 1 or any(name not in outward for name in others):
+        return "Pick one resonance for what you do to others, or none."
+    if primal_count == 0 and require_full_spread:
+        return "Pick the feeling that gives you strength."
+    return None
+
+
 def resonance_weights_error(
     raw: object, weights: list[ResonanceWeight], *, require_full_spread: bool = True
 ) -> str | None:
@@ -586,19 +619,30 @@ def resonance_weights_error(
 
     ``require_full_spread=False`` lets a draft that is still being spread through (fewer
     than all the points placed) pass; spending more than the points is refused either way.
+    It also lets a draft hold no Primal pick yet, since a second pick may be made first.
+
+    A character draws strength from one Primal feeling, and may add one Celestial or
+    Abyssal resonance for what she does to others (#5231).
     """
     from world.magic.models import Resonance  # noqa: PLC0415
     from world.magic.services.drift import get_drift_config  # noqa: PLC0415
 
     if not raw:
-        return "Select a gift resonance"
+        return "Pick the feeling that gives you strength."
     if not isinstance(raw, list) or len(weights) != len(raw):
         return "Your resonance picks are not readable"
     ids = [pick.resonance_id for pick in weights]
     if len(set(ids)) != len(ids):
         return "Pick each resonance once"
-    if Resonance.objects.filter(pk__in=ids).count() != len(ids):
-        return "Select a gift resonance"
+    picked = list(Resonance.objects.filter(pk__in=ids).select_related("affinity"))
+    if len(picked) != len(ids):
+        return "Pick the feeling that gives you strength."
+    affinity_error = _affinity_picks_error(
+        [resonance.affinity.name for resonance in picked],
+        require_full_spread=require_full_spread,
+    )
+    if affinity_error:
+        return affinity_error
     if any(pick.weight < 1 for pick in weights):
         return "Give every resonance you pick at least 1 point"
     points = get_drift_config().creation_points
@@ -623,7 +667,9 @@ def compute_magic_errors(draft: CharacterDraft) -> list[str]:  # noqa: C901
        available technique without an action template is rejected as unfinished.
     4. Must have ``gift_resonance_weights`` (anchors the latent GIFT thread, #1620): distinct
        resonances that exist, each weighted at least 1, the weights summing to
-       ``DriftConfig.creation_points`` (#5123).
+       ``DriftConfig.creation_points`` (#5123), exactly one of them Primal and at most
+       one more, Celestial or Abyssal (#5231). A draft saved under the old rule reads
+       incomplete with that reason.
     5. Must have a valid anima_check_stat_id (a Trait with trait_type=STAT) and a
        valid anima_check_skill_id (an active Skill outside the magic category, which
        magical rolls add as terms) — the character's Anima Check.

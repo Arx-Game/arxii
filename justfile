@@ -261,6 +261,18 @@ coverage-journeys *args: _fs-warn
     uv run coverage json --data-file=src/.coverage -o .coverage-journeys.json -q
     uv run python tools/coverage_gaps.py .coverage-journeys.json {{args}}
 
+# Which test group notices each small change to one source file (#4248): changes the
+# file one small edit at a time, runs the kept group (journeys and properties) and the
+# units group against each, and writes .mutation/<file stem>/report.md. It changes the
+# file on disk while it runs and puts it back, so the file must be committed first.
+# Never a gate and never a target; the lists are for a person to read.
+#   just mutate src/world/magic/services/primum.py --functions points_to_power \
+#       --kept integration_tests.fuzz.test_primum_curve_fuzz \
+#       --units world.magic.tests.test_primum_math
+#   just mutate src/world/magic/services/primum.py --lines 434-435 --kept <label> --units <label>
+mutate *args: _fs-warn
+    uv run python tools/mutation_run.py {{args}}
+
 # --- Lint / format -----------------------------------------------------------
 
 # Run ruff check.
@@ -306,6 +318,20 @@ manage *args:
 # Apply migrations for all apps.
 migrate:
     uv run arx manage migrate
+
+# --- Migration number conflicts (ADR-4879) -----------------------------------
+
+# Do by hand what the migration-conflict-rebase bot does (#4879, #5254): merge
+# origin/main, renumber this branch's migrations after main's tip, update the docs
+# that name them, prove the result, and commit it under YOUR git identity. Use it
+# when max_migration.txt is the PR's only conflict and the bot has not run. Clean
+# tree, on the PR's branch. A review-evidence report on the PR is carried across the
+# merge, because the evidence check rebuilds the same tree. Where it refuses, use
+# `arx manage rebase_migration arxii` instead, and refresh any visual review.
+#   just migration-rebase-like-bot
+migration-rebase-like-bot:
+    git fetch origin main
+    uv run python tools/auto_rebase_migration.py --main-ref origin/main
 
 # --- Migration chain regeneration (ADR-0276) ----------------------------------
 

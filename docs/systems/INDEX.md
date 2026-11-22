@@ -143,7 +143,7 @@
   `strength` a rank; `reason_text`), or a Rally or a GM kindled it (`Kindling`, `source`
   RALLY/GM, ends with its fight or scene). Staff author `KindledStrengthTier` (rank, name, `min_bond_tier`,
   `min_severity`, `pull_levels`, `give_in_max_depth`, `give_in_bonus_percent`, `give_in_ease_tenths`,
-  `dig_deep_scale_percent`, `earn_percent`), the singleton `KindlingConfig` (`harm_property`, and since #5181 `instant_percent` and `claim_percent`),
+  `dig_deep_scale_percent`, `earn_percent`, and since #5231 `cast_power`), the singleton `KindlingConfig` (`harm_property`, and since #5181 `instant_percent` and `claim_percent`),
   `KindledDeedAward`, `AnimaRitualResonanceAward` and `RallyKindlingStrength` on one admin page; `Resonance.feeling` (Property FK)
   and `missions.MissionTheme` (`themes` on `MissionTemplate` and `MissionOption`) feed the
   situations. Six new covenants `Situation` members (`THREAD_ANCHOR_PRESENT`, `OWN_FEELING`,
@@ -164,8 +164,10 @@
   (`claim`, `claim_resonance_ids`; answers `claim_lines`), `ClaimedResonance`; `GET /api/magic/kindled-resonances/`
   lists `unclaimed` and `claim_verb`; telnet `pose/claim`, `pose/claim <resonance>,...=<text>`; React `ClaimRow`.
   Rates (#5181): `Affinity.earn_rate_percent` scales what `grant_resonance` records except for
-  `AFFINITY_RATE_EXEMPT_SOURCES`, `Affinity.learn_rate_percent` scales `credit_technique_progress`, and
-  `Affinity.claim_verb` is the claiming word. Reflections: `Reflection` and
+  `AFFINITY_RATE_EXEMPT_SOURCES` (read from the affinity of the resonance earned since #5231, whoever earns it),
+  `Affinity.learn_rate_percent` scales `credit_technique_progress` (still by the main affinity), and
+  `Affinity.claim_verb` is the claiming word. `Affinity.kindled_boost_percent` (#5231) scales the pull levels and
+  the cast power a kindled resonance of that affinity gives. Reflections: `Reflection` and
   `SettlingRite` (`models/reflection.py`), `GainSource.EMBRACED_DEED`, `reflectable_for`,
   `record_reflection`, `unsettling_resonance`; pose and journal actions take `reflect_*` kwargs.
   Endpoints: `GET /api/magic/kindled-resonances/`, `GET /api/magic/reflectables/`,
@@ -216,10 +218,26 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
   (`world/forms/services`): a self chosen in the Audere reveal is assumed on the choice's
   commit and reverted from `end_audere` and encounter cleanup; `working_affinities(sheet, resonances)` makes a cast
   work in the worn self's affinity. See magic.md.
+- **A cast is worked in one resonance (#5231, ADR-5231) [BUILT & WIRED]:** `cast_resonance_for(character,
+  technique, preferred)` and `resonance_on_gift_thread` (`world/magic/specialization/services.py`) name the one
+  resonance a cast is worked in and test a named one against the Gift's thread; `cast_resonance_options`
+  (`services/cast_resonance_options.py`, with `kindling_by_resonance` and `stronger_marks`) lists the choices for the
+  scene cast panel and the combat declaration; `CombatRoundAction.cast_resonance` and
+  `SceneActionRequest.cast_resonance` hold the choice; `ResonanceNotOnGiftThread`; `_build_resonance_involvements`
+  gives the whole intensity to that resonance; `cast_corruption_part` with `CorruptionConfig.light_corruption_percent`
+  and `full_corruption_from_share` scales the corruption by how Abyssal the caster is; `kindled_cast_power_term`
+  (`KindledStrengthTier.cast_power`, `Affinity.kindled_boost_percent`) adds power; a pull adds a second kindled resonance
+  of the other kind (`_second_resonance_boost`) and marks the stronger payer (`PayerOption.stronger`); Sineating moves
+  corruption in the resonance on the thread with the most of the Sinner's own (`_plea_resonance`) and pays her across
+  the thread (`_earning_parts`); `Resonance.color_hex` and the React `AuraSwirl`, `CastResonancePicker` and
+  `StrengthStep` (creation takes one Primal pick and at most one Celestial or Abyssal pick). See magic.md "A cast is
+  worked in one resonance".
 - **Unsettled and Resonance Conflict (#4732, #5123):** `DriftConfig` (singleton, `get_drift_config()`),
   `CharacterAuraShare.settled_percent`, `drift_for(sheet)` (the
   unsettled reading on the true aura, a `DriftReading` of `shares`, `settled_shares` and `excess_points`; the range before Unsettled and step are per main affinity,
-  `Affinity.unsettled_tolerance_percent` / `unsettled_step_percent` through `_unsettled_numbers`, #4751),
+  `Affinity.unsettled_tolerance_percent` / `unsettled_step_percent` through `_unsettled_numbers`, #4751; which affinities are
+  read and at which range is chosen by side in `_range_for`, with `DriftConfig.own_side_tolerance_percent` for a Primal
+  character's own side, and a tie in the main affinity goes to Primal, #5231),
   and `check_resonance_focus` (once per cast, inside
   `use_technique`'s `_complete_technique_cast`, so every cast path rolls it); the conflict
   condition is authored and `ConditionCategory.self_shakeable` lets `breakfree`/`rally` reach it.
@@ -502,6 +520,7 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     `preferred_resonance_id` on the cast request is the web counterpart to
     telnet's `cast <tech> variant=<resonance>` (#1619); before #2901 the web had
     `use_base_form` alone and could not reach a specialized form at all.
+    Since #5231 it also names the resonance a cast is worked in (separate from the form picker).
     See magic.md "Per-caster technique forms".
   - **Ritual Liturgy (#1352):** `RitualLiturgy` (OneToOne → `Ritual`; `opening_call`
     TextField — the officiant's authored ceremonial words; public, non-spoiler).
@@ -1317,10 +1336,12 @@ rows, read through `world.character_creation.offers` (`offers_for`/
   potency, #1834; `DistinctionResonanceRankThreshold` — the reverse direction, #2037; both
   sidecar models live in `world.magic` per ADR-0010 — see below and
   [distinctions.md](distinctions.md) "Distinctions grant/shape Resonance")
-- **Per-feature distinctions (#3739):** `Distinction.taken_per_feature` /
-  `opens_feature` / `requires_feature_opened` / `cg_max_rank` (`cg_ceiling`) make a
+- **Per-feature distinctions (#3739, #5241):** `Distinction.taken_per_feature` /
+  `cg_max_rank` (`cg_ceiling`) make a
   distinction one a character holds **once per feature** (a `FormTrait` row or a
-  `FormMarking`) rather than once. `CharacterDistinction.feature_trait` /
+  `FormMarking`) rather than once. These are the qualities (Alluring, Menacing, Majestic);
+  a feature takes one directly and is distinctive while it holds any tier, and the first
+  `FEATURE_FREE_POINTS` (10) of them cost no CG points (ADR-5241). `CharacterDistinction.feature_trait` /
   `feature_marking` name it; `world.distinctions.types.feature_key` is the key every
   draft-entry reader uses in place of the distinction id. See
   [distinctions.md](distinctions.md) "Distinctive features" and
@@ -1576,6 +1597,15 @@ Persistent states that modify capabilities, checks, and resistances with stage p
   via `ConditionCategory.alters_behavior`), progression (interactions), scenes (telnet `treat` +
   web Treat panel surface converges on the `SceneActionRequest` consent seam via the
   custom-action-resolver registry)
+- **Gear conditions (#5074, ADR-5074):** `ItemWornCondition` (`world/items/models.py`) names a
+  condition an item gives its wearer, optionally from a mantle attunement level;
+  `ConditionInstance.source_item` marks the instances gear owns;
+  `reconcile_worn_conditions` / `reconcile_item_wearers` / `release_worn_conditions`
+  (`world/items/services/worn_conditions.py`) are called from `equip_item`, `unequip_item`,
+  `spend_resonance_for_imbuing`, the item admin and the delete paths. A gear condition's
+  movement and dodge powers charge its `reactive_anima_cost` and overspend into Soulfray
+  (`gear_condition_with_cost`, `world/combat/services/movement_use.py`). See
+  [items.md](items.md) "Worn conditions" and [conditions.md](conditions.md) "Gear conditions".
 - **Source:** `src/world/conditions/`
 - **Details:** [conditions.md](conditions.md)
 ### Species
@@ -3364,7 +3394,8 @@ services on a live sheet (`sheet_writers.py`, #4221), shared with staff edit mod
   PRIMARY and the kin node); see `character_creation.md` "The Actor's Sheet".
 - **Actor's Sheet (#3621, ADR-0279):** Final Touches replaced personality with three questions
   (`Profile.never_do`/`protect`/`fear`), goals with a horizon and number, one priced enemy
-  (`character_creation/enemies.py`: `enemy_price`, `enemy_offers`, `resolve_enemy`;
+  (asked only of a draft holding a card whose `final_touches_prompt` is `enemy`, #5255, ADR-5255:
+  `enemy_is_open`, `enemy_answer`; `character_creation/enemies.py`: `enemy_price`, `enemy_offers`, `resolve_enemy`;
   `BeginningEnemyOffer` rows; `CharacterEnemy` written at finalize with reputation and heat
   seeds and, since #3709, the picked `EnemyReason`; the degree's mark is a bundled offer line
   on `OfferChapter.ENEMY`) and The Introductions (white journals by `JournalKind`; Whispers
@@ -3387,7 +3418,8 @@ services on a live sheet (`sheet_writers.py`, #4221), shared with staff edit mod
   no contributor is linked and credited on the spot. Details: `src/web/admin/CLAUDE.md`.
 - **Distinctions are offered by CG chapter, not gated by a stage (#3675, ADR-0280):** the
   Distinctions stage is retired; `character_creation.DistinctionOffer` (`distinction`,
-  `chapter` [`OfferChapter`: tradition_step/glimpse/lineage/appearance/actors_sheet/enemy/backgrounds/final_touches],
+  `chapter` [`OfferChapter`: tradition_step/glimpse/lineage/appearance/actors_sheet/enemy/backgrounds/final_touches/identity;
+  an `identity` line, the Identity stage's Personality cards, takes no opener, #5255],
   `arrives_as` [`OfferArrival`: choice/bundled/carried], `name`, `player_line`, exactly one opener
   of its chapter's kind [`schooling_line`/`glimpse_tag`/`origin_choice`/`prompt`/`enemy_reason`/
   `enemy_degree`/`appearance_section`/`feature_rows`/`beat`/`unlocked_by` (#4846: the Final Touches chapter, the card a draft must hold for the line to show; `Distinction.final_touches_prompt` is the optional question a held card asks there, `final_touches_prompts`), #3709], `first_look` [M2M `Beginnings` through
@@ -4290,7 +4322,7 @@ GM at a given level may author (#2000, ADR-0097).
   [../adr/0097-gm-trust-is-gmprofile-level.md](../adr/0097-gm-trust-is-gmprofile-level.md),
   [../adr/0141-story-room-access-is-player-side-join.md](../adr/0141-story-room-access-is-player-side-join.md)
 
-### Beta Reset (#3055 PR 2)
+### Beta Reset (#3055 PR 2, PR 3)
 Guarded management command that wipes every play-provenance row back to a pristine
 CG/authoring-only baseline at the alpha→beta cutover, filtering on the acquisition-
 provenance ledger (ADR-0206). Never an admin surface; four independent guards (hardcoded
@@ -4301,11 +4333,18 @@ must all pass before `--execute` touches a row; defaults to a dry-run.
 - **Services:** `world.beta_reset.services.wipe_pristine_world` /
   `preview_pristine_world_wipe` / `mark_released`; `SCOPE_TABLE` is the introspectable
   per-model delete/filter list (wholesale vs provenance-filtered)
-- **Commands:** `arx manage beta_reset [--execute --confirm "..." --backup-verified-at ...]`,
+- **Cutover policy (PR 3):** `world.beta_reset.cutover.run_beta_cutover` / `plan_cutover`
+  (roster characters, reserved original characters and `--carry-over` characters are released
+  to Available and progress-reset, then the wipe runs, one transaction);
+  `world.beta_reset.progress.reset_character_progress` / `plan_progress_reset`;
+  `world.roster.services.activity.is_reserved_against` /
+  `end_all_tenures_to_available`; `world.distinctions.services.delete_character_distinction`
+- **Commands:** `arx manage beta_reset [--execute --confirm "..." --backup-verified-at ...
+  --carry-over <sheet id>]`,
   `arx manage mark_beta_release --released-by <username>`
 - **Source:** `src/world/beta_reset/`, `src/world/management/commands/beta_reset.py`,
   `src/world/management/commands/mark_beta_release.py`
-- **Details:** [beta_reset.md](beta_reset.md) · ADR-0206 · ADR-0207
+- **Details:** [beta_reset.md](beta_reset.md) · ADR-0206 · ADR-0207 · ADR-3055
 
 ### Scenes
 Roleplay session recording with participant tracking, interaction logging, persona-based identity, social
@@ -10607,8 +10646,8 @@ lightly-structured freeform RP. Full doc: `docs/systems/worship.md`; model decis
   `TempleDedication` (#3778: the building-level site, FK `Building`, one active per building
   via `dissolved_at`; one shared `consecration_points` for every room under the building's
   area node), `Prayer` (#3779: a character's freeform words to a being, a plain log;
-  `devotion_granted` for the weekly holy-site prayer, `dire_straits` + OneToOne `intervention`
-  when a miracle answered), `Vision` (#3779: GM-sent prose from a being, `reveal_source`,
+  `devotion_granted` (the favor a holy-site prayer's AP earned) and `ap_spent` (#4349),
+  `dire_straits` + OneToOne `intervention` when a miracle answered), `Vision` (#3779: GM-sent prose from a being, `reveal_source`,
   optional `prayer` / CODEX `clue` / `episode`, OneToOne `message` → the VISIONS
   `NarrativeMessage` that delivered it), `ConsecrationTier` (#3778: authored `min_points` → `bonus_percent` ladder per
   scope SHRINE/TEMPLE), `WorshipGrant` (audit ledger),
@@ -10618,8 +10657,9 @@ lightly-structured freeform RP. Full doc: `docs/systems/worship.md`; model decis
   owner/staff-only in the sheet identity serializer).
 - **Favor with beings** (#4333 slice 1, ADR-4333-A): `DevotionConfig` (singleton: default
   `invocation_check_type`, `base_difficulty`, favor ease thresholds/points,
-  `invocations_per_week`), `FavorOutcomeAward` (kind INVOCATION/CLOSING × `CheckOutcome` →
-  amount), `FavorInvocation` (the weekly counter and log; `player_line`; scene / mission /
+  `invocations_per_week`, `prayer_ap_per_favor`, `prayer_weekly_ap_cap`), `FavorOutcomeAward`
+  (kind INVOCATION / CLOSING / SACRIFICE / OFFICIANT / CHOSEN_ANIMA / INTERVENTION_SPEND /
+  INTERVENTION_DEBT / INTERVENTION_WAIT_HOURS × `CheckOutcome` → amount), `FavorInvocation` (the weekly counter and log; `player_line`; scene / mission /
   scene-action links), `WorshippedBeing.invocation_check_type`, `ModifierTarget.target_being`
   with the `favor_invocation`/`favor_earning` categories. The Chosen bonuses (#4341,
   ADR-4341): `ChosenFavorConfig.chosen_distinction` (the distinction every Chosen holds; its
@@ -10727,14 +10767,18 @@ lightly-structured freeform RP. Full doc: `docs/systems/worship.md`; model decis
   `dedicate_temple` / `revoke_temple` (gate: `owner_persona`, the area holder, or its org
   leader), actions `shrine_found`/`shrine_dissolve`/`temple_dedicate`/`temple_revoke`;
   `ConsecrationError` (`SiteNotHeld`, `SiteAlreadyTaken`, `SiteNotFound`). **Prayers**
-  (`worship/prayer_services.py`, #3779): `pray(sheet, being, text)` (log; weekly holy-site
-  devotion via `sites_of` + `site_prayer_capped_this_week`; `dire_straits_for` = Soulfray via
-  `get_soulfray_warning` or health ≤ `KNOCKOUT_HEALTH_THRESHOLD` → `fire_divine_intervention`
-  on NEAR_DEATH narrowed to that being), `send_vision(...)` (spends the pool, VISIONS narrative
+  (`worship/prayer_services.py`, #3779): `pray(sheet, being, text, *, on_behalf_of=None, ap=0)` (log; holy-site
+  favor by the AP spent via `sites_of` + `prayer_ap_left_this_week`, #4349; `dire_straits_for` =
+  Soulfray via `get_soulfray_warning` or health ≤ `KNOCKOUT_HEALTH_THRESHOLD` of the one prayed
+  for → `intervention_services.fire_divine_intervention` on NEAR_DEATH narrowed to that being), `send_vision(...)` (spends the pool, VISIONS narrative
   message, `acquire_clue` for a CODEX clue, episode needs a `StoryParticipation`), actions
   `pray` / `vision_send` (staff), telnet `pray` / `vision`, `GET /api/worship/prayers/`,
-  `GET|POST /api/worship/visions/`; `fire_divine_intervention(sheet, *, trigger, trigger_event,
-  scene, being)` is the shared check `maybe_fire_divine_intervention` now calls. **Deity Editor**
+  `GET|POST /api/worship/visions/`; `intervention_services.fire_divine_intervention(praying, *,
+  trigger, trigger_event, scene, being, target)` is the one graded roll (#4349: backfire, sign,
+  lesser answer, rescue, bigger miracle; spend, owed favor and minimum wait by `FavorOutcomeAward`
+  rows; `DevotionStanding.owed_favor` paid first by `bump_devotion`) that a prayer, a prayer for
+  another and `maybe_fire_divine_intervention` (divine intercession) all call; `GET
+  /api/worship/owed-favor/`; `WorshippedBeing.intervention_pool`, `Miracle.min_outcome_tier`. **Deity Editor**
   (`worship/editor_services.py`, #3780): `BeingPage` + `save_being(page, *, being=None)` (one
   transaction: being, Codex page via `ensure_codex_entry`, quote, `is_public`, the Obscure
   `OrganizationCodexGrant`, satellite sets replaced wholesale), `visibility_of` /
@@ -10934,7 +10978,12 @@ combat, poison, spells, exhaustion, and any damage source.
   `run_death_sweep` (resolves `CharacterVitals.aging_death_ic_deadline` via `_mark_dead` →
   estates settlement). Config knobs live on `VitalsConsequenceConfig` (all PLACEHOLDER);
   registered as `aging.birthday_tick`/`aging.decline_check`/`aging.death_sweep`
-  (`FrequencyType.IC`) in `game_clock/tasks.py`.
+  (`FrequencyType.IC`) in `game_clock/tasks.py`. When staff jump the game clock's date
+  (#5248, ADR-5248), `rebase_ages_for_clock_jump(old_ic_now, new_ic_now, keep_ages)` moves
+  every open dying window by the length of the jump (a jump never kills anyone by itself)
+  and, with `keep_ages`, every `ic_birth_year` by the calendar years jumped;
+  `characters_with_birth_year()` counts who that touches. Called only by
+  `game_clock.services.set_clock`; the rules live in `src/world/game_clock/CLAUDE.md`.
 - **Key Services (`world/vitals/services.py`):**
   - `is_dead(sheet)`, `is_alive(sheet)`, `can_act(sheet)` — mortality/agency gates.
   - `derive_character_status(sheet) -> str` — compute dead/dying/incapacitated/alive at read time.
@@ -11272,7 +11321,7 @@ Thin telnet compatibility layer that delegates to Actions.
 
 - **Key Classes:** `ArxCommand` (base with `action` + `resolve_action_args()`), `FrontendMetadataMixin` (for non-action commands)
 - **Pattern:** Telnet text → `command.func()` → `resolve_action_args()` → `action.run()`. Web bypasses commands entirely.
-- **Frontend Integration:** `ArxCommand.to_payload()` builds descriptors from action metadata. `serialize_cmdset()` aggregates for room state.
+- **Frontend Integration:** `ArxCommand.to_payload()` builds descriptors from action metadata. `serialize_cmdset()` aggregates them into the `commands` frame the server pushes on puppet and on every cmdset change. The web client keeps only the frame's `names` (`Session.commandNames`, read by the composer) and ignores the descriptors: it renders no form for a telnet command (ADR-4034, #4034).
 - **Non-action commands:** CmdIC, CmdCharacters, CmdAccount, CmdSheet, CmdPage, builder commands
 - **Dispatch families (#1337):** `DispatchCommand` (Family 1 → `dispatch_player_action()`),
   consent commands `ConsentRequestCommand`/`CmdAccept`/`CmdDeny` (Family 2 → consent

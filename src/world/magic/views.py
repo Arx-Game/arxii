@@ -1110,6 +1110,14 @@ class ThreadViewSet(viewsets.ModelViewSet):
         thread = self.get_object()
         thread.retired_at = timezone.now()
         thread.save(update_fields=["retired_at"])
+        if thread.target_kind == TargetKind.MANTLE:
+            # A retired mantle thread attunes to nothing: the worn conditions its levels
+            # gave go with it (#5074).
+            from world.items.services.worn_conditions import (  # noqa: PLC0415
+                reconcile_worn_conditions,
+            )
+
+            reconcile_worn_conditions(thread.owner)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     @extend_schema(
@@ -1732,6 +1740,8 @@ class RitualPerformView(APIView):
             payload["result"] = {
                 "outcome": result.outcome.name,
                 "anima_recovered": result.anima_recovered,
+                "patron_bonus": result.patron_bonus,
+                "patron_name": result.patron_name,
                 "severity_reduced": result.severity_reduced,
                 "soulfray_resolved": result.soulfray_resolved,
             }
