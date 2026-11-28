@@ -5,7 +5,7 @@ staff-only ladder cut, house list/document, and house-authoring surface."""
 from unittest.mock import patch
 
 from django.db import connection
-from django.test import TestCase
+from django.test import TestCase, tag
 from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
 
@@ -53,7 +53,9 @@ class AlmanachApiTests(TestCase):
         )
         publish_house(cls.crown)
 
+    @tag("regression")
     def test_realm_list_counts_unclaimed_titles_with_fixed_queries(self) -> None:
+        """Regression for #5321. Count unclaimed titles with one title query per page."""
         client = APIClient()
         client.force_authenticate(self.player)
         url = "/api/almanach/realms/"
