@@ -113,7 +113,9 @@ def test_install_keeps_every_other_setting_and_hook(tmp_path):
     settings = json.loads((tmp_path / "settings.json").read_text())
     assert settings["model"] == "opus"
     assert settings["enabledPlugins"] == original["enabledPlugins"]
-    assert settings["hooks"]["PreToolUse"] == original["hooks"]["PreToolUse"]
+    pre_tool_use = settings["hooks"]["PreToolUse"]
+    assert pre_tool_use[0] == original["hooks"]["PreToolUse"][0]
+    assert [group["matcher"] for group in pre_tool_use[1:]] == ["Bash"]  # the prose check
     groups = settings["hooks"]["PermissionRequest"]
     assert groups[0] == original["hooks"]["PermissionRequest"][0]
     assert len(groups) == 2

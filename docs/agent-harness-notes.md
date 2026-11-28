@@ -135,3 +135,22 @@ checkout.
   permission-prompt trigger it replaced does not exist inside the container.
   Friction now goes into this file directly, or into a memory note, at the moment
   it is fixed.
+
+## Agent prose makes the owner read it twice (2026-11-28)
+
+Issue and PR titles listed every change in one long sentence, and summaries ended
+sentences with a clause that only made sense after rereading the one before it
+("Review's Age and Birthday rows open Appearance, where both are asked"). They also
+described a change in the present tense alone, so the owner could not tell whether
+a sentence described the bug or the fix (PR #5332). Sending every reply to the
+`plain-prose-reviewer` agent cost about two minutes and a Haiku run each time.
+`tools/hooks/prose_complexity.py` now scores sentences by structure (clauses joined
+by commas, a trailing clause that points back with "both" or "either", a title that
+lists three or more things) in under a second. Chat replies are piped through it, and
+the reviewer runs it first. A second hook from `tools/hooks/install.py`,
+`prose_check.py` (PreToolUse on Bash), runs it on every `gh issue`/`gh pr` create,
+edit or comment and shows the list as advice. It never blocks: the owner ruled that
+length and structure are smells, not the test, because clipped prose is as hard to
+read as dense prose. The hook imports the scorer from a copy installed beside it, and
+any failure exits 0, so it cannot block a command the way the first PreToolUse draft
+of #5132 did.
