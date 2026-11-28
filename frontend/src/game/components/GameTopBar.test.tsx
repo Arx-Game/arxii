@@ -13,6 +13,7 @@ import {
   resetGame,
   startSession,
   setSessionConnectionStatus,
+  setSessionRoom,
   addSceneInteraction,
   addSessionMessage,
   setSceneBaseline,
@@ -151,6 +152,41 @@ describe('GameTopBar', () => {
 
     expect(screen.getByText('Waiting for location')).toBeInTheDocument();
     expect(screen.queryByText('In world')).not.toBeInTheDocument();
+  });
+
+  // Regression for #4321. A walk pushes `room_state` down this tab's socket; the
+  // roster list is not refetched on a move, so its `room_name` is the old room.
+  it("names the room this tab's socket is in, and follows a walk", () => {
+    const enterRoom = (id: number, name: string) =>
+      store.dispatch(
+        setSessionRoom({
+          character: 'Aria',
+          room: {
+            id,
+            name,
+            description: '',
+            thumbnail_url: null,
+            characters: [],
+            objects: [],
+            exits: [],
+            is_owner: false,
+            is_public: true,
+            hub: null,
+            viewer_place_id: null,
+          },
+        })
+      );
+    store.dispatch(startSession('Aria'));
+    store.dispatch(setSessionConnectionStatus({ character: 'Aria', status: true }));
+    enterRoom(2, 'The Cloister Yard');
+    const fromRoster = { ...rosterEntry, session_count: 1, room_name: 'The Cloister Yard' };
+
+    renderWithProviders(<GameTopBar characters={[fromRoster]} />);
+    act(() => {
+      enterRoom(3, 'The Ashen Chapel');
+    });
+
+    expect(screen.getByTestId('tab-room')).toHaveTextContent('The Ashen Chapel');
   });
 
   describe('background-session attention badge (#2166)', () => {

@@ -264,7 +264,10 @@ chips, dismissed?)` counts unread per waking chip for the strip's "new" pills,
   with one session there is nothing to choose and no prompt. `useLogout` already
   closes every socket. `FormSwitcher`, beside the name, is drawn only once the
   character has an alternate self to shift into (#4321); `PersonaSwitcher`
-  collapses to the worn name for a single face. Every non-active
+  collapses to the worn name for a single face. The room named under a
+  character (`RoomCaption`) comes from `useCharacterPresence`, so it follows a
+  walk as soon as this tab's socket gets `room_state`; the roster payload's
+  `room_name` covers only a character this tab holds no room for. Every non-active
   character's avatar carries a two-tier attention
   indicator (#2166, `characterAttention` from `attention.ts` since #3774):
   a red numeric badge for _direct_ attention (an unseen whisper or @-target
