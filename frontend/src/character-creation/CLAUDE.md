@@ -251,7 +251,9 @@ character-creation/
     │                        #   Application"; revisions put "Review Sheet" beside Resubmit.
     │                        #   The `review_banner_submitted` copy key is no longer read
     ├── FinalizeForTableDialog.tsx # Player-GM direct-to-roster flow from ReviewStage (#3268)
-    ├── TraditionPicker.tsx  # Traditions as entries — mounted inside gift/TraditionStep
+    ├── TraditionPicker.tsx  # Traditions as entries — mounted inside gift/TraditionStep; each
+    │                        #   entry names the affinity skills it teaches ("Teaches Reflection
+    │                        #   and Heroism", from `taught_skill_names`, #5326)
     ├── PerspectivesPanel.tsx # "On {subject}" shop-window opinions; renders as margin
     │                        #   notes in HeritageStage and inside the chosen tradition's
     │                        #   entry in TraditionPicker (#3281, #3630)
