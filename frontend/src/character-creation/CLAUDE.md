@@ -125,7 +125,10 @@ character-creation/
     │                        #   `almanach/founder/FounderAlmanach.tsx`, mounted from
     │                        #   `FamilyPathSection.tsx`.
     ├── PathStage.tsx        # Stage 5: Path selection. The "Paths" note shows only when
-    │                        #   the chosen path has skill suggestions (#5206, call 14)
+    │                        #   the chosen path has skill suggestions (#5206, call 14),
+    │                        #   and names the stage skills are allocated on by
+    │                        #   `STAGE_LABELS`, never "the stage that follows" (#5331:
+    │                        #   the magic stage follows Path)
     ├── SkillsSection.tsx    # Skill point allocation, mounted inside AttributesStage. The
     │                        #   `path_skills_desc` paragraph shows only when the path has
     │                        #   skill suggestions (#5206)
@@ -241,7 +244,13 @@ character-creation/
     │                        #   Presumed Dead's card), and a second door of the same shape,
     │                        #   "A second face", when they include alter_ego (saved as
     │                        #   draft_data.alter_ego, null when skipped); both share FaceForm.
-    ├── ReviewStage.tsx      # Stage 11: Review and submit. Status lines are short and
+    ├── ReviewStage.tsx      # Stage 11: Review and submit. Each row of the record opens
+    │                        #   the stage that asks for its value: Age and Birthday open
+    │                        #   Appearance (#5331; they opened Heritage, which asks
+    │                        #   neither). There is no row for the route
+    │                        #   (`selected_origin_template`): it comes with the beginning
+    │                        #   since #4395 and its name is staff's, not a player's pick.
+    │                        #   Status lines are short and
     │                        #   carry the first name (#5206, owner ruling 2026-11-25):
     │                        #   "<name> submitted and awaiting review.", "<name> in
     │                        #   review.", "<name> sent back for revisions.", "<name>
@@ -367,9 +376,12 @@ character-creation/
         │                         #   stage is absent), each beat a `ChapterOffers`
         │                         #   `layout="grid"` of its `backgrounds` offers picked
         │                         #   straight from the cards, the pick line from the
-        │                         #   entry's `allowance` (one, N career points on a beat
-        │                         #   whose `allowance_is_points` is on (#4829: a ranked
-        │                         #   card shows pips, `ChapterOffers` `pointsPicks`), any),
+        │                         #   entry's `allowance` ("pick any", "pick up to N"; none
+        │                         #   on a one-of row, and none on a beat whose
+        │                         #   `allowance_is_points` is on, where the beat's own
+        │                         #   prompt says the career-point allowance and a second
+        │                         #   line said it twice, #5331; #4829: a ranked
+        │                         #   card shows pips, `ChapterOffers` `pointsPicks`),
         │                         #   a line of the player's own once a card
         │                         #   is picked. A beginning that
         │                         #   strikes every stage shows its struck_stages_text
@@ -416,7 +428,10 @@ character-creation/
         │                         #   (claim path). Reads the Upbringing's `parentage`
         │                         #   (#4024): `unknown` renders only the tarot ritual
         │                         #   (under copy `tarot_no_parents_intro`) and Service,
-        │                         #   no family heading or parents card; `adoptive`
+        │                         #   no family heading or parents card; a route whose
+        │                         #   only path is "no family" prints no family heading
+        │                         #   either (#5331: production words it "Select a
+        │                         #   Family:", which stood over the ritual alone); `adoptive`
         │                         #   heads the section `adoptive_family_heading` and
         │                         #   titles the parents card "Your adoptive parents".
         │                         #   Path labels are "An established family" / "Your

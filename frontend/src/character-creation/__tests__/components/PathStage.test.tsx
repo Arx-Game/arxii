@@ -121,5 +121,16 @@ describe('PathStage (folio)', () => {
       );
       expect(screen.getByText(/set starting skill suggestions/)).toBeInTheDocument();
     });
+
+    it('names the stage skills are allocated on, which is not the one after Path (#5331)', () => {
+      mockSuggestions = [{ skill_id: 1, skill_name: 'Blades', suggested_value: 20 }];
+      renderWithCharacterCreationProviders(
+        <PathStage draft={createMockDraft({ selected_path: mockPath })} />
+      );
+      const note = screen.getByText('Paths').closest('.note') as HTMLElement;
+      expect(note).toHaveTextContent(
+        'Paths set starting skill suggestions; you freely allocate skills on Attributes & Skills.'
+      );
+    });
   });
 });
