@@ -5,7 +5,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("arxii", "0487_glimpse_memory"),
+        ("arxii", "0488_recordedact_recordedactsuggestion_weeklymarkreturn_and_more"),
     ]
 
     operations = [
