@@ -10,7 +10,7 @@ import evennia_extensions.mixins
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("arxii", "0485_tradition_taught_skills_and_more"),
+        ("arxii", "0487_glimpse_memory"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
