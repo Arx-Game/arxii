@@ -47274,11 +47274,8 @@ components:
       - sheet_id
     AlmanachRealm:
       type: object
-      description: |-
-        A realm as the Almanach's realm picker lists it, plus its unclaimed
-        counts. Computing a full ladder per row is one extra Title+Area query
-        pair per realm — acceptable at realm scale (six realms today; #3983
-        Task 5 decision) but not something to do per-row on a large list.
+      description: A realm as the Almanach's realm picker lists it, plus its unclaimed
+        counts.
       properties:
         id:
           type: integer

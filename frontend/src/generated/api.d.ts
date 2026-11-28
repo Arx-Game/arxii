@@ -29085,12 +29085,7 @@ export interface components {
       /** @description Whether an OC in CG may claim this node (binds their new sheet). */
       is_appable?: boolean;
     };
-    /**
-     * @description A realm as the Almanach's realm picker lists it, plus its unclaimed
-     *     counts. Computing a full ladder per row is one extra Title+Area query
-     *     pair per realm — acceptable at realm scale (six realms today; #3983
-     *     Task 5 decision) but not something to do per-row on a large list.
-     */
+    /** @description A realm as the Almanach's realm picker lists it, plus its unclaimed counts. */
     AlmanachRealm: {
       readonly id: number;
       name: string;
