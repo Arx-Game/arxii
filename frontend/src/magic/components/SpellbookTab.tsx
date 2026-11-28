@@ -23,7 +23,7 @@
 
 import { useState } from 'react';
 
-import { useCharacterSheetQuery } from '@/character_sheets/queries';
+import { useCharacterSheetQuery, useStaffRowMutation } from '@/character_sheets/queries';
 import {
   Entries,
   Entry,
@@ -33,7 +33,11 @@ import {
   Subheading,
   Tag,
 } from '@/character_sheets/components/sheet/primitives';
-import type { CharacterSheetAura, CharacterSheetTechnique } from '@/character_sheets/api';
+import type {
+  CharacterSheetAura,
+  CharacterSheetPayload,
+  CharacterSheetTechnique,
+} from '@/character_sheets/api';
 import { priceCostParts } from '@/magic/priceCost';
 import type { TechniqueForm } from '@/magic/types';
 import { MotifFacetPanel } from './MotifFacetPanel';
@@ -47,6 +51,7 @@ import { GlimpseEditorDialog } from './glimpse/GlimpseEditorDialog';
 import { AuraHalo } from './AuraHalo';
 import { AuraReflections } from './AuraReflections';
 import { useCharacterAuras } from '@/magic/auraQueries';
+import { AffinityExplanation } from './AffinityExplanation';
 
 interface Props {
   /** CharacterSheet pk (shared with the character ObjectDB pk). */
@@ -64,6 +69,11 @@ interface Props {
    * sheet would want.
    */
   slot?: 'all' | 'main' | 'rail';
+  /**
+   * A sheet payload the caller already holds (#5206: the waiting sheet, which has no
+   * character to fetch by). When given, it is drawn and the sheet query is not made.
+   */
+  payload?: Pick<CharacterSheetPayload, 'magic' | 'distinctions' | 'path'>;
 }
 
 /**
@@ -178,21 +188,44 @@ function TechniqueForms({ technique }: { technique: CharacterSheetTechnique }) {
   );
 }
 
+/**
+ * What anyone who can read the Glimpse is told when there is none to read (#5292).
+ * PLACEHOLDER: Apostate rewrite.
+ */
+const GLIMPSE_MEMORY_LINE: Record<CharacterSheetAura['glimpse_memory'], string> = {
+  remembered: '',
+  blacked_out: 'Blacked out during the Glimpse.',
+  no_memory: 'No memory of the Glimpse.',
+};
+
+const GLIMPSE_MEMORY_OPTIONS: { value: CharacterSheetAura['glimpse_memory']; label: string }[] = [
+  { value: 'remembered', label: 'Remembered' },
+  { value: 'blacked_out', label: 'Blacked out' },
+  { value: 'no_memory', label: 'No memory' },
+];
+
 /** Where the owner stands with their Glimpse, in a line. */
-function glimpseStateLine(state: CharacterSheetAura['glimpse_state']): string {
+function glimpseStateLine(aura: CharacterSheetAura): string {
+  // With no memory there is nothing for the owner to write: the memory line says it.
+  if (aura.glimpse_memory === 'no_memory') return '';
+  const state = aura.glimpse_state;
   if (state === 'COMPLETE') return 'Your Glimpse is written.';
   if (state === 'TAGS_ONLY') return 'Your Glimpse has its shape, and no story yet.';
   return 'You have not looked into your own aura yet.';
 }
 
-export function SpellbookTab({ characterId, isMyCharacter, slot = 'all' }: Props) {
-  const { data: payload, isLoading } = useCharacterSheetQuery(characterId);
+export function SpellbookTab({ characterId, isMyCharacter, slot = 'all', payload: given }: Props) {
+  // Id 0 disables the query, so a caller that hands over its payload asks for nothing.
+  const query = useCharacterSheetQuery(given ? 0 : characterId);
+  const payload = given ?? query.data;
+  const isLoading = !given && query.isLoading;
   const [glimpseDialogOpen, setGlimpseDialogOpen] = useState(false);
   // Who the character is and whether they are unsettled are the owner's to see; the
   // sheet payload carries the shares only.
   const { data: ownAuras } = useCharacterAuras(characterId, isMyCharacter);
   const ownAura = ownAuras?.find((row) => row.character === characterId) ?? null;
   const staffEditing = useStaffEditing();
+  const staffRow = useStaffRowMutation(characterId);
 
   if (isLoading) {
     return <Ledger>Reading their spellbook…</Ledger>;
@@ -304,7 +337,12 @@ export function SpellbookTab({ characterId, isMyCharacter, slot = 'all' }: Props
           <div className="refsheet-tags">
             {magic.anima_ritual.stat && <Tag>{magic.anima_ritual.stat}</Tag>}
             {magic.anima_ritual.skill && <Tag>{magic.anima_ritual.skill}</Tag>}
-            {magic.anima_ritual.resonance && <Tag accent>{magic.anima_ritual.resonance}</Tag>}
+            {magic.anima_ritual.primal_resonance && (
+              <Tag accent>{magic.anima_ritual.primal_resonance}</Tag>
+            )}
+            {magic.anima_ritual.outward_resonance && (
+              <Tag accent>{magic.anima_ritual.outward_resonance}</Tag>
+            )}
           </div>
         </div>
       )}
@@ -359,23 +397,36 @@ export function SpellbookTab({ characterId, isMyCharacter, slot = 'all' }: Props
               its stretches and the sentence beside it says the split in words. The magic
               app's narrative-not-numerical rule is why the numbers stay off the page. */}
           {magic.aura.shares.some((share) => share.percent > 0) ? (
-            <AuraHalo
-              shares={magic.aura.shares.map((share) => ({
-                name: share.affinity_name,
-                percent: share.percent,
-              }))}
-              settled={ownAura?.shares.some((share) => Number(share.settled_percent) > 0) ?? false}
-              unsettled={ownAura?.unsettled ?? false}
-              unsettledLine={ownAura?.unsettled_line ?? ''}
-              unsettledAffinity={ownAura?.unsettled_affinity_name ?? ''}
-            />
+            <AffinityExplanation
+              names={magic.aura.shares
+                .filter((share) => share.percent > 0)
+                .map((share) => share.affinity_name)}
+            >
+              <AuraHalo
+                shares={magic.aura.shares.map((share) => ({
+                  name: share.affinity_name,
+                  percent: share.percent,
+                }))}
+                settled={
+                  ownAura?.shares.some((share) => Number(share.settled_percent) > 0) ?? false
+                }
+                unsettled={ownAura?.unsettled ?? false}
+                unsettledLine={ownAura?.unsettled_line ?? ''}
+                unsettledAffinity={ownAura?.unsettled_affinity_name ?? ''}
+              />
+            </AffinityExplanation>
           ) : (
             magic.aura.dominant_affinity && (
               <Ledger>{`It reads as ${magic.aura.dominant_affinity.toLowerCase()}.`}</Ledger>
             )
           )}
           {isMyCharacter && <AuraReflections characterSheetId={characterId} />}
-          {isMyCharacter && <Ledger>{glimpseStateLine(magic.aura.glimpse_state)}</Ledger>}
+          {GLIMPSE_MEMORY_LINE[magic.aura.glimpse_memory] && (
+            <Ledger>{GLIMPSE_MEMORY_LINE[magic.aura.glimpse_memory]}</Ledger>
+          )}
+          {isMyCharacter && glimpseStateLine(magic.aura) && (
+            <Ledger>{glimpseStateLine(magic.aura)}</Ledger>
+          )}
           {magic.aura.glimpse_tags.length > 0 && (
             <div className="refsheet-tags" data-testid="spellbook-glimpse-tags">
               {magic.aura.glimpse_tags.map((tag) => (
@@ -413,16 +464,54 @@ export function SpellbookTab({ characterId, isMyCharacter, slot = 'all' }: Props
               </div>
             </Stack>
           )}
+          {/* Staff edit mode (#5292): the memory a story returns, and the same editor
+              with every part open. */}
+          {staffEditing && (
+            <div className="refsheet-doors" data-testid="staff-glimpse">
+              <label className="flex items-center gap-2 text-sm">
+                <span>Memory of the Glimpse</span>
+                <select
+                  value={magic.aura.glimpse_memory}
+                  disabled={staffRow.isPending}
+                  onChange={(event) =>
+                    staffRow.mutate({
+                      path: 'staff-glimpse-memory',
+                      method: 'PUT',
+                      body: {
+                        memory: event.target.value as CharacterSheetAura['glimpse_memory'],
+                      },
+                    })
+                  }
+                >
+                  {GLIMPSE_MEMORY_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="button"
+                className="refsheet-quiet-door"
+                onClick={() => setGlimpseDialogOpen(true)}
+                data-testid="staff-glimpse-button"
+              >
+                Edit the Glimpse's answers
+              </button>
+            </div>
+          )}
         </div>
       )}
 
-      {drawsRail && isMyCharacter && magic?.aura && (
+      {drawsRail && (isMyCharacter || staffEditing) && magic?.aura && (
         <GlimpseEditorDialog
           open={glimpseDialogOpen}
           onOpenChange={setGlimpseDialogOpen}
           characterId={characterId}
           aura={magic.aura}
           distinctions={payload?.distinctions ?? []}
+          pathId={payload?.path?.id}
+          staff={staffEditing}
         />
       )}
     </Stack>

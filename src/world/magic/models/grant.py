@@ -201,6 +201,38 @@ class ResonanceGrant(SharedMemoryModel):
             "the rite applied."
         ),
     )
+    bonus_outcome = models.ForeignKey(
+        "arxii.CheckOutcome",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+        help_text=(
+            "The result of the bonus check that grew this gain (#5308). Null when the gain "
+            "rolled none: the source takes no bonus, the check is off, or it predates it."
+        ),
+    )
+    bonus_percent = models.PositiveSmallIntegerField(
+        default=0,
+        db_default=0,
+        help_text=(
+            "How much the bonus check added to this gain, as a percentage of the amount "
+            "before it. 0 when none. The amount above already includes it."
+        ),
+    )
+    nullified_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="Set when staff or the scene's GM undid this gain.",
+    )
+    nullified_by = models.ForeignKey(
+        "accounts.AccountDB",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="resonance_grants_undone",
+        help_text="The account that undid this gain. Set only when nullified_at is.",
+    )
 
     class Meta:
         indexes = [
@@ -804,6 +836,11 @@ class ResonanceGrant(SharedMemoryModel):
                     & Q(source_kindling_situation__isnull=True)
                 )
                 | ~Q(source="SUCCUMBED"),
+            ),
+            # #5327: an undo names who did it only along with when.
+            models.CheckConstraint(
+                name="res_grant_nullified_by_needs_time",
+                check=Q(nullified_by__isnull=True) | Q(nullified_at__isnull=False),
             ),
         ]
 

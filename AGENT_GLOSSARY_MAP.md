@@ -8,20 +8,22 @@ term is chosen and the rest are listed under `_Avoid_`.
 
 ## Per-app glossaries
 
-- [character_sheets](src/world/character_sheets/AGENT_GLOSSARY.md)
-- [magic](src/world/magic/AGENT_GLOSSARY.md) - also holds Substance, Primum, Primum step, Sighting, Calling up and Present (#5018, #5125), Charge band, Arrival hindrance, Matched resonance and Lingering corruption (#3771), technique marks (#5066), Acting aura (#4731), and the Ultimates terms (#4098):
+- [character_sheets](src/world/character_sheets/AGENT_GLOSSARY.md) - also holds Bonuses band (#5206)
+- [character_creation](src/world/character_creation/AGENT_GLOSSARY.md) - beat, life stage, unknown beat, frame, strike, route, the Final Touches terms, suggested life, clear the life, and Waiting sheet (#5206: the sheet a submitted character's player reads before approval, built from the draft)
+- [magic](src/world/magic/AGENT_GLOSSARY.md) - also holds Substance, Primum, Primum step, Sighting, Calling up and Present (#5018, #5125), Charge band, Arrival hindrance, Matched resonance and Lingering corruption (#3771), technique marks (#5066), Acting aura (#4731), Glimpse Memory and Glimpse Card (#5292), and the Ultimates terms (#4098):
   Ultimate, Known ultimate, Readied ultimate, Reveal, Owned ultimate, Bond ultimate, Gift
   ultimate (#4118); the manifestation terms (#4118): Manifestation option, Character
   manifestation; the creation-personalization terms (#4099): Hold, Price, Early form,
   Personalized name; and Prepared Text (#4101); and Cosmetic Mage Scar (#4501); and Magical training points and Teaching fit (#4659,
   ADR-4659-B; replaced the #4457 Magic skill floor); and Thread level / level cap (#4585; one scale since #5091); and Drift, Drift correction, Conversion offer,
   Rite of settling (#4733, #5124); and Thread retune (#4735, slice 6 of #4672, reshaped by #5123); and the several-resonances terms (#5123,
-  ADR-5123-A and B): Unsettled, Range before Unsettled (_Avoid_: room, headroom; #4751), Settled share, Leading resonance, Paying resonance; and the kindled-resonance terms (#5124, ADR-5124): Kindled (_Avoid_: stirred), Kindling situation, Kindled strength, Reflection, Embrace, Disown; and the claiming terms (#5181, ADR-5181): Claim, Drawing strength ("feed" is for Abyssal only), Earn rate, Learn rate; and the Sineating terms (#5177, ADR-5177): Mire (the corruption a Sineater carries for their Sinners, held per Sinner in `MireHolding`; _Avoid_: Mire share, burden share; replaces the Mire share of #5123), Sineating, Sinner, Sineater, Burden reflection, Absolve, Condemn, Succumb, Jackpot, Fall of a Sineater, Intrusive Thoughts, and the corruption Compulsion (not the conditions app's `Compulsion` model); and the resonance-in-casting terms (#5231, ADR-5231): Worked in (the one resonance a cast is made in; _Avoid_: cast in), Own-side range (a Primal character's range on the side she leans to; _Avoid_: room, headroom), and Earn rate now read by the resonance earned
+  ADR-5123-A and B): Unsettled, Range before Unsettled (_Avoid_: room, headroom; #4751), Settled share, Leading resonance, Paying resonance; and the kindled-resonance terms (#5124, ADR-5124): Kindled (_Avoid_: stirred), Kindling situation, Kindled strength, Reflection, Embrace, Disown; and the earning terms (#5181, ADR-5181, partly superseded by ADR-5327): Drawing strength ("feed" is for Abyssal only), Earn rate, Learn rate; and the attested-gain terms (#5327, ADR-5327): Recorded act, Mark (replaces the Claim of #5181, which is gone), Proposal (a witness's pick that waits for the poser); and the Sineating terms (#5177, ADR-5177): Mire (the corruption a Sineater carries for their Sinners, held per Sinner in `MireHolding`; _Avoid_: Mire share, burden share; replaces the Mire share of #5123), Sineating, Sinner, Sineater, Burden reflection, Absolve, Condemn, Succumb, Jackpot, Fall of a Sineater, Intrusive Thoughts, and the corruption Compulsion (not the conditions app's `Compulsion` model); and the resonance-in-casting terms (#5231, ADR-5231): Worked in (the one resonance a cast is made in; _Avoid_: cast in), Own-side range (a Primal character's range on the side she leans to; _Avoid_: room, headroom), and Earn rate now read by the resonance earned; and the affinity-skill terms (#5308, ADR-5308): Affinity skill (Villainy, Heroism, Reflection; the Primal skill Reflection is not the Reflection pose or the creation step), Bonus resonance check, Resonance worth, Trickle, Trickle harvest, Reach (since #5327 a pose that names a resonance and no act; one that points at an act is a Mark); and the teaching terms (#5326, ADR-5326): Taught skill (_Avoid_: favored skill; not `favored_affinities`), Teacher, Governed skill, Self-study (of a magical skill)
 - [covenants](src/world/covenants/AGENT_GLOSSARY.md) - also holds the #4581 vow added effect terms
   (ADR-4581-A): Vow added effect, Upgrade (of a vow added effect), Added-effect firing
   (_Avoid_: vow rider, vow switch); and Focus pick and Combat style (#4759, ADR-4759)
 - [scenes](src/world/scenes/AGENT_GLOSSARY.md), also holds the #4418 playing-the-cast terms (ADR-4418):
-  Cast list, Crowd voice, Resist card, Flipped roll (_Avoid_: "cast" alone for the list, which is a technique cast)
+  Cast list, Crowd voice, Resist card, Flipped roll (_Avoid_: "cast" alone for the list, which is a technique cast);
+  and the #4889 face terms (ADR-4889): Placeholder portrait, Mask description, Face portrait
 - [combat](src/world/combat/AGENT_GLOSSARY.md), also holds the #4091 allegiance terms, and hop budget, tactics level and move plan (#4607), the waiting strike (#4608), unanswerable attacker, progress guarantee and bash (#4609), the encounter state ping (#4644), and dodge, dodge plan and area attack (#4676), and rolled surge, surge tuning, degree band and taunt potency (#4737, ADR-4737), and feeding condition (#4739), and steadying and compulsion resist (#4802), and Strike and strike skill (#4858), and turn blink (#5019), and dodge settings (#5066), and thrown Strike, enchanted Strike, technique roll and wall (#5026)
   (ADR-4091): Allegiance (stored vs effective), Turned, Won over, Bind window; (ADR-4120)
   Settled round; (ADR-4147) Spectacle, Spectacle kind; and (#4581, ADR-4581-A) Added-effect firing
@@ -83,7 +85,8 @@ term is chosen and the rest are listed under `_Avoid_`.
   Kind, Influence, plus (#3648) Family Template, Vacancy, Importance / Presumed importance,
   Served house, (#3660) Connection, Anchor, Stance, Follow-up, Question kind, (#3675)
   Offer, Opener, Arrives as, Chapter, Tradition state, Standard lines, Schooling line,
-  Closed by route, and (#3983) Believed Dead. Character Creation has no glossary file of its own.
+  Closed by route, and (#3983) Believed Dead. Character Creation's own terms live in its
+  glossary file, listed above.
 - [species](src/world/species/AGENT_GLOSSARY.md)
 - [missions](src/world/missions/AGENT_GLOSSARY.md), incl. MissionTheme (#5124)
 - [journals](src/world/journals/AGENT_GLOSSARY.md)

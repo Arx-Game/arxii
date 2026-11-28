@@ -46,6 +46,7 @@ from world.character_sheets.serializers import (
 from world.character_sheets.types import SheetVisibility
 from world.classes.factories import PathFactory
 from world.classes.models import PathStage
+from world.conditions.thumbnail_services import BUILTIN_FACE_PLACEHOLDER_URL
 from world.covenants.factories import (
     CharacterCovenantRoleFactory,
     CovenantFactory,
@@ -92,6 +93,7 @@ from world.magic.factories import (
     TechniqueFactory,
     TechniqueStyleFactory,
     UltimateTechniqueFactory,
+    ensure_canonical_affinities,
 )
 from world.mechanics.factories import ModifierCategoryFactory, ModifierTargetFactory
 from world.mechanics.models import ModifierTarget
@@ -1039,6 +1041,31 @@ class TestDistinctionsSection(TestCase):
         assert strong_arm["notes"] == ""
         assert strong_arm["is_from_glimpse"] is False
 
+    def test_a_card_gained_or_lost_in_play_shows_on_the_next_read(self) -> None:
+        """The sheet lists the cards the character holds now, not the ones it first read.
+
+        The sheet is identity-mapped, so the list it reads lives on one shared object.
+        Before #5292 a prefetch wrote that list onto a plain attribute nothing cleared:
+        a card given in play (a Glimpse answer's, a GM's award) did not appear on the
+        sheet, and a removed one stayed, for as long as the server kept the sheet.
+        """
+        from world.distinctions.services import delete_character_distinction, grant_distinction
+        from world.distinctions.types import DistinctionOrigin
+
+        before = [row["name"] for row in self._get_distinctions()]
+        gained = grant_distinction(
+            self.character.sheet_data,
+            DistinctionFactory(name="Wonderstruck"),
+            origin=DistinctionOrigin.GAMEPLAY,
+        )
+        after = [row["name"] for row in self._get_distinctions()]
+        delete_character_distinction(gained)
+        removed = [row["name"] for row in self._get_distinctions()]
+
+        assert sorted(before) == ["Misbegotten", "Strong Arm"]
+        assert sorted(after) == ["Misbegotten", "Strong Arm", "Wonderstruck"]
+        assert sorted(removed) == ["Misbegotten", "Strong Arm"]
+
     def test_distinction_entry_is_from_glimpse_true_when_linked(self) -> None:
         """A distinction linked via CharacterDistinction.from_glimpse reports True (#2427)."""
         from world.magic.factories import CharacterAuraFactory
@@ -1164,7 +1191,9 @@ class TestMagicSectionFull(TestCase):
         )
 
         # --- Gift with resonances and techniques ---
-        cls.resonance_resolve = ResonanceFactory(name="Resolve")
+        cls.resonance_resolve = ResonanceFactory(
+            name="Resolve", affinity=ensure_canonical_affinities()[1]
+        )
         cls.resonance_metal = ResonanceFactory(name="Metal")
 
         cls.gift = GiftFactory(name="Iron Will", description="Unyielding magical will.")
@@ -1210,7 +1239,7 @@ class TestMagicSectionFull(TestCase):
         )
 
         # --- Anima Ritual ---
-        # Link character to its player account so author_account lookup works.
+        # Link character to its player account (the account a logged-in puppet has).
         cls.character.db_account = cls.player.account
         cls.character.save(update_fields=["db_account"])
 
@@ -1221,13 +1250,14 @@ class TestMagicSectionFull(TestCase):
             service_function_path="",
             flow=None,
             author_account=cls.player.account,
+            known_by=cls.sheet,
             description="Meditate with a blade in hand.",
         )
         RitualCheckConfigFactory(
             ritual=cls.ritual,
             stat=cls.stat_willpower,
             skill=cls.melee_skill,
-            resonance=cls.resonance_resolve,
+            primal_resonance=cls.resonance_resolve,
         )
 
         # --- Aura (FK to ObjectDB) ---
@@ -1366,9 +1396,10 @@ class TestMagicSectionFull(TestCase):
         assert magic["anima_ritual"]["skill"] == "Melee"
 
     def test_anima_ritual_resonance(self) -> None:
-        """Anima ritual entry contains the resonance name."""
+        """Anima ritual entry names the Primal pick and leaves the outward pick blank."""
         magic = self._get_magic()
-        assert magic["anima_ritual"]["resonance"] == "Resolve"
+        assert magic["anima_ritual"]["primal_resonance"] == "Resolve"
+        assert magic["anima_ritual"]["outward_resonance"] == ""
 
     def test_anima_ritual_description(self) -> None:
         """Anima ritual entry contains the description."""
@@ -1445,25 +1476,46 @@ class TestMagicSectionFull(TestCase):
         assert cleared == []
 
     def test_aura_can_finish_glimpse_true_for_owner_when_unfinished(self) -> None:
-        """Owner sees can_finish_glimpse=True while the glimpse is unfinished (#2427)."""
-        self.aura.glimpse_state = GlimpseState.TAGS_ONLY
-        self.aura.save()
+        """Owner sees can_finish_glimpse=True while a part has no answer (#2427, #5292).
+
+        The fixture's story is written. Before #5292 that closed the door for good,
+        which shut a part left unanswered away with the card it gives.
+        """
+        GlimpseTagFactory(axis=GlimpseTagAxis.TONE, slug="ms-open-tone")
 
         magic = self._get_magic()
         assert magic["aura"]["can_finish_glimpse"] is True
 
     def test_aura_can_finish_glimpse_false_when_complete(self) -> None:
-        """Even the owner sees can_finish_glimpse=False once the glimpse is complete (#2427)."""
-        self.aura.glimpse_state = GlimpseState.COMPLETE
-        self.aura.save()
+        """The owner sees can_finish_glimpse=False once the story is written and every
+        part that has answers is answered (#2427, #5292)."""
+        from world.magic.services.glimpse import set_glimpse_tags
+
+        tone = GlimpseTagFactory(axis=GlimpseTagAxis.TONE, slug="ms-done-tone")
+        set_glimpse_tags(self.aura, [tone], axis=GlimpseTagAxis.TONE)
 
         magic = self._get_magic()
+        set_glimpse_tags(self.aura, [], axis=GlimpseTagAxis.TONE)
+        assert magic["aura"]["can_finish_glimpse"] is False
+
+    def test_aura_shows_the_memory_state_and_no_memory_closes_the_door(self) -> None:
+        """#5292: the sheet says how much of the Glimpse is remembered; with no memory
+        the player has nothing to finish, whatever is unanswered."""
+        from world.magic.constants import GlimpseMemory
+        from world.magic.services.glimpse import set_glimpse_memory
+
+        GlimpseTagFactory(axis=GlimpseTagAxis.TONE, slug="ms-lost-tone")
+        assert self._get_magic()["aura"]["glimpse_memory"] == GlimpseMemory.REMEMBERED
+
+        set_glimpse_memory(self.aura, GlimpseMemory.NO_MEMORY)
+        magic = self._get_magic()
+        set_glimpse_memory(self.aura, GlimpseMemory.REMEMBERED)
+        assert magic["aura"]["glimpse_memory"] == GlimpseMemory.NO_MEMORY
         assert magic["aura"]["can_finish_glimpse"] is False
 
     def test_aura_can_finish_glimpse_false_for_non_privileged_viewer(self) -> None:
         """A non-owner viewer who can see the section never sees can_finish_glimpse=True (#2427)."""
-        self.aura.glimpse_state = GlimpseState.TAGS_ONLY
-        self.aura.save()
+        GlimpseTagFactory(axis=GlimpseTagAxis.TONE, slug="ms-viewer-tone")
         self.sheet.magic_visibility = SheetVisibility.PUBLIC
         self.sheet.save(update_fields=["magic_visibility"])
 
@@ -1473,7 +1525,6 @@ class TestMagicSectionFull(TestCase):
         response = client.get(f"/api/character-sheets/{self.character.pk}/")
 
         assert response.status_code == 200
-        assert response.data["magic"]["aura"]["glimpse_state"] == GlimpseState.TAGS_ONLY
         assert response.data["magic"]["aura"]["can_finish_glimpse"] is False
 
     # --- Resonance balance tests (#2032) ---
@@ -1889,12 +1940,12 @@ class TestPersonasSection(TestCase):
         assert iron["thumbnail"] == ("https://res.cloudinary.com/test/image/upload/iron_voice.jpg")
 
     def test_persona_without_thumbnail(self) -> None:
-        """Persona without thumbnail returns null."""
+        """A mask with no thumbnail shows the placeholder, never nothing (#4889)."""
         personas = self._get_personas()
         by_name = {g["name"]: g for g in personas}
         shadow = by_name["Shadow"]
         assert shadow["id"] == self.persona_no_thumb.pk
-        assert shadow["thumbnail"] is None
+        assert shadow["thumbnail"] == BUILTIN_FACE_PLACEHOLDER_URL
 
 
 class TestPersonasEmpty(TestCase):
@@ -2732,7 +2783,7 @@ class TestCharacterSheetQueryCount(TestCase):
         _seed_house_holding_land(cls.sheet.primary_persona)
 
         # --- Magic ---
-        resonance = ResonanceFactory(name="QCResolve")
+        resonance = ResonanceFactory(name="QCResolve", affinity=ensure_canonical_affinities()[1])
         gift = GiftFactory(name="QCIronWill")
         gift.resonances.add(resonance)
         technique = TechniqueFactory(name="QCSteelSkin", gift=gift, level=2)
@@ -2746,7 +2797,7 @@ class TestCharacterSheetQueryCount(TestCase):
 
         stat_will = StatTraitFactory(name="QCWillpower")
         ritual_skill = SkillFactory(name="QCRitualSkill", category=TraitCategory.COMBAT)
-        # Link character to account for author_account lookup.
+        # Link character to its player account (the account a logged-in puppet has).
         cls.character.db_account = cls.player.account
         cls.character.save(update_fields=["db_account"])
         qc_ritual = RitualFactory(
@@ -2754,12 +2805,13 @@ class TestCharacterSheetQueryCount(TestCase):
             service_function_path="",
             flow=None,
             author_account=cls.player.account,
+            known_by=cls.sheet,
         )
         RitualCheckConfigFactory(
             ritual=qc_ritual,
             stat=stat_will,
             skill=ritual_skill,
-            resonance=resonance,
+            primal_resonance=resonance,
         )
 
         CharacterAuraFactory(
@@ -2815,7 +2867,7 @@ class TestCharacterSheetQueryCount(TestCase):
         10.    character skill ratings (skill-type trait_values)
         11.    character specialization_values
         12.    character distinctions
-        13.    authored_rituals (SCENE_ACTION kind, prefetched via db_account)
+        13.    known anima ritual (SCENE_ACTION kind, prefetched via roster_entry, #5280)
         14.    character_gifts (via CharacterSheet)
         15.    gift resonances (nested Prefetch)
         16.    character_techniques (via CharacterSheet)
@@ -2952,12 +3004,20 @@ class TestCharacterSheetQueryCount(TestCase):
         # +0 (#4921): the combat style rides the sheet's own query (select_related); a
         # sheet with a style pays four more (gear kinds, skill value, Tradition, vows). This
         # fixture's character has none.
+        # +1 (#5206): the Bonuses band reads the sheet's modifier rows once; the rank
+        # sizes prefetch adds one more only when a row exists, and this fixture has none.
+        # +2 (#5206): the band asks which targets equipment reaches, through the
+        # character's thread, equipped-item and covenant-role handlers, which this read
+        # loads for the band; the fixture holds no thread, worn style or engaged role, so
+        # no candidate read follows.
+        # +1 (#5206, owner ruling 2026-11-26): the owner's own secrets for Knowledge, one
+        # read of the secret shelf (``secrets_owned_by``) with its joins selected.
         ModifierTarget.get_for_trait(
             self.character.sheet_data.trait_values.filter(trait__trait_type=TraitType.SKILL)
             .first()
             .trait
         )
-        with self.assertNumQueries(59):
+        with self.assertNumQueries(63):
             response = self.client.get(url)
         assert response.status_code == 200
         # Verify all sections are populated
@@ -3065,7 +3125,7 @@ class TestPrefetchCompleteness(TestCase):
         CharacterDistinctionFactory(character=cls.character.sheet_data, distinction=dist, rank=1)
 
         # Magic: gifts, techniques, motif, anima ritual, aura
-        resonance = ResonanceFactory(name="PFResolve")
+        resonance = ResonanceFactory(name="PFResolve", affinity=ensure_canonical_affinities()[1])
         gift = GiftFactory(name="PFGift")
         gift.resonances.add(resonance)
         technique = TechniqueFactory(name="PFTech", gift=gift, level=1)
@@ -3079,7 +3139,7 @@ class TestPrefetchCompleteness(TestCase):
 
         stat_will = StatTraitFactory(name="PFWill")
         ritual_skill = SkillFactory(name="PFRitSkill", category=TraitCategory.COMBAT)
-        # Link character to account for author_account lookup.
+        # Link character to its player account (the account a logged-in puppet has).
         cls.character.db_account = cls.player.account
         cls.character.save(update_fields=["db_account"])
         pf_ritual = RitualFactory(
@@ -3087,12 +3147,13 @@ class TestPrefetchCompleteness(TestCase):
             service_function_path="",
             flow=None,
             author_account=cls.player.account,
+            known_by=cls.sheet,
         )
         RitualCheckConfigFactory(
             ritual=pf_ritual,
             stat=stat_will,
             skill=ritual_skill,
-            resonance=resonance,
+            primal_resonance=resonance,
         )
 
         CharacterAuraFactory(
@@ -3174,8 +3235,11 @@ class TestPrefetchCompleteness(TestCase):
 
     def test_magic_zero_queries(self) -> None:
         sheet = self._get_sheet()
-        # 3 queries (the anima ritual's skill name used to cost a fourth, a Skill's
+        # 4 queries (the anima ritual's skill name used to cost one more, a Skill's
         # Trait; a skill is the Trait itself since #5008):
+        #   1. character_scene_action_rituals(sheet.pk) (#5280) - the anima ritual is read
+        #      by one plain query, not a ``to_attr`` prefetch onto the idmapper-shared
+        #      RosterEntry, which would hide a ritual created later in the same process.
         #   2. character.resonances (CharacterResonanceHandler._by_resonance, #2032) —
         #      _build_magic_resonances reads the character's claimed CharacterResonance
         #      rows via the handler; not part of _MAGIC_PREFETCH_RELATED (a per-Character
@@ -3207,7 +3271,7 @@ class TestPrefetchCompleteness(TestCase):
         #      (3)'s cached character.threads handler — this fixture's character
         #      holds no TECHNIQUE thread, so it returns {} before reading any
         #      catalog table.
-        with self.assertNumQueries(3):
+        with self.assertNumQueries(4):
             _build_magic(sheet)
 
     def test_story_zero_queries(self) -> None:
@@ -3245,7 +3309,7 @@ class TestPrefetchCompleteness(TestCase):
     def test_profile_picture_zero_queries(self) -> None:
         sheet = self._get_sheet()
         with self.assertNumQueries(0):
-            _build_profile_picture(sheet)
+            _build_profile_picture(sheet, active=None, shows_real_face=True)
 
 
 class TestCurrentResidenceField(TestCase):

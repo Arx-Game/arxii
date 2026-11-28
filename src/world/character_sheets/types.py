@@ -100,8 +100,9 @@ class AppearanceSection(TypedDict):
     ``height_inches`` is the exact height, exposed only to the owner / staff (#1325);
     every other observer sees ``None`` there and reads the coarse ``height_band`` label
     instead, so two faces of one character can't be correlated by an identical height.
-    ``description`` (the free-text ``additional_desc``) is blank unless the presented
-    identity is revealed — a mask must not leak identifying prose.
+    ``description`` (the free-text ``additional_desc``) is shown only when the presented
+    identity is revealed; a viewer of a mask reads the mask's own description (#4033),
+    or nothing, never the real prose.
     """
 
     height_inches: int | None
@@ -140,6 +141,36 @@ class SkillEntry(TypedDict):
     modifier: int
     at_boundary: bool
     specializations: list[SpecializationEntry]
+
+
+class BonusSourceEntry(TypedDict):
+    """One thing that gives part of a bonus total (#5206): a card, a home's comfort."""
+
+    label: str
+    value: int
+
+
+class BonusRowEntry(TypedDict):
+    """One thing the character's bonuses add to, with its total and sources (#5206).
+
+    ``label`` and ``definition`` are the term as a card prints it and its hover text.
+    ``immune`` is set when a source grants immunity to negative values on the target.
+    """
+
+    target: str
+    label: str
+    definition: str
+    total: int
+    immune: bool
+    sources: list[BonusSourceEntry]
+
+
+class BonusGroupEntry(TypedDict):
+    """One kind of bonus (a modifier category) and its rows, for the Bonuses band."""
+
+    category: str
+    heading: str
+    rows: list[BonusRowEntry]
 
 
 class PathHistoryEntry(TypedDict):
@@ -246,7 +277,8 @@ class AnimaRitualSection(TypedDict):
 
     stat: str
     skill: str
-    resonance: str
+    primal_resonance: str
+    outward_resonance: str
     description: str
 
 
@@ -275,6 +307,9 @@ class AuraData(TypedDict):
     dominant_affinity: str
     glimpse_story: str
     glimpse_state: str
+    #: ``GlimpseMemory`` as the character holds it (#5292): remembered, blacked out
+    #: or no memory.
+    glimpse_memory: str
     glimpse_tags: list[GlimpseTagEntry]
     can_finish_glimpse: bool
 
@@ -664,6 +699,29 @@ class CombatStyleSection(TypedDict):
     skill_value: int
     tradition_name: str | None
     vows: list[str]
+
+
+class OwnSecretEntry(TypedDict):
+    """One of the character's own secrets, as the sheet shows them to its own player (#5206).
+
+    Shaped like a ``/api/secrets/known/`` row (``KnownSecretSerializer``) so the Secrets tab
+    draws it, read in full: the owner knows their own secret's category and consequences.
+    Built by ``world.secrets.own.own_secret_entry`` for the in-game sheet and the
+    character-creation waiting sheet alike; on the waiting sheet ``id`` is below zero, since
+    the Secret is made at approval.
+    """
+
+    id: int
+    level: str
+    content: str
+    provenance: str
+    found_at: str | None
+    can_grieve: bool
+    subject: str
+    category: str
+    consequences: str
+    author: str
+    anchored_to: list[dict[str, str]]
 
 
 class ProfileTextField(models.TextChoices):

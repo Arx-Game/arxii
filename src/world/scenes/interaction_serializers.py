@@ -5,10 +5,16 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils import timezone
 from rest_framework import serializers
 
+from world.conditions.thumbnail_services import persona_face_url
 from world.magic.serializers_reflection import (
-    ClaimFieldsMixin,
+    ReachFieldsMixin,
     ReflectionFieldsMixin,
     SineatingFieldsMixin,
+)
+from world.magic.services.pose_marks import (
+    PoseViewer,
+    act_marks_payload,
+    pending_picks_payload,
 )
 from world.scenes.constants import InteractionMode, PoseKind, ScenePrivacyMode
 from world.scenes.interaction_permissions import get_account_personas
@@ -24,9 +30,17 @@ from world.scenes.models import (
 )
 from world.scenes.place_models import InteractionReceiver
 from world.scenes.thread_services import thread_anchor_ids, thread_roots
-from world.scenes.types import NarratedEventPayload, PersonaPayload, ReactionAggregation
+from world.scenes.types import (
+    ActMarkPayload,
+    NarratedEventPayload,
+    PendingPickPayload,
+    PersonaPayload,
+    ReactionAggregation,
+)
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from evennia_extensions.models import PlayerData
     from world.species.models import Language
 
@@ -57,6 +71,32 @@ def availability_for(scene: Scene | None) -> str:
     if scene is not None and scene.privacy_mode == ScenePrivacyMode.EPHEMERAL:
         return TEMPORARY_AVAILABILITY
     return RETAINED_AVAILABILITY
+
+
+def _endorser_badges(endorsements: "Iterable[Any]") -> list[dict]:
+    """One badge per endorsement, showing the face its endorser wore when endorsing (#5290).
+
+    ``endorser_persona`` is that face, kept when the endorsement was made, so a mask stays a
+    mask on a badge after the wearer takes it off. A row made before it was recorded has none
+    and keeps the endorser's PRIMARY persona (``CharacterSheet.cached_primary_persona``);
+    an endorser with no face at all is skipped.
+    """
+    badges = []
+    for endorsement in endorsements:
+        persona = endorsement.endorser_persona or next(
+            iter(endorsement.endorser_sheet.cached_primary_persona), None
+        )
+        if persona is None:
+            continue
+        badges.append(
+            {
+                "persona_id": persona.pk,
+                "persona_name": persona.name,
+                "thumbnail_url": persona_face_url(persona),
+                "resonance_id": endorsement.resonance_id,
+            }
+        )
+    return badges
 
 
 _UNKNOWN_REPLY_TARGET_FIELDS = "Unknown reply target fields."
@@ -137,6 +177,9 @@ class InteractionListSerializer(serializers.ModelSerializer):
     narrates = serializers.SerializerMethodField()
     endorsee_sheet_id = serializers.SerializerMethodField()
     endorsable_resonances = serializers.SerializerMethodField()
+    act_marks = serializers.SerializerMethodField()
+    pending_picks = serializers.SerializerMethodField()
+    reached_resonance = serializers.SerializerMethodField()
     pose_endorsers = serializers.SerializerMethodField()
     my_pose_endorsement = serializers.SerializerMethodField()
     entry_endorsers = serializers.SerializerMethodField()
@@ -190,6 +233,9 @@ class InteractionListSerializer(serializers.ModelSerializer):
             "dramatic_moment_tags",
             "narrates",
             "endorsable_resonances",
+            "act_marks",
+            "pending_picks",
+            "reached_resonance",
             "pose_endorsers",
             "my_pose_endorsement",
             "entry_endorsers",
@@ -383,7 +429,7 @@ class InteractionListSerializer(serializers.ModelSerializer):
         return PersonaPayload(
             id=obj.persona_id,
             name=name,
-            thumbnail_url=obj.persona.thumbnail_url or "",
+            thumbnail_url=persona_face_url(obj.persona),
         )
 
     def get_endorsee_sheet_id(self, obj: Interaction) -> int | None:
@@ -942,7 +988,14 @@ class InteractionListSerializer(serializers.ModelSerializer):
     # queryset pipeline). The property always exists now, so there is no
     # fallback branch to maintain here.
     def get_endorsable_resonances(self, obj: Interaction) -> list[dict]:
-        """List of resonances claimed by the endorsee (pose author)."""
+        """The resonances an endorsement of this pose can pay.
+
+        A pose that reached for a resonance (#5308) is endorsed for that one alone. Otherwise
+        the endorser picks from the resonances claimed by the endorsee (pose author).
+        """
+        reached = obj.cached_resonance_reach
+        if reached is not None:
+            return [{"id": reached.resonance_id, "name": reached.resonance.name}]
         sheet = obj.persona.character_sheet
         if sheet is None:
             return []
@@ -950,28 +1003,44 @@ class InteractionListSerializer(serializers.ModelSerializer):
             {"id": cr.resonance_id, "name": cr.resonance.name} for cr in sheet.cached_resonances
         ]
 
+    def _pose_viewer(self) -> PoseViewer | None:
+        """Who is reading this feed (#5327), or None without a signed-in requester."""
+        request = self.context.get("request")
+        user = request.user if request is not None else None
+        if user is None or not user.is_authenticated:
+            return None
+        return PoseViewer(
+            account=user,
+            sheet_ids=frozenset(self.context.get("character_sheet_ids", ())),
+            is_staff=bool(self.context.get("is_staff", user.is_staff)),
+            sheet=self.context.get("viewer_sheet"),
+        )
+
+    def get_act_marks(self, obj: Interaction) -> list[ActMarkPayload]:
+        """The marks this pose carries (#5327), from the one builder the live frame shares."""
+        return act_marks_payload(obj, self._pose_viewer())
+
+    def get_pending_picks(self, obj: Interaction) -> list[PendingPickPayload]:
+        """The picks waiting for the poser, shown only to the endorser, the poser, the scene's
+        GM and staff (#5327), from the one builder the live frame shares."""
+        return pending_picks_payload(obj, self._pose_viewer())
+
+    def get_reached_resonance(self, obj: Interaction) -> dict | None:
+        """The resonance the poser said this pose reaches for (#5308), or None."""
+        reached = obj.cached_resonance_reach
+        if reached is None:
+            return None
+        return {"id": reached.resonance_id, "name": reached.resonance.name}
+
     # Reads `Interaction.cached_endorsements` (a `PrunedCachedProperty`,
     # #3816 Task 4) -- fed by the view queryset's Prefetch when available,
-    # and a live query on first read otherwise. Each endorser's primary
-    # persona is similarly read via `CharacterSheet.cached_primary_persona`.
-    # Both properties always exist now, so there is no fallback branch to
-    # maintain here.
+    # and a live query on first read otherwise. Each badge shows the face the
+    # endorser wore when endorsing (#5290), read through `_endorser_badges`.
     def get_pose_endorsers(self, obj: Interaction) -> list[dict]:
         """List of peers who endorsed this pose, with persona info."""
-        out = []
-        for e in obj.cached_endorsements:
-            persona = next(iter(e.endorser_sheet.cached_primary_persona), None)
-            if persona is None:
-                continue
-            out.append(
-                {
-                    "persona_id": persona.pk,
-                    "persona_name": persona.name,
-                    "thumbnail_url": persona.thumbnail_url or "",
-                    "resonance_id": e.resonance_id,
-                }
-            )
-        return out
+        return _endorser_badges(
+            row for row in obj.cached_endorsements if not row.awaiting_acceptance
+        )
 
     def get_my_pose_endorsement(self, obj: Interaction) -> dict | None:
         """Return the viewer's own endorsement for this pose, or None.
@@ -986,6 +1055,7 @@ class InteractionListSerializer(serializers.ModelSerializer):
                     "id": e.pk,
                     "resonance_id": e.resonance_id,
                     "settled": e.settled_at is not None,
+                    "awaiting_acceptance": e.awaiting_acceptance,
                 }
         return None
 
@@ -1002,20 +1072,7 @@ class InteractionListSerializer(serializers.ModelSerializer):
         Only non-empty for ENTRY poses. Reads ``scene_entry_endorsements`` from
         context (populated by the view's ``get_serializer_context``).
         """
-        out = []
-        for r in self._entry_rows(obj):
-            persona = next(iter(r.endorser_sheet.cached_primary_persona), None)
-            if persona is None:
-                continue
-            out.append(
-                {
-                    "persona_id": persona.pk,
-                    "persona_name": persona.name,
-                    "thumbnail_url": persona.thumbnail_url or "",
-                    "resonance_id": r.resonance_id,
-                }
-            )
-        return out
+        return _endorser_badges(self._entry_rows(obj))
 
     def get_entry_endorsed_by_me(self, obj: Interaction) -> bool:
         """True when the viewer has given this character a scene-entry endorsement."""
@@ -1094,7 +1151,7 @@ class ReplyTargetSerializer(serializers.Serializer):
         return attrs
 
 
-class PoseSubmitSerializer(ReflectionFieldsMixin, SineatingFieldsMixin, ClaimFieldsMixin):
+class PoseSubmitSerializer(ReflectionFieldsMixin, SineatingFieldsMixin, ReachFieldsMixin):
     """Write serializer for submitting a POSE-mode Interaction from the web frontend.
 
     Validates persona ownership and action_link_ids integrity before the view

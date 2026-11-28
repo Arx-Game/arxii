@@ -45,7 +45,7 @@ if TYPE_CHECKING:
 
     from world.combat.models import CombatRoundAction
     from world.gm.models import GMPromptNarration
-    from world.magic.models import PoseEndorsement
+    from world.magic.models import PoseEndorsement, PoseResonanceReach, RecordedAct
     from world.magic.models.dramatic_moment import DramaticMomentTag
     from world.scenes.legend_murmur_handler import PersonaLegendMurmurHandler
     from world.scenes.persona_handlers import ScenePersonaHandler
@@ -314,6 +314,15 @@ class Scene(CachedPropertiesMixin, SharedMemoryModel):
 
             clear_scene_substance_marks(self)
 
+            # #5280: a partner who never answered an anima ritual in this scene can no longer
+            # say whether it took hold; the held part lapses. A battle that ends its backing
+            # scene writes it directly and lapses it itself; an answer also checks the scene.
+            from world.magic.services.anima_ritual_endorsement import (  # noqa: PLC0415
+                lapse_pending_endorsements,
+            )
+
+            lapse_pending_endorsements(self)
+
 
 class SceneClock(SharedMemoryModel):
     """An authored countdown on the beat a scene is running (#3567).
@@ -457,12 +466,6 @@ class Persona(RelatedCacheClearingMixin, SharedMemoryModel):
         blank=True,
         help_text="Name with color formatting codes",
     )
-    # NOTE (#2632): the vestigial ``description`` TextField (from the pre-forms #347
-    # identity model) was removed — nothing ever wrote it. Free-text physical
-    # description lives on ``CharacterSheet.additional_desc`` (written via
-    # ``character_sheets.services.set_physical_description``); per-persona
-    # presentation flavor lives on ``PersonaTraitDescriptor``. A future mask-desc
-    # variation surface (appearance architecture slices 3-4) designs its own shape.
     # #1270 — the bio this face presents. The PRIMARY persona points at the sheet's
     # true_profile (the real bio); an established/cover persona may own its own Profile (a
     # fabricated bio) so it does not out itself with an empty one. Null falls back to the
@@ -483,6 +486,19 @@ class Persona(RelatedCacheClearingMixin, SharedMemoryModel):
         on_delete=models.SET_NULL,
         related_name="persona_thumbnails",
         help_text="Visual representation",
+    )
+    # #4033: the mask's own prose, written by its player. A previous ``description`` field
+    # (the pre-forms #347 identity model) was removed in #2632 because nothing wrote it and the
+    # roster page's description chain read it first, so it rendered empty forever. This one
+    # has a writer (``world.scenes.face_services.set_persona_description``), exactly two
+    # readers (``look`` and the character sheet, through ``persona_display.mask_description``)
+    # and a stated precedence: it replaces the real prose only for a viewer who has not seen
+    # through the face. The roster page never reads it. The real face's description lives on
+    # ``CharacterSheet.additional_desc``; per-persona trait wording on ``PersonaTraitDescriptor``.
+    description = models.TextField(
+        blank=True,
+        help_text="The mask's own prose, shown instead of the real description to a viewer "
+        "who has not seen through it.",
     )
     persona_type = models.CharField(
         max_length=20,
@@ -1277,7 +1293,40 @@ class Interaction(SharedMemoryModel):
     def cached_endorsements(self) -> list[PoseEndorsement]:
         """Endorsements on this pose, fed by the interaction feed's Prefetch
         (see ``world/scenes/interaction_views.py``, ``to_attr`` "cached_endorsements")."""
-        return list(self.endorsements.select_related("endorser_sheet", "resonance"))
+        return list(
+            self.endorsements.select_related(
+                "endorser_sheet",
+                "endorser_persona__character_sheet__active_alternate_self__alternate_self",
+                "resonance",
+            )
+        )
+
+    @PrunedCachedProperty
+    def cached_resonance_reaches(self) -> list[PoseResonanceReach]:
+        """The resonance this pose reached for (#5308), a list of at most one row.
+
+        Fed by the interaction feed's ``Prefetch`` (``to_attr`` "cached_resonance_reaches"),
+        and a live query on first read otherwise. A list so it works as a ``to_attr`` target.
+        """
+        return list(self.resonance_reaches.select_related("resonance"))
+
+    @PrunedCachedProperty
+    def cached_act_marks(self) -> list[RecordedAct]:
+        """The acts this pose marked (#5327), each with the grant it paid and its resonance.
+
+        A pose carries at most one mark. Fed by the interaction feed's ``Prefetch`` (``to_attr``
+        "cached_act_marks"), and a live query on first read otherwise. A list so it works as a
+        ``to_attr`` target. A mark and an undo clear it (``RecordedAct`` is a
+        ``RelatedCacheClearingMixin`` on its pose; ``undo_resonance_grant`` clears it too).
+        """
+        return list(
+            self.marked_acts.select_related("marked_grant__resonance", "marked_grant__nullified_by")
+        )
+
+    @property
+    def cached_resonance_reach(self) -> PoseResonanceReach | None:
+        """The one reach this pose carries, or None when it named no resonance (#5308)."""
+        return next(iter(self.cached_resonance_reaches), None)
 
     @PrunedCachedProperty
     def cached_reaction_windows(self) -> list[ReactionWindow]:
@@ -1918,6 +1967,46 @@ def get_scene_round_defaults_config() -> SceneRoundDefaultsConfig:
     obj = SceneRoundDefaultsConfig.objects.cached_singleton()
     if obj is None:
         obj, _ = SceneRoundDefaultsConfig.objects.get_or_create(pk=1)
+    return obj
+
+
+class FacePlaceholderConfig(SharedMemoryModel):
+    """Singleton (pk=1): the one picture a face with no portrait shows (#4889).
+
+    A mask or alternate self a player has not given a portrait shows this image to every
+    viewer, so it says nothing about who wears it. Staff choose it in the admin; until they
+    do, ``world.conditions.thumbnail_services`` shows the built-in grey silhouette.
+    """
+
+    objects = ArxSharedMemoryManager()
+
+    placeholder = models.ForeignKey(
+        "arxii.Media",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="face_placeholder_configs",
+        limit_choices_to={"player_data__isnull": True},
+        help_text="The one picture a face shows when it has no portrait. "
+        "Until one is chosen, a plain grey silhouette is shown.",
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+    updated_by = models.ForeignKey(
+        ACCOUNT_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="face_placeholder_updates",
+    )
+
+    def __str__(self) -> str:
+        return "Face placeholder config"
+
+
+def get_face_placeholder_config() -> FacePlaceholderConfig:
+    obj = FacePlaceholderConfig.objects.cached_singleton()
+    if obj is None:
+        obj, _ = FacePlaceholderConfig.objects.get_or_create(pk=1)
     return obj
 
 

@@ -13,11 +13,12 @@ from django.http import HttpRequest, HttpResponseRedirect
 from django.template.response import TemplateResponse
 from django.urls import reverse
 from django.utils.html import format_html
+from django.utils.text import Truncator
 
 from web.admin.authoring.identity_map import keep_for_this_admin_post
 from web.admin.authoring.offers import DistinctionOfferFormSetMixin
 from world.admin_utils import OneRowPerFormSet, describe_reverse_relations
-from world.character_creation.constants import OfferChapter
+from world.character_creation.constants import OfferArrival, OfferChapter
 from world.character_creation.models import DistinctionOffer
 from world.codex.admin import GrantReachOnSaveMixin
 from world.codex.models import TraditionCodexGrant
@@ -103,16 +104,21 @@ from world.magic.models import (
     PathRitualGrant,
     PortalAnchorKind,
     PoseEndorsement,
+    PoseResonanceReach,
     PriceComponentRequirement,
     PrimumStep,
     RallyKindlingStrength,
+    RecordedAct,
+    RecordedActSuggestion,
     Reflection,
     Reincarnation,
     RelationshipBondPullTuning,
     Resonance,
     ResonanceChargeStep,
+    ResonanceCheckAward,
     ResonanceEnvironmentConfig,
     ResonanceGainConfig,
+    ResonanceGainSourceStat,
     ResonanceGrant,
     ResonanceTier,
     Restriction,
@@ -168,6 +174,8 @@ from world.magic.models import (
     TraditionGiftGrant,
     TraditionRitualGrant,
     TraditionTeachingConfig,
+    TrickleAccrual,
+    WeeklyMarkReturn,
     aura_shares_prefetch,
 )
 from world.magic.models.appetites import (
@@ -299,10 +307,19 @@ class AffinityAdmin(admin.ModelAdmin):
         "kindled_boost_percent",
         "learn_rate_percent",
         "ritual_partner_fatigue",
-        "description",
+        "gain_fatigue",
+        "skill",
+        "spend_worth_floor_percent",
+        "description_start",
     ]
     search_fields = ["name"]
     inlines = [AffinityKindlingSituationInline]
+
+    @admin.display(description="Description", ordering="description")
+    def description_start(self, obj: Affinity) -> str:
+        """The start of the description: the full text in a list this wide made a column a
+        pixel wide and the first row several screens tall, hiding the others (#5295)."""
+        return Truncator(obj.description).chars(80)
 
 
 class ResonanceAdminForm(forms.ModelForm):
@@ -963,6 +980,24 @@ class GlimpseTagOfferFormSet(DistinctionOfferFormSetMixin, BaseInlineFormSet):
 
     owner_noun = "tag"
 
+    def clean(self):
+        """An answer gives one card (#5292), so one active line.
+
+        The model's own ``clean`` looks at the saved rows; two rows added on this page
+        in one save are both new to it, so the page counts them itself.
+        """
+        super().clean()
+        active = [
+            form
+            for form in self.forms
+            if hasattr(form, "cleaned_data")
+            and not form.cleaned_data.get("DELETE")
+            and form.cleaned_data.get("is_active")
+        ]
+        if len(active) > 1:
+            one_card = "An answer gives one card."
+            raise forms.ValidationError(one_card)
+
 
 class GlimpseTagOfferForm(forms.ModelForm):
     """One "what it offers" row on a Glimpse tag's own change form (#3675).
@@ -979,16 +1014,31 @@ class GlimpseTagOfferForm(forms.ModelForm):
 
     class Meta:
         model = DistinctionOffer
-        fields = ["distinction", "arrives_as", "name", "player_line", "sort_order", "is_active"]
+        # No ``arrives_as``: a Glimpse card always comes free with its answer (#5292),
+        # and the model sets that on save.
+        fields = ["distinction", "name", "player_line", "sort_order", "is_active"]
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.instance.chapter = OfferChapter.GLIMPSE
+        self.instance.arrives_as = OfferArrival.BUNDLED
+
+    def _post_clean(self):
+        """Show the model's refusals about the answer on the row itself (#5292).
+
+        ``DistinctionOffer.clean`` keys them to ``glimpse_tag``, which on this page is
+        the inline's hidden parent key: a tabular inline draws no error for a hidden
+        field, so the page said "Please correct the error below" over nothing.
+        """
+        super()._post_clean()
+        about_the_answer = self._errors.pop("glimpse_tag", None) if self._errors else None  # noqa: STRING_LITERAL - form field name
+        if about_the_answer:
+            self.add_error(None, list(about_the_answer))
 
 
 class DistinctionOfferInline(admin.TabularInline):
-    """ "What it offers" on a Glimpse tag's own page (#3675): every priced offer
-    this tag opens. A stock admin inline, not a new builder - the tag's own
+    """ "The card it gives" on a Glimpse tag's own page (#3675, #5292): the one card
+    that comes free with this answer. A stock admin inline, not a new builder - the tag's own
     change form already carries this table, matching how a Distinction's
     Lineage offers are also editable from the Upbringing Builder's own answer
     row (either side can add one).
@@ -1000,18 +1050,27 @@ class DistinctionOfferInline(admin.TabularInline):
     formset = GlimpseTagOfferFormSet
     fields = [
         "distinction",
-        "arrives_as",
+        "arrival",
         "name",
         "player_line",
-        "sort_order",
+        # No sort order: an answer gives one card, so there is nothing to order (#5292).
         "is_active",
         "builder_link",
     ]
-    readonly_fields = ["builder_link"]
+    readonly_fields = ["arrival", "builder_link"]
     autocomplete_fields = ["distinction"]
     extra = 1
-    verbose_name = "offer"
-    verbose_name_plural = "What it offers"
+    max_num = 1
+    # With one row at most the admin heads the table with the singular name.
+    verbose_name = "the card it gives"
+    verbose_name_plural = "the card it gives"
+
+    @admin.display(description="Arrives")
+    def arrival(self, obj: DistinctionOffer) -> str:
+        """How a Glimpse card arrives: stated, never chosen (#5292)."""
+        # A new row has not been saved yet; the model sets bundled when it is.
+        arrival = OfferArrival(obj.arrives_as) if obj.pk else OfferArrival.BUNDLED
+        return arrival.label
 
     @admin.display(description="")
     def builder_link(self, obj: DistinctionOffer) -> str:
@@ -1119,7 +1178,6 @@ class CharacterResonanceAdmin(admin.ModelAdmin):
         "resonance",
         "balance",
         "lifetime_earned",
-        "kindled_unclaimed",
         "claimed_at",
     ]
     search_fields = ["character_sheet__character__db_key", "resonance__name"]
@@ -1510,7 +1568,7 @@ class TraditionAdmin(GrantReachOnSaveMixin, admin.ModelAdmin):
     list_filter = ["is_active"]
     search_fields = ["name", "description"]
     list_editable = ["sort_order", "is_active"]
-    filter_horizontal = ["favored_affinities"]
+    filter_horizontal = ["favored_affinities", "taught_skills"]
     inlines = [TraditionCodexGrantInline, TraditionGiftGrantInline]
 
     @admin.display(description="Current members")
@@ -1659,7 +1717,7 @@ class AnimaRitualPerformanceInline(admin.TabularInline):
 
 @admin.register(AnimaRitualPerformance)
 class AnimaRitualPerformanceAdmin(admin.ModelAdmin):
-    autocomplete_fields = ["scene", "target_character"]
+    autocomplete_fields = ["scene", "target_character", "performer_persona", "outward_resonance"]
     list_display = [
         "ritual",
         "target_character",
@@ -2027,6 +2085,22 @@ class StandingCapBandAdmin(admin.ModelAdmin):
     ordering = ("min_level",)
 
 
+@admin.register(WeeklyMarkReturn)
+class WeeklyMarkReturnAdmin(admin.ModelAdmin):
+    """Staff-set diminishing returns on marks within one game week (#5327).
+
+    The table is one page: every step is a row of two fields edited in place and saved
+    together, and the changelist template adds the heading and help line the approved demo
+    draws. A row has no link of its own, because there is nothing on it to open.
+    """
+
+    change_list_template = "admin/magic/weeklymarkreturn/change_list.html"
+    list_display = ("gained_at_least", "percent_paid")
+    list_display_links = None
+    list_editable = ("gained_at_least", "percent_paid")
+    ordering = ("gained_at_least",)
+
+
 @admin.register(ResonanceGainConfig)
 class ResonanceGainConfigAdmin(admin.ModelAdmin):
     """Singleton tuning config — one row per environment."""
@@ -2041,6 +2115,8 @@ class ResonanceGainConfigAdmin(admin.ModelAdmin):
         "outfit_daily_trickle_per_item_resonance",
         "same_pair_daily_cap",
         "settlement_day_of_week",
+        "bonus_check_type",
+        "bonus_difficulty_level",
         "updated_at",
     )
 
@@ -2136,7 +2212,14 @@ class RitualCheckConfigInline(admin.StackedInline):
     model = RitualCheckConfig
     extra = 0
     can_delete = True
-    autocomplete_fields = ["stat", "skill", "specialization", "resonance", "check_type"]
+    autocomplete_fields = [
+        "stat",
+        "skill",
+        "specialization",
+        "primal_resonance",
+        "outward_resonance",
+        "check_type",
+    ]
 
 
 UNREGISTERED_SERVICE_MESSAGE = "That is not a service a ritual may run."
@@ -2361,14 +2444,16 @@ class ThreadWeavingTeachingOfferAdmin(admin.ModelAdmin):
 
 @admin.register(ResonanceGrant)
 class ResonanceGrantAdmin(admin.ModelAdmin):
-    autocomplete_fields = ["character_sheet", "source_staff_account"]
+    autocomplete_fields = ["character_sheet", "source_staff_account", "nullified_by"]
     list_display = (
         "id",
         "character_sheet",
         "resonance",
         "amount",
+        "bonus_percent",
         "source",
         "granted_at",
+        "nullified_at",
     )
     list_filter = ("source", "resonance")
     search_fields = ("character_sheet__id",)
@@ -2376,8 +2461,12 @@ class ResonanceGrantAdmin(admin.ModelAdmin):
         "character_sheet",
         "resonance",
         "amount",
+        "bonus_percent",
+        "bonus_outcome",
         "source",
         "granted_at",
+        "nullified_at",
+        "nullified_by",
         "source_room_profile",
         "source_staff_account",
         "source_pose_endorsement",
@@ -2396,16 +2485,23 @@ class ResonanceGrantAdmin(admin.ModelAdmin):
 
 @admin.register(PoseEndorsement)
 class PoseEndorsementAdmin(admin.ModelAdmin):
-    autocomplete_fields = ["endorsee_sheet", "endorser_sheet", "interaction", "persona_snapshot"]
+    autocomplete_fields = [
+        "endorsee_sheet",
+        "endorser_sheet",
+        "endorser_persona",
+        "interaction",
+        "persona_snapshot",
+    ]
     list_display = (
         "id",
         "endorser_sheet",
         "endorsee_sheet",
         "resonance",
+        "awaiting_acceptance",
         "created_at",
         "settled_at",
     )
-    list_filter = ("settled_at",)
+    list_filter = ("awaiting_acceptance", "settled_at")
     readonly_fields = tuple(f.name for f in PoseEndorsement._meta.fields)  # noqa: SLF001
 
     def has_add_permission(self, request) -> bool:  # noqa: ARG002
@@ -2415,11 +2511,30 @@ class PoseEndorsementAdmin(admin.ModelAdmin):
         return False
 
 
+@admin.register(PoseResonanceReach)
+class PoseResonanceReachAdmin(admin.ModelAdmin):
+    """A pose's reached resonance (#5308): written with the pose, never edited by hand."""
+
+    autocomplete_fields = ["interaction"]
+    list_display = ("id", "interaction", "resonance")
+    readonly_fields = tuple(f.name for f in PoseResonanceReach._meta.fields)  # noqa: SLF001
+
+    def has_add_permission(self, request) -> bool:  # noqa: ARG002
+        return False
+
+    def has_change_permission(self, request, obj=None) -> bool:  # noqa: ARG002
+        return False
+
+    def has_delete_permission(self, request, obj=None) -> bool:  # noqa: ARG002
+        return False
+
+
 @admin.register(SceneEntryEndorsement)
 class SceneEntryEndorsementAdmin(admin.ModelAdmin):
     autocomplete_fields = [
         "endorsee_sheet",
         "endorser_sheet",
+        "endorser_persona",
         "entry_interaction",
         "persona_snapshot",
         "scene",
@@ -2686,6 +2801,7 @@ class TraditionTeachingConfigAdmin(admin.ModelAdmin):
         "affinity_fit_training_bonus",
         "course_ease_gift_fit",
         "course_ease_affinity_fit",
+        "other_tradition_course_difficulty",
     ]
 
     def has_add_permission(self, request: HttpRequest) -> bool:  # noqa: ARG002
@@ -2943,6 +3059,44 @@ class TrainingOutcomeAwardAdmin(admin.ModelAdmin):
     ordering = ["outcome_tier__success_level"]
 
 
+@admin.register(ResonanceCheckAward)
+class ResonanceCheckAwardAdmin(admin.ModelAdmin):
+    """What the bonus resonance check is worth per roll result (#5308).
+
+    A result with no row adds nothing to a gain and leaves a pull worth 100 percent.
+    """
+
+    list_display = ["outcome_tier", "gain_bonus_percent", "spend_worth_percent"]
+    ordering = ["outcome_tier__success_level"]
+
+
+@admin.register(ResonanceGainSourceStat)
+class ResonanceGainSourceStatAdmin(admin.ModelAdmin):
+    """The stat a kind of gain rolls when the act did not roll one of its own (#5308)."""
+
+    list_display = ["source", "stat"]
+    list_filter = ["source"]
+
+
+@admin.register(TrickleAccrual)
+class TrickleAccrualAdmin(admin.ModelAdmin):
+    """Waiting resonance trickles (#5308): written by the daily ticks, harvested by rituals."""
+
+    autocomplete_fields = ["character_sheet"]
+    list_display = ("id", "character_sheet", "resonance", "amount", "source", "harvested_at")
+    list_filter = ("source", "harvested_at")
+    readonly_fields = tuple(f.name for f in TrickleAccrual._meta.fields)  # noqa: SLF001
+
+    def has_add_permission(self, request) -> bool:  # noqa: ARG002
+        return False
+
+    def has_change_permission(self, request, obj=None) -> bool:  # noqa: ARG002
+        return False
+
+    def has_delete_permission(self, request, obj=None) -> bool:  # noqa: ARG002
+        return False
+
+
 # --- Appetites (#2853) --------------------------------------------------------
 # AppetiteUpkeep is authored CONFIG (drain period, amount, floor) — staff had no
 # way to see or tune it before (#2862 review finding).
@@ -3193,7 +3347,14 @@ class AnimaConfigAdmin(admin.ModelAdmin):
         "daily_regen_amount",
         "level_zero_maximum",
         "death_harvest_multiplier",
+        "failed_endorsement_percent",
+        "attunement_anima_cost",
+        "attunement_resonance_cost",
+        "attunement_ap_cost",
+        "attunement_check_type",
+        "attunement_difficulty_level",
     ]
+    autocomplete_fields = ["attunement_check_type"]
 
     def has_add_permission(self, request: object) -> bool:  # noqa: ARG002
         """Prevent adding a second row; this is a pk=1 singleton."""
@@ -3778,7 +3939,7 @@ class KindlingConfigAdmin(admin.ModelAdmin):
     """
 
     change_form_template = "admin/magic/kindlingconfig/change_form.html"
-    fields = ["harm_property", "instant_percent", "claim_percent"]
+    fields = ["harm_property", "recorded_act_days"]
     autocomplete_fields = ["harm_property"]
     inlines = [
         KindledStrengthTierInline,
@@ -4048,6 +4209,56 @@ class ReflectionAdmin(PlayRowAdmin):
     list_select_related = ["character_sheet", "resonance", "grant", "tether", "rite"]
     raw_id_fields = ["character_sheet", "grant", "tether", "interaction", "journal_entry", "rite"]
     date_hierarchy = "created_at"
+
+
+class RecordedActSuggestionInline(admin.TabularInline):
+    """What situations suggested for one recorded act, read-only (#5327)."""
+
+    model = RecordedActSuggestion
+    formset = OneRowPerFormSet
+    extra = 0
+    can_delete = False
+    fields = ["resonance", "strength", "reason"]
+    readonly_fields = ["resonance", "strength", "reason"]
+
+    def has_add_permission(self, request: HttpRequest, obj: object = None) -> bool:  # noqa: ARG002
+        return False
+
+
+@admin.register(RecordedAct)
+class RecordedActAdmin(PlayRowAdmin):
+    """An act a player character took, waiting to be marked or already marked (#5327)."""
+
+    list_display = [
+        "id",
+        "character_sheet",
+        "label",
+        "outcome",
+        "fatigue_category",
+        "marked_grant",
+        "created_at",
+    ]
+    list_filter = ["fatigue_category", "outcome"]
+    list_select_related = ["character_sheet", "outcome", "marked_grant"]
+    raw_id_fields = [
+        "character_sheet",
+        "target_sheet",
+        "check_type",
+        "marked_grant",
+        "marked_interaction",
+        "marked_journal_entry",
+    ]
+    inlines = [RecordedActSuggestionInline]
+    date_hierarchy = "created_at"
+
+
+@admin.register(RecordedActSuggestion)
+class RecordedActSuggestionAdmin(PlayRowAdmin):
+    """A resonance a situation suggested for a recorded act (#5327)."""
+
+    list_display = ["id", "act", "resonance", "strength"]
+    list_select_related = ["act", "resonance", "strength"]
+    raw_id_fields = ["act"]
 
 
 @admin.register(SettlingRite)

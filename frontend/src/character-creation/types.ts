@@ -5,6 +5,8 @@
 // Single definition lives with the shared guided-flow component; both CG and
 // the character sheet mount (Task 6) import it from here.
 export type { GlimpseTagOption } from '@/magic/components/glimpse/glimpseTypes';
+import type { GlimpseMemory } from '@/magic/components/glimpse/glimpseTypes';
+export type { GlimpseMemory };
 
 // Single definition lives in the magic module (#2898) — every technique
 // surface imports the same shape rather than re-declaring it.
@@ -16,6 +18,8 @@ export type { TechniqueEffectSummary } from '@/magic/types';
 // extended rather than duplicated (#3648).
 import type { components } from '@/generated/api';
 import type { DraftDistinctionEntry } from '@/types/distinctions';
+import type { CharacterSheetOwnSecret, CharacterSheetPayload } from '@/character_sheets/api';
+import type { CharacterXpLedger } from '@/progression/types';
 
 export interface StartingArea {
   id: number;
@@ -60,6 +64,9 @@ export interface Beginnings {
   /** What the life page shows in place of the stage rows when every stage is struck
    * (#4830, the Sleeper's); blank on a beginning that keeps its stages. */
   struck_stages_text: string;
+  /** A character of this beginning has no memory of their Glimpse (#5292, the
+   * Sleeper's): the Gift stage asks nothing about it. */
+  no_glimpse_memory: boolean;
   art_image: string | null;
   allowed_species_ids: number[];
   grants_species_languages: boolean;
@@ -717,6 +724,8 @@ export interface Tradition {
   favored_gift_names: string[];
   /** The affinities this Tradition teaches well (#4659). */
   favored_affinity_names: string[];
+  /** The affinity skills this Tradition's teachers teach: Reflection and the skills staff chose (#5326). */
+  taught_skill_names: string[];
   /** No content behind this choice yet (#5197): listed and selectable, marked on the page. */
   not_yet_implemented: boolean;
 }
@@ -1174,6 +1183,8 @@ export interface DraftData {
   // The Glimpse guided flow (#2427)
   glimpse_story?: string;
   glimpse_tag_ids?: number[];
+  // How much of the Glimpse is remembered (#5292); absent reads as remembered
+  glimpse_memory?: GlimpseMemory;
   // Magic fields - the weighted resonances that anchor the latent GIFT thread at CG
   // finalization (#1620, #5123). A partial spread may be saved; the stage reads complete
   // only when every creation point is placed.
@@ -1774,8 +1785,49 @@ export type EnemyReason = components['schemas']['EnemyReason'];
 /** The `offers` payload `GET .../offers/?chapter=` returns (#3675); a card the route
  * closes is absent from it and named nowhere (#4979). */
 export type OffersResponse = components['schemas']['OffersResponse'];
+/** One card the Glimpse has given the draft (#5292); `axis` is blank for the card
+ * that marks a blackout or no memory. */
+export type GlimpseCard = components['schemas']['GlimpseCard'];
 
 /** A term on a card's mechanics line with its definition (#4874). */
 export type OfferTerm = components['schemas']['OfferTerm'];
 /** One effect of an offered card with its magnitude (#4874). */
 export type OfferEffectTerm = components['schemas']['OfferEffectTerm'];
+
+// === The waiting sheet (#5206) ===
+
+/** The application's state, for the waiting sheet's "Awaiting approval" mark. */
+export interface WaitingSheetAwaiting {
+  status: ApplicationStatus;
+  status_label: string;
+}
+
+/** One thing a new character will carry, shaped like an inventory row; `id` is below zero. */
+export interface WaitingSheetCarriedItem {
+  id: number;
+  display_name: string;
+  quality_tier: { id: number; name: string } | null;
+  suggested_value: number | null;
+}
+
+/** One of the character's own secrets, as the in-game sheet carries them; `id` is below
+ * zero, since the Secret is made at approval. */
+export type WaitingSheetSecret = CharacterSheetOwnSecret;
+
+/**
+ * `GET /api/character-creation/drafts/{id}/sheet/` (#5206): a submitted draft laid out as
+ * the in-game sheet will read for its owner (`WaitingSheetPayload` in
+ * `world/character_creation/types.py`, built by `sheet_preview.py`). Typed by hand because
+ * the schema carries no body shape for it. Every in-game key in its own section type, then
+ * the keys only the waiting page reads. There is no character yet, so `id` is null and
+ * `staff_edit` is never built; ids of rows approval will create are negative.
+ */
+export interface WaitingSheetPayload extends Omit<CharacterSheetPayload, 'id' | 'staff_edit'> {
+  id: null;
+  staff_edit: null;
+  awaiting: WaitingSheetAwaiting;
+  purse: { balance: number };
+  carried: WaitingSheetCarriedItem[];
+  xp_ledger: CharacterXpLedger;
+  languages: components['schemas']['MyLanguage'][];
+}

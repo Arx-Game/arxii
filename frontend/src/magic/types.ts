@@ -74,6 +74,9 @@ export interface TetherBond {
 // ---------------------------------------------------------------------------
 
 export type ResonanceBalance = components['schemas']['_ResonanceBalance'];
+
+/** One row of the resonance catalog (`GET /api/magic/resonances/`): every resonance, held or not. */
+export type CatalogResonance = components['schemas']['Resonance'];
 export type NearXPLockProspect = components['schemas']['_NearXPLockProspect'];
 export type ThreadHubSummary = components['schemas']['ThreadHubSummary'];
 
@@ -710,6 +713,8 @@ export interface TechniqueProgressMeter {
   total_required: number;
   /** Anonymity-respecting display name (RosterTenure.display_name), or null for self-study. */
   teacher_name: string | null;
+  /** False for a meter a player teacher or an Academy trainer opened (no self-study penalty). */
+  is_self_study: boolean;
   /** TechniqueProgress.get_source_display() — e.g. "Teaching Offer" / "Academy Training". */
   source_label: string;
   /** Remaining weekly training points for this technique, or null when unavailable. */
@@ -760,6 +765,16 @@ export interface KindledReading {
   results: KindledResonance[];
   impulses: Impulse[];
 }
+
+// ---------------------------------------------------------------------------
+// Recorded acts (#5327): what a pose or a journal entry points at to mark a resonance.
+// ---------------------------------------------------------------------------
+
+/** A resonance the situation suggested for an act, with the reason in player words. */
+export type RecordedActSuggestion = components['schemas']['RecordedActSuggestion'];
+
+/** One act her character took and has not marked yet, newest first (the endpoint orders them). */
+export type RecordedAct = components['schemas']['RecordedAct'];
 
 // ---------------------------------------------------------------------------
 // Reflections (#5124): the "Reflecting on" row on a pose or a journal entry.

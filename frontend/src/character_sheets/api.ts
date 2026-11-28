@@ -12,6 +12,7 @@
 
 import { apiFetch } from '@/evennia_replacements/api';
 import { throwApiError } from '@/lib/errors';
+import type { components } from '@/generated/api';
 import type {
   TechniqueEffectSummary,
   TechniqueForm,
@@ -79,7 +80,10 @@ export interface CharacterSheetMotif {
 export interface CharacterSheetAnimaRitual {
   stat: string;
   skill: string;
-  resonance: string;
+  /** The Primal resonance the ritual feeds; blank while unset. */
+  primal_resonance: string;
+  /** The Celestial or Abyssal resonance it reaches for in the partner; blank while unset. */
+  outward_resonance: string;
   description: string;
 }
 
@@ -108,8 +112,14 @@ export interface CharacterSheetAura {
   dominant_affinity: string;
   glimpse_story: string;
   glimpse_state: 'NOT_STARTED' | 'TAGS_ONLY' | 'COMPLETE';
+  /** How much of the Glimpse the character remembers (#5292). */
+  glimpse_memory: 'remembered' | 'blacked_out' | 'no_memory';
   glimpse_tags: CharacterSheetGlimpseTag[];
-  /** Owner-only affordance: true unless the viewer isn't privileged or the glimpse is already COMPLETE. */
+  /**
+   * Owner-only affordance (#5292): true while the player has a part left to answer or
+   * the story to write; never with no memory of the Glimpse, and never for a viewer
+   * who isn't privileged.
+   */
   can_finish_glimpse: boolean;
 }
 
@@ -358,8 +368,8 @@ export interface CharacterSheetFormTrait {
  * Mirrors `world.character_sheets.types.AppearanceSection`.
  *
  * `height_inches` is owner/staff only (#1325) — everyone else reads `height_band`.
- * `description` is blank unless the presented identity is revealed, so a mask never
- * leaks identifying prose.
+ * `description` is the real prose only when the presented identity is revealed; a mask
+ * shows its own description (#4033) or nothing, so it never leaks identifying prose.
  */
 export interface CharacterSheetAppearance {
   height_inches: number | null;
@@ -547,6 +557,32 @@ export type StaffEditBody = Partial<
   Omit<CharacterSheetStaffEdit, 'prose' | 'rows'> & Record<StaffProseField, string>
 >;
 
+/** #5206 — one thing that gives part of a bonus total: a card, a home's comfort. */
+export interface CharacterSheetBonusSource {
+  label: string;
+  value: number;
+}
+
+/** #5206 — one thing the character's bonuses add to, with its total and sources. */
+export interface CharacterSheetBonusRow {
+  target: string;
+  /** The term as a card prints it ("martial"). */
+  label: string;
+  /** The term's definition, the same hover text the card's term shows. */
+  definition: string;
+  total: number;
+  /** A source grants immunity to negative values on this target. */
+  immune: boolean;
+  sources: CharacterSheetBonusSource[];
+}
+
+/** #5206 — one kind of bonus (a modifier category) and its rows. */
+export interface CharacterSheetBonusGroup {
+  category: string;
+  heading: string;
+  rows: CharacterSheetBonusRow[];
+}
+
 export interface CharacterSheetPayload {
   id: number;
   can_edit: boolean;
@@ -561,6 +597,11 @@ export interface CharacterSheetPayload {
    * buffed value differs from the stored one in `stats`.
    */
   buffed_stats: Record<string, number>;
+  /**
+   * #5206 — each bonus total by kind, with what gave it. Empty when the viewer cannot see
+   * the stats section.
+   */
+  bonuses: CharacterSheetBonusGroup[];
   skills: CharacterSheetSkill[];
   path: CharacterSheetPath | null;
   distinctions: CharacterSheetDistinction[];
@@ -572,11 +613,15 @@ export interface CharacterSheetPayload {
   beats: CharacterSheetBeat[];
   personas: CharacterSheetPersona[];
   theming: Record<string, unknown>;
-  /** The worn look's cropped URL (#4151), or null. */
+  /**
+   * The worn look's cropped URL (#4151), or null. A viewer of a mask or a worn alternate
+   * self gets that face's own picture or the placeholder instead (#4889).
+   */
   profile_picture: string | null;
   /**
    * #4151 — whether the viewer sees NSFW pictures plain: the owner, staff, and the
-   * owner's friends do; anyone else sees them veiled until clicked.
+   * owner's friends do; anyone else sees them veiled until clicked. False for a viewer of
+   * a mask or a worn alternate self (#4889).
    */
   viewer_is_friend: boolean;
   current_residence: IdNameRef | null;
@@ -611,7 +656,19 @@ export interface CharacterSheetPayload {
    * owner and staff, which is also what says the AP ledger line must not be drawn.
    */
   ties_ap_this_week: number | null;
+  /**
+   * #5206 (owner ruling 2026-11-26) — the character's own secrets, the ones it knows about
+   * itself, for the Knowledge tab: most dangerous first, then newest. Empty for anyone but
+   * the owner and staff.
+   */
+  secrets: CharacterSheetOwnSecret[];
 }
+
+/** One of the character's own secrets (`world.character_sheets.types.OwnSecretEntry`),
+ * shaped like a known-secrets row so the Secrets tab draws it. */
+export type CharacterSheetOwnSecret = Omit<components['schemas']['KnownSecret'], 'found_at'> & {
+  found_at: string | null;
+};
 
 /**
  * Mirrors `world.character_sheets.types.TieLabelEntry` (#3957) — one label on a tie
@@ -924,6 +981,11 @@ export type StaffRowAction =
       path: 'staff-worship';
       method: 'PUT';
       body: { public_being: number | null; secret_being: number | null };
+    }
+  | {
+      path: 'staff-glimpse-memory';
+      method: 'PUT';
+      body: { memory: CharacterSheetAura['glimpse_memory'] };
     }
   | {
       path: 'staff-markings';

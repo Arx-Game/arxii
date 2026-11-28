@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
+from django.test import tag
 from evennia.utils.ansi import strip_ansi
 
 from evennia_extensions.factories import ObjectDBFactory, RoomProfileFactory
@@ -31,9 +32,14 @@ from world.magic.factories import (
 )
 from world.magic.models.dramatic_moment import DramaticMomentTag
 from world.narrative.constants import GemitReach
-from world.narrative.models import Gemit
+from world.narrative.models import Gemit, NarrativeMessageDelivery
 from world.scenes.constants import PersonaType
-from world.scenes.factories import PersonaFactory, SceneFactory, SceneGMParticipationFactory
+from world.scenes.factories import (
+    PersonaFactory,
+    SceneFactory,
+    SceneGMParticipationFactory,
+    SceneParticipationFactory,
+)
 from world.scenes.models import Interaction
 from world.societies.constants import RenownRisk
 from world.societies.factories import OrganizationFactory, SocietyFactory
@@ -436,6 +442,9 @@ class SuggestingADramaticMoment(JourneyCase):
             location=RoomProfileFactory(objectdb=self.lantern), is_active=True
         )
         SceneGMParticipationFactory(scene=self.scene, account=self.hobb_account)
+        # A tag names a character who is part of the scene (#5327): her player joined it.
+        for player in (self.ysmay, self.caddoc, self.bram):
+            SceneParticipationFactory(scene=self.scene, account=self.account_of(player))
         self.steel = ResonanceFactory(name="Steel")
         CharacterResonanceFactory(character_sheet=self.ysmay.sheet_data, resonance=self.steel)
         CharacterResonanceFactory(character_sheet=self.caddoc.sheet_data, resonance=self.steel)
@@ -526,6 +535,19 @@ class SuggestingADramaticMoment(JourneyCase):
         )
         self.assertIn("There is no active scene here.", self.telnet(self.hobb, "moment tag list"))
 
+    @tag("regression")
+    def test_the_type_list_shows_a_type_whose_grant_follows_the_characters_own(self) -> None:
+        """Regression for #4323. Staff leave a moment type's resonance blank so its grant
+        follows the character's own (the standoff ending table asks for exactly that), and
+        the GM's list of types still lists it."""
+        DramaticMomentTypeFactory(
+            label="Standoff ending (journey)", resonance=None, resonance_amount=30
+        )
+        types = strip_ansi(self.telnet(self.hobb, "moment tag list"))
+        self.assertIn("Standoff ending (journey)", types)
+        self.assertIn("their own resonance (30)", types)
+        self.assertIn("A Flourish of Steel", types)
+
     def test_the_gm_tags_a_moment_himself(self) -> None:
         self.assertIn(
             "Only the scene's GM, owner, or staff may list dramatic-moment types.",
@@ -598,12 +620,21 @@ class SuggestingADramaticMoment(JourneyCase):
         self.assertIn(
             "You tagged Bram with 'A Flourish of Steel'. Renown awarded; no resonance", told
         )
-        # An explicit resonance names what the moment draws on.
-        ember = ResonanceFactory(name="Ember")
-        CharacterResonanceFactory(character_sheet=self.ysmay.sheet_data, resonance=ember)
+        # An explicit resonance names what the moment draws on, and it need not be one in her
+        # aura (#5327): Ysmay has no Ember, the tag pays it anyway, and she is told which.
+        ResonanceFactory(name="Ember")
+        with self.captureOnCommitCallbacks(execute=True):
+            tagged = self.telnet(self.hobb, "moment tag Ysmay=A Flourish of Steel resonance=Ember")
         self.assertIn(
-            "You tagged Ysmay with 'A Flourish of Steel'. 15 Ember and renown awarded.",
-            self.telnet(self.hobb, "moment tag Ysmay=A Flourish of Steel resonance=Ember"),
+            "You tagged Ysmay with 'A Flourish of Steel'. 15 Ember and renown awarded.", tagged
+        )
+        self.assertIn(
+            "The scene's GM tagged your pose: A Flourish of Steel. It paid you Ember.",
+            "\n".join(
+                NarrativeMessageDelivery.objects.filter(
+                    recipient_character_sheet=self.ysmay.sheet_data
+                ).values_list("message__body", flat=True)
+            ),
         )
         self.assertIn(
             "No resonance named 'Nothing'.",

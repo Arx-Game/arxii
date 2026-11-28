@@ -202,9 +202,10 @@ A code read flags these as "missing"; they are intentional. Verify against the d
 before treating any as a bug:
 
 - **Casting does not grant resonance.** Resonance is earned from *perception* — pose
-  endorsements, scene entry, residence/outfit trickle (the four `grant_resonance`
-  surfaces in Spec C, `docs/architecture/resonance-gain.md`). You earn it when others
-  endorse your dramatic cast pose, not mechanically from the cast.
+  endorsements, scene entry, residence/outfit trickle (the four gain surfaces in Spec C,
+  `docs/architecture/resonance-gain.md`; since #5308 the two trickles pile up as
+  `TrickleAccrual` rows and an anima ritual turns them into resonance). You earn it when
+  others endorse your dramatic cast pose, not mechanically from the cast.
 - **Non-combat casts deal no damage.** A hostile cast at a PC routes into combat
   (`seed_or_feed_encounter_from_cast`), where damage applies. Non-combat = benign / self
   / room. Consistent with the non-lethal-PvP invariant.
@@ -225,9 +226,11 @@ through a graded **"Magic: Technique Cast"** `ConsequencePool`. The anima ritual
 technique casts always share the same personal check (`provision_player_anima_ritual`
 in `services/anima.py`).
 
-A player can now perform the anima ritual itself (#4451): the Perform button on its card on the
-Rituals page and telnet `ritual anima` both reach `perform_anima_ritual` through
-`PerformRitualAction`, once per scene, in the scene the character stands in.
+A player can perform the anima ritual itself (#4451, reshaped by #5280): it is never done alone, so
+the web dispatch, telnet `ritual anima` and the ritual's own name all refuse and ask
+her to name someone else; the ritual is asked of a partner through `start_partner_ritual`, once per
+scene, in the scene the character stands in (see "The anima ritual becomes a scene with a partner"
+below).
 
 Deferred to follow-up issues: optional resonance→aspect mapping for the per-character
 check (today all magic checks use the Arcana aspect).
@@ -494,7 +497,11 @@ never overwrite a staff-adjusted row.
   member of a listing Tradition (#4555; `magic.services.cg_catalog.get_technique_options`). Delegates acquisition to the same
   `charge_and_learn` core player-to-player `TechniqueTeachingOffer` accepts use — one
   seam, two front doors. A learner short of the offer's coin is refused with the price and
-  her balance before anything is charged (`TrainingFundsInsufficient`, #4523). **Great Archive self-study** is the same TRAIN shape, gated on a
+  her balance before anything is charged (`TrainingFundsInsufficient`, #4523). The trainer is never
+  present at a session, so the offer's staff-set `TrainOfferDetails.instruction_bonus` is copied onto
+  the `TechniqueProgress` meter it opens and added to every session's roll as an "Academy
+  instruction" modifier, and the self-study penalty does not apply (#2741, ADR-2741). The learning
+  roll also adds the technique's own casting skill, counted once (#2740). **Great Archive self-study** is the same TRAIN shape, gated on a
   quest-completion `Achievement`. It teaches the learner's own (Path × Gift) shared
   starter pool only — it does **not** restore an orphaned tradition's signature
   technique list; recovering a lost tradition's own curriculum is story content, not
@@ -1086,7 +1093,8 @@ skill, and a character who starts behind catches up in play, fastest through an 
   `integration_tests/test_academy_skill_course_journeys.py`.
 
 **Deferred (not a gap in this build):** a per-Tradition skill list (needs a design call: does a
-Tradition train different skills, and does that replace or add to the uniform floor); a floor
+Tradition train different skills, and does that replace or add to the uniform floor; the affinity skills
+and the fighting styles' skills got one in #5326, below); a floor
 weighted toward the Path's technique skill (rejected here, it would make one Tradition train
 differently by Path rather than by stance); separating training level from Academy sponsorship and
 retiring the "Unbound" name (#4536). Authoring the floors, the courses and their check types is staff
@@ -1112,15 +1120,70 @@ students better than others.
   spend all of it at the ordinary 10 points per step, validated at the Gift stage and written at
   finalize.
 - Academy: a course taught under a Tradition lowers the session check's difficulty for a fitting
-  student (`_course_ease`), and the offer shows `teaching_line` and `fit_line` on the web and in telnet.
+  student (`_course_ease`, since #5326 `_course_terms`), and the offer shows `teaching_line` and `fit_line` on the web and in telnet.
 - Frontend: a training step on the Gift stage (after the Resonance step, stepping by the payload's
   `step`), "Teaches well" tags on Tradition and Gift cards, the
   stance training-points line, the Skills stage Magic group, and the two offer lines.
 - Admin: the tradition slate shows a stance's points read-only; the `schooling-magic-skill-floors`
   Required content row now lists stances whose distinction has no training effect.
 
-**Not built:** a per-Tradition skill list and fit by the character's aura (#4672). The starting
+**Not built:** a per-Tradition skill list (built for the affinity skills and styles' skills in #5326,
+below) and fit by the character's aura (#4672). The starting
 aura now follows the picked resonances (#5123).
+
+## Magical skills, slice 5: Traditions decide who teaches (#5326, ADR-5326, BUILT 2026-11-28)
+
+Weekly training in a Magic skill needed no mentor, so a character could raise Villainy, Heroism, a
+fighting style's skill or Occult alone, and no Tradition said what it taught. The maintainer ruled that
+no magical skill is self-study: the Traditions' teachers decide.
+
+**Built:**
+- `Tradition.taught_skills` (M2M `Skill`, limited to the Celestial and Abyssal affinities' skills), ticked on
+  `TraditionAdmin`: Heroism for a clearly Good Tradition, Villainy for a clearly Evil one, both for a neutral
+  one. Reflection is taught by every Tradition with no tick; a fighting style's skill by the Traditions in
+  `CombatStyle.taught_by`; every other Magic skill by every Tradition. The state of a Tradition is never read.
+- One rule module, `world/magic/services/tradition_teaching.py` (`tradition_teaches`, `is_tradition_governed`,
+  `is_outsider`, `TeachingContext`, `build_teaching_context`, `training_verdict`), read by creation, weekly
+  training and courses.
+- Weekly training: a Magic skill needs a mentor whose active Tradition teaches it and who holds a rating above
+  0, refused with a line naming the next step; the weekly run asks again for every standing allocation and
+  skips a stale one with one narrative line, no development and no AP spent. A mentored week pays as before:
+  no penalty for a mentor of another Tradition.
+- The exception: a distinction effect staff author on the `self_teaching` lever (`self_teaching_granted`), yes or
+  no, read through `get_modifier_total`.
+- Creation: a draft is offered only the affinity skills its own Tradition teaches (`training_skills`,
+  `reconcile_magic_training`), `required_spend` follows the shorter list, and the Tradition list names what each
+  teaches (`taught_skill_names`).
+- Academy: a course in a governed skill is refused when staff author it on a role whose Tradition does not teach
+  it and again at enrollment; an outsider's session adds `TraditionTeachingConfig.other_tradition_course_difficulty`
+  and the trainer menu says so in `outsider_line`; a course already paid for keeps running.
+- Three Required content TUNING rows (`affinity-skills-taught`, counting only Traditions creation can reach;
+  `governed-skills-taught`; `courses-taught-by-their-tradition`) and a corrected consequence on
+  `magic-skill-courses`.
+- Review fixes: one rule source (`tradition_teaches` reads the same `TeachingContext` the batch does), a character
+  is never her own mentor nor another character her player plays (`current_player_ids`), and a refused mentor
+  gets one line that reveals nothing about the persona.
+- The mentor must agree (ruled 2026-11-28, "The mentor must agree"): naming a mentor only asks her,
+  `TrainingAllocation.mentor_accepted_at` records her agreement, and a mentor who has not agreed counts as no
+  mentor everywhere. She answers from her own account's list (the player of her character now, the creator of
+  her roster entry when nobody plays her, or staff; never the student's player), so a game master who holds an
+  NPC answers for it: telnet `training requests|accept|decline|stop` and the training viewset's `mentoring/`,
+  `accept-mentoring/`, `decline-mentoring/` and `stop-mentoring/` routes. The web screens for it are the next
+  task in this PR.
+- Journeys: `integration_tests/test_traditions_teach_journeys.py`, plus rows in
+  `test_earning_your_keep_journeys.py`, `test_tradition_training_journeys.py` and
+  `test_academy_skill_course_journeys.py`; one property per rule in
+  `integration_tests/fuzz/test_traditions_teach_properties.py`.
+
+**Staff must author before this helps anyone:** tick Heroism and Villainy on each Tradition; author the
+self-teaching lever's category and target, a prodigy distinction with one effect on it, and the same effect on the
+`unbound` distinction; set the extra course difficulty; give trainer roles a Tradition (all three seeded Academy
+trainer roles have none) and author a course in Heroism, Villainy and each fighting style's skill on a role whose
+Tradition teaches it. Until then those skills rise only through a mentor who holds a rating, or by use.
+
+**Not built, on purpose:** teaching ordinary Magic skills such as Occult by Tradition (no list governs them), a
+good-or-evil rating on a Tradition, any use of `favored_affinities` for teaching, a penalty for mentoring, and any
+change to learning by use or by an XP breakthrough.
 
 ## Magical skills: Magic skills only (#4547, BUILT 2026-10-21)
 
@@ -1361,10 +1424,11 @@ Built as one PR (spec in the issue body; #5129's settling rite folded in):
   in (Fury for any kindled resonance, replacing the anchor person; Lose yourself only at a blazing
   strength), Dig deep and Rally naming a resonance (a Rally kindles an unkindled one until the
   fight ends), and a GM kindling by hand (`stage kindle`).
-- **Earning.** Acting on a kindling situation earns the resonance as `KINDLED_DEED`, scaled by the
-  roll (since #5181 only part of it arrives at once and the rest waits to be claimed, see below); an
-  outcome with no act aimed at it earns nothing; a mission option shows which kindled
-  resonance it feeds. Taking an action never asks how the character feels.
+- **Earning.** A situation never pays by itself (changed by #5327, see the entry at the end of this
+  file). Only an authored choice, a mission option whose theme names a resonance, pays at once as
+  `KINDLED_DEED`, scaled by the roll; every other situation suggests the resonance beside a recorded act and
+  sets the strength a mark pays at. An outcome with no act aimed at it earns nothing; a mission option shows
+  which resonances its theme pays. Taking an action never asks how the character feels.
 - **Reflecting and settling.** A pose or journal entry carries an optional "Reflecting on" row
   (a deed or the unsettling resonance, then Embrace or Disown; since #5177 also the Mire a Sineater
   carries, then Absolve, Condemn or Succumb). One rite of settling carries every
@@ -1412,40 +1476,34 @@ listed in #5179; earning resonance through poses and the Anima ritual is #5181).
   decision for the maintainer. Staff must author the Sineating check, its outcome tiers' shares (seeded),
   the Compulsion condition, each resonance's impulse words, and tune the sizes (#5179).
 
-## Earning resonance by claiming kindled deeds and through the Anima ritual, with per-affinity rates (#5181, ADR-5181, BUILT 2026-11-17)
+## Earning resonance through the Anima ritual, with per-affinity rates (#5181, ADR-5181, BUILT 2026-11-17; claiming replaced by #5327)
 
 The third of four pieces agreed in the design session for #4751 (after #5176 and #5177; staff
 authoring it leaves is listed in #5179). Built as one PR:
 
-- **A kindled deed pays part at once and sets a share aside.** Every kindled deed, in fights, missions
-  and social scenes, pays `KindlingConfig.instant_percent` at once (at least 1, so a Compulsion still
-  lifts when the deed is done) and adds `claim_percent` to `CharacterResonance.kindled_unclaimed`. The
-  two may sum past 100. The deed line reads "You earned N Ruin. M more is waiting to be claimed."
-- **Claiming.** What is set aside never expires. A claiming pose or a journal entry collects any or all
-  of it across every affinity (`claim_kindled`); the writer alone reads "You gloat. Your Ruin grows by
-  7.", with the verb staff wrote on the Affinity (`claim_verb`). The room sees only the pose. A claim
-  can ride on the same pose as a reflection or a Sineating. Telnet `pose/claim`, `pose/claim
-  <resonance>,...=<text>`; the web pose box and journal form have a claim row, the resonances panel
-  shows what is waiting. The claimed share is a deed for worship favor and the settling offer, is not
-  separately reflectable and does not lift a Compulsion.
+- **A kindled deed paid part at once and set a share aside, and a claim collected it. Replaced by #5327.**
+  The instant and set-aside split, `CharacterResonance.kindled_unclaimed`, `GainSource.KINDLED_CLAIM`, claiming
+  (`pose/claim`, the claim row) and `KindlingConfig.instant_percent` and `claim_percent` are gone. A deed that
+  pays now pays all of it at once, and a mark (a pose or journal entry that points at a recorded act) is the
+  way to write a moment up for resonance. `Affinity.claim_verb` stays as the verb of a mark's private line.
 - **The Anima ritual with a partner.** A player can finally start it (web persona menu, telnet `ritual
   anima <partner>`; the code that resolved it existed but nothing created the request). It earns the
   resonance the ritual names in full at once (`AnimaRitualResonanceAward` by roll, plus the kindled share
   when that resonance is kindled) and moves the partner's fatigue by the affinity of that resonance
   (`Affinity.ritual_partner_fatigue`: positive takes, negative eases, zero does nothing); the partner
-  reads which before agreeing. The solo ritual still earns nothing.
+  reads which before agreeing. (Since #5280 the ritual has two picks and is never solo; see the entry
+  below.)
 - **Earn rate and learn rate.** `Affinity.earn_rate_percent` scales what a character earns and
   `Affinity.learn_rate_percent` scales technique training. The learn rate is applied by the character's
   main affinity; since #5231 the earn rate is applied by the affinity of the resonance earned, whoever earns it;
   staff grants, character creation and resonance that is only moved or converted are exempt
   (`AFFINITY_RATE_EXEMPT_SOURCES`). This is how Abyssal magic can be faster than Celestial.
-- **Journeys:** `integration_tests/test_claiming_kindled_journeys.py`,
-  `test_anima_ritual_partner_journeys.py`.
+- **Journeys:** `integration_tests/test_anima_ritual_partner_journeys.py`
+  (`test_claiming_kindled_journeys.py` was removed with claiming by #5327).
 - **Not built (by design).** A ritual that takes in a whole scene (`apply_ritual_bond` takes the partner
   as an argument so it can be called per member), perks that change what a ritual takes or gives, and
-  whether an entrance flourish lifts a Compulsion. Staff must author each Affinity's claiming verb,
-  earn rate, learn rate and ritual partner fatigue, the instant and claim percentages and the ritual's
-  award table; none is seeded (#5179).
+  whether an entrance flourish lifts a Compulsion. Staff must author each Affinity's verb,
+  earn rate, learn rate and ritual partner fatigue and the ritual's award table; none is seeded (#5179).
 
 ## Characters draw strength from a feeling and from what they do to others (#5231, ADR-5231, BUILT 2026-11-21)
 
@@ -1510,3 +1568,148 @@ set the step and the anima-0 stage; both default off. Journeys in
 - Architecture references: `docs/architecture/` (power-derivation, resonance-threads,
   resonance-gain, reactive-layer-foundation, magical-alteration, non-clash-casting, …)
 - System reference: `docs/systems/magic.md`
+
+## The anima ritual becomes a scene with a partner that grows two aura resonances (#5280, ADR-5280, BUILT 2026-11-22)
+
+Built as one PR (the numbered parts were the build order):
+
+- **Never alone.** The solo ritual and `perform_anima_ritual` are gone. Every door (persona menu, the
+  Rituals page, the ritual's own name, the web dispatch, bare `ritual anima`) refuses a ritual with
+  nobody else, with "Name someone else to take part in your ritual." An NPC partner needs a GM
+  (a `GMProfile` on the player now playing it, or a scene GM); with none, "Nobody is playing that
+  character." The ritual is still refused in combat.
+- **Two picks.** `RitualCheckConfig.resonance` became `primal_resonance` and `outward_resonance`
+  (three migrations: expand, copy by affinity, contract). Creation writes the heaviest Primal and the
+  heaviest Celestial or Abyssal pick. The first setup of the picks is free (`/api/magic/anima-ritual/`);
+  after that they are locked and a pick stays until changed. Held means a `CharacterResonance` row, which
+  persists when her aura share falls, so a pick keeps paying while she holds the resonance.
+- **The split.** The award at the roll's tier splits by the two affinities' settled aura shares. The
+  part paid to the outward pick is the award times the outward share divided by the sum of the Primal
+  and outward shares, rounded down; the part paid to the Primal pick is the rest; when both shares are
+  0 the award splits in half. A share of exactly 0 beside a non-zero one is paid 0. A Partial Success counts as a success at
+  its own tier's award; a lower tier recovers no anima and grows no Primal resonance. A part pays
+  nothing when the performer no longer holds that resonance. The ritual is the character's own: it is
+  the SCENE_ACTION ritual her roster entry knows (`CharacterRitualKnowledge`), never one her player's
+  account authored for another character, and a character nobody is logged in as still has hers.
+- **The partner's answer.** A player partner endorses or withholds the outward part (after a failed roll,
+  `AnimaConfig.failed_endorsement_percent` of the Success tier's outward part is held for them to
+  endorse). An NPC partner gives it on the roll alone. Unanswered questions lapse when the scene
+  finishes, including a battle ending it, and a late answer is refused. Web card, telnet `ritual
+  endorse` / `ritual withhold`.
+- **Attunement.** After the free setup the picks change by attunement: staff-set anima, resonance and
+  action point costs and an optional check on `AnimaConfig`. It checks only the picks it changes, is
+  refused in combat and before any picks are set, spends action points as its check, never refuses for
+  lack of anima, and a failed roll keeps the costs and the old picks. Web Attune dialog, telnet
+  `ritual attune`.
+- **Journeys and properties:** `test_performing_the_anima_ritual_journeys.py`,
+  `test_anima_ritual_partner_journeys.py`, `test_attuning_the_anima_ritual_journeys.py` and
+  `fuzz/test_anima_ritual_properties.py`.
+- **Staff authoring left.** The `AnimaRitualBudgetAward` rows for Failure and Critical Failure are no
+  longer read. Staff set the attunement costs and check and `failed_endorsement_percent` (default 50);
+  none is seeded.
+
+## Villainy, Heroism and Reflection: a bonus check on every gain and spend (#5308, ADR-5308, BUILT 2026-11-24)
+
+Built as one PR (the numbered parts were the build order):
+
+- **One skill per affinity.** `Affinity.skill` is a one-to-one to a Magic skill (Villainy for Abyssal,
+  Heroism for Celestial, Reflection for Primal; the Primal skill is not the Reflection pose or the
+  Reflection creation step). `Affinity.clean` refuses a skill another magical roll already adds,
+  `MAGIC_PICKER_SKILL_CHOICES` and `RitualCheckConfig.clean` refuse an affinity's skill the other way
+  round, and `Affinity.spend_worth_floor_percent` sets the least a pull or kindled cast is worth.
+- **The bonus check on every earned gain.** `grant_resonance` rolls `ResonanceGainConfig.bonus_check_type`
+  once per affinity paid, with the act's own stat (or the stat `ResonanceGainSourceStat` sets for a source
+  that rolled nothing) plus the affinity's skill; `ResonanceCheckAward.gain_bonus_percent` grows the gain
+  and the grant records `bonus_outcome` and `bonus_percent`. Exempt, rolled and caller-rolled sources are
+  the three `GAIN_BONUS_*_SOURCES` sets. A kindled deed grows its grant by that percent, once per
+  affinity, and since #5327 a mark rolls once with the stat of its act.
+- **A deed she chose earns a Celestial or Abyssal resonance the character does not hold.** Only a row on
+  `CHOSEN_DEED_SITUATIONS` pays her, which today is a mission option's theme. Since #5327 that is true of
+  every resonance, held or not, and of Primal as well: every other row only suggests. The entry flourish
+  accepts any resonance.
+- **A pose can reach.** `PoseResonanceReach` (web `reach_resonance_id`, telnet `pose/reach <resonance>=<text>`,
+  composer row on the frontend); an endorsement of a reached pose pays that resonance and the endorser
+  only confirms.
+- **Trickles wait.** The residence and worn-piece ticks write `TrickleAccrual` rows. An anima ritual,
+  successful or not, harvests them as one `TRICKLE_HARVEST` grant per resonance with one bonus check per
+  affinity, and the ritual line and the "Your resonances" panel (and telnet `resonances`) say what waits.
+  A harvest earns no pledge favor.
+- **Spending has a worth.** A pull rolls one worth check per paying affinity and scales every effect it
+  bought; a kindled cast rolls one for its resonance. The result sets `ResonanceCheckAward.spend_worth_percent`,
+  held up by the affinity's floor. A line says "Your Villainy check made it worth 130 percent." only when the
+  worth is not 100.
+- **The settling rite** adds the skill of the affinity it converts toward to its roll.
+- **Deviation from the spec.** A combat pull commits at declaration and the cast resolves later, so a
+  combat cast with a pull rolls the pull's worth at declaration and its kindled cast term at resolution.
+  Non-combat casts roll once. See ADR-5308.
+- **Journeys and properties:** `integration_tests/test_affinity_skill_journeys.py` and
+  `integration_tests/fuzz/test_affinity_skill_properties.py`.
+- **Staff authoring left.** The three skills and the affinity link, the `ResonanceCheckAward` rows, the
+  bonus check type and its difficulty, the per-source stats, the Abyssal floor and any skill accents are
+  authored by staff and tracked in an `authoring` issue. Nothing is seeded, so until staff set
+  `bonus_check_type` every gain pays its plain amount and every pull is worth 100 percent.
+
+## Resonance is earned by attested acts, and situations only suggest (#5327, ADR-5327, BUILT 2026-11-28)
+
+Intent decides what an act earns, and the game cannot read it, so a player says it and people check it.
+Built as one PR (the numbered steps of the spec were the build order; one schema-only migration):
+
+- **An authored choice pays at once.** A mission option whose theme names a resonance pays the whole amount
+  on the roll, whether or not the resonance is in her aura (never a Primal one she lacks), and the preview
+  names the resonance before she picks. No other situation pays, for any affinity, Primal included: a
+  situation suggests the resonance beside an act and sets the strength a mark pays at. A character's own
+  strength in a situation (a pull, a give-in, Dig deep, Rally, a cast) is unchanged.
+- **Recorded acts.** `award_kindled_deeds` writes a `RecordedAct` (with `RecordedActSuggestion` rows) for
+  each act of a player character that has an award row and paid no chosen deed. An unmarked act stays
+  pointable for `KindlingConfig.recorded_act_days` (90).
+- **Marks.** A pose or journal entry that names a resonance and points at an act (`reach_resonance_id` with
+  `reach_act_id`; `PoseAction`, the REST pose, the journal action and the journal REST create) pays at once as
+  `GainSource.MARKED_ACT`: the act's award times the strength share, cut by the weekly table, shrunk by the
+  payer's fatigue room, grown by the bonus check of the marked resonance's affinity. Any resonance may be
+  marked, Primal included. The writer alone reads one private line in the affinity's `claim_verb`. A mark
+  in an ephemeral scene pays nothing; she marks the act later in a pose in another scene or from a journal
+  entry. A journal entry whose mark is refused stays posted and carries the refusal. The chip on a marked
+  pose names the target as each reader knows them, so a mask stays a mask (`RecordedAct.act_phrase`).
+- **A bare reach still needs another player.** A pose that names a resonance and points at no act pays when
+  another player's endorsement settles weekly (as #5311 built), and the poser's own endorsement is refused.
+- **A witness's pick waits for the poser.** On a pose that named no resonance, a witness picks from one list
+  of every resonance (the menu shows nothing about the poser's aura, though the pose payload still carries
+  `endorsable_resonances` for entrance and outfit endorsements), the row is saved with
+  `PoseEndorsement.awaiting_acceptance`, and settlement skips it until the poser, the scene's GM or staff
+  accept. The endorser may change or withdraw it until settlement.
+- **Fatigue and the week.** `Affinity.gain_fatigue` is charged to the payer of each gain (the gainer for
+  Primal, the character who acted for Celestial, the target for Abyssal, nobody for a game-run opponent),
+  shrinking the gain to the room left and stopping at nothing. `WeeklyMarkReturn` takes a percent of the next
+  mark by what this game week's marks paid. Fatigue is charged for what a person causes (a mark, an
+  endorsement, a tag a GM or staff member writes), never for a standoff's ending; a weekly endorsement a
+  worn payer cannot pay stays unsettled and is tried again next week, and a worn payer's tag is refused
+  before it is written.
+- **Undo.** Staff and the scene's GM undo a reward (`undo_resonance_grant`; `ResonanceGrant.nullified_at` and
+  `nullified_by`); the GM's reach is the six scene-bound rewards, and the endpoint answers `{id,
+  nullified_at}` and 404 for anything the requester may not undo. The totals fall, the ledger row stays, a waiting reflection is withdrawn and the act
+  cannot be marked again; favor, achievements, a conversion offer, a Compulsion given in to and the payer's
+  fatigue stay.
+- **A tag** may name any resonance only when the scene's GM or staff write it; a scene owner's named
+  resonance counts only when the character already has it; nobody tags her own character. The tagged
+  player reads which resonance it paid, by the tagger's role.
+- **Staff authoring checks.** Five Required content rows now show what marks need: `weekly-mark-returns`,
+  `affinity-gain-fatigue`, `affinity-claim-verbs`, `kindled-deed-awards` and `kindled-strength-tier`
+  (`web/admin/tuning/required_content.py`).
+- **A Compulsion** lifts when she marks a gain in that resonance in the scene, not when she merely acts.
+- **Removed.** Claiming, `kindled_unclaimed`, `GainSource.KINDLED_CLAIM`, `KindlingConfig.instant_percent` and
+  `claim_percent`, telnet `pose/claim`, the claim row.
+- **Properties:** `integration_tests/fuzz/test_attested_earning_properties.py`,
+  `test_attested_marking_properties.py` and `test_attested_endorsement_properties.py`. **Journeys:**
+  `integration_tests/test_attested_resonance_journeys.py` (marking by telnet, web and journal entry, who pays the
+  fatigue, the weekly table, a witness's pick, the GM's undo and tag, a mission option that pays at once) and the
+  rewritten rows of `docs/testing/journeys.md`. **Readers:** `GET /api/magic/recorded-acts/`, telnet `acts`,
+  and `act_marks` and `pending_picks` on the pose feed and live frame.
+- **Staff authoring left.** A `ResonanceGainSourceStat` row for `MARKED_ACT`; each affinity's `gain_fatigue`
+  and `claim_verb`; the `WeeklyMarkReturn` rows and `recorded_act_days`; a check of the reason text on each
+  `KindlingSituation` row, because a player now reads it beside an act as a suggestion; mission options whose
+  themes should name a resonance, with a theme row each; a help-text description with good and bad examples
+  for each resonance; and the `KindledDeedAward` and `earn_percent` tuning, which now size a mark. Tracked in
+  an `authoring` issue.
+- **Not built (by design).** Gloat, taunt and mock social actions (their own issue), fatigue pools for
+  game-run monsters, code that detects cruelty or selflessness, any option that makes an action stronger for
+  being cruel, and a claim for leftover shares.

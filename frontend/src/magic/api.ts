@@ -18,6 +18,8 @@ import { getRituals } from '@/rituals/api';
 import type { components } from '@/generated/api';
 import type { SineatingOption } from '@/magic/sineating';
 import type {
+  CatalogResonance,
+  RecordedAct,
   KindledReading,
   ManifestChoice,
   ReflectionOption,
@@ -1220,7 +1222,11 @@ export async function getStyleCatalog(): Promise<PaginatedStyleList> {
 // character-sheet query rather than read this response.
 // ---------------------------------------------------------------------------
 
-/** POST /api/magic/character-auras/{id}/set-glimpse-tags/ — replace one axis's tag picks. */
+/**
+ * POST /api/magic/character-auras/{id}/set-glimpse-tags/ — write the answers to one or
+ * more parts of the Glimpse, together or not at all (#5292). An answer gives its card,
+ * and a player cannot change an answered part.
+ */
 export async function setGlimpseTags(
   auraId: number,
   body: SetGlimpseTagsRequest
@@ -1373,6 +1379,14 @@ export function setManifestChoice(
 // ---------------------------------------------------------------------------
 
 const KINDLED_RESONANCES_URL = '/api/magic/kindled-resonances/';
+const RESONANCE_CATALOG_URL = '/api/magic/resonances/';
+
+/** GET /api/magic/resonances/ (#5308): every resonance, unpaginated, whoever holds it. */
+export async function getResonanceCatalog(): Promise<CatalogResonance[]> {
+  const res = await apiFetch(RESONANCE_CATALOG_URL);
+  if (!res.ok) await readErrorDetail(res, 'Failed to load resonances');
+  return (await res.json()) as CatalogResonance[];
+}
 
 /**
  * GET /api/magic/kindled-resonances/?character_sheet=<id> (#5124): each resonance the
@@ -1384,6 +1398,24 @@ export async function getKindledResonances(characterSheetId: number): Promise<Ki
   if (!res.ok) await readErrorDetail(res, 'Failed to load your resonances');
   const page = (await res.json()) as KindledReading;
   return { results: page.results, impulses: page.impulses };
+}
+
+// ---------------------------------------------------------------------------
+// Recorded acts (#5327)
+// ---------------------------------------------------------------------------
+
+const RECORDED_ACTS_URL = '/api/magic/recorded-acts/';
+
+/**
+ * GET /api/magic/recorded-acts/?character_sheet=<id> (#5327): the acts the character has not
+ * marked yet and can still point at, newest first, each with the resonances the situation
+ * suggested. Owner or staff only.
+ */
+export async function getRecordedActs(characterSheetId: number): Promise<RecordedAct[]> {
+  const res = await apiFetch(`${RECORDED_ACTS_URL}?character_sheet=${characterSheetId}`);
+  if (!res.ok) await readErrorDetail(res, 'Failed to load your acts');
+  const page = (await res.json()) as { results: RecordedAct[] };
+  return page.results;
 }
 
 // ---------------------------------------------------------------------------

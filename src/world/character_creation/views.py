@@ -18,6 +18,7 @@ from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import mixins, permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
+from rest_framework.generics import get_object_or_404 as drf_get_object_or_404
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -42,7 +43,7 @@ from world.character_creation.filters import (
     SpeciesFilter,
     TraditionFilter,
 )
-from world.character_creation.magic_training import reconcile_combat_style, taught_styles
+from world.character_creation.magic_training import reconcile_magic_training, taught_styles
 from world.character_creation.models import (
     Beginnings,
     BeginningTradition,
@@ -59,6 +60,8 @@ from world.character_creation.models import (
 from world.character_creation.offers import (
     beats_for,
     clear_life,
+    glimpse_cards,
+    glimpse_effect_lines,
     load_default_life,
     offers_for,
     reconcile_offer_picks,
@@ -93,9 +96,11 @@ from world.character_creation.serializers import (
     SpeciesSerializer,
     StartingAreaSerializer,
     TraditionSerializer,
+    WaitingSheetSerializer,
     favored_affinity_names_by_tradition,
     favored_gift_names_by_tradition,
     schooling_rows,
+    taught_skill_names_by_tradition,
 )
 from world.character_creation.services import (
     CharacterCreationError,
@@ -134,6 +139,7 @@ from world.magic.services.cg_catalog import (
     get_species_technique_options,
     get_technique_options,
 )
+from world.magic.services.tradition_teaching import traditions_offered_in_creation
 from world.magic.types.cg_catalog import TechniqueOptions
 from world.roster.models import FamilyKind
 from world.societies.models import Vacancy
@@ -509,7 +515,8 @@ class TraditionViewSet(viewsets.ReadOnlyModelViewSet):
             output_field=IntegerField(),
         )
         return (
-            Tradition.objects.filter(id__in=ordered_ids, is_active=True)
+            traditions_offered_in_creation()
+            .filter(id__in=ordered_ids)
             .annotate(_bt_order=order_case)
             .order_by("_bt_order", "name")
         )
@@ -540,6 +547,7 @@ class TraditionViewSet(viewsets.ReadOnlyModelViewSet):
         )
         context["favored_gift_names"] = favored_gift_names_by_tradition(tradition_ids)
         context["favored_affinity_names"] = favored_affinity_names_by_tradition(tradition_ids)
+        context["taught_skill_names"] = taught_skill_names_by_tradition(tradition_ids)
         # Which of these Traditions has no gift behind it yet (#5197): on the Path the
         # caller names with ``?path_id=``, or on any Path when none is named.
         offerings = cg_gift_offerings()
@@ -830,6 +838,12 @@ class CGGlimpseTagViewSet(viewsets.ReadOnlyModelViewSet):
             )
         )
 
+    def get_serializer_context(self) -> dict:
+        """The cards' mechanics lines, read once for the response (#5292)."""
+        context = super().get_serializer_context()
+        context["glimpse_effect_lines"] = glimpse_effect_lines()
+        return context
+
 
 class CGOriginTemplateViewSet(viewsets.ReadOnlyModelViewSet):
     """List active origin-story templates for the CG guided flow (#2478, #3617).
@@ -1086,6 +1100,35 @@ class CharacterDraftViewSet(viewsets.ModelViewSet):
         )
         return Response(serializer.data)
 
+    @extend_schema(responses={200: WaitingSheetSerializer})
+    @action(detail=True, methods=[HTTPMethod.GET])
+    def sheet(self, request: Request, pk: int | None = None) -> Response:
+        """The waiting sheet (#5206): the submitted draft laid out as the in-game sheet.
+
+        The draft's own account and staff may read it, and only while its application is
+        submitted, in review, or sent back for revisions. Anyone else, and any other state,
+        gets 404, so a draft's existence is not disclosed.
+        """
+        from world.character_creation.sheet_preview import (  # noqa: PLC0415
+            waiting_sheet_application,
+        )
+
+        drafts = CharacterDraft.objects.select_related(
+            "selected_area__realm",
+            "selected_beginnings",
+            "selected_species",
+            "selected_gender",
+            "selected_path",
+            "selected_tradition",
+        )
+        if not request.user.is_staff:
+            drafts = drafts.filter(account=request.user)
+        # DRF's lookup answers 404 for a missing or malformed id alike.
+        draft = drf_get_object_or_404(drafts, pk=pk)
+        if waiting_sheet_application(draft) is None:
+            raise Http404
+        return Response(WaitingSheetSerializer(draft).data)
+
     @action(detail=True, methods=[HTTPMethod.POST])
     def submit(self, request: Request, pk: int | None = None) -> Response:
         """Submit draft for staff review."""
@@ -1251,7 +1294,7 @@ class CharacterDraftViewSet(viewsets.ModelViewSet):
         state (``BeginningTradition.state``): a ``TraditionStateLine`` row keyed
         to that state may name a drawback distinction the pick carries for free,
         applied by ``reconcile_offer_picks`` after the save. Clearing the tradition
-        removes whatever it carried the same way. ``reconcile_combat_style`` then clears
+        removes whatever it carried the same way. ``reconcile_magic_training`` then clears
         a combat style the new tradition does not teach (#4921).
         """
         draft = self.get_object()
@@ -1261,7 +1304,7 @@ class CharacterDraftViewSet(viewsets.ModelViewSet):
             draft.selected_tradition = None
             draft.save(update_fields=["selected_tradition"])
             reconcile_offer_picks(draft)
-            reconcile_combat_style(draft)
+            reconcile_magic_training(draft)
             return Response({"status": "tradition cleared"})
 
         if not draft.selected_beginnings:
@@ -1280,7 +1323,7 @@ class CharacterDraftViewSet(viewsets.ModelViewSet):
         draft.save(update_fields=["selected_tradition"])
         reconcile_offer_picks(draft)
         # A style the new Tradition does not teach is cleared with its skill points (#4921).
-        reconcile_combat_style(draft)
+        reconcile_magic_training(draft)
 
         serializer = self.get_serializer(draft)
         return Response(serializer.data)
@@ -1328,6 +1371,9 @@ class CharacterDraftViewSet(viewsets.ModelViewSet):
         payload = {
             "offers": offers,
             "terms": terms_for(offers),
+            # The Glimpse's lines arrive bundled, so its cards are not in ``offers``; the
+            # Gift stage's panel lists them from here (#5292).
+            "glimpse_cards": glimpse_cards(draft) if chapter == OfferChapter.GLIMPSE else [],
         }
         return Response(OffersResponseSerializer(payload).data)
 
@@ -1724,6 +1770,10 @@ class ClaimableTitleViewSet(viewsets.ReadOnlyModelViewSet):
     """Vacant set-aside titles open to CG house definition (#1884 Phase D)."""
 
     permission_classes = [IsAuthenticated]
+    # Declared so the API schema does not depend on the database it is generated against:
+    # without it the generator runs ``get_queryset`` to learn the id's type, which answers
+    # integer where the query works (CI) and string where it does not (a dev database).
+    lookup_value_regex = r"\d+"
     pagination_class = None
     filter_backends: list = []
     serializer_class = ClaimableTitleSerializer

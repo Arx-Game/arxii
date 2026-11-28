@@ -1,6 +1,8 @@
-"""Install the hook in `tools/hooks/` into the user's Claude Code settings.
+"""Install the hooks in `tools/hooks/` into the user's Claude Code settings.
 
-The hook script is copied into `$CLAUDE_CONFIG_DIR/hooks/` (in the devcontainer,
+There are two: `deny_permission_prompts.py` (PermissionRequest) and
+`prose_check.py` (PreToolUse, advisory, with its scorer `prose_complexity.py`
+copied beside it). Each hook script is copied into `$CLAUDE_CONFIG_DIR/hooks/` (in the devcontainer,
 `/home/vscode/.claude`, a named volume the host never reads), and the copy is
 registered in `$CLAUDE_CONFIG_DIR/settings.json`. Registering the copy, not the
 checkout's file, means the hook keeps working whatever branch the main checkout
@@ -22,6 +24,7 @@ Usage: python3 tools/hooks/install.py [--config-dir PATH]
 from __future__ import annotations
 
 import argparse
+from dataclasses import dataclass
 import json
 import os
 from pathlib import Path
@@ -34,6 +37,30 @@ SOURCE = Path(__file__).resolve().parent / "deny_permission_prompts.py"
 INSTALLED_NAME = "arxii_deny_permission_prompts.py"
 EVENT = "PermissionRequest"
 MATCHER = "Bash"
+
+HERE = Path(__file__).resolve().parent
+
+
+@dataclass(frozen=True)
+class Hook:
+    source: Path
+    installed_name: str
+    event: str
+    matcher: str
+    # Files the hook imports, copied beside it as (source, installed name).
+    support: tuple[tuple[Path, str], ...] = ()
+
+
+HOOKS = (
+    Hook(SOURCE, INSTALLED_NAME, EVENT, MATCHER),
+    Hook(
+        HERE / "prose_check.py",
+        "arxii_prose_check.py",
+        "PreToolUse",
+        "Bash",
+        ((HERE / "prose_complexity.py", "arxii_prose_complexity.py"),),
+    ),
+)
 
 # Registrations written by the first version of this installer (PR #5132, before
 # review). They pointed at the main checkout and must be cleaned up on upgrade.
@@ -61,10 +88,10 @@ def is_ours(handler: object, command: str) -> bool:
     return handler["command"] in LEGACY_COMMANDS | {command}
 
 
-def install(settings: dict, command: str) -> dict:
-    """Return settings with exactly one handler of ours, under PermissionRequest/Bash."""
+def install(settings: dict, command: str, event: str = EVENT, matcher: str = MATCHER) -> dict:
+    """Return settings with exactly one handler running `command`, under event/matcher."""
     hooks = settings.setdefault("hooks", {})
-    for event, groups in list(hooks.items()):
+    for existing_event, groups in list(hooks.items()):
         if not isinstance(groups, list):
             continue
         kept_groups = []
@@ -75,9 +102,9 @@ def install(settings: dict, command: str) -> dict:
             handlers = [handler for handler in group["hooks"] if not is_ours(handler, command)]
             if handlers or len(handlers) == len(group["hooks"]):
                 kept_groups.append({**group, "hooks": handlers})
-        hooks[event] = kept_groups
-    hooks.setdefault(EVENT, []).append(
-        {"matcher": MATCHER, "hooks": [{"type": "command", "command": command}]}
+        hooks[existing_event] = kept_groups
+    hooks.setdefault(event, []).append(
+        {"matcher": matcher, "hooks": [{"type": "command", "command": command}]}
     )
     return settings
 
@@ -91,7 +118,10 @@ def read_settings(path: Path) -> dict | None:
         print(f"[hooks] {path} could not be read ({error}); left unchanged.", file=sys.stderr)
         return None
     hooks = settings.get("hooks", {}) if isinstance(settings, dict) else None
-    if not isinstance(hooks, dict) or not isinstance(hooks.get(EVENT, []), list):
+    events = {hook.event for hook in HOOKS}
+    if not isinstance(hooks, dict) or not all(
+        isinstance(hooks.get(event, []), list) for event in events
+    ):
         print(f"[hooks] {path} is not a settings object; left unchanged.", file=sys.stderr)
         return None
     return settings
@@ -117,12 +147,17 @@ def run(config_dir: Path) -> bool:
     settings = read_settings(settings_path)
     if settings is None:
         return False
-    installed = config_dir / "hooks" / INSTALLED_NAME
-    installed.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(SOURCE, installed)
-    updated = install(settings, hook_command(installed))
-    write_atomically(settings_path, json.dumps(updated, indent=2) + "\n")
-    print(f"[hooks] Installed {installed} and registered it in {settings_path}")
+    hooks_dir = config_dir / "hooks"
+    hooks_dir.mkdir(parents=True, exist_ok=True)
+    for hook in HOOKS:
+        installed = hooks_dir / hook.installed_name
+        for support_source, support_name in hook.support:
+            shutil.copyfile(support_source, hooks_dir / support_name)
+        shutil.copyfile(hook.source, installed)
+        settings = install(settings, hook_command(installed), hook.event, hook.matcher)
+        print(f"[hooks] Installed {installed} for {hook.event}/{hook.matcher}")
+    write_atomically(settings_path, json.dumps(settings, indent=2) + "\n")
+    print(f"[hooks] Registered them in {settings_path}")
     return True
 
 

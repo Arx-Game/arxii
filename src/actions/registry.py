@@ -54,6 +54,7 @@ from actions.definitions.almanach import (
     AlmanachWithdrawClaimAction,
 )
 from actions.definitions.alterations import ResolveAlterationAction
+from actions.definitions.anima_ritual import AttuneAnimaRitualAction, EndorseAnimaRitualAction
 from actions.definitions.appetites import DrainAction, FeedAction
 from actions.definitions.areas import DeclareElevationAction
 from actions.definitions.assets import IntroduceAssetAction
@@ -234,9 +235,11 @@ from actions.definitions.duels import (
     YieldAction,
 )
 from actions.definitions.endorsements import (
+    AnswerPoseProposalAction,
     PoseEndorseAction,
     SceneEntryEndorseAction,
     StylePresentationEndorseAction,
+    WithdrawPoseEndorsementAction,
 )
 from actions.definitions.estates import WillReadingAction
 from actions.definitions.events import (
@@ -497,7 +500,11 @@ from actions.definitions.positioning import (
     TakePositionAction,
 )
 from actions.definitions.primum import HarvestPrimumAction
-from actions.definitions.progression import ManageTrainingAction, PurchaseUnlockAction
+from actions.definitions.progression import (
+    AnswerMentoringAction,
+    ManageTrainingAction,
+    PurchaseUnlockAction,
+)
 from actions.definitions.progression_rewards import (
     ClaimKudosAction,
     ClaimRandomSceneAction,
@@ -871,6 +878,8 @@ _ALL_ACTIONS: list[Action] = [
     RevealAction(),
     CoverUpAction(),
     PoseEndorseAction(),
+    AnswerPoseProposalAction(),
+    WithdrawPoseEndorsementAction(),
     SceneEntryEndorseAction(),
     StylePresentationEndorseAction(),
     TraverseExitAction(),
@@ -994,6 +1003,8 @@ _ALL_ACTIONS: list[Action] = [
     GMListKindlingAction(),
     CallUpSubstanceAction(),
     HarvestPrimumAction(),
+    EndorseAnimaRitualAction(),
+    AttuneAnimaRitualAction(),
     CompleteStoryAction(),
     ResolveEpisodeAction(),
     PromoteEpisodeAction(),
@@ -1045,6 +1056,7 @@ _ALL_ACTIONS: list[Action] = [
     CaterEventAction(),
     ContributeGrandeurAction(),
     ManageTrainingAction(),
+    AnswerMentoringAction(),
     PurchaseUnlockAction(),
     ClaimKudosAction(),
     NominateAction(),

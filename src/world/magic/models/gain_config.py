@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator
 from django.db import models
 
 from core.managers import ArxSharedMemoryManager
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
+from world.traits.constants import TraitType
 
 
 class ResonanceGainConfig(SharedMemoryModel):
@@ -54,6 +57,27 @@ class ResonanceGainConfig(SharedMemoryModel):
         default=4,
         help_text="Flat grant per style-presentation endorsement (#1152).",
     )
+    bonus_check_type = models.ForeignKey(
+        "arxii.CheckType",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text=(
+            "The check rolled once per affinity on every earned resonance gain, and once per "
+            "pull or kindled cast. It must weigh exactly one stat. The act's own stat "
+            "replaces it and the affinity's skill is added. Blank turns the bonus check off: "
+            "every gain pays its plain amount and every pull is worth 100 percent."
+        ),
+    )
+    bonus_difficulty_level = models.PositiveSmallIntegerField(
+        default=0,
+        db_default=0,
+        help_text=(
+            "Difficulty of the bonus check. Authored as a level (0 = no difficulty): the "
+            "roll meets that level's baseline."
+        ),
+    )
 
     updated_at = models.DateTimeField(auto_now=True)
     updated_by = models.ForeignKey(
@@ -66,3 +90,66 @@ class ResonanceGainConfig(SharedMemoryModel):
 
     def __str__(self) -> str:
         return f"ResonanceGainConfig (pk={self.pk})"
+
+    def clean(self) -> None:
+        """The bonus check weighs exactly one stat, so the act's own stat can replace it, and
+        no skill, because the roll adds the affinity's skill itself and a weighted one would
+        count twice."""
+        super().clean()
+        if self.bonus_check_type_id is None:
+            return
+        if any(
+            ctt.trait.trait_type == TraitType.SKILL for ctt in self.bonus_check_type.traits.all()
+        ):
+            raise ValidationError(
+                {
+                    "bonus_check_type": (
+                        "The bonus check must weigh no skill: the roll adds the affinity's "
+                        "skill itself, so a skill on the check type would count twice."
+                    )
+                }
+            )
+        stat_weights = [
+            ctt
+            for ctt in self.bonus_check_type.traits.all()
+            if ctt.trait.trait_type == TraitType.STAT
+        ]
+        if len(stat_weights) != 1:
+            raise ValidationError(
+                {
+                    "bonus_check_type": (
+                        "The bonus check must weigh exactly one stat, so the stat of the "
+                        "act being rewarded can stand in for it."
+                    )
+                }
+            )
+
+
+class WeeklyMarkReturn(SharedMemoryModel):
+    """One step of the weekly table that cuts repeat marks (#5327).
+
+    ``gained_at_least`` is what she must already have gained from marks this game week, before
+    the mark in hand, for the row to apply. The row with the greatest threshold she has reached
+    sets the percent of the mark's amount that pays. No rows authored means nothing is reduced.
+    Authored choices and endorsements are never reduced by it. Follows ``StandingCapBand``.
+    """
+
+    gained_at_least = models.PositiveIntegerField(
+        unique=True,
+        help_text=(
+            "Applies once she has gained at least this much from marks this game week, "
+            "before this mark."
+        ),
+    )
+    percent_paid = models.PositiveSmallIntegerField(
+        validators=[MaxValueValidator(100)],
+        help_text="The percent of a mark's amount that pays at this step. 0 pays nothing.",
+    )
+
+    class Meta:
+        ordering = ["gained_at_least"]
+        verbose_name = "Weekly mark return"
+        verbose_name_plural = "Weekly mark returns"
+
+    def __str__(self) -> str:
+        return f"WeeklyMarkReturn({self.gained_at_least}+ pays {self.percent_paid}%)"

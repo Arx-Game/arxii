@@ -29,6 +29,14 @@ from world.mechanics.constants import (
 from world.mechanics.types import (
     ModifierSourceDetail,  # Dataclass: source_name, base_value, amplification, final_value, is_amplifier, blocked_by_immunity
     ModifierBreakdown,     # Dataclass: modifier_target_name, sources (list[ModifierSourceDetail]), total, has_immunity, negatives_blocked
+    # The shared bonus valuation and the Bonuses band (#5206):
+    HeldEffect,            # One held distinction effect: the effect, the held rank and the stored value
+    HeldEffectsValuation,  # What value_held_effects returns for one target's held effects
+    HeldCardBonus,         # A card's share on a target: its label and its HeldEffect
+    FlatBonus,             # A flat addend on a target (a home's comfort, an achievement reward): label, value
+    BonusSource,           # One source line in the band: label, value
+    BonusRow,              # One target's row: target_name, label, definition, total, immune, sources
+    BonusGroup,            # One category's rows: category_name, heading, rows
 )
 ```
 
@@ -41,7 +49,7 @@ from world.mechanics.types import (
 | Model | Purpose | Key Fields |
 |-------|---------|------------|
 | `ModifierCategory` | Broad groupings for modifier targets (stat, magic, affinity, resonance, goal, etc.) | `name` (unique), `description`, `display_order` |
-| `ModifierTarget` | Unified registry of all things that can be modified; replaces separate Affinity, Resonance, GoalDomain models | `name`, `category` (FK ModifierCategory), `description`, `display_order`, `is_active`, `target_trait` (FK Trait, nullable), `target_being` (FK WorshippedBeing, nullable, #4333 favor categories), `target_check_category` (FK CheckCategory, nullable) and `target_scope_check_type` (FK CheckType, nullable), the `botch_immunity` category's scope, exactly one set (#4386), `affiliated_affinity` (self FK), `opposite` (self OneToOne), `resonance_affinity` (ResonanceAffinity) |
+| `ModifierTarget` | Unified registry of all things that can be modified; replaces separate Affinity, Resonance, GoalDomain models | `name`, `category` (FK ModifierCategory), `description`, `display_order`, `is_active`, `target_trait` (FK Trait, nullable), `target_being` (FK WorshippedBeing, nullable, #4333 favor categories), `target_check_category` (FK CheckCategory, nullable) and `target_scope_check_type` (FK CheckType, nullable), the `botch_immunity` category's scope, exactly one set (#4386), `affiliated_affinity` (self FK), `opposite` (self OneToOne), `resonance_affinity` (ResonanceAffinity), `spent_at_creation` (bool, default False, #5206: a bonus used up inside character creation, which the Bonuses band leaves out) |
 
 ### Per-Character Data
 
@@ -171,6 +179,90 @@ for source in breakdown.sources:
     source.blocked_by_immunity  # Whether this source was blocked
 ```
 
+### Shared bonus valuation (#5206)
+
+`get_modifier_breakdown` no longer values distinction rows inline. The per-effect valuation
+was pulled out so a caller with no modifier rows, such as a character-creation draft, values a
+card's effect the same way a roll does.
+
+```python
+from world.mechanics.services import (
+    distinction_effect_value,
+    value_held_effects,
+    held_effect_for,
+    sheet_derived_reader,
+    sheet_valuation_level,
+)
+
+# One held effect's base value: a derived amount, else a sized table value, else the stored
+# value. Also returns the table (value, size) when the effect was sized.
+distinction_effect_value(effect, rank=rank, value=value, level=level,
+                         value_table=table, derived_reader=reader)
+
+# One target's held effects valued as a roll values them, with amplification and immunity
+# applied in one place. Returns a HeldEffectsValuation.
+value_held_effects(held, level=level, value_table=table, derived_reader=reader)
+```
+
+`get_modifier_breakdown` calls `value_held_effects` with a character's rows (`held_effect_for`
+turns a distinction-sourced row into a `HeldEffect`, `sheet_derived_reader` reads derived
+amounts off the sheet, `sheet_valuation_level` gives the level a sized effect reads the table
+at). Its behavior did not change. `modifier_rank_sizes_prefetch()` is the prefetch a read of
+`CharacterModifier` rows uses for its effects' rank sizes.
+
+### The Bonuses band (#5206)
+
+`world/mechanics/bonuses.py` builds the character sheet's Bonuses band: each bonus total by
+kind, each with the sources that gave it.
+
+- **`bonus_groups(targets, *, cards, flats, equipment, level_for, derived_reader)`** does the
+  grouping, valuing and filtering. `cards` are `HeldCardBonus` lists per target, `flats` are
+  `FlatBonus` lists per target, `equipment` gives a target's equipment shares, and
+  `level_for` gives the level a sized effect reads a lane's table at. It leaves out targets
+  marked `spent_at_creation`, inactive targets, and rows that total 0 and grant no immunity.
+  A lane's value table loads once, only when a sized effect needs it. The lane's taper is not
+  applied. It returns `BonusGroup`s ordered by the category's `display_order`, each headed by
+  the category's name printed the way a card prints a term.
+- **`bonus_groups_for_sheet(sheet)`** feeds `bonus_groups` from one read of the sheet's
+  modifier rows, joined to what the valuation and the labels need. A feature's bonus drops out
+  while clothing covers it. A sized effect is priced in the target's `roll_lane`, so a sized
+  Aspect card shows what the check adds. `CharacterSheetSerializer` returns the result as
+  `bonuses` when the stats section shows (`docs/systems/character_sheets.md`).
+- **Equipment sources.** Each worn crafted piece is a source named as the check seam names it
+  ("Crafted: <piece>"), and the equipment walk is one "Equipment & attunement" source, read
+  through the functions `get_modifier_total` adds them with. A target reached only through
+  equipment is listed too. The walk runs only on `equipment_walk_target_ids(sheet)`
+  (`services.py`), a bounded superset read through the cached thread, equipment and covenant
+  handlers; crafted pieces are read only on `CharacterEquipmentHandler.crafted_modifier_target_ids()`
+  (`world/items/handlers.py`), which reads the cached rows with no query.
+- **`card_label(name, *, feature, rank)`** names a card source, with the feature a per-feature
+  card is held on. The sheet and the waiting sheet both use it.
+- **The waiting sheet.** `world.character_creation.sheet_preview` calls `bonus_groups` with a
+  draft's cards and the home's comfort, at the level approval gives a new character, so the
+  band reads the same before and after approval.
+
+**`ModifierTarget.spent_at_creation`** (migration 0484 adds it; data migration 0485 sets it)
+marks a target whose bonus is used up inside character creation, so it is not a bonus in play.
+The data migration sets it on four targets, each matched by category and exact name:
+`starting_technique_picks` and `magic_training_points` (`character_creation`),
+`attribute_free_points` (`stat`) and `max_height_band_bonus` (`height_band`). Staff edit it
+in the ModifierTarget admin. It is a column rather than a category because the four targets
+sit in three categories, and moving `attribute_free_points` out of `stat` would change what
+the statistics budget sums.
+
+**`ModifierTarget.roll_lane`** is the one answer to which lane a roll prices a sized modifier
+on the target in: the effect kind's `value_lane`, else CHECK for a target bound to a check
+type, an Aspect, a check category or a botch-immunity scope, else STAT for a stat or skill
+target, else None (summed flat). It is CHECK for every target the check seam reads, which
+prices them in the CHECK lane itself; the Bonuses band reads it, so it shows what a roll adds.
+
+**Terms (`terms.py`).** `term_label(target_name)` is a target's name as a card prints it
+(`physical_development` reads `physical development`, lowercase on purpose).
+`term_definition(target)` is its definition from the row that owns the term:
+`Trait.description` for a stat or skill target, `Aspect.description` for an Aspect target,
+otherwise the target's own `description`. `character_creation.offers.terms_for` and the
+Bonuses band both read them, so a term reads the same on a card and on the sheet.
+
 ### Distinction Lifecycle
 
 ```python
@@ -243,13 +335,15 @@ bonus once (`covenant_role_base_total`) instead of once per equipped item. See
 | `favor_invocation` / `favor_earning` | `<being> favor invocation` / `<being> favor earning`; one `Any being ...` target each | `target_being` names the being; null = any being (#4333) |
 | `income` / `reputation_gain` / `relationship_gain` / `comfort` / `fatigue_cost` | The category's own name; `reputation_gain` also `reputation_gain_society` and `reputation_gain_organization` | The five levers (#4394); see "Levers" |
 | `disguise_sight` | `mundane`, `magical` (one per `DisguiseKind` value) | Sight through a mask (#4396); see "Levers" |
+| `self_teaching` | `self_teaching` | Teaching herself magical skills (#5326); see "Levers" |
 | `botch_immunity` | Staff-named, one per scope (for example `Exploration botch immunity`) | `target_check_category` or `target_scope_check_type`, exactly one (#4386); a positive total means the character cannot botch at checks in that scope. See `checks.md` "Niche botch immunity" |
 
 ## Levers (#4394)
 
-The five IC levers ApostateCD ruled a distinction may pull (2026-09-07; XP and Kudos never):
+The five IC levers ApostateCD ruled a distinction may pull (2026-09-07; XP and Kudos never),
+and two yes-or-no levers added since (disguise sight, #4396, and teaching herself magical skills, #5326):
 one `ModifierCategory` each, read at exactly one seam through `get_modifier_total`
-(ADR-0278), by `world/mechanics/levers.py` (`lever_total`, `scale_by_percent`). A percent
+(ADR-0278), by `world/mechanics/levers.py` (`lever_total`, `scale_by_percent`, `self_teaching_granted`). A percent
 lever is integer percentage points on the amount being gained or charged (the
 `favor_earning` convention): `amount * (100 + total) // 100`, whole units, floored. A loss is
 never scaled. An unauthored target reads as 0 and the seam is byte for byte what it was.
@@ -260,8 +354,9 @@ never scaled. An unauthored target reads as 0 and the seam is byte for byte what
 | Reputation gain | `reputation_gain` / `reputation_gain`, plus `reputation_gain_society`, `reputation_gain_organization` | `societies.renown._reputation_gain_for` at `bump_society_reputation` and `bump_organization_reputation`, the chokepoints every regard write goes through (renown awards, stakes, crime) | percent on a positive delta only; the general target and the leg's target add; legend untouched (ADR-0249). The award loops read the percent once (`reputation_gain_percent`) and pass `scale_gain=False` so a deed records what each society actually moved by; creation's connection and enemy seeds pass `scale_gain=False` too, since a starting seed is where the character begins, not regard gained in play |
 | Relationship gain | `relationship_gain` / `relationship_gain` | `relationships.services._relationship_gain_for` in `apply_affection_shift`, for the sheet whose regard moves | percent on a positive amount; conflict is not a gain. The SHIFT_AFFECTION consequence handler reports the scaled shift and names a gain scaled to nothing `no_gain`, not a repeat |
 | Comfort | `comfort` / `comfort` | `locations.comfort_effect.comfort_level_for_character`, the residence read behind the AP-regen comfort modifier | flat shift in comfort levels, clamped to 1-10. Read when the residence modifier is re-materialized: on a residence or room-comfort change, and (`refresh_comfort_lever`) when a distinction carrying a comfort effect is granted, ranked up or removed, and once at the end of finalize, after the picks (before #4394 a new character's residence modifier was never computed at all: finalize assigns the home directly, so the tenancy grant's residence default saw a chosen residence and skipped the recompute) |
-| Fatigue cost | `fatigue_cost` / `fatigue_cost` | `fatigue.services.apply_fatigue` | percent on the charged cost, floor `MIN_FATIGUE_COST`. Covers every action charged through `apply_fatigue` (actions, moves under load, combat); technique fatigue (`apply_technique_fatigue`, magic's own charge) is not a lever seam |
+| Fatigue cost | `fatigue_cost` / `fatigue_cost` | `fatigue.services.apply_fatigue` (the price is `fatigue_cost_for`, which a resonance gain's fatigue also reads, #5327) | percent on the charged cost, floor `MIN_FATIGUE_COST`. Covers every action charged through `apply_fatigue` (actions, moves under load, combat) and the fatigue a resonance gain costs its payer (`charge_gain_fatigue`); technique fatigue (`apply_technique_fatigue`, magic's own charge) is not a lever seam |
 | Disguise sight (#4396) | `disguise_sight` / `mundane`, `magical` | `forms.services.identification.pierced_disguise_kinds`, read by the persona reveal rule (`scenes.persona_display`: `resolve_display_for_viewer`, `build_persona_display_map`, so `identity_revealed_to_viewer`, `look` and the sheet) once per page and only when an undiscovered mask is left on it | a positive total on a kind's target reveals a disguise of that kind as `<mask> (<real>)`, no `PersonaDiscovery` row and no identification check. The kind is the worn overlay's `overlay_kind`, or MUNDANE for a bare false name (`presented_disguise_kind`); a named alt is not a disguise and no sight pierces it. Not a percent: the first point is the whole effect |
+| Teaching herself magic (#5326) | `self_teaching` / `self_teaching` (`SELF_TEACHING_CATEGORY_NAME`, `SELF_TEACHING_TARGET_NAME`) | `world.mechanics.levers.self_teaching_granted`, read by `world.magic.services.tradition_teaching.build_teaching_context` for a character with a no-mentor weekly allocation on a Magic skill (`create_training_allocation`, `update_training_allocation`, the weekly run) | a positive total lets the character allocate weekly training on a Magic skill with no mentor. Yes or no: staff give the effect the value 1, and a larger value, a higher rank or a second source adds nothing. Staff put it on a prodigy distinction and on the `unbound` distinction. See `magic.md` "Which Traditions teach which skills" |
 
 The rows are content (#2698): staff author the categories and targets (`world/seeds/levers.py`
 `ensure_lever_targets` creates them on a dev or E2E database under `SEED_SAMPLE_CONTENT`), and a

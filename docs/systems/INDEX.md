@@ -94,20 +94,45 @@
   `Affinity` row by foreign key: the picked Gift resonance's in character creation, the resonance on
   the student's Major Gift thread in the Academy), tuned by the `TraditionTeachingConfig`
   singleton. Fit adds a flat bonus to the pool only when the draft has some training, and eases
-  Academy course checks; it never gates. The Gift stage validates `draft_data["magic_skills"]`
+  Academy course checks; it never decides who may teach (that is the teacher rule below, #5326). The Gift stage validates `draft_data["magic_skills"]`
   against the pool and finalize writes it. Aura-based fit is #4672; the starting aura comes from the weighted resonance picks (#5123).
   `SCHOOLING_MAX_RANK_BY_STATE`
   (`character_creation/constants.py`) sets which states open which stances: LIVING_MASTERS up to
   rank 2, TEACHERS_GONE up to rank 1, SELF_TAUGHT none. CG skill points never buy a Magic skill or
-  one of its specializations. A character catches up by use, weekly training, or an Academy
+  one of its specializations. A character catches up by use, weekly training with a mentor whose
+  Tradition teaches the skill (no magical skill is learned by self-study, #5326), or an Academy
   `SKILL_COURSE` offer: `SkillCourseOfferDetails` and `SkillCourseEnrollment` in `npc_services`,
   the handler `run_skill_course_offer` (enroll once for coin and a Golden Hare, then rolled
   sessions at AP each, one per course per game week, development scaled by `TrainingOutcomeAward`,
   every refusal charging nothing). Trainer-menu price line: `OfferPrice`, `format_offer_price`,
-  `InteractionOfferSerializer.price` (a course under a Tradition adds `teaching_line` and `fit_line`; `_course_ease` in `npc_services/effects.py` lowers the check difficulty). `train_skill` and `points_to_next_boundary` in
+  `InteractionOfferSerializer.price` (a course under a Tradition adds `teaching_line` and `fit_line`, and `outsider_line` for a student whose own Tradition does not teach its governed skill; `_course_terms` in `npc_services/effects.py` returns the fit ease that lowers the check difficulty and the outsider's added difficulty). `train_skill` and `points_to_next_boundary` in
   `world.skills.services`. `AcademyOfferApCostError` replaced `TrainOfferMisconfiguredError`;
   `_academy_for` is shared by TRAIN, the course and settle-obligation. Three Required content
   TUNING rows. Details: [magic.md](magic.md) "Tradition training and Academy skill courses".
+- **Which Traditions teach which skills (#5326, ADR-5326):** no Magic-category skill is learned by
+  self-study. `Tradition.taught_skills` (M2M `Skill`, reverse `teaching_traditions`, limited to the Celestial and
+  Abyssal affinities' skills: Heroism and Villainy; Reflection is taught by every Tradition with no tick; a
+  fighting style's skill is taught by the Traditions in `CombatStyle.taught_by`) and the rule module
+  `world/magic/services/tradition_teaching.py` (`tradition_teaches`, `is_tradition_governed`, `is_outsider`,
+  `TeachingContext`, `build_teaching_context`, `build_outsider_context`, `traditions_offered_in_creation`,
+  `training_verdict` -> `TrainingVerdict.refusal`, `training_asking_refusal`, `mentor_acceptance_refusal`,
+  `taught_affinity_skill_filter`, `taught_affinity_skill_names_by_tradition`; value types in
+  `world/magic/types/tradition_teaching.py`) answer every question for creation, weekly training and
+  courses. `create_training_allocation` / `update_training_allocation` refuse a Magic skill with no teacher and another of
+  her own characters as mentor, and naming a mentor only asks her (nothing about her is checked). A mentor must
+  agree (ruled 2026-11-28): `TrainingAllocation.mentor_accepted_at`, `world/skills/mentoring.py`
+  (`accept_mentoring`, `decline_mentoring`, `stop_mentoring`, `mentoring_for_account`, `answerable_allocation_ids`),
+  `AnswerMentoringAction`, telnet `training requests|accept|decline|stop` and the training viewset's `mentoring/`,
+  `accept-mentoring/`, `decline-mentoring/` and `stop-mentoring/` routes; a mentor who has not agreed counts as no
+  mentor. `process_weekly_training` asks again for every standing allocation and skips a stale one with one
+  narrative line and no AP spent. A course in a governed skill is refused at authoring (`SkillCourseOfferDetails.clean`) and at
+  enrollment (`_refuse_closed_course`); an outsider's session adds
+  `TraditionTeachingConfig.other_tradition_course_difficulty` (`CourseTerms`). Creation offers a draft only the
+  affinity skills its Tradition teaches (`training_skills`, `reconcile_magic_training`,
+  `TraditionSerializer.taught_skill_names`). The one exception is the `self_teaching` lever a staff-authored
+  distinction effect can grant (`world.mechanics.levers.self_teaching_granted`). Three Required content TUNING
+  rows (`affinity-skills-taught`, `governed-skills-taught`, `courses-taught-by-their-tradition`). Details: [magic.md](magic.md) "Which
+  Traditions teach which skills".
 
 - **Drift correction (#4733, slice 4 of #4672):** a deed (`DEED_GAIN_SOURCES` /
   `NON_DEED_GAIN_SOURCES` in `constants.py`, a total classification of `GainSource`) that grows
@@ -144,7 +169,7 @@
   `strength` a rank; `reason_text`), or a Rally or a GM kindled it (`Kindling`, `source`
   RALLY/GM, ends with its fight or scene). Staff author `KindledStrengthTier` (rank, name, `min_bond_tier`,
   `min_severity`, `pull_levels`, `give_in_max_depth`, `give_in_bonus_percent`, `give_in_ease_tenths`,
-  `dig_deep_scale_percent`, `earn_percent`, and since #5231 `cast_power`), the singleton `KindlingConfig` (`harm_property`, and since #5181 `instant_percent` and `claim_percent`),
+  `dig_deep_scale_percent`, `earn_percent`, and since #5231 `cast_power`), the singleton `KindlingConfig` (`harm_property`, and since #5327 `recorded_act_days`),
   `KindledDeedAward`, `AnimaRitualResonanceAward` and `RallyKindlingStrength` on one admin page; `Resonance.feeling` (Property FK)
   and `missions.MissionTheme` (`themes` on `MissionTemplate` and `MissionOption`) feed the
   situations. Six new covenants `Situation` members (`THREAD_ANCHOR_PRESENT`, `OWN_FEELING`,
@@ -158,16 +183,34 @@
   replaced `fury_anchor`), Dig deep and Rally by resonance (`dig_deep(participant, resonance=)`,
   `declare_rally(..., resonance=)`, `CombatRoundAction.rally_resonance`, `record_rally_kindling`), GM
   `kindle_by_gm` (action `stage_kindle`, `gm_list_kindling`; telnet `stage kindle`). Earning:
-  `award_kindled_deeds` writes `GainSource.KINDLED_DEED` grants (`ResonanceGrant.source_kindling_situation`, and `deed_label`, what the character did in her own words, from `KindlingAct.label`; since #5181 only `instant_percent` of a deed arrives at once, and
-  `claim_percent` is added to `CharacterResonance.kindled_unclaimed`), and a mission option's `feeds` shows what it would earn.
-  Claiming (#5181, `services/claiming.py`): `claim_kindled`, `pending_claim_from`, `record_pending_claim`,
-  `waiting_resonances`, `GainSource.KINDLED_CLAIM`, `ClaimFieldsMixin` on the pose and journal serializers
-  (`claim`, `claim_resonance_ids`; answers `claim_lines`), `ClaimedResonance`; `GET /api/magic/kindled-resonances/`
-  lists `unclaimed` and `claim_verb`; telnet `pose/claim`, `pose/claim <resonance>,...=<text>`; React `ClaimRow`.
+  `award_kindled_deeds` pays only an authored choice (a mission option's theme, `CHOSEN_DEED_SITUATIONS`), in full at once, as `GainSource.KINDLED_DEED` grants (`ResonanceGrant.source_kindling_situation`, and `deed_label`, what the character did in her own words, from `KindlingAct.label`), whether or not the resonance is in her aura (never a Primal one she lacks); every other situation only suggests (#5327, ADR-5327). A mission option's `feeds` shows what its theme pays.
+  Marking (#5327, `services/marking.py`, `models/recorded_act.py`): every other act that has an award row is written
+  down as a `RecordedAct` with `RecordedActSuggestion` rows; a pose or journal entry that names a resonance and
+  points at an act (`reach_act_id` with `reach_resonance_id`) pays it at once as `GainSource.MARKED_ACT`:
+  `pending_mark_from`, `record_pending_mark`, `mark_base_amount`, `weekly_percent_paid` (staff table
+  `WeeklyMarkReturn`), types `PendingMark`, `MarkResult`, `WeeklyStanding`, error `MarkError`. Each gain
+  costs someone fatigue (`Affinity.gain_fatigue`; `services/gain_fatigue.py`: `charge_gain_fatigue`,
+  `gain_fatigue_payer`; `fatigue_cost_for`, `fatigue_room` and `add_fatigue_points` in `world/fatigue/services.py`;
+  type `GainFatigueCharge`). A witness's pick on a pose that named no resonance waits for the poser
+  (`PoseEndorsement.awaiting_acceptance`; `accept_pose_proposal`, `decline_pose_proposal`,
+  `change_pose_endorsement`, `withdraw_pose_endorsement`; REST `POST /api/magic/pose-endorsements/<id>/change|accept|decline/`,
+  DELETE for the endorser's own). Only the scene's GM and staff name a tag's resonance outside the character's
+  aura and nobody tags her own character (`create_dramatic_moment_tag`, `is_scene_gm_or_staff` in
+  `world/scenes/services.py`; a system outcome passes `by_system=True`, charges no fatigue and skips both rules). Staff and
+  the scene's GM undo a reward (`services/undo.py`: `undo_resonance_grant`, `may_undo_grant`,
+  `REWARD_SCENE_PATHS` for the six scene-bound rewards; `ResonanceGrant.nullified_at`, `nullified_by`;
+  `POST /api/magic/resonance-grants/<id>/undo/` answers `{id, nullified_at}`; `ResonanceUndoError`). `RecordedAct.act_phrase`
+  keeps the act's label without the target's name so each reader of a pose sees the target under the name they know
+  (`pose_marks._act_text`). Five Required content rows report what marks need (`weekly-mark-returns`,
+  `affinity-gain-fatigue`, `affinity-claim-verbs`, `kindled-deed-awards`, `kindled-strength-tier`). Claiming (#5181) is removed. Readers: `GET /api/magic/recorded-acts/?character_sheet=<id>`
+  (`RecordedActViewSet`) and telnet `acts` (each act by its own id, newest 20) list the acts a mark can point at, both from
+  `services/marking.pointable_acts_queryset`; the web "Pointing at" row is `ReachRow.tsx`; `act_marks` and
+  `pending_picks` ride on the pose feed and the live frame (`services/pose_marks.py`). Why intent is said by
+  the player and checked by people: `docs/adr/adr-5327-resonance-is-earned-by-attested-acts-and-situations-only-suggest.md`.
   Rates (#5181): `Affinity.earn_rate_percent` scales what `grant_resonance` records except for
   `AFFINITY_RATE_EXEMPT_SOURCES` (read from the affinity of the resonance earned since #5231, whoever earns it),
   `Affinity.learn_rate_percent` scales `credit_technique_progress` (still by the main affinity), and
-  `Affinity.claim_verb` is the claiming word. `Affinity.kindled_boost_percent` (#5231) scales the pull levels and
+  `Affinity.claim_verb` is the verb of a mark's private line. `Affinity.kindled_boost_percent` (#5231) scales the pull levels and
   the cast power a kindled resonance of that affinity gives. Reflections: `Reflection` and
   `SettlingRite` (`models/reflection.py`), `GainSource.EMBRACED_DEED`, `reflectable_for`,
   `record_reflection`, `unsettling_resonance`; pose and journal actions take `reflect_*` kwargs.
@@ -177,9 +220,38 @@
   `givein=<resonance>:<tier>`. React: `KindledResonancesPanel`, `ReflectingOnRow`. Journeys:
   `test_your_resonances_journeys`, `test_kindled_dig_deep_and_rally_journeys`,
   `test_surrendering_control_to_fury_journeys`, `test_earning_kindled_deeds_journeys`,
-  `test_reflection_journeys`, `test_drift_correction_journeys`, `test_claiming_kindled_journeys`. Details: [magic.md](magic.md)
-  "Kindled resonances"; why a deed pays part at once and sets a share aside:
-  `docs/adr/adr-5181-a-kindled-deed-pays-part-at-once-and-sets-a-share-aside-to-claim.md`; why Fury's anchor became a resonance: `docs/adr/adr-5124-furys-anchor-person-became-a-kindled-resonance.md`.
+  `test_reflection_journeys`, `test_drift_correction_journeys`. Details: [magic.md](magic.md)
+  "Kindled resonances"; why Fury's anchor became a resonance: `docs/adr/adr-5124-furys-anchor-person-became-a-kindled-resonance.md`.
+
+- **Affinity skills and the bonus resonance check (#5308) [BUILT & WIRED]:** staff link one Magic skill to
+  each affinity (`Affinity.skill`, a one-to-one to `Skill`, so Villainy, Heroism and Reflection) and set
+  `Affinity.spend_worth_floor_percent`. Every earned resonance gain rolls one bonus check per affinity it pays:
+  `ResonanceGainConfig.bonus_check_type` and `bonus_difficulty_level` name the check, the act's own stat
+  replaces its stat and the affinity's skill is added (`services/resonance_checks.py`: `roll_gain_bonus`,
+  `roll_spend_worth`, `act_stat`, `worth_clause`; type `GainBonus`, `NO_GAIN_BONUS`). The staff table
+  `ResonanceCheckAward` (an `OutcomeTierAward`: `gain_bonus_percent`, `spend_worth_percent`) says what each
+  result is worth, and `ResonanceGainSourceStat` names the stat a source rolls when the act rolled none.
+  `GAIN_BONUS_EXEMPT_SOURCES`, `GAIN_BONUS_CALLER_ROLLED_SOURCES` and `GAIN_BONUS_ROLLED_SOURCES`
+  (`constants.py`) split every `GainSource`; `grant_resonance` takes `act_stat=` and `gain_bonus=` and records
+  `ResonanceGrant.bonus_outcome` and `bonus_percent`. Pulls and kindled casts roll a worth check instead:
+  `PullActionContext.check_type`, `ResonancePullResult.worth_by_affinity`,
+  `spend_resonance_for_pull(worth_by_affinity=)`, `PowerTermContext.resonance_worth_percent`;
+  `commit_combat_pull` now returns the pull result. A deed she chose in a Celestial or Abyssal resonance a character does not hold earns it
+  (`kindled_resonances(include_named_unheld=True)`, set by `award_kindled_deeds` and the mission preview), through
+  rows on `CHOSEN_DEED_SITUATIONS` only (a mission option's theme); since #5327 that holds for every
+  resonance, and every other row only suggests. The entry flourish accepts an unheld resonance. A pose can name the resonance it reaches for with no act (`PoseResonanceReach`,
+  `services/reach.py`: `pending_reach_from`, `record_pending_reach`, `resolve_reach_name`; `ReachError`;
+  `Interaction.cached_resonance_reach`; wire field `reach_resonance_id`, payload `reached_resonance`; telnet
+  `pose/reach <resonance>=<text>`), and an endorsement of a reached pose pays that resonance
+  (`create_pose_endorsement(resonance=None)`; on a pose that named none it takes any resonance and waits for the poser). The daily residence and worn-piece ticks write
+  `TrickleAccrual` rows (`TrickleSource`) instead of granting; an anima ritual harvests them
+  (`harvest_trickles` in `services/ritual_bond.py`, `GainSource.TRICKLE_HARVEST`, `HarvestedTrickle`,
+  `AnimaRitualPerformance.outward_bonus_outcome` and `outward_bonus_percent`), and `waiting_trickles(sheet)`
+  feeds the `waiting_trickle` field of `GET /api/magic/kindled-resonances/` and telnet `resonances`. The
+  settling rite adds the skill of the affinity it converts toward. Journeys:
+  `test_affinity_skill_journeys`; properties: `fuzz/test_affinity_skill_properties`. Details:
+  [magic.md](magic.md) "Affinity skills and the bonus resonance check" and
+  `docs/adr/adr-5308-every-earned-gain-rolls-once-per-affinity-and-trickles-wait-for-the-anima-ritual.md`.
 
 - **Thread retune (slice 6 of #4672, reshaped by #5123):** `services/thread_resonance.py` moves
   part of one `ThreadResonance` row of a thread to another resonance's row through the SERVICE
@@ -338,10 +410,19 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     latent provisioning at CG + `gift_resonances_for` (the four cast sites; the thread's
     resonances in row order, #5123).
   - **Anima / rituals:** `CharacterAnima`, the personal anima ritual (a SCENE_ACTION
-    `Ritual`; performed through `PerformRitualAction`, web Perform button and
-    telnet `ritual anima`, #4451), the ritual with a partner (#5181: `start_partner_ritual`, `resolve_ritual_request`,
-    `apply_ritual_bond`, `AnimaRitualResonanceAward`, `GainSource.ANIMA_RITUAL`, `Affinity.ritual_partner_fatigue`; telnet
-    `ritual anima <partner>`; `PersonaMenu.anima_ritual_available`; journey `test_anima_ritual_partner_journeys`),
+    `Ritual`, never performed alone since #5280: the web dispatch, the bare verb and the
+    ritual's own name all refuse with "Name someone else to take part in your ritual."), the ritual
+    with a partner (#5181, #5280, ADR-5280: `start_partner_ritual`, `check_partner_ritual`,
+    `resolve_ritual_request`, `ritual_succeeded`, `ritual_earning_parts`, `apply_ritual_bond`,
+    `AnimaRitualResonanceAward`, `GainSource.ANIMA_RITUAL`, `Affinity.ritual_partner_fatigue`; telnet
+    `ritual anima <partner>`; `PersonaMenu.anima_ritual_available`), its two resonance picks
+    (`RitualCheckConfig.primal_resonance` and `outward_resonance`; `anima_ritual_choices`,
+    `set_up_anima_ritual_resonances`; `/api/magic/anima-ritual/`), the partner's answer
+    (`AnimaRitualPerformance.endorsement`, `answer_anima_ritual`, `lapse_pending_endorsements`,
+    `EndorseAnimaRitualAction`; `/api/magic/anima-ritual-endorsements/`; telnet `ritual endorse` and
+    `ritual withhold`), and attunement (`attune_anima_ritual`, `AttuneAnimaRitualAction`,
+    `AnimaConfig.attunement_*`; telnet `ritual attune`); journeys `test_anima_ritual_partner_journeys`,
+    `test_attuning_the_anima_ritual_journeys`,
     `AnimaRitualPerformance`, `SoulfrayConfig`, `MishapPoolTier`,
     `TechniqueOutcomeModifier`. `ANIMA_BANDS` + `anima_band_for(current, maximum)`
     (`constants.py`, PLACEHOLDER labels pending Apostate rewrite) derive the
@@ -544,8 +625,12 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     `ResonanceAlignmentBoonTier` (authored ALIGNED boon tiers per affinity/magnitude band)
   - **Spec C Resonance Gain (endorsements + audit — #1138):** `ResonanceGainConfig`
     (singleton pk=1 tuning surface), `PoseEndorsement` (weekly deferred; `endorser_sheet`
-    FK, `resonance` FK (PROTECT), `persona_snapshot` FK to `scenes.Persona` (SET_NULL),
-    unique `(endorser_sheet, interaction)`), `SceneEntryEndorsement` (immediate flat
+    FK, `resonance` FK (PROTECT), `persona_snapshot` FK to `scenes.Persona` (SET_NULL;
+    the endorsee's face), `endorser_persona` FK to `scenes.Persona` (RESTRICT, so a mask that endorsed cannot be deleted; the face the
+    endorser wore when endorsing, what the endorser badge shows, #5290; on the shared
+    `EndorsementBase`, so all four endorsement tables carry it),
+    unique `(endorser_sheet, interaction)`; `awaiting_acceptance` since #5327 marks a witness's proposed
+    resonance that waits for the poser, and settlement skips it), `SceneEntryEndorsement` (immediate flat
     grant; same FK shape, unique `(endorser_sheet, endorsee_sheet, scene)`),
     `StylePresentationEndorsement` (#1152 — immediate flat grant like scene-entry, keyed
     on the endorsee's claimed resonance rather than a pose; immutable, create+retrieve
@@ -557,13 +642,15 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     `PoseUnit` (`frontend/src/scenes/components/`) — `kind` prop is `'pose' | 'entry' |
     'style'` (style added #2031), POSTing to `pose-endorsements/` /
     `scene-entry-endorsements/` / `style-presentation-endorsements/` respectively.
-  - **Residence declaration + room aura, live end-to-end (#2036):** the `ROOM_RESIDENCE`
-    daily-trickle `GainSource` above is reachable via a full declare→tag→tick loop —
+  - **Residence declaration + room aura, live end-to-end (#2036):** the room residence daily
+    trickle (`TrickleSource.ROOM_RESIDENCE` since #5308; the `GainSource` of that name is
+    legacy and no longer written) is reachable via a full declare→tag→tick loop:
     `SetPrimaryHomeAction` (`world.locations.services.set_primary_home`) writes
     `CharacterSheet.current_residence`, `tag_room_resonance`/`untag_room_resonance`
     (`world.magic.services.gain`) write/remove the room's aura as a
-    `LocationValueModifier(key_type=RESONANCE)` row, and `residence_trickle_tick()` grants
-    resonance for the intersection of tagged and claimed resonances. `StartingArea
+    `LocationValueModifier(key_type=RESONANCE)` row, and `residence_trickle_tick()` writes a
+    `TrickleAccrual` row (an anima ritual harvests it, #5308) for the intersection of tagged and
+    claimed resonances. `StartingArea
     .grants_residence_tenancy` auto-grants a CG starting tenancy so a new character reaches
     the gate with zero manual step. A Sanctum's Ritual of Homecoming happens to write the same
     row shape onto its own room, so a resident Sanctum owner trickles from Homecoming growth
@@ -774,6 +861,15 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     drafts/{id}/personalization-options/`. Supersedes part of ADR-0136 ("personalization
     starts at level 3"). See `docs/systems/magic.md`'s "Technique personalization"
     section and `docs/systems/character_creation.md`'s Magic API section.
+  - **The Glimpse's cards and memory (#5292, ADR-5292):** an answer of Trigger, The
+    Reflection, Tone or Consequence carries one card, free with the answer (a
+    `DistinctionOffer` of the Glimpse chapter, always bundled); every axis takes one
+    answer. `GlimpseMemory` (`CharacterAura.glimpse_memory`,
+    `DistinctionOffer.glimpse_memory`, `Beginnings.no_glimpse_memory`).
+    `services/glimpse.py`: `write_glimpse(aura, *, by_staff, answers, story)` (the one
+    in-play write; final for the player), `give_glimpse_cards(aura)`,
+    `set_glimpse_memory(aura, memory)`, `player_can_finish_glimpse(aura, *, path_id)`.
+    Draft side: `world/character_creation/glimpse.py` and `offers.glimpse_cards(draft)`.
   - **Guided Glimpse Story (#2427):** `GlimpseTag` (`models/glimpse.py`, content model —
     `CONTENT_MODELS` `magic.glimpsetag` — `axis` (`GlimpseTagAxis`), `name`, `slug`
     natural key, `description`, `example`, `sort_order`, `is_active`, `stands_alone`
@@ -861,10 +957,12 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     `refresh_resonance_alignment(*, character_sheet)` / `clear_resonance_alignment(*,
     character_sheet)` (ALIGNED presence buff, wired to `Character.at_post_move` /
     `at_pre_move` / `at_post_unpuppet`)
-  - Outfit trickle (Spec D PR1): `outfit_daily_trickle_for_character(sheet) -> int` —
-    issues `ResonanceGrant` rows (source=OUTFIT_TRICKLE, `outfit_item_facet` typed FK)
-    for each worn item with matching facets; `resonance_daily_tick()` now calls this
-    alongside residence trickle
+  - Outfit trickle (Spec D PR1, changed by #5308): `outfit_daily_trickle_for_character(sheet) -> int`:
+    writes `TrickleAccrual` rows (source=OUTFIT_TRICKLE, `outfit_item_facet` typed FK) for each
+    worn item with matching facets, and returns how many; the rows wait until an anima ritual
+    harvests them as `GainSource.TRICKLE_HARVEST` grants. `ResonanceGrant` rows with source
+    OUTFIT_TRICKLE exist only from before #5308. `resonance_daily_tick()` calls this alongside
+    the residence trickle
   - Effect palette (#1584):
     `ensure_effect_palette_content()` (`world/magic/effect_palette_content.py`) — idempotent
     entry point that seeds all 9 castable effects (Summon Spirit, Aegis Field, Mirror Ward,
@@ -905,7 +1003,9 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     `get_character_cast_check(character)` (`services/anima.py`) — resolves the
     per-character CheckType for cast resolution.
     `get_character_anima_ritual(character)` (`services/anima.py`) — retrieves the
-    character's personal SCENE_ACTION `Ritual` (their anima ritual).
+    character's personal SCENE_ACTION `Ritual` (their anima ritual): the one her roster
+    entry knows (`CharacterRitualKnowledge`), never her account's (#5280);
+    `character_scene_action_rituals(character_id)` is the shared query.
     `provision_player_anima_ritual(...)` (`services/anima.py`) — updated to point
     `RitualCheckConfig.check_type` at the per-character check so ritual and technique
     casts roll the same personal check.
@@ -1582,11 +1682,15 @@ Persistent states that modify capabilities, checks, and resistances with stage p
   opponents, and `absorb_pool` / `reflect_damage` find their condition by field, not by name.
   See `docs/systems/conditions.md` "Condition effects combat reads".
 - **Conditions react when someone is struck (#4584, ADR-4584-A) [BUILT & WIRED]:**
-  `ConditionTemplate` fields `forces_attack_on_source` (provoke; `provoking_source_by_target`),
+  `ConditionTemplate` fields `forces_attack_on_source` (provoke; `provoking_instances_by_target`),
   `source_guards_bearer` (standing guard; `guardians_by_target`), `spares_source` (#4759; an NPC
   spares the source and its wards, read by NPC targeting, `untargetable_participant_ids`, #4811), `prevents_knockout` (grace;
   `knockout_preventing_instance`) and `retaliation_damage` / `retaliation_damage_type` /
-  `retaliation_condition` (strike-back; `retaliating_instances`). `UNTIL_USED` conditions end by
+  `retaliation_condition` (strike-back; `retaliating_instances`). Each of these moments (and an
+  `UNTIL_USED` spend) tells the room an authored `<moment>_narration` line on the template, else a
+  plain one: `narrate_reactive_moment`, `fill_reactive_line` in `world/conditions/reactive_narration.py`
+  (#4587; `ReactiveMoment`, `SpendNarration` in `conditions/constants.py`; provoke/guard instances come
+  from `provoking_instances_by_target` and `standing_guard_instance`). `UNTIL_USED` conditions end by
   use: `spend_condition_use`, `spend_contributing_conditions`, `spend_conditions_by_id`;
   `condition_contributions` records `condition_instance_id`, and previews never spend. See
   `docs/systems/conditions.md` "Condition effects combat reads" and
@@ -1737,6 +1841,15 @@ descriptor overlay, cosmetic editing, and shapeshift slots.
   render composition (viewer-gated); real-vs-fake truth ledger; cosmetic vs disguise;
   PC-to-PC identification loop (familiarity-staged intellect+Investigation check vs.
   the illusion-piercing contest, kept distinct)
+- **A face's own description and portrait (#4033, #4889, BUILT):** `Persona.description`
+  (`mask_description`, read by `look` and the sheet for a viewer who has not seen through the
+  face), `world.scenes.face_services` (`set_persona_description`, `set_face_portrait`,
+  `sync_persona_portrait`, `pickable_portrait_media`), `FacePlaceholderConfig` +
+  `placeholder_portrait_url` / `persona_face_url` (`world.conditions.thumbnail_services`),
+  `CloudinaryGalleryService.copy_image` and `enforce_player_media_limits` under
+  `lock_player_media` (`world.roster.services.gallery_services`), the `set-description`,
+  `set-portrait` and `portrait-choices` persona actions and the alternate self's `set-portrait`.
+  See [appearance_and_identity.md](appearance_and_identity.md) and [scenes.md](scenes.md).
 - **Status:** design (slices 1-4); **slice 5 (PC-to-PC identification loop) BUILT,
   #1107** — `identify` registry action + telnet `CmdIdentify` + `PersonaMenu`
   web dispatch; depends on #1044. **Look now gated the same way as the sheet (#4030,
@@ -3308,6 +3421,14 @@ Character identity, appearance, demographics, and guise system.
   requester's own characters and so returned nothing to a visitor and everything on the
   account to an owner. Styles: `frontend/src/character_sheets/sheet.css` under
   `.refsheet`.
+- **The Bonuses band (#5206):** the payload's `bonuses` (`_build_bonuses`, `BonusGroupEntry` /
+  `BonusRowEntry` / `BonusSourceEntry` in `types.py`) lists every bonus total by kind and what
+  gave it, built from `world.mechanics.bonuses.bonus_groups_for_sheet`. It is built only when
+  the stats section shows, so it follows `stats_visibility`. `BonusesBand.tsx` draws it on the
+  Sheet tab under Abilities. See `character_sheets.md` "The Bonuses band".
+- **`compose_fullname(key, family_name)` (#5206):** the real full name, the family's name added
+  only to a key that does not already end with it; the identity section and the
+  character-creation waiting sheet both call it.
 - **Integrates with:** roster (character management, `set_profile_picture` wears a look,
   `TenureMedia.look`), character_creation (sheet setup),
   gm (table update requests apply prose rewrites), stories (`Era` stamps),
@@ -3389,6 +3510,20 @@ services on a live sheet (`sheet_writers.py`, #4221), shared with staff edit mod
   life-stage-tagged. See [character_creation.md](character_creation.md)'s "Question
   kinds and connections" subsection and ADR-0277.
 - **Integrates with:** All character-related systems (traits, skills, magic, sheets)
+- **The waiting sheet (#5206):** `sheet_preview.build_waiting_sheet(draft)` lays a submitted
+  draft out in the in-game sheet's typed sections, reading only, plus the waiting page's own
+  keys (`WaitingSheetPayload`). `GET /api/character-creation/drafts/{id}/sheet/`
+  (`WaitingSheetSerializer`) serves it to the draft's account and staff while the
+  application is in `sheet_preview.WAITING_STATUSES` (submitted, in review, revisions
+  requested); anyone else gets 404. Finalize's writers gained read halves that finalize and
+  the builder both call (`whisper_lines`, `planned_introductions`, `starting_locked_xp`,
+  `origin_story_state_for`, `magic_writer.creation_affinity_base` / `creation_seed_amounts`,
+  and outside the app `starting_grant_for`, `item_grants_for`, `starting_languages`,
+  `species_gift_grants`, `creation_technique_forms`, `creation_next_signature`,
+  `glimpse_nudged_shares`, `rounded_aura_shares`). `tests/test_waiting_sheet_parity.py`
+  approves a full draft and compares the two sheets key by key. The page is
+  `/characters/create/sheet` (`WaitingSheetPage.tsx`), linked "Review Sheet" from the Review
+  stage. See character_creation.md "The waiting sheet".
 - **Officially dead (#4396):** a Final Touches door names the established face the world meets
   while the character's own is believed dead (`draft_data.officially_dead`, `_write_officially_dead`:
   `create_persona` + `set_persona_profile` + `set_active_persona`, `believed_deceased` on the
@@ -5387,7 +5522,7 @@ register as additional kinds.
 - **TRAIN offers — Academy training (#2440):** `NPCRole.teaches_tradition` (nullable FK →
   `magic.Tradition`, `SET_NULL`) scopes which tradition's signature techniques a trainer
   role can teach; `TrainOfferDetails` (1:1 per-offer details — `technique` FK, `learn_ap_cost`,
-  `gold_cost`) authors **one offer row per teachable technique** (mirrors how MISSION/PERMIT
+  `gold_cost`, `instruction_bonus`, #2741) authors **one offer row per teachable technique** (mirrors how MISSION/PERMIT
   enumerate per-template/per-kind rows — the smallest shape consistent with MENU/POOL
   selection; MENU-mode already lists every eligible offer as its own menu line). Handler
   (`run_train_offer`): resolve the Academy (`offer.role.faction_affiliation`) → obligation
@@ -5478,7 +5613,9 @@ register as additional kinds.
   `contribute_to_technique_progress` with a learning check. The learner
   rolls intellect ("Technique Training" `CheckType`, seeded by
   `ensure_technique_training_content()`) plus the skills staff map to
-  `TECHNIQUE_LEARNING`; the seed names no skill (#4547). The
+  `TECHNIQUE_LEARNING`, plus the technique's own casting skill (its skill, else its casting
+  style's) through `magic_skills.technique_learning_terms`, counted once (#2740; the seed
+  names no skill, #4547). The
   check outcome maps to a dev-point multiplier via
   `TrainingOutcomeAward(OutcomeTierAward)` (botch/failure=0×, partial=0.5×,
   success=1.0×, critical=1.5×). AP is always spent; only dev-point yield
@@ -5486,7 +5623,11 @@ register as additional kinds.
   `dev_points` + `ap_to_spend` as co-equal params (decoupling AP from
   dev points). Difficulty: `target_difficulty = (technique.tier × step)
   − (learner_level // divisor) − teacher_skill_bonus
-  + (self_study_penalty if teacher is None)`. Four tuning knobs on
+  + (self_study_penalty if neither a player teacher nor an Academy trainer taught it)`.
+  A meter an Academy TRAIN offer opened (`TechniqueProgress.source = ACADEMY_TRAINING`) is paid
+  instruction (#2741): no self-study penalty, and its `instruction_bonus` (copied from
+  `TrainOfferDetails.instruction_bonus` at acceptance by `charge_and_learn`) joins the roll as
+  one labelled `CHARACTER` modifier, "Academy instruction". Four tuning knobs on
   `GiftAcquisitionConfig`.
 - **Player-facing training trigger (#2739):** the production caller #2727 shipped
   without. `TrainTechniqueAction` (`actions/definitions/technique_training.py`, key
@@ -5496,7 +5637,7 @@ register as additional kinds.
   create one: accepting a teaching offer or an Academy TRAIN offer), resolves a
   co-present teacher (`progress.teacher_tenure`'s character sharing the learner's
   room *at session time* — Decision 3a: never a location hard-block, silent
-  self-study fallback otherwise, true for both PC-teacher and Academy meters), and
+  self-study fallback otherwise; an Academy meter is never self-study, #2741), and
   calls `resolve_training_check`. `ap_to_invest` defaults to 1 (no base-session-cost
   constant exists yet) and is rejected when non-positive; the action does not
   pre-bound it further — the seam spends it in full and raises
@@ -7431,6 +7572,17 @@ Unified modifier system — categories, types, sources, and per-character modifi
   (`web/admin/power_builder/`, `_power_builder/<pk>/`): edits the application, compares every
   technique and other source of its capability at a reference character, lists near misses and
   adds a technique on a gift and path. See `mechanics.md` "Power Builder".
+- **The Bonuses band and the shared bonus valuation (#5206):** `distinction_effect_value` and
+  `value_held_effects` (`services.py`) value a held distinction effect with amplification and
+  immunity for any caller, rows or none; `get_modifier_breakdown` calls them.
+  `bonuses.bonus_groups` groups, values and filters every bonus by kind;
+  `bonus_groups_for_sheet(sheet)` feeds it a sheet's rows, worn crafted pieces and the
+  equipment walk (`equipment_walk_target_ids`), and the character-creation waiting sheet feeds
+  it a draft's cards. New column `ModifierTarget.spent_at_creation` (migrations 0484 and 0485)
+  marks the bonuses creation uses up, which the band leaves out. `ModifierTarget.roll_lane` is
+  the lane a roll prices a target's sized modifiers in (CHECK for every target the check seam
+  reads), read by the band. `terms.py`'s `term_label` / `term_definition` name and define a target the
+  same way on a card and on the sheet. See `mechanics.md` "The Bonuses band".
 - **Levers (#4394):** five `ModifierCategory` rows (`income`, `reputation_gain`,
   `relationship_gain`, `comfort`, `fatigue_cost`) read at one seam each through
   `world/mechanics/levers.py`; see `mechanics.md` "Levers".
@@ -8329,7 +8481,7 @@ weights, speed_rank, Thread pulls). `CovenantRank` = administrative authority
     vow are on the style [BUILT & WIRED]. Since #4921 a player chooses the style in
     creation (`CharacterDraft.selected_combat_style`, `GET
     /api/character-creation/combat-styles/`, `world.character_creation.magic_training`:
-    `taught_styles`, `training_skills`, `reconcile_combat_style`) and the Sphinx's
+    `taught_styles`, `training_skills`, `reconcile_magic_training`) and the Sphinx's
     `SphinxVerdict.style` (`SphinxStyleLine`, `style_fit.style_lists_vow`) says whether it
     suits a vow [BUILT & WIRED].
     Nullable `focus_pick` on `VowAddedEffect` / `VowSituationalPerk` /
@@ -8651,7 +8803,7 @@ weights, speed_rank, Thread pulls). `CovenantRank` = administrative authority
 - **Source:** `src/world/covenants/`
 - **Details:** [covenants.md](covenants.md)
 
-### Standoffs (#4145, #4354, #4361, #4373, #4415, #4441)
+### Standoffs (#4145, #4354, #4361, #4373, #4415, #4441, #4323)
 The moment before a fight: round zero of a `CombatEncounter`, where a party reads groups of
 creatures, presses them with social approaches and names terms that settle them. Derived
 from live (OPEN or PROPOSED) `StandoffGroup` rows, never a stored flag (ADR-4145-A). In a
@@ -8661,11 +8813,14 @@ its own group, read live from its persona (ADR-4373-A), and verbal approaches an
 language gate. Hunger, Hatred and Territory run on each group's clock and on faction rules that
 provoke; a Calm or Charmed hold that ends asks the NPC's cause again (ADR-4415-A). A player
 character who opts in, with drives and a cause of their own, can be read and pressed by other
-player characters as a persona group (ADR-4441-A).
+player characters as a persona group (ADR-4441-A). The terms that settle the last group are the
+only act that pays: the character's own resonance, renown and, when another player's character
+witnessed it, a legend deed, graded by the roll's result tier (ADR-4323).
 
 - **Models:** `CreatureDrive`, `FactionRule` (was `RegardRule`), `StandoffApproach`,
   `StandoffTerms`, `StandoffConfig` (singleton), `StandoffCauseGloss`, `StandoffGroup`,
   `StandoffReveal`, `StandoffAngleShare` (was `StandoffSparkShare`), `StandoffMoraleRuling`,
+  `StandoffEndingAward` (#4323: result tier to a `DramaticMomentType` and a deed worth),
   `OpponentLineDrive`, `OpponentLineFactionRuleSuppression`; `FactionRule.organization` /
   `society` (one owner); `FactionRule.cause_effect` (`CauseEffect`: NONE, SUPPRESS, PROVOKE);
   `CreatureTemplate.cause` (NONE, PREDATION, ORDERS, HUNGER, HATRED, TERRITORY) /
@@ -8695,7 +8850,8 @@ player characters as a persona group (ADR-4441-A).
   `group_drives`, `group_rules`, `inherited_rules`, `affiliation_rules`, `persona_drives`
   (`services/profile.py`); `member_filter`, `attack_line` (`services/state.py`);
   `group_languages`, `persona_languages`, `language_refusal` (`services/language.py`);
-  `regard_for` (`services/verbs.py`); `apply_profile_change`, `build_profile_view`,
+  `regard_for` (`services/verbs.py`); `pay_standoff_ending`, `ending_award`
+  (`services/ending.py`); `apply_profile_change`, `build_profile_view`,
   `is_standoff_player_character`, `target_refusal`, `is_in_live_standoff`, `drive_catalog`
   (`services/character_profile.py`); `story_npc_personas`, `may_stand_persona`
   (`world/stories/services/cast.py`);

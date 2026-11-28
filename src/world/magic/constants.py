@@ -358,11 +358,27 @@ class GainSource(models.TextChoices):
     SUCCUMBED = "SUCCUMBED", "Succumbed to the Mire"
     SUCCUMB_BONUS = "SUCCUMB_BONUS", "Sineater succumbed bonus"
     SINEATER_FALL = "SINEATER_FALL", "Sineater fell"
-    # #5181: the share of a kindled deed set aside to claim, collected by a claiming pose or
-    # journal entry, and the resonance an Anima ritual with a partner earns. Both are deeds
-    # the character did; neither names a typed source row.
-    KINDLED_CLAIM = "KINDLED_CLAIM", "Kindled deed claimed"
+    # #5181: the resonance an Anima ritual with a partner earns, a deed the character did;
+    # it names no typed source row.
     ANIMA_RITUAL = "ANIMA_RITUAL", "Anima ritual"
+    # #5308: the trickles a character's days piled up (residence, worn pieces) turned into
+    # resonance by an anima ritual. A deed the character did; no typed source row.
+    TRICKLE_HARVEST = "TRICKLE_HARVEST", "Trickle harvest"
+    # #5327: the gain a player marks on a pose or journal entry by pointing it at an act her
+    # character took. A deed the character did; no typed source row (the act's own row holds
+    # the link back to the grant).
+    MARKED_ACT = "MARKED_ACT", "Marked act"
+
+
+class TrickleSource(models.TextChoices):
+    """What a waiting resonance trickle came from (#5308).
+
+    A daily tick writes one ``TrickleAccrual`` row per source; the next anima ritual
+    harvests them into resonance.
+    """
+
+    ROOM_RESIDENCE = "ROOM_RESIDENCE", "Room residence"
+    OUTFIT_TRICKLE = "OUTFIT_TRICKLE", "Worn piece"
 
 
 # ADR-0041 total classification of GainSource: which sources are eligible for the
@@ -381,6 +397,8 @@ ACCELERATED_GAIN_SOURCES: frozenset[str] = frozenset(
         GainSource.STYLE_PRESENTATION,
         GainSource.OUTFIT_TRICKLE,
         GainSource.ROOM_RESIDENCE,
+        # #5308: the harvest of those same trickles.
+        GainSource.TRICKLE_HARVEST,
     }
 )
 
@@ -420,10 +438,12 @@ NON_ACCELERATED_GAIN_SOURCES: frozenset[str] = frozenset(
         GainSource.SUCCUMBED,
         GainSource.SUCCUMB_BONUS,
         GainSource.SINEATER_FALL,
-        # #5181: a claim collects a kindled deed's set-aside share and the ritual pays off its
-        # own roll; neither is witnessed, so neither takes the distinction rate.
-        GainSource.KINDLED_CLAIM,
+        # #5181: the ritual pays off its own roll; it is not witnessed, so it does not take the
+        # distinction rate.
         GainSource.ANIMA_RITUAL,
+        # #5327: a mark pays through the strength's earn share and the player's own word;
+        # nobody perceived it, so the distinction rate does not apply (KINDLED_DEED's reason).
+        GainSource.MARKED_ACT,
     }
 )
 
@@ -448,9 +468,10 @@ DEED_GAIN_SOURCES: frozenset[str] = frozenset(
         GainSource.KINDLED_DEED,
         # #5177: the Sineater chose to succumb, and the player can reflect on it and atone.
         GainSource.SUCCUMBED,
-        # #5181: the claimed share of a kindled deed and an Anima ritual the character performed.
-        GainSource.KINDLED_CLAIM,
+        # #5181: an Anima ritual the character performed.
         GainSource.ANIMA_RITUAL,
+        # #5327: a deed her player marked on a pose or journal entry.
+        GainSource.MARKED_ACT,
     }
 )
 
@@ -499,18 +520,80 @@ AFFINITY_RATE_SCALED_SOURCES: frozenset[str] = frozenset(
         GainSource.MIRE_PURIFIED,
         GainSource.SUCCUMB_BONUS,
         GainSource.SINEATER_FALL,
-        GainSource.KINDLED_CLAIM,
         GainSource.ANIMA_RITUAL,
+        # #5308: the harvest of the waiting trickles, earned like any other gain.
+        GainSource.TRICKLE_HARVEST,
+        # #5327: newly earned resonance, so the affinity's earn rate applies.
+        GainSource.MARKED_ACT,
+    }
+)
+
+# #5308: how each source meets the bonus resonance check (the check rolled on top of every earned
+# gain, once per affinity it pays). EXEMPT sources never roll: staff and system grants, resonance
+# only moved, converted or re-counted, and a deed already rolled elsewhere. ROLLED sources have
+# ``grant_resonance`` roll the check itself. CALLER-ROLLED sources pay several resonances from one
+# act, so the caller rolls once per affinity and passes each result in as ``gain_bonus``. A total-
+# classification test guards that every ``GainSource`` member lands in exactly one of the three.
+GAIN_BONUS_EXEMPT_SOURCES: frozenset[str] = frozenset(
+    {
+        # No longer written (the daily trickles accrue and are harvested instead).
+        GainSource.ROOM_RESIDENCE,
+        GainSource.OUTFIT_TRICKLE,
+        GainSource.STAFF_GRANT,
+        GainSource.SANCTUM_DISSOLUTION_RECOVERY,
+        GainSource.DISTINCTION,
+        GainSource.FALL_CONVERSION,
+        GainSource.DRIFT_CORRECTION,
+        GainSource.CORRUPTION_CLEANSING,
+        GainSource.CHARACTER_CREATION,
+        GainSource.EMBRACED_DEED,
+        GainSource.SUCCUMBED,
+    }
+)
+
+GAIN_BONUS_CALLER_ROLLED_SOURCES: frozenset[str] = frozenset(
+    {
+        GainSource.KINDLED_DEED,
+        GainSource.ANIMA_RITUAL,
+        GainSource.TRICKLE_HARVEST,
+    }
+)
+
+GAIN_BONUS_ROLLED_SOURCES: frozenset[str] = frozenset(
+    {
+        GainSource.POSE_ENDORSEMENT,
+        GainSource.SCENE_ENTRY,
+        GainSource.SANCTUM_WEAVING,
+        GainSource.SANCTUM_OWNER_BONUS,
+        GainSource.PROJECT_CONTRIBUTION,
+        GainSource.ENTRY_FLOURISH,
+        GainSource.DRAMATIC_MOMENT,
+        GainSource.STYLE_PRESENTATION,
+        GainSource.MISSION_REWARD,
+        GainSource.MISSION_REPORT,
+        GainSource.STAKE_REWARD,
+        GainSource.COMBO_DISCOVERY,
+        GainSource.COMPROMISE,
+        GainSource.WORSHIP_RITE,
+        GainSource.SINEATING,
+        GainSource.MIRE_PURIFIED,
+        GainSource.SUCCUMB_BONUS,
+        GainSource.SINEATER_FALL,
+        # #5327: one mark pays one resonance, so ``grant_resonance`` rolls it once.
+        GainSource.MARKED_ACT,
     }
 )
 
 # #5177: the grants that count as a character INDULGING a Compulsion. A Compulsion lifts for the
 # scene once the character EARNS the compelled resonance there by a deed they did themselves: a
-# kindled deed. A grant that lands from another player (a pose endorsement settled weekly, a scene
-# entry), a GM, a mission or a cron is not the character giving in, and neither is succumbing to
-# the Mire. The instant share of a kindled deed lifts a Compulsion; a claim (KINDLED_CLAIM) and an
-# Anima ritual (ANIMA_RITUAL) do not, since a Compulsion lifts when the deed is done.
-COMPULSION_INDULGING_SOURCES: frozenset[str] = frozenset({GainSource.KINDLED_DEED})
+# kindled deed she chose from a mission option, or (#5327) a gain her player marked on a pose
+# or journal entry. A grant that lands from another player (a pose endorsement settled weekly, a
+# scene entry), a GM, a mission or a cron is not the character giving in, and neither is
+# succumbing to the Mire. An Anima ritual (ANIMA_RITUAL) does not, since a Compulsion lifts when
+# the deed is done.
+COMPULSION_INDULGING_SOURCES: frozenset[str] = frozenset(
+    {GainSource.KINDLED_DEED, GainSource.MARKED_ACT}
+)
 
 NON_DEED_GAIN_SOURCES: frozenset[str] = frozenset(
     {
@@ -532,6 +615,8 @@ NON_DEED_GAIN_SOURCES: frozenset[str] = frozenset(
         GainSource.MIRE_PURIFIED,
         GainSource.SUCCUMB_BONUS,
         GainSource.SINEATER_FALL,
+        # #5308: a passive trickle harvested, like the trickles it replaces.
+        GainSource.TRICKLE_HARVEST,
     }
 )
 
@@ -874,31 +959,102 @@ class GlimpseState(models.TextChoices):
     COMPLETE = "COMPLETE", "Complete"
 
 
+class GlimpseMemory(models.TextChoices):
+    """How much of the Glimpse the character remembers (#5292).
+
+    A draft holds any of the four. A character (``CharacterAura.glimpse_memory``) holds
+    one of the first three: a Glimpse left for later is stored as remembered, because
+    ``glimpse_state`` already says it is unwritten. An offer line
+    (``DistinctionOffer.glimpse_memory``) names ``BLACKED_OUT`` or ``NO_MEMORY``, the two
+    states marked by a card.
+    """
+
+    REMEMBERED = "remembered", "Remembered"
+    BLACKED_OUT = "blacked_out", "Blacked out"
+    NO_MEMORY = "no_memory", "No memory"
+    LATER = "later", "Written later"
+
+
+#: The memory states a card marks, so the ones an offer line may name (#5292).
+GLIMPSE_MEMORY_MARKED = (GlimpseMemory.BLACKED_OUT, GlimpseMemory.NO_MEMORY)
+
+#: The choices a character's aura takes: every state but ``LATER`` (#5292).
+GLIMPSE_MEMORY_HELD_CHOICES = [
+    (value, label) for value, label in GlimpseMemory.choices if value != GlimpseMemory.LATER
+]
+
+
 @dataclass(frozen=True)
 class GlimpseAxisRule:
-    """Select-arity + rendering rule for one glimpse axis (#2427)."""
+    """Select-arity + rendering rule for one glimpse axis (#2427).
+
+    ``gives_card`` (#5292): an answer of this axis may carry a Glimpse card, and an
+    offer line under an answer of any other axis is refused. ``lost_in_blackout``
+    (#5292): a character who blacked out has no answer to this axis.
+    """
 
     multi: bool
     prose_prompt: bool
+    gives_card: bool = False
+    lost_in_blackout: bool = False
 
 
-#: Axis → arity/rendering config (#2427). TONE is single-select; SENSORY
-#: renders as prose prompts in the writing step rather than hard tags
+#: Axis → arity/rendering config (#2427). Every axis takes one answer (#5292, owner
+#: ruling 2026-11-24: an answer carries one bonus, and a part that takes several is
+#: "probably generally bad"). The several-answers path (``multi=True``, and
+#: ``GlimpseTag.stands_alone`` with it) stays in the code and unused, as the way back.
+#: SENSORY renders as prose prompts in the writing step rather than hard tags
 #: (authored SENSORY tags remain possible without a migration).
 #: CHOOSING (#2694) is the Chosen-only "how did it claim you?" step — its
 #: tags are all path-scoped, so the axis renders only when the draft's path
-#: matches. REFLECTION (#2694) is the multi-select "what did you see in
-#: yourself?" step: qualities of the aspirational could-be self shown in the
-#: reflective surface.
+#: matches. REFLECTION (#2694) is the "what did you see in yourself?" step: a quality
+#: of the aspirational could-be self shown in the reflective surface.
+#: TRIGGER, REFLECTION, TONE and CONSEQUENCE each give one Glimpse card; a blackout
+#: takes REFLECTION and TONE together (#5292).
 GLIMPSE_AXIS_CONFIG: dict[GlimpseTagAxis, GlimpseAxisRule] = {
-    GlimpseTagAxis.TONE: GlimpseAxisRule(multi=False, prose_prompt=False),
-    GlimpseTagAxis.CONSEQUENCE: GlimpseAxisRule(multi=True, prose_prompt=False),
-    GlimpseTagAxis.WITNESS: GlimpseAxisRule(multi=True, prose_prompt=False),
-    GlimpseTagAxis.SENSORY: GlimpseAxisRule(multi=True, prose_prompt=True),
-    GlimpseTagAxis.TRIGGER: GlimpseAxisRule(multi=False, prose_prompt=False),
+    GlimpseTagAxis.TONE: GlimpseAxisRule(
+        multi=False, prose_prompt=False, gives_card=True, lost_in_blackout=True
+    ),
+    GlimpseTagAxis.CONSEQUENCE: GlimpseAxisRule(multi=False, prose_prompt=False, gives_card=True),
+    GlimpseTagAxis.WITNESS: GlimpseAxisRule(multi=False, prose_prompt=False),
+    GlimpseTagAxis.SENSORY: GlimpseAxisRule(multi=False, prose_prompt=True),
+    GlimpseTagAxis.TRIGGER: GlimpseAxisRule(multi=False, prose_prompt=False, gives_card=True),
     GlimpseTagAxis.CHOOSING: GlimpseAxisRule(multi=False, prose_prompt=False),
-    GlimpseTagAxis.REFLECTION: GlimpseAxisRule(multi=True, prose_prompt=False),
+    GlimpseTagAxis.REFLECTION: GlimpseAxisRule(
+        multi=False, prose_prompt=False, gives_card=True, lost_in_blackout=True
+    ),
 }
+
+#: The order the parts of the Glimpse are asked in (#5292): what set it off, how it
+#: claimed you (the Chosen only), what you saw, how it felt, what it left, who saw.
+GLIMPSE_AXIS_ORDER = (
+    GlimpseTagAxis.TRIGGER,
+    GlimpseTagAxis.CHOOSING,
+    GlimpseTagAxis.REFLECTION,
+    GlimpseTagAxis.TONE,
+    GlimpseTagAxis.CONSEQUENCE,
+    GlimpseTagAxis.WITNESS,
+    GlimpseTagAxis.SENSORY,
+)
+
+#: The axes whose answers may carry a Glimpse card (#5292).
+GLIMPSE_CARD_AXES = frozenset(axis for axis, rule in GLIMPSE_AXIS_CONFIG.items() if rule.gives_card)
+
+
+def glimpse_axes_asked(memory: str) -> frozenset[GlimpseTagAxis]:
+    """The axes a character in this memory state has an answer to (#5292).
+
+    Every axis when the Glimpse is remembered, every axis but the two a blackout takes
+    after one, none with no memory or a Glimpse left for later. Read by character
+    creation (which answers of a draft count) and by play (which axes a player may write).
+    """
+    if memory in (GlimpseMemory.NO_MEMORY, GlimpseMemory.LATER):
+        return frozenset()
+    if memory == GlimpseMemory.BLACKED_OUT:
+        return frozenset(
+            axis for axis, rule in GLIMPSE_AXIS_CONFIG.items() if not rule.lost_in_blackout
+        )
+    return frozenset(GlimpseTagAxis)
 
 
 class AcquisitionOrigin(models.TextChoices):
@@ -1035,6 +1191,16 @@ class MagicActivity(models.TextChoices):
 AFFINITY_CELESTIAL = "Celestial"
 AFFINITY_PRIMAL = "Primal"
 AFFINITY_ABYSSAL = "Abyssal"
+
+
+class AnimaRitualEndorsement(models.TextChoices):
+    """Where a partner's answer to an anima ritual stands (#5280)."""
+
+    NOT_ASKED = "not_asked", "Not asked"
+    PENDING = "pending", "Pending"
+    ENDORSED = "endorsed", "Endorsed"
+    WITHHELD = "withheld", "Withheld"
+    LAPSED = "lapsed", "Lapsed"
 
 
 class FeedingTaintRole(models.TextChoices):

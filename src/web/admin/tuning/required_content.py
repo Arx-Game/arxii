@@ -966,6 +966,30 @@ def _probe_resonances_have_a_colour() -> ProbeResult:
     return ProbeResult(present=False, missing=missing, detail=detail)
 
 
+def _probe_glimpse_memory_cards() -> ProbeResult:
+    """Each memory state a card marks has a line that gives one (#5292).
+
+    Consumer: ``world.character_creation.offers._opener_satisfied``. A draft that
+    blacked out, or has no memory of its Glimpse, is given the card of the Glimpse
+    line opened by that state. With no such line the character is made with nothing
+    marking the mystery, and a GM cannot find them by the card.
+    """
+    from world.character_creation.constants import OfferChapter  # noqa: PLC0415
+    from world.character_creation.models import DistinctionOffer  # noqa: PLC0415
+    from world.magic.constants import GLIMPSE_MEMORY_MARKED  # noqa: PLC0415
+
+    marked = set(
+        DistinctionOffer.objects.filter(is_active=True, chapter=OfferChapter.GLIMPSE)
+        .exclude(glimpse_memory="")
+        .values_list("glimpse_memory", flat=True)
+    )
+    missing = tuple(state.label for state in GLIMPSE_MEMORY_MARKED if state.value not in marked)
+    if not missing:
+        return ProbeResult(present=True)
+    detail = f"{len(missing)} memory state(s) have no card to mark them."
+    return ProbeResult(present=False, missing=missing, detail=detail)
+
+
 def _probe_manifest_archetypes_have_abilities() -> ProbeResult:
     """Every companion archetype a technique can manifest has abilities (#4118).
 
@@ -1474,6 +1498,111 @@ def _probe_magic_skill_courses() -> ProbeResult:
     if not missing:
         return ProbeResult(present=True)
     detail = f"{len(missing)} Magic skill(s) have no Academy course."
+    return ProbeResult(present=False, missing=missing, detail=detail)
+
+
+def _probe_affinity_skills_are_taught() -> ProbeResult:
+    """Heroism and Villainy are each taught by a Tradition a new character can pick (#5326).
+
+    Consumer: `world/magic/services/tradition_teaching.py tradition_teaches()`, read by
+    character creation's `training_skills()`, weekly training's `training_verdict()` and the
+    Academy course handler. Heroism and Villainy are the skills linked to the Celestial and
+    Abyssal affinities; a Tradition teaches one only when staff ticked it on
+    `Tradition.taught_skills`. A tick counts only when creation can reach it: the Tradition is
+    active and some Beginning lists it (`traditions_offered_in_creation()`, the set the
+    Tradition endpoint serves), and the skill is active. Otherwise creation offers the skill
+    to nobody. Reflection (the Primal affinity's skill) is taught by every Tradition with no
+    tick and is not checked. An affinity with no skill linked is `_probe_affinity_skills`' to
+    report, so it is not listed here.
+    """
+    from world.magic.constants import AFFINITY_ABYSSAL, AFFINITY_CELESTIAL  # noqa: PLC0415
+    from world.magic.models import Affinity, Tradition  # noqa: PLC0415
+    from world.magic.services.tradition_teaching import (  # noqa: PLC0415
+        traditions_offered_in_creation,
+    )
+
+    ticked = Tradition.taught_skills.through.objects.filter(
+        tradition_id__in=traditions_offered_in_creation().values("pk"),
+        skill__is_active=True,
+    ).values("skill_id")
+    missing = tuple(
+        Affinity.objects.filter(
+            name__in=(AFFINITY_CELESTIAL, AFFINITY_ABYSSAL), skill__isnull=False
+        )
+        .exclude(skill_id__in=ticked)
+        .order_by("skill__name")
+        .values_list("skill__name", flat=True)
+    )
+    if not missing:
+        return ProbeResult(present=True)
+    detail = f"No Tradition a new character can pick teaches {', '.join(missing)}."
+    return ProbeResult(present=False, missing=missing, detail=detail)
+
+
+def _probe_governed_skills_are_taught() -> ProbeResult:
+    """Every skill a Tradition's list governs is taught by at least one active Tradition (#5326).
+
+    Consumer: `world/magic/services/tradition_teaching.py TeachingContext.teaches()`, read by
+    weekly training, Academy courses and character creation. A governed skill is an affinity's
+    skill (Reflection, Heroism, Villainy) or a fighting style's skill. A fighting style whose
+    `taught_by` names no active Tradition, and an affinity skill whose affinity is not one of
+    the three canonical names (so the Tradition form cannot offer it to tick), is taught by
+    nobody: no mentor can train it and no course can be authored for it. Reflection is taught
+    by every Tradition, so it counts while any Tradition is active. Only active skills are
+    judged. Rows are the skill names.
+    """
+    from world.magic.models import Tradition  # noqa: PLC0415
+    from world.magic.services.tradition_teaching import (  # noqa: PLC0415
+        build_outsider_context,
+    )
+    from world.skills.models import Skill  # noqa: PLC0415
+
+    context = build_outsider_context([])
+    active = tuple(Tradition.objects.filter(is_active=True).values_list("pk", flat=True))
+    governed = Skill.objects.filter(pk__in=context.governed_skill_ids, is_active=True)
+    missing = tuple(
+        name
+        for pk, name in governed.order_by("name").values_list("pk", "name")
+        if not any(context.teaches(tradition_id, pk) for tradition_id in active)
+    )
+    if not missing:
+        return ProbeResult(present=True)
+    detail = f"No active Tradition teaches {', '.join(missing)}."
+    return ProbeResult(present=False, missing=missing, detail=detail)
+
+
+def _probe_courses_taught_by_their_tradition() -> ProbeResult:
+    """No Academy course sits on a trainer role whose Tradition does not teach its skill (#5326).
+
+    Consumer: `world/npc_services/effects.py _refuse_closed_course()`, which closes enrolling
+    in such a course, and `SkillCourseOfferDetails.clean()`, which refuses to author one. A
+    course counts when it is a `SKILL_COURSE` offer on an active `NPCRole`, the same rows
+    `_probe_magic_skill_courses` counts (an inactive role's offers are never shown). The
+    skill is judged by the rule module's own context: a skill no list governs is taught by
+    every Tradition, and a governed skill (Reflection, Heroism, Villainy, a fighting style's
+    skill) needs a role whose Tradition teaches it. This also finds a course that was fine
+    when authored and whose Tradition's ticks staff later removed. Each row is
+    `offer: role, skill`.
+    """
+    from world.magic.services.tradition_teaching import (  # noqa: PLC0415
+        build_outsider_context,
+    )
+    from world.npc_services.constants import OfferKind  # noqa: PLC0415
+    from world.npc_services.models import SkillCourseOfferDetails  # noqa: PLC0415
+
+    context = build_outsider_context([])
+    courses = SkillCourseOfferDetails.objects.filter(
+        offer__kind=OfferKind.SKILL_COURSE, offer__role__is_active=True
+    ).select_related("offer", "offer__role", "skill")
+    missing = tuple(
+        f"{course.offer.label}: {course.offer.role.name}, {course.skill.name}"
+        for course in courses.order_by("offer__label", "pk")
+        if course.skill_id in context.governed_skill_ids
+        and not context.teaches(course.offer.role.teaches_tradition_id, course.skill_id)
+    )
+    if not missing:
+        return ProbeResult(present=True)
+    detail = f"{len(missing)} course(s) sit on a role whose Tradition does not teach the skill."
     return ProbeResult(present=False, missing=missing, detail=detail)
 
 
@@ -2402,6 +2531,191 @@ def _probe_sineating_config() -> ProbeResult:
             present=False,
             missing=missing,
             detail=f"No Sineating award for outcome(s): {', '.join(missing)}.",
+        )
+    return ProbeResult(present=True)
+
+
+def _probe_resonance_bonus_check() -> ProbeResult:
+    """The resonance gain config names a bonus check type (#5308).
+
+    Consumer: `world/magic/services/resonance_checks.py _roll_bonus_check()`, read by every
+    earned gain, pull and kindled cast. With `ResonanceGainConfig.bonus_check_type` unset it
+    rolls nothing: every gain pays its plain amount and every pull is worth 100 percent.
+    """
+    from world.magic.services.gain import get_resonance_gain_config  # noqa: PLC0415
+
+    if get_resonance_gain_config().bonus_check_type_id is None:
+        return ProbeResult(
+            present=False,
+            missing=("the bonus check type",),
+            detail="The resonance gain configuration has no bonus check type.",
+        )
+    return ProbeResult(present=True)
+
+
+def _probe_resonance_check_awards() -> ProbeResult:
+    """Every outcome tier has a resonance check award (#5308).
+
+    Consumer: `world/magic/services/resonance_checks.py _award_for()`. A roll that lands on a
+    tier with no `ResonanceCheckAward` row adds nothing to a gain and leaves a pull worth 100
+    percent, so the probe lists each `CheckOutcome` with no row, the same tier query the
+    Sineating probe uses.
+    """
+    from world.magic.models import ResonanceCheckAward  # noqa: PLC0415
+    from world.traits.models import CheckOutcome  # noqa: PLC0415
+
+    missing = tuple(
+        CheckOutcome.objects.exclude(pk__in=ResonanceCheckAward.objects.values("outcome_tier_id"))
+        .order_by("success_level")
+        .values_list("name", flat=True)
+    )
+    if missing:
+        return ProbeResult(
+            present=False,
+            missing=missing,
+            detail=f"No resonance check award for outcome(s): {', '.join(missing)}.",
+        )
+    return ProbeResult(present=True)
+
+
+def _probe_affinity_skills() -> ProbeResult:
+    """Every affinity has an active skill linked to it (#5308).
+
+    Consumer: `world/magic/services/resonance_checks.py affinity_skill_terms()`, which reads
+    `Affinity.skill` through `active_affinity_skill()`: a skill that is missing or switched off
+    adds no term to that affinity's bonus check.
+    """
+    from world.magic.models import Affinity  # noqa: PLC0415
+    from world.magic.services.resonance_checks import active_affinity_skill  # noqa: PLC0415
+
+    missing = tuple(
+        affinity.name
+        for affinity in Affinity.objects.select_related("skill").order_by("name")
+        if active_affinity_skill(affinity) is None
+    )
+    if missing:
+        return ProbeResult(
+            present=False,
+            missing=missing,
+            detail=f"No active skill is linked to affinity(ies): {', '.join(missing)}.",
+        )
+    return ProbeResult(present=True)
+
+
+def _probe_resonance_gain_source_stats() -> ProbeResult:
+    """Every kind of gain whose act rolls no stat of its own has a source stat (#5308).
+
+    Consumer: `world/magic/services/resonance_checks.py _source_stat()`, read when
+    `roll_gain_bonus` is given no act stat. Those are the sources in
+    `GAIN_BONUS_ROLLED_SOURCES`, whose acts may roll no stat, and the kindled deed, the one
+    caller-rolled source whose deeds can have no check. A source with no
+    `ResonanceGainSourceStat` row rolls the bonus check type's own stat instead.
+    """
+    from world.magic.constants import (  # noqa: PLC0415
+        GAIN_BONUS_ROLLED_SOURCES,
+        GainSource,
+    )
+    from world.magic.models import ResonanceGainSourceStat  # noqa: PLC0415
+
+    needed = GAIN_BONUS_ROLLED_SOURCES | {GainSource.KINDLED_DEED}
+    have = set(ResonanceGainSourceStat.objects.values_list("source", flat=True))
+    missing = tuple(
+        GainSource(source).label for source in GainSource.values if source in needed - have
+    )
+    if missing:
+        return ProbeResult(
+            present=False,
+            missing=missing,
+            detail=f"No bonus check stat is set for: {', '.join(missing)}.",
+        )
+    return ProbeResult(present=True)
+
+
+def _probe_affinity_gain_fatigue() -> ProbeResult:
+    """Every affinity charges something for a gain (#5327).
+
+    Consumer: `world/magic/services/gain_fatigue.py charge_gain_fatigue()`, which prices one
+    gain in an affinity's resonance at `Affinity.gain_fatigue`. At 0 it charges nobody, so a
+    mark, an endorsement or a tag in that affinity tires no one. With no affinity rows at all
+    the probe reports the affinities themselves missing rather than passing on nothing.
+    """
+    from world.magic.models import Affinity  # noqa: PLC0415
+
+    affinities = list(Affinity.objects.order_by("name"))
+    if not affinities:
+        return ProbeResult(
+            present=False,
+            missing=("the affinities",),
+            detail="No affinity rows exist, so no gain fatigue is set anywhere.",
+        )
+    missing = tuple(affinity.name for affinity in affinities if affinity.gain_fatigue <= 0)
+    if missing:
+        return ProbeResult(
+            present=False,
+            missing=missing,
+            detail=f"Gain fatigue is 0 for affinity(ies): {', '.join(missing)}.",
+        )
+    return ProbeResult(present=True)
+
+
+def _probe_affinity_claim_verbs() -> ProbeResult:
+    """Every affinity has a claim verb (#5327).
+
+    Consumer: `world/magic/services/marking.py _paid_line()`, which opens a mark's private
+    line with `Affinity.claim_verb` ("You gloat."). A blank (or all-space) verb leaves that
+    sentence out and the line starts at "Your <resonance> grows". With no affinity rows at
+    all the probe reports the affinities themselves missing rather than passing on nothing.
+    """
+    from world.magic.models import Affinity  # noqa: PLC0415
+
+    affinities = list(Affinity.objects.order_by("name"))
+    if not affinities:
+        return ProbeResult(
+            present=False,
+            missing=("the affinities",),
+            detail="No affinity rows exist, so no claim verb is set anywhere.",
+        )
+    missing = tuple(affinity.name for affinity in affinities if not affinity.claim_verb.strip())
+    if missing:
+        return ProbeResult(
+            present=False,
+            missing=missing,
+            detail=f"No claim verb is set for affinity(ies): {', '.join(missing)}.",
+        )
+    return ProbeResult(present=True)
+
+
+def _probe_kindled_deed_awards() -> ProbeResult:
+    """Every success tier of a roll has a kindled deed award worth something (#5327).
+
+    Consumer: `world/magic/services/kindling.py award_kindled_deeds()`, the one seam every
+    kind of act passes. It looks up `KindledDeedAward` for the act's result tier and records
+    nothing when there is no row, and a row of 0 is worth nothing to mark. A success tier is a
+    `CheckOutcome` with a success level above 0. With no success tier at all the probe reports
+    the tiers themselves missing rather than passing on nothing.
+    """
+    from world.magic.models import KindledDeedAward  # noqa: PLC0415
+    from world.traits.models import CheckOutcome  # noqa: PLC0415
+
+    success_tiers = CheckOutcome.objects.filter(success_level__gt=0)
+    if not success_tiers.exists():
+        return ProbeResult(
+            present=False,
+            missing=("the success tiers",),
+            detail="No check outcome has a success level above 0, so no act can earn a mark.",
+        )
+    missing = tuple(
+        success_tiers.exclude(
+            pk__in=KindledDeedAward.objects.filter(amount__gt=0).values("outcome_tier_id")
+        )
+        .order_by("success_level")
+        .values_list("name", flat=True)
+    )
+    if missing:
+        return ProbeResult(
+            present=False,
+            missing=missing,
+            detail=f"No kindled deed award worth more than 0 for outcome(s): {', '.join(missing)}.",
         )
     return ProbeResult(present=True)
 
@@ -3703,7 +4017,7 @@ def _declarations() -> tuple[ContentDependency, ...]:
             key="technique-training-check-type",
             label="Technique Training check type",
             tier=DependencyTier.REQUIRED,
-            consumer="world/magic/services/technique_training.py:69 resolve_training_check()",
+            consumer="world/magic/services/technique_training.py resolve_training_check()",
             consequence=(
                 "Training a technique crashes with CheckType.DoesNotExist instead "
                 "of rolling the Technique Training check."
@@ -3965,7 +4279,7 @@ def _declarations() -> tuple[ContentDependency, ...]:
             key="willpower-stat-trait",
             label="Willpower stat trait",
             tier=DependencyTier.REQUIRED,
-            consumer="world/magic/services/anima.py:393 provision_player_anima_ritual()",
+            consumer="world/magic/services/anima.py provision_player_anima_ritual()",
             consequence=(
                 "Provisioning a player's anima ritual logs a warning and skips "
                 "ritual creation entirely for that character when no explicit stat "
@@ -4339,6 +4653,129 @@ def _declarations() -> tuple[ContentDependency, ...]:
             admin_model="SoulTetherConfig",
         ),
         ContentDependency(
+            key="resonance-bonus-check",
+            label="The resonance bonus check type",
+            tier=DependencyTier.TUNING,
+            consumer=(
+                "world/magic/services/resonance_checks.py _roll_bonus_check(), "
+                "ResonanceGainConfig.bonus_check_type"
+            ),
+            consequence=(
+                "Players' earned resonance pays its plain amount and every thread pull is "
+                "worth full strength: a trained villain, hero or mirror gains and pulls no "
+                "better than an untrained one, until staff set the check type."
+            ),
+            probe=CustomProbe(fn=_probe_resonance_bonus_check),
+            admin_model="ResonanceGainConfig",
+        ),
+        ContentDependency(
+            key="resonance-check-awards",
+            label="A resonance check award for every outcome tier",
+            tier=DependencyTier.TUNING,
+            consumer="world/magic/services/resonance_checks.py _award_for()",
+            consequence=(
+                "A bonus check that lands on an outcome tier with no award adds nothing to "
+                "the player's gain and leaves their pull at full strength, so a good or bad "
+                "roll at that tier changes nothing."
+            ),
+            probe=CustomProbe(fn=_probe_resonance_check_awards),
+            admin_model="ResonanceCheckAward",
+        ),
+        ContentDependency(
+            key="affinity-skills",
+            label="An active skill linked to every affinity",
+            tier=DependencyTier.TUNING,
+            consumer="world/magic/services/resonance_checks.py affinity_skill_terms()",
+            consequence=(
+                "The skill linked to each affinity adds nothing to the bonus check for an "
+                "affinity with no active skill linked, so training the skill does not make "
+                "that affinity's gains or pulls any stronger."
+            ),
+            probe=CustomProbe(fn=_probe_affinity_skills),
+            admin_model="Affinity",
+        ),
+        ContentDependency(
+            key="resonance-gain-source-stats",
+            label="A bonus check stat for each kind of gain with no roll of its own",
+            tier=DependencyTier.TUNING,
+            consumer="world/magic/services/resonance_checks.py _source_stat()",
+            consequence=(
+                "A gain that comes from no roll of the player's (an endorsement, a mission "
+                "reward, a kindled deed with no check) rolls the bonus check type's own stat "
+                "instead of the stat staff meant for that kind of gain."
+            ),
+            probe=CustomProbe(fn=_probe_resonance_gain_source_stats),
+            admin_model="ResonanceGainSourceStat",
+        ),
+        ContentDependency(
+            key="weekly-mark-returns",
+            label="The weekly table of mark returns",
+            tier=DependencyTier.TUNING,
+            consumer="world/magic/services/marking.py weekly_percent_paid()",
+            consequence=(
+                "With no rows, a character's marks are never reduced within a week: the "
+                "tenth mark of the week pays as much as the first, so marking every act "
+                "is the best way to earn."
+            ),
+            probe=AnyRowProbe(label="WeeklyMarkReturn"),
+        ),
+        ContentDependency(
+            key="affinity-gain-fatigue",
+            label="A gain fatigue above 0 on every affinity",
+            tier=DependencyTier.TUNING,
+            consumer="world/magic/services/gain_fatigue.py charge_gain_fatigue()",
+            consequence=(
+                "A gain in an affinity with no fatigue set costs the person who pays for it "
+                "nothing, so a character can be marked, endorsed or tagged in that "
+                "affinity as often as anyone likes without ever growing weary."
+            ),
+            probe=CustomProbe(fn=_probe_affinity_gain_fatigue),
+            admin_model="Affinity",
+        ),
+        ContentDependency(
+            key="affinity-claim-verbs",
+            label="A claim verb on every affinity",
+            tier=DependencyTier.TUNING,
+            consumer="world/magic/services/marking.py _paid_line()",
+            consequence=(
+                "The private line a player reads after marking an act in an affinity with no "
+                "verb starts at 'Your resonance grows' and leaves out the opening sentence "
+                "such as 'You gloat.'"
+            ),
+            probe=CustomProbe(fn=_probe_affinity_claim_verbs),
+            admin_model="Affinity",
+        ),
+        ContentDependency(
+            key="kindled-deed-awards",
+            label="A kindled deed award for every success tier",
+            tier=DependencyTier.REQUIRED,
+            consumer="world/magic/services/kindling.py award_kindled_deeds()",
+            consequence=(
+                "An act that lands on a success tier with no award is never recorded, so "
+                "the player's list of acts to mark stays empty for it and nothing it did "
+                "can be marked."
+            ),
+            probe=CustomProbe(fn=_probe_kindled_deed_awards),
+            admin_model="KindlingConfig",
+        ),
+        ContentDependency(
+            key="kindled-strength-tier",
+            label="A kindled strength that earns something",
+            tier=DependencyTier.REQUIRED,
+            consumer="world/magic/services/kindling.py award_kindled_deeds()",
+            consequence=(
+                "With no strength row that earns a share of the award, every mark pays "
+                "only the 1 point minimum, so a mark cannot reward a good roll, and no "
+                "situation can suggest a resonance for an act."
+            ),
+            probe=FilteredRowProbe(
+                label="KindledStrengthTier",
+                filters=(("earn_percent__gt", 0),),
+                absent_detail="No kindled strength tier earns a share above 0 percent.",
+            ),
+            admin_model="KindlingConfig",
+        ),
+        ContentDependency(
             key="affinity-conversion-pairs",
             label="A conversion rate for every pair of affinities",
             tier=DependencyTier.REQUIRED,
@@ -4536,6 +4973,20 @@ def _declarations() -> tuple[ContentDependency, ...]:
             admin_model="Resonance",
         ),
         ContentDependency(
+            key="glimpse-memory-cards",
+            label="A blackout and no memory of the Glimpse each have a card",
+            tier=DependencyTier.REQUIRED,
+            consumer="world/character_creation/offers.py _opener_satisfied()",
+            consequence=(
+                "A character who blacked out, or has no memory of their Glimpse, is made "
+                "with no card marking it, so a GM cannot find them to run the story that "
+                "settles it."
+            ),
+            probe=CustomProbe(fn=_probe_glimpse_memory_cards),
+            # A line is added on its card's own page, the Distinction Builder.
+            admin_model="Distinction",
+        ),
+        ContentDependency(
             key="manifest-archetype-abilities",
             label="Manifestable companion archetypes have abilities",
             tier=DependencyTier.REQUIRED,
@@ -4663,9 +5114,47 @@ def _declarations() -> tuple[ContentDependency, ...]:
             tier=DependencyTier.TUNING,
             consumer="world/npc_services/effects.py:846 run_skill_course_offer()",
             consequence=(
-                "Self-taught characters catch up in those skills only by use and weekly training."
+                "Without a course, characters raise those skills only through a mentor who "
+                "belongs to a Tradition that teaches them and holds a rating in them, unless "
+                "a distinction lets them teach themselves."
             ),
             probe=CustomProbe(fn=_probe_magic_skill_courses),
+            admin_model="SkillCourseOfferDetails",
+        ),
+        ContentDependency(
+            key="affinity-skills-taught",
+            label="Heroism and Villainy are each taught by a Tradition",
+            tier=DependencyTier.TUNING,
+            consumer="world/magic/services/tradition_teaching.py tradition_teaches()",
+            consequence=(
+                "A skill that no Tradition teaches is offered to nobody in character creation, "
+                "and no mentor or Academy trainer can teach it."
+            ),
+            probe=CustomProbe(fn=_probe_affinity_skills_are_taught),
+            admin_model="Tradition",
+        ),
+        ContentDependency(
+            key="governed-skills-taught",
+            label="Every governed skill is taught by an active Tradition",
+            tier=DependencyTier.TUNING,
+            consumer="world/magic/services/tradition_teaching.py TeachingContext.teaches()",
+            consequence=(
+                "Nobody can train that skill with a mentor or take a course in it: no active "
+                "Tradition teaches it, so every mentor is refused and no course can be authored."
+            ),
+            probe=CustomProbe(fn=_probe_governed_skills_are_taught),
+            admin_model="Tradition",
+        ),
+        ContentDependency(
+            key="courses-taught-by-their-tradition",
+            label="Every Academy course is on a role whose Tradition teaches its skill",
+            tier=DependencyTier.TUNING,
+            consumer="world/npc_services/effects.py _refuse_closed_course()",
+            consequence=(
+                "Nobody can enroll in that course: the trainer refuses with a line saying the "
+                "course is closed, and nothing is charged."
+            ),
+            probe=CustomProbe(fn=_probe_courses_taught_by_their_tradition),
             admin_model="SkillCourseOfferDetails",
         ),
         ContentDependency(
@@ -4687,7 +5176,8 @@ def _declarations() -> tuple[ContentDependency, ...]:
             consumer="world/checks/services.py perform_check() with magic skill extra_traits",
             consequence=(
                 "A magical roll on that check type counts the Magic skill twice when the "
-                "magic skill settings add it too."
+                "magic skill settings add it too. The same holds for the bonus resonance "
+                "check (it adds the affinity's skill) and the settling rite's check."
             ),
             probe=CustomProbe(fn=_probe_check_types_weight_no_magic_skill),
             admin_model="CheckType",
@@ -4924,7 +5414,7 @@ def _declarations() -> tuple[ContentDependency, ...]:
             label="Soulfray config singleton",
             tier=DependencyTier.TUNING,
             consumer=(
-                "world/magic/services/anima.py:219 apply_anima_ritual_outcome(); "
+                "world/magic/services/anima.py apply_anima_ritual_outcome(); "
                 "world/magic/services/techniques.py _get_social_safety_bonus()"
             ),
             consequence=(
@@ -6535,6 +7025,18 @@ def _declarations() -> tuple[ContentDependency, ...]:
             consequence=("A revealed cause shows its name with no one-line explanation under it."),
             probe=CustomProbe(fn=_probe_standoff_cause_glosses),
             admin_model="StandoffCauseGloss",
+        ),
+        ContentDependency(
+            key="standoff-ending-awards",
+            label="Standoff ending awards",
+            tier=DependencyTier.TUNING,
+            consumer="world/standoffs/services/ending.py ending_award()",
+            consequence=(
+                "The terms that end a standoff earn no resonance, renown or legend deed of "
+                "their own; only the kindling path pays."
+            ),
+            probe=AnyRowProbe(label="StandoffEndingAward"),
+            admin_model="StandoffEndingAward",
         ),
         ContentDependency(
             key="standoff-creature-languages",

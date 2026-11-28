@@ -154,6 +154,7 @@
   - item_templates <- items.ItemTemplate
   - item_instances <- items.ItemInstance
   - persona_thumbnails <- scenes.Persona
+  - face_placeholder_configs <- scenes.FacePlaceholderConfig
 
 ### ObjectDisplayData
 **Foreign Keys:**
@@ -226,6 +227,7 @@
   - primum <- magic.PlacePrimum
   - primum_call_ups <- magic.PrimumCallUp
   - primum_sightings <- magic.PrimumSighting
+  - trickle_accruals <- magic.TrickleAccrual
   - income_streams <- currency.OrgIncomeStream
   - dream_reflection <- dreams.DreamReflection
   - reflection_of <- dreams.DreamReflection
@@ -966,9 +968,11 @@
 - `check_beta_reset_enabled() -> 'None' - Guard 1: the hardcoded constant. Raises ``BetaResetDisabledError`` if flipped off.`
 - `check_confirmation_phrase(typed: 'str | None') -> 'None' - Guard 3: the typed confirmation phrase must match exactly.`
 - `check_release_latch() -> 'None' - Guard 2: the one-way DB latch. Raises ``ReleaseLatchedError`` if any row exists.`
+- `deprovision_play_time_natural_weapons(sheet: 'CharacterSheet | None' = None) -> 'None' - A play-time gift that goes takes its natural weapon with it (#4898).`
 - `mark_released(*, released_by: 'AccountDB', note: 'str' = '') -> 'ReleaseLatch' - Write the one-way ``ReleaseLatch`` row. Refuses if one already exists.`
 - `preview_pristine_world_wipe() -> 'WipeReport' - Dry-run: count what ``wipe_pristine_world(execute=True)`` would delete.`
 - `refresh_legend_views() -> None - Refresh all legend materialized views concurrently.`
+- `scope_entry_for(model: 'type[Model]') -> 'ScopeEntry' - The ``SCOPE_TABLE`` entry for a provenance-filtered ``model``.`
 - `wipe_pristine_world(*, execute: 'bool' = False, confirm: 'str | None' = None, backup_verified_at: 'datetime | None' = None) -> 'WipeReport' - Dry-run (default) or execute the guarded beta-reset wipe.`
 
 
@@ -1682,6 +1686,7 @@
 - `add_application_comment(application: 'DraftApplication', *, author: 'AbstractBaseUser | AnonymousUser', text: 'str') -> 'DraftApplicationComment' - Add a message comment to an application.`
 - `age_bounds(species: 'Species | None', beginnings: 'Beginnings | None', ic_now: 'datetime | None') -> 'AgeBounds' - The one place the CG age rule lives (#3663).`
 - `approve_application(application: 'DraftApplication', *, reviewer: 'AbstractBaseUser | AnonymousUser', comment: 'str' = '') -> 'None' - Approve an application and finalize the character.`
+- `asked_glimpse_tags(draft: 'CharacterDraft') -> 'list[GlimpseTag]' - The draft's Glimpse answers that count: asked in its memory state, one for each part.`
 - `assemble_origin_prose(sheet: 'CharacterSheet') -> 'str' - Compose the frame narrative + slot answers into prose.`
 - `assign_route(draft: 'CharacterDraft') -> 'None' - Point the draft at its beginning's route, clearing what hung on the old one (#4395).`
 - `beat_marks(draft: 'CharacterDraft') -> 'BeatMarks' - The secret picks, covers and figure names on the draft's beats (#4872).`
@@ -1692,6 +1697,8 @@
 - `clear_origin_slot(sheet: 'CharacterSheet', slot: 'OriginTemplateSlot') -> 'None' - Delete a slot answer and recompute state.`
 - `create_character_with_sheet(*, character_key: 'str', primary_persona_name: 'str', typeclass: 'str' = 'typeclasses.characters.Character', home: 'ObjectDB | None' = None, **sheet_kwargs: 'Any') -> 'tuple[ObjectDB, CharacterSheet, Persona]' - Atomically create a Character + CharacterSheet + PRIMARY Persona.`
 - `deny_application(application: 'DraftApplication', *, reviewer: 'AbstractBaseUser | AnonymousUser', comment: 'str') -> 'None' - Deny an application.`
+- `draft_glimpse_memory(draft: 'CharacterDraft') -> 'GlimpseMemory' - How much of the Glimpse this draft's character remembers.`
+- `draft_glimpse_story(draft: 'CharacterDraft') -> 'str' - The story finalize writes: the draft's own, when the Glimpse is created in CG.`
 - `family_name_is_taken(name: 'str') -> 'bool' - Case-insensitive collision with any family or organisation name (#3617).`
 - `final_touches_prompts(draft: 'CharacterDraft') -> 'list[str]' - The optional questions the draft's cards ask at Final Touches (#4846), in enum order.`
 - `finalize_character(draft: 'CharacterDraft', *, add_to_roster: 'bool' = False, created_by_account: 'AccountDB | None' = None) -> 'ObjectDB' - Create a Character from a completed CharacterDraft.`
@@ -1700,7 +1707,10 @@
 - `first_journal_offered(draft: 'CharacterDraft') -> 'bool' - The First Journal is offered to an Arx start; anyone else writes one in play.`
 - `get_accessible_starting_areas(account: 'AbstractBaseUser | AnonymousUser') -> 'QuerySet' - Get all starting areas accessible to an account.`
 - `opened_feature_traits(draft_data: 'dict') -> 'set[str]' - The names of the trait rows this draft has made distinctive (#3739).`
+- `origin_story_state_for(*, has_slots: 'bool', has_prose: 'bool') -> 'OriginStoryState' - The origin story's state from whether answers and a Background exist (#2478, #5206).`
 - `picked_offer_ids(draft: 'CharacterDraft') -> 'set[int]' - Every offer id the draft's distinction picks name.`
+- `planned_introductions(draft: 'CharacterDraft', *, fallback_name: 'str') -> 'list[PlannedIntroduction]' - The Introductions a draft answered, as the white journals finalize writes (#3621).`
+- `pop_cached_rows(model: 'type', pk: 'int | None', name: 'str') -> 'None' - Drop the row list cached as *name* on *model*'s identity-mapped *pk*, if loaded.`
 - `reconcile_offer_picks(draft: 'CharacterDraft') -> 'list[str]' - Apply carried and bundled offers, drop picks whose offer has gone, reprice.`
 - `refresh_origin_story_state(sheet: 'CharacterSheet') -> 'OriginStoryState' - Recompute and persist ``origin_story_state`` from slot rows + prose.`
 - `request_revisions(application: 'DraftApplication', *, reviewer: 'AbstractBaseUser | AnonymousUser', comment: 'str') -> 'None' - Request revisions on an application.`
@@ -1711,8 +1721,10 @@
 - `select_origin_template(draft: 'CharacterDraft', template: 'OriginTemplate') -> 'None' - Choose the draft's Upbringing; a change resets everything downstream of it (#3617).`
 - `set_family_path(draft: 'CharacterDraft', path: 'str') -> 'None' - Pick the family path when the Upbringing allows more than one (#3617).`
 - `set_origin_slot(sheet: 'CharacterSheet', slot: 'OriginTemplateSlot', value: 'str', choice: 'OriginTemplateSlotChoice | None' = None, *, organization: 'Organization | None | _Keep' = <world.character_creation.services._Keep object>, figure_name: 'str | _Keep' = <world.character_creation.services._Keep object>) -> 'None' - Upsert a character's answer (text, picked choice, anchor, person), then refresh state.`
+- `starting_locked_xp(draft: 'CharacterDraft') -> 'int' - The locked XP a draft's unspent creation points become at approval, 0 with none`
 - `submit_draft_for_review(draft: 'CharacterDraft', *, submission_notes: 'str' = '') -> 'DraftApplication' - Submit a character draft for staff review.`
 - `unsubmit_draft(application: 'DraftApplication') -> 'None' - Un-submit a draft application, returning it to editable state.`
+- `whisper_lines(draft: 'CharacterDraft') -> 'list[str]' - The Whispers Introduction's rumors, one per non-blank line (#3621, #5206).`
 - `withdraw_draft(application: 'DraftApplication') -> 'None' - Withdraw a draft application.`
 
 
@@ -1838,6 +1850,7 @@
   - prepared_surge_text <- magic.CharacterSurgeText
   - primum_call_ups <- magic.PrimumCallUp
   - primum_sightings <- magic.PrimumSighting
+  - recorded_acts <- magic.RecordedAct
   - settling_rites <- magic.SettlingRite
   - reflections <- magic.Reflection
   - reincarnations <- magic.Reincarnation
@@ -1860,6 +1873,7 @@
   - technique_progress <- magic.TechniqueProgress
   - technique_progress_weekly <- magic.TechniqueProgressWeekly
   - threads <- magic.Thread
+  - trickle_accruals <- magic.TrickleAccrual
   - known_ultimates <- magic.KnownUltimate
   - thread_weaving_unlocks <- magic.CharacterThreadWeavingUnlock
   - duels_won <- combat.CombatEncounter
@@ -3562,7 +3576,7 @@
 - `process_damage_interactions(target: 'ObjectDB', damage_type: world.conditions.models.DamageType) -> world.conditions.types.DamageInteractionResult - Process condition interactions when target takes damage.`
 - `process_round_end(target: 'ObjectDB') -> world.conditions.types.RoundTickResult - Process end-of-round effects for all conditions on a target.`
 - `process_round_start(target: 'ObjectDB') -> world.conditions.types.RoundTickResult - Process start-of-round effects for all conditions on a target.`
-- `provoking_source_by_target(targets: collections.abc.Iterable['ObjectDB']) -> dict[int, int] - ObjectDB pk of each target's provoker from active forces_attack_on_source conditions.`
+- `provoking_instances_by_target(targets: collections.abc.Iterable['ObjectDB']) -> dict[int, world.conditions.models.ConditionInstance] - Each target's provoking instance from active forces_attack_on_source conditions.`
 - `rally_target_instance(target: 'ObjectDB') -> world.conditions.models.ConditionInstance | None - The condition instance a rally on *target* reaches, or None when nothing holds them.`
 - `record_rally_landed(instance: world.conditions.models.ConditionInstance) -> None - An ally's rally landed on *instance* (#4887): the one writer of ``rallied``.`
 - `register_detection(observer_sheet: 'CharacterSheet', target: 'ObjectDB') -> None - Record that observer_sheet has pierced target's active concealment(s) (#1225).`
@@ -3578,9 +3592,10 @@
 - `scaled_resistance_value(modifier: world.conditions.models.ConditionResistanceModifier, instance: world.conditions.models.ConditionInstance) -> int - One ConditionResistanceModifier's contribution on one active instance (#4728).`
 - `settle_round_effects(targets: collections.abc.Iterable['ObjectDB']) -> list[world.conditions.models.ConditionInstance] - Convert round-counted conditions on the targets into wall-clock expiries (#4120).`
 - `settled_effects_tick() -> world.conditions.types.SettledTickSummary - Scheduler entry point. Run out and tick round-based effects settled after combat (#4120).`
-- `spend_condition_use(instance: world.conditions.models.ConditionInstance) -> bool - End a once-only (``UNTIL_USED``) condition because it was just used (#4584).`
+- `spend_condition_use(instance: world.conditions.models.ConditionInstance, *, narration: world.conditions.constants.SpendNarration = SpendNarration.FULL) -> bool - End a once-only (``UNTIL_USED``) condition because it was just used (#4584).`
 - `spend_conditions_by_id(instance_ids: collections.abc.Iterable[int]) -> None - Spend the once-only conditions among ``instance_ids`` with one query (#4584).`
 - `spend_contributing_conditions(breakdown: world.checks.types.ModifierBreakdown) -> None - Spend every once-only condition whose nonzero term helped a real roll (#4584).`
+- `standing_guard_instance(ward: 'ObjectDB', guardian: 'ObjectDB') -> world.conditions.models.ConditionInstance | None - The ward's oldest active source_guards_bearer instance whose source is ``guardian``.`
 - `suppress_condition(target: 'ObjectDB', condition: world.conditions.models.ConditionTemplate, *, duration_rounds: int | None = None) -> bool - Temporarily suppress a condition's effects.`
 - `take_breath(target: 'ObjectDB') -> list[world.conditions.models.ConditionTemplate] - She breathes: every held-breath condition on her ends (#4741).`
 - `thread_passive_capability_grants(character_sheet: 'CharacterSheet') -> dict[int, int] - Thread-passive capability grants (#751 B2), by capability pk.`
@@ -4147,6 +4162,7 @@
 - `settle_obligations(organization: 'Organization') -> 'list[CurrencyTransfer]' - Settle all active obligations against unsettled declared income (#926).`
 - `sign_contract(contract: 'Contract') -> 'Contract' - The consent moment (#928): counterparty accepts the fixed terms.`
 - `snapshot_purse_drains() -> 'int' - SNAPSHOT band: record each drain-holder's opening balance (#2613).`
+- `starting_grant_for(distinction: 'Distinction') -> 'DistinctionStartingGrant | None' - The inheritance a distinction pays its holder at creation, or None (#4062, #5206).`
 - `transfer(*, amount: 'int', reason: 'str', from_purse: 'CharacterPurse | None' = None, from_treasury: 'OrganizationTreasury | None' = None, to_purse: 'CharacterPurse | None' = None, to_treasury: 'OrganizationTreasury | None' = None) -> 'CurrencyTransfer' - Move ``amount`` coppers; null source = mint (faucet), null dest = sink.`
 - `treat_servants(organization: 'Organization', *, payment: 'int', graft_reduction: 'int') -> 'OrgEconomicsProfile' - Spend treasury money treating servants to buy graft down (#926).`
 - `withdraw_from_treasury(*, organization: 'Organization', persona: 'Persona', amount: 'int', reason: 'str' = '') -> 'CurrencyTransfer' - A spend-authorized member draws ``amount`` coppers from the org treasury to their purse.`
@@ -4258,10 +4274,12 @@
 ### Service Functions
 - `approve_sheet_update_request(request: 'SheetUpdateRequest', gm_account: 'object') -> 'None' - Approve a PENDING SheetUpdateRequest: XP debit + change firing.`
 - `cancel_sheet_update_request(request: 'SheetUpdateRequest', account: 'object') -> 'None' - Player-initiated cancellation of their own pending request.`
+- `check_distinction_exclusions(character: 'CharacterSheet', distinction: 'Distinction') -> 'None' - Service-layer port of ``DraftDistinctionViewSet._check_mutual_exclusions``/`
 - `clear_distinction_secret(character_distinction: 'CharacterDistinction') -> 'None' - Make a relocated distinction public again (#1334).`
 - `compute_distinction_change_xp_cost(request_type: 'str', distinction: 'Distinction', rank: 'int') -> 'int' - Compute the XP cost for a sheet-update request.`
 - `compute_sheet_update_xp_cost(request_type: 'str', distinction: 'Distinction', rank: 'int') -> 'int' - Compute the XP cost for a sheet-update request.`
 - `create_sheet_update_request(character_sheet: 'CharacterSheet', request_type: 'str', *, justification: 'str', target_distinction: 'Distinction | None' = None, target_character_distinction: 'CharacterDistinction | None' = None, submitted_by: 'object | None' = None, origin: 'str' = DistinctionOrigin.UNLOCK_PURCHASE) -> 'SheetUpdateRequest' - Create a PENDING SheetUpdateRequest.`
+- `delete_character_distinction(character_distinction: 'CharacterDistinction') -> 'None' - Tear a held distinction down and delete the row, reconciling what hangs off it.`
 - `deny_sheet_update_request(request: 'SheetUpdateRequest', gm_account: 'object') -> 'None' - Deny a PENDING SheetUpdateRequest. No XP debit, no change.`
 - `grant_distinction(character: 'CharacterSheet', distinction: 'Distinction', *, origin: 'str', rank: 'int | None' = None, source_description: 'str' = '', feature_trait: 'FormTrait | None' = None, feature_marking: 'FormMarking | None' = None) -> 'CharacterDistinction' - Grant a Distinction, or rank one up, through the single acquisition seam (#2037).`
 - `mint_distinction_secret(character_distinction: 'CharacterDistinction', *, level: 'int | None' = None, provenance: 'str' = SecretProvenance.GM_AUTHORED, author_persona: 'Persona | None' = None, content: 'str' = '') -> 'Secret' - Relocate a distinction into a Secret, returning it (#1334).`
@@ -4438,12 +4456,15 @@
   - character_sheet -> character_sheets.CharacterSheet [OneToOne]
 
 ### Service Functions
+- `add_fatigue_points(character_sheet: 'CharacterSheet', category: 'str', points: 'int') -> 'None' - Add ``points`` of fatigue to one pool as they stand, with no cost scaling.`
 - `apply_exhaustion_damage(character_sheet: 'CharacterSheet', amount: 'int') -> 'None' - Apply fatigue-collapse strain as actual health damage.`
 - `apply_fatigue(character_sheet: 'CharacterSheet', category: 'str', base_cost: 'int', effort_level: 'str') -> 'int' - Add fatigue to the pool.`
 - `apply_technique_fatigue(character_sheet: 'CharacterSheet', category: 'str', effective_anima_cost: 'int', strain_commitment: 'int', *, immune_to_fatigue_collapse: 'bool' = False) -> 'int' - Accrue fatigue from a technique cast and conditionally check collapse.`
 - `attempt_endurance_check(character_sheet: 'CharacterSheet', category: 'str') -> 'bool' - Endurance check against fatigue via the unified check system.`
 - `attempt_power_through(character_sheet: 'CharacterSheet', category: 'str') -> 'tuple[bool, int]' - Willpower check to power through collapse via the unified check system.`
 - `ensure_stat_trait(name: 'str') -> 'Trait' - Ensure the named STAT Trait exists, creating it from STAT_TRAIT_DEFAULTS if not.`
+- `fatigue_cost_for(character_sheet: 'CharacterSheet', base_cost: 'int', effort_level: 'str') -> 'int' - What ``base_cost`` actually costs this character at ``effort_level``.`
+- `fatigue_room(character_sheet: 'CharacterSheet', category: 'str') -> 'int | None' - How much fatigue a gain can still add to this pool without reaching Exhausted (#5327).`
 - `get_fatigue_capacities(character_sheet: 'CharacterSheet', categories: 'Iterable[str]' = (ActionCategory.PHYSICAL, ActionCategory.SOCIAL, ActionCategory.MENTAL), *, well_rested: 'bool | None' = None) -> 'dict[str, int]' - Max fatigue capacity for each of ``categories``, reading the shared terms once.`
 - `get_fatigue_capacity(character_sheet: 'CharacterSheet', category: 'str', *, well_rested: 'bool | None' = None) -> 'int' - Calculate max fatigue capacity for a category.`
 - `get_fatigue_penalty(character_sheet: 'CharacterSheet', category: 'str') -> 'int' - Return the check penalty for the current fatigue zone.`
@@ -5229,6 +5250,7 @@
   - facet -> magic.Facet [FK]
 **Pointed to by:**
   - resonance_grants <- magic.ResonanceGrant
+  - trickle_accruals <- magic.TrickleAccrual
 
 ### ItemInstance
 **Foreign Keys:**
@@ -5803,6 +5825,7 @@
   - related_threads -> magic.Thread [M2M]
 **Pointed to by:**
   - legend_honors <- societies.LegendHonor
+  - marked_acts <- magic.RecordedAct
   - reflections <- magic.Reflection
   - responses <- journals.JournalEntry
   - tags <- journals.JournalTag
@@ -6064,6 +6087,7 @@
 **Foreign Keys:**
   - written_by -> contributors.ContentContributor [FK] (nullable)
   - reviewed_by -> contributors.ContentContributor [FK] (nullable)
+  - skill -> skills.Skill [OneToOne] (nullable)
 **Pointed to by:**
   - modifier_target <- mechanics.ModifierTarget
   - resonances <- magic.Resonance
@@ -6085,6 +6109,8 @@
   - alignment_boon_tiers <- magic.ResonanceAlignmentBoonTier
 
 ### AnimaConfig
+**Foreign Keys:**
+  - attunement_check_type -> checks.CheckType [FK] (nullable)
 
 ### AnimaRitualBudgetAward
 **Foreign Keys:**
@@ -6096,6 +6122,9 @@
   - target_character -> character_sheets.CharacterSheet [FK] (nullable)
   - scene -> scenes.Scene [FK] (nullable)
   - outcome -> traits.CheckOutcome [FK] (nullable)
+  - outward_resonance -> magic.Resonance [FK] (nullable)
+  - outward_bonus_outcome -> traits.CheckOutcome [FK] (nullable)
+  - performer_persona -> scenes.Persona [FK] (nullable)
 
 ### AnimaRitualResonanceAward
 **Foreign Keys:**
@@ -6326,6 +6355,7 @@
 **Pointed to by:**
   - tags <- magic.DramaticMomentTag
   - suggestions <- gm.GMPrompt
+  - standoff_ending_awards <- standoffs.StandoffEndingAward
 
 ### DriftConfig
 **Foreign Keys:**
@@ -6693,16 +6723,23 @@
   - endorser_sheet -> character_sheets.CharacterSheet [FK]
   - endorsee_sheet -> character_sheets.CharacterSheet [FK]
   - persona_snapshot -> scenes.Persona [FK] (nullable)
+  - endorser_persona -> scenes.Persona [FK] (nullable)
   - interaction -> scenes.Interaction [FK]
   - resonance -> magic.Resonance [FK]
 **Pointed to by:**
   - resonance_grants <- magic.ResonanceGrant
+
+### PoseResonanceReach
+**Foreign Keys:**
+  - interaction -> scenes.Interaction [FK]
+  - resonance -> magic.Resonance [FK]
 
 ### PresentationEndorsement
 **Foreign Keys:**
   - endorser_sheet -> character_sheets.CharacterSheet [FK]
   - endorsee_sheet -> character_sheets.CharacterSheet [FK]
   - persona_snapshot -> scenes.Persona [FK] (nullable)
+  - endorser_persona -> scenes.Persona [FK] (nullable)
   - presentation -> items.FashionPresentation [FK]
 
 ### PriceComponentRequirement
@@ -6734,6 +6771,24 @@
 ### RallyKindlingStrength
 **Foreign Keys:**
   - outcome_tier -> traits.CheckOutcome [OneToOne]
+
+### RecordedAct
+**Foreign Keys:**
+  - character_sheet -> character_sheets.CharacterSheet [FK]
+  - outcome -> traits.CheckOutcome [FK]
+  - check_type -> checks.CheckType [FK] (nullable)
+  - target_sheet -> character_sheets.CharacterSheet [FK] (nullable)
+  - marked_grant -> magic.ResonanceGrant [OneToOne] (nullable)
+  - marked_interaction -> scenes.Interaction [FK] (nullable)
+  - marked_journal_entry -> journals.JournalEntry [FK] (nullable)
+**Pointed to by:**
+  - suggestions <- magic.RecordedActSuggestion
+
+### RecordedActSuggestion
+**Foreign Keys:**
+  - act -> magic.RecordedAct [FK]
+  - resonance -> magic.Resonance [FK]
+  - strength -> magic.KindledStrengthTier [FK]
 
 ### Reflection
 **Foreign Keys:**
@@ -6778,6 +6833,7 @@
   - dramatic_moment_types <- magic.DramaticMomentType
   - drift_conversion_caps <- magic.DriftConversionCap
   - poseendorsement_set <- magic.PoseEndorsement
+  - pose_reaches <- magic.PoseResonanceReach
   - sceneentryendorsement_set <- magic.SceneEntryEndorsement
   - stylepresentationendorsement_set <- magic.StylePresentationEndorsement
   - entry_flourish_records <- magic.EntryFlourishRecord
@@ -6806,6 +6862,7 @@
   - pull_effects <- magic.ThreadPullEffect
   - threads <- magic.Thread
   - thread_rows <- magic.ThreadResonance
+  - trickle_accruals <- magic.TrickleAccrual
   - combo_slots <- combat.ComboSlot
   - alternate_self_grants <- forms.AlternateSelf
   - tied_item_templates <- items.ItemTemplate
@@ -6825,6 +6882,10 @@
 
 ### ResonanceChargeStep
 
+### ResonanceCheckAward
+**Foreign Keys:**
+  - outcome_tier -> traits.CheckOutcome [OneToOne]
+
 ### ResonanceConversion
 **Foreign Keys:**
   - source_resonance -> magic.Resonance [FK]
@@ -6839,7 +6900,12 @@
 
 ### ResonanceGainConfig
 **Foreign Keys:**
+  - bonus_check_type -> checks.CheckType [FK] (nullable)
   - updated_by -> evennia.AccountDB [FK] (nullable)
+
+### ResonanceGainSourceStat
+**Foreign Keys:**
+  - stat -> traits.Trait [FK]
 
 ### ResonanceGrant
 **Foreign Keys:**
@@ -6861,8 +6927,11 @@
   - source_kindling_situation -> magic.KindlingSituation [FK] (nullable)
   - source_settling_rite -> magic.SettlingRite [FK] (nullable)
   - source_reflection -> magic.Reflection [FK] (nullable)
+  - bonus_outcome -> traits.CheckOutcome [FK] (nullable)
+  - nullified_by -> evennia.AccountDB [FK] (nullable)
 **Pointed to by:**
   - drift_conversion_caps <- magic.DriftConversionCap
+  - marked_act <- magic.RecordedAct
   - reflections <- magic.Reflection
   - pledge_credit <- worship.PledgeCredit
 
@@ -6915,7 +6984,8 @@
   - stat -> traits.Trait [FK]
   - skill -> skills.Skill [FK]
   - specialization -> skills.Specialization [FK] (nullable)
-  - resonance -> magic.Resonance [FK] (nullable)
+  - primal_resonance -> magic.Resonance [FK] (nullable)
+  - outward_resonance -> magic.Resonance [FK] (nullable)
   - check_type -> checks.CheckType [FK] (nullable)
 
 ### RitualComponentRequirement
@@ -6986,6 +7056,7 @@
   - endorser_sheet -> character_sheets.CharacterSheet [FK]
   - endorsee_sheet -> character_sheets.CharacterSheet [FK]
   - persona_snapshot -> scenes.Persona [FK] (nullable)
+  - endorser_persona -> scenes.Persona [FK] (nullable)
   - scene -> scenes.Scene [FK]
   - entry_interaction -> scenes.Interaction [FK] (nullable)
   - resonance -> magic.Resonance [FK]
@@ -7073,6 +7144,7 @@
   - endorser_sheet -> character_sheets.CharacterSheet [FK]
   - endorsee_sheet -> character_sheets.CharacterSheet [FK]
   - persona_snapshot -> scenes.Persona [FK] (nullable)
+  - endorser_persona -> scenes.Persona [FK] (nullable)
   - scene -> scenes.Scene [FK]
   - resonance -> magic.Resonance [FK]
 **Pointed to by:**
@@ -7425,6 +7497,7 @@
   - written_by -> contributors.ContentContributor [FK] (nullable)
   - reviewed_by -> contributors.ContentContributor [FK] (nullable)
   - favored_affinities -> magic.Affinity [M2M]
+  - taught_skills -> skills.Skill [M2M]
 **Pointed to by:**
   - available_beginnings <- character_creation.Beginnings
   - beginning_traditions <- character_creation.BeginningTradition
@@ -7454,6 +7527,15 @@
 **Foreign Keys:**
   - outcome_tier -> traits.CheckOutcome [OneToOne]
 
+### TrickleAccrual
+**Foreign Keys:**
+  - character_sheet -> character_sheets.CharacterSheet [FK]
+  - resonance -> magic.Resonance [FK]
+  - room_profile -> evennia_extensions.RoomProfile [FK] (nullable)
+  - outfit_item_facet -> items.ItemFacet [FK] (nullable)
+
+### WeeklyMarkReturn
+
 ### Service Functions
 - `accept_thread_weaving_unlock(learner: 'CharacterSheet', offer: 'ThreadWeavingTeachingOffer') -> 'CharacterThreadWeavingUnlock' - Accept a ThreadWeavingTeachingOffer on behalf of a learner (Spec A §6.1).`
 - `activity_skill_terms(activity: 'MagicActivity') -> 'tuple[ExtraTraitTerm, ...]' - The skill terms staff mapped to ``activity``; empty when none are mapped.`
@@ -7469,7 +7551,7 @@
 - `create_pending_alteration(*, character: 'CharacterSheet', tier: 'int', origin_affinity: 'Affinity', origin_resonance: 'ResonanceModel', scene: 'Scene | None', triggering_technique: 'Technique | None' = None, triggering_intensity: 'int | None' = None, triggering_control: 'int | None' = None, triggering_anima_cost: 'int | None' = None, triggering_anima_deficit: 'int | None' = None, triggering_soulfray_stage: 'int | None' = None, audere_active: 'bool' = False, is_cosmetic: 'bool' = False) -> 'PendingAlterationResult' - Create or escalate a PendingAlteration for a character.`
 - `cross_thread_xp_lock(character_sheet: 'CharacterSheet', thread: 'Thread', boundary_level: 'int') -> 'ThreadLevelUnlock' - Pay XP to unlock an XP-locked level boundary on a thread.`
 - `deduct_anima(character: 'ObjectDB', effective_cost: 'int', *, lethal: 'bool' = True) -> 'int' - Deduct anima from character, returning the overburn deficit.`
-- `get_character_anima_ritual(character) - The character's authored SCENE_ACTION ritual (with check_config), or None.`
+- `get_character_anima_ritual(character) - The character's own SCENE_ACTION ritual (with check_config), or None.`
 - `get_character_cast_check(character) - The CheckType a character's technique casts roll, or None for fallback.`
 - `get_imbue_cost_multiplier(target_kind: 'str | None') -> 'int' - Resolve the imbue dp cost multiplier for a thread kind (ADR-0051).`
 - `get_library_entries(*, tier: 'int', character_affinity_id: 'int | None' = None) -> 'QuerySet[MagicalAlterationTemplate]' - Return library entries matching the given tier.`
@@ -7478,13 +7560,13 @@
 - `get_soulfray_warning(character: 'ObjectDB') -> 'SoulfrayWarning | None' - Return the current Soulfray stage warning for the safety checkpoint.`
 - `get_thread_survivability_tuning(vital_target: 'str') -> "'ThreadSurvivabilityTuning | None'" - Return the tuning row for a target, or None if unseeded (baseline 0).`
 - `gift_thread_resistance(character: 'ObjectDB', damage_type: 'DamageType') -> 'int' - Total damage-type-specific resistance from gift threads (#1580).`
-- `grant_resonance(character_sheet: 'CharacterSheet', resonance: 'ResonanceModel', amount: 'int', *, source: 'str', pose_endorsement: 'PoseEndorsement | None' = None, scene_entry_endorsement: 'SceneEntryEndorsement | None' = None, room_profile: 'RoomProfile | None' = None, staff_account: 'AccountDB | None' = None, outfit_item_facet: 'ItemFacet | None' = None, sanctum_details: 'SanctumDetails | None' = None, project: 'Project | None' = None, entry_flourish: 'EntryFlourishRecord | None' = None, dramatic_moment: 'DramaticMomentTag | None' = None, style_presentation_endorsement: 'StylePresentationEndorsement | None' = None, mission_deed_reward_line: 'MissionDeedRewardLine | None' = None, source_character_distinction: 'CharacterDistinction | None' = None, worship_rite_performance: 'WorshipRitePerformance | None' = None, kindling_situation: 'KindlingSituation | None' = None, settling_rite: 'SettlingRite | None' = None, reflection: 'Reflection | None' = None, deed_label: 'str | None' = None, ledger_out: 'list[ResonanceGrant] | None' = None) -> 'CharacterResonance' - Atomically grant resonance AND write the ResonanceGrant ledger row.`
+- `grant_resonance(character_sheet: 'CharacterSheet', resonance: 'ResonanceModel', amount: 'int', *, source: 'str', pose_endorsement: 'PoseEndorsement | None' = None, scene_entry_endorsement: 'SceneEntryEndorsement | None' = None, room_profile: 'RoomProfile | None' = None, staff_account: 'AccountDB | None' = None, outfit_item_facet: 'ItemFacet | None' = None, sanctum_details: 'SanctumDetails | None' = None, project: 'Project | None' = None, entry_flourish: 'EntryFlourishRecord | None' = None, dramatic_moment: 'DramaticMomentTag | None' = None, style_presentation_endorsement: 'StylePresentationEndorsement | None' = None, mission_deed_reward_line: 'MissionDeedRewardLine | None' = None, source_character_distinction: 'CharacterDistinction | None' = None, worship_rite_performance: 'WorshipRitePerformance | None' = None, kindling_situation: 'KindlingSituation | None' = None, settling_rite: 'SettlingRite | None' = None, reflection: 'Reflection | None' = None, deed_label: 'str | None' = None, ledger_out: 'list[ResonanceGrant] | None' = None, act_stat: 'Trait | None' = None, gain_bonus: 'GainBonus | None' = None) -> 'CharacterResonance' - Atomically grant resonance AND write the ResonanceGrant ledger row.`
 - `has_pending_alterations(character: 'CharacterSheet') -> 'bool' - Check if this character has any unresolved Mage Scar that holds back advancement.`
 - `imbue_ready_threads(character_sheet: 'CharacterSheet') -> 'list[Thread]' - Return threads that any resonance the character holds can imbue (#5123).`
 - `involved_trait_ids(check_type: 'CheckType', extra_traits: 'Sequence[ExtraTraitTerm]') -> 'tuple[int, ...]' - Trait ids a roll involves: the check type's traits, then the terms', once each.`
 - `near_xp_lock_threads(character_sheet: 'CharacterSheet', within: 'int' = 100) -> 'list[ThreadXPLockProspect]' - Return threads whose dev_points are within `within` of the next XP-locked boundary.`
 - `preview_resonance_pull(character_sheet: 'CharacterSheet', tier: 'int', threads: 'list[Thread]', *, combat_encounter: 'CombatEncounter | None' = None, scene_id: 'int | None' = None, excluded_kinds: 'frozenset[str] | None' = None, target: 'ObjectDB | None' = None, technique: 'Technique | None' = None, burn_resonance: 'ResonanceModel | None' = None, payers: 'Mapping[int, ResonanceModel] | None' = None, with_options: 'bool' = True) -> 'PullPreviewResult' - Read-only preview of a resonance pull (Spec A §5.6).`
-- `provision_player_anima_ritual(account: 'AccountDB', character_sheet: 'CharacterSheet', roster_entry: 'RosterEntry', *, ritual_name: 'str', stat: 'Trait | None' = None, skill: 'Skill | None' = None, resonance: 'Resonance | None' = None) -> 'Ritual | None' - Create a SCENE_ACTION Ritual + sidecar + CharacterRitualKnowledge for a player.`
+- `provision_player_anima_ritual(account: 'AccountDB', character_sheet: 'CharacterSheet', roster_entry: 'RosterEntry', *, ritual_name: 'str', stat: 'Trait | None' = None, skill: 'Skill | None' = None, primal_resonance: 'Resonance | None' = None, outward_resonance: 'Resonance | None' = None) -> 'Ritual | None' - Create a SCENE_ACTION Ritual + sidecar + CharacterRitualKnowledge for a player.`
 - `recompute_max_health_with_threads(character_sheet: 'CharacterSheet') -> 'int' - Recompute max_health folding in thread-derived VITAL_BONUS addends.`
 - `reconcile_ritual_knowledge(roster_entry: 'RosterEntry') -> None - Ensure CharacterRitualKnowledge rows exist for all granted rituals.`
 - `resolve_and_consume_ritual_components(*, ritual: 'Ritual', components: 'list[ItemInstance]', performer_sheet: 'CharacterSheet', resonance_context: 'Resonance | None' = None) -> 'None' - Validate and atomically consume ``ritual``'s components from ``components``.`
@@ -7494,7 +7576,7 @@
 - `seed_thread_survivability_tuning() -> 'None' - Idempotently author the default ThreadSurvivabilityTuning rows (#1175).`
 - `select_mishap_pool(control_deficit: 'int') -> 'ConsequencePool | None' - Select a control mishap consequence pool based on deficit magnitude.`
 - `spend_resonance_for_imbuing(character_sheet: 'CharacterSheet', thread: 'Thread', resonance: 'ResonanceModel', amount: 'int', **_ritual_dispatch_kwargs: 'object') -> 'ThreadImbueResult' - Deduct ``resonance`` balance, add it to the thread's row, and advance the thread level.`
-- `spend_resonance_for_pull(character_sheet: 'CharacterSheet', tier: 'int', threads: 'list[Thread]', action_context: 'PullActionContext', beseech_bonus_thread_id: 'int | None' = None, beseech_bonus: 'int' = 0, anima_cost_override: 'int | None' = None, burn: 'int' = 0, burn_resonance: 'ResonanceModel | None' = None, burn_valuation: 'BurnValuation | None' = None, burned_for: 'str' = '', payers: 'Mapping[int, ResonanceModel] | None' = None) -> 'ResonancePullResult' - Atomic pull commit (Spec A §5.4 + §7.4).`
+- `spend_resonance_for_pull(character_sheet: 'CharacterSheet', tier: 'int', threads: 'list[Thread]', action_context: 'PullActionContext', beseech_bonus_thread_id: 'int | None' = None, beseech_bonus: 'int' = 0, anima_cost_override: 'int | None' = None, burn: 'int' = 0, burn_resonance: 'ResonanceModel | None' = None, burn_valuation: 'BurnValuation | None' = None, burned_for: 'str' = '', payers: 'Mapping[int, ResonanceModel] | None' = None, worth_by_affinity: 'Mapping[int, int] | None' = None) -> 'ResonancePullResult' - Atomic pull commit (Spec A §5.4 + §7.4).`
 - `staff_clear_alteration(*, pending: 'PendingAlteration', staff_account: 'AccountDB | None', notes: 'str' = '') -> 'None' - Clear a PendingAlteration without resolving it. Staff escape hatch.`
 - `strain_to_intensity(*, strain_commitment: 'int', config: 'StrainCurve') -> 'int' - Convert committed anima into a diminishing-return power bonus.`
 - `survivability_baseline(character: 'ObjectDB', vital_target: 'str') -> 'int' - Universal soft-capped survivability baseline from thread investment (#1175),`
@@ -7808,10 +7890,12 @@
 - `derived_amount(sheet: 'CharacterSheet | None', row: 'DerivedAmountMixin', per_step: 'int', inputs: 'DerivedInputs | None' = None) -> 'int' - ``per_step`` times the input's whole steps for ``sheet``, held at the row's cap.`
 - `difficulty_indicator_for_rank_difference(rank_diff: 'int') -> 'DifficultyIndicator' - Classify a check's rank difference.`
 - `difficulty_points(level: int, tables: world.checks.services.DifficultyTables | None = None) -> int - An authored standalone difficulty level as the points a check rolls against (#5093).`
+- `distinction_effect_value(effect: 'DistinctionEffect', *, rank: 'int', value: 'int', level: 'int | None', value_table: 'ValueTable | None', derived_reader: 'DerivedAmountReader') -> 'tuple[int, tuple[int, int] | None]' - One held effect's base value, and its table (value, size) when it was sized (#5206).`
 - `end_engagement(character: 'ObjectDB', engagement_type: 'str', *, source: 'object') -> 'None' - Delete the character's engagement iff it matches type AND source.`
 - `ensure_aspect_target(aspect: 'Aspect') -> 'ModifierTarget | None' - The aspect-category ``ModifierTarget`` an Aspect's bonuses land on, made if missing (#4827).`
 - `ensure_skill_target(trait: 'Trait') -> 'ModifierTarget | None' - The stat-category ``ModifierTarget`` a skill's bonuses land on, created if missing (#4820).`
 - `equipment_walk_parts(character: 'object', target: 'ModifierTarget', level_override: 'int | None' = None) -> 'EquipmentWalkParts' - ``equipment_walk_total``'s terms, split into the worn-item part and the vow part.`
+- `equipment_walk_target_ids(sheet: 'CharacterSheet') -> 'set[int]' - The targets ``equipment_walk_parts`` can give ``sheet`` a non-zero amount on (#5206).`
 - `equipment_walk_total(character: 'object', target: 'ModifierTarget', level_override: 'int | None' = None) -> 'int' - Sum facet + covenant-role + covenant-level + mantle passive bonuses (Spec D §5.5).`
 - `equipment_walk_total_unblended(sheet: 'object', target: 'ModifierTarget') -> 'int' - ``equipment_walk_total`` with the covenant-role component as its raw base (#1174).`
 - `fashion_outfit_bonus(sheet: 'object', target: 'ModifierTarget', society: 'object') -> 'int' - Perception-relative outfit bonus vs. a society's current fashion (#513).`
@@ -7820,10 +7904,12 @@
 - `get_capability_sources_for_character(character: 'ObjectDB') -> 'list[CapabilitySource]' - Collect all Capability sources for a character (per-source, not aggregated).`
 - `get_modifier_breakdown(character, modifier_target: 'ModifierTarget', *, value_lane: 'str | None' = None, inputs: 'DerivedInputs | None' = None) -> 'ModifierBreakdown' - Get detailed breakdown of all modifiers for a target.`
 - `get_modifier_total(character, modifier_target: 'ModifierTarget', *, perceiving_society: 'object | None' = None, level_override: 'int | None' = None) -> 'int' - Get total modifier value for a target.`
+- `held_effect_for(mod: 'CharacterModifier') -> 'HeldEffect' - A distinction-sourced modifier row as the effect, held rank and stored value.`
 - `item_mundane_stat_for_target(item: 'ItemInstance', target: 'ModifierTarget') -> 'int' - Mundane combat stat an equipped item contributes to ``target`` (#985, §5.6).`
 - `load_baselines(lane: 'str' = ModifierLane.CHECK) -> 'BaselineTable' - Load ``lane``'s ``ModifierLevelBaseline`` rows in one query.`
 - `load_difficulty_tables() -> world.checks.services.DifficultyTables - Load the CHECK baselines and the level tiers, two queries.`
 - `load_value_table(lane: 'str' = ModifierLane.CHECK) -> 'ValueTable' - Load ``lane``'s overrides, size fractions and level baselines in three queries.`
+- `modifier_rank_sizes_prefetch() -> 'Prefetch' - The prefetch a read of ``CharacterModifier`` rows uses for their effects' rank sizes.`
 - `motif_coherence_bonus(sheet: 'object', resonance_id: 'int') -> 'int' - Per-resonance fashion-coherence bonus from worn styles bound to the character's Motif.`
 - `passive_facet_bonuses(sheet: 'object', target: 'ModifierTarget') -> 'int' - Sum tier-0 FLAT_BONUS contributions from equipped item facets (Spec D §5.2).`
 - `passive_facet_crossing_bonuses(sheet: 'object', target: 'ModifierTarget') -> 'int' - Sum ConditionModifierEffect from FACET thread crossing choices (wear-gated).`
@@ -7835,12 +7921,15 @@
 - `preview_check_difficulty(character: 'ObjectDB', check_type: 'CheckType', target_difficulty: int = 0, extra_modifiers: int = 0, *, stat_override: str | int | None = None, extra_traits: 'Sequence[ExtraTraitTerm]' = ()) -> int - Preview the rank difference for a check without rolling.`
 - `property_damage_bonus(target: 'ObjectDB', damage_type: 'DamageType | None') -> 'int' - Sum PropertyDamageModifier.modifier_value for target's active Properties.`
 - `role_base_bonus_for_target(role: 'CovenantRole', target: 'ModifierTarget', character_level: 'int') -> 'int' - Authored covenant-role bonus for ``target``, scaled by character level (#985).`
+- `sheet_derived_reader(sheet, inputs: 'DerivedInputs | None' = None) -> 'DerivedAmountReader' - The derived-amount reader for a character's sheet: ``derived_amount`` on it.`
+- `sheet_valuation_level(sheet, value_table: 'ValueTable | None') -> 'int | None' - The level a sheet's sized effects read the table at; None without a table.`
 - `source_carries_required_mark(source: 'CapabilitySource', app: 'Application') -> 'bool' - Whether ``source`` carries the effect property ``app`` needs (or it needs none).`
 - `source_matches_application(source: 'CapabilitySource', app: 'Application') -> 'bool' - Whether ``source`` reaches ``app`` (#5066): the same capability, held above the`
 - `stage_property(target: 'ObjectDB', property_: 'Property', value: 'int' = 1) -> 'ObjectProperty' - GM improv: attach or refresh a Property on ``target`` (#2503).`
 - `thread_passive_capability_grants(character_sheet: 'CharacterSheet') -> dict[int, int] - Thread-passive capability grants (#751 B2), by capability pk.`
 - `trait_modifiers_for_sheet(character_sheet: 'CharacterSheet', traits: 'Iterable[Trait]') -> 'dict[int, int]' - ``trait.pk`` to the modifier a roll on that stat or skill gets, for the sheet.`
 - `update_distinction_rank(character_distinction: 'CharacterDistinction') -> 'None' - Update CharacterModifier values when rank changes.`
+- `value_held_effects(held: 'Sequence[HeldEffect]', *, level: 'int | None', value_table: 'ValueTable | None', derived_reader: 'DerivedAmountReader') -> 'HeldEffectsValuation' - Value one target's held distinction effects as a roll does (#5206).`
 - `volatile_object_property(target: 'ObjectDB') -> 'ObjectProperty | None' - Return the ``ObjectProperty`` making *target* volatile (detonatable), or None.`
 - `vow_stat_scaling_bonus(sheet: 'object', target: 'ModifierTarget') -> 'int' - Sum the vow-driven stat scaling across engaged PRIMARY roles (#2022).`
 - `worn_quality_aggregate(rows: 'Iterable[object]') -> 'Decimal' - Sum (item_quality_multiplier × attachment_quality_multiplier) over worn rows.`
@@ -9678,6 +9767,11 @@
 **Foreign Keys:**
   - distinction -> distinctions.Distinction [OneToOne]
 
+### FacePlaceholderConfig
+**Foreign Keys:**
+  - placeholder -> evennia_extensions.Media [FK] (nullable)
+  - updated_by -> evennia.AccountDB [FK] (nullable)
+
 ### Friendship
 **Foreign Keys:**
   - friender_tenure -> roster.RosterTenure [FK]
@@ -9699,7 +9793,9 @@
   - action_consequence_outcomes <- checks.ConsequenceOutcome
   - dramatic_moment_tags <- magic.DramaticMomentTag
   - endorsements <- magic.PoseEndorsement
+  - resonance_reaches <- magic.PoseResonanceReach
   - sceneentryendorsement_set <- magic.SceneEntryEndorsement
+  - marked_acts <- magic.RecordedAct
   - reflections <- magic.Reflection
   - combat_round_actions <- combat.CombatRoundAction
   - clash_contributions <- combat.ClashContribution
@@ -9817,10 +9913,15 @@
   - cohort_enrollments <- progression.CohortEnrollment
   - targeted_for_random_scene <- progression.RandomSceneTarget
   - random_scene_completed_by <- progression.RandomSceneCompletion
+  - anima_ritual_performances_given <- magic.AnimaRitualPerformance
   - poseendorsement_set <- magic.PoseEndorsement
+  - poseendorsement_endorsed_as <- magic.PoseEndorsement
   - sceneentryendorsement_set <- magic.SceneEntryEndorsement
+  - sceneentryendorsement_endorsed_as <- magic.SceneEntryEndorsement
   - presentationendorsement_set <- magic.PresentationEndorsement
+  - presentationendorsement_endorsed_as <- magic.PresentationEndorsement
   - stylepresentationendorsement_set <- magic.StylePresentationEndorsement
+  - stylepresentationendorsement_endorsed_as <- magic.StylePresentationEndorsement
   - covenant_roles_sworn <- covenants.CharacterCovenantRole
   - combat_opponents <- combat.CombatOpponent
   - voiced_opponents <- combat.CombatOpponent
@@ -10081,6 +10182,7 @@
   - snapshot_skill -> skills.Skill [FK] (nullable)
   - snapshot_specialization -> skills.Specialization [FK] (nullable)
   - snapshot_resonance -> magic.Resonance [FK] (nullable)
+  - snapshot_primal_resonance -> magic.Resonance [FK] (nullable)
   - cast_resonance -> magic.Resonance [FK] (nullable)
   - snapshot_check_type -> checks.CheckType [FK] (nullable)
   - result_interaction -> scenes.Interaction [OneToOne] (nullable)
@@ -10179,6 +10281,7 @@
 - `create_persona(sheet: 'CharacterSheet', *, name: 'str', persona_type: 'str', is_fake_name: 'bool' = False, bypass_cap: 'bool' = False) -> 'Persona' - Create a new ESTABLISHED or TEMPORARY persona for a character (#1127).`
 - `has_unseen_observers(scene: 'Scene') -> 'bool' - Whether any unseen-observation grant is currently active on scene (#1225).`
 - `invalidate_active_scene_cache(location: 'ObjectDB') -> 'None' - Clear the cached active scene for a location.`
+- `is_scene_gm_or_staff(account: 'AccountDB | None', scene: 'Scene | None') -> 'bool' - Whether ``account`` is staff or the GM of ``scene`` (#5327).`
 - `persona_discovery_between(persona: 'Persona | None', linked: 'Persona | None', discovered_by: 'CharacterSheet') -> 'PersonaDiscovery | None' - The existing ``PersonaDiscovery`` row for this (unordered) persona pair + discoverer, if`
 - `persona_for_character(character: 'Character') -> 'Persona' - Return the PC's PRIMARY persona; raise loud on missing sheet/persona.`
 - `persona_names_for_sheets(sheet_ids: 'Iterable[int]') -> 'dict[int, str]' - Batched ``active_persona_for_sheet`` name lookup, ONE round trip (two queries).`
@@ -10187,6 +10290,7 @@
 - `register_unseen_observer(scene: 'Scene', observer: 'CharacterSheet', source_label: 'str') -> 'None' - Record that observer can unseen-witness scene; broadcast the OOC state if new.`
 - `set_active_persona(sheet: 'CharacterSheet', persona: 'Persona') -> 'None' - Set the character's active face (#981) — the ONLY mutator.`
 - `set_persona_profile(persona: 'Persona', *, concept: 'str | None' = None, quote: 'str | None' = None, never_do: 'str | None' = None, protect: 'str | None' = None, fear: 'str | None' = None, background: 'str | None' = None, edited_by: 'AccountDB | None' = None) -> 'Profile' - Author the fabricated bio a non-primary persona presents — its **Guise Sheet** (#1270).`
+- `sheet_is_in_scene(sheet: 'CharacterSheet', scene: 'Scene') -> 'bool' - Whether ``sheet`` is part of ``scene``: she posed in it, or her player joined it.`
 
 
 ## world.secrets
@@ -10367,6 +10471,8 @@
   - character_changes <- traits.CharacterTraitChange
   - classes_requiring_trait <- classes.CharacterClass
   - legend_spreads <- societies.LegendSpread
+  - affinity <- magic.Affinity
+  - teaching_traditions <- magic.Tradition
   - technique_styles <- magic.TechniqueStyle
   - override_techniques <- magic.Technique
   - maturation_spends <- progression.MaturationSpend
@@ -10408,6 +10514,7 @@
   - mentor -> scenes.Persona [FK] (nullable)
 
 ### Service Functions
+- `ask_mentor(allocation: 'TrainingAllocation') -> 'None' - Tell the named mentor's character that the student asks her to teach (#5326).`
 - `boundary_message(name: 'str', next_rating: 'int') -> 'str' - The XP-boundary plateau message for a skill named ``name`` (#2115, #5010).`
 - `calculate_training_development(allocation: 'TrainingAllocation', *, _teaching_skill: 'Skill | None' = <object object>, _path_levels: 'dict[int, int] | None' = None) -> 'int' - Calculate development points earned from a training allocation.`
 - `create_training_allocation(character: 'ObjectDB', ap_amount: 'int', *, skill: 'Skill | None' = None, specialization: 'Specialization | None' = None, mentor: 'Persona | None' = None) -> 'TrainingAllocation' - Create a new training allocation for a character.`
@@ -10417,6 +10524,9 @@
 - `get_specialization_value(character: 'ObjectDB', specialization: 'Specialization') -> 'int' - A character's raw value for a specialization, 0 if unowned (#1688).`
 - `has_specialization(character: 'ObjectDB', specialization: 'Specialization', *, minimum_value: 'int' = 10) -> 'bool' - Whether a character owns a specialization at ``minimum_value`` or better (#1688).`
 - `is_skill_at_xp_boundary(value: 'int') -> 'bool' - Public wrapper for :func:`_is_at_xp_boundary` (#2115).`
+- `mentor_has_agreed(allocation: 'TrainingAllocation') -> 'bool' - Whether a named mentor agreed to teach: the only state that counts as a mentor.`
+- `mentor_is_waiting(allocation: 'TrainingAllocation') -> 'bool' - Whether a mentor was named and has not agreed, so the training counts as unmentored.`
+- `mentor_needed_line(teaching: 'TeachingContext', allocation: 'TrainingAllocation') -> 'str | None' - The line saying this allocation needs a mentor, or None (#5326).`
 - `next_xp_boundary(value: 'int') -> 'int | None' - The first XP boundary at or above *value* (19, 29, 39, 49), ``None`` above 49.`
 - `points_to_next_boundary(tracker: 'DevelopmentPoints') -> 'int | None' - Development the skill can take before it parks at its next XP boundary.`
 - `process_weekly_training() -> 'None' - Process all training allocations for the weekly tick.`
@@ -10429,8 +10539,10 @@
 - `skills_at_boundary(character: 'ObjectDB') -> 'list[SkillBreakthroughProspect]' - Return the character's skills currently parked at an XP boundary (#2115).`
 - `standing_tie_ap(sheet_id: 'int', *, exclude_side_id: 'int | None' = None) -> 'int' - AP this character has standing across their tie allocations (#3957).`
 - `stored_skill_cap(sheet: 'CharacterSheet') -> 'int | None' - The highest stored value the sheet's level band lets a skill reach (#4585).`
+- `tell_mentor_student_left(allocation: 'TrainingAllocation') -> 'None' - Tell an agreed mentor that the student no longer trains with her (#5326).`
 - `total_allocated_training_ap(character_id: 'int', exclude_pk: 'int | None' = None) -> 'int' - Get total AP currently allocated across all training for a character.`
 - `train_skill(sheet: 'CharacterSheet', skill: 'Skill', dev_points: 'int', *, description: 'str', stop_at_boundary: 'bool' = False) -> 'SkillTrainingResult' - Develop a skill from training and record the audit transaction.`
+- `training_teaching_context(allocations: 'list[TrainingAllocation]') -> 'TeachingContext' - One teaching context for every allocation the weekly run, or a page of them, loaded (#5326).`
 - `update_training_allocation(allocation: 'TrainingAllocation', *, ap_amount: 'int | None' = None, mentor: 'Persona | None' = <object object>) -> 'TrainingAllocation' - Update an existing training allocation.`
 
 
@@ -11366,7 +11478,9 @@
 - `reconcile_sunlight_exposure(character, room) -> 'None' - Reconcile the Sunlight Exposure condition to the character's felt sun exposure`
 - `remove_condition(target: 'ObjectDB', condition: world.conditions.models.ConditionTemplate, *, remove_all_stacks: bool = True, include_suppressed: bool = False) -> bool - Remove a condition from a target.`
 - `run_reconcile_safely(character, reconcile, label: 'str') -> 'None' - Best-effort celestial reconcile for hook/cron call sites (#2846/#2845).`
+- `species_gift_grants(species: 'Species | None') -> 'list[SpeciesGiftGrant]' - The gift grants a character of ``species`` is given at creation (#1580, #5206).`
 - `species_innate_distinction_ids(species) -> 'set[int]' - Distinction pks the species (or inheritable ancestors) stamps at finalize (#2846).`
+- `starting_languages(species: 'Species | None', beginnings: 'Beginnings | None') -> 'list[Language]' - The languages a new character starts fluent in (#2993, #5206).`
 - `total_species_gift_cost(species) -> 'int' - Total CG-point cost of a species' gift grants, summed over it and its ancestors.`
 
 
@@ -11443,6 +11557,11 @@
   - terms_check_type -> checks.CheckType [FK] (nullable)
   - pass_condition -> conditions.ConditionTemplate [FK] (nullable)
   - turn_condition -> conditions.ConditionTemplate [FK] (nullable)
+
+### StandoffEndingAward
+**Foreign Keys:**
+  - outcome_tier -> traits.CheckOutcome [OneToOne]
+  - moment_type -> magic.DramaticMomentType [FK]
 
 ### StandoffGroup
 **Foreign Keys:**
@@ -12047,6 +12166,7 @@
   - arxii_kindleddeedaward <- magic.KindledDeedAward
   - arxii_animaritualresonanceaward <- magic.AnimaRitualResonanceAward
   - arxii_rallykindlingstrength <- magic.RallyKindlingStrength
+  - arxii_resonancecheckaward <- magic.ResonanceCheckAward
   - arxii_sanctumhomecominggainaward <- magic.SanctumHomecomingGainAward
   - arxii_sanctumpurgingretentionaward <- magic.SanctumPurgingRetentionAward
   - arxii_sanctumdissolutionrecoveryaward <- magic.SanctumDissolutionRecoveryAward
@@ -12063,6 +12183,7 @@
   - being_answers <- worship.Answer
   - project_outcomes <- projects.Project
   - project_contributions <- projects.Contribution
+  - arxii_standoffendingaward <- standoffs.StandoffEndingAward
   - beat_completions <- stories.BeatCompletion
 
 ### CheckRank
@@ -12093,6 +12214,8 @@
   - character_changes <- traits.CharacterTraitChange
   - classes_requiring_trait <- classes.CharacterClass
   - legend_spreads <- societies.LegendSpread
+  - affinity <- magic.Affinity
+  - teaching_traditions <- magic.Tradition
   - technique_styles <- magic.TechniqueStyle
   - override_techniques <- magic.Technique
   - maturation_spends <- progression.MaturationSpend
@@ -12237,6 +12360,7 @@
 - `knockout_preventing_instance(target: 'ObjectDB') -> world.conditions.models.ConditionInstance | None - The bearer's oldest active, unsuppressed ``prevents_knockout`` instance, or None (#4584).`
 - `mark_fed_to_death(victim_sheet: 'CharacterSheet') -> 'bool' - Kill an NPC drained past empty by feeding (#2853). Returns True on death.`
 - `mend_wound(healer_sheet: 'CharacterSheet', target_sheet: 'CharacterSheet', wound_instance: 'ConditionInstance', amount: 'int', cap_fraction: 'Decimal | None' = None) -> 'int' - Raise a wounded target's health, double-bounded (#2644 — the attrition invariant).`
+- `narrate_reactive_moment(instance: 'ConditionInstance', moment: 'ReactiveMoment', *, attacker: 'str' = '', bearer_name: 'str' = '', encounter: 'CombatEncounter | None' = None, plain_fallback: 'bool' = True, hidden: 'bool | None' = None) -> 'None' - Tell the audience that ``instance``'s reactive moment just happened.`
 - `perceives_dreamside(character_sheet: 'CharacterSheet | None') -> 'bool' - True when the character's perception is relocated to the dream side (#2287).`
 - `perform_check_with_modifiers(character: 'ObjectDB', check_type: 'CheckType', target_difficulty: int = 0, extra_modifiers: int = 0, effort_level: str | None = None, fatigue_penalty: int = 0, specialization: 'Specialization | None' = None, *, situation_ctx: 'SituationContext | None' = None, level_override: int | None = None, scene: 'Scene | None' = None, extra_contributions: 'list[ModifierContribution] | None' = None, skip_fashion: bool = False, stat_override: str | int | None = None, extra_traits: 'Sequence[ExtraTraitTerm]' = ()) -> world.checks.types.CheckResult - Run a check with all character modifiers gathered automatically.`
 - `process_damage_consequences(character_sheet: 'CharacterSheet | None', damage_dealt: 'int', damage_type: 'DamageType | None', *, extra_modifiers: 'int' = 0, combat_interaction_factory: 'Callable[[], Interaction] | None' = None, source_character: 'ObjectDB | None' = None) -> 'DamageConsequenceResult' - Process survivability consequences after damage is applied.`
@@ -12244,7 +12368,7 @@
 - `resolve_abandonment(character_sheet: 'CharacterSheet | None') -> 'bool' - Resolve an abandoned downed victim's fate through the abandonment pool (#1479 T8).`
 - `resolve_vitals_consequence(character_sheet: 'CharacterSheet', check_type: 'CheckTypeHint', target_difficulty: 'int', pool: 'ConsequencePool', *, extra_modifiers: 'int' = 0, source_character: 'ObjectDB | None' = None) -> 'PendingResolution' - Resolve one survivability consequence through the consequence-pool pipeline.`
 - `retire_character(character_sheet: 'CharacterSheet', *, forced_by: 'object | None' = None) -> 'None' - Release a dead character: the final lock of the ghost interlude (#2287).`
-- `spend_condition_use(instance: world.conditions.models.ConditionInstance) -> bool - End a once-only (``UNTIL_USED``) condition because it was just used (#4584).`
+- `spend_condition_use(instance: world.conditions.models.ConditionInstance, *, narration: world.conditions.constants.SpendNarration = SpendNarration.FULL) -> bool - End a once-only (``UNTIL_USED``) condition because it was just used (#4584).`
 - `spend_contributing_conditions(breakdown: world.checks.types.ModifierBreakdown) -> None - Spend every once-only condition whose nonzero term helped a real roll (#4584).`
 - `tick_round_for_targets(targets: 'Iterable[ObjectDB]', *, timing: "Literal['start', 'end']" = 'end') -> 'None' - Apply one round's worth of per-target effects for a set of targets.`
 - `unconscious_instance(character_sheet: 'CharacterSheet | None') -> 'ConditionInstance | None' - Return the character's active Unconscious ConditionInstance, if any.`
@@ -12655,7 +12779,7 @@
 - `install_divine_intervention_trigger(character_sheet: 'CharacterSheet', being: world.worship.models.WorshippedBeing) -> None - Install the divine intervention Trigger on the character's ObjectDB.`
 - `intervention_cooldown_active(character) -> bool - Whether the divine intervention cooldown condition is on ``character``.`
 - `is_birth_favored_by(character_sheet: 'CharacterSheet', being: world.worship.models.WorshippedBeing, *, today: 'date | None' = None) -> bool - Whether character_sheet is birth-favored by being today (#3776).`
-- `maybe_fire_divine_intervention(character, payload=None) -> None - Trigger handler: divine intercession, a being stepping in for a fallen character (#4349).`
+- `maybe_fire_divine_intervention(character=None, payload=None) -> None - Trigger handler: divine intercession, a being stepping in for a fallen character (#4349).`
 - `miracle_ineligibility(character_sheet: 'CharacterSheet', miracle: 'Miracle', *, favor: int | None = None, on_cooldown: bool | None = None, cfg: 'DivineInterventionConfig | None' = None) -> str - Why ``miracle`` cannot be performed for ``character_sheet`` now, or "" when it can.`
 - `perform_divine_intervention(character_sheet: 'CharacterSheet', being: world.worship.models.WorshippedBeing, miracle: 'Miracle', *, scene=None, trigger_event: str = 'character_incapacitated', outcome_tier: 'CheckOutcome | None' = None, context_text: str = '') -> 'MiraclePerformance' - Commit seam for a divine intervention: spend pool, apply conditions, audit.`
 - `release_patronage(standing: world.worship.models.DevotionStanding) -> None - Mark a patronage as released (dormant).`

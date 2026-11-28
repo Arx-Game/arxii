@@ -308,6 +308,8 @@ class ActionRegistryTests(TestCase):
             "imbue_thread",
             "weave_thread",
             "endorse_pose",
+            "answer_pose_proposal",
+            "withdraw_pose_endorsement",
             "endorse_scene_entry",
             "endorse_style_presentation",
             "cast_technique",
@@ -394,6 +396,7 @@ class ActionRegistryTests(TestCase):
             "mark_beat",
             "declare_stakes",
             "manage_training",
+            "answer_mentoring",
             "purchase_unlock",
             "toggle_interaction_favorite",
             "toggle_interaction_reaction",
@@ -841,6 +844,10 @@ class ActionRegistryTests(TestCase):
             "decline_sineating",
             # #5125 - harvesting Primum from a lair or a slain creature.
             "harvest_primum",
+            # #5280 - a partner's answer to an anima ritual that reached for them.
+            "endorse_anima_ritual",
+            # #5280 - paying to change the picks of an anima ritual.
+            "attune_anima_ritual",
         }
         assert set(ACTIONS_BY_KEY.keys()) == expected_keys
 

@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import factory
 
@@ -140,8 +140,12 @@ from world.mechanics.factories import (
     PowerMultiplierTargetFactory,
 )
 from world.roster.factories import RosterEntryFactory
+from world.roster.models import RosterEntry
 from world.societies.constants import RenownMagnitude, RenownReach, RenownRisk
 from world.traits.factories import TraitFactory
+
+if TYPE_CHECKING:
+    from world.character_sheets.models import CharacterSheet
 
 # Centralized repeated literals (avoids the duplicated-literal SonarCloud
 # smell, python:S1192).
@@ -1707,6 +1711,11 @@ class RitualFactory(factory.django.DjangoModelFactory):
     class Meta:
         model = Ritual
         django_get_or_create = ("name",)
+        # The post-generation hooks (``known_by`` here, the requirement rows on two
+        # subclasses) only create other rows. Without this, factory_boy saves the
+        # instance after them, and a get_or_create hit on a cached row writes its stale
+        # fields over a staff edit (``test_edit_preserved_on_rerun``, #5280).
+        skip_postgeneration_save = True
 
     name = factory.Sequence(lambda n: f"Ritual {n}")
     description = factory.Faker("paragraph")
@@ -1716,6 +1725,31 @@ class RitualFactory(factory.django.DjangoModelFactory):
     execution_kind = RitualExecutionKind.SERVICE
     service_function_path = "world.magic.services.placeholder_ritual"
     flow = None
+
+    @factory.post_generation
+    def known_by(self, create: bool, extracted: object, **kwargs: object) -> None:
+        """``known_by=<CharacterSheet>`` gives that character the ritual's knowledge row.
+
+        A SCENE_ACTION ritual is a character's anima ritual only through this row (#5280):
+        the ritual belongs to the character who knows it, not to the account that authored
+        it. A sheet with no roster entry is given one.
+        """
+        if not create or extracted is None:
+            return
+        teach_ritual(self, extracted)
+
+
+def teach_ritual(ritual: Ritual, character_sheet: CharacterSheet) -> CharacterRitualKnowledge:
+    """Give ``character_sheet`` the knowledge row for ``ritual`` (#5280).
+
+    A SCENE_ACTION ritual is a character's anima ritual only through this row: the ritual
+    belongs to the character who knows it, not to the account that authored it. A sheet with
+    no roster entry is given one.
+    """
+    entry = RosterEntry.objects.filter(character_sheet=character_sheet).first()
+    if entry is None:
+        entry = RosterEntryFactory(character_sheet=character_sheet)
+    return CharacterRitualKnowledgeFactory(roster_entry=entry, ritual=ritual)
 
 
 class ImbuingRitualFactory(RitualFactory):
@@ -1857,7 +1891,8 @@ class RitualCheckConfigFactory(factory.django.DjangoModelFactory):
     stat = factory.SubFactory(TraitFactory)
     skill = factory.SubFactory("world.skills.factories.SkillFactory")
     specialization = None
-    resonance = None
+    primal_resonance = None
+    outward_resonance = None
     check_type = factory.SubFactory("world.checks.factories.CheckTypeFactory")
     target_difficulty_level = 0
 
@@ -2400,6 +2435,16 @@ class PoseEndorsementFactory(factory.django.DjangoModelFactory):
     endorsee_sheet = factory.SubFactory(_CHARACTER_SHEET_FACTORY)
     interaction = factory.SubFactory("world.scenes.factories.InteractionFactory")
     timestamp = factory.LazyAttribute(lambda o: o.interaction.timestamp)
+    resonance = factory.SubFactory(ResonanceFactory)
+
+
+class PoseResonanceReachFactory(factory.django.DjangoModelFactory):
+    """The resonance a pose reached for (#5308)."""
+
+    class Meta:
+        model = "arxii.PoseResonanceReach"
+
+    interaction = factory.SubFactory("world.scenes.factories.InteractionFactory")
     resonance = factory.SubFactory(ResonanceFactory)
 
 
@@ -5361,6 +5406,41 @@ class AnimaRitualResonanceAwardFactory(factory.django.DjangoModelFactory):
     amount = 10
 
 
+class ResonanceCheckAwardFactory(factory.django.DjangoModelFactory):
+    """What the bonus resonance check is worth at one roll result (#5308)."""
+
+    class Meta:
+        model = "arxii.ResonanceCheckAward"
+
+    outcome_tier = factory.SubFactory("world.traits.factories.CheckOutcomeFactory")
+    gain_bonus_percent = 0
+    spend_worth_percent = 100
+
+
+class ResonanceGainSourceStatFactory(factory.django.DjangoModelFactory):
+    """The stat a kind of gain rolls when the act rolled none (#5308)."""
+
+    class Meta:
+        model = "arxii.ResonanceGainSourceStat"
+
+    source = "POSE_ENDORSEMENT"
+    stat = factory.SubFactory("world.traits.factories.StatTraitFactory")
+
+
+class TrickleAccrualFactory(factory.django.DjangoModelFactory):
+    """One waiting resonance trickle. Defaults to a room residence's; pass
+    ``source="OUTFIT_TRICKLE", room_profile=None, outfit_item_facet=...`` for a worn piece's."""
+
+    class Meta:
+        model = "arxii.TrickleAccrual"
+
+    character_sheet = factory.SubFactory(_CHARACTER_SHEET_FACTORY)
+    resonance = factory.SubFactory(ResonanceFactory)
+    amount = 1
+    source = "ROOM_RESIDENCE"
+    room_profile = factory.SubFactory("evennia_extensions.factories.RoomProfileFactory")
+
+
 class RallyKindlingStrengthFactory(factory.django.DjangoModelFactory):
     """The strength a Rally kindles at one roll result."""
 
@@ -5463,3 +5543,42 @@ def author_compulsion_condition(check_type: object, *, penalty: int = -3) -> obj
     cfg.compulsion_condition = condition
     cfg.save()
     return condition
+
+
+class RecordedActFactory(factory.django.DjangoModelFactory):
+    """An unmarked act a player character took (#5327). Pass ``marked_grant=<ResonanceGrant>``
+    for a marked one. An act aimed at a person with a sheet passes ``target_sheet``, an
+    ``act_phrase`` ("Struck") and a ``label`` that ends in the name the actor knows them by."""
+
+    class Meta:
+        model = "arxii.RecordedAct"
+
+    character_sheet = factory.SubFactory(_CHARACTER_SHEET_FACTORY)
+    label = factory.Sequence(lambda n: f"Did something {n}")
+    act_phrase = ""
+    outcome = factory.SubFactory("world.traits.factories.CheckOutcomeFactory")
+    check_type = None
+    target_sheet = None
+    fatigue_category = ActionCategory.SOCIAL
+
+
+class RecordedActSuggestionFactory(factory.django.DjangoModelFactory):
+    """A resonance a situation suggested for a recorded act (#5327)."""
+
+    class Meta:
+        model = "arxii.RecordedActSuggestion"
+
+    act = factory.SubFactory(RecordedActFactory)
+    resonance = factory.SubFactory(ResonanceFactory)
+    strength = factory.SubFactory(KindledStrengthTierFactory)
+    reason = ""
+
+
+class WeeklyMarkReturnFactory(factory.django.DjangoModelFactory):
+    """One step of the weekly mark table (#5327), keyed on its threshold."""
+
+    class Meta:
+        model = "arxii.WeeklyMarkReturn"
+
+    gained_at_least = 0
+    percent_paid = 100

@@ -951,7 +951,15 @@ forms, `base_site.html`, a page-owned `extrastyle` link to `forms.css`.
   each `schooling_rows` tuple. Rank 0 reads "Rank 0 trains none.". Three TUNING Required content
   rows (`schooling-magic-skill-floors`, now listing each rank 1+ stance whose distinction has no
   `magic_training_points` effect, the key kept so the dashboard row is stable;
-  `magic-skill-courses`; `path-suggestions-name-magic-skills`) list what is unset. Tests:
+  `magic-skill-courses`; `path-suggestions-name-magic-skills`) list what is unset. Since #5326 two
+  more TUNING rows sit beside them: `affinity-skills-taught` (`_probe_affinity_skills_are_taught`: Heroism
+  and Villainy that no active Tradition on some Beginning's slate ticks on `Tradition.taught_skills`, or
+  whose skill is inactive), `governed-skills-taught` (`_probe_governed_skills_are_taught`: an affinity's
+  or fighting style's skill no active Tradition teaches) and `courses-taught-by-their-tradition`
+  (`_probe_courses_taught_by_their_tradition`: a `SKILL_COURSE` offer on an active role whose Tradition does
+  not teach its skill, each row `offer: role, skill`), and the consequence of `magic-skill-courses` now says
+  that without a course characters raise those skills only through a mentor whose Tradition teaches them,
+  unless a distinction lets them teach themselves. Tests:
   `web/admin/tests/test_tradition_slate.py`, `test_magic_skill_probes.py`.
 - **Credit** - `web/admin/authoring/credit.py:stamp_written`/`stamp_reviewed`
   take a single `CreditedContent` row rather than a whole route; the
@@ -1852,9 +1860,13 @@ existed (`world/magic/admin.py`); this only adds an inline and a preview line.
   runs, the same plumbing every admin inline relies on; also sets a
   per-instance `help_text` linking the selected Distinction to its own
   Builder page, via `web.admin.authoring.links.builder_url`),
-  `DistinctionOfferInline` (`TabularInline`, `fk_name="glimpse_tag"`, fields
-  `distinction` (autocomplete) / `arrives_as` / `name` / `player_line` /
-  `sort_order` / `is_active`), and `GlimpseTagAdmin.render_change_form`
+  `DistinctionOfferInline` (`TabularInline`, `fk_name="glimpse_tag"`, headed "The
+  card it gives", one row at most; fields `distinction` (autocomplete) / `arrival`
+  (read-only: a Glimpse card always comes free with its answer, #5292, and the model
+  sets it bundled on save) / `name` / `player_line` / `sort_order` / `is_active`;
+  `GlimpseTagOfferFormSet` refuses a second active row, and `GlimpseTagOfferForm
+  ._post_clean` moves the model's refusals about the answer onto the row, since the
+  inline's parent key is a hidden field a tabular inline draws no error for), and `GlimpseTagAdmin.render_change_form`
   (injects `context["offer_preview"]`, built from
   `web.admin.authoring.offers.preview_from_offers` over the tag's own active
   offers) + `GlimpseTagAdmin.save_formset` (credits every saved offer via

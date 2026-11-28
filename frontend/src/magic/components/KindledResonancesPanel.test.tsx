@@ -24,8 +24,7 @@ const rows: KindledResonance[] = [
     kindled: true,
     strength_name: 'Blazing',
     reasons: ['The overseer who branded you is here.'],
-    unclaimed: 0,
-    claim_verb: 'relish',
+    waiting_trickle: 0,
   },
   {
     id: 2,
@@ -34,8 +33,7 @@ const rows: KindledResonance[] = [
     kindled: false,
     strength_name: null,
     reasons: [],
-    unclaimed: 5,
-    claim_verb: '',
+    waiting_trickle: 9,
   },
 ];
 
@@ -97,12 +95,14 @@ describe('KindledResonancesPanel', () => {
     expect(api.getKindledResonances).toHaveBeenCalledWith(7);
   });
 
-  it('says how much is waiting on a row with something set aside, kindled or not', async () => {
+  it("says how much the character's days have piled up for the anima ritual, only above zero", async () => {
     vi.mocked(api.getKindledResonances).mockResolvedValue({ results: rows, impulses: [] });
     renderWithProviders(<KindledResonancesPanel characterSheetId={7} />);
 
-    expect(await screen.findByTestId('kindled-resonance-waiting-2')).toHaveTextContent('5 waiting');
-    expect(screen.queryByTestId('kindled-resonance-waiting-1')).not.toBeInTheDocument();
+    expect(await screen.findByTestId('kindled-resonance-trickle-2')).toHaveTextContent(
+      '9 waiting for your anima ritual'
+    );
+    expect(screen.queryByTestId('kindled-resonance-trickle-1')).not.toBeInTheDocument();
   });
 
   it('renders nothing for a character with no resonance', async () => {

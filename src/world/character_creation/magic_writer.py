@@ -14,12 +14,13 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
 from django.db import transaction
 
 from world.character_creation.sheet_writers import SheetWriteError, grant_codex_entries
-from world.magic.constants import AFFINITY_PRIMAL
+from world.magic.constants import AFFINITY_PRIMAL, GlimpseMemory
 
 if TYPE_CHECKING:
     from evennia.accounts.models import AccountDB
@@ -61,7 +62,11 @@ class MagicPicks:
     species: Species | None = None
     beginnings: Beginnings | None = None
     glimpse_story: str = ""
+    #: The answers to write, already narrowed to the ones asked (#5292).
     glimpse_tag_ids: Sequence[int] = field(default_factory=tuple)
+    #: How much of the Glimpse is remembered (#5292); ``GlimpseMemory``. A Glimpse left
+    #: for later is stored on the character as remembered.
+    glimpse_memory: str = GlimpseMemory.REMEMBERED
 
     @property
     def ordered_resonances(self) -> list[WeightedResonance]:
@@ -80,6 +85,31 @@ class MagicPicks:
         """The heaviest pick: the one resonance creation needs where it can use only one."""
         ordered = self.ordered_resonances
         return ordered[0].resonance if ordered else None
+
+    @property
+    def primal_resonance(self) -> Resonance | None:
+        """The heaviest Primal pick: what the anima ritual grows for its performer, or None."""
+        return next(
+            (
+                pick.resonance
+                for pick in self.ordered_resonances
+                if pick.resonance.affinity.name == AFFINITY_PRIMAL
+            ),
+            None,
+        )
+
+    @property
+    def outward_resonance(self) -> Resonance | None:
+        """The heaviest Celestial or Abyssal pick: what the anima ritual reaches for in its
+        partner, or None."""
+        return next(
+            (
+                pick.resonance
+                for pick in self.ordered_resonances
+                if pick.resonance.affinity.name != AFFINITY_PRIMAL
+            ),
+            None,
+        )
 
 
 @dataclass(frozen=True)
@@ -245,15 +275,24 @@ def _glimpse(sheet: CharacterSheet, picks: MagicPicks) -> CharacterAura:
     )
 
     aura = CharacterAura.objects.filter(character=sheet).first()
+    memory = (
+        GlimpseMemory.REMEMBERED
+        if picks.glimpse_memory == GlimpseMemory.LATER
+        else GlimpseMemory(picks.glimpse_memory)
+    )
     if aura is None:
-        aura = CharacterAura(character=sheet)
+        aura = CharacterAura(character=sheet, glimpse_memory=memory)
         aura.full_clean()
+        aura.save()
+    elif aura.glimpse_memory != memory:
+        aura.glimpse_memory = memory
         aura.save()
     if picks.glimpse_tag_ids:
         tags = list(GlimpseTag.objects.filter(pk__in=list(picks.glimpse_tag_ids), is_active=True))
         for axis in GlimpseTagAxis:
-            # A draft's list is not checked pick by pick, so a tag that stands alone
-            # is kept alone here and never fails the finalize (#5193).
+            # A draft's list is narrowed by ``asked_glimpse_tags`` to one answer for each
+            # axis that takes one (#5292). On an axis set to take several, a tag that
+            # stands alone is kept alone here and never fails the finalize (#5193).
             axis_tags = keep_stand_alone([tag for tag in tags if tag.axis == axis])
             if axis_tags:
                 set_glimpse_tags(aura, axis_tags, axis=axis)
@@ -291,7 +330,8 @@ def _anima(sheet: CharacterSheet, picks: MagicPicks) -> None:
         ritual_name=picks.ritual_name,
         stat=picks.anima_stat,
         skill=picks.anima_skill,
-        resonance=picks.lead_resonance,
+        primal_resonance=picks.primal_resonance,
+        outward_resonance=picks.outward_resonance,
     )
 
 
@@ -314,6 +354,55 @@ def _split_by_weight(total: int, weights: list[int]) -> list[int]:
     return parts
 
 
+def creation_affinity_base(
+    picks: MagicPicks,
+    existing: Mapping[int, int],
+    affinities: dict[int, Any],
+    per_point: int,
+) -> dict[int, int]:
+    """Each affinity's lifetime once creation seeds it, before the Glimpse nudge (#5123).
+
+    ``existing`` is the lifetime the sheet already holds per affinity pk, ``affinities``
+    maps those pks to their rows and gains the picks' affinities. A pick adds its weight
+    times ``per_point``. Shared by ``_seed_resonances`` and the waiting sheet (#5206).
+    """
+    by_affinity: dict[int, int] = {}
+    for pick in picks.ordered_resonances:
+        affinities[pick.resonance.affinity.pk] = pick.resonance.affinity
+        by_affinity[pick.resonance.affinity_id] = (
+            by_affinity.get(pick.resonance.affinity_id, 0) + pick.weight
+        )
+    return {pk: existing.get(pk, 0) + by_affinity.get(pk, 0) * per_point for pk in affinities}
+
+
+def creation_seed_amounts(
+    picks: MagicPicks,
+    base: Mapping[int, int],
+    existing: Mapping[int, int],
+    settled: Mapping[int, Decimal],
+) -> list[tuple[WeightedResonance, int]]:
+    """The lifetime each pick is seeded with, from the settled shares (#5123, #5206).
+
+    Each affinity's resonance gets its settled share of the base total, less what the
+    sheet already holds, split across that affinity's picks by weight; every pick gets
+    at least 1. Pure: ``_seed_resonances`` writes these, the waiting sheet shows them.
+    """
+    from decimal import ROUND_HALF_UP  # noqa: PLC0415
+
+    grand_total = sum(base.values())
+    by_affinity: dict[int, list[WeightedResonance]] = {}
+    for pick in picks.ordered_resonances:
+        by_affinity.setdefault(pick.resonance.affinity_id, []).append(pick)
+    denominator = sum(settled.get(pk, Decimal(0)) for pk in base if base[pk]) or Decimal(100)
+    seeds: list[tuple[WeightedResonance, int]] = []
+    for pk, group in by_affinity.items():
+        target = Decimal(grand_total) * settled.get(pk, Decimal(0)) / denominator
+        wanted = int((target - existing.get(pk, 0)).to_integral_value(ROUND_HALF_UP))
+        amounts = _split_by_weight(max(wanted, len(group)), [pick.weight for pick in group])
+        seeds.extend(zip(group, amounts, strict=True))
+    return seeds
+
+
 def _seed_resonances(sheet: CharacterSheet, picks: MagicPicks, aura: CharacterAura) -> None:
     """Settle who the character is, then seed each pick's lifetime to match it (#5123).
 
@@ -325,8 +414,6 @@ def _seed_resonances(sheet: CharacterSheet, picks: MagicPicks, aura: CharacterAu
     same-affinity tags included), and their first gain extends the aura rather than wiping
     it. With no nudge a pick's lifetime is exactly its weight x ``creation_seed_per_point``.
     """
-    from decimal import ROUND_HALF_UP, Decimal  # noqa: PLC0415
-
     from world.magic.models import CharacterResonance  # noqa: PLC0415
     from world.magic.services.aura import recompute_aura, set_settled_shares  # noqa: PLC0415
     from world.magic.services.drift import get_drift_config  # noqa: PLC0415
@@ -343,14 +430,7 @@ def _seed_resonances(sheet: CharacterSheet, picks: MagicPicks, aura: CharacterAu
         affinity = row.resonance.affinity
         affinities[affinity.pk] = affinity
         existing[affinity.pk] = existing.get(affinity.pk, 0) + row.lifetime_earned
-    by_affinity: dict[int, list[WeightedResonance]] = {}
-    for pick in picks.ordered_resonances:
-        affinities[pick.resonance.affinity.pk] = pick.resonance.affinity
-        by_affinity.setdefault(pick.resonance.affinity_id, []).append(pick)
-    base = {
-        pk: existing.get(pk, 0) + sum(pick.weight for pick in by_affinity.get(pk, ())) * per_point
-        for pk in affinities
-    }
+    base = creation_affinity_base(picks, existing, affinities, per_point)
     grand_total = sum(base.values())
     if grand_total == 0:
         return
@@ -364,13 +444,8 @@ def _seed_resonances(sheet: CharacterSheet, picks: MagicPicks, aura: CharacterAu
     )
     apply_glimpse_affinity_nudge(aura)
     settled = {share.affinity_id: share.settled_percent for share in aura.cached_shares}
-    denominator = sum(settled.get(pk, Decimal(0)) for pk in base if base[pk]) or Decimal(100)
-    for pk, group in by_affinity.items():
-        target = Decimal(grand_total) * settled.get(pk, Decimal(0)) / denominator
-        wanted = int((target - existing.get(pk, 0)).to_integral_value(ROUND_HALF_UP))
-        amounts = _split_by_weight(max(wanted, len(group)), [pick.weight for pick in group])
-        for pick, amount in zip(group, amounts, strict=True):
-            seed_creation_resonance(sheet, pick.resonance, amount)
+    for pick, amount in creation_seed_amounts(picks, base, existing, settled):
+        seed_creation_resonance(sheet, pick.resonance, amount)
     recompute_aura(sheet)
 
 

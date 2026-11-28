@@ -41,6 +41,22 @@ class EndorsementBase(SharedMemoryModel):
         blank=True,
         help_text="Endorsee's persona at endorsement time — masquerade audit.",
     )
+    endorser_persona = models.ForeignKey(
+        "arxii.Persona",
+        # RESTRICT, not SET_NULL: a null here reads as "made before it was recorded" and the
+        # badge falls back to the endorser's real face, so deleting a mask must be refused
+        # like it is once the mask has posted (Interaction.persona is PROTECT). RESTRICT, not
+        # PROTECT, so deleting the endorser's character still cascades through.
+        on_delete=models.RESTRICT,
+        null=True,
+        blank=True,
+        related_name="%(class)s_endorsed_as",
+        help_text=(
+            "The face the endorser presented when they endorsed (a mask stays a mask once "
+            "they unmask). Null only for rows made before it was recorded. A worn look "
+            "changes the picture, which is read live as on poses, not the face."
+        ),
+    )
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
 
     class Meta:
@@ -60,8 +76,10 @@ class PoseEndorsement(RelatedCacheClearingMixin, EndorsementBase):
     #: interaction is required (no null=True) and never reassigned after
     #: creation, and Interaction.cached_endorsements filters solely via the
     #: interaction FK (self.endorsements) -- safe to skip the clear on a
-    #: field-only settled_at/granted_amount update (#3816 final review; see
-    #: the flag's docstring on the mixin).
+    #: field-only settled_at/granted_amount/awaiting_acceptance/resonance update:
+    #: the cached list holds these same idmapper instances, so a changed field
+    #: reads through, and only a row joining or leaving the list needs the clear
+    #: (#3816 final review, #5327; see the flag's docstring on the mixin).
     skip_related_cache_clear_when_fk_unchanged: ClassVar[bool] = True
 
     interaction = models.ForeignKey(
@@ -85,6 +103,14 @@ class PoseEndorsement(RelatedCacheClearingMixin, EndorsementBase):
         blank=True,
         help_text="Set at weekly settlement.",
     )
+    awaiting_acceptance = models.BooleanField(
+        default=False,
+        db_default=False,
+        help_text=(
+            "True while a witness's proposed resonance waits for the poser or a GM to accept "
+            "it. Settlement skips these rows."
+        ),
+    )
 
     class Meta:
         constraints = [
@@ -102,6 +128,45 @@ class PoseEndorsement(RelatedCacheClearingMixin, EndorsementBase):
 
     def __str__(self) -> str:
         return f"PoseEndorsement({self.endorser_sheet_id}->{self.endorsee_sheet_id})"
+
+
+class PoseResonanceReach(RelatedCacheClearingMixin, SharedMemoryModel):
+    """The resonance a pose reached for, named by its author when they posed (#5308).
+
+    A pose carries at most one. An endorsement of a reached pose gives that resonance, so
+    the endorser no longer picks one, and the endorsee need not have claimed it. Written
+    once with the pose, never changed.
+
+    The ``interaction`` FK uses ``db_constraint=False`` for the same reason as
+    ``PoseEndorsement``: ``Interaction`` is partitioned by timestamp.
+    """
+
+    related_cache_fields: ClassVar[list[str]] = ["interaction"]
+
+    interaction = models.ForeignKey(
+        "arxii.Interaction",
+        on_delete=models.CASCADE,
+        related_name="resonance_reaches",
+        db_constraint=False,
+        help_text="The pose that reached for this resonance.",
+    )
+    resonance = models.ForeignKey(
+        RESONANCE_FK,
+        on_delete=models.PROTECT,
+        related_name="pose_reaches",
+        help_text="The resonance the pose reached for.",
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["interaction"],
+                name="unique_pose_resonance_reach_per_pose",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"PoseResonanceReach({self.interaction_id}->{self.resonance_id})"
 
 
 class SceneEntryEndorsement(EndorsementBase):

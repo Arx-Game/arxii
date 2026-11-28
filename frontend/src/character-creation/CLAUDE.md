@@ -22,6 +22,23 @@ character-creation/
 ├── cg.css                   # Scoped under `.interview`; realm is an ink, paper
 │                              #   pinned to Arx (#3540)
 ├── CharacterCreationPage.tsx # Main page component
+├── WaitingSheetPage.tsx     # The waiting sheet (#5206), `/characters/create/sheet`: a
+│                              #   submitted draft's sheet in the in-game plate, section row
+│                              #   and panels, read from `useWaitingSheet` (`GET
+│                              #   .../drafts/{id}/sheet/`, typed by hand as
+│                              #   `WaitingSheetPayload` in `types.ts`). A player's page finds
+│                              #   their own draft; staff pass `?draft=<id>`; a 404 reads "Not
+│                              #   found." The plate carries the "Awaiting approval" mark
+│                              #   (`Plate`'s `mark`, `.refsheet-waiting` in `sheet.css`) and no
+│                              #   titles, looks or actions; no StaffEditProvider. Sections:
+│                              #   Sheet, Physical, Ties (only with memberships or reputations,
+│                              #   the standing block alone), Distinctions, Magic, Knowledge
+│                              #   (only with secrets, the list alone), Estate (purse, carried,
+│                              #   home, domains, keyring), Growth (XP ledger, languages, the
+│                              #   origin story read-only); never Gallery. Every panel is handed
+│                              #   the payload (sheet id 0, so no panel queries). The sheet's
+│                              #   key is refreshed by every draft save, distinction sync, life
+│                              #   load or clear, tradition pick and application change
 ├── folio/                   # Folio chassis primitives (#3540), realm-agnostic
 │   ├── index.ts             # Barrel re-export
 │   ├── ContentsRail.tsx     # Chapter table of contents; replaces StageStepper. What a row
@@ -107,8 +124,14 @@ character-creation/
     │                        #   Task 6) — claim-path house founding is
     │                        #   `almanach/founder/FounderAlmanach.tsx`, mounted from
     │                        #   `FamilyPathSection.tsx`.
-    ├── PathStage.tsx        # Stage 5: Path selection
-    ├── SkillsSection.tsx    # Skill point allocation, mounted inside AttributesStage
+    ├── PathStage.tsx        # Stage 5: Path selection. The "Paths" note shows only when
+    │                        #   the chosen path has skill suggestions (#5206, call 14),
+    │                        #   and names the stage skills are allocated on by
+    │                        #   `STAGE_LABELS`, never "the stage that follows" (#5331:
+    │                        #   the magic stage follows Path)
+    ├── SkillsSection.tsx    # Skill point allocation, mounted inside AttributesStage. The
+    │                        #   `path_skills_desc` paragraph shows only when the path has
+    │                        #   skill suggestions (#5206)
     ├── AttributesStage.tsx  # Stage 7: Attributes & Skills (mounts SkillsSection). A draft
     │                        #   with no saved statistics has the spread on screen saved when
     │                        #   the stage opens, once (#5198), so the even spread needs no click.
@@ -221,9 +244,25 @@ character-creation/
     │                        #   Presumed Dead's card), and a second door of the same shape,
     │                        #   "A second face", when they include alter_ego (saved as
     │                        #   draft_data.alter_ego, null when skipped); both share FaceForm.
-    ├── ReviewStage.tsx      # Stage 11: Review and submit
+    ├── ReviewStage.tsx      # Stage 11: Review and submit. Each row of the record opens
+    │                        #   the stage that asks for its value: Age and Birthday open
+    │                        #   Appearance (#5331; they opened Heritage, which asks
+    │                        #   neither). There is no row for the route
+    │                        #   (`selected_origin_template`): it comes with the beginning
+    │                        #   since #4395 and its name is staff's, not a player's pick.
+    │                        #   Status lines are short and
+    │                        #   carry the first name (#5206, owner ruling 2026-11-25):
+    │                        #   "<name> submitted and awaiting review.", "<name> in
+    │                        #   review.", "<name> sent back for revisions.", "<name>
+    │                        #   approved.", "<name> denied." / "<name> withdrawn." (plus
+    │                        #   "Draft expires on <date>." when set). The submitted plate's
+    │                        #   links are "Review Sheet" (the waiting sheet) then "View
+    │                        #   Application"; revisions put "Review Sheet" beside Resubmit.
+    │                        #   The `review_banner_submitted` copy key is no longer read
     ├── FinalizeForTableDialog.tsx # Player-GM direct-to-roster flow from ReviewStage (#3268)
-    ├── TraditionPicker.tsx  # Traditions as entries — mounted inside gift/TraditionStep
+    ├── TraditionPicker.tsx  # Traditions as entries — mounted inside gift/TraditionStep; each
+    │                        #   entry names the affinity skills it teaches ("Teaches Reflection
+    │                        #   and Heroism", from `taught_skill_names`, #5326)
     ├── PerspectivesPanel.tsx # "On {subject}" shop-window opinions; renders as margin
     │                        #   notes in HeritageStage and inside the chosen tradition's
     │                        #   entry in TraditionPicker (#3281, #3630)
@@ -233,7 +272,10 @@ character-creation/
     │   │                        #   three answers about others, the second cards, and the
     │   │                        #   balance slider beside the night plate holding
     │   │                        #   `AuraSwirl` (`@/magic/components`); words from the
-    │   │                        #   `gift_strength_*` CG explanation keys
+    │   │                        #   `gift_strength_*` CG explanation keys; each affinity's
+    │   │                        #   staff-written description (`affinities` prop, from
+    │   │                        #   `useAffinities`) sits under the question for its
+    │   │                        #   cards, nothing while it is blank (#5293)
     │   ├── GiftSelector.tsx     # Gifts as entries (GET .../gifts/?draft_id=); a Gift the
     │   │                        #   Tradition favors is tagged "Teaches well" (#4659)
     │   ├── MagicTrainingBlock.tsx # Body of GiftStage's own "What <Tradition> taught you"
@@ -259,44 +301,49 @@ character-creation/
     │   │                        #   they were a button per statistic and per skill): the
     │   │                        #   suggested option first, the rest under category headings
     │   │                        #   (`optgroup`), never a Magic skill
-    │   ├── GlimpseSection.tsx   # CG state binder for the Glimpse (#2427): draft reads,
-    │   │                        #   updateDraft writes (draft_data.glimpse_tag_ids), the
-    │   │                        #   isCollapsed deferral affordance, the copy query. Prose
-    │   │                        #   stays on GiftStage's register('glimpse_story'). Renders
-    │   │                        #   `GlimpseAxes`, not the shared
-    │   │                        #   `@/magic/components/glimpse/GlimpseFlow` (#3675 fix
-    │   │                        #   round 1: that shared component's shadcn accordion hid
-    │   │                        #   two axes at a time; the sheet's live editor still uses
-    │   │                        #   it, unchanged)
+    │   ├── GlimpseSection.tsx   # CG state binder for the Glimpse (#2427, #5292): draft
+    │   │                        #   reads, updateDraft writes (draft_data.glimpse_tag_ids,
+    │   │                        #   draft_data.glimpse_memory), the copy query. Under
+    │   │                        #   GiftStage's heading it prints the owner's paragraph
+    │   │                        #   (copy `glimpse_intro`) and the three ways in (copy
+    │   │                        #   `glimpse_way_now` / `_none` / `_later`), one always
+    │   │                        #   chosen; "Skip for now" is gone. The way plus the
+    │   │                        #   blackout tick are `glimpse_memory` (remembered,
+    │   │                        #   blacked_out, no_memory, later). With no memory or
+    │   │                        #   later no part is drawn and one line says what the
+    │   │                        #   choice means; a beginning with `no_glimpse_memory`
+    │   │                        #   shows no ways. Answers and the story stay in the
+    │   │                        #   draft when not asked. Prose stays on GiftStage's
+    │   │                        #   register('glimpse_story'). Renders `GlimpseAxes`,
+    │   │                        #   not the shared `GlimpseFlow` (the sheet's editor's)
+    │   ├── glimpseParts.ts      # AXIS_DISPLAY_NAME and draftGlimpseMemory(draft): what
+    │   │                        #   the two components and the stage's side panel share
     │   └── GlimpseAxes.tsx      # CG-only folio-grammar layout for the Glimpse (#3675 fix
-    │                            #   round 1): one `.field` per axis, all visible at once.
-    │                            #   Since #5191 (owner ruling 2026-11-18) an axis is headed
-    │                            #   by its name (an `h3.label`, "Trigger"; copy
-    │                            #   `glimpse_axis_<axis>_chip`) with a muted italic `.lead-in`
-    │                            #   line under it ("The Circumstances Around Your
-    │                            #   Glimpse:"; copy `glimpse_axis_<axis>_lead_in`), and its
-    │                            #   tags are the life page's cards, `ul.stances.grid.pair`
-    │                            #   of `button.stance`: one width, two across (one on a
-    │                            #   phone) because a tag's description is prose that can
-    │                            #   run to several sentences, a round mark on an axis
-    │                            #   that takes one answer and a square one on an axis that
-    │                            #   takes several. Only the latter prints "choose any";
-    │                            #   "choose one" is never printed. What a click does to
-    │                            #   an axis's picks is `nextAxisSelection`
-    │                            #   (`@/magic/components/glimpse/axisSelection.ts`, shared
-    │                            #   with the sheet's editor): a tag that stands alone
-    │                            #   (`stands_alone`, #5193; Fugue in The Reflection)
-    │                            #   replaces the axis's other picks, and picking another
-    │                            #   lets it go. The `.picks` pill
-    │                            #   buttons, the `glimpse_axis_<axis>_prompt` keys and
-    │                            #   `glimpse_choose_one` are retired. One `ChapterOffers`
-    │                            #   `.conditional` sub-block PER SELECTED TAG (not per
-    │                            #   axis: two tags chosen on one multi-select axis each
-    │                            #   get their own heading, matching the demo). No heading
-    │                            #   of its own; GiftStage's `section-h` above the mount
-    │                            #   carries it. Each sub-block passes ChapterOffers a
-    │                            #   headingTag ("optional"); a route-closed distinction is
-    │                            #   absent and named nowhere (#4979).
+    │                            #   round 1, #5191, #5292): one `fieldset.field.part` per
+    │                            #   part, all visible at once. A part is headed by its
+    │                            #   name as a ruled heading in the larger style (copy
+    │                            #   `glimpse_axis_<axis>_chip`); under it the part's
+    │                            #   explanation (`p.explain`, copy
+    │                            #   `glimpse_axis_<axis>_explanation`) or, while that has
+    │                            #   no row, the muted italic `.lead-in` of #5191 (copy
+    │                            #   `glimpse_axis_<axis>_lead_in`). Its answers are the
+    │                            #   life page's cards, `ul.stances.grid.pair.oneof` of
+    │                            #   `button.stance`, two across (one on a phone). Every
+    │                            #   part takes one answer (`AXIS_STEPS`, every `multi`
+    │                            #   false): round marks, a second pick replaces the
+    │                            #   first; `nextAxisSelection` still holds the rule for a
+    │                            #   part set to take several. An answer that gives a
+    │                            #   card prints it on itself (`.bonus`: `.card-name` and
+    │                            #   the card's `effect_line`, from the tag's `offers[0]`);
+    │                            #   choosing the answer takes the card, free, and there
+    │                            #   is no `ChapterOffers` block, heading or price under
+    │                            #   it. Between Trigger and The Reflection sits the
+    │                            #   blackout (`ul.stances.grid.blackout`, a square
+    │                            #   toggle, copy `glimpse_blackout_label` / `_text`);
+    │                            #   ticked, the parts with `lostInBlackout` are not
+    │                            #   drawn. The retired keys `glimpse_offers_heading*`,
+    │                            #   `glimpse_axis_<axis>_prompt` and `glimpse_choose_one`
+    │                            #   are not read.
     └── lineage/             # LineageStage subsections (#3617, #3648, #4395)
         ├── (KinRows.tsx retired, #5102) The named parents' fates (#4870) are a select
         │                         #   under each parent's gender in LineageStage
@@ -334,9 +381,12 @@ character-creation/
         │                         #   stage is absent), each beat a `ChapterOffers`
         │                         #   `layout="grid"` of its `backgrounds` offers picked
         │                         #   straight from the cards, the pick line from the
-        │                         #   entry's `allowance` (one, N career points on a beat
-        │                         #   whose `allowance_is_points` is on (#4829: a ranked
-        │                         #   card shows pips, `ChapterOffers` `pointsPicks`), any),
+        │                         #   entry's `allowance` ("pick any", "pick up to N"; none
+        │                         #   on a one-of row, and none on a beat whose
+        │                         #   `allowance_is_points` is on, where the beat's own
+        │                         #   prompt says the career-point allowance and a second
+        │                         #   line said it twice, #5331; #4829: a ranked
+        │                         #   card shows pips, `ChapterOffers` `pointsPicks`),
         │                         #   a line of the player's own once a card
         │                         #   is picked. A beginning that
         │                         #   strikes every stage shows its struck_stages_text
@@ -383,7 +433,10 @@ character-creation/
         │                         #   (claim path). Reads the Upbringing's `parentage`
         │                         #   (#4024): `unknown` renders only the tarot ritual
         │                         #   (under copy `tarot_no_parents_intro`) and Service,
-        │                         #   no family heading or parents card; `adoptive`
+        │                         #   no family heading or parents card; a route whose
+        │                         #   only path is "no family" prints no family heading
+        │                         #   either (#5331: production words it "Select a
+        │                         #   Family:", which stood over the ritual alone); `adoptive`
         │                         #   heads the section `adoptive_family_heading` and
         │                         #   titles the parents card "Your adoptive parents".
         │                         #   Path labels are "An established family" / "Your
@@ -414,10 +467,14 @@ the distinction's description under its name, not the offer's `player_line` (#50
 `groupBy` splits a grid under `.group-h` headings
 ("Group (count)", the ungrouped cards last); `pricing="signed"` prints a grid card's price
 as a bare `−N`/`+N` in its bottom-left corner and nothing on a free card; `terms` builds the
-mechanics line from `offer.effects` with each term a `.term` role-button (the card is a
-button, so no nested button) that shows one `.popover` through a portal to `body` with the
-definition from the response's `terms`, while the pointer or the keyboard focus is on it;
-a click or tap pins it open, and Escape, a scroll or any other click closes it (#5148). A
+mechanics line from `offer.effects`. An effect whose term has a definition is one
+`button.effect` holding its number and its underlined `.term` (#5206): it shows one
+`.popover` through a portal to `body` with the definition from the response's `terms`,
+while the pointer or the keyboard focus is on it; a click or tap pins it open, and Escape,
+a scroll or any other click closes it (#5148). A button is laid out as one piece, so an
+effect too long for the rest of its line starts the next one and never splits from its
+number. The button and its box are `components/term/DefinedTerm.tsx` (`TermButton`,
+`TermPopover`) with `useTermPopover`, shared with the sheet's Bonuses band (#5206). A
 term whose definition is blank is plain text with no underline; `interceptPick` runs before a click
 changes a pick and `coverOfferId` draws that card dashed (the cover flow);
 `secretOfferIds`/`wordSecret`/`wordCover` label the secret pick and the cover on the cards.
@@ -425,6 +482,35 @@ changes a pick and `coverOfferId` draws that card dashed (the cover flow);
 Glimpse's rule) with four cards at rest where the others show three, and a grid folded
 under "See N more" keeps its cards; the Identity
 stage's Personality block uses both.
+
+## A card is a box picked by its name (#5206)
+
+A button may hold no other control: HTML forbids it, and a screen reader reads a button's
+contents as one label, so a control inside it is never offered by itself. An unranked
+`ChapterOffers` card therefore is a plain `div.stance.pickable` (plus `picked`, `busy`,
+`cover`), and its name is the `button.pick-name` that picks it (`PickName`). The button's
+`::after` is laid over the whole card, so a click anywhere on the card still picks it and
+the keyboard's ring goes round the card; an effect's button is drawn above that cover
+(`.stance .effect`). The button carries `aria-pressed`, and its `aria-describedby` names
+the card's line, effects, lock reason and price, so they are read after the name. A test
+finds a card through its button (`getByRole('button', { name })`, then
+`.closest('.stance')` for the card's other text). A ranked card was already a
+`div[role=group]` holding real buttons. The Glimpse tags, the schooling stances and the
+Amnesiac card hold no other control and are still each one `button.stance`. The
+`nested-control-reviewer` agent reads a diff for a control put inside a button, and
+`LifeGrids.test.tsx` holds that the life page has none.
+
+## The Glimpse's cards follow a save (#5292)
+
+A Glimpse answer or memory state gives and takes cards on the server with the draft
+save, not through a card pick. `useUpdateDraft` therefore, when a save carries
+`glimpse_tag_ids` or `glimpse_memory`, writes the answer's `draft_data.distinctions` into
+the held-cards query (`distinctionKeys.draftDistinctions`) and invalidates every chapter's
+offers for the draft; before, the card showed only after a reload. The Gift stage's side
+panel (`glimpseRailRows` in `GiftStage.tsx`) lists one row for each part that gives a card
+(the card's name, "no card", the panel's "not yet chosen", or "not asked") and one for a
+marking card ("held"), from `glimpse_cards` on the Glimpse chapter's offers; while that
+list is refetched the card printed on the answer stands in. No row carries a price.
 
 ## A card click shows at once (#5134)
 
@@ -580,6 +666,9 @@ whether by Next, Back or the stage list. A refetch of the same stage does not sc
 - `POST /api/character-creation/drafts/{id}/add-to-roster/` - Staff direct add
 - `POST /api/character-creation/drafts/{id}/finalize-gm/` - Player-GM direct-to-roster for a
   table they own (`target_table`, `story_title`, optional `story_description`) (#3268)
+- `GET /api/character-creation/drafts/{id}/sheet/` - The waiting sheet (#5206): the draft's
+  account and staff, while the application is submitted, in review or sent back; 404
+  otherwise (`fetchWaitingSheet` returns null)
 - `GET /api/character-creation/drafts/{id}/beats/` - The life's beats as this draft meets
   them (#4124, #4395: each with its `allowance`); the `backgrounds` offers come through
   `GET /api/character-creation/drafts/{id}/offers/?chapter=backgrounds` (#4872: each offer
@@ -593,3 +682,4 @@ whether by Next, Back or the stage list. A refetch of the same stage does not sc
 ## Route
 
 `/characters/create` - Main character creation page
+`/characters/create/sheet` - The waiting sheet (#5206), `?draft=<id>` for staff

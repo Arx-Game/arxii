@@ -219,6 +219,28 @@ class CharacterEngagedForRitual(MagicError):
     user_message = "You cannot perform a ritual during combat."
 
 
+class AnimaRitualPickError(MagicError):
+    """A choice of the anima ritual's resonances the ritual cannot take (#5280).
+
+    Every raise-site authors the sentence the player reads, so it becomes ``user_message``.
+    """
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+        self.user_message = message
+
+
+class AnimaRitualAnswerError(MagicError):
+    """An answer to an anima ritual that cannot be taken (#5280).
+
+    Every raise-site authors the sentence the player reads, so it becomes ``user_message``.
+    """
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+        self.user_message = message
+
+
 class AnimaPoolAtMaximum(MagicError):
     user_message = "Your anima pool is already full."
 
@@ -531,11 +553,6 @@ class EntryFlourishOfferError(Exception):
 
 class EntryFlourishOfferNotFoundError(EntryFlourishOfferError):
     user_message = "No pending entry flourish offer found."
-    SAFE_MESSAGES = frozenset({user_message})
-
-
-class EntryFlourishOfferStaleError(EntryFlourishOfferError):
-    user_message = "That resonance is no longer available for your flourish."
     SAFE_MESSAGES = frozenset({user_message})
 
 
@@ -1005,10 +1022,32 @@ class ReflectionError(MagicError):
             self.user_message = user_message
 
 
-class ClaimError(MagicError):
-    """A claim of set-aside kindled resonance cannot be made (#5181); the raise site says why."""
+class ReachError(MagicError):
+    """A pose's reach for a resonance cannot be made (#5308); the raise site says why."""
 
-    user_message = "You cannot claim that."
+    user_message = "You cannot reach for that."
+
+    def __init__(self, user_message: str | None = None) -> None:
+        super().__init__(user_message)
+        if user_message:
+            self.user_message = user_message
+
+
+class MarkError(MagicError):
+    """A pose or journal entry cannot mark an act (#5327); the raise site says why."""
+
+    user_message = "You cannot mark that act."
+
+    def __init__(self, user_message: str | None = None) -> None:
+        super().__init__(user_message)
+        if user_message:
+            self.user_message = user_message
+
+
+class ResonanceUndoError(MagicError):
+    """A resonance reward cannot be undone (#5327); the raise site says why."""
+
+    user_message = "That reward cannot be undone."
 
     def __init__(self, user_message: str | None = None) -> None:
         super().__init__(user_message)

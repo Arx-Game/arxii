@@ -10,7 +10,7 @@ Affinities and Resonances are proper domain models in the magic app.
 from collections import defaultdict
 from collections.abc import Iterable
 from decimal import Decimal
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar
 
 from drf_spectacular.utils import extend_schema_field
 from evennia.accounts.models import AccountDB
@@ -25,6 +25,7 @@ if TYPE_CHECKING:
     from world.magic.audere import AudereThreshold
     from world.magic.types.drift import DriftReading
     from world.magic.types.threads import ThreadResonanceOption
+    from world.scenes.models import Interaction, Scene
 from world.conditions.models import (
     CapabilityType,
     ConditionTemplate,
@@ -44,6 +45,7 @@ from world.magic.constants import (
 )
 from world.magic.models import (
     Affinity,
+    AnimaRitualPerformance,
     CharacterAnima,
     CharacterAura,
     CharacterAuraShare,
@@ -686,11 +688,29 @@ class CharacterAuraSerializer(serializers.ModelSerializer):
         return self.get_dominant_affinity(obj)
 
 
-class GlimpseSetTagsSerializer(serializers.Serializer):
-    """Input for CharacterAuraViewSet.set_glimpse_tags (#2427)."""
+class GlimpseAxisAnswerSerializer(serializers.Serializer):
+    """The answer to one axis of the Glimpse; an empty ``tag_ids`` clears the axis."""
 
     axis = serializers.ChoiceField(choices=GlimpseTagAxis.choices)
     tag_ids = serializers.ListField(child=serializers.IntegerField(), allow_empty=True)
+
+
+class GlimpseSetTagsSerializer(serializers.Serializer):
+    """Input for CharacterAuraViewSet.set_glimpse_tags (#2427).
+
+    The answers to one or more axes, saved together or not at all (#5292): the sheet's
+    editor stages a player's picks and sends them on one confirm, because an answer is
+    final for the player once it is saved.
+    """
+
+    answers = GlimpseAxisAnswerSerializer(many=True, allow_empty=False)
+
+    def validate_answers(self, value: list[dict]) -> list[dict]:
+        axes = [answer["axis"] for answer in value]
+        if len(axes) != len(set(axes)):
+            msg = "Each part of the Glimpse is answered once."
+            raise serializers.ValidationError(msg)
+        return value
 
 
 class GlimpseSetProseSerializer(serializers.Serializer):
@@ -1405,7 +1425,18 @@ class RitualCheckConfigSerializer(serializers.ModelSerializer):
     stat_name = serializers.CharField(source="stat.name", read_only=True)
     skill_name = serializers.CharField(source="skill.name", read_only=True)
     specialization_id = serializers.PrimaryKeyRelatedField(source="specialization", read_only=True)
-    resonance_id = serializers.PrimaryKeyRelatedField(source="resonance", read_only=True)
+    primal_resonance_id = serializers.PrimaryKeyRelatedField(
+        source="primal_resonance", read_only=True
+    )
+    primal_resonance_name = serializers.CharField(
+        source="primal_resonance.name", read_only=True, allow_null=True
+    )
+    outward_resonance_id = serializers.PrimaryKeyRelatedField(
+        source="outward_resonance", read_only=True
+    )
+    outward_resonance_name = serializers.CharField(
+        source="outward_resonance.name", read_only=True, allow_null=True
+    )
     check_type_id = serializers.PrimaryKeyRelatedField(source="check_type", read_only=True)
     check_type_name = serializers.SerializerMethodField()
 
@@ -1422,7 +1453,10 @@ class RitualCheckConfigSerializer(serializers.ModelSerializer):
             "skill",
             "skill_name",
             "specialization_id",
-            "resonance_id",
+            "primal_resonance_id",
+            "primal_resonance_name",
+            "outward_resonance_id",
+            "outward_resonance_name",
             "check_type_id",
             "check_type_name",
             "target_difficulty_level",
@@ -1451,6 +1485,7 @@ class RitualSerializer(serializers.ModelSerializer):
     )
     check_config = serializers.SerializerMethodField()
     is_imbuing = serializers.SerializerMethodField()
+    viewer_can_edit = serializers.SerializerMethodField()
 
     class Meta:
         model = Ritual
@@ -1464,6 +1499,7 @@ class RitualSerializer(serializers.ModelSerializer):
             "execution_kind",
             "input_schema",
             "author_account_id",
+            "viewer_can_edit",
             "check_config",
             "client_hosted",
             "participation_rule",
@@ -1479,6 +1515,22 @@ class RitualSerializer(serializers.ModelSerializer):
         if config is None:
             return None
         return RitualCheckConfigSerializer(config).data
+
+    def get_viewer_can_edit(self, obj: Ritual) -> bool:
+        """Whether the requester may edit this ritual (#5280).
+
+        Read through the character the requester acts as, not the authoring account: the view
+        passes that character's known ritual ids once as ``known_ritual_ids`` in the context.
+        Without a request in the context nobody is the viewer, so it is False.
+        """
+        from world.magic.permissions import can_edit_ritual  # noqa: PLC0415
+
+        request = self.context.get("request")
+        if request is None:
+            return False
+        return can_edit_ritual(
+            request.user, obj, known_ritual_ids=self.context.get("known_ritual_ids", set())
+        )
 
     def get_is_imbuing(self, obj: Ritual) -> bool:
         """True for the Rite of Imbuing (2026-07 audit).
@@ -1502,7 +1554,6 @@ class RitualCheckConfigPatchSerializer(serializers.Serializer):
     stat_id = serializers.IntegerField(required=False)
     skill_id = serializers.IntegerField(required=False)
     specialization_id = serializers.IntegerField(required=False, allow_null=True)
-    resonance_id = serializers.IntegerField(required=False, allow_null=True)
     check_type_id = serializers.IntegerField(required=False, allow_null=True)
     target_difficulty_level = serializers.IntegerField(min_value=0, required=False)
 
@@ -1530,25 +1581,6 @@ class RitualCheckConfigPatchSerializer(serializers.Serializer):
         except model.DoesNotExist as exc:
             raise serializers.ValidationError({key: f"{model.__name__} not found."}) from exc
 
-    def _refuse_unheld_resonance(self, resonance: Resonance | None) -> None:
-        """A ritual can only name a resonance its owner holds (#5181).
-
-        The ritual's resonance is what an Anima ritual with a partner earns, so naming one the
-        character never held would earn it from nothing. The ritual belongs to the account that
-        authored it (the ritual being patched, ``self.parent.instance``), so the check asks
-        whether that account plays a character who holds the resonance, never which character
-        the requester has selected. Staff may set any resonance.
-        """
-        from world.magic.services.ritual_bond import account_plays_holder  # noqa: PLC0415
-
-        request = self.context.get("request")
-        if resonance is None or request is None or request.user.is_staff:
-            return
-        author_id = self.parent.instance.author_account_id
-        if author_id is None or not account_plays_holder(author_id, resonance):
-            msg = "You can only name a resonance your character already holds."
-            raise serializers.ValidationError({"resonance_id": msg})
-
     def validate(self, attrs: dict) -> dict:
         """Resolve integer PK fields to model instances."""
         from world.checks.models import CheckType  # noqa: PLC0415
@@ -1573,8 +1605,6 @@ class RitualCheckConfigPatchSerializer(serializers.Serializer):
         self._resolve_nullable_fk(
             attrs, "specialization_id", Specialization, "specialization", resolved
         )
-        self._resolve_nullable_fk(attrs, "resonance_id", Resonance, "resonance", resolved)
-        self._refuse_unheld_resonance(resolved.get("resonance"))
         self._resolve_nullable_fk(attrs, "check_type_id", CheckType, "check_type", resolved)
 
         if "target_difficulty_level" in attrs:  # noqa: STRING_LITERAL
@@ -2043,7 +2073,11 @@ class RitualPerformRequestSerializer(serializers.Serializer):
 class PoseEndorsementSerializer(serializers.ModelSerializer):
     """Serializer for PoseEndorsement create + read (Spec C Task 23).
 
-    Write: accepts ``interaction`` + ``resonance`` PKs from the request body.
+    Write: accepts ``interaction`` + ``resonance`` PKs from the request body. ``resonance`` is
+    optional when the pose's author reached for one (#5308), which is then the resonance
+    endorsed; the action asks "Which resonance?" for a pose that did not. On a pose that
+    named none, any resonance is saved waiting for the poser to accept it
+    (``awaiting_acceptance`` is true on the row that comes back, #5327).
     The ``endorser_sheet`` is resolved from the requesting account in the
     view (``PoseEndorsementViewSet.perform_create``) and injected via
     ``serializer.save(endorser_sheet=sheet)``.
@@ -2064,6 +2098,7 @@ class PoseEndorsementSerializer(serializers.ModelSerializer):
             "created_at",
             "settled_at",
             "granted_amount",
+            "awaiting_acceptance",
         ]
         read_only_fields = [
             "endorser_sheet",
@@ -2072,7 +2107,9 @@ class PoseEndorsementSerializer(serializers.ModelSerializer):
             "created_at",
             "settled_at",
             "granted_amount",
+            "awaiting_acceptance",
         ]
+        extra_kwargs: ClassVar[dict[str, dict[str, bool]]] = {"resonance": {"required": False}}
 
     def create(self, validated_data: dict) -> PoseEndorsement:
         """Delegate to ``PoseEndorseAction`` (telnet + web converge on action.run())."""
@@ -2082,12 +2119,18 @@ class PoseEndorsementSerializer(serializers.ModelSerializer):
         result = PoseEndorseAction().run(
             actor=endorser_sheet.character,
             interaction=validated_data["interaction"],
-            resonance=validated_data["resonance"],
+            resonance=validated_data.get("resonance"),
             confirm=True,
         )
         if not result.success:
             raise serializers.ValidationError({"detail": result.message})
         return result.data["endorsement"]
+
+
+class ChangePoseEndorsementSerializer(serializers.Serializer):
+    """Body of ``POST /api/magic/pose-endorsements/<pk>/change/`` (#5327): the new pick."""
+
+    resonance = serializers.PrimaryKeyRelatedField(queryset=Resonance.objects.all())
 
 
 # =============================================================================
@@ -2202,7 +2245,16 @@ class StylePresentationEndorsementSerializer(serializers.ModelSerializer):
 
 
 class ResonanceGrantSerializer(serializers.ModelSerializer):
-    """Read-only serializer for ResonanceGrant audit ledger rows (Spec C Task 25)."""
+    """Read-only serializer for ResonanceGrant audit ledger rows (Spec C Task 25).
+
+    ``bonus_percent`` and ``bonus_outcome`` (the outcome tier's name, null when the gain rolled
+    no bonus check) say what the bonus check added to ``amount`` (#5308). ``nullified_at`` is
+    when staff or the scene's GM undid the gain, null while it stands (#5327).
+    """
+
+    bonus_outcome = serializers.CharField(
+        source="bonus_outcome.name", read_only=True, allow_null=True, default=None
+    )
 
     class Meta:
         model = ResonanceGrant
@@ -2211,8 +2263,11 @@ class ResonanceGrantSerializer(serializers.ModelSerializer):
             "character_sheet",
             "resonance",
             "amount",
+            "bonus_percent",
+            "bonus_outcome",
             "source",
             "granted_at",
+            "nullified_at",
             "source_room_profile",
             "source_staff_account",
             "source_pose_endorsement",
@@ -4000,6 +4055,11 @@ class TechniqueDesignSerializer(serializers.Serializer):
 # =============================================================================
 
 
+_ERR_TAG_POSE_UNAVAILABLE = "That pose is not available to tag."
+_ERR_TAG_SCENE_MISMATCH = "That pose belongs to a different scene."
+_ERR_TAG_NOT_IN_SCENE = "That character is not part of this scene."
+
+
 class DramaticMomentTypeSerializer(serializers.ModelSerializer):
     """Read-only catalog of authored dramatic-moment types (for the tag picker)."""
 
@@ -4014,7 +4074,27 @@ class DramaticMomentTagSerializer(serializers.ModelSerializer):
     Write: accepts ``moment_type`` plus EITHER ``interaction`` (pose) — from which
     ``character_sheet`` and ``scene`` are derived — OR explicit ``character_sheet`` + ``scene``.
     ``tagged_by`` is injected from the requesting account in the view; never client-supplied.
+    ``resonance`` (write-only, optional, #5327) names the resonance the tag pays: the scene's GM
+    and staff may name any, anyone else's counts only when the character already has it.
+
+    The view has already checked the requester may tag in the scene before this validates
+    anything, so a refusal here never tells a stranger whether an id exists. A pose fixes the
+    scene (a different ``scene`` is refused), and the character must be the pose's author or
+    take part in the scene. What comes back never names the real character or the account
+    behind a pose, except to staff.
     """
+
+    resonance = serializers.PrimaryKeyRelatedField(
+        queryset=Resonance.objects.all(),
+        required=False,
+        write_only=True,
+        help_text=(
+            "The resonance this tag pays. The scene's GM and staff may name any resonance, "
+            "whether or not it is in the tagged character's aura; for anyone else it counts "
+            "only when she already has it. Omit it to let the moment type and her gifts "
+            "decide. The tagged player is told which resonance it paid."
+        ),
+    )
 
     class Meta:
         model = DramaticMomentTag
@@ -4024,6 +4104,7 @@ class DramaticMomentTagSerializer(serializers.ModelSerializer):
             "character_sheet",
             "scene",
             "interaction",
+            "resonance",
             "tagged_by",
             "tagged_at",
         ]
@@ -4034,24 +4115,64 @@ class DramaticMomentTagSerializer(serializers.ModelSerializer):
             "interaction": {"required": False},
         }
 
+    def to_representation(self, instance: DramaticMomentTag) -> dict:
+        """Leave out the real character and the account unless the reader is staff."""
+        data = super().to_representation(instance)
+        request = self.context.get("request")
+        if request is None or not request.user.is_staff:
+            data.pop("character_sheet", None)
+            data.pop("tagged_by", None)
+        return data
+
     def validate(self, attrs: dict) -> dict:
         interaction = attrs.get("interaction")
         if interaction is not None:
-            persona = interaction.persona
-            sheet = persona.character_sheet if persona is not None else None
-            if attrs.get("character_sheet") is None:
-                if sheet is None:
-                    raise serializers.ValidationError(
-                        {"character_sheet": "Pose has no character sheet; supply character_sheet."}
-                    )
-                attrs["character_sheet"] = sheet
-            if attrs.get("scene") is None:
-                attrs["scene"] = interaction.scene
+            self._settle_pose_anchor(attrs, interaction)
         if attrs.get("character_sheet") is None:
             raise serializers.ValidationError(
                 {"character_sheet": "Provide interaction or character_sheet."}
             )
+        if interaction is None:
+            self._require_in_scene(attrs["character_sheet"], attrs.get("scene"))
         return attrs
+
+    def _require_readable_pose(self, interaction: "Interaction") -> None:
+        """Refuse a pose the requester cannot read (staff may tag any)."""
+        from world.scenes.models import Interaction  # noqa: PLC0415
+
+        request = self.context.get("request")
+        if request is None or request.user.is_staff:
+            return
+        if not Interaction.objects.readable_by(request.user).filter(pk=interaction.pk).exists():
+            raise serializers.ValidationError({"interaction": _ERR_TAG_POSE_UNAVAILABLE})
+
+    def _settle_pose_anchor(self, attrs: dict, interaction: "Interaction") -> None:
+        """Take the scene and, when none was named, the poser from the pose being tagged."""
+        self._require_readable_pose(interaction)
+        if attrs.get("scene") is not None and attrs["scene"].pk != interaction.scene_id:
+            raise serializers.ValidationError({"scene": _ERR_TAG_SCENE_MISMATCH})
+        attrs["scene"] = interaction.scene
+        persona = interaction.persona
+        sheet = persona.character_sheet if persona is not None else None
+        if attrs.get("character_sheet") is not None:
+            if sheet is None or attrs["character_sheet"].pk != sheet.pk:
+                self._require_in_scene(attrs["character_sheet"], attrs["scene"])
+            return
+        if sheet is None:
+            raise serializers.ValidationError(
+                {"character_sheet": "Pose has no character sheet; supply character_sheet."}
+            )
+        attrs["character_sheet"] = sheet
+
+    def _require_in_scene(self, sheet: CharacterSheet, scene: "Scene | None") -> None:
+        """Refuse a character who is not part of the scene being tagged in (staff may tag any)."""
+        from world.scenes.services import sheet_is_in_scene  # noqa: PLC0415
+
+        request = self.context.get("request")
+        if request is not None and request.user.is_staff:
+            return
+        if scene is not None and not sheet_is_in_scene(sheet, scene):
+            raise serializers.ValidationError({"character_sheet": _ERR_TAG_NOT_IN_SCENE})
 
     def create(self, validated_data: dict) -> DramaticMomentTag:
         from world.magic.exceptions import (  # noqa: PLC0415
@@ -4067,6 +4188,7 @@ class DramaticMomentTagSerializer(serializers.ModelSerializer):
                 tagged_by=validated_data["tagged_by"],
                 scene=validated_data.get("scene"),
                 interaction=validated_data.get("interaction"),
+                resonance=validated_data.get("resonance"),
             )
         except (EndorsementValidationError, DramaticMomentCapExceeded) as exc:
             raise serializers.ValidationError({"detail": exc.user_message}) from exc
@@ -4465,6 +4587,7 @@ class TechniqueProgressSerializer(serializers.ModelSerializer):
     technique_id = serializers.IntegerField(read_only=True)
     technique_name = serializers.CharField(source="technique.name", read_only=True)
     teacher_name = serializers.SerializerMethodField()
+    is_self_study = serializers.SerializerMethodField()
     source_label = serializers.SerializerMethodField()
     weekly_remaining = serializers.SerializerMethodField()
 
@@ -4477,6 +4600,7 @@ class TechniqueProgressSerializer(serializers.ModelSerializer):
             "points_accumulated",
             "total_required",
             "teacher_name",
+            "is_self_study",
             "source_label",
             "weekly_remaining",
         ]
@@ -4488,6 +4612,12 @@ class TechniqueProgressSerializer(serializers.ModelSerializer):
         if obj.teacher_tenure_id is None:
             return None
         return obj.teacher_tenure.display_name
+
+    def get_is_self_study(self, obj: TechniqueProgress) -> bool:
+        """False for a meter a player teacher or an Academy trainer opened (#2741)."""
+        from world.magic.services.technique_training import is_academy_instructed  # noqa: PLC0415
+
+        return obj.teacher_tenure_id is None and not is_academy_instructed(obj)
 
     def get_source_label(self, obj: TechniqueProgress) -> str:
         return obj.get_source_display()
@@ -4548,3 +4678,162 @@ class ThreadResonanceOptionsSerializer(serializers.Serializer):
     offering_count = serializers.IntegerField()
     unavailable_reason = serializers.CharField(allow_blank=True)
     options = ThreadResonanceOptionSerializer(many=True)
+
+
+# =============================================================================
+# The anima ritual's two resonance picks (#5280)
+# =============================================================================
+
+
+class AnimaRitualResonanceSerializer(serializers.ModelSerializer):
+    """One resonance a pick may take (read-only): enough to list it and name its affinity."""
+
+    affinity_name = serializers.CharField(source="affinity.name", read_only=True)
+
+    class Meta:
+        model = Resonance
+        fields = ["id", "name", "affinity_name"]
+        read_only_fields = fields
+
+
+class AnimaRitualAttunementSerializer(serializers.Serializer):
+    """What changing the picks costs, read from the ``AnimaConfig`` singleton (read-only).
+
+    ``check_type_name`` is null while no check is set, and then the attunement rolls nothing.
+    """
+
+    anima_cost = serializers.IntegerField(source="attunement_anima_cost", read_only=True)
+    resonance_cost = serializers.IntegerField(source="attunement_resonance_cost", read_only=True)
+    ap_cost = serializers.IntegerField(source="attunement_ap_cost", read_only=True)
+    check_type_name = serializers.SerializerMethodField()
+
+    def get_check_type_name(self, config: object) -> str | None:
+        check_type = config.attunement_check_type
+        return check_type.name if check_type is not None else None
+
+
+class AnimaRitualChoicesSerializer(serializers.Serializer):
+    """The ritual's choices and picks, with the attunement's costs (read-only).
+
+    Built over an ``AnimaRitualChoices``. ``primal`` and ``outward`` list the resonances the
+    character holds that each slot may take; ``primal_pick`` and ``outward_pick`` are what the
+    ritual carries (null when unset); ``locked`` is true once either is set.
+    """
+
+    primal = AnimaRitualResonanceSerializer(many=True, read_only=True)
+    outward = AnimaRitualResonanceSerializer(many=True, read_only=True)
+    primal_pick = AnimaRitualResonanceSerializer(read_only=True, allow_null=True)
+    outward_pick = AnimaRitualResonanceSerializer(read_only=True, allow_null=True)
+    locked = serializers.BooleanField(read_only=True)
+    attunement = serializers.SerializerMethodField()
+
+    @extend_schema_field(AnimaRitualAttunementSerializer)
+    def get_attunement(self, _choices: object) -> dict:
+        from world.magic.models import AnimaConfig  # noqa: PLC0415
+
+        config = AnimaConfig.get_singleton()
+        return AnimaRitualAttunementSerializer(config).data
+
+
+class AnimaRitualChoicesQuerySerializer(serializers.Serializer):
+    """Query shape for GET /api/magic/anima-ritual/resonances/.
+
+    ``character_sheet_id`` is resolved the way a ritual perform resolves it: the requester
+    must play that character (staff may name any).
+    """
+
+    character_sheet_id = serializers.IntegerField()
+
+    def validate_character_sheet_id(self, value: int) -> CharacterSheet:
+        return _resolve_account_sheet(value, self.context.get("request"))
+
+
+class AnimaRitualSetUpSerializer(serializers.Serializer):
+    """Request shape for POST /api/magic/anima-ritual/set-up/.
+
+    ``character_sheet_id`` is resolved the way a ritual perform resolves it: the requester must
+    play that character (staff may name any). Each pick is a resonance id or null, and the
+    service decides whether the picks are held and of the right affinity.
+    """
+
+    character_sheet_id = serializers.IntegerField()
+    primal_resonance_id = serializers.PrimaryKeyRelatedField(
+        queryset=Resonance.objects.select_related("affinity"), allow_null=True, required=False
+    )
+    outward_resonance_id = serializers.PrimaryKeyRelatedField(
+        queryset=Resonance.objects.select_related("affinity"), allow_null=True, required=False
+    )
+
+    def validate_character_sheet_id(self, value: int) -> CharacterSheet:
+        return _resolve_account_sheet(value, self.context.get("request"))
+
+
+class AnimaRitualAttuneSerializer(serializers.Serializer):
+    """Request shape for POST /api/magic/anima-ritual/attune/.
+
+    ``character_sheet_id`` is resolved the way a ritual perform resolves it: the requester must
+    play that character (staff may name any). Both picks are required, each a resonance id or
+    null (null clears that slot), because an attunement writes both. The service decides whether
+    they are held, of the right affinity and paid for.
+    """
+
+    character_sheet_id = serializers.IntegerField()
+    primal_resonance_id = serializers.PrimaryKeyRelatedField(
+        queryset=Resonance.objects.select_related("affinity"), allow_null=True
+    )
+    outward_resonance_id = serializers.PrimaryKeyRelatedField(
+        queryset=Resonance.objects.select_related("affinity"), allow_null=True
+    )
+
+    def validate_character_sheet_id(self, value: int) -> CharacterSheet:
+        return _resolve_account_sheet(value, self.context.get("request"))
+
+
+class AnimaRitualAttunedSerializer(serializers.Serializer):
+    """The reply to an attunement (read-only): the ritual's choices as they stand now, the line
+    the player reads, and whether the picks changed (false when the roll failed)."""
+
+    choices = AnimaRitualChoicesSerializer(read_only=True)
+    message = serializers.CharField(read_only=True)
+    changed = serializers.BooleanField(read_only=True)
+
+
+# =============================================================================
+# A partner's answer to an anima ritual (#5280)
+# =============================================================================
+
+
+class AnimaRitualEndorsementSerializer(serializers.ModelSerializer):
+    """A ritual that reached for the requester's character and waits for their answer.
+
+    ``performer_name`` is the persona the performer wore for the ritual, ``prompt`` the
+    question the partner is asked, and ``partner_line`` the sentence about what the ritual
+    already did to the partner's fatigue, in the past tense (blank when it did nothing).
+    """
+
+    performer_name = serializers.CharField(source="performer_persona.name", read_only=True)
+    prompt = serializers.SerializerMethodField()
+    partner_line = serializers.SerializerMethodField()
+
+    class Meta:
+        model = AnimaRitualPerformance
+        fields = ["id", "performer_name", "prompt", "partner_line"]
+        read_only_fields = fields
+
+    def get_prompt(self, performance: AnimaRitualPerformance) -> str:
+        from world.magic.services.ritual_bond import partner_endorsement_prompt  # noqa: PLC0415
+
+        return partner_endorsement_prompt(
+            performance.performer_persona.name, performance.outward_resonance
+        )
+
+    def get_partner_line(self, performance: AnimaRitualPerformance) -> str:
+        from world.magic.services.ritual_bond import partner_card_line  # noqa: PLC0415
+
+        return partner_card_line(performance.outward_resonance, performance.performer_persona.name)
+
+
+class AnimaRitualAnswerSerializer(serializers.Serializer):
+    """The body of an answer: true to endorse the ritual, false to withhold."""
+
+    endorse = serializers.BooleanField()

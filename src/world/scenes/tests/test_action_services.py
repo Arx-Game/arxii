@@ -498,7 +498,7 @@ class TestCreateActionRequestSnapshotFields(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         from world.magic.constants import RitualExecutionKind
-        from world.magic.factories import RitualCheckConfigFactory, RitualFactory
+        from world.magic.factories import ResonanceFactory, RitualCheckConfigFactory, RitualFactory
         from world.traits.factories import ensure_level_ladder
 
         cls.scene = SceneFactory()
@@ -516,7 +516,12 @@ class TestCreateActionRequestSnapshotFields(TestCase):
             flow=None,
         )
         ensure_level_ladder()
-        cls.config = RitualCheckConfigFactory(ritual=cls.ritual, target_difficulty_level=2)
+        cls.config = RitualCheckConfigFactory(
+            ritual=cls.ritual,
+            target_difficulty_level=2,
+            primal_resonance=ResonanceFactory(),
+            outward_resonance=ResonanceFactory(),
+        )
 
     def test_create_action_request_with_ritual_id_populates_snapshot(self) -> None:
         """When ritual_id is provided, all snapshot fields are populated from the ritual."""
@@ -532,7 +537,10 @@ class TestCreateActionRequestSnapshotFields(TestCase):
         assert request.snapshot_stat == self.config.stat
         assert request.snapshot_skill == self.config.skill
         assert request.snapshot_specialization == self.config.specialization
-        assert request.snapshot_resonance == self.config.resonance
+        assert request.snapshot_primal_resonance == self.config.primal_resonance
+        assert request.snapshot_resonance == self.config.outward_resonance
+        assert request.snapshot_primal_resonance is not None
+        assert request.snapshot_resonance is not None
         assert request.snapshot_check_type == self.config.check_type
         # The snapshot keeps the points of the authored level: level 2's baseline.
         assert request.snapshot_target_difficulty == 26
@@ -549,6 +557,7 @@ class TestCreateActionRequestSnapshotFields(TestCase):
         assert request.snapshot_stat is None
         assert request.snapshot_skill is None
         assert request.snapshot_specialization is None
+        assert request.snapshot_primal_resonance is None
         assert request.snapshot_resonance is None
         assert request.snapshot_check_type is None
         assert request.snapshot_target_difficulty is None
@@ -2024,68 +2033,3 @@ class SocialModifierSeamTests(TestCase):
         self.assertEqual(len(contributions), 1)
         self.assertEqual(contributions[0].value, 10)
         self.assertEqual(contributions[0].source_kind, ModifierSourceKind.RELATIONSHIP)
-
-
-class KindledDeedSceneSeamTests(TestCase):
-    """A scene action earns what it feeds once per act, at the primary target's roll (#5124)."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        from world.magic.factories import (
-            KindledDeedAwardFactory,
-            KindledStrengthTierFactory,
-            ResonanceFactory,
-            kindle_resonance,
-        )
-        from world.traits.factories import CheckOutcomeFactory
-
-        cls.scene = SceneFactory()
-        cls.initiator, _ = _make_pc_persona()
-        cls.target, _ = _make_pc_persona()
-        cls.other_target, _ = _make_pc_persona()
-        cls.action_template = ActionTemplateFactory()
-        cls.success = CheckOutcomeFactory(name="Success", success_level=1)
-        KindledDeedAwardFactory(outcome_tier=cls.success, amount=10)
-        cls.resonance = ResonanceFactory(name="Wrath")
-        kindle_resonance(
-            cls.initiator.character_sheet, cls.resonance, KindledStrengthTierFactory(rank=1)
-        )
-
-    def _result(self) -> "PendingActionResolution":
-        pending = _make_pending_resolution(success=True)
-        pending.main_result.check_result.outcome = self.success
-        return pending
-
-    def _request(self):
-        return SceneActionRequestFactory(
-            scene=self.scene,
-            initiator_persona=self.initiator,
-            target_persona=self.target,
-            action_key="intimidate",
-            action_template=self.action_template,
-            status=ActionRequestStatus.PENDING,
-        )
-
-    @patch("world.scenes.action_services.start_action_resolution")
-    def test_the_primary_roll_earns_and_an_additional_target_roll_does_not(
-        self, mock_resolve: MagicMock
-    ) -> None:
-        from world.magic.constants import GainSource
-        from world.magic.models import ResonanceGrant
-        from world.scenes.action_services import (
-            _resolve_action_against_persona,
-            _resolve_standard_action,
-        )
-
-        mock_resolve.return_value = self._result()
-        request = self._request()
-
-        _resolve_standard_action(request)
-        grant = ResonanceGrant.objects.get(source=GainSource.KINDLED_DEED)
-        self.assertEqual(
-            (grant.character_sheet, grant.resonance, grant.amount),
-            (self.initiator.character_sheet, self.resonance, 10),
-        )
-
-        _resolve_action_against_persona(request, self.other_target)
-        self.assertEqual(ResonanceGrant.objects.filter(source=GainSource.KINDLED_DEED).count(), 1)

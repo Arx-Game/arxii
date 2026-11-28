@@ -5955,7 +5955,7 @@ paths:
         state (``BeginningTradition.state``): a ``TraditionStateLine`` row keyed
         to that state may name a drawback distinction the pick carries for free,
         applied by ``reconcile_offer_picks`` after the save. Clearing the tradition
-        removes whatever it carried the same way. ``reconcile_combat_style`` then clears
+        removes whatever it carried the same way. ``reconcile_magic_training`` then clears
         a combat style the new tradition does not teach (#4921).
       parameters:
       - in: path
@@ -5979,6 +5979,28 @@ paths:
               schema:
                 $ref: '#/components/schemas/CharacterDraft'
           description: ''
+  /api/character-creation/drafts/{id}/sheet/:
+    get:
+      operationId: character_creation_drafts_sheet_retrieve
+      description: |-
+        The waiting sheet (#5206): the submitted draft laid out as the in-game sheet.
+
+        The draft's own account and staff may read it, and only while its application is
+        submitted, in review, or sent back for revisions. Anyone else, and any other state,
+        gets 404, so a draft's existence is not disclosed.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - character-creation
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
   /api/character-creation/drafts/{id}/submit/:
     post:
       operationId: character_creation_drafts_submit_create
@@ -6398,8 +6420,8 @@ paths:
       - in: path
         name: id
         schema:
-          type: integer
-        description: A unique integer value identifying this title.
+          type: string
+          pattern: ^\d+$
         required: true
       tags:
       - character-creation
@@ -7320,6 +7342,33 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/PatchedStaffFormRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/character-sheets/{id}/staff-glimpse-memory/:
+    put:
+      operationId: character_sheets_staff_glimpse_memory_update
+      description: |-
+        Set how much of the Glimpse the character remembers (#5292).
+
+        What a story flips when it returns a lost Glimpse. The answers themselves are
+        written through the aura's own action, which staff may use on any character.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - character-sheets
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StaffGlimpseMemoryRequest'
+        required: true
       security:
       - cookieAuth: []
       responses:
@@ -16557,6 +16606,39 @@ paths:
               schema:
                 $ref: '#/components/schemas/AlternateSelf'
           description: ''
+  /api/forms/alternate-selves/{id}/set-portrait/:
+    post:
+      operationId: forms_alternate_selves_set_portrait_create
+      description: |-
+        #4889 - pick, upload or remove one of the played character's alternate self's portrait.
+
+        The queryset is limited to the played sheet, so another player's alternate self is a 404.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this alternate self.
+        required: true
+      tags:
+      - alternate-selves
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/FacePortraitBodyRequest'
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FacePortraitBodyRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlternateSelf'
+          description: ''
   /api/forms/alternate-selves/revert/:
     post:
       operationId: forms_alternate_selves_revert_create
@@ -21714,6 +21796,188 @@ paths:
               schema:
                 $ref: '#/components/schemas/Affinity'
           description: ''
+  /api/magic/anima-ritual-endorsements/:
+    get:
+      operationId: magic_anima_ritual_endorsements_list
+      description: |-
+        The anima rituals waiting for the requester's answer, and the answer (#5280).
+
+        GET  /api/magic/anima-ritual-endorsements/?scene=<id>
+            The requester's own pending rows: rituals that reached for a character they play, newest
+            first. ``scene`` narrows to one scene.
+        POST /api/magic/anima-ritual-endorsements/<id>/answer/  {endorse: bool}
+            Answers through ``EndorseAnimaRitualAction`` (telnet ``ritual endorse|withhold``
+            converges on it). Only the player of the partner may answer (403 otherwise); a ritual no
+            longer pending is a 400 ``{detail}``.
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      tags:
+      - magic
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedAnimaRitualEndorsementList'
+          description: ''
+  /api/magic/anima-ritual-endorsements/{id}/answer/:
+    post:
+      operationId: magic_anima_ritual_endorsements_answer_create
+      description: |-
+        The anima rituals waiting for the requester's answer, and the answer (#5280).
+
+        GET  /api/magic/anima-ritual-endorsements/?scene=<id>
+            The requester's own pending rows: rituals that reached for a character they play, newest
+            first. ``scene`` narrows to one scene.
+        POST /api/magic/anima-ritual-endorsements/<id>/answer/  {endorse: bool}
+            Answers through ``EndorseAnimaRitualAction`` (telnet ``ritual endorse|withhold``
+            converges on it). Only the player of the partner may answer (403 otherwise); a ritual no
+            longer pending is a 400 ``{detail}``.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Anima Ritual Performance.
+        required: true
+      tags:
+      - magic
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnimaRitualAnswerRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnimaRitualAnswerResponse'
+          description: ''
+  /api/magic/anima-ritual/attune/:
+    post:
+      operationId: magic_anima_ritual_attune_create
+      description: |-
+        Pay to change the picks: converges on ``AttuneAnimaRitualAction`` with telnet.
+
+        A refusal (nothing changes, an unheld or wrong-affinity pick, too little resonance or
+        action points) is a 400 ``{detail}`` and spends nothing. A failed roll is a 200: the
+        costs are spent and the picks are as they were, which the ``message`` says.
+      tags:
+      - magic
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnimaRitualAttuneRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnimaRitualAttuned'
+          description: ''
+  /api/magic/anima-ritual/resonances/:
+    get:
+      operationId: magic_anima_ritual_resonances_retrieve
+      description: |-
+        The picks of the character's anima ritual: what she may choose, and the free first setup
+        (#5280).
+
+        A ViewSet of its own, never part of ``RitualViewSet``: that is a ``ModelViewSet`` whose
+        ``create`` would let any player write a ritual. Here a player can only name her own
+        character, and the one write goes through ``set_up_anima_ritual_resonances``.
+
+        GET  /api/magic/anima-ritual/resonances/?character_sheet_id=<id>
+            The Primal and the Celestial or Abyssal resonances she holds, the picks the ritual
+            carries, whether they are locked, and what attuning costs. 404 when she has no ritual.
+        POST /api/magic/anima-ritual/set-up/  {character_sheet_id, primal_resonance_id,
+            outward_resonance_id}
+            Writes both picks for free, once. A refusal is a 400 ``{detail}``.
+        POST /api/magic/anima-ritual/attune/  {character_sheet_id, primal_resonance_id,
+            outward_resonance_id}
+            Pays to change the picks after the first setup, through ``AttuneAnimaRitualAction``.
+            Replies ``{choices, message, changed}``; a refusal is a 400 ``{detail}``.
+
+        The query serializers are the filter (they require and resolve the one character), and the
+        ``GET`` returns one object, so ``pagination_class`` is ``None``.
+      parameters:
+      - in: query
+        name: character_sheet_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - magic
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnimaRitualChoices'
+          description: ''
+  /api/magic/anima-ritual/set-up/:
+    post:
+      operationId: magic_anima_ritual_set_up_create
+      description: |-
+        The picks of the character's anima ritual: what she may choose, and the free first setup
+        (#5280).
+
+        A ViewSet of its own, never part of ``RitualViewSet``: that is a ``ModelViewSet`` whose
+        ``create`` would let any player write a ritual. Here a player can only name her own
+        character, and the one write goes through ``set_up_anima_ritual_resonances``.
+
+        GET  /api/magic/anima-ritual/resonances/?character_sheet_id=<id>
+            The Primal and the Celestial or Abyssal resonances she holds, the picks the ritual
+            carries, whether they are locked, and what attuning costs. 404 when she has no ritual.
+        POST /api/magic/anima-ritual/set-up/  {character_sheet_id, primal_resonance_id,
+            outward_resonance_id}
+            Writes both picks for free, once. A refusal is a 400 ``{detail}``.
+        POST /api/magic/anima-ritual/attune/  {character_sheet_id, primal_resonance_id,
+            outward_resonance_id}
+            Pays to change the picks after the first setup, through ``AttuneAnimaRitualAction``.
+            Replies ``{choices, message, changed}``; a refusal is a 400 ``{detail}``.
+
+        The query serializers are the filter (they require and resolve the one character), and the
+        ``GET`` returns one object, so ``pagination_class`` is ``None``.
+      tags:
+      - magic
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnimaRitualSetUpRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnimaRitualChoices'
+          description: ''
   /api/magic/applicable-pulls/:
     post:
       operationId: magic_applicable_pulls_create
@@ -22309,7 +22573,11 @@ paths:
   /api/magic/character-auras/{id}/set-glimpse-prose/:
     post:
       operationId: magic_character_auras_set_glimpse_prose_create
-      description: Write the aura's glimpse story prose (#2427).
+      description: |-
+        Write the aura's glimpse story prose (#2427).
+
+        Through ``write_glimpse`` (#5292): refused for a player with no memory of the
+        Glimpse, and it gives any card an earlier answer is still owed.
       parameters:
       - in: path
         name: id
@@ -22336,7 +22604,11 @@ paths:
   /api/magic/character-auras/{id}/set-glimpse-tags/:
     post:
       operationId: magic_character_auras_set_glimpse_tags_create
-      description: Replace the aura's glimpse tags for one axis (#2427).
+      description: |-
+        Write the aura's answers to one or more axes of the Glimpse (#2427, #5292).
+
+        Through ``write_glimpse``: a player is refused where a story is to settle the
+        Glimpse and where an axis has its answer, and an answer gives its card.
       parameters:
       - in: path
         name: id
@@ -22896,10 +23168,15 @@ paths:
     get:
       operationId: magic_dramatic_moment_tags_list
       description: |-
-        Create + list dramatic-moment tags, gated to scene GM/owner/staff (#1139).
+        Create + list dramatic-moment tags, gated to scene GM/owner/staff (#1139, #5327).
 
-        POST /api/magic/dramatic-moment-tags/ — tag a character's dramatic moment.
-        GET  /api/magic/dramatic-moment-tags/?character_sheet=<id> — a character's history.
+        POST /api/magic/dramatic-moment-tags/ — tag a character's dramatic moment. The scene's GM
+            and staff may name any resonance; a scene owner who is not its GM tags with the moment
+            type's own resonance or one the character already has. Nobody tags a character she
+            plays. The permission is checked before anything in the body is validated, so a stranger
+            learns nothing about which ids exist, and the answer never names the real character.
+        GET  /api/magic/dramatic-moment-tags/ — the tags of scenes the requester GMs or owns (staff
+            read all), filterable by ``scene``; ``character_sheet`` is staff's alone.
       parameters:
       - in: query
         name: character_sheet
@@ -22935,10 +23212,15 @@ paths:
     post:
       operationId: magic_dramatic_moment_tags_create
       description: |-
-        Create + list dramatic-moment tags, gated to scene GM/owner/staff (#1139).
+        Create + list dramatic-moment tags, gated to scene GM/owner/staff (#1139, #5327).
 
-        POST /api/magic/dramatic-moment-tags/ — tag a character's dramatic moment.
-        GET  /api/magic/dramatic-moment-tags/?character_sheet=<id> — a character's history.
+        POST /api/magic/dramatic-moment-tags/ — tag a character's dramatic moment. The scene's GM
+            and staff may name any resonance; a scene owner who is not its GM tags with the moment
+            type's own resonance or one the character already has. Nobody tags a character she
+            plays. The permission is checked before anything in the body is validated, so a stranger
+            learns nothing about which ids exist, and the answer never names the real character.
+        GET  /api/magic/dramatic-moment-tags/ — the tags of scenes the requester GMs or owns (staff
+            read all), filterable by ``scene``; ``character_sheet`` is staff's alone.
       tags:
       - magic
       requestBody:
@@ -23759,13 +24041,24 @@ paths:
     post:
       operationId: magic_pose_endorsements_create
       description: |-
-        Create + delete-if-unsettled pose endorsements (Spec C Task 23).
+        Create + delete-if-unsettled pose endorsements (Spec C Task 23), and answer proposals.
 
         Listing is not supported here — use ResonanceGrantViewSet (Task 25) for
         audit queries.
 
-        POST /api/magic/pose-endorsements/ — create an endorsement.
+        POST /api/magic/pose-endorsements/ — create an endorsement. On a pose that named no
+            resonance it is saved waiting for the poser (``awaiting_acceptance`` true).
         DELETE /api/magic/pose-endorsements/<pk>/ — retract an unsettled endorsement.
+        POST /api/magic/pose-endorsements/<pk>/change/ — the endorser picks another resonance,
+            body ``{"resonance": <resonance id>}``; the row waits for the poser again (#5327).
+        POST /api/magic/pose-endorsements/<pk>/accept/ — the poser, the scene's GM or staff accept a
+            waiting pick; no body (#5327).
+        POST /api/magic/pose-endorsements/<pk>/decline/ — the same people decline it, which deletes
+            the row; no body, 204 (#5327).
+
+        Change, accept and decline read only the endorsements the requester made, was endorsed
+        by, or GMs the scene of (staff read all); DELETE reads only the ones she made; anyone else
+        gets a 404.
       tags:
       - magic
       requestBody:
@@ -23787,10 +24080,79 @@ paths:
     delete:
       operationId: magic_pose_endorsements_destroy
       description: |-
-        Delete an unsettled endorsement.
+        Delete an unsettled endorsement of one's own.
 
-        Settled endorsements are hidden behind 404 — they are immutable once
-        the weekly tick has run. Only the endorsing account can delete.
+        The queryset holds only the requester's own endorsements, so anyone else's answers
+        404. A settled one is refused: the weekly tick has paid it and it is now a record.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this pose endorsement.
+        required: true
+      tags:
+      - magic
+      security:
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/magic/pose-endorsements/{id}/accept/:
+    post:
+      operationId: magic_pose_endorsements_accept_create
+      description: Accept a waiting pick, so the weekly settlement pays it.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this pose endorsement.
+        required: true
+      tags:
+      - magic
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PoseEndorsement'
+          description: ''
+  /api/magic/pose-endorsements/{id}/change/:
+    post:
+      operationId: magic_pose_endorsements_change_create
+      description: The endorser picks another resonance; the row waits for the poser
+        again.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this pose endorsement.
+        required: true
+      tags:
+      - magic
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangePoseEndorsementRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PoseEndorsement'
+          description: ''
+  /api/magic/pose-endorsements/{id}/decline/:
+    post:
+      operationId: magic_pose_endorsements_decline_create
+      description: 'Decline a waiting pick: the row is deleted and pays nothing.'
       parameters:
       - in: path
         name: id
@@ -24087,6 +24449,42 @@ paths:
                 items:
                   $ref: '#/components/schemas/ProgressionStage'
           description: ''
+  /api/magic/recorded-acts/:
+    get:
+      operationId: magic_recorded_acts_list
+      description: |-
+        The acts a character can point a mark at (#5327), newest first.
+
+        ``GET /api/magic/recorded-acts/?character_sheet=<id>`` lists only unmarked acts inside the
+        pointable window (``KindlingConfig.recorded_act_days``), each with the resonances situations
+        suggested for it, strongest first. A player reads the acts of the characters they play now
+        (a borrower of a lent NPC, never the holder who lent it away), staff anyone's; another
+        player's character is an empty page. Nothing here writes: an act is written by
+        ``award_kindled_deeds`` and marked by a pose or journal entry.
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      tags:
+      - magic
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedRecordedActList'
+          description: ''
   /api/magic/reflectables/:
     get:
       operationId: magic_reflectables_list
@@ -24140,6 +24538,20 @@ paths:
         schema:
           type: string
           format: date-time
+      - in: query
+        name: nullified
+        schema:
+          type: boolean
+      - in: query
+        name: nullified_after
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: nullified_before
+        schema:
+          type: string
+          format: date-time
       - name: page
         required: false
         in: query
@@ -24172,8 +24584,8 @@ paths:
           - EMBRACED_DEED
           - ENTRY_FLOURISH
           - FALL_CONVERSION
-          - KINDLED_CLAIM
           - KINDLED_DEED
+          - MARKED_ACT
           - MIRE_PURIFIED
           - MISSION_REPORT
           - MISSION_REWARD
@@ -24192,6 +24604,7 @@ paths:
           - STYLE_PRESENTATION
           - SUCCUMBED
           - SUCCUMB_BONUS
+          - TRICKLE_HARVEST
           - WORSHIP_RITE
         description: |-
           Discriminator. Identifies which source_* FK is populated.
@@ -24226,8 +24639,9 @@ paths:
           * `SUCCUMBED` - Succumbed to the Mire
           * `SUCCUMB_BONUS` - Sineater succumbed bonus
           * `SINEATER_FALL` - Sineater fell
-          * `KINDLED_CLAIM` - Kindled deed claimed
           * `ANIMA_RITUAL` - Anima ritual
+          * `TRICKLE_HARVEST` - Trickle harvest
+          * `MARKED_ACT` - Marked act
       tags:
       - magic
       security:
@@ -24269,6 +24683,28 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ResonanceGrant'
+          description: ''
+  /api/magic/resonance-grants/{id}/undo/:
+    post:
+      operationId: magic_resonance_grants_undo_create
+      description: Lower the character's totals by what the grant paid and stamp the
+        ledger row.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - magic
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UndoneResonanceGrant'
           description: ''
   /api/magic/resonances/:
     get:
@@ -31964,6 +32400,36 @@ paths:
               schema:
                 $ref: '#/components/schemas/Persona'
           description: ''
+  /api/personas/portrait-choices/:
+    get:
+      operationId: personas_portrait_choices_list
+      description: |-
+        #4889 - the requester's own pictures a portrait may be picked from (never another
+        player's). Their storage line is the Gallery's own ``tenure-media/usage/``.
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      tags:
+      - personas
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedFacePortraitChoiceList'
+          description: ''
   /api/personas/set-active/:
     post:
       operationId: personas_set_active_create
@@ -31989,6 +32455,59 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ActivePersonaResult'
+          description: ''
+  /api/personas/set-description/:
+    post:
+      operationId: personas_set_description_create
+      description: |-
+        #4033 - write a mask's own description (what a stranger reads on look).
+
+        Own-sheet personas only; PRIMARY is refused by the service (the real description
+        is on the character sheet). A blank description clears it.
+      tags:
+      - personas
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetFaceDescriptionRequestRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Persona'
+          description: ''
+  /api/personas/set-portrait/:
+    post:
+      operationId: personas_set_portrait_create
+      description: |-
+        #4889 - pick, upload or remove a mask's portrait.
+
+        Own-sheet personas only, one uniform refusal otherwise. A pick is copied and an
+        upload stored under an opaque folder, both through the one shared upload limit.
+      tags:
+      - personas
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SetFacePortraitRequestRequest'
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetFacePortraitRequestRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Persona'
           description: ''
   /api/personas/set-profile/:
     post:
@@ -38281,6 +38800,78 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/skills/training-allocations/{id}/accept-mentoring/:
+    post:
+      operationId: skills_training_allocations_accept_mentoring_create
+      description: 'The mentor agrees to teach: the training counts as mentored from
+        now.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - skills
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/skills/training-allocations/{id}/decline-mentoring/:
+    post:
+      operationId: skills_training_allocations_decline_mentoring_create
+      description: 'The mentor declines: the mentor is cleared from the allocation.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - skills
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/skills/training-allocations/{id}/stop-mentoring/:
+    post:
+      operationId: skills_training_allocations_stop_mentoring_create
+      description: 'The mentor stops teaching: the mentor and the agreement are cleared.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - skills
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/skills/training-allocations/mentoring/:
+    get:
+      operationId: skills_training_allocations_mentoring_retrieve
+      description: |-
+        Every request waiting on the requester's answer and every student she teaches.
+
+        The list belongs to the account: it holds the allocations of every character the
+        account may answer for, a game master's held NPC included (#5326). It is scoped by the
+        requester, never by a selected character.
+      tags:
+      - skills
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MentoringList'
+          description: ''
   /api/social-providers/:
     get:
       operationId: social_providers_retrieve
@@ -46974,11 +47565,8 @@ components:
       - sheet_id
     AlmanachRealm:
       type: object
-      description: |-
-        A realm as the Almanach's realm picker lists it, plus its unclaimed
-        counts. Computing a full ladder per row is one extra Title+Area query
-        pair per realm — acceptable at realm scale (six realms today; #3983
-        Task 5 decision) but not something to do per-row on a large list.
+      description: A realm as the Almanach's realm picker lists it, plus its unclaimed
+        counts.
       properties:
         id:
           type: integer
@@ -47290,15 +47878,36 @@ components:
           - $ref: '#/components/schemas/Compulsion'
           nullable: true
           readOnly: true
+        persona_id:
+          type: integer
+          nullable: true
+          description: The persona this self wears, so the editor opens its description
+            (#4889).
+          readOnly: true
+        thumbnail_url:
+          type: string
+          description: |-
+            The picture this self shows: its own, its persona's, else the placeholder.
+
+            Never the character's real face, the same order the room list resolves (#4889).
+          readOnly: true
+        has_portrait:
+          type: boolean
+          description: Whether this self holds a picture of its own, so the editor
+            can offer to remove it.
+          readOnly: true
       required:
       - compulsion
       - form_name
       - has_combat_profile
+      - has_portrait
       - has_techniques
       - id
       - is_active
+      - persona_id
       - persona_name
       - resonance_name
+      - thumbnail_url
     AlternateSelfRequest:
       type: object
       description: |-
@@ -47340,6 +47949,196 @@ components:
       - group_id
       - shared
       - text
+    AnimaRitualAnswerRequest:
+      type: object
+      description: 'The body of an answer: true to endorse the ritual, false to withhold.'
+      properties:
+        endorse:
+          type: boolean
+      required:
+      - endorse
+    AnimaRitualAnswerResponse:
+      type: object
+      properties:
+        detail:
+          type: string
+      required:
+      - detail
+    AnimaRitualAttuneRequest:
+      type: object
+      description: |-
+        Request shape for POST /api/magic/anima-ritual/attune/.
+
+        ``character_sheet_id`` is resolved the way a ritual perform resolves it: the requester must
+        play that character (staff may name any). Both picks are required, each a resonance id or
+        null (null clears that slot), because an attunement writes both. The service decides whether
+        they are held, of the right affinity and paid for.
+      properties:
+        character_sheet_id:
+          type: integer
+        primal_resonance_id:
+          type: integer
+          nullable: true
+        outward_resonance_id:
+          type: integer
+          nullable: true
+      required:
+      - character_sheet_id
+      - outward_resonance_id
+      - primal_resonance_id
+    AnimaRitualAttuned:
+      type: object
+      description: |-
+        The reply to an attunement (read-only): the ritual's choices as they stand now, the line
+        the player reads, and whether the picks changed (false when the roll failed).
+      properties:
+        choices:
+          allOf:
+          - $ref: '#/components/schemas/AnimaRitualChoices'
+          readOnly: true
+        message:
+          type: string
+          readOnly: true
+        changed:
+          type: boolean
+          readOnly: true
+      required:
+      - changed
+      - choices
+      - message
+    AnimaRitualAttunement:
+      type: object
+      description: |-
+        What changing the picks costs, read from the ``AnimaConfig`` singleton (read-only).
+
+        ``check_type_name`` is null while no check is set, and then the attunement rolls nothing.
+      properties:
+        anima_cost:
+          type: integer
+          readOnly: true
+        resonance_cost:
+          type: integer
+          readOnly: true
+        ap_cost:
+          type: integer
+          readOnly: true
+        check_type_name:
+          type: string
+          nullable: true
+          readOnly: true
+      required:
+      - anima_cost
+      - ap_cost
+      - check_type_name
+      - resonance_cost
+    AnimaRitualChoices:
+      type: object
+      description: |-
+        The ritual's choices and picks, with the attunement's costs (read-only).
+
+        Built over an ``AnimaRitualChoices``. ``primal`` and ``outward`` list the resonances the
+        character holds that each slot may take; ``primal_pick`` and ``outward_pick`` are what the
+        ritual carries (null when unset); ``locked`` is true once either is set.
+      properties:
+        primal:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnimaRitualResonance'
+          readOnly: true
+        outward:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnimaRitualResonance'
+          readOnly: true
+        primal_pick:
+          allOf:
+          - $ref: '#/components/schemas/AnimaRitualResonance'
+          readOnly: true
+          nullable: true
+        outward_pick:
+          allOf:
+          - $ref: '#/components/schemas/AnimaRitualResonance'
+          readOnly: true
+          nullable: true
+        locked:
+          type: boolean
+          readOnly: true
+        attunement:
+          allOf:
+          - $ref: '#/components/schemas/AnimaRitualAttunement'
+          readOnly: true
+      required:
+      - attunement
+      - locked
+      - outward
+      - outward_pick
+      - primal
+      - primal_pick
+    AnimaRitualEndorsement:
+      type: object
+      description: |-
+        A ritual that reached for the requester's character and waits for their answer.
+
+        ``performer_name`` is the persona the performer wore for the ritual, ``prompt`` the
+        question the partner is asked, and ``partner_line`` the sentence about what the ritual
+        already did to the partner's fatigue, in the past tense (blank when it did nothing).
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        performer_name:
+          type: string
+          readOnly: true
+        prompt:
+          type: string
+          readOnly: true
+        partner_line:
+          type: string
+          readOnly: true
+      required:
+      - id
+      - partner_line
+      - performer_name
+      - prompt
+    AnimaRitualResonance:
+      type: object
+      description: 'One resonance a pick may take (read-only): enough to list it and
+        name its affinity.'
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+          description: Resonance name. The canonical set is authored in the content
+            repo — do not invent one here.
+        affinity_name:
+          type: string
+          readOnly: true
+      required:
+      - affinity_name
+      - id
+      - name
+    AnimaRitualSetUpRequest:
+      type: object
+      description: |-
+        Request shape for POST /api/magic/anima-ritual/set-up/.
+
+        ``character_sheet_id`` is resolved the way a ritual perform resolves it: the requester must
+        play that character (staff may name any). Each pick is a resonance id or null, and the
+        service decides whether the picks are held and of the right affinity.
+      properties:
+        character_sheet_id:
+          type: integer
+        primal_resonance_id:
+          type: integer
+          nullable: true
+        outward_resonance_id:
+          type: integer
+          nullable: true
+      required:
+      - character_sheet_id
     AnswerRequest:
       type: object
       description: '``{loan_id, accept}``.'
@@ -48142,8 +48941,14 @@ components:
             FK, joined by ``personas_for_sheets``, so this never issues a query.
             ``thumbnail_url`` is the legacy URLField, kept alongside for callers still on it.
           readOnly: true
-        character_sheet_id:
-          type: integer
+        is_mine:
+          type: boolean
+          description: |-
+            True when this is the row of the character the viewer is playing (#5290).
+
+            Reads ``character_sheet_ids`` from context (the sheet of the ``X-Character-ID``
+            character, set by ``BattleViewSet.get_serializer_context``; empty without one), so
+            the roster tells each viewer which row is theirs and no one else's sheet id.
           readOnly: true
         is_champion:
           type: boolean
@@ -48162,10 +48967,10 @@ components:
             round (#3389).
           readOnly: true
       required:
-      - character_sheet_id
       - declared_this_round
       - id
       - is_champion
+      - is_mine
       - persona
       - place_id
       - side_id
@@ -49482,6 +50287,10 @@ components:
           type: string
           description: Shown in place of the life's stages when this beginning strikes
             every one of them; blank otherwise.
+        no_glimpse_memory:
+          type: boolean
+          description: 'A character of this beginning has no memory of their Glimpse:
+            the Gift stage asks nothing about it and a story settles it in play.'
         art_image:
           type: string
           nullable: true
@@ -49571,6 +50380,10 @@ components:
           type: string
           description: Shown in place of the life's stages when this beginning strikes
             every one of them; blank otherwise.
+        no_glimpse_memory:
+          type: boolean
+          description: 'A character of this beginning has no memory of their Glimpse:
+            the Gift stage asks nothing about it and a story settles it in play.'
         grants_species_languages:
           type: boolean
           description: If False, characters don't get species' racial language (Misbegotten)
@@ -50502,9 +51315,9 @@ components:
       description: |-
         Glimpse tag row for the CG guided flow (#2427, #3675).
 
-        Backs ``GET /api/character-creation/glimpse-tags/``. The distinctions this tag
-        opens are embedded as offers (prefetched); the client dedupes across the chosen
-        tag set.
+        Backs ``GET /api/character-creation/glimpse-tags/``. The card an answer gives is
+        embedded under ``offers`` (prefetched) with its mechanics line (#5292), so the page
+        prints the card on the answer.
       properties:
         id:
           type: integer
@@ -50588,9 +51401,12 @@ components:
           type: integer
         max_rank:
           type: integer
+        effect_line:
+          type: string
       required:
       - cost_per_rank
       - distinction_id
+      - effect_line
       - max_rank
       - name
       - offer_id
@@ -51920,6 +52736,15 @@ components:
         * `cause` - Set cause
         * `drive` - Set drive
         * `drop_drive` - Drop drive
+    ChangePoseEndorsementRequest:
+      type: object
+      description: 'Body of ``POST /api/magic/pose-endorsements/<pk>/change/`` (#5327):
+        the new pick.'
+      properties:
+        resonance:
+          type: integer
+      required:
+      - resonance
     Channel:
       type: object
       description: A channel the requester can reach, with their own subscription
@@ -53405,7 +54230,8 @@ components:
           type: integer
           maximum: 2147483647
           minimum: 0
-          description: Monotonic total of resonance earned (never decremented).
+          description: Running total of resonance earned. Spending does not lower
+            it; converting resonance and undoing a gain do.
         claimed_at:
           type: string
           format: date-time
@@ -53440,7 +54266,8 @@ components:
           type: integer
           maximum: 2147483647
           minimum: 0
-          description: Monotonic total of resonance earned (never decremented).
+          description: Running total of resonance earned. Spending does not lower
+            it; converting resonance and undoing a gain do.
         flavor_text:
           type: string
           description: Optional player-defined description of how this resonance manifests.
@@ -58379,6 +59206,14 @@ components:
         Write: accepts ``moment_type`` plus EITHER ``interaction`` (pose) — from which
         ``character_sheet`` and ``scene`` are derived — OR explicit ``character_sheet`` + ``scene``.
         ``tagged_by`` is injected from the requesting account in the view; never client-supplied.
+        ``resonance`` (write-only, optional, #5327) names the resonance the tag pays: the scene's GM
+        and staff may name any, anyone else's counts only when the character already has it.
+
+        The view has already checked the requester may tag in the scene before this validates
+        anything, so a refusal here never tells a stranger whether an id exists. A pose fixes the
+        scene (a different ``scene`` is refused), and the character must be the pose's author or
+        take part in the scene. What comes back never names the real character or the account
+        behind a pose, except to staff.
       properties:
         id:
           type: integer
@@ -58418,6 +59253,14 @@ components:
         Write: accepts ``moment_type`` plus EITHER ``interaction`` (pose) — from which
         ``character_sheet`` and ``scene`` are derived — OR explicit ``character_sheet`` + ``scene``.
         ``tagged_by`` is injected from the requesting account in the view; never client-supplied.
+        ``resonance`` (write-only, optional, #5327) names the resonance the tag pays: the scene's GM
+        and staff may name any, anyone else's counts only when the character already has it.
+
+        The view has already checked the requester may tag in the scene before this validates
+        anything, so a refusal here never tells a stranger whether an id exists. A pose fixes the
+        scene (a different ``scene`` is refused), and the character must be the pose's author or
+        take part in the scene. What comes back never names the real character or the account
+        behind a pose, except to staff.
       properties:
         moment_type:
           type: integer
@@ -58432,6 +59275,14 @@ components:
           type: integer
           nullable: true
           description: The pose that earned this moment; nullable for non-pose tags.
+        resonance:
+          type: integer
+          writeOnly: true
+          description: The resonance this tag pays. The scene's GM and staff may name
+            any resonance, whether or not it is in the tagged character's aura; for
+            anyone else it counts only when she already has it. Omit it to let the
+            moment type and her gifts decide. The tagged player is told which resonance
+            it paid.
       required:
       - moment_type
     DramaticMomentType:
@@ -60669,6 +61520,42 @@ components:
       - net
       - pressure
       - sheltered
+    FacePortraitBodyRequest:
+      type: object
+      description: |-
+        A face's portrait change (#4889): pick one of the player's pictures, upload a new
+        one, or remove it. Exactly one of ``media_id``, ``image_file`` and ``clear``.
+
+        ``media_id`` is checked against the requester's own pickable pictures, so another
+        player's picture, an NSFW one and an unknown id fail the same way.
+      properties:
+        media_id:
+          type: integer
+        image_file:
+          type: string
+          format: binary
+          pattern: (?:jpg|jpeg|png|gif|webp)$
+        clear:
+          type: boolean
+          default: false
+    FacePortraitChoice:
+      type: object
+      description: One of the player's own pictures in the portrait picker (#4889).
+      properties:
+        id:
+          type: integer
+        url:
+          type: string
+        title:
+          type: string
+        file_size_bytes:
+          type: integer
+          nullable: true
+      required:
+      - file_size_bytes
+      - id
+      - title
+      - url
     Facet:
       type: object
       description: Serializer for the flat Facet vocabulary.
@@ -63684,6 +64571,34 @@ components:
         * `environmental_detail` - Environmental Detail
         * `room_trigger` - Room Trigger
         * `board` - Notice Board
+    GlimpseAxisAnswerRequest:
+      type: object
+      description: The answer to one axis of the Glimpse; an empty ``tag_ids`` clears
+        the axis.
+      properties:
+        axis:
+          $ref: '#/components/schemas/AxisEnum'
+        tag_ids:
+          type: array
+          items:
+            type: integer
+      required:
+      - axis
+      - tag_ids
+    GlimpseCard:
+      type: object
+      description: A ``world.character_creation.types.GlimpseCard`` (#5292).
+      properties:
+        distinction_id:
+          type: integer
+        name:
+          type: string
+        axis:
+          type: string
+      required:
+      - axis
+      - distinction_id
+      - name
     GlimpseDistinctionLinkRequest:
       type: object
       description: Input for CharacterAuraViewSet.link/unlink_glimpse_distinction
@@ -63703,17 +64618,19 @@ components:
       - text
     GlimpseSetTagsRequest:
       type: object
-      description: Input for CharacterAuraViewSet.set_glimpse_tags (#2427).
+      description: |-
+        Input for CharacterAuraViewSet.set_glimpse_tags (#2427).
+
+        The answers to one or more axes, saved together or not at all (#5292): the sheet's
+        editor stages a player's picks and sends them on one confirm, because an answer is
+        final for the player once it is saved.
       properties:
-        axis:
-          $ref: '#/components/schemas/AxisEnum'
-        tag_ids:
+        answers:
           type: array
           items:
-            type: integer
+            $ref: '#/components/schemas/GlimpseAxisAnswerRequest'
       required:
-      - axis
-      - tag_ids
+      - answers
     GlimpseStateEnum:
       enum:
       - NOT_STARTED
@@ -65878,7 +66795,91 @@ components:
           items:
             type: object
             additionalProperties: {}
-          description: List of resonances claimed by the endorsee (pose author).
+          description: |-
+            The resonances an endorsement of this pose can pay.
+
+            A pose that reached for a resonance (#5308) is endorsed for that one alone. Otherwise
+            the endorser picks from the resonances claimed by the endorsee (pose author).
+          readOnly: true
+        act_marks:
+          type: array
+          items:
+            type: object
+            description: |-
+              One mark a pose carries (#5327): the resonance it marked and the act it pointed at.
+
+              ``undone`` is true once staff or the scene's GM undid the reward, and ``undone_by`` says
+              which: ``"staff"`` or ``"gm"`` (never an account name), null while the mark stands.
+              ``can_undo`` is true only for staff and the scene's GM, and only while the mark stands.
+            properties:
+              grant_id:
+                type: integer
+              resonance_id:
+                type: integer
+              resonance_name:
+                type: string
+              act_label:
+                type: string
+              undone:
+                type: boolean
+              undone_by:
+                enum:
+                - gm
+                - staff
+                type: string
+                nullable: true
+              can_undo:
+                type: boolean
+            required:
+            - act_label
+            - can_undo
+            - grant_id
+            - resonance_id
+            - resonance_name
+            - undone
+            - undone_by
+          description: The marks this pose carries (#5327), from the one builder the
+            live frame shares.
+          readOnly: true
+        pending_picks:
+          type: array
+          items:
+            type: object
+            description: |-
+              A resonance a witness picked on a pose that named none, waiting for the poser (#5327).
+
+              Sent only to the endorser (``mine``) and to whoever may answer it (``can_answer``: the
+              poser, the scene's GM and staff). Nobody else gets the row.
+            properties:
+              endorsement_id:
+                type: integer
+              resonance_id:
+                type: integer
+              resonance_name:
+                type: string
+              endorser_name:
+                type: string
+              mine:
+                type: boolean
+              can_answer:
+                type: boolean
+            required:
+            - can_answer
+            - endorsement_id
+            - endorser_name
+            - mine
+            - resonance_id
+            - resonance_name
+          description: |-
+            The picks waiting for the poser, shown only to the endorser, the poser, the scene's
+            GM and staff (#5327), from the one builder the live frame shares.
+          readOnly: true
+        reached_resonance:
+          type: object
+          additionalProperties: {}
+          nullable: true
+          description: The resonance the poser said this pose reaches for (#5308),
+            or None.
           readOnly: true
         pose_endorsers:
           type: array
@@ -65919,6 +66920,7 @@ components:
             $ref: '#/components/schemas/InteractionReceiver'
           readOnly: true
       required:
+      - act_marks
       - action_links
       - attributed_companion
       - availability
@@ -65938,9 +66940,11 @@ components:
       - line
       - my_pose_endorsement
       - narrates
+      - pending_picks
       - persona
       - place_name
       - pose_endorsers
+      - reached_resonance
       - reaction_windows
       - reactions
       - receiver_persona_ids
@@ -66272,7 +67276,91 @@ components:
           items:
             type: object
             additionalProperties: {}
-          description: List of resonances claimed by the endorsee (pose author).
+          description: |-
+            The resonances an endorsement of this pose can pay.
+
+            A pose that reached for a resonance (#5308) is endorsed for that one alone. Otherwise
+            the endorser picks from the resonances claimed by the endorsee (pose author).
+          readOnly: true
+        act_marks:
+          type: array
+          items:
+            type: object
+            description: |-
+              One mark a pose carries (#5327): the resonance it marked and the act it pointed at.
+
+              ``undone`` is true once staff or the scene's GM undid the reward, and ``undone_by`` says
+              which: ``"staff"`` or ``"gm"`` (never an account name), null while the mark stands.
+              ``can_undo`` is true only for staff and the scene's GM, and only while the mark stands.
+            properties:
+              grant_id:
+                type: integer
+              resonance_id:
+                type: integer
+              resonance_name:
+                type: string
+              act_label:
+                type: string
+              undone:
+                type: boolean
+              undone_by:
+                enum:
+                - gm
+                - staff
+                type: string
+                nullable: true
+              can_undo:
+                type: boolean
+            required:
+            - act_label
+            - can_undo
+            - grant_id
+            - resonance_id
+            - resonance_name
+            - undone
+            - undone_by
+          description: The marks this pose carries (#5327), from the one builder the
+            live frame shares.
+          readOnly: true
+        pending_picks:
+          type: array
+          items:
+            type: object
+            description: |-
+              A resonance a witness picked on a pose that named none, waiting for the poser (#5327).
+
+              Sent only to the endorser (``mine``) and to whoever may answer it (``can_answer``: the
+              poser, the scene's GM and staff). Nobody else gets the row.
+            properties:
+              endorsement_id:
+                type: integer
+              resonance_id:
+                type: integer
+              resonance_name:
+                type: string
+              endorser_name:
+                type: string
+              mine:
+                type: boolean
+              can_answer:
+                type: boolean
+            required:
+            - can_answer
+            - endorsement_id
+            - endorser_name
+            - mine
+            - resonance_id
+            - resonance_name
+          description: |-
+            The picks waiting for the poser, shown only to the endorser, the poser, the scene's
+            GM and staff (#5327), from the one builder the live frame shares.
+          readOnly: true
+        reached_resonance:
+          type: object
+          additionalProperties: {}
+          nullable: true
+          description: The resonance the poser said this pose reaches for (#5308),
+            or None.
           readOnly: true
         pose_endorsers:
           type: array
@@ -66308,6 +67396,7 @@ components:
             endorsement.
           readOnly: true
       required:
+      - act_marks
       - action_links
       - attributed_companion
       - availability
@@ -66327,9 +67416,11 @@ components:
       - line
       - my_pose_endorsement
       - narrates
+      - pending_picks
       - persona
       - place_name
       - pose_endorsers
+      - reached_resonance
       - reaction_windows
       - reactions
       - receiver_persona_ids
@@ -67596,24 +68687,21 @@ components:
           type: array
           items:
             type: string
-        claim_verb:
-          type: string
-        unclaimed:
+        waiting_trickle:
           type: integer
           description: |-
-            What a kindled deed set aside for the character in this resonance and they have not
-            claimed (#5181). Kindled or not: it waits however long it takes. The view puts the
-            character's amounts in ``context["unclaimed"]`` (resonance id to amount).
+            What the character's days have piled up in this resonance for the next anima ritual
+            to harvest (#5308). The view puts the amounts in ``context["trickle"]`` (resonance id
+            to amount).
           readOnly: true
       required:
       - affinity_name
-      - claim_verb
       - id
       - kindled
       - name
       - reasons
       - strength_name
-      - unclaimed
+      - waiting_trickle
     KinspersonNode:
       type: object
       description: One visible node in a family tree payload.
@@ -68829,6 +69917,16 @@ components:
       required:
       - quota_bytes
       - used_bytes
+    MemoryEnum:
+      enum:
+      - remembered
+      - blacked_out
+      - no_memory
+      type: string
+      description: |-
+        * `remembered` - Remembered
+        * `blacked_out` - Blacked out
+        * `no_memory` - No memory
     MentorPersona:
       type: object
       description: Minimal read-only representation of a mentor persona.
@@ -68843,6 +69941,50 @@ components:
       required:
       - id
       - name
+    MentoringList:
+      type: object
+      description: Every request waiting on the account's answer and every student
+        it teaches (#5326).
+      properties:
+        requests:
+          type: array
+          items:
+            $ref: '#/components/schemas/MentoringRow'
+          readOnly: true
+        students:
+          type: array
+          items:
+            $ref: '#/components/schemas/MentoringRow'
+          readOnly: true
+      required:
+      - requests
+      - students
+    MentoringRow:
+      type: object
+      description: One request waiting on the account's answer, or one student it
+        teaches (#5326).
+      properties:
+        allocation_id:
+          type: integer
+          readOnly: true
+        student_name:
+          type: string
+          readOnly: true
+        student_pronoun:
+          type: string
+          readOnly: true
+        mentor_name:
+          type: string
+          readOnly: true
+        skill_name:
+          type: string
+          readOnly: true
+      required:
+      - allocation_id
+      - mentor_name
+      - skill_name
+      - student_name
+      - student_pronoun
     MenuEntry:
       type: object
       properties:
@@ -72888,6 +74030,9 @@ components:
         fit_line:
           type: string
           nullable: true
+        outsider_line:
+          type: string
+          nullable: true
         display:
           type: string
       required:
@@ -72898,6 +74043,7 @@ components:
       - display
       - fit_line
       - golden_hares
+      - outsider_line
       - per_session_ap
       - teaching_line
       - training_points
@@ -73053,7 +74199,12 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/OfferTerm'
+        glimpse_cards:
+          type: array
+          items:
+            $ref: '#/components/schemas/GlimpseCard'
       required:
+      - glimpse_cards
       - offers
       - terms
     OldLevelEnum:
@@ -73210,8 +74361,8 @@ components:
           description: |-
             Direct portrait URL, resolved through the opponent's persona.
 
-            Mirrors ``PersonaSerializer.thumbnail_url`` (the persona's
-            ``thumbnail_url`` URLField — ``""`` when unset). Persona-less
+            Mirrors ``PersonaSerializer.thumbnail_url`` (``persona_face_url``: the persona's
+            picture, the placeholder for a mask, ``""`` for a true face with none). Persona-less
             opponents (``persona=None``) return ``None``.
           readOnly: true
         thumbnail_media_url:
@@ -75508,6 +76659,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AlternateSelf'
+    PaginatedAnimaRitualEndorsementList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnimaRitualEndorsement'
     PaginatedArchitecturalStyleList:
       type: object
       required:
@@ -76807,6 +77981,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ExitBarsDetails'
+    PaginatedFacePortraitChoiceList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/FacePortraitChoice'
     PaginatedFashionPresentationList:
       type: object
       required:
@@ -79242,6 +80439,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ReactionEmoji'
+    PaginatedRecordedActList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/RecordedAct'
     PaginatedRecordedProfileList:
       type: object
       required:
@@ -81217,9 +82437,10 @@ components:
           description: |-
             Direct portrait URL via the presented persona (mirrors OpponentSerializer).
 
-            The persona's ``thumbnail_url`` URLField (``""`` when unset); ``None`` when the
-            character has no persona. A mask shows its own portrait, never the true face
-            (#4802). Portrait is public identity, so it is not gated by ``_can_view_vitals``.
+            ``persona_face_url`` of the presented persona (the placeholder for a mask, ``""`` for a
+            true face with none); ``None`` when the character has no persona. A mask shows its own
+            portrait, never the true face (#4802). Portrait is public identity, so it is not gated
+            by ``_can_view_vitals``.
           readOnly: true
         thumbnail_media_url:
           type: string
@@ -81912,7 +83133,8 @@ components:
           type: integer
           maximum: 2147483647
           minimum: 0
-          description: Monotonic total of resonance earned (never decremented).
+          description: Running total of resonance earned. Spending does not lower
+            it; converting resonance and undoing a gain do.
         flavor_text:
           type: string
           description: Optional player-defined description of how this resonance manifests.
@@ -85780,15 +87002,17 @@ components:
             * `temporary` - Temporary
             * `alternate` - Alternate
         thumbnail_url:
-          oneOf:
-          - type: string
-            format: uri
-            maxLength: 500
-          - type: string
-            maxLength: 0
+          type: string
+          readOnly: true
         thumbnail_media_url:
           type: string
           nullable: true
+          readOnly: true
+        description:
+          type: string
+          readOnly: true
+        has_portrait:
+          type: boolean
           readOnly: true
         roster_entry:
           type: object
@@ -85837,6 +87061,7 @@ components:
       - allow_social_actions
       - believed_deceased
       - character_sheet
+      - description
       - display_name
       - guise_background
       - guise_concept
@@ -85844,11 +87069,13 @@ components:
       - guise_never_do
       - guise_protect
       - guise_quote
+      - has_portrait
       - humiliation_mark
       - id
       - name
       - roster_entry
       - thumbnail_media_url
+      - thumbnail_url
     PersonaHeat:
       type: object
       description: |-
@@ -85896,6 +87123,9 @@ components:
       properties:
         persona_id:
           type: integer
+        description:
+          type: string
+          readOnly: true
         is_self:
           type: boolean
         scene_id:
@@ -85924,6 +87154,7 @@ components:
           type: boolean
       required:
       - anima_ritual_available
+      - description
       - groups
       - is_self
       - items
@@ -87177,7 +88408,11 @@ components:
       description: |-
         Serializer for PoseEndorsement create + read (Spec C Task 23).
 
-        Write: accepts ``interaction`` + ``resonance`` PKs from the request body.
+        Write: accepts ``interaction`` + ``resonance`` PKs from the request body. ``resonance`` is
+        optional when the pose's author reached for one (#5308), which is then the resonance
+        endorsed; the action asks "Which resonance?" for a pose that did not. On a pose that
+        named none, any resonance is saved waiting for the poser to accept it
+        (``awaiting_acceptance`` is true on the row that comes back, #5327).
         The ``endorser_sheet`` is resolved from the requesting account in the
         view (``PoseEndorsementViewSet.perform_create``) and injected via
         ``serializer.save(endorser_sheet=sheet)``.
@@ -87220,7 +88455,13 @@ components:
           readOnly: true
           nullable: true
           description: Set at weekly settlement.
+        awaiting_acceptance:
+          type: boolean
+          readOnly: true
+          description: True while a witness's proposed resonance waits for the poser
+            or a GM to accept it. Settlement skips these rows.
       required:
+      - awaiting_acceptance
       - created_at
       - endorsee_sheet
       - endorser_sheet
@@ -87228,14 +88469,17 @@ components:
       - id
       - interaction
       - persona_snapshot
-      - resonance
       - settled_at
     PoseEndorsementRequest:
       type: object
       description: |-
         Serializer for PoseEndorsement create + read (Spec C Task 23).
 
-        Write: accepts ``interaction`` + ``resonance`` PKs from the request body.
+        Write: accepts ``interaction`` + ``resonance`` PKs from the request body. ``resonance`` is
+        optional when the pose's author reached for one (#5308), which is then the resonance
+        endorsed; the action asks "Which resonance?" for a pose that did not. On a pose that
+        named none, any resonance is saved waiting for the poser to accept it
+        (``awaiting_acceptance`` is true on the row that comes back, #5327).
         The ``endorser_sheet`` is resolved from the requesting account in the
         view (``PoseEndorsementViewSet.perform_create``) and injected via
         ``serializer.save(endorser_sheet=sheet)``.
@@ -87250,7 +88494,6 @@ components:
           type: integer
       required:
       - interaction
-      - resonance
     PoseKindEnum:
       enum:
       - standard
@@ -88955,6 +90198,52 @@ components:
       - body
       - motto
       - sort_order
+    RecordedAct:
+      type: object
+      description: |-
+        An act a player can point a mark at (#5327): what she did and what situations suggested.
+
+        ``suggestions`` is strongest first. The view prefetches them in that order.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        label:
+          type: string
+          readOnly: true
+          description: 'What she did, as the game words it from the action and its
+            target, with the target named as she knows them. Only she reads it: her
+            own list, her private lines and the deed label of the grant a mark pays.'
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        suggestions:
+          type: array
+          items:
+            $ref: '#/components/schemas/RecordedActSuggestion'
+          readOnly: true
+      required:
+      - created_at
+      - id
+      - label
+      - suggestions
+    RecordedActSuggestion:
+      type: object
+      description: |-
+        One resonance a situation suggested for an act (#5327): its id, its name and the line the
+        player reads beside the act. No strength or amount leaves the server.
+      properties:
+        resonance_id:
+          type: integer
+        resonance_name:
+          type: string
+        reason:
+          type: string
+      required:
+      - reason
+      - resonance_id
+      - resonance_name
     RecordedProfile:
       type: object
       description: A character's Archive profile sittings + recorded history (#2632).
@@ -89903,7 +91192,8 @@ components:
         description:
           type: string
           readOnly: true
-          description: Description of this resonance.
+          description: Players read this under the picker when they choose this resonance.
+            Write good and bad examples of acts.
         codex_entry_id:
           type: integer
           readOnly: true
@@ -89923,8 +91213,12 @@ components:
       - name
     ResonanceGrant:
       type: object
-      description: Read-only serializer for ResonanceGrant audit ledger rows (Spec
-        C Task 25).
+      description: |-
+        Read-only serializer for ResonanceGrant audit ledger rows (Spec C Task 25).
+
+        ``bonus_percent`` and ``bonus_outcome`` (the outcome tier's name, null when the gain rolled
+        no bonus check) say what the bonus check added to ``amount`` (#5308). ``nullified_at`` is
+        when staff or the scene's GM undid the gain, null while it stands (#5327).
       properties:
         id:
           type: integer
@@ -89939,6 +91233,16 @@ components:
         amount:
           type: integer
           readOnly: true
+        bonus_percent:
+          type: integer
+          readOnly: true
+          description: How much the bonus check added to this gain, as a percentage
+            of the amount before it. 0 when none. The amount above already includes
+            it.
+        bonus_outcome:
+          type: string
+          readOnly: true
+          nullable: true
         source:
           allOf:
           - $ref: '#/components/schemas/ResonanceGrantSourceEnum'
@@ -89976,12 +91280,19 @@ components:
             * `SUCCUMBED` - Succumbed to the Mire
             * `SUCCUMB_BONUS` - Sineater succumbed bonus
             * `SINEATER_FALL` - Sineater fell
-            * `KINDLED_CLAIM` - Kindled deed claimed
             * `ANIMA_RITUAL` - Anima ritual
+            * `TRICKLE_HARVEST` - Trickle harvest
+            * `MARKED_ACT` - Marked act
         granted_at:
           type: string
           format: date-time
           readOnly: true
+        nullified_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          description: Set when staff or the scene's GM undid this gain.
         source_room_profile:
           type: integer
           readOnly: true
@@ -90000,9 +91311,12 @@ components:
           nullable: true
       required:
       - amount
+      - bonus_outcome
+      - bonus_percent
       - character_sheet
       - granted_at
       - id
+      - nullified_at
       - resonance
       - source
       - source_pose_endorsement
@@ -90041,8 +91355,9 @@ components:
       - SUCCUMBED
       - SUCCUMB_BONUS
       - SINEATER_FALL
-      - KINDLED_CLAIM
       - ANIMA_RITUAL
+      - TRICKLE_HARVEST
+      - MARKED_ACT
       type: string
       description: |-
         * `POSE_ENDORSEMENT` - Pose endorsement
@@ -90075,8 +91390,9 @@ components:
         * `SUCCUMBED` - Succumbed to the Mire
         * `SUCCUMB_BONUS` - Sineater succumbed bonus
         * `SINEATER_FALL` - Sineater fell
-        * `KINDLED_CLAIM` - Kindled deed claimed
         * `ANIMA_RITUAL` - Anima ritual
+        * `TRICKLE_HARVEST` - Trickle harvest
+        * `MARKED_ACT` - Marked act
     ResonanceLine:
       type: object
       properties:
@@ -90392,6 +91708,15 @@ components:
           type: integer
           readOnly: true
           nullable: true
+        viewer_can_edit:
+          type: boolean
+          description: |-
+            Whether the requester may edit this ritual (#5280).
+
+            Read through the character the requester acts as, not the authoring account: the view
+            passes that character's known ritual ids once as ``known_ritual_ids`` in the context.
+            Without a request in the context nobody is the viewer, so it is False.
+          readOnly: true
         check_config:
           type: object
           additionalProperties: {}
@@ -90441,6 +91766,7 @@ components:
       - name
       - narrative_prose
       - participation_rule
+      - viewer_can_edit
     RitualCheckConfigPatch:
       type: object
       description: |-
@@ -90455,9 +91781,6 @@ components:
         skill_id:
           type: integer
         specialization_id:
-          type: integer
-          nullable: true
-        resonance_id:
           type: integer
           nullable: true
         check_type_id:
@@ -90480,9 +91803,6 @@ components:
         skill_id:
           type: integer
         specialization_id:
-          type: integer
-          nullable: true
-        resonance_id:
           type: integer
           nullable: true
         check_type_id:
@@ -91793,6 +93113,15 @@ components:
         viewer_can_gm:
           type: boolean
           readOnly: true
+        viewer_can_name_tag_resonance:
+          type: boolean
+          description: |-
+            Whether the viewer may choose the resonance a dramatic-moment tag pays (#5327).
+
+            The scene's GM and staff only, by ``is_scene_gm_or_staff``: a scene owner who is not
+            the GM still sees ``viewer_can_gm`` and may tag, but with the moment type's resonance
+            or one the character already has, so the tag dialog offers her no picker.
+          readOnly: true
         running_beat:
           type: string
           readOnly: true
@@ -91811,6 +93140,9 @@ components:
             * `public` - Public
             * `private` - Private
             * `ephemeral` - Ephemeral
+        is_ephemeral:
+          type: boolean
+          readOnly: true
         personas:
           type: array
           items:
@@ -91879,6 +93211,7 @@ components:
       - date_started
       - declared_risk
       - id
+      - is_ephemeral
       - is_owner
       - location
       - participants
@@ -91890,6 +93223,7 @@ components:
       - positions
       - running_beat
       - viewer_can_gm
+      - viewer_can_name_tag_resonance
     SceneDetailRequest:
       type: object
       description: Full scene representation with personas
@@ -92030,6 +93364,15 @@ components:
         viewer_can_gm:
           type: boolean
           readOnly: true
+        viewer_can_name_tag_resonance:
+          type: boolean
+          description: |-
+            Whether the viewer may choose the resonance a dramatic-moment tag pays (#5327).
+
+            The scene's GM and staff only, by ``is_scene_gm_or_staff``: a scene owner who is not
+            the GM still sees ``viewer_can_gm`` and may tag, but with the moment type's resonance
+            or one the character already has, so the tag dialog offers her no picker.
+          readOnly: true
         running_beat:
           type: string
           readOnly: true
@@ -92042,6 +93385,7 @@ components:
       - participants
       - running_beat
       - viewer_can_gm
+      - viewer_can_name_tag_resonance
     SceneRound:
       type: object
       description: Read-only view of a scene's active round, for the round-settings
@@ -92567,6 +93911,39 @@ components:
       type: object
       description: 'POST body for the #981 set-active-persona endpoint.'
       properties:
+        persona_id:
+          type: integer
+          minimum: 1
+      required:
+      - persona_id
+    SetFaceDescriptionRequestRequest:
+      type: object
+      description: 'POST body for set-description: a mask''s own prose (#4033). Blank
+        clears it.'
+      properties:
+        persona_id:
+          type: integer
+          minimum: 1
+        description:
+          type: string
+          maxLength: 4000
+      required:
+      - description
+      - persona_id
+    SetFacePortraitRequestRequest:
+      type: object
+      description: 'POST body for a persona''s set-portrait: the face, then the change
+        (#4889).'
+      properties:
+        media_id:
+          type: integer
+        image_file:
+          type: string
+          format: binary
+          pattern: (?:jpg|jpeg|png|gif|webp)$
+        clear:
+          type: boolean
+          default: false
         persona_id:
           type: integer
           minimum: 1
@@ -94277,6 +95654,14 @@ components:
       - id
       - name
       - options
+    StaffGlimpseMemoryRequest:
+      type: object
+      description: How much of the Glimpse the character remembers (#5292).
+      properties:
+        memory:
+          $ref: '#/components/schemas/MemoryEnum'
+      required:
+      - memory
     StaffGoalsRequest:
       type: object
       properties:
@@ -100304,6 +101689,13 @@ components:
           description: 'The affinities this Tradition teaches well (``favored_affinities``,
             #4659).'
           readOnly: true
+        taught_skill_names:
+          type: array
+          items:
+            type: string
+          description: 'The affinity skills this Tradition''s teachers teach (#5326):
+            Reflection and its ticks.'
+          readOnly: true
         not_yet_implemented:
           type: boolean
           description: Whether this Tradition offers a new character no gift yet on
@@ -100324,6 +101716,7 @@ components:
       - sort_order
       - state
       - state_line
+      - taught_skill_names
     TrainingAllocation:
       type: object
       description: Read-only serializer for a character's training allocation.
@@ -100343,6 +101736,28 @@ components:
           allOf:
           - $ref: '#/components/schemas/MentorPersona'
           readOnly: true
+        mentor_accepted_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          description: When the named mentor agreed to teach. Empty while a named
+            mentor has not agreed, and the training counts as having no mentor until
+            she does (#5326).
+        mentor_waiting:
+          type: boolean
+          description: Whether a mentor was named and has not agreed, so the training
+            counts as unmentored.
+          readOnly: true
+        mentor_needed_line:
+          type: string
+          nullable: true
+          description: |-
+            The teacher line when the weekly run would skip this row for want of a mentor.
+
+            Reads the ``teaching_context`` the view built once for the page of allocations
+            (``training_teaching_context``), so no row costs a query of its own.
+          readOnly: true
         ap_amount:
           type: integer
           maximum: 2147483647
@@ -100356,6 +101771,9 @@ components:
       - ap_amount
       - id
       - mentor
+      - mentor_accepted_at
+      - mentor_needed_line
+      - mentor_waiting
       - remaining_weekly_budget
       - skill
       - specialization
@@ -101656,6 +103074,17 @@ components:
       - gift_name
       - path_name
       - source
+    UndoneResonanceGrant:
+      type: object
+      properties:
+        id:
+          type: integer
+        nullified_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - nullified_at
     UnionEdge:
       type: object
       description: One visible union in a family tree payload.

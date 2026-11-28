@@ -31,12 +31,10 @@ from world.magic.types.gain import (
     SettlementResult,
 )
 from world.magic.types.kindling import (
-    ClaimedResonance,
     KindledResonance,
     KindlingAct,
     KindlingEvidence,
-    PendingClaim,
-    WaitingResonance,
+    PendingReach,
 )
 from world.magic.types.magic_skills import CastCheck
 from world.magic.types.pull import (
@@ -50,7 +48,10 @@ from world.magic.types.pull import (
 from world.magic.types.ritual import (
     AnimaRegenTickSummary,
     AnimaRitualCategory,
+    AnimaRitualChoices,
+    HarvestedTrickle,
     RitualBond,
+    RitualEarningParts,
     RitualOutcome,
     SoulfrayContent,
 )
@@ -86,11 +87,12 @@ __all__ = [
     "AnimaCostResult",
     "AnimaRegenTickSummary",
     "AnimaRitualCategory",
+    "AnimaRitualChoices",
     "AudereUltimateState",
     "AuraDrift",
     "AuraPercentages",
     "CastCheck",
-    "ClaimedResonance",
+    "HarvestedTrickle",
     "KindledResonance",
     "KindlingAct",
     "KindlingEvidence",
@@ -98,7 +100,7 @@ __all__ = [
     "PayerOption",
     "PendingAlterationResult",
     "PendingAlterationTierReduction",
-    "PendingClaim",
+    "PendingReach",
     "PullActionContext",
     "PullPreviewResult",
     "QualifyingComponent",
@@ -108,6 +110,7 @@ __all__ = [
     "ResonancePullResult",
     "ResonanceWeeklySettlementSummary",
     "RitualBond",
+    "RitualEarningParts",
     "RitualOutcome",
     "RuntimeTechniqueStats",
     "SettlementResult",
@@ -125,5 +128,4 @@ __all__ = [
     "UltimateReveal",
     "UltimateRevealCard",
     "UltimateRevealGroup",
-    "WaitingResonance",
 ]

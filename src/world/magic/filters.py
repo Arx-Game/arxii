@@ -7,6 +7,7 @@ from rest_framework.exceptions import ValidationError
 from actions.models import ConsequencePool
 from world.magic.constants import ConsequencePoolScope, GainSource, ParticipationRule
 from world.magic.models import (
+    AnimaRitualPerformance,
     CharacterAnima,
     CharacterAura,
     CharacterCrossingText,
@@ -17,6 +18,7 @@ from world.magic.models import (
     Thread,
     ThreadWeavingTeachingOffer,
 )
+from world.magic.models.dramatic_moment import DramaticMomentTag
 from world.magic.models.sessions import RitualSession
 
 
@@ -159,10 +161,25 @@ class ResonanceGrantFilterSet(django_filters.FilterSet):
     resonance = django_filters.NumberFilter(field_name="resonance_id")
     granted_after = django_filters.IsoDateTimeFilter(field_name="granted_at", lookup_expr="gte")
     granted_before = django_filters.IsoDateTimeFilter(field_name="granted_at", lookup_expr="lte")
+    nullified = django_filters.BooleanFilter(
+        field_name="nullified_at", lookup_expr="isnull", exclude=True
+    )
+    nullified_after = django_filters.IsoDateTimeFilter(field_name="nullified_at", lookup_expr="gte")
+    nullified_before = django_filters.IsoDateTimeFilter(
+        field_name="nullified_at", lookup_expr="lte"
+    )
 
     class Meta:
         model = ResonanceGrant
-        fields = ["source", "resonance", "granted_after", "granted_before"]
+        fields = [
+            "source",
+            "resonance",
+            "granted_after",
+            "granted_before",
+            "nullified",
+            "nullified_after",
+            "nullified_before",
+        ]
 
 
 class RitualSessionFilterSet(django_filters.FilterSet):
@@ -252,3 +269,37 @@ class PreparedSurgeTextFilter(django_filters.FilterSet):
     class Meta:
         model = CharacterSurgeText
         fields = ["character_sheet"]
+
+
+class AnimaRitualEndorsementFilterSet(django_filters.FilterSet):
+    """FilterSet for the rituals waiting on a partner's answer (#5280): ``scene`` narrows to
+    one scene's rituals."""
+
+    scene = django_filters.NumberFilter(field_name="scene_id")
+
+    class Meta:
+        model = AnimaRitualPerformance
+        fields = ["scene"]
+
+
+class DramaticMomentTagFilter(django_filters.FilterSet):
+    """Filter for the dramatic-moment tag list (#5327).
+
+    ``scene`` narrows to one scene. ``character_sheet`` narrows to one character's tags and is
+    staff's alone: a scene's GM or owner who could filter by sheet id would learn which real
+    character stands behind a persona, so for anyone else it matches nothing.
+    """
+
+    character_sheet = django_filters.NumberFilter(method="filter_character_sheet")
+
+    class Meta:
+        model = DramaticMomentTag
+        fields = ["character_sheet", "scene"]
+
+    def filter_character_sheet(
+        self, queryset: QuerySet[DramaticMomentTag], name: str, value: int
+    ) -> QuerySet[DramaticMomentTag]:
+        """Staff narrow by character; everyone else gets no rows."""
+        if self.request is not None and self.request.user.is_staff:
+            return queryset.filter(character_sheet_id=value)
+        return queryset.none()

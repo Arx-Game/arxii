@@ -14,6 +14,7 @@ from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from web.webclient.message_types import WebsocketMessageType
+from world.conditions.thumbnail_services import persona_face_url
 from world.scenes.block_services import social_control_excluded_target_ids
 from world.scenes.constants import (
     InteractionMode,
@@ -786,7 +787,7 @@ def _build_interaction_payload(  # noqa: PLR0913 - payload needs all interaction
         persona=PersonaPayload(
             id=persona.pk,
             name=persona.name,
-            thumbnail_url=persona.thumbnail_url or "",
+            thumbnail_url=persona_face_url(persona),
         ),
         content=content,
         line="",
@@ -817,6 +818,8 @@ def _build_interaction_payload(  # noqa: PLR0913 - payload needs all interaction
         reactions=feed["reactions"],
         reaction_windows=feed["reaction_windows"],
         dramatic_moment_tags=feed["dramatic_moment_tags"],
+        act_marks=feed["act_marks"],
+        pending_picks=feed["pending_picks"],
     )
     payload["line"] = _line_for(payload, content)
     return payload
@@ -836,7 +839,14 @@ def scene_entry_endorsements_for(scene: Scene | int) -> dict[int, list[SceneEntr
 
     rows = (
         SceneEntryEndorsement.objects.filter(scene=scene)
-        .select_related("endorser_sheet", "resonance")
+        .select_related(
+            "endorser_sheet",
+            "endorser_sheet__active_alternate_self__alternate_self",  # #4889: persona_face_url
+            # #5290: the face the endorser wore; persona_face_url reads its sheet's
+            # presented face and worn alternate self.
+            "endorser_persona__character_sheet__active_alternate_self__alternate_self",
+            "resonance",
+        )
         .prefetch_related(
             Prefetch(
                 "endorser_sheet__personas",
@@ -882,6 +892,8 @@ def _feed_fields_payload(
             reactions=[],
             reaction_windows=[],
             dramatic_moment_tags=[],
+            act_marks=[],
+            pending_picks=[],
         )
     context: dict[str, Any] = {}
     if interaction.pose_kind == PoseKind.ENTRY and interaction.scene_id is not None:
@@ -899,6 +911,8 @@ def _feed_fields_payload(
         reactions=cast("list[dict[str, Any]]", serializer.get_reactions(interaction)),
         reaction_windows=serializer.get_reaction_windows(interaction),
         dramatic_moment_tags=serializer.get_dramatic_moment_tags(interaction),
+        act_marks=serializer.get_act_marks(interaction),
+        pending_picks=serializer.get_pending_picks(interaction),
     )
 
 

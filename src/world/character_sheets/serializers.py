@@ -9,8 +9,9 @@ in the future when the frontend needs it.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 import contextlib
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import models
@@ -40,6 +41,9 @@ from world.character_sheets.types import (
     AuraShareEntry,
     AuraThemingData,
     BeatEntry,
+    BonusGroupEntry,
+    BonusRowEntry,
+    BonusSourceEntry,
     CombatStyleSection,
     CovenantRoleEntry,
     DistinctionEntry,
@@ -97,8 +101,10 @@ from world.character_sheets.types import (
 )
 from world.classes.models import PathStage
 from world.conditions.models import ConditionInstance
+from world.conditions.thumbnail_services import persona_face_url, placeholder_portrait_url
 from world.covenants.models import CharacterCovenantRole, MentorBond
 from world.distinctions.models import CharacterDistinction
+from world.distinctions.types import held_distinction_sort_key
 from world.forms.models import (
     Build,
     CharacterForm,
@@ -112,7 +118,7 @@ from world.items.models import EquippedItem, ItemFacet, ItemInstance
 from world.items.services.visibility import compute_worn_visibility
 from world.locations.constants import LocationRole
 from world.locations.models import LocationTenancy
-from world.magic.constants import AcquisitionOrigin, GlimpseState, RitualExecutionKind
+from world.magic.constants import AcquisitionOrigin
 from world.magic.models import (
     CharacterAura,
     CharacterGift,
@@ -123,11 +129,11 @@ from world.magic.models import (
     MotifResonance,
     MotifResonanceAssociation,
     MotifResonanceStyle,
-    Ritual,
     TechniqueVariant,
     aura_shares_prefetch,
 )
 from world.magic.models.aura import share_lead_key
+from world.magic.services.glimpse import player_can_finish_glimpse
 from world.magic.services.technique_effects import technique_payload_prefetches
 from world.magic.services.technique_forms import (
     available_technique_forms,
@@ -145,6 +151,8 @@ from world.roster.models import Family, RosterTenure
 from world.roster.services.gallery import gallery_for, look_url, portrait_url
 from world.scenes.constants import PersonaType
 from world.scenes.models import Persona
+from world.scenes.persona_display import mask_description
+from world.secrets.own import own_secret_entries
 from world.skills.models import CharacterSpecializationValue, Skill
 from world.skills.services import is_skill_at_xp_boundary, skill_rating
 from world.societies.constants import MembershipFavor
@@ -154,6 +162,9 @@ from world.societies.reputation_reasons import reason_lines_by_reputation
 from world.species.models import Species
 from world.tarot.models import TarotCard
 from world.traits.models import CharacterTraitValue, TraitType
+
+if TYPE_CHECKING:
+    from world.mechanics.types import BonusGroup
 
 
 class OriginSlotInputSerializer(serializers.Serializer):
@@ -325,6 +336,19 @@ def _presented_bio_fields(bio_profile: Profile | None) -> tuple[str, str, dict]:
     )
 
 
+def compose_fullname(key: str, family_name: str) -> str:
+    """The real full name: "FirstName FamilyName", the family's name said once (#5206).
+
+    A character made by character creation is already keyed "FirstName FamilyName"
+    (``_build_character_full_name``), so the family's name is added only to a key that does
+    not already end with it (a staff-made "Alaric" in house Valardin reads "Alaric Valardin").
+    The waiting sheet composes its name the same way.
+    """
+    if not family_name or key == family_name or key.endswith(f" {family_name}"):
+        return key
+    return f"{key} {family_name}"
+
+
 def _resolve_identity_reveal(
     character: ObjectDB,
     family: Any,
@@ -336,8 +360,7 @@ def _resolve_identity_reveal(
         # The presented (mask/cover) name is already resolved; never compose the real db_key
         # with a family name here, and withhold the real progression path.
         return name, None
-    # Compose the real fullname: "FirstName FamilyName" or just the db_key.
-    fullname = f"{character.db_key} {family.name}" if family is not None else character.db_key
+    fullname = compose_fullname(character.db_key, family.name if family is not None else "")
     # Latest path from prefetched path_history (ordered by -selected_at).
     path_history: list = sheet.cached_path_history
     path_value = _id_name(path_history[0].path) if path_history else None
@@ -695,7 +718,8 @@ def _build_appearance(
       reads only the coarse ``height_band`` (you can tell someone is tall by looking, but
       not their precise inches, and two faces of one character can't be matched on it).
     - **Free-text ``description`` shows only when ``reveal_identity``.** A mask must not
-      leak prose that names height, scars, or hair ("a tall auburn-haired woman…").
+      leak prose that names height, scars, or hair ("a tall auburn-haired woman…"); a viewer
+      who has not seen through it reads the mask's own description instead (#4033).
     - ``form_traits`` already reduce to the generic option name unless the *presented*
       persona supplies a descriptor (a base mask shows "red", not "flowing crimson"); a
       richer disguise overlay supplying its own descriptors is the disguise system's job.
@@ -738,7 +762,7 @@ def _build_appearance(
         height_inches=true_height if privileged else None,
         height_band=band.display_name if band is not None else None,
         build=_id_name_or_null(sheet.build, name_field="display_name"),
-        description=sheet.additional_desc if reveal_identity else "",
+        description=(sheet.additional_desc if reveal_identity else mask_description(active)),
         form_traits=form_traits,
     )
 
@@ -781,6 +805,44 @@ def _build_buffed_stats(sheet: CharacterSheet) -> dict[str, int]:
         for tv in sheet.cached_trait_values
         if modifiers.get(tv.trait.pk, 0) != 0
     }
+
+
+def _build_bonuses(sheet: CharacterSheet, *, privileged: bool) -> list[BonusGroupEntry]:
+    """The Bonuses band (#5206): each bonus total by kind, with the sources that gave it.
+
+    Built only when the stats section shows (the caller gates it on ``show_stats``). A
+    secret card's source line reaches only a privileged viewer (the owner, staff), the way
+    ``_build_distinctions`` lists the card itself; its value still counts in the total.
+    """
+    from world.mechanics.bonuses import bonus_groups_for_sheet  # noqa: PLC0415
+
+    return bonus_group_entries(bonus_groups_for_sheet(sheet, privileged=privileged))
+
+
+def bonus_group_entries(groups: Iterable[BonusGroup]) -> list[BonusGroupEntry]:
+    """The band's groups as the payload's typed entries; the in-game sheet and the
+    character-creation waiting sheet both shape them here (#5206)."""
+    return [
+        BonusGroupEntry(
+            category=group.category_name,
+            heading=group.heading,
+            rows=[
+                BonusRowEntry(
+                    target=row.target_name,
+                    label=row.label,
+                    definition=row.definition,
+                    total=row.total,
+                    immune=row.immune,
+                    sources=[
+                        BonusSourceEntry(label=source.label, value=source.value)
+                        for source in row.sources
+                    ],
+                )
+                for row in group.rows
+            ],
+        )
+        for group in groups
+    ]
 
 
 def _build_stat_sections(sheet: CharacterSheet, *, show: bool) -> dict[str, dict[str, int]]:
@@ -919,8 +981,9 @@ def _build_distinctions(sheet: CharacterSheet, *, privileged: bool) -> list[Dist
     player-gated one): they drop off this public list and surface on the secret tab once learned.
     A non-privileged viewer sees only the non-secret entries; the owner / staff see all, with
     ``is_secret`` flagging which are gated and ``is_cover`` which stand in for one (a stranger
-    reads a cover as any held card). Expects ``sheet.distinctions`` prefetched with
-    ``select_related("distinction")`` so the secret state resolves query-free.
+    reads a cover as any held card). Listed by ``held_distinction_sort_key`` (name, then
+    feature), the order the waiting sheet lists them in too. Expects ``sheet.distinctions``
+    prefetched with ``select_related("distinction")`` so the secret state resolves query-free.
     """
     return [
         DistinctionEntry(
@@ -935,7 +998,10 @@ def _build_distinctions(sheet: CharacterSheet, *, privileged: bool) -> list[Dist
             is_cover=privileged and cd.is_cover,
             feature=_feature_name(cd),
         )
-        for cd in sheet.cached_distinctions
+        for cd in sorted(
+            sheet.cached_distinctions,
+            key=lambda cd: held_distinction_sort_key(cd.distinction.name, _feature_name(cd)),
+        )
         if privileged or not cd.is_secret
     ]
 
@@ -944,17 +1010,6 @@ _MAGIC_SELECT_RELATED: tuple[str, ...] = ("aura",)
 _MAGIC_PREFETCH_RELATED: tuple[str | Prefetch, ...] = (
     # Style is caster-derived (#2700) — the magic section reads the current path's style.
     _SHARED_PATH_HISTORY_PREFETCH,
-    Prefetch(
-        "character__db_account__authored_rituals",
-        queryset=Ritual.objects.filter(
-            execution_kind=RitualExecutionKind.SCENE_ACTION,
-        ).select_related(
-            "check_config__stat",
-            "check_config__skill",
-            "check_config__resonance",
-        ),
-        to_attr="cached_scene_action_rituals",
-    ),
     Prefetch(
         "character_gifts",
         queryset=CharacterGift.objects.select_related("gift").prefetch_related(
@@ -1117,28 +1172,30 @@ def _build_magic_motif(sheet: CharacterSheet) -> MotifSection | None:
 
 
 def _build_magic_anima_ritual(sheet: CharacterSheet) -> AnimaRitualSection | None:
-    """Build the anima ritual sub-section from the player's authored SCENE_ACTION Ritual.
+    """Build the anima ritual sub-section from the character's own SCENE_ACTION Ritual.
 
-    Reads from the prefetched ``cached_scene_action_rituals`` attribute on the
-    account object, populated by the ``character__db_account__authored_rituals``
-    Prefetch in ``_MAGIC_PREFETCH_RELATED``. Returns ``None`` when the character
-    has no authored anima ritual or no account attached.
+    The ritual is the character's, not her account's (#5280): it is the one her roster entry
+    has a ``CharacterRitualKnowledge`` row for, read with ``character_scene_action_rituals``.
+    It is one query per sheet read and deliberately not a ``Prefetch(to_attr=)`` onto the
+    roster entry: that entry is identity-mapped, so a list set on it outlives the request
+    and would hide a ritual created later. Returns ``None`` when the character knows no
+    anima ritual.
     """
-    account = sheet.character.db_account
-    if account is None:
-        return None
+    from world.magic.services.anima import character_scene_action_rituals  # noqa: PLC0415
 
-    rituals: list[Ritual] = getattr(
-        account,
-        # Suppression justified: mutating prefetch on identity-mapped parent; context-over-cache
-        # (#2401).
-        "cached_scene_action_rituals",  # noqa: GETATTR_LITERAL
-        None,
+    ritual = (
+        character_scene_action_rituals(sheet.pk)
+        .select_related(
+            "check_config__stat",
+            "check_config__skill",
+            "check_config__primal_resonance",
+            "check_config__outward_resonance",
+        )
+        .order_by("pk")
+        .first()
     )
-    if not rituals:
+    if ritual is None:
         return None
-
-    ritual = rituals[0]
     config = ritual.check_config_or_none
     if config is None:
         return None
@@ -1146,7 +1203,8 @@ def _build_magic_anima_ritual(sheet: CharacterSheet) -> AnimaRitualSection | Non
     return AnimaRitualSection(
         stat=config.stat.name,
         skill=config.skill.name,
-        resonance=config.resonance.name if config.resonance else "",
+        primal_resonance=config.primal_resonance.name if config.primal_resonance else "",
+        outward_resonance=config.outward_resonance.name if config.outward_resonance else "",
         description=ritual.description,
     )
 
@@ -1173,8 +1231,10 @@ def _build_magic_aura(character: ObjectDB, *, privileged: bool) -> AuraData | No
     """Build the aura sub-section (OneToOne on the sheet, read via the puppet).
 
     Returns ``None`` when the character has no aura. Glimpse tags share the
-    prose's visibility (the whole section is already tier-gated); only the
-    ``can_finish_glimpse`` affordance is privileged-only (#2427).
+    prose's visibility (the whole section is already tier-gated), and so does the
+    memory state (#5292), which tells a viewer who can already read the Glimpse that
+    there is none to read; only the ``can_finish_glimpse`` affordance is
+    privileged-only (#2427).
     """
     try:
         aura = character.aura
@@ -1190,6 +1250,7 @@ def _build_magic_aura(character: ObjectDB, *, privileged: bool) -> AuraData | No
         dominant_affinity=_aura_dominant_name(aura),
         glimpse_story=aura.glimpse_story,
         glimpse_state=aura.glimpse_state,
+        glimpse_memory=aura.glimpse_memory,
         glimpse_tags=[
             GlimpseTagEntry(
                 id=row.tag.pk,
@@ -1199,8 +1260,18 @@ def _build_magic_aura(character: ObjectDB, *, privileged: bool) -> AuraData | No
             )
             for row in tag_rows
         ],
-        can_finish_glimpse=privileged and aura.glimpse_state != GlimpseState.COMPLETE,
+        # While the player has an axis left to answer or the story to write (#5292);
+        # before, the door closed once the story was written, which shut an axis left
+        # unanswered away with its card.
+        can_finish_glimpse=privileged
+        and player_can_finish_glimpse(aura, path_id=_current_path_id(aura.character)),
     )
+
+
+def _current_path_id(sheet: CharacterSheet) -> int | None:
+    """The sheet's current path, from the prefetched history (newest first)."""
+    path_history: list = sheet.cached_path_history
+    return path_history[0].path_id if path_history else None
 
 
 def _build_magic_resonances(character: ObjectDB) -> list[ResonanceBalanceEntry]:
@@ -1366,14 +1437,9 @@ def _build_beats(sheet: CharacterSheet) -> list[BeatEntry]:
     if not rows:
         return []
     held: dict[int, str] = {}
-    # The serializer path prefetched the distinctions (``cached_distinctions``); a
-    # direct call reads them live, the way ``_build_distinctions`` does.
-    cds = (
-        sheet.cached_distinctions
-        if hasattr(sheet, "cached_distinctions")
-        else sheet.distinctions.select_related("distinction")
-    )
-    for cd in cds:
+    # The sheet's own list (``CharacterSheet.cached_distinctions``): prefetched on the
+    # serializer path, read once otherwise.
+    for cd in sheet.cached_distinctions:
         held[cd.distinction_id] = cd.distinction.name
     from world.character_creation.offers import LIFE_STAGE_ORDER  # noqa: PLC0415
 
@@ -1537,7 +1603,7 @@ def _resolve_persona_thumbnail(
     try:
         character = persona.character_sheet.character
     except AttributeError:
-        return persona.thumbnail.cloudinary_url if persona.thumbnail_id else None
+        return persona_face_url(persona) or None
     return resolve_thumbnail(
         character,
         persona=persona,
@@ -1778,11 +1844,33 @@ def _build_looks(sheet: CharacterSheet) -> list[LookEntry]:
     return entries
 
 
-def _build_profile_picture(sheet: CharacterSheet) -> str | None:
+def _alternate_self_worn(sheet: CharacterSheet) -> bool:
+    """Whether the character is wearing an alternate self (a prefetched read, no query)."""
+    worn = sheet.active_alternate_self_or_none
+    return worn is not None and worn.alternate_self_id is not None
+
+
+def _build_profile_picture(
+    sheet: CharacterSheet, active: Persona | None, shows_real_face: bool
+) -> str | None:
     """The worn look's cropped URL, or None (#4151: the crop every surface shows).
 
-    Query-free through ``portrait_url`` and the select_related above.
+    Query-free through ``portrait_url`` and the select_related above. A viewer who has not
+    seen through the presented face gets that face's own portrait or the placeholder, never
+    the real character's look (#4889).
     """
+    if not shows_real_face:
+        worn = sheet.active_alternate_self_or_none
+        alt_self = worn.alternate_self if worn is not None else None
+        # A self tied to another mask keeps its picture off this one (#4889).
+        belongs_here = alt_self is not None and (
+            alt_self.persona_id is None or active is None or alt_self.persona_id == active.pk
+        )
+        if belongs_here and alt_self.thumbnail_id is not None:
+            return alt_self.thumbnail.cloudinary_url
+        return (persona_face_url(active) if active is not None else "") or (
+            placeholder_portrait_url()
+        )
     roster_entry = sheet.roster_entry
     if roster_entry is None:
         return None
@@ -2339,6 +2427,7 @@ def get_character_sheet_queryset() -> QuerySet[CharacterSheet]:
             "character__display_data",
             "active_alternate_self",
             "active_alternate_self__alternate_self",
+            "active_alternate_self__alternate_self__thumbnail",
         )
         .prefetch_related(*all_prefetch)
         .prefetch_related(
@@ -2410,6 +2499,10 @@ class CharacterSheetSerializer(serializers.Serializer):
         # #1270 — bio (concept/quote/story) reads from the presented face's profile: the real
         # one when revealed, a cover persona's own when presenting one, else blank.
         bio_profile = _presented_bio_profile(sheet, active, reveal_identity=reveal_identity)
+        # #4889: the real character's portrait and looks reach the owner, staff and a viewer
+        # who has seen through the presented face, and never a viewer of a mask or of a worn
+        # alternate self, which show their own picture or the placeholder.
+        shows_real_face = privileged or (reveal_identity and not _alternate_self_worn(sheet))
 
         return {
             "id": sheet.pk,
@@ -2427,6 +2520,7 @@ class CharacterSheetSerializer(serializers.Serializer):
             # #3988 — the stored values staff edit mode edits; None for anyone else.
             "staff_edit": _build_staff_edit(sheet) if can_edit_npc_sheet(user, sheet) else None,
             **_build_stat_sections(sheet, show=show_stats),
+            **_bonus_and_secret_sections(sheet, show_stats=show_stats, privileged=privileged),
             "skills": _build_skills(sheet) if show_skills else [],
             "path": _build_path_detail(sheet),
             "distinctions": _build_distinctions(sheet, privileged=privileged),
@@ -2457,15 +2551,8 @@ class CharacterSheetSerializer(serializers.Serializer):
                 active_revealed=reveal_identity,
             ),
             "theming": _build_theming(sheet),
-            "profile_picture": _build_profile_picture(sheet),
-            # #4151: the Gallery veils NSFW pictures for anyone who is not a friend; the
-            # owner and staff count as friends here (they see everything plain).
-            "viewer_is_friend": privileged or access >= 1 or _viewer_is_friend(sheet, user),
-            "current_residence": _build_current_residence(sheet),
-            # #3898 — the plate: which images the character can wear, and the ground
-            # colour it is printed on. `plate_ink` is OOC chrome and ungated; it says
-            # nothing about the character, only how their page is printed.
-            "looks": _build_looks(sheet),
+            "profile_picture": _build_profile_picture(sheet, active, shows_real_face),
+            **_build_face_details(sheet, user, privileged, access, shows_real_face),
             "plate_ink": sheet.plate_ink,
             # Worn things are visible things, so this is ungated by tier — only the
             # layer walk decides, and only a covered piece is owner-only.
@@ -2491,6 +2578,38 @@ class CharacterSheetSerializer(serializers.Serializer):
             "ties": _build_ties(tie_sides, viewer_sheet, privileged=privileged),
             "ties_ap_this_week": _ties_ap_this_week(tie_sides) if privileged else None,
         }
+
+
+def _bonus_and_secret_sections(
+    sheet: CharacterSheet, *, show_stats: bool, privileged: bool
+) -> dict[str, Any]:
+    """The payload's ``bonuses`` and ``secrets`` (#5206).
+
+    The Bonuses band follows the stats section's visibility. The own secrets are Knowledge's
+    (owner ruling 2026-11-26): what the character knows about itself, the owner's and
+    staff's only.
+    """
+    return {
+        "bonuses": _build_bonuses(sheet, privileged=privileged) if show_stats else [],
+        "secrets": own_secret_entries(sheet) if privileged else [],
+    }
+
+
+def _build_face_details(
+    sheet: CharacterSheet,
+    user: Any,
+    privileged: bool,
+    access: int,
+    shows_real_face: bool,
+) -> dict[str, Any]:
+    """Build the details that can identify the character behind a face."""
+    return {
+        # A real-face viewer on the friend list can see unveiled Gallery pictures (#4151).
+        "viewer_is_friend": shows_real_face
+        and (privileged or access >= 1 or _viewer_is_friend(sheet, user)),
+        "current_residence": _build_current_residence(sheet) if shows_real_face else None,
+        "looks": _build_looks(sheet) if shows_real_face else [],
+    }
 
 
 def _build_staff_edit(sheet: CharacterSheet) -> StaffEditFields:

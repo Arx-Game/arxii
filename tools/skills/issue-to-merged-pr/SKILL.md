@@ -467,6 +467,7 @@ do not convene a permanent council. Existing narrow reviewers take precedence:
 | Framework hook, network boundary, or changed mock/double | `mock-fidelity-reviewer` and real-boundary contract coverage |
 | Persisted player-facing outcome or audience delivery | `outcome-delivery-reviewer` |
 | Evennia typeclass row creation or repair | `typeclass-creation-reviewer` |
+| A character's in-character data (a ritual, thread, aura, resonance, anima, technique) looked up through `db_account`, `author_account`, `account_id`, a tenure's account or `request.user`, or a helper that picks one of an account's several characters | `character-scope-reviewer` (#5280); live-presence questions go to `pc-npc-test-reviewer` |
 | Derived eligibility/safety classifier or hand-enumerated choice/visibility family | `derived-classifier-reviewer` or `enumerated-set-reviewer` |
 | Portal, websocket, telnet protocol, or Portal-read setting | `portal-code-deploy-reviewer` |
 | Approved visual/demo surface | `demo-fidelity-reviewer` |
@@ -497,25 +498,23 @@ the child. Genuinely separable remaining scope gets its own issue via
 `file-followup.sh` (below), and the PR must close the issue that precisely
 matches the work it delivers.
 
-**The evidence report and its screenshots never belong in `main`'s permanent
-history, and this is enforced.** The `review-evidence-not-committed` CI job
-fails any PR with a tracked file under `docs/reviews/` or `.github/issue-evidence/`. Deleting the files
-without doing the rest does not pass either: the `review-evidence` job then has
-no report to validate and fails instead. The two gates only both go green when
-the evidence actually lives in a PR comment.
+**Screenshots and the evidence report never go on the branch (#5310).** The
+`review-evidence-not-committed` CI job fails any PR with a tracked file under
+`docs/reviews/` or `.github/issue-evidence/`. Do it this way instead:
 
-Do it in this order. It is four steps and skipping any of them turns the build
-red, so do not treat it as cleanup to get to later:
-
-1. **Push once with the report and screenshots still committed**, so their blobs
-   exist on the remote. Note the pushed SHA.
-2. **Post the report as a PR comment**, rewriting every image link to
-   `https://raw.githubusercontent.com/<owner>/<repo>/<pushed-sha>/<path>`. Those
-   URLs keep rendering after the files leave the branch tip, which is the whole
-   trick.
-3. **Point the PR body's `- Report:` line at that comment URL.** The
-   `review-evidence` job reads that line; a stale path there fails it.
-4. **Delete `docs/reviews/` and `.github/issue-evidence/`, then push again.**
+1. **Take the screenshots from the running app**: `just shot <path>...` from the
+   worktree (the coordinator or shepherd runs it, never an implementer subagent).
+   It runs this worktree's own server on ports 4100-4106 under the heavy-work lock.
+   An HTML mock is never a screenshot of the change.
+2. **Post them**: `just shot-post <pr-or-issue> <png>...`. It pushes them to
+   `refs/evidence/<n>/<stamp>`, which touches no branch and starts no CI, comments
+   with the images, and prints their Markdown.
+3. **Paste that Markdown into the PR body.** The `frontend-screenshot` job requires
+   an image in the body of any PR that changes non-test `frontend/src/**/*.tsx`,
+   unless a line says `No visual change: <reason>`.
+4. **When a report is required, post it as a PR comment** with the images linked as
+   `just shot-post` printed them, and point the PR body's `- Report:` line at that
+   comment URL (`PR_EVIDENCE_URL`). CI checks every screenshot link loads.
 5. Keep the report's `Reviewed revision` as the exact commit reviewed. The gate
    carries the report across later commits that cannot change what a screen
    renders: commits that touch only test files, documents or `.github/`; clean
@@ -601,7 +600,9 @@ The PR body links the committed report and uses `Closes #<issue>`. `open-pr.sh`
 rejects the former `PR_KEEP_OPEN` override; partial work must close a child
 issue instead of leaving its parent open. CI also rejects non-Dependabot PRs
 without an explicit closing issue reference. Dependabot pull requests are the deliberate exception because
-automated dependency updates may not have repository issues.
+automated dependency updates may not have repository issues. A chore or dependency PR
+opened outside this flow may instead carry a line `No issue: <reason>` (#5310); a
+PR this skill opens always closes its issue.
 
 **Do NOT run `uv run pre-commit run --all-files` (or `just test-affected` /
 `just regression` / any whole-repo suite) as a pre-push precheck.** Running the
@@ -638,7 +639,9 @@ Run `scripts/watch-ci.sh <pr-N>`. Outcomes:
 - `OK` (exit 0): first settle the evidence challenge (Step 6a), then run
   `scripts/enqueue-pr.sh <pr-N>`. It revalidates the committed
   report against the reviewed code revision, refuses while an open code-scanning
-  alert or unresolved review thread sits on the PR head ref, refuses while SonarCloud
+  alert or unresolved review thread sits on the PR head ref (a token that cannot read
+  the alerts makes it read the security bot's review threads instead, and it says so;
+  #5329), refuses while SonarCloud
   holds an open issue on the PR's new code or has not analyzed its head yet (#4850),
   and only then arms squash auto-merge. **Every SonarCloud issue is fixed before
   merge, always**: SonarCloud's quality gate passes with issues open and its comment

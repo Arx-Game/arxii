@@ -33,8 +33,11 @@ Submodules (see Scope 6 §4.4):
 - ritual_pool: RitualAnimaContribution (#3001)
 - reincarnation: Reincarnation
 - grant: ResonanceGrant
+- resonance_check: ResonanceCheckAward, ResonanceGainSourceStat (#5308)
+- trickle: TrickleAccrual (#5308)
 - kindling: KindlingSituation, KindledStrengthTier, KindlingConfig, KindledDeedAward,
   AnimaRitualResonanceAward (#5181), RallyKindlingStrength, Kindling (#5124)
+- recorded_act: RecordedAct, RecordedActSuggestion (#5327)
 - reflection: Reflection, SettlingRite (#5124)
 - progression_milestone: MagicProgressionMilestone
 - drift: DriftCorrectionConfig, DriftCorrectionOutcomeShare, DriftConversionOffer,
@@ -116,6 +119,7 @@ from world.magic.models.drift import (
 from world.magic.models.endorsement import (
     EntryFlourishRecord,
     PoseEndorsement,
+    PoseResonanceReach,
     PresentationEndorsement,
     SceneEntryEndorsement,
     StylePresentationEndorsement,
@@ -128,7 +132,7 @@ from world.magic.models.fall_redemption import (
     ResonanceConversion,
 )
 from world.magic.models.fury import FuryConfig, FuryDegreeShare, FuryTier
-from world.magic.models.gain_config import ResonanceGainConfig
+from world.magic.models.gain_config import ResonanceGainConfig, WeeklyMarkReturn
 from world.magic.models.ghost_tutor import GhostTutelage
 from world.magic.models.gift_unlocks import (
     CharacterGiftUnlock,
@@ -203,9 +207,11 @@ from world.magic.models.primum import (
     PrimumSighting,
 )
 from world.magic.models.progression_milestone import MagicProgressionMilestone
+from world.magic.models.recorded_act import RecordedAct, RecordedActSuggestion
 from world.magic.models.reflection import Reflection, SettlingRite
 from world.magic.models.reincarnation import Reincarnation
 from world.magic.models.relationship_bond_pull_tuning import RelationshipBondPullTuning
+from world.magic.models.resonance_check import ResonanceCheckAward, ResonanceGainSourceStat
 from world.magic.models.resonance_environment import (
     AffinityInteraction,
     ResonanceAlignmentBoonTier,
@@ -307,6 +313,7 @@ from world.magic.models.threads import (
 )
 from world.magic.models.touchstone_config import TouchstoneCastConfig
 from world.magic.models.training_outcome import TrainingOutcomeAward
+from world.magic.models.trickle import TrickleAccrual
 from world.magic.models.ultimates import KnownUltimate
 from world.magic.models.weaving import (
     CharacterThreadWeavingUnlock,
@@ -475,6 +482,7 @@ __all__ = [
     "PortalAnchorKind",
     # endorsement (Spec C §2.2)
     "PoseEndorsement",
+    "PoseResonanceReach",
     # endorsement (Outfits Phase C §2.2 — #514)
     "PresentationEndorsement",
     # reincarnation
@@ -483,6 +491,9 @@ __all__ = [
     "PrimumSighting",
     "PrimumStep",
     "RallyKindlingStrength",
+    # recorded acts and their suggestions (#5327)
+    "RecordedAct",
+    "RecordedActSuggestion",
     "Reflection",
     "Reincarnation",
     # relationship bond pull modulation (#1849)
@@ -492,10 +503,13 @@ __all__ = [
     # resonance-environment config
     "ResonanceAlignmentBoonTier",
     "ResonanceChargeStep",
+    # bonus resonance check awards (#5308)
+    "ResonanceCheckAward",
     "ResonanceConversion",
     "ResonanceEnvironmentConfig",
     # gain config (Spec C §2.1)
     "ResonanceGainConfig",
+    "ResonanceGainSourceStat",
     # gain ledger (Spec C §2.4)
     "ResonanceGrant",
     "ResonanceManager",
@@ -598,5 +612,9 @@ __all__ = [
     "TraditionTeachingConfig",
     # training outcome awards (#2727)
     "TrainingOutcomeAward",
+    # waiting resonance trickles (#5308)
+    "TrickleAccrual",
+    # weekly table that cuts repeat marks (#5327)
+    "WeeklyMarkReturn",
     "aura_shares_prefetch",
 ]

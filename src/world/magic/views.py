@@ -9,6 +9,7 @@ This module provides ViewSets for:
   ThreadWeavingTeachingOffer
 """
 
+from collections.abc import Mapping
 import dataclasses
 from dataclasses import asdict
 from typing import cast
@@ -24,7 +25,7 @@ from evennia.accounts.models import AccountDB
 from evennia.objects.models import ObjectDB
 from rest_framework import mixins, serializers, status, viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import PermissionDenied
+from rest_framework.exceptions import NotFound, PermissionDenied
 from rest_framework.filters import OrderingFilter, SearchFilter
 from rest_framework.mixins import ListModelMixin, RetrieveModelMixin
 from rest_framework.permissions import IsAdminUser, IsAuthenticated
@@ -37,6 +38,7 @@ from world.character_sheets.models import CharacterSheet
 from world.distinctions.models import CharacterDistinction
 from world.items.models import ItemInstance
 from world.magic.constants import (
+    GlimpseTagAxis,
     PendingAlterationStatus,
     RestrictionKind,
     RitualExecutionKind,
@@ -49,18 +51,23 @@ from world.magic.crossing.handlers import (
     open_labels_by_relationship_id,
 )
 from world.magic.exceptions import (
+    AnimaRitualPickError,
     DuplicateTechniqueName,
+    EndorsementValidationError,
     InvalidImbueAmount,
+    ResonanceUndoError,
     TechniqueAuthoringNotPermitted,
     TechniqueBudgetExceeded,
     UnknownResonance,
 )
 from world.magic.filters import (
+    AnimaRitualEndorsementFilterSet,
     CharacterAnimaFilter,
     CharacterAuraFilter,
     CharacterGiftFilter,
     CharacterResonanceFilter,
     ConsequencePoolCatalogFilter,
+    DramaticMomentTagFilter,
     PreparedCrossingTextFilter,
     PreparedSurgeTextFilter,
     ResonanceGrantFilterSet,
@@ -70,6 +77,7 @@ from world.magic.filters import (
 )
 from world.magic.models import (
     Affinity,
+    AnimaRitualPerformance,
     CharacterAnima,
     CharacterAura,
     CharacterCrossingText,
@@ -101,10 +109,13 @@ from world.magic.models.dramatic_moment import (
 )
 from world.magic.permissions import (
     CanPrepareCharacterText,
+    CanUndoResonanceGrant,
     IsRitualAuthorOrStaff,
     IsStaffForBaseWrites,
     IsStaffOrReadOnly,
     IsThreadOwner,
+    PlaysTheRitualPartner,
+    known_ritual_ids_for_request,
 )
 from world.magic.serializers import (
     AcceptSoulTetherSerializer,
@@ -114,6 +125,13 @@ from world.magic.serializers import (
     AffinitySerializer,
     AlterationResolutionResponseSerializer,
     AlterationResolutionSerializer,
+    AnimaRitualAnswerSerializer,
+    AnimaRitualAttunedSerializer,
+    AnimaRitualAttuneSerializer,
+    AnimaRitualChoicesQuerySerializer,
+    AnimaRitualChoicesSerializer,
+    AnimaRitualEndorsementSerializer,
+    AnimaRitualSetUpSerializer,
     ApplicablePullsRequestSerializer,
     AudereMajoraCrossingResultSerializer,
     AudereMajoraRespondSerializer,
@@ -121,6 +139,7 @@ from world.magic.serializers import (
     AudereRespondSerializer,
     AudereUltimateQuerySerializer,
     AudereUltimateStateSerializer,
+    ChangePoseEndorsementSerializer,
     CharacterAnimaSerializer,
     CharacterAuraSerializer,
     CharacterGiftSerializer,
@@ -196,7 +215,12 @@ from world.magic.services import (
     preview_resonance_pull,
 )
 from world.magic.services.auth import _resolve_actor_sheet, _resolve_endorser_sheet
-from world.magic.services.gain import account_for_sheet, retract_pose_endorsement
+from world.magic.services.gain import (
+    accept_pose_proposal,
+    change_pose_endorsement,
+    decline_pose_proposal,
+    withdraw_pose_endorsement,
+)
 from world.magic.services.pull_applicability import PullActionContext, compute_thread_applicability
 from world.magic.services.pull_payers import resolve_pull_payers
 from world.magic.services.technique_builder import (
@@ -205,7 +229,9 @@ from world.magic.services.technique_builder import (
     author_staff_technique,
     enforce_policy,
 )
+from world.magic.services.undo import undo_resonance_grant, undoable_in_scenes
 from world.roster.models import RosterEntry
+from world.scenes.models import Interaction, Scene, SceneParticipation
 from world.stories.pagination import StandardResultsSetPagination
 
 # Error messages — module constants keep tests stable and satisfy STRING_LITERAL.
@@ -708,23 +734,50 @@ class CharacterAuraViewSet(viewsets.ModelViewSet):
     @extend_schema(request=GlimpseSetTagsSerializer, responses={200: CharacterAuraSerializer})
     @action(detail=True, methods=["post"], url_path="set-glimpse-tags")
     def set_glimpse_tags(self, request: Request, pk: int | None = None) -> Response:
-        """Replace the aura's glimpse tags for one axis (#2427)."""
+        """Write the aura's answers to one or more axes of the Glimpse (#2427, #5292).
+
+        Through ``write_glimpse``: a player is refused where a story is to settle the
+        Glimpse and where an axis has its answer, and an answer gives its card.
+        """
         serializer = GlimpseSetTagsSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         aura = self.get_object()
-        tags = list(
-            GlimpseTag.objects.filter(pk__in=serializer.validated_data["tag_ids"], is_active=True)
-        )
-        if len(tags) != len(set(serializer.validated_data["tag_ids"])):
+        rows = serializer.validated_data["answers"]
+        wanted = {tag_id for row in rows for tag_id in row["tag_ids"]}
+        tags = {tag.pk: tag for tag in GlimpseTag.objects.filter(pk__in=wanted, is_active=True)}
+        if len(tags) != len(wanted):
             return Response(
                 {"detail": "Unknown or inactive glimpse tag."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        answers = {
+            GlimpseTagAxis(row["axis"]): [tags[tag_id] for tag_id in row["tag_ids"]] for row in rows
+        }
+        return self._write_glimpse(request, aura, answers=answers)
+
+    def _write_glimpse(
+        self,
+        request: Request,
+        aura: CharacterAura,
+        *,
+        answers: dict[GlimpseTagAxis, list[GlimpseTag]] | None = None,
+        story: str | None = None,
+    ) -> Response:
+        """One Glimpse write for either action, answered with the aura or the refusal."""
         try:
-            glimpse_services.set_glimpse_tags(aura, tags, axis=serializer.validated_data["axis"])
+            by_staff = bool(request.user.is_staff)
+            glimpse_services.write_glimpse(
+                aura,
+                by_staff=by_staff,
+                answers=answers,
+                story=story,
+                # A staff edit of the story is recorded as theirs, as the staff sheet
+                # editor records it; a player's own write names nobody.
+                edited_by=request.user if by_staff else None,
+            )
         except DjangoValidationError as exc:
             return Response(
-                {"detail": exc.messages[0] if exc.messages else "Invalid tag selection."},
+                {"detail": exc.messages[0] if exc.messages else "The Glimpse was not saved."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         return Response(self.get_serializer(aura).data)
@@ -732,12 +785,15 @@ class CharacterAuraViewSet(viewsets.ModelViewSet):
     @extend_schema(request=GlimpseSetProseSerializer, responses={200: CharacterAuraSerializer})
     @action(detail=True, methods=["post"], url_path="set-glimpse-prose")
     def set_glimpse_prose(self, request: Request, pk: int | None = None) -> Response:
-        """Write the aura's glimpse story prose (#2427)."""
+        """Write the aura's glimpse story prose (#2427).
+
+        Through ``write_glimpse`` (#5292): refused for a player with no memory of the
+        Glimpse, and it gives any card an earlier answer is still owed.
+        """
         serializer = GlimpseSetProseSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         aura = self.get_object()
-        glimpse_services.set_glimpse_prose(aura, serializer.validated_data["text"])
-        return Response(self.get_serializer(aura).data)
+        return self._write_glimpse(request, aura, story=serializer.validated_data["text"])
 
     @extend_schema(
         request=GlimpseDistinctionLinkSerializer, responses={200: CharacterAuraSerializer}
@@ -1357,7 +1413,13 @@ class RitualViewSet(viewsets.ModelViewSet):
     (rituals are not deleted via API — staff can remove from admin).
     """
 
-    queryset = Ritual.objects.select_related("check_config").order_by("name")
+    queryset = Ritual.objects.select_related(
+        "check_config__stat",
+        "check_config__skill",
+        "check_config__check_type",
+        "check_config__primal_resonance",
+        "check_config__outward_resonance",
+    ).order_by("name")
     permission_classes = [IsAuthenticated, IsRitualAuthorOrStaff]
     pagination_class = StandardResultsSetPagination
     http_method_names = ["get", "patch", "head", "options"]
@@ -1368,6 +1430,12 @@ class RitualViewSet(viewsets.ModelViewSet):
             return RitualPatchSerializer
         return RitualSerializer
 
+    def get_serializer_context(self) -> dict:
+        """Add the ritual ids the character the requester acts as knows, once for the page."""
+        context = super().get_serializer_context()
+        context["known_ritual_ids"] = known_ritual_ids_for_request(self.request)
+        return context
+
     def get_queryset(self):
         """Visibility IS eligibility (#3001): quiescent viewers see hedge rites only.
 
@@ -1375,6 +1443,9 @@ class RitualViewSet(viewsets.ModelViewSet):
         reads); a selected character with no magical profile browses only
         ``hedge_accessible`` rituals — the same predicate the perform and
         draft seams enforce (``ritual_visible_to``).
+
+        A SCENE_ACTION ritual is a character's own anima ritual (#5280), so a player
+        sees only the one the character she is browsing as knows. Staff see them all.
         """
         from world.magic.services.resonance_environment import magical_profile  # noqa: PLC0415
         from world.roster.services.selection import character_for_request  # noqa: PLC0415
@@ -1383,6 +1454,10 @@ class RitualViewSet(viewsets.ModelViewSet):
         user = self.request.user
         if user.is_staff:
             return queryset
+        queryset = queryset.filter(
+            ~Q(execution_kind=RitualExecutionKind.SCENE_ACTION)
+            | Q(pk__in=known_ritual_ids_for_request(self.request))
+        )
         puppet = character_for_request(self.request, entry_id=None)
         # Accounts without a selected character browse the unfiltered catalog.
         sheet = puppet.sheet_data if puppet is not None else None
@@ -1734,17 +1809,6 @@ class RitualPerformView(APIView):
                 if dataclasses.is_dataclass(result)
                 else result
             )
-        if ritual.execution_kind == RitualExecutionKind.SCENE_ACTION:
-            # The personal anima ritual (#4451): tell the performer what the roll did.
-            payload["message"] = action_result.message
-            payload["result"] = {
-                "outcome": result.outcome.name,
-                "anima_recovered": result.anima_recovered,
-                "patron_bonus": result.patron_bonus,
-                "patron_name": result.patron_name,
-                "severity_reduced": result.severity_reduced,
-                "soulfray_resolved": result.soulfray_resolved,
-            }
         return Response(payload, status=status.HTTP_200_OK)
 
 
@@ -1803,7 +1867,6 @@ class ThreadWeavingTeachingOfferViewSet(viewsets.ReadOnlyModelViewSet):
 # =============================================================================
 
 # Error messages — module constants keep tests stable and satisfy STRING_LITERAL.
-_ERR_ENDORSEMENT_SETTLED = "Endorsement already settled."
 
 # _resolve_actor_sheet and _resolve_endorser_sheet are imported at the top of this module
 # from world.magic.services.auth — see import section above.
@@ -1814,13 +1877,24 @@ class PoseEndorsementViewSet(
     mixins.DestroyModelMixin,
     GenericViewSet,
 ):
-    """Create + delete-if-unsettled pose endorsements (Spec C Task 23).
+    """Create + delete-if-unsettled pose endorsements (Spec C Task 23), and answer proposals.
 
     Listing is not supported here — use ResonanceGrantViewSet (Task 25) for
     audit queries.
 
-    POST /api/magic/pose-endorsements/ — create an endorsement.
+    POST /api/magic/pose-endorsements/ — create an endorsement. On a pose that named no
+        resonance it is saved waiting for the poser (``awaiting_acceptance`` true).
     DELETE /api/magic/pose-endorsements/<pk>/ — retract an unsettled endorsement.
+    POST /api/magic/pose-endorsements/<pk>/change/ — the endorser picks another resonance,
+        body ``{"resonance": <resonance id>}``; the row waits for the poser again (#5327).
+    POST /api/magic/pose-endorsements/<pk>/accept/ — the poser, the scene's GM or staff accept a
+        waiting pick; no body (#5327).
+    POST /api/magic/pose-endorsements/<pk>/decline/ — the same people decline it, which deletes
+        the row; no body, 204 (#5327).
+
+    Change, accept and decline read only the endorsements the requester made, was endorsed
+    by, or GMs the scene of (staff read all); DELETE reads only the ones she made; anyone else
+    gets a 404.
     """
 
     pagination_class = None  # 2026-07 audit: opt out of default paginator (ADR-0138)
@@ -1834,23 +1908,87 @@ class PoseEndorsementViewSet(
     serializer_class = PoseEndorsementSerializer
     permission_classes = [IsAuthenticated]
 
+    def get_queryset(self):  # type: ignore[override]
+        """Scope what an action may reach to the rows it is about (#5327).
+
+        ``destroy`` reads only the endorsements the requester's own characters made, so
+        another player's pick and a missing one both answer 404. ``change``, ``accept`` and
+        ``decline`` read the ones she made, was endorsed by, or GMs the scene of when she can
+        read the pose. Who plays a character follows the loan rule (``playable_by``): a lent
+        NPC's borrower reads and answers it, and the holder who lent it away does not. Staff
+        read all of them for the three answers.
+        """
+        qs = super().get_queryset()
+        if self.action not in {"change", "accept", "decline", "destroy"}:
+            return qs
+        user = self.request.user
+        played = RosterEntry.objects.playable_by(user).values("character_sheet_id")
+        if self.action == "destroy":
+            return qs.filter(endorser_sheet_id__in=played)
+        if user.is_staff:
+            return qs
+        gm_scenes = SceneParticipation.objects.filter(account=user, is_gm=True).values("scene_id")
+        readable = Interaction.objects.readable_by(user).filter(scene__in=gm_scenes).values("pk")
+        return qs.filter(
+            Q(endorser_sheet_id__in=played)
+            | Q(endorsee_sheet_id__in=played)
+            | Q(interaction__scene__in=gm_scenes, interaction__in=readable)
+        ).distinct()
+
     def perform_create(self, serializer: PoseEndorsementSerializer) -> None:
         """Resolve the endorser sheet from the requesting account and save."""
         serializer.save(endorser_sheet=_resolve_endorser_sheet(self.request))
 
     def destroy(self, request: Request, *args: object, **kwargs: object) -> Response:
-        """Delete an unsettled endorsement.
+        """Delete an unsettled endorsement of one's own.
 
-        Settled endorsements are hidden behind 404 — they are immutable once
-        the weekly tick has run. Only the endorsing account can delete.
+        The queryset holds only the requester's own endorsements, so anyone else's answers
+        404. A settled one is refused: the weekly tick has paid it and it is now a record.
         """
         endorsement = self.get_object()
-        if endorsement.settled_at is not None:
-            raise Http404(_ERR_ENDORSEMENT_SETTLED)
-        # Alt-guard: only the endorsing account can retract.
-        if account_for_sheet(endorsement.endorser_sheet) != request.user:
-            raise PermissionDenied
-        retract_pose_endorsement(endorsement)
+        try:
+            withdraw_pose_endorsement(endorsement, request.user)
+        except EndorsementValidationError as exc:
+            raise Http404(exc.user_message) from exc
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @extend_schema(
+        request=ChangePoseEndorsementSerializer, responses={200: PoseEndorsementSerializer}
+    )
+    @action(detail=True, methods=["post"])
+    def change(self, request: Request, pk: str | None = None) -> Response:
+        """The endorser picks another resonance; the row waits for the poser again."""
+        endorsement = self.get_object()
+        body = ChangePoseEndorsementSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        try:
+            changed = change_pose_endorsement(
+                endorsement, body.validated_data["resonance"], request.user
+            )
+        except EndorsementValidationError as exc:
+            raise serializers.ValidationError({"detail": exc.user_message}) from exc
+        return Response(PoseEndorsementSerializer(changed).data)
+
+    @extend_schema(request=None, responses={200: PoseEndorsementSerializer})
+    @action(detail=True, methods=["post"])
+    def accept(self, request: Request, pk: str | None = None) -> Response:
+        """Accept a waiting pick, so the weekly settlement pays it."""
+        endorsement = self.get_object()
+        try:
+            accepted = accept_pose_proposal(endorsement, request.user)
+        except EndorsementValidationError as exc:
+            raise serializers.ValidationError({"detail": exc.user_message}) from exc
+        return Response(PoseEndorsementSerializer(accepted).data)
+
+    @extend_schema(request=None, responses={204: None})
+    @action(detail=True, methods=["post"])
+    def decline(self, request: Request, pk: str | None = None) -> Response:
+        """Decline a waiting pick: the row is deleted and pays nothing."""
+        endorsement = self.get_object()
+        try:
+            decline_pose_proposal(endorsement, request.user)
+        except EndorsementValidationError as exc:
+            raise serializers.ValidationError({"detail": exc.user_message}) from exc
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -1954,6 +2092,7 @@ class ResonanceGrantViewSet(
     queryset = ResonanceGrant.objects.select_related(
         "character_sheet",
         "resonance",
+        "bonus_outcome",
     ).order_by("-granted_at")
 
     def get_queryset(self):  # type: ignore[override]
@@ -1965,6 +2104,62 @@ class ResonanceGrantViewSet(
             character_sheet__roster_entry__tenures__player_data__account=user,
             character_sheet__roster_entry__tenures__end_date__isnull=True,
         ).distinct()
+
+
+class ResonanceGrantUndoViewSet(viewsets.GenericViewSet):
+    """Undo a resonance reward (#5327): staff, or the GM of the scene it happened in.
+
+    POST /api/magic/resonance-grants/<pk>/undo/ — no body. Returns ``{id, nullified_at}`` and
+    nothing else of the grant: the reader may not know whose character it paid or how much.
+    A refusal is a 400 with ``detail`` (already undone). A grant outside the requester's
+    reach is a 404, and so is one whose pose she cannot read, so a refusal never reveals that
+    a reward exists. This is an action, never a model update: nothing here writes a row
+    directly.
+
+    There is no list or retrieve (``ResonanceGrantViewSet`` is the ledger), so the paginator is
+    off and the filter set is the ledger's own, there for the detail lookup only.
+    """
+
+    queryset = ResonanceGrant.objects.select_related("character_sheet", "resonance")
+    serializer_class = ResonanceGrantSerializer
+    permission_classes = [IsAuthenticated, CanUndoResonanceGrant]
+    filter_backends = [DjangoFilterBackend]
+    filterset_class = ResonanceGrantFilterSet
+    pagination_class = None
+    http_method_names = ["post", "options"]
+
+    def get_queryset(self):  # type: ignore[override]
+        """Staff reach every grant. A GM reaches the scene-bound rewards of her own scenes
+        whose pose she can read (one table, ``REWARD_SCENE_PATHS``, names them all)."""
+        qs = super().get_queryset()
+        user = self.request.user
+        if user.is_staff:
+            return qs
+        gm_scenes = SceneParticipation.objects.filter(account=user, is_gm=True).values("scene_id")
+        readable = Interaction.objects.readable_by(user).filter(scene__in=gm_scenes).values("pk")
+        return qs.filter(undoable_in_scenes(gm_scenes, readable)).distinct()
+
+    @extend_schema(
+        request=None,
+        responses={
+            200: inline_serializer(
+                name="UndoneResonanceGrant",
+                fields={
+                    "id": serializers.IntegerField(),
+                    "nullified_at": serializers.DateTimeField(),
+                },
+            )
+        },
+    )
+    @action(detail=True, methods=["post"])
+    def undo(self, request: Request, pk: str | None = None) -> Response:
+        """Lower the character's totals by what the grant paid and stamp the ledger row."""
+        grant = self.get_object()
+        try:
+            undone = undo_resonance_grant(grant, request.user)
+        except ResonanceUndoError as exc:
+            raise serializers.ValidationError({"detail": exc.user_message}) from exc
+        return Response({"id": undone.pk, "nullified_at": undone.nullified_at})
 
 
 # =============================================================================
@@ -2440,6 +2635,200 @@ def _plain_detail(errors: object) -> str:
     else:
         return str(errors)
     return " ".join(part for part in parts if part)
+
+
+class AnimaRitualSetupViewSet(GenericViewSet):
+    """The picks of the character's anima ritual: what she may choose, and the free first setup
+    (#5280).
+
+    A ViewSet of its own, never part of ``RitualViewSet``: that is a ``ModelViewSet`` whose
+    ``create`` would let any player write a ritual. Here a player can only name her own
+    character, and the one write goes through ``set_up_anima_ritual_resonances``.
+
+    GET  /api/magic/anima-ritual/resonances/?character_sheet_id=<id>
+        The Primal and the Celestial or Abyssal resonances she holds, the picks the ritual
+        carries, whether they are locked, and what attuning costs. 404 when she has no ritual.
+    POST /api/magic/anima-ritual/set-up/  {character_sheet_id, primal_resonance_id,
+        outward_resonance_id}
+        Writes both picks for free, once. A refusal is a 400 ``{detail}``.
+    POST /api/magic/anima-ritual/attune/  {character_sheet_id, primal_resonance_id,
+        outward_resonance_id}
+        Pays to change the picks after the first setup, through ``AttuneAnimaRitualAction``.
+        Replies ``{choices, message, changed}``; a refusal is a 400 ``{detail}``.
+
+    The query serializers are the filter (they require and resolve the one character), and the
+    ``GET`` returns one object, so ``pagination_class`` is ``None``.
+    """
+
+    permission_classes = [IsAuthenticated]
+    pagination_class = None
+    filter_backends: list = []
+    serializer_class = AnimaRitualChoicesSerializer
+    queryset = CharacterSheet.objects.none()  # every route resolves its own character
+
+    @staticmethod
+    def _require_ritual(sheet: CharacterSheet) -> None:
+        from world.magic.services.anima import get_character_anima_ritual  # noqa: PLC0415
+
+        ritual = get_character_anima_ritual(sheet.character)
+        if ritual is None or ritual.check_config_or_none is None:
+            msg = "You have no anima ritual to set up."
+            raise NotFound(msg)
+
+    @extend_schema(
+        parameters=[OpenApiParameter("character_sheet_id", int, required=True)],
+        responses={200: AnimaRitualChoicesSerializer},
+    )
+    @action(detail=False, methods=["get"], url_path="resonances")
+    def resonances(self, request: Request) -> Response:
+        from world.magic.services.anima_ritual_picks import anima_ritual_choices  # noqa: PLC0415
+
+        serializer = AnimaRitualChoicesQuerySerializer(
+            data=request.query_params, context={"request": request}
+        )
+        if not serializer.is_valid():
+            return Response(
+                {"detail": _plain_detail(serializer.errors)}, status=status.HTTP_400_BAD_REQUEST
+            )
+        sheet: CharacterSheet = serializer.validated_data["character_sheet_id"]
+        self._require_ritual(sheet)
+        return Response(AnimaRitualChoicesSerializer(anima_ritual_choices(sheet)).data)
+
+    @extend_schema(
+        request=AnimaRitualSetUpSerializer, responses={200: AnimaRitualChoicesSerializer}
+    )
+    @action(detail=False, methods=["post"], url_path="set-up")
+    def set_up(self, request: Request) -> Response:
+        from world.magic.services.anima_ritual_picks import (  # noqa: PLC0415
+            anima_ritual_choices,
+            set_up_anima_ritual_resonances,
+        )
+
+        serializer = AnimaRitualSetUpSerializer(data=request.data, context={"request": request})
+        if not serializer.is_valid():
+            return Response(
+                {"detail": _plain_detail(serializer.errors)}, status=status.HTTP_400_BAD_REQUEST
+            )
+        data = serializer.validated_data
+        sheet: CharacterSheet = data["character_sheet_id"]
+        self._require_ritual(sheet)
+        try:
+            set_up_anima_ritual_resonances(
+                sheet, data.get("primal_resonance_id"), data.get("outward_resonance_id")
+            )
+        except AnimaRitualPickError as exc:
+            return Response({"detail": exc.user_message}, status=status.HTTP_400_BAD_REQUEST)
+        except DjangoValidationError as exc:
+            return Response({"detail": " ".join(exc.messages)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(AnimaRitualChoicesSerializer(anima_ritual_choices(sheet)).data)
+
+    @extend_schema(
+        request=AnimaRitualAttuneSerializer,
+        responses={200: AnimaRitualAttunedSerializer},
+    )
+    @action(detail=False, methods=["post"], url_path="attune")
+    def attune(self, request: Request) -> Response:
+        """Pay to change the picks: converges on ``AttuneAnimaRitualAction`` with telnet.
+
+        A refusal (nothing changes, an unheld or wrong-affinity pick, too little resonance or
+        action points) is a 400 ``{detail}`` and spends nothing. A failed roll is a 200: the
+        costs are spent and the picks are as they were, which the ``message`` says.
+        """
+        from actions.definitions.anima_ritual import AttuneAnimaRitualAction  # noqa: PLC0415
+        from world.magic.services.anima_ritual_picks import anima_ritual_choices  # noqa: PLC0415
+
+        serializer = AnimaRitualAttuneSerializer(data=request.data, context={"request": request})
+        if not serializer.is_valid():
+            return Response(
+                {"detail": _plain_detail(serializer.errors)}, status=status.HTTP_400_BAD_REQUEST
+            )
+        data = serializer.validated_data
+        sheet: CharacterSheet = data["character_sheet_id"]
+        self._require_ritual(sheet)
+        primal, outward = data["primal_resonance_id"], data["outward_resonance_id"]
+        result = AttuneAnimaRitualAction().run(
+            actor=sheet.character,
+            primal_resonance_id=primal.pk if primal else None,
+            outward_resonance_id=outward.pk if outward else None,
+        )
+        if not result.success:
+            return Response({"detail": result.message}, status=status.HTTP_400_BAD_REQUEST)
+        reply = {
+            "choices": anima_ritual_choices(sheet),
+            "message": result.message,
+            "changed": result.data["changed"],
+        }
+        return Response(AnimaRitualAttunedSerializer(reply).data)
+
+
+class AnimaRitualEndorsementViewSet(ListModelMixin, GenericViewSet):
+    """The anima rituals waiting for the requester's answer, and the answer (#5280).
+
+    GET  /api/magic/anima-ritual-endorsements/?scene=<id>
+        The requester's own pending rows: rituals that reached for a character they play, newest
+        first. ``scene`` narrows to one scene.
+    POST /api/magic/anima-ritual-endorsements/<id>/answer/  {endorse: bool}
+        Answers through ``EndorseAnimaRitualAction`` (telnet ``ritual endorse|withhold``
+        converges on it). Only the player of the partner may answer (403 otherwise); a ritual no
+        longer pending is a 400 ``{detail}``.
+    """
+
+    permission_classes = [IsAuthenticated]
+    pagination_class = StandardResultsSetPagination
+    filter_backends = [DjangoFilterBackend]
+    filterset_class = AnimaRitualEndorsementFilterSet
+    serializer_class = AnimaRitualEndorsementSerializer
+
+    def get_permissions(self) -> list:
+        permissions = super().get_permissions()
+        if self.action == "answer":
+            permissions.append(PlaysTheRitualPartner())
+        return permissions
+
+    def get_queryset(self) -> QuerySet:
+        from world.magic.constants import AnimaRitualEndorsement  # noqa: PLC0415
+
+        rows = AnimaRitualPerformance.objects.select_related(
+            "performer_persona", "outward_resonance__affinity", "target_character"
+        )
+        if self.action == "answer":
+            # Any row: an answered one is refused in words by the action, not hidden as a 404.
+            return rows
+        played = RosterEntry.objects.for_account(cast(AccountDB, self.request.user)).character_ids()
+        # A row whose performer's persona or outward resonance is gone has nothing to ask about.
+        return rows.filter(
+            endorsement=AnimaRitualEndorsement.PENDING,
+            target_character_id__in=played,
+            performer_persona__isnull=False,
+            outward_resonance__isnull=False,
+        ).order_by("-performed_at")
+
+    @extend_schema(
+        request=AnimaRitualAnswerSerializer,
+        responses={
+            200: inline_serializer(
+                name="AnimaRitualAnswerResponse",
+                fields={
+                    "detail": serializers.CharField(),
+                },
+            )
+        },
+    )
+    @action(detail=True, methods=["post"], url_path="answer")
+    def answer(self, request: Request, pk: str | None = None) -> Response:
+        from actions.definitions.anima_ritual import EndorseAnimaRitualAction  # noqa: PLC0415
+
+        row = self.get_object()
+        serializer = AnimaRitualAnswerSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        result = EndorseAnimaRitualAction().run(
+            actor=row.target_character.character,
+            performance_id=row.pk,
+            endorse=serializer.validated_data["endorse"],
+        )
+        if not result.success:
+            return Response({"detail": result.message}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({"detail": result.message})
 
 
 class SettlingRiteView(APIView):
@@ -3214,10 +3603,15 @@ class DramaticMomentTypeViewSet(mixins.ListModelMixin, GenericViewSet):
 
 
 class DramaticMomentTagViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, GenericViewSet):
-    """Create + list dramatic-moment tags, gated to scene GM/owner/staff (#1139).
+    """Create + list dramatic-moment tags, gated to scene GM/owner/staff (#1139, #5327).
 
-    POST /api/magic/dramatic-moment-tags/ — tag a character's dramatic moment.
-    GET  /api/magic/dramatic-moment-tags/?character_sheet=<id> — a character's history.
+    POST /api/magic/dramatic-moment-tags/ — tag a character's dramatic moment. The scene's GM
+        and staff may name any resonance; a scene owner who is not its GM tags with the moment
+        type's own resonance or one the character already has. Nobody tags a character she
+        plays. The permission is checked before anything in the body is validated, so a stranger
+        learns nothing about which ids exist, and the answer never names the real character.
+    GET  /api/magic/dramatic-moment-tags/ — the tags of scenes the requester GMs or owns (staff
+        read all), filterable by ``scene``; ``character_sheet`` is staff's alone.
     """
 
     queryset = DramaticMomentTag.objects.select_related(
@@ -3227,19 +3621,48 @@ class DramaticMomentTagViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, G
     permission_classes = [IsAuthenticated]
     pagination_class = StandardResultsSetPagination
     filter_backends = [DjangoFilterBackend]
-    filterset_fields = ["character_sheet", "scene"]
+    filterset_class = DramaticMomentTagFilter
 
-    def perform_create(self, serializer: DramaticMomentTagSerializer) -> None:
+    def get_queryset(self):  # type: ignore[override]
+        qs = super().get_queryset()
+        user = self.request.user
+        if user.is_staff:
+            return qs
+        own_scenes = SceneParticipation.objects.filter(account=user).filter(
+            Q(is_gm=True) | Q(is_owner=True)
+        )
+        return qs.filter(scene__in=own_scenes.values("scene_id"))
+
+    def _scenes_named_by(self, data: object) -> list[Scene | None]:
+        """The scenes a tag request points at, from its raw ids: the named ``scene`` and the
+        named pose's scene. An id that is not a number or finds nothing counts as no scene, so
+        the permission check below answers the same for it as for a scene the user lacks."""
+        scenes: list[Scene | None] = []
+        if not isinstance(data, Mapping):
+            return [None]
+        scene_id, pose_id = data.get("scene"), data.get("interaction")
+        try:
+            if scene_id not in (None, ""):
+                scenes.append(Scene.objects.filter(pk=int(scene_id)).first())
+            if pose_id not in (None, ""):
+                pose = Interaction.objects.filter(pk=int(pose_id)).select_related("scene").first()
+                scenes.append(pose.scene if pose is not None else None)
+        except (TypeError, ValueError):
+            scenes.append(None)
+        return scenes or [None]
+
+    def create(self, request: Request, *args: object, **kwargs: object) -> Response:
         from world.scenes.permissions import IsSceneGMOrOwnerOrStaff  # noqa: PLC0415
 
-        scene = serializer.validated_data.get("scene")
-        interaction = serializer.validated_data.get("interaction")
-        if scene is None and interaction is not None:
-            scene = interaction.scene
-        if scene is None or not IsSceneGMOrOwnerOrStaff().has_object_permission(
-            self.request, self, scene
-        ):
-            raise PermissionDenied(_ERR_DRAMATIC_MOMENT_PERMISSION)
+        permission = IsSceneGMOrOwnerOrStaff()
+        for scene in self._scenes_named_by(request.data):
+            if scene is None or not permission.has_object_permission(request, self, scene):
+                if request.user.is_staff:
+                    continue
+                raise PermissionDenied(_ERR_DRAMATIC_MOMENT_PERMISSION)
+        return super().create(request, *args, **kwargs)
+
+    def perform_create(self, serializer: DramaticMomentTagSerializer) -> None:
         serializer.save(tagged_by=self.request.user)
 
 

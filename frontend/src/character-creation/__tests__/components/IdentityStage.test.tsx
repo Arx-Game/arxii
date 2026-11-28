@@ -31,7 +31,7 @@ vi.mock('../../api', () => ({
   updateDraft: vi.fn(),
   getCGExplanations: vi.fn(),
   getWorshippedBeings: vi.fn().mockResolvedValue([]),
-  getDraftOffers: vi.fn().mockResolvedValue({ offers: [], terms: [] }),
+  getDraftOffers: vi.fn().mockResolvedValue({ offers: [], terms: [], glimpse_cards: [] }),
 }));
 vi.mock('@/hooks/useDistinctions', () => ({
   useDraftDistinctions: () => ({ data: [] }),
@@ -224,7 +224,7 @@ describe('IdentityStage', () => {
   describe('Personality cards (#5255)', () => {
     beforeEach(() => {
       syncMutate.mockClear();
-      vi.mocked(getDraftOffers).mockResolvedValue({ offers: [], terms: [] });
+      vi.mocked(getDraftOffers).mockResolvedValue({ offers: [], terms: [], glimpse_cards: [] });
     });
 
     it('shows no Personality section when no card is placed on Identity', async () => {
@@ -242,6 +242,7 @@ describe('IdentityStage', () => {
       vi.mocked(getDraftOffers).mockResolvedValue({
         offers: [identityCard(1, 'Indolent'), identityCard(2, 'Tireless', { cost_per_rank: -5 })],
         terms: [],
+        glimpse_cards: [],
       });
       renderWithCharacterCreationProviders(<IdentityStage draft={mockCompleteDraft} />, {
         queryClient: createTestQueryClient(),
@@ -258,10 +259,13 @@ describe('IdentityStage', () => {
       ).toBeTruthy();
 
       // The life page's cards: the name, the description under it, the price signed.
+      // A card is a box picked by the button on its name (#5206).
       const indolent = screen.getByRole('button', { name: /Indolent/ });
-      expect(indolent).toHaveTextContent('Indolent in a sentence.');
-      expect(indolent).toHaveTextContent('\u22125');
-      expect(screen.getByRole('button', { name: /Tireless/ })).toHaveTextContent('+5');
+      expect(indolent.closest('.stance')).toHaveTextContent('Indolent in a sentence.');
+      expect(indolent.closest('.stance')).toHaveTextContent('\u22125');
+      expect(screen.getByRole('button', { name: /Tireless/ }).closest('.stance')).toHaveTextContent(
+        '+5'
+      );
       // Two across in the reading column, like the Glimpse's cards.
       expect(indolent.closest('ul')).toHaveClass('stances', 'grid', 'pair');
 
@@ -277,6 +281,7 @@ describe('IdentityStage', () => {
       vi.mocked(getDraftOffers).mockResolvedValue({
         offers: names.map((name, index) => identityCard(index + 1, name)),
         terms: [],
+        glimpse_cards: [],
       });
       const { container } = renderWithCharacterCreationProviders(
         <div className="interview">
@@ -309,6 +314,7 @@ describe('IdentityStage', () => {
           ),
         ],
         terms: [],
+        glimpse_cards: [],
       });
       renderWithCharacterCreationProviders(<IdentityStage draft={mockCompleteDraft} />, {
         queryClient: createTestQueryClient(),

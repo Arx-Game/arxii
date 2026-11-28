@@ -252,13 +252,15 @@ for the five-branch validation gate this data must satisfy before submission.
   `GiftResonanceUnresolvable` and `finalize_magic_data` fails loudly rather than
   minting a character holding a gift with no thread to cast from.
 - **The anima ritual now carries the CG pick too (#2971 Task 3).** The anima ritual
-  IS the character's magical identity, so `_finalize_anima_ritual` resolves
-  the heaviest `gift_resonance_weights` pick (the identical pattern `finalize_magic_data`
-  uses for the gift thread) and passes it to `provision_player_anima_ritual(...,
-  resonance=...)`, which writes it onto the created `RitualCheckConfig.resonance`.
-  `world.magic.services.gain.anima_ritual_resonance(sheet)` — one of the grant-time
-  resolver's own fallback rungs above — now resolves for every freshly finalized
-  character instead of always returning `None` at CG time.
+  IS the character's magical identity, so the magic writer's `_anima` step takes
+  the heaviest Primal pick and the heaviest Celestial or Abyssal pick from the ordered resonance
+  picks (`MagicPicks.primal_resonance`, `outward_resonance`, #5280) and passes them to
+  `provision_player_anima_ritual(..., primal_resonance=..., outward_resonance=...)`, which writes
+  them onto the created `RitualCheckConfig`.
+  `world.magic.services.gain.anima_ritual_resonance(sheet)` (one of the grant-time
+  resolver's own fallback rungs above) now resolves for every freshly finalized
+  character instead of always returning `None` at CG time: the pick of the aura's main
+  affinity, else the Primal pick, else the outward pick.
 - `draft.draft_data["selected_technique_ids"]` names the chosen catalog
   `Technique`s (drawn from the Path's list for the gift, less the techniques other traditions
   keep for their own members, #4555); each
@@ -318,6 +320,23 @@ for the five-branch validation gate this data must satisfy before submission.
   `settled_by_token` left `NULL`, the sponsor's Hare is lore-recorded, not minted
   at CG time). Defensive logged skip if the Academy isn't seeded (mirrors
   `seed_beginning_traditions`'s Unbound-tradition skip); `get_or_create`-idempotent.
+
+### The waiting sheet (#5206)
+`sheet_preview.build_waiting_sheet(draft)` lays a submitted draft out as the in-game sheet
+(`CharacterSheetSerializer`) will read it for its owner, reading only, plus the waiting page's
+keys (`awaiting`, `purse`, `carried`, `xp_ledger`, `languages`, `secrets`; `WaitingSheetPayload`
+in `types.py`). `GET /api/character-creation/drafts/{id}/sheet/` (`WaitingSheetSerializer`) serves
+it to the draft's account and staff while the application is submitted, in review or sent back
+(`sheet_preview.WAITING_STATUSES`); anyone else gets 404. Finalize's writers have read halves both
+call (`whisper_lines`, `planned_introductions`, `starting_locked_xp`, `origin_story_state_for`,
+`magic_writer.creation_affinity_base` / `creation_seed_amounts`, and outside the app
+`starting_grant_for`, `item_grants_for`, `starting_languages`, `species_gift_grants`,
+`creation_technique_forms`, `creation_next_signature`, `glimpse_nudged_shares`,
+`glimpse_left_to_write`, `rounded_aura_shares`). The Glimpse a waiting sheet shows is the one
+finalize writes (#5292): `asked_glimpse_tags`, `draft_glimpse_story` and
+`draft_glimpse_memory` from `glimpse.py`, with a Glimpse left for later stored as remembered. When finalize starts writing something a new character's sheet shows,
+mirror it in `sheet_preview.py`: `tests/test_waiting_sheet_parity.py` approves a full draft and
+compares the two payloads key by key, and fails on an in-game key it has not classified.
 
 ### Not Yet Implemented marks (#5197)
 A Path, a Tradition or a Beginnings whose content is not written yet is never hidden and
