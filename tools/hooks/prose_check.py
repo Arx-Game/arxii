@@ -35,7 +35,11 @@ BODY_FILE_FLAGS = {"--body-file", "-F"}
 def gh_text(command: str) -> tuple[str | None, list[str]]:
     """Return the title and body texts a `gh issue/pr` write command would post."""
     try:
-        words = shlex.split(command)
+        # punctuation_chars splits "; && |" off the quoted words around them, so
+        # `--body "..."; echo` does not read the ";" as part of the body.
+        lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
+        lexer.whitespace_split = True
+        words = list(lexer)
     except ValueError:
         return None, []
     for index, word in enumerate(words):

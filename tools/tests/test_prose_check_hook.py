@@ -99,3 +99,9 @@ def test_a_comma_and_preposition_phrase_is_pointed_out(installed):
     text = advise(installed, 'gh issue comment 5 --body "It says it once, in the prompt."')
     assert "', in ...'" in text
     assert advise(installed, 'gh issue comment 5 --body "Some, for example, are fine."') == ""
+
+
+def test_shell_punctuation_after_the_body_is_not_read_as_prose(installed):
+    text = advise(installed, f'gh pr edit 9 --body "{BAD_BODY}"; echo "exit $?"')
+    assert "either." in text
+    assert "semicolon" not in text
