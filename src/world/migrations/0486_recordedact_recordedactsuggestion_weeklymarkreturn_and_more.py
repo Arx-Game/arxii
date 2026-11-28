@@ -10,7 +10,7 @@ import evennia_extensions.mixins
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("arxii", "0484_affinity_skill_affinity_spend_worth_floor_percent_and_more"),
+        ("arxii", "0485_tradition_taught_skills_and_more"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
