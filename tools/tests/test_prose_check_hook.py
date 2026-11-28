@@ -69,3 +69,20 @@ def test_the_owners_rewrite_and_a_plain_title_pass_silently(installed):
 def test_commands_that_post_nothing_are_ignored(installed):
     assert advise(installed, f'gh issue view 5 && echo "{BAD_BODY}"') == ""
     assert advise(installed, "gh issue create --title 'unterminated") == ""
+
+
+def test_code_blocks_are_skipped_and_prose_under_a_heading_is_read(installed, tmp_path):
+    body = tmp_path / "body.md"
+    body.write_text(
+        "## Summary\n"
+        "Review's Age and Birthday rows open Appearance, where both are asked.\n"
+        "\n"
+        "```\n"
+        "first = 1\n"
+        "\n"
+        "They opened Heritage, which has no field for either.\n"
+        "```\n"
+    )
+    text = advise(installed, f"gh issue create --title T --body-file {body}")
+    assert "where both are asked" in text
+    assert "which has no field for either" not in text

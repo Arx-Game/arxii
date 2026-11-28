@@ -53,53 +53,55 @@ def _clean(text: str) -> str:
     return CODE_SPAN.sub("CODE", LINK.sub(r"\1", text))
 
 
-def _prose_lines(text: str) -> list[str]:
-    """Return the prose lines of a markdown or plain-text document.
+LIST_ITEM = re.compile(r"^([-*+]|\d+\.)\s+")
 
-    Code blocks, HTML comments, headings, tables and image lines are skipped.
+
+def _paragraphs(text: str) -> list[str]:
+    """Return the prose paragraphs of a markdown or plain-text document.
+
+    Lines are filtered in document order first, so a code fence, an HTML comment
+    and a heading are recognised by where their line starts. Code blocks, HTML
+    comments, headings, tables and image lines are skipped and end the paragraph
+    they interrupt. Wrapped lines are joined; a blank line or a list item starts
+    a new paragraph.
     """
-    lines: list[str] = []
+    paragraphs: list[str] = []
+    current: list[str] = []
+
+    def flush() -> None:
+        if current:
+            paragraphs.append(" ".join(current))
+            current.clear()
+
     in_code = False
     in_comment = False
     for raw in text.splitlines():
         line = raw.strip()
         if line.startswith("```"):
             in_code = not in_code
+            flush()
             continue
-        if "<!--" in line:
+        if in_code:
+            continue
+        if in_comment or "<!--" in line:
             in_comment = "-->" not in line
+            flush()
             continue
-        if in_comment:
-            in_comment = "-->" not in line
+        if not line or line.startswith(("#", "|", "![", "<")):
+            flush()
             continue
-        if in_code or not line or line.startswith(("#", "|", "![", "<")):
-            continue
-        lines.append(re.sub(r"^([-*+]|\d+\.)\s+", "", line))
-    return lines
-
-
-def _paragraphs(text: str) -> list[str]:
-    """Join wrapped lines back into paragraphs; a list item starts a new one."""
-    paragraphs: list[str] = []
-    current: list[str] = []
-    for raw in text.splitlines():
-        stripped = raw.strip()
-        starts_item = bool(re.match(r"^([-*+]|\d+\.)\s+", stripped))
-        if (not stripped or starts_item) and current:
-            paragraphs.append(" ".join(current))
-            current = []
-        if stripped:
-            current.append(raw)
-    if current:
-        paragraphs.append(" ".join(current))
+        if LIST_ITEM.match(line):
+            flush()
+            line = LIST_ITEM.sub("", line)
+        current.append(line)
+    flush()
     return paragraphs
 
 
 def split_sentences(text: str) -> list[str]:
     sentences: list[str] = []
     for paragraph in _paragraphs(text):
-        for line in _prose_lines(paragraph):
-            sentences.extend(s.strip() for s in SENTENCE_END.split(line) if s.strip())
+        sentences.extend(s.strip() for s in SENTENCE_END.split(paragraph) if s.strip())
     return sentences
 
 
