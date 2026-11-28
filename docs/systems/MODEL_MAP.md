@@ -1686,17 +1686,19 @@
 - `add_application_comment(application: 'DraftApplication', *, author: 'AbstractBaseUser | AnonymousUser', text: 'str') -> 'DraftApplicationComment' - Add a message comment to an application.`
 - `age_bounds(species: 'Species | None', beginnings: 'Beginnings | None', ic_now: 'datetime | None') -> 'AgeBounds' - The one place the CG age rule lives (#3663).`
 - `approve_application(application: 'DraftApplication', *, reviewer: 'AbstractBaseUser | AnonymousUser', comment: 'str' = '') -> 'None' - Approve an application and finalize the character.`
+- `asked_glimpse_tags(draft: 'CharacterDraft') -> 'list[GlimpseTag]' - The draft's Glimpse answers that count: asked in its memory state, one for each part.`
 - `assemble_origin_prose(sheet: 'CharacterSheet') -> 'str' - Compose the frame narrative + slot answers into prose.`
 - `assign_route(draft: 'CharacterDraft') -> 'None' - Point the draft at its beginning's route, clearing what hung on the old one (#4395).`
 - `beat_marks(draft: 'CharacterDraft') -> 'BeatMarks' - The secret picks, covers and figure names on the draft's beats (#4872).`
 - `calculate_weight(height_inches: 'int', build: 'Build') -> 'int' - Calculate weight in pounds from height and build.`
 - `can_create_character(account: 'AbstractBaseUser | AnonymousUser') -> 'tuple[bool, str]' - Check if an account can create a new character.`
-- `cg_conversion_rate() -> 'int' - XP per unspent creation point, the rate approval converts them at (#5206).`
 - `claim_application(application: 'DraftApplication', *, reviewer: 'AbstractBaseUser | AnonymousUser') -> 'None' - Claim a submitted application for staff review.`
 - `clear_family_selection(draft: 'CharacterDraft') -> 'None' - Clear everything anchored to the family path/Upbringing (#3648 review fix).`
 - `clear_origin_slot(sheet: 'CharacterSheet', slot: 'OriginTemplateSlot') -> 'None' - Delete a slot answer and recompute state.`
 - `create_character_with_sheet(*, character_key: 'str', primary_persona_name: 'str', typeclass: 'str' = 'typeclasses.characters.Character', home: 'ObjectDB | None' = None, **sheet_kwargs: 'Any') -> 'tuple[ObjectDB, CharacterSheet, Persona]' - Atomically create a Character + CharacterSheet + PRIMARY Persona.`
 - `deny_application(application: 'DraftApplication', *, reviewer: 'AbstractBaseUser | AnonymousUser', comment: 'str') -> 'None' - Deny an application.`
+- `draft_glimpse_memory(draft: 'CharacterDraft') -> 'GlimpseMemory' - How much of the Glimpse this draft's character remembers.`
+- `draft_glimpse_story(draft: 'CharacterDraft') -> 'str' - The story finalize writes: the draft's own, when the Glimpse is created in CG.`
 - `family_name_is_taken(name: 'str') -> 'bool' - Case-insensitive collision with any family or organisation name (#3617).`
 - `final_touches_prompts(draft: 'CharacterDraft') -> 'list[str]' - The optional questions the draft's cards ask at Final Touches (#4846), in enum order.`
 - `finalize_character(draft: 'CharacterDraft', *, add_to_roster: 'bool' = False, created_by_account: 'AccountDB | None' = None) -> 'ObjectDB' - Create a Character from a completed CharacterDraft.`
@@ -1708,6 +1710,7 @@
 - `origin_story_state_for(*, has_slots: 'bool', has_prose: 'bool') -> 'OriginStoryState' - The origin story's state from whether answers and a Background exist (#2478, #5206).`
 - `picked_offer_ids(draft: 'CharacterDraft') -> 'set[int]' - Every offer id the draft's distinction picks name.`
 - `planned_introductions(draft: 'CharacterDraft', *, fallback_name: 'str') -> 'list[PlannedIntroduction]' - The Introductions a draft answered, as the white journals finalize writes (#3621).`
+- `pop_cached_rows(model: 'type', pk: 'int | None', name: 'str') -> 'None' - Drop the row list cached as *name* on *model*'s identity-mapped *pk*, if loaded.`
 - `reconcile_offer_picks(draft: 'CharacterDraft') -> 'list[str]' - Apply carried and bundled offers, drop picks whose offer has gone, reprice.`
 - `refresh_origin_story_state(sheet: 'CharacterSheet') -> 'OriginStoryState' - Recompute and persist ``origin_story_state`` from slot rows + prose.`
 - `request_revisions(application: 'DraftApplication', *, reviewer: 'AbstractBaseUser | AnonymousUser', comment: 'str') -> 'None' - Request revisions on an application.`
@@ -4270,6 +4273,7 @@
 ### Service Functions
 - `approve_sheet_update_request(request: 'SheetUpdateRequest', gm_account: 'object') -> 'None' - Approve a PENDING SheetUpdateRequest: XP debit + change firing.`
 - `cancel_sheet_update_request(request: 'SheetUpdateRequest', account: 'object') -> 'None' - Player-initiated cancellation of their own pending request.`
+- `check_distinction_exclusions(character: 'CharacterSheet', distinction: 'Distinction') -> 'None' - Service-layer port of ``DraftDistinctionViewSet._check_mutual_exclusions``/`
 - `clear_distinction_secret(character_distinction: 'CharacterDistinction') -> 'None' - Make a relocated distinction public again (#1334).`
 - `compute_distinction_change_xp_cost(request_type: 'str', distinction: 'Distinction', rank: 'int') -> 'int' - Compute the XP cost for a sheet-update request.`
 - `compute_sheet_update_xp_cost(request_type: 'str', distinction: 'Distinction', rank: 'int') -> 'int' - Compute the XP cost for a sheet-update request.`
@@ -10488,6 +10492,7 @@
 - `is_skill_at_xp_boundary(value: 'int') -> 'bool' - Public wrapper for :func:`_is_at_xp_boundary` (#2115).`
 - `mentor_has_agreed(allocation: 'TrainingAllocation') -> 'bool' - Whether a named mentor agreed to teach: the only state that counts as a mentor.`
 - `mentor_is_waiting(allocation: 'TrainingAllocation') -> 'bool' - Whether a mentor was named and has not agreed, so the training counts as unmentored.`
+- `mentor_needed_line(teaching: 'TeachingContext', allocation: 'TrainingAllocation') -> 'str | None' - The line saying this allocation needs a mentor, or None (#5326).`
 - `next_xp_boundary(value: 'int') -> 'int | None' - The first XP boundary at or above *value* (19, 29, 39, 49), ``None`` above 49.`
 - `points_to_next_boundary(tracker: 'DevelopmentPoints') -> 'int | None' - Development the skill can take before it parks at its next XP boundary.`
 - `process_weekly_training() -> 'None' - Process all training allocations for the weekly tick.`
@@ -10503,6 +10508,7 @@
 - `tell_mentor_student_left(allocation: 'TrainingAllocation') -> 'None' - Tell an agreed mentor that the student no longer trains with her (#5326).`
 - `total_allocated_training_ap(character_id: 'int', exclude_pk: 'int | None' = None) -> 'int' - Get total AP currently allocated across all training for a character.`
 - `train_skill(sheet: 'CharacterSheet', skill: 'Skill', dev_points: 'int', *, description: 'str', stop_at_boundary: 'bool' = False) -> 'SkillTrainingResult' - Develop a skill from training and record the audit transaction.`
+- `training_teaching_context(allocations: 'list[TrainingAllocation]') -> 'TeachingContext' - One teaching context for every allocation the weekly run, or a page of them, loaded (#5326).`
 - `update_training_allocation(allocation: 'TrainingAllocation', *, ap_amount: 'int | None' = None, mentor: 'Persona | None' = <object object>) -> 'TrainingAllocation' - Update an existing training allocation.`
 
 

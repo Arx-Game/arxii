@@ -332,7 +332,9 @@ call (`whisper_lines`, `planned_introductions`, `starting_locked_xp`, `origin_st
 `magic_writer.creation_affinity_base` / `creation_seed_amounts`, and outside the app
 `starting_grant_for`, `item_grants_for`, `starting_languages`, `species_gift_grants`,
 `creation_technique_forms`, `creation_next_signature`, `glimpse_nudged_shares`,
-`rounded_aura_shares`). When finalize starts writing something a new character's sheet shows,
+`glimpse_left_to_write`, `rounded_aura_shares`). The Glimpse a waiting sheet shows is the one
+finalize writes (#5292): `asked_glimpse_tags`, `draft_glimpse_story` and
+`draft_glimpse_memory` from `glimpse.py`, with a Glimpse left for later stored as remembered. When finalize starts writing something a new character's sheet shows,
 mirror it in `sheet_preview.py`: `tests/test_waiting_sheet_parity.py` approves a full draft and
 compares the two payloads key by key, and fails on an in-game key it has not classified.
 

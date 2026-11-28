@@ -55,7 +55,7 @@ from world.distinctions.factories import DistinctionEffectFactory, DistinctionFa
 from world.forms.factories import FormTraitFactory, FormTraitOptionFactory
 from world.items.constants import GearArchetype
 from world.items.factories import ItemTemplateFactory, QualityTierFactory
-from world.magic.constants import AFFINITY_CELESTIAL, GiftKind, GlimpseTagAxis
+from world.magic.constants import AFFINITY_CELESTIAL, GiftKind, GlimpseMemory, GlimpseTagAxis
 from world.magic.factories import (
     FacetFactory,
     GiftFactory,
@@ -409,6 +409,45 @@ class WaitingSheetParityTest(FinalizationTestMixin, TestCase):
         self.assertEqual(len(waiting["secrets"]), 4)
         self.assertIsNone(waiting["staff_edit"])
         self.assertFalse(waiting["can_edit"])
+
+    def _glimpse_on_both_sheets(self, memory: GlimpseMemory, story: str) -> dict[str, Any]:
+        """The aura both sheets show for the full draft in this memory state (#5292).
+
+        The draft keeps its Tone answer, as a draft does after a change of mind.
+        """
+        draft = self._full_draft()
+        draft.draft_data["glimpse_memory"] = memory
+        draft.draft_data["glimpse_story"] = story
+        draft.save()
+        waiting = build_waiting_sheet(draft)
+        in_game = self._approved_payload(draft)
+        fields = _CREATED_ROW_FIELDS.get("magic", ())
+        self.assertEqual(
+            _without_ids(waiting["magic"], fields), _without_ids(in_game["magic"], fields)
+        )
+        return waiting["magic"]["aura"]
+
+    def test_a_blackout_takes_the_tone_answer_on_both_sheets(self) -> None:
+        aura = self._glimpse_on_both_sheets(GlimpseMemory.BLACKED_OUT, "It went dark.")
+        self.assertEqual(aura["glimpse_memory"], "blacked_out")
+        self.assertEqual(aura["glimpse_tags"], [])
+        self.assertEqual(aura["glimpse_story"], "It went dark.")
+        # No Tone answer, so nothing nudges the character toward the Celestial.
+        self.assertEqual([share["affinity_name"] for share in aura["shares"]], ["Primal"])
+
+    def test_no_memory_writes_no_glimpse_on_either_sheet(self) -> None:
+        aura = self._glimpse_on_both_sheets(GlimpseMemory.NO_MEMORY, "A story kept in the draft.")
+        self.assertEqual(aura["glimpse_memory"], "no_memory")
+        self.assertEqual(aura["glimpse_tags"], [])
+        self.assertEqual(aura["glimpse_story"], "")
+        self.assertFalse(aura["can_finish_glimpse"])
+
+    def test_a_glimpse_left_for_later_reads_as_remembered_and_open(self) -> None:
+        aura = self._glimpse_on_both_sheets(GlimpseMemory.LATER, "A story kept in the draft.")
+        self.assertEqual(aura["glimpse_memory"], "remembered")
+        self.assertEqual(aura["glimpse_tags"], [])
+        self.assertEqual(aura["glimpse_story"], "")
+        self.assertTrue(aura["can_finish_glimpse"])
 
     def test_every_in_game_key_is_classified(self) -> None:
         in_game = self._approved_payload(self._full_draft())

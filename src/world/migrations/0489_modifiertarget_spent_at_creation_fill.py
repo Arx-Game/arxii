@@ -42,7 +42,7 @@ def unmark_spent_at_creation(apps, schema_editor):
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("arxii", "0486_modifiertarget_spent_at_creation"),
+        ("arxii", "0488_modifiertarget_spent_at_creation"),
     ]
 
     operations = [

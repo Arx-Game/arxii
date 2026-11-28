@@ -440,12 +440,13 @@ def _figure_names(entries_by_key: dict[tuple, dict], marks: BeatMarks) -> dict[i
 def _glimpse_distinction_ids(picked: set[int]) -> set[int]:
     """The distinctions a picked offer born of the Glimpse grants
     (``_link_glimpse_distinctions``)."""
+    from world.character_creation.constants import OfferChapter  # noqa: PLC0415
     from world.character_creation.models import DistinctionOffer  # noqa: PLC0415
 
     if not picked:
         return set()
     return set(
-        DistinctionOffer.objects.filter(pk__in=picked, glimpse_tag__isnull=False).values_list(
+        DistinctionOffer.objects.filter(pk__in=picked, chapter=OfferChapter.GLIMPSE).values_list(
             "distinction_id", flat=True
         )
     )
@@ -615,6 +616,11 @@ def _answered_ties(draft: CharacterDraft) -> list[tuple[int, str]]:
 
 def _magic_picks(draft: CharacterDraft) -> MagicPicks | None:
     """The magic picks ``finalize_magic_data`` gives ``provision_magic``; None without a gift."""
+    from world.character_creation.glimpse import (  # noqa: PLC0415
+        asked_glimpse_tags,
+        draft_glimpse_memory,
+        draft_glimpse_story,
+    )
     from world.character_creation.magic_writer import (  # noqa: PLC0415
         MagicPicks,
         resolve_rows,
@@ -648,8 +654,11 @@ def _magic_picks(draft: CharacterDraft) -> MagicPicks | None:
         origin=AcquisitionOrigin.CHARACTER_CREATION,
         species=draft.selected_species,
         beginnings=draft.selected_beginnings,
-        glimpse_story=data.get("glimpse_story", ""),
-        glimpse_tag_ids=data.get("glimpse_tag_ids", []),
+        # What ``finalize_magic_data`` hands over (#5292): only what the draft's memory
+        # state asks.
+        glimpse_story=draft_glimpse_story(draft),
+        glimpse_tag_ids=[tag.pk for tag in asked_glimpse_tags(draft)],
+        glimpse_memory=draft_glimpse_memory(draft),
     )
 
 
@@ -1812,10 +1821,11 @@ def _aura(
     """Mirrors ``_build_magic_aura``: the shares ``recompute_aura`` derives from the seeds
     (an affinity settled above 0 with no resonance keeps its row at 0, as
     ``set_aura_shares`` keeps it), and the Glimpse ``_glimpse`` writes."""
-    from world.magic.constants import GlimpseState  # noqa: PLC0415
+    from world.magic.constants import GlimpseMemory, GlimpseState  # noqa: PLC0415
     from world.magic.models import CharacterAuraShare  # noqa: PLC0415
     from world.magic.models.aura import share_lead_key  # noqa: PLC0415
     from world.magic.services.aura import rounded_aura_shares  # noqa: PLC0415
+    from world.magic.services.glimpse import glimpse_left_to_write  # noqa: PLC0415
     from world.magic.types import AffinityShare  # noqa: PLC0415
 
     picks = plan.picks
@@ -1846,6 +1856,12 @@ def _aura(
         )
     shares.sort(key=lambda share: share_lead_key(share, share.percent))
     story = picks.glimpse_story or ""
+    # ``_glimpse`` stores a Glimpse left for later as remembered (#5292).
+    memory = (
+        GlimpseMemory.REMEMBERED
+        if picks.glimpse_memory == GlimpseMemory.LATER
+        else GlimpseMemory(picks.glimpse_memory)
+    )
     if story.strip():
         state = GlimpseState.COMPLETE
     elif tags:
@@ -1865,11 +1881,17 @@ def _aura(
         dominant_affinity=shares[0].affinity.name if shares else "",
         glimpse_story=story,
         glimpse_state=state,
+        glimpse_memory=memory,
         glimpse_tags=[
             GlimpseTagEntry(id=tag.pk, axis=tag.axis, name=tag.name, description=tag.description)
             for tag in tags
         ],
-        can_finish_glimpse=state != GlimpseState.COMPLETE,
+        can_finish_glimpse=glimpse_left_to_write(
+            memory=memory,
+            story=story,
+            answered_axes={tag.axis for tag in tags},
+            path_id=plan.draft.selected_path_id,
+        ),
     )
 
 
