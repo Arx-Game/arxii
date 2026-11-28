@@ -10,8 +10,9 @@
  * written yet keeps the muted italic lead-in line of #5191 ("How It Felt:"),
  * so the stage is never bare.
  *
- * Its answers are the life page's cards (`ul.stances.grid.pair` of
- * `button.stance`): one width, two across (one on a phone), the name over its
+ * Its answers are the life page's cards in look (`ul.stances.grid.pair` of
+ * `button.stance`; the life page's own card is a box picked by its name,
+ * #5206): one width, two across (one on a phone), the name over its
  * description. Every part takes one answer (owner ruling 2026-11-24), so every
  * mark is round and a second pick replaces the first; the square mark and the
  * "choose any" tag stay for a part set to take several, which none is.

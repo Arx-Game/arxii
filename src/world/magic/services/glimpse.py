@@ -31,13 +31,14 @@ from world.magic.constants import (
 from world.magic.models.glimpse import CharacterGlimpseTag
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Collection, Iterable, Mapping, Sequence
 
     from world.character_creation.models import DistinctionOffer
     from world.distinctions.models import CharacterDistinction
     from world.magic.models.affinity import Affinity
     from world.magic.models.aura import CharacterAura
     from world.magic.models.glimpse import GlimpseTag
+    from world.magic.types import AffinityShare
 
 
 def refresh_glimpse_state(aura: CharacterAura) -> GlimpseState:
@@ -241,16 +242,33 @@ def player_can_finish_glimpse(aura: CharacterAura, *, path_id: int | None) -> bo
     alone). Never with no memory: a story settles that Glimpse. Read by the sheet for
     its "Finish your Glimpse" door; ``write_glimpse`` is what enforces the rule.
     """
+    return glimpse_left_to_write(
+        memory=aura.glimpse_memory,
+        story=aura.glimpse_story,
+        answered_axes={row.tag.axis for row in aura.cached_glimpse_tags},
+        path_id=path_id,
+    )
+
+
+def glimpse_left_to_write(
+    *, memory: str, story: str, answered_axes: Collection[str], path_id: int | None
+) -> bool:
+    """The read half of ``player_can_finish_glimpse``, from plain values (#5206).
+
+    ``memory`` is the ``GlimpseMemory`` the character holds, ``story`` the Glimpse's
+    prose and ``answered_axes`` the axes that have an answer. The waiting sheet asks
+    this of a draft, before the character and its aura exist.
+    """
     from django.db.models import Q  # noqa: PLC0415
 
     from world.magic.models.glimpse import GlimpseTag  # noqa: PLC0415
 
-    writable = glimpse_axes_asked(aura.glimpse_memory)
+    writable = glimpse_axes_asked(memory)
     if not writable:
         return False
-    if not aura.glimpse_story.strip():
+    if not story.strip():
         return True
-    unanswered = writable - {row.tag.axis for row in aura.cached_glimpse_tags}
+    unanswered = writable - set(answered_axes)
     if not unanswered:
         return False
     for_path = Q(paths__isnull=True)
@@ -503,6 +521,7 @@ def apply_glimpse_affinity_nudge(
     once.
     """
     from world.magic.models.glimpse import GlimpseTag  # noqa: PLC0415
+    from world.magic.services.aura import set_settled_shares  # noqa: PLC0415
 
     if tags is None:
         tag_ids = list(
@@ -518,43 +537,59 @@ def apply_glimpse_affinity_nudge(
         ]
     if not tag_ids:
         return
+    nudging = list(GlimpseTag.objects.filter(pk__in=tag_ids).select_related("affinity"))
+    settled = {
+        share.affinity_id: (share.affinity, Decimal(share.settled_percent))
+        for share in aura.cached_shares
+    }
+    nudged = glimpse_nudged_shares(settled, nudging)
+    if nudged is not None:
+        set_settled_shares(aura, nudged)
+
+
+def glimpse_nudged_shares(
+    settled: Mapping[int, tuple[Affinity, Decimal]], tags: Iterable[GlimpseTag]
+) -> list[AffinityShare] | None:
+    """The settled shares after the Glimpse's nudge, or None when no tag nudges (#5206).
+
+    ``settled`` maps an affinity pk to the affinity and its settled percent; ``tags`` are
+    the character's chosen Glimpse tags. Each TONE or TRIGGER tag with an ``affinity``
+    shifts that affinity by ``GLIMPSE_AFFINITY_NUDGE_PERCENT`` points, taken evenly from
+    the others, then the shares are clamped to 0-100 and scaled to sum to 100. The pure half
+    of ``apply_glimpse_affinity_nudge``; the waiting sheet computes a new character's aura
+    with it before the character exists.
+    """
+    from world.magic.types import AffinityShare  # noqa: PLC0415
 
     affinity_counts: dict[int, int] = {}
     affinities: dict[int, Affinity] = {}
-    for tag in GlimpseTag.objects.filter(pk__in=tag_ids).select_related("affinity"):
-        if tag.affinity is None:
+    for tag in tags:
+        if tag.axis not in GLIMPSE_NUDGE_AXES or tag.affinity_id is None:
             continue
-        affinities[tag.affinity.pk] = tag.affinity
-        affinity_counts[tag.affinity.pk] = affinity_counts.get(tag.affinity.pk, 0) + 1
-
+        affinities[tag.affinity_id] = tag.affinity
+        affinity_counts[tag.affinity_id] = affinity_counts.get(tag.affinity_id, 0) + 1
     if not affinity_counts:
-        return
-
-    from world.magic.services.aura import set_settled_shares  # noqa: PLC0415
-    from world.magic.types import AffinityShare  # noqa: PLC0415
+        return None
 
     values: dict[int, Decimal] = {}
-    for share in aura.cached_shares:
-        affinities[share.affinity_id] = share.affinity
-        values[share.affinity_id] = Decimal(share.settled_percent)
+    for pk, (affinity, percent) in settled.items():
+        affinities[pk] = affinity
+        values[pk] = Decimal(percent)
     for pk in affinity_counts:
         values.setdefault(pk, Decimal(0))
     _spread_nudges(values, affinity_counts)
 
-    # Clamp to [0, 100] and scale so the shares sum to 100; set_aura_shares fixes the
+    # Clamp to [0, 100] and scale so the shares sum to 100; set_settled_shares fixes the
     # last cent of rounding.
     clamped = {pk: max(Decimal(0), min(Decimal(100), v)) for pk, v in values.items()}
     total = sum(clamped.values())
     if total == 0:
-        return
-    set_settled_shares(
-        aura,
-        [
-            AffinityShare(affinity=affinities[pk], percent=v * Decimal(100) / total)
-            for pk, v in sorted(clamped.items())
-            if v > 0
-        ],
-    )
+        return None
+    return [
+        AffinityShare(affinity=affinities[pk], percent=v * Decimal(100) / total)
+        for pk, v in sorted(clamped.items())
+        if v > 0
+    ]
 
 
 def _spread_nudges(values: dict[int, Decimal], affinity_counts: dict[int, int]) -> None:
