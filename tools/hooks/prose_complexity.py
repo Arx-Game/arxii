@@ -128,7 +128,7 @@ def score_sentence(sentence: str) -> Finding:
         finding.score += SENTENCE_BUDGET + 1
         finding.reasons.append(
             f"', {trailing[0].lower()} ...' clause uses '{back[0].lower()}' for things the "
-            "main clause named: name them again, in a sentence of their own"
+            "main clause named: name them again in a sentence of their own"
         )
     elif trailing:
         # A plain ", which has no age field" is fine on its own; it adds a little.
