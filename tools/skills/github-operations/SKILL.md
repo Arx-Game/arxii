@@ -1,7 +1,7 @@
 ---
 name: github-operations
 compatibility: polytoken
-description: Use before any GitHub operation via the gh CLI — creating/editing/closing/commenting on issues or PRs, assigning, labelling, or referencing an issue/PR number. Especially right after gh issue create / gh pr create when you need the new number, or when about to mutate an issue you "know" the number of.
+description: Use before any GitHub operation via the gh CLI — creating/editing/closing/commenting on issues or PRs, assigning, labelling, or referencing an issue/PR number, and when writing an issue or PR title or a summary of changes. Especially right after gh issue create / gh pr create when you need the new number, or when about to mutate an issue you "know" the number of.
 ---
 
 # GitHub Operations (gh CLI)
@@ -64,6 +64,40 @@ gh issue view 651 --json number,title         # ← verify 651, NOT 652
    On one line, GitHub closes only the first: `Closes #1, closes #2, closes #3` and
    `Closes #1 #2 #3` both leave `#2` and `#3` open, to be closed by hand (owner, #4922).
    The `commit-msg` hook and the `spec-evidence` PR-body check refuse a line holding two.
+8. **A title says what kind of change it is, in a few plain words.** Write it when you
+   file the issue: the PR takes its title from the issue (`open-pr.sh`), so a bad
+   issue title becomes a bad PR title and then a bad commit on `main`. The reader
+   should know from the title alone whether this is a bug fix, a cleanup, a new
+   feature or a reorganization. The list of individual changes goes in the body.
+   - Bad: "Character creation: Review's age link opens Appearance, no family heading
+     over nothing, the careers allowance said once, and the stage list in plain words".
+     That is four changes joined into one sentence, and none of them says whether it
+     is a fix or a redesign.
+   - Good: "Character creation fixes and cleanup".
+
+   A long title is a smell, but length is not the point. A short title can still
+   hide its intent. Ask whether a reader knows from the title what kind of work
+   this is.
+9. **Describe each change in time order: what was wrong before, then what happens
+   now.** A PR summary, a commit body or a fix list states the old behavior with a
+   past-tense word ("Previously", "used to") and the new behavior with "Now". It says
+   which of the two was the problem. Never describe a change in the present tense
+   alone, because the reader cannot tell whether you are describing the bug or the fix.
+   - Bad: "Review's Age and Birthday rows open Appearance, where both are asked.
+     They opened Heritage, which has no field for either."
+   - Good: "Previously, Review's Age and Birthday rows opened the Heritage stage,
+     which has no age or birthday fields. Now they open Appearance, which has both
+     fields."
+
+   Each sentence also names its own things. Do not end a sentence with a clause that
+   only makes sense after rereading the one before it (", where both are asked",
+   ", which has no field for either"). Say "the age and birthday fields", not "both"
+   or "either".
+
+   Before `gh issue create` or `gh pr create`, run
+   `python3 tools/hooks/prose_complexity.py --title "<title>" <body-file>` and look at
+   each sentence it lists. A PreToolUse hook runs the same check on the command and
+   shows the list, but by then the text has been posted, so check first.
 
 ## Quick reference
 

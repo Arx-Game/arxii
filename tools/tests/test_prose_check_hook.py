@@ -1,0 +1,71 @@
+"""The advisory hook that points out hard-to-read sentences in an issue or PR.
+
+Each test pipes a PreToolUse payload into the installed copy of the hook, the way
+Claude Code runs it, and reads the advice back from stdout. The sample sentences
+are the owner's own examples from PR #5332 (2026-11-28) and the rewrites the
+owner gave for them.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import subprocess
+
+from hooks.install import run
+import pytest
+
+BAD_TITLE = (
+    "Character creation: Review's age link opens Appearance, no family heading over "
+    "nothing, the careers allowance said once, and the stage list in plain words"
+)
+BAD_BODY = (
+    "Review's Age and Birthday rows open Appearance, where both are asked. "
+    "They opened Heritage, which has no field for either."
+)
+GOOD_BODY = (
+    "Previously, Review's Age and Birthday rows opened heritage, which didn't contain "
+    "age or birthday fields. Now it opens appearance, which contains their fields."
+)
+
+
+@pytest.fixture
+def installed(tmp_path: Path) -> str:
+    run(tmp_path)
+    settings = json.loads((tmp_path / "settings.json").read_text())
+    [group] = [g for g in settings["hooks"]["PreToolUse"] if g["matcher"] == "Bash"]
+    return group["hooks"][0]["command"]
+
+
+def advise(command: str, gh_command: str) -> str:
+    stdin = {"tool_name": "Bash", "tool_input": {"command": gh_command}}
+    result = subprocess.run(
+        ["sh", "-c", command], input=json.dumps(stdin), capture_output=True, text=True, check=False
+    )
+    assert result.returncode == 0, result.stderr
+    if not result.stdout:
+        return ""
+    return json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"]
+
+
+def test_a_title_listing_four_changes_is_pointed_out(installed):
+    text = advise(installed, f'gh issue create --title "{BAD_TITLE}" --body "Fine."')
+    assert "lists 4 things" in text
+
+
+def test_a_clause_that_points_back_with_both_or_either_is_pointed_out(installed, tmp_path):
+    body = tmp_path / "body.md"
+    body.write_text(BAD_BODY)
+    text = advise(installed, f"gh pr edit 12 --body-file {body}")
+    assert "where both are asked" in text
+    assert "which has no field for either" in text
+
+
+def test_the_owners_rewrite_and_a_plain_title_pass_silently(installed):
+    command = f'gh issue create --title "Character creation fixes and cleanup" --body "{GOOD_BODY}"'
+    assert advise(installed, command) == ""
+
+
+def test_commands_that_post_nothing_are_ignored(installed):
+    assert advise(installed, f'gh issue view 5 && echo "{BAD_BODY}"') == ""
+    assert advise(installed, "gh issue create --title 'unterminated") == ""
