@@ -35,6 +35,15 @@ BACK_POINTER = re.compile(
     r"\b(both|either|neither|the former|the latter|each other)\b(?!\s+(?:of|the|a|an)\b)",
     re.IGNORECASE,
 )
+# ", with the owner's examples", ", in the beat's own prompt": a comma and then a
+# preposition leaves the reader to guess how the phrase relates to the sentence
+# (used for it? shown in it? caused by it?). A verb usually says it outright.
+PREPOSITIONS = (
+    "with|without|for|by|in|at|on|from|to|of|via|through|under|over|after|before|"
+    "into|onto|within|across|against|despite|per|among|between|beside|besides"
+)
+SET_PHRASES = "example|instance|short|turn|fact|particular|general|addition|contrast|case"
+COMMA_PREPOSITION = re.compile(rf",\s+({PREPOSITIONS})\b(?!\s+(?:{SET_PHRASES})\b)", re.IGNORECASE)
 CLAUSE_JOIN = re.compile(r",\s+(and|but|so|while|though|although|because)\b", re.IGNORECASE)
 CODE_SPAN = re.compile(r"`[^`]*`")
 QUOTED = re.compile(r"\"[^\"]*\"|“[^”]*”")
@@ -128,6 +137,14 @@ def score_sentence(sentence: str) -> Finding:
     elif back:
         finding.score += 1
         finding.reasons.append(f"'{back[0].lower()}' points back instead of naming its things")
+    preposition = COMMA_PREPOSITION.search(unquoted)
+    if preposition:
+        word = preposition.group(1).lower()
+        finding.score += SENTENCE_BUDGET + 1
+        finding.reasons.append(
+            f"', {word} ...' leaves the reader to guess how it relates to the sentence: "
+            "can a verb say it (using, containing, shown in, caused by)"
+        )
     joins = CLAUSE_JOIN.findall(unquoted)
     if joins:
         finding.score += len(joins)

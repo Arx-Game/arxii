@@ -13,10 +13,10 @@ self-direction (e.g. "Checking whether the skill expects a reviewer dispatch
 step." — not "Does the skill expect a reviewer dispatch step?"). When in doubt, no
 `?` in user-facing text outside `AskUserQuestion`.
 
-**Heavy replies to the owner are checked by a script before they are sent.** A
-reply that carries a question or a decision, or runs past a few sentences, is
-piped through `python3 tools/hooks/prose_complexity.py -`, which takes under a
-second and no tokens. Rewrite each sentence it lists if a plainer version
+**Heavy replies to the owner are checked by a script before they are sent.** Pipe
+a reply through `python3 tools/hooks/prose_complexity.py -` when it carries a
+question or a decision or runs past a few sentences. The script takes under a
+second and costs no tokens. Rewrite each sentence it lists if a plainer version
 exists, and never chop one into fragments to lower its score. Short status lines,
 Fable-family sessions and subagents skip it. Text that lasts (issue bodies,
 specs, PR bodies and demos) also goes to the `plain-prose-reviewer` agent (Haiku,

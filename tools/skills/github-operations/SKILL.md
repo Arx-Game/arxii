@@ -86,13 +86,17 @@ gh issue view 651 --json number,title         # ← verify 651, NOT 652
    - Bad: "Review's Age and Birthday rows open Appearance, where both are asked.
      They opened Heritage, which has no field for either."
    - Good: "Previously, Review's Age and Birthday rows opened the Heritage stage,
-     which has no age or birthday fields. Now they open Appearance, which has both
-     fields."
+     which has no age or birthday fields. Now they open Appearance, which has the age
+     and birthday fields."
 
    Each sentence also names its own things. Do not end a sentence with a clause that
    only makes sense after rereading the one before it (", where both are asked",
    ", which has no field for either"). Say "the age and birthday fields", not "both"
    or "either".
+
+   A comma followed by a preposition is a similar habit: "two new rules, with the
+   owner's examples" leaves the reader to guess how the examples relate to the
+   rules. Use a verb that says it: "two new rules that use the owner's examples".
 
    Before `gh issue create` or `gh pr create`, run
    `python3 tools/hooks/prose_complexity.py --title "<title>" <body-file>` and look at

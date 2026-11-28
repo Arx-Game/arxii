@@ -86,3 +86,16 @@ def test_code_blocks_are_skipped_and_prose_under_a_heading_is_read(installed, tm
     text = advise(installed, f"gh issue create --title T --body-file {body}")
     assert "where both are asked" in text
     assert "which has no field for either" not in text
+
+
+def test_a_comma_and_preposition_phrase_is_pointed_out(installed):
+    command = (
+        "gh pr create --title T --body \"The skill has two new rules, with the owner's "
+        "examples. The skill has two new rules that use the owner's examples.\""
+    )
+    text = advise(installed, command)
+    assert "', with ...'" in text
+    assert "rules that use" not in text
+    text = advise(installed, 'gh issue comment 5 --body "It says it once, in the prompt."')
+    assert "', in ...'" in text
+    assert advise(installed, 'gh issue comment 5 --body "Some, for example, are fine."') == ""
