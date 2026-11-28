@@ -67,7 +67,7 @@ def clear_glimpse_lines(apps, schema_editor):
 
 
 class Migration(migrations.Migration):
-    dependencies = [("arxii", "0484_affinity_skill_affinity_spend_worth_floor_percent_and_more")]
+    dependencies = [("arxii", "0485_tradition_taught_skills_and_more")]
 
     operations = [
         migrations.RunPython(clear_glimpse_lines, migrations.RunPython.noop),
