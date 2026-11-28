@@ -11,6 +11,9 @@ GH
 chmod +x "$tmp/gh"
 export PATH="$tmp:$PATH"
 export ROLLUP="$tmp/rollup.json"
+export WATCH_CI_THREADS_JSON_FILE="$tmp/threads.json"
+echo '{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[]}}}}}' \
+  >"$WATCH_CI_THREADS_JSON_FILE"
 
 # A copy with a one-second hard cap, so a held-pending rollup times out quickly.
 short_script="$tmp/watch-ci-short.sh"
