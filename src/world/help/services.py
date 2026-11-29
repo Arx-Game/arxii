@@ -117,7 +117,8 @@ def hover_text_of(entry: HelpEntry) -> str:
     return row.text if row is not None else ""
 
 
-def _set_aliases(entry: HelpEntry, aliases: Iterable[str]) -> None:
+def set_aliases(entry: HelpEntry, aliases: Iterable[str]) -> None:
+    """Make ``aliases`` the entry's aliases, dropping any that repeats its own name."""
     own = normalize_name(entry.db_key)
     wanted = {" ".join(alias.split()) for alias in aliases}
     wanted = {alias for alias in wanted if alias and normalize_name(alias) != own}
@@ -172,7 +173,7 @@ def save_help_entry(  # noqa: PLR0913 - one argument per thing an entry holds
         hover.text = hover_text
     _credit(hover, contributor)
     hover.save()
-    _set_aliases(entry, alias_list)
+    set_aliases(entry, alias_list)
     return entry
 
 

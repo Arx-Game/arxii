@@ -7,6 +7,7 @@ from django.contrib import admin
 from django.utils.html import format_html
 
 from world.admin_utils import OneRowPerFormSet
+from world.character_creation.cg_copy import before_text_change, rename_conflict
 from world.character_creation.constants import OfferArrival, OfferChapter
 from world.character_creation.models import (
     AppearanceSection,
@@ -525,12 +526,44 @@ class DraftApplicationAdmin(admin.ModelAdmin):
     inlines = [DraftApplicationCommentInline]
 
 
+#: The one prose field of a ``CGExplanation`` row.
+_COPY_TEXT_FIELD = "text"
+
+
+class CGExplanationForm(forms.ModelForm):
+    """Refuses a reworded heading that would strand its help entry (#5346).
+
+    No ``Meta``: the admin builds the form for its own model and field list.
+    """
+
+    def clean(self):
+        cleaned = super().clean() or {}
+        key = cleaned.get("key") or self.instance.key
+        if key and _COPY_TEXT_FIELD in cleaned:
+            conflict = rename_conflict(key, cleaned[_COPY_TEXT_FIELD])
+            if conflict is not None:
+                raise forms.ValidationError({_COPY_TEXT_FIELD: conflict})
+        return cleaned
+
+
 @admin.register(CGExplanation)
 class CGExplanationAdmin(admin.ModelAdmin):
+    form = CGExplanationForm
     list_display = ["key", "truncated_text", "help_text"]
     list_editable = ["help_text"]
     search_fields = ["key", "text", "help_text"]
     ordering = ["key"]
+
+    def save_model(self, request, obj, form, change):
+        """Keep the text a save replaces and keep a reworded heading's help entry (#5346).
+
+        The same step the in-place staff editor runs (``cg_copy.before_text_change``), so
+        an edit made here is as recoverable as one made on the page.
+        """
+        if _COPY_TEXT_FIELD in form.changed_data:
+            old = form.initial.get(_COPY_TEXT_FIELD, "") if change else ""
+            before_text_change(obj, old, obj.text, request.user)
+        super().save_model(request, obj, form, change)
 
     @admin.display(description="Text")
     def truncated_text(self, obj):

@@ -34,6 +34,14 @@ class HelpEntryCase(JourneyCase):
             username="warden", password="pw", is_staff=True, is_superuser=True
         )
 
+    def give_a_telnet_screen(self) -> None:
+        """Evennia's ``help`` pages its text to a session; a journey character has none."""
+        session = MagicMock(protocol_key="telnet")
+        session.protocol_flags = {"SCREENWIDTH": {0: 78}, "SCREENHEIGHT": {0: 100}}
+        screen = patch.object(self.brenna.sessions, "get", return_value=[session])
+        screen.start()
+        self.addCleanup(screen.stop)
+
     def write_beginnings(self) -> int:
         """Staff save the Beginnings entry through the API; returns its id."""
         response = self.api(self.staff).post(
@@ -73,14 +81,6 @@ class ReadingAnEntryTests(HelpEntryCase):
                 self.assertEqual([row["name"] for row in found.data["results"]], ["Beginnings"])
         nothing = self.api(self.player).get(ENTRIES, {"name": "Heritage"})
         self.assertEqual(nothing.data["results"], [])
-
-    def give_a_telnet_screen(self) -> None:
-        """Evennia's ``help`` pages its text to a session; a journey character has none."""
-        session = MagicMock(protocol_key="telnet")
-        session.protocol_flags = {"SCREENWIDTH": {0: 78}, "SCREENHEIGHT": {0: 100}}
-        screen = patch.object(self.brenna.sessions, "get", return_value=[session])
-        screen.start()
-        self.addCleanup(screen.stop)
 
     def test_telnet_help_prints_the_main_text_and_not_the_mouse_over_text(self) -> None:
         self.write_beginnings()
@@ -187,3 +187,276 @@ class SavingAnEntryTests(HelpEntryCase):
                 {status.HTTP_403_FORBIDDEN, status.HTTP_405_METHOD_NOT_ALLOWED},
             )
         self.assertTrue(HelpEntry.objects.filter(pk=entry_id).exists())
+
+
+COPY = "/api/character-creation/copy/"
+
+
+def write_routes() -> list[tuple[str, str, str]]:
+    """Every (method, url name, route kind) the help and CG copy routers can be written
+    or staff-read through, found by walking the routers themselves.
+
+    A route added to either viewset later appears here by itself, so a way to save that
+    forgets the staff gate fails ``OnlyStaffSaveTests`` without anyone listing it.
+    """
+    from world.character_creation.urls import router as cg_router
+    from world.help.urls import router as help_router
+
+    found: list[tuple[str, str, str]] = []
+    for router, prefixes in ((help_router, {"entries"}), (cg_router, {"copy"})):
+        for prefix, viewset, basename in router.registry:
+            if prefix not in prefixes:
+                continue
+            for route in router.get_routes(viewset):
+                mapping = router.get_method_map(viewset, route.mapping)
+                kind = "detail" if "{lookup}" in route.url else "list"
+                name = route.name.format(basename=basename)
+                found.extend((method, name, kind) for method in mapping)
+    return found
+
+
+class OnlyStaffSaveTests(HelpEntryCase):
+    """Owner ruling 2026-11-29: editing stays staff-only, and the build is careful about it."""
+
+    SAFE = frozenset({"get", "head", "options"})
+    #: Reads a player may make: the help list and one entry. Every other route is staff-only.
+    PLAYER_READS = frozenset({("get", "help-entry-list"), ("get", "help-entry-detail")})
+    REFUSED = frozenset({status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN})
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.entry_id = self.write_beginnings()
+        self.api(self.staff).put(f"{COPY}heritage_heading/", {"text": "Heritage"}, format="json")
+        self.api(self.staff).put(
+            f"{COPY}heritage_heading/", {"text": "Your Heritage"}, format="json"
+        )
+
+    def url_for(self, name: str, kind: str) -> str:
+        from django.urls import reverse
+
+        if name.startswith("help-entry"):
+            args = [self.entry_id] if kind == "detail" else []
+            return reverse(name, args=args)
+        args = ["heritage_heading"] if kind == "detail" else []
+        return reverse(f"character_creation:{name}", args=args)
+
+    def snapshot(self) -> tuple[object, ...]:
+        from world.character_creation.models import (
+            CGExplanation,
+            CGExplanationVersion,
+        )
+
+        return (
+            list(HelpEntry.objects.values_list("db_key", "db_entrytext", "db_lock_storage")),
+            list(HelpHoverText.objects.values_list("entry_id", "text")),
+            HelpTextVersion.objects.count(),
+            list(CGExplanation.objects.values_list("key", "text")),
+            CGExplanationVersion.objects.count(),
+        )
+
+    def test_the_routers_have_routes_to_walk(self) -> None:
+        routes = write_routes()
+        names = {name for _method, name, _kind in routes}
+        self.assertLessEqual(
+            {"help-entry-list", "help-entry-detail", "help-entry-restore", "cg-copy-detail"},
+            names,
+        )
+
+    def test_a_player_and_a_signed_out_visitor_cannot_save_or_staff_read_anything(self) -> None:
+        before = self.snapshot()
+        body = {
+            "name": "Beginnings",
+            "text": "Defaced.",
+            "hover_text": "Defaced.",
+            "aliases": [],
+            "version": 1,
+            "previous_text": "",
+        }
+        for who, account in (("player", self.player), ("signed out", None)):
+            client = self.api(account)
+            for method, name, kind in write_routes():
+                if method in {"head", "options"}:
+                    continue
+                if account is not None and (method, name) in self.PLAYER_READS:
+                    continue
+                with self.subTest(who=who, method=method, route=name):
+                    url = self.url_for(name, kind)
+                    response = getattr(client, method)(url, body, format="json")
+                    self.assertIn(response.status_code, self.REFUSED, response.content)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_no_route_accepts_a_delete_from_staff(self) -> None:
+        before = self.snapshot()
+        for _method, name, kind in write_routes():
+            with self.subTest(route=name):
+                response = self.api(self.staff).delete(self.url_for(name, kind))
+                self.assertEqual(response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_a_gm_who_is_not_staff_cannot_save(self) -> None:
+        response = self.api(self.player).put(
+            f"{COPY}heritage_heading/", {"text": "Defaced."}, format="json"
+        )
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+
+class EditingCopyInPlaceTests(HelpEntryCase):
+    def save_copy(self, key: str, text: str, **extra: str):
+        return self.api(self.staff).put(f"{COPY}{key}/", {"text": text, **extra}, format="json")
+
+    def test_rewording_a_heading_renames_its_help_entry_and_keeps_the_old_words(self) -> None:
+        self.save_copy("heritage_beginnings_heading", "Your Beginnings")
+        created = self.api(self.staff).post(
+            ENTRIES, {"name": "Your Beginnings", "text": MAIN_TEXT}, format="json"
+        )
+        entry_id = created.data["id"]
+
+        response = self.save_copy("heritage_beginnings_heading", "Beginnings")
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+
+        entry = self.api(self.player).get(f"{ENTRIES}{entry_id}/").data
+        self.assertEqual(entry["name"], "Beginnings")
+        self.assertEqual(entry["aliases"], ["your beginnings"])
+        self.give_a_telnet_screen()
+        self.assertIn(MAIN_TEXT, self.telnet(self.brenna, "help your beginnings"))
+
+    def test_a_heading_with_no_row_yet_is_found_by_the_words_the_page_showed(self) -> None:
+        created = self.api(self.staff).post(
+            ENTRIES, {"name": "Your Heritage", "text": MAIN_TEXT}, format="json"
+        )
+        response = self.save_copy("heritage_heading", "Heritage", previous_text="Your Heritage")
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        entry = self.api(self.player).get(f"{ENTRIES}{created.data['id']}/").data
+        self.assertEqual(entry["name"], "Heritage")
+
+    def test_rewording_to_words_another_entry_uses_is_refused_and_nothing_changes(self) -> None:
+        self.save_copy("heritage_heading", "Your Heritage")
+        self.api(self.staff).post(ENTRIES, {"name": "Your Heritage", "text": "One."}, format="json")
+        self.api(self.staff).post(ENTRIES, {"name": "Beginnings", "text": "Two."}, format="json")
+
+        response = self.save_copy("heritage_heading", "Beginnings")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(
+            self.api(self.staff).get(f"{COPY}heritage_heading/").data["text"], "Your Heritage"
+        )
+        self.assertEqual(
+            sorted(HelpEntry.objects.values_list("db_key", flat=True)),
+            ["Beginnings", "Your Heritage"],
+        )
+
+    def test_a_changed_paragraph_is_kept_and_can_be_put_back(self) -> None:
+        self.save_copy("heritage_intro", "The first wording.")
+        self.save_copy("heritage_intro", "")
+        self.assertEqual(
+            self.api().get("/api/character-creation/explanations/").data["heritage_intro"], ""
+        )
+
+        versions = self.api(self.staff).get(f"{COPY}heritage_intro/versions/").data
+        self.assertEqual([row["text"] for row in versions], ["The first wording."])
+        self.assertEqual(versions[0]["saved_by"], "warden")
+
+        restored = self.api(self.staff).post(
+            f"{COPY}heritage_intro/restore/", {"version": versions[0]["id"]}, format="json"
+        )
+        self.assertEqual(restored.data["text"], "The first wording.")
+
+    def test_a_save_credits_the_staff_account(self) -> None:
+        from world.character_creation.models import CGExplanation
+
+        self.save_copy("heritage_intro", "The first wording.")
+        row = CGExplanation.objects.get(key="heritage_intro")
+        self.assertEqual(row.written_by.name, "warden")
+
+
+def untouched_post(page) -> dict[str, str | list[str]]:
+    """What a browser posts for an admin form page with nothing edited."""
+
+    def filled(bound_fields) -> dict[str, str | list[str]]:
+        data: dict[str, str | list[str]] = {}
+        for bound in bound_fields:
+            value = bound.value()
+            if isinstance(value, bool):
+                if value:
+                    data[bound.html_name] = "on"
+            elif isinstance(value, (list, tuple)):
+                data[bound.html_name] = [str(item) for item in value]
+            else:
+                data[bound.html_name] = "" if value is None else str(value)
+        return data
+
+    data = filled(page.context["adminform"].form)
+    for inline in page.context["inline_admin_formsets"]:
+        data.update(filled(inline.formset.management_form))
+        for form in inline.formset.forms:
+            data.update(filled(form))
+    return data
+
+
+class AdminPageTests(HelpEntryCase):
+    """The two admin pages keep what a save replaces, the same as the page editor."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.client.force_login(self.staff)
+
+    def post_form(self, url: str, **changes: str) -> None:
+        page = self.client.get(url)
+        self.assertEqual(page.status_code, status.HTTP_200_OK)
+        data = untouched_post(page)
+        data.update(changes)
+        response = self.client.post(url, data)
+        self.assertEqual(response.status_code, status.HTTP_302_FOUND, response.content[:2000])
+
+    def test_the_help_page_saves_the_mouse_over_text_and_the_aliases(self) -> None:
+        from django.urls import reverse
+
+        self.post_form(
+            reverse("admin:help_helpentry_add"),
+            db_key="Beginnings",
+            db_entrytext=MAIN_TEXT,
+            hover_text=HOVER_TEXT,
+            aliases="Beginning, Start",
+        )
+        row = self.api(self.player).get(ENTRIES, {"name": "start"}).data["results"][0]
+        self.assertEqual(row["name"], "Beginnings")
+        self.assertEqual(row["hover_text"], HOVER_TEXT)
+        self.assertEqual(row["aliases"], ["beginning", "start"])
+
+    def test_the_help_page_keeps_the_text_a_save_replaces(self) -> None:
+        from django.urls import reverse
+
+        entry_id = self.write_beginnings()
+        self.post_form(
+            reverse("admin:help_helpentry_change", args=[entry_id]),
+            db_entrytext="Rewritten on the admin page.",
+            hover_text="A new mouse-over text.",
+        )
+        kept = {(v.field, v.text) for v in HelpTextVersion.objects.filter(entry_id=entry_id)}
+        self.assertEqual(kept, {(HelpTextField.TEXT, MAIN_TEXT), (HelpTextField.HOVER, HOVER_TEXT)})
+        detail = self.api(self.player).get(f"{ENTRIES}{entry_id}/").data
+        self.assertEqual(detail["text"], "Rewritten on the admin page.")
+        self.assertEqual(detail["hover_text"], "A new mouse-over text.")
+        self.assertEqual(detail["aliases"], ["beginning"])
+
+    def test_the_cg_explanations_page_keeps_the_text_and_the_help_link(self) -> None:
+        from django.urls import reverse
+
+        from world.character_creation.models import (
+            CGExplanation,
+            CGExplanationVersion,
+        )
+
+        self.api(self.staff).put(
+            f"{COPY}heritage_heading/", {"text": "Your Heritage"}, format="json"
+        )
+        created = self.api(self.staff).post(
+            ENTRIES, {"name": "Your Heritage", "text": MAIN_TEXT}, format="json"
+        )
+        row = CGExplanation.objects.get(key="heritage_heading")
+        self.post_form(reverse("admin:arxii_cgexplanation_change", args=[row.pk]), text="Heritage")
+
+        self.assertEqual(
+            list(CGExplanationVersion.objects.values_list("text", flat=True)), ["Your Heritage"]
+        )
+        entry = self.api(self.player).get(f"{ENTRIES}{created.data['id']}/").data
+        self.assertEqual((entry["name"], entry["aliases"]), ("Heritage", ["your heritage"]))

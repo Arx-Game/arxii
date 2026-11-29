@@ -6,7 +6,7 @@ from django.db import models
 from django.db.models import QuerySet
 import django_filters
 
-from world.character_creation.models import DraftMarking
+from world.character_creation.models import CGExplanation, DraftMarking
 from world.character_sheets.models import Gender, Pronouns
 from world.classes.models import Path
 from world.covenants.models import CombatStyle
@@ -193,3 +193,13 @@ class DraftMarkingFilter(django_filters.FilterSet):
     class Meta:
         model = DraftMarking
         fields = ["kind", "body_region"]
+
+
+class CGCopyFilter(django_filters.FilterSet):
+    """Narrow the staff list of CG copy rows by a fragment of the key."""
+
+    key = django_filters.CharFilter(field_name="key", lookup_expr="icontains")
+
+    class Meta:
+        model = CGExplanation
+        fields = ["key"]

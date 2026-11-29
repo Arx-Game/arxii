@@ -46,6 +46,20 @@ def rename_conflict(key: str, text: str, *, previous_text: str = "") -> str | No
     return heading_rename_conflict(old if old is not None else previous_text, text)
 
 
+def before_text_change(row: CGExplanation, old: str, new: str, account: AccountDB | None) -> None:
+    """What every save of a CG copy row does before it writes the new words.
+
+    For a heading, the help entry that answered to the old words is renamed to the new
+    ones (raising ``ValidationError`` before anything is written when another entry
+    already uses them). For a saved row, the text being replaced is kept as a version.
+    The web editor and the admin page both call this, so neither can skip it.
+    """
+    if is_heading_key(row.key):
+        follow_heading_rename(old, new)
+    if row.pk and old and old != new:
+        CGExplanationVersion.objects.create(explanation=row, text=old, saved_by=account)
+
+
 @transaction.atomic
 def save_cg_copy(
     key: str,
@@ -62,13 +76,12 @@ def save_cg_copy(
     collision there raises ``ValidationError`` before anything is written.
     """
     row = CGExplanation.objects.filter(key=key).first()
-    old = row.text if row is not None else previous_text
-    if is_heading_key(key):
-        follow_heading_rename(old, text)
     if row is None:
         row = CGExplanation(key=key)
-    elif row.text and row.text != text:
-        CGExplanationVersion.objects.create(explanation=row, text=row.text, saved_by=account)
+        old = previous_text
+    else:
+        old = row.text
+    before_text_change(row, old, text, account)
     row.text = text
     if contributor is not None:
         row.written_by = contributor

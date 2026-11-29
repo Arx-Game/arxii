@@ -6,6 +6,7 @@ write changes words only. Nothing here deletes: an entry is removed on the admin
 
 from __future__ import annotations
 
+from http import HTTPMethod
 from typing import TYPE_CHECKING, Any, cast
 
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -126,7 +127,9 @@ class HelpEntryViewSet(
         return self._detail(self._save(request, self.get_object()))
 
     @extend_schema(responses=HelpTextVersionSerializer(many=True))
-    @action(detail=True, methods=["get"], permission_classes=_STAFF_ONLY, pagination_class=None)
+    @action(
+        detail=True, methods=[HTTPMethod.GET], permission_classes=_STAFF_ONLY, pagination_class=None
+    )
     def versions(self, request: Request, pk: str | None = None) -> Response:
         """The texts this entry held before each save, newest first. Staff only."""
         versions = HelpTextVersion.objects.filter(entry=self.get_object()).select_related(
@@ -135,7 +138,7 @@ class HelpEntryViewSet(
         return Response(HelpTextVersionSerializer(versions, many=True).data)
 
     @extend_schema(request=RestoreVersionSerializer, responses=HelpEntryDetailSerializer)
-    @action(detail=True, methods=["post"], permission_classes=_STAFF_ONLY)
+    @action(detail=True, methods=[HTTPMethod.POST], permission_classes=_STAFF_ONLY)
     def restore(self, request: Request, pk: str | None = None) -> Response:
         """Put an earlier version back. Staff only."""
         entry = self.get_object()
