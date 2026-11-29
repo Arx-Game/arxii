@@ -4655,7 +4655,8 @@ def turn_started_at(context: "RoundContext | None") -> datetime | None:
     if isinstance(context, CombatRoundContext):
         return context.participant.encounter.round_started_at
     if isinstance(context, SceneRoundContext):
-        return context.scene_round.round_started_at
+        # A scene round's first turn has no start stamp; it began when the round was opened.
+        return context.scene_round.round_started_at or context.scene_round.created_at
     return None
 
 
