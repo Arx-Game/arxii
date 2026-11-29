@@ -128,7 +128,7 @@ class SubstanceAdminTests(TestCase):
         self.assertEqual(SubstancePowerStep.objects.get(points_reached=1).power, 1)
 
     @tag("regression")
-    def test_the_charge_step_table_widens_its_name_column(self) -> None:
+    def test_the_charge_step_table_widens_its_name_columns(self) -> None:
         """Regression for #3771. A step name such as Overwhelming was cut off."""
         config = get_resonance_environment_config()
         self.client.force_login(self.staff)
@@ -136,14 +136,15 @@ class SubstanceAdminTests(TestCase):
 
         page = self.client.get(url).content.decode()
 
-        # The rule is on the page itself, and the table has the cells it selects.
+        # The rules are on the page itself, and the table has the cells they select.
         self.assertIn(
             ".kindling-config-inline table:has(th.column-added_share) th.column-name "
-            "{ width: 9rem; }",
+            "{ width: 7.5rem; }",
             page,
         )
-        self.assertIn('<th class="column-added_share', page)
-        self.assertIn('<th class="column-name', page)
+        self.assertIn(".kindling-config-inline th.column-kindled_strength { width: 6.5rem; }", page)
+        for column in ("added_share", "name", "kindled_strength"):
+            self.assertIn(f'<th class="column-{column}', page)
 
     def test_relation_sync_refuses_a_substance_in_both_sets(self) -> None:
         SubstanceRelationFactory(
