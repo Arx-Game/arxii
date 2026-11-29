@@ -27,6 +27,17 @@ if TYPE_CHECKING:
     from world.traits.models import CheckOutcome
 
 
+@dataclass(frozen=True)
+class PlaceCastScope:
+    """The cast whose roll is being made, as the place conditions' modifiers read it (#3771)."""
+
+    caster_id: int
+    #: The cast resonance's affinity; None for a roll that passes no affinity.
+    affinity_id: int | None
+    #: Place condition templates that add nothing to this cast.
+    exempt_condition_ids: frozenset[int]
+
+
 class AdvancementOutcome(models.TextChoices):
     """Outcome of a stage-advancement check on a ConditionInstance."""
 

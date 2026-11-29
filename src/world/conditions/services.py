@@ -10,7 +10,9 @@ Design principles:
 - Bidirectional modifiers (conditions can be good or bad depending on context)
 """
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -97,6 +99,7 @@ from world.conditions.types import (
     DamageInteractionResult,
     DecayTickSummary,
     InteractionResult,
+    PlaceCastScope,
     ResistanceModifierResult,
     RoundTickResult,
     SettledTickSummary,
@@ -3117,6 +3120,74 @@ def _priced_sized_modifier(
     return sized + step, step
 
 
+#: The cast being rolled right now (#3771); None outside a cast's own roll.
+_PLACE_CAST_SCOPE: ContextVar[PlaceCastScope | None] = ContextVar("place_cast_scope", default=None)
+
+
+@contextmanager
+def place_cast_scope(
+    caster_id: int,
+    affinity_id: int | None,
+    exempt_condition_ids: frozenset[int],
+) -> Iterator[None]:
+    """Let the caster's place condition modifiers reach the checks rolled inside (#3771).
+
+    A casting penalty applies only to casts of its own affinity: inside this block, a check
+    ``caster_id`` rolls reads the modifiers of the place condition whose pairing's source
+    affinity is ``affinity_id``, unless that condition is in ``exempt_condition_ids``. A None
+    ``affinity_id`` withholds every place condition, also inside an outer scope.
+    """
+    token = _PLACE_CAST_SCOPE.set(
+        PlaceCastScope(
+            caster_id=caster_id,
+            affinity_id=affinity_id,
+            exempt_condition_ids=exempt_condition_ids,
+        )
+    )
+    try:
+        yield
+    finally:
+        _PLACE_CAST_SCOPE.reset(token)
+
+
+def _withheld_place_conditions(target_id: int) -> frozenset[int]:
+    """Place condition template ids that add nothing to a check ``target_id`` rolls now."""
+    # Conditions sit below magic, so the pairing table is imported where it is read.
+    from world.magic.models import AffinityInteraction  # noqa: PLC0415
+
+    affinities = AffinityInteraction.objects.place_condition_affinities()
+    scope = _PLACE_CAST_SCOPE.get()
+    if scope is None or scope.caster_id != target_id:
+        return frozenset(affinities)
+    return frozenset(
+        condition_id
+        for condition_id, affinity_id in affinities.items()
+        if affinity_id != scope.affinity_id or condition_id in scope.exempt_condition_ids
+    )
+
+
+def place_condition_penalty(sheet: "CharacterSheet | None", check_type: CheckType) -> int:
+    """What the caster's place condition adds to this cast's roll of ``check_type`` (#3771).
+
+    For a cast roll that reads no other condition modifier (a chosen movement cast, an
+    enchanted Strike's technique roll). 0 outside ``place_cast_scope``, under a scope that
+    passes no affinity, with no sheet, and when no pairing names a place condition.
+    """
+    from world.magic.models import AffinityInteraction  # noqa: PLC0415
+
+    scope = _PLACE_CAST_SCOPE.get()
+    if sheet is None or scope is None or scope.affinity_id is None:
+        return 0
+    place_conditions = AffinityInteraction.objects.place_condition_affinities()
+    if not place_conditions:
+        return 0
+    return sum(
+        value
+        for instance, value, _vow_part in get_check_modifier(sheet, check_type).breakdown
+        if instance.condition_id in place_conditions
+    )
+
+
 def _check_modifier_for_target(
     target: "ObjectDB",  # noqa: OBJECTDB_PARAM
     check_type: CheckType,
@@ -3129,6 +3200,9 @@ def _check_modifier_for_target(
     only on the ObjectDB, so this helper is the reusable seam both
     ``get_check_modifier`` (sheet-owning bearer, own roll) and
     ``opponent_condition_opposition`` (ephemeral opponent, no sheet) delegate to.
+
+    A place condition (#3771) counts only inside ``place_cast_scope`` for ``target``'s own
+    cast of the matching affinity; every other condition counts on every roll.
 
     Args:
         target: The ObjectDB instance
@@ -3149,7 +3223,11 @@ def _check_modifier_for_target(
     if any(_is_sized(instance) for instance in active_instances):
         value_table = load_value_table(ModifierLane.CHECK)
 
+    withheld = _withheld_place_conditions(target.pk) if active_instances else frozenset()
+
     for instance in active_instances:
+        if instance.condition_id in withheld:
+            continue
         # Get modifiers: condition-level OR stage-specific (if at a stage)
         query = Q(condition=instance.condition)
         if instance.current_stage:

@@ -244,12 +244,14 @@ if TYPE_CHECKING:
     from world.checks.types import (
         CheckResult,
         ExtraTraitTerm,
+        ModifierBreakdown,
         ModifierContribution,
     )
     from world.conditions.models import ConditionInstance, TreatmentTemplate
     from world.conditions.types import TreatmentOutcome
     from world.magic.models import FuryTier, PendingAlteration, Resonance, Technique, Thread
     from world.magic.types import SoulfrayReveal
+    from world.magic.types.power_ledger import PowerLedger
     from world.magic.types.pull import CastPullDeclaration
     from world.roster.models import RosterTenure
     from world.scenes.boon_services import BoonAsk
@@ -1459,22 +1461,28 @@ def _resolve_action_against_persona(
         skill_term = technique_skill_term(character, action_request.technique)
         technique_terms = (skill_term,) if skill_term is not None else ()
         tech_check_type = action_template.check_type
-        technique_check_modifiers = 0
-        technique_breakdown = None
+        collect_modifiers: Callable[[], ModifierBreakdown] | None = None
         if tech_check_type is not None:
             from world.magic.services.surroundings import (  # noqa: PLC0415
                 surroundings_contributions,
             )
 
-            technique_breakdown = collect_check_modifiers(
-                action_request.initiator_persona.character_sheet,
-                tech_check_type,
-                scene=action_request.scene,
-                extra_traits=technique_terms,
-                # #5018: a surroundings restriction the room fails is a named penalty.
-                extra_contributions=surroundings_contributions(character, action_request.technique),
-            )
-            technique_check_modifiers = technique_breakdown.extra_modifiers_total
+            # Collected when the cast resolves (#3771), so the roll sees a place condition's
+            # new stage and the conditions the cast itself lays.
+            def _collect_modifiers() -> ModifierBreakdown:
+                return collect_check_modifiers(
+                    action_request.initiator_persona.character_sheet,
+                    tech_check_type,
+                    scene=action_request.scene,
+                    extra_traits=technique_terms,
+                    # #5018: a surroundings restriction the room fails is a named penalty.
+                    extra_contributions=surroundings_contributions(
+                        character, action_request.technique
+                    ),
+                )
+
+            collect_modifiers = _collect_modifiers
+
         result = _resolve_enhanced_action(
             character=character,
             technique=action_request.technique,
@@ -1482,22 +1490,14 @@ def _resolve_action_against_persona(
             action_key=action_request.action_key,
             difficulty=difficulty,
             context=context,
-            effort_modifier=(
-                fatigue_penalty
-                + technique_check_modifiers
-                + (favor.value if favor else 0)
-                + pull_flat_bonus
-            ),
+            effort_modifier=(fatigue_penalty + (favor.value if favor else 0) + pull_flat_bonus),
             effort_level=effort_level,
             strain_commitment=action_request.strain_commitment,
             fury_commitment=action_request.fury_commitment,
             fury_resonance=action_request.fury_resonance,
             extra_traits=technique_terms,
+            collect_modifiers=collect_modifiers,
         )
-        # Spend when the main check rolled; a resolution that paused before it carries
-        # the ids and its resume spends them, one a failed gate aborted spends nothing (#4584).
-        if technique_breakdown is not None:
-            spend_or_defer_condition_uses(result.action_resolution, technique_breakdown)
     else:
         # Plain (non-technique) actions do not use the fury lever; fury is a
         # technique-cast-only mechanic (its trade lands on the engagement before
@@ -1936,6 +1936,7 @@ def _resolve_enhanced_action(  # noqa: PLR0913
     fury_resonance: Resonance | None = None,
     cast_pull: CastPullDeclaration | None = None,
     extra_traits: Sequence[ExtraTraitTerm] = (),
+    collect_modifiers: Callable[[], ModifierBreakdown] | None = None,
 ) -> EnhancedSceneActionResult:
     """Resolve a technique-enhanced social action via use_technique().
 
@@ -1950,9 +1951,8 @@ def _resolve_enhanced_action(  # noqa: PLR0913
         action_key: The action key (e.g. "flirt").
         difficulty: The resolved numeric difficulty.
         context: Resolution context carrying character data.
-        effort_modifier: Non-effort check-roll modifier (fatigue penalty +
-            technique-branch condition/rollmod/scene/equipment modifiers),
-            applied as extra_modifiers on the inner start_action_resolution —
+        effort_modifier: Non-effort check-roll modifier (fatigue penalty, favor and
+            pull bonus), applied as extra_modifiers on the inner start_action_resolution —
             parity with the plain/area branches (#1293). Effort itself is NOT
             folded in here (#3066) — see effort_level.
         effort_level: The caller's EffortLevel string value, threaded straight
@@ -1965,7 +1965,10 @@ def _resolve_enhanced_action(  # noqa: PLR0913
         fury_commitment: Optional FuryTier the player declared.
         fury_resonance: the kindled Resonance she gives in to (its strength caps the tier).
         extra_traits: Skill terms the action's main check adds (#4450), passed to
-            start_action_resolution. The caller collects the matching modifiers.
+            start_action_resolution. The caller's ``collect_modifiers`` matches them.
+        collect_modifiers: Gathers the check's condition/rollmod/scene/equipment
+            modifiers. Called when the cast resolves (#3771), so a cast stopped before
+            its roll collects and spends nothing.
 
     Returns:
         EnhancedSceneActionResult with both action_resolution and technique_result.
@@ -1992,19 +1995,34 @@ def _resolve_enhanced_action(  # noqa: PLR0913
         source_technique=technique,
     )
 
-    technique_result = use_technique(
-        character=character,
-        technique=technique,
-        fury=fury,
-        resolve_fn=lambda *, power, ledger, extra_modifiers=0: start_action_resolution(  # noqa: ARG005
+    def _resolve_fn(
+        *,
+        power: int,  # noqa: ARG001 - use_technique's resolve_fn contract
+        ledger: PowerLedger,  # noqa: ARG001
+        extra_modifiers: int = 0,
+    ) -> PendingActionResolution:
+        breakdown = collect_modifiers() if collect_modifiers is not None else None
+        collected = breakdown.extra_modifiers_total if breakdown is not None else 0
+        resolution = start_action_resolution(
             character=character,
             template=action_template,
             target_difficulty=difficulty,
             context=context,
-            extra_modifiers=effort_modifier + extra_modifiers,
+            extra_modifiers=effort_modifier + collected + extra_modifiers,
             effort_level=effort_level,
             extra_traits=extra_traits,
-        ),
+        )
+        # Spend when the main check rolled; a resolution that paused before it carries
+        # the ids and its resume spends them, one a failed gate aborted spends nothing (#4584).
+        if breakdown is not None:
+            spend_or_defer_condition_uses(resolution, breakdown)
+        return resolution
+
+    technique_result = use_technique(
+        character=character,
+        technique=technique,
+        fury=fury,
+        resolve_fn=_resolve_fn,
         confirm_soulfray_risk=True,
         strain_commitment=strain_commitment,
         applicable_threads=applicable_threads,

@@ -1300,6 +1300,11 @@ class _CastPreparation:
     #: What the cast resonance's affinity check made the cast worth (#5308), affinity id to
     #: percent; empty when nothing rolled.
     worth_by_affinity: Mapping[int, int] = field(default_factory=dict)
+    #: The cast resonance's affinity, which the roll's place condition modifiers match
+    #: (#3771); None for a cast with no resonance.
+    cast_affinity_id: int | None = None
+    #: Place condition templates that add nothing to this cast's roll.
+    place_exempt_ids: frozenset[int] = frozenset()
 
 
 def _validate_strain_commitment(strain_commitment: int) -> None:
@@ -1686,7 +1691,11 @@ def _resolve_and_settle_price(
     An unpaid cast opens no savepoint. The decision is re-locked and re-checked first;
     a component spent elsewhere in the meantime settles the cast unpaid, without
     raising, and withdraws the price's power before ``resolve_fn`` sees it.
+
+    ``resolve_fn`` runs inside ``place_cast_scope`` (#3771), so its rolls read the caster's
+    place condition for the cast's affinity.
     """
+    from world.conditions.services import place_cast_scope  # noqa: PLC0415
     from world.magic.services.technique_personalization import (  # noqa: PLC0415
         confirm_price_payment,
         settle_price_payment,
@@ -1696,11 +1705,14 @@ def _resolve_and_settle_price(
         confirmed = confirm_price_payment(character, price_payment)
         if price_payment is not None and confirmed is None:
             _withdraw_unpaid_price(preparation, price_payment.price)
-        resolution_result = resolve_fn(
-            power=preparation.effective_power,
-            ledger=preparation.effective_ledger,
-            extra_modifiers=preparation.pull_flat_bonus,
-        )
+        with place_cast_scope(
+            character.pk, preparation.cast_affinity_id, preparation.place_exempt_ids
+        ):
+            resolution_result = resolve_fn(
+                power=preparation.effective_power,
+                ledger=preparation.effective_ledger,
+                extra_modifiers=preparation.pull_flat_bonus,
+            )
         settle_price_payment(character=character, technique=technique, payment=confirmed)
     return resolution_result, confirmed
 
@@ -2005,6 +2017,9 @@ def use_technique(  # noqa: PLR0913
         fury.settle()
     preparation.strain_power_bonus = strain_power_bonus
     preparation.combat_burn_for = combat_burn_for
+    preparation.cast_affinity_id = (
+        cast_resonance.affinity_id if cast_resonance is not None else None
+    )
     # Resolution may supply an explicit check result; retain it over extraction.
     # The price settles with resolve_fn in one savepoint (_resolve_and_settle_price).
     return _complete_technique_cast(

@@ -257,6 +257,7 @@ class EnchantedStrikeCast:
             TechniqueDamageBonus,
         )
         from world.combat.types import CombatTechniqueResolution  # noqa: PLC0415
+        from world.conditions.services import place_cast_scope  # noqa: PLC0415
         from world.covenants.added_effects import (  # noqa: PLC0415
             record_vow_effect_firings,
             vow_damage_profiles,
@@ -328,14 +329,17 @@ class EnchantedStrikeCast:
             eff_intensity=eff_intensity,
             bounced=bounced,
         )
-        self.landing = land_strike(
-            self.participant,
-            self.action,
-            self.target,
-            self.weapon,
-            self.strike_check_type,
-            self.enchantment,
-        )
+        # The hit roll is the weapon's, not the cast's: the technique roll above took the
+        # place condition's penalty, so the Strike passes no affinity (#3771).
+        with place_cast_scope(sheet.character.pk, None, frozenset()):
+            self.landing = land_strike(
+                self.participant,
+                self.action,
+                self.target,
+                self.weapon,
+                self.strike_check_type,
+                self.enchantment,
+            )
         applied: list = []
         removed: list = []
         morale_shifts: list = []
@@ -369,9 +373,9 @@ class EnchantedStrikeCast:
         )
 
     def _roll_technique(self, resolver: CombatTechniqueResolver) -> CheckResult:
-        """The technique roll: the cast check, unopposed, with the combat pull and the
-        technique skill only (the "Counted once" table: every other term is the hit
-        roll's).
+        """The technique roll: the cast check, unopposed, with the combat pull, the
+        technique skill and the caster's place condition penalty (#3771) only (the
+        "Counted once" table: every other term is the hit roll's).
 
         It is this attack's attack roll for a perk's "Applies to" (#5092), so a perk
         scoped to attack rolls answers here, and only such a perk; the hit roll then
@@ -383,6 +387,7 @@ class EnchantedStrikeCast:
         from world.combat.services.techniques.technique_targets import (  # noqa: PLC0415
             _resolve_primary_target_sheet,
         )
+        from world.conditions.services import place_condition_penalty  # noqa: PLC0415
         from world.covenants.perks.constants import PerkRollKind  # noqa: PLC0415
         from world.covenants.perks.context import SituationContext  # noqa: PLC0415
 
@@ -391,7 +396,8 @@ class EnchantedStrikeCast:
             sheet.character,
             self.cast_check.check_type,
             target_difficulty=0,
-            extra_modifiers=resolver.pull_flat_bonus,
+            extra_modifiers=resolver.pull_flat_bonus
+            + place_condition_penalty(sheet, self.cast_check.check_type),
             extra_traits=self.cast_check.extra_traits,
             situation_ctx=SituationContext(
                 holder=sheet,

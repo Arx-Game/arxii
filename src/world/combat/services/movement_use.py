@@ -26,6 +26,7 @@ past her pool or reach a Soulfray stage that can kill.
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -87,14 +88,20 @@ def roll_technique(
     *,
     extra_modifiers: int = 0,
 ) -> CheckResult:
-    """The technique roll of one movement use: its cast check, unopposed."""
-    from world.checks.services import perform_check  # noqa: PLC0415
+    """The technique roll of one movement use: its cast check, unopposed.
 
+    A chosen use also adds the caster's place condition penalty for the cast's affinity
+    (#3771), and no other condition modifier.
+    """
+    from world.checks.services import perform_check  # noqa: PLC0415
+    from world.conditions.services import place_condition_penalty  # noqa: PLC0415
+
+    penalty = place_condition_penalty(character.character_sheet, cast_check.check_type)
     return perform_check(
         character,
         cast_check.check_type,
         target_difficulty=0,
-        extra_modifiers=extra_modifiers,
+        extra_modifiers=extra_modifiers + penalty,
         extra_traits=cast_check.extra_traits,
     )
 
@@ -116,6 +123,9 @@ class MovementCast:
     participant: CombatParticipant | None = None
     #: The value a use with no grant scales (a form's authored resistance).
     base_value: int = 0
+    #: False for an automatic use (a dodge, a softened blow): a reflexive cast takes no
+    #: place condition penalty (#3771).
+    chosen_by_player: bool = True
     check_result: CheckResult | None = None
     strength: int = 0
 
@@ -126,11 +136,21 @@ class MovementCast:
         ledger: PowerLedger,
         extra_modifiers: int = 0,  # noqa: ARG002 - the pull is on this roll
     ) -> MovementCast:
+        from world.conditions.services import place_cast_scope  # noqa: PLC0415
         from world.magic.constants import EffectKind  # noqa: PLC0415
 
         flat = self._pull(EffectKind.FLAT_BONUS)
         effective_power = ledger.total + self._pull(EffectKind.INTENSITY_BUMP)
-        self.check_result = roll_technique(self.character, self.cast_check, extra_modifiers=flat)
+        # A scope with no affinity withholds the place's penalty from a reflexive roll.
+        scope = (
+            nullcontext()
+            if self.chosen_by_player
+            else place_cast_scope(self.character.pk, None, frozenset())
+        )
+        with scope:
+            self.check_result = roll_technique(
+                self.character, self.cast_check, extra_modifiers=flat
+            )
         value = (
             self.grant.calculate_value(effective_power=effective_power)
             if self.grant is not None
@@ -190,6 +210,7 @@ def use_movement_source(  # noqa: PLR0913 - one use and its two consent answers
         participant=participant,
         lethal=lethal,
         confirm_soulfray_risk=confirm_soulfray_risk,
+        chosen_by_player=chosen_by_player,
     )
 
 
@@ -286,13 +307,14 @@ def _would_overspend(character: ObjectDB, technique: Technique) -> bool:  # noqa
     return cost.effective_cost > cost.current_anima
 
 
-def _cast_technique(
+def _cast_technique(  # noqa: PLR0913 - one use and its consent answers
     character: ObjectDB,  # noqa: OBJECTDB_PARAM - the caster's game object
     movement: MovementSource,
     *,
     participant: CombatParticipant | None,
     lethal: bool,
     confirm_soulfray_risk: bool,
+    chosen_by_player: bool,
 ) -> MovementUse:
     from world.magic.models import Technique, TechniqueCapabilityGrant  # noqa: PLC0415
 
@@ -310,6 +332,7 @@ def _cast_technique(
         participant=participant,
         lethal=lethal,
         confirm_soulfray_risk=confirm_soulfray_risk,
+        chosen_by_player=chosen_by_player,
     )
 
 
@@ -334,6 +357,7 @@ def use_technique_for_strength(  # noqa: PLR0913 - one use and its consent answe
         participant=participant,
         lethal=lethal,
         confirm_soulfray_risk=confirm_soulfray_risk,
+        chosen_by_player=chosen_by_player,
     )
 
 
@@ -346,6 +370,7 @@ def _cast(  # noqa: PLR0913 - one cast and what it scales
     participant: CombatParticipant | None,
     lethal: bool,
     confirm_soulfray_risk: bool,
+    chosen_by_player: bool,
 ) -> MovementUse:
     from world.magic.services import use_technique  # noqa: PLC0415
     from world.magic.services.magic_skills import resolve_cast_check  # noqa: PLC0415
@@ -363,6 +388,7 @@ def _cast(  # noqa: PLR0913 - one cast and what it scales
         cast_check=cast_check,
         participant=participant,
         base_value=base_value,
+        chosen_by_player=chosen_by_player,
     )
     situation_ctx = None
     if participant is not None:
