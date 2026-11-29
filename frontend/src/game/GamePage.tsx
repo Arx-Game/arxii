@@ -448,7 +448,7 @@ function GameCenter({ sceneId, accountId, gameWindow, mapEncounterId }: GameCent
       {sceneId && <ConsentPrompt sceneId={sceneId} />}
       {sceneId && <AnimaRitualEndorsementCard sceneId={sceneId} />}
       {sceneId && mapEncounterId ? (
-        <CombatMainMap sceneId={Number(sceneId)} encounterId={mapEncounterId} />
+        <CombatMainMap sceneId={Number(sceneId)} encounterId={mapEncounterId} yieldsHeight />
       ) : null}
       <GameWindow {...gameWindow} draftScopePrefix={`account:${accountId}`} />
       {sceneId && <ActionPanel sceneId={sceneId} />}

@@ -10,9 +10,20 @@ import { useMemo } from 'react';
 import { useAppSelector } from '@/store/hooks';
 import { useMyRosterEntriesQuery } from '@/roster/queries';
 import { useCombatPick } from '@/combat/combatPick';
+import { cn } from '@/lib/utils';
 import { CombatTacticalMap } from '@/combat/components/CombatTacticalMap';
 
-export function CombatMainMap({ sceneId, encounterId }: { sceneId: number; encounterId: number }) {
+interface CombatMainMapProps {
+  sceneId: number;
+  encounterId: number;
+  /**
+   * True where the map shares a fixed-height column with the feed: the map then gives up
+   * height, down to 10rem, before the feed does (#3771).
+   */
+  yieldsHeight?: boolean;
+}
+
+export function CombatMainMap({ sceneId, encounterId, yieldsHeight = false }: CombatMainMapProps) {
   const activeCharacter = useAppSelector((state) => state.game.active);
   const { data: myRosterEntries = [] } = useMyRosterEntriesQuery();
   const characterId = useMemo(
@@ -22,7 +33,10 @@ export function CombatMainMap({ sceneId, encounterId }: { sceneId: number; encou
   const { positionShape, pickPosition } = useCombatPick();
   return (
     <div
-      className="h-[clamp(320px,55vh,640px)] shrink-0 max-md:h-[40vh]"
+      className={cn(
+        'h-[clamp(320px,55vh,640px)] max-md:h-[40vh]',
+        yieldsHeight ? 'min-h-40 shrink-[999]' : 'shrink-0'
+      )}
       data-testid="combat-main-map"
     >
       <CombatTacticalMap

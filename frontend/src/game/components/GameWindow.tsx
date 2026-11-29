@@ -413,7 +413,7 @@ function GameWindowFeed({
         {chipStrip}
         {showHidden}
         <div
-          className="min-h-0 flex-1 overflow-y-auto px-6 py-8 text-sm italic text-muted-foreground"
+          className="min-h-0 shrink grow basis-40 overflow-y-auto px-6 py-8 text-sm italic text-muted-foreground"
           data-testid="feed-all-off"
         >
           Everything is switched off.
@@ -427,7 +427,7 @@ function GameWindowFeed({
         {chipStrip}
         {showHidden}
         <div
-          className="min-h-0 flex-1 overflow-y-auto px-6 py-8 text-sm italic text-muted-foreground"
+          className="min-h-0 shrink grow basis-40 overflow-y-auto px-6 py-8 text-sm italic text-muted-foreground"
           data-testid="feed-find-empty"
           role="status"
         >
@@ -444,7 +444,7 @@ function GameWindowFeed({
       {sceneFeed ? (
         <>
           <div
-            className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]"
+            className="min-h-0 shrink grow basis-40 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]"
             ref={feedScrollRef}
             onScroll={onFeedScroll}
             data-testid="feed-scroll-container"
@@ -855,7 +855,9 @@ export function GameWindow({
   return (
     <FeedBlockControlsContext.Provider value={reference ? null : blockControls}>
       <FeedFindContext.Provider value={reference ? '' : find}>
-        <div className="flex min-h-0 flex-1 flex-col">
+        {/* The auto basis and the feed's own basis together ask the column for the bars
+        under the feed plus 10rem of feed, so a battle map above gives up height (#3771). */}
+        <div className="flex min-h-0 flex-auto flex-col">
           <GameWindowStatus
             reference={reference}
             onReturnToLive={onReturnToLive}

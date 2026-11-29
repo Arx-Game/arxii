@@ -1,6 +1,11 @@
 import { test, expect, type Page } from '@playwright/test';
 
-import { mockRestRoutes, reachReadySession } from './support/gameHarness';
+import {
+  mockRestRoutes,
+  pushForeignPose,
+  reachReadySession,
+  type Connection,
+} from './support/gameHarness';
 
 /**
  * #4641, reworked for #4670: the battle map is the main view of a fight, in
@@ -72,7 +77,7 @@ const EDGES = LINKS.map(([a, b]) => ({
 
 type Side = 'right' | 'left';
 
-async function openBattleMap(page: Page, side: Side): Promise<void> {
+async function openBattleMap(page: Page, side: Side): Promise<Connection[]> {
   // The fixture account is id 1; the stored layout picks the sidebar's side.
   await page.addInitScript((sidebarSide) => {
     window.localStorage.setItem(
@@ -117,11 +122,44 @@ async function openBattleMap(page: Page, side: Side): Promise<void> {
   for (const path of ['items/inventory/', 'items/equipped-items/', 'magic/threads/']) {
     await page.route(`**/api/${path}**`, (route) => route.fulfill({ json: emptyPage }));
   }
-  await reachReadySession(page);
+  const connections = await reachReadySession(page);
   await expect(page.getByTestId('combat-main-map')).toBeVisible();
   await expect(page.getByTestId('combat-tactical-map')).toBeVisible();
   await expect(page.getByTestId('tactical-map-node-1')).toBeVisible();
+  return connections;
 }
+
+test.describe('#3771 the feed beside the battle map', () => {
+  // Regression for #3771. The map kept 55% of the window's height whatever stood under
+  // it, so at 1280x900 the composer and its bars left the feed no height at all.
+  for (const viewport of [
+    { width: 1280, height: 900 },
+    { width: 1280, height: 1500 },
+    { width: 390, height: 844 },
+  ]) {
+    test(
+      `the feed keeps a usable height at ${viewport.width}x${viewport.height}`,
+      { tag: '@regression' },
+      async ({ page }) => {
+        const connections = await openBattleMap(page, 'right');
+        // The harness waits on a header label a phone's width hides, so resize after it.
+        await page.setViewportSize(viewport);
+        pushForeignPose(connections[0], { content: 'Nyx draws a blade.' });
+        const feed = page.getByTestId('feed-scroll-container');
+        await expect
+          .poll(async () => (await feed.boundingBox())!.height)
+          .toBeGreaterThanOrEqual(150);
+        await expect(feed.getByText('Nyx draws a blade.')).toBeInViewport();
+        const map = (await page.getByTestId('combat-main-map').boundingBox())!;
+        expect(map.height).toBeGreaterThanOrEqual(160);
+        // A window with room to spare still gives the map its full height.
+        if (viewport.height === 1500) expect(map.height).toBe(640);
+        // The composer stays on the screen under the feed.
+        await expect(page.getByRole('button', { name: 'Send' })).toBeInViewport({ ratio: 1 });
+      }
+    );
+  }
+});
 
 for (const side of ['right', 'left'] as const) {
   // The handle sits on the pane's edge toward the story: left edge for a

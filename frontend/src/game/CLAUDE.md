@@ -41,6 +41,10 @@ Core game interface for real-time RPG interaction with WebSocket communication a
   `showCombatRail` is true (`mapEncounterId`). The map is the main view of a fight; `CombatRail`
   keeps "Your Turn" and, for a GM, "GM", and shares cast-position picks with the map through the
   provider. `SceneTacticalMap` shows only outside a fight (on `SceneDetailPage`).
+  On the game page the map yields height (`yieldsHeight`, #3771): `GameWindow` keeps its auto
+  basis and each feed body a 10rem basis, so in a short column the map shrinks, down to 10rem,
+  before the feed does. A new feed body takes the same basis, never `flex-1`.
+  `e2e/battle-map-main-view.spec.ts` measures it.
 - **`GameWindow.tsx`**: Central communication hub with session tabs and
   command input. When the composition root passes a `sceneFeed` prop (an
   active scene), the center renders the structured prose-line feed
