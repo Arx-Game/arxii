@@ -28,6 +28,8 @@ const CARD_DANGEROUS = 'This place is dangerous to Primal casting.';
 const CARD_FORTIFIED = 'You are Fortified: this place does not test this cast.';
 const UNCHANGED = 'Your stage does not change.';
 const WEAKENS = 'The place weakens this cast.';
+const RESIST_FAILURE = 'Resist: Failure';
+const FATIGUE = 'Mental fatigue +3.';
 const BREAK_FREE_SPENT = 'You cannot try Break Free again yet.';
 const RALLY_SENT = `Your Rally succeeds. ${SEFA.name} is Fortified against this place for the rest of the scene.`;
 const RALLY_READ = `${ORRIN.name} rallies you. You are Fortified against this place for the rest of the scene.`;
@@ -139,7 +141,10 @@ test.describe('an Abyssal place', () => {
 
     const lines = page.getByTestId('cast-place-lines');
     await expect(lines).toContainText(UNCHANGED, { timeout: 20000 });
+    await expect(lines).toContainText(TECHNIQUE);
+    await expect(lines).toContainText(RESIST_FAILURE);
     await expect(lines).toContainText(WEAKENS);
+    await expect(lines).toContainText(FATIGUE);
     await page.screenshot({ path: test.info().outputPath('03-cast-result.png'), fullPage: true });
   });
 
@@ -150,7 +155,11 @@ test.describe('an Abyssal place', () => {
       .getByRole('button', { name: 'Break Free' });
 
     await button.click();
-    await expect(page.getByText(UNCHANGED).last()).toBeVisible({ timeout: 15000 });
+    // The answer is headed by what she did and how the roll went.
+    const answer = page.locator('[data-sonner-toast]').filter({ hasText: UNCHANGED }).last();
+    await expect(answer).toBeVisible({ timeout: 15000 });
+    await expect(answer).toContainText('Break Free');
+    await expect(answer.getByText('Failure', { exact: true })).toBeVisible();
     await button.click();
     await expect(page.getByText(BREAK_FREE_SPENT).first()).toBeVisible({ timeout: 15000 });
     await page.screenshot({ path: test.info().outputPath('04-break-free.png'), fullPage: true });
