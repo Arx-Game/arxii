@@ -1185,7 +1185,7 @@ export function useResonanceCatalog() {
 /** How often the panel re-reads what is kindled; it changes as a scene or a fight moves. */
 const KINDLED_RESONANCES_REFETCH_MS = 30_000;
 
-/** Every character's kindled-resonances reading, re-read (a deed was earned). */
+/** Every character's kindled-resonances reading, re-read (a deed was earned, a room change). */
 export function refreshKindledResonances(queryClient: QueryClient): void {
   queryClient
     .invalidateQueries({ queryKey: [...magicKeys.all, 'kindled-resonances'] })

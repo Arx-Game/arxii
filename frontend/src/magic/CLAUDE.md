@@ -462,7 +462,8 @@ server marks `stronger` in the pull preview.
 "Your resonances" (demo Screen 1): each resonance she holds with its affinity, "Kindled,
 <strength word>" or "Not kindled" (dimmed), and the reasons in player words; no numbers. Reads
 `useKindledResonances(characterSheetId)` (`GET /api/magic/kindled-resonances/`, refetched every
-30 s), whose data is a `KindledReading` `{ results: KindledResonance[], impulses: Impulse[] }`
+30 s and marked stale by `useGameSocket` on a move to another room), whose data is a
+`KindledReading` `{ results: KindledResonance[], impulses: Impulse[] }`
 (`YourTurn` reads `data?.results`). Under the resonances, "Impulses" lists what the corruption the
 character carries stirs: an `Impulse` is `{ resonance_id, resonance_name, label ("Intrusive Thoughts:
 Ruin" / "Compulsion: Ruin"), present, is_compulsion, text, reasons }`. The row shows the `label`, the

@@ -300,15 +300,16 @@ function markEntryFailure(character: MyRosterEntry['name'], dispatch: AppDispatc
 const lastRoomByCharacter = new Map<string, string>();
 
 /**
- * Re-read her conditions and cast cards when she has moved (#3771): what a place does to
- * her follows the room. The first room state of a character moves her from nowhere known,
- * so nothing cached can be stale for it.
+ * Re-read her conditions, cast cards and kindled resonances when she has moved (#3771):
+ * what a place does to her follows the room. The first room state of a character moves her
+ * from nowhere known, so nothing cached can be stale for it.
  */
 function refreshOnRoomChange(character: MyRosterEntry['name'], room: string): void {
   const previous = lastRoomByCharacter.get(character);
   lastRoomByCharacter.set(character, room);
   if (previous !== undefined && previous !== room) {
     refreshPlaceState(queryClient);
+    refreshKindledResonances(queryClient);
   }
 }
 

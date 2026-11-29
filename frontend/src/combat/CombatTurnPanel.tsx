@@ -355,8 +355,8 @@ export function CombatTurnPanel({
           {isJoining ? 'Joining…' : 'Join Encounter'}
         </button>
       )}
-      {/* #3771 Your Turn lists Break Free for a fighter; a watcher, or anyone during a
-          standoff, reaches it here. */}
+      {/* #3771 Your Turn lists a fighter's conditions; a watcher, or anyone during a
+          standoff, reaches them here. */}
       {(!isParticipant || encounter.standoff || encounter.standoff_summary) && (
         <OwnConditionsPanel characterId={characterId} />
       )}

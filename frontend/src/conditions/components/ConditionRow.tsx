@@ -59,10 +59,10 @@ export function ConditionRow({ characterId, condition, disabled = false, onAttem
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-2" data-testid={`condition-${condition.id}`}>
+    <div className="flex items-center gap-2" data-testid={`condition-${condition.id}`}>
       <span
         className={cn(
-          'rounded-full border px-2.5 py-0.5 text-xs font-semibold',
+          'min-w-0 rounded-xl border px-2.5 py-0.5 text-xs font-semibold',
           condition.is_negative
             ? 'border-red-500/50 bg-red-500/10 text-red-700 dark:text-red-300'
             : 'border-emerald-500/50 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
@@ -76,7 +76,7 @@ export function ConditionRow({ characterId, condition, disabled = false, onAttem
           type="button"
           size="sm"
           variant="outline"
-          className="h-7 text-xs"
+          className="h-7 shrink-0 text-xs"
           disabled={disabled || isPending}
           onClick={breakFree}
           data-testid={`break-free-${condition.id}`}

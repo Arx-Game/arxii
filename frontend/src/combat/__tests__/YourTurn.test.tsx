@@ -3117,6 +3117,30 @@ describe('YourTurn — revert combo (#3381)', () => {
   });
 });
 
+describe('YourTurn: her condition chips (#3771)', () => {
+  // Regression for #3771. The turn listed only conditions Break Free could roll against,
+  // so Fortified showed nowhere on it by name.
+  it('names a condition that offers no Break Free', () => {
+    setupMocks();
+    const encounter = makeEncounter({
+      status: 'declaring',
+      participants: [
+        {
+          ...makeSelfParticipant(5),
+          active_conditions: [
+            { id: 8, name: 'Fortified Instincts', is_negative: false, can_break_free: false },
+          ],
+        },
+      ],
+    });
+
+    render(<YourTurn {...defaultProps({ encounter })} />, { wrapper: createWrapper() });
+
+    expect(screen.getByTestId('condition-8')).toHaveTextContent('Fortified Instincts');
+    expect(screen.queryByTestId('break-free-8')).not.toBeInTheDocument();
+  });
+});
+
 describe('YourTurn — mounted maneuvers panel (#3381)', () => {
   function makeMountedSelfParticipant(id: number) {
     return {

@@ -2329,9 +2329,7 @@ export function YourTurn({
     (c) => c.name === MOUNTED_CONDITION_NAME
   );
   const isDuelEncounter = encounter?.encounter_type === 'duel';
-  const breakableConditions = (
-    (myParticipantSelf?.active_conditions ?? []) as ConditionInstance[]
-  ).filter((c) => c.can_break_free);
+  const ownConditions = (myParticipantSelf?.active_conditions ?? []) as ConditionInstance[];
 
   // Active opponents — reused by the opponent-targeted Use Item picker and
   // Charge's opponent select (same source CombatantsList/focusedTargets read).
@@ -2929,16 +2927,20 @@ export function YourTurn({
       {compulsion && <CompulsionBanner compulsion={compulsion} />}
       {compulsion && <CompulsionDeclareNote />}
 
-      {/* #3771 Break Free beside each condition that allows it; it costs no turn. */}
-      {breakableConditions.map((condition) => (
-        <ConditionRow
-          key={condition.id}
-          characterId={characterId}
-          condition={condition}
-          disabled={readOnly}
-          onAttempted={refreshEncounter}
-        />
-      ))}
+      {/* #3771 Each condition by name, with Break Free where it allows one; it costs no turn. */}
+      {ownConditions.length > 0 && (
+        <div className="space-y-1.5">
+          {ownConditions.map((condition) => (
+            <ConditionRow
+              key={condition.id}
+              characterId={characterId}
+              condition={condition}
+              disabled={readOnly}
+              onAttempted={refreshEncounter}
+            />
+          ))}
+        </div>
+      )}
 
       {/* Submitted / ready badge */}
       <ReadyBadge submitted={submitted} serverReady={serverReady} />
