@@ -220,6 +220,34 @@ FATIGUE = "Mental fatigue +3."
 BREAK_FREE_SPENT = "You cannot try Break Free again yet."
 WORSENS = "Pulled Instincts worsens to Overrun."
 EASES = "Pulled Instincts eases to Uneasy."
+RALLY_SPENT = "You cannot try Rally again yet."
+RALLY_MISSED = "Your words don't seem to reach them."
+
+#: How each line a place writes begins (demo screen 3).
+_PLACE_LINE_STARTS = (
+    "Resist:",
+    "Your stage",
+    "This cast has",
+    "This pull has",
+    "The place",
+    "Mental fatigue",
+    "Nothing is added",
+    "The Abyss is added",
+    "More of the Abyss",
+    "Your cast is stronger",
+    "From now on",
+    "You are Fortified against",
+    "You fall unconscious",
+)
+
+
+def is_place_line(line: str) -> bool:
+    """Whether a told line is one a place writes about a roll or a change of stage."""
+    if line.startswith(_PLACE_LINE_STARTS) or (
+        line.startswith("You gain ") and "corruption" in line
+    ):
+        return True
+    return " eases to " in line or " worsens to " in line
 
 
 def resisted(result: str, *lines: str) -> list[str]:
@@ -411,6 +439,25 @@ class _PlaceWorld:
                     check_type=check_type,
                     modifier_value=value,
                 )
+
+    # -- what the game told them --------------------------------------------------------
+
+    def listen(self, who) -> int:
+        """Where ``who``'s told lines stand now, to read what comes after."""
+        return len(self.mailbox(who).lines)
+
+    def heard(self, who, since: int) -> list[str]:
+        return self.mailbox(who).lines[since:]
+
+    def assertHeard(self, who, since: int, *expected: str) -> None:  # noqa: N802
+        """``who`` has read each of ``expected`` since ``since``, in that order."""
+        told = self.heard(who, since)
+        self.assertEqual([line for line in told if line in expected], list(expected), told)
+
+    def assertPlaceLines(self, who, since: int, expected: list[str]) -> None:  # noqa: N802
+        """The place lines ``who`` has read since ``since`` are exactly ``expected``."""
+        told = self.heard(who, since)
+        self.assertEqual([line for line in told if is_place_line(line)], expected, told)
 
     # -- places and people ------------------------------------------------------------
 
@@ -882,12 +929,15 @@ class ResistingInBothStages(_AbyssalPlace):
         _stop_every_cast(sefa)
         anima = self.anima_of(sefa)
         self.force(sefa, "Critical Failure")
+        since = self.listen(sefa)
 
         self.post_cast(sefa, self.briar)
 
         self.assertEqual(self.anima_of(sefa), anima, "the cast was stopped, so it cost nothing")
         self.assertEqual(self.stage_of(sefa, self.pulled), 2)
         self.assertEqual(self.fatigue(sefa), 3)
+        # She reads the roll, the stage it moved her to and the fatigue, with no cast result.
+        self.assertHeard(sefa, since, "Resist: Critical Failure", WORSENS, FATIGUE)
 
     def test_a_stopped_second_stage_cast_draws_and_harms_nothing(self) -> None:
         """Assumption 13: a Failure that would draw the Abyss, and a Critical Failure that
@@ -896,6 +946,7 @@ class ResistingInBothStages(_AbyssalPlace):
         self.cast_resisting(orrin, self.briar, "Critical Failure")
         self.cast_resisting(orrin, self.rebuke, "Critical Failure")
         _stop_every_cast(orrin)
+        since = self.listen(orrin)
 
         for technique, result in ((self.briar, "Failure"), (self.rebuke, "Critical Failure")):
             self.force(orrin, result)
@@ -904,6 +955,12 @@ class ResistingInBothStages(_AbyssalPlace):
         self.assertEqual(self.fatigue(orrin), 12)
         self.assertEqual(self.health(orrin), 50)
         self.assertEqual(self.corruption(orrin), 0)
+        self.assertHeard(
+            orrin, since, "Resist: Failure", FATIGUE, "Resist: Critical Failure", FATIGUE
+        )
+        told = "\n".join(self.heard(orrin, since))
+        for drawn_or_dealt in (ADDED, MORE_ADDED, HARMED_BY, "stronger", "corruption"):
+            self.assertNotIn(drawn_or_dealt, told)
 
     def test_a_caster_with_both_conditions_rolls_once_for_each_affinity(self) -> None:
         """Review Focus 1: a Primal cast with a pull paid in Celestial moves each condition
@@ -917,6 +974,7 @@ class ResistingInBothStages(_AbyssalPlace):
         )
         before = self.fatigue(orrin)
         self.force(orrin, "Critical Success")
+        since = self.listen(orrin)
 
         with self.rolls() as seen:
             cast = self.cast(orrin, self.briar, pull={"tier": 1, "thread_ids": [strand.pk]})
@@ -932,6 +990,10 @@ class ResistingInBothStages(_AbyssalPlace):
         self.assertEqual(self.stage_of(orrin, self.beset), 1)
         self.assertIn(FORTIFIED_LINE, self.place_lines(cast))
         self.assertIn("Beset Grace eases to Uneasy.", self.place_lines(cast))
+        told = self.heard(orrin, since)
+        self.assertEqual(told.count("Resist: Critical Success"), 2, told)
+        self.assertIn(FORTIFIED_LINE, told)
+        self.assertIn("Beset Grace eases to Uneasy.", told)
 
     def test_a_cast_and_a_pull_in_one_affinity_share_one_roll(self) -> None:
         sefa = self.arrive("Sefa")
@@ -941,12 +1003,16 @@ class ResistingInBothStages(_AbyssalPlace):
             character_sheet=sefa.sheet_data, resonance=self.yearning, balance=10
         )
         self.force(sefa, "Success")
+        since = self.listen(sefa)
 
         with self.rolls() as seen:
-            self.cast(sefa, self.briar, pull={"tier": 1, "thread_ids": [strand.pk]})
+            cast = self.cast(sefa, self.briar, pull={"tier": 1, "thread_ids": [strand.pk]})
 
         self.assertEqual(len(self.resists(seen)), 1)
         self.assertEqual(self.fatigue(sefa), 3)
+        expected = resisted("Success", UNCHANGED, WEAKENS)
+        self.assertEqual(self.place_lines(cast), expected)
+        self.assertPlaceLines(sefa, since, expected)
 
     def test_a_step_with_no_resist_difficulty_tests_nothing_and_still_kindles(self) -> None:
         """Review Focus 2."""
@@ -1012,23 +1078,31 @@ class PenaltyReach(_AbyssalPlace):
 
     def test_each_cast_takes_only_its_own_affinitys_penalty(self) -> None:
         room_scene = self.scene
-        for technique, penalty in ((self.briar, -5), (self.rebuke, -7), (self.grip, 0)):
+        weakened = resisted("Success", UNCHANGED, WEAKENS)
+        rows = ((self.briar, -5, weakened), (self.rebuke, -7, weakened), (self.grip, 0, []))
+        for technique, penalty, lines in rows:
             with self.subTest(technique=technique.name):
                 plain = self.cast_modifier(self.outside, technique, self.yard_scene)
                 self.force(self.orrin_here, "Success")
+                since = self.listen(self.orrin_here)
 
                 here = self.cast_modifier(self.orrin_here, technique, room_scene)
 
                 self.assertEqual(here - plain, penalty)
+                self.assertPlaceLines(self.orrin_here, since, lines)
 
     def test_the_second_stage_penalty_reaches_the_cast_that_worsened_it(self) -> None:
         room_scene = self.scene
         plain = self.cast_modifier(self.outside, self.briar, self.yard_scene)
         self.force(self.orrin_here, "Critical Failure")
+        since = self.listen(self.orrin_here)
 
         here = self.cast_modifier(self.orrin_here, self.briar, room_scene)
 
         self.assertEqual(here - plain, -12)
+        self.assertPlaceLines(
+            self.orrin_here, since, resisted("Critical Failure", WORSENS, WORSE_ADDS)
+        )
 
     def test_a_critical_success_leaves_that_cast_without_the_penalty(self) -> None:
         room_scene = self.scene
@@ -1036,11 +1110,15 @@ class PenaltyReach(_AbyssalPlace):
         self.force(self.orrin_here, "Critical Failure")
         self.cast_modifier(self.orrin_here, self.briar, room_scene)
         self.force(self.orrin_here, "Critical Success")
+        since = self.listen(self.orrin_here)
 
         here = self.cast_modifier(self.orrin_here, self.briar, room_scene)
 
         self.assertEqual(here, plain)
         self.assertEqual(self.stage_of(self.orrin_here, self.pulled), 1)
+        self.assertPlaceLines(
+            self.orrin_here, since, resisted("Critical Success", NO_PENALTY, EASES)
+        )
 
     def test_an_ordinary_check_takes_no_place_penalty(self) -> None:
         snare = ConditionTemplateFactory(
@@ -1057,6 +1135,7 @@ class PenaltyReach(_AbyssalPlace):
         self.enter(self.orrin_here)
         self.assertEqual(self.stage_of(self.orrin_here, self.pulled), 1)
 
+        since = self.listen(self.orrin_here)
         for who in (self.outside, self.orrin_here):
             with self.rolls() as seen:
                 self.telnet(who, "breakfree Snared")
@@ -1064,6 +1143,7 @@ class PenaltyReach(_AbyssalPlace):
             modifiers.append(roll.extra_modifiers)
 
         self.assertEqual(modifiers[1], modifiers[0])
+        self.assertPlaceLines(self.orrin_here, since, [])
 
 
 # 4 -----------------------------------------------------------------------------------
@@ -1183,12 +1263,13 @@ class TheSecondStage(_AbyssalPlace):
         orrin = self.orrin(level=1, health=14)
         self.at_the_second_stage(orrin, self.rebuke)
 
+        since = self.listen(orrin)
+
         cast = self.cast_resisting(orrin, self.rebuke, "Critical Failure")
 
-        self.assertEqual(
-            self.place_lines(cast),
-            resisted("Critical Failure", HARMED_TO_ONE, UNCONSCIOUS, WEAKENS),
-        )
+        expected = resisted("Critical Failure", HARMED_TO_ONE, UNCONSCIOUS, WEAKENS)
+        self.assertEqual(self.place_lines(cast), expected)
+        self.assertPlaceLines(orrin, since, expected)
         self.assertEqual(self.health(orrin), 1)
         vitals = CharacterVitals.objects.get(character_sheet=orrin.sheet_data)
         self.assertEqual(vitals.life_state, CharacterLifeState.ALIVE)
@@ -1245,6 +1326,7 @@ class ReflexiveAndDeliberate(_PlaceWorld, _TheCellar):
     def test_an_automatic_dodge_rolls_nothing_and_takes_no_penalty(self) -> None:
         self.blade("Archer", at=self.gallery)
         self.force(self.ondrelle, "Critical Failure")
+        since = self.listen(self.ondrelle)
 
         with self.rolls() as seen, self.captureOnCommitCallbacks(execute=True):
             resolve_round(
@@ -1256,10 +1338,12 @@ class ReflexiveAndDeliberate(_PlaceWorld, _TheCellar):
         self.assertEqual(self.resists(seen), [])
         self.assertEqual(self.technique_modifiers(seen), [0])
         self.assertEqual(self.fatigue(self.ondrelle), 0)
+        self.assertPlaceLines(self.ondrelle, since, [])
 
     def test_a_declared_pull_rolls_when_it_is_paid(self) -> None:
         strand = self.strand()
         self.force(self.ondrelle, "Success")
+        since = self.listen(self.ondrelle)
 
         with self.rolls() as seen, self.captureOnCommitCallbacks(execute=True):
             result = self.web(
@@ -1269,6 +1353,8 @@ class ReflexiveAndDeliberate(_PlaceWorld, _TheCellar):
         self.assertTrue(result.detail.success, result.detail.message)
         self.assertEqual(len(self.resists(seen)), 1)
         self.assertEqual(self.fatigue(self.ondrelle), 3)
+        # A pull with no cast of its own never says a cast is weakened.
+        self.assertPlaceLines(self.ondrelle, since, resisted("Success", UNCHANGED))
 
     def test_the_automatic_defensive_pull_rolls_nothing(self) -> None:
         self.strand()
@@ -1276,6 +1362,7 @@ class ReflexiveAndDeliberate(_PlaceWorld, _TheCellar):
         self.assertTrue(told.detail.success, told.detail.message)
         self.blade("Archer", at=self.gallery)
         self.force(self.ondrelle, "Critical Failure")
+        since = self.listen(self.ondrelle)
 
         with self.rolls() as seen, self.captureOnCommitCallbacks(execute=True):
             resolve_round(
@@ -1287,6 +1374,7 @@ class ReflexiveAndDeliberate(_PlaceWorld, _TheCellar):
         self.assertTrue(CombatPull.objects.filter(round_number=1).exists())
         self.assertEqual(self.resists(seen), [])
         self.assertEqual(self.fatigue(self.ondrelle), 0)
+        self.assertPlaceLines(self.ondrelle, since, [])
 
 
 class AChosenMoveIsDeliberate(_PlaceWorld, _HedgedCellar):
@@ -1307,6 +1395,7 @@ class AChosenMoveIsDeliberate(_PlaceWorld, _HedgedCellar):
         self.give_aura(ondrelle, celestial=0, primal=100, abyssal=0)
         self.raise_to_level(ondrelle, 20)
         self.force(ondrelle, "Success")
+        since = self.listen(ondrelle)
 
         # The hedged cellar stands in for the technique roll; this journey reads the real one.
         with (
@@ -1322,6 +1411,7 @@ class AChosenMoveIsDeliberate(_PlaceWorld, _HedgedCellar):
             [r.extra_modifiers for r in seen if r.check_type == self.cast_check.pk], [-5]
         )
         self.assertEqual(self.fatigue(ondrelle), 3)
+        self.assertPlaceLines(ondrelle, since, resisted("Success", UNCHANGED, WEAKENS))
 
 
 class AnEnchantedStrikeIsDeliberate(_PlaceWorld, _ThrowingField):
@@ -1344,6 +1434,7 @@ class AnEnchantedStrikeIsDeliberate(_PlaceWorld, _ThrowingField):
             self.hobb, "strike Bandit archer with parrying dagger thrown using wreathe the blade"
         )
         self.force(self.hobb, "Success")
+        since = self.listen(self.hobb)
 
         with self.rolls() as seen, self.captureOnCommitCallbacks(execute=True):
             resolve_round(self.encounter)
@@ -1353,6 +1444,7 @@ class AnEnchantedStrikeIsDeliberate(_PlaceWorld, _ThrowingField):
             [r.extra_modifiers for r in seen if r.check_type == self.cast_check.pk], [-5]
         )
         self.assertEqual(self.fatigue(self.hobb), 3)
+        self.assertPlaceLines(self.hobb, since, resisted("Success", UNCHANGED, WEAKENS))
 
 
 # 6 -----------------------------------------------------------------------------------
@@ -1393,9 +1485,17 @@ class TheSceneRemembers(_AbyssalPlace):
         sefa = self.sefa()
         self.arrive_and_start_a_scene(sefa)
         self.worsen(sefa)
+        remembered = list(
+            ScenePlaceStage.objects.filter(character_sheet=sefa.sheet_data).values_list(
+                "scene_id", flat=True
+            )
+        )
+        self.assertEqual(len(remembered), 1)
 
         self.assertIn("The scene comes to a close.", self.telnet(sefa, "scene finish"))
         self.assertEqual(self.stage_of(sefa, self.pulled), 1)
+        # The finished scene's rows go with it.
+        self.assertFalse(ScenePlaceStage.objects.filter(scene_id__in=remembered).exists())
         self.telnet(sefa, "scene start")
 
         self.assertEqual(self.stage_of(sefa, self.pulled), 1)
@@ -1451,11 +1551,14 @@ class TheSceneRemembers(_AbyssalPlace):
         sefa = self.sefa()
         self.enter(sefa)
         self.force(sefa, "Critical Success")
+        since = self.listen(sefa)
 
         with self.rolls() as seen, self.captureOnCommitCallbacks(execute=True):
             _cast_in_a_battle(sefa, self.briar)
 
         self.assertEqual(len(self.resists(seen)), 1)
+        self.assertHeard(sefa, since, "Resist: Critical Success", NO_PENALTY, FATIGUE)
+        self.assertNotIn(FORTIFIED_LINE, self.heard(sefa, since))
         self.assertEqual(self.carried(sefa) & {"Fortified Instincts"}, set())
         self.assertEqual(self.stage_of(sefa, self.pulled), 1)
         self.assertFalse(ScenePlaceStage.objects.exists())
@@ -1605,7 +1708,9 @@ class RallyingOutOfAFight(_GettingClearCase):
         self.assertEqual(self.stage_of(sefa, self.pulled), 1)
         self.assertConflictUntouched(sefa)
         # Once a minute outside turns, and apart from her own Break Free (rule 21).
-        self.assertFalse(self.rally(sefa, "Success").detail.success)
+        again = self.rally(sefa, "Success")
+        self.assertFalse(again.detail.success)
+        self.assertEqual(again.detail.message, RALLY_SPENT)
         self.assertEqual(self.stage_of(sefa, self.pulled), 1)
         self.assertEqual(
             self.break_free_resisting(sefa, "Failure"), broke_free("Failure", UNCHANGED)
@@ -1628,14 +1733,16 @@ class RallyingOutOfAFight(_GettingClearCase):
                 who = self.sefa(f"Ally{index}")
                 self.enter(who)
 
-                self.assertFalse(self.rally(who, result).detail.success)
+                failed = self.rally(who, result)
 
+                self.assertFalse(failed.detail.success)
+                self.assertEqual(failed.detail.message, RALLY_MISSED)
                 self.assertEqual(self.stage_of(who, self.pulled), 1)
                 self.assertNotTold(who, "rallies you")
 
 
-class RallyingInAFight(_GettingClearCase):
-    """The combat Rally takes only the social action (rule 11)."""
+class _PlaceFightCase(_GettingClearCase):
+    """A fight in the Reliquary: Hollis, who knows Grave Lash, and Gristle to hit."""
 
     def setUp(self) -> None:
         super().setUp()
@@ -1707,6 +1814,10 @@ class RallyingInAFight(_GettingClearCase):
     def gristle_health(self) -> int:
         return CombatOpponent.objects.filter(pk=self.gristle.pk).values_list("health", flat=True)[0]
 
+
+class RallyingInAFight(_PlaceFightCase):
+    """The combat Rally takes only the social action (rule 11)."""
+
     def test_a_landed_rally_moves_the_worse_condition_and_the_main_action_still_resolves(
         self,
     ) -> None:
@@ -1739,6 +1850,7 @@ class RallyingInAFight(_GettingClearCase):
 
         self.assertEqual(self.stage_of(sefa, self.pulled), 2)
         self.assertNotTold(sefa, "rallies you")
+        self.assertTold(self.helper, RALLY_MISSED)
         self.assertLess(self.gristle_health(), 5000)
 
     def test_break_free_in_a_fight_is_once_a_turn_and_costs_no_turn(self) -> None:
@@ -1840,10 +1952,17 @@ class TreatingAPlaceCondition(_GettingClearCase):
         sefa = self.sefa()
         self.conflicted_at_the_second_stage(sefa)
 
-        self.heal(sefa, "Failure")
+        since = self.listen(sefa)
+        told = self.heal(sefa, "Failure")
 
         self.assertEqual(self.stage_of(sefa, self.pulled), 2)
         self.assertConflictUntouched(sefa)
+        # Neither is told that anything eased.
+        self.assertNotIn("Your treatment succeeds.", told)
+        self.assertNotIn(" eases", told)
+        theirs = "\n".join(self.heard(sefa, since))
+        self.assertNotIn("treats you with", theirs)
+        self.assertNotIn(" eases", theirs)
 
     def test_the_healing_tells_both_of_them_what_it_eased(self) -> None:
         """Demo screen 4: "Hollis uses a healing technique on Sefa"."""
@@ -1864,12 +1983,42 @@ class TreatingAPlaceCondition(_GettingClearCase):
         self.join_the_scene(sefa, self.healer)
         self.assertIn("You offer to treat Sefa for", self.telnet(self.healer, "treat Sefa 1"))
         self.force(self.healer, "Success")
+        healer_since, patient_since = self.listen(self.healer), self.listen(sefa)
 
         with self.captureOnCommitCallbacks(execute=True):
             self.telnet(sefa, "accept")
 
         self.assertEqual(self.stage_of(sefa, self.pulled), 1)
         self.assertConflictUntouched(sefa)
+        self.assertHeard(
+            self.healer,
+            healer_since,
+            "Your treatment succeeds. Sefa's Pulled Instincts eases to Uneasy.",
+        )
+        self.assertHeard(
+            sefa,
+            patient_since,
+            "Hollis treats you with Quiet Hearth. Pulled Instincts eases to Uneasy.",
+        )
+
+    def test_a_treat_offer_that_misses_tells_nobody_it_eased(self) -> None:
+        self.seed_social_engagement()
+        sefa = self.sefa()
+        self.conflicted_at_the_second_stage(sefa)
+        self.join_the_scene(sefa, self.healer)
+        self.telnet(self.healer, "treat Sefa 1")
+        self.force(self.healer, "Failure")
+        healer_since, patient_since = self.listen(self.healer), self.listen(sefa)
+
+        with self.captureOnCommitCallbacks(execute=True):
+            self.telnet(sefa, "accept")
+
+        self.assertEqual(self.stage_of(sefa, self.pulled), 2)
+        self.assertConflictUntouched(sefa)
+        for who, since in ((self.healer, healer_since), (sefa, patient_since)):
+            told = "\n".join(self.heard(who, since) + self.mailbox(who).rows)
+            self.assertNotIn(" eases", told)
+            self.assertIn("The treatment has no effect.", told)
 
 
 # 8 -----------------------------------------------------------------------------------
@@ -2061,14 +2210,18 @@ class ReplacedBehaviour(_AbyssalPlace):
         plain_caster = self.orrin("Outside")
         self.enter(orrin)
         modifiers = []
+        told = []
         for who in (plain_caster, orrin):
             self.force(who, "Success")
+            since = self.listen(who)
             with self.rolls() as seen, self.captureOnCommitCallbacks(execute=True):
                 _cast_in_a_battle(who, self.briar)
             (roll,) = [r for r in seen if r.check_type == self.cast_check.pk]
             modifiers.append(roll.extra_modifiers)
+            told.append([line for line in self.heard(who, since) if is_place_line(line)])
 
         self.assertEqual(modifiers[1] - modifiers[0], -5)
+        self.assertEqual(told, [[], resisted("Success", UNCHANGED, WEAKENS)])
 
 
 # 10 ----------------------------------------------------------------------------------

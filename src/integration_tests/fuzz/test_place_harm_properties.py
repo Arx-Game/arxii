@@ -201,6 +201,9 @@ class PlaceHarmNeverKills(HypothesisTestCase):
             expected_health = max(expected_health - (amount or 0), 1)
 
             vitals.refresh_from_db()
+            # What the place reports is the step's harm, which its line names even when the
+            # stop at 1 health cut it: demo screen 3 reads "20 harm. Health 14 to 1.".
+            # Nothing in this world soaks or resists the damage.
             self.assertEqual(dealt, amount or 0)
             self.assertEqual(vitals.health, expected_health)
             self.assertGreaterEqual(vitals.health, 1)
@@ -384,9 +387,10 @@ class OneEventMovesAtMostOneLevel(HypothesisTestCase):
         Over any history of one-level moves, worsenings and resists against either condition,
         each event leaves the condition it names where the spec says, never more than one
         level away, and leaves the other condition where it was. A running scene remembers
-        the same stage.
+        the same stage: a condition that has changed during it has its row.
         """
         sheet, pairings = self._arrive(scene_running=scene_running)
+        changed: set[int] = set()
 
         for which, (event, level) in history:
             before = [self._stage(sheet, pairing) for pairing in pairings]
@@ -399,10 +403,18 @@ class OneEventMovesAtMostOneLevel(HypothesisTestCase):
             )
             self.assertLessEqual(abs(_LEVELS[after[which]] - _LEVELS[before[which]]), 1)
             self.assertEqual(after, expected, f"{event} {level} from {before}")
-            if scene_running:
-                remembered = ScenePlaceStage.objects.filter(
-                    character_sheet=sheet,
-                    place_condition_id=pairings[which].place_condition_id,
-                ).first()
-                if remembered is not None:
-                    self.assertEqual(remembered.stage, after[which])
+            if not scene_running:
+                continue
+            if after[which] != before[which]:
+                changed.add(which)
+            for index, pairing in enumerate(pairings):
+                remembered = list(
+                    ScenePlaceStage.objects.filter(
+                        character_sheet=sheet,
+                        place_condition_id=pairing.place_condition_id,
+                    ).values_list("stage", flat=True)
+                )
+                if index in changed:
+                    self.assertEqual(remembered, [after[index]], f"{event} {level} from {before}")
+                else:
+                    self.assertIn(remembered, ([], [after[index]]))
