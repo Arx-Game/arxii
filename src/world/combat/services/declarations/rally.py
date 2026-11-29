@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from functools import partial
 from typing import TYPE_CHECKING
 
 from world.combat.constants import (
     ENTITY_TYPE_PC,
     RALLY_MISSED_MESSAGE,
+    RALLY_RESULT_HEADING,
     ActionCategory,
     CombatAllegiance,
     OpponentStatus,
@@ -414,9 +416,13 @@ def _resolve_tuned_rally(
         if place_condition is not None:
             reached_stage = move_one_level(ally.character_sheet, place_condition)
             if reached_stage is not None:
-                _tell_of_eased_hold(participant, ally, place_condition, reached_stage)
+                _tell_of_eased_hold(
+                    participant, ally, place_condition, reached_stage, rally_result.outcome
+                )
     elif ally is not None:
-        _tell_of_miss(participant, at_a_place=place_condition is not None)
+        _tell_of_miss(
+            participant, ally, rally_result.outcome, at_a_place=place_condition is not None
+        )
 
     if ally is not None:
         _surge_rallied_ally(
@@ -452,11 +458,18 @@ def _place_hold_on(ally: CombatParticipant) -> tuple[ConditionTemplate | None, i
     return instance.condition, place_difficulty_floor(character, instance.condition_id) or 0
 
 
+def _rally_heading(ally: CombatParticipant, outcome: CheckOutcome | None) -> str:
+    """The line that heads what a Rally on ``ally`` tells the rallier, with the result."""
+    heading = RALLY_RESULT_HEADING.format(name=persona_name_of(ally))
+    return heading if outcome is None else f"{heading}: {outcome.name}"
+
+
 def _tell_of_eased_hold(
     rallier: CombatParticipant,
     ally: CombatParticipant,
     place_condition: ConditionTemplate,
     reached: PlaceStage,
+    outcome: CheckOutcome | None,
 ) -> None:
     """Tell the rallier and the ally which level the Rally moved the ally to (#3771).
 
@@ -478,26 +491,39 @@ def _tell_of_eased_hold(
         place_condition,
         reached,
     )
-    tell_condition_change(rallier_character, rallier_line, tone=PLACE_LINE_GOOD_TONE)
+    for line in (_rally_heading(ally, outcome), rallier_line):
+        tell_condition_change(rallier_character, line, tone=PLACE_LINE_GOOD_TONE)
     tell_condition_change(ally_character, ally_line, tone=PLACE_LINE_GOOD_TONE)
 
 
-def _tell_of_miss(rallier: CombatParticipant, *, at_a_place: bool) -> None:
+def _tell_of_miss(
+    rallier: CombatParticipant,
+    ally: CombatParticipant,
+    outcome: CheckOutcome | None,
+    *,
+    at_a_place: bool,
+) -> None:
     """Tell the rallier their Rally missed, once the round's transaction commits (#3771).
 
-    A miss against a place condition reads as a place warning.
+    A miss against a place condition reads as a place warning, its heading as harm on a
+    Critical Failure.
     """
     from django.db import transaction  # noqa: PLC0415
 
-    from world.magic.constants import PLACE_LINE_FEED_KIND  # noqa: PLC0415
+    from world.checks.constants import BOTCH_SUCCESS_LEVEL_MAX  # noqa: PLC0415
+    from world.magic.constants import PLACE_LINE_BAD_TONE, PLACE_LINE_FEED_KIND  # noqa: PLC0415
 
     character = rallier.character_sheet.character
-    line = (
-        (RALLY_MISSED_MESSAGE, {"type": PLACE_LINE_FEED_KIND})
-        if at_a_place
-        else RALLY_MISSED_MESSAGE
-    )
-    transaction.on_commit(lambda: character.msg(line))
+    heading = _rally_heading(ally, outcome)
+    if not at_a_place:
+        lines = [heading, RALLY_MISSED_MESSAGE]
+    else:
+        warning = {"type": PLACE_LINE_FEED_KIND}
+        botched = outcome is not None and outcome.success_level <= BOTCH_SUCCESS_LEVEL_MAX
+        headed = {**warning, "tone": PLACE_LINE_BAD_TONE} if botched else warning
+        lines = [(heading, headed), (RALLY_MISSED_MESSAGE, warning)]
+    for line in lines:
+        transaction.on_commit(partial(character.msg, line))
 
 
 def _restore_ally_summon_morale(participant: CombatParticipant, success_level: int) -> None:

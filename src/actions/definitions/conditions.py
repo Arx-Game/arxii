@@ -428,7 +428,7 @@ def _rally_against_place(
         _presented_name(actor), name, target, template, reached
     )
     tell_condition_change(target, ally_line, tone=PLACE_LINE_GOOD_TONE)
-    return ActionResult(success=True, message=rallier_line)
+    return ActionResult(success=True, message=f"Your Rally succeeds. {rallier_line}")
 
 
 def _rally_against_hold(actor: ObjectDB, instance: ConditionInstance, name: str) -> ActionResult:

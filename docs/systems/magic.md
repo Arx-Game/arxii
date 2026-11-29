@@ -5993,6 +5993,7 @@ to Fortified, which needs a scene; `worsen`).
   later social declaration or whole-round maneuver drops it (`rally_survives`).
   `CombatManeuver.RALLY` is no longer written. It resolves after the rallier's main action, rolls at
   least the place's difficulty, and on success also moves the ally's worse place condition one level.
+  Its result lines to the rallier follow the heading `Your Rally on <name>: <result>`.
   `ParticipantSerializer.rally_eases` names that condition when others can see it.
 - **Treatments.** Any positive reduction against a place condition moves one level
   (`_apply_treatment_reduction`), at no less than the place's difficulty. `perform_treatment` then

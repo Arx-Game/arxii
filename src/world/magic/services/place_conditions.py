@@ -305,12 +305,10 @@ def rally_eased_lines(
     reached: PlaceStage,
 ) -> tuple[str, str]:
     """What a Rally that moved ``ally`` one level tells ``(the rallier, the ally)``
-    (``_what_eased``); ``rallier_name`` is the name the ally reads."""
+    (``_what_eased``); ``rallier_name`` is the name the ally reads. The rallier's line names
+    only what eased: the caller says first that the Rally succeeded."""
     to_rallier, to_ally = _what_eased(ally_name, ally, place_condition, reached)
-    return (
-        f"Your Rally succeeds. {to_rallier}",
-        f"{rallier_name} rallies you. {to_ally}",
-    )
+    return to_rallier, f"{rallier_name} rallies you. {to_ally}"
 
 
 def tell_treatment_eased(

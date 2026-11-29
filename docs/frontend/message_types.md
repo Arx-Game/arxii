@@ -36,6 +36,8 @@ transaction commits, so that re-read sees the saved conditions:
 | Description of a Fortified condition                                | `"good"` | `true`               |
 | A Rally that eased a place condition, or a treatment that did       | `"good"` | `true`               |
 | A combat Rally that missed an ally who has a place condition        | absent   | absent               |
+| The `Your Rally on <name>: <result>` heading before an eased line   | `"good"` | `true`               |
+| That heading before a miss: Critical Failure, else absent           | `"bad"`  | absent               |
 
 ## `logged_in`
 

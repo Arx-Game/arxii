@@ -1868,7 +1868,9 @@ class RallyingInAFight(_PlaceFightCase):
         self.assertEqual(self.stage_of(sefa, self.pulled), 1)
         self.assertConflictUntouched(sefa)
         self.assertTold(sefa, "Hollis rallies you. Beset Grace eases to Uneasy.")
-        self.assertTold(self.helper, "Your Rally succeeds. Sefa's Beset Grace eases to Uneasy.")
+        self.assertTold(
+            self.helper, "Your Rally on Sefa: Success\nSefa's Beset Grace eases to Uneasy."
+        )
         self.assertLess(self.gristle_health(), 5000)
 
     def test_a_failed_rally_moves_nothing_and_the_main_action_still_resolves(self) -> None:
@@ -1881,7 +1883,7 @@ class RallyingInAFight(_PlaceFightCase):
 
         self.assertEqual(self.stage_of(sefa, self.pulled), 2)
         self.assertNotTold(sefa, "rallies you")
-        self.assertTold(self.helper, RALLY_MISSED)
+        self.assertTold(self.helper, f"Your Rally on Sefa: Failure\n{RALLY_MISSED}")
         self.assertLess(self.gristle_health(), 5000)
 
     def test_break_free_in_a_fight_is_once_a_turn_and_costs_no_turn(self) -> None:
