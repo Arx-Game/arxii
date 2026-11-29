@@ -459,9 +459,8 @@ class BattleTechniqueResolver:
         )
 
         lines = condition_contributions(self.declaration.participant.character_sheet, check_type)
-        return tapered_condition_total(lines), [
-            line.condition_instance_id for line in lines if line.value
-        ]
+        helped = [line.condition_instance_id for line in lines if line.value]
+        return tapered_condition_total(lines), [pk for pk in helped if pk is not None]
 
     def _battle_modifier_stack(self) -> int:
         """Sum every modifier source relevant to this declaration (#1711/#1794/#1715/#1841)."""
