@@ -7,7 +7,6 @@ roll is the one thing a journey cannot drive and still be a journey.
 
 from __future__ import annotations
 
-from datetime import timedelta
 from unittest.mock import patch
 
 from django.test import tag
@@ -49,13 +48,6 @@ ROLL_BADLY = patch("world.checks.services.random.randint", return_value=1)
 def severity_of(instance: ConditionInstance) -> int:
     """The severity the database holds (``refresh_from_db`` is a no-op on idmapper rows)."""
     return ConditionInstance.objects.filter(pk=instance.pk).values_list("severity", flat=True).get()
-
-
-def a_minute_passes(instance: ConditionInstance) -> None:
-    """Age the condition's last Break Free or Rally try past the one-minute limit."""
-    held = ConditionInstance.objects.get(pk=instance.pk)
-    held.last_resist_attempt_at -= timedelta(seconds=61)
-    held.save(update_fields=["last_resist_attempt_at"])
 
 
 def feed_of(scene: Scene) -> list[str]:
@@ -114,10 +106,9 @@ class ShakingOffACharm(JourneyCase):
             "You rally Ysmay, granting them +5 to their next attempt to break free.", told
         )
         self.assertEqual(severity_of(self.charm), 3)
-        # The rally took this minute's try, so she waits before her own.
-        told = self.telnet(self.ysmay, "breakfree")
-        self.assertIn("You cannot try Break Free again yet.", told)
-        a_minute_passes(self.charm)
+        # A second rally waits a minute; her own try is counted apart and goes at once.
+        told = self.telnet(self.hobb, "rally Ysmay")
+        self.assertIn("You cannot try Rally again yet.", told)
         with ROLL_WELL:
             told = self.telnet(self.ysmay, "breakfree")
         self.assertIn("You push back against the effect, weakening its hold.", told)
@@ -169,10 +160,9 @@ class ShakingOffAResonanceConflict(JourneyCase):
         )
         self.assertEqual(severity_of(self.held), 3)
         self.assertTrue(self.ysmay.sheet_data.in_control)
-        # The rally took this minute's try, so she waits before her own.
-        told = self.telnet(self.ysmay, "breakfree")
-        self.assertIn("You cannot try Break Free again yet.", told)
-        a_minute_passes(self.held)
+        # A second rally waits a minute; her own try is counted apart and goes at once.
+        told = self.telnet(self.hobb, "rally Ysmay")
+        self.assertIn("You cannot try Rally again yet.", told)
         with ROLL_WELL:
             told = self.telnet(self.ysmay, "breakfree")
         self.assertIn("You push back against the effect, weakening its hold.", told)

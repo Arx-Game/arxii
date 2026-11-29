@@ -4633,13 +4633,12 @@ def turn_started_at(context: "RoundContext | None") -> datetime | None:
     return None
 
 
-def resist_attempt_spent(instance: ConditionInstance, context: "RoundContext | None") -> bool:
-    """Whether ``instance`` has had its Break Free or Rally try for now (#3771).
+def _attempt_spent(last: datetime | None, context: "RoundContext | None") -> bool:
+    """Whether a try made at ``last`` still holds back the next one (#3771).
 
     In a turn, one try since the turn began. Outside turns (no round, or between combat
     rounds), one try each ``FREEFORM_RESIST_COOLDOWN_SECONDS``.
     """
-    last = instance.last_resist_attempt_at
     if last is None:
         return False
     started = turn_started_at(context)
@@ -4648,10 +4647,26 @@ def resist_attempt_spent(instance: ConditionInstance, context: "RoundContext | N
     return last >= started
 
 
+def resist_attempt_spent(instance: ConditionInstance, context: "RoundContext | None") -> bool:
+    """Whether ``instance`` has had its Break Free try for now."""
+    return _attempt_spent(instance.last_resist_attempt_at, context)
+
+
 def stamp_resist_attempt(instance: ConditionInstance) -> None:
-    """Record that ``instance`` has just had a Break Free or Rally try."""
+    """Record that ``instance`` has just had a Break Free try."""
     instance.last_resist_attempt_at = timezone.now()
     instance.save(update_fields=["last_resist_attempt_at"])
+
+
+def rally_attempt_spent(instance: ConditionInstance, context: "RoundContext | None") -> bool:
+    """Whether ``instance`` has had its Rally try for now. Break Free is counted apart."""
+    return _attempt_spent(instance.last_rally_attempt_at, context)
+
+
+def stamp_rally_attempt(instance: ConditionInstance) -> None:
+    """Record that ``instance`` has just had a Rally try."""
+    instance.last_rally_attempt_at = timezone.now()
+    instance.save(update_fields=["last_rally_attempt_at"])
 
 
 def _bearer_round_context(instance: ConditionInstance) -> "RoundContext | None":

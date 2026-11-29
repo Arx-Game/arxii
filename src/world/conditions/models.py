@@ -1754,6 +1754,14 @@ class ConditionInstance(SharedMemoryModel):
             "one per round-equivalent (SECONDS_PER_ROUND)."
         ),
     )
+    last_rally_attempt_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text=(
+            "When someone last tried to Rally the bearer against this condition. Limits "
+            "Rally on its own, so a Rally and the bearer's Break Free never block each other."
+        ),
+    )
     compulsion_retry_after = models.DateTimeField(
         null=True,
         blank=True,

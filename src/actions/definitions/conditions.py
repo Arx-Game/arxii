@@ -275,14 +275,15 @@ def _spend_rally_try(actor: ObjectDB, instance: ConditionInstance, *, place: boo
     """Take the helper's one Rally try, returning the refusal when there is none (#3771).
 
     A scene round gives each helper one Rally a round, kept as an ``is_rally`` declaration
-    that costs no action. Otherwise the condition's own limit applies, shared with Break
-    Free: once a turn in a fight, once a minute outside turns. While a fight's turn runs, a
-    place condition is reached only by the combat Rally, which takes the social action.
+    that costs no action. Otherwise the condition's own Rally limit applies, counted apart
+    from the bearer's Break Free: once a turn in a fight, once a minute outside turns. While
+    a fight's turn runs, a place condition is reached only by the combat Rally, which takes
+    the social action.
     """
     from actions.round_context import get_active_round_context  # noqa: PLC0415
     from world.conditions.services import (  # noqa: PLC0415
-        resist_attempt_spent,
-        stamp_resist_attempt,
+        rally_attempt_spent,
+        stamp_rally_attempt,
         turn_started_at,
     )
     from world.scenes.round_context import SceneRoundContext  # noqa: PLC0415
@@ -294,9 +295,9 @@ def _spend_rally_try(actor: ObjectDB, instance: ConditionInstance, *, place: boo
         return _record_scene_rally(context, actor)
     if in_turn and place:
         return "In a fight, use your combat Rally to help them."
-    if resist_attempt_spent(instance, context):
+    if rally_attempt_spent(instance, context):
         return _RALLY_SPENT_MESSAGE
-    stamp_resist_attempt(instance)
+    stamp_rally_attempt(instance)
     return ""
 
 
