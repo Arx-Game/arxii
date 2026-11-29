@@ -3,7 +3,7 @@
 from django.test import TestCase, tag
 from rest_framework.test import APIRequestFactory
 
-from world.magic.constants import PLACE_LINE_BAD_TONE, PLACE_LINE_GOOD_TONE, PlaceStage
+from world.magic.constants import PlaceCardStyle, PlaceStage
 from world.magic.factories import AffinityFactory
 from world.magic.types import TechniqueUseResult
 from world.magic.types.place_conditions import PlaceLine, PlaceResist, ResistResult
@@ -54,8 +54,8 @@ class CastResultReaderTests(TestCase):
         self.assertIsNone(target["substance_call_up"])
 
     @tag("regression")
-    def test_each_place_line_carries_its_tone(self) -> None:
-        """Regression for #3771. The cast card got the lines without their tone."""
+    def test_each_place_line_carries_its_card_style(self) -> None:
+        """Regression for #3771. The cast card got no style of its own for a line."""
         self.result.place_resists = (
             PlaceResist(
                 test=None,
@@ -65,8 +65,8 @@ class CastResultReaderTests(TestCase):
                 severe=True,
                 fatigue_charged=0,
                 toned_lines=(
-                    PlaceLine("Power.", PLACE_LINE_GOOD_TONE),
-                    PlaceLine("Corruption.", PLACE_LINE_BAD_TONE),
+                    PlaceLine("Power.", card_style=PlaceCardStyle.GAIN),
+                    PlaceLine("Corruption.", card_style=PlaceCardStyle.HARM),
                     PlaceLine("Weakened."),
                 ),
             ),
@@ -75,9 +75,9 @@ class CastResultReaderTests(TestCase):
         self.assertEqual(
             [dict(line) for line in self.read_by(self.caster_account)["place_lines"]],
             [
-                {"text": "Power.", "tone": "good"},
-                {"text": "Corruption.", "tone": "bad"},
-                {"text": "Weakened.", "tone": ""},
+                {"text": "Power.", "card_style": "gain"},
+                {"text": "Corruption.", "card_style": "harm"},
+                {"text": "Weakened.", "card_style": "plain"},
             ],
         )
         self.assertEqual(self.read_by(self.target_account)["place_lines"], [])

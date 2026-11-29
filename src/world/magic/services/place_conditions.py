@@ -37,6 +37,7 @@ from world.magic.constants import (
     PLACE_LINE_GOOD_TONE,
     PLACE_SECOND_STAGE_SEVERITY,
     AffinityInteractionKind,
+    PlaceCardStyle,
     PlaceRollScope,
     PlaceStage,
     ResistResult,
@@ -639,12 +640,12 @@ def _stage_name(instance: ConditionInstance) -> str:
     return stage.name if stage is not None else instance.condition.name
 
 
-def _good(text: str) -> PlaceLine:
-    return PlaceLine(text, PLACE_LINE_GOOD_TONE)
+def _good(text: str, card_style: PlaceCardStyle = PlaceCardStyle.PLAIN) -> PlaceLine:
+    return PlaceLine(text, PLACE_LINE_GOOD_TONE, card_style)
 
 
-def _bad(text: str) -> PlaceLine:
-    return PlaceLine(text, PLACE_LINE_BAD_TONE)
+def _bad(text: str, card_style: PlaceCardStyle = PlaceCardStyle.PLAIN) -> PlaceLine:
+    return PlaceLine(text, PLACE_LINE_BAD_TONE, card_style)
 
 
 def _worsened_lines(resisted: PlaceResist) -> list[PlaceLine]:
@@ -703,7 +704,8 @@ def _compose(resisted: PlaceResist) -> tuple[PlaceLine, ...]:
         return (PlaceLine(resisted.change_line or _UNCHANGED_LINE),)
     lines = [_heading_line(resisted.result), *_outcome_lines(resisted)]
     if resisted.fatigue_charged:
-        lines.append(PlaceLine(_FATIGUE_LINE.format(amount=resisted.fatigue_charged)))
+        fatigue = _FATIGUE_LINE.format(amount=resisted.fatigue_charged)
+        lines.append(PlaceLine(fatigue, card_style=PlaceCardStyle.MUTED))
     return tuple(lines)
 
 
@@ -949,8 +951,11 @@ def _harm_lines(
     if before - after < harm:
         line = f"{line} {_HEALTH_LINE.format(before=before, after=after)}"
     if not was_unconscious and unconscious_instance(sheet) is not None:
-        return _bad(line), _bad(_UNCONSCIOUS_LINE)
-    return (_bad(line),)
+        return (
+            _bad(line, PlaceCardStyle.HARM),
+            _bad(_UNCONSCIOUS_LINE, PlaceCardStyle.STRONG),
+        )
+    return (_bad(line, PlaceCardStyle.HARM),)
 
 
 def _harmed(
@@ -1016,11 +1021,14 @@ def settle_cast_place_resists(
     """
     if added is not None:
         critical = added.resisted.result == ResistResult.CRITICAL_FAILURE
-        lines = [PlaceLine(_MORE_ADDED_LINE if critical else _ADDED_LINE)]
+        headline = _MORE_ADDED_LINE if critical else _ADDED_LINE
+        lines = [PlaceLine(headline, card_style=PlaceCardStyle.STRONG)]
         if added.power:
-            lines.append(_good(_ADDED_POWER_LINE.format(power=added.power)))
+            power = _ADDED_POWER_LINE.format(power=added.power)
+            lines.append(_good(power, PlaceCardStyle.GAIN))
         if added.corruption:
-            lines.append(_bad(_CORRUPTION_LINE.format(amount=added.corruption)))
+            corruption = _CORRUPTION_LINE.format(amount=added.corruption)
+            lines.append(_bad(corruption, PlaceCardStyle.HARM))
         resists = tuple(
             _recomposed(resisted, effect_lines=tuple(lines))
             if resisted is added.resisted

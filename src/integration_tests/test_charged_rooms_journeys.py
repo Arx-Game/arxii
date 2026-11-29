@@ -715,6 +715,10 @@ class _AbyssalPlace(ResonanceCacheIsolationMixin, _PlaceWorld, JourneyCase):
     def place_lines(result: dict) -> list[str]:
         return [line["text"] for line in result["technique_result"]["place_lines"]]
 
+    @staticmethod
+    def card_styles(result: dict) -> list[str]:
+        return [line["card_style"] for line in result["technique_result"]["place_lines"]]
+
     def card_lines(self, who, technique) -> list[str]:
         """The lines the cast card shows under ``technique``."""
         response = self.api(self.account_of(who)).get(
@@ -850,6 +854,7 @@ class ResistingInBothStages(_AbyssalPlace):
 
                 expected = resisted(result, *lines)
                 self.assertEqual(self.place_lines(cast), expected)
+                self.assertEqual(self.card_styles(cast), ["plain"] * 3 + ["muted"])
                 for line in expected:
                     self.assertTold(who, line)
                 self.assertEqual(self.stage_of(who, self.pulled), stage_after)
@@ -892,9 +897,12 @@ class ResistingInBothStages(_AbyssalPlace):
                         f"You gain {self.corruption(who)} corruption.",
                         WEAKENS,
                     ]
+                    styles = ["plain", "strong", "gain", "harm", "plain", "muted"]
                 else:
                     expected = lines
+                    styles = ["plain"] * 3 + ["muted"]
                 self.assertEqual(self.place_lines(cast), resisted(result, *expected))
+                self.assertEqual(self.card_styles(cast), styles)
                 self.assertEqual(self.stage_of(who, self.pulled), stage_after)
                 self.assertEqual(self.fatigue(who), 6)
                 self.assertEqual(self.corruption(who) > 0, drew)
@@ -1310,6 +1318,7 @@ class TheSecondStage(_AbyssalPlace):
 
         expected = resisted("Critical Failure", HARMED_TO_ONE, UNCONSCIOUS, WEAKENS)
         self.assertEqual(self.place_lines(cast), expected)
+        self.assertEqual(self.card_styles(cast), ["plain", "harm", "strong", "plain", "muted"])
         self.assertPlaceLines(orrin, since, expected)
         self.assertEqual(self.health(orrin), 1)
         vitals = CharacterVitals.objects.get(character_sheet=orrin.sheet_data)

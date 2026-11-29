@@ -419,10 +419,10 @@ export interface AppliedEffectData {
   duration?: string;
 }
 
-/** One line about a place that tests a cast (#3771); `tone` is '' on a line with neither. */
+/** One line about a place that tests a cast (#3771), and how the cast card draws it. */
 export interface PlaceLineData {
   text: string;
-  tone: 'good' | 'bad' | '';
+  card_style: 'plain' | 'strong' | 'muted' | 'gain' | 'harm';
 }
 
 export interface TechniqueResultData {
@@ -439,7 +439,7 @@ export interface TechniqueResultData {
   focus_lines?: string[];
   /**
    * What the caster is told about her resist of a place that tests this cast (#3771), the
-   * sentences telnet prints, each with its tone; empty when nothing tested it.
+   * sentences telnet prints, each with its card style; empty when nothing tested it.
    */
   place_lines?: PlaceLineData[];
   /**

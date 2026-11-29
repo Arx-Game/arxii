@@ -1326,6 +1326,16 @@ PLACE_LINE_GOOD_TONE = "good"
 PLACE_LINE_BAD_TONE = "bad"
 
 
+class PlaceCardStyle(models.TextChoices):
+    """How the cast card draws a line about a place (#3771). The game feed goes by tone."""
+
+    PLAIN = "plain", "Plain"
+    STRONG = "strong", "Bold"
+    MUTED = "muted", "Muted"
+    GAIN = "gain", "Bold, good news"
+    HARM = "harm", "Bold, harm"
+
+
 #: The starter power curve as ``(points_reached, power)`` (#5125): the power a caster's summed
 #: Primum points reach. Each extra point buys less than the one before.
 STARTER_POWER_CURVE: tuple[tuple[int, int], ...] = (

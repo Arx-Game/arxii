@@ -6,7 +6,7 @@ from dataclasses import dataclass
 import math
 from typing import TYPE_CHECKING
 
-from world.magic.constants import PlaceRollScope, PlaceStage, ResistResult
+from world.magic.constants import PlaceCardStyle, PlaceRollScope, PlaceStage, ResistResult
 
 if TYPE_CHECKING:
     from world.conditions.models import ConditionInstance
@@ -31,11 +31,14 @@ class PlaceTest:
 
 @dataclass(frozen=True)
 class PlaceLine:
-    """One line a character reads about a place, and the tone it is drawn in."""
+    """One line a character reads about a place, and how each surface draws it."""
 
     text: str
-    #: ``PLACE_LINE_GOOD_TONE``, ``PLACE_LINE_BAD_TONE``, or "" for a plain warning.
+    #: The game feed's colour: ``PLACE_LINE_GOOD_TONE``, ``PLACE_LINE_BAD_TONE``, or "" for
+    #: a plain warning.
     tone: str = ""
+    #: How the cast card draws the same line.
+    card_style: PlaceCardStyle = PlaceCardStyle.PLAIN
 
 
 @dataclass(frozen=True)
