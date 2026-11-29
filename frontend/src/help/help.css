@@ -195,8 +195,9 @@
 }
 .help-editor-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.9rem;
+  gap: 0.6rem 0.9rem;
   margin-top: 1rem;
   font-family: system-ui, sans-serif;
   font-size: 0.8125rem;
