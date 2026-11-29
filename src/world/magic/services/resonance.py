@@ -38,6 +38,7 @@ from world.magic.models import (
     ThreadCrossingThreshold,
     ThreadLevelUnlock,
 )
+from world.magic.services.earn_scaling import scale_earned_gain
 from world.magic.services.kindled_math import scale_by_kindled_boost, stronger_marks
 from world.magic.services.pull_effects import get_pull_effects_for_thread
 from world.magic.services.resonance_checks import (
@@ -235,10 +236,10 @@ def grant_resonance(  # noqa: PLR0913
             amount = int(amount * (1 + earn_rate_bonus / Decimal(100)))
 
     if source not in AFFINITY_RATE_EXEMPT_SOURCES:
-        # The resonance earned sets how fast it grows (#5231). A deed worth at least 1 is never
-        # scaled down to nothing, so its ledger row always exists.
-        scaled = amount * resonance.affinity.earn_rate_percent // 100
-        amount = max(scaled, 1)
+        # The resonance earned sets how fast it grows (#5231), and a crowded aura slows it
+        # (#5347). A deed worth at least 1 is never scaled down to nothing, so its ledger row
+        # always exists.
+        amount = scale_earned_gain(character_sheet, resonance, amount)
 
     # The bonus resonance check grows the amount last, so the earn rates it multiplies are
     # already in (#5308). Resolved before any write, so a refused call leaves nothing behind.
