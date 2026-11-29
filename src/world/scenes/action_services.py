@@ -48,7 +48,7 @@ from world.scenes.interaction_services import (
     write_target_personas,
 )
 from world.scenes.models import Interaction, Persona, Scene
-from world.scenes.types import EnhancedSceneActionResult
+from world.scenes.types import EnhancedSceneActionResult, SocialPullRolls
 
 CustomActionResolver = Callable[["SceneActionRequest"], "EnhancedSceneActionResult | None"]
 CUSTOM_ACTION_RESOLVERS: dict[str, CustomActionResolver] = {}
@@ -251,7 +251,6 @@ if TYPE_CHECKING:
     from world.conditions.types import TreatmentOutcome
     from world.magic.models import FuryTier, PendingAlteration, Resonance, Technique, Thread
     from world.magic.types import SoulfrayReveal
-    from world.magic.types.place_conditions import PlaceResist
     from world.magic.types.power_ledger import PowerLedger
     from world.magic.types.pull import CastPullDeclaration
     from world.roster.models import RosterTenure
@@ -967,11 +966,11 @@ def _deny_action_request(action_request: SceneActionRequest, blacklist_actor: bo
 
 def _charge_primary_pull_flat_bonus(
     action_request: SceneActionRequest,
-) -> tuple[int, str | None, list[PlaceResist]]:
+) -> tuple[int, str | None, SocialPullRolls]:
     """Charge the primary target's social pull.
 
-    Returns (flat_bonus, fizzle_note, place_resists), the last being the rolls the pull made
-    against a place as it was paid (#3771).
+    Returns (flat_bonus, fizzle_note, rolls), the last being what the pull rolled as it was
+    paid (#3771).
 
     #1919: Charges a persisted social pull declaration exactly once before
     per-target resolution. The resolved FLAT_BONUS is threaded into
@@ -981,7 +980,7 @@ def _charge_primary_pull_flat_bonus(
     """
     pull_flat_bonus = 0
     fizzle_note: str | None = None
-    place_resists: list[PlaceResist] = []
+    rolls = SocialPullRolls()
     action_template = action_request.action_template
     if action_template is not None and action_template.check_type_id is not None:
         from world.magic.exceptions import (  # noqa: PLC0415
@@ -993,11 +992,11 @@ def _charge_primary_pull_flat_bonus(
             pull_flat_bonus = _charge_social_pull(
                 action_request=action_request,
                 check_type=action_template.check_type,
-                place_resists=place_resists,
+                rolls=rolls,
             )
         except (MagicError, ProtagonismLockedError) as exc:
             fizzle_note = str(exc) or "The thread pull fizzled."
-    return pull_flat_bonus, fizzle_note, place_resists
+    return pull_flat_bonus, fizzle_note, rolls
 
 
 def _resolve_accepted_action_request(
@@ -1021,16 +1020,14 @@ def _resolve_accepted_action_request(
         from world.scenes.cast_services import resolve_accepted_cast  # noqa: PLC0415
 
         return resolve_accepted_cast(action_request)
-    pull_flat_bonus, fizzle_note, pull_place_resists = _charge_primary_pull_flat_bonus(
-        action_request
-    )
+    pull_flat_bonus, fizzle_note, pull_rolls = _charge_primary_pull_flat_bonus(action_request)
     difficulty_override = _compute_difficulty_override_for_primary(action_request, resist_effort)
     return _resolve_standard_action(
         action_request,
         difficulty_override=difficulty_override,
         pull_flat_bonus=pull_flat_bonus,
         fizzle_note=fizzle_note,
-        pull_place_resists=pull_place_resists,
+        pull_rolls=pull_rolls,
     )
 
 
@@ -1190,7 +1187,7 @@ def _charge_social_pull(
     *,
     action_request: SceneActionRequest,
     check_type: CheckType,
-    place_resists: list[PlaceResist] | None = None,
+    rolls: SocialPullRolls | None = None,
 ) -> int:
     """Charge a persisted social pull declaration and return the FLAT_BONUS total.
 
@@ -1208,9 +1205,9 @@ def _charge_social_pull(
     the cached bonus without re-charging.
 
     A pull is deliberate, so the call that charges it also rolls the resist of a place that
-    tests a paying affinity (#3771) and appends each roll to ``place_resists``. The caller
-    passes them to the cast the pull rides, or deals their harm when there is none. A pull
-    that is refused, and a repeat call, roll nothing.
+    tests a paying affinity (#3771). ``rolls`` collects those and the worth the pull rolled
+    for each paying affinity. The caller passes them to the cast the pull rides, or deals
+    the harm when there is none. A pull that is refused, and a repeat call, roll nothing.
 
     Raises:
         MagicError / ProtagonismLockedError: when the pull cannot be charged
@@ -1291,8 +1288,9 @@ def _charge_social_pull(
     rolled = resist_place_for_affinities(
         sheet.character, {pull_payer(thread, payers).affinity_id for thread in threads}
     )
-    if place_resists is not None:
-        place_resists.extend(rolled)
+    if rolls is not None:
+        rolls.place_resists.extend(rolled)
+        rolls.worth_by_affinity.update(pull_result.worth_by_affinity)
     return pull_flat_bonus
 
 
@@ -1387,7 +1385,7 @@ def _resolve_action_against_persona(  # noqa: PLR0913 - one target's inputs, key
     difficulty_override: int | None = None,
     pull_flat_bonus: int = 0,
     resist_effort: str = "",
-    pull_place_resists: Sequence[PlaceResist] = (),
+    pull_rolls: SocialPullRolls | None = None,
 ) -> tuple[EnhancedSceneActionResult, Interaction | None, int]:
     """Resolve ``action_request`` against ONE persona.
 
@@ -1407,9 +1405,9 @@ def _resolve_action_against_persona(  # noqa: PLR0913 - one target's inputs, key
             fizzled.
         resist_effort: The target's declared resist effort. Read only when the target
             is a PC resisting an NPC (#4418), where it is the PC's roll effort.
-        pull_place_resists: The rolls the pull charged for this resolution made against a
-            place (#3771). A technique cast shares them; with no cast, a harmful one harms
-            the initiator here.
+        pull_rolls: What the pull charged for this resolution rolled (#3771). A technique
+            cast shares it; with no cast, a harmful resist of a place harms the initiator
+            here.
 
     Returns:
         (result, result_interaction, difficulty) — difficulty is returned so
@@ -1470,13 +1468,14 @@ def _resolve_action_against_persona(  # noqa: PLR0913 - one target's inputs, key
     # labelled bonus joins this check.
     pc_resists = _pc_resists(action_request, target_persona)
     favor = _scene_action_favor(action_request, pc_resists)
-    if pull_place_resists and (pc_resists or action_request.technique is None):
+    pull_rolls = pull_rolls or SocialPullRolls()
+    if pull_rolls.place_resists and (pc_resists or action_request.technique is None):
         # #3771: no cast follows this pull, so a place's harm lands now.
         from world.magic.services.place_conditions import (  # noqa: PLC0415
             harm_for_severe_resists,
         )
 
-        harm_for_severe_resists(character, pull_place_resists)
+        harm_for_severe_resists(character, pull_rolls.place_resists)
     if pc_resists:
         result = _resolve_pc_resisting(
             action_request,
@@ -1532,7 +1531,7 @@ def _resolve_action_against_persona(  # noqa: PLR0913 - one target's inputs, key
             fury_resonance=action_request.fury_resonance,
             extra_traits=technique_terms,
             collect_modifiers=collect_modifiers,
-            prior_place_resists=pull_place_resists,
+            pull_rolls=pull_rolls,
         )
     else:
         # Plain (non-technique) actions do not use the fury lever; fury is a
@@ -1658,7 +1657,7 @@ def _resolve_standard_action(
     difficulty_override: int | None = None,
     pull_flat_bonus: int = 0,
     fizzle_note: str | None = None,
-    pull_place_resists: Sequence[PlaceResist] = (),
+    pull_rolls: SocialPullRolls | None = None,
 ) -> EnhancedSceneActionResult:
     """Resolve the request against its primary target inside a transaction."""
     with transaction.atomic():
@@ -1668,7 +1667,7 @@ def _resolve_standard_action(
             difficulty_override=difficulty_override,
             pull_flat_bonus=pull_flat_bonus,
             resist_effort=action_request.resist_effort_level,
-            pull_place_resists=pull_place_resists,
+            pull_rolls=pull_rolls,
         )
         _award_kindled_deeds_for_action(action_request, result)
         action_request.status = ActionRequestStatus.RESOLVED
@@ -1805,18 +1804,18 @@ def _compute_target_difficulty_override(
 
 def _charge_target_pull_flat_bonus(
     action_request: SceneActionRequest,
-) -> tuple[int, list[PlaceResist]]:
+) -> tuple[int, SocialPullRolls]:
     """Retrieve the pull flat bonus for an additional target (idempotent).
 
-    Returns the bonus and the rolls against a place the pull made, which are empty unless
-    this call is the one that charged it (#3771).
+    Returns the bonus and what the pull rolled, which is empty unless this call is the one
+    that charged it (#3771).
 
     #1919: The primary resolution or an earlier NPC auto-resolve may have
     already charged it. Returns 0 when no declaration exists or it already
     fizzled (the primary charge's fizzle note already covers the request).
     """
     pull_flat_bonus = 0
-    place_resists: list[PlaceResist] = []
+    rolls = SocialPullRolls()
     action_template = action_request.action_template
     if action_template is not None and action_template.check_type_id is not None:
         from world.magic.exceptions import (  # noqa: PLC0415
@@ -1828,12 +1827,12 @@ def _charge_target_pull_flat_bonus(
             pull_flat_bonus = _charge_social_pull(
                 action_request=action_request,
                 check_type=action_template.check_type,
-                place_resists=place_resists,
+                rolls=rolls,
             )
         except (MagicError, ProtagonismLockedError):
             # Already fizzled on the primary charge; no bonus for this target.
             pull_flat_bonus = 0
-    return pull_flat_bonus, place_resists
+    return pull_flat_bonus, rolls
 
 
 def respond_to_action_target(
@@ -1877,14 +1876,14 @@ def respond_to_action_target(
             difficulty_override = _compute_target_difficulty_override(
                 action_request, action_target, resist_effort
             )
-            pull_flat_bonus, pull_place_resists = _charge_target_pull_flat_bonus(action_request)
+            pull_flat_bonus, pull_rolls = _charge_target_pull_flat_bonus(action_request)
             result, result_interaction, resolved_difficulty = _resolve_action_against_persona(
                 action_request,
                 action_target.target_persona,
                 difficulty_override=difficulty_override,
                 pull_flat_bonus=pull_flat_bonus,
                 resist_effort=resist_effort,
-                pull_place_resists=pull_place_resists,
+                pull_rolls=pull_rolls,
             )
             action_target.status = ActionRequestStatus.RESOLVED
             action_target.resolved_at = timezone.now()
@@ -1983,7 +1982,7 @@ def _resolve_enhanced_action(  # noqa: PLR0913
     cast_pull: CastPullDeclaration | None = None,
     extra_traits: Sequence[ExtraTraitTerm] = (),
     collect_modifiers: Callable[[], ModifierBreakdown] | None = None,
-    prior_place_resists: Sequence[PlaceResist] = (),
+    pull_rolls: SocialPullRolls | None = None,
 ) -> EnhancedSceneActionResult:
     """Resolve a technique-enhanced social action via use_technique().
 
@@ -2016,8 +2015,8 @@ def _resolve_enhanced_action(  # noqa: PLR0913
         collect_modifiers: Gathers the check's condition/rollmod/scene/equipment
             modifiers. Called when the cast resolves (#3771), so a cast stopped before
             its roll collects and spends nothing.
-        prior_place_resists: The rolls the action's pull made against a place as it was
-            paid (#3771), which the cast shares.
+        pull_rolls: What the action's pull rolled as it was paid (#3771): its resists of a
+            place and its affinity checks, which the cast shares.
 
     Returns:
         EnhancedSceneActionResult with both action_resolution and technique_result.
@@ -2043,6 +2042,8 @@ def _resolve_enhanced_action(  # noqa: PLR0913
         fury_resonance=fury_resonance,
         source_technique=technique,
     )
+
+    pull_rolls = pull_rolls or SocialPullRolls()
 
     def _resolve_fn(
         *,
@@ -2083,7 +2084,8 @@ def _resolve_enhanced_action(  # noqa: PLR0913
         # #4089: the Soulfray wheel is played by _create_result_interaction, after
         # this action's own wheels. Its only caller always reaches it.
         defer_soulfray_reveal=True,
-        prior_place_resists=prior_place_resists,
+        prior_place_resists=pull_rolls.place_resists,
+        prior_worth_by_affinity=pull_rolls.worth_by_affinity,
         # Soulfray kills only in combat encounters (#4098 fix round 2) — a
         # technique-enhanced social action is never a CombatEncounter, so a
         # character_loss Soulfray consequence can never be selected here.

@@ -1423,18 +1423,20 @@ class _PlaceAddition:
     worth_percent: int
 
 
-def _place_addition_for_cast(
+def _place_addition_for_cast(  # noqa: PLR0913 - one cast's inputs, all keyword
     *,
     character: ObjectDB,
     technique: Technique,
     cast_resonance: Resonance | None,
     cast_check: CastCheck | None,
     place_resists: Sequence[PlaceResist],
+    rolled_worth: Mapping[int, int],
 ) -> _PlaceAddition | None:
     """What the place adds to this cast: only when the cast resonance's own affinity failed a
     second-stage resist against a place that corrupts (#3771).
 
-    Rolls the added affinity's worth check once, with the stat of the cast's own roll.
+    Rolls the added affinity's worth check once, with the stat of the cast's own roll. An
+    affinity in ``rolled_worth`` (the action's pull rolled it) is not rolled again.
     """
     from world.magic.services.magic_skills import resolve_cast_check  # noqa: PLC0415
     from world.magic.services.place_conditions import abyss_for_cast  # noqa: PLC0415
@@ -1463,10 +1465,12 @@ def _place_addition_for_cast(
     if drawn is None:
         return None
     resonance, power = drawn
-    if cast_check is None:
-        cast_check = resolve_cast_check(character, technique)
-    stat = act_stat(cast_check.check_type) if cast_check is not None else None
-    worth = roll_spend_worth(sheet, resonance.affinity, stat=stat)
+    worth = rolled_worth.get(resonance.affinity_id)
+    if worth is None:
+        if cast_check is None:
+            cast_check = resolve_cast_check(character, technique)
+        stat = act_stat(cast_check.check_type) if cast_check is not None else None
+        worth = roll_spend_worth(sheet, resonance.affinity, stat=stat)
     return _PlaceAddition(resisted, resonance, power * worth // FULL_WORTH_PERCENT, worth)
 
 
@@ -1726,6 +1730,7 @@ def _cast_resonance_worth(  # noqa: PLR0913 - one roll's inputs, all keyword
     cast_pull: CastPullDeclaration | None,
     cast_check: CastCheck | None,
     situation_ctx: object | None,
+    rolled_worth: Mapping[int, int],
 ) -> int:
     """What the cast resonance's affinity check made this cast worth, in percent (#5308).
 
@@ -1733,7 +1738,8 @@ def _cast_resonance_worth(  # noqa: PLR0913 - one roll's inputs, all keyword
     pull is paid by this affinity, or the resonance is kindled now. Any other cast, a caster
     with no sheet and a cast with no resonance is worth 100 and rolls nothing. The check uses
     the stat of the cast's own roll. The result scales the pull and the kindled cast term
-    alike, so one cast never rolls an affinity twice.
+    alike, so one cast never rolls an affinity twice: one the action's own pull already
+    rolled (``rolled_worth``) is read from there.
     """
     from world.combat.round_context import CombatRoundContext  # noqa: PLC0415
     from world.magic.services.kindling import kindled_strength_now  # noqa: PLC0415
@@ -1758,6 +1764,8 @@ def _cast_resonance_worth(  # noqa: PLR0913 - one roll's inputs, all keyword
         resolution = situation_ctx if isinstance(situation_ctx, CombatRoundContext) else None
         if kindled_strength_now(sheet, cast_resonance, resolution=resolution) is None:
             return FULL_WORTH_PERCENT
+    if cast_resonance.affinity_id in rolled_worth:
+        return rolled_worth[cast_resonance.affinity_id]
     if cast_check is None:
         cast_check = resolve_cast_check(character, technique)
     stat = act_stat(cast_check.check_type) if cast_check is not None else None
@@ -2135,6 +2143,7 @@ def use_technique(  # noqa: PLR0913
     fury: FuryCast | None = None,
     deliberate: bool = True,
     prior_place_resists: Sequence[PlaceResist] = (),
+    prior_worth_by_affinity: Mapping[int, int] | None = None,
 ) -> TechniqueUseResult:
     """Orchestrate technique use from cost validation through post-cast events.
 
@@ -2171,8 +2180,9 @@ def use_technique(  # noqa: PLR0913
     resonance's affinity adds the place's resonance to a corrupting cast; one of a place that
     does not corrupt harms the caster after the cast, never killing. A cast a
     ``TECHNIQUE_PRE_CAST`` trigger then cancels keeps the change of stage and the fatigue, and
-    adds and harms nothing. ``deliberate=False`` marks a reflexive cast, which a place does
-    not test.
+    adds and harms nothing. ``prior_worth_by_affinity`` (#5308) is the worth that same pull
+    rolled, so the cast rolls none of those affinities again. ``deliberate=False`` marks a
+    reflexive cast, which a place does not test.
     """
     from world.magic.specialization.services import cast_resonance_for  # noqa: PLC0415
 
@@ -2247,6 +2257,7 @@ def use_technique(  # noqa: PLR0913
             burn_result=burn_result,
             already_rolled=place_resists,
         )
+    rolled_worth = prior_worth_by_affinity or {}
     resonance_worth_percent = _cast_resonance_worth(
         character=character,
         technique=technique,
@@ -2254,6 +2265,7 @@ def use_technique(  # noqa: PLR0913
         cast_pull=cast_pull,
         cast_check=cast_check,
         situation_ctx=situation_ctx,
+        rolled_worth=rolled_worth,
     )
     place_addition = _place_addition_for_cast(
         character=character,
@@ -2261,6 +2273,7 @@ def use_technique(  # noqa: PLR0913
         cast_resonance=cast_resonance,
         cast_check=cast_check,
         place_resists=place_resists,
+        rolled_worth=rolled_worth,
     )
     preparation = _prepare_technique_cast(
         character=character,
