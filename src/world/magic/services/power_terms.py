@@ -94,6 +94,10 @@ class PowerTermContext:
     #: rolled once by ``use_technique``. 100 = full strength: a preview, and every cast that
     #: neither pulls nor is kindled, never rolls.
     resonance_worth_percent: int = 100
+    #: The threads this cast pulls (#5347), so every other kindled resonance on them adds its
+    #: power by its share of the thread. Empty = no pull, which adds nothing beyond the cast
+    #: resonance's own. ``use_technique`` passes it from the cast's pulled threads.
+    pulled_threads: tuple[Thread, ...] = ()
 
 
 PowerTermProvider = Callable[[PowerTermContext], int]
@@ -736,16 +740,22 @@ def kindled_cast_strength(resonance: Resonance, tier: KindledStrengthTier | None
 
 
 def kindled_cast_power_term(ctx: PowerTermContext) -> int:
-    """A cast worked in a kindled resonance is stronger, and more for an Abyssal one (#5231).
+    """A kindled cast is stronger, more for an Abyssal one, and a pulled thread adds more (#5231).
 
-    Adds ``kindled_cast_strength`` of the cast's resonance, whether or not the cast pulls a
-    thread: kindling's other benefits (giving in, Dig deep) stack with a pull the same way, so
-    stacking is the rule and staff tune ``cast_power``. 0 for a cast with no resonance or one
-    that is not kindled. The strength is scaled by the worth the cast's affinity check gave it
-    (#5308).
+    The cast's resonance adds ``kindled_cast_strength`` whole, whether or not the cast pulls a
+    thread, so a default cast is never weaker than it was. On top of that, every other kindled
+    resonance on a thread the cast pulls adds its own ``kindled_cast_strength`` in proportion to
+    its share of that thread (#5347), at no cost in resonance and with no corruption: burning
+    is a bonus beside it. 0 for a cast with no resonance or one that is not kindled. The cast
+    resonance's strength is scaled by the worth the cast's affinity check gave it (#5308).
     """
     from world.combat.round_context import CombatRoundContext  # noqa: PLC0415
-    from world.magic.services.kindling import kindled_strength_now  # noqa: PLC0415
+    from world.magic.services.kindling import (  # noqa: PLC0415
+        active_mission_for,
+        kindled_strength_now,
+        kindled_tiers,
+        kindling_context_for,
+    )
 
     if ctx.cast_resonance is None:
         return 0
@@ -755,7 +765,29 @@ def kindled_cast_power_term(ctx: PowerTermContext) -> int:
         ctx.cast_resonance,
         kindled_strength_now(ctx.sheet, ctx.cast_resonance, resolution=resolution),
     )
-    return strength * ctx.resonance_worth_percent // FULL_WORTH_PERCENT
+    power = strength * ctx.resonance_worth_percent // FULL_WORTH_PERCENT
+    if not ctx.pulled_threads:
+        return power
+    if resolution is None:
+        context = kindling_context_for(ctx.sheet)
+        resolution, mission = context.resolution, context.mission
+    else:
+        mission = active_mission_for(ctx.sheet)
+    tiers = kindled_tiers(ctx.sheet, resolution=resolution, mission=mission)
+    if not tiers:
+        return power
+    threads = ctx.sheet.character.threads
+    for thread in ctx.pulled_threads:
+        rows = threads.rows_of(thread)
+        total = sum(amount for _resonance, amount in rows)
+        if total == 0:
+            continue
+        power += sum(
+            kindled_cast_strength(resonance, tiers.get(resonance.pk)) * amount // total
+            for resonance, amount in rows
+            if resonance.pk != ctx.cast_resonance.pk
+        )
+    return power
 
 
 _PROVIDERS: list[PowerTermProvider] = [

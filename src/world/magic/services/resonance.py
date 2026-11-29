@@ -13,7 +13,6 @@ from django.db import transaction
 
 from world.magic.constants import (
     ACCELERATED_GAIN_SOURCES,
-    AFFINITY_PRIMAL,
     AFFINITY_RATE_EXEMPT_SOURCES,
     GAIN_BONUS_CALLER_ROLLED_SOURCES,
     GAIN_BONUS_EXEMPT_SOURCES,
@@ -1229,15 +1228,15 @@ def kindled_boost_levels(
     return scale_by_kindled_boost(resonance, tier.pull_levels)
 
 
-def _second_resonance_boost(
+def _kindled_share_boost(
     payer: ResonanceModel, kindled: Mapping[int, KindledStrengthTier] | None, thread: Thread
 ) -> int:
-    """The largest boost a second kindled resonance on ``thread`` adds to ``payer``'s read.
+    """What every other kindled resonance on ``thread`` adds to ``payer``'s read, free (#5347).
 
-    A second resonance qualifies when the thread holds a row for it, it is kindled, and it is
-    Primal where the payer is not, or the reverse. It adds its own boost scaled by its share of
-    everything imbued into the thread (Decision 23: the largest addition counts, so two
-    qualifying resonances never stack). Nothing counts while nothing is imbued.
+    Each resonance the thread holds a row for, other than the payer, that is kindled adds its
+    own boost (``kindled_boost_levels``) scaled by its share of everything imbued into the
+    thread, and the shares add together. Kindled power costs no resonance, and the payer's own
+    boost stays whole elsewhere (``_kindled_level``). Nothing counts while nothing is imbued.
     """
     if not kindled:
         return 0
@@ -1245,15 +1244,11 @@ def _second_resonance_boost(
     total = sum(amount for _resonance, amount in rows)
     if total == 0:
         return 0
-    payer_is_primal = payer.affinity.name == AFFINITY_PRIMAL
-    best = 0
-    for resonance, amount in rows:
-        if resonance.pk == payer.pk or resonance.pk not in kindled:
-            continue
-        if (resonance.affinity.name == AFFINITY_PRIMAL) == payer_is_primal:
-            continue
-        best = max(best, kindled_boost_levels(resonance, kindled) * amount // total)
-    return best
+    return sum(
+        kindled_boost_levels(resonance, kindled) * amount // total
+        for resonance, amount in rows
+        if resonance.pk != payer.pk
+    )
 
 
 def _kindled_level(
@@ -1262,20 +1257,18 @@ def _kindled_level(
     kindled: Mapping[int, KindledStrengthTier] | None,
     thread: Thread,
 ) -> int:
-    """Return ``level``, plus what the payer's kindling and a second resonance's add (#5231).
+    """Return ``level``, plus what the payer's kindling and the thread's other kindling add.
 
-    The payer adds its own boost (``kindled_boost_levels``), and the largest boost of a second
-    kindled resonance of the other kind on the thread adds on top, scaled by its share of what
-    was imbued (``_second_resonance_boost``); the second applies whether or not the payer is
-    kindled. Boosts are in thread levels as a player reads them, so ten are one step of
+    The payer adds its own boost whole (``kindled_boost_levels``), and every other kindled
+    resonance on the thread adds on top in proportion to its share of what was imbued
+    (``_kindled_share_boost``, #5347); the shares apply whether or not the payer is kindled.
+    Boosts are in thread levels as a player reads them, so ten are one step of
     ``thread_level_multiplier``. That curve dips below level 10, so a sum that would read lower
     than ``level`` is not applied: a kindled payer never reads lower than an unkindled one
     (the guard ``payer_level_read`` has).
     """
     boosted = (
-        level
-        + kindled_boost_levels(payer, kindled)
-        + _second_resonance_boost(payer, kindled, thread)
+        level + kindled_boost_levels(payer, kindled) + _kindled_share_boost(payer, kindled, thread)
     )
     return boosted if thread_level_multiplier(boosted) >= thread_level_multiplier(level) else level
 
