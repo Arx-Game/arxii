@@ -102,6 +102,7 @@ if TYPE_CHECKING:
     from world.magic.models.threads import ThreadPullEffect
     from world.magic.types import PullActionContext
     from world.magic.types.burn import BurnValuation
+    from world.magic.types.kindling import KindledResonance
     from world.missions.models import MissionDeedRewardLine
     from world.projects.models import Project
     from world.relationships.models import CharacterRelationship, RelationshipCapstone
@@ -1211,23 +1212,26 @@ def _beseeched_level(
     return level_read
 
 
-def kindled_boost_levels(
-    resonance: ResonanceModel, kindled: Mapping[int, KindledStrengthTier] | None
-) -> int:
-    """The thread levels ``resonance``'s kindled strength adds on a pull, 0 when not kindled.
+@dataclasses.dataclass(frozen=True)
+class PullKindling:
+    """What kindling gives one pull, read once (#5124, #3771). Keyed by resonance id.
 
-    The strength's ``pull_levels`` scaled by the resonance's affinity's
-    ``kindled_boost_percent`` and rounded down (#5231), so an Abyssal strength can add more
-    than a Primal one of the same row.
+    ``tiers`` holds the strength each kindled resonance is at. ``boost_levels`` holds the
+    thread levels it adds on this pull, with a charged place's part counted at the
+    character's share there.
     """
-    tier = kindled.get(resonance.pk) if kindled else None
-    if tier is None:
-        return 0
-    return scale_by_kindled_boost(resonance, tier.pull_levels)
+
+    tiers: Mapping[int, KindledStrengthTier]
+    boost_levels: Mapping[int, int]
+
+
+def kindled_boost_levels(resonance: ResonanceModel, kindled: PullKindling | None) -> int:
+    """The thread levels ``resonance``'s kindling adds on a pull, 0 when not kindled."""
+    return kindled.boost_levels.get(resonance.pk, 0) if kindled is not None else 0
 
 
 def _second_resonance_boost(
-    payer: ResonanceModel, kindled: Mapping[int, KindledStrengthTier] | None, thread: Thread
+    payer: ResonanceModel, kindled: PullKindling | None, thread: Thread
 ) -> int:
     """The largest boost a second kindled resonance on ``thread`` adds to ``payer``'s read.
 
@@ -1236,7 +1240,7 @@ def _second_resonance_boost(
     everything imbued into the thread (Decision 23: the largest addition counts, so two
     qualifying resonances never stack). Nothing counts while nothing is imbued.
     """
-    if not kindled:
+    if kindled is None or not kindled.tiers:
         return 0
     rows = thread.owner.character.threads.rows_of(thread)
     total = sum(amount for _resonance, amount in rows)
@@ -1245,7 +1249,7 @@ def _second_resonance_boost(
     payer_is_primal = payer.affinity.name == AFFINITY_PRIMAL
     best = 0
     for resonance, amount in rows:
-        if resonance.pk == payer.pk or resonance.pk not in kindled:
+        if resonance.pk == payer.pk or resonance.pk not in kindled.tiers:
             continue
         if (resonance.affinity.name == AFFINITY_PRIMAL) == payer_is_primal:
             continue
@@ -1256,7 +1260,7 @@ def _second_resonance_boost(
 def _kindled_level(
     level: int,
     payer: ResonanceModel,
-    kindled: Mapping[int, KindledStrengthTier] | None,
+    kindled: PullKindling | None,
     thread: Thread,
 ) -> int:
     """Return ``level``, plus what the payer's kindling and a second resonance's add (#5231).
@@ -1277,10 +1281,45 @@ def _kindled_level(
     return boosted if thread_level_multiplier(boosted) >= thread_level_multiplier(level) else level
 
 
-def pull_kindled_tiers(
+def _pull_boost(
+    character_sheet: CharacterSheet, entry: KindledResonance, shares: dict[int, int | None]
+) -> int:
+    """The thread levels one kindled resonance adds on a pull (#5124, #3771).
+
+    The strength's ``pull_levels`` scaled by the resonance's affinity's
+    ``kindled_boost_percent`` and rounded down (#5231), so an Abyssal strength can add more
+    than a Primal one of the same row. The part a charged place adds (``tier`` over
+    ``unplaced_tier``) counts at the character's share of the affinity there. ``shares``
+    keeps each affinity's share for the rest of this pull.
+    """
+    from world.magic.services.resonance_charge import (  # noqa: PLC0415
+        place_share_percent,
+        scale_place_part,
+    )
+
+    resonance, tier = entry.resonance, entry.tier
+    if tier is None:
+        return 0
+    levels = scale_by_kindled_boost(resonance, tier.pull_levels)
+    if tier == entry.unplaced_tier:
+        return levels
+    if resonance.affinity_id not in shares:
+        shares[resonance.affinity_id] = place_share_percent(character_sheet, resonance.affinity)
+    share = shares[resonance.affinity_id]
+    if share is None:
+        return levels
+    unplaced = (
+        scale_by_kindled_boost(resonance, entry.unplaced_tier.pull_levels)
+        if entry.unplaced_tier is not None
+        else 0
+    )
+    return scale_place_part(unplaced, levels, share)
+
+
+def pull_kindling(
     character_sheet: CharacterSheet, participant: CombatParticipant | None = None
-) -> dict[int, KindledStrengthTier]:
-    """Resonance id -> its kindled strength tier, read in the surroundings a pull pays in (#5124).
+) -> PullKindling:
+    """Her kindled resonances, read in the surroundings a pull pays in (#5124).
 
     A pull inside a round reads the round it is declared in; any other pull (a preview, a
     scene cast) reads the character's live fight and mission, the same surroundings her
@@ -1289,18 +1328,24 @@ def pull_kindled_tiers(
     from world.combat.round_context import CombatRoundContext  # noqa: PLC0415
     from world.magic.services.kindling import (  # noqa: PLC0415
         active_mission_for,
-        kindled_tiers,
+        kindled_resonances,
         kindling_context_for,
     )
 
     if participant is not None:
-        return kindled_tiers(
-            character_sheet,
-            resolution=CombatRoundContext(participant),
-            mission=active_mission_for(character_sheet),
-        )
-    context = kindling_context_for(character_sheet)
-    return kindled_tiers(character_sheet, resolution=context.resolution, mission=context.mission)
+        resolution = CombatRoundContext(participant)
+        mission = active_mission_for(character_sheet)
+    else:
+        context = kindling_context_for(character_sheet)
+        resolution, mission = context.resolution, context.mission
+    tiers: dict[int, KindledStrengthTier] = {}
+    boost_levels: dict[int, int] = {}
+    shares: dict[int, int | None] = {}
+    for entry in kindled_resonances(character_sheet, resolution=resolution, mission=mission):
+        if entry.tier is not None:
+            tiers[entry.resonance.pk] = entry.tier
+            boost_levels[entry.resonance.pk] = _pull_boost(character_sheet, entry, shares)
+    return PullKindling(tiers=tiers, boost_levels=boost_levels)
 
 
 def resolve_pull_effects(  # noqa: PLR0913  — thread × effect_tier resolver; both target (#1831) and beseech (#1718) params are required
@@ -1313,7 +1358,7 @@ def resolve_pull_effects(  # noqa: PLR0913  — thread × effect_tier resolver; 
     beseech_bonus: int = 0,
     character_sheet: CharacterSheet | None = None,
     payers: Mapping[int, ResonanceModel] | None = None,
-    kindled: Mapping[int, KindledStrengthTier] | None = None,
+    kindled: PullKindling | None = None,
 ) -> list[ResolvedPullEffect]:
     """Resolve every (thread × effect_tier 0..tier) pair into ResolvedPullEffect rows.
 
@@ -1340,11 +1385,11 @@ def resolve_pull_effects(  # noqa: PLR0913  — thread × effect_tier resolver; 
     multiplier), tier 0 only when the payer is the leading resonance, and nothing at all
     for a payer the thread holds no row for.
 
-    ``kindled`` (#5124) maps a resonance id to its kindled strength tier. A payer in it
-    reads the thread ``tier.pull_levels`` higher, beside the beseech boost: for this
-    resolution's multiplier only (so INTENSITY_BUMP and every scaled perk grow with it),
-    never written to the thread, never moving the ``min_thread_level`` gate or
-    ``source_thread_level``. A payer not in the map reads exactly as before.
+    ``kindled`` (#5124) is what ``pull_kindling`` read. A payer kindled in it reads the
+    thread its ``boost_levels`` higher, beside the beseech boost: for this resolution's
+    multiplier only (so INTENSITY_BUMP and every scaled perk grow with it), never written
+    to the thread, never moving the ``min_thread_level`` gate or ``source_thread_level``.
+    A payer not in it reads exactly as before.
     """
 
     # #2730: CAPABILITY_GRANT rows are curved at resolve time using the same
@@ -1671,7 +1716,7 @@ def preview_resonance_pull(  # noqa: PLR0913
     )
 
     in_combat = combat_encounter is not None
-    kindled = pull_kindled_tiers(character_sheet)
+    kindled = pull_kindling(character_sheet)
     resolved = resolve_pull_effects(
         threads,
         tier,
@@ -1729,7 +1774,7 @@ def _payer_options_per_thread(  # noqa: PLR0913 - one preview's whole resolution
     *,
     in_combat: bool,
     target: ObjectDB | None,
-    kindled: Mapping[int, KindledStrengthTier],
+    kindled: PullKindling,
 ) -> list[ThreadPayerPreview]:
     """Every held resonance as a payer option for each pulled thread (#5123).
 
@@ -1767,7 +1812,7 @@ def _options_for_thread(  # noqa: PLR0913 - one preview row's whole resolution c
     each: int,
     in_combat: bool,
     target: ObjectDB | None,
-    kindled: Mapping[int, KindledStrengthTier],
+    kindled: PullKindling,
 ) -> list[PayerOption]:
     """One thread's payer options, the stronger one marked (#5231).
 
@@ -1795,7 +1840,7 @@ def _options_for_thread(  # noqa: PLR0913 - one preview row's whole resolution c
                 character_sheet, tier, thread, cr.resonance, in_combat, target, kindled
             ),
             level_read=reads[i],
-            kindled_strength=kindled.get(cr.resonance_id),
+            kindled_strength=kindled.tiers.get(cr.resonance_id),
             stronger=stronger[i],
         )
         for i, cr in enumerate(held)
@@ -1809,7 +1854,7 @@ def _effects_if_paid_by(  # noqa: PLR0913 - one preview row's whole resolution c
     payer: ResonanceModel,
     in_combat: bool,
     target: ObjectDB | None,
-    kindled: Mapping[int, KindledStrengthTier],
+    kindled: PullKindling,
 ) -> list[ResolvedPullEffect]:
     """What pulling ``thread`` paid by ``payer`` alone would deliver: its perks plus the
     distinction bonus on that payer, exactly as ``spend_resonance_for_pull`` resolves them."""
@@ -1835,9 +1880,9 @@ _SNIPPET_KINDS_ON_COMBAT_ROW = frozenset(
 )
 
 
-def _kindled_rank(payer: ResonanceModel, kindled: Mapping[int, KindledStrengthTier] | None) -> int:
+def _kindled_rank(payer: ResonanceModel, kindled: PullKindling | None) -> int:
     """The strength rank the payer drew with (#5124), 0 when it was not kindled."""
-    tier = kindled.get(payer.pk) if kindled else None
+    tier = kindled.tiers.get(payer.pk) if kindled is not None else None
     return tier.rank if tier is not None else 0
 
 
@@ -1854,7 +1899,7 @@ def _persist_combat_pull(  # noqa: PLR0913
     burn_valuation: BurnValuation | None = None,
     burned_for: str = "",
     payers: Mapping[int, ResonanceModel] | None = None,
-    kindled: Mapping[int, KindledStrengthTier] | None = None,
+    kindled: PullKindling | None = None,
 ) -> None:
     """Write the CombatPull + CombatPullResolvedEffect rows for a combat pull.
 
@@ -2109,7 +2154,7 @@ def spend_resonance_for_pull(  # noqa: PLR0913, C901
         anima = None
 
     in_combat = action_context.combat_encounter is not None
-    kindled = pull_kindled_tiers(character_sheet, action_context.participant)
+    kindled = pull_kindling(character_sheet, action_context.participant)
     resolved = resolve_pull_effects(
         threads,
         tier,

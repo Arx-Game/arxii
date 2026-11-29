@@ -13,11 +13,20 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from django.db.models import Q
+
 from evennia_extensions.models import RoomProfile
 from world.character_sheets.models import CharacterSheet
 from world.checks.constants import PrimumRevealScope
+from world.covenants.perks.constants import Situation
 from world.magic.constants import TargetKind
-from world.magic.models import CharacterResonance, PrimumSighting, ResonanceChargeStep
+from world.magic.models import (
+    CharacterResonance,
+    KindlingSituation,
+    PrimumSighting,
+    ResonanceChargeStep,
+)
+from world.magic.services.acting_aura import acting_aura
 from world.magic.services.resonance_environment import room_resonance_values
 from world.magic.types.charge import ChargeSense
 
@@ -84,6 +93,50 @@ def place_resonance(
         if magnitude > 0
     }
     return min(charges, key=lambda resonance: (-charges[resonance], resonance.name), default=None)
+
+
+def place_added_share(sheet: CharacterSheet, affinity: Affinity) -> int | None:
+    """The points the place ``sheet``'s character stands in adds to her share of ``affinity``.
+
+    The ``added_share`` of the place's charge step (``place_charge_step``), while an active
+    ``PLACE_CHARGED`` kindling row covers the affinity: a row for the whole affinity, or one
+    naming a resonance of it. None where no such place holds her, which a caller can tell
+    from a step that adds 0.
+    """
+    room = sheet.character.location
+    if room is None:
+        return None
+    step = place_charge_step(room, affinity)
+    if step is None:
+        return None
+    covered = KindlingSituation.objects.filter(
+        Q(for_affinity=affinity) | Q(resonance__affinity=affinity),
+        situation=Situation.PLACE_CHARGED,
+        is_active=True,
+    ).exists()
+    return step.added_share if covered else None
+
+
+def place_share_percent(sheet: CharacterSheet, affinity: Affinity) -> int | None:
+    """Her share of ``affinity`` where she stands: her acting aura's plus what the place adds.
+
+    None where the place adds no share (``place_added_share`` is None). It may pass 100.
+    """
+    added = place_added_share(sheet, affinity)
+    if added is None:
+        return None
+    aura = acting_aura(sheet)
+    own = int(aura.percent_for(affinity)) if aura is not None else 0
+    return own + added
+
+
+def scale_place_part(unplaced: int, with_place: int, share_percent: int) -> int:
+    """``unplaced`` plus ``share_percent`` of what the place adds to it, rounded down.
+
+    ``unplaced`` is a kindled number without the place's own kind of source and
+    ``with_place`` the same number with it; only the difference is scaled by the share.
+    """
+    return unplaced + (with_place - unplaced) * share_percent // 100
 
 
 def _sheet_of(character: ObjectDB) -> CharacterSheet | None:  # noqa: OBJECTDB_PARAM - a character
