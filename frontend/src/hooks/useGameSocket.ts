@@ -1214,9 +1214,11 @@ function legacyFeedNote(
     Number.isFinite(fromPersonaId) && fromPersonaId > 0 && fromName
       ? { personaId: fromPersonaId, name: fromName }
       : undefined;
+  const kind = classifyText(kwargs?.type, kwargs?.category);
   return {
-    kind: classifyText(kwargs?.type, kwargs?.category),
+    kind,
     content: message.content,
+    ...(kind === 'warning' && kwargs?.tone === 'good' ? { tone: 'good' as const } : {}),
     ...(subject ? { subject } : {}),
     ...(from ? { from } : {}),
     ...(from && kwargs?.outgoing === true ? { outgoing: true } : {}),

@@ -11,6 +11,9 @@
  * `channel` (#3299) is a line from a player channel. It never arrives as a text
  * frame: `useChannelFeedNotes` builds it from the channel message caches, so
  * `classifyText` has no wire type for it.
+ *
+ * `warning` (#3771) is a line from a place that tests casts. No default chip owns
+ * it, so only All hides it.
  */
 export const FEED_KINDS = [
   'pose',
@@ -28,6 +31,7 @@ export const FEED_KINDS = [
   'page',
   'ooc',
   'channel',
+  'warning',
   'system',
 ] as const;
 
@@ -50,7 +54,8 @@ export function classifyInteraction(mode: string): FeedKind {
  * #4336) and, through our `Character.announce_move_to`, `arrive` for an arrival
  * (the login line too), and the narrative
  * service sends `narrative` or `gemit`, both ambience here. `ooc <message>`
- * sends `ooc`, a player talking out of character to the room (#4337). A narrative frame
+ * sends `ooc`, a player talking out of character to the room (#4337), and a place that tests
+ * casts sends `warning` (#3771; `kwargs.tone: 'good'` marks good news). A narrative frame
  * also carries its `category` (#3779); the `visions` category is the one lane
  * with its own kind, `vision`, so the treatment reserved for a god's message
  * reaches the feed at the delivery moment. A frame with no type, or one this
@@ -65,6 +70,7 @@ export function classifyText(wireType: unknown, category?: unknown): FeedKind {
     case 'arrive':
     case 'page':
     case 'ooc':
+    case 'warning':
       return wireType;
     case 'narrative':
       return category === 'visions' ? 'vision' : 'ambience';

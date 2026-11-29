@@ -10,11 +10,29 @@ Standard text messages. The payload contains the text and optional channel infor
 ["text", ["<content>"], { "from_channel": "<channel>?" }]
 ```
 
-A line that reports a change to the character's own conditions carries
-`"conditions_changed": true` (#3771): a place's arrival warning and resist lines, a Rally that eased
-a place condition and a treatment that did. The web re-reads the character's conditions and cast
-cards on any text frame with it. The server sends it as
-`msg((text, {"conditions_changed": True}))` (`place_conditions.tell_condition_change`).
+The server types a line with Evennia's tuple form, `msg((text, {"type": kind}))`; the web files it
+under that feed kind (`frontend/src/game/feedKinds.ts`), and telnet prints the text alone.
+
+### Place warnings (`warning`, #3771)
+
+A line from a place that tests casts has `"type": "warning"`. The web draws it amber, or green when
+the frame also has `"tone": "good"`. No default filter chip owns the kind, so only All hides it.
+
+A warning that reports a change to the character's own conditions also carries
+`"conditions_changed": true`, and the web re-reads the character's conditions and cast cards on any
+text frame with it. `place_conditions.tell_condition_change` sends these:
+
+```json
+["text", ["<content>"], { "type": "warning", "conditions_changed": true, "tone": "good" }]
+```
+
+| Line                                                           | `tone`   | `conditions_changed` |
+| -------------------------------------------------------------- | -------- | -------------------- |
+| Arrival description of a place condition                       | absent   | `true`               |
+| Resist, Abyss, harm and mental fatigue lines of a cast or pull | absent   | `true`               |
+| Description of a Fortified condition                           | `"good"` | `true`               |
+| A Rally that eased a place condition, or a treatment that did  | `"good"` | `true`               |
+| A combat Rally that missed an ally who has a place condition   | absent   | absent               |
 
 ## `logged_in`
 
@@ -116,7 +134,7 @@ sighted in this room, as the staff-written band word and never a number; `line` 
 A place that tests casts (#3771) sends no frame of its own. Its warnings are REST fields (`hint`
 lines in a cast card's `surroundings`, `place_hints` on each resonance option, `place_hint` on a
 pull payer), a cast result carries `place_lines`, and the arrival warning and resist lines reach
-telnet and the web as ordinary text messages.
+telnet and the web as `text` frames typed `warning` (see `text` above).
 
 
 ## Same-connection room-state recovery

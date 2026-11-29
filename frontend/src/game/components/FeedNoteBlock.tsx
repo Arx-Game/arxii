@@ -10,6 +10,7 @@ import { useAccount } from '@/store/hooks';
 import { markMatches, useFeedFind } from '../feedFind';
 import { Button } from '@/components/ui/button';
 import { requestSettleAura } from '@/magic/settleAuraRequest';
+import { placeHintTone } from '@/magic/placeHintTone';
 
 interface FeedNoteBlockProps {
   note: FeedNote;
@@ -37,6 +38,8 @@ const BOX_GLYPHS: Partial<Record<FeedNote['kind'], string>> = { look: '◎', err
  * - `channel` (#3299): the same sky rule and ink, led by the channel's name and
  *   the speaker's label; a run of a blocked author's lines is the "N hidden"
  *   rule. Staff get Delete and Ban on a line.
+ * - `warning` (#3771): a bare line from a place that tests casts, in the cast
+ *   card's amber, or its green when the server marks the line good news.
  *
  * **No note sets its own size, face or width** (#4330): every one inherits the
  * reader's Display settings (`--play-prose-size`, `--play-prose-family`, the
@@ -136,6 +139,19 @@ function FeedNoteBody({ note, time }: { note: FeedNote; time: string }) {
           'border-l-2 border-sky-500/70 pl-2.5 text-foreground',
           'dark:border-sky-400/70'
         )}
+      >
+        <EvenniaMessage content={note.content} presentation="prose" />
+        <span className="sr-only">{time}</span>
+      </div>
+    );
+  }
+
+  if (kind === 'warning') {
+    return (
+      <div
+        data-testid="feed-note"
+        data-kind={kind}
+        className={placeHintTone(note.tone === 'good' ? 'fortified' : 'first')}
       >
         <EvenniaMessage content={note.content} presentation="prose" />
         <span className="sr-only">{time}</span>

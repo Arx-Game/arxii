@@ -371,7 +371,7 @@ def _resolve_tuned_rally(
             if reached_stage is not None:
                 _tell_of_eased_hold(participant, ally, place_condition, reached_stage)
     elif ally is not None:
-        _tell_of_miss(participant)
+        _tell_of_miss(participant, at_a_place=place_condition is not None)
 
     if ally is not None:
         _surge_rallied_ally(
@@ -436,18 +436,28 @@ def _tell_of_eased_hold(
     )
 
     def _send() -> None:
-        tell_condition_change(rallier_character, rallier_line)
-        tell_condition_change(ally_character, ally_line)
+        tell_condition_change(rallier_character, rallier_line, good=True)
+        tell_condition_change(ally_character, ally_line, good=True)
 
     transaction.on_commit(_send)
 
 
-def _tell_of_miss(rallier: CombatParticipant) -> None:
-    """Tell the rallier their Rally missed, once the round's transaction commits (#3771)."""
+def _tell_of_miss(rallier: CombatParticipant, *, at_a_place: bool) -> None:
+    """Tell the rallier their Rally missed, once the round's transaction commits (#3771).
+
+    A miss against a place condition reads as a place warning.
+    """
     from django.db import transaction  # noqa: PLC0415
 
+    from world.magic.constants import PLACE_LINE_FEED_KIND  # noqa: PLC0415
+
     character = rallier.character_sheet.character
-    transaction.on_commit(lambda: character.msg(RALLY_MISSED_MESSAGE))
+    line = (
+        (RALLY_MISSED_MESSAGE, {"type": PLACE_LINE_FEED_KIND})
+        if at_a_place
+        else RALLY_MISSED_MESSAGE
+    )
+    transaction.on_commit(lambda: character.msg(line))
 
 
 def _restore_ally_summon_morale(participant: CombatParticipant, success_level: int) -> None:

@@ -391,7 +391,7 @@ def _rally_against_place(
     rallier_line, ally_line = rally_eased_lines(
         _presented_name(actor), name, target, template, reached
     )
-    tell_condition_change(target, ally_line)
+    tell_condition_change(target, ally_line, good=True)
     return ActionResult(success=True, message=rallier_line)
 
 

@@ -31,6 +31,8 @@ from world.fatigue.constants import EffortLevel
 from world.fatigue.services import apply_fatigue, get_fatigue_penalty
 from world.magic.constants import (
     PLACE_FIRST_STAGE_SEVERITY,
+    PLACE_LINE_FEED_KIND,
+    PLACE_LINE_GOOD_TONE,
     PLACE_SECOND_STAGE_SEVERITY,
     AffinityInteractionKind,
     PlaceRollScope,
@@ -325,8 +327,12 @@ def tell_treatment_eased(
     to_helper, to_patient = _what_eased(
         active_persona_for_sheet(patient_sheet).name, patient, place_condition, reached
     )
-    tell_condition_change(helper_sheet.character, f"Your treatment succeeds. {to_helper}")
-    tell_condition_change(patient, f"{helper_name} treats you with {treated_with}. {to_patient}")
+    tell_condition_change(
+        helper_sheet.character, f"Your treatment succeeds. {to_helper}", good=True
+    )
+    tell_condition_change(
+        patient, f"{helper_name} treats you with {treated_with}. {to_patient}", good=True
+    )
 
 
 def _keep_attempts(sheet: CharacterSheet, instance: ConditionInstance) -> None:
@@ -425,7 +431,9 @@ def _lay(
     _mark_laid(sheet, instance, scene)
     hold_until_she_leaves(instance)
     if newly_carried and template.player_description:
-        tell_condition_change(character, template.player_description)
+        tell_condition_change(
+            character, template.player_description, good=stage == PlaceStage.FORTIFIED
+        )
 
 
 def reconcile_place_conditions(sheet: CharacterSheet, *, scene: Scene | None) -> None:
@@ -774,9 +782,18 @@ def resist(
 def tell_condition_change(
     character: ObjectDB,  # noqa: OBJECTDB_PARAM - a character
     line: str,
+    *,
+    good: bool = False,
 ) -> None:
-    """Send a line about a change to the character's conditions; the web re-reads them."""
-    character.msg((line, {"conditions_changed": True}))
+    """Send a place's line about a change to the character's conditions.
+
+    The web draws it as a warning, green when ``good``, and re-reads the conditions. Telnet
+    prints the text alone.
+    """
+    frame: dict[str, str | bool] = {"type": PLACE_LINE_FEED_KIND, "conditions_changed": True}
+    if good:
+        frame["tone"] = PLACE_LINE_GOOD_TONE
+    character.msg((line, frame))
 
 
 def tell_place_resists(

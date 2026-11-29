@@ -50,6 +50,12 @@ describe('default chips (#3856)', () => {
     expect(isKindShown('system', defaults())).toBe(true);
     expect(isKindShown('system', toggleChip(defaults(), 'sy'))).toBe(false);
   });
+
+  it('no chip owns warning, so System cannot hide a place warning (#3771)', () => {
+    expect(chipFor('warning', normalizeFeedChips(DEFAULT_FEED_CHIPS))).toBeNull();
+    expect(isKindShown('warning', toggleChip(defaults(), 'sy'))).toBe(true);
+    expect(isKindShown('warning', toggleAll(defaults()))).toBe(false);
+  });
 });
 
 describe('show rules', () => {

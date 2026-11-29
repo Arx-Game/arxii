@@ -125,8 +125,11 @@ lastSeenByThread, sceneBaselineId, channels})` returns `{here, pages, channels}`
   `system`) and `classifyInteraction(mode)`
   maps an interaction's mode. `channel` (#3299) is a player channel line; it has no wire
   type, since `channels/feedLines.ts`'s `useChannelFeedNotes` builds it from the channel
-  message query caches (`FeedNote.channel` carries the channel and speaker label). A new kind is a deliberate addition here, never an ad
-  hoc string.
+  message query caches (`FeedNote.channel` carries the channel and speaker label). `warning`
+  (#3771) is a line from a place that tests casts: `FeedNoteBlock` draws it with
+  `magic/placeHintTone`'s amber, or its green when the frame has `tone: 'good'`
+  (`FeedNote.tone`), and no default chip owns it, so the System chip cannot hide it. A new
+  kind is a deliberate addition here, never an ad hoc string.
 - **`feedChips.ts`**: The filter chips' pure model (#3856 PR 2). `FeedChip {id, label,
 kinds, on, wake, custom}`; a kind belongs to at most one chip; `DEFAULT_FEED_CHIPS`
   are the demo's five plus Visions (#3779) and OOC (#4337) (Roleplay, Whispers, Visions

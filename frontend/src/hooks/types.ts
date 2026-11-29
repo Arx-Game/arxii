@@ -118,6 +118,8 @@ export interface FeedNote {
   subject?: string;
   /** ISO-8601, client clock at receipt; sorts as a string against interaction timestamps. */
   timestamp: string;
+  /** A `warning` that is good news (#3771), drawn green; absent on every other line. */
+  tone?: 'good';
   /**
    * The correspondent of a page (#4129): the server tags both the line a
    * character receives and the echo the sender gets with the other party, so
