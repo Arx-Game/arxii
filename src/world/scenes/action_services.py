@@ -1215,9 +1215,10 @@ def _charge_social_pull(
 
     A pull is deliberate, so the call that charges it also rolls the resist of a place that
     tests a paying affinity (#3771). ``rolls`` collects those and the worth the pull rolled
-    for each paying affinity. The caller passes them to the cast the pull rides, or deals
-    the harm when there is none. ``cast_follows`` words the resist's lines for that cast;
-    without it they speak of a pull. A pull that is refused, and a repeat call, roll nothing.
+    for each paying affinity. The caller passes them to the cast the pull rides, which
+    tells them, or settles them with ``finish_place_resists`` when there is none.
+    ``cast_follows`` false marks the rolls of a pull with no cast. A pull that is refused,
+    and a repeat call, roll nothing.
 
     Raises:
         MagicError / ProtagonismLockedError: when the pull cannot be charged
@@ -1482,12 +1483,13 @@ def _resolve_action_against_persona(  # noqa: PLR0913 - one target's inputs, key
     favor = _scene_action_favor(action_request, pc_resists)
     pull_rolls = pull_rolls or SocialPullRolls()
     if pull_rolls.place_resists and (pc_resists or action_request.technique is None):
-        # #3771: no cast follows this pull, so a place's harm lands now.
+        # #3771: no cast follows this pull, so a place's harm lands now and the rolls
+        # are told.
         from world.magic.services.place_conditions import (  # noqa: PLC0415
-            harm_for_severe_resists,
+            finish_place_resists,
         )
 
-        harm_for_severe_resists(character, pull_rolls.place_resists)
+        finish_place_resists(character, pull_rolls.place_resists)
     if pc_resists:
         result = _resolve_pc_resisting(
             action_request,

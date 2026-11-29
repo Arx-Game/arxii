@@ -394,14 +394,13 @@ def _place_hold_on(ally: CombatParticipant) -> tuple[ConditionTemplate | None, i
     """
     from world.magic.services.place_conditions import (  # noqa: PLC0415
         place_difficulty_floor,
-        reconcile_place_conditions,
+        reconcile_where_they_stand,
         strongest_place_instance,
     )
-    from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
 
     sheet = ally.character_sheet
     character = sheet.character
-    reconcile_place_conditions(sheet, scene=get_active_scene(character.location))
+    reconcile_where_they_stand(sheet)
     instance = strongest_place_instance(character)
     if instance is None:
         return None, 0
@@ -421,7 +420,10 @@ def _tell_of_eased_hold(
     """
     from django.db import transaction  # noqa: PLC0415
 
-    from world.magic.services.place_conditions import rally_eased_lines  # noqa: PLC0415
+    from world.magic.services.place_conditions import (  # noqa: PLC0415
+        rally_eased_lines,
+        tell_condition_change,
+    )
 
     ally_character = ally.character_sheet.character
     rallier_character = rallier.character_sheet.character
@@ -434,8 +436,8 @@ def _tell_of_eased_hold(
     )
 
     def _send() -> None:
-        rallier_character.msg(rallier_line)
-        ally_character.msg(ally_line)
+        tell_condition_change(rallier_character, rallier_line)
+        tell_condition_change(ally_character, ally_line)
 
     transaction.on_commit(_send)
 
