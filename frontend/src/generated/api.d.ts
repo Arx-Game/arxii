@@ -31692,7 +31692,7 @@ export interface components {
       readonly reasons: string[];
       readonly stronger: boolean;
       readonly adds_corruption: boolean;
-      readonly place_match: components['schemas']['SurroundingsLine'] | null;
+      readonly place_hints: string[];
     };
     /**
      * @description Serializes a Technique for the castable-techniques list endpoint.
@@ -33351,6 +33351,8 @@ export interface components {
        *     from it that a ring is enchanted.
        */
       readonly source_description: string;
+      readonly can_break_free: boolean;
+      readonly condition_name: string;
     };
     /** @description Serializer for condition stages. */
     ConditionStage: {
@@ -49279,6 +49281,7 @@ export interface components {
       level_read: number;
       kindled_strength?: string | null;
       stronger: boolean;
+      place_hint: string;
     };
     /** @description Read-only serializer for pending alterations shown on character sheet. */
     PendingAlteration: {
@@ -49693,6 +49696,12 @@ export interface components {
       scene_actions: components['schemas']['PlayerAction'][];
       anima_ritual_available: boolean;
     };
+    /** @description One condition a Rally may name, as an observer sees it (#3771). */
+    PersonaMenuCondition: {
+      id: number;
+      name: string;
+      stage_name: string | null;
+    };
     PersonaMenuGroup: {
       key: components['schemas']['KeyB77Enum'];
       empty_state: string;
@@ -49703,6 +49712,7 @@ export interface components {
       group: components['schemas']['GroupB77Enum'];
       available: boolean;
       reason: string;
+      conditions: components['schemas']['PersonaMenuCondition'][];
     };
     /** @description A scene persona and the Position it currently occupies (or null). */
     PersonaPosition: {
@@ -55224,10 +55234,10 @@ export interface components {
     };
     /** @description One line the cast card shows under its cost about where she stands (#5018). */
     SurroundingsLine: {
-      /** @description heading | source | power | match (a resonance of hers the room is charged with) | call_up | blocked | needs (an unmet restriction). */
+      /** @description heading | source | power | call_up | blocked | needs (an unmet restriction). */
       readonly kind: string;
       readonly text: string;
-      /** @description Signed points for a source line, signed power for a power or match line, or the penalty. */
+      /** @description Signed points for a source line, signed power for a power line, or the penalty. */
       readonly amount: number;
       readonly anima: number;
       /** @description A call-up line's right-hand cost; blank otherwise. */

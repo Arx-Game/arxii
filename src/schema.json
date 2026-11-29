@@ -52513,18 +52513,18 @@ components:
         adds_corruption:
           type: boolean
           readOnly: true
-        place_match:
-          allOf:
-          - $ref: '#/components/schemas/SurroundingsLine'
+        place_hints:
+          type: array
+          items:
+            type: string
           readOnly: true
-          nullable: true
       required:
       - adds_corruption
       - color_hex
       - is_default
       - kindled_strength
       - name
-      - place_match
+      - place_hints
       - reasons
       - resonance_id
       - stronger
@@ -56250,10 +56250,18 @@ components:
             staff): ``show_gear_source`` in the serializer context. An onlooker never learns
             from it that a ring is enchanted.
           readOnly: true
+        can_break_free:
+          type: boolean
+          readOnly: true
+        condition_name:
+          type: string
+          readOnly: true
       required:
       - applied_at
+      - can_break_free
       - category_name
       - color_hex
+      - condition_name
       - description
       - display_priority
       - duration_type
@@ -86809,12 +86817,15 @@ components:
           nullable: true
         stronger:
           type: boolean
+        place_hint:
+          type: string
       required:
       - affordable
       - balance
       - cost
       - effects
       - level_read
+      - place_hint
       - resonance_id
       - resonance_name
       - stronger
@@ -87728,6 +87739,21 @@ components:
       - scene_actions
       - scene_id
       - viewer_persona_id
+    PersonaMenuCondition:
+      type: object
+      description: One condition a Rally may name, as an observer sees it (#3771).
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        stage_name:
+          type: string
+          nullable: true
+      required:
+      - id
+      - name
+      - stage_name
     PersonaMenuGroup:
       type: object
       properties:
@@ -87751,8 +87777,13 @@ components:
           type: boolean
         reason:
           type: string
+        conditions:
+          type: array
+          items:
+            $ref: '#/components/schemas/PersonaMenuCondition'
       required:
       - available
+      - conditions
       - group
       - key
       - label
@@ -99663,16 +99694,16 @@ components:
         kind:
           type: string
           readOnly: true
-          description: heading | source | power | match (a resonance of hers the room
-            is charged with) | call_up | blocked | needs (an unmet restriction).
+          description: heading | source | power | call_up | blocked | needs (an unmet
+            restriction).
         text:
           type: string
           readOnly: true
         amount:
           type: integer
           readOnly: true
-          description: Signed points for a source line, signed power for a power or
-            match line, or the penalty.
+          description: Signed points for a source line, signed power for a power line,
+            or the penalty.
         anima:
           type: integer
           readOnly: true
