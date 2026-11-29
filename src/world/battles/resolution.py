@@ -404,9 +404,9 @@ class BattleTechniqueResolver:
     """``resolve_fn`` passed to ``use_technique``: rolls the declared technique's
     own check, folding in the full battle modifier stack (Property affinity,
     terrain, weather property/capability, unit quality, swarm-count band bonus,
-    commander bonus, posture — #1711/#1794/#1715/#1841). Battle has no
-    damage-profile/condition application of its own — that stays in
-    ``resolve_battle_round``'s STRIKE/SUPPORT/failure routing.
+    commander bonus, posture — #1711/#1794/#1715/#1841) and the caster's condition
+    check modifiers (#3771). Battle has no damage-profile/condition application of
+    its own — that stays in ``resolve_battle_round``'s STRIKE/SUPPORT/failure routing.
     """
 
     character: ObjectDB
@@ -420,13 +420,24 @@ class BattleTechniqueResolver:
         ledger: PowerLedger,  # noqa: ARG002 — battle doesn't use the power ledger
         extra_modifiers: int = 0,
     ) -> BattleTechniqueResolution:
+        from world.conditions.services import (  # noqa: PLC0415
+            get_check_modifier,
+            spend_conditions_by_id,
+        )
         from world.magic.services.magic_skills import resolve_cast_check  # noqa: PLC0415
 
         cast_check = resolve_cast_check(self.character, self.technique)
         if cast_check is None:
             msg = f"Technique {self.technique.pk!r} has no cast check for a battle roll."
             raise ValueError(msg)
-        total_modifiers = extra_modifiers + self._battle_modifier_stack()
+        # #3771: read inside the cast, so use_technique's place_cast_scope counts the
+        # caster's place condition too.
+        conditions = get_check_modifier(
+            self.declaration.participant.character_sheet, cast_check.check_type
+        )
+        total_modifiers = (
+            extra_modifiers + self._battle_modifier_stack() + conditions.total_modifier
+        )
         situation_ctx = _battle_situation_ctx(self.character, self.declaration.action_kind)
         check_result = perform_check(
             self.character,
@@ -434,6 +445,9 @@ class BattleTechniqueResolver:
             extra_modifiers=total_modifiers,
             situation_ctx=situation_ctx,
             extra_traits=cast_check.extra_traits,
+        )
+        spend_conditions_by_id(
+            instance.pk for instance, value, _vow_part in conditions.breakdown if value != 0
         )
         return BattleTechniqueResolution(check_result=check_result)
 
