@@ -31,6 +31,7 @@ if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.checks.types import ModifierContribution
     from world.combat.models import CombatOpponent
+    from world.conditions.models import ConditionInstance
     from world.magic.models import Affinity, AuraPowerConfig, Resonance, Technique
     from world.magic.types.burn import BurnResult
     from world.skills.models import Trait
@@ -50,11 +51,16 @@ class EdgePart:
 
 @dataclass(frozen=True)
 class EdgeLine:
-    """One edge the cast earned: the ledger label, what it was worked from, and its power."""
+    """One edge the cast earned: the ledger label, what it was worked from, and its power.
+
+    ``detail`` is the formula the ledger entry cannot carry, and ``affinity_name`` names the
+    affinity of the part that earned it.
+    """
 
     label: str
     detail: str
     amount: int
+    affinity_name: str = ""
 
 
 @dataclass(frozen=True)
@@ -122,7 +128,6 @@ def mended_wound_affinity(technique: Technique, target: ObjectDB | None) -> Affi
     from world.magic.services.condition_application import (  # noqa: PLC0415
         _find_treatment_target_effect,
     )
-    from world.vitals.models import WoundDetails  # noqa: PLC0415
 
     sheet = None if target is None else target.character_sheet
     if sheet is None:
@@ -131,17 +136,28 @@ def mended_wound_affinity(technique: Technique, target: ObjectDB | None) -> Affi
         effect = _find_treatment_target_effect(row.treatment_template, target, sheet)
         if not isinstance(effect, ConditionInstance):
             continue
-        details = (
-            WoundDetails.objects.filter(condition_instance=effect)
-            .select_related("source_affinity")
-            .first()
-        )
-        if details is not None and details.source_affinity is not None:
-            return details.source_affinity
+        affinity = wound_source_affinity(effect)
+        if affinity is not None:
+            return affinity
     return None
 
 
-def _is_mend(technique: Technique) -> bool:
+def wound_source_affinity(wound: ConditionInstance) -> Affinity | None:
+    """The affinity a wound came from (its ``WoundDetails.source_affinity``), or None.
+
+    A wound from steel carries no source, so it reads None and gives no edge.
+    """
+    from world.vitals.models import WoundDetails  # noqa: PLC0415
+
+    details = (
+        WoundDetails.objects.filter(condition_instance=wound)
+        .select_related("source_affinity")
+        .first()
+    )
+    return None if details is None else details.source_affinity
+
+
+def is_mend_technique(technique: Technique) -> bool:
     """True when the technique is tagged with the Mend function."""
     from world.magic.constants import TechniqueFunction  # noqa: PLC0415
 
@@ -173,7 +189,7 @@ def edge_target_for_cast(
 
     if target is None:
         return None, False, 0
-    if _is_mend(technique):
+    if is_mend_technique(technique):
         return mended_wound_affinity(technique, target), True, 0
     if not is_technique_hostile(technique):
         return None, False, 0
@@ -267,7 +283,9 @@ def edge_lines(
         )
         if kept < FULL_WORTH_PERCENT:
             detail += f", {kept}% of it after the target's skill"
-        lines.append(EdgeLine(label=label, detail=detail, amount=amount))
+        lines.append(
+            EdgeLine(label=label, detail=detail, amount=amount, affinity_name=part.affinity.name)
+        )
     return tuple(lines)
 
 

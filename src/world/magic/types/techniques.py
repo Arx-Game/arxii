@@ -203,3 +203,6 @@ class TechniqueUseResult:
     #: result carries the same ones.
     safe: SafeAmount | None = None
     containment_lines: tuple[str, ...] = ()
+    #: #5347: the cast's power in one sentence, "18 technique, +4 pull, +7 kindled, +13 burned
+    #: (3 Devotion, 10 Cruelty power), +3 Abyssal edge."; the web cast result carries it.
+    power_line: str = ""

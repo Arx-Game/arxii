@@ -37,6 +37,7 @@ from world.magic.constants import (
     ALTERATION_TIER_CAPS,
     AnimaContributionKind,
     GlimpseTagAxis,
+    PowerLineKind,
     PreparedByRole,
     RestrictionKind,
     TargetKind,
@@ -1821,6 +1822,13 @@ class PullActionContextSerializer(serializers.Serializer):
     target_persona_id = serializers.IntegerField(required=False, allow_null=True)
 
 
+class BurnPartRequestSerializer(serializers.Serializer):
+    """One resonance of a burn, and the points of it she asks to burn (#5347)."""
+
+    resonance_id = serializers.IntegerField()
+    points = serializers.IntegerField(min_value=0)
+
+
 class ThreadPullPreviewRequestSerializer(serializers.Serializer):
     """Request serializer for POST /api/magic/thread-pull-preview/.
 
@@ -1835,11 +1843,13 @@ class ThreadPullPreviewRequestSerializer(serializers.Serializer):
         child=serializers.IntegerField(),
         allow_empty=False,
     )
-    # #5347: the resonances a burn is previewed for, any she holds; left out, the burn
-    # preview covers the pull's paying resonances.
-    burn_resonance_ids = serializers.ListField(
-        child=serializers.IntegerField(), required=False, default=list
-    )
+    # #5347: the burn she has set, one part per resonance (any she holds) with the points she
+    # asks of it. Left out, the burn preview covers the pull's paying resonances at 0 points.
+    burn_parts = BurnPartRequestSerializer(many=True, required=False, default=list)
+    # #5347: the object the cast is aimed at (a character, or the game object an NPC opponent
+    # stands on), read for the affinity edge. A heal also names the wound it mends.
+    target_id = serializers.IntegerField(required=False, allow_null=True)
+    wound_id = serializers.IntegerField(required=False, allow_null=True)
     # #5123: thread id -> the id of the resonance paying for that thread; a thread left out
     # is paid by its leading resonance.
     payers = serializers.DictField(child=serializers.IntegerField(), required=False, default=dict)
@@ -1859,6 +1869,14 @@ class ThreadPullPreviewRequestSerializer(serializers.Serializer):
         """Resolve + ownership-check the caller-supplied character_sheet_id."""
         request = self.context.get("request")
         return _resolve_account_sheet(value, request)
+
+    def validate_burn_parts(self, value: list[dict]) -> list[dict]:
+        """Refuse a resonance named twice: a burn has one part per resonance."""
+        from world.magic.exceptions import ResonanceBurnInvalid  # noqa: PLC0415
+
+        if len({part["resonance_id"] for part in value}) != len(value):
+            raise serializers.ValidationError(ResonanceBurnInvalid.user_message)
+        return value
 
 
 class ResolvedPullEffectSerializer(serializers.Serializer):
@@ -1907,11 +1925,16 @@ class BurnPartPreviewSerializer(serializers.Serializer):
     point adds to her strain. ``hasty_fall`` is True when the burn falls at the pair rate.
     ``off_affinity`` is True when the resonance is not of the caster's affinity;
     ``corruption_affinity_name`` names the affinity whose corruption the burn leaves
-    (null when none).
+    (null when none). ``balance`` is what she holds of it once the pull is paid,
+    ``requested`` the points asked of it, and ``capped`` what they come to after that
+    balance and the one ceiling shared by every part.
     """
 
     resonance_id = serializers.IntegerField()
     resonance_name = serializers.CharField()
+    balance = serializers.IntegerField()
+    requested = serializers.IntegerField()
+    capped = serializers.IntegerField()
     ceiling = serializers.IntegerField()
     strain_units_per_point = serializers.DecimalField(max_digits=8, decimal_places=4)
     hasty_fall = serializers.BooleanField()
@@ -1925,10 +1948,12 @@ class BurnPreviewSerializer(serializers.Serializer):
     ``ceiling`` is the one most she may burn now across every resonance (the intensity
     ceiling). ``available`` is False when no strain check is designated, or a resonance
     asked about has no Fall rate, so a burn is refused. ``ceiling_tier_name`` is the
-    intensity tier the ceiling is read at. ``parts`` has one row per resonance.
+    intensity tier the ceiling is read at. ``parts`` has one row per resonance. ``capped``
+    is the points every part comes to after the balances and the one ceiling.
     """
 
     ceiling = serializers.IntegerField()
+    capped = serializers.IntegerField()
     available = serializers.BooleanField()
     ceiling_tier_name = serializers.CharField(allow_null=True)
     parts = BurnPartPreviewSerializer(many=True)
@@ -1959,8 +1984,61 @@ class ThreadPayerPreviewSerializer(serializers.Serializer):
     options = PayerOptionSerializer(many=True)
 
 
+class SafeAmountSerializer(serializers.Serializer):
+    """How much of the Abyss a cast may burn safely, and what is past it (#5347).
+
+    ``thread_share_percent`` is the Abyss's share of everything imbued in the pulled threads
+    and ``spare_control`` is her control over her intensity; ``safe`` is the safe points from
+    both. ``abyss_reached`` is the Abyssal points the burn reaches and ``surplus`` is what is
+    past ``safe`` (0 when ``waived``, a fight nobody can die in).
+    """
+
+    thread_share_percent = serializers.IntegerField()
+    spare_control = serializers.IntegerField()
+    safe = serializers.IntegerField()
+    abyss_reached = serializers.IntegerField()
+    surplus = serializers.IntegerField()
+    waived = serializers.BooleanField()
+
+
+class PowerPreviewLineSerializer(serializers.Serializer):
+    """One line of the cast's power preview (#5347).
+
+    ``detail`` is the formula behind the line when it has one (an edge's); ``name`` is the
+    resonance or affinity the line belongs to, blank when it has none.
+    """
+
+    kind = serializers.ChoiceField(choices=PowerLineKind.choices)
+    label = serializers.CharField()
+    value = serializers.IntegerField()
+    detail = serializers.CharField(allow_blank=True)
+    name = serializers.CharField(allow_blank=True)
+
+
+class CastPowerPreviewSerializer(serializers.Serializer):
+    """What the cast would be worth, line by line, with every roll at its middle (#5347).
+
+    ``lines`` add up to ``total``. ``primal_alone_total`` is the total with every burned
+    point moved to the cast's own resonance (``primal_alone_affinity_name`` names its
+    affinity, ``primal_alone_points`` is the points moved), null when no burned part is of
+    another affinity. ``corruption_percent`` is the part of an ordinary tick of corruption the
+    cast leaves her, and ``surplus_waived`` is True in a fight nobody can die in.
+    """
+
+    lines = PowerPreviewLineSerializer(many=True)
+    total = serializers.IntegerField()
+    primal_alone_total = serializers.IntegerField(allow_null=True)
+    primal_alone_affinity_name = serializers.CharField(allow_null=True)
+    primal_alone_points = serializers.IntegerField()
+    surplus_waived = serializers.BooleanField()
+    corruption_percent = serializers.IntegerField()
+
+
 class ThreadPullPreviewResponseSerializer(serializers.Serializer):
-    """Response serializer for POST /api/magic/thread-pull-preview/."""
+    """Response serializer for POST /api/magic/thread-pull-preview/.
+
+    ``safe`` and ``power`` are null without ``technique_id``.
+    """
 
     resonance_cost = serializers.IntegerField()
     anima_cost = serializers.IntegerField()
@@ -1968,6 +2046,8 @@ class ThreadPullPreviewResponseSerializer(serializers.Serializer):
     resolved_effects = ResolvedPullEffectSerializer(many=True)
     capped_intensity = serializers.BooleanField()
     burn = BurnPreviewSerializer(allow_null=True)
+    safe = SafeAmountSerializer(source="power.safe", allow_null=True)
+    power = CastPowerPreviewSerializer(allow_null=True)
     per_thread = ThreadPayerPreviewSerializer(many=True)
 
 

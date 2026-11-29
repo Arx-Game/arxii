@@ -154,6 +154,26 @@ def _shared_amounts(capped_by_part: Sequence[int], ceiling: int) -> list[int]:
     return shares
 
 
+def _capped_shares(
+    sheet: CharacterSheet,
+    parts: Sequence[BurnPartRequest],
+    ceiling: int,
+    pull_costs: Mapping[int, int],
+) -> list[int]:
+    """What each part burns once its own balance and the one shared ceiling cap it."""
+    capped_by_part = [
+        max(
+            min(
+                part.points,
+                _available_balance(sheet, part.resonance, pull_costs.get(part.resonance.pk, 0)),
+            ),
+            0,
+        )
+        for part in parts
+    ]
+    return _shared_amounts(capped_by_part, ceiling)
+
+
 def resolve_burn(
     *,
     sheet: CharacterSheet,
@@ -189,17 +209,7 @@ def resolve_burn(
         _burn_rate(sheet, part.resonance)
 
     ceiling = burn_ceiling(runtime_intensity, config)
-    capped_by_part = [
-        max(
-            min(
-                part.points,
-                _available_balance(sheet, part.resonance, pull_costs.get(part.resonance.pk, 0)),
-            ),
-            0,
-        )
-        for part in parts
-    ]
-    shares = _shared_amounts(capped_by_part, ceiling)
+    shares = _capped_shares(sheet, parts, ceiling, pull_costs)
     check_result = None
     reach_percent = 0
     if sum(shares) > 0:
@@ -230,6 +240,51 @@ def resolve_burn(
         capped=sum(shares),
         reach_percent=reach_percent,
         check_result=check_result,
+    )
+
+
+def _priced(sheet: CharacterSheet, resonance: Resonance, points: int) -> BurnValuation:
+    """``value_burn``, but a hasty fall with no Fall pair is worth nothing (a preview prices it)."""
+    from world.magic.exceptions import ConversionMappingError  # noqa: PLC0415
+
+    try:
+        return value_burn(sheet, resonance, points)
+    except ConversionMappingError:
+        return BurnValuation(points=points, valued_points=0, strain_units=0, hasty_fall=True)
+
+
+def capped_burn(
+    *,
+    sheet: CharacterSheet,
+    parts: Sequence[BurnPartRequest],
+    runtime_intensity: int,
+    pull_costs: Mapping[int, int],
+) -> BurnResult:
+    """What a burn of ``parts`` comes to when the strain roll reaches all of the capped points.
+
+    A preview's burn: the same balances, the one ceiling and the same valuation as
+    ``resolve_burn``, with the reach taken as the full 100 percent so nothing is rolled and
+    nothing is debited. A part whose hasty fall has no Fall pair is worth nothing.
+    """
+    from world.combat.services.encounter.config import get_strain_config  # noqa: PLC0415
+
+    ceiling = burn_ceiling(runtime_intensity, get_strain_config())
+    shares = _capped_shares(sheet, parts, ceiling, pull_costs)
+    return BurnResult(
+        parts=tuple(
+            BurnPartResult(
+                resonance=part.resonance,
+                requested=part.points,
+                capped=share,
+                reached=share,
+                valuation=_priced(sheet, part.resonance, share),
+                forced=part.forced,
+            )
+            for part, share in zip(parts, shares, strict=True)
+        ),
+        ceiling=ceiling,
+        capped=sum(shares),
+        reach_percent=_PERCENT,
     )
 
 
@@ -297,6 +352,7 @@ def _preview_part(
     *,
     intensity_ceiling: int,
     pull_cost: int,
+    capped: int,
 ) -> tuple[BurnPartPreview, bool]:
     """One resonance's preview row, and whether its burn can be priced at all."""
     from world.magic.exceptions import ConversionMappingError  # noqa: PLC0415
@@ -306,6 +362,7 @@ def _preview_part(
     off_affinity = caster_affinity is not None and caster_affinity.pk != resonance.affinity_id
     corruption_affinity = _corruption_affinity(resonance, _hasty_fall_affinity(sheet, resonance))
     corruption_affinity_name = corruption_affinity.name if corruption_affinity is not None else None
+    balance = _available_balance(sheet, resonance, pull_cost)
     try:
         conversion, burn_value, hasty_fall = _burn_rate(sheet, resonance)
     except ConversionMappingError:
@@ -318,18 +375,24 @@ def _preview_part(
                 resonance_name=resonance.name,
                 off_affinity=off_affinity,
                 corruption_affinity_name=corruption_affinity_name,
+                balance=balance,
+                requested=part.points,
+                capped=0,
             ),
             False,
         )
     return (
         BurnPartPreview(
             resonance_id=resonance.pk,
-            ceiling=min(intensity_ceiling, _available_balance(sheet, resonance, pull_cost)),
+            ceiling=min(intensity_ceiling, balance),
             strain_units_per_point=conversion * burn_value,
             hasty_fall=hasty_fall,
             resonance_name=resonance.name,
             off_affinity=off_affinity,
             corruption_affinity_name=corruption_affinity_name,
+            balance=balance,
+            requested=part.points,
+            capped=capped,
         ),
         True,
     )
@@ -343,8 +406,8 @@ def preview_burn(
 ) -> BurnPreview:
     """The burn numbers and labels the pull preview shows for ``technique``.
 
-    One row per resonance in ``parts``; the points asked are not read, only which
-    resonances are being asked about.
+    One row per resonance in ``parts``. The points asked are read only for ``requested`` and
+    ``capped`` (what they come to after each balance and the one shared ceiling).
     """
     from world.combat.services.encounter.config import get_strain_config  # noqa: PLC0415
     from world.magic.services.techniques import get_runtime_technique_stats  # noqa: PLC0415
@@ -352,18 +415,21 @@ def preview_burn(
     config = get_strain_config()
     stats = get_runtime_technique_stats(technique, sheet.character)
     intensity_ceiling = burn_ceiling(stats.intensity, config)
+    shares = _capped_shares(sheet, parts, intensity_ceiling, pull_costs)
     rows = [
         _preview_part(
             sheet,
             part,
             intensity_ceiling=intensity_ceiling,
             pull_cost=pull_costs.get(part.resonance.pk, 0),
+            capped=share,
         )
-        for part in parts
+        for part, share in zip(parts, shares, strict=True)
     ]
     return BurnPreview(
         ceiling=intensity_ceiling,
         available=config.strain_check_type_id is not None and all(ok for _row, ok in rows),
         parts=tuple(row for row, _ok in rows),
         ceiling_tier_name=_intensity_tier_name(stats.intensity),
+        capped=sum(row.capped for row, _ok in rows),
     )

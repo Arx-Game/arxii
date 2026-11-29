@@ -108,6 +108,9 @@ class PowerTermContext:
     edge_target_is_wound: bool = False
     edge_worth_by_affinity: Mapping[int, int] = field(default_factory=dict)
     edge_target_skill_rank: int = 0
+    #: False for a preview (#5347): a vow perk that fires is then counted but not announced to
+    #: the room, so a preview writes nothing and tells nobody. Every real cast announces.
+    announce: bool = True
 
 
 PowerTermProvider = Callable[[PowerTermContext], int]
@@ -685,7 +688,7 @@ def vow_situational_power_term(ctx: PowerTermContext) -> int:
         target=ctx.target_sheet,
         battle_action_kind=battle_action_kind,
     )
-    if dormant:
+    if dormant and ctx.announce:
         announce_dormant_perks(dormant, subject=ctx.sheet)
 
     if not character.covenant_roles.currently_engaged_roles():
@@ -729,7 +732,8 @@ def vow_situational_power_term(ctx: PowerTermContext) -> int:
     # derivation (use_technique calls _derive_power exactly once), so this
     # is the ONE place a POWER_BONUS firing can be announced without risking
     # a double-announce. See announce_fired_perks's docstring.
-    announce_fired_perks(fired, subject=ctx.sheet, location=character.location)
+    if ctx.announce:
+        announce_fired_perks(fired, subject=ctx.sheet, location=character.location)
 
     from world.covenants.perks.services import sum_potency_scaled_magnitudes  # noqa: PLC0415
 
@@ -749,15 +753,26 @@ def kindled_cast_strength(resonance: Resonance, tier: KindledStrengthTier | None
     return scale_by_kindled_boost(resonance, tier.cast_power)
 
 
-def kindled_cast_power_term(ctx: PowerTermContext) -> int:
-    """A kindled cast is stronger, more for an Abyssal one, and a pulled thread adds more (#5231).
+@dataclass(frozen=True)
+class KindledPart:
+    """One kindled resonance's share of a cast's free kindled power (#5347).
 
-    The cast's resonance adds ``kindled_cast_strength`` whole, whether or not the cast pulls a
-    thread, so a default cast is never weaker than it was. On top of that, every other kindled
-    resonance on a thread the cast pulls adds its own ``kindled_cast_strength`` in proportion to
-    its share of that thread (#5347), at no cost in resonance and with no corruption: burning
-    is a bonus beside it. 0 for a cast with no resonance or one that is not kindled. The cast
-    resonance's strength is scaled by the worth the cast's affinity check gave it (#5308).
+    ``share_percent`` is None for the cast's own resonance, which adds its strength whole, and
+    otherwise the percent of the pulled threads' imbued points that the resonance holds.
+    """
+
+    resonance: Resonance
+    power: int
+    share_percent: int | None = None
+
+
+def kindled_cast_parts(ctx: PowerTermContext) -> tuple[KindledPart, ...]:
+    """Each kindled resonance's free power on a cast, the cast's own resonance first (#5347).
+
+    The cast's resonance adds ``kindled_cast_strength`` whole, scaled by the worth its check
+    gave it (#5308). Every other kindled resonance on a pulled thread adds its own strength by
+    its share of that thread (floored per thread, then summed). A resonance that adds nothing
+    is left out. Empty for a cast with no resonance or one that is not kindled.
     """
     from world.combat.round_context import CombatRoundContext  # noqa: PLC0415
     from world.magic.services.kindling import (  # noqa: PLC0415
@@ -768,16 +783,19 @@ def kindled_cast_power_term(ctx: PowerTermContext) -> int:
     )
 
     if ctx.cast_resonance is None:
-        return 0
+        return ()
     # In a fight the cast's own round context is the resolution: no second lookup of it.
     resolution = ctx.situation_ctx if isinstance(ctx.situation_ctx, CombatRoundContext) else None
     strength = kindled_cast_strength(
         ctx.cast_resonance,
         kindled_strength_now(ctx.sheet, ctx.cast_resonance, resolution=resolution),
     )
-    power = strength * ctx.resonance_worth_percent // FULL_WORTH_PERCENT
+    parts: list[KindledPart] = []
+    cast_power = strength * ctx.resonance_worth_percent // FULL_WORTH_PERCENT
+    if cast_power > 0:
+        parts.append(KindledPart(resonance=ctx.cast_resonance, power=cast_power))
     if not ctx.pulled_threads:
-        return power
+        return tuple(parts)
     if resolution is None:
         context = kindling_context_for(ctx.sheet)
         resolution, mission = context.resolution, context.mission
@@ -785,19 +803,49 @@ def kindled_cast_power_term(ctx: PowerTermContext) -> int:
         mission = active_mission_for(ctx.sheet)
     tiers = kindled_tiers(ctx.sheet, resolution=resolution, mission=mission)
     if not tiers:
-        return power
+        return tuple(parts)
     threads = ctx.sheet.character.threads
+    power_by_resonance: dict[int, int] = {}
+    amount_by_resonance: dict[int, int] = {}
+    resonances: dict[int, Resonance] = {}
+    total_in_threads = 0
     for thread in ctx.pulled_threads:
         rows = threads.rows_of(thread)
         total = sum(amount for _resonance, amount in rows)
         if total == 0:
             continue
-        power += sum(
-            kindled_cast_strength(resonance, tiers.get(resonance.pk)) * amount // total
-            for resonance, amount in rows
-            if resonance.pk != ctx.cast_resonance.pk
+        total_in_threads += total
+        for resonance, amount in rows:
+            if resonance.pk == ctx.cast_resonance.pk:
+                continue
+            power = kindled_cast_strength(resonance, tiers.get(resonance.pk)) * amount // total
+            resonances[resonance.pk] = resonance
+            amount_by_resonance[resonance.pk] = amount_by_resonance.get(resonance.pk, 0) + amount
+            power_by_resonance[resonance.pk] = power_by_resonance.get(resonance.pk, 0) + power
+    parts.extend(
+        KindledPart(
+            resonance=resonances[pk],
+            power=power,
+            share_percent=amount_by_resonance[pk] * FULL_WORTH_PERCENT // total_in_threads,
         )
-    return power
+        for pk, power in power_by_resonance.items()
+        if power > 0
+    )
+    return tuple(parts)
+
+
+def kindled_cast_power_term(ctx: PowerTermContext) -> int:
+    """A kindled cast is stronger, more for an Abyssal one, and a pulled thread adds more (#5231).
+
+    The cast's resonance adds ``kindled_cast_strength`` whole, whether or not the cast pulls a
+    thread, so a default cast is never weaker than it was. On top of that, every other kindled
+    resonance on a thread the cast pulls adds its own ``kindled_cast_strength`` in proportion to
+    its share of that thread (#5347), at no cost in resonance and with no corruption: burning
+    is a bonus beside it. 0 for a cast with no resonance or one that is not kindled. The cast
+    resonance's strength is scaled by the worth the cast's affinity check gave it (#5308). The
+    parts are ``kindled_cast_parts``; this is their sum.
+    """
+    return sum(part.power for part in kindled_cast_parts(ctx))
 
 
 def affinity_edge_lines(ctx: PowerTermContext) -> tuple[EdgeLine, ...]:

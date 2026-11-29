@@ -740,6 +740,16 @@ class PowerStage(models.TextChoices):
     CLAMP = "clamp", "Floor / cap"
 
 
+class PowerLineKind(models.TextChoices):
+    """What a line of the cast panel's power preview is for (#5347)."""
+
+    TECHNIQUE = "technique", "Technique"
+    PULL = "pull", "Pull"
+    KINDLED = "kindled", "Kindled"
+    BURN = "burn", "Burn"
+    EDGE = "edge", "Edge"
+
+
 class LedgerOp(models.TextChoices):
     ADD = "add", "Add"
     MULTIPLY = "multiply", "Multiply (percent)"

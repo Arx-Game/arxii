@@ -1,0 +1,381 @@
+"""The cast panel's power preview and the one-sentence power line of a cast result (#5347).
+
+A caster sets her burn on the cast panel and reads, before she casts, what the cast is worth
+line by line, how much of the Abyss is safe, and what going past it risks. The preview runs
+the same derivation a cast runs (``_derive_power``) with every roll taken at its middle: no
+worth roll, no strain roll, so a burn is valued at the most the balances and the one ceiling
+let her reach. It writes nothing and tells nobody (a vow perk that fires is counted, not
+announced).
+
+After the cast, the result carries one sentence made of the same pieces
+(``cast_power_line``), so the preview and the result name a cast's power the same way.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from typing import TYPE_CHECKING
+
+from world.magic.constants import PowerLineKind
+from world.magic.services.edges import (
+    CastEdge,
+    EdgeLine,
+    edge_lines,
+    edge_parts_for_cast,
+    edge_target_for_cast,
+    is_mend_technique,
+    wound_source_affinity,
+)
+from world.magic.types.burn import BurnPartRequest, BurnPartResult, BurnResult
+from world.magic.types.pull import CastPowerPreview, PowerPreviewLine
+
+if TYPE_CHECKING:
+    from evennia.objects.models import ObjectDB
+
+    from world.character_sheets.models import CharacterSheet
+    from world.combat.models import CombatEncounter
+    from world.conditions.models import ConditionInstance
+    from world.magic.models import Affinity, Resonance, Technique, Thread
+    from world.magic.types.pull import CastPullDeclaration
+
+_PERCENT = 100
+
+
+def _burn_power_shares(
+    burn: BurnResult | None, strain_power_bonus: int
+) -> list[tuple[BurnPartResult, int]]:
+    """Each burned part with its power: the strain power bonus split by strain units.
+
+    The same split the edge reads (``edge_parts_for_cast``), floored, so the shares may fall a
+    point short of the bonus and the technique's own line takes the rest. A part worth nothing
+    is left out.
+    """
+    if burn is None or burn.strain_units <= 0 or strain_power_bonus <= 0:
+        return []
+    shares = [
+        (part, strain_power_bonus * part.strain_units // burn.strain_units) for part in burn.parts
+    ]
+    return [(part, power) for part, power in shares if power > 0]
+
+
+def cast_power_lines(  # noqa: PLR0913 - one cast's power, every piece named
+    *,
+    technique_label: str,
+    total: int,
+    pull: PowerPreviewLine | None,
+    kindled: Sequence[PowerPreviewLine],
+    burn: BurnResult | None,
+    strain_power_bonus: int,
+    edges: Sequence[EdgeLine],
+) -> tuple[PowerPreviewLine, ...]:
+    """The lines of a cast's power, ending in the technique's own, which takes the rest.
+
+    The technique line is ``total`` less every other line, so the lines always add up to the
+    total whatever else (a flat modifier, the room, a price) went into it.
+    """
+    named: list[PowerPreviewLine] = []
+    if pull is not None and pull.value:
+        named.append(pull)
+    named.extend(line for line in kindled if line.value)
+    named.extend(
+        PowerPreviewLine(
+            kind=PowerLineKind.BURN,
+            label=f"Burn: {part.resonance.name} {part.reached}",
+            value=power,
+            name=part.resonance.name,
+        )
+        for part, power in _burn_power_shares(burn, strain_power_bonus)
+    )
+    named.extend(
+        PowerPreviewLine(
+            kind=PowerLineKind.EDGE,
+            label=line.label,
+            value=line.amount,
+            detail=line.detail,
+            name=line.affinity_name,
+        )
+        for line in edges
+    )
+    technique = PowerPreviewLine(
+        kind=PowerLineKind.TECHNIQUE,
+        label=technique_label,
+        value=total - sum(line.value for line in named),
+    )
+    return (technique, *named)
+
+
+def power_line_text(lines: Sequence[PowerPreviewLine]) -> str:
+    """One sentence for a cast's power: ``18 technique, +4 pull, +13 burned (...), +3 edge.``"""
+    by_kind: dict[str, list[PowerPreviewLine]] = {}
+    for line in lines:
+        by_kind.setdefault(line.kind, []).append(line)
+
+    def total_of(kind: PowerLineKind) -> int:
+        return sum(line.value for line in by_kind.get(kind, ()))
+
+    pieces = [f"{total_of(PowerLineKind.TECHNIQUE)} technique"]
+    if total_of(PowerLineKind.PULL):
+        pieces.append(f"+{total_of(PowerLineKind.PULL)} pull")
+    if total_of(PowerLineKind.KINDLED):
+        pieces.append(f"+{total_of(PowerLineKind.KINDLED)} kindled")
+    burned = by_kind.get(PowerLineKind.BURN, [])
+    if burned:
+        parts = ", ".join(f"{line.value} {line.name}" for line in burned)
+        pieces.append(f"+{total_of(PowerLineKind.BURN)} burned ({parts} power)")
+    pieces.extend(f"+{line.value} {line.name} edge" for line in by_kind.get(PowerLineKind.EDGE, []))
+    return ", ".join(pieces) + "."
+
+
+def cast_power_line(  # noqa: PLR0913 - one finished cast's power, every piece named
+    *,
+    total: int,
+    pull_power: int,
+    kindled_power: int,
+    burn: BurnResult | None,
+    strain_power_bonus: int,
+    cast_edge: CastEdge | None,
+) -> str:
+    """The sentence a cast result carries for its power (``power_line_text`` of its lines)."""
+    from world.magic.services.power_terms import get_aura_power_config  # noqa: PLC0415
+
+    config = get_aura_power_config() if cast_edge is not None else None
+    edges = edge_lines(edge=cast_edge, config=config) if cast_edge and config else ()
+    pull = (
+        PowerPreviewLine(kind=PowerLineKind.PULL, label="Pull", value=pull_power)
+        if pull_power
+        else None
+    )
+    kindled = (
+        [PowerPreviewLine(kind=PowerLineKind.KINDLED, label="Kindled", value=kindled_power)]
+        if kindled_power
+        else []
+    )
+    return power_line_text(
+        cast_power_lines(
+            technique_label="Technique",
+            total=total,
+            pull=pull,
+            kindled=kindled,
+            burn=burn,
+            strain_power_bonus=strain_power_bonus,
+            edges=edges,
+        )
+    )
+
+
+def _kindled_lines(
+    sheet: CharacterSheet,
+    technique: Technique,
+    cast_resonance: Resonance | None,
+    threads: tuple[Thread, ...],
+) -> list[PowerPreviewLine]:
+    """One free kindled line per resonance: the cast's own whole, the rest by thread share."""
+    from world.magic.services.power_terms import (  # noqa: PLC0415
+        PowerTermContext,
+        kindled_cast_parts,
+    )
+
+    context = PowerTermContext(
+        sheet=sheet,
+        technique=technique,
+        applicable_threads=[],
+        cast_resonance=cast_resonance,
+        pulled_threads=threads,
+    )
+    noun = "threads" if len(threads) > 1 else "thread"
+    return [
+        PowerPreviewLine(
+            kind=PowerLineKind.KINDLED,
+            label=(
+                f"Kindled {part.resonance.name}, whole"
+                if part.share_percent is None
+                else f"Kindled {part.resonance.name}, {part.share_percent}% of the {noun}"
+            ),
+            value=part.power,
+            name=part.resonance.name,
+        )
+        for part in kindled_cast_parts(context)
+    ]
+
+
+def _edge_target(
+    technique: Technique,
+    target: ObjectDB | None,  # noqa: OBJECTDB_PARAM - the cast's target, any object
+    wound: ConditionInstance | None,
+) -> tuple[Affinity | None, bool, int]:
+    """What the cast's edge is measured against: the named wound for a heal, else the target."""
+    if wound is not None and is_mend_technique(technique):
+        return wound_source_affinity(wound), True, 0
+    return edge_target_for_cast(technique, target)
+
+
+def _pull_line(cast_pull: CastPullDeclaration, pull_power: int) -> PowerPreviewLine | None:
+    """The pull's line: the pulled threads by name and the tier, with the power it adds."""
+    from world.magic.crossing.handlers import thread_display_name  # noqa: PLC0415
+
+    if pull_power <= 0 or not cast_pull.threads:
+        return None
+    names = ", ".join(thread_display_name(thread) for thread in cast_pull.threads)
+    return PowerPreviewLine(
+        kind=PowerLineKind.PULL, label=f"{names} pull, Tier {cast_pull.tier}", value=pull_power
+    )
+
+
+def preview_cast_power(  # noqa: PLR0913 - one cast's whole derivation, keyword inputs
+    sheet: CharacterSheet,
+    technique: Technique,
+    *,
+    cast_pull: CastPullDeclaration,
+    target: ObjectDB | None,  # noqa: OBJECTDB_PARAM - the cast's target, any object
+    wound: ConditionInstance | None,
+    encounter: CombatEncounter | None,
+    pull_power: int,
+) -> CastPowerPreview:
+    """What a cast of ``technique`` with ``cast_pull`` would be worth, safe and cost her.
+
+    Runs ``_derive_power`` with worth 100 and the burn valued at the points the balances and
+    the one ceiling cap it to, so no roll happens, nothing is debited and no perk is
+    announced. ``pull_power`` is the pull's own intensity (the caller resolved it).
+    ``primal_alone_total`` repeats the sum with every burned point moved to the cast's own
+    resonance, and is None when no burned part is of another affinity. The surplus is waived
+    when ``encounter`` is a fight nobody can die in.
+    """
+    from world.magic.models.corruption_config import CorruptionConfig  # noqa: PLC0415
+    from world.magic.services.burn import capped_burn  # noqa: PLC0415
+    from world.magic.services.cast_threads import applicable_threads_for_cast  # noqa: PLC0415
+    from world.magic.services.corruption import cast_corruption_part  # noqa: PLC0415
+    from world.magic.services.magic_skills import resolve_cast_check  # noqa: PLC0415
+    from world.magic.services.power_terms import get_aura_power_config  # noqa: PLC0415
+    from world.magic.services.signature_effects import signature_intensity_delta  # noqa: PLC0415
+    from world.magic.services.substance import source_power_lines  # noqa: PLC0415
+    from world.magic.services.surplus import safe_amount  # noqa: PLC0415
+    from world.magic.services.technique_personalization import (  # noqa: PLC0415
+        price_paid_for_cast,
+    )
+    from world.magic.services.techniques import (  # noqa: PLC0415
+        _calculate_technique_cost,
+        _derive_power,
+        _evaluate_cast_environment,
+        _strain_power_bonus,
+    )
+    from world.magic.services.threads import pull_resonance_costs  # noqa: PLC0415
+    from world.magic.specialization.services import cast_resonance_for  # noqa: PLC0415
+
+    character = sheet.character
+    threads = tuple(cast_pull.threads)
+    cast_resonance = cast_resonance_for(character, technique, None)
+    stats, _anima, _cost, effective_strain, plan = _calculate_technique_cost(
+        character=character,
+        technique=technique,
+        strain_commitment=0,
+        lethal=True,
+        apply_variant=True,
+        preferred_resonance=None,
+    )
+    pull_costs = pull_resonance_costs(cast_pull.tier, threads, cast_pull.payers)
+    cast_check = resolve_cast_check(character, technique)
+    applicable = applicable_threads_for_cast(
+        character, technique, cast_pull=cast_pull, cast_check=cast_check
+    )
+    _room_profile, environment = _evaluate_cast_environment(
+        character, character.location, technique, cast_resonance
+    )
+    price_payment = price_paid_for_cast(character, technique)
+    substance_lines = (
+        [(source.label, power) for source, power in source_power_lines(plan)] if plan else []
+    )
+    target_sheet = target.character_sheet if target is not None else None
+    target_affinity, is_wound, skill_rank = _edge_target(technique, target, wound)
+    intensity_bonus = max(signature_intensity_delta(character, technique), 0)
+    edge_config = get_aura_power_config()
+    kindled = _kindled_lines(sheet, technique, cast_resonance, threads)
+    pull = _pull_line(cast_pull, pull_power)
+
+    def priced(
+        parts: Sequence[BurnPartRequest],
+    ) -> tuple[tuple[PowerPreviewLine, ...], int, BurnResult]:
+        burn = capped_burn(
+            sheet=sheet,
+            parts=parts,
+            runtime_intensity=stats.intensity,
+            pull_costs=pull_costs,
+        )
+        strain_bonus = _strain_power_bonus(effective_strain + burn.strain_units, None, True)
+        channeled = stats.intensity + intensity_bonus + strain_bonus
+        edge_parts = edge_parts_for_cast(
+            cast_resonance=cast_resonance,
+            channeled_power=channeled,
+            strain_power_bonus=strain_bonus,
+            burn=burn,
+        )
+        cast_edge = (
+            CastEdge(
+                parts=edge_parts,
+                target_affinity=target_affinity,
+                target_is_wound=is_wound,
+                target_skill_rank=skill_rank,
+            )
+            if target_affinity is not None and edge_parts
+            else None
+        )
+        ledger = _derive_power(
+            channeled_intensity=channeled,
+            technique=technique,
+            character=character,
+            applicable_threads=applicable,
+            environment=environment,
+            target_sheet=target_sheet,
+            price_payment=price_payment,
+            substance_lines=substance_lines,
+            cast_resonance=cast_resonance,
+            pulled_threads=threads,
+            cast_edge=cast_edge,
+            announce=False,
+        )
+        total = ledger.total + pull_power
+        edges = (
+            edge_lines(edge=cast_edge, config=edge_config)
+            if cast_edge is not None and edge_config is not None
+            else ()
+        )
+        lines = cast_power_lines(
+            technique_label=technique.name,
+            total=total,
+            pull=pull,
+            kindled=kindled,
+            burn=burn,
+            strain_power_bonus=strain_bonus,
+            edges=edges,
+        )
+        return lines, total, burn
+
+    lines, total, burn = priced(cast_pull.burn_parts)
+    primal_alone_total = None
+    primal_alone_name = None
+    if cast_resonance is not None and any(
+        part.capped > 0 and part.resonance.affinity_id != cast_resonance.affinity_id
+        for part in burn.parts
+    ):
+        _alone_lines, primal_alone_total, _alone_burn = priced(
+            [BurnPartRequest(resonance=cast_resonance, points=burn.capped)]
+        )
+        primal_alone_name = cast_resonance.affinity.name
+    waived = encounter is not None and not encounter.is_lethal
+    corruption_config = CorruptionConfig.objects.cached_singleton() or CorruptionConfig()
+    return CastPowerPreview(
+        lines=lines,
+        total=total,
+        primal_alone_total=primal_alone_total,
+        safe=safe_amount(
+            sheet=sheet,
+            threads=threads,
+            burn=burn,
+            control=stats.control,
+            intensity=stats.intensity,
+            waived=waived,
+        ),
+        surplus_waived=waived,
+        corruption_percent=cast_corruption_part(sheet, corruption_config),
+        primal_alone_affinity_name=primal_alone_name,
+        primal_alone_points=burn.capped if primal_alone_total is not None else 0,
+    )

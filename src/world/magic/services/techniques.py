@@ -590,6 +590,7 @@ def _derive_power(  # noqa: PLR0913 — internal helper, one kwarg per orthogona
     resonance_worth_percent: int = 100,
     pulled_threads: Sequence[Thread] = (),
     cast_edge: CastEdge | None = None,
+    announce: bool = True,
 ) -> PowerLedger:
     """Derive effective power as an ordered ledger. NEVER stored — recomputed each cast.
 
@@ -610,6 +611,9 @@ def _derive_power(  # noqa: PLR0913 — internal helper, one kwarg per orthogona
     ``cast_edge`` (#5347): the cast's power split by affinity and what it is measured against,
     forwarded into ``PowerTermContext``. Each part whose affinity beats the target's gets its
     own TERM line (``affinity_edge_lines``). ``None`` (the default, and every preview) adds none.
+
+    ``announce`` (#5347): False for a preview, so a vow perk that fires is counted but not
+    announced to the room and nothing is written. Every real cast announces.
 
     ``price_payment`` (#4099): the cast's one price decision, forwarded unchanged into
     ``PowerTermContext`` for ``price_power_term``. ``None`` (the default, and every
@@ -713,6 +717,7 @@ def _derive_power(  # noqa: PLR0913 — internal helper, one kwarg per orthogona
         edge_target_is_wound=cast_edge.target_is_wound if cast_edge is not None else False,
         edge_worth_by_affinity=cast_edge.worth_by_affinity if cast_edge is not None else {},
         edge_target_skill_rank=cast_edge.target_skill_rank if cast_edge is not None else 0,
+        announce=announce,
     )
     for provider in get_power_term_providers():
         builder.add(PowerStage.TERM, _power_term_label(provider), provider(ctx))
@@ -1338,6 +1343,30 @@ class _CastPreparation:
     safe: SafeAmount | None = None
     surplus_burn: BurnResult | None = None
     surplus_threads: tuple[Thread, ...] = ()
+    #: What the pull added to the cast's power (#5347), and the edge inputs the cast was
+    #: derived with, so the result can say where its power came from (``power_line``).
+    pull_power: int = 0
+    cast_edge: CastEdge | None = None
+
+
+def _cast_power_line(preparation: _CastPreparation) -> str:
+    """The sentence a finished cast reports its power in (#5347)."""
+    from world.magic.services.cast_preview import cast_power_line  # noqa: PLC0415
+    from world.magic.services.power_terms import kindled_cast_power_term  # noqa: PLC0415
+
+    kindled_label = _power_term_label(kindled_cast_power_term)
+    return cast_power_line(
+        total=preparation.effective_power,
+        pull_power=preparation.pull_power,
+        kindled_power=sum(
+            entry.amount
+            for entry in preparation.effective_ledger.entries
+            if entry.source_label == kindled_label
+        ),
+        burn=preparation.surplus_burn,
+        strain_power_bonus=preparation.strain_power_bonus,
+        cast_edge=preparation.cast_edge,
+    )
 
 
 def _validate_strain_commitment(strain_commitment: int) -> None:
@@ -1714,6 +1743,7 @@ def _prepare_technique_cast(  # noqa: PLR0913
     pull_flat_bonus = 0
     pull_resolved_effects: list[ResolvedPullEffect] = []
     pull_spent = 0
+    pull_power = 0
     # What the cast's own resonance check made the cast worth, then, once a pull is charged, the
     # worth it rolled for each affinity paying it: the caster is told every one (#5308).
     worth_by_affinity: dict[int, int] = (
@@ -1743,6 +1773,7 @@ def _prepare_technique_cast(  # noqa: PLR0913
             worth_by_affinity=worth_by_affinity or None,
         )
         worth_by_affinity = {**worth_by_affinity, **pull_worth}
+        pull_power = effective_power - power_before_pull
         # The pull's intensity is counted here and only here (``thread_power_term`` skips
         # pulled threads); itemise it so the ledger's total is the cast's power.
         effective_ledger = (
@@ -1768,6 +1799,7 @@ def _prepare_technique_cast(  # noqa: PLR0913
         charged_pull_spent=pull_spent,
         burn_result=burn_result if cast_pull is not None else None,
         worth_by_affinity=worth_by_affinity,
+        pull_power=pull_power,
     )
 
 
@@ -1995,6 +2027,7 @@ def _complete_technique_cast(  # noqa: PLR0913
         worth_by_affinity=preparation.worth_by_affinity,
         safe=preparation.safe,
         containment_lines=containment_lines,
+        power_line=_cast_power_line(preparation),
     )
     from world.magic.audere import maybe_create_audere_offer  # noqa: PLC0415
 
@@ -2210,6 +2243,7 @@ def use_technique(  # noqa: PLR0913
     preparation.combat_burn_for = combat_burn_for
     preparation.surplus_burn = surplus_burn
     preparation.surplus_threads = surplus_threads
+    preparation.cast_edge = cast_edge
     cast_sheet = _get_character_sheet(character)
     if surplus_burn is not None and cast_sheet is not None:
         preparation.safe = safe_amount(

@@ -113,6 +113,9 @@ class BurnPartPreview:
     Strain area shows: ``resonance_name``; ``off_affinity`` (the resonance is not of the
     caster's affinity); ``corruption_affinity_name`` (the affinity whose corruption the
     burn leaves, the Abyssal on a hasty fall, None when it leaves none).
+    ``balance`` is what she holds of it once the pull's own cost is paid. ``requested`` is the
+    points asked about, and ``capped`` is what they come to after that balance and the one
+    ceiling shared by every part (0 when nothing was asked).
     """
 
     resonance_id: int
@@ -122,6 +125,9 @@ class BurnPartPreview:
     resonance_name: str = ""
     off_affinity: bool = False
     corruption_affinity_name: str | None = None
+    balance: int = 0
+    requested: int = 0
+    capped: int = 0
 
 
 @dataclass(frozen=True)
@@ -131,13 +137,15 @@ class BurnPreview:
     ``ceiling`` is the one most she may burn now across every part: the intensity ceiling.
     ``available`` is False when no strain check is designated, so a burn would be
     refused. ``ceiling_tier_name`` is the intensity tier the ceiling is read at (None
-    below every tier). ``parts`` has one row per resonance asked about.
+    below every tier). ``parts`` has one row per resonance asked about. ``capped`` is the
+    points every part comes to after the balances and the one ceiling.
     """
 
     ceiling: int
     available: bool
     parts: tuple[BurnPartPreview, ...] = ()
     ceiling_tier_name: str | None = None
+    capped: int = 0
 
 
 @dataclass(frozen=True)

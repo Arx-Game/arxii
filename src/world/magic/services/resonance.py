@@ -81,6 +81,7 @@ if TYPE_CHECKING:
     from world.action_points.models import ActionPointPool
     from world.character_sheets.models import CharacterSheet
     from world.combat.models import CombatEncounter, CombatParticipant
+    from world.conditions.models import ConditionInstance
     from world.distinctions.models import CharacterDistinction
     from world.items.models import ItemFacet, Mantle
     from world.magic.models import (
@@ -100,7 +101,7 @@ if TYPE_CHECKING:
     from world.magic.models.power_config import CapabilityPowerConfig
     from world.magic.models.threads import ThreadPullEffect
     from world.magic.types import PullActionContext
-    from world.magic.types.burn import BurnResult
+    from world.magic.types.burn import BurnPartRequest, BurnResult
     from world.missions.models import MissionDeedRewardLine
     from world.projects.models import Project
     from world.relationships.models import CharacterRelationship, RelationshipCapstone
@@ -1577,7 +1578,8 @@ def preview_resonance_pull(  # noqa: PLR0913
     excluded_kinds: frozenset[str] | None = None,
     target: ObjectDB | None = None,
     technique: Technique | None = None,
-    burn_resonances: Sequence[ResonanceModel] = (),
+    burn_parts: Sequence[BurnPartRequest] = (),
+    wound: ConditionInstance | None = None,
     payers: Mapping[int, ResonanceModel] | None = None,
     with_options: bool = True,
 ) -> PullPreviewResult:
@@ -1585,9 +1587,12 @@ def preview_resonance_pull(  # noqa: PLR0913
 
     ``technique`` (#4736): the technique the pull rides. When given, the result's
     ``burn`` carries the burn ceiling (from the technique's runtime intensity) and, for
-    each of ``burn_resonances``, the most of it she may burn and what one burned point is
-    worth (#5347: any resonance she holds may burn). With none named, the pull's paying
-    resonances are previewed.
+    each of ``burn_parts``, the most of it she may burn, what one burned point is worth and
+    what the points asked come to (#5347: any resonance she holds may burn). With none named,
+    the pull's paying resonances are previewed. The result's ``power`` is then the cast's
+    power line by line, its safe amount of the Abyss and its corruption
+    (``cast_preview.preview_cast_power``), read against ``target`` (a heal reads ``wound``)
+    and ``combat_encounter`` (a fight nobody can die in waives the surplus).
 
     ``payers`` (#5123) names the resonance paying for each thread, keyed by thread id; a
     thread it leaves out is paid by its leading resonance. The result's ``per_thread``
@@ -1692,18 +1697,35 @@ def preview_resonance_pull(  # noqa: PLR0913
     capped_intensity = highest_tier is not None and total_intensity_bump > highest_tier.threshold
 
     burn = None
+    power = None
     if technique is not None:
         from world.magic.services.burn import preview_burn  # noqa: PLC0415
+        from world.magic.services.cast_preview import preview_cast_power  # noqa: PLC0415
         from world.magic.types.burn import BurnPartRequest  # noqa: PLC0415
+        from world.magic.types.pull import CastPullDeclaration  # noqa: PLC0415
 
-        previewed = burn_resonances or tuple(
-            {payer.pk: payer for payer in (pull_payer(t, payers) for t in threads)}.values()
-        )
-        burn = preview_burn(
+        previewed = list(burn_parts) or [
+            BurnPartRequest(resonance=payer, points=0)
+            for payer in {pull_payer(t, payers).pk: pull_payer(t, payers) for t in threads}.values()
+        ]
+        burn = preview_burn(character_sheet, previewed, technique, costs)
+        power = preview_cast_power(
             character_sheet,
-            [BurnPartRequest(resonance=resonance, points=0) for resonance in previewed],
             technique,
-            costs,
+            cast_pull=CastPullDeclaration(
+                tier=tier,
+                threads=tuple(threads),
+                burn_parts=tuple(burn_parts),
+                payers=dict(payers or {}),
+            ),
+            target=target,
+            wound=wound,
+            encounter=combat_encounter,
+            pull_power=sum(
+                r.scaled_value or 0
+                for r in resolved
+                if r.kind == EffectKind.INTENSITY_BUMP and not r.inactive
+            ),
         )
 
     return PullPreviewResult(
@@ -1713,6 +1735,7 @@ def preview_resonance_pull(  # noqa: PLR0913
         resolved_effects=resolved,
         capped_intensity=capped_intensity,
         burn=burn,
+        power=power,
         per_thread=(
             _payer_options_per_thread(
                 character_sheet, tier, threads, in_combat=in_combat, target=target, kindled=kindled

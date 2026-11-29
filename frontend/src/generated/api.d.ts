@@ -31229,26 +31229,50 @@ export interface components {
       exits: components['schemas']['ManagerExit'][];
     };
     /**
-     * @description Wire shape for the burn numbers of a pull preview (#4736).
+     * @description Wire shape for one resonance's row of the burn preview (#5347).
      *
-     *     ``ceiling`` is the most she may burn now (intensity ceiling capped by the balance
-     *     left after the pull). ``strain_units_per_point`` is what one burned point adds to
-     *     her strain. ``hasty_fall`` is True when the burn falls at the pair rate.
-     *     ``available`` is False when no strain check is designated, so a burn is refused.
+     *     ``ceiling`` is the most of this resonance she may burn now (intensity ceiling capped
+     *     by the balance left after the pull). ``strain_units_per_point`` is what one burned
+     *     point adds to her strain. ``hasty_fall`` is True when the burn falls at the pair rate.
      *     ``off_affinity`` is True when the resonance is not of the caster's affinity;
      *     ``corruption_affinity_name`` names the affinity whose corruption the burn leaves
-     *     (null when none); ``ceiling_tier_name`` is the intensity tier the ceiling is read at.
+     *     (null when none). ``balance`` is what she holds of it once the pull is paid,
+     *     ``requested`` the points asked of it, and ``capped`` what they come to after that
+     *     balance and the one ceiling shared by every part.
      */
-    BurnPreview: {
+    BurnPartPreview: {
+      resonance_id: number;
+      resonance_name: string;
+      balance: number;
+      requested: number;
+      capped: number;
       ceiling: number;
       /** Format: decimal */
       strain_units_per_point: string;
       hasty_fall: boolean;
-      available: boolean;
-      resonance_name: string;
       off_affinity: boolean;
       corruption_affinity_name: string | null;
+    };
+    /** @description One resonance she burns into a cast, and how many points of it (#5347). */
+    BurnPartRequestRequest: {
+      resonance_id: number;
+      points: number;
+    };
+    /**
+     * @description Wire shape for the burn numbers of a pull preview (#4736, #5347).
+     *
+     *     ``ceiling`` is the one most she may burn now across every resonance (the intensity
+     *     ceiling). ``available`` is False when no strain check is designated, or a resonance
+     *     asked about has no Fall rate, so a burn is refused. ``ceiling_tier_name`` is the
+     *     intensity tier the ceiling is read at. ``parts`` has one row per resonance. ``capped``
+     *     is the points every part comes to after the balances and the one ceiling.
+     */
+    BurnPreview: {
+      ceiling: number;
+      capped: number;
+      available: boolean;
       ceiling_tier_name: string | null;
+      parts: components['schemas']['BurnPartPreview'][];
     };
     /**
      * @description A combat style the draft's Tradition teaches, for the Gift stage's style step (#4921).
@@ -31649,6 +31673,24 @@ export interface components {
      * @enum {string}
      */
     CastListEntryKindEnum: 'npc' | 'crowd';
+    /**
+     * @description What the cast would be worth, line by line, with every roll at its middle (#5347).
+     *
+     *     ``lines`` add up to ``total``. ``primal_alone_total`` is the total with every burned
+     *     point moved to the cast's own resonance (``primal_alone_affinity_name`` names its
+     *     affinity, ``primal_alone_points`` is the points moved), null when no burned part is of
+     *     another affinity. ``corruption_percent`` is the part of an ordinary tick of corruption the
+     *     cast leaves her, and ``surplus_waived`` is True in a fight nobody can die in.
+     */
+    CastPowerPreview: {
+      lines: components['schemas']['PowerPreviewLine'][];
+      total: number;
+      primal_alone_total: number | null;
+      primal_alone_affinity_name: string | null;
+      primal_alone_points: number;
+      surplus_waived: boolean;
+      corruption_percent: number;
+    };
     /** @description Read-only serializer for CastPreview: what a cast would run at right now (#4799). */
     CastPreview: {
       readonly intensity: number;
@@ -31666,9 +31708,10 @@ export interface components {
       };
     };
     /**
-     * @description The cast endpoint's pull, which may also burn resonance for strain (#4736).
+     * @description The cast endpoint's pull, which may also burn resonance for strain (#4736, #5347).
      *
-     *     The burn lives inside the pull, so a burn without a pull cannot be sent.
+     *     The burn lives inside the pull, so a burn without a pull cannot be sent. It is a list
+     *     of parts, one per resonance, any resonance she holds, each named once.
      */
     CastPullWithBurnRequestRequest: {
       tier: number;
@@ -31677,10 +31720,7 @@ export interface components {
       payers?: {
         [key: string]: number;
       };
-      /** @default 0 */
-      burn: number;
-      /** @description Which pulled resonance the burn comes from (#5066); needed only when the pull's threads mix resonances. */
-      burn_resonance_id?: number | null;
+      burn?: components['schemas']['BurnPartRequestRequest'][];
     };
     /** @description One resonance a cast may be worked in, with its colour and its kindled strength word. */
     CastResonanceOption: {
@@ -33262,6 +33302,10 @@ export interface components {
       /** @description Who the compulsion would strike as things stand; null when nobody. */
       attack_target_name: string | null;
       against: components['schemas']['CompulsionActionCost'][];
+      /** @description The CompulsionWant value: what it drives her to do. */
+      wants: string;
+      /** @description The resist outcomes that burn part of her reach into a cast; mildest first. */
+      forced_burn_bands: components['schemas']['ForcedBurnBand'][];
     };
     /** @description One action's cost under a compulsion (#4802). Schema-only. */
     CompulsionActionCost: {
@@ -33331,6 +33375,8 @@ export interface components {
       readonly is_suppressed: boolean;
       /** Format: date-time */
       readonly suppressed_until: string | null;
+      /** @description Held suppressed until the bearer accepts a vow nudge (#5347) */
+      readonly awaiting_consent: boolean;
       /** @description Get the name of the source character. */
       readonly source_character_name: string | null;
       /** @description Get the name of the source technique. */
@@ -36423,6 +36469,11 @@ export interface components {
       is_owner: boolean;
       is_tenant: boolean;
       is_primary_home_here: boolean;
+    };
+    /** @description One resist outcome and the share of her burn reach it forces into a cast (#5347). */
+    ForcedBurnBand: {
+      outcome_name: string;
+      forced_burn_percent: number;
     };
     FormTrait: {
       readonly id: number;
@@ -50394,6 +50445,28 @@ export interface components {
       running_total: number;
     };
     /**
+     * @description One line of the cast's power preview (#5347).
+     *
+     *     ``detail`` is the formula behind the line when it has one (an edge's); ``name`` is the
+     *     resonance or affinity the line belongs to, blank when it has none.
+     */
+    PowerPreviewLine: {
+      kind: components['schemas']['PowerPreviewLineKindEnum'];
+      label: string;
+      value: number;
+      detail: string;
+      name: string;
+    };
+    /**
+     * @description * `technique` - Technique
+     *     * `pull` - Pull
+     *     * `kindled` - Kindled
+     *     * `burn` - Burn
+     *     * `edge` - Edge
+     * @enum {string}
+     */
+    PowerPreviewLineKindEnum: 'technique' | 'pull' | 'kindled' | 'burn' | 'edge';
+    /**
      * @description * `quiescent` - Quiescent
      *     * `prospect` - Prospect
      *     * `potential` - Potential
@@ -51586,6 +51659,8 @@ export interface components {
        *     * `ANIMA_RITUAL` - Anima ritual
        *     * `TRICKLE_HARVEST` - Trickle harvest
        *     * `MARKED_ACT` - Marked act
+       *     * `SURPLUS_INFECTION` - Surplus infection
+       *     * `CONDITION_EFFECT` - Condition effect
        */
       readonly source: components['schemas']['ResonanceGrantSourceEnum'];
       /** Format: date-time */
@@ -51634,6 +51709,8 @@ export interface components {
      *     * `ANIMA_RITUAL` - Anima ritual
      *     * `TRICKLE_HARVEST` - Trickle harvest
      *     * `MARKED_ACT` - Marked act
+     *     * `SURPLUS_INFECTION` - Surplus infection
+     *     * `CONDITION_EFFECT` - Condition effect
      * @enum {string}
      */
     ResonanceGrantSourceEnum:
@@ -51669,7 +51746,9 @@ export interface components {
       | 'SINEATER_FALL'
       | 'ANIMA_RITUAL'
       | 'TRICKLE_HARVEST'
-      | 'MARKED_ACT';
+      | 'MARKED_ACT'
+      | 'SURPLUS_INFECTION'
+      | 'CONDITION_EFFECT';
     ResonanceLine: {
       resonance: number;
       tier: components['schemas']['ResonanceLineTierEnum'];
@@ -52251,6 +52330,22 @@ export interface components {
       events: {
         [key: string]: unknown;
       }[];
+    };
+    /**
+     * @description How much of the Abyss a cast may burn safely, and what is past it (#5347).
+     *
+     *     ``thread_share_percent`` is the Abyss's share of everything imbued in the pulled threads
+     *     and ``spare_control`` is her control over her intensity; ``safe`` is the safe points from
+     *     both. ``abyss_reached`` is the Abyssal points the burn reaches and ``surplus`` is what is
+     *     past ``safe`` (0 when ``waived``, a fight nobody can die in).
+     */
+    SafeAmount: {
+      thread_share_percent: number;
+      spare_control: number;
+      safe: number;
+      abyss_reached: number;
+      surplus: number;
+      waived: boolean;
     };
     /**
      * @description Read-shape for SanctumDetails surfaced on the player's "My Sanctums" view.
@@ -56089,7 +56184,9 @@ export interface components {
       character_sheet_id: number;
       tier: number;
       thread_ids: number[];
-      burn_resonance_id?: number | null;
+      burn_parts?: components['schemas']['BurnPartRequestRequest'][];
+      target_id?: number | null;
+      wound_id?: number | null;
       payers?: {
         [key: string]: number;
       };
@@ -56099,7 +56196,11 @@ export interface components {
       exclude_gift: boolean;
       technique_id?: number | null;
     };
-    /** @description Response serializer for POST /api/magic/thread-pull-preview/. */
+    /**
+     * @description Response serializer for POST /api/magic/thread-pull-preview/.
+     *
+     *     ``safe`` and ``power`` are null without ``technique_id``.
+     */
     ThreadPullPreviewResponse: {
       resonance_cost: number;
       anima_cost: number;
@@ -56107,6 +56208,8 @@ export interface components {
       resolved_effects: components['schemas']['ResolvedPullEffect'][];
       capped_intensity: boolean;
       burn: components['schemas']['BurnPreview'] | null;
+      safe: components['schemas']['SafeAmount'] | null;
+      power: components['schemas']['CastPowerPreview'] | null;
       per_thread: components['schemas']['ThreadPayerPreview'][];
     };
     /**
@@ -79180,12 +79283,15 @@ export interface operations {
          *     * `ANIMA_RITUAL` - Anima ritual
          *     * `TRICKLE_HARVEST` - Trickle harvest
          *     * `MARKED_ACT` - Marked act
+         *     * `SURPLUS_INFECTION` - Surplus infection
+         *     * `CONDITION_EFFECT` - Condition effect
          */
         source?:
           | 'ANIMA_RITUAL'
           | 'CHARACTER_CREATION'
           | 'COMBO_DISCOVERY'
           | 'COMPROMISE'
+          | 'CONDITION_EFFECT'
           | 'CORRUPTION_CLEANSING'
           | 'DISTINCTION'
           | 'DRAMATIC_MOMENT'
@@ -79213,6 +79319,7 @@ export interface operations {
           | 'STYLE_PRESENTATION'
           | 'SUCCUMBED'
           | 'SUCCUMB_BONUS'
+          | 'SURPLUS_INFECTION'
           | 'TRICKLE_HARVEST'
           | 'WORSHIP_RITE';
       };

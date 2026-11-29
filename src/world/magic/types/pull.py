@@ -14,8 +14,9 @@ if TYPE_CHECKING:
     from world.combat.models import CombatEncounter, CombatParticipant
     from world.conditions.models import CapabilityType, DamageType
     from world.forms.models import CharacterForm
+    from world.magic.constants import PowerLineKind
     from world.magic.models import KindledStrengthTier, Resonance, Thread
-    from world.magic.types.burn import BurnPartRequest, BurnPreview
+    from world.magic.types.burn import BurnPartRequest, BurnPreview, SafeAmount
 
 
 @dataclass(frozen=True)
@@ -220,6 +221,44 @@ class ThreadPayerPreview:
 
 
 @dataclass(frozen=True)
+class PowerPreviewLine:
+    """One line of the cast panel's power preview (#5347).
+
+    ``kind`` says what the line is for. ``label`` is the sentence the line reads as. ``value``
+    is the power it adds. ``detail`` is the formula behind it when it has one (an edge's), and
+    ``name`` is the resonance or affinity the line belongs to, blank for a line that has none.
+    """
+
+    kind: PowerLineKind
+    label: str
+    value: int
+    detail: str = ""
+    name: str = ""
+
+
+@dataclass(frozen=True)
+class CastPowerPreview:
+    """What the cast would be worth, line by line, with every roll taken at its middle (#5347).
+
+    ``lines`` add up to ``total``. ``primal_alone_total`` is the total if every burned point
+    were moved to the cast's own resonance (``primal_alone_affinity_name`` names its affinity,
+    ``primal_alone_points`` is the points moved), or None when no burned part is of another
+    affinity. ``safe`` is the safe amount of the Abyss and the surplus past it, and
+    ``surplus_waived`` is True in a non-lethal fight where the surplus costs nothing.
+    ``corruption_percent`` is the part of an ordinary tick of corruption the cast leaves her.
+    """
+
+    lines: tuple[PowerPreviewLine, ...]
+    total: int
+    primal_alone_total: int | None
+    safe: SafeAmount
+    surplus_waived: bool
+    corruption_percent: int
+    primal_alone_affinity_name: str | None = None
+    primal_alone_points: int = 0
+
+
+@dataclass(frozen=True)
 class PullPreviewResult:
     """Read-only preview of a resonance pull (Spec A §5.6).
 
@@ -240,3 +279,6 @@ class PullPreviewResult:
     burn: BurnPreview | None = None
     #: Per pulled thread, every held resonance as a payer option (#5123).
     per_thread: list[ThreadPayerPreview] = field(default_factory=list)
+    #: The cast's power line by line, its safe amount of the Abyss and its corruption (#5347);
+    #: None when the preview names no technique.
+    power: CastPowerPreview | None = None
