@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from actions.errors import ActionDispatchError
@@ -23,12 +24,13 @@ from world.combat.services.techniques.kindled_deed import award_rolled
 from world.combat.services.techniques.technique_resolver import CombatTechniqueResolver
 from world.combat.types import ActionOutcome
 from world.fatigue.constants import EffortLevel
-from world.magic.constants import KindlingActKind
+from world.magic.constants import KindlingActKind, ResistResult
 from world.scenes.constants import RoundStatus
 
 if TYPE_CHECKING:
     from world.checks.types import CheckResult
-    from world.magic.models import Technique
+    from world.magic.models import Resonance, Technique
+    from world.magic.types.place_conditions import PlaceResist
 
 
 _JOUST_PARTICIPANT_COUNT = 2  # jousts are strictly 1v1 DUEL encounters
@@ -140,6 +142,68 @@ def _joust_offense_check(participant: CombatParticipant, action: CombatRoundActi
     return resolver._roll_check()  # noqa: SLF001 - same-module reuse of the shared roll seam
 
 
+@dataclass(frozen=True)
+class _JoustCast:
+    """One duelist's side of a pass as the deliberate cast it is (#3771)."""
+
+    participant: CombatParticipant
+    action: CombatRoundAction
+    #: The resonance the pass is worked in, None for a technique worked in none.
+    cast_resonance: Resonance | None
+    #: What the places that test casts rolled against it.
+    resists: tuple[PlaceResist, ...]
+
+    def roll(self) -> CheckResult:
+        """The side's offense roll, taking the casting penalty of a place condition for
+        the pass's affinity unless a Critical Success kept it off."""
+        from world.conditions.services import place_cast_scope  # noqa: PLC0415
+
+        exempt = frozenset(
+            resisted.test.pairing.place_condition_id
+            for resisted in self.resists
+            if resisted.result == ResistResult.CRITICAL_SUCCESS
+        )
+        with place_cast_scope(
+            self.participant.character_sheet.character.pk,
+            self.cast_resonance.affinity_id if self.cast_resonance is not None else None,
+            exempt,
+        ):
+            return _joust_offense_check(self.participant, self.action)
+
+    def finish(self) -> None:
+        """Land what a failed second-stage resist brings, once the pass has happened."""
+        if not self.resists:
+            return
+        from world.magic.services.magic_skills import resolve_cast_check  # noqa: PLC0415
+        from world.magic.services.techniques import apply_place_second_stage  # noqa: PLC0415
+
+        character = self.participant.character_sheet.character
+        technique = self.action.focused_action
+        apply_place_second_stage(
+            character,
+            technique,
+            self.cast_resonance,
+            resolve_cast_check(character, technique),
+            self.resists,
+        )
+
+
+def _joust_cast(participant: CombatParticipant, action: CombatRoundAction) -> _JoustCast:
+    """Resist the places that test this side's pass, before anything is rolled (#3771).
+
+    A joust the compulsion declared is not the player's cast and is not tested.
+    """
+    from world.magic.services.techniques import resist_place_for_affinities  # noqa: PLC0415
+    from world.magic.specialization.services import cast_resonance_for  # noqa: PLC0415
+
+    character = participant.character_sheet.character
+    cast_resonance = cast_resonance_for(character, action.focused_action)
+    resists: tuple[PlaceResist, ...] = ()
+    if cast_resonance is not None and not action.declared_by_compulsion:
+        resists = resist_place_for_affinities(character, {cast_resonance.affinity_id})
+    return _JoustCast(participant, action, cast_resonance, resists)
+
+
 def _resolve_joust_pass(
     participant: CombatParticipant,
     action: CombatRoundAction,
@@ -147,6 +211,10 @@ def _resolve_joust_pass(
     other_action: CombatRoundAction,
 ) -> None:
     """Resolve a JOUST's single opposed pass — grades by the success_level gap (#1843).
+
+    Each side is a deliberate cast (#3771): it resists a place that tests casts, rolls
+    with that place's penalty, and takes a failed second-stage roll's effects after the
+    pass.
 
     decisive gap (>= JOUST_DECISIVE_MARGIN): loser takes the winner's lance
     weapon damage x2 + the Unhorsed condition, which force-dismounts them.
@@ -157,13 +225,29 @@ def _resolve_joust_pass(
     normal duel attack already uses (defenses/soak/non-lethal PvP capping,
     ADR-0023, all fire unchanged).
     """
+    cast_a = _joust_cast(participant, action)
+    cast_b = _joust_cast(other, other_action)
+    check_a = cast_a.roll()
+    check_b = cast_b.roll()
+    _land_joust_pass(participant, action, check_a, other, other_action, check_b)
+    cast_a.finish()
+    cast_b.finish()
+
+
+def _land_joust_pass(  # noqa: PLR0913 - each side's participant, action and roll
+    participant: CombatParticipant,
+    action: CombatRoundAction,
+    check_a: CheckResult,
+    other: CombatParticipant,
+    other_action: CombatRoundAction,
+    check_b: CheckResult,
+) -> None:
+    """What the two rolls of a pass earn, and what the loser takes."""
     from world.companions.mount_content import UNHORSED_CONDITION_NAME  # noqa: PLC0415
     from world.companions.services import MountError, dismount_companion  # noqa: PLC0415
     from world.conditions.models import ConditionTemplate  # noqa: PLC0415
     from world.conditions.services import apply_condition  # noqa: PLC0415
 
-    check_a = _joust_offense_check(participant, action)
-    check_b = _joust_offense_check(other, other_action)
     gap = check_a.success_level - check_b.success_level
     # #5124: each duelist's own roll earns what the pass feeds, aimed at the other duelist.
     award_rolled(
