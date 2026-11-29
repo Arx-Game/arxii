@@ -3290,6 +3290,8 @@
   - source_technique -> magic.Technique [FK] (nullable)
   - source_vow -> covenants.CovenantRole [FK] (nullable)
   - source_item -> items.ItemInstance [FK] (nullable)
+  - place_room -> evennia_extensions.RoomProfile [FK] (nullable)
+  - place_scene -> scenes.Scene [FK] (nullable)
   - cast_destination -> areas.Position [FK] (nullable)
   - cast_position_a -> areas.Position [FK] (nullable)
   - cast_position_b -> areas.Position [FK] (nullable)
@@ -3580,7 +3582,7 @@
 - `opponent_condition_opposition(objectdb: 'ObjectDB', check_type: world.checks.models.CheckType) -> int - Difficulty delta an opposing entity's active conditions contribute (#3384).`
 - `passes_concealment_check(actor: 'ObjectDB', target: 'ObjectDB') -> bool - Check concealment after the caller has established readable spatial scope.`
 - `perform_check_with_modifiers(character: 'ObjectDB', check_type: 'CheckType', target_difficulty: int = 0, extra_modifiers: int = 0, effort_level: str | None = None, fatigue_penalty: int = 0, specialization: 'Specialization | None' = None, *, situation_ctx: 'SituationContext | None' = None, level_override: int | None = None, scene: 'Scene | None' = None, extra_contributions: 'list[ModifierContribution] | None' = None, skip_fashion: bool = False, stat_override: str | int | None = None, extra_traits: 'Sequence[ExtraTraitTerm]' = ()) -> world.checks.types.CheckResult - Run a check with all character modifiers gathered automatically.`
-- `perform_treatment(helper_sheet: 'CharacterSheet', target_sheet: 'CharacterSheet', scene: 'Scene', treatment: world.conditions.models.TreatmentTemplate, target_effect: 'ConditionInstance | PendingAlteration', bond_thread: 'Thread | None' = None, skip_engagement_gate: bool = False, power_intensity: int = 0, technique_driven: bool = False, mend_cap_fraction: decimal.Decimal | None = None) -> world.conditions.types.TreatmentOutcome - Resolve a TreatmentTemplate against an effect instance.`
+- `perform_treatment(helper_sheet: 'CharacterSheet', target_sheet: 'CharacterSheet', scene: 'Scene', treatment: world.conditions.models.TreatmentTemplate, target_effect: 'ConditionInstance | PendingAlteration', bond_thread: 'Thread | None' = None, skip_engagement_gate: bool = False, power_intensity: int = 0, technique_driven: bool = False, mend_cap_fraction: decimal.Decimal | None = None, treated_with: str = '') -> world.conditions.types.TreatmentOutcome - Resolve a TreatmentTemplate against an effect instance.`
 - `place_cast_scope(caster_id: int, affinity_id: int | None, exempt_condition_ids: frozenset[int]) -> collections.abc.Iterator[None] - Let the caster's place condition modifiers reach the checks rolled inside (#3771).`
 - `place_condition_penalty(sheet: 'CharacterSheet | None', check_type: world.checks.models.CheckType) -> int - What the caster's place condition adds to this cast's roll of ``check_type`` (#3771).`
 - `place_test_for(character: 'ObjectDB', condition_id: int) -> 'PlaceTest | None' - The test the place ``character`` stands in puts to them for one place condition.`
@@ -3616,6 +3618,7 @@
 - `standing_guard_instance(ward: 'ObjectDB', guardian: 'ObjectDB') -> world.conditions.models.ConditionInstance | None - The ward's oldest active source_guards_bearer instance whose source is ``guardian``.`
 - `suppress_condition(target: 'ObjectDB', condition: world.conditions.models.ConditionTemplate, *, duration_rounds: int | None = None) -> bool - Temporarily suppress a condition's effects.`
 - `take_breath(target: 'ObjectDB') -> list[world.conditions.models.ConditionTemplate] - She breathes: every held-breath condition on her ends (#4741).`
+- `tapered_condition_total(contributions: collections.abc.Sequence[world.checks.types.ModifierContribution]) -> int - Condition lines summed as ``collect_check_modifiers(...).extra_modifiers_total`` sums`
 - `thread_passive_capability_grants(character_sheet: 'CharacterSheet') -> dict[int, int] - Thread-passive capability grants (#751 B2), by capability pk.`
 - `turn_order_modifier_by_target(targets: collections.abc.Iterable['ObjectDB']) -> dict[int, int] - Total turn order modifier per target from active conditions (positive = acts earlier).`
 - `turn_started_at(context: 'RoundContext | None') -> datetime.datetime | None - When the running turn of a fight or scene round began, or None outside turns.`

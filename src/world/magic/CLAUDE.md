@@ -2142,7 +2142,7 @@ contributions and standoffs gather modifiers inside `resolve_fn` (scene casts af
 PRE_CAST triggers too), so the conflict counts on the same roll. Technique-enhanced social
 actions gather modifiers before `use_technique`, so the penalty counts from her next roll;
 battles roll focus but their roll reads no condition modifiers (pre-existing,
-`BattleTechniqueResolver`); the joust is not a cast. Every number and both designations
+`BattleTechniqueResolver`); the joust rolls no focus. Every number and both designations
 (focus check type, conflict condition) are on the `DriftConfig` singleton
 (`get_drift_config()`): `unsettled_tolerance_percent` (5, the general range before Unsettled) and
 `unsettled_step_percent` (5, one step of severity per band past it) (`mire_allowance_percent` was
@@ -2684,14 +2684,20 @@ Full reference: `docs/systems/magic.md` "Abyssal places and room charge".
 
 - **One writer.** `services/place_conditions.py` is the only writer of a character's stage against a
   place. Other apps call `move_one_level`, `worsen`, `resist`, `place_tests` or
-  `reconcile_place_conditions`; they never apply, remove or re-severity a place or Fortified
+  `reconcile_where_they_stand`; they never apply, remove or re-severity a place or Fortified
   condition themselves. One event moves at most one level.
+- **A roll sends nothing.** Call `finish_place_resists` (a pull with no cast),
+  `settle_cast_place_resists` (a cast) or `apply_place_second_stage` (a cast outside
+  `use_technique`) so the lines arrive in order, with the harm or the addition inside them.
+- **A place's conditions are marked by columns** (`ConditionInstance.place_room`, `place_scene`),
+  never by `source_description`, which players read.
 - **Compare rows, never names.** Which places test whom comes from `AffinityInteraction` rows with a
   `place_condition`, the skill from `affinity_skill_terms`, the difficulty and harm from the charge
   step. A blank value switches its effect off.
 - **Penalty scope.** A place condition's check modifiers count only inside
   `conditions.services.place_cast_scope` for the matching affinity. A new cast roll path must run
-  inside `use_technique`'s `resolve_fn` or open the scope itself.
+  inside `use_technique`'s `resolve_fn` or open the scope itself. A roll that reads condition
+  modifiers outside the aggregator sums them with `tapered_condition_total`.
 - **Deliberate casts only.** A new automatic cast path passes `deliberate=False`.
 - **Never name the drawn resonance** to the character: the ledger and lines say "the Abyss".
 - **Harm never kills.** It goes through `apply_resolved_damage(..., lethal=False)`.

@@ -20,9 +20,13 @@
   with `resonance` set; the `charge` block of `room_state`). An `AffinityInteraction` with a
   `place_condition` and `fortified_condition` makes a place test casts of its source affinity.
   `services/place_conditions.py` is the only writer of a character's stage (`place_tests`,
-  `reconcile_place_conditions`, `resist`, `move_one_level`, `worsen`, `abyss_for_cast`,
-  `tell_abyss_added`, `harm_from_place`, `harm_for_severe_resists`,
-  `reset_place_stages_for_room`); `ScenePlaceStage` keeps the stage for a scene.
+  `reconcile_place_conditions`, `reconcile_where_they_stand`, `resist`, `move_one_level`,
+  `worsen`, `abyss_for_cast`, `harm_from_place`, `resists_for_cast`, `settle_cast_place_resists`,
+  `finish_place_resists`, `tell_place_resists`, `tell_condition_change`,
+  `tell_treatment_eased`, `reset_place_stages_for_room`, `end_scene_place_stages`);
+  `techniques.apply_place_second_stage` settles a cast outside `use_technique`; `ScenePlaceStage`
+  keeps the stage and the Break Free and Rally times for a scene, and
+  `ConditionInstance.place_room` / `place_scene` mark what a place laid.
   `use_technique(deliberate=, prior_place_resists=, prior_worth_by_affinity=)` and
   `resist_place_for_affinities(before_rolling=, pull_only=)` roll the resist on casts and pulls;
   `conditions.services.place_cast_scope` limits a place condition's check modifiers to casts of its

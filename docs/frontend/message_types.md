@@ -10,6 +10,12 @@ Standard text messages. The payload contains the text and optional channel infor
 ["text", ["<content>"], { "from_channel": "<channel>?" }]
 ```
 
+A line that reports a change to the character's own conditions carries
+`"conditions_changed": true` (#3771): a place's arrival warning and resist lines, a Rally that eased
+a place condition and a treatment that did. The web re-reads the character's conditions and cast
+cards on any text frame with it. The server sends it as
+`msg((text, {"conditions_changed": True}))` (`place_conditions.tell_condition_change`).
+
 ## `logged_in`
 
 Sent by the server after a successful login.

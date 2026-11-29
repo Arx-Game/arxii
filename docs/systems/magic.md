@@ -4202,7 +4202,7 @@ of it lives in `world/magic/services/drift.py` and the `DriftConfig` singleton
   PRE_CAST trigger applies also counts on that roll. Since #3771 technique-enhanced social actions
   also collect their modifiers when the cast resolves, so the conflict counts on that roll too.
   Battles roll focus, and since #3771 the battle roll (`world/battles/resolution.py`
-  `BattleTechniqueResolver`) reads the caster's condition check modifiers. The joust is not a cast and rolls nothing. The condition's own authored `ConditionCheckModifier` reaches the
+  `BattleTechniqueResolver`) reads the caster's condition check modifiers. The joust rolls no focus. The condition's own authored `ConditionCheckModifier` reaches the
   roll under its own label through `condition_contributions`. Difficulty is
   `focus_base_difficulty_level + steps * focus_difficulty_per_step_tenths`; the roll is `focus_check_type` with
   `MagicActivity.KEEPING_FOCUS` skill terms. Before the roll she is told "Your X has grown strong
@@ -5884,22 +5884,28 @@ room holds most of.
 `fortified_condition` is a place pairing. It tests a character when the room's step in the pairing's
 environment affinity has a `resist_difficulty_level`, `ResonanceEnvironmentConfig.resist_check_type`
 is set, and the aura she acts with holds any of the source affinity (`place_tests`). The admin form
-refuses a place condition that can be dispelled, lacks stages at severity 1 and 2, has a round timer
-or changes a power value, and a Fortified condition without authored interaction rows that remove and
-prevent the place condition. A technique may not apply a Fortified condition
+refuses a place condition that can be dispelled, rolls break free on every tick, decays each day,
+lacks stages at severity 1 and 2, has a round timer or changes a power value, and a Fortified
+condition without authored interaction rows that remove and prevent the place condition. Two pairings
+cannot share a place condition or a Fortified condition (unique constraints, and the form says which
+pairing holds it). A technique may not apply a Fortified condition
 (`TechniqueAppliedCondition.clean`).
 
 **The stage.** `services/place_conditions.py` is the only writer of a character's stage. The place
 condition at severity 1 is the first stage and at severity 2 the second; the Fortified condition is
 the third state (`PlaceStage`). `reconcile_place_conditions(sheet, scene=)` removes what no current
-test wants and lays the rest, tagged `PLACE_CONDITION_SOURCE room=<id> scene=<id>` and held until she
-leaves; she is sent the condition's `player_description` when she gains it. It runs from
-`refresh_resonance_alignment` (every move, the first session of a login, a dream wake and the two
-dream moves), from `Scene.finish_scene` for everyone still in the room
-(`reset_place_stages_for_room`), and before every resist, Break Free and Rally. A running scene keeps
-the stage in `ScenePlaceStage`, so leaving and returning changes nothing and a new scene starts at the
-first stage. With no scene running, and in a large battle, the live condition alone holds the stage
-until she leaves, and nobody can become Fortified.
+test wants and lays the rest, marked in `ConditionInstance.place_room` and `place_scene` (never in
+`source_description`, which players read) and held until she leaves; she is sent the condition's
+`player_description` when she gains it. `reconcile_where_they_stand(sheet)` is the same for a caller
+that has not read the scene: it reads it only when some pairing can test her there, and never leaves
+"no scene" cached on the room. It runs from `refresh_resonance_alignment` (every move, the first
+session of a login, a dream wake and the two dream moves), from `Scene.finish_scene`
+(`end_scene_place_stages`: everyone still in the room starts over and the scene's rows are deleted),
+and before every resist, Break Free and Rally. A running scene keeps the stage in `ScenePlaceStage`,
+with the Break Free and Rally times (`last_resist_attempt_at`, `last_rally_attempt_at`), so leaving
+and returning changes neither the stage nor a wait, and a new scene starts at the first stage. With no
+scene running, and in a large battle, the live condition alone holds the stage until she leaves, and
+nobody can become Fortified.
 
 **The condition's penalty.** Staff write each stage's casting penalty as `ConditionCheckModifier`
 rows. A place condition's modifiers count only inside `conditions.services.place_cast_scope` for the
@@ -5907,7 +5913,8 @@ bearer's own cast of the pairing's source affinity, so they reach no ordinary ch
 Rally. `use_technique` opens the scope around `resolve_fn`; a Critical Success on this cast's resist
 exempts that condition. An enchanted Strike's technique roll and a movement cast the player chose
 take the place penalty and no other condition modifier (`place_condition_penalty`,
-`_place_penalty_lines`); a reflexive movement cast and the Strike's hit roll take none.
+`_place_penalty_lines`); a reflexive movement cast and the Strike's hit roll take none. Both sum
+condition modifiers as every check does, through the check lane's taper (`tapered_condition_total`).
 
 **The resist.** `resist(character, test)` rolls `resist_check_type` against the step's difficulty,
 adding `affinity_skill_terms` of the caster affinity, the mental fatigue penalty and the ordinary
@@ -5925,33 +5932,45 @@ power, one roll for each affinity of the cast's resonance and its pull payers
 (`resist_place_for_affinities`). A cast pull that cannot be charged is refused first
 (`ensure_pull_can_be_charged`). `deliberate=False` marks a reflexive cast, which is not tested
 (automatic dodges and softened blows; the automatic defensive pull passes it to
-`commit_combat_pull`). A combat pull rolls when it is paid (`pull_only` wording, harm at once) and
-the cast rolls again when it resolves. A social action's pull rolls when it is paid and hands its
-rolls to the cast (`SocialPullRolls`, `use_technique(prior_place_resists=)`). A cast that a
-`TECHNIQUE_PRE_CAST` trigger cancels keeps the stage change and the fatigue and adds and harms
-nothing. The lines a roll produced travel on `TechniqueUseResult.place_resists` (telnet prints them;
-the web cast result carries `place_lines`).
+`commit_combat_pull`). A declared combat pull rolls once its declaration has committed
+(`combat.pull_helpers.resist_declared_pull`) and the cast rolls again when it resolves. Each side of
+a joust is a cast that is tested (`apply_place_second_stage` settles it, with no power term). A social
+action's pull rolls when it is paid and hands its rolls to the cast (`SocialPullRolls`,
+`use_technique(prior_place_resists=)`). A cast that a `TECHNIQUE_PRE_CAST` trigger cancels keeps the
+stage change and the fatigue and adds and harms nothing.
 
-**The addition.** When the cast resonance's own affinity failed a second-stage resist against a
-CORRUPT pairing, `abyss_for_cast(sheet, resisted)` returns the room's strongest resonance of the
-place affinity and a power: that resonance's kindled cast power at the step's `kindled_strength`
-(the next written rank up on a Critical Failure), times the share `place_share_percent` gives. The
-resonance's own worth check scales it, rolled once. It joins the power ledger as "The Abyss" and the
-cast's corruption involvements with the cast's whole intensity, so it corrupts as an Abyssal cast of
-that intensity would. `tell_abyss_added` says so. A large battle ignores the added power and still
-takes the corruption. Only a cast adds it: a pull with no cast adds nothing.
+**What the character reads.** A roll sends nothing. Its caller sends the lines once it knows what
+followed: `settle_cast_place_resists` for a cast, `finish_place_resists` for a pull with no cast, and
+`tell_place_resists` for a cast that was stopped. The lines of one roll, in order, are the result
+(`Resist: Success`), what happened to the stage, the Abyss added with its power and corruption or the
+harm with any health change and knockout, `The place weakens this cast.` (only for a cast of the
+tested affinity), and `Mental fatigue +N.`. A pull paid in another affinity than its cast, and a pull
+with no cast, are never called weakened (`PlaceRollScope`). They travel on
+`TechniqueUseResult.place_resists` (telnet prints them; the web cast result carries `place_lines`),
+and each line is sent with the `conditions_changed` frame tag.
 
-**Harm.** `harm_for_severe_resists` runs after the cast resolves (at once for a pull with no cast)
-and calls `harm_from_place`: the step's `failure_harm` or `botch_harm` through
-`apply_resolved_damage(..., lethal=False)` with `harm_damage_type`. Health stops at 1, the death step
-is skipped, and the wound and knockout steps run.
+**The addition.** When a failed second-stage resist against a CORRUPT pairing belongs to the cast
+resonance's affinity, or else to a pull riding the cast, `abyss_for_cast(sheet, resisted)` returns the
+room's strongest resonance of the place affinity and a power: that resonance's kindled cast power at
+the step's `kindled_strength` (the next written rank up on a Critical Failure), times the share
+`place_share_percent` gives. The resonance's own worth check scales it, rolled once. It joins the
+power ledger as "The Abyss" and the cast's corruption involvements with the cast's whole intensity, so
+it corrupts as an Abyssal cast of that intensity would. One cast takes one addition. A large battle
+ignores the added power and still takes the corruption. Only a cast adds it: a pull with no cast adds
+nothing.
+
+**Harm.** A failed second-stage resist of a pairing that does not corrupt harms after the cast
+resolves (at once for a pull with no cast), through `harm_from_place`: the step's `failure_harm` or
+`botch_harm` through `apply_resolved_damage(..., lethal=False)` with `harm_damage_type`. Health stops
+at 1, the death step is skipped, and the wound and knockout steps run.
 
 **Getting clear.** One event moves at most one level (`move_one_level`: second stage to first, first
 to Fortified, which needs a scene; `worsen`).
 
 - **Break Free** (`conditions.services.attempt_break_free`) rolls the resist for a place condition: a
   Critical Success moves one level, a Critical Failure in the first stage worsens, anything else
-  holds.
+  holds. The `break_free` action answers `Break Free: <result>. <stage line>`, with
+  `data={result, result_name, lines}`, and reports a Critical Failure as a failure.
 - **Rally outside a fight** (`actions/definitions/conditions.py` `RallyAction`, `rally`) takes
   `condition_id` and, from the web, a persona id. Against a place condition the helper rolls
   `resist_check_type` at the place's difficulty, with no affinity skill and no fatigue; success moves
@@ -5965,7 +5984,9 @@ to Fortified, which needs a scene; `worsen`).
   least the place's difficulty, and on success also moves the ally's worse place condition one level.
   `ParticipantSerializer.rally_eases` names that condition when others can see it.
 - **Treatments.** Any positive reduction against a place condition moves one level
-  (`_apply_treatment_reduction`), at no less than the place's difficulty.
+  (`_apply_treatment_reduction`), at no less than the place's difficulty. `perform_treatment` then
+  tells the helper and the patient what eased, from the Treat panel and from a healing technique
+  alike (`tell_treatment_eased`; `treated_with` names the technique).
 - **Limits.** Break Free and Rally are counted apart (`last_resist_attempt_at`,
   `last_rally_attempt_at`): once a turn inside a fight or scene round, else once a minute. In a scene
   round each helper has one Rally a round. See `conditions.md` "Break Free and Rally".
@@ -5982,7 +6003,9 @@ a place condition never runs the cast backfire (`resonance_environment_for_cast`
 
 **Warnings.** `cast_surroundings_lines` adds `hint` lines for the default resonance and each
 `CastResonanceOption` and pull `PayerOption` carries its own (`place_hint_texts`): dangerous, second
-stage, or Fortified, naming the affinity and never a resonance or a difficulty.
+stage, or Fortified, naming the affinity and never a resonance or a difficulty. Each carries its stage
+(`SurroundingsLine.stage`, `place_hint_stage`: `first`, `second`, `fortified` or null), which the web
+colours it by.
 
 Required content: `resonance-charge-steps`, `place-resist-check`, `place-pairings`,
 `place-kindling-row` and `place-harm-damage-type`. Staff author the step words and effects (migration
