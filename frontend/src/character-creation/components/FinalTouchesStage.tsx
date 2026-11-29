@@ -1100,7 +1100,9 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
               {reasons.length > 0 && (
                 <div className="field">
                   <label id="enemy-reason-label">
-                    {copy?.finaltouches_enemy_reason_prompt ?? 'Why they want it'}
+                    <HelpWord copyKey="finaltouches_enemy_reason_prompt">
+                      {copy?.finaltouches_enemy_reason_prompt ?? 'Why they want it'}
+                    </HelpWord>
                     <span className="tags">
                       <span className="tag soft">
                         {copy?.finaltouches_enemy_reason_chip ?? 'pick one, or none'}
@@ -1156,7 +1158,9 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
               </Field>
               <div className="field">
                 <label id="enemy-degree-label">
-                  {copy?.finaltouches_enemy_degree_prompt ?? 'How badly'}
+                  <HelpWord copyKey="finaltouches_enemy_degree_prompt">
+                    {copy?.finaltouches_enemy_degree_prompt ?? 'How badly'}
+                  </HelpWord>
                 </label>
                 <ChoiceRow<string>
                   label="How badly"
@@ -1179,7 +1183,9 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
               </div>
               <div className="field">
                 <label id="enemy-scales-label">
-                  {copy?.finaltouches_enemy_scales_heading ?? 'The two scales'}
+                  <HelpWord copyKey="finaltouches_enemy_scales_heading">
+                    {copy?.finaltouches_enemy_scales_heading ?? 'The two scales'}
+                  </HelpWord>
                 </label>
                 {(['group', 'person'] as const).map((kind) => (
                   <table className="price-grid" key={kind} aria-labelledby="enemy-scales-label">
