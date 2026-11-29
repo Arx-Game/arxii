@@ -117,13 +117,15 @@ def _serialize_active_conditions(
     *,
     can_view_hidden: bool,
     context: dict[str, Any],
+    hide_unaware: bool = False,
 ) -> list[dict[str, Any]]:
     """Serialize a target's active conditions, filtered by visibility.
 
     Public conditions (``is_visible_to_others=True``) are always included;
     hidden ones only when ``can_view_hidden`` is True (owner/GM/staff).
     Results are ordered by the template's ``display_priority`` (highest
-    first). Reuses ``ConditionInstanceSerializer``.
+    first). Reuses ``ConditionInstanceSerializer``. ``hide_unaware`` leaves out
+    the ones the target does not know of, for a viewer reading as its bearer.
 
     Prefers the viewset's per-request ``ACTIVE_CONDITIONS_CONTEXT_KEY`` dict
     (built with the same select_related + suppression filter as
@@ -143,6 +145,8 @@ def _serialize_active_conditions(
         if not can_view_hidden:
             qs = qs.filter(condition__is_visible_to_others=True)
         instances = list(qs.order_by("-condition__display_priority"))
+    if hide_unaware:
+        instances = [inst for inst in instances if inst.is_aware]
     # A worn item's name shows only to those who may see hidden conditions (the owner, GM,
     # staff), never to another participant (#5074).
     shown = {**context, GEAR_SOURCE_CONTEXT_KEY: can_view_hidden}
@@ -978,6 +982,21 @@ class ParticipantSerializer(serializers.ModelSerializer):
             self.context["viewer_character_ids"] = viewer_character_ids
         return obj.character_sheet.character_id in viewer_character_ids
 
+    def _reads_as_bearer(self, obj: CombatParticipant) -> bool:
+        """True when the viewer sees this row as its own player and nothing more: not as
+        staff or the encounter's GM.
+        """
+        if not self._is_viewers_own(obj):
+            return False
+        user = self.context["request"].user
+        if user.is_staff:
+            return False
+        is_gm = self.context.get("is_gm")
+        if is_gm is None:
+            scene = obj.encounter.scene
+            is_gm = scene.is_gm(user) if scene else False
+        return not is_gm
+
     def _can_view_vitals(self, obj: CombatParticipant) -> bool:
         """Check if the requesting user can see this participant's vitals.
 
@@ -1101,7 +1120,8 @@ class ParticipantSerializer(serializers.ModelSerializer):
         Public conditions (``is_visible_to_others=True``) are shown to
         everyone; hidden conditions only to the character's owner, GMs, or
         staff — reusing the same ownership gate as vitals
-        (``_can_view_vitals``). Ordered by ``display_priority`` (highest
+        (``_can_view_vitals``). The owner is not shown one the character does not
+        know of (``_reads_as_bearer``). Ordered by ``display_priority`` (highest
         first). No conditions → ``[]``.
         """
         try:
@@ -1114,6 +1134,7 @@ class ParticipantSerializer(serializers.ModelSerializer):
             character_sheet.character,
             can_view_hidden=self._can_view_vitals(obj),
             context=self.context,
+            hide_unaware=self._reads_as_bearer(obj),
         )
 
     @extend_schema_field(serializers.ChoiceField(choices=AudereCeremony.choices, allow_null=True))
@@ -1244,6 +1265,10 @@ class ParticipantSerializer(serializers.ModelSerializer):
                 "resolution_text": completion.beat.player_resolution_text,
             }
 
+        conditions = digest.conditions
+        if self._reads_as_bearer(obj):
+            conditions = [instance for instance in conditions if instance.is_aware]
+
         consequence = None
         if digest.consequence is not None:
             consequence = ConsequenceOutcomeSerializer(
@@ -1254,7 +1279,7 @@ class ParticipantSerializer(serializers.ModelSerializer):
             "outcome": digest.outcome,
             "consequence": consequence,
             "conditions": ConditionInstanceSerializer(
-                digest.conditions, many=True, context=self.context
+                conditions, many=True, context=self.context
             ).data,
             "legend": [
                 {
