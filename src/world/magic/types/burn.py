@@ -30,23 +30,32 @@ class BurnValuation:
 
 
 @dataclass(frozen=True)
-class ResonanceBurnResult:
-    """The resolved burn for one action: requested, capped, rolled and reached.
+class BurnPartRequest:
+    """One resonance she asks to burn into a cast, and how many points of it (#5347).
 
-    ``capped`` is the request after the intensity ceiling and the balance left once
-    the pull's own cost is paid. ``reached`` is ``reach_percent`` of ``capped`` and is
-    the only amount debited. ``check_result`` is None when nothing could be reached
-    (a zero cap), so no check was rolled.
+    ``forced`` is set only by a Compulsion's failed resist, never by a player's request.
+    """
+
+    resonance: Resonance
+    points: int
+    forced: bool = False
+
+
+@dataclass(frozen=True)
+class BurnPartResult:
+    """One resonance's part of a resolved burn.
+
+    ``capped`` is the request after the balance left once the pull's own cost is paid and
+    after its share of the one ceiling. ``reached`` is the burn's reach percent of
+    ``capped`` and is the only amount debited from this resonance.
     """
 
     resonance: Resonance
     requested: int
-    ceiling: int
     capped: int
-    reach_percent: int
     reached: int
     valuation: BurnValuation
-    check_result: CheckResult | None = None
+    forced: bool = False
 
     @property
     def strain_units(self) -> int:
@@ -58,27 +67,74 @@ class ResonanceBurnResult:
 
 
 @dataclass(frozen=True)
-class BurnPreview:
-    """The burn numbers the pull preview shows before anything is committed.
+class BurnResult:
+    """The resolved burn for one action: every part under one ceiling and one strain roll.
 
-    ``ceiling`` is the most she may burn now: the intensity ceiling, capped by the
-    balance left after the pull's cost. ``strain_units_per_point`` is what one burned
-    point is worth to her for this resonance (after a hasty fall's conversion).
-    ``available`` is False when no strain check is designated, so a burn would be
-    refused.
-
-    The labels the Strain area shows: ``resonance_name``; ``off_affinity`` (the
-    resonance is not of the caster's affinity); ``corruption_affinity_name`` (the
-    affinity whose corruption the burn leaves, the Abyssal on a hasty fall, None when
-    it leaves none); ``ceiling_tier_name`` (the intensity tier the ceiling is read at,
-    None below every tier).
+    ``ceiling`` is the one most she may burn at this intensity, shared by every part.
+    ``capped`` is the capped total of the parts. ``reach_percent`` is what the one strain
+    roll let her reach of each part. ``check_result`` is None when nothing could be reached
+    (a zero cap), so no check was rolled.
     """
 
+    parts: tuple[BurnPartResult, ...]
+    ceiling: int
+    capped: int
+    reach_percent: int
+    check_result: CheckResult | None = None
+
+    @property
+    def reached(self) -> int:
+        return sum(part.reached for part in self.parts)
+
+    @property
+    def strain_units(self) -> int:
+        return sum(part.strain_units for part in self.parts)
+
+    def reached_by_affinity(self) -> dict[int, int]:
+        """Reached points keyed by the affinity id of each part's resonance."""
+        by_affinity: dict[int, int] = {}
+        for part in self.parts:
+            key = part.resonance.affinity_id
+            by_affinity[key] = by_affinity.get(key, 0) + part.reached
+        return by_affinity
+
+    def part_for(self, resonance_id: int) -> BurnPartResult | None:
+        """The part burning ``resonance_id``, or None."""
+        return next((part for part in self.parts if part.resonance.pk == resonance_id), None)
+
+
+@dataclass(frozen=True)
+class BurnPartPreview:
+    """One resonance's row in the burn preview.
+
+    ``ceiling`` is the most of this resonance she may burn now (the intensity ceiling,
+    capped by the balance left after the pull's cost). ``strain_units_per_point`` is what
+    one burned point is worth to her (after a hasty fall's conversion). The labels the
+    Strain area shows: ``resonance_name``; ``off_affinity`` (the resonance is not of the
+    caster's affinity); ``corruption_affinity_name`` (the affinity whose corruption the
+    burn leaves, the Abyssal on a hasty fall, None when it leaves none).
+    """
+
+    resonance_id: int
     ceiling: int
     strain_units_per_point: Decimal
     hasty_fall: bool
-    available: bool
     resonance_name: str = ""
     off_affinity: bool = False
     corruption_affinity_name: str | None = None
+
+
+@dataclass(frozen=True)
+class BurnPreview:
+    """The burn numbers the pull preview shows before anything is committed.
+
+    ``ceiling`` is the one most she may burn now across every part: the intensity ceiling.
+    ``available`` is False when no strain check is designated, so a burn would be
+    refused. ``ceiling_tier_name`` is the intensity tier the ceiling is read at (None
+    below every tier). ``parts`` has one row per resonance asked about.
+    """
+
+    ceiling: int
+    available: bool
+    parts: tuple[BurnPartPreview, ...] = ()
     ceiling_tier_name: str | None = None

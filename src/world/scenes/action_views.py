@@ -811,8 +811,7 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
             cast_pull = CastPullDeclaration(
                 tier=pull_data["tier"],
                 threads=tuple(pull_data["threads"]),
-                burn=pull_data.get("burn", 0),
-                burn_resonance=pull_data.get("burn_resonance"),
+                burn_parts=pull_data.get("burn_parts", ()),
                 payers=pull_data.get("payer_map", {}),
             )
 

@@ -65,7 +65,7 @@ if TYPE_CHECKING:
     from world.magic.services.power_terms import ApplicableThread
     from world.magic.services.resonance_environment import ResonanceEnvironmentEffect
     from world.magic.types import MishapResult
-    from world.magic.types.burn import ResonanceBurnResult
+    from world.magic.types.burn import BurnResult
     from world.magic.types.magic_skills import CastCheck
     from world.magic.types.personalization import PricePayment
     from world.magic.types.pull import CastPullDeclaration
@@ -194,7 +194,7 @@ def _pull_spends_for_cast(  # noqa: PLR0913 - the cast, its charged pull, the re
     character: ObjectDB,
     cast_pull: CastPullDeclaration | None,
     cast_pull_spent: int,
-    burn_result: ResonanceBurnResult | None,
+    burn_result: BurnResult | None,
     combat_burn_for: str = "",
     read_combat_pulls: bool = True,
 ) -> dict[int, tuple[Resonance, _PullSpend]]:
@@ -224,17 +224,13 @@ def _pull_spends_for_cast(  # noqa: PLR0913 - the cast, its charged pull, the re
             pull.resonance_spent,
             [row.paying_resonance for row in pull.pull_threads.all()],
         )
-        if (
-            pull.resonance_burned > 0
-            and combat_burn_for
-            and pull.burned_for == combat_burn_for
-            and pull.burned_resonance is not None
-        ):
-            burned = pull.burned_resonance
-            spends.setdefault(burned.pk, (burned, _PullSpend()))[1].add_burn(
-                points=pull.resonance_burned,
-                valued_points=pull.burn_valued_points,
-                hasty_fall=pull.burn_hasty_fall,
+        if combat_burn_for and pull.burned_for == combat_burn_for:
+            _add_burn_spends(
+                spends,
+                [
+                    (part.resonance, part.reached, part.valued_points, part.hasty_fall)
+                    for part in pull.burn_parts.all()
+                ],
             )
     if cast_pull is not None:
         _add_payer_spends(
@@ -243,14 +239,32 @@ def _pull_spends_for_cast(  # noqa: PLR0913 - the cast, its charged pull, the re
             [cast_pull.payer_for(thread) for thread in cast_pull.threads],
         )
         if burn_result is not None:
-            valuation = burn_result.valuation
-            burned = burn_result.resonance
-            spends.setdefault(burned.pk, (burned, _PullSpend()))[1].add_burn(
-                points=valuation.points,
-                valued_points=valuation.valued_points,
-                hasty_fall=valuation.hasty_fall,
+            _add_burn_spends(
+                spends,
+                [
+                    (
+                        part.resonance,
+                        part.valuation.points,
+                        part.valuation.valued_points,
+                        part.valuation.hasty_fall,
+                    )
+                    for part in burn_result.parts
+                ],
             )
     return spends
+
+
+def _add_burn_spends(
+    spends: dict[int, tuple[Resonance, _PullSpend]],
+    burns: list[tuple[Resonance, int, int, bool]],
+) -> None:
+    """Add each burn part, ``(resonance, points, valued points, hasty fall)``, to its own
+    resonance's spend (#5347). A part that burned nothing adds nothing."""
+    for resonance, points, valued_points, hasty_fall in burns:
+        if points > 0:
+            spends.setdefault(resonance.pk, (resonance, _PullSpend()))[1].add_burn(
+                points=points, valued_points=valued_points, hasty_fall=hasty_fall
+            )
 
 
 def _add_payer_spends(
@@ -286,7 +300,10 @@ def _combat_burn_strain_units(character: ObjectDB, combat_burn_for: str) -> int:
     except ObjectDoesNotExist:
         return 0
     return sum(
-        pull.burn_strain_units for pull in active_pulls if pull.burned_for == combat_burn_for
+        part.strain_units
+        for pull in active_pulls
+        if pull.burned_for == combat_burn_for
+        for part in pull.burn_parts.all()
     )
 
 
@@ -297,7 +314,7 @@ def _build_resonance_involvements(  # noqa: PLR0913 - the cast plus its charged 
     cast_resonance: Resonance | None,
     cast_pull: CastPullDeclaration | None = None,
     cast_pull_spent: int = 0,
-    burn_result: ResonanceBurnResult | None = None,
+    burn_result: BurnResult | None = None,
     combat_burn_for: str = "",
 ) -> tuple[ResonanceInvolvement, ...]:
     """Compute per-resonance involvement for one cast.
@@ -1172,7 +1189,7 @@ def _charge_cast_pull(  # noqa: PLR0913 - one pull charge, each argument is a di
     effective_power: int,
     target: ObjectDB | None = None,
     cast_check: CastCheck | None = None,
-    burn_result: ResonanceBurnResult | None = None,
+    burn_result: BurnResult | None = None,
     worth_by_affinity: Mapping[int, int] | None = None,
 ) -> tuple[int, int, list[ResolvedPullEffect], int, Mapping[int, int]]:
     """Charge a non-combat cast pull and return resolved effects.
@@ -1251,8 +1268,7 @@ def _charge_cast_pull(  # noqa: PLR0913 - one pull charge, each argument is a di
         ),
         beseech_bonus_thread_id=beseech_bonus_thread_id,
         beseech_bonus=applied_bonus,
-        burn=burn_result.reached if burn_result is not None else 0,
-        burn_resonance=burn_result.resonance if burn_result is not None else None,
+        burn=burn_result,
         payers=cast_pull.payers,
         worth_by_affinity=worth_by_affinity,
     )
@@ -1295,7 +1311,7 @@ class _CastPreparation:
     #: with it (#4736), so the cast's corruption counts what they spent.
     charged_pull: CastPullDeclaration | None = None
     charged_pull_spent: int = 0
-    burn_result: ResonanceBurnResult | None = None
+    burn_result: BurnResult | None = None
     #: The combat action whose declared burn this cast carries (``PullBurnAction``).
     combat_burn_for: str = ""
     #: What the cast resonance's affinity check made the cast worth (#5308), affinity id to
@@ -1450,7 +1466,7 @@ def _resolve_cast_burn(
     cast_pull: CastPullDeclaration | None,
     runtime_intensity: int,
     situation_ctx: object | None = None,
-) -> ResonanceBurnResult | None:
+) -> BurnResult | None:
     """Resolve the burn a non-combat cast pull asks for, or None when it asks for none.
 
     The strain check reads situational perks like the combat burn does: the cast's own
@@ -1460,34 +1476,25 @@ def _resolve_cast_burn(
     Raises ``ResonanceBurnUnavailable`` when no strain check is designated, so the
     cast is refused before anything is spent.
     """
-    if cast_pull is None or cast_pull.burn <= 0:
+    if cast_pull is None or cast_pull.burn_total <= 0:
         return None
     sheet = _get_character_sheet(character)
     if sheet is None:
         return None
     from world.covenants.perks.context import SituationContext  # noqa: PLC0415
-    from world.magic.exceptions import PullValidationError  # noqa: PLC0415
-    from world.magic.services.burn import resolve_resonance_burn  # noqa: PLC0415
+    from world.magic.services.burn import resolve_burn  # noqa: PLC0415
     from world.magic.services.threads import pull_resonance_costs  # noqa: PLC0415
 
-    burned = cast_pull.burned_resonance
-    if burned is None:
-        # A burn must name one of the resonances paying for the pull (#5066, #5123).
-        msg = "The burn must come from a resonance you are paying with."
-        raise PullValidationError(msg)
     burn_ctx = (
         situation_ctx
         if isinstance(situation_ctx, SituationContext)
         else SituationContext(holder=sheet, subject=sheet, target=None, resolution=None)
     )
-    return resolve_resonance_burn(
+    return resolve_burn(
         sheet=sheet,
-        resonance=burned,
-        requested=cast_pull.burn,
+        parts=cast_pull.burn_parts,
         runtime_intensity=runtime_intensity,
-        pull_cost=pull_resonance_costs(cast_pull.tier, cast_pull.threads, cast_pull.payers)[
-            burned.pk
-        ],
+        pull_costs=pull_resonance_costs(cast_pull.tier, cast_pull.threads, cast_pull.payers),
         situation_ctx=burn_ctx,
     )
 
@@ -1553,7 +1560,7 @@ def _prepare_technique_cast(  # noqa: PLR0913
     pull_target,
     price_payment=None,
     cast_check=None,
-    burn_result: ResonanceBurnResult | None = None,
+    burn_result: BurnResult | None = None,
     substance_plan: SubstancePlan | None = None,
     cast_resonance: Resonance | None = None,
     resonance_worth_percent: int = 100,
@@ -1883,7 +1890,7 @@ def use_technique(  # noqa: PLR0913
     stats are re-read so this cast channels it; a ``TECHNIQUE_PRE_CAST`` cancel withdraws
     the trade; a cast that proceeds settles it (her message on commit, Berserk).
 
-    Burning resonance (#4736): a non-combat ``cast_pull`` with ``burn > 0`` is resolved
+    Burning resonance (#4736): a non-combat ``cast_pull`` with burn parts is resolved
     here (ceiling, strain check, reach) once the Soulfray gate passes, and its strain
     units join the anima strain before the one curve. Combat burns were resolved, debited
     and valued at declaration with the round's pull; a combat caller names the action

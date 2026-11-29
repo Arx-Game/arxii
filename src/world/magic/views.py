@@ -1314,7 +1314,7 @@ class ThreadPullPreviewView(APIView):
 
     POST /api/magic/thread-pull-preview/
 
-    Request body: ``{tier, thread_ids[], payers?, burn_resonance_id?, action_context?,
+    Request body: ``{tier, thread_ids[], payers?, burn_resonance_ids?, action_context?,
     technique_id?}`` (``payers`` maps a thread id to the resonance id paying for it, else
     its leading resonance, #5123).
     Response: ``{resonance_cost, anima_cost, affordable, resolved_effects[], per_thread[],
@@ -1338,9 +1338,13 @@ class ThreadPullPreviewView(APIView):
         data = serializer.validated_data
         sheet: CharacterSheet = data["character_sheet_id"]
 
-        burn_resonance = None
-        if data.get("burn_resonance_id") is not None:
-            burn_resonance = get_object_or_404(Resonance, pk=data["burn_resonance_id"])
+        burn_resonance_ids: list[int] = data["burn_resonance_ids"]
+        burn_resonances = list(Resonance.objects.filter(pk__in=burn_resonance_ids))
+        if len(burn_resonances) != len(set(burn_resonance_ids)):
+            return Response(
+                {"detail": "That resonance does not exist."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         thread_ids: list[int] = data["thread_ids"]
         threads = list(
@@ -1389,7 +1393,7 @@ class ThreadPullPreviewView(APIView):
                 scene_id=data.get("scene_id"),
                 excluded_kinds=frozenset({TargetKind.GIFT}) if data.get("exclude_gift") else None,
                 target=target,
-                burn_resonance=burn_resonance,
+                burn_resonances=burn_resonances,
                 payers=payers,
             )
         except InvalidImbueAmount as exc:

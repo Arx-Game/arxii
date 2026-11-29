@@ -70,7 +70,7 @@ class PullForTheRoundAction(Action):
             return ActionResult(success=False, message=refusal.user_message)
         if declaration is None:
             return ActionResult(success=False, message=NO_PULL)
-        if declaration.burn > 0:
+        if declaration.burn_total > 0:
             # A burn strains the action it was declared with; a pull on its own has none.
             return ActionResult(success=False, message=NO_BURN_ALONE)
         try:

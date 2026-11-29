@@ -29,6 +29,7 @@ from world.magic.services.thread_rows import (
 )
 from world.magic.services.threads import pull_resonance_costs
 from world.magic.types import PullActionContext
+from world.magic.types.burn import BurnPartResult, BurnResult, BurnValuation
 from world.magic.types.pull import CastPullDeclaration
 
 
@@ -111,32 +112,28 @@ class PullPayerTests(TestCase):
         self.assertEqual(self._balance(self.guile), 8)
         self.assertEqual(self._balance(self.fury), 10)
 
-    def test_burn_must_be_a_payer(self) -> None:
-        with self.assertRaises(PullValidationError) as raised:
-            spend_resonance_for_pull(
-                self.sheet,
-                1,
-                [self.first],
-                self._ephemeral(),
-                burn=1,
-                burn_resonance=self.guile,
-            )
-
-        self.assertEqual(
-            raised.exception.user_message,
-            "The burn must come from a resonance you are paying with.",
-        )
-        self.assertEqual(self._balance(self.fury), 10)
-        self.assertEqual(self._balance(self.guile), 10)
-
     def test_burn_from_a_payer_is_charged_with_the_pull(self) -> None:
         spend_resonance_for_pull(
             self.sheet,
             1,
             [self.first],
             self._ephemeral(),
-            burn=3,
-            burn_resonance=self.guile,
+            burn=BurnResult(
+                parts=(
+                    BurnPartResult(
+                        resonance=self.guile,
+                        requested=3,
+                        capped=3,
+                        reached=3,
+                        valuation=BurnValuation(
+                            points=3, valued_points=3, strain_units=3, hasty_fall=False
+                        ),
+                    ),
+                ),
+                ceiling=3,
+                capped=3,
+                reach_percent=100,
+            ),
             payers={self.first.pk: self.guile},
         )
 
@@ -307,18 +304,3 @@ class PullPayerTests(TestCase):
                 self.sheet,
                 {"pull_tier": 1, "pull_thread_ids": [self.first.pk], "pull_payers": [1, 2]},
             )
-
-    def test_web_burn_from_a_non_payer_is_refused_with_the_burn_message(self) -> None:
-        with self.assertRaises(PullValidationError) as raised:
-            build_cast_pull_declaration(
-                self.sheet.pk,
-                tier=1,
-                thread_ids=[self.first.pk],
-                burn=1,
-                burn_resonance_id=self.guile.pk,
-            )
-
-        self.assertEqual(
-            raised.exception.user_message,
-            "The burn must come from a resonance you are paying with.",
-        )

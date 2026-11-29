@@ -1,20 +1,23 @@
-"""Burning resonance as a Strain option (#4736, #4672 decisions 14-15).
+"""Burning resonance as a Strain option (#4736, #4672 decisions 14-15, #5347).
 
-A character who strains while pulling a thread may also burn resonance from that
-thread's resonance. The burn rides the pull: it is declared on
-``CastPullDeclaration.burn``, debited with the pull under the same lock in
-``spend_resonance_for_pull`` and audited on ``CombatPull.resonance_burned``.
+A character who strains while pulling a thread may also burn resonance. The burn is a list
+of parts, one per resonance she burns into the cast (any resonance she holds, #5347). It
+rides the pull: it is declared on ``CastPullDeclaration.burn_parts``, debited with the pull
+under the same lock in ``spend_resonance_for_pull`` and audited on
+``CombatPull.burn_parts``.
 
-``resolve_resonance_burn`` decides how much of a request is reached:
+``resolve_burn`` decides how much of a request is reached:
 
-1. The ceiling is ``floor(runtime intensity x StrainConfig.burn_per_intensity)``; the
-   request is capped by it and by the balance left once the pull's own cost is paid.
-2. A strain check (``StrainConfig.strain_check_type`` with the ``PUSHING_HARD`` skill
-   terms) selects an outcome tier, whose authored ``StrainBurnReach.reach_percent`` of
-   the capped request is what she reaches. Only the reached amount is debited.
+1. Each part is capped by the balance left in its own resonance once the pull's cost is
+   paid. The capped total is capped by one ceiling,
+   ``floor(runtime intensity x StrainConfig.burn_per_intensity)``, shared by the parts in
+   proportion to what each asked.
+2. One strain check (``StrainConfig.strain_check_type`` with the ``PUSHING_HARD`` skill
+   terms) selects an outcome tier, whose authored ``StrainBurnReach.reach_percent`` of each
+   part is what she reaches. Only the reached amount is debited.
 3. Reached points become strain units at the burned resonance's
-   ``Affinity.burn_value``. An Abyssal caster burning Celestial or Primal resonance
-   makes a hasty fall: the points are first converted at the Fall pair rate
+   ``Affinity.burn_value``. An Abyssal caster burning Celestial or Primal resonance makes a
+   hasty fall: the points are first converted at the Fall pair rate
    (``conversion_pair(source, abyssal).conversion_multiplier``) and valued as Abyssal.
 
 The strain units join the anima strain before the one diminishing curve
@@ -23,6 +26,7 @@ The strain units join the anima strain before the one diminishing curve
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
@@ -33,7 +37,14 @@ from world.magic.exceptions import AffinityNotConfigured, ResonanceBurnUnavailab
 from world.magic.models.affinity import Affinity
 from world.magic.models.aura import CharacterResonance
 from world.magic.services.acting_aura import acting_aura
-from world.magic.types.burn import BurnPreview, BurnValuation, ResonanceBurnResult
+from world.magic.types.burn import (
+    BurnPartPreview,
+    BurnPartRequest,
+    BurnPartResult,
+    BurnPreview,
+    BurnResult,
+    BurnValuation,
+)
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -124,23 +135,44 @@ def _available_balance(sheet: CharacterSheet, resonance: Resonance, pull_cost: i
     return max(balance - pull_cost, 0)
 
 
-def resolve_resonance_burn(  # noqa: PLR0913 - one burn request and the action it rides
+def _shared_amounts(capped_by_part: Sequence[int], ceiling: int) -> list[int]:
+    """Share one ``ceiling`` between parts in proportion to what each can burn.
+
+    Each share is floored, then the remainder goes one point at a time in part order to a
+    part that still has room under its own cap. A total already under the ceiling is kept.
+    """
+    total = sum(capped_by_part)
+    if total <= ceiling:
+        return list(capped_by_part)
+    shares = [capped * ceiling // total for capped in capped_by_part]
+    remainder = ceiling - sum(shares)
+    while remainder > 0:
+        for index, capped in enumerate(capped_by_part):
+            if remainder > 0 and shares[index] < capped:
+                shares[index] += 1
+                remainder -= 1
+    return shares
+
+
+def resolve_burn(
     *,
     sheet: CharacterSheet,
-    resonance: Resonance,
-    requested: int,
+    parts: Sequence[BurnPartRequest],
     runtime_intensity: int,
-    pull_cost: int,
+    pull_costs: Mapping[int, int],
     situation_ctx: SituationContext | None = None,
-) -> ResonanceBurnResult:
-    """Cap, roll and value a burn request. Debits nothing.
+) -> BurnResult:
+    """Cap, share, roll and value a burn of several resonances. Debits nothing.
 
-    The caller passes ``result.reached`` to ``spend_resonance_for_pull``, which debits
-    it with the pull under the same lock and refuses if the balance no longer covers it.
+    ``pull_costs`` is what the pull's own cost takes from each resonance (resonance id to
+    points), so a part never burns what the pull needs. The caller passes each part's
+    ``reached`` to ``spend_resonance_for_pull``, which debits it with the pull under the
+    same lock and refuses if a balance no longer covers it.
 
     Raises:
         ResonanceBurnUnavailable: No strain check type is designated.
-        ConversionMappingError: A hasty fall with no Fall pair authored.
+        ConversionMappingError: A hasty fall with no Fall pair authored; the whole burn is
+            refused before anything is rolled.
     """
     from world.checks.services import (  # noqa: PLC0415
         difficulty_points,
@@ -153,13 +185,24 @@ def resolve_resonance_burn(  # noqa: PLR0913 - one burn request and the action i
     if config.strain_check_type_id is None:
         raise ResonanceBurnUnavailable
     # Refuse a hasty fall with no Fall pair before anything is rolled.
-    _burn_rate(sheet, resonance)
+    for part in parts:
+        _burn_rate(sheet, part.resonance)
 
     ceiling = burn_ceiling(runtime_intensity, config)
-    capped = max(min(requested, ceiling, _available_balance(sheet, resonance, pull_cost)), 0)
+    capped_by_part = [
+        max(
+            min(
+                part.points,
+                _available_balance(sheet, part.resonance, pull_costs.get(part.resonance.pk, 0)),
+            ),
+            0,
+        )
+        for part in parts
+    ]
+    shares = _shared_amounts(capped_by_part, ceiling)
     check_result = None
     reach_percent = 0
-    if capped > 0:
+    if sum(shares) > 0:
         check_result = perform_check_with_modifiers(
             sheet.character,
             config.strain_check_type,
@@ -168,47 +211,61 @@ def resolve_resonance_burn(  # noqa: PLR0913 - one burn request and the action i
             extra_traits=activity_skill_terms(MagicActivity.PUSHING_HARD),
         )
         reach_percent = _reach_percent(check_result.outcome)
-    reached = capped * reach_percent // _PERCENT
-    return ResonanceBurnResult(
-        resonance=resonance,
-        requested=requested,
+    results = []
+    for part, share in zip(parts, shares, strict=True):
+        reached = share * reach_percent // _PERCENT
+        results.append(
+            BurnPartResult(
+                resonance=part.resonance,
+                requested=part.points,
+                capped=share,
+                reached=reached,
+                valuation=value_burn(sheet, part.resonance, reached),
+                forced=part.forced,
+            )
+        )
+    return BurnResult(
+        parts=tuple(results),
         ceiling=ceiling,
-        capped=capped,
+        capped=sum(shares),
         reach_percent=reach_percent,
-        reached=reached,
-        valuation=value_burn(sheet, resonance, reached),
         check_result=check_result,
     )
 
 
-def burn_message(result: ResonanceBurnResult) -> str:
-    """The one system line that tells the caster what she burned.
+def burn_message(result: BurnResult, part: BurnPartResult) -> str:
+    """The one system line that tells the caster what one part of her burn did.
 
-    A burn that reached nothing says why: the ceiling at her intensity is 0, she has no
+    A part that reached nothing says why: the ceiling at her intensity is 0, she has no
     balance left once the pull is paid, or her strain check reached none of it.
     """
-    name = result.resonance.name
-    if result.reached == 0 and result.requested > 0:
+    name = part.resonance.name
+    if part.reached == 0 and part.requested > 0:
         if result.ceiling == 0:
             reason = "your burn ceiling is 0 at this intensity"
-        elif result.capped == 0:
+        elif part.capped == 0:
             reason = f"you have no {name} resonance left once the pull is paid"
         else:
             reason = "your strain check reached none of it"
-        return f"You burn none of the {result.requested} {name} resonance you asked for: {reason}."
-    line = f"You burn {result.reached} of {result.requested} {name} resonance"
-    if result.hasty_fall and result.reached > 0:
-        return f"{line}; it falls at the pair rate to {result.valuation.valued_points}."
+        return f"You burn none of the {part.requested} {name} resonance you asked for: {reason}."
+    line = f"You burn {part.reached} of {part.requested} {name} resonance"
+    if part.hasty_fall and part.reached > 0:
+        return f"{line}; it falls at the pair rate to {part.valuation.valued_points}."
     return f"{line}."
 
 
-def announce_burn(character: ObjectDB, result: ResonanceBurnResult) -> None:
-    """Tell the caster what she burned once the debit commits.
+def announce_burn(character: ObjectDB, result: BurnResult) -> None:
+    """Tell the caster what she burned, one line per part, once the debit commits.
 
     Sent on commit, so a declaration or cast that rolls back tells her nothing.
     """
-    message = burn_message(result)
-    transaction.on_commit(lambda: character.msg(message))
+    messages = [burn_message(result, part) for part in result.parts]
+
+    def _send() -> None:
+        for message in messages:
+            character.msg(message)
+
+    transaction.on_commit(_send)
 
 
 def _intensity_tier_name(runtime_intensity: int) -> str | None:
@@ -234,49 +291,79 @@ def _corruption_affinity(resonance: Resonance, hasty_fall_into: Affinity | None)
     return None
 
 
+def _preview_part(
+    sheet: CharacterSheet,
+    part: BurnPartRequest,
+    *,
+    intensity_ceiling: int,
+    pull_cost: int,
+) -> tuple[BurnPartPreview, bool]:
+    """One resonance's preview row, and whether its burn can be priced at all."""
+    from world.magic.exceptions import ConversionMappingError  # noqa: PLC0415
+
+    resonance = part.resonance
+    caster_affinity = _caster_affinity(sheet)
+    off_affinity = caster_affinity is not None and caster_affinity.pk != resonance.affinity_id
+    corruption_affinity = _corruption_affinity(resonance, _hasty_fall_affinity(sheet, resonance))
+    corruption_affinity_name = corruption_affinity.name if corruption_affinity is not None else None
+    try:
+        conversion, burn_value, hasty_fall = _burn_rate(sheet, resonance)
+    except ConversionMappingError:
+        return (
+            BurnPartPreview(
+                resonance_id=resonance.pk,
+                ceiling=0,
+                strain_units_per_point=Decimal(0),
+                hasty_fall=True,
+                resonance_name=resonance.name,
+                off_affinity=off_affinity,
+                corruption_affinity_name=corruption_affinity_name,
+            ),
+            False,
+        )
+    return (
+        BurnPartPreview(
+            resonance_id=resonance.pk,
+            ceiling=min(intensity_ceiling, _available_balance(sheet, resonance, pull_cost)),
+            strain_units_per_point=conversion * burn_value,
+            hasty_fall=hasty_fall,
+            resonance_name=resonance.name,
+            off_affinity=off_affinity,
+            corruption_affinity_name=corruption_affinity_name,
+        ),
+        True,
+    )
+
+
 def preview_burn(
     sheet: CharacterSheet,
-    resonance: Resonance,
+    parts: Sequence[BurnPartRequest],
     technique: Technique,
-    pull_cost: int,
+    pull_costs: Mapping[int, int],
 ) -> BurnPreview:
-    """The burn numbers and labels the pull preview shows for ``technique``."""
+    """The burn numbers and labels the pull preview shows for ``technique``.
+
+    One row per resonance in ``parts``; the points asked are not read, only which
+    resonances are being asked about.
+    """
     from world.combat.services.encounter.config import get_strain_config  # noqa: PLC0415
-    from world.magic.exceptions import ConversionMappingError  # noqa: PLC0415
     from world.magic.services.techniques import get_runtime_technique_stats  # noqa: PLC0415
 
     config = get_strain_config()
     stats = get_runtime_technique_stats(technique, sheet.character)
-    ceiling = min(
-        burn_ceiling(stats.intensity, config),
-        _available_balance(sheet, resonance, pull_cost),
-    )
-    caster_affinity = _caster_affinity(sheet)
-    off_affinity = caster_affinity is not None and caster_affinity.pk != resonance.affinity_id
-    hasty_fall_into = _hasty_fall_affinity(sheet, resonance)
-    corruption_affinity = _corruption_affinity(resonance, hasty_fall_into)
-    corruption_affinity_name = corruption_affinity.name if corruption_affinity is not None else None
-    ceiling_tier_name = _intensity_tier_name(stats.intensity)
-    try:
-        conversion, burn_value, hasty_fall = _burn_rate(sheet, resonance)
-    except ConversionMappingError:
-        return BurnPreview(
-            ceiling=0,
-            strain_units_per_point=Decimal(0),
-            hasty_fall=True,
-            available=False,
-            resonance_name=resonance.name,
-            off_affinity=off_affinity,
-            corruption_affinity_name=corruption_affinity_name,
-            ceiling_tier_name=ceiling_tier_name,
+    intensity_ceiling = burn_ceiling(stats.intensity, config)
+    rows = [
+        _preview_part(
+            sheet,
+            part,
+            intensity_ceiling=intensity_ceiling,
+            pull_cost=pull_costs.get(part.resonance.pk, 0),
         )
+        for part in parts
+    ]
     return BurnPreview(
-        ceiling=ceiling,
-        strain_units_per_point=conversion * burn_value,
-        hasty_fall=hasty_fall,
-        available=config.strain_check_type_id is not None,
-        resonance_name=resonance.name,
-        off_affinity=off_affinity,
-        corruption_affinity_name=corruption_affinity_name,
-        ceiling_tier_name=ceiling_tier_name,
+        ceiling=intensity_ceiling,
+        available=config.strain_check_type_id is not None and all(ok for _row, ok in rows),
+        parts=tuple(row for row, _ok in rows),
+        ceiling_tier_name=_intensity_tier_name(stats.intensity),
     )

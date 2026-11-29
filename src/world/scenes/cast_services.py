@@ -34,6 +34,7 @@ from world.combat.cast_seed import (
     seed_or_feed_encounter_from_cast,
 )
 from world.combat.services import acknowledge_encounter_risk
+from world.magic.models.burn import PullBurnPart
 from world.magic.models.techniques import CharacterTechnique, ConditionTargetKind
 from world.magic.narration import render_cast_outcome_narration
 from world.magic.services.condition_application import (
@@ -834,6 +835,7 @@ def _resolve_cast_pull(
     pull-less and the OUTCOME pose carries a fizzle note.
     """
     from world.magic.services.resonance import preview_resonance_pull  # noqa: PLC0415
+    from world.magic.types.burn import BurnPartRequest  # noqa: PLC0415
     from world.magic.types.pull import CastPullDeclaration  # noqa: PLC0415
 
     if declaration is None:
@@ -855,8 +857,10 @@ def _resolve_cast_pull(
         cast_pull = CastPullDeclaration(
             tier=declaration.tier,
             threads=tuple(threads),
-            burn=declaration.burn,
-            burn_resonance=declaration.burn_resonance,
+            burn_parts=tuple(
+                BurnPartRequest(resonance=part.resonance, points=part.requested)
+                for part in declaration.burn_parts.select_related("resonance")
+            ),
             payers=payers,
         )
         return cast_pull, None
@@ -1559,8 +1563,14 @@ def _route_benign_cast(  # noqa: PLR0913 - cohesive benign-cast routing params
             declaration = SceneActionPullDeclaration.objects.create(
                 request=request,
                 tier=cast_pull.tier,
-                burn=cast_pull.burn,
-                burn_resonance=cast_pull.burned_resonance if cast_pull.burn else None,
+            )
+            PullBurnPart.objects.bulk_create(
+                PullBurnPart(
+                    scene_declaration=declaration,
+                    resonance=part.resonance,
+                    requested=part.points,
+                )
+                for part in cast_pull.burn_parts
             )
             ScenePullThread.objects.bulk_create(
                 ScenePullThread(

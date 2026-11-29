@@ -1835,9 +1835,11 @@ class ThreadPullPreviewRequestSerializer(serializers.Serializer):
         child=serializers.IntegerField(),
         allow_empty=False,
     )
-    # #5066: which pulled resonance a burn would come from; the burn preview uses it, and
-    # a pull of one resonance needs none.
-    burn_resonance_id = serializers.IntegerField(required=False, allow_null=True)
+    # #5347: the resonances a burn is previewed for, any she holds; left out, the burn
+    # preview covers the pull's paying resonances.
+    burn_resonance_ids = serializers.ListField(
+        child=serializers.IntegerField(), required=False, default=list
+    )
     # #5123: thread id -> the id of the resonance paying for that thread; a thread left out
     # is paid by its leading resonance.
     payers = serializers.DictField(child=serializers.IntegerField(), required=False, default=dict)
@@ -1897,26 +1899,39 @@ class ResolvedPullEffectSerializer(serializers.Serializer):
         return damage_type.name if damage_type is not None else None
 
 
-class BurnPreviewSerializer(serializers.Serializer):
-    """Wire shape for the burn numbers of a pull preview (#4736).
+class BurnPartPreviewSerializer(serializers.Serializer):
+    """Wire shape for one resonance's row of the burn preview (#5347).
 
-    ``ceiling`` is the most she may burn now (intensity ceiling capped by the balance
-    left after the pull). ``strain_units_per_point`` is what one burned point adds to
-    her strain. ``hasty_fall`` is True when the burn falls at the pair rate.
-    ``available`` is False when no strain check is designated, so a burn is refused.
+    ``ceiling`` is the most of this resonance she may burn now (intensity ceiling capped
+    by the balance left after the pull). ``strain_units_per_point`` is what one burned
+    point adds to her strain. ``hasty_fall`` is True when the burn falls at the pair rate.
     ``off_affinity`` is True when the resonance is not of the caster's affinity;
     ``corruption_affinity_name`` names the affinity whose corruption the burn leaves
-    (null when none); ``ceiling_tier_name`` is the intensity tier the ceiling is read at.
+    (null when none).
     """
 
+    resonance_id = serializers.IntegerField()
+    resonance_name = serializers.CharField()
     ceiling = serializers.IntegerField()
     strain_units_per_point = serializers.DecimalField(max_digits=8, decimal_places=4)
     hasty_fall = serializers.BooleanField()
-    available = serializers.BooleanField()
-    resonance_name = serializers.CharField()
     off_affinity = serializers.BooleanField()
     corruption_affinity_name = serializers.CharField(allow_null=True)
+
+
+class BurnPreviewSerializer(serializers.Serializer):
+    """Wire shape for the burn numbers of a pull preview (#4736, #5347).
+
+    ``ceiling`` is the one most she may burn now across every resonance (the intensity
+    ceiling). ``available`` is False when no strain check is designated, or a resonance
+    asked about has no Fall rate, so a burn is refused. ``ceiling_tier_name`` is the
+    intensity tier the ceiling is read at. ``parts`` has one row per resonance.
+    """
+
+    ceiling = serializers.IntegerField()
+    available = serializers.BooleanField()
     ceiling_tier_name = serializers.CharField(allow_null=True)
+    parts = BurnPartPreviewSerializer(many=True)
 
 
 class PayerOptionSerializer(serializers.Serializer):

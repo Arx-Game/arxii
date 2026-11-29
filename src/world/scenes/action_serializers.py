@@ -166,30 +166,27 @@ class CastPullRequestSerializer(serializers.Serializer):
     )
 
 
-class CastPullWithBurnRequestSerializer(CastPullRequestSerializer):
-    """The cast endpoint's pull, which may also burn resonance for strain (#4736).
+class BurnPartRequestSerializer(serializers.Serializer):
+    """One resonance she burns into a cast, and how many points of it (#5347)."""
 
-    The burn lives inside the pull, so a burn without a pull cannot be sent.
+    resonance_id = serializers.IntegerField()
+    points = serializers.IntegerField(min_value=0, max_value=MAX_RESONANCE_BURN)
+
+
+class CastPullWithBurnRequestSerializer(CastPullRequestSerializer):
+    """The cast endpoint's pull, which may also burn resonance for strain (#4736, #5347).
+
+    The burn lives inside the pull, so a burn without a pull cannot be sent. It is a list
+    of parts, one per resonance, any resonance she holds, each named once.
     """
 
-    burn = serializers.IntegerField(
-        min_value=0, max_value=MAX_RESONANCE_BURN, required=False, default=0
-    )
-    burn_resonance_id = serializers.IntegerField(
-        required=False,
-        allow_null=True,
-        default=None,
-        help_text=(
-            "Which pulled resonance the burn comes from (#5066); needed only when the "
-            "pull's threads mix resonances."
-        ),
-    )
+    burn = BurnPartRequestSerializer(many=True, required=False, default=list)
 
 
 def _validate_pull_declaration(attrs: dict, *, hostile_check: bool = False) -> dict:
     """Resolve + validate a declared pull against the initiator's sheet.
 
-    Attaches resolved instances to attrs["pull"]["threads"|"burn_resonance"] so the
+    Attaches resolved instances to attrs["pull"]["threads"|"burn_parts"] so the
     view can build a CastPullDeclaration without re-querying. The threads may mix
     resonances; each is paid from its own (#5066). Affordability and
     anchor-involvement stay with spend_resonance_for_pull at charge time.
@@ -207,12 +204,15 @@ def _validate_pull_declaration(attrs: dict, *, hostile_check: bool = False) -> d
             require ``technique_id``. When False (social path), skip both.
 
     Raises:
-        serializers.ValidationError: On an ownership mismatch, a burn naming no pulled
-            resonance, unknown
-            technique, hostile technique (cast path only), or unknown persona.
+        serializers.ValidationError: On an ownership mismatch, a burn naming an unknown
+            or repeated resonance, unknown technique, hostile technique (cast path only), or
+            unknown persona.
     """
     from world.combat.pull_helpers import build_cast_pull_declaration  # noqa: PLC0415
-    from world.magic.exceptions import InvalidImbueAmount  # noqa: PLC0415
+    from world.magic.exceptions import (  # noqa: PLC0415
+        InvalidImbueAmount,
+        ResonanceBurnInvalid,
+    )
     from world.scenes.models import Persona  # noqa: PLC0415
 
     pull = attrs["pull"]
@@ -238,16 +238,15 @@ def _validate_pull_declaration(attrs: dict, *, hostile_check: bool = False) -> d
             persona.character_sheet_id,
             tier=pull["tier"],
             thread_ids=pull["thread_ids"],
-            burn=pull.get("burn", 0),
-            burn_resonance_id=pull.get("burn_resonance_id"),
+            burn=tuple((part["resonance_id"], part["points"]) for part in pull.get("burn", ())),
             payer_ids=pull.get("payers"),
         )
-    except InvalidImbueAmount as exc:
+    except (InvalidImbueAmount, ResonanceBurnInvalid) as exc:
         raise serializers.ValidationError({"pull": exc.user_message}) from exc
 
     pull["threads"] = list(declaration.threads)
     pull["payer_map"] = dict(declaration.payers)
-    pull["burn_resonance"] = declaration.burned_resonance if declaration.burn else None
+    pull["burn_parts"] = declaration.burn_parts
     return attrs
 
 

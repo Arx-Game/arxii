@@ -15,7 +15,7 @@ if TYPE_CHECKING:
     from world.conditions.models import CapabilityType, DamageType
     from world.forms.models import CharacterForm
     from world.magic.models import KindledStrengthTier, Resonance, Thread
-    from world.magic.types.burn import BurnPreview
+    from world.magic.types.burn import BurnPartRequest, BurnPreview
 
 
 @dataclass(frozen=True)
@@ -162,12 +162,10 @@ class CastPullDeclaration:
     """Emergency thread-bond draw bonus (#1718): added to the single COVENANT_ROLE
     thread's effective level for this pull's multiplier only — never persisted to
     Thread.level. 0 (default) means no emergency draw was invoked."""
-    burn: int = 0
-    """Resonance points the caster asks to burn on top of the pull, for strain (#4736).
-    0 (default) means no burn. The reached amount is resolved at cast time."""
-    burn_resonance: Resonance | None = None
-    """The paying resonance the burn comes from, when the player named one (#5066). A pull
-    paid by one resonance burns that one without naming it; see ``burned_resonance``."""
+    burn_parts: tuple[BurnPartRequest, ...] = ()
+    """The resonances the caster asks to burn on top of the pull, for strain (#4736, #5347),
+    one part each with the points asked. Empty (default) means no burn. The reached amount
+    is resolved at cast time, under one ceiling and one strain roll."""
     payers: Mapping[int, Resonance] = field(default_factory=dict)
     """Thread id -> the resonance paying for that thread (#5123). A thread not named here
     is paid by its leading resonance."""
@@ -186,18 +184,9 @@ class CastPullDeclaration:
         return tuple(seen.values())
 
     @property
-    def burned_resonance(self) -> Resonance | None:
-        """The resonance a burn on this pull comes from, or None when it cannot say.
-
-        The named ``burn_resonance`` when it is one of the pulled resonances; the only
-        pulled resonance when there is one; otherwise None (a burn on a mixed pull must
-        name which resonance burns).
-        """
-        pulled = self.resonances
-        if self.burn_resonance is not None:
-            named = self.burn_resonance.pk
-            return next((r for r in pulled if r.pk == named), None)
-        return pulled[0] if len(pulled) == 1 else None
+    def burn_total(self) -> int:
+        """The points asked across every burn part."""
+        return sum(part.points for part in self.burn_parts)
 
 
 @dataclass(frozen=True)

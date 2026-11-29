@@ -184,6 +184,11 @@ class _BurningResonance(JourneyCase):
         )
 
     @staticmethod
+    def burn_of(resonance, points: int) -> list[dict]:
+        """The wire shape of a one-part burn: ``pull_burn`` and the scene cast's ``burn``."""
+        return [{"resonance_id": resonance.pk, "points": points}]
+
+    @staticmethod
     def balance(character, resonance) -> int:
         return CharacterResonance.objects.get(
             character_sheet=character.sheet_data, resonance=resonance
@@ -196,10 +201,7 @@ class _BurningResonance(JourneyCase):
         ).corruption_current
 
     def cast_line(self, thread, burn: int) -> str:
-        return (
-            f"cast {self.technique.name} pull={thread.name} "
-            f"resonance={thread.resonance.name} burn={burn}"
-        )
+        return f"cast {self.technique.name} pull={thread.name} burn={thread.resonance.name}:{burn}"
 
     def cast_with_outcome(self, character, line: str, outcome_name: str) -> tuple[str, int]:
         """Type ``line`` with the strain check forced to ``outcome_name``.
@@ -311,7 +313,7 @@ class BurningResonanceOutOfCombat(_BurningResonance):
         resonance = ResonanceFactory(affinity=self.primal)
         self.thread_for(ysmay, resonance)
 
-        told = self.telnet(ysmay, f"cast {self.technique.name} burn=3")
+        told = self.telnet(ysmay, f"cast {self.technique.name} burn={resonance.name}:3")
 
         self.assertIn("Burning resonance needs a thread pull in the same action.", told)
         self.assertEqual(self.balance(ysmay, resonance), 10)
@@ -390,7 +392,7 @@ class BurningResonanceOnTheWeb(_BurningResonance):
                         "resonance_id": resonance.pk,
                         "tier": 1,
                         "thread_ids": [thread.pk],
-                        "burn": 6,
+                        "burn": self.burn_of(resonance, 6),
                     },
                 },
                 format="json",
@@ -419,15 +421,17 @@ class BurningResonanceOnTheWeb(_BurningResonance):
 
         self.assertEqual(response.status_code, 200, response.data)
         burn = response.data["burn"]
-        # Ceiling 10 from intensity, capped by the 7 left after the pull's cost.
-        self.assertEqual(burn["ceiling"], 7)
-        self.assertEqual(Decimal(burn["strain_units_per_point"]), Decimal("1.50"))
-        self.assertTrue(burn["hasty_fall"])
         self.assertTrue(burn["available"])
+        self.assertEqual(burn["ceiling"], 10)
+        (part,) = burn["parts"]
+        # Ceiling 10 from intensity, capped by the 7 left after the pull's cost.
+        self.assertEqual(part["ceiling"], 7)
+        self.assertEqual(Decimal(part["strain_units_per_point"]), Decimal("1.50"))
+        self.assertTrue(part["hasty_fall"])
         # The labels the Strain area shows: hers or not, and whose corruption it leaves.
-        self.assertEqual(burn["resonance_name"], resonance.name)
-        self.assertTrue(burn["off_affinity"])
-        self.assertEqual(burn["corruption_affinity_name"], self.abyssal.name)
+        self.assertEqual(part["resonance_name"], resonance.name)
+        self.assertTrue(part["off_affinity"])
+        self.assertEqual(part["corruption_affinity_name"], self.abyssal.name)
 
     def test_pull_preview_names_raw_off_affinity_corruption_and_own_resonance(self) -> None:
         ysmay = self.caster("Ysmay", aura="celestial")
@@ -450,7 +454,8 @@ class BurningResonanceOnTheWeb(_BurningResonance):
                 format="json",
             )
             self.assertEqual(response.status_code, 200, response.data)
-            return response.data["burn"]
+            (part,) = response.data["burn"]["parts"]
+            return part
 
         raw = preview(ruin, ruin_thread)
         self.assertEqual((raw["off_affinity"], raw["hasty_fall"]), (True, False))
@@ -486,7 +491,17 @@ class BurningResonanceOnTheWeb(_BurningResonance):
         scene = Scene.objects.get(location_id=self.lantern.pk, is_active=True)
         client = self.api(self.account_of(ysmay))
 
-        for bad in (-1, 2**31, "lots", [3], True):
+        rid = resonance.pk
+        for bad in (
+            -1,
+            "lots",
+            True,
+            [3],
+            [{"resonance_id": rid, "points": -1}],
+            [{"resonance_id": rid, "points": 2**31}],
+            [{"resonance_id": rid, "points": "lots"}],
+            [{"resonance_id": rid, "points": 1}, {"resonance_id": rid, "points": 2}],
+        ):
             response = client.post(
                 "/api/action-requests/cast/",
                 {
@@ -504,8 +519,12 @@ class BurningResonanceOnTheWeb(_BurningResonance):
             )
             self.assertEqual(response.status_code, 400, (bad, response.data))
             # The refusal names the burn field and says what is wrong with it.
-            message = str(response.data["pull"]["burn"][0])
-            self.assertRegex(message, r"integer|less than or equal|greater than or equal", str(bad))
+            message = str(response.data["pull"])
+            self.assertRegex(
+                message,
+                r"list|valid|integer|less than or equal|greater than or equal|whole number",
+                str(bad),
+            )
         self.assertEqual(self.balance(ysmay, resonance), 10)
 
 
@@ -592,7 +611,18 @@ class BurningResonanceInCombat(_BurningResonance):
         resonance = ResonanceFactory(affinity=self.primal)
         thread = self.thread_for(ysmay, resonance)
 
-        for bad in ("3", [3], 1.5, True, -1, 2**31):
+        rid = resonance.pk
+        for bad in (
+            "3",
+            [3],
+            1.5,
+            True,
+            -1,
+            self.burn_of(resonance, -1),
+            self.burn_of(resonance, 2**31),
+            [{"resonance_id": rid, "points": "3"}],
+            [{"resonance_id": rid, "points": 1}, {"resonance_id": rid, "points": 2}],
+        ):
             response = self.dispatch(
                 ysmay, self.focused_ref(), self.focused_kwargs(thread, pull_burn=bad)
             )
@@ -600,7 +630,9 @@ class BurningResonanceInCombat(_BurningResonance):
             self.assertEqual(
                 response.data["detail"], "A burn must be a whole number of resonance, 0 or more."
             )
-        lone = self.dispatch(ysmay, self.focused_ref(), self.focused_kwargs(pull_burn=3))
+        lone = self.dispatch(
+            ysmay, self.focused_ref(), self.focused_kwargs(pull_burn=self.burn_of(resonance, 3))
+        )
         self.assertEqual(lone.status_code, 400, lone.data)
         self.assertEqual(
             lone.data["detail"], "Burning resonance needs a thread pull in the same action."
@@ -616,12 +648,15 @@ class BurningResonanceInCombat(_BurningResonance):
 
         with force_check_outcome(CheckOutcome.objects.get(name="Success")):
             response = self.dispatch(
-                ysmay, self.focused_ref(), self.focused_kwargs(thread, pull_burn=6)
+                ysmay,
+                self.focused_ref(),
+                self.focused_kwargs(thread, pull_burn=self.burn_of(resonance, 6)),
             )
 
         self.assertEqual(response.status_code, 200, response.data)
         pull = CombatPull.objects.get(participant__character_sheet=ysmay.sheet_data)
-        self.assertEqual((pull.resonance_burned, pull.burn_strain_units), (4, 4))
+        part = pull.burn_parts.get()
+        self.assertEqual((part.resonance, part.reached, part.strain_units), (resonance, 4, 4))
         self.assertEqual(self.balance(ysmay, resonance), 5)
         self.assertTold(ysmay, f"You burn 4 of 6 {resonance.name} resonance.")
 
@@ -640,7 +675,9 @@ class BurningResonanceInCombat(_BurningResonance):
 
         with force_check_outcome(CheckOutcome.objects.get(name="Success")):
             cast = self.dispatch(
-                ysmay, self.focused_ref(), self.focused_kwargs(thread, pull_burn=6)
+                ysmay,
+                self.focused_ref(),
+                self.focused_kwargs(thread, pull_burn=self.burn_of(resonance, 6)),
             )
         self.assertEqual(cast.status_code, 200, cast.data)
         self.assertTold(ysmay, f"You burn 4 of 6 {resonance.name} resonance.")
@@ -672,7 +709,7 @@ class BurningResonanceInCombat(_BurningResonance):
         thread = self.thread_for(ysmay, resonance)
         line = (
             f"clash {self.opponent.name} with {self.technique.name} pull={thread.name} "
-            f"resonance={resonance.name} burn=6"
+            f"burn={resonance.name}:6"
         )
 
         with (
@@ -682,9 +719,8 @@ class BurningResonanceInCombat(_BurningResonance):
             told = self.telnet(ysmay, line)
 
         self.assertIn(f"You burn 4 of 6 {resonance.name} resonance.", self.said(ysmay))
-        self.assertEqual(
-            CombatPull.objects.get(participant__character_sheet=sheet).resonance_burned, 4
-        )
+        pull = CombatPull.objects.get(participant__character_sheet=sheet)
+        self.assertEqual(pull.burn_parts.get().reached, 4)
         self.assertEqual(self.balance(ysmay, resonance), 5)
         self.assertIn("You ready your action for this round.", told)
 
@@ -723,14 +759,16 @@ class BurningResonanceInCombat(_BurningResonance):
                     "pull_resonance_id": resonance.pk,
                     "pull_tier": 1,
                     "pull_thread_ids": [thread.pk],
-                    "pull_burn": 6,
+                    "pull_burn": self.burn_of(resonance, 6),
                 },
             )
 
         self.assertEqual(cast.status_code, 200, cast.data)
         self.assertEqual(clash.status_code, 200, clash.data)
         pull = CombatPull.objects.get(participant__character_sheet=ysmay.sheet_data)
-        self.assertEqual((pull.burned_for, pull.resonance_burned), (PullBurnAction.CLASH, 4))
+        self.assertEqual(
+            (pull.burned_for, pull.burn_parts.get().reached), (PullBurnAction.CLASH, 4)
+        )
         self.assertEqual(self.balance(ysmay, resonance), 10 - 1 - 4)
         self.assertTold(ysmay, f"You burn 4 of 6 {resonance.name} resonance.")
 
@@ -752,7 +790,9 @@ class BurningResonanceInCombat(_BurningResonance):
 
         with force_check_outcome(CheckOutcome.objects.get(name="Success")):
             first = self.dispatch(
-                ysmay, self.focused_ref(), self.focused_kwargs(thread, pull_burn=6)
+                ysmay,
+                self.focused_ref(),
+                self.focused_kwargs(thread, pull_burn=self.burn_of(resonance, 6)),
             )
         self.assertEqual(first.status_code, 200, first.data)
         # A later job in the same submit fails, so the client sends the whole submit again.
@@ -761,7 +801,11 @@ class BurningResonanceInCombat(_BurningResonance):
         )
         self.assertEqual(later.status_code, 400, later.data)
 
-        again = self.dispatch(ysmay, self.focused_ref(), self.focused_kwargs(thread, pull_burn=6))
+        again = self.dispatch(
+            ysmay,
+            self.focused_ref(),
+            self.focused_kwargs(thread, pull_burn=self.burn_of(resonance, 6)),
+        )
 
         self.assertEqual(again.status_code, 200, again.data)
         self.assertEqual(CombatPull.objects.filter(threads__resonance=resonance).count(), 1)

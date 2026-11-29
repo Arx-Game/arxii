@@ -51,7 +51,6 @@ _COMBAT_PULL_KEYS: tuple[str, ...] = (
     "pull_tier",
     "pull_thread_ids",
     "pull_burn",
-    "pull_burn_resonance_id",
     "pull_payers",
 )
 

@@ -86,7 +86,7 @@ _POSITION_PAIR_PREFIX = "position_a="
 # Usage hint for the clash command (shared across three error sites in _parse_args).
 _CLASH_USAGE = (
     "Usage: clash <opponent> with <technique> [strain=<n>]"
-    " [pull=<thread>[,…] [tier=N] [beseech=N] [burn=N [resonance=<name>]]]"
+    " [pull=<thread>[,…] [tier=N] [beseech=N] [burn=<resonance>:<n>[,…]]]"
 )
 
 # Mapping from ActionCategory to the corresponding passive CombatActionSlot.
@@ -224,9 +224,8 @@ class CmdDeclareTechnique(_CombatCommandMixin, DispatchCommand):
     already imposes, never add concealment to an overt one.
 
     With a thread pull (``pull=<thread>[,…]``; the threads may be of any resonances,
-    each paid from its own), ``burn=<n>`` burns that much resonance on top of any
-    ``strain=<n>`` to push harder; on a pull of several resonances ``resonance=<name>``
-    says which one burns.
+    each paid from its own), ``burn=<resonance>:<n>[,<resonance>:<n>]`` burns that much
+    of each resonance you hold on top of any ``strain=<n>`` to push harder.
 
     Use ``givein=<resonance>:<tier>`` to give in to a kindled resonance, surrendering
     control for intensity: the tier (by name or depth; write spaces as ``_``, as in
@@ -258,8 +257,9 @@ class CmdDeclareTechnique(_CombatCommandMixin, DispatchCommand):
     _pull_resonance_str: str | None = None
     _pull_tier: int = 1
     _beseech_bonus: int = 0
-    # Resonance burned with the pull when straining (#4736); 0 means none.
-    _burn: int = 0
+    # Resonance burned with the pull when straining, ``(name, points)`` pairs (#4736,
+    # #5347); empty means none.
+    _burn: tuple[tuple[str, int], ...] = ()
     # Fury-related parsed state (None means no fury declared).
     _fury_str: str | None = None
     _give_in_str: str | None = None
@@ -311,7 +311,7 @@ class CmdDeclareTechnique(_CombatCommandMixin, DispatchCommand):
         raw, pull_thread_str, resonance_str, pull_tier, beseech_bonus = self._extract_pull_keywords(
             raw
         )
-        # Strip burn=<n> (#4736): resonance burned with the pull when straining.
+        # Strip burn=<resonance>:<n> (#4736, #5347): resonance burned with the pull when straining.
         raw, burn = self._extract_burn_keyword(raw, has_pull=pull_thread_str is not None)
 
         # Strip givein=<resonance>:<tier> if present (a single token).
@@ -1097,9 +1097,9 @@ class CmdClashCommit(_CombatCommandMixin, DispatchCommand):
 
     Usage:
         clash <opponent> with <technique> [strain=<n>]
-            [pull=<thread>[,…] [tier=N] [beseech=N] [burn=N [resonance=<name>]]]
+            [pull=<thread>[,…] [tier=N] [beseech=N] [burn=<resonance>:<n>[,…]]]
 
-    ``burn=N`` (with a pull) burns resonance from the pulled thread to push harder.
+    ``burn=<resonance>:<n>`` (with a pull) burns resonance to push harder.
 
     Identifies the active Clash against the named NPC opponent and declares a
     ClashContributionDeclaration via the COMBAT backend dispatcher.  The round
@@ -1129,7 +1129,7 @@ class CmdClashCommit(_CombatCommandMixin, DispatchCommand):
     _pull_resonance_str: str | None = None
     _pull_tier: int = 1
     _beseech_bonus: int = 0
-    _burn: int = 0
+    _burn: tuple[tuple[str, int], ...] = ()
 
     # ---------------------------------------------------------------------------
 
@@ -1150,11 +1150,11 @@ class CmdClashCommit(_CombatCommandMixin, DispatchCommand):
 
         # Strip pull=<threads>, resonance=<name>, tier=<1-3>, beseech=<n> FIRST —
         # order-independent. _extract_pull_keywords also validates the tier range;
-        # resonance= only names the resonance a burn on a mixed pull comes from (#5066).
+        # resonance= no longer names a burn: the burn names its own resonances (#5347).
         raw, pull_thread_str, resonance_str, pull_tier, beseech_bonus = self._extract_pull_keywords(
             raw
         )
-        # Strip burn=<n> (#4736) before the strain= suffix split swallows it.
+        # Strip burn=<resonance>:<n> (#4736, #5347) before the strain= suffix split swallows it.
         raw, burn = self._extract_burn_keyword(raw, has_pull=pull_thread_str is not None)
 
         # Strip off strain=<n> suffix (case-insensitive).
