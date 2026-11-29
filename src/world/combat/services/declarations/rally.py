@@ -5,6 +5,7 @@ from __future__ import annotations
 from functools import partial
 from typing import TYPE_CHECKING
 
+from actions.errors import ActionDispatchError
 from world.combat.constants import (
     ENTITY_TYPE_PC,
     RALLY_MISSED_MESSAGE,
@@ -158,11 +159,9 @@ def _changes_to_make_room(participant: CombatParticipant) -> dict[str, object]:
             action for the Rally.
     """
     round_number = participant.encounter.round_number
-    held = SustainedAction.objects.filter(
-        participant=participant, resolves_round__gte=round_number
-    ).first()
-    if held is not None:
-        msg = f"Cannot rally: you are still holding {held.subject_name} together."
+    held = SustainedAction.objects.filter(participant=participant, resolves_round__gte=round_number)
+    if held.exists():
+        msg = ActionDispatchError(ActionDispatchError.STILL_SUSTAINING).user_message
         raise ValueError(msg)
 
     existing = CombatRoundAction.objects.filter(
