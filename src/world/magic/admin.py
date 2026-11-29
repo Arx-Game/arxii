@@ -17,6 +17,7 @@ from django.utils.text import Truncator
 
 from web.admin.authoring.identity_map import keep_for_this_admin_post
 from web.admin.authoring.offers import DistinctionOfferFormSetMixin
+from web.admin.help_text import LiteralHelpTextMixin
 from world.admin_utils import OneRowPerFormSet, describe_reverse_relations
 from world.character_creation.constants import OfferArrival, OfferChapter
 from world.character_creation.models import DistinctionOffer
@@ -3357,9 +3358,10 @@ class AnimaConfigAdmin(admin.ModelAdmin):
 
 
 @admin.register(CorruptionConfig)
-class CorruptionConfigAdmin(admin.ModelAdmin):
+class CorruptionConfigAdmin(LiteralHelpTextMixin, admin.ModelAdmin):
     """#3831 - the singleton Corruption-foundation coefficient tuning surface."""
 
+    literal_help_fields = ("intrusive_thoughts_stage", "compulsion_stage")
     list_display = [
         "tier_1_coefficient",
         "tier_2_coefficient",

@@ -228,7 +228,10 @@ chips, dismissed?)` counts unread per waking chip for the strip's "new" pills,
   (#3759). A "Combat" nav button (#3761) appears only while `hasActiveEncounter` is true
   and jumps to Here mode's Room tab, where `CombatRail` renders. `mode`/
   `onModeChange` are REQUIRED controlled props owned by `GamePage` (not
-  internal state) — a future caller must supply both.
+  internal state) — a future caller must supply both. In a scene `GamePage` passes
+  `underActionButton`: `ActionPanel`'s floating button is fixed over the sidebar's
+  lower right corner, so the shared scroll container leaves room at its foot to
+  scroll the last controls clear of it (`e2e/sidebar-action-button.spec.ts`).
 - **`SidebarTabPanel.tsx`**: The Here mode's body (#3856 PR 3, the approved demo's
   side panel). The room view (`roomPanel`: `FocusPanel` or `DreamspacePanel`) with an
   "Actions" `<details>` fold at its foot holding the eight reference sections (Who,
@@ -264,7 +267,10 @@ chips, dismissed?)` counts unread per waking chip for the strip's "new" pills,
   with one session there is nothing to choose and no prompt. `useLogout` already
   closes every socket. `FormSwitcher`, beside the name, is drawn only once the
   character has an alternate self to shift into (#4321); `PersonaSwitcher`
-  collapses to the worn name for a single face. Every non-active
+  collapses to the worn name for a single face. The room named under a
+  character (`RoomCaption`) comes from `useCharacterPresence`, so it follows a
+  walk as soon as this tab's socket gets `room_state`; the roster payload's
+  `room_name` covers only a character this tab holds no room for. Every non-active
   character's avatar carries a two-tier attention
   indicator (#2166, `characterAttention` from `attention.ts` since #3774):
   a red numeric badge for _direct_ attention (an unseen whisper or @-target

@@ -14,6 +14,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.html import format_html
 
+from web.admin.help_text import LiteralHelpTextMixin
 from web.admin.reviewed_delete import ReviewedDeleteMixin
 
 # =============================================================================
@@ -1665,13 +1666,14 @@ class OrganizationObservanceAdmin(admin.ModelAdmin):
 
 
 @admin.register(HouseClaim)
-class HouseClaimAdmin(admin.ModelAdmin):
+class HouseClaimAdmin(LiteralHelpTextMixin, admin.ModelAdmin):
     """#1884 Phase D — approve/reject CG house claims (v1 review surface).
 
     Approval is the staff greenlight only; the house materializes at CG
     finalization, so approving here never creates rows by itself.
     """
 
+    literal_help_fields = ("house_name",)
     autocomplete_fields = ["reviewed_by", "estate_district"]
 
     list_display = ("house_name", "title", "template", "status", "created_at", "reviewed_by")

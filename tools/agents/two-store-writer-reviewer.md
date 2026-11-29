@@ -1,6 +1,6 @@
 ---
 name: two-store-writer-reviewer
-description: Checks a diff that writes, or adds a writer for, a value this codebase keeps in two places (any pair where one copy is shown and the other is read by the engine, or two counters for one fact). Use when a diff adds a writer for a denormalised or mirrored value, or adds a second model that mirrors an existing one, and when reviewing one. Catches the writer that updates one copy while the other goes stale.
+description: Checks a diff that writes, or adds a writer for, a value this codebase keeps in two places (any pair where one copy is shown and the other is read by the engine, or two counters for one fact). Use when a diff adds a writer for a denormalised or mirrored value, adds a second model that mirrors an existing one, or adds a screen that shows a value the client holds in two caches, and when reviewing one. Catches the writer that updates one copy while the other goes stale, and the screen that reads the stale one.
 tools: Bash, Read, Grep, Glob
 model: sonnet
 ---
@@ -40,6 +40,21 @@ The rule this enforces: **when a value lives in two stores, every writer that
 changes it writes both, through the one helper that owns the pairing, and a
 diff that adds a writer names the helper it calls.** Better still, collapse the
 pair into one store, as #5010 did for skills.
+
+## The reader side: a screen that picks one copy
+
+The web client holds some facts twice too. The room a character stands in is on
+this tab's socket (`gameSlice.sessions[name].room`, replaced by every
+`room_state`) and on the roster payload (`MyRosterEntry.room_name`, refetched on
+socket and character events, never on a walk). `useCharacterPresence` owns the
+choice between them (ADR-4321). The top bar's room caption read `room_name`
+directly, so it kept naming the old room after a walk through an exit; its test
+rendered one roster row and never moved anyone.
+
+When a diff reads a field that a hook or selector also derives from a fresher
+source (`room_name`, `session_count`), it calls that hook or selector. Grep for
+the field's name, read the hook that owns it, and ask what updates the copy the
+screen reads when the thing it describes changes.
 
 ## What to do
 

@@ -67,10 +67,11 @@ describe('NPC play UI', () => {
   it('shows the room a puppeted character stands in under its tab', () => {
     store.dispatch(startSession('Captain Vael'));
     store.dispatch(setActiveSession('Captain Vael'));
-    const ilsa = { ...vael, id: 12, name: 'Ilsa', is_story_npc: false, room_name: 'The Lantern' };
-    renderWithProviders(
-      <GameTopBar characters={[{ ...vael, room_name: 'Low Gate' } as MyRosterEntry, ilsa]} />
-    );
+    // The server sends a room only for a character some session puppets (`room_name`
+    // in `world/roster/services/presence.py`), so a row with a room counts a session.
+    const puppeted = (room_name: string) => ({ ...vael, session_count: 1, room_name });
+    const ilsa = { ...puppeted('The Lantern'), id: 12, name: 'Ilsa', is_story_npc: false };
+    renderWithProviders(<GameTopBar characters={[puppeted('Low Gate'), ilsa]} />);
     expect(screen.getAllByTestId('tab-room').map((el) => el.textContent)).toEqual([
       'Low Gate',
       'The Lantern',
