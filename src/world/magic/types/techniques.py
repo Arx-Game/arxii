@@ -13,6 +13,7 @@ if TYPE_CHECKING:
     from world.conditions.models import ConditionStage
     from world.magic.models import KindledStrengthTier, Resonance, Restriction, Technique
     from world.magic.types.drift import FocusOutcome
+    from world.magic.types.place_conditions import PlaceResist
     from world.magic.types.substance import SubstanceCallUp
     from world.mechanics.types import AppliedEffect
 
@@ -196,3 +197,8 @@ class TechniqueUseResult:
     #: worth, as affinity id to percent. Empty when no check rolled for this cast; a caller
     #: that tells the caster reads it through ``worth_clause``.
     worth_by_affinity: Mapping[int, int] = field(default_factory=dict)
+    #: #3771: the resists this cast rolled against a place that tests casts, one for each
+    #: tested affinity; empty when nothing rolled. Each one's ``lines`` are what telnet
+    #: printed; the web cast result carries the same sentences. A cast a pre-cast trigger
+    #: cancelled keeps them.
+    place_resists: tuple[PlaceResist, ...] = ()

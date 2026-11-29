@@ -367,6 +367,7 @@ def commit_combat_pull(  # noqa: PLR0913 - one declaration plus the cast it belo
     cast_check: CastCheck | None = None,
     burned_for: str = "",
     action_context: PullActionContext | None = None,
+    deliberate: bool = True,
 ) -> ResonancePullResult:
     """Commit *cast_pull* as a ``CombatPull`` row for the current round.
 
@@ -412,6 +413,9 @@ def commit_combat_pull(  # noqa: PLR0913 - one declaration plus the cast it belo
             without it no TRAIT thread is in the action.
         burned_for: The declared action a burn on this pull strains (``PullBurnAction``,
             #4736). A burn is paid once and strains only that action.
+        deliberate: False for a reflexive pull (the automatic defensive one), which a
+            place that tests casts does not test (#3771). A deliberate pull rolls one
+            resist for each paying affinity the place tests, once the pull is paid.
 
     Raises:
         ActionDispatchError(PULL_ALREADY_COMMITTED): When the
@@ -493,6 +497,14 @@ def commit_combat_pull(  # noqa: PLR0913 - one declaration plus the cast it belo
         from world.magic.services.burn import announce_burn  # noqa: PLC0415
 
         announce_burn(sheet.character, burn_result)
+    if deliberate:
+        from world.magic.services.techniques import resist_place_for_affinities  # noqa: PLC0415
+        from world.magic.types.pull import pull_payer  # noqa: PLC0415
+
+        resist_place_for_affinities(
+            sheet.character,
+            {pull_payer(thread, cast_pull.payers).affinity_id for thread in cast_pull.threads},
+        )
     return result
 
 

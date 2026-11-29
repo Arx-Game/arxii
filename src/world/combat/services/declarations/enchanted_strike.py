@@ -33,6 +33,7 @@ from world.checks.types import ModifierBreakdown, ModifierContribution
 from world.combat.constants import ActionCategory, PullBurnAction
 
 if TYPE_CHECKING:
+    from world.character_sheets.models import CharacterSheet
     from world.checks.models import CheckType
     from world.checks.types import CheckResult, RollSnapshot
     from world.combat.models import CombatOpponent, CombatParticipant, CombatRoundAction
@@ -85,6 +86,8 @@ class StrikeEnchantment:
     # Each typed part's amount as the technique roll set it, before the target's armor and
     # resistance, by type word; filled when the Strike lands (``typed_parts``).
     part_amounts: dict[str, int] = field(default_factory=dict)
+    # The caster's place condition penalty on the technique roll (#3771), as condition lines.
+    place_lines: list[ModifierContribution] = field(default_factory=list)
 
     @property
     def to_hit_contribution(self) -> ModifierContribution:
@@ -150,19 +153,20 @@ class StrikeEnchantment:
             stat_label=self.skill_name,
             against_label=str(self.anima_cost),
         )
+        pull_lines = (
+            [
+                ModifierContribution(
+                    source_kind=ModifierSourceKind.PULL,
+                    source_label="Combat pull",
+                    value=self.resolver.pull_flat_bonus,
+                )
+            ]
+            if self.resolver.pull_flat_bonus
+            else []
+        )
         return (
             self.check_type,
-            ModifierBreakdown(
-                contributions=[
-                    ModifierContribution(
-                        source_kind=ModifierSourceKind.PULL,
-                        source_label="Combat pull",
-                        value=self.resolver.pull_flat_bonus,
-                    )
-                ]
-                if self.resolver.pull_flat_bonus
-                else []
-            ),
+            ModifierBreakdown(contributions=[*pull_lines, *self.place_lines]),
             self.result_line(),
             self.skill_rating,
             snapshot,
@@ -199,6 +203,30 @@ def _technique_skill(sheet: object, cast_check: CastCheck) -> tuple[str, int | N
         .first()
     )
     return trait.name, rating
+
+
+def _place_penalty_lines(
+    sheet: CharacterSheet, check_type: CheckType
+) -> list[ModifierContribution]:
+    """What the caster's place condition adds to this cast's roll (#3771), one line for each
+    condition, named as every condition line is. The only condition lines the technique roll
+    takes. Empty outside the cast's ``place_cast_scope``."""
+    from world.conditions.services import condition_contributions  # noqa: PLC0415
+    from world.magic.models import AffinityInteraction  # noqa: PLC0415
+
+    place_conditions = AffinityInteraction.objects.place_condition_affinities()
+    if not place_conditions:
+        return []
+    place_instance_ids = {
+        instance.pk
+        for instance in sheet.character.conditions.active()
+        if instance.condition_id in place_conditions
+    }
+    return [
+        line
+        for line in condition_contributions(sheet, check_type)
+        if line.condition_instance_id in place_instance_ids and line.value
+    ]
 
 
 def strike_to_hit(technique: Technique, *, effective_power: int, success_level: int) -> int:
@@ -288,7 +316,10 @@ class EnchantedStrikeCast:
             )
             .build()
         )
-        technique_roll = self._roll_technique(resolver)
+        place_lines = _place_penalty_lines(sheet, self.cast_check.check_type)
+        technique_roll = self._roll_technique(
+            resolver, place_penalty=sum(line.value for line in place_lines)
+        )
         fired = resolver._fired_vow_effects(technique_roll)  # noqa: SLF001 - the cast's vows
         self.fired = fired
         profiles = [
@@ -328,6 +359,7 @@ class EnchantedStrikeCast:
             profiles=profiles,
             eff_intensity=eff_intensity,
             bounced=bounced,
+            place_lines=place_lines,
         )
         # The hit roll is the weapon's, not the cast's: the technique roll above took the
         # place condition's penalty, so the Strike passes no affinity (#3771).
@@ -372,7 +404,9 @@ class EnchantedStrikeCast:
             morale_shifts=morale_shifts,
         )
 
-    def _roll_technique(self, resolver: CombatTechniqueResolver) -> CheckResult:
+    def _roll_technique(
+        self, resolver: CombatTechniqueResolver, *, place_penalty: int
+    ) -> CheckResult:
         """The technique roll: the cast check, unopposed, with the combat pull, the
         technique skill and the caster's place condition penalty (#3771) only (the
         "Counted once" table: every other term is the hit roll's).
@@ -387,7 +421,6 @@ class EnchantedStrikeCast:
         from world.combat.services.techniques.technique_targets import (  # noqa: PLC0415
             _resolve_primary_target_sheet,
         )
-        from world.conditions.services import place_condition_penalty  # noqa: PLC0415
         from world.covenants.perks.constants import PerkRollKind  # noqa: PLC0415
         from world.covenants.perks.context import SituationContext  # noqa: PLC0415
 
@@ -396,8 +429,7 @@ class EnchantedStrikeCast:
             sheet.character,
             self.cast_check.check_type,
             target_difficulty=0,
-            extra_modifiers=resolver.pull_flat_bonus
-            + place_condition_penalty(sheet, self.cast_check.check_type),
+            extra_modifiers=resolver.pull_flat_bonus + place_penalty,
             extra_traits=self.cast_check.extra_traits,
             situation_ctx=SituationContext(
                 holder=sheet,

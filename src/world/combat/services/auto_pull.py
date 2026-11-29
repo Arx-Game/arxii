@@ -120,6 +120,7 @@ def _commit(
             technique_id,
             cast_check=cast_check,
             action_context=context,
+            deliberate=False,
         )
     except ActionDispatchError as refusal:
         _tell(character, refusal.user_message)

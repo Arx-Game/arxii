@@ -403,6 +403,7 @@ def _cast(  # noqa: PLR0913 - one cast and what it scales
         lethal=lethal,
         cast_check=cast_check,
         situation_ctx=situation_ctx,
+        deliberate=chosen_by_player,
     )
     if not use.confirmed or cast.check_result is None:
         return MovementUse(went_off=False, strength=0, technique=technique)
