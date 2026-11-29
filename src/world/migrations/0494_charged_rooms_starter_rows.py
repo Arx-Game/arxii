@@ -1,6 +1,6 @@
 """Write the starter resonance charge steps (#3771). Data-only.
 
-ADR-0237 disposition: none at risk. The table is created empty by 0491 and nothing is
+ADR-0237 disposition: none at risk. The table is created empty by 0492 and nothing is
 dropped or rewritten. The four starter rows are written only when the table holds no row at
 all, so staff rows are never overwritten and a second run adds nothing. Each row gets a
 rank, a name and a starting charge; every effect column is left blank or zero, which means

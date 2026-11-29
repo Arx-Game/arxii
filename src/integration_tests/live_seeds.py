@@ -574,7 +574,6 @@ def seed_charged_rooms_spec() -> ChargedRoomsSeed:
 
     from evennia_extensions.models import PlayerData  # noqa: PLC0415
     from world.conditions.services import remove_condition  # noqa: PLC0415
-    from world.magic.constants import PLACE_CONDITION_SOURCE  # noqa: PLC0415
     from world.magic.models import ResonanceChargeStep, ScenePlaceStage  # noqa: PLC0415
     from world.magic.services.place_conditions import (  # noqa: PLC0415
         reconcile_place_conditions,
@@ -618,7 +617,7 @@ def seed_charged_rooms_spec() -> ChargedRoomsSeed:
         ScenePlaceStage.objects.filter(scene=scene).delete()
         for sheet in (sefa, orrin):
             for instance in list(sheet.character.conditions.active()):
-                if instance.source_description.startswith(PLACE_CONDITION_SOURCE):
+                if instance.place_room_id is not None:
                     remove_condition(sheet.character, instance.condition)
         reconcile_place_conditions(orrin, scene=scene)
         level = ResonanceChargeStep.objects.get(rank=3).resist_difficulty_level

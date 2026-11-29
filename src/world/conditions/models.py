@@ -1882,6 +1882,28 @@ class ConditionInstance(SharedMemoryModel):
         blank=True,
         help_text="Freeform description of source (e.g., 'poisoned wine')",
     )
+    place_room = models.ForeignKey(
+        "arxii.RoomProfile",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text=(
+            "The room that laid this condition on a visitor (#3771). Set by the game, which "
+            "removes the condition when they leave. Never shown to players."
+        ),
+    )
+    place_scene = models.ForeignKey(
+        "arxii.Scene",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text=(
+            "The scene running in that room when the place laid or last adjusted this "
+            "condition (#3771). Blank with no scene running. Set by the game."
+        ),
+    )
     modifier_level = models.PositiveSmallIntegerField(
         null=True,
         blank=True,

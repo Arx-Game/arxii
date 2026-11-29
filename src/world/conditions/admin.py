@@ -532,9 +532,11 @@ class ConditionInstanceAdmin(admin.ModelAdmin):
         "target",
     ]
     # source_item is set only by the worn-conditions reconcile (#5074): editing it by hand would
-    # make a gear condition unowned or take someone else's.
-    readonly_fields = ["applied_at", "source_item"]
-    large_table_widget_exempt = ["source_item"]  # read-only: no widget is rendered
+    # make a gear condition unowned or take someone else's. place_room and place_scene are set
+    # only by the place service (#3771), which removes a condition a place laid.
+    readonly_fields = ["applied_at", "source_item", "place_room", "place_scene"]
+    # read-only: no widget is rendered
+    large_table_widget_exempt = ["source_item", "place_room", "place_scene"]
 
     fieldsets = [
         (None, {"fields": ["target", "condition"]}),
@@ -569,6 +571,8 @@ class ConditionInstanceAdmin(admin.ModelAdmin):
                     "source_technique",
                     "source_item",
                     "source_description",
+                    "place_room",
+                    "place_scene",
                 ],
             },
         ),

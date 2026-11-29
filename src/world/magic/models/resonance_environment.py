@@ -238,6 +238,14 @@ class AffinityInteraction(SharedMemoryModel):
                 fields=["source_affinity", "environment_affinity"],
                 name="unique_affinity_interaction_pair",
             ),
+            models.UniqueConstraint(
+                fields=["place_condition"],
+                name="affinity_interaction_unique_place_condition",
+            ),
+            models.UniqueConstraint(
+                fields=["fortified_condition"],
+                name="affinity_interaction_unique_fortified_condition",
+            ),
             models.CheckConstraint(
                 check=(
                     models.Q(conversion_multiplier__isnull=False) & ~models.Q(conversion_type="")
@@ -388,6 +396,7 @@ class ResonanceEnvironmentConfig(SharedMemoryModel):
     resist_fatigue_cost = models.PositiveSmallIntegerField(
         verbose_name="Mental fatigue one resist roll costs",
         default=0,
+        db_default=0,
         help_text="Mental fatigue every roll to resist a place adds, good roll or bad. 0: none.",
     )
     harm_damage_type = models.ForeignKey(

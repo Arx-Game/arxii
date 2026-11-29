@@ -324,14 +324,12 @@ class Scene(CachedPropertiesMixin, SharedMemoryModel):
             lapse_pending_endorsements(self)
 
             # #3771: a place condition's stage and Fortified end with the scene, so whoever
-            # is still in the room starts over.
-            room = self.room
-            if room is not None:
-                from world.magic.services.place_conditions import (  # noqa: PLC0415
-                    reset_place_stages_for_room,
-                )
+            # is still in the room starts over and the remembered stages are deleted.
+            from world.magic.services.place_conditions import (  # noqa: PLC0415
+                end_scene_place_stages,
+            )
 
-                reset_place_stages_for_room(room)
+            end_scene_place_stages(self)
 
 
 class SceneClock(SharedMemoryModel):
@@ -2120,12 +2118,20 @@ class SceneActionDeclaration(SharedMemoryModel):
     is_pass = models.BooleanField(default=False)
     is_rally = models.BooleanField(
         default=False,
+        db_default=False,
         help_text="True for the record that this participant used a Rally this round (#3771).",
     )
     declared_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ["participant__initiative_order", "declared_at", "pk"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["scene_round", "round_number", "participant"],
+                condition=models.Q(is_rally=True),
+                name="scene_declaration_one_rally_per_round",
+            ),
+        ]
 
     def __str__(self) -> str:
         kind = "pass" if self.is_pass else "challenge"

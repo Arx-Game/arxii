@@ -27,7 +27,11 @@ from world.magic.services.kindling import (
     kindling_context_for,
 )
 from world.magic.services.power_terms import kindled_cast_strength_here
-from world.magic.services.surroundings import card_place_tests, place_hint_texts
+from world.magic.services.surroundings import (
+    card_place_tests,
+    place_hint_stage,
+    place_hint_texts,
+)
 from world.magic.specialization.services import (
     ALT_RESONANCE_UNSET,
     cast_resonance_for,
@@ -161,6 +165,7 @@ def _options_for(
             stronger=stronger[i],
             adds_corruption=resonance.affinity.corruption_coefficient > 0,
             place_hints=place_hint_texts(tests, resonance),
+            place_hint_stage=place_hint_stage(tests, resonance),
         )
         for i, resonance in enumerate(resonances)
     ]

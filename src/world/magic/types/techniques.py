@@ -11,6 +11,7 @@ if TYPE_CHECKING:
     from world.checks.models import Consequence
     from world.checks.types import CheckResult
     from world.conditions.models import ConditionStage
+    from world.magic.constants import PlaceStage
     from world.magic.models import KindledStrengthTier, Resonance, Restriction, Technique
     from world.magic.types.drift import FocusOutcome
     from world.magic.types.place_conditions import PlaceResist
@@ -150,8 +151,9 @@ class CastResonanceOption:
     kindled cast power is the highest and above the default's, and ``adds_corruption`` that
     working a cast in it adds corruption (its affinity's coefficient is above 0).
     ``place_hints`` are the lines about a place that tests casts of its affinity here (#3771),
-    empty when none does. No tuning number is held here: the strength is sent as the word
-    staff wrote for it.
+    empty when none does, and ``place_hint_stage`` the stage they speak about, the worst
+    first. No tuning number is held here: the strength is sent as the word staff wrote for
+    it.
     """
 
     resonance: Resonance
@@ -161,6 +163,7 @@ class CastResonanceOption:
     stronger: bool
     adds_corruption: bool
     place_hints: tuple[str, ...] = ()
+    place_hint_stage: PlaceStage | None = None
 
 
 @dataclass

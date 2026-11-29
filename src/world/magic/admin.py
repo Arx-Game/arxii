@@ -23,7 +23,11 @@ from world.character_creation.constants import OfferArrival, OfferChapter
 from world.character_creation.models import DistinctionOffer
 from world.codex.admin import GrantReachOnSaveMixin
 from world.codex.models import TraditionCodexGrant
-from world.conditions.constants import ConditionInteractionOutcome, ConditionInteractionTrigger
+from world.conditions.constants import (
+    BreakFreeMode,
+    ConditionInteractionOutcome,
+    ConditionInteractionTrigger,
+)
 from world.conditions.inspection import inspect_condition_template
 from world.conditions.models import (
     ConditionConditionInteraction,
@@ -418,6 +422,10 @@ def _place_condition_faults(template: ConditionTemplate) -> list[str]:
     faults = []
     if template.can_be_dispelled:
         faults.append("it can be dispelled")
+    if template.break_free_mode == BreakFreeMode.PERIODIC:
+        faults.append("it rolls break free on every tick")
+    if template.passive_decay_per_day:
+        faults.append("it decays each day")
     if not template.has_progression:
         faults.append("it does not have Has progression ticked")
     stages = list(
@@ -526,6 +534,19 @@ class AffinityInteractionAdminForm(forms.ModelForm):
             self.add_error(
                 "fortified_condition",
                 f"{fortified.name} cannot be a Fortified condition: {_join_clauses(faults)}.",
+            )
+        other = (
+            AffinityInteraction.objects.filter(fortified_condition_id=fortified.pk)
+            .exclude(pk=self.instance.pk)
+            .select_related("source_affinity", "environment_affinity")
+            .first()
+        )
+        if other is not None:
+            self.add_error(
+                "fortified_condition",
+                f"{fortified.name} is already the Fortified condition of the pairing for "
+                f"{other.source_affinity.name} casters in {other.environment_affinity.name} "
+                "places.",
             )
         return cleaned
 

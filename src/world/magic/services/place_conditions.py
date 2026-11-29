@@ -30,7 +30,6 @@ from world.conditions.services import (
 from world.fatigue.constants import EffortLevel
 from world.fatigue.services import apply_fatigue, get_fatigue_penalty
 from world.magic.constants import (
-    PLACE_CONDITION_SOURCE,
     PLACE_FIRST_STAGE_SEVERITY,
     PLACE_SECOND_STAGE_SEVERITY,
     AffinityInteractionKind,
@@ -95,12 +94,6 @@ def _sheet_of(character: ObjectDB) -> CharacterSheet | None:  # noqa: OBJECTDB_P
         return None
 
 
-def _source_tag(room: ObjectDB, scene: Scene | None) -> str:  # noqa: OBJECTDB_PARAM - a room
-    """The ``source_description`` of a condition ``room`` lays during ``scene`` (0: none)."""
-    scene_id = scene.pk if scene is not None else 0
-    return f"{PLACE_CONDITION_SOURCE} room={room.pk} scene={scene_id}"
-
-
 def _running_scene(room: ObjectDB | None) -> Scene | None:  # noqa: OBJECTDB_PARAM - a room
     """The scene running in ``room``, or None. A cached scene that has finished is not one.
 
@@ -137,13 +130,24 @@ def _live_instance(
     )
 
 
+def _laid_here(
+    instance: ConditionInstance,
+    room_id: int,
+    scene: Scene | None,
+) -> bool:
+    """Whether the place at ``room_id`` laid ``instance`` during ``scene`` (None: no scene)."""
+    return instance.place_room_id == room_id and instance.place_scene_id == (
+        scene.pk if scene is not None else None
+    )
+
+
 def _wanted_stage(
     sheet: CharacterSheet,
     pairing: AffinityInteraction,
-    tag: str,
     scene: Scene | None,
 ) -> PlaceStage:
-    """The stage the scene remembers, else the one a condition with ``tag`` holds, else first."""
+    """The stage the scene remembers, else the one a condition this place laid during it
+    holds, else first."""
     if scene is not None:
         remembered = (
             ScenePlaceStage.objects.filter(
@@ -156,8 +160,9 @@ def _wanted_stage(
         )
         if remembered is not None:
             return PlaceStage(remembered)
+    room_id = sheet.character.location.pk
     for instance in sheet.character.conditions.active():
-        if instance.source_description != tag or instance.resolved_at is not None:
+        if not _laid_here(instance, room_id, scene) or instance.resolved_at is not None:
             continue
         if instance.condition_id == pairing.fortified_condition_id:
             return PlaceStage.FORTIFIED
@@ -206,8 +211,7 @@ def _tests_from(
     character = sheet.character
     tests: list[PlaceTest] = []
     for pairing, step in candidates:
-        tag = _source_tag(character.location, scene)
-        stage = _wanted_stage(sheet, pairing, tag, scene)
+        stage = _wanted_stage(sheet, pairing, scene)
         instance = (
             None
             if stage == PlaceStage.FORTIFIED
@@ -290,28 +294,83 @@ def rally_eased_lines(
     )
 
 
+def _keep_attempts(sheet: CharacterSheet, instance: ConditionInstance) -> None:
+    """Keep a place condition's Break Free and Rally times with the scene that laid it, so
+    coming back to the place during that scene does not reset either wait."""
+    if instance.last_resist_attempt_at is None and instance.last_rally_attempt_at is None:
+        return
+    if instance.condition_id not in AffinityInteraction.objects.place_condition_affinities():
+        return
+    scene = instance.place_scene
+    if scene is None or scene.is_finished:
+        return
+    row, _created = ScenePlaceStage.objects.get_or_create(
+        scene=scene,
+        character_sheet=sheet,
+        place_condition=instance.condition,
+        defaults={"stage": _stage_of(instance)},
+    )
+    row.last_resist_attempt_at = instance.last_resist_attempt_at
+    row.last_rally_attempt_at = instance.last_rally_attempt_at
+    row.save(update_fields=["last_resist_attempt_at", "last_rally_attempt_at"])
+
+
+def _mark_laid(
+    sheet: CharacterSheet,
+    instance: ConditionInstance,
+    scene: Scene | None,
+) -> None:
+    """Record that the place the character stands in laid ``instance`` during ``scene``.
+
+    A condition that comes to a scene it was not laid during first keeps its times with the
+    scene it leaves, then takes the times the new scene remembers. With nothing remembered
+    it keeps its own only when it comes from no scene at all.
+    """
+    room_id = sheet.character.location.pk
+    if _laid_here(instance, room_id, scene):
+        return
+    scene_id = scene.pk if scene is not None else None
+    fields = ["place_room", "place_scene"]
+    if instance.place_scene_id != scene_id:
+        if instance.place_scene_id is not None:
+            _keep_attempts(sheet, instance)
+        row = None
+        if scene is not None:
+            row = ScenePlaceStage.objects.filter(
+                scene=scene, character_sheet=sheet, place_condition_id=instance.condition_id
+            ).first()
+        if row is not None:
+            instance.last_resist_attempt_at = row.last_resist_attempt_at
+            instance.last_rally_attempt_at = row.last_rally_attempt_at
+            fields += ["last_resist_attempt_at", "last_rally_attempt_at"]
+        elif instance.place_scene_id is not None:
+            instance.last_resist_attempt_at = None
+            instance.last_rally_attempt_at = None
+            fields += ["last_resist_attempt_at", "last_rally_attempt_at"]
+    instance.place_room_id = room_id
+    instance.place_scene = scene
+    instance.save(update_fields=fields)
+
+
 def _lay(
-    character: ObjectDB,  # noqa: OBJECTDB_PARAM - a character
+    sheet: CharacterSheet,
     template: ConditionTemplate,
     stage: PlaceStage,
-    tag: str,
+    scene: Scene | None,
 ) -> None:
-    """Make the character carry ``template`` at ``stage``, tagged and held until they leave.
+    """Make the character carry ``template`` at ``stage``, marked as laid by the place they
+    stand in and held until they leave.
 
     The condition's player description is sent only when they carried no instance of it.
     """
+    character = sheet.character
     instance = get_condition_instance(character, template, include_suppressed=True)
     if instance is not None and instance.resolved_at is not None:
         remove_condition(character, template, include_suppressed=True)
         instance = None
     newly_carried = instance is None
     if instance is None:
-        applied = apply_condition(
-            character,
-            template,
-            severity=PLACE_FIRST_STAGE_SEVERITY,
-            source_description=tag,
-        )
+        applied = apply_condition(character, template, severity=PLACE_FIRST_STAGE_SEVERITY)
         if not applied.success or applied.instance is None:
             return
         instance = applied.instance
@@ -325,9 +384,7 @@ def _lay(
             advance_condition_severity(instance, wanted - instance.severity)
         elif instance.severity > wanted:
             decay_condition_severity(instance, instance.severity - wanted)
-    if instance.source_description != tag:
-        instance.source_description = tag
-        instance.save(update_fields=["source_description"])
+    _mark_laid(sheet, instance, scene)
     hold_until_she_leaves(instance)
     if newly_carried and template.player_description:
         tell_condition_change(character, template.player_description)
@@ -382,18 +439,18 @@ def _reconcile(
     wanted_ids = {template.pk for template, _stage in wanted}
     # Removals come first: a Fortified condition left over would prevent its place condition.
     unwanted = [
-        instance.condition
+        instance
         for instance in character.conditions.active()
-        if instance.source_description.startswith(PLACE_CONDITION_SOURCE)
-        and instance.condition_id not in wanted_ids
+        if instance.place_room_id is not None and instance.condition_id not in wanted_ids
     ]
     if not unwanted and not wanted:
         return
     with transaction.atomic():
-        for template in unwanted:
-            remove_condition(character, template)
+        for instance in unwanted:
+            _keep_attempts(sheet, instance)
+            remove_condition(character, instance.condition)
         for template, stage in wanted:
-            _lay(character, template, stage, _source_tag(character.location, scene))
+            _lay(sheet, template, stage, scene)
 
 
 def _remember(
@@ -430,13 +487,10 @@ def _ease(
         return None
     character = sheet.character
     # The authored interaction on the Fortified condition removes the place condition.
-    applied = apply_condition(
-        character,
-        pairing.fortified_condition,
-        source_description=_source_tag(character.location, scene),
-    )
+    applied = apply_condition(character, pairing.fortified_condition)
     if not applied.success or applied.instance is None:
         return None
+    _mark_laid(sheet, applied.instance, scene)
     hold_until_she_leaves(applied.instance)
     _remember(sheet, pairing, scene, PlaceStage.FORTIFIED)
     return PlaceStage.FORTIFIED
@@ -876,6 +930,15 @@ def reset_place_stages_for_room(room: ObjectDB) -> None:  # noqa: OBJECTDB_PARAM
         sheet = occupant.character_sheet
         if sheet is not None:
             reconcile_place_conditions(sheet, scene=None)
+
+
+def end_scene_place_stages(scene: Scene) -> None:
+    """A finished scene's place stages end with it: whoever is still in its room starts over,
+    and the stages it remembered are deleted (a scene with no room included)."""
+    room = scene.room
+    if room is not None:
+        reset_place_stages_for_room(room)
+    ScenePlaceStage.objects.filter(scene=scene).delete()
 
 
 def worst_place_instance(

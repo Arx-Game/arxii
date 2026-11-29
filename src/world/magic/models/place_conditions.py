@@ -11,8 +11,9 @@ from world.magic.constants import PlaceStage
 class ScenePlaceStage(SharedMemoryModel):
     """The stage a character reached against one place condition during one scene.
 
-    A character who leaves the place and comes back in the same scene gets this stage again.
-    A new scene has no row, so the character starts at the first stage.
+    A character who leaves the place and comes back in the same scene gets this stage again,
+    with the Break Free and Rally waits still running. The row is deleted when the scene
+    finishes, so a new scene starts at the first stage.
     """
 
     scene = models.ForeignKey(
@@ -37,6 +38,22 @@ class ScenePlaceStage(SharedMemoryModel):
         max_length=16,
         choices=PlaceStage.choices,
         help_text="The stage the character reached.",
+    )
+    last_resist_attempt_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text=(
+            "The last Break Free against this condition, kept while the character is away so "
+            "that coming back does not reset the wait."
+        ),
+    )
+    last_rally_attempt_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text=(
+            "The last Rally against this condition, kept while the character is away so that "
+            "coming back does not reset the wait."
+        ),
     )
 
     class Meta:

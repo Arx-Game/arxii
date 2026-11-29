@@ -4620,6 +4620,7 @@ def _break_free_blocked(
 
 
 _BREAK_FREE_SPENT_MESSAGE = "You cannot try Break Free again yet."
+_BREAK_FREE_HEADING = "Break Free"
 
 
 def is_place_condition(condition_id: int) -> bool:
@@ -4709,7 +4710,11 @@ def _break_free_from_place(instance: ConditionInstance) -> BreakFreeResult:
 
     ``resist`` applies the result table and moves the stage, so this only reports it.
     """
-    from world.magic.constants import PlaceRollScope, PlaceStage  # noqa: PLC0415
+    from world.magic.constants import (  # noqa: PLC0415
+        PlaceRollScope,
+        PlaceStage,
+        ResistResult,
+    )
     from world.magic.services.place_conditions import resist  # noqa: PLC0415
 
     test = place_test_for(instance.target, instance.condition_id)
@@ -4734,12 +4739,15 @@ def _break_free_from_place(instance: ConditionInstance) -> BreakFreeResult:
         outcome = BreakFreeOutcome.STRENGTHENED
     else:
         outcome = BreakFreeOutcome.HELD
+    heading = f"{_BREAK_FREE_HEADING}: {ResistResult(rolled.result).label}."
     return BreakFreeResult(
         attempted=True,
         broke_free=broke_free,
         outcome=outcome,
-        message=" ".join(rolled.lines),
+        message=" ".join((heading, *rolled.lines)),
         severity_delta=delta,
+        place_result=rolled.result,
+        lines=rolled.lines,
     )
 
 

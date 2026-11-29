@@ -19,6 +19,7 @@ from world.magic.constants import (
     GAIN_BONUS_EXEMPT_SOURCES,
     EffectKind,
     GainSource,
+    PlaceStage,
     TargetKind,
 )
 from world.magic.exceptions import (
@@ -1792,6 +1793,7 @@ def _payer_options_per_thread(  # noqa: PLR0913 - one preview's whole resolution
     """
     from world.magic.services.surroundings import (  # noqa: PLC0415
         card_place_tests,
+        place_hint_stage,
         place_hint_texts,
     )
 
@@ -1803,7 +1805,10 @@ def _payer_options_per_thread(  # noqa: PLR0913 - one preview's whole resolution
         .order_by("resonance__name")
     )
     place_hints = {
-        cr.resonance_id: " ".join(place_hint_texts(tests, cr.resonance, own_cast=False))
+        cr.resonance_id: (
+            " ".join(place_hint_texts(tests, cr.resonance, own_cast=False)),
+            place_hint_stage(tests, cr.resonance),
+        )
         for cr in held
     }
     return [
@@ -1826,7 +1831,7 @@ def _options_for_thread(  # noqa: PLR0913 - one preview row's whole resolution c
     in_combat: bool,
     target: ObjectDB | None,
     kindled: PullKindling,
-    place_hints: Mapping[int, str],
+    place_hints: Mapping[int, tuple[str, PlaceStage | None]],
 ) -> list[PayerOption]:
     """One thread's payer options, the stronger one marked (#5231).
 
@@ -1856,7 +1861,8 @@ def _options_for_thread(  # noqa: PLR0913 - one preview row's whole resolution c
             level_read=reads[i],
             kindled_strength=kindled.tiers.get(cr.resonance_id),
             stronger=stronger[i],
-            place_hint=place_hints[cr.resonance_id],
+            place_hint=place_hints[cr.resonance_id][0],
+            place_hint_stage=place_hints[cr.resonance_id][1],
         )
         for i, cr in enumerate(held)
     ]

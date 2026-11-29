@@ -81,6 +81,9 @@ class BreakFreeResult:
         message: Player-facing description of the result.
         severity_delta: Net severity change (negative = weakened, positive =
             strengthened, 0 = unchanged).
+        place_result: The ``ResistResult`` of a Break Free against a place condition
+            (#3771); "" for every other attempt.
+        lines: What that roll says about the stage, without the result name.
     """
 
     attempted: bool
@@ -88,6 +91,8 @@ class BreakFreeResult:
     outcome: BreakFreeOutcome = BreakFreeOutcome.HELD
     message: str = ""
     severity_delta: int = 0
+    place_result: str = ""
+    lines: tuple[str, ...] = ()
 
 
 class AdvancementResistFailureKind(models.TextChoices):

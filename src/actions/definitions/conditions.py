@@ -77,6 +77,7 @@ class BreakFreeAction(Action):
             attempt_break_free,
             breakable_condition_filter,
         )
+        from world.magic.constants import ResistResult  # noqa: PLC0415
 
         condition_name = kwargs.get("condition_name")
 
@@ -104,9 +105,20 @@ class BreakFreeAction(Action):
         )
 
         result = attempt_break_free(instance, in_combat_tick=False)
+        if not result.place_result:
+            return ActionResult(
+                success=result.broke_free or result.attempted,
+                message=result.message,
+            )
+        # A Critical Failure against a place reads as a failure (#3771).
         return ActionResult(
-            success=result.broke_free or result.attempted,
+            success=result.place_result != ResistResult.CRITICAL_FAILURE,
             message=result.message,
+            data={
+                "result": str(result.place_result),
+                "result_name": str(ResistResult(result.place_result).label),
+                "lines": list(result.lines),
+            },
         )
 
 

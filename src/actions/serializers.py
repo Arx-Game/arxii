@@ -36,6 +36,7 @@ from actions.constants import ActionBackend, ActionCategory, PersonaMenuGroupKey
 from actions.errors import ActionDispatchError
 from actions.result_extraction import extract_dispatch_message_data
 from actions.types import ActionRef, ActionResult, DispatchResult, PersonaMenu, PlayerAction
+from world.magic.constants import PlaceStage
 from world.magic.serializers_substance import SurroundingsLineSerializer
 
 
@@ -137,6 +138,9 @@ class CastResonanceOptionSerializer(serializers.Serializer):
     # The lines about a place that tests this resonance's affinity here (#3771). The card's
     # own surroundings lines carry the default entry's, so a picker swaps them.
     place_hints = serializers.ListField(child=serializers.CharField(), read_only=True)
+    place_hint_stage = serializers.ChoiceField(
+        choices=PlaceStage.choices, allow_null=True, read_only=True
+    )
 
 
 class AvailableEnhancementSerializer(serializers.Serializer):

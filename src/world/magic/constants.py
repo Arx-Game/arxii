@@ -1318,11 +1318,6 @@ class PlaceRollScope(models.TextChoices):
 PLACE_FIRST_STAGE_SEVERITY = 1
 PLACE_SECOND_STAGE_SEVERITY = 2
 
-#: How the ``source_description`` of a condition a place lays begins (#3771). The room and the
-#: scene follow it, so a condition is cleared by where it came from and a finished scene's stage
-#: never carries over.
-PLACE_CONDITION_SOURCE = "resonance environment place"
-
 
 #: The starter power curve as ``(points_reached, power)`` (#5125): the power a caster's summed
 #: Primum points reach. Each extra point buys less than the one before.

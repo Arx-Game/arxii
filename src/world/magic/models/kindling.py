@@ -70,7 +70,8 @@ class KindlingSituation(SituationRequirementMixin, SharedMemoryModel):
         validators=[MinValueValidator(1)],
         help_text=(
             "The strength rank this situation kindles at. Blank takes it from the source: "
-            "the bond tier or the condition severity."
+            "here, the charge step. On a bond or feeling row, the bond tier or the condition "
+            "severity."
         ),
     )
     is_active = models.BooleanField(

@@ -150,13 +150,14 @@ def card_place_tests(
     return lines_cache[key]
 
 
-def place_hint_texts(
+def place_hint_lines(
     tests: Sequence[PlaceTest],
     resonance: Resonance | None,
     *,
     own_cast: bool = True,
-) -> tuple[str, ...]:
-    """What a player reads before working ``resonance`` where ``tests`` apply (#3771).
+) -> tuple[tuple[str, PlaceStage], ...]:
+    """What a player reads before working ``resonance`` where ``tests`` apply (#3771), each
+    line with the stage it speaks about, which the web colours it by.
 
     Empty with no resonance or no test of its affinity. A test at the second stage also says
     what a failed resist does, unless that effect is switched off on the charge step.
@@ -169,11 +170,12 @@ def place_hint_texts(
     """
     if resonance is None:
         return ()
-    texts: list[str] = []
+    lines: dict[str, PlaceStage] = {}
     for test in tests:
         if test.pairing.source_affinity_id != resonance.affinity_id:
             continue
         affinity = test.pairing.source_affinity.name
+        texts: list[str] = []
         if test.stage == PlaceStage.FORTIFIED:
             texts.append(_PLACE_FORTIFIED_LINE)
         elif test.stage == PlaceStage.FIRST:
@@ -185,7 +187,29 @@ def place_hint_texts(
                     texts.append(_PLACE_ADDS_LINE)
             elif test.step.failure_harm or test.step.botch_harm:
                 texts.append(_PLACE_HARMS_LINE)
-    return tuple(dict.fromkeys(texts))
+        for text in texts:
+            lines.setdefault(text, PlaceStage(test.stage))
+    return tuple(lines.items())
+
+
+def place_hint_texts(
+    tests: Sequence[PlaceTest],
+    resonance: Resonance | None,
+    *,
+    own_cast: bool = True,
+) -> tuple[str, ...]:
+    """The words of ``place_hint_lines``."""
+    return tuple(text for text, _stage in place_hint_lines(tests, resonance, own_cast=own_cast))
+
+
+def place_hint_stage(
+    tests: Sequence[PlaceTest],
+    resonance: Resonance | None,
+) -> PlaceStage | None:
+    """The stage the hints for ``resonance`` speak about, the worst first; None with none."""
+    stages = {stage for _text, stage in place_hint_lines(tests, resonance)}
+    order = (PlaceStage.SECOND, PlaceStage.FIRST, PlaceStage.FORTIFIED)
+    return next((stage for stage in order if stage in stages), None)
 
 
 def cast_surroundings_lines(  # noqa: PLR0913 - the caller hands in what it reads once per list
@@ -219,7 +243,7 @@ def cast_surroundings_lines(  # noqa: PLR0913 - the caller hands in what it read
     if tests:
         default = cast_resonance_for(character, technique, sheet=sheet, alt_resonance=alt_resonance)
         lines.extend(
-            SurroundingsLine(kind=SurroundingsKind.HINT, text=text)
-            for text in place_hint_texts(tests, default)
+            SurroundingsLine(kind=SurroundingsKind.HINT, text=text, stage=stage)
+            for text, stage in place_hint_lines(tests, default)
         )
     return lines
