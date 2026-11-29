@@ -15,10 +15,10 @@ from django.db import migrations
 
 #: ``(rank, name, starts_at)``, copied from the starter steps.
 STARTER_RESONANCE_CHARGE_STEPS = (
-    (1, "Faint", 1),
-    (2, "Marked", 25),
-    (3, "Heavy", 60),
-    (4, "Overwhelming", 100),
+    (1, "<Charge Step 1>", 1),
+    (2, "<Charge Step 2>", 25),
+    (3, "<Charge Step 3>", 60),
+    (4, "<Charge Step 4>", 100),
 )
 
 

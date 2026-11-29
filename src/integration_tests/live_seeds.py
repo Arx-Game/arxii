@@ -556,14 +556,14 @@ CHARGED_SPEC_ORRIN = ("e2e_charged_orrin", "Orrin Vell")
 def seed_charged_rooms_spec() -> ChargedRoomsSeed:
     """The Drowned Reliquary and its two visitors, in an ``rt_`` database only (#3771).
 
-    The Reliquary holds Dread (Abyssal) at 60, the Heavy charge step, and a scene runs there.
+    The Reliquary holds Dread (Abyssal) at 60, the third charge step, and a scene runs there.
     Sefa (mostly Primal, partly Abyssal, holds Dread, level 1) waits in the yard outside and
     knows Briar Snare, a Primal technique. Orrin (level 20) stands in the Reliquary. Each
     account logs in with the shared e2e password.
 
     Results are forced through difficulty: the result charts are replaced with three that hold
     one outcome each (a rank or more below is a Failure, level a Partial Success, a rank or
-    more above a Success), and the Heavy step asks the highest level Orrin still beats. So
+    more above a Success), and the third charge step asks the highest level Orrin still beats. So
     every roll Sefa makes against the place fails without worsening, and Orrin's Rally lands.
 
     The server must have been started once on the database, which makes the default home
