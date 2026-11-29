@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from decimal import Decimal
 
     from world.checks.types import CheckResult
-    from world.magic.models import Resonance
+    from world.magic.models import Resonance, Thread
 
 
 @dataclass(frozen=True)
@@ -138,3 +138,42 @@ class BurnPreview:
     available: bool
     parts: tuple[BurnPartPreview, ...] = ()
     ceiling_tier_name: str | None = None
+
+
+@dataclass(frozen=True)
+class SafeAmount:
+    """How much of the Abyss one cast may burn safely, and what is past it (#5347).
+
+    ``thread_share_percent`` is the Abyss's share of everything imbued in the threads she
+    pulled, own-character threads left out. ``spare_control`` is her control over her
+    intensity. ``safe`` is the thread share of the points she reached plus the spare control
+    at ``StrainConfig.safe_burn_per_spare_control`` each. ``abyss_reached`` is the Abyssal
+    points the burn reached, and ``surplus`` is what is past ``safe`` (0 when ``waived``).
+    ``waived`` is True in a non-lethal combat encounter, where the surplus costs nothing.
+    """
+
+    thread_share_percent: int
+    spare_control: int
+    safe: int
+    abyss_reached: int
+    surplus: int
+    waived: bool
+
+
+@dataclass
+class SurplusDraw:
+    """What one cast's surplus carries into the draws that spread it (#5347).
+
+    The mishap draw and every Soulfray stage draw of the cast share one ``SurplusDraw``:
+    ``containment`` is the one roll they all use (None when no Soulfray configuration names
+    a resilience check, so each draw falls back to the cast's own roll). ``burned_resonance``
+    is the resonance whose burn reached the most Abyssal points, the origin of a Mage Scar and
+    the resonance a corruption infection lands on. ``lines`` is where each draw writes the
+    sentence for an infection that landed, in the order they landed.
+    """
+
+    surplus: int
+    containment: CheckResult | None
+    burned_resonance: Resonance | None
+    pulled_threads: tuple[Thread, ...]
+    lines: list[str] = field(default_factory=list)

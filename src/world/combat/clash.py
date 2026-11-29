@@ -389,6 +389,9 @@ def commit_to_clash(  # noqa: PLR0913, PLR0915
         targets=targets,
         confirm_soulfray_risk=True,
         lethal=clash.encounter.is_lethal,
+        # #5347: the Abyss burned past the safe amount costs only resonance in a fight
+        # nobody can die in.
+        surplus_waived=not clash.encounter.is_lethal,
         strain_config=config_strain,
         cast_check=cast_check,
         # #4736: a burn declared with this clash contribution's pull strains it, once.

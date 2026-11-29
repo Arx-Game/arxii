@@ -25,9 +25,11 @@ if TYPE_CHECKING:
     from actions.models.action_templates import ConsequencePool
     from actions.models.consequence_pools import ConsequencePoolEntry
     from actions.types import WeightedConsequence
-    from world.checks.types import CheckResult
+    from world.checks.types import CheckResult, ResolutionContext
     from world.conditions.models import ConditionStage, ConditionTemplate
     from world.magic.models import CharacterAnima
+    from world.magic.models.affinity import Affinity
+    from world.magic.types.burn import SurplusDraw
     from world.mechanics.types import AppliedEffect
 
 
@@ -284,6 +286,7 @@ def _handle_soulfray_accumulation(  # noqa: PLR0913
     technique_check_result: CheckResult | None,
     lethal: bool = True,
     anima_current: int = 0,
+    surplus: SurplusDraw | None = None,
 ) -> SoulfrayResult:
     """Handle Soulfray severity accumulation, stage advancement, and consequence pool.
 
@@ -361,6 +364,7 @@ def _handle_soulfray_accumulation(  # noqa: PLR0913
         soulfray_config=soulfray_config,
         technique_check_result=technique_check_result,
         lethal=lethal,
+        surplus=surplus,
     )
 
     return SoulfrayResult(
@@ -382,6 +386,7 @@ def accumulate_soulfray(  # noqa: PLR0913
     check_result: CheckResult | None,
     lethal: bool = True,
     defer_reveal: bool = False,
+    surplus: SurplusDraw | None = None,
 ) -> SoulfrayResult | None:
     """Accumulate Soulfray severity from the pool state and apply stage consequences.
 
@@ -393,6 +398,9 @@ def accumulate_soulfray(  # noqa: PLR0913
     A dramatic stage draw's outcome wheel (``result.reveal``, #4089) is sent to the
     roller on commit. ``defer_reveal=True`` skips that send: the caller plays the
     reveal itself, in order with its own wheels, and must never drop it.
+
+    ``surplus`` (#5347) is the cast's surplus of the Abyss: its one containment roll replaces
+    the stage draw's own resilience roll, and its infection rows can land.
     """
     if not soulfray_config:
         return None
@@ -413,6 +421,7 @@ def accumulate_soulfray(  # noqa: PLR0913
         technique_check_result=check_result,
         lethal=lethal,
         anima_current=anima.current,
+        surplus=surplus,
     )
     if result.reveal is not None and not defer_reveal:
         reveal = result.reveal
@@ -421,50 +430,92 @@ def accumulate_soulfray(  # noqa: PLR0913
     return result
 
 
-def _fire_stage_consequence_pool(
+def surplus_context(character: ObjectDB, surplus: SurplusDraw | None) -> ResolutionContext:  # noqa: OBJECTDB_PARAM
+    """The resolution context a mishap or Soulfray stage draw applies its consequence in.
+
+    It carries the cast's surplus, the resonance whose burn reached the most Abyssal points and
+    the threads the cast pulled (#5347), so an infection row knows what it spreads and where.
+    """
+    from world.checks.types import ResolutionContext  # noqa: PLC0415
+
+    if surplus is None:
+        return ResolutionContext(character=character)
+    return ResolutionContext(
+        character=character,
+        surplus=surplus.surplus,
+        burned_resonance=surplus.burned_resonance,
+        pulled_threads=surplus.pulled_threads,
+    )
+
+
+def record_infection_lines(surplus: SurplusDraw | None, applied: Sequence[AppliedEffect]) -> None:
+    """Add the sentence of each infection that landed in ``applied`` to ``surplus.lines``."""
+    if surplus is None:
+        return
+    from world.checks.constants import EffectType  # noqa: PLC0415
+
+    for effect in applied:
+        if effect.effect_type == EffectType.INFECT_FROM_SURPLUS and effect.applied:
+            surplus.lines.extend(effect.description.splitlines())
+
+
+def roll_containment(
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - the caster, any puppet with a check
+    *,
+    abyss_affinity: Affinity,
+    control: int,
+    intensity: int,
+    config: SoulfrayConfig,
+) -> CheckResult:
+    """The one roll that contains a cast's surplus of the Abyss (#5347).
+
+    The Soulfray resilience roll, plus her skill in the Abyss's affinity and her control
+    against her intensity: ``control - intensity`` counts as a modifier, so spare control
+    helps her and a surplus of intensity hurts. The mishap draw and every Soulfray stage draw
+    of the cast read this one roll.
+
+    The maintainer's rule (2026-11-29): "someone makes an affinity check to try to contain the
+    damage afterwards, using their Affinity skill, probably also with the current
+    control/intensity weighted in."
+    """
+    from world.checks.services import (  # noqa: PLC0415
+        difficulty_points,
+        perform_check_with_modifiers,
+    )
+    from world.magic.constants import MagicActivity  # noqa: PLC0415
+    from world.magic.services.magic_skills import activity_skill_terms  # noqa: PLC0415
+    from world.magic.services.resonance_checks import affinity_skill_terms  # noqa: PLC0415
+
+    return perform_check_with_modifiers(
+        character=character,
+        check_type=config.resilience_check_type,
+        target_difficulty=difficulty_points(config.base_check_difficulty_level),
+        extra_modifiers=control - intensity,
+        extra_traits=(
+            *activity_skill_terms(MagicActivity.SOULFRAY_RESILIENCE),
+            *affinity_skill_terms(abyss_affinity),
+        ),
+    )
+
+
+def _stage_resilience_check(
     *,
     character: ObjectDB,
-    current_stage: ConditionStage | None,
+    current_stage: ConditionStage,
     soulfray_config: SoulfrayConfig,
     technique_check_result: CheckResult | None,
-    lethal: bool,
-) -> tuple[CheckResult | None, AppliedEffect | None, SoulfrayReveal | None]:
-    """Fire a Soulfray stage's consequence pool: ``(resilience_check, applied, reveal)``.
-
-    When ``lethal`` is False, ``character_loss`` consequences are filtered out of the
-    pool before selection, so a non-lethal cast can never roll a death consequence.
-    ``reveal`` is the draw's outcome wheel (#4089), built from the UNFILTERED tier,
-    or ``None`` when the drawn tier is routine or nothing was drawn.
-    """
-    from world.checks.consequence_resolution import (  # noqa: PLC0415
-        apply_resolution,
-        select_consequence_from_result,
-    )
+) -> CheckResult:
+    """The resilience roll a Soulfray stage draw makes on its own (no surplus)."""
     from world.checks.constants import ModifierSourceKind  # noqa: PLC0415
     from world.checks.services import (  # noqa: PLC0415
         difficulty_points,
         perform_check_with_modifiers,
     )
-    from world.checks.types import ModifierContribution, ResolutionContext  # noqa: PLC0415
+    from world.checks.types import ModifierContribution  # noqa: PLC0415
     from world.conditions.models import ConditionCheckModifier  # noqa: PLC0415
     from world.magic.constants import MagicActivity  # noqa: PLC0415
     from world.magic.models import TechniqueOutcomeModifier  # noqa: PLC0415
     from world.magic.services.magic_skills import activity_skill_terms  # noqa: PLC0415
-
-    if not current_stage or not current_stage.consequence_pool_id:
-        return None, None, None
-
-    from actions.services import get_effective_consequences  # noqa: PLC0415
-
-    all_consequences = get_effective_consequences(current_stage.consequence_pool)
-    consequences = all_consequences
-    if not lethal:
-        # Non-lethal: a cast can never roll a character_loss consequence. The wheel
-        # still shows those rows (built from all_consequences below) and spins past
-        # them: a player never learns a modifier removed an option (#4089 ruling).
-        consequences = [wc for wc in all_consequences if not wc.character_loss]
-    if not consequences:
-        return None, None, None
 
     # 1. Stage penalty via ConditionCheckModifier
     stage_modifier = 0
@@ -505,7 +556,7 @@ def _fire_stage_consequence_pool(
                 value=outcome_modifier,
             )
         )
-    resilience_check = perform_check_with_modifiers(
+    return perform_check_with_modifiers(
         character=character,
         check_type=soulfray_config.resilience_check_type,
         target_difficulty=difficulty_points(soulfray_config.base_check_difficulty_level),
@@ -513,9 +564,62 @@ def _fire_stage_consequence_pool(
         extra_traits=activity_skill_terms(MagicActivity.SOULFRAY_RESILIENCE),
     )
 
+
+def _fire_stage_consequence_pool(  # noqa: PLR0913 - the stage, its config, the cast's rolls
+    *,
+    character: ObjectDB,
+    current_stage: ConditionStage | None,
+    soulfray_config: SoulfrayConfig,
+    technique_check_result: CheckResult | None,
+    lethal: bool,
+    surplus: SurplusDraw | None = None,
+) -> tuple[CheckResult | None, AppliedEffect | None, SoulfrayReveal | None]:
+    """Fire a Soulfray stage's consequence pool: ``(resilience_check, applied, reveal)``.
+
+    When ``lethal`` is False, ``character_loss`` consequences are filtered out of the
+    pool before selection, so a non-lethal cast can never roll a death consequence. A row
+    that spreads an infection is dropped the same way when the cast has no surplus (#5347).
+    With a surplus the draw uses the cast's one containment roll and not its own resilience
+    roll (#5347).
+    ``reveal`` is the draw's outcome wheel (#4089), built from the UNFILTERED tier,
+    or ``None`` when the drawn tier is routine or nothing was drawn.
+    """
+    from world.checks.consequence_resolution import (  # noqa: PLC0415
+        apply_resolution,
+        select_consequence_from_result,
+    )
+
+    if not current_stage or not current_stage.consequence_pool_id:
+        return None, None, None
+
+    from actions.services import get_effective_consequences  # noqa: PLC0415
+    from world.magic.services.surplus import without_infection_rows  # noqa: PLC0415
+
+    all_consequences = get_effective_consequences(current_stage.consequence_pool)
+    consequences = without_infection_rows(all_consequences, surplus.surplus if surplus else 0)
+    if not lethal:
+        # Non-lethal: a cast can never roll a character_loss consequence. The wheel
+        # still shows those rows (built from all_consequences below) and spins past
+        # them: a player never learns a modifier removed an option (#4089 ruling).
+        consequences = [wc for wc in consequences if not wc.character_loss]
+    if not consequences:
+        return None, None, None
+
+    resilience_check = (
+        surplus.containment
+        if surplus is not None and surplus.containment is not None
+        else _stage_resilience_check(
+            character=character,
+            current_stage=current_stage,
+            soulfray_config=soulfray_config,
+            technique_check_result=technique_check_result,
+        )
+    )
+
     # Select and apply consequence
     pending = select_consequence_from_result(character, resilience_check, consequences)
-    applied = apply_resolution(pending, ResolutionContext(character=character))
+    applied = apply_resolution(pending, surplus_context(character, surplus))
+    record_infection_lines(surplus, applied)
     if lethal and pending.selected_consequence.character_loss:
         _resolve_soulfray_character_loss(character)
     reveal = _soulfray_reveal(
@@ -605,22 +709,29 @@ def _resolve_mishap(
     character: ObjectDB,
     pool: ConsequencePool,
     check_result: CheckResult,
+    surplus: SurplusDraw | None = None,
 ) -> MishapResult | None:
-    """Resolve a mishap rider using the main check result."""
+    """Resolve a mishap rider using the main check result.
+
+    With a surplus (#5347) the caller passes the cast's containment roll as ``check_result``.
+    A row that spreads an infection is dropped when the cast has no surplus.
+    """
     from actions.services import get_effective_consequences  # noqa: PLC0415
     from world.checks.consequence_resolution import (  # noqa: PLC0415
         apply_resolution,
         select_consequence_from_result,
     )
-    from world.checks.types import ResolutionContext  # noqa: PLC0415
+    from world.magic.services.surplus import without_infection_rows  # noqa: PLC0415
 
-    consequences = get_effective_consequences(pool)
+    consequences = without_infection_rows(
+        get_effective_consequences(pool), surplus.surplus if surplus else 0
+    )
     if not consequences:
         return None
 
     pending = select_consequence_from_result(character, check_result, consequences)
-    context = ResolutionContext(character=character)
-    applied = apply_resolution(pending, context)
+    applied = apply_resolution(pending, surplus_context(character, surplus))
+    record_infection_lines(surplus, applied)
 
     return MishapResult(
         consequence_label=pending.selected_consequence.label,

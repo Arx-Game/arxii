@@ -857,6 +857,17 @@ class TechniqueResultSerializer(serializers.Serializer):
     # #5308: the sentence telling the caster what their affinity check made the cast worth, the
     # same one telnet prints (empty when every worth is 100).
     worth_line = serializers.SerializerMethodField()
+    # #5347: the sentences about the Abyss past the safe amount, the same ones telnet prints
+    # (empty when the cast had no surplus).
+    containment_lines = serializers.SerializerMethodField()
+
+    @extend_schema_field(serializers.ListField(child=serializers.CharField()))
+    def get_containment_lines(self, obj: object) -> list[str]:
+        from world.magic.types import TechniqueUseResult  # noqa: PLC0415
+
+        if not isinstance(obj, TechniqueUseResult):
+            return []
+        return list(obj.containment_lines)
 
     @extend_schema_field(serializers.CharField())
     def get_worth_line(self, obj: object) -> str:

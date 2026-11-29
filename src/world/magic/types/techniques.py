@@ -12,6 +12,7 @@ if TYPE_CHECKING:
     from world.checks.types import CheckResult
     from world.conditions.models import ConditionStage
     from world.magic.models import KindledStrengthTier, Resonance, Restriction, Technique
+    from world.magic.types.burn import SafeAmount
     from world.magic.types.drift import FocusOutcome
     from world.magic.types.substance import SubstanceCallUp
     from world.mechanics.types import AppliedEffect
@@ -196,3 +197,9 @@ class TechniqueUseResult:
     #: worth, as affinity id to percent. Empty when no check rolled for this cast; a caller
     #: that tells the caster reads it through ``worth_clause``.
     worth_by_affinity: Mapping[int, int] = field(default_factory=dict)
+    #: #5347: the safe amount of the Abyss for this cast and the surplus past it, or ``None``
+    #: when the cast burned nothing. ``containment_lines`` are the sentences telnet printed
+    #: about the surplus (how far past safe, then what each infection did); the web cast
+    #: result carries the same ones.
+    safe: SafeAmount | None = None
+    containment_lines: tuple[str, ...] = ()

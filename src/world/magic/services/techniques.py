@@ -23,7 +23,7 @@ from world.magic.constants import (
     AffinityInteractionKind,
     PowerStage,
 )
-from world.magic.models import CharacterAnima, IntensityTier
+from world.magic.models import CharacterAnima, IntensityTier, SoulfrayConfig
 from world.magic.services.anima import deduct_anima
 from world.magic.services.resonance_environment import (
     evaluate_resonance_environment,
@@ -33,15 +33,23 @@ from world.magic.services.soulfray import (
     _resolve_mishap,
     accumulate_soulfray,
     get_soulfray_warning,
+    roll_containment,
     select_mishap_pool,
 )
 from world.magic.services.strain import strain_to_intensity
+from world.magic.services.surplus import (
+    abyssal_affinity,
+    burned_abyss_resonance,
+    declared_combat_burn,
+    safe_amount,
+)
 from world.magic.types import (
     AnimaCostResult,
     ResonanceInvolvement,
     RuntimeTechniqueStats,
     TechniqueUseResult,
 )
+from world.magic.types.burn import SurplusDraw
 from world.magic.types.power_ledger import PowerLedger, PowerLedgerBuilder
 from world.magic.types.pull import ResolvedPullEffect
 from world.mechanics.constants import (
@@ -60,12 +68,12 @@ if TYPE_CHECKING:
     from world.checks.types import CheckResult
     from world.combat.models import CombatPull
     from world.forms.models import FormCombatProfile
-    from world.magic.models import Resonance, Restriction, Technique
+    from world.magic.models import Resonance, Restriction, Technique, Thread
     from world.magic.services.fury import FuryCast
     from world.magic.services.power_terms import ApplicableThread
     from world.magic.services.resonance_environment import ResonanceEnvironmentEffect
     from world.magic.types import MishapResult
-    from world.magic.types.burn import BurnResult
+    from world.magic.types.burn import BurnResult, SafeAmount
     from world.magic.types.magic_skills import CastCheck
     from world.magic.types.personalization import PricePayment
     from world.magic.types.pull import CastPullDeclaration
@@ -283,28 +291,6 @@ def _add_payer_spends(
         share = each + (remainder if index == 0 else 0)
         entry = spends.setdefault(payer.pk, (payer, _PullSpend()))
         entry[1].raw += share
-
-
-def _combat_burn_strain_units(character: ObjectDB, combat_burn_for: str) -> int:
-    """Strain units this round's combat pull burned for the action ``combat_burn_for``.
-
-    The burn was resolved, debited and valued at declaration (``commit_combat_pull``);
-    it strains only the action it was declared with, once.
-    """
-    if not combat_burn_for:
-        return 0
-    from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415
-
-    try:
-        active_pulls = character.combat_pulls.active()
-    except ObjectDoesNotExist:
-        return 0
-    return sum(
-        part.strain_units
-        for pull in active_pulls
-        if pull.burned_for == combat_burn_for
-        for part in pull.burn_parts.all()
-    )
 
 
 def _build_resonance_involvements(  # noqa: PLR0913 - the cast plus its charged pull
@@ -957,15 +943,22 @@ def _resolve_control_mishap(
     character: ObjectDB,
     stats: RuntimeTechniqueStats,
     check_result: CheckResult | None,
+    surplus: SurplusDraw | None = None,
 ) -> MishapResult | None:
-    """Step 8: resolve a control-deficit mishap rider, or ``None`` when none applies."""
-    control_deficit = stats.intensity - stats.control
-    if control_deficit <= 0:
+    """Step 8: resolve a control-deficit mishap rider, or ``None`` when none applies.
+
+    The deficit is her intensity over her control plus the cast's surplus of the Abyss
+    (#5347), so a surplus draws a pool at any anima. With a surplus the draw is rolled on the
+    cast's one containment roll and not on the cast's own roll.
+    """
+    deficit = max(0, stats.intensity - stats.control) + (surplus.surplus if surplus else 0)
+    if deficit <= 0:
         return None
-    pool = select_mishap_pool(control_deficit)
-    if pool is None or check_result is None:
+    pool = select_mishap_pool(deficit)
+    roll = surplus.containment if surplus and surplus.containment is not None else check_result
+    if pool is None or roll is None:
         return None
-    return _resolve_mishap(character, pool, check_result)
+    return _resolve_mishap(character, pool, roll, surplus)
 
 
 def _apply_technique_fatigue_step(
@@ -1317,6 +1310,13 @@ class _CastPreparation:
     #: What the cast resonance's affinity check made the cast worth (#5308), affinity id to
     #: percent; empty when nothing rolled.
     worth_by_affinity: Mapping[int, int] = field(default_factory=dict)
+    #: The safe amount of the Abyss for this cast and the surplus past it (#5347); None when
+    #: the cast burns nothing (or has no sheet). ``surplus_burn`` and ``surplus_threads`` are
+    #: what the surplus's draws read: the burn (non-combat, or rebuilt from the combat pull's
+    #: audit rows) and the threads the cast pulled.
+    safe: SafeAmount | None = None
+    surplus_burn: BurnResult | None = None
+    surplus_threads: tuple[Thread, ...] = ()
 
 
 def _validate_strain_commitment(strain_commitment: int) -> None:
@@ -1713,6 +1713,62 @@ def _resolve_and_settle_price(
     return resolution_result, confirmed
 
 
+def _surplus_draw(
+    *,
+    character: ObjectDB,
+    preparation: _CastPreparation,
+    stats: RuntimeTechniqueStats,
+    config: SoulfrayConfig | None,
+) -> SurplusDraw | None:
+    """The surplus the mishap and Soulfray stage draws of this cast spread, or None.
+
+    None unless the cast burned Abyss past its safe amount. Rolls the one containment roll
+    here (None with no Soulfray configuration naming a resilience check, so each draw falls
+    back to the cast's own roll).
+    """
+    safe = preparation.safe
+    if safe is None or safe.surplus <= 0:
+        return None
+    abyss = abyssal_affinity()
+    if abyss is None:
+        return None
+    containment = (
+        roll_containment(
+            character,
+            abyss_affinity=abyss,
+            control=stats.control,
+            intensity=stats.intensity,
+            config=config,
+        )
+        if config is not None and config.resilience_check_type_id is not None
+        else None
+    )
+    return SurplusDraw(
+        surplus=safe.surplus,
+        containment=containment,
+        burned_resonance=burned_abyss_resonance(preparation.surplus_burn, abyss),
+        pulled_threads=preparation.surplus_threads,
+    )
+
+
+def _tell_containment(
+    character: ObjectDB, safe: SafeAmount | None, draw: SurplusDraw | None
+) -> tuple[str, ...]:
+    """The sentences about this cast's surplus, and tell the caster them after the cast.
+
+    The first says how far past safe she went; the rest say what landed from each infection.
+    The web cast result carries the same sentences.
+    """
+    if safe is None or draw is None:
+        return ()
+    lines = (
+        f"You pushed {safe.surplus} of the Abyss past safe. Rolling to contain it.",
+        *draw.lines,
+    )
+    transaction.on_commit(lambda: [character.msg(line) for line in lines])
+    return lines
+
+
 def _complete_technique_cast(  # noqa: PLR0913
     *,
     character,
@@ -1759,25 +1815,32 @@ def _complete_technique_cast(  # noqa: PLR0913
         price_payment=price_payment,
     )
     effective_check_result = _resolve_check_result(check_result, resolution_result)
-    from world.magic.models import SoulfrayConfig  # noqa: PLC0415
-
+    soulfray_config = SoulfrayConfig.objects.cached_singleton()
+    surplus_draw = _surplus_draw(
+        character=character, preparation=preparation, stats=stats, config=soulfray_config
+    )
     soulfray_result = accumulate_soulfray(
         character=character,
         anima=anima,
         deficit=deficit,
-        soulfray_config=SoulfrayConfig.objects.cached_singleton(),
+        soulfray_config=soulfray_config,
         check_result=effective_check_result,
         lethal=lethal,
         defer_reveal=defer_soulfray_reveal,
+        surplus=surplus_draw,
     )
     # An ultimate never mishaps (#4147): it may vary good to spectacular, never go wrong.
     mishap = (
         None
         if technique.is_ultimate
         else _resolve_control_mishap(
-            character=character, stats=stats, check_result=effective_check_result
+            character=character,
+            stats=stats,
+            check_result=effective_check_result,
+            surplus=surplus_draw,
         )
     )
+    containment_lines = _tell_containment(character, preparation.safe, surplus_draw)
     sheet = _get_character_sheet(character)
     _apply_technique_fatigue_step(
         sheet=sheet,
@@ -1820,6 +1883,8 @@ def _complete_technique_cast(  # noqa: PLR0913
         substance_call_up=substance_call_up,
         focus=focus_outcome,
         worth_by_affinity=preparation.worth_by_affinity,
+        safe=preparation.safe,
+        containment_lines=containment_lines,
     )
     from world.magic.audere import maybe_create_audere_offer  # noqa: PLC0415
 
@@ -1882,8 +1947,13 @@ def use_technique(  # noqa: PLR0913
     cast_check: CastCheck | None = None,
     combat_burn_for: str = "",
     fury: FuryCast | None = None,
+    surplus_waived: bool = False,
 ) -> TechniqueUseResult:
     """Orchestrate technique use from cost validation through post-cast events.
+
+    ``surplus_waived`` (#5347) is True only for a cast in a non-lethal combat encounter, where
+    the Abyss burned past the safe amount costs only the resonance. A scene cast with no
+    encounter passes False even though it runs ``lethal=False``: that flag only guards death.
 
     ``fury`` (#4738) is the Fury declared with this cast. It surrenders (rolls and lands
     its trade on her engagement) only once the Soulfray gate has passed, and the runtime
@@ -1961,11 +2031,12 @@ def use_technique(  # noqa: PLR0913
         runtime_intensity=stats.intensity,
         situation_ctx=situation_ctx,
     )
-    burn_units = (
-        burn_result.strain_units
-        if burn_result is not None
-        else _combat_burn_strain_units(character, combat_burn_for)
+    # A combat burn was resolved at declaration; read its audited parts and threads back.
+    combat_burn, combat_threads = (
+        (None, ()) if burn_result is not None else declared_combat_burn(character, combat_burn_for)
     )
+    surplus_burn = burn_result if burn_result is not None else combat_burn
+    burn_units = surplus_burn.strain_units if surplus_burn is not None else 0
     if burn_units > 0:
         strain_power_bonus = _strain_power_bonus(
             effective_strain + burn_units, strain_config, strain_power_enabled
@@ -2013,6 +2084,19 @@ def use_technique(  # noqa: PLR0913
         fury.settle()
     preparation.strain_power_bonus = strain_power_bonus
     preparation.combat_burn_for = combat_burn_for
+    surplus_threads = tuple(cast_pull.threads) if cast_pull is not None else combat_threads
+    preparation.surplus_burn = surplus_burn
+    preparation.surplus_threads = surplus_threads
+    cast_sheet = _get_character_sheet(character)
+    if surplus_burn is not None and cast_sheet is not None:
+        preparation.safe = safe_amount(
+            sheet=cast_sheet,
+            threads=surplus_threads,
+            burn=surplus_burn,
+            control=stats.control,
+            intensity=stats.intensity,
+            waived=surplus_waived,
+        )
     # Resolution may supply an explicit check result; retain it over extraction.
     # The price settles with resolve_fn in one savepoint (_resolve_and_settle_price).
     return _complete_technique_cast(

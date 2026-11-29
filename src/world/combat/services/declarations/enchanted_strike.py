@@ -479,6 +479,9 @@ def resolve_enchanted_strike(
         combat_burn_for=PullBurnAction.CAST,
         targets=_build_affected_targets(participant, action),
         lethal=participant.encounter.is_lethal,
+        # #5347: the Abyss burned past the safe amount costs only resonance in a fight
+        # nobody can die in.
+        surplus_waived=not participant.encounter.is_lethal,
         cast_check=cast_check,
         power_intensity_bonus=signature_intensity_delta(character, technique)
         + _vulnerability_intensity_bonus(action),

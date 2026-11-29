@@ -808,7 +808,13 @@ def _apply_magical_scars(
             skip_reason=_NO_SHEET_SKIP_REASON,
         )
 
-    affinity, resonance = _derive_alteration_origin(target)
+    # A cast's surplus marks the scar with the Abyss she burned (#5347); otherwise her
+    # most recently earned resonance does.
+    if context.burned_resonance is not None:
+        resonance = context.burned_resonance
+        affinity = resonance.affinity
+    else:
+        affinity, resonance = _derive_alteration_origin(target)
     if affinity is None or resonance is None:
         return AppliedEffect(
             effect_type=EffectType.MAGICAL_SCARS,
@@ -1800,6 +1806,51 @@ def _reveal_primum(
     )
 
 
+def _apply_surplus_infection(
+    effect: "ConsequenceEffect",
+    context: "ResolutionContext",
+) -> AppliedEffect:
+    """Spread a cast's surplus of the Abyss into the caster's threads, aura or corruption.
+
+    The row moves ``max(1, floor(surplus x surplus_percent / 100))`` points into
+    ``infection_target`` (#5347). The surplus is the caster's own, so it always lands on
+    ``context.character``. Nothing moves, and nothing raises, when the cast has no surplus, the
+    caster has no sheet, or no Fall rate is authored for the pair.
+    """
+    from world.magic.services.surplus import infection_points, spread_surplus  # noqa: PLC0415
+
+    if context.surplus <= 0:
+        return AppliedEffect(
+            effect_type=EffectType.INFECT_FROM_SURPLUS,
+            description="No surplus to spread",
+            applied=False,
+            skip_reason="No surplus",
+        )
+    try:
+        sheet: CharacterSheet = context.character.sheet_data
+    except (AttributeError, ObjectDoesNotExist):
+        return AppliedEffect(
+            effect_type=EffectType.INFECT_FROM_SURPLUS,
+            description=_NO_SHEET_DESCRIPTION,
+            applied=False,
+            skip_reason=_NO_SHEET_SKIP_REASON,
+        )
+    points = infection_points(context.surplus, effect.surplus_percent)
+    lines = spread_surplus(
+        sheet,
+        target=effect.infection_target,
+        points=points,
+        threads=context.pulled_threads,
+        burned_resonance=context.burned_resonance,
+    )
+    return AppliedEffect(
+        effect_type=EffectType.INFECT_FROM_SURPLUS,
+        description="\n".join(lines) if lines else "Nothing spread",
+        applied=bool(lines),
+        skip_reason="" if lines else "Nothing spread",
+    )
+
+
 # ---------------------------------------------------------------------------
 # Handler registry
 # ---------------------------------------------------------------------------
@@ -1835,4 +1886,5 @@ _HANDLER_REGISTRY: dict[str, type[None] | object] = {
     EffectType.INTOXICATE: _intoxicate,
     EffectType.TECHNIQUE_TRAINING: _technique_training,
     EffectType.REVEAL_PRIMUM: _reveal_primum,
+    EffectType.INFECT_FROM_SURPLUS: _apply_surplus_infection,
 }

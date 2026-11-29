@@ -150,6 +150,9 @@ def resolve_combat_technique(
         combat_burn_for=PullBurnAction.CAST,
         targets=targets,
         lethal=encounter.is_lethal,
+        # #5347: the Abyss burned past the safe amount costs only resonance in a fight
+        # nobody can die in.
+        surplus_waived=not encounter.is_lethal,
         cast_check=cast_check,
         fury=fury,
         power_intensity_bonus=sig_intensity_delta + _vulnerability_intensity_bonus(action),
