@@ -71,27 +71,33 @@ function VersionList({
 }) {
   if (!versions || versions.length === 0) return null;
   return (
-    <ul className="help-versions" aria-label="Earlier versions">
-      {versions.map((version) => (
-        <li key={version.id}>
-          <span className="help-version-what">
-            <span className="help-version-text">{version.text}</span>
-            <span>
-              {new Date(version.created_at).toLocaleString()}
-              {version.saved_by ? ` · ${version.saved_by}` : ''}
+    <>
+      <p className="help-versions-label">Earlier versions</p>
+      <ul className="help-versions" aria-label="Earlier versions">
+        {versions.map((version) => (
+          <li key={version.id}>
+            <span className="help-version-what">
+              <span className="help-version-text">{version.text}</span>
+              <span className="help-version-when">
+                {new Date(version.created_at).toLocaleString(undefined, {
+                  dateStyle: 'medium',
+                  timeStyle: 'short',
+                })}
+                {version.saved_by ? ` · ${version.saved_by}` : ''}
+              </span>
             </span>
-          </span>
-          <button
-            type="button"
-            className="help-close"
-            disabled={busy}
-            onClick={() => onRestore(version)}
-          >
-            Restore
-          </button>
-        </li>
-      ))}
-    </ul>
+            <button
+              type="button"
+              className="help-close"
+              disabled={busy}
+              onClick={() => onRestore(version)}
+            >
+              Restore
+            </button>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 

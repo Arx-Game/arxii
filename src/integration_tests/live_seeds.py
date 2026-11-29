@@ -4230,6 +4230,7 @@ class HelpEntriesSeed:
     beginnings_entry_id: int
     heritage_entry_id: int
     beginnings_row_name: str
+    area_name: str
     beginnings_hover: str
     beginnings_text: str
     heritage_paragraph: str
@@ -4244,6 +4245,7 @@ HELP_BEGINNINGS_TEXT = (
 HELP_HERITAGE_PARAGRAPH = "Beginnings, species and gender decide what your character is."
 HELP_HOSTILE_TEXT = '<script>window.helpHacked = true</script><img src="x" onerror="alert(1)">'
 HELP_ROW_NAME = "Helpside Ward"
+HELP_AREA_NAME = "Helpside Area"
 
 
 def _help_spec_draft(account: AccountDB) -> None:
@@ -4266,7 +4268,7 @@ def _help_spec_draft(account: AccountDB) -> None:
         name="Helpside", defaults={"description": "A place to begin."}
     )
     area, _ = StartingArea.objects.get_or_create(
-        name="Helpside Area",
+        name=HELP_AREA_NAME,
         defaults={
             "description": "A place to begin.",
             "realm": realm,
@@ -4307,8 +4309,10 @@ def seed_help_entries_spec(*, username: str) -> HelpEntriesSeed:
     """A player and a staff account, each with a draft on the Heritage stage, and help (#5346).
 
     The Heritage stage's headings are set to "Your Heritage" (with a paragraph under it),
-    "Beginnings" and "Gender". Three help entries exist: "Beginnings" (mouse-over text, a main
-    text of two paragraphs, the alias "beginning"), "Your Heritage" (a main text only) and one
+    "Beginnings" and "Gender", and the Origin stage's to "Choose Your Origin", which has an
+    entry, as does the starting area the stage lists. Three more help entries exist:
+    "Beginnings" (mouse-over text, a main text of two paragraphs, the alias "beginning"),
+    "Your Heritage" (a main text only) and one
     named after the beginning the stage lists, whose text is a script tag and an image tag
     with an error handler. No entry is named "Gender". Every run puts all of it back to this
     state and forgets the earlier versions, so a second run of the spec starts the same way.
@@ -4326,6 +4330,7 @@ def seed_help_entries_spec(*, username: str) -> HelpEntriesSeed:
     _help_spec_draft(staff)
 
     copy = {
+        "origin_heading": "Choose Your Origin",
         "heritage_heading": "Your Heritage",
         "heritage_intro": HELP_HERITAGE_PARAGRAPH,
         "heritage_beginnings_heading": "Beginnings",
@@ -4339,12 +4344,23 @@ def seed_help_entries_spec(*, username: str) -> HelpEntriesSeed:
 
     # Only the entries this seed and its spec make, by name: never the whole table.
     HelpEntry.objects.filter(
-        db_key__in=["Beginnings", "Your Heritage", "Heritage", "Gender", HELP_ROW_NAME]
+        db_key__in=[
+            "Beginnings",
+            "Your Heritage",
+            "Heritage",
+            "Gender",
+            "Choose Your Origin",
+            HELP_ROW_NAME,
+            HELP_AREA_NAME,
+        ]
     ).delete()
     beginnings = create_help_entry("Beginnings", HELP_BEGINNINGS_TEXT, aliases=["beginning"])
     HelpHoverText.objects.create(entry=beginnings, text=HELP_BEGINNINGS_HOVER)
     heritage = create_help_entry("Your Heritage", "What your character is, before anything else.")
     create_help_entry(HELP_ROW_NAME, HELP_HOSTILE_TEXT)
+    origin = create_help_entry("Choose Your Origin", "Where your character's story begins.")
+    HelpHoverText.objects.create(entry=origin, text="The realm your character starts in.")
+    create_help_entry(HELP_AREA_NAME, "A place that already opens its own lore.")
 
     return HelpEntriesSeed(
         player_username=player.username,
@@ -4354,6 +4370,7 @@ def seed_help_entries_spec(*, username: str) -> HelpEntriesSeed:
         beginnings_entry_id=beginnings.pk,
         heritage_entry_id=heritage.pk,
         beginnings_row_name=HELP_ROW_NAME,
+        area_name=HELP_AREA_NAME,
         beginnings_hover=HELP_BEGINNINGS_HOVER,
         beginnings_text=HELP_BEGINNINGS_TEXT,
         heritage_paragraph=HELP_HERITAGE_PARAGRAPH,

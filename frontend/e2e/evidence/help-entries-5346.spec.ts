@@ -36,6 +36,7 @@ interface Seed {
   beginnings_entry_id: number;
   heritage_entry_id: number;
   beginnings_row_name: string;
+  area_name: string;
   beginnings_hover: string;
   beginnings_text: string;
   heritage_paragraph: string;
@@ -144,6 +145,21 @@ test.describe('Help entries on headings and field labels (#5346)', () => {
     await expect(aside.locator('.help-card')).toHaveCount(1);
     await word(main, 'Your Heritage').click();
     await expect(aside.locator('.help-card')).toHaveCount(0);
+
+    // Stage one: the heading is linked, and the realm it lists is not, although a help
+    // entry carries the realm's name. A realm is already clickable and opens its own lore.
+    const stages = page.getByRole('navigation', { name: 'Character creation stages' });
+    await stages.getByText('Origin', { exact: true }).click();
+    await expect(word(main, 'Choose Your Origin')).toBeVisible();
+    await expect(main.getByText(seed.area_name).first()).toBeVisible();
+    await expect(word(main, seed.area_name)).toHaveCount(0);
+    await word(main, 'Choose Your Origin').hover();
+    await expect(hover).toHaveText('The realm your character starts in.');
+    await shot(testInfo, '05-stage-one-heading-linked-realm-not.png', page);
+    await page.mouse.move(5, 5);
+    // Back to stage two, where the other tests open the draft.
+    await stages.getByText('Heritage', { exact: true }).click();
+    await expect(main.locator('#beginnings')).toBeVisible();
   });
 
   test('a player cannot save anything, whatever request they send', async ({ browser }) => {
@@ -188,8 +204,8 @@ test.describe('Help entries on headings and field labels (#5346)', () => {
   }, testInfo) => {
     const seed = readSeed();
     for (const [name, viewport] of [
-      ['13-narrow-window.png', { width: 1000, height: 800 }],
-      ['14-phone.png', { width: 390, height: 844 }],
+      ['11-narrow-window.png', { width: 1000, height: 800 }],
+      ['12-phone.png', { width: 390, height: 844 }],
     ] as const) {
       const context = await browser.newContext({ viewport });
       const page = await context.newPage();
@@ -285,7 +301,7 @@ test.describe('Help entries on headings and field labels (#5346)', () => {
     expect(errors).toEqual([]);
     await page.mouse.move(5, 5);
     await expect(page.locator('.help-hover')).toHaveCount(0);
-    await shot(testInfo, '12-a-script-shown-as-letters.png', page);
+    await shot(testInfo, '10-a-script-shown-as-letters.png', page);
     await word(main, 'Gender').click();
     await expect(aside.locator('.help-card')).toHaveCount(0);
 
@@ -299,7 +315,7 @@ test.describe('Help entries on headings and field labels (#5346)', () => {
     );
     await expect(editor.getByLabel(/lock|category/i)).toHaveCount(0);
     await expect(editor.getByRole('button', { name: /delete|remove/i })).toHaveCount(0);
-    await shot(testInfo, '05-edit-switched-on.png', page);
+    await shot(testInfo, '06-edit-switched-on.png', page);
 
     // Reword the heading and empty the paragraph. The save asks first and shows what was
     // there; Cancel leaves the page as it was.
@@ -309,7 +325,7 @@ test.describe('Help entries on headings and field labels (#5346)', () => {
     const ask = editor.getByRole('alertdialog');
     await expect(ask).toContainText('Your Heritage');
     await expect(ask).toContainText(seed.heritage_paragraph);
-    await shot(testInfo, '09-the-question-before-a-save.png', page);
+    await shot(testInfo, '07-the-question-before-a-save.png', page);
     await ask.getByRole('button', { name: 'Cancel' }).click();
     await expect(main.getByRole('heading', { level: 1 })).toContainText('Your Heritage');
     await expect(main.getByText(seed.heritage_paragraph)).toBeVisible();
@@ -328,12 +344,16 @@ test.describe('Help entries on headings and field labels (#5346)', () => {
     expect(renamed.name).toBe('Heritage');
     expect(renamed.aliases).toEqual(['your heritage']);
     expect(renamed.text).toBe('What your character is, before anything else.');
+    await aside.evaluate((el) => el.scrollTo(0, 0));
+    await page.evaluate(() => window.scrollTo(0, 0));
     await shot(testInfo, '08-heading-reworded-help-kept.png', page);
 
     // The emptied paragraph is listed under its field. Restoring puts it back on the page.
     const versions = editor.getByRole('list', { name: 'Earlier versions' });
     await expect(versions.first()).toBeVisible();
-    await shot(testInfo, '11-earlier-versions.png', page);
+    await expect(editor.getByText('Earlier versions').first()).toBeVisible();
+    await editor.getByLabel('Help: mouse-over text').scrollIntoViewIfNeeded();
+    await shot(testInfo, '09-earlier-versions.png', editor);
     await versions.nth(1).getByRole('button', { name: 'Restore' }).click();
     await expect(main.getByText(seed.heritage_paragraph)).toBeVisible();
     await expect(editor.getByLabel('Paragraph under it')).toHaveValue(seed.heritage_paragraph);

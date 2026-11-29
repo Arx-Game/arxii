@@ -68,7 +68,11 @@ function LinkedWord({
       closeDelay={100}
     >
       <HoverCardTrigger asChild>{button}</HoverCardTrigger>
-      <HoverCardContent className="help-hover" align="start">
+      {/* The utilities replace the primitive's own card look (width, border, corners, fill). */}
+      <HoverCardContent
+        className="help-hover w-max rounded-none border-0 bg-foreground px-2.5 py-1.5 text-background shadow-none"
+        align="start"
+      >
         <HelpText text={entry.hover_text} />
       </HoverCardContent>
     </HoverCard>

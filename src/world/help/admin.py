@@ -48,7 +48,7 @@ class ArxHelpEntryForm(EvenniaHelpEntryForm):
     hover_text = forms.CharField(
         label="Mouse-over text",
         required=False,
-        widget=forms.Textarea(attrs={"cols": "100", "rows": "4"}),
+        widget=forms.Textarea(attrs={"rows": "4"}),
         help_text=(
             "Shown on a web page while the mouse rests on the word. Any length. "
             "Telnet help never prints it."

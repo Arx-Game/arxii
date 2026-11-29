@@ -32,8 +32,9 @@
   outline-offset: 3px;
 }
 
+/* The mouse-over: a small dark tip under the word, as the approved demo drew it. */
 .help-hover {
-  width: min(22rem, 80vw);
+  max-width: min(20rem, 80vw);
   font-family: 'EB Garamond', Georgia, serif;
   font-size: 1rem;
   font-weight: 400;
@@ -57,7 +58,8 @@
   /* Named here, not inherited: the edge sheet is drawn outside any page's own fonts. */
   font-family: 'EB Garamond', Georgia, serif;
   border-top: 2px solid hsl(var(--primary));
-  padding: 0.8rem 0 1.1rem;
+  background: color-mix(in oklab, hsl(var(--primary)) 9%, transparent);
+  padding: 0.8rem 0.9rem 1.1rem;
   margin: 0 0 1.6rem;
   color: hsl(var(--foreground));
   font-size: 1rem;
@@ -158,7 +160,7 @@
 }
 .help-versions {
   list-style: none;
-  margin: 0.3rem 0 0;
+  margin: 0.1rem 0 0;
   padding: 0;
   font-family: system-ui, sans-serif;
   font-size: 0.75rem;
@@ -170,16 +172,25 @@
   gap: 0.75rem;
   padding: 0.15rem 0;
 }
+.help-versions-label {
+  margin: 0.35rem 0 0;
+  font-family: system-ui, sans-serif;
+  font-size: 0.75rem;
+  color: hsl(var(--muted-foreground));
+}
 .help-version-what {
   display: grid;
   gap: 0.1rem;
   min-width: 0;
 }
 /* The start of the old text, on one line, so staff can tell the versions apart. */
-.help-version-text {
+.help-version-text,
+.help-version-when {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+.help-version-text {
   color: hsl(var(--foreground));
 }
 .help-editor-actions {
@@ -197,6 +208,7 @@
   color: hsl(var(--primary-foreground));
   background: hsl(var(--primary));
   border: 1px solid hsl(var(--primary));
+  white-space: nowrap;
   cursor: pointer;
 }
 .help-save:disabled {
