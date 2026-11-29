@@ -3243,6 +3243,22 @@ def caster_opposition(instance: ConditionInstance, check_type: CheckType) -> int
     return compute_obstacle_rating(caster, check_type)
 
 
+def break_free_check_type(template: ConditionTemplate) -> CheckType | None:
+    """The check a break-free attempt rolls: the template's own, else its resist check."""
+    return template.break_free_check_type or template.resist_check_type
+
+
+def break_free_difficulty(instance: ConditionInstance, check_type: CheckType) -> int:
+    """The difficulty, in points, of breaking free of (or rallying against) a condition.
+
+    The condition's authored share of a level on top of what its caster opposes with. The
+    break-free attempt, the Rally action and the Break Free line a player reads all use it.
+    """
+    return held_step_points(
+        instance, instance.condition.break_free_difficulty_tenths
+    ) + caster_opposition(instance, check_type)
+
+
 def opponent_condition_opposition(
     objectdb: "ObjectDB",  # noqa: OBJECTDB_PARAM
     check_type: CheckType,
@@ -4616,7 +4632,7 @@ def attempt_break_free(
         instance.last_resist_attempt_at = now
         instance.save(update_fields=["last_resist_attempt_at"])
 
-    check_type = template.break_free_check_type or template.resist_check_type
+    check_type = break_free_check_type(template)
     if check_type is None:
         return BreakFreeResult(
             attempted=False,
@@ -4624,9 +4640,7 @@ def attempt_break_free(
             message="This effect has no break-free check defined.",
         )
 
-    difficulty = held_step_points(
-        instance, template.break_free_difficulty_tenths
-    ) + caster_opposition(instance, check_type)
+    difficulty = break_free_difficulty(instance, check_type)
 
     rally_bonus = instance.pending_rally_bonus
     if rally_bonus > 0:

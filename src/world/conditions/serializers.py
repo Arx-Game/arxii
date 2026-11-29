@@ -481,6 +481,20 @@ class CompulsionSerializer(serializers.Serializer):
         many=True,
         help_text="The resist outcomes that burn part of her reach into a cast; mildest first.",
     )
+    resonance_name = serializers.CharField(
+        allow_null=True,
+        help_text="The resonance a resonance Compulsion presses; null for any other want.",
+    )
+    break_free_mode = serializers.CharField(
+        help_text="The BreakFreeMode value; none means the condition cannot be shaken off.",
+    )
+    break_free_check_name = serializers.CharField(
+        allow_null=True, help_text="The check Break Free rolls; null when it cannot be shaken off."
+    )
+    break_free_difficulty = serializers.IntegerField(
+        allow_null=True,
+        help_text="The Break Free check's difficulty in points; null when it cannot be shaken off.",
+    )
 
 
 def serialize_compulsion_summary(summary: CompulsionSummary | None) -> dict[str, Any] | None:
@@ -507,4 +521,8 @@ def serialize_compulsion_summary(summary: CompulsionSummary | None) -> dict[str,
             {"outcome_name": b.outcome_name, "forced_burn_percent": b.forced_burn_percent}
             for b in summary.forced_burn_bands
         ],
+        "resonance_name": summary.resonance_name,
+        "break_free_mode": summary.break_free_mode,
+        "break_free_check_name": summary.break_free_check_name,
+        "break_free_difficulty": summary.break_free_difficulty,
     }

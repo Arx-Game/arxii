@@ -383,6 +383,10 @@ class CompulsionSummary:
     caller that knows the fight; None when it would strike nobody. ``wants`` is the
     ``CompulsionWant`` value. ``forced_burn_bands`` lists the outcomes that force part of her
     burn reach into a cast, worst outcome last (#5347); empty when none does.
+    ``resonance_name`` is the resonance a resonance compulsion presses (None for any other
+    want, or when none has been laid yet). The ``break_free_*`` fields say how the bearer can
+    shake the condition off: the mode value, the check's name and its difficulty in points
+    (both None when the condition cannot be shaken off).
     """
 
     condition_name: str
@@ -392,3 +396,7 @@ class CompulsionSummary:
     against: list[CompulsionActionCost]
     wants: str = ""
     forced_burn_bands: list[ForcedBurnBand] = field(default_factory=list)
+    resonance_name: str | None = None
+    break_free_mode: str = ""
+    break_free_check_name: str | None = None
+    break_free_difficulty: int | None = None

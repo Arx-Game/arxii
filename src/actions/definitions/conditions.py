@@ -289,8 +289,8 @@ class RallyAction(Action):
         from world.checks.services import perform_check  # noqa: PLC0415
         from world.conditions.services import (  # noqa: PLC0415
             attempt_break_free,
-            caster_opposition,
-            held_step_points,
+            break_free_check_type,
+            break_free_difficulty,
             rally_target_instance,
             record_rally_landed,
         )
@@ -306,15 +306,11 @@ class RallyAction(Action):
                 message="They don't seem to be fighting anything.",
             )
 
-        check_type = (
-            instance.condition.break_free_check_type or instance.condition.resist_check_type
-        )
+        check_type = break_free_check_type(instance.condition)
         if check_type is None:
             return ActionResult(success=False, message="Cannot determine how to rally them.")
 
-        difficulty = held_step_points(
-            instance, instance.condition.break_free_difficulty_tenths
-        ) + caster_opposition(instance, check_type)
+        difficulty = break_free_difficulty(instance, check_type)
 
         result = perform_check(
             actor,

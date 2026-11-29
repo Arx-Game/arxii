@@ -35,6 +35,7 @@ to the first swing, and bystanders get rounds to talk the beast down.
 
 from __future__ import annotations
 
+from dataclasses import replace
 import logging
 import math
 from typing import TYPE_CHECKING
@@ -51,6 +52,7 @@ from world.conditions.control_loss import (
     compulsion_summary_for,
     display_name_of,
     forbidden_rows_for,
+    pressed_resonance_name,
 )
 from world.conditions.types import CompulsionOption, CompulsionSummary
 
@@ -345,6 +347,22 @@ def _summary_options() -> list[CompulsionOption]:
     ]
 
 
+def _pressed_resonance_name(
+    participant: CombatParticipant,
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - the participant's own character
+    compulsion: Compulsion,
+) -> str | None:
+    """The resonance the participant's nudge presses, named for her card (#5347).
+
+    Corruption's Compulsion names none itself, so it reads the one laid in the room's live
+    scene, falling back to the encounter's own, as the cast's forced burn does.
+    """
+    from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
+
+    scene = get_active_scene(character.location) or participant.encounter.scene
+    return pressed_resonance_name(compulsion, character, scene)
+
+
 def compulsion_summary(
     participant: CombatParticipant,
     active_instances: Sequence[ConditionInstance] | None = None,
@@ -364,7 +382,12 @@ def compulsion_summary(
         found = active_resonance_compulsion(character, active_instances)
         if found is None:
             return None
-        return compulsion_summary_for(character, [], found=found)
+        summary = compulsion_summary_for(character, [], found=found)
+        if summary is None:
+            return None
+        return replace(
+            summary, resonance_name=_pressed_resonance_name(participant, character, found[0])
+        )
     opponent = _first_active_opponent(participant)
     technique = compulsion_technique_for(participant.character_sheet)
     target = opponent.name if opponent is not None and technique is not None else None

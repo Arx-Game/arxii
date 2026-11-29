@@ -25,7 +25,7 @@ from world.checks.services import (
     difficulty_step_points,
     load_difficulty_tables,
 )
-from world.conditions.constants import CompulsionWant, ControlLossFiresOn
+from world.conditions.constants import BreakFreeMode, CompulsionWant, ControlLossFiresOn
 from world.conditions.types import (
     CompulsionActionCost,
     CompulsionOption,
@@ -50,6 +50,7 @@ if TYPE_CHECKING:
         ControlLossBand,
         ControlLossTrigger,
     )
+    from world.scenes.models import Scene
 
 
 @dataclass(frozen=True)
@@ -293,7 +294,42 @@ def compulsion_summary_for(
         against=against,
         wants=compulsion.wants,
         forced_burn_bands=_forced_burn_bands(compulsion),
+        **_break_free_fields(instance),
     )
+
+
+def pressed_resonance_name(
+    compulsion: Compulsion,
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - the forms and combat reads hold characters
+    scene: Scene | None,
+) -> str | None:
+    """The resonance a resonance compulsion presses: its own, else the one laid in the scene."""
+    if compulsion.wants != CompulsionWant.WORK_RESONANCE:
+        return None
+    from world.magic.services.forced_burn import compelled_resonance  # noqa: PLC0415
+
+    sheet = character.character_sheet
+    resonance = compelled_resonance(compulsion.resonance, sheet, scene)
+    return resonance.name if resonance is not None else None
+
+
+def _break_free_fields(instance: ConditionInstance) -> dict[str, str | int | None]:
+    """How the bearer shakes the condition off, as the Break Free action rolls it."""
+    from world.conditions.services import (  # noqa: PLC0415
+        break_free_check_type,
+        break_free_difficulty,
+    )
+
+    template = instance.condition
+    mode = str(template.break_free_mode)
+    check_type = break_free_check_type(template)
+    if mode == BreakFreeMode.NONE or check_type is None:
+        return {"break_free_mode": mode}
+    return {
+        "break_free_mode": mode,
+        "break_free_check_name": check_type.name,
+        "break_free_difficulty": break_free_difficulty(instance, check_type),
+    }
 
 
 def _forced_burn_bands(compulsion: Compulsion) -> list[ForcedBurnBand]:

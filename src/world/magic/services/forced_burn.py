@@ -66,7 +66,7 @@ def _forcing_stage_reached(compulsion_names_resonance: bool, instance: Condition
     return stage is not None and stage.stage_order >= _FIRST_FORCING_STAGE_OF_OWN_RESONANCE
 
 
-def _compelled_resonance(
+def compelled_resonance(
     compulsion_resonance: Resonance | None, sheet: CharacterSheet, scene: Scene | None
 ) -> Resonance | None:
     """The resonance the Compulsion presses: its own, else the one laid in this scene."""
@@ -124,7 +124,7 @@ def compelled_burn(
     compulsion, instance = found
     if not _forcing_stage_reached(compulsion.resonance_id is not None, instance):
         return None
-    resonance = _compelled_resonance(compulsion.resonance, sheet, scene)
+    resonance = compelled_resonance(compulsion.resonance, sheet, scene)
     config = get_strain_config()
     if resonance is None or config.strain_check_type_id is None:
         return None
@@ -143,7 +143,7 @@ def compelled_burn(
         points=points,
         check_result=result,
         band=band,
-        line=f"You failed to resist the {resonance.affinity.name}." if points > 0 else "",
+        line=f"You failed to resist {resonance.name}." if points > 0 else "",
     )
 
 
