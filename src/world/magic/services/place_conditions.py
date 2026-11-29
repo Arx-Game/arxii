@@ -260,6 +260,31 @@ def place_difficulty_floor(
     )
 
 
+def _what_eased(
+    ally_name: str,
+    ally: ObjectDB,  # noqa: OBJECTDB_PARAM - a character
+    place_condition: ConditionTemplate,
+    reached: PlaceStage,
+) -> tuple[str, str]:
+    """What a one-level move reads as ``(to the helper, to the one helped)``.
+
+    Args:
+        ally_name: The name the helper reads.
+        ally: Whose new stage is named.
+        place_condition: The condition that moved.
+        reached: The stage ``move_one_level`` returned.
+    """
+    if reached == PlaceStage.FORTIFIED:
+        fortified = "Fortified against this place for the rest of the scene."
+        return f"{ally_name} is {fortified}", f"You are {fortified}"
+    instance = strongest_place_instance(ally, condition_id=place_condition.pk)
+    stage = instance.current_stage if instance is not None else None
+    eased = f"{place_condition.name} eases"
+    if stage is not None:
+        eased = f"{eased} to {stage.name}"
+    return f"{ally_name}'s {eased}.", f"{eased}."
+
+
 def rally_eased_lines(
     rallier_name: str,
     ally_name: str,
@@ -267,31 +292,40 @@ def rally_eased_lines(
     place_condition: ConditionTemplate,
     reached: PlaceStage,
 ) -> tuple[str, str]:
-    """What a Rally that moved ``ally`` one level tells ``(the rallier, the ally)``.
-
-    Args:
-        rallier_name: The name the ally reads.
-        ally_name: The name the rallier reads.
-        ally: Whose new stage is named.
-        place_condition: The condition the Rally moved.
-        reached: The stage ``move_one_level`` returned.
-    """
-    if reached == PlaceStage.FORTIFIED:
-        fortified = "Fortified against this place for the rest of the scene."
-        to_rallier = f"{ally_name} is {fortified}"
-        to_ally = f"You are {fortified}"
-    else:
-        instance = strongest_place_instance(ally, condition_id=place_condition.pk)
-        stage = instance.current_stage if instance is not None else None
-        eased = f"{place_condition.name} eases"
-        if stage is not None:
-            eased = f"{eased} to {stage.name}"
-        to_rallier = f"{ally_name}'s {eased}."
-        to_ally = f"{eased}."
+    """What a Rally that moved ``ally`` one level tells ``(the rallier, the ally)``
+    (``_what_eased``); ``rallier_name`` is the name the ally reads."""
+    to_rallier, to_ally = _what_eased(ally_name, ally, place_condition, reached)
     return (
         f"Your Rally succeeds. {to_rallier}",
         f"{rallier_name} rallies you. {to_ally}",
     )
+
+
+def tell_treatment_eased(
+    helper_sheet: CharacterSheet,
+    patient_sheet: CharacterSheet,
+    place_condition: ConditionTemplate,
+    reached: PlaceStage,
+    treated_with: str,
+) -> None:
+    """Tell both of them what a treatment that moved the patient one level eased.
+
+    Args:
+        helper_sheet: Who treated.
+        patient_sheet: Who was treated.
+        place_condition: The condition that moved.
+        reached: The stage ``move_one_level`` returned.
+        treated_with: The name of the technique or treatment the patient reads.
+    """
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+    helper_name = active_persona_for_sheet(helper_sheet).name
+    patient = patient_sheet.character
+    to_helper, to_patient = _what_eased(
+        active_persona_for_sheet(patient_sheet).name, patient, place_condition, reached
+    )
+    tell_condition_change(helper_sheet.character, f"Your treatment succeeds. {to_helper}")
+    tell_condition_change(patient, f"{helper_name} treats you with {treated_with}. {to_patient}")
 
 
 def _keep_attempts(sheet: CharacterSheet, instance: ConditionInstance) -> None:

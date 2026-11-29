@@ -5558,6 +5558,28 @@ def _treat_place_condition(instance: ConditionInstance) -> tuple[int, int, bool]
     return 1, 0, reached == PlaceStage.FORTIFIED
 
 
+def _tell_place_treatment(
+    helper_sheet: "CharacterSheet",
+    target_sheet: "CharacterSheet",
+    target_effect: "ConditionInstance | PendingAlteration",
+    *,
+    resolved: bool,
+    treated_with: str,
+) -> None:
+    """Say what a treatment that moved a place condition one level eased (#3771). Any other
+    treatment target says nothing here."""
+    if not isinstance(target_effect, ConditionInstance):
+        return
+    if not is_place_condition(target_effect.condition_id):
+        return
+    from world.magic.constants import PlaceStage  # noqa: PLC0415
+    from world.magic.services.place_conditions import tell_treatment_eased  # noqa: PLC0415
+
+    # Resolved means the place condition is gone: they reached Fortified.
+    reached = PlaceStage.FORTIFIED if resolved else PlaceStage.FIRST
+    tell_treatment_eased(helper_sheet, target_sheet, target_effect.condition, reached, treated_with)
+
+
 def _treatment_difficulty(
     treatment: TreatmentTemplate,
     target: "ObjectDB",  # noqa: OBJECTDB_PARAM - a character
@@ -5777,6 +5799,7 @@ def perform_treatment(  # noqa: PLR0913
     power_intensity: int = 0,
     technique_driven: bool = False,
     mend_cap_fraction: Decimal | None = None,
+    treated_with: str = "",
 ) -> TreatmentOutcome:
     """Resolve a TreatmentTemplate against an effect instance.
 
@@ -5811,6 +5834,10 @@ def perform_treatment(  # noqa: PLR0913
     passes its treatment row's authored fraction; the scene ``treat`` path passes
     ``FIRST_AID_MEND_FRACTION`` for a mundane treatment (``is_magical_treatment`` False)
     and nothing for a magical one. ``None`` means the never-to-full ceiling.
+
+    A treatment that moves a place condition (#3771) tells the helper and the patient what
+    eased, on every path. ``treated_with`` is the technique name the patient reads; blank
+    names the treatment.
     """
     helper = helper_sheet.character
     target = target_sheet.character
@@ -5892,6 +5919,14 @@ def perform_treatment(  # noqa: PLR0913
         anima_spent,
         health_mended,
     )
+    if severity_reduced:
+        _tell_place_treatment(
+            helper_sheet,
+            target_sheet,
+            target_effect,
+            resolved=target_resolved,
+            treated_with=treated_with or treatment.name,
+        )
 
     return TreatmentOutcome(
         attempt=attempt,

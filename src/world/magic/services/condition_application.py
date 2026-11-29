@@ -465,6 +465,8 @@ class _TreatmentContext:
     scene: Scene
     candidate_threads: list
     eff_intensity: int
+    #: The cast technique's name, which a patient reads (#3771).
+    technique_name: str
 
 
 def _treat_technique_target(*, row: Any, target: ObjectDB, context: _TreatmentContext) -> Any:
@@ -493,6 +495,7 @@ def _treat_technique_target(*, row: Any, target: ObjectDB, context: _TreatmentCo
         bond_thread=bond_thread,
         power_intensity=context.eff_intensity,
         mend_cap_fraction=row.mend_cap_fraction,
+        treated_with=context.technique_name,
     )
 
 
@@ -562,7 +565,9 @@ def apply_technique_treatments(  # noqa: PLR0913 - cohesive condition-applicatio
     # get_treatment_candidates' candidate_threads pattern).
     candidate_threads = list(Thread.objects.filter(owner=caster_sheet, retired_at__isnull=True))
 
-    treatment_context = _TreatmentContext(caster_sheet, scene, candidate_threads, eff_intensity)
+    treatment_context = _TreatmentContext(
+        caster_sheet, scene, candidate_threads, eff_intensity, technique.name
+    )
     results: list = []
     for row in rows:
         if success_level < row.minimum_success_level:
@@ -661,6 +666,7 @@ def _perform_treatment_for_target(  # noqa: PLR0913
     bond_thread: Any,
     power_intensity: int = 0,
     mend_cap_fraction: Decimal | None = None,
+    treated_with: str = "",
 ) -> Any:
     """Perform a single treatment on a target, catching ``TreatmentError``.
 
@@ -678,6 +684,7 @@ def _perform_treatment_for_target(  # noqa: PLR0913
         mend_cap_fraction: The payload row's share of a wound's damage this
             treatment may heal it to (#4600), forwarded to ``perform_treatment``.
             ``None`` means the never-to-full ceiling.
+        treated_with: The technique name a patient reads when a place condition moves.
 
     Returns:
         The ``TreatmentOutcome`` on success, or ``None`` if the treatment
@@ -698,6 +705,7 @@ def _perform_treatment_for_target(  # noqa: PLR0913
             power_intensity=power_intensity,
             technique_driven=True,
             mend_cap_fraction=mend_cap_fraction,
+            treated_with=treated_with,
         )
     except TreatmentError as exc:
         logger.warning(
