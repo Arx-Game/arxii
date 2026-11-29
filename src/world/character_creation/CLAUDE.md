@@ -181,6 +181,15 @@ Builder - see `src/web/admin/CLAUDE.md`'s "Upbringing Builder" section.
   re-run (get_or_create, not update_or_create — a resync would silently revert a
   staff/content edit on every Big Button press).
 
+- **Staff saves and earlier versions (#5346).** A heading or paragraph is saved by staff on
+  the admin page or in place on the stage itself (the Edit switch; `PUT
+  /api/character-creation/copy/{key}/`, staff only, no delete). Both run
+  `cg_copy.before_text_change`: the text being replaced is kept as a `CGExplanationVersion`,
+  and a reworded `*_heading` row renames the help entry that answered to its old words
+  (`world.help.services.follow_heading_rename`), refusing a rename onto another entry's
+  words. A paragraph row whose text is empty draws nothing on the page. See
+  `docs/systems/help.md`.
+
 ### CharacterDraft
 - Stores in-progress character creation state
 - Tracks current stage and all selections

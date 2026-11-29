@@ -57,6 +57,9 @@ character-creation/
 │   ├── ChapterLeaf.tsx      # Wraps a stage's old internals in the leaf frame; `aside` is
 │   │                        #   the right-hand panel; `railSlot` lets the leaf take the
 │   │                        #   whole room and keeps a slot at the foot of that panel
+│   │                        #   Help (#5346): the `<h1>` is a `HelpWord` (`titleKey`, `introKey`
+│   │                        #   name its `CGExplanation` rows), the panel opens at the top of the
+│   │                        #   side panel (`HelpPanelSlot`), and staff get `HelpEditSwitch`
 │   ├── chapterRail.ts       # `useChapterRail()`: the slot at the foot of the right-hand
 │   │                        #   panel that a stage's own list portals into (#5148)
 │   ├── RecordRail.tsx       # Marginalia: the "CG selections" rows + a Note aside. The rows
@@ -90,6 +93,8 @@ character-creation/
 │   ├── Field.tsx            # Inscription label over a serif control on a hairline (#3630);
 │   │                        #   `className` is a width class for a field in a `.field-row`
 │   │                        #   (short fields side by side, #5241), e.g. `narrow`
+│   │                        #   The label's words are a `HelpWord` (#5346): linked when a help
+│   │                        #   entry has that name, otherwise exactly the plain label
 │   ├── Paragraphs.tsx       # Blank-line-separated prose split into <p> tags (#3630)
 │   ├── CodexWord.tsx        # In-world term linked via CodexTerm when a codex entry exists
 │   ├── CodexLine.tsx        # "Codex: {name}" ledger line in an entry body (solid link; an
@@ -683,3 +688,19 @@ whether by Next, Back or the stage list. A refetch of the same stage does not sc
 
 `/characters/create` - Main character creation page
 `/characters/create/sheet` - The waiting sheet (#5206), `?draft=<id>` for staff
+
+## Help entries on headings and labels (#5346)
+
+Every chapter heading, section heading and plain field label is wrapped in `HelpWord`
+(`@/help/HelpWord`). It finds a help entry by the words it shows; with none it renders the
+words unchanged. Pass `copyKey` (and `paragraphKey`) when the words come from
+`CGExplanation` rows, so staff can reword them in place with the Edit switch. Rules a new
+stage must keep:
+
+- Wrap a new heading or plain label. Do not wrap anything already clickable (an `Entry`,
+  a card, a `ChoiceRow` option, a radio or switch label, the contents rail).
+- A paragraph given as `paragraphKey` must draw nothing when its row is empty. Write
+  `{copy?.x_desc && <p>...</p>}`, never `copy?.x_desc ?? 'fallback'` inside a `<p>`.
+- Do not add an explaining paragraph under a heading. The explanation is the help entry.
+
+Details: `docs/systems/help.md`.

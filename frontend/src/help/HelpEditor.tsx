@@ -18,7 +18,7 @@
  * The server refuses every one of these saves from an account that is not staff.
  */
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { characterCreationKeys, useCGExplanations } from '@/character-creation/queries';
 import { extractErrorMessage } from '@/lib/errors';
@@ -74,9 +74,12 @@ function VersionList({
     <ul className="help-versions" aria-label="Earlier versions">
       {versions.map((version) => (
         <li key={version.id}>
-          <span title={version.text}>
-            {new Date(version.created_at).toLocaleString()}
-            {version.saved_by ? ` · ${version.saved_by}` : ''}
+          <span className="help-version-what">
+            <span className="help-version-text">{version.text}</span>
+            <span>
+              {new Date(version.created_at).toLocaleString()}
+              {version.saved_by ? ` · ${version.saved_by}` : ''}
+            </span>
           </span>
           <button
             type="button"
@@ -112,6 +115,12 @@ function EditorForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(justSaved);
+  const askRef = useRef<HTMLDivElement>(null);
+
+  // The question sits at the foot of the editor; bring it into view when it appears.
+  useEffect(() => {
+    if (asking) askRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [asking]);
 
   const headingVersions = useCGCopyVersions(target.copyKey, true);
   const paragraphVersions = useCGCopyVersions(target.paragraphKey, true);
@@ -263,7 +272,12 @@ function EditorForm({
       />
 
       {asking && (
-        <div className="help-ask" role="alertdialog" aria-label="Replace existing text">
+        <div
+          ref={askRef}
+          className="help-ask"
+          role="alertdialog"
+          aria-label="Replace existing text"
+        >
           <p>This save replaces text that was already there:</p>
           {asking.map((item) => (
             <div key={item.label} className="help-ask-item">

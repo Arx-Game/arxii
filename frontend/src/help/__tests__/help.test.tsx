@@ -358,6 +358,7 @@ describe('the staff editor', () => {
       'Heritage'
     );
     const versions = await editor.findByRole('list', { name: 'Earlier versions' });
+    expect(within(versions).getByText('The first wording.')).toBeInTheDocument();
     await user.click(within(versions).getByRole('button', { name: 'Restore' }));
     await waitFor(() => expect(api.restoreCGCopyVersion).toHaveBeenCalledWith('heritage_intro', 9));
   });

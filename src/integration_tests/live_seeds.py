@@ -4217,3 +4217,142 @@ def seed_attested_resonance_spec(*, username: str) -> AttestedResonanceSeed:  # 
         wren_refused_username=wren_spent.username,
         wren_refused_act_id=spent_tended.pk,
     )
+
+
+@dataclass(frozen=True)
+class HelpEntriesSeed:
+    """What `frontend/e2e/evidence/help-entries-5346.spec.ts` reads back (#5346)."""
+
+    player_username: str
+    player_password: str
+    staff_username: str
+    staff_password: str
+    beginnings_entry_id: int
+    heritage_entry_id: int
+    beginnings_row_name: str
+    beginnings_hover: str
+    beginnings_text: str
+    heritage_paragraph: str
+    hostile_text: str
+
+
+HELP_BEGINNINGS_HOVER = "The household your character grew up in."
+HELP_BEGINNINGS_TEXT = (
+    "Your beginnings are where your character was raised and by whom.\n\n"
+    "They decide which species and families are open to you."
+)
+HELP_HERITAGE_PARAGRAPH = "Beginnings, species and gender decide what your character is."
+HELP_HOSTILE_TEXT = '<script>window.helpHacked = true</script><img src="x" onerror="alert(1)">'
+HELP_ROW_NAME = "Helpside Ward"
+
+
+def _help_spec_draft(account: AccountDB) -> None:
+    """The account's creation draft, open on the Heritage stage in a small world of its own."""
+    from world.character_creation.constants import Stage  # noqa: PLC0415
+    from world.character_creation.factories import make_unknown_upbringing  # noqa: PLC0415
+    from world.character_creation.models import (  # noqa: PLC0415
+        Beginnings,
+        CharacterDraft,
+        OriginTemplate,
+        StartingArea,
+    )
+    from world.character_sheets.models import Gender  # noqa: PLC0415
+    from world.realms.models import Realm  # noqa: PLC0415
+    from world.roster.seeds import ensure_rosters  # noqa: PLC0415
+    from world.species.models import Species  # noqa: PLC0415
+
+    ensure_rosters()
+    realm, _ = Realm.objects.get_or_create(
+        name="Helpside", defaults={"description": "A place to begin."}
+    )
+    area, _ = StartingArea.objects.get_or_create(
+        name="Helpside Area",
+        defaults={
+            "description": "A place to begin.",
+            "realm": realm,
+            "access_level": StartingArea.AccessLevel.ALL,
+        },
+    )
+    species, _ = Species.objects.get_or_create(
+        name="Helpside Folk", defaults={"description": "People."}
+    )
+    gender, _ = Gender.objects.get_or_create(
+        key="helpside_gender", defaults={"display_name": "Helpside Gender"}
+    )
+    beginnings, made = Beginnings.objects.get_or_create(
+        name=HELP_ROW_NAME,
+        starting_area=area,
+        defaults={"description": "Raised by the ward.", "is_active": True},
+    )
+    if made:
+        beginnings.allowed_species.add(species)
+    upbringing = OriginTemplate.objects.filter(beginning=beginnings).first()
+    if upbringing is None:
+        upbringing = make_unknown_upbringing(beginnings)
+    CharacterDraft.objects.update_or_create(
+        account=account,
+        defaults={
+            "selected_area": area,
+            "selected_beginnings": beginnings,
+            "selected_origin_template": upbringing,
+            "selected_species": species,
+            "selected_gender": gender,
+            "current_stage": Stage.HERITAGE,
+            "draft_data": {"first_name": "Helper"},
+        },
+    )
+
+
+def seed_help_entries_spec(*, username: str) -> HelpEntriesSeed:
+    """A player and a staff account, each with a draft on the Heritage stage, and help (#5346).
+
+    The Heritage stage's headings are set to "Your Heritage" (with a paragraph under it),
+    "Beginnings" and "Gender". Three help entries exist: "Beginnings" (mouse-over text, a main
+    text of two paragraphs, the alias "beginning"), "Your Heritage" (a main text only) and one
+    named after the beginning the stage lists, whose text is a script tag and an image tag
+    with an error handler. No entry is named "Gender". Every run puts all of it back to this
+    state and forgets the earlier versions, so a second run of the spec starts the same way.
+    """
+    from evennia.help.models import HelpEntry  # noqa: PLC0415
+    from evennia.utils.create import create_help_entry  # noqa: PLC0415
+
+    from world.character_creation.models import CGExplanation  # noqa: PLC0415
+    from world.help.models import HelpHoverText  # noqa: PLC0415
+
+    _require_throwaway_database()
+    player, player_password = _teaching_player_account(username)
+    staff, staff_password = _teaching_staff_account()
+    _help_spec_draft(player)
+    _help_spec_draft(staff)
+
+    copy = {
+        "heritage_heading": "Your Heritage",
+        "heritage_intro": HELP_HERITAGE_PARAGRAPH,
+        "heritage_beginnings_heading": "Beginnings",
+        "heritage_beginnings_desc": "",
+        "heritage_species_heading": "Species",
+        "heritage_gender_heading": "Gender",
+    }
+    for key, text in copy.items():
+        row, _ = CGExplanation.objects.update_or_create(key=key, defaults={"text": text})
+        row.versions.all().delete()
+
+    HelpEntry.objects.all().delete()
+    beginnings = create_help_entry("Beginnings", HELP_BEGINNINGS_TEXT, aliases=["beginning"])
+    HelpHoverText.objects.create(entry=beginnings, text=HELP_BEGINNINGS_HOVER)
+    heritage = create_help_entry("Your Heritage", "What your character is, before anything else.")
+    create_help_entry(HELP_ROW_NAME, HELP_HOSTILE_TEXT)
+
+    return HelpEntriesSeed(
+        player_username=player.username,
+        player_password=player_password,
+        staff_username=staff.username,
+        staff_password=staff_password,
+        beginnings_entry_id=beginnings.pk,
+        heritage_entry_id=heritage.pk,
+        beginnings_row_name=HELP_ROW_NAME,
+        beginnings_hover=HELP_BEGINNINGS_HOVER,
+        beginnings_text=HELP_BEGINNINGS_TEXT,
+        heritage_paragraph=HELP_HERITAGE_PARAGRAPH,
+        hostile_text=HELP_HOSTILE_TEXT,
+    )
