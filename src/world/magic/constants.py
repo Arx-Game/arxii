@@ -839,6 +839,15 @@ class KindlingSource(models.TextChoices):
     GM = "GM", "GM"
 
 
+class KindlingKind(models.TextChoices):
+    """The kind of source a kindling comes from (#3771): different kinds add, one kind does not."""
+
+    PEOPLE = "people", "People"
+    YOURSELF = "yourself", "Yourself"
+    PLACE = "place", "Place"
+    STORY = "story", "Story"
+
+
 class KindlingActKind(models.TextChoices):
     """What kind of act a ``KindlingAct`` describes (#5124), for the situations that feed on it."""
 
@@ -1267,17 +1276,25 @@ STARTER_PRIMUM_STEPS: tuple[tuple[int, str, int, int], ...] = (
     (4, "Massive", 100, 10),
 )
 
-#: The starter resonance charge steps as ``(rank, name, starts_at, match_power,
-#: dwell_corruption)`` (#3771): how charged a room is in a resonance before it reads as that
-#: step, the power a matching cast gains there, and the base corruption a round of lingering in
-#: a place that corrupts her costs. Placeholders: staff own the real rows;
+#: The starter resonance charge steps as ``(rank, name, starts_at)`` (#3771): how charged a
+#: room is in a resonance before it reads as that step. Every effect a step can have is left
+#: blank, which means off. Placeholders: staff own the real rows;
 #: ``seed_resonance_charge_tuning`` writes these where none exist.
-STARTER_RESONANCE_CHARGE_STEPS: tuple[tuple[int, str, int, int, int], ...] = (
-    (1, "Faint", 1, 1, 1),
-    (2, "Marked", 25, 2, 2),
-    (3, "Heavy", 60, 3, 3),
-    (4, "Overwhelming", 100, 4, 4),
+STARTER_RESONANCE_CHARGE_STEPS: tuple[tuple[int, str, int], ...] = (
+    (1, "Faint", 1),
+    (2, "Marked", 25),
+    (3, "Heavy", 60),
+    (4, "Overwhelming", 100),
 )
+
+
+class PlaceStage(models.TextChoices):
+    """Where a character stands against a place condition (#3771)."""
+
+    FIRST = "first", "First stage"
+    SECOND = "second", "Second stage"
+    FORTIFIED = "fortified", "Fortified"
+
 
 #: The starter power curve as ``(points_reached, power)`` (#5125): the power a caster's summed
 #: Primum points reach. Each extra point buys less than the one before.

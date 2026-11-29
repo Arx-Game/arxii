@@ -40,6 +40,7 @@ from world.magic.constants import (
     MagicMilestoneKind,
     ParticipationRule,
     PendingAlterationStatus,
+    PlaceStage,
     ResonanceValence,
     RestrictionKind,
     RitualExecutionKind,
@@ -328,6 +329,8 @@ class AffinityInteractionFactory(factory.django.DjangoModelFactory):
     valence = ResonanceValence.ALIGNED
     kind = AffinityInteractionKind.AMPLIFY
     aggressor = AffinityInteractionAggressor.ENVIRONMENT
+    place_condition = None
+    fortified_condition = None
 
 
 class ResonanceFactory(factory.django.DjangoModelFactory):
@@ -900,8 +903,11 @@ class ResonanceChargeStepFactory(factory.django.DjangoModelFactory):
     rank = factory.Sequence(lambda n: n + 1)
     name = factory.LazyAttribute(lambda o: f"Charge {o.rank}")
     starts_at = factory.LazyAttribute(lambda o: o.rank * 10)
-    match_power = factory.LazyAttribute(lambda o: o.rank)
-    dwell_corruption = factory.LazyAttribute(lambda o: o.rank)
+    resist_difficulty_level = None
+    kindled_strength = None
+    added_share = 0
+    failure_harm = None
+    botch_harm = None
 
     @classmethod
     def _create(cls, model_class, *args, **kwargs):
@@ -923,21 +929,27 @@ class ResonanceSightingFactory(factory.django.DjangoModelFactory):
     substance = None
 
 
+class ScenePlaceStageFactory(factory.django.DjangoModelFactory):
+    """The stage a scene remembers for one character against one place condition."""
+
+    class Meta:
+        model = "arxii.ScenePlaceStage"
+
+    scene = factory.SubFactory("world.scenes.factories.SceneFactory")
+    character_sheet = factory.SubFactory(CharacterSheetFactory)
+    place_condition = factory.SubFactory("world.conditions.factories.ConditionTemplateFactory")
+    stage = PlaceStage.FIRST
+
+
 def seed_resonance_charge_tuning() -> None:
     """Get-or-create the starter resonance charge steps (#3771).
 
     Rows that already exist keep their staff-edited values. Written from the constants'
     explicit values, never through a factory.
     """
-    for rank, name, starts_at, match_power, dwell_corruption in STARTER_RESONANCE_CHARGE_STEPS:
+    for rank, name, starts_at in STARTER_RESONANCE_CHARGE_STEPS:
         ResonanceChargeStep.objects.get_or_create(
-            rank=rank,
-            defaults={
-                "name": name,
-                "starts_at": starts_at,
-                "match_power": match_power,
-                "dwell_corruption": dwell_corruption,
-            },
+            rank=rank, defaults={"name": name, "starts_at": starts_at}
         )
 
 

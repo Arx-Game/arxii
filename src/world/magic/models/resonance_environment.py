@@ -96,6 +96,18 @@ class AffinityInteractionManager(GuardedSharedMemoryManager):
             return None
         return result  # type: ignore[return-value]
 
+    def place_pairings(self) -> tuple[AffinityInteraction, ...]:
+        """Return the pairings that name a place condition, read from the cached table."""
+        return tuple(
+            row
+            for row in self._load_cache().values()
+            if row is not None and row.place_condition_id is not None
+        )
+
+    def place_condition_affinities(self) -> dict[int, int]:
+        """Map each place condition template id to its pairing's ``source_affinity_id``."""
+        return {row.place_condition_id: row.source_affinity_id for row in self.place_pairings()}
+
 
 register_test_cache_flusher(AffinityInteractionManager.clear_cache)
 
@@ -109,6 +121,8 @@ class AffinityInteraction(SharedMemoryModel):
     kind                 — AMPLIFY / REJECT / REPEL / CORRUPT.
     aggressor            — who acts on whom (ENVIRONMENT or CASTER).
     severity_multiplier  — scales the effect magnitude; default 1.00.
+    place_condition      — the staged condition a place of this pairing tests a caster with.
+    fortified_condition  — what a caster holds once the place no longer tests them.
 
     Unique per ordered (source_affinity, environment_affinity) pair.
     """
@@ -178,6 +192,30 @@ class AffinityInteraction(SharedMemoryModel):
             "of the environment acting. Authored True only for the Abyssal-caster OPPOSED "
             "pairs (#4 Abyssal->Celestial, #6 Abyssal->Primal). Default False keeps "
             "non-Abyssal casters from ever overpowering a place."
+        ),
+    )
+    place_condition = models.ForeignKey(
+        "arxii.ConditionTemplate",
+        verbose_name="Place condition",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text=(
+            "The two-stage condition a place of this pairing lays on a visitor and tests "
+            "their casts with. Unset: the place tests nothing for this pairing."
+        ),
+    )
+    fortified_condition = models.ForeignKey(
+        "arxii.ConditionTemplate",
+        verbose_name="Fortified condition",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text=(
+            "The condition a visitor holds once they are Fortified against this pairing's "
+            "place condition."
         ),
     )
 
@@ -323,6 +361,34 @@ class ResonanceEnvironmentConfig(SharedMemoryModel):
         ),
     )
 
+    # --- Resisting a place (#3771) ---
+    resist_check_type = models.ForeignKey(
+        "arxii.CheckType",
+        verbose_name="Check rolled to resist a place",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text=(
+            "The check a caster rolls against a place that tests their cast. "
+            "Unset: no place tests anyone."
+        ),
+    )
+    resist_fatigue_cost = models.PositiveSmallIntegerField(
+        verbose_name="Mental fatigue one resist roll costs",
+        default=0,
+        help_text="Mental fatigue every roll to resist a place adds, good roll or bad. 0: none.",
+    )
+    harm_damage_type = models.ForeignKey(
+        "arxii.DamageType",
+        verbose_name="Damage type of a place's harm",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text="The damage type the harm from a failed resist is dealt as. Can be blank.",
+    )
+
     # --- Gift substance (#5018, #5125): place discount and unmet surroundings ---
     substance_place_cap_pct = models.PositiveSmallIntegerField(
         verbose_name="Largest place discount or surcharge (%)",
@@ -438,9 +504,11 @@ class ResonanceChargeStep(NaturalKeyMixin, SharedMemoryModel):
 
     The shape of ``PrimumStep``: code compares only ``rank``; ``name`` is the word a
     character who senses the charge reads, and staff may rename it. A room holding at least
-    ``starts_at`` in a resonance reads as the highest step it reaches. A step also says what a
-    cast whose resonance matches the room gains (``match_power``) and what a round a visitor
-    takes part in, in a place that corrupts her, costs her (``dwell_corruption``).
+    ``starts_at`` in a resonance reads as the highest step it reaches. A step also says how
+    hard the room is to resist (``resist_difficulty_level``), how strongly it kindles
+    (``kindled_strength``), what it adds to a visitor's share of the affinity
+    (``added_share``) and what a failed resist costs in health (``failure_harm``,
+    ``botch_harm``). A blank value switches that effect off.
 
     Tuning, not authored content: it stays out of the content export, like ``PrimumStep``.
     A room's Primum and a room's resonance charge are separate scales, so they are separate
@@ -457,14 +525,45 @@ class ResonanceChargeStep(NaturalKeyMixin, SharedMemoryModel):
         unique=True,
         help_text="The least charge a room holds in a resonance to read as this step.",
     )
-    match_power = models.PositiveSmallIntegerField(
-        help_text="The power a cast gains when its resonance matches a room at this step.",
-    )
-    dwell_corruption = models.PositiveSmallIntegerField(
+    resist_difficulty_level = models.PositiveSmallIntegerField(
+        verbose_name="Difficulty to resist (level)",
+        null=True,
+        blank=True,
         help_text=(
-            "A base for a round a visitor takes part in. Her aura share and the pairing's "
-            "severity scale it."
+            "The level the roll to resist a room at this step is made against. Blank: no "
+            "test, no condition and no warning."
         ),
+    )
+    kindled_strength = models.ForeignKey(
+        "arxii.KindledStrengthTier",
+        verbose_name="Kindled strength",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text=(
+            "How strongly a room at this step kindles its resonance. Blank: the place "
+            "kindles nothing and adds nothing to a cast."
+        ),
+    )
+    added_share = models.PositiveSmallIntegerField(
+        verbose_name="Added share",
+        default=0,
+        help_text=(
+            "Points added to a visitor's share of the place's affinity; counts toward corruption"
+        ),
+    )
+    failure_harm = models.PositiveSmallIntegerField(
+        verbose_name="Harm on a failure",
+        null=True,
+        blank=True,
+        help_text="Health a failed resist costs. Blank: no harm.",
+    )
+    botch_harm = models.PositiveSmallIntegerField(
+        verbose_name="Harm on a critical failure",
+        null=True,
+        blank=True,
+        help_text="Health a critically failed resist costs. Blank: no harm.",
     )
 
     objects = ResonanceChargeStepManager()

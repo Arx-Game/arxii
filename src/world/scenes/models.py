@@ -2108,6 +2108,10 @@ class SceneActionDeclaration(SharedMemoryModel):
         ),
     )
     is_pass = models.BooleanField(default=False)
+    is_rally = models.BooleanField(
+        default=False,
+        help_text="True for the record that this participant used a Rally this round (#3771).",
+    )
     declared_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

@@ -206,6 +206,8 @@ class Situation(models.TextChoices):
       aids (cover, interpose, succor, a heal, freeing them) feeds it.
     - ``MISSION_THEME`` - the current mission carries the row's ``mission_theme``. Taking a
       mission option that carries the theme feeds it.
+    - ``PLACE_CHARGED`` - the place the holder stands in is charged with the row's affinity
+      (#3771).
     """
 
     AT_RANGE = "at_range", "At Range"
@@ -249,6 +251,7 @@ class Situation(models.TextChoices):
     )
     SOMEONE_IN_TROUBLE = "someone_in_trouble", "Someone in trouble they help"
     MISSION_THEME = "mission_theme", "What the scene is about"
+    PLACE_CHARGED = "place_charged", "A place charged with it"
 
 
 class PerkEffectKind(models.TextChoices):
