@@ -228,6 +228,7 @@ from world.combat.services.declarations.parley import (
 from world.combat.services.declarations.rally import (
     _resolve_rally,
     declare_rally,
+    join_and_declare_rally,
 )
 from world.combat.services.declarations.redirect import (
     _redirect_away,
@@ -834,6 +835,7 @@ __all__ = [
     "has_persistent_identity_references",
     "increment_probing",
     "is_combat_npc_typeclass",
+    "join_and_declare_rally",
     "join_encounter",
     "leave_encounter",
     "maybe_pause_encounter_for_disconnect",

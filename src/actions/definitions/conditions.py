@@ -283,30 +283,65 @@ def _rally_condition_id(value: object) -> int | None:
         return 0  # No template has this id, so the rally finds nothing to aim at.
 
 
-def _spend_rally_try(actor: ObjectDB, instance: ConditionInstance, *, place: bool) -> str:
+def _rally_in_a_fight(actor: ObjectDB, target: ObjectDB) -> ActionResult | None:
+    """The combat Rally, when a fight is on for the helper or the target (#3771), else None.
+
+    Helping someone in a fight is a fight ability. A helper already fighting declares the
+    combat Rally. A helper outside the fight joins it and declares in one step; when either
+    is refused she gets that refusal and nothing else changes.
+    """
+    from actions.definitions.combat_maneuvers import (  # noqa: PLC0415
+        JOINED_FIGHT_MESSAGE,
+        RALLY_DECLARED_MESSAGE,
+    )
+    from world.combat.models import CombatParticipant  # noqa: PLC0415
+    from world.combat.round_context import resolve_combat_round_context  # noqa: PLC0415
+    from world.combat.services import declare_rally, join_and_declare_rally  # noqa: PLC0415
+
+    sheet = actor.character_sheet
+    ally_sheet = target.character_sheet
+    helping = None if sheet is None else resolve_combat_round_context(sheet)
+    helped = None if ally_sheet is None else resolve_combat_round_context(ally_sheet)
+    if helping is None and helped is None:
+        return None
+    if sheet is None:
+        return ActionResult(success=False, message="You have no character to join with.")
+
+    try:
+        if helping is not None:
+            ally = CombatParticipant.objects.filter(
+                encounter=helping.participant.encounter, character_sheet=ally_sheet
+            ).first()
+            declare_rally(helping.participant, ally)
+            return ActionResult(success=True, message=RALLY_DECLARED_MESSAGE)
+        encounter = helped.participant.encounter
+        if encounter.room_id is not None and encounter.room != actor.location:
+            return ActionResult(success=False, message="There is no encounter to join here.")
+        join_and_declare_rally(encounter, sheet, helped.participant)
+    except ValueError as err:
+        return ActionResult(success=False, message=str(err))
+    return ActionResult(success=True, message=f"{JOINED_FIGHT_MESSAGE} {RALLY_DECLARED_MESSAGE}")
+
+
+def _spend_rally_try(actor: ObjectDB, instance: ConditionInstance) -> str:
     """Take the helper's one Rally try, returning the refusal when there is none (#3771).
 
     A scene round gives each helper one Rally a round, kept as an ``is_rally`` declaration
     that costs no action. Otherwise the condition's own Rally limit applies, counted apart
-    from the bearer's Break Free: once a turn in a fight, once a minute outside turns. While
-    a fight's turn runs, a place condition is reached only by the combat Rally, which takes
-    the social action.
+    from the bearer's Break Free: once a minute. A fight never reaches here; the combat
+    Rally takes the helper's social action instead.
     """
     from actions.round_context import get_active_round_context  # noqa: PLC0415
     from world.conditions.services import (  # noqa: PLC0415
         rally_attempt_spent,
         stamp_rally_attempt,
-        turn_started_at,
     )
     from world.scenes.round_context import SceneRoundContext  # noqa: PLC0415
 
     sheet = actor.character_sheet
     context: RoundContext | None = None if sheet is None else get_active_round_context(sheet)
-    in_turn = turn_started_at(context) is not None
-    if in_turn and isinstance(context, SceneRoundContext):
+    if isinstance(context, SceneRoundContext):
         return _record_scene_rally(context, actor)
-    if in_turn and place:
-        return "In a fight, use your combat Rally to help them."
     if rally_attempt_spent(instance, context):
         return _RALLY_SPENT_MESSAGE
     stamp_rally_attempt(instance)
@@ -372,7 +407,7 @@ def _rally_against_place(
     check_type = get_resonance_environment_config().resist_check_type
     if difficulty is None or check_type is None:
         return ActionResult(success=False, message="Cannot determine how to rally them.")
-    refusal = _spend_rally_try(actor, instance, place=True)
+    refusal = _spend_rally_try(actor, instance)
     if refusal:
         return ActionResult(success=False, message=refusal)
 
@@ -408,7 +443,7 @@ def _rally_against_hold(actor: ObjectDB, instance: ConditionInstance, name: str)
     check_type = instance.condition.break_free_check_type or instance.condition.resist_check_type
     if check_type is None:
         return ActionResult(success=False, message="Cannot determine how to rally them.")
-    refusal = _spend_rally_try(actor, instance, place=False)
+    refusal = _spend_rally_try(actor, instance)
     if refusal:
         return ActionResult(success=False, message=refusal)
 
@@ -453,6 +488,8 @@ class RallyAction(Action):
     """Rally an afflicted character to fight off a condition (#2706).
 
     Against a place condition a landed Rally moves them one level toward Fortified (#3771).
+    When a fight is on for the helper or the target, this is the combat Rally instead, and a
+    helper outside the fight joins it.
     """
 
     key: str = "rally"
@@ -483,6 +520,10 @@ class RallyAction(Action):
         target, name = _rally_target(actor, kwargs)
         if target is None:
             return ActionResult(success=False, message=name)
+
+        fight_result = _rally_in_a_fight(actor, target)
+        if fight_result is not None:
+            return fight_result
 
         sheet = target.character_sheet
         if sheet is not None:

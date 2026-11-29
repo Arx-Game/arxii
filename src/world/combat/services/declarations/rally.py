@@ -20,6 +20,7 @@ from world.combat.models import (
     SustainedAction,
 )
 from world.combat.services.declarations.social_check import roll_social_check
+from world.combat.services.encounter.participant import join_encounter, refuse_join
 from world.combat.services.techniques.kindled_deed import award_rolled
 from world.combat.surge_rolls import apply_rolled_surge, persona_name_of, surge_tuning_for
 from world.combat.types import ActionOutcome
@@ -28,7 +29,8 @@ from world.magic.constants import KindlingActKind
 from world.scenes.constants import RoundStatus
 
 if TYPE_CHECKING:
-    from world.combat.models import SurgeTuning
+    from world.character_sheets.models import CharacterSheet
+    from world.combat.models import CombatEncounter, SurgeTuning
     from world.conditions.models import ConditionTemplate
     from world.magic.constants import PlaceStage
     from world.magic.models import KindledStrengthTier, Resonance
@@ -38,14 +40,15 @@ if TYPE_CHECKING:
 
 def declare_rally(
     participant: CombatParticipant,
-    ally: CombatParticipant,
+    ally: CombatParticipant | None,
     resonance: Resonance | None = None,
 ) -> CombatRoundAction:
     """Declare a Rally, which takes only the rallier's social action (#2015, #3771).
 
     The rallier may name one of the ALLY's resonances (#5124). It is recorded on the action;
     when the Rally resolves a kindled one surges more and an unkindled one is kindled for the
-    fight. Naming a resonance the ally does not hold is refused.
+    fight. Naming a resonance the ally does not hold is refused. ``ally`` is None when the
+    one being rallied has no seat in this fight, which is refused.
 
     The Rally is recorded as ``rally_target`` beside the rest of the round's declaration: a
     physical or mental focused action keeps its target, its passives and its ready flag, and
@@ -54,30 +57,19 @@ def declare_rally(
     the newest declaration wins. A later declaration that takes the social action clears the
     Rally. This function only records the declaration.
     """
-    from world.vitals.services import is_dead  # noqa: PLC0415
-
     encounter = participant.encounter
-    if encounter.status != RoundStatus.DECLARING:
-        msg = (
-            f"Cannot rally: encounter status is "
-            f"'{encounter.get_status_display()}', expected 'Declaring'."
-        )
-        raise ValueError(msg)
+    _refuse_closed_declaration(encounter)
 
     if participant.status != ParticipantStatus.ACTIVE:
         msg = "Cannot rally: participant is no longer active in this encounter."
         raise ValueError(msg)
 
-    if is_dead(participant.character_sheet):
-        msg = "Cannot rally: character is dead."
-        raise ValueError(msg)
+    _refuse_dead_rallier(participant.character_sheet)
 
-    if ally.pk == participant.pk:
+    if ally is not None and ally.pk == participant.pk:
         msg = "Cannot rally yourself."
         raise ValueError(msg)
-    if ally.encounter_id != encounter.pk or ally.status != ParticipantStatus.ACTIVE:
-        msg = "Rally target must be an active participant in this encounter."
-        raise ValueError(msg)
+    _refuse_absent_ally(encounter, ally)
 
     if resonance is not None:
         from world.magic.services.kindling import holds_resonance  # noqa: PLC0415
@@ -99,6 +91,59 @@ def declare_rally(
         create_defaults={**changes, "effort_level": EffortLevel.LOW},
     )
     return action
+
+
+def join_and_declare_rally(
+    encounter: CombatEncounter,
+    character_sheet: CharacterSheet,
+    ally: CombatParticipant,
+) -> CombatRoundAction:
+    """Join the fight ``ally`` is in and declare a Rally on them (#3771).
+
+    Helping someone who is in a fight puts the helper in it. Every refusal the join or the
+    declaration can raise is checked before the join writes anything, so a refused helper
+    neither joins nor declares. A fighter coming back keeps their row, so a commitment or a
+    social action still on it refuses too.
+
+    Raises:
+        ValueError: The join or the Rally is refused.
+    """
+    refuse_join(encounter, character_sheet)
+    _refuse_closed_declaration(encounter)
+    _refuse_dead_rallier(character_sheet)
+    _refuse_absent_ally(encounter, ally)
+    returning = CombatParticipant.objects.filter(
+        encounter=encounter, character_sheet=character_sheet
+    ).first()
+    if returning is not None:
+        _changes_to_make_room(returning)
+    return declare_rally(join_encounter(encounter, character_sheet), ally)
+
+
+def _refuse_closed_declaration(encounter: CombatEncounter) -> None:
+    """Raise unless ``encounter`` is taking declarations."""
+    if encounter.status != RoundStatus.DECLARING:
+        msg = (
+            f"Cannot rally: encounter status is "
+            f"'{encounter.get_status_display()}', expected 'Declaring'."
+        )
+        raise ValueError(msg)
+
+
+def _refuse_dead_rallier(character_sheet: CharacterSheet) -> None:
+    """Raise when the rallier is dead."""
+    from world.vitals.services import is_dead  # noqa: PLC0415
+
+    if is_dead(character_sheet):
+        msg = "Cannot rally: character is dead."
+        raise ValueError(msg)
+
+
+def _refuse_absent_ally(encounter: CombatEncounter, ally: CombatParticipant | None) -> None:
+    """Raise unless ``ally`` is fighting in ``encounter``."""
+    if ally is None or ally.encounter_id != encounter.pk or ally.status != ParticipantStatus.ACTIVE:
+        msg = "Rally target must be an active participant in this encounter."
+        raise ValueError(msg)
 
 
 def _changes_to_make_room(participant: CombatParticipant) -> dict[str, object]:

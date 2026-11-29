@@ -47,7 +47,13 @@ from integration_tests.test_losing_control_journeys import _CompelledMira
 from integration_tests.test_refused_admin_saves_journeys import RefusedAdminSaveCase, _filled
 from world.checks.factories import create_social_action_templates
 from world.checks.test_helpers import force_check_outcome
-from world.combat.constants import EncounterType, OpponentStatus, RiskLevel, SurgeTriggerKind
+from world.combat.constants import (
+    EncounterType,
+    OpponentStatus,
+    ParticipantStatus,
+    RiskLevel,
+    SurgeTriggerKind,
+)
 from world.combat.factories import (
     CombatEncounterFactory,
     CombatOpponentFactory,
@@ -56,8 +62,13 @@ from world.combat.factories import (
     SurgeDegreeBandFactory,
     SurgeTuningFactory,
 )
-from world.combat.models import CombatPull, CombatRoundAction
-from world.combat.services import add_participant, begin_declaration_phase, resolve_round
+from world.combat.models import CombatParticipant, CombatPull, CombatRoundAction
+from world.combat.services import (
+    add_participant,
+    begin_declaration_phase,
+    remove_participant,
+    resolve_round,
+)
 from world.combat.tests.test_mounted_combat import _equip_weapon, _mount_with_companion
 from world.companions.mount_content import ensure_mount_conditions
 from world.conditions.constants import (
@@ -92,7 +103,6 @@ from world.vitals.constants import SLEEPING_CONDITION_NAME
 from world.vitals.models import CharacterVitals
 from world.vitals.seeds import ensure_foundational_capabilities, ensure_sleeping_condition
 
-IN_A_FIGHT = "In a fight, use your combat Rally to help them."
 RESPOND_URL = "sceneactionrequest-respond"
 
 
@@ -405,25 +415,90 @@ class PayingACombatPullInAPlace(_OrrinAtTheSecondStageInAFight):
         self.assertEqual(self.pulls(), 1)
 
 
-class RallyingOutsideTheTurnInAFight(_PlaceFightCase):
-    def test_the_ordinary_rally_sends_the_helper_to_the_combat_rally(self) -> None:
+class RallyingSomeoneInAFight(_PlaceFightCase):
+    """Helping someone in a fight is the combat Rally, and puts the helper in the fight."""
+
+    def ordinary_rally(self, ally, condition):
+        with self.captureOnCommitCallbacks(execute=True):
+            return self.web(
+                self.helper,
+                "rally",
+                target_persona_id=ally.sheet_data.primary_persona.pk,
+                condition_id=condition.pk,
+            )
+
+    def seat(self, who):
+        return CombatParticipant.objects.filter(
+            encounter=self.encounter, character_sheet=who.sheet_data
+        )
+
+    def declared_rally(self):
+        return CombatRoundAction.objects.get(
+            participant__character_sheet=self.helper.sheet_data,
+            round_number=self.encounter.round_number,
+        )
+
+    def test_a_fighter_who_rallies_declares_the_combat_rally(self) -> None:
         sefa = self.sefa()
         self.conflicted_at_the_second_stage(sefa)
         self.fight(sefa, self.helper)
         self.force(self.helper, "Success")
 
-        with self.rolls() as seen, self.captureOnCommitCallbacks(execute=True):
-            result = self.web(
-                self.helper,
-                "rally",
-                target_persona_id=sefa.sheet_data.primary_persona.pk,
-                condition_id=self.pulled.pk,
-            )
+        with self.rolls() as seen:
+            result = self.ordinary_rally(sefa, self.pulled)
 
-        self.assertFalse(result.detail.success)
-        self.assertEqual(result.detail.message, IN_A_FIGHT)
+        self.assertTrue(result.detail.success, result.detail.message)
+        self.assertEqual(result.detail.message, "You rally your ally.")
+        self.assertEqual(self.declared_rally().rally_target, self.seat(sefa).get())
         self.assertEqual(self.resists(seen), [])
         self.assertEqual(self.stage_of(sefa, self.pulled), 2)
+        self.resolve()
+        self.assertEqual(self.stage_of(sefa, self.pulled), 1)
+
+    def test_a_helper_outside_the_fight_joins_it_and_declares(self) -> None:
+        sefa = self.sefa()
+        self.conflicted_at_the_second_stage(sefa)
+        self.fight(sefa)
+        self.force(self.helper, "Success")
+
+        told = self.telnet(self.helper, "rally Sefa")
+
+        self.assertIn("You join the fight. You rally your ally.", told)
+        self.assertEqual(self.declared_rally().rally_target, self.seat(sefa).get())
+        self.resolve()
+        self.assertEqual(self.stage_of(sefa, self.pulled), 1)
+
+    def test_a_refused_rally_joins_nobody(self) -> None:
+        sefa = self.sefa()
+        self.conflicted_at_the_second_stage(sefa)
+        self.fight(sefa)
+        self.encounter.status = RoundStatus.BETWEEN_ROUNDS
+        self.encounter.save(update_fields=["status"])
+
+        result = self.ordinary_rally(sefa, self.pulled)
+
+        self.assertFalse(result.detail.success)
+        self.assertEqual(
+            result.detail.message,
+            "Cannot rally: encounter status is 'Between Rounds', expected 'Declaring'.",
+        )
+        self.assertFalse(self.seat(self.helper).exists())
+
+    def test_a_helper_a_gm_removed_reads_that_refusal(self) -> None:
+        sefa = self.sefa()
+        self.conflicted_at_the_second_stage(sefa)
+        self.fight(sefa, self.helper)
+        remove_participant(self.seat(self.helper).get(), by_gm=True)
+
+        result = self.ordinary_rally(sefa, self.pulled)
+
+        self.assertEqual(result.detail.message, "A GM removed you from this fight.")
+        self.assertEqual(self.seat(self.helper).get().status, ParticipantStatus.REMOVED_BY_GM)
+        self.assertFalse(
+            CombatRoundAction.objects.filter(participant__in=self.seat(self.helper)).exclude(
+                rally_target=None
+            )
+        )
 
 
 class AJoustInAPlace(_AbyssalPlace):
