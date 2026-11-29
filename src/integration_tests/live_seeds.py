@@ -4227,6 +4227,10 @@ class HelpEntriesSeed:
     player_password: str
     staff_username: str
     staff_password: str
+    gm_username: str
+    gm_password: str
+    read_locked_entry_id: int
+    view_locked_entry_id: int
     beginnings_entry_id: int
     heritage_entry_id: int
     beginnings_row_name: str
@@ -4317,10 +4321,13 @@ def seed_help_entries_spec(*, username: str) -> HelpEntriesSeed:
     with an error handler. No entry is named "Gender". Every run puts all of it back to this
     state and forgets the earlier versions, so a second run of the spec starts the same way.
     """
+    from django.utils import timezone  # noqa: PLC0415
     from evennia.help.models import HelpEntry  # noqa: PLC0415
     from evennia.utils.create import create_help_entry  # noqa: PLC0415
 
     from world.character_creation.models import CGExplanation  # noqa: PLC0415
+    from world.gm.constants import GMLevel  # noqa: PLC0415
+    from world.gm.models import GMProfile  # noqa: PLC0415
     from world.help.models import HelpHoverText  # noqa: PLC0415
 
     _require_throwaway_database()
@@ -4350,6 +4357,9 @@ def seed_help_entries_spec(*, username: str) -> HelpEntriesSeed:
             "Heritage",
             "Gender",
             "Choose Your Origin",
+            "Wardens",
+            "Ledger",
+            "Defaced",
             HELP_ROW_NAME,
             HELP_AREA_NAME,
         ]
@@ -4361,12 +4371,24 @@ def seed_help_entries_spec(*, username: str) -> HelpEntriesSeed:
     origin = create_help_entry("Choose Your Origin", "Where your character's story begins.")
     HelpHoverText.objects.create(entry=origin, text="The realm your character starts in.")
     create_help_entry(HELP_AREA_NAME, "A place that already opens its own lore.")
+    # Two entries staff have hidden, one by each lock, and a game master who is not staff.
+    read_locked = create_help_entry("Wardens", "Staff notes.", locks="read:perm(Admin)")
+    view_locked = create_help_entry("Ledger", "Staff ledger.", locks="view:perm(Admin)")
+    gm, gm_password = _teaching_player_account("help_gm")
+    GMProfile.objects.update_or_create(
+        account=gm,
+        defaults={"level": GMLevel.SENIOR, "approved_at": timezone.now(), "approved_by": staff},
+    )
 
     return HelpEntriesSeed(
         player_username=player.username,
         player_password=player_password,
         staff_username=staff.username,
         staff_password=staff_password,
+        gm_username=gm.username,
+        gm_password=gm_password,
+        read_locked_entry_id=read_locked.pk,
+        view_locked_entry_id=view_locked.pk,
         beginnings_entry_id=beginnings.pk,
         heritage_entry_id=heritage.pk,
         beginnings_row_name=HELP_ROW_NAME,

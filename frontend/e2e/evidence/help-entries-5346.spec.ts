@@ -33,6 +33,10 @@ interface Seed {
   player_password: string;
   staff_username: string;
   staff_password: string;
+  gm_username: string;
+  gm_password: string;
+  read_locked_entry_id: number;
+  view_locked_entry_id: number;
   beginnings_entry_id: number;
   heritage_entry_id: number;
   beginnings_row_name: string;
@@ -197,6 +201,127 @@ test.describe('Help entries on headings and field labels (#5346)', () => {
     const copy = await (await page.request.get('/api/character-creation/explanations/')).json();
     expect(copy.heritage_heading).toBe('Your Heritage');
     expect(copy.heritage_intro).toBe(seed.heritage_paragraph);
+  });
+
+  test('what the server answers: hidden entries, refused saves, a game master', async ({
+    browser,
+  }) => {
+    const seed = readSeed();
+    // Each line printed here is one request and what the live server answered, for the
+    // PR's evidence. The assertions hold the same facts.
+    const said = (what: string, status: number, body: unknown) =>
+      console.log(`EVIDENCE ${what} -> ${status} ${JSON.stringify(body)}`);
+
+    // An entry staff hid by its read lock, and one hidden by its view lock.
+    const player = await signedInPage(browser, seed.player_username, seed.player_password);
+    await openHeritage(player);
+    const list = await player.request.get('/api/help/entries/?page_size=200');
+    const names = ((await list.json()).results as { name: string }[]).map((row) => row.name);
+    said('player GET /api/help/entries/ (names)', list.status(), names);
+    expect(names).not.toContain('Wardens');
+    expect(names).not.toContain('Ledger');
+    expect(names).toContain('Beginnings');
+    for (const [label, id] of [
+      ['read-locked "Wardens"', seed.read_locked_entry_id],
+      ['view-locked "Ledger"', seed.view_locked_entry_id],
+    ] as const) {
+      const byId = await player.request.get(`/api/help/entries/${id}/`);
+      said(`player GET the ${label} entry by id`, byId.status(), await byId.json());
+      expect(byId.status()).toBe(404);
+    }
+
+    const staff = await signedInPage(browser, seed.staff_username, seed.staff_password);
+    await openHeritage(staff);
+    const staffList = await staff.request.get('/api/help/entries/?page_size=200');
+    const staffNames = ((await staffList.json()).results as { name: string }[]).map(
+      (row) => row.name
+    );
+    said('staff GET /api/help/entries/ (names)', staffList.status(), staffNames);
+    expect(staffNames).toEqual(expect.arrayContaining(['Wardens', 'Ledger']));
+
+    // Saves the server refuses even from staff, and the rows read back afterwards.
+    const headers = { 'X-CSRFToken': await csrf(staff), 'Content-Type': 'application/json' };
+    const entryUrl = `/api/help/entries/${seed.beginnings_entry_id}/`;
+    const send = async (page: Page, method: string, url: string, data: object, h = headers) => {
+      const response = await page.request.fetch(url, { method, headers: h, data });
+      return { status: response.status(), body: await response.json().catch(() => null) };
+    };
+    const words = (name: string, aliases: string[] = []) => ({
+      name,
+      text: 'Other words.',
+      hover_text: '',
+      aliases,
+    });
+
+    const nameTaken = await send(staff, 'POST', '/api/help/entries/', words('beginnings'));
+    said(
+      'staff POST an entry named "beginnings" (a name another entry has)',
+      nameTaken.status,
+      nameTaken.body
+    );
+    expect(nameTaken.status).toBe(400);
+    const aliasTaken = await send(
+      staff,
+      'POST',
+      '/api/help/entries/',
+      words('Fresh', ['Beginning'])
+    );
+    said(
+      'staff POST an entry with the alias "Beginning" (another entry\'s alias)',
+      aliasTaken.status,
+      aliasTaken.body
+    );
+    expect(aliasTaken.status).toBe(400);
+    const partial = await send(staff, 'PUT', entryUrl, { name: 'Beginnings', text: 'x' });
+    said(
+      'staff PUT that leaves out the mouse-over text and the aliases',
+      partial.status,
+      partial.body
+    );
+    expect(partial.status).toBe(400);
+    const patched = await send(staff, 'PATCH', entryUrl, { text: 'x' });
+    said('staff PATCH', patched.status, patched.body);
+    expect(patched.status).toBe(405);
+    const onto = await send(staff, 'PUT', '/api/character-creation/copy/heritage_heading/', {
+      text: 'Beginnings',
+    });
+    said(
+      'staff PUT the heading "Your Heritage" reworded to "Beginnings" (another entry\'s name)',
+      onto.status,
+      onto.body
+    );
+    expect(onto.status).toBe(400);
+
+    // A game master who is not staff.
+    const gm = await signedInPage(browser, seed.gm_username, seed.gm_password);
+    await gm.goto('/');
+    const gmHeaders = { 'X-CSRFToken': await csrf(gm), 'Content-Type': 'application/json' };
+    const gmEntry = await send(gm, 'PUT', entryUrl, words('Beginnings'), gmHeaders);
+    said('senior GM (not staff) PUT a help entry', gmEntry.status, gmEntry.body);
+    expect(gmEntry.status).toBe(403);
+    const gmCopy = await send(
+      gm,
+      'PUT',
+      '/api/character-creation/copy/heritage_heading/',
+      { text: 'Defaced.' },
+      gmHeaders
+    );
+    said('senior GM (not staff) PUT a heading', gmCopy.status, gmCopy.body);
+    expect(gmCopy.status).toBe(403);
+
+    // Everything reads back as it was seeded.
+    const entry = await (await staff.request.get(entryUrl)).json();
+    said('read back: the "Beginnings" entry', 200, entry);
+    expect(entry.text).toBe(seed.beginnings_text);
+    expect(entry.hover_text).toBe(seed.beginnings_hover);
+    expect(entry.aliases).toEqual(['beginning']);
+    const all = await staff.request.get('/api/help/entries/?page_size=200');
+    const after = ((await all.json()).results as { name: string }[]).map((row) => row.name);
+    said('read back: every entry name', all.status(), after);
+    expect(after).not.toContain('Fresh');
+    const copy = await (await staff.request.get('/api/character-creation/explanations/')).json();
+    said('read back: the heading', 200, copy.heritage_heading);
+    expect(copy.heritage_heading).toBe('Your Heritage');
   });
 
   test('on a narrow window and on a phone the entry comes from the screen edge', async ({
