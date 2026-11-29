@@ -1762,3 +1762,11 @@ def mission_theme(ctx: SituationContext, params: SituationParams) -> bool:
     """The current mission carries ``mission_theme`` (with an act: the option taken does).
     Required param ``mission_theme``; False outside a mission."""
     return _kindling_holds(Situation.MISSION_THEME, ctx, params)
+
+
+@register(Situation.PLACE_CHARGED)
+def place_charged(ctx: SituationContext, params: SituationParams) -> bool:
+    """The holder's place is charged with ``params.affinity`` at a charge step that has a
+    kindled strength (#3771). Kindling supplies the affinity from the resonance it reads; a
+    vow perk row carries none, so there it is False."""
+    return _kindling_holds(Situation.PLACE_CHARGED, ctx, params)

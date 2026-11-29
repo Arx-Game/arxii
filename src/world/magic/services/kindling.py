@@ -7,12 +7,18 @@ perk situations are. Code compares only a strength's ``rank``; the word players 
 ``KindledStrengthTier.name`` staff wrote.
 
 Each row runs through the covenants ``SituationCheck``, so the 26 vow situations work as
-kindling rows unchanged. The six kindling situations (``THREAD_ANCHOR_PRESENT``,
+kindling rows unchanged. The seven kindling situations (``THREAD_ANCHOR_PRESENT``,
 ``OWN_FEELING``, ``SHARED_FEELING``, ``TARGET_IN_STATE_THEY_CAUSED``, ``SOMEONE_IN_TROUBLE``,
-``MISSION_THEME``) are registered covenants evaluators too, so a vow perk can use them. Their
+``MISSION_THEME``, ``PLACE_CHARGED``) are registered covenants evaluators too. Their
 shared reads are the ``*_evidence`` finders below: a finder returns what made the situation
-hold (with the bond tier or condition severity a strength can be reached through), and the
-registered evaluator is ``bool(finder(...))``, so the two cannot disagree.
+hold (with the bond tier, condition severity or rank a strength can come from), and the
+registered evaluator is ``bool(finder(...))``, so the two cannot disagree. ``PLACE_CHARGED``
+reads the affinity of the resonance being kindled (#3771), which a vow perk row does not
+carry, so it holds only for a kindling row.
+
+Each contribution has a kind of source (``KindlingKind``, or a live kindling's
+``KindlingSource``). The strongest of each kind counts, the kinds add, and the sum reads as the
+highest written strength at or below it (#3771).
 
 ``SituationContext.act`` is ``None`` for "does this hold now" and a ``KindlingAct`` for "does
 this act feed it"; the finders read it where the spec's "act that earns it" column differs from
@@ -36,6 +42,7 @@ from world.magic.constants import (
     AFFINITY_PRIMAL,
     GainSource,
     KindlingActKind,
+    KindlingKind,
     KindlingSource,
     TargetKind,
 )
@@ -94,6 +101,17 @@ _FEELING_SITUATIONS = frozenset(
 #: it". The other declared ways into a resonance she does not hold are a pose that reaches for
 #: it (``services/reach.py``) and the entrance flourish; neither is a kindled deed.
 CHOSEN_DEED_SITUATIONS = frozenset({Situation.MISSION_THEME})
+
+#: The kind of source each situation's kindling comes from (#3771). A situation not listed
+#: comes from the story. A live kindling's kind is its ``Kindling.source`` instead.
+_SITUATION_KINDS: dict[str, str] = {
+    Situation.OWN_FEELING: KindlingKind.YOURSELF,
+    Situation.THREAD_ANCHOR_PRESENT: KindlingKind.PEOPLE,
+    Situation.SHARED_FEELING: KindlingKind.PEOPLE,
+    Situation.TARGET_IN_STATE_THEY_CAUSED: KindlingKind.PEOPLE,
+    Situation.SOMEONE_IN_TROUBLE: KindlingKind.PEOPLE,
+    Situation.PLACE_CHARGED: KindlingKind.PLACE,
+}
 
 #: "Badly hurt" for ``SOMEONE_IN_TROUBLE``: the same fraction ``ALLY_LOW_HEALTH`` uses.
 _BADLY_HURT_FRACTION = 0.5
@@ -457,6 +475,32 @@ def mission_theme_evidence(
     return [KindlingEvidence(reason=theme.player_text or theme.name)] if carries else []
 
 
+def place_charged_evidence(
+    ctx: SituationContext, params: SituationParams
+) -> list[KindlingEvidence]:
+    """The holder's place is charged with ``params.affinity`` at a step that kindles (#3771).
+
+    The evidence carries the rank of the step's ``kindled_strength``. A step with none, a
+    holder who is nowhere, or no affinity to read gives nothing. Any act there feeds it.
+    """
+    from world.magic.services.resonance_charge import place_charge_step  # noqa: PLC0415
+
+    affinity = params.affinity
+    character = ctx.holder.character
+    room = character.location if character is not None else None
+    if affinity is None or room is None:
+        return []
+    step = place_charge_step(room, affinity)
+    if step is None or step.kindled_strength is None:
+        return []
+    return [
+        KindlingEvidence(
+            reason=f"This place is charged with {affinity.name} resonance",
+            rank=step.kindled_strength.rank,
+        )
+    ]
+
+
 #: The finders that read who is here; ``_evaluate`` computes that once and passes it in.
 _PRESENCE_SITUATIONS = frozenset(
     {
@@ -466,7 +510,7 @@ _PRESENCE_SITUATIONS = frozenset(
     }
 )
 
-#: The six kindling situations' finders; each registered evaluator is ``bool(finder(...))``.
+#: The seven kindling situations' finders; each registered evaluator is ``bool(finder(...))``.
 KINDLING_EVIDENCE_FINDERS: dict[str, Callable[..., list[KindlingEvidence]]] = {
     Situation.THREAD_ANCHOR_PRESENT: thread_anchor_evidence,
     Situation.OWN_FEELING: own_feeling_evidence,
@@ -474,6 +518,7 @@ KINDLING_EVIDENCE_FINDERS: dict[str, Callable[..., list[KindlingEvidence]]] = {
     Situation.TARGET_IN_STATE_THEY_CAUSED: target_in_state_evidence,
     Situation.SOMEONE_IN_TROUBLE: someone_in_trouble_evidence,
     Situation.MISSION_THEME: mission_theme_evidence,
+    Situation.PLACE_CHARGED: place_charged_evidence,
 }
 
 
@@ -493,11 +538,13 @@ def _reached_rank(evidence: KindlingEvidence, tiers: Iterable[KindledStrengthTie
 
 @dataclass(frozen=True)
 class _Contribution:
-    """One source's claim on a resonance: a rank (with a tier row), reasons, maybe a row."""
+    """One source's claim on a resonance: a rank (with a tier row), reasons, maybe a row, and
+    the kind of source (#3771)."""
 
     rank: int
     reasons: tuple[str, ...]
     situation: KindlingSituation | None
+    kind: str
     chosen: bool = False
 
 
@@ -510,11 +557,14 @@ def _row_contribution(
     """The row's strength and reasons, or None when it kindles nothing.
 
     A row with a ``strength`` kindles at that rank whatever its evidence. Without one, each
-    piece of evidence reaches a rank through its bond tier or severity. A rank with no tier
-    row gives nothing for that source.
+    piece of evidence gives its own ``rank``, or else reaches one through its bond tier or
+    severity. A rank with no tier row gives nothing for that source.
     """
     scored = [
-        (row.strength if row.strength is not None else _reached_rank(item, tiers), item)
+        (
+            row.strength if row.strength is not None else item.rank or _reached_rank(item, tiers),
+            item,
+        )
         for item in evidence
     ]
     scored = [(rank, item) for rank, item in scored if rank in by_rank]
@@ -526,6 +576,7 @@ def _row_contribution(
         rank=scored[0][0],
         reasons=reasons,
         situation=row,
+        kind=_SITUATION_KINDS.get(row.situation, KindlingKind.STORY),
         chosen=row.situation in CHOSEN_DEED_SITUATIONS,
     )
 
@@ -544,8 +595,11 @@ def situation_reason(row: KindlingSituation) -> str:
 
 
 def _effective_params(row: KindlingSituation, resonance: Resonance) -> SituationParams:
-    """The row's params; the feeling situations fall back to the resonance's ``feeling``."""
+    """The row's params; the feeling situations fall back to the resonance's ``feeling``, and
+    ``PLACE_CHARGED`` reads the resonance's affinity."""
     params = row.params
+    if row.situation == Situation.PLACE_CHARGED:
+        return replace(params, affinity=resonance.affinity)
     if row.situation in _FEELING_SITUATIONS and params.condition_property is None:
         return replace(params, condition_property=resonance.feeling)
     return params
@@ -916,7 +970,9 @@ def _resonance_contributions(  # noqa: PLR0913 - one resonance's share of the ac
         if contribution is not None:
             contributions.append(contribution)
     contributions.extend(
-        _Contribution(rank=k.strength, reasons=(_live_reason(k, sheet),), situation=None)
+        _Contribution(
+            rank=k.strength, reasons=(_live_reason(k, sheet),), situation=None, kind=k.source
+        )
         for k in live
         if k.resonance_id == resonance.pk and k.strength in by_rank
     )
@@ -974,6 +1030,31 @@ def _evaluate_act(  # noqa: PLR0913 - the shared reads and the one act's context
     return results
 
 
+def _combined_tier(
+    contributions: list[_Contribution], by_rank: dict[int, KindledStrengthTier]
+) -> KindledStrengthTier | None:
+    """The strength ``contributions`` reach together (#3771), or None for none of them.
+
+    The strongest of each kind of source counts and the kinds add. The sum reads as the highest
+    written rank at or below it, so it never passes the highest strength staff have written.
+    """
+    strongest: dict[str, int] = {}
+    for contribution in contributions:
+        strongest[contribution.kind] = max(contribution.rank, strongest.get(contribution.kind, 0))
+    if not strongest:
+        return None
+    total = sum(strongest.values())
+    return by_rank[max(rank for rank in by_rank if rank <= total)]
+
+
+def _kind_reasons(ordered: list[_Contribution]) -> tuple[str, ...]:
+    """The strongest reason of each kind of source, from contributions ordered strongest first."""
+    strongest: dict[str, str] = {}
+    for contribution in ordered:
+        strongest.setdefault(contribution.kind, contribution.reasons[0])
+    return tuple(dict.fromkeys(strongest.values()))
+
+
 def _result(
     resonance: Resonance,
     contributions: list[_Contribution],
@@ -982,19 +1063,19 @@ def _result(
     if not contributions:
         return KindledResonance(resonance=resonance, tier=None, reasons=(), situations=())
     ordered = sorted(contributions, key=lambda c: -c.rank)  # stable: row order breaks ties
-    reasons = tuple(dict.fromkeys(reason for c in ordered for reason in c.reasons))
     fed = [c for c in ordered if c.situation is not None]
     chosen = [c for c in fed if c.chosen]
     return KindledResonance(
         resonance=resonance,
-        tier=by_rank[ordered[0].rank],
-        reasons=reasons,
+        tier=_combined_tier(ordered, by_rank),
+        reasons=_kind_reasons(ordered),
         situations=tuple(c.situation for c in fed),
-        fed_tier=by_rank[fed[0].rank] if fed else None,
-        fed_reasons=tuple(dict.fromkeys(reason for c in fed for reason in c.reasons)),
+        fed_tier=_combined_tier(fed, by_rank),
+        fed_reasons=_kind_reasons(fed),
         chosen_tier=by_rank[chosen[0].rank] if chosen else None,
         chosen_situation=chosen[0].situation if chosen else None,
         chosen_reasons=tuple(dict.fromkeys(reason for c in chosen for reason in c.reasons)),
+        unplaced_tier=_combined_tier([c for c in ordered if c.kind != KindlingKind.PLACE], by_rank),
     )
 
 

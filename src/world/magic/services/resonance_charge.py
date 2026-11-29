@@ -26,7 +26,7 @@ if TYPE_CHECKING:
 
     from evennia.objects.models import ObjectDB
 
-    from world.magic.models import Resonance
+    from world.magic.models import Affinity, Resonance
 
 
 def charge_steps() -> list[ResonanceChargeStep]:
@@ -43,6 +43,47 @@ def charge_step_in(steps: Sequence[ResonanceChargeStep], amount: int) -> Resonan
     """The highest step ``amount`` reaches, or None with no steps or an amount below the first."""
     reached = [step for step in steps if step.starts_at <= amount]
     return max(reached, key=lambda step: step.rank) if reached else None
+
+
+def _affinity_charges(
+    room: ObjectDB,  # noqa: OBJECTDB_PARAM - a room
+    affinity: Affinity,
+) -> dict[Resonance, int]:
+    """The room's charge in each resonance of ``affinity`` that holds any there."""
+    return {
+        resonance: magnitude
+        for resonance, magnitude in room_resonance_values(room).items()
+        if resonance.affinity_id == affinity.pk
+    }
+
+
+def place_charge_step(
+    room: ObjectDB,  # noqa: OBJECTDB_PARAM - a room
+    affinity: Affinity,
+) -> ResonanceChargeStep | None:
+    """The step ``room``'s charge in ``affinity`` reaches, or None.
+
+    The charges of every resonance of the affinity are added together. None when the room holds
+    none of them, or their sum is below the first step.
+    """
+    charges = _affinity_charges(room, affinity)
+    if not charges:
+        return None
+    return charge_step_in(charge_steps(), sum(charges.values()))
+
+
+def place_resonance(
+    room: ObjectDB,  # noqa: OBJECTDB_PARAM - a room
+    affinity: Affinity,
+) -> Resonance | None:
+    """The resonance of ``affinity`` ``room`` is most charged with, or None (ties go to the
+    first name)."""
+    charges = {
+        resonance: magnitude
+        for resonance, magnitude in _affinity_charges(room, affinity).items()
+        if magnitude > 0
+    }
+    return min(charges, key=lambda resonance: (-charges[resonance], resonance.name), default=None)
 
 
 def _sheet_of(character: ObjectDB) -> CharacterSheet | None:  # noqa: OBJECTDB_PARAM - a character

@@ -400,6 +400,8 @@ SITUATION_PARAM_SPECS: dict[str, SituationParamSpec] = {
     Situation.MISSION_THEME: SituationParamSpec(
         allowed=frozenset({"mission_theme"}), required=frozenset({"mission_theme"})
     ),
+    # The affinity comes from the resonance being kindled, so no row authors one (#3771).
+    Situation.PLACE_CHARGED: SituationParamSpec(allowed=frozenset()),
 }
 
 
