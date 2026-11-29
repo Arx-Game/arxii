@@ -555,6 +555,17 @@ def takes_compulsion_penalty(action: CombatRoundAction) -> bool:
     return action.focused_action_id is not None
 
 
+def attack_compulsion_penalty(action: CombatRoundAction) -> int:
+    """The strained resist's penalty the declaration's attack or technique roll takes.
+
+    None for a maneuver outside ``COMPULSION_PENALISED_MANEUVERS`` (a Charge, a Strike): a
+    Rally declared beside one takes the penalty on its own roll only (#3771).
+    """
+    if action.maneuver and action.maneuver not in COMPULSION_PENALISED_MANEUVERS:
+        return 0
+    return action.compulsion_penalty
+
+
 def _strain_line(
     compulsion: Compulsion, band: CompulsionResistBand, *, penalty: int, name: str
 ) -> str:
