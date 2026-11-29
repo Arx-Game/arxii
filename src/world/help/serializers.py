@@ -53,15 +53,17 @@ class HelpEntryWriteSerializer(serializers.Serializer):
 
     A save from the web writes the name, the two texts and the aliases. It has no
     field for an entry's lock or category, so a request that sends either changes
-    neither (owner ruling 2026-11-29).
+    neither (owner ruling 2026-11-29). All four are required on every save: a save
+    replaces the words it names, so one that left the mouse-over text or the aliases out
+    would blank them, and is refused instead.
     """
 
     name = serializers.CharField(max_length=_MAX_NAME_LENGTH, trim_whitespace=True)
     text = serializers.CharField(allow_blank=True, trim_whitespace=False)
-    hover_text = serializers.CharField(allow_blank=True, trim_whitespace=False, default="")
+    hover_text = serializers.CharField(allow_blank=True, trim_whitespace=False)
     aliases = serializers.ListField(
         child=serializers.CharField(max_length=_MAX_NAME_LENGTH, trim_whitespace=True),
-        default=list,
+        allow_empty=True,
     )
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:

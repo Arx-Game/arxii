@@ -19702,8 +19702,8 @@ paths:
         Read help entries; staff create and change them.
 
         There is deliberately no destroy action (owner ruling 2026-11-29: nothing is
-        deleted from the web). Reads are limited to entries whose Evennia read lock passes
-        for the requesting account, the test telnet ``help`` applies.
+        deleted from the web). Reads are limited to entries whose Evennia read and view
+        locks both pass for the requesting account.
       parameters:
       - in: query
         name: category
@@ -19742,8 +19742,8 @@ paths:
         Read help entries; staff create and change them.
 
         There is deliberately no destroy action (owner ruling 2026-11-29: nothing is
-        deleted from the web). Reads are limited to entries whose Evennia read lock passes
-        for the requesting account, the test telnet ``help`` applies.
+        deleted from the web). Reads are limited to entries whose Evennia read and view
+        locks both pass for the requesting account.
       tags:
       - help
       requestBody:
@@ -19768,8 +19768,8 @@ paths:
         Read help entries; staff create and change them.
 
         There is deliberately no destroy action (owner ruling 2026-11-29: nothing is
-        deleted from the web). Reads are limited to entries whose Evennia read lock passes
-        for the requesting account, the test telnet ``help`` applies.
+        deleted from the web). Reads are limited to entries whose Evennia read and view
+        locks both pass for the requesting account.
       parameters:
       - in: path
         name: id
@@ -19794,8 +19794,8 @@ paths:
         Read help entries; staff create and change them.
 
         There is deliberately no destroy action (owner ruling 2026-11-29: nothing is
-        deleted from the web). Reads are limited to entries whose Evennia read lock passes
-        for the requesting account, the test telnet ``help`` applies.
+        deleted from the web). Reads are limited to entries whose Evennia read and view
+        locks both pass for the requesting account.
       parameters:
       - in: path
         name: id
@@ -19811,37 +19811,6 @@ paths:
             schema:
               $ref: '#/components/schemas/HelpEntryWriteRequest'
         required: true
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HelpEntryDetail'
-          description: ''
-    patch:
-      operationId: help_entries_partial_update
-      description: |-
-        Read help entries; staff create and change them.
-
-        There is deliberately no destroy action (owner ruling 2026-11-29: nothing is
-        deleted from the web). Reads are limited to entries whose Evennia read lock passes
-        for the requesting account, the test telnet ``help`` applies.
-      parameters:
-      - in: path
-        name: id
-        schema:
-          type: integer
-        description: A unique integer value identifying this Help Entry.
-        required: true
-      tags:
-      - help
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PatchedHelpEntryWriteRequest'
       security:
       - cookieAuth: []
       responses:
@@ -65801,7 +65770,9 @@ components:
 
         A save from the web writes the name, the two texts and the aliases. It has no
         field for an entry's lock or category, so a request that sends either changes
-        neither (owner ruling 2026-11-29).
+        neither (owner ruling 2026-11-29). All four are required on every save: a save
+        replaces the words it names, so one that left the mouse-over text or the aliases out
+        would blank them, and is refused instead.
       properties:
         name:
           type: string
@@ -65811,7 +65782,6 @@ components:
           type: string
         hover_text:
           type: string
-          default: ''
         aliases:
           type: array
           items:
@@ -65819,6 +65789,8 @@ components:
             minLength: 1
             maxLength: 255
       required:
+      - aliases
+      - hover_text
       - name
       - text
     HelpTextFieldEnum:
@@ -84111,30 +84083,6 @@ components:
             start.
         is_active:
           type: boolean
-    PatchedHelpEntryWriteRequest:
-      type: object
-      description: |-
-        The words of an entry, and nothing else.
-
-        A save from the web writes the name, the two texts and the aliases. It has no
-        field for an entry's lock or category, so a request that sends either changes
-        neither (owner ruling 2026-11-29).
-      properties:
-        name:
-          type: string
-          minLength: 1
-          maxLength: 255
-        text:
-          type: string
-        hover_text:
-          type: string
-          default: ''
-        aliases:
-          type: array
-          items:
-            type: string
-            minLength: 1
-            maxLength: 255
     PatchedManageTrainingUpdateRequest:
       type: object
       description: Validate input for updating a training allocation.

@@ -54,13 +54,22 @@ def aliases_by_entry(entry_ids: Iterable[int]) -> dict[int, list[str]]:
 
 
 def readable_help_entries(account: AbstractBaseUser | AnonymousUser) -> list[HelpEntry]:
-    """Every help entry whose read lock passes for ``account``.
+    """Every help entry the web may show ``account``: its read and view locks both pass.
 
-    The same test telnet ``help`` applies (``CmdHelp.can_read_topic``): an entry with
-    no read lock is readable by all, and a staff-only entry stays staff-only.
+    Telnet ``help`` reads an entry by name when its ``read`` lock passes
+    (``CmdHelp.can_read_topic``) and lists it when its ``view`` lock passes
+    (``can_list_topic``). The web list is that index and also carries each entry's
+    mouse-over text, so the web asks for both: an entry staff hid from the index with a
+    ``view`` lock is not listed, linked or readable here. An entry with neither lock is
+    open to all.
     """
     entries = HelpEntry.objects.order_by("db_help_category", "db_key")
-    return [entry for entry in entries if entry.access(account, "read", default=True)]
+    return [
+        entry
+        for entry in entries
+        if entry.access(account, "read", default=True)
+        and entry.access(account, "view", default=True)
+    ]
 
 
 def _match(name: str, entries: Iterable[HelpEntry]) -> HelpEntry | None:
@@ -107,8 +116,8 @@ def keep_text_version(
     entry: HelpEntry, field: str, old: str, new: str, account: AccountDB | None
 ) -> None:
     """Keep ``old`` as an earlier version when a save replaces it with different words."""
-    if old and old != new:
-        HelpTextVersion.objects.create(entry=entry, field=field, text=old, saved_by=account)
+    if old != new:
+        HelpTextVersion.keep(entry.pk, field, old, saved_by=account)
 
 
 def hover_text_of(entry: HelpEntry) -> str:
@@ -162,7 +171,7 @@ def save_help_entry(  # noqa: PLR0913 - one argument per thing an entry holds
         if entry is None:
             # Evennia answers None when the exact name already exists.
             raise ValidationError(_NAME_TAKEN.format(name=name))
-        hover = HelpHoverText(entry=entry, text=hover_text)
+        hover = HelpHoverText(entry=entry)
     else:
         hover = HelpHoverText.objects.filter(entry=entry).first() or HelpHoverText(entry=entry)
         keep_text_version(entry, HelpTextField.TEXT, entry.db_entrytext, text, account)
@@ -170,7 +179,8 @@ def save_help_entry(  # noqa: PLR0913 - one argument per thing an entry holds
         entry.db_key = name
         entry.db_entrytext = text
         entry.save()
-        hover.text = hover_text
+    # Assigned after construction: a row sharing its entry's key may already be cached.
+    hover.text = hover_text
     _credit(hover, contributor)
     hover.save()
     set_aliases(entry, alias_list)

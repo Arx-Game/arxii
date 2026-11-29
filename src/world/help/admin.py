@@ -90,10 +90,20 @@ class HelpEntryAdmin(EvenniaHelpEntryAdmin):
                     "hover_text",
                     "db_entrytext",
                     "db_lock_storage",
+                    "written_by",
                 ),
             },
         ),
     )
+    readonly_fields = ("written_by",)
+
+    @admin.display(description="Written by")
+    def written_by(self, obj: HelpEntry) -> str:
+        """Who wrote the entry's words, from the credit kept beside the mouse-over text."""
+        hover = HelpHoverText.objects.filter(entry=obj).select_related("written_by").first()
+        if hover is None or hover.written_by is None:
+            return "Not credited yet"
+        return f"{hover.written_by.name}, {hover.written_on:%Y-%m-%d}"
 
     def save_model(
         self, request: HttpRequest, obj: HelpEntry, form: forms.ModelForm, change: bool

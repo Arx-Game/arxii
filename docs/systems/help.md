@@ -36,12 +36,14 @@ switch label). `HelpWord` is put only inside headings and plain field labels.
 
 ## Services (`world/help/services.py`)
 
-- `readable_help_entries(account)`: every entry whose read lock passes for the account, the
-  test telnet `help` applies. The web reads through this, so a staff-only entry stays so.
+- `readable_help_entries(account)`: every entry whose `read` and `view` locks both pass for
+  the account. Telnet reads an entry by name on `read` and lists it on `view`; the web list
+  is the index and carries the mouse-over text, so it asks for both.
 - `find_help_entry(name, account=None)`: the entry a name or alias reaches.
 - `name_conflict(names, entry=None)`: the first name another entry already answers to.
 - `save_help_entry(...)`: creates or changes an entry's name, two texts and aliases. It keeps
-  each text it replaces and never writes a lock or a category.
+  each text it replaces and never writes a lock or a category. A save names all four; one
+  that left the mouse-over text or the aliases out would blank them, so the API refuses it.
 - `restore_help_text(version, ...)`: puts an earlier version back through the same save.
 - `keep_text_version`, `set_aliases`, `hover_text_of`: the pieces the admin page shares.
 - `heading_rename_conflict`, `follow_heading_rename`: a reworded heading keeps its entry. The
@@ -51,8 +53,15 @@ switch label). `HelpWord` is put only inside headings and plain field labels.
   account has none (the rule the admin pastes follow).
 
 `world/character_creation/cg_copy.py` saves a row of character creation copy:
-`save_cg_copy`, `restore_cg_copy`, `rename_conflict` and `before_text_change`, the step both
-the web editor and `CGExplanationAdmin` run before a text changes.
+`save_cg_copy`, `restore_cg_copy`, `rename_conflict` and `before_text_change`, which names
+the account on the kept version.
+
+**The models are the net under every writer.** `CGExplanation.save` keeps the text it
+replaces and renames a reworded heading's help entry, and `CGExplanation.clean` refuses a
+rename onto another entry's words; `HelpHoverText.save` keeps the mouse-over text it
+replaces. So the Authoring Workbench, which edits both tables with a plain `full_clean()`
+and `save()`, cannot lose a text either. The services and admin pages record first, with the
+account that saved, and `keep_version` / `HelpTextVersion.keep` record a text only once.
 
 ## API
 
@@ -60,7 +69,7 @@ the web editor and `CGExplanationAdmin` run before a text changes.
 |---|---|---|
 | `GET /api/help/entries/` | signed in | id, name, category, aliases, mouse-over text. Filters: `name` (name or alias), `category`. Paginated. |
 | `GET /api/help/entries/{id}/` | signed in | the same plus the main text |
-| `POST /api/help/entries/`, `PUT`/`PATCH .../{id}/` | staff | name, text, hover_text, aliases. Nothing else is read. |
+| `POST /api/help/entries/`, `PUT .../{id}/` | staff | name, text, hover_text, aliases, all required. Nothing else is read. No `PATCH`. |
 | `GET .../{id}/versions/`, `POST .../{id}/restore/` | staff | earlier versions, and putting one back |
 | `GET /api/character-creation/copy/`, `GET .../copy/{key}/` | staff | rows of CG copy |
 | `PUT /api/character-creation/copy/{key}/` | staff | save the words for a key; creates the row. `previous_text` is the wording the page showed when no row exists yet |
@@ -83,8 +92,14 @@ without the gate fails it.
 form adds "Mouse-over text" and a comma-separated "Aliases" field. Its save keeps each text
 it replaces and credits the operator's contributor when one is linked. `CGExplanationAdmin`
 runs `before_text_change`, so an edit there keeps versions and keeps a reworded heading's
-help entry too. Evennia's telnet `sethelp` (builders only) records no version, and deleting
-an entry or a row on the admin page deletes its versions with it.
+help entry too.
+
+**What is not covered.** The main text of a help entry lives in Evennia's own table, whose
+`save` this repo cannot change, so only the web editor and this admin page keep its earlier
+versions. Evennia's telnet `sethelp` is open to any account holding Evennia's `Helper`
+permission (no account holds it unless staff grant it; it is not the staff flag). It can
+change and delete entries, records no version, and its delete removes an entry's versions
+with it, as deleting an entry or a CG copy row on the admin page does.
 
 ## Frontend (`frontend/src/help/`)
 

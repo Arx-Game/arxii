@@ -12563,8 +12563,8 @@ export interface paths {
      * @description Read help entries; staff create and change them.
      *
      *     There is deliberately no destroy action (owner ruling 2026-11-29: nothing is
-     *     deleted from the web). Reads are limited to entries whose Evennia read lock passes
-     *     for the requesting account, the test telnet ``help`` applies.
+     *     deleted from the web). Reads are limited to entries whose Evennia read and view
+     *     locks both pass for the requesting account.
      */
     get: operations['help_entries_list'];
     put?: never;
@@ -12572,8 +12572,8 @@ export interface paths {
      * @description Read help entries; staff create and change them.
      *
      *     There is deliberately no destroy action (owner ruling 2026-11-29: nothing is
-     *     deleted from the web). Reads are limited to entries whose Evennia read lock passes
-     *     for the requesting account, the test telnet ``help`` applies.
+     *     deleted from the web). Reads are limited to entries whose Evennia read and view
+     *     locks both pass for the requesting account.
      */
     post: operations['help_entries_create'];
     delete?: never;
@@ -12593,30 +12593,23 @@ export interface paths {
      * @description Read help entries; staff create and change them.
      *
      *     There is deliberately no destroy action (owner ruling 2026-11-29: nothing is
-     *     deleted from the web). Reads are limited to entries whose Evennia read lock passes
-     *     for the requesting account, the test telnet ``help`` applies.
+     *     deleted from the web). Reads are limited to entries whose Evennia read and view
+     *     locks both pass for the requesting account.
      */
     get: operations['help_entries_retrieve'];
     /**
      * @description Read help entries; staff create and change them.
      *
      *     There is deliberately no destroy action (owner ruling 2026-11-29: nothing is
-     *     deleted from the web). Reads are limited to entries whose Evennia read lock passes
-     *     for the requesting account, the test telnet ``help`` applies.
+     *     deleted from the web). Reads are limited to entries whose Evennia read and view
+     *     locks both pass for the requesting account.
      */
     put: operations['help_entries_update'];
     post?: never;
     delete?: never;
     options?: never;
     head?: never;
-    /**
-     * @description Read help entries; staff create and change them.
-     *
-     *     There is deliberately no destroy action (owner ruling 2026-11-29: nothing is
-     *     deleted from the web). Reads are limited to entries whose Evennia read lock passes
-     *     for the requesting account, the test telnet ``help`` applies.
-     */
-    patch: operations['help_entries_partial_update'];
+    patch?: never;
     trace?: never;
   };
   '/api/help/entries/{id}/restore/': {
@@ -37750,14 +37743,15 @@ export interface components {
      *
      *     A save from the web writes the name, the two texts and the aliases. It has no
      *     field for an entry's lock or category, so a request that sends either changes
-     *     neither (owner ruling 2026-11-29).
+     *     neither (owner ruling 2026-11-29). All four are required on every save: a save
+     *     replaces the words it names, so one that left the mouse-over text or the aliases out
+     *     would blank them, and is refused instead.
      */
     HelpEntryWriteRequest: {
       name: string;
       text: string;
-      /** @default  */
       hover_text: string;
-      aliases?: string[];
+      aliases: string[];
     };
     /**
      * @description * `text` - Main text
@@ -47669,20 +47663,6 @@ export interface components {
       /** @description Null while the story is at the frontier (unauthored) or before start. */
       current_episode?: number | null;
       is_active?: boolean;
-    };
-    /**
-     * @description The words of an entry, and nothing else.
-     *
-     *     A save from the web writes the name, the two texts and the aliases. It has no
-     *     field for an entry's lock or category, so a request that sends either changes
-     *     neither (owner ruling 2026-11-29).
-     */
-    PatchedHelpEntryWriteRequest: {
-      name?: string;
-      text?: string;
-      /** @default  */
-      hover_text: string;
-      aliases?: string[];
     };
     /** @description Validate input for updating a training allocation. */
     PatchedManageTrainingUpdateRequest: {
@@ -74797,32 +74777,6 @@ export interface operations {
     requestBody: {
       content: {
         'application/json': components['schemas']['HelpEntryWriteRequest'];
-      };
-    };
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HelpEntryDetail'];
-        };
-      };
-    };
-  };
-  help_entries_partial_update: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description A unique integer value identifying this Help Entry. */
-        id: number;
-      };
-      cookie?: never;
-    };
-    requestBody?: {
-      content: {
-        'application/json': components['schemas']['PatchedHelpEntryWriteRequest'];
       };
     };
     responses: {

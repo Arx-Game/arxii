@@ -22,6 +22,11 @@ MAIN_TEXT = "Where your character was raised, and by whom."
 HOVER_TEXT = "The household you grew up in."
 
 
+def words(name: str, text: str) -> dict[str, object]:
+    """The four things every save of an entry names."""
+    return {"name": name, "text": text, "hover_text": "", "aliases": []}
+
+
 class HelpEntryCase(JourneyCase):
     """A player in a room, and a staff account, both able to reach the API."""
 
@@ -100,6 +105,15 @@ class ReadingAnEntryTests(HelpEntryCase):
         seen_by_staff = self.api(self.staff).get(ENTRIES)
         self.assertIn("Wardens", [row["name"] for row in seen_by_staff.data["results"]])
 
+    def test_an_entry_hidden_from_the_index_is_not_shown_on_the_web(self) -> None:
+        hidden = create_help_entry("Ledger", "Staff ledger.", locks="view:perm(Admin)")
+        seen_by_player = self.api(self.player).get(ENTRIES)
+        self.assertNotIn("Ledger", [row["name"] for row in seen_by_player.data["results"]])
+        refused = self.api(self.player).get(f"{ENTRIES}{hidden.pk}/")
+        self.assertEqual(refused.status_code, status.HTTP_404_NOT_FOUND)
+        seen_by_staff = self.api(self.staff).get(ENTRIES)
+        self.assertIn("Ledger", [row["name"] for row in seen_by_staff.data["results"]])
+
     def test_a_signed_out_visitor_reads_nothing(self) -> None:
         self.write_beginnings()
         response = self.api().get(ENTRIES)
@@ -131,7 +145,7 @@ class SavingAnEntryTests(HelpEntryCase):
         entry_id = self.write_beginnings()
         self.api(self.staff).put(
             f"{ENTRIES}{entry_id}/",
-            {"name": "Beginnings", "text": "A new text.", "hover_text": HOVER_TEXT},
+            {"name": "Beginnings", "text": "A new text.", "hover_text": HOVER_TEXT, "aliases": []},
             format="json",
         )
         versions = self.api(self.staff).get(f"{ENTRIES}{entry_id}/versions/")
@@ -154,6 +168,7 @@ class SavingAnEntryTests(HelpEntryCase):
                 "name": "Wardens",
                 "text": "New staff notes.",
                 "hover_text": "",
+                "aliases": [],
                 "category": "General",
                 "locks": "read:all()",
                 "db_lock_storage": "read:all()",
@@ -171,12 +186,24 @@ class SavingAnEntryTests(HelpEntryCase):
         entry_id = self.write_beginnings()
         for taken in ("beginnings", "Beginning"):
             with self.subTest(taken=taken):
-                response = self.api(self.staff).post(
-                    ENTRIES, {"name": taken, "text": "Other."}, format="json"
-                )
+                response = self.api(self.staff).post(ENTRIES, words(taken, "Other."), format="json")
+                self.assertIn("name", response.data)
                 self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(HelpEntry.objects.count(), 1)
         self.assertEqual(HelpEntry.objects.get(pk=entry_id).db_entrytext, MAIN_TEXT)
+
+    def test_a_save_that_leaves_words_out_is_refused_and_blanks_nothing(self) -> None:
+        entry_id = self.write_beginnings()
+        url = f"{ENTRIES}{entry_id}/"
+        partial = self.api(self.staff).put(url, {"name": "Beginnings", "text": "x"}, format="json")
+        self.assertEqual(partial.status_code, status.HTTP_400_BAD_REQUEST)
+        patched = self.api(self.staff).patch(url, {"text": "x"}, format="json")
+        self.assertEqual(patched.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+        detail = self.api(self.staff).get(url).data
+        self.assertEqual(
+            (detail["text"], detail["hover_text"], detail["aliases"]),
+            (MAIN_TEXT, HOVER_TEXT, ["beginning"]),
+        )
 
     def test_nothing_is_deleted_from_the_web_by_anyone(self) -> None:
         entry_id = self.write_beginnings()
@@ -247,7 +274,12 @@ class OnlyStaffSaveTests(HelpEntryCase):
         )
 
         return (
-            list(HelpEntry.objects.values_list("db_key", "db_entrytext", "db_lock_storage")),
+            list(
+                HelpEntry.objects.values_list(
+                    "db_key", "db_entrytext", "db_lock_storage", "db_help_category"
+                )
+            ),
+            sorted(HelpEntry.db_tags.through.objects.values_list("helpentry_id", "tag__db_key")),
             list(HelpHoverText.objects.values_list("entry_id", "text")),
             HelpTextVersion.objects.count(),
             list(CGExplanation.objects.values_list("key", "text")),
@@ -275,8 +307,6 @@ class OnlyStaffSaveTests(HelpEntryCase):
         for who, account in (("player", self.player), ("signed out", None)):
             client = self.api(account)
             for method, name, kind in write_routes():
-                if method in {"head", "options"}:
-                    continue
                 if account is not None and (method, name) in self.PLAYER_READS:
                     continue
                 with self.subTest(who=who, method=method, route=name):
@@ -294,10 +324,18 @@ class OnlyStaffSaveTests(HelpEntryCase):
         self.assertEqual(self.snapshot(), before)
 
     def test_a_gm_who_is_not_staff_cannot_save(self) -> None:
-        response = self.api(self.player).put(
-            f"{COPY}heritage_heading/", {"text": "Defaced."}, format="json"
-        )
-        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        from world.gm.constants import GMLevel
+        from world.gm.factories import GMProfileFactory
+
+        before = self.snapshot()
+        GMProfileFactory(account=self.player, level=GMLevel.SENIOR)
+        self.assertFalse(self.player.is_staff)
+        gm = self.api(self.player)
+        copy = gm.put(f"{COPY}heritage_heading/", {"text": "Defaced."}, format="json")
+        self.assertEqual(copy.status_code, status.HTTP_403_FORBIDDEN)
+        entry = gm.put(f"{ENTRIES}{self.entry_id}/", words("Beginnings", "Defaced."), format="json")
+        self.assertEqual(entry.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(self.snapshot(), before)
 
 
 class EditingCopyInPlaceTests(HelpEntryCase):
@@ -307,7 +345,7 @@ class EditingCopyInPlaceTests(HelpEntryCase):
     def test_rewording_a_heading_renames_its_help_entry_and_keeps_the_old_words(self) -> None:
         self.save_copy("heritage_beginnings_heading", "Your Beginnings")
         created = self.api(self.staff).post(
-            ENTRIES, {"name": "Your Beginnings", "text": MAIN_TEXT}, format="json"
+            ENTRIES, words("Your Beginnings", MAIN_TEXT), format="json"
         )
         entry_id = created.data["id"]
 
@@ -322,7 +360,7 @@ class EditingCopyInPlaceTests(HelpEntryCase):
 
     def test_a_heading_with_no_row_yet_is_found_by_the_words_the_page_showed(self) -> None:
         created = self.api(self.staff).post(
-            ENTRIES, {"name": "Your Heritage", "text": MAIN_TEXT}, format="json"
+            ENTRIES, words("Your Heritage", MAIN_TEXT), format="json"
         )
         response = self.save_copy("heritage_heading", "Heritage", previous_text="Your Heritage")
         self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
@@ -331,8 +369,8 @@ class EditingCopyInPlaceTests(HelpEntryCase):
 
     def test_rewording_to_words_another_entry_uses_is_refused_and_nothing_changes(self) -> None:
         self.save_copy("heritage_heading", "Your Heritage")
-        self.api(self.staff).post(ENTRIES, {"name": "Your Heritage", "text": "One."}, format="json")
-        self.api(self.staff).post(ENTRIES, {"name": "Beginnings", "text": "Two."}, format="json")
+        self.api(self.staff).post(ENTRIES, words("Your Heritage", "One."), format="json")
+        self.api(self.staff).post(ENTRIES, words("Beginnings", "Two."), format="json")
 
         response = self.save_copy("heritage_heading", "Beginnings")
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
@@ -450,7 +488,7 @@ class AdminPageTests(HelpEntryCase):
             f"{COPY}heritage_heading/", {"text": "Your Heritage"}, format="json"
         )
         created = self.api(self.staff).post(
-            ENTRIES, {"name": "Your Heritage", "text": MAIN_TEXT}, format="json"
+            ENTRIES, words("Your Heritage", MAIN_TEXT), format="json"
         )
         row = CGExplanation.objects.get(key="heritage_heading")
         self.post_form(reverse("admin:arxii_cgexplanation_change", args=[row.pk]), text="Heritage")
@@ -460,3 +498,79 @@ class AdminPageTests(HelpEntryCase):
         )
         entry = self.api(self.player).get(f"{ENTRIES}{created.data['id']}/").data
         self.assertEqual((entry["name"], entry["aliases"]), ("Heritage", ["your heritage"]))
+
+
+class EveryWriterKeepsTheOldTextTests(HelpEntryCase):
+    """The Authoring Workbench edits both tables with a plain ``full_clean()`` and ``save()``.
+
+    Those two calls are the whole of what it does, so they are what these tests do: the rule
+    sits in the models, and a writer that knows nothing about help cannot lose a text.
+    """
+
+    def test_a_plain_save_of_cg_copy_keeps_the_text_and_moves_the_help_entry(self) -> None:
+        from world.character_creation.models import (
+            CGExplanation,
+            CGExplanationVersion,
+        )
+
+        self.api(self.staff).put(
+            f"{COPY}heritage_heading/", {"text": "Your Heritage"}, format="json"
+        )
+        created = self.api(self.staff).post(
+            ENTRIES, words("Your Heritage", MAIN_TEXT), format="json"
+        )
+        row = CGExplanation.objects.get(key="heritage_heading")
+
+        row.text = "Heritage"
+        row.full_clean()
+        row.save()
+
+        self.assertEqual(
+            list(CGExplanationVersion.objects.values_list("text", flat=True)), ["Your Heritage"]
+        )
+        entry = self.api(self.player).get(f"{ENTRIES}{created.data['id']}/").data
+        self.assertEqual((entry["name"], entry["aliases"]), ("Heritage", ["your heritage"]))
+
+    def test_a_plain_save_onto_another_entrys_words_is_refused_by_clean(self) -> None:
+        from django.core.exceptions import ValidationError
+
+        from world.character_creation.models import CGExplanation
+
+        self.api(self.staff).put(
+            f"{COPY}heritage_heading/", {"text": "Your Heritage"}, format="json"
+        )
+        self.api(self.staff).post(ENTRIES, words("Your Heritage", "One."), format="json")
+        self.api(self.staff).post(ENTRIES, words("Beginnings", "Two."), format="json")
+        row = CGExplanation.objects.get(key="heritage_heading")
+
+        row.text = "Beginnings"
+        with self.assertRaises(ValidationError):
+            row.full_clean()
+
+    def test_a_plain_save_of_the_mouse_over_text_keeps_the_old_one(self) -> None:
+        entry_id = self.write_beginnings()
+        hover = HelpHoverText.objects.get(entry_id=entry_id)
+
+        hover.text = "Rewritten in the Workbench."
+        hover.full_clean()
+        hover.save()
+
+        kept = HelpTextVersion.objects.get(entry_id=entry_id)
+        self.assertEqual((kept.field, kept.text), (HelpTextField.HOVER, HOVER_TEXT))
+
+    def test_a_text_is_kept_once_when_the_editor_and_the_model_both_see_the_change(self) -> None:
+        from world.character_creation.models import CGExplanationVersion
+
+        entry_id = self.write_beginnings()
+        self.api(self.staff).put(
+            f"{ENTRIES}{entry_id}/",
+            {"name": "Beginnings", "text": MAIN_TEXT, "hover_text": "Second.", "aliases": []},
+            format="json",
+        )
+        self.assertEqual(HelpTextVersion.objects.filter(field=HelpTextField.HOVER).count(), 1)
+        self.assertEqual(HelpTextVersion.objects.get().saved_by, self.staff)
+
+        self.api(self.staff).put(f"{COPY}heritage_intro/", {"text": "First."}, format="json")
+        self.api(self.staff).put(f"{COPY}heritage_intro/", {"text": "Second."}, format="json")
+        version = CGExplanationVersion.objects.get()
+        self.assertEqual((version.text, version.saved_by), ("First.", self.staff))

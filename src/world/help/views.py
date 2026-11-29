@@ -49,21 +49,21 @@ _STAFF_ONLY = [IsAuthenticated, IsAdminUser]
 
 class HelpEntryViewSet(
     mixins.CreateModelMixin,
-    mixins.UpdateModelMixin,
     viewsets.ReadOnlyModelViewSet,
 ):
     """Read help entries; staff create and change them.
 
     There is deliberately no destroy action (owner ruling 2026-11-29: nothing is
-    deleted from the web). Reads are limited to entries whose Evennia read lock passes
-    for the requesting account, the test telnet ``help`` applies.
+    deleted from the web). Reads are limited to entries whose Evennia read and view
+    locks both pass for the requesting account.
     """
 
     serializer_class = HelpEntryListSerializer
     permission_classes = [IsStaffOrReadOnly]
     filter_backends = [DjangoFilterBackend]
     filterset_class = HelpEntryFilter
-    http_method_names = ["get", "post", "put", "patch", "head", "options"]
+    # No PATCH: a save always sends every word, so a partial save has nothing to merge.
+    http_method_names = ["get", "post", "put", "head", "options"]
 
     def get_queryset(self) -> QuerySet[HelpEntry]:
         readable = [entry.pk for entry in readable_help_entries(self.request.user)]
@@ -119,11 +119,6 @@ class HelpEntryViewSet(
 
     @extend_schema(request=HelpEntryWriteSerializer, responses=HelpEntryDetailSerializer)
     def update(self, request: Request, *args: object, **kwargs: object) -> Response:
-        return self._detail(self._save(request, self.get_object()))
-
-    @extend_schema(request=HelpEntryWriteSerializer, responses=HelpEntryDetailSerializer)
-    def partial_update(self, request: Request, *args: object, **kwargs: object) -> Response:
-        # The editor always sends every word; a partial save has nothing to merge with.
         return self._detail(self._save(request, self.get_object()))
 
     @extend_schema(responses=HelpTextVersionSerializer(many=True))

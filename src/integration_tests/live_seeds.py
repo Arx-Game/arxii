@@ -4337,7 +4337,10 @@ def seed_help_entries_spec(*, username: str) -> HelpEntriesSeed:
         row, _ = CGExplanation.objects.update_or_create(key=key, defaults={"text": text})
         row.versions.all().delete()
 
-    HelpEntry.objects.all().delete()
+    # Only the entries this seed and its spec make, by name: never the whole table.
+    HelpEntry.objects.filter(
+        db_key__in=["Beginnings", "Your Heritage", "Heritage", "Gender", HELP_ROW_NAME]
+    ).delete()
     beginnings = create_help_entry("Beginnings", HELP_BEGINNINGS_TEXT, aliases=["beginning"])
     HelpHoverText.objects.create(entry=beginnings, text=HELP_BEGINNINGS_HOVER)
     heritage = create_help_entry("Your Heritage", "What your character is, before anything else.")

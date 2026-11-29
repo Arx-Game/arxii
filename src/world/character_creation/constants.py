@@ -550,6 +550,10 @@ ENEMY_HEAT_PIN_DAYS = 30  # at destroy the heat is pinned (decay-exempt) this lo
 WHISPERS_SEED_HEAT = 5
 
 # The three questions of the Actor's Sheet, in order: (draft_data key, copy key stem).
+#: A ``CGExplanation`` key with this ending is a heading. A heading finds its help entry by
+#: its own words (#5346), so rewording one renames that entry.
+CG_HEADING_KEY_SUFFIX = "_heading"
+
 # The wording lives in CG copy (CG_EXPLANATION_COPY / CGExplanation rows); the set is fixed.
 ACTOR_SHEET_QUESTIONS: tuple[tuple[str, str], ...] = (
     ("never_do", "finaltouches_never_do"),

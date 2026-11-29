@@ -5032,7 +5032,7 @@
 - `keep_text_version(entry: 'HelpEntry', field: 'str', old: 'str', new: 'str', account: 'AccountDB | None') -> 'None' - Keep ``old`` as an earlier version when a save replaces it with different words.`
 - `name_conflict(names: 'Iterable[str]', *, entry: 'HelpEntry | None' = None) -> 'str | None' - The first of ``names`` another entry already answers to, or None.`
 - `normalize_name(name: 'str') -> 'str' - The form two names are compared in: case and surrounding spaces ignored.`
-- `readable_help_entries(account: 'AbstractBaseUser | AnonymousUser') -> 'list[HelpEntry]' - Every help entry whose read lock passes for ``account``.`
+- `readable_help_entries(account: 'AbstractBaseUser | AnonymousUser') -> 'list[HelpEntry]' - Every help entry the web may show ``account``: its read and view locks both pass.`
 - `restore_help_text(version: 'HelpTextVersion', *, account: 'AccountDB | None', contributor: 'ContentContributor | None') -> 'HelpEntry' - Put an earlier version back. The text it replaces is kept as a version too.`
 - `save_help_entry(*, entry: 'HelpEntry | None', name: 'str', text: 'str', hover_text: 'str', aliases: 'Iterable[str]', account: 'AccountDB | None', contributor: 'ContentContributor | None') -> 'HelpEntry' - Create an entry, or change an existing one's words, keeping what it replaced.`
 - `set_aliases(entry: 'HelpEntry', aliases: 'Iterable[str]') -> 'None' - Make ``aliases`` the entry's aliases, dropping any that repeats its own name.`

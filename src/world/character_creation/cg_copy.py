@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 from django.db import transaction
 from django.utils import timezone
 
+from world.character_creation.constants import CG_HEADING_KEY_SUFFIX
 from world.character_creation.models import CGExplanation, CGExplanationVersion
 from world.help.services import follow_heading_rename, heading_rename_conflict
 
@@ -21,12 +22,9 @@ if TYPE_CHECKING:
 
     from world.contributors.models import ContentContributor
 
-#: A key with this ending is a heading; a heading finds its help entry by its words.
-HEADING_SUFFIX = "_heading"
-
 
 def is_heading_key(key: str) -> bool:
-    return key.endswith(HEADING_SUFFIX)
+    return key.endswith(CG_HEADING_KEY_SUFFIX)
 
 
 def stored_text(key: str) -> str | None:
@@ -47,17 +45,18 @@ def rename_conflict(key: str, text: str, *, previous_text: str = "") -> str | No
 
 
 def before_text_change(row: CGExplanation, old: str, new: str, account: AccountDB | None) -> None:
-    """What every save of a CG copy row does before it writes the new words.
+    """Record who replaced a text, before the row is saved.
 
-    For a heading, the help entry that answered to the old words is renamed to the new
-    ones (raising ``ValidationError`` before anything is written when another entry
-    already uses them). For a saved row, the text being replaced is kept as a version.
-    The web editor and the admin page both call this, so neither can skip it.
+    ``CGExplanation.save`` keeps the text a save replaces and keeps a reworded heading's
+    help entry for every writer. The staff editor and the admin page call this first so
+    that the kept version names the account that saved, and so that a heading with no row
+    yet (``old`` is then the wording the page showed) still moves its help entry. A rename
+    onto another entry's words raises ``ValidationError`` before anything is written.
     """
     if is_heading_key(row.key):
         follow_heading_rename(old, new)
-    if row.pk and old and old != new:
-        CGExplanationVersion.objects.create(explanation=row, text=old, saved_by=account)
+    if row.pk and old != new:
+        row.keep_version(old, saved_by=account)
 
 
 @transaction.atomic
