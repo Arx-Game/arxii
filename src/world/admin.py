@@ -65,6 +65,7 @@ import world.forms.admin
 import world.game_clock.admin
 import world.gm.admin
 import world.goals.admin
+import world.help.admin
 import world.instances.admin
 import world.items.admin
 import world.journals.admin

@@ -113,8 +113,10 @@ export function PathStage({ draft }: PathStageProps) {
   return (
     <ChapterLeaf
       stage={Stage.PATH}
+      titleKey="path_heading"
       title={copy?.path_heading ?? 'Choose Your Path'}
       intro={copy?.path_intro}
+      introKey="path_intro"
       aside={rail}
     >
       {copy?.path_lore_durance && (

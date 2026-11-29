@@ -33,7 +33,7 @@ def write_starter_steps(apps, schema_editor) -> None:
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("arxii", "0492_primumsighting_one_kind"),
+        ("arxii", "0493_primumsighting_one_kind"),
     ]
 
     operations = [

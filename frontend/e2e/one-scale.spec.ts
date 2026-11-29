@@ -129,11 +129,24 @@ test.describe('one scale: the stored value everywhere', () => {
     );
     await shoot(page, testInfo, 'cg-attributes-moved.png');
 
-    // What the page shows is what the server kept: a fresh read of the draft.
-    const reread = await page.request.get(`/api/character-creation/drafts/${draft.id}/`);
-    const saved = (await reread.json()) as { draft_data: { stats?: Record<string, number> } };
-    expect(saved.draft_data.stats?.strength).toBe(10);
-    expect(saved.draft_data.stats?.agility).toBe(30);
+    // What the page shows is what the server kept: fresh reads of the draft. Each click
+    // sends its own save, so the read is repeated until both saves have landed; a single
+    // read straight after the clicks raced them and failed once in CI (#5346).
+    type SavedDraft = { draft_data: { stats?: Record<string, number> } };
+    const readDraft = async () => {
+      const reread = await page.request.get(`/api/character-creation/drafts/${draft.id}/`);
+      return (await reread.json()) as SavedDraft;
+    };
+    await expect
+      .poll(
+        async () => {
+          const { stats } = (await readDraft()).draft_data;
+          return [stats?.strength, stats?.agility];
+        },
+        { timeout: 10000 }
+      )
+      .toEqual([10, 30]);
+    const saved = await readDraft();
 
     // An old-scale value is refused, so nothing writes a dot back into the draft.
     const refused = await page.request.patch(`/api/character-creation/drafts/${draft.id}/`, {

@@ -1510,6 +1510,13 @@
 **Foreign Keys:**
   - written_by -> contributors.ContentContributor [FK] (nullable)
   - reviewed_by -> contributors.ContentContributor [FK] (nullable)
+**Pointed to by:**
+  - versions <- character_creation.CGExplanationVersion
+
+### CGExplanationVersion
+**Foreign Keys:**
+  - explanation -> character_creation.CGExplanation [FK]
+  - saved_by -> evennia.AccountDB [FK] (nullable)
 
 ### CGPointBudget
 
@@ -5001,6 +5008,35 @@
 - `get_total_goal_points(character: 'CharacterSheet') -> int - Get the total goal points available for a character to distribute.`
 - `log_goal_progress(*, character: 'CharacterSheet', domain: 'ModifierTarget | None', title: str, content: str, is_public: bool = False) -> 'GoalJournal' - Create a goal-progress journal entry and grant weekly-capped XP.`
 - `set_character_goals(*, character: 'CharacterSheet', goals: list['GoalInputData'], bypass_revision_gate: bool = False) -> list[world.goals.models.CharacterGoal] - Replace a character's goal allocations, enforcing the weekly revision limit.`
+
+
+## world.help
+
+### HelpHoverText
+**Foreign Keys:**
+  - written_by -> contributors.ContentContributor [FK] (nullable)
+  - reviewed_by -> contributors.ContentContributor [FK] (nullable)
+  - entry -> evennia.HelpEntry [OneToOne]
+
+### HelpTextVersion
+**Foreign Keys:**
+  - entry -> evennia.HelpEntry [FK]
+  - saved_by -> evennia.AccountDB [FK] (nullable)
+
+### Service Functions
+- `aliases_by_entry(entry_ids: 'Iterable[int]') -> 'dict[int, list[str]]' - Each entry's aliases, in one query. An entry with none is absent.`
+- `find_help_entry(name: 'str', account: 'AbstractBaseUser | AnonymousUser | None' = None) -> 'HelpEntry | None' - The entry whose name or alias is ``name``, a name winning over an alias.`
+- `follow_heading_rename(old_words: 'str', new_words: 'str') -> 'HelpEntry | None' - Keep a reworded heading's help entry attached (owner ruling 2026-11-29).`
+- `heading_rename_conflict(old_words: 'str', new_words: 'str') -> 'str | None' - Why a heading reworded from ``old_words`` to ``new_words`` cannot keep its help.`
+- `hover_text_of(entry: 'HelpEntry') -> 'str' - The entry's mouse-over text, empty when it has none.`
+- `keep_text_version(entry: 'HelpEntry', field: 'str', old: 'str', new: 'str', account: 'AccountDB | None') -> 'None' - Keep ``old`` as an earlier version when a save replaces it with different words.`
+- `name_conflict(names: 'Iterable[str]', *, entry: 'HelpEntry | None' = None) -> 'str | None' - The first of ``names`` another entry already answers to, or None.`
+- `normalize_name(name: 'str') -> 'str' - The form two names are compared in: case and surrounding spaces ignored.`
+- `readable_help_entries(account: 'AbstractBaseUser | AnonymousUser') -> 'list[HelpEntry]' - Every help entry the web may show ``account``: its read and view locks both pass.`
+- `restore_help_text(version: 'HelpTextVersion', *, account: 'AccountDB | None', contributor: 'ContentContributor | None') -> 'HelpEntry' - Put an earlier version back. The text it replaces is kept as a version too.`
+- `save_help_entry(*, entry: 'HelpEntry | None', name: 'str', text: 'str', hover_text: 'str', aliases: 'Iterable[str]', account: 'AccountDB | None', contributor: 'ContentContributor | None') -> 'HelpEntry' - Create an entry, or change an existing one's words, keeping what it replaced.`
+- `set_aliases(entry: 'HelpEntry', aliases: 'Iterable[str]') -> 'None' - Make ``aliases`` the entry's aliases, dropping any that repeats its own name.`
+- `staff_contributor(account: 'AccountDB') -> 'ContentContributor | None' - The contributor a staff save is credited to, linked on the spot when missing.`
 
 
 ## world.instances

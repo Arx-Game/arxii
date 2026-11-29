@@ -5,7 +5,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("arxii", "0491_resonancechargestep_sceneplacestage_and_more"),
+        ("arxii", "0492_resonancechargestep_sceneplacestage_and_more"),
     ]
 
     operations = [

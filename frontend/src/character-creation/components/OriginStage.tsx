@@ -102,6 +102,7 @@ export function OriginStage({ draft, onStageSelect }: OriginStageProps) {
     <>
       <ChapterLeaf
         stage={Stage.ORIGIN}
+        titleKey="origin_heading"
         title={copy?.origin_heading ?? 'Where does the story begin?'}
         aside={
           // No marginal note about changing realm: the confirm dialog already says it,

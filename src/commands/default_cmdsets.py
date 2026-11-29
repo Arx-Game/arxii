@@ -100,6 +100,7 @@ from commands.evennia_overrides.communication import (
     CmdTabletalk,
     CmdWhisper,
 )
+from commands.evennia_overrides.help import CmdSetHelp
 from commands.evennia_overrides.items import (
     CmdPut,
     CmdRemove,
@@ -284,6 +285,8 @@ class CharacterCmdSet(default_cmds.CharacterCmdSet):
             # Evennia's own fallback, suggestions included.
             CmdNoMatch,
             CmdAccounts,
+            # #5346: Evennia's sethelp, staff-only and able to add an entry only.
+            CmdSetHelp,
             CmdGet,
             CmdDrop,
             CmdGive,

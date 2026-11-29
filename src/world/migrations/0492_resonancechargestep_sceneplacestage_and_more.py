@@ -9,7 +9,7 @@ import core.natural_keys
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("arxii", "0490_modifiertarget_spent_at_creation_fill"),
+        ("arxii", "0491_help_entry_texts"),
     ]
 
     operations = [

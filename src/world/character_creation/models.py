@@ -12,7 +12,7 @@ from __future__ import annotations
 from collections import defaultdict
 from datetime import timedelta
 import logging
-from typing import TYPE_CHECKING, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
@@ -31,6 +31,7 @@ from evennia_extensions.mixins import CachedPropertiesMixin, RelatedCacheClearin
 from world.character_creation.constants import (
     AGE_MAX,
     AGE_MIN,
+    CG_HEADING_KEY_SUFFIX,
     CG_MODIFIER_CATEGORY,
     ENEMY_MARKING_DEGREES,
     FEATURE_FREE_POINTS,
@@ -73,6 +74,7 @@ from world.character_sheets.types import EnemyDegree, EnemyPowerTier
 from world.classes.models import PathStage
 from world.contributors.models import CreditedContent
 from world.forms.constants import MarkingKind
+from world.help.services import follow_heading_rename, heading_rename_conflict
 from world.items.constants import BodyRegion
 from world.magic.constants import (
     GLIMPSE_AXIS_CONFIG,
@@ -2709,6 +2711,94 @@ class CGExplanation(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
 
     def __str__(self) -> str:
         return self.key
+
+    @property
+    def is_heading(self) -> bool:
+        """A heading finds its help entry by its words, so rewording one moves the entry."""
+        return self.key.endswith(CG_HEADING_KEY_SUFFIX)
+
+    def stored_text(self) -> str | None:
+        """The text the database holds for this row, or None before its first save."""
+        if self.pk is None:
+            return None
+        return type(self).objects.filter(pk=self.pk).values_list("text", flat=True).first()
+
+    def clean(self) -> None:
+        """Refuse a reworded heading that would land on another help entry's words."""
+        super().clean()
+        old = self.stored_text()
+        if old is not None and self.is_heading:
+            conflict = heading_rename_conflict(old, self.text)
+            if conflict is not None:
+                raise ValidationError({"text": conflict})
+
+    def keep_version(self, old: str, *, saved_by: AccountDB | None) -> None:
+        """Keep ``old`` as an earlier version of this row's text, once.
+
+        Nothing is kept for an empty text, or when the newest version is already these
+        words (the caller that knows who is saving recorded it first).
+        """
+        if not old:
+            return
+        newest = (
+            CGExplanationVersion.objects.filter(explanation=self)
+            .order_by("-id")
+            .values_list("text", flat=True)
+            .first()
+        )
+        if newest == old:
+            return
+        CGExplanationVersion.objects.create(explanation=self, text=old, saved_by=saved_by)
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        """Keep the text this save replaces and keep a reworded heading's help entry (#5346).
+
+        Done here so that every writer is covered: the in-place staff editor, the admin
+        page, the Authoring Workbench and a shell. The first two record the replaced text
+        themselves, with the account that saved; ``keep_version`` records a text once, so
+        the two never double up. A rename onto another help entry's words raises
+        ``ValidationError`` before anything is written.
+        """
+        old = self.stored_text()
+        if old is not None and old != self.text:
+            if self.is_heading:
+                follow_heading_rename(old, self.text)
+            self.keep_version(old, saved_by=None)
+        super().save(*args, **kwargs)
+
+
+class CGExplanationVersion(SharedMemoryModel):
+    """A text a ``CGExplanation`` row held before a save replaced it (#5346).
+
+    Written by ``services.save_cg_copy`` before it overwrites a heading or a paragraph,
+    from the in-place staff editor and from the admin page alike, so no edit loses the
+    words that were there. Full text per row. ``saved_by`` is the account whose save
+    replaced it.
+    """
+
+    explanation = models.ForeignKey(
+        CGExplanation,
+        on_delete=models.CASCADE,
+        related_name="versions",
+    )
+    text = models.TextField(blank=True, help_text="The full text as it stood.")
+    created_at = models.DateTimeField(auto_now_add=True)
+    saved_by = models.ForeignKey(
+        "accounts.AccountDB",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+        help_text="The account whose save replaced this text.",
+    )
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        verbose_name = "CG Explanation version"
+        verbose_name_plural = "CG Explanation versions"
+
+    def __str__(self) -> str:
+        return f"{self.explanation.key} @ {self.created_at:%Y-%m-%d}"
 
 
 class TraditionStateLine(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
