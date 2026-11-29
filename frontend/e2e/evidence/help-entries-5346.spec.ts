@@ -183,6 +183,52 @@ test.describe('Help entries on headings and field labels (#5346)', () => {
     expect(copy.heritage_intro).toBe(seed.heritage_paragraph);
   });
 
+  test('on a narrow window and on a phone the entry comes from the screen edge', async ({
+    browser,
+  }, testInfo) => {
+    const seed = readSeed();
+    for (const [name, viewport] of [
+      ['13-narrow-window.png', { width: 1000, height: 800 }],
+      ['14-phone.png', { width: 390, height: 844 }],
+    ] as const) {
+      const context = await browser.newContext({ viewport });
+      const page = await context.newPage();
+      await page.goto('/login');
+      await page.getByPlaceholder('Username or Email').fill(seed.player_username);
+      await page.getByPlaceholder('Password').fill(seed.player_password);
+      await page.getByRole('button', { name: 'Log In', exact: true }).click();
+      await page.waitForURL((url) => !url.pathname.startsWith('/login'), { timeout: 15000 });
+      const main = await openHeritage(page);
+      const beginnings = word(main, 'Beginnings');
+      await beginnings.scrollIntoViewIfNeeded();
+      await beginnings.click();
+      // The stage's own side panel sits under the text at this width, so the entry is
+      // not drawn inside it: it comes in a sheet, and the page behind stays usable.
+      const sheet = page.locator('.help-sheet');
+      await expect(sheet.locator('.help-text')).toHaveCount(2);
+      await expect(page.locator('.chapter > aside .help-card')).toHaveCount(0);
+      // Measure once the sheet has finished sliding in.
+      await sheet.evaluate(async (el) => {
+        await Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished));
+      });
+      const box = await sheet.boundingBox();
+      expect(box).not.toBeNull();
+      if (viewport.width <= 640) {
+        // A phone: the sheet rises from the bottom and spans the screen.
+        expect(Math.round(box!.y + box!.height)).toBe(viewport.height);
+        expect(Math.round(box!.width)).toBe(viewport.width);
+      } else {
+        // A narrow window: the sheet comes from the right edge.
+        expect(Math.round(box!.x + box!.width)).toBe(viewport.width);
+      }
+      await shot(testInfo, name, page);
+      // Clicking the word again closes it; so does the sheet's own Close.
+      await sheet.getByRole('button', { name: 'Close' }).click();
+      await expect(page.locator('.help-sheet')).toHaveCount(0);
+      await context.close();
+    }
+  });
+
   test('staff edit in place: the switch, a new entry, a reworded heading, the question and a restore', async ({
     browser,
   }, testInfo) => {

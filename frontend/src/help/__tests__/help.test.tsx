@@ -168,6 +168,9 @@ describe('a word with a help entry', () => {
     expect(await screen.findByText('Where your character was raised.')).toBeInTheDocument();
     expect(screen.getByText('And by whom.')).toBeInTheDocument();
     expect(beginnings).toHaveAttribute('aria-expanded', 'true');
+    // The mouse-over does not come back over a word whose entry is open.
+    await user.hover(beginnings);
+    expect(screen.queryByText('The household you grew up in.')).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Heritage' }));
     expect(await screen.findByText('What your character is.')).toBeInTheDocument();

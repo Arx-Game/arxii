@@ -11,10 +11,11 @@
  * keep doing what they do, and a button inside a button is not valid either.
  */
 
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
 import { HelpText } from './HelpText';
 import { useHelp } from './helpContext';
+import type { HelpIndexEntry } from './types';
 
 /** How long the mouse rests on a word before its mouse-over text appears. */
 export const HELP_HOVER_DELAY_MS = 500;
@@ -30,6 +31,50 @@ interface HelpWordProps {
   hoverDelayMs?: number;
 }
 
+/** The words as a button, for a word that has an entry. */
+function LinkedWord({
+  entry,
+  hoverDelayMs,
+  children,
+}: {
+  entry: HelpIndexEntry;
+  hoverDelayMs: number;
+  children: string;
+}) {
+  const help = useHelp();
+  const [hovering, setHovering] = useState(false);
+  const open = help?.openEntryId === entry.id;
+  const button = (
+    <button
+      type="button"
+      className="help-word"
+      aria-expanded={open}
+      onClick={(event) => {
+        event.stopPropagation();
+        help?.toggle(entry.id);
+      }}
+    >
+      {children}
+    </button>
+  );
+  if (!entry.hover_text) return button;
+  // The mouse-over stays shut while the word's own entry is open: the full text is already
+  // showing. The card is kept mounted either way, so the button keeps its focus on a click.
+  return (
+    <HoverCard
+      open={hovering && !open}
+      onOpenChange={setHovering}
+      openDelay={hoverDelayMs}
+      closeDelay={100}
+    >
+      <HoverCardTrigger asChild>{button}</HoverCardTrigger>
+      <HoverCardContent className="help-hover" align="start">
+        <HelpText text={entry.hover_text} />
+      </HoverCardContent>
+    </HoverCard>
+  );
+}
+
 export function HelpWord({
   children,
   copyKey,
@@ -40,33 +85,13 @@ export function HelpWord({
   if (!help) return <>{children}</>;
 
   const entry = help.find(children);
-  let word: ReactNode = children;
-  if (entry) {
-    const open = help.openEntryId === entry.id;
-    const button = (
-      <button
-        type="button"
-        className="help-word"
-        aria-expanded={open}
-        onClick={(event) => {
-          event.stopPropagation();
-          help.toggle(entry.id);
-        }}
-      >
-        {children}
-      </button>
-    );
-    word = entry.hover_text ? (
-      <HoverCard openDelay={hoverDelayMs} closeDelay={100}>
-        <HoverCardTrigger asChild>{button}</HoverCardTrigger>
-        <HoverCardContent className="help-hover" align="start">
-          <HelpText text={entry.hover_text} />
-        </HoverCardContent>
-      </HoverCard>
-    ) : (
-      button
-    );
-  }
+  const word: ReactNode = entry ? (
+    <LinkedWord entry={entry} hoverDelayMs={hoverDelayMs}>
+      {children}
+    </LinkedWord>
+  ) : (
+    children
+  );
 
   if (!help.editing) return <>{word}</>;
   return (
