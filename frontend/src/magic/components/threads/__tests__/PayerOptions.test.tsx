@@ -35,6 +35,7 @@ const option = (
   effects,
   level_read: levelRead,
   place_hint: '',
+  place_hint_stage: null,
   stronger: false,
 });
 

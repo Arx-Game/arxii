@@ -649,6 +649,7 @@ describe('ThreadPullPicker — payer per thread (#5123)', () => {
     effects,
     level_read: 3,
     place_hint: '',
+    place_hint_stage: null,
     stronger: false,
   });
   const mixed = makeThread({

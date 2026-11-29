@@ -11,6 +11,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
+import { placeHintTone } from '@/magic/placeHintTone';
 import {
   defaultPayerId,
   effectLabel,
@@ -116,7 +117,7 @@ function PlaceHint({ option, threadId }: { option: PayerOption; threadId: number
   if (!option.place_hint) return null;
   return (
     <p
-      className="text-xs text-amber-700 dark:text-amber-400"
+      className={cn('text-xs', placeHintTone(option.place_hint_stage))}
       data-testid={`payer-place-hint-${threadId}`}
     >
       {option.place_hint}

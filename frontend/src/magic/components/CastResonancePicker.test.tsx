@@ -13,6 +13,7 @@ const ARDERI: CastResonanceOption = {
   stronger: false,
   adds_corruption: false,
   place_hints: [],
+  place_hint_stage: null,
 };
 
 const PRAEDARI: CastResonanceOption = {
@@ -25,6 +26,7 @@ const PRAEDARI: CastResonanceOption = {
   stronger: true,
   adds_corruption: true,
   place_hints: [],
+  place_hint_stage: null,
 };
 
 describe('CastResonancePicker', () => {

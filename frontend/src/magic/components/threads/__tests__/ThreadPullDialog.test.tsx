@@ -292,6 +292,7 @@ describe('ThreadPullDialog', () => {
       effects,
       level_read: 3,
       place_hint: '',
+      place_hint_stage: null,
       stronger: false,
     });
     const previewOf = (perThread: PullPreviewResponse['per_thread']): PullPreviewResponse => ({

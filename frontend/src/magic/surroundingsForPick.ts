@@ -27,6 +27,7 @@ export function surroundingsForPick(
     amount: 0,
     anima: 0,
     detail: '',
+    stage: picked.place_hint_stage,
   }));
   // The picked lines sit where the usual ones were, else at the end, where the card puts them.
   const firstUsual = lines.findIndex(isUsualHint);

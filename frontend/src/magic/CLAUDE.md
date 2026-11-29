@@ -444,7 +444,9 @@ the default, the kindled word and its reason, "Stronger here than <the usual one
 the server marked `stronger`, and "Adds corruption." where `adds_corruption` is set. The cast card's warnings
 about a place that tests a cast (`hint` lines, #3771) are written for the usual resonance, so
 `surroundingsForPick` (`surroundingsForPick.ts`) drops the lines found in the usual option's `place_hints`
-and shows the picked option's (`ActionPanel`, and `ActionDeclarationCard` via `castResonanceId`). The cast
+and shows the picked option's (`ActionPanel`, and `ActionDeclarationCard` via `castResonanceId`). A hint
+line takes its stage's colour (`placeHintTone`: `first` amber, `second` red, `fortified` green), from the
+line's `stage`, the picked option's `place_hint_stage` and a pull payer's `place_hint_stage`. The cast
 result's `place_lines` print above the power ledger (`CastPlaceLines`) in the server's order; each
 "Resist: <result>" line heads its roll beside the technique's name (`PlaceResultHeader`, which also
 heads a place Break Free toast from the dispatch's `data.result_name` and `data.lines`). Nothing is drawn

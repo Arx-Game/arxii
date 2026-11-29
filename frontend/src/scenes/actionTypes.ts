@@ -229,6 +229,11 @@ export interface SurroundingsLine {
   anima: number;
   /** A call-up line's right-hand cost; empty for the other kinds. */
   detail: string;
+  /**
+   * A place hint's stage (#3771), which colours it: first | second | fortified. Null or
+   * absent on every other line.
+   */
+  stage?: string | null;
 }
 
 /** One gift whose substance she can call up with no technique, priced now (#5018). */
