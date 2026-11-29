@@ -509,6 +509,7 @@ def commit_combat_pull(  # noqa: PLR0913 - one declaration plus the cast it belo
         rolled = resist_place_for_affinities(
             sheet.character,
             {pull_payer(thread, cast_pull.payers).affinity_id for thread in cast_pull.threads},
+            pull_only=True,
         )
         # A pull paid at declaration has no cast of its own to wait for: harm lands now.
         harm_for_severe_resists(sheet.character, rolled)

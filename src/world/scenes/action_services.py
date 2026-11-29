@@ -964,6 +964,13 @@ def _deny_action_request(action_request: SceneActionRequest, blacklist_actor: bo
         _blacklist_initiator_for_denier(action_request, action_request.target_persona)
 
 
+def _cast_follows_pull(action_request: SceneActionRequest, target_persona: Persona | None) -> bool:
+    """Whether resolving against ``target_persona`` casts a technique the pull rides (#3771)."""
+    if action_request.technique is None:
+        return False
+    return target_persona is None or not _pc_resists(action_request, target_persona)
+
+
 def _charge_primary_pull_flat_bonus(
     action_request: SceneActionRequest,
 ) -> tuple[int, str | None, SocialPullRolls]:
@@ -993,6 +1000,7 @@ def _charge_primary_pull_flat_bonus(
                 action_request=action_request,
                 check_type=action_template.check_type,
                 rolls=rolls,
+                cast_follows=_cast_follows_pull(action_request, action_request.target_persona),
             )
         except (MagicError, ProtagonismLockedError) as exc:
             fizzle_note = str(exc) or "The thread pull fizzled."
@@ -1188,6 +1196,7 @@ def _charge_social_pull(
     action_request: SceneActionRequest,
     check_type: CheckType,
     rolls: SocialPullRolls | None = None,
+    cast_follows: bool = False,
 ) -> int:
     """Charge a persisted social pull declaration and return the FLAT_BONUS total.
 
@@ -1207,7 +1216,8 @@ def _charge_social_pull(
     A pull is deliberate, so the call that charges it also rolls the resist of a place that
     tests a paying affinity (#3771). ``rolls`` collects those and the worth the pull rolled
     for each paying affinity. The caller passes them to the cast the pull rides, or deals
-    the harm when there is none. A pull that is refused, and a repeat call, roll nothing.
+    the harm when there is none. ``cast_follows`` words the resist's lines for that cast;
+    without it they speak of a pull. A pull that is refused, and a repeat call, roll nothing.
 
     Raises:
         MagicError / ProtagonismLockedError: when the pull cannot be charged
@@ -1286,7 +1296,9 @@ def _charge_social_pull(
 
     payers = declaration.payers()
     rolled = resist_place_for_affinities(
-        sheet.character, {pull_payer(thread, payers).affinity_id for thread in threads}
+        sheet.character,
+        {pull_payer(thread, payers).affinity_id for thread in threads},
+        pull_only=not cast_follows,
     )
     if rolls is not None:
         rolls.place_resists.extend(rolled)
@@ -1804,6 +1816,7 @@ def _compute_target_difficulty_override(
 
 def _charge_target_pull_flat_bonus(
     action_request: SceneActionRequest,
+    target_persona: Persona,
 ) -> tuple[int, SocialPullRolls]:
     """Retrieve the pull flat bonus for an additional target (idempotent).
 
@@ -1828,6 +1841,7 @@ def _charge_target_pull_flat_bonus(
                 action_request=action_request,
                 check_type=action_template.check_type,
                 rolls=rolls,
+                cast_follows=_cast_follows_pull(action_request, target_persona),
             )
         except (MagicError, ProtagonismLockedError):
             # Already fizzled on the primary charge; no bonus for this target.
@@ -1876,7 +1890,9 @@ def respond_to_action_target(
             difficulty_override = _compute_target_difficulty_override(
                 action_request, action_target, resist_effort
             )
-            pull_flat_bonus, pull_rolls = _charge_target_pull_flat_bonus(action_request)
+            pull_flat_bonus, pull_rolls = _charge_target_pull_flat_bonus(
+                action_request, action_target.target_persona
+            )
             result, result_interaction, resolved_difficulty = _resolve_action_against_persona(
                 action_request,
                 action_target.target_persona,

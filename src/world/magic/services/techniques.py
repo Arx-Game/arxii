@@ -1302,6 +1302,7 @@ def resist_place_for_affinities(
     affinity_ids: Collection[int],
     *,
     before_rolling: Callable[[], None] | None = None,
+    pull_only: bool = False,
 ) -> tuple[PlaceResist, ...]:
     """Roll ``character``'s resist for what a cast or pull of ``affinity_ids`` uses (#3771).
 
@@ -1311,6 +1312,8 @@ def resist_place_for_affinities(
 
     ``before_rolling`` is called only when a place tests one of those affinities, before
     anything is written or rolled; what it raises passes through with nothing changed.
+    ``pull_only`` marks the rolls of a pull with no cast of its own, which words their lines
+    for a pull.
     """
     from world.magic.services.place_conditions import (  # noqa: PLC0415
         place_tests,
@@ -1328,7 +1331,7 @@ def resist_place_for_affinities(
         before_rolling()
     reconcile_place_conditions(sheet, scene=get_active_scene(character.location))
     rolled = [
-        resist(character, test)
+        resist(character, test, pull_only=pull_only)
         for test in place_tests(character)
         if test.pairing.source_affinity_id in affinity_ids
     ]

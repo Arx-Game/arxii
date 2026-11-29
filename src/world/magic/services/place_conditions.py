@@ -11,7 +11,7 @@ leaves, and nobody can earn Fortified. No affinity or condition is named here.
 from __future__ import annotations
 
 from dataclasses import replace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import transaction
@@ -75,6 +75,33 @@ _MORE_ADDED_LINE = "More of the Abyss is added to this cast."
 _HARMED_LINE = "The place harms you."
 
 _FAILURES = (ResistResult.FAILURE, ResistResult.CRITICAL_FAILURE)
+
+
+class _ResultWords(NamedTuple):
+    """The lines about what a roll does to the thing being tested; "" says nothing."""
+
+    no_penalty: str
+    weakened: str
+    worse_adds: str
+    worse_harms: str
+    nothing_added: str
+
+
+_CAST_WORDS = _ResultWords(
+    no_penalty=_NO_PENALTY_LINE,
+    weakened=_WEAKENED_LINE,
+    worse_adds=_WORSE_ADDS_LINE,
+    worse_harms=_WORSE_HARMS_LINE,
+    nothing_added=_NOTHING_ADDED_LINE,
+)
+# A pull with no cast of its own: nothing is ever added to it.
+_PULL_WORDS = _ResultWords(
+    no_penalty="This pull has no penalty.",
+    weakened="The place weakens this pull.",
+    worse_adds="The place weakens this pull more.",
+    worse_harms="The place weakens this pull more. From now on a failed resist harms you.",
+    nothing_added="",
+)
 
 
 def _sheet_of(character: ObjectDB) -> CharacterSheet | None:  # noqa: OBJECTDB_PARAM - a character
@@ -472,15 +499,18 @@ def _resist_lines(
     stage_after: PlaceStage,
     *,
     casting: bool,
+    pull_only: bool,
 ) -> tuple[str, ...]:
-    """What the character reads about a roll. ``casting`` adds what happens to the cast."""
+    """What the character reads about a roll. ``casting`` adds what happens to the cast, and
+    ``pull_only`` words it for a pull with no cast, which gets nothing added."""
     instance = test.instance
+    words = _PULL_WORDS if pull_only else _CAST_WORDS
     adds = test.pairing.kind == AffinityInteractionKind.CORRUPT
     moved = stage_after != test.stage
     lines: list[str] = []
     if result == ResistResult.CRITICAL_SUCCESS:
         if casting:
-            lines.append(_NO_PENALTY_LINE)
+            lines.append(words.no_penalty)
         if stage_after == PlaceStage.FORTIFIED:
             lines.append(_FORTIFIED_LINE)
         elif moved:
@@ -490,16 +520,16 @@ def _resist_lines(
     elif moved:
         lines.append(f"{instance.condition.name} worsens to {_stage_name(instance)}.")
         if casting:
-            lines.append(_WORSE_ADDS_LINE if adds else _WORSE_HARMS_LINE)
+            lines.append(words.worse_adds if adds else words.worse_harms)
     elif not casting:
         lines.append(_UNCHANGED_LINE)
     else:
         if test.stage == PlaceStage.FIRST:
             lines.append(_UNCHANGED_LINE)
         elif adds and result == ResistResult.SUCCESS:
-            lines.append(_NOTHING_ADDED_LINE)
-        lines.append(_WEAKENED_LINE)
-    return tuple(lines)
+            lines.append(words.nothing_added)
+        lines.append(words.weakened)
+    return tuple(line for line in lines if line)
 
 
 @transaction.atomic
@@ -509,6 +539,7 @@ def resist(
     *,
     check_type_terms: Sequence[ExtraTraitTerm] = (),
     casting: bool = True,
+    pull_only: bool = False,
 ) -> PlaceResist | None:
     """Roll ``character``'s resist against one place test and apply the result.
 
@@ -525,6 +556,8 @@ def resist(
         casting: True for a cast or pull: the lines also say what happens to it, and each is
             sent to the character. False (Break Free): the lines name only the stage and
             nothing is sent, so the caller reports them.
+        pull_only: True for a thread pull with no cast of its own: the lines say "pull" and
+            mention no addition.
 
     Returns:
         The roll, or None when nothing was rolled: the place no longer tests them for this
@@ -564,7 +597,7 @@ def resist(
     elif result == ResistResult.CRITICAL_FAILURE and current.stage == PlaceStage.FIRST:
         moved_to = _deepen(sheet, current.pairing, current.instance, scene)
     stage_after = moved_to or current.stage
-    lines = _resist_lines(current, result, stage_after, casting=casting)
+    lines = _resist_lines(current, result, stage_after, casting=casting, pull_only=pull_only)
     if casting:
         for line in lines:
             character.msg(line)
