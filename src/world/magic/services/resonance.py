@@ -504,6 +504,9 @@ def _validate_grant_source_shape(  # noqa: PLR0913
         GainSource.TRICKLE_HARVEST,
         # #5327: a mark names no typed row; the recorded act holds the link back to the grant.
         GainSource.MARKED_ACT,
+        # #5347: infection and a condition's push name no typed row either.
+        GainSource.SURPLUS_INFECTION,
+        GainSource.CONDITION_EFFECT,
     ):
         # No typed source FK — the grant is attributed by discriminator only.
         return

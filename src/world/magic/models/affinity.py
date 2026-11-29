@@ -175,6 +175,15 @@ class Affinity(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
             "fatigue reduction the payer has."
         ),
     )
+    other_affinity_gain_floor_percent = models.PositiveSmallIntegerField(
+        default=100,
+        db_default=100,
+        validators=[MinValueValidator(1), MaxValueValidator(100)],
+        help_text=(
+            "How slow Celestial gain can get when other affinities fill her aura. 100 means "
+            "no slowdown. Set 5 to 10 on Celestial and leave 100 on Primal and Abyssal."
+        ),
+    )
     skill = models.OneToOneField(
         "arxii.Skill",
         on_delete=models.SET_NULL,

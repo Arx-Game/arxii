@@ -17,8 +17,6 @@ Current scope (Tasks 2.1–5.1):
   - ``commit_to_clash``: routes a PC's per-round clash contribution through
     the ``use_technique`` magic pipeline and returns a ``ClashContributionResult``.
   - ``npc_round_contribution``: returns the NPC's per-round progress contribution.
-  - ``affinity_tilt``: computes a per-contributor check-modifier tilt from the
-    AffinityInteraction matrix.
   - ``aggregate_clash_round``: aggregates PC contributions and the NPC delta into
     a ``ClashRound`` row, writes per-PC ``ClashContribution`` audit rows, and
     updates ``clash.progress`` per the flavor's sign convention.
@@ -30,14 +28,14 @@ Current scope (Tasks 2.1–5.1):
     and the opponents' state, and creates ``Clash`` rows for each opportunity that
     emerges (CLASH, LOCK, WARD, BREAK flavors). Task 5.1.
   - ``run_clash_round``: drives one full round of a clash — per-PC commit (with
-    affinity tilt) → aggregate → per-round pool → threshold check → resolve if
+    commit) → aggregate → per-round pool → threshold check → resolve if
     crossed. Task 5.2.
 """
 
 from __future__ import annotations
 
 from dataclasses import replace
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 from django.db import transaction
 
@@ -56,13 +54,7 @@ from world.combat.types import (
     PreparedClashContribution,
 )
 from world.conditions.services import spend_contributing_conditions
-from world.magic.constants import (
-    AffinityInteractionAggressor,
-    EffectKind,
-    PowerStage,
-    ResonanceValence,
-)
-from world.magic.models.resonance_environment import AffinityInteraction
+from world.magic.constants import EffectKind, PowerStage
 from world.magic.services import use_technique
 from world.magic.services.strain import strain_to_intensity as _strain_to_intensity
 from world.magic.types.power_ledger import PowerLedger, PowerLedgerBuilder
@@ -82,7 +74,7 @@ if TYPE_CHECKING:
         CombatParticipant,
         CombatRoundAction,
     )
-    from world.magic.models import Affinity, Technique
+    from world.magic.models import Technique
     from world.magic.types.magic_skills import CastCheck
 
 
@@ -225,7 +217,6 @@ def commit_to_clash(  # noqa: PLR0913, PLR0915
     config_clash: ClashConfig,
     config_strain: StrainConfig,
     targets: list | None = None,
-    check_modifier_extra: int = 0,
 ) -> ClashContributionResult:
     """Run a PC's per-round clash contribution through the cast pipeline.
 
@@ -249,9 +240,8 @@ def commit_to_clash(  # noqa: PLR0913, PLR0915
         config_clash: Clash tuning knobs for ``outcome_to_delta``.
         config_strain: Strain curve knobs for ``strain_to_intensity``.
         targets: Optional explicit targets forwarded to the magic pipeline.
-        check_modifier_extra: Additional flat modifier applied to the check (affinity
-            tilt).  Default 0 (no effect).  Strain no longer modifies the check roll;
-            it is converted to a ``power_intensity_bonus`` that scales power instead.
+            Strain does not modify the check roll; it is converted to a
+            ``power_intensity_bonus`` that scales power instead.
 
     Returns:
         A frozen ``ClashContributionResult`` with the check outcome, progress
@@ -263,9 +253,8 @@ def commit_to_clash(  # noqa: PLR0913, PLR0915
             an unconfirmed result when ``confirm_soulfray_risk=True`` (should
             not happen in v1; indicates a pipeline inconsistency).
     """
-    from world.checks.constants import ModifierSourceKind  # noqa: PLC0415
     from world.checks.services import collect_check_modifiers, perform_check  # noqa: PLC0415
-    from world.checks.types import CheckResult, ModifierContribution  # noqa: PLC0415
+    from world.checks.types import CheckResult  # noqa: PLC0415
 
     # 0. Resolve the ObjectDB from the CharacterSheet for the magic pipeline.
     #    CharacterSheet.character is a OneToOneField to ObjectDB (primary_key=True).
@@ -311,21 +300,13 @@ def commit_to_clash(  # noqa: PLR0913, PLR0915
         raise ValueError(msg)
     check_type = cast_check.check_type
 
-    # 2b. Express the affinity tilt as a labeled ModifierContribution and route it
-    #     through the shared collect_check_modifiers seam so the clash check honors
-    #     condition + rollmod sources (the #851 individualization lever).
+    # 2b. Route the extra contributions through the shared collect_check_modifiers seam so
+    #     the clash check honors condition + rollmod sources (the #851 individualization
+    #     lever).
     #     The summed .extra_modifiers_total reaches perform_check as extra_modifiers.
     #     Gathered inside resolve_fn, after use_technique's focus check against carried
     #     drift (#4732), so a conflict that check applies reaches this same roll.
     extra_contributions: list[ModifierContribution] = []
-    if check_modifier_extra:
-        extra_contributions.append(
-            ModifierContribution(
-                source_kind=ModifierSourceKind.AFFINITY,
-                source_label="Affinity tilt",
-                value=check_modifier_extra,
-            )
-        )
 
     # Bond combat bonus (#2021): relationship co-combatant passive.
     from world.relationships.services import bond_combat_bonus  # noqa: PLC0415
@@ -588,111 +569,6 @@ def _technique_effect_property_ids(technique: Technique) -> frozenset[int]:
     )
 
     return effect_property_ids_by_technique([technique.pk])[technique.pk]
-
-
-def _get_technique_affinity(
-    technique: Technique, *, character: object | None = None
-) -> Affinity | None:
-    """Derive the affinity a technique is worked in.
-
-    When a ``character`` is provided, it is the affinity of the resonance a cast of the
-    technique by that character is worked in with nothing named, ``cast_resonance_for``
-    (#5231): the same default the cast itself uses, a worn alternate self's included. A clash
-    contribution has no resonance choice. Falls back to the gift's first authored resonance
-    (``technique.gift.resonances``, the supported set) when no character is available.
-
-    Returns ``None`` if the gift has no resonances (no affinity signal).
-
-    This is the simplest defensible derivation: one technique → one gift →
-    first resonance → affinity.  A richer "majority vote" approach would require
-    loading all resonances; the first-resonance proxy is sufficient for the
-    RPS tilt calculation. The per-contributor tilt is a per-action decision; the
-    first-resonance derivation is deterministic within a session and avoids the
-    authoring cost of a richer aggregation rule until playtesting demands it.
-
-    Private helper — call only from within this module.
-    """
-    if technique.gift_id is None:
-        return None
-
-    if character is not None:
-        from world.magic.specialization.services import (  # noqa: PLC0415
-            cast_resonance_for,
-        )
-
-        # The tilt's callers hold the caster loosely typed; it is always her game object.
-        first_resonance = cast_resonance_for(
-            cast("ObjectDB", character), technique, refuse_off_thread=False
-        )
-    else:
-        resonances = technique.gift.cached_resonances
-        first_resonance = resonances[0] if resonances else None
-
-    if first_resonance is None:
-        return None
-    # Django lazy-loads .affinity if not select_related; acceptable for the
-    # one-off detect-time lookup (the cached CharacterTechniqueHandler is the
-    # hot path).
-    return first_resonance.affinity
-
-
-def affinity_tilt(
-    *,
-    contributor_technique: Technique,
-    npc_attack_affinity: Affinity | None,
-    config: ClashConfig,
-    character: object | None = None,
-) -> int:
-    """Compute the per-contributor check-modifier tilt for a clash contribution.
-
-    Reads the existing ``AffinityInteraction`` matrix as a directed
-    (contributor-affinity, NPC-affinity) pair — the caster-vs-caster analogue of
-    the shipped caster-vs-place interaction.  Returns:
-
-      - ``0`` if ``npc_attack_affinity`` is ``None`` (non-magical NPC attack)
-      - ``0`` if the contributor's technique has no derivable affinity
-      - ``0`` if no ``AffinityInteraction`` row exists for the pair
-      - ``0`` for ALIGNED matchups (same-affinity diagonal — the AMPLIFY
-        semantics are caster-vs-place only and do not transfer to
-        caster-vs-caster)
-      - For OPPOSED matchups: ``±round(severity_multiplier × config.affinity_tilt_coefficient)``,
-        positive when the contributor's affinity dominates (``aggressor=CASTER``),
-        negative when the NPC's dominates (``aggressor=ENVIRONMENT``).
-
-    Magnitude uses Python's built-in ``round()``, which applies banker's
-    (round-half-to-even) rounding for deterministic, bias-free behaviour when
-    the product lands exactly on a half-integer.
-
-    Pure read — no DB writes, no mutation of inputs.
-    """
-    # 1. Non-magical NPC attack → no tilt.
-    if npc_attack_affinity is None:
-        return 0
-
-    # 2. Derive the contributor's affinity; no affinity signal → no tilt.
-    tech_affinity = _get_technique_affinity(contributor_technique, character=character)
-    if tech_affinity is None:
-        return 0
-
-    # 3. Look up the directed (tech, npc) pair in the matrix; no row → no tilt.
-    interaction = AffinityInteraction.objects.interaction_for(tech_affinity, npc_attack_affinity)
-    if interaction is None:
-        return 0
-
-    # 4. ALIGNED (same-affinity diagonal) → no tilt; AMPLIFY semantics are
-    #    caster-vs-place only and do not apply here.
-    if interaction.valence == ResonanceValence.ALIGNED:
-        return 0
-
-    # 5. OPPOSED: compute magnitude from authored severity × tuning coefficient.
-    #    Both are Decimal; round() returns a plain int.
-    magnitude: int = round(interaction.severity_multiplier * config.affinity_tilt_coefficient)
-
-    # 6. Sign: CASTER aggressor means the contributor's affinity dominates → positive.
-    if interaction.aggressor == AffinityInteractionAggressor.CASTER:
-        return magnitude
-    # ENVIRONMENT aggressor: NPC's affinity dominates → negative.
-    return -magnitude
 
 
 def _sync_rampart_progress(*, clash: Clash, progress_after: int) -> None:
@@ -1881,17 +1757,10 @@ def run_clash_round(
         back the transaction.
     """
     # -------------------------------------------------------------------------
-    # 1. Per-PC commit — call commit_to_clash once per contribution, threading
-    #    the affinity tilt as ``check_modifier_extra``.
+    # 1. Per-PC commit — call commit_to_clash once per contribution.
     # -------------------------------------------------------------------------
     contribution_results: list[ClashContributionResult] = []
     for contrib in pc_contributions:
-        tilt = affinity_tilt(
-            contributor_technique=contrib.technique,
-            npc_attack_affinity=contrib.npc_attack_affinity,
-            config=config_clash,
-            character=contrib.character_sheet.character,
-        )
         result = commit_to_clash(
             character_sheet=contrib.character_sheet,
             technique=contrib.technique,
@@ -1900,7 +1769,6 @@ def run_clash_round(
             action_slot=contrib.action_slot,
             config_clash=config_clash,
             config_strain=config_strain,
-            check_modifier_extra=tilt,
         )
         contribution_results.append(result)
 

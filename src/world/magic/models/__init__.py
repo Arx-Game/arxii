@@ -28,6 +28,7 @@ Submodules (see Scope 6 §4.4):
   ThreadWeavingTeachingOffer
 - rituals: Ritual, RitualComponentRequirement, ImbuingProseTemplate
 - portals: PortalAnchorKind, PortalAnchor (#2222)
+- burn: PullBurnPart (#5347)
 - magic_activity: MagicActivitySkill (#4450)
 - ritual_check_config: RitualCheckConfig
 - ritual_pool: RitualAnimaContribution (#3001)
@@ -97,6 +98,7 @@ from world.magic.models.aura import (
     CharacterResonance,
     aura_shares_prefetch,
 )
+from world.magic.models.burn import PullBurnPart
 from world.magic.models.commitments import CommittingDeclaration  # noqa: F401
 from world.magic.models.corruption_config import CorruptionConfig
 from world.magic.models.crossing import (
@@ -485,6 +487,8 @@ __all__ = [
     "PrimumCallUp",
     "PrimumSighting",
     "PrimumStep",
+    # burn parts of a thread pull (#5347)
+    "PullBurnPart",
     "RallyKindlingStrength",
     # recorded acts and their suggestions (#5327)
     "RecordedAct",

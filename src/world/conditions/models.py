@@ -38,6 +38,7 @@ from world.conditions.constants import (
     DamageTickTiming,
     DurationType,
     ReactiveMoment,
+    ResonanceEffectAction,
     StackBehavior,
     TreatmentTargetKind,
 )
@@ -1513,6 +1514,73 @@ class ConditionDamageOverTime(NaturalKeyMixin, ConditionOrStageEffect):
         return f"{self.condition.name}: {self.base_damage} {self.damage_type.name} per tick"
 
 
+class ConditionResonanceEffect(NaturalKeyMixin, ConditionOrStageEffect):
+    """Resonance or corruption a condition moves for its bearer each tick (#5347).
+
+    A condition (or one stage of it) pushes some of a resonance into the bearer's aura, or
+    accrues corruption in it, at each round end and each settled tick. ``amount`` is scaled by
+    the condition instance's severity when ``scales_with_severity`` is set. The push goes
+    through ``grant_resonance`` (the earn rate and bonus roll apply); corruption goes through
+    ``accrue_corruption``. Break Free ends the condition and so the effect.
+
+    ``ConditionDamageOverTime`` was weighed and ruled out as the carrier: it needs a damage
+    type and its tick deals clamped health damage, so a push would mix two meanings in one row.
+    """
+
+    resonance = models.ForeignKey(
+        "arxii.Resonance",
+        on_delete=models.PROTECT,
+        related_name="condition_resonance_effects",
+        help_text="The resonance this row pushes or accrues corruption in.",
+    )
+    action = models.CharField(
+        max_length=24,
+        choices=ResonanceEffectAction.choices,
+        verbose_name="Does",
+        help_text=(
+            "Each round and settled tick, through the normal gain, so her earn rate and bonus "
+            "roll apply. A corruption row accrues corruption instead. Break Free ends it."
+        ),
+    )
+    amount = models.PositiveSmallIntegerField(
+        validators=[MinValueValidator(1)],
+        help_text="Resonance pushed, or corruption accrued, per tick, before severity scaling.",
+    )
+
+    objects = NaturalKeyManager()
+
+    class NaturalKeyConfig:
+        fields = ["condition", "stage", "resonance", "action"]
+        dependencies = [
+            _CONDITION_TEMPLATE_FK,
+            _CONDITION_STAGE_FK,
+            "arxii.Resonance",
+        ]
+
+    class Meta(ConditionOrStageEffect.Meta):
+        constraints = [
+            *ConditionOrStageEffect.Meta.constraints,
+            models.UniqueConstraint(
+                fields=["condition", "resonance", "action"],
+                condition=Q(condition__isnull=False),
+                name="resonance_effect_unique_condition",
+            ),
+            models.UniqueConstraint(
+                fields=["stage", "resonance", "action"],
+                condition=Q(stage__isnull=False),
+                name="resonance_effect_unique_stage",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        owner = (
+            f"{self.stage.condition.name} ({self.stage.name})"
+            if self.stage
+            else self.condition.name
+        )
+        return f"{owner}: {self.get_action_display()} ({self.amount})"
+
+
 # =============================================================================
 # Condition Interactions
 # =============================================================================
@@ -1933,6 +2001,11 @@ class ConditionInstance(SharedMemoryModel):
     suppressed_until = models.DateTimeField(
         null=True,
         blank=True,
+    )
+    awaiting_consent = models.BooleanField(
+        default=False,
+        db_default=False,
+        help_text="Held suppressed until the bearer accepts a vow nudge (#5347)",
     )
 
     detected_by = models.ManyToManyField(
@@ -2468,6 +2541,17 @@ class Compulsion(SharedMemoryModel):
         default=CompulsionWant.ATTACK_OPPONENT,
         help_text="What the bearer is driven to do. Staff pick it; combat resolution reads it.",
     )
+    resonance = models.ForeignKey(
+        "arxii.Resonance",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="compulsions",
+        help_text=(
+            "Blank reads the resonance from her corruption. Use it for places, monsters and "
+            "Mage Scars."
+        ),
+    )
     check_type = models.ForeignKey(
         _CHECK_TYPE_FK,
         on_delete=models.PROTECT,
@@ -2600,6 +2684,14 @@ class CompulsionResistBand(SharedMemoryModel):
         help_text=(
             "Control change at this outcome; negative loses control. Staff set it; combat "
             "resolution applies it."
+        ),
+    )
+    forced_burn_percent = models.PositiveSmallIntegerField(
+        default=0,
+        validators=[MaxValueValidator(100)],
+        help_text=(
+            "The share of her reach this band burns into her cast whether she meant to or "
+            "not. 0 means none."
         ),
     )
 

@@ -17,7 +17,11 @@ from django.utils.text import Truncator
 
 from web.admin.authoring.identity_map import keep_for_this_admin_post
 from web.admin.authoring.offers import DistinctionOfferFormSetMixin
-from world.admin_utils import OneRowPerFormSet, describe_reverse_relations
+from world.admin_utils import (
+    OneRowPerFormSet,
+    describe_reverse_relations,
+    fieldsets_with_own_section,
+)
 from world.character_creation.constants import OfferArrival, OfferChapter
 from world.character_creation.models import DistinctionOffer
 from world.codex.admin import GrantReachOnSaveMixin
@@ -313,6 +317,14 @@ class AffinityAdmin(admin.ModelAdmin):
     ]
     search_fields = ["name"]
     inlines = [AffinityKindlingSituationInline]
+
+    def get_fieldsets(self, request, obj=None):
+        """The default form, with the crowded-aura floor in its own section (#5347)."""
+        return fieldsets_with_own_section(
+            self.get_fields(request, obj),
+            "Gain in a crowded aura",
+            ("other_affinity_gain_floor_percent",),
+        )
 
     @admin.display(description="Description", ordering="description")
     def description_start(self, obj: Affinity) -> str:
@@ -2024,7 +2036,21 @@ class AuraPowerConfigAdmin(admin.ModelAdmin):
     not the same as the term being on.
     """
 
-    list_display = ("pk", "affinity_alignment_bonus", "resonance_standing_bonus")
+    list_display = (
+        "pk",
+        "affinity_alignment_bonus",
+        "resonance_standing_bonus",
+        "affinity_edge_percent",
+        "edge_mitigation_percent_per_skill_point",
+    )
+
+    def get_fieldsets(self, request, obj=None):
+        """The default form, with the two edge numbers in their own section (#5347)."""
+        return fieldsets_with_own_section(
+            self.get_fields(request, obj),
+            "Edges",
+            ("affinity_edge_percent", "edge_mitigation_percent_per_skill_point"),
+        )
 
     def has_add_permission(self, request) -> bool:  # noqa: ARG002
         return not AuraPowerConfig.objects.exists()
@@ -2117,6 +2143,20 @@ class ResonanceGainConfigAdmin(admin.ModelAdmin):
 @admin.register(MishapPoolTier)
 class MishapPoolTierAdmin(admin.ModelAdmin):
     list_display = ["min_deficit", "max_deficit", "consequence_pool"]
+    fieldsets = (
+        (
+            None,
+            {
+                "fields": ("min_deficit", "max_deficit", "consequence_pool"),
+                "description": (
+                    "Where a surplus spreads is authored as 'Infection from surplus' effects "
+                    "on the consequences of this tier's pool. Each effect moves "
+                    "floor(surplus x percent / 100) points, at least 1. The same effects sit "
+                    "on every Soulfray stage pool. A pool with none spreads nothing."
+                ),
+            },
+        ),
+    )
 
 
 @admin.register(TechniqueOutcomeModifier)
@@ -3372,6 +3412,7 @@ class CorruptionConfigAdmin(admin.ModelAdmin):
         "sineater_max_stage",
         "light_corruption_percent",
         "full_corruption_from_share",
+        "light_corruption_ratio_percent",
         "compulsion_condition",
         "updated_at",
     ]
@@ -3379,6 +3420,18 @@ class CorruptionConfigAdmin(admin.ModelAdmin):
     readonly_fields = ["updated_at"]
     raw_id_fields = ["updated_by"]
     autocomplete_fields = ["compulsion_condition"]
+
+    def get_fieldsets(self, request, obj=None):
+        """The default form, with the light share's ratio beside its floor (#5347)."""
+        return fieldsets_with_own_section(
+            self.get_fields(request, obj),
+            "Abyssal corruption and safe amount",
+            (
+                "light_corruption_percent",
+                "full_corruption_from_share",
+                "light_corruption_ratio_percent",
+            ),
+        )
 
     def has_add_permission(self, request: object) -> bool:  # noqa: ARG002
         """Prevent adding a second row; this is a pk=1 singleton."""

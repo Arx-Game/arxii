@@ -257,6 +257,7 @@ class AlternateSelfAdmin(admin.ModelAdmin):
         "combat_profile",
         "techniques",
         "resonance",
+        "assumption_act",
         "emergence_condition",
     ]
     # Ultimates only (limit_choices_to on the field), the widget WorshippedBeingAdmin and

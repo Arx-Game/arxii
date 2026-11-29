@@ -29,6 +29,7 @@ from world.conditions.models import (
     ConditionInstance,
     ConditionModifierEffect,
     ConditionResistanceModifier,
+    ConditionResonanceEffect,
     ConditionStage,
     ConditionStageOnEntry,
     ConditionTemplate,
@@ -147,6 +148,15 @@ class ConditionDamageOverTimeInline(admin.TabularInline):
     autocomplete_fields = ["damage_type", "stage"]
 
 
+class ConditionResonanceEffectInline(admin.TabularInline):
+    """Resonance a condition (or one stage) pushes or accrues each tick (#5347)."""
+
+    model = ConditionResonanceEffect
+    extra = 0
+    verbose_name_plural = "Resonance effects"
+    autocomplete_fields = ["resonance", "stage"]
+
+
 class ConditionDamageInteractionInline(admin.TabularInline):
     model = ConditionDamageInteraction
     formset = OneRowPerFormSet
@@ -169,7 +179,7 @@ class CompulsionInline(admin.StackedInline):
 
     model = Compulsion
     extra = 0
-    autocomplete_fields = ["check_type"]
+    autocomplete_fields = ["check_type", "resonance"]
 
 
 # =============================================================================
@@ -214,6 +224,7 @@ class ConditionTemplateAdmin(admin.ModelAdmin):
         "allegiance_break_check_type",
         "settle_consequence_pool",
         "cure_check_type",
+        "break_free_check_type",
         "properties",
     ]
     readonly_fields = ["get_mechanics_diagnostic"]
@@ -266,6 +277,20 @@ class ConditionTemplateAdmin(admin.ModelAdmin):
             "Removal",
             {
                 "fields": ["can_be_dispelled", "cure_check_type", "cure_difficulty_level"],
+            },
+        ),
+        (
+            "Break Free",
+            {
+                "fields": [
+                    "break_free_mode",
+                    "break_free_check_type",
+                    "break_free_difficulty_tenths",
+                ],
+                "description": (
+                    "'No break-free' means it cannot be shaken off and no nudge is felt. "
+                    "The difficulty is authored in tenths of one level's width."
+                ),
             },
         ),
         (
@@ -372,6 +397,7 @@ class ConditionTemplateAdmin(admin.ModelAdmin):
         ConditionResistanceModifierInline,
         ConditionDamageDealtModifierInline,
         ConditionDamageOverTimeInline,
+        ConditionResonanceEffectInline,
         ConditionDamageInteractionInline,
         ConditionConditionInteractionInline,
     ]
@@ -413,6 +439,7 @@ class ConditionStageAdmin(admin.ModelAdmin):
     list_filter = ["condition"]
     search_fields = ["name", "condition__name"]
     autocomplete_fields = ["condition", "resist_check_type", "properties"]
+    inlines = [ConditionResonanceEffectInline]
 
     @admin.display(boolean=True, description="Has Thumbnail")
     def has_thumbnail(self, obj):
@@ -740,8 +767,9 @@ class CompulsionResistBandInline(admin.TabularInline):
 
 @admin.register(Compulsion)
 class CompulsionAdmin(admin.ModelAdmin):
-    list_display = ["condition", "wants", "check_type", "base_difficulty_level"]
-    autocomplete_fields = ["condition", "check_type"]
+    list_display = ["condition", "wants", "resonance", "check_type", "base_difficulty_level"]
+    list_select_related = ["condition", "resonance", "check_type"]
+    autocomplete_fields = ["condition", "check_type", "resonance"]
     inlines = [CompulsionForbiddenActionInline, CompulsionResistBandInline]
 
 

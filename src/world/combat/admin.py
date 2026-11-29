@@ -3,8 +3,9 @@
 from django import forms
 from django.contrib import admin
 from django.core.exceptions import ValidationError
+from django.http import HttpRequest
 
-from world.admin_utils import OneRowPerFormSet
+from world.admin_utils import OneRowPerFormSet, fieldsets_with_own_section
 from world.combat.constants import COMBO_MIN_SLOTS
 from world.combat.models import (
     BossPhase,
@@ -55,7 +56,7 @@ from world.combat.models import (
     ThreatRecord,
 )
 from world.combat.surge_bands import validate_surge_bands
-from world.magic.models import CreaturePrimum
+from world.magic.models import CreaturePrimum, PullBurnPart
 
 
 class CombatOpponentInline(admin.TabularInline):
@@ -287,6 +288,32 @@ class CombatPullResolvedEffectInline(admin.TabularInline):
     raw_id_fields = ["source_thread", "granted_capability"]
 
 
+class PullBurnPartInline(admin.TabularInline):
+    """The resonances burned into this pull, frozen at declaration (#5347); read only."""
+
+    model = PullBurnPart
+    fk_name = "combat_pull"
+    extra = 0
+    can_delete = False
+    fields = [
+        "resonance",
+        "requested",
+        "reached",
+        "valued_points",
+        "strain_units",
+        "hasty_fall",
+        "forced",
+    ]
+    readonly_fields = fields
+
+    def has_add_permission(
+        self,
+        request: HttpRequest,  # noqa: ARG002
+        obj: CombatPull | None = None,  # noqa: ARG002
+    ) -> bool:
+        return False
+
+
 @admin.register(CombatPull)
 class CombatPullAdmin(admin.ModelAdmin):
     list_display = [
@@ -297,7 +324,6 @@ class CombatPullAdmin(admin.ModelAdmin):
         "tier",
         "resonance_spent",
         "anima_spent",
-        "resonance_burned",
         "committed_at",
     ]
     list_filter = ["tier"]
@@ -305,8 +331,8 @@ class CombatPullAdmin(admin.ModelAdmin):
         "participant__character_sheet__display_name",
         "encounter__id",
     ]
-    raw_id_fields = ["participant", "encounter", "burned_resonance", "threads"]
-    inlines = [CombatPullResolvedEffectInline]
+    raw_id_fields = ["participant", "encounter", "threads"]
+    inlines = [CombatPullResolvedEffectInline, PullBurnPartInline]
 
 
 @admin.register(CombatPullResolvedEffect)
@@ -426,6 +452,14 @@ class StrainConfigAdmin(admin.ModelAdmin):
     list_select_related = ["strain_check_type"]
     raw_id_fields = ["strain_check_type"]
 
+    def get_fieldsets(self, request, obj=None):
+        """The default form, with the safe amount's number in its own section (#5347)."""
+        return fieldsets_with_own_section(
+            self.get_fields(request, obj),
+            "Abyssal corruption and safe amount",
+            ("safe_burn_per_spare_control",),
+        )
+
 
 @admin.register(StrainBurnReach)
 class StrainBurnReachAdmin(admin.ModelAdmin):
@@ -441,7 +475,6 @@ class ClashConfigAdmin(admin.ModelAdmin):
     autocomplete_fields = ["updated_by"]
     list_display = [
         "pk",
-        "affinity_tilt_coefficient",
         "passive_anima_cap",
         "break_abandon_idle_rounds",
         "max_round_cap",

@@ -62,6 +62,19 @@ class AuraPowerConfig(SharedMemoryModel):
             "scene reactions). Uses lifetime_earned, not spendable balance."
         ),
     )
+    affinity_edge_percent = models.PositiveSmallIntegerField(
+        default=25,
+        help_text=(
+            "Size of an edge before her worth roll scales it. Which affinity beats which "
+            "is fixed in code."
+        ),
+    )
+    edge_mitigation_percent_per_skill_point = models.PositiveSmallIntegerField(
+        default=0,
+        help_text=(
+            "How much a defender's affinity skill shrinks an attacker's edge. 0 means none."
+        ),
+    )
 
     class Meta:
         verbose_name = "Aura Power Config"

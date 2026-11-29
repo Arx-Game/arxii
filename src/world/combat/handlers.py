@@ -54,7 +54,7 @@ class CharacterCombatPullHandler:
                 participant__character_sheet=sheet,
                 round_number=F("encounter__round_number"),
             )
-            .select_related("encounter", "participant", "burned_resonance")
+            .select_related("encounter", "participant")
             .prefetch_related(
                 # A pull may mix resonances (#5066): what each paid, and which resonances
                 # a round's cast pulled, are read off the threads.

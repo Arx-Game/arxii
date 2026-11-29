@@ -368,6 +368,12 @@ class GainSource(models.TextChoices):
     # character took. A deed the character did; no typed source row (the act's own row holds
     # the link back to the grant).
     MARKED_ACT = "MARKED_ACT", "Marked act"
+    # #5347: the part of a cast's surplus that spreads into her aura or her threads, moved
+    # at the authored Fall rate (resonance only converted, like FALL_CONVERSION; no typed
+    # source row), and the resonance a condition pushes into the bearer's aura each round or
+    # settled tick (newly earned, so the earn rate and bonus roll apply; no typed source row).
+    SURPLUS_INFECTION = "SURPLUS_INFECTION", "Surplus infection"
+    CONDITION_EFFECT = "CONDITION_EFFECT", "Condition effect"
 
 
 class TrickleSource(models.TextChoices):
@@ -444,6 +450,10 @@ NON_ACCELERATED_GAIN_SOURCES: frozenset[str] = frozenset(
         # #5327: a mark pays through the strength's earn share and the player's own word;
         # nobody perceived it, so the distinction rate does not apply (KINDLED_DEED's reason).
         GainSource.MARKED_ACT,
+        # #5347: a conversion moves resonance she holds, and a condition's push is nobody's
+        # witnessed deed, so neither takes the distinction rate.
+        GainSource.SURPLUS_INFECTION,
+        GainSource.CONDITION_EFFECT,
     }
 )
 
@@ -491,6 +501,8 @@ AFFINITY_RATE_EXEMPT_SOURCES: frozenset[str] = frozenset(
         GainSource.SANCTUM_DISSOLUTION_RECOVERY,
         GainSource.SUCCUMBED,
         GainSource.DISTINCTION,
+        # #5347: infection moves resonance she already holds, like a fall.
+        GainSource.SURPLUS_INFECTION,
     }
 )
 
@@ -525,6 +537,8 @@ AFFINITY_RATE_SCALED_SOURCES: frozenset[str] = frozenset(
         GainSource.TRICKLE_HARVEST,
         # #5327: newly earned resonance, so the affinity's earn rate applies.
         GainSource.MARKED_ACT,
+        # #5347: a condition's push is newly earned, so the earn rate applies.
+        GainSource.CONDITION_EFFECT,
     }
 )
 
@@ -543,6 +557,8 @@ GAIN_BONUS_EXEMPT_SOURCES: frozenset[str] = frozenset(
         GainSource.SANCTUM_DISSOLUTION_RECOVERY,
         GainSource.DISTINCTION,
         GainSource.FALL_CONVERSION,
+        # #5347: infection only moves resonance she holds.
+        GainSource.SURPLUS_INFECTION,
         GainSource.DRIFT_CORRECTION,
         GainSource.CORRUPTION_CLEANSING,
         GainSource.CHARACTER_CREATION,
@@ -581,6 +597,8 @@ GAIN_BONUS_ROLLED_SOURCES: frozenset[str] = frozenset(
         GainSource.SINEATER_FALL,
         # #5327: one mark pays one resonance, so ``grant_resonance`` rolls it once.
         GainSource.MARKED_ACT,
+        # #5347: one condition effect pays one resonance, so ``grant_resonance`` rolls it once.
+        GainSource.CONDITION_EFFECT,
     }
 )
 
@@ -617,6 +635,9 @@ NON_DEED_GAIN_SOURCES: frozenset[str] = frozenset(
         GainSource.SINEATER_FALL,
         # #5308: a passive trickle harvested, like the trickles it replaces.
         GainSource.TRICKLE_HARVEST,
+        # #5347: infection and a condition's push are nothing she chose to do.
+        GainSource.SURPLUS_INFECTION,
+        GainSource.CONDITION_EFFECT,
     }
 )
 
@@ -1152,6 +1173,8 @@ class ImpulseKind(models.TextChoices):
 
     INTRUSIVE = "intrusive", "Intrusive Thoughts"
     COMPULSION = "compulsion", "Compulsion"
+    # #5347: the Compulsion condition is laid once for the scene, so Break Free sticks.
+    LAID = "laid", "Laid"
 
 
 class MagicActivity(models.TextChoices):

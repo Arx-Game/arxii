@@ -170,9 +170,17 @@ class FoundationalCapability:
 
 
 class CompulsionWant(models.TextChoices):
-    """What a compulsion drives its bearer to do (#4802). Today only one want exists."""
+    """What a compulsion drives its bearer to do (#4802, #5347)."""
 
     ATTACK_OPPONENT = "attack_opponent", "Attack an opponent"
+    WORK_RESONANCE = "work_resonance", "Work a resonance into her magic"
+
+
+class ResonanceEffectAction(models.TextChoices):
+    """What a ``ConditionResonanceEffect`` does to its bearer each tick (#5347)."""
+
+    PUSH_AURA = "push_aura", "Push into aura"
+    ACCRUE_CORRUPTION = "accrue_corruption", "Accrue corruption"
 
 
 class CompulsionForbidden(models.TextChoices):

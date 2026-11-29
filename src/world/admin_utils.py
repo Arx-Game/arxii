@@ -10,6 +10,7 @@ introspection, so it stays correct as new consumers are added.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
 from django.core.exceptions import ObjectDoesNotExist, ValidationError
@@ -18,6 +19,19 @@ from django.forms.models import BaseInlineFormSet
 
 if TYPE_CHECKING:
     from django.forms import BaseForm
+
+
+def fieldsets_with_own_section(
+    fields: Sequence[str], title: str, own: Sequence[str]
+) -> list[tuple[str | None, dict[str, list[str]]]]:
+    """The default form's ``fields``, with the ``own`` columns moved into a titled section.
+
+    An admin's ``get_fieldsets`` hands this ``self.get_fields(request, obj)``, so a column added
+    to the model later still appears on the page (in the first, untitled section) without the
+    admin being edited.
+    """
+    rest = [name for name in fields if name not in own]
+    return [(None, {"fields": rest}), (title, {"fields": list(own)})]
 
 
 def describe_reverse_relations(obj: Model, *, exclude: frozenset[str] = frozenset()) -> str:

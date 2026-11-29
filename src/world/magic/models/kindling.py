@@ -36,6 +36,14 @@ STRENGTH_FROM_SOURCE_SITUATIONS = frozenset(
     }
 )
 
+#: The situations that kindle the resonances of a thread she holds (#5347), so their rows name
+#: neither a resonance nor an affinity. (Held here, beside the constraint that reads it:
+#: ``world.covenants.perks.constants`` imports ``world.magic.constants``, so ``Situation``
+#: cannot be imported there.)
+THREAD_KINDLING_SITUATIONS: frozenset[str] = frozenset(
+    {Situation.THREAD_TIE_IN_DANGER, Situation.COVENANT_IN_BAD_SHAPE}
+)
+
 
 class KindlingSituation(SituationRequirementMixin, SharedMemoryModel):
     """One situation that kindles a resonance, or every resonance of an affinity (#5124).
@@ -51,7 +59,10 @@ class KindlingSituation(SituationRequirementMixin, SharedMemoryModel):
         null=True,
         blank=True,
         related_name="kindling_situations",
-        help_text="The resonance this situation kindles. Set this or an affinity, not both.",
+        help_text=(
+            "The resonance this situation kindles. Set exactly one of a resonance, an "
+            "affinity, or a situation that kindles the resonances of her thread."
+        ),
     )
     for_affinity = models.ForeignKey(
         "arxii.Affinity",
@@ -59,7 +70,10 @@ class KindlingSituation(SituationRequirementMixin, SharedMemoryModel):
         null=True,
         blank=True,
         related_name="kindling_situations",
-        help_text="Kindles every resonance of this affinity. Set this or a resonance, not both.",
+        help_text=(
+            "Kindles every resonance of this affinity. Set exactly one of a resonance, an "
+            "affinity, or a situation that kindles the resonances of her thread."
+        ),
     )
     situation = models.CharField(max_length=48, choices=Situation.choices)
     strength = models.PositiveSmallIntegerField(
@@ -89,18 +103,30 @@ class KindlingSituation(SituationRequirementMixin, SharedMemoryModel):
         ordering = ["display_order", "id"]
         constraints = [
             models.CheckConstraint(
-                name="kindling_situation_resonance_xor_affinity",
+                name="kindling_situation_one_source",
                 check=(
                     (Q(resonance__isnull=False) & Q(for_affinity__isnull=True))
                     | (Q(resonance__isnull=True) & Q(for_affinity__isnull=False))
+                    | (
+                        Q(resonance__isnull=True)
+                        & Q(for_affinity__isnull=True)
+                        & Q(situation__in=THREAD_KINDLING_SITUATIONS)
+                    )
                 ),
             ),
         ]
 
     def clean(self) -> None:
         super().clean()
-        if (self.resonance_id is None) == (self.for_affinity_id is None):
-            msg = "Set exactly one of resonance and for_affinity."
+        from_thread = self.situation in THREAD_KINDLING_SITUATIONS
+        named = (self.resonance_id is not None) + (self.for_affinity_id is not None)
+        if named != (0 if from_thread else 1):
+            msg = (
+                "Name no resonance and no affinity: this situation kindles the resonances "
+                "of her thread."
+                if from_thread
+                else "Set exactly one of resonance and for_affinity."
+            )
             raise ValidationError({"resonance": msg, "for_affinity": msg})
         if self.strength is None and self.situation not in STRENGTH_FROM_SOURCE_SITUATIONS:
             raise ValidationError(

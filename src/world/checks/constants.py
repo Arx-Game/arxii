@@ -26,6 +26,14 @@ class PrimumRevealScope(models.TextChoices):
     ALL = "all", "Every substance"
 
 
+class InfectionTarget(models.TextChoices):
+    """Where an INFECT_FROM_SURPLUS effect spreads the surplus (#5347)."""
+
+    THREADS = "threads", "Threads she pulled"
+    AURA = "aura", "Her aura"
+    CORRUPTION = "corruption", "Corruption"
+
+
 class CombatRollKind(models.TextChoices):
     """Which combat roll a ``ConsequenceOutcome`` records, for its breakdown (#4884).
 
@@ -73,6 +81,7 @@ class EffectType(models.TextChoices):
     INTOXICATE = "intoxicate", "Intoxicate"
     TECHNIQUE_TRAINING = "technique_training", "Technique Training"
     REVEAL_PRIMUM = "reveal_primum", "Reveal Primum"
+    INFECT_FROM_SURPLUS = "infect_from_surplus", "Infection from surplus"
 
 
 class PositionDestination(models.TextChoices):
