@@ -72,19 +72,27 @@ def readable_help_entries(account: AbstractBaseUser | AnonymousUser) -> list[Hel
     ]
 
 
+def _by_name(entries: Iterable[HelpEntry]) -> dict[str, HelpEntry]:
+    """Every name and alias these entries answer to, a name winning over an alias.
+
+    Two queries however many entries or names: the entries, then all their aliases.
+    """
+    candidates = list(entries)
+    aliases = aliases_by_entry(entry.pk for entry in candidates)
+    found: dict[str, HelpEntry] = {}
+    for entry in candidates:
+        for alias in aliases.get(entry.pk, ()):
+            found.setdefault(normalize_name(alias), entry)
+    for entry in candidates:
+        found[normalize_name(entry.db_key)] = entry
+    return found
+
+
 def _match(name: str, entries: Iterable[HelpEntry]) -> HelpEntry | None:
     wanted = normalize_name(name)
     if not wanted:
         return None
-    candidates = list(entries)
-    for entry in candidates:
-        if normalize_name(entry.db_key) == wanted:
-            return entry
-    aliases = aliases_by_entry(entry.pk for entry in candidates)
-    for entry in candidates:
-        if any(normalize_name(alias) == wanted for alias in aliases.get(entry.pk, ())):
-            return entry
-    return None
+    return _by_name(entries).get(wanted)
 
 
 def find_help_entry(
@@ -103,10 +111,12 @@ def find_help_entry(
 def name_conflict(names: Iterable[str], *, entry: HelpEntry | None = None) -> str | None:
     """The first of ``names`` another entry already answers to, or None.
 
-    ``entry`` is the entry being saved, which may keep its own name and aliases.
+    ``entry`` is the entry being saved, which may keep its own name and aliases. Every
+    name is checked against one lookup, so a save with many aliases costs no more queries.
     """
+    owners = _by_name(HelpEntry.objects.order_by("db_key"))
     for name in names:
-        other = find_help_entry(name)
+        other = owners.get(normalize_name(name))
         if other is not None and (entry is None or other.pk != entry.pk):
             return name
     return None
