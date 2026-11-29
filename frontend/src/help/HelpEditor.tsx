@@ -80,8 +80,10 @@ function VersionList({
               <span className="help-version-text">{version.text}</span>
               <span className="help-version-when">
                 {new Date(version.created_at).toLocaleString(undefined, {
-                  dateStyle: 'medium',
-                  timeStyle: 'short',
+                  month: 'short',
+                  day: 'numeric',
+                  hour: 'numeric',
+                  minute: '2-digit',
                 })}
                 {version.saved_by ? ` · ${version.saved_by}` : ''}
               </span>
