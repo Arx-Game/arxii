@@ -12,7 +12,7 @@ if TYPE_CHECKING:
     from world.conditions.models import ConditionInstance
     from world.magic.models import AffinityInteraction, Resonance, ResonanceChargeStep
 
-__all__ = ["AbyssAdded", "AbyssDraw", "PlaceResist", "PlaceTest", "ResistResult"]
+__all__ = ["AbyssAdded", "AbyssDraw", "PlaceLine", "PlaceResist", "PlaceTest", "ResistResult"]
 
 
 @dataclass(frozen=True)
@@ -30,14 +30,24 @@ class PlaceTest:
 
 
 @dataclass(frozen=True)
+class PlaceLine:
+    """One line a character reads about a place, and the tone it is drawn in."""
+
+    text: str
+    #: ``PLACE_LINE_GOOD_TONE``, ``PLACE_LINE_BAD_TONE``, or "" for a plain warning.
+    tone: str = ""
+
+
+@dataclass(frozen=True)
 class PlaceResist:
     """One roll to resist a place.
 
     ``test`` is the test as it stood before the roll. ``severe`` is true when the second stage
-    was failed, and false for the roll that worsens a character to it. ``lines`` are what the
-    character reads about the roll, composed from the other fields: ``change_line`` names what
-    the roll did to the stage ("" when it held), ``scope`` what the roll was made for, and
-    ``effect_lines`` what a failed second stage then drew or dealt.
+    was failed, and false for the roll that worsens a character to it. ``toned_lines`` are what
+    the character reads about the roll (``lines`` is their text), composed from the other
+    fields: ``change_line`` names what the roll did to the stage ("" when it held), ``scope``
+    what the roll was made for, and ``effect_lines`` what a failed second stage then drew or
+    dealt.
     """
 
     test: PlaceTest
@@ -45,11 +55,16 @@ class PlaceResist:
     stage_before: PlaceStage
     stage_after: PlaceStage
     severe: bool
-    lines: tuple[str, ...]
     fatigue_charged: int
+    toned_lines: tuple[PlaceLine, ...] = ()
     change_line: str = ""
     scope: PlaceRollScope = PlaceRollScope.CAST
-    effect_lines: tuple[str, ...] = ()
+    effect_lines: tuple[PlaceLine, ...] = ()
+
+    @property
+    def lines(self) -> tuple[str, ...]:
+        """The text of ``toned_lines``, in order."""
+        return tuple(line.text for line in self.toned_lines)
 
 
 @dataclass(frozen=True)

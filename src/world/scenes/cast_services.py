@@ -43,6 +43,7 @@ from world.magic.services.condition_application import (
 )
 from world.magic.services.hostility import is_allegiance_renewal, is_technique_hostile
 from world.magic.services.magic_skills import resolve_cast_check
+from world.magic.services.place_conditions import tell_deferred_place_resists
 from world.magic.services.signature_effects import apply_signature_bonus_conditions
 from world.magic.services.targeting import (
     InvalidCastTarget,
@@ -293,6 +294,8 @@ def _resolve_cast(  # noqa: PLR0913 - cohesive cast-resolution params
         # standalone scene cast is never a CombatEncounter, so a character_loss
         # Soulfray consequence can never be selected here.
         lethal=False,
+        # #3771: sent by _resolve_and_pose_cast, after the cast's own line.
+        defer_place_lines=True,
     )
 
     # Soulfray gate: use_technique returned without resolving — propagate None result.
@@ -750,6 +753,8 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
     )
     request.result_interaction = pose
     request.save(update_fields=["result_interaction"])
+    # #3771: after the pose, which was registered to go out on commit first.
+    tell_deferred_place_resists(character, result.technique_result)
 
     from world.scenes.interaction_services import create_action_interaction_core  # noqa: PLC0415
     from world.scenes.power_ledger_services import persist_power_ledger  # noqa: PLC0415

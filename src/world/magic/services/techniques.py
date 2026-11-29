@@ -2073,6 +2073,7 @@ def _complete_technique_cast(  # noqa: PLR0913
     defer_soulfray_reveal: bool = False,
     substance_plan: SubstancePlan | None = None,
     cast_resonance: Resonance | None,
+    defer_place_lines: bool = False,
 ) -> TechniqueUseResult:
     """Deduct anima, resolve the cast, and emit all post-cast effects."""
     deficit = deduct_anima(character, cost.effective_cost, lethal=lethal)
@@ -2208,7 +2209,9 @@ def _complete_technique_cast(  # noqa: PLR0913
         from world.missions.services.external_acts import notify_external_act  # noqa: PLC0415
 
         notify_external_act(sheet, ExternalAct.TECHNIQUE_CAST)
-    _settle_place_resists(character, technique_result, preparation.place_addition)
+    _settle_place_resists(
+        character, technique_result, preparation.place_addition, tell=not defer_place_lines
+    )
     return technique_result
 
 
@@ -2216,9 +2219,12 @@ def _settle_place_resists(
     character: ObjectDB,  # noqa: OBJECTDB_PARAM - the caster's game object, as use_technique
     technique_result: TechniqueUseResult,
     addition: _PlaceAddition | None,
+    *,
+    tell: bool,
 ) -> None:
-    """Tell the caster what the place did to a cast that happened (#3771). A place's harm
-    lands here, once the cast has happened, so the cast still happens."""
+    """Settle what the place did to a cast that happened (#3771), and tell the caster unless
+    ``tell`` is False. A place's harm lands here, once the cast has happened, so the cast
+    still happens."""
     from world.magic.services.place_conditions import settle_cast_place_resists  # noqa: PLC0415
 
     added = None
@@ -2231,7 +2237,7 @@ def _settle_place_resists(
             ),
         )
     technique_result.place_resists = settle_cast_place_resists(
-        character, technique_result.place_resists, added
+        character, technique_result.place_resists, added, tell=tell
     )
 
 
@@ -2262,6 +2268,7 @@ def use_technique(  # noqa: PLR0913
     deliberate: bool = True,
     prior_place_resists: Sequence[PlaceResist] = (),
     prior_worth_by_affinity: Mapping[int, int] | None = None,
+    defer_place_lines: bool = False,
 ) -> TechniqueUseResult:
     """Orchestrate technique use from cost validation through post-cast events.
 
@@ -2301,7 +2308,10 @@ def use_technique(  # noqa: PLR0913
     ``TECHNIQUE_PRE_CAST`` trigger then cancels keeps the change of stage and the fatigue, and
     adds and harms nothing. ``prior_worth_by_affinity`` (#5308) is the worth that same pull
     rolled, so the cast rolls none of those affinities again. ``deliberate=False`` marks a
-    reflexive cast, which a place does not test.
+    reflexive cast, which a place does not test. ``defer_place_lines=True`` leaves the lines of
+    a cast that happened unsent on ``result.place_resists``. Only a caller that shows the cast
+    in a line of its own passes it; that caller sends them after that line
+    (``tell_place_resists``) and must never drop them.
     """
     from world.magic.services.place_conditions import (  # noqa: PLC0415
         finish_place_resists,
@@ -2462,4 +2472,5 @@ def use_technique(  # noqa: PLR0913
         defer_soulfray_reveal=defer_soulfray_reveal,
         substance_plan=substance_plan,
         cast_resonance=cast_resonance,
+        defer_place_lines=defer_place_lines,
     )

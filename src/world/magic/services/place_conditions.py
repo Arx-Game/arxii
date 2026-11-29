@@ -32,6 +32,7 @@ from world.fatigue.constants import EffortLevel
 from world.fatigue.services import apply_fatigue, get_fatigue_penalty
 from world.magic.constants import (
     PLACE_FIRST_STAGE_SEVERITY,
+    PLACE_LINE_BAD_TONE,
     PLACE_LINE_FEED_KIND,
     PLACE_LINE_GOOD_TONE,
     PLACE_SECOND_STAGE_SEVERITY,
@@ -53,7 +54,13 @@ from world.magic.services.resonance_environment import (
     get_resonance_environment_config,
     hold_until_she_leaves,
 )
-from world.magic.types.place_conditions import AbyssAdded, AbyssDraw, PlaceResist, PlaceTest
+from world.magic.types.place_conditions import (
+    AbyssAdded,
+    AbyssDraw,
+    PlaceLine,
+    PlaceResist,
+    PlaceTest,
+)
 from world.scenes.interaction_services import get_active_scene, invalidate_active_scene_cache
 
 if TYPE_CHECKING:
@@ -65,6 +72,7 @@ if TYPE_CHECKING:
     from world.checks.types import ExtraTraitTerm
     from world.conditions.models import ConditionInstance, ConditionTemplate
     from world.magic.models import ResonanceChargeStep
+    from world.magic.types.techniques import TechniqueUseResult
     from world.scenes.models import Scene
 
 _UNCHANGED_LINE = "Your stage does not change."
@@ -329,10 +337,14 @@ def tell_treatment_eased(
         active_persona_for_sheet(patient_sheet).name, patient, place_condition, reached
     )
     tell_condition_change(
-        helper_sheet.character, f"Your treatment succeeds. {to_helper}", good=True
+        helper_sheet.character,
+        f"Your treatment succeeds. {to_helper}",
+        tone=PLACE_LINE_GOOD_TONE,
     )
     tell_condition_change(
-        patient, f"{helper_name} treats you with {treated_with}. {to_patient}", good=True
+        patient,
+        f"{helper_name} treats you with {treated_with}. {to_patient}",
+        tone=PLACE_LINE_GOOD_TONE,
     )
 
 
@@ -432,9 +444,8 @@ def _lay(
     _mark_laid(sheet, instance, scene)
     hold_until_she_leaves(instance)
     if newly_carried and template.player_description:
-        tell_condition_change(
-            character, template.player_description, good=stage == PlaceStage.FORTIFIED
-        )
+        tone = PLACE_LINE_GOOD_TONE if stage == PlaceStage.FORTIFIED else ""
+        tell_condition_change(character, template.player_description, tone=tone)
 
 
 def reconcile_place_conditions(sheet: CharacterSheet, *, scene: Scene | None) -> None:
@@ -630,34 +641,60 @@ def _stage_name(instance: ConditionInstance) -> str:
     return stage.name if stage is not None else instance.condition.name
 
 
-def _outcome_lines(resisted: PlaceResist) -> list[str]:
+def _good(text: str) -> PlaceLine:
+    return PlaceLine(text, PLACE_LINE_GOOD_TONE)
+
+
+def _bad(text: str) -> PlaceLine:
+    return PlaceLine(text, PLACE_LINE_BAD_TONE)
+
+
+def _worsened_lines(resisted: PlaceResist) -> list[PlaceLine]:
+    """What a roll that moved the character to a worse stage reads."""
+    adds = resisted.test.pairing.kind == AffinityInteractionKind.CORRUPT
+    changed = _bad(resisted.change_line)
+    if resisted.scope == PlaceRollScope.CAST:
+        return [changed, _bad(_WORSE_ADDS_LINE if adds else _WORSE_HARMS_LINE)]
+    if not adds:
+        return [changed, _bad(_LATER_HARMS_LINE)]
+    if resisted.scope == PlaceRollScope.OTHER_CAST:
+        return [changed, _bad(_LATER_ADDS_LINE)]
+    return [changed]
+
+
+def _outcome_lines(resisted: PlaceResist) -> list[PlaceLine]:
     """What the roll did to the stage, and what a failed second stage drew or dealt."""
     own_cast = resisted.scope == PlaceRollScope.CAST
     adds = resisted.test.pairing.kind == AffinityInteractionKind.CORRUPT
     if resisted.result == ResistResult.CRITICAL_SUCCESS:
         no_penalty = _NO_PENALTY_LINE if own_cast else _NO_PULL_PENALTY_LINE
-        return [no_penalty, resisted.change_line or _UNCHANGED_LINE]
+        change = _good(resisted.change_line) if resisted.change_line else PlaceLine(_UNCHANGED_LINE)
+        return [_good(no_penalty), change]
     if resisted.change_line:
-        if own_cast:
-            return [resisted.change_line, _WORSE_ADDS_LINE if adds else _WORSE_HARMS_LINE]
-        if not adds:
-            return [resisted.change_line, _LATER_HARMS_LINE]
-        if resisted.scope == PlaceRollScope.OTHER_CAST:
-            return [resisted.change_line, _LATER_ADDS_LINE]
-        return [resisted.change_line]
+        return _worsened_lines(resisted)
     second = resisted.stage_before == PlaceStage.SECOND
-    lines = [] if second else [_UNCHANGED_LINE]
+    lines = [] if second else [PlaceLine(_UNCHANGED_LINE)]
     lines.extend(resisted.effect_lines)
     # A pull with no cast has nothing the Abyss could have been added to.
     rides_a_cast = resisted.scope != PlaceRollScope.PULL
     if second and adds and rides_a_cast and resisted.result == ResistResult.SUCCESS:
-        lines.append(_NOTHING_ADDED_LINE)
+        lines.append(_good(_NOTHING_ADDED_LINE))
     if own_cast:
-        lines.append(_WEAKENED_LINE)
+        lines.append(PlaceLine(_WEAKENED_LINE))
     return lines
 
 
-def _compose(resisted: PlaceResist) -> tuple[str, ...]:
+def _heading_line(result: ResistResult) -> PlaceLine:
+    """The result's name, in the tone of the result."""
+    text = _HEADING_LINE.format(result=ResistResult(result).label)
+    if result in (ResistResult.CRITICAL_SUCCESS, ResistResult.SUCCESS):
+        return _good(text)
+    if result == ResistResult.CRITICAL_FAILURE:
+        return _bad(text)
+    return PlaceLine(text)
+
+
+def _compose(resisted: PlaceResist) -> tuple[PlaceLine, ...]:
     """What the character reads about a roll, in the order they read it.
 
     A Break Free names only the stage; its caller adds the result. A cast or pull reads the
@@ -665,20 +702,17 @@ def _compose(resisted: PlaceResist) -> tuple[str, ...]:
     tested affinity is ever called weakened.
     """
     if resisted.scope == PlaceRollScope.BREAK_FREE:
-        return (resisted.change_line or _UNCHANGED_LINE,)
-    lines = [
-        _HEADING_LINE.format(result=ResistResult(resisted.result).label),
-        *_outcome_lines(resisted),
-    ]
+        return (PlaceLine(resisted.change_line or _UNCHANGED_LINE),)
+    lines = [_heading_line(resisted.result), *_outcome_lines(resisted)]
     if resisted.fatigue_charged:
-        lines.append(_FATIGUE_LINE.format(amount=resisted.fatigue_charged))
+        lines.append(PlaceLine(_FATIGUE_LINE.format(amount=resisted.fatigue_charged)))
     return tuple(lines)
 
 
 def _recomposed(resisted: PlaceResist, **changes: object) -> PlaceResist:
     """``resisted`` with ``changes`` applied and its lines composed again."""
     changed = replace(resisted, **changes)
-    return replace(changed, lines=_compose(changed))
+    return replace(changed, toned_lines=_compose(changed))
 
 
 def resists_for_cast(
@@ -772,7 +806,6 @@ def resist(
             stage_before=current.stage,
             stage_after=stage_after,
             severe=current.stage == PlaceStage.SECOND and result in _FAILURES,
-            lines=(),
             fatigue_charged=charged,
             change_line=change_line,
         ),
@@ -784,17 +817,18 @@ def tell_condition_change(
     character: ObjectDB,  # noqa: OBJECTDB_PARAM - a character
     line: str,
     *,
-    good: bool = False,
+    tone: str = "",
 ) -> None:
     """Send a place's line about a change to the character's conditions.
 
-    The web draws it as a warning, green when ``good``, and re-reads the conditions. Telnet
-    prints the text alone. The line is sent once the surrounding transaction commits, so the
-    page re-reads saved conditions and a rolled-back change says nothing.
+    The web draws it as a warning, in the colour of ``tone`` when one is given (a
+    ``PlaceLine`` tone), and re-reads the conditions. Telnet prints the text alone. The line
+    is sent once the surrounding transaction commits, so the page re-reads saved conditions
+    and a rolled-back change says nothing.
     """
     frame: dict[str, str | bool] = {"type": PLACE_LINE_FEED_KIND, "conditions_changed": True}
-    if good:
-        frame["tone"] = PLACE_LINE_GOOD_TONE
+    if tone:
+        frame["tone"] = tone
     transaction.on_commit(partial(character.msg, (line, frame)))
 
 
@@ -804,8 +838,18 @@ def tell_place_resists(
 ) -> None:
     """Send every roll's lines to the character, in order."""
     for resisted in resists:
-        for line in resisted.lines:
-            tell_condition_change(character, line)
+        for line in resisted.toned_lines:
+            tell_condition_change(character, line.text, tone=line.tone)
+
+
+def tell_deferred_place_resists(
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - a character
+    technique_result: TechniqueUseResult | None,
+) -> None:
+    """Send the lines a ``use_technique(defer_place_lines=True)`` caller held back, after the
+    line that shows the cast. A cast that did not happen was told at the time."""
+    if technique_result is not None and technique_result.confirmed:
+        tell_place_resists(character, technique_result.place_resists)
 
 
 def abyss_for_cast(
@@ -883,7 +927,7 @@ def harm_from_place(
 def _harm_lines(
     character: ObjectDB,  # noqa: OBJECTDB_PARAM - a character
     resisted: PlaceResist,
-) -> tuple[str, ...]:
+) -> tuple[PlaceLine, ...]:
     """Deal the harm of one failed resist and say what it did; empty when none landed.
 
     The health change is named when the stop at 1 health cut the harm.
@@ -907,8 +951,8 @@ def _harm_lines(
     if before - after < harm:
         line = f"{line} {_HEALTH_LINE.format(before=before, after=after)}"
     if not was_unconscious and unconscious_instance(sheet) is not None:
-        return line, _UNCONSCIOUS_LINE
-    return (line,)
+        return _bad(line), _bad(_UNCONSCIOUS_LINE)
+    return (_bad(line),)
 
 
 def _harmed(
@@ -954,6 +998,8 @@ def settle_cast_place_resists(
     character: ObjectDB,  # noqa: OBJECTDB_PARAM - a character
     resists: Sequence[PlaceResist],
     added: AbyssAdded | None = None,
+    *,
+    tell: bool = True,
 ) -> tuple[PlaceResist, ...]:
     """Settle the rolls of a cast that happened, and send their lines.
 
@@ -964,17 +1010,19 @@ def settle_cast_place_resists(
         character: The caster.
         resists: The cast's rolls, already worded for it (``resists_for_cast``).
         added: What was drawn into the cast, or None.
+        tell: False when the caller sends the lines itself (``tell_place_resists``), after
+            the line that shows the cast.
 
     Returns:
         ``resists`` in order, as the caster read them.
     """
     if added is not None:
         critical = added.resisted.result == ResistResult.CRITICAL_FAILURE
-        lines = [_MORE_ADDED_LINE if critical else _ADDED_LINE]
+        lines = [PlaceLine(_MORE_ADDED_LINE if critical else _ADDED_LINE)]
         if added.power:
-            lines.append(_ADDED_POWER_LINE.format(power=added.power))
+            lines.append(_good(_ADDED_POWER_LINE.format(power=added.power)))
         if added.corruption:
-            lines.append(_CORRUPTION_LINE.format(amount=added.corruption))
+            lines.append(_bad(_CORRUPTION_LINE.format(amount=added.corruption)))
         resists = tuple(
             _recomposed(resisted, effect_lines=tuple(lines))
             if resisted is added.resisted
@@ -982,7 +1030,8 @@ def settle_cast_place_resists(
             for resisted in resists
         )
     settled = _harmed(character, resists)
-    tell_place_resists(character, settled)
+    if tell:
+        tell_place_resists(character, settled)
     return settled
 
 

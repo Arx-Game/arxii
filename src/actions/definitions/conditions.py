@@ -393,6 +393,7 @@ def _rally_against_place(
     """
     from world.checks.services import perform_check  # noqa: PLC0415
     from world.conditions.services import record_rally_landed  # noqa: PLC0415
+    from world.magic.constants import PLACE_LINE_GOOD_TONE  # noqa: PLC0415
     from world.magic.services.place_conditions import (  # noqa: PLC0415
         move_one_level,
         place_difficulty_floor,
@@ -426,7 +427,7 @@ def _rally_against_place(
     rallier_line, ally_line = rally_eased_lines(
         _presented_name(actor), name, target, template, reached
     )
-    tell_condition_change(target, ally_line, good=True)
+    tell_condition_change(target, ally_line, tone=PLACE_LINE_GOOD_TONE)
     return ActionResult(success=True, message=rallier_line)
 
 

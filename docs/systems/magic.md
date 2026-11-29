@@ -5947,7 +5947,12 @@ harm with any health change and knockout, `The place weakens this cast.` (only f
 tested affinity), and `Mental fatigue +N.`. A pull paid in another affinity than its cast, and a pull
 with no cast, are never called weakened (`PlaceRollScope`). They travel on
 `TechniqueUseResult.place_resists` (telnet prints them; the web cast result carries `place_lines`),
-and each line is sent with the `conditions_changed` frame tag once the transaction commits.
+and each line is sent with the `conditions_changed` frame tag once the transaction commits. A caller
+that shows the cast in a line of its own (a scene cast, a technique-enhanced social action, a standoff
+display) passes `use_technique(defer_place_lines=True)` and calls `tell_place_resists` after that
+line, so the resist lines arrive together after it. Each line carries a tone (`PlaceLine`): good news
+(a Success or Critical Success, an eased stage, the added power), harm (a Critical Failure, a worse
+stage, corruption, damage, falling unconscious), or none for a plain warning.
 
 **The addition.** When a failed second-stage resist against a CORRUPT pairing belongs to the cast
 resonance's affinity, or else to a pull riding the cast, `abyss_for_cast(sheet, resisted)` returns the

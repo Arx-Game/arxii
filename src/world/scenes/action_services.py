@@ -21,6 +21,7 @@ from world.checks.services import difficulty_points
 from world.checks.theater import check_outcome_faces, maybe_emit_resolution_theater
 from world.checks.types import ResolutionContext
 from world.fatigue.constants import EffortLevel
+from world.magic.services.place_conditions import tell_deferred_place_resists
 from world.progression.models import KudosSourceCategory
 from world.progression.models.kudos import KudosDifficultyWeight
 from world.progression.services.engagement import accrue
@@ -1635,6 +1636,8 @@ def _resolve_action_against_persona(  # noqa: PLR0913 - one target's inputs, key
         target_persona=target_persona,
         fury_committed=result.fury_committed,
     )
+    # #3771: after the result line, which was registered to go out on commit first.
+    tell_deferred_place_resists(character, result.technique_result)
     return result, result_interaction, difficulty
 
 
@@ -2108,6 +2111,8 @@ def _resolve_enhanced_action(  # noqa: PLR0913
         # technique-enhanced social action is never a CombatEncounter, so a
         # character_loss Soulfray consequence can never be selected here.
         lethal=False,
+        # #3771: sent by _resolve_action_against_persona, after the result line.
+        defer_place_lines=True,
     )
 
     resolution_result: PendingActionResolution = technique_result.resolution_result  # type: ignore[assignment]

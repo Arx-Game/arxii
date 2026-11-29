@@ -1318,10 +1318,12 @@ class PlaceRollScope(models.TextChoices):
 PLACE_FIRST_STAGE_SEVERITY = 1
 PLACE_SECOND_STAGE_SEVERITY = 2
 
-#: The feed kind a line about a place that tests casts is sent as (#3771), and the tone
-#: that marks one as good news: Fortified, or a Rally or treatment that eased a condition.
+#: The feed kind a line about a place that tests casts is sent as (#3771), and the tones
+#: that mark one as good news (a successful resist, Fortified, an eased condition) or as
+#: harm (a worse stage, corruption, damage). A line with neither tone is a plain warning.
 PLACE_LINE_FEED_KIND = "warning"
 PLACE_LINE_GOOD_TONE = "good"
+PLACE_LINE_BAD_TONE = "bad"
 
 
 #: The starter power curve as ``(points_reached, power)`` (#5125): the power a caster's summed

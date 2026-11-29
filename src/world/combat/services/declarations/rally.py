@@ -463,6 +463,7 @@ def _tell_of_eased_hold(
     ``tell_condition_change`` sends them once the round's transaction commits, so a
     rolled-back round says nothing.
     """
+    from world.magic.constants import PLACE_LINE_GOOD_TONE  # noqa: PLC0415
     from world.magic.services.place_conditions import (  # noqa: PLC0415
         rally_eased_lines,
         tell_condition_change,
@@ -477,8 +478,8 @@ def _tell_of_eased_hold(
         place_condition,
         reached,
     )
-    tell_condition_change(rallier_character, rallier_line, good=True)
-    tell_condition_change(ally_character, ally_line, good=True)
+    tell_condition_change(rallier_character, rallier_line, tone=PLACE_LINE_GOOD_TONE)
+    tell_condition_change(ally_character, ally_line, tone=PLACE_LINE_GOOD_TONE)
 
 
 def _tell_of_miss(rallier: CombatParticipant, *, at_a_place: bool) -> None:

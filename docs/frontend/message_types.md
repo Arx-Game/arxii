@@ -27,13 +27,15 @@ transaction commits, so that re-read sees the saved conditions:
 ["text", ["<content>"], { "type": "warning", "conditions_changed": true, "tone": "good" }]
 ```
 
-| Line                                                           | `tone`   | `conditions_changed` |
-| -------------------------------------------------------------- | -------- | -------------------- |
-| Arrival description of a place condition                       | absent   | `true`               |
-| Resist, Abyss, harm and mental fatigue lines of a cast or pull | absent   | `true`               |
-| Description of a Fortified condition                           | `"good"` | `true`               |
-| A Rally that eased a place condition, or a treatment that did  | `"good"` | `true`               |
-| A combat Rally that missed an ally who has a place condition   | absent   | absent               |
+| Line                                                                | `tone`   | `conditions_changed` |
+| ------------------------------------------------------------------- | -------- | -------------------- |
+| Arrival description of a place condition                            | absent   | `true`               |
+| A resist's Success or Critical Success, an eased stage, added power | `"good"` | `true`               |
+| A Critical Failure, a worse stage, corruption, harm, unconscious    | `"bad"`  | `true`               |
+| Every other resist, Abyss and mental fatigue line                   | absent   | `true`               |
+| Description of a Fortified condition                                | `"good"` | `true`               |
+| A Rally that eased a place condition, or a treatment that did       | `"good"` | `true`               |
+| A combat Rally that missed an ally who has a place condition        | absent   | absent               |
 
 ## `logged_in`
 

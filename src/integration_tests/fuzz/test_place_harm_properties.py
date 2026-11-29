@@ -193,7 +193,6 @@ class PlaceHarmNeverKills(HypothesisTestCase):
                 stage_before=PlaceStage.SECOND,
                 stage_after=PlaceStage.SECOND,
                 severe=True,
-                lines=(),
                 fatigue_charged=0,
             )
             with force_every_check_outcome(_outcome(-1)):
