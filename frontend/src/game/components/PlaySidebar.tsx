@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { Compass, History, MessagesSquare, Swords } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
+import { cn } from '@/lib/utils';
 import { HistoryNavigator } from './HistoryNavigator';
 import { DisplaySettings } from './DisplaySettings';
 
@@ -31,6 +32,8 @@ interface PlaySidebarProps {
   channels?: ReactNode;
   /** Unread across unmuted channels not set to Nothing; shown on the Channels button. */
   channelsUnread?: number;
+  /** A scene's floating action button sits over the foot of this sidebar. */
+  underActionButton?: boolean;
 }
 
 /**
@@ -48,6 +51,7 @@ export function PlaySidebar({
   onJumpToCombat,
   channels,
   channelsUnread = 0,
+  underActionButton = false,
 }: PlaySidebarProps) {
   // #3759 review fix: the modes share ONE scroll container
   // (`play-sidebar-scroll`), so each mode needs its own remembered scroll
@@ -133,7 +137,12 @@ export function PlaySidebar({
         <DisplaySettings accountId={accountId} />
       </div>
       <div
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]"
+        className={cn(
+          'min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]',
+          // The button's 1.5rem offset and 3rem height, plus a gap, so the last
+          // line can be scrolled clear of it.
+          underActionButton && 'pb-20'
+        )}
         data-testid="play-sidebar-scroll"
         ref={scrollRef}
         onScroll={handleScroll}

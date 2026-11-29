@@ -228,7 +228,10 @@ chips, dismissed?)` counts unread per waking chip for the strip's "new" pills,
   (#3759). A "Combat" nav button (#3761) appears only while `hasActiveEncounter` is true
   and jumps to Here mode's Room tab, where `CombatRail` renders. `mode`/
   `onModeChange` are REQUIRED controlled props owned by `GamePage` (not
-  internal state) — a future caller must supply both.
+  internal state) — a future caller must supply both. In a scene `GamePage` passes
+  `underActionButton`: `ActionPanel`'s floating button is fixed over the sidebar's
+  lower right corner, so the shared scroll container leaves room at its foot to
+  scroll the last controls clear of it (`e2e/sidebar-action-button.spec.ts`).
 - **`SidebarTabPanel.tsx`**: The Here mode's body (#3856 PR 3, the approved demo's
   side panel). The room view (`roomPanel`: `FocusPanel` or `DreamspacePanel`) with an
   "Actions" `<details>` fold at its foot holding the eight reference sections (Who,
