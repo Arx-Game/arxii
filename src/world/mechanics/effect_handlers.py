@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from django.core.exceptions import ObjectDoesNotExist
 from evennia.utils.utils import iter_to_str
 
+from core.text import with_indefinite_article
 from world.checks.constants import SUCCESS_TIER_MIN_LEVEL, EffectTarget, EffectType
 from world.codex.constants import CodexKnowledgeStatus
 from world.codex.models import CharacterCodexKnowledge
@@ -1814,7 +1815,9 @@ def _reveal_primum(
         )
     character.send_room_state()
     sensed = [f"{substance.name} Primum" for substance in named.substances]
-    sensed += [f"a {resonance.name} resonance" for resonance in named.resonances]
+    sensed += [
+        with_indefinite_article(f"{resonance.name} resonance") for resonance in named.resonances
+    ]
     return AppliedEffect(
         effect_type=EffectType.REVEAL_PRIMUM,
         description=f"You sense {iter_to_str(sensed)}.",
