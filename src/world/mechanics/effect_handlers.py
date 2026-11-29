@@ -5,6 +5,7 @@ import logging
 from typing import TYPE_CHECKING
 
 from django.core.exceptions import ObjectDoesNotExist
+from evennia.utils.utils import iter_to_str
 
 from world.checks.constants import SUCCESS_TIER_MIN_LEVEL, EffectTarget, EffectType
 from world.codex.constants import CodexKnowledgeStatus
@@ -1807,16 +1808,16 @@ def _reveal_primum(
     if not named:
         return AppliedEffect(
             effect_type=EffectType.REVEAL_PRIMUM,
-            description="You sense no Primum or charge here",
+            description="You sense nothing here: there is no Primum and no resonance.",
             applied=False,
-            skip_reason="No Primum or charge to sense",
+            skip_reason="You sense neither Primum nor resonance here.",
         )
     character.send_room_state()
     sensed = [f"{substance.name} Primum" for substance in named.substances]
-    sensed += [f"{resonance.name} charge" for resonance in named.resonances]
+    sensed += [f"a {resonance.name} resonance" for resonance in named.resonances]
     return AppliedEffect(
         effect_type=EffectType.REVEAL_PRIMUM,
-        description="You sense " + ", ".join(sensed),
+        description=f"You sense {iter_to_str(sensed)}.",
         applied=True,
     )
 

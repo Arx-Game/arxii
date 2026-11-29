@@ -236,14 +236,16 @@ def charge_rows_for(
 
 
 def charge_line(senses: Sequence[ChargeSense]) -> str:
-    """The sentence a ``look`` ends with: ``You sense Dread here: Heavy.`` per resonance.
+    """The sentence a ``look`` ends with, listing every sensed resonance:
+    ``You sense Resonance here: <resonance> (<step>), <resonance> (<step>)``.
 
-    Joined with spaces in the order ``charge_rows_for`` gives (strongest first); empty when she
-    senses nothing. The frame is written here; only the band word is staff-authored.
+    Listed in the order ``charge_rows_for`` gives (strongest first); empty when she senses
+    nothing. The frame is written here; only the band word is staff-authored.
     """
-    return " ".join(
-        f"You sense {sense.resonance_name} here: {sense.step_name}." for sense in senses
-    )
+    if not senses:
+        return ""
+    listed = ", ".join(f"{sense.resonance_name} ({sense.step_name})" for sense in senses)
+    return f"You sense Resonance here: {listed}"
 
 
 def reveal_charge(

@@ -76,19 +76,17 @@ if TYPE_CHECKING:
     from world.magic.types.techniques import TechniqueUseResult
     from world.scenes.models import Scene
 
-_UNCHANGED_LINE = "Your stage does not change."
-_WEAKENED_LINE = "The place weakens this cast."
+_UNCHANGED_LINE = "{condition} is unchanged."
 _NO_PENALTY_LINE = "This cast has no penalty."
-_NO_PULL_PENALTY_LINE = "This pull has no penalty."
 _NOTHING_ADDED_LINE = "Nothing is added to this cast."
-_FORTIFIED_LINE = "You are Fortified against this place for the rest of the scene."
-_WORSE_ADDS_LINE = "The place weakens this cast more. From now on a failed resist adds the Abyss."
-_WORSE_HARMS_LINE = "The place weakens this cast more. From now on a failed resist harms you."
+_FORTIFIED_LINE = "You are Fortified against {condition} for the rest of the scene."
+_WORSE_ADDS_LINE = "The Abyss is seeping into your magic. Persist at your peril."
+_WORSE_HARMS_LINE = "The Abyss has begun to devour your magic. Persist at your peril."
 # A pull that rides a cast of another affinity, or no cast, weakens nothing.
 _LATER_ADDS_LINE = "From now on a failed resist adds the Abyss."
 _LATER_HARMS_LINE = "From now on a failed resist harms you."
-_ADDED_LINE = "The Abyss is added to this cast."
-_MORE_ADDED_LINE = "More of the Abyss is added to this cast."
+_ADDED_LINE = "Abyssal magic has infected your working."
+_MORE_ADDED_LINE = "More of the Abyss has infected your working."
 _ADDED_POWER_LINE = "Your cast is stronger: +{power} power."
 _CORRUPTION_LINE = "You gain {amount} corruption."
 _HARM_LINE = "The place harms you: {harm} harm."
@@ -288,7 +286,7 @@ def _what_eased(
         reached: The stage ``move_one_level`` returned.
     """
     if reached == PlaceStage.FORTIFIED:
-        fortified = "Fortified against this place for the rest of the scene."
+        fortified = f"Fortified against {place_condition.name} for the rest of the scene."
         return f"{ally_name} is {fortified}", f"You are {fortified}"
     instance = strongest_place_instance(ally, condition_id=place_condition.pk)
     stage = instance.current_stage if instance is not None else None
@@ -661,25 +659,31 @@ def _worsened_lines(resisted: PlaceResist) -> list[PlaceLine]:
     return [changed]
 
 
+def _unchanged_line(resisted: PlaceResist) -> str:
+    """The line naming the place condition a roll left as it was."""
+    return _UNCHANGED_LINE.format(condition=resisted.test.pairing.place_condition.name)
+
+
 def _outcome_lines(resisted: PlaceResist) -> list[PlaceLine]:
     """What the roll did to the stage, and what a failed second stage drew or dealt."""
     own_cast = resisted.scope == PlaceRollScope.CAST
     adds = resisted.test.pairing.kind == AffinityInteractionKind.CORRUPT
     if resisted.result == ResistResult.CRITICAL_SUCCESS:
-        no_penalty = _NO_PENALTY_LINE if own_cast else _NO_PULL_PENALTY_LINE
-        change = _good(resisted.change_line) if resisted.change_line else PlaceLine(_UNCHANGED_LINE)
-        return [_good(no_penalty), change]
+        change = (
+            _good(resisted.change_line)
+            if resisted.change_line
+            else PlaceLine(_unchanged_line(resisted))
+        )
+        return [_good(_NO_PENALTY_LINE), change] if own_cast else [change]
     if resisted.change_line:
         return _worsened_lines(resisted)
     second = resisted.stage_before == PlaceStage.SECOND
-    lines = [] if second else [PlaceLine(_UNCHANGED_LINE)]
+    lines = [] if second else [PlaceLine(_unchanged_line(resisted))]
     lines.extend(resisted.effect_lines)
     # A pull with no cast has nothing the Abyss could have been added to.
     rides_a_cast = resisted.scope != PlaceRollScope.PULL
     if second and adds and rides_a_cast and resisted.result == ResistResult.SUCCESS:
         lines.append(_good(_NOTHING_ADDED_LINE))
-    if own_cast:
-        lines.append(PlaceLine(_WEAKENED_LINE))
     return lines
 
 
@@ -697,11 +701,10 @@ def _compose(resisted: PlaceResist) -> tuple[PlaceLine, ...]:
     """What the character reads about a roll, in the order they read it.
 
     A Break Free names only the stage; its caller adds the result. A cast or pull reads the
-    result, the outcome, whether the cast is weakened, and the fatigue. Only a cast of the
-    tested affinity is ever called weakened.
+    result, the outcome and the fatigue.
     """
     if resisted.scope == PlaceRollScope.BREAK_FREE:
-        return (PlaceLine(resisted.change_line or _UNCHANGED_LINE),)
+        return (PlaceLine(resisted.change_line or _unchanged_line(resisted)),)
     lines = [_heading_line(resisted.result), *_outcome_lines(resisted)]
     if resisted.fatigue_charged:
         fatigue = _FATIGUE_LINE.format(amount=resisted.fatigue_charged)
@@ -720,7 +723,7 @@ def resists_for_cast(
     cast_affinity_id: int | None,
 ) -> tuple[PlaceResist, ...]:
     """``resists`` worded for a cast of ``cast_affinity_id``: a roll of another affinity (a
-    pull that rides the cast) never calls the cast weakened."""
+    pull that rides the cast) never says the cast has no penalty."""
     return tuple(
         _recomposed(
             resisted,
@@ -794,7 +797,7 @@ def resist(
     stage_after = moved_to or current.stage
     change_line = ""
     if stage_after == PlaceStage.FORTIFIED != current.stage:
-        change_line = _FORTIFIED_LINE
+        change_line = _FORTIFIED_LINE.format(condition=current.instance.condition.name)
     elif stage_after != current.stage:
         verb = "eases" if result == ResistResult.CRITICAL_SUCCESS else "worsens"
         instance = current.instance
@@ -984,7 +987,7 @@ def finish_place_resists(
     """Settle the rolls of a thread pull that no cast follows, and send their lines.
 
     A failed second-stage resist of a place that does not corrupt harms now. Nothing is added
-    to a pull, and no line says a cast or pull is weakened.
+    to a pull.
 
     Returns:
         ``resists`` in order, as the character read them.

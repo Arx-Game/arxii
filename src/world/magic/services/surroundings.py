@@ -41,9 +41,9 @@ if TYPE_CHECKING:
     from world.magic.types.substance import SubstancePlan
 
 _PLACE_DANGEROUS_LINE = "This place is dangerous to {affinity} casting."
-_PLACE_SECOND_LINE = "{affinity} casting is at the second stage here."
-_PLACE_ADDS_LINE = "A failed resist adds the Abyss to this cast."
-_PLACE_HARMS_LINE = "A failed resist harms you."
+_PLACE_SECOND_LINE = "{affinity} casting has grown even more dangerous here."
+_PLACE_ADDS_LINE = "You may be touched by the Abyss if you persist."
+_PLACE_HARMS_LINE = "You may be devoured by the Abyss if you persist."
 _PLACE_FORTIFIED_LINE = "You are Fortified: this place does not test this cast."
 
 

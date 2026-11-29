@@ -132,11 +132,9 @@ describe('RoomPanel Primum', () => {
 
     expect(screen.getByText('You sense')).toBeInTheDocument();
     expect(screen.getByText('Fire Primum: Massive')).toBeInTheDocument();
-    // Her own Gift's substance stays with her; no reminder that it fades.
-    expect(screen.queryByText('You see this until you leave the place.')).not.toBeInTheDocument();
   });
 
-  it('says a sighting lasts until she leaves the place', () => {
+  it('lists sighted rows in the order the server gives', () => {
     renderWithProviders(
       <RoomPanel
         character="Aria"
@@ -163,7 +161,6 @@ describe('RoomPanel Primum', () => {
     const panel = within(screen.getByTestId('primum-panel'));
     const rows = panel.getAllByRole('listitem').map((item) => item.textContent);
     expect(rows).toEqual(['Fire Primum: Massive', 'Earth Primum: Trace']);
-    expect(screen.getByText('You see this until you leave the place.')).toBeInTheDocument();
   });
 
   it('shows nothing about Primum the viewer does not sense', () => {

@@ -1,7 +1,7 @@
 /**
  * The Primum the viewer senses in this place (#5125): "You sense" with one row per
- * substance, strongest first (the server's order), a reminder when a row came from a
- * sighting she loses on leaving, and a Harvest Primum block where she can take some. The charge rows (#3771) share its heading. The server writes the block
+ * substance, strongest first (the server's order), and a Harvest Primum block where she can
+ * take some. The charge rows (#3771) share its heading. The server writes the block
  * for the viewer's own eyes, so a substance she has not perceived never reaches it. The
  * block's answer is held here, so it stays on screen after the lair empties.
  */
@@ -52,10 +52,6 @@ export function PrimumPanel({ primum, charge, characterId }: PrimumPanelProps) {
               </li>
             ))}
           </ul>
-          {(primum.sensed.some((row) => row.from_sighting) ||
-            charged.some((row) => row.from_sighting)) && (
-            <p className="text-xs text-muted-foreground">You see this until you leave the place.</p>
-          )}
         </>
       )}
       {characterId && showHarvest && (
