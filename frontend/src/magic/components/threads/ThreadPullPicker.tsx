@@ -21,6 +21,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { extractErrorMessage } from '@/lib/errors';
 import { cn } from '@/lib/utils';
 import { useApplicablePulls, useThreads } from '@/magic/queries';
 import { previewPull } from '@/magic/api';
@@ -84,9 +85,13 @@ function anchorDescription(thread: Thread): string {
 //
 // An `ignore` flag guards against stale responses: if the effect re-runs (e.g.
 // characterSheetId change), the earlier in-flight response is discarded.
+//
+// A tier whose preview is refused keeps the refusal's sentence, which the row
+// shows once that tier is picked.
 // ---------------------------------------------------------------------------
 
 type TierPreviews = Record<PaidTier, PullPreviewResponse | null>;
+type TierRefusals = Partial<Record<PaidTier, string>>;
 
 /** The payer options a preview carries for one thread (empty until the preview resolves). */
 function optionsFor(preview: PullPreviewResponse | null, threadId: number): PayerOption[] {
@@ -114,8 +119,9 @@ function useRowTierPreviews(
   thread: Thread,
   characterSheetId: number,
   targetPersonaId?: number | null
-): TierPreviews {
+): { previews: TierPreviews; refusals: TierRefusals } {
   const [previews, setPreviews] = useState<TierPreviews>({ 1: null, 2: null, 3: null });
+  const [refusals, setRefusals] = useState<TierRefusals>({});
 
   useEffect(() => {
     let ignore = false;
@@ -138,8 +144,12 @@ function useRowTierPreviews(
             setPreviews((prev) => ({ ...prev, [tier]: result }));
           }
         })
-        .catch(() => {
-          // Leave null on error — tier remains tentatively enabled.
+        .catch((error: unknown) => {
+          // The preview stays null, so the tier remains tentatively enabled.
+          if (!ignore) {
+            const message = extractErrorMessage(error, 'Failed to preview pull effects');
+            setRefusals((prev) => ({ ...prev, [tier]: message }));
+          }
         });
     }
 
@@ -148,7 +158,7 @@ function useRowTierPreviews(
     };
   }, [thread.id, characterSheetId, targetPersonaId]);
 
-  return previews;
+  return { previews, refusals };
 }
 
 // ---------------------------------------------------------------------------
@@ -261,10 +271,15 @@ function ApplicableRow({
   onPayerResolve,
   targetPersonaId,
 }: ApplicableRowProps) {
-  const tierPreviews = useRowTierPreviews(thread, characterSheetId, targetPersonaId);
+  const { previews: tierPreviews, refusals } = useRowTierPreviews(
+    thread,
+    characterSheetId,
+    targetPersonaId
+  );
 
   // Use the pre-fetched preview for the selected paid tier.
   const selectedPreview = selectedTier > 0 ? tierPreviews[selectedTier as PaidTier] : null;
+  const refusal = selectedTier > 0 ? refusals[selectedTier as PaidTier] : undefined;
   const hasPaidTier = selectedTier > 0;
   const payerOptions = optionsFor(selectedPreview, thread.id);
 
@@ -295,8 +310,13 @@ function ApplicableRow({
       {selectedTier === 0 && (
         <p className="text-xs text-emerald-300/80">Passive: always-on (tier 0)</p>
       )}
-      {selectedTier > 0 && selectedPreview === null && (
+      {selectedTier > 0 && selectedPreview === null && refusal === undefined && (
         <p className="text-xs text-muted-foreground">Loading preview…</p>
+      )}
+      {selectedPreview === null && refusal !== undefined && (
+        <p className="text-xs text-destructive" role="alert">
+          {refusal}
+        </p>
       )}
       {selectedTier > 0 && selectedPreview !== null && payerOptions.length > 0 && (
         <PayerOptions

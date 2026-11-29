@@ -40,6 +40,7 @@ vi.mock('../PullDetailModal', () => ({
     open ? <div data-testid="pull-detail-modal-stub">{thread.name}</div> : null,
 }));
 
+import { ApiError } from '@/lib/errors';
 import * as magicQueries from '@/magic/queries';
 import * as magicApi from '@/magic/api';
 import { ThreadPullPicker } from '../ThreadPullPicker';
@@ -320,6 +321,28 @@ describe('ThreadPullPicker — tier selection', () => {
     // Tier 0 should have the active/green styling
     const tier0Btn = screen.getByTestId('tier-btn-4-0');
     expect(tier0Btn).toHaveClass('bg-emerald-500/20');
+  });
+});
+
+// Regression for #5123. A tier the server refuses answers 400 with its reason; the row
+// kept "Loading preview…" for good, so the reason never reached the player.
+describe('ThreadPullPicker — a refused tier', () => {
+  it("shows the server's sentence in place of the loading text, with the tier still open", async () => {
+    mockApplicable([makeApplicabilityRow(7, true)]);
+    mockThreads([makeThread({ id: 7 })]);
+    // What `previewPull` throws for a 400 `{detail}` (`readErrorDetail`).
+    const detail = 'That pull tier is not available yet.';
+    mockedPreviewPull.mockRejectedValue(new ApiError(detail, { status: 400, detail }));
+
+    render(<ThreadPullPicker {...defaultProps({ selectedPulls: { 7: 1 } })} />, {
+      wrapper: createWrapper(),
+    });
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(detail);
+    expect(screen.queryByText('Loading preview…')).not.toBeInTheDocument();
+    for (const tier of [1, 2, 3]) {
+      expect(screen.getByTestId(`tier-btn-7-${tier}`)).toBeEnabled();
+    }
   });
 });
 
