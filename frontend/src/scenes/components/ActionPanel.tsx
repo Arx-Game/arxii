@@ -24,7 +24,6 @@ import {
 import { fetchScene, sceneKeys } from '../queries';
 import { PowerLedgerPanel } from '@/magic/components/PowerLedgerPanel';
 import { SurroundingsLines } from '@/magic/components/SurroundingsLines';
-import { surroundingsForPick } from '@/magic/surroundingsForPick';
 import { CastResonancePicker } from '@/magic/components/CastResonancePicker';
 import { GiftCallUpRow } from './GiftCallUpRow';
 import { CastFocusLines, CastKindledLine, CastSpendLine, CastWorthLine } from './CastSpendLine';
@@ -916,11 +915,7 @@ export function ActionPanel({ sceneId }: Props) {
                             Cost: {selectedTechnique.cast_preview.effective_anima_cost} anima
                           </p>
                           <SurroundingsLines
-                            lines={surroundingsForPick(
-                              selectedTechnique.cast_preview.surroundings ?? [],
-                              resonanceOptions,
-                              chosenResonanceId
-                            )}
+                            lines={selectedTechnique.cast_preview.surroundings ?? []}
                           />
                         </div>
                       )}

@@ -407,18 +407,6 @@ class AffinityInteractionAdmin(admin.ModelAdmin):
     list_filter = ["valence", "kind", "conversion_type"]
     raw_id_fields = ["source_affinity", "environment_affinity"]
 
-    def formfield_for_dbfield(self, db_field, request, **kwargs):
-        """Say what the aggressor changes about a cast backfire (it is not on the model)."""
-        field = super().formfield_for_dbfield(db_field, request, **kwargs)
-        if db_field == AffinityInteraction.aggressor.field and field is not None:
-            field.help_text = (
-                "Whether the environment acts on the caster, or vice versa. "
-                "A reject or repel row backfires a cast only when the environment acts and the "
-                "caster has not overpowered the place. A row where the caster acts never "
-                "backfires a cast."
-            )
-        return field
-
 
 @admin.register(EffectType)
 class EffectTypeAdmin(admin.ModelAdmin):
@@ -3416,37 +3404,12 @@ class ResonanceTierAdmin(admin.ModelAdmin):
 
 @admin.register(ResonanceAlignmentBoonTier)
 class ResonanceAlignmentBoonTierAdmin(admin.ModelAdmin):
-    """#3831, #3771 - the condition a pairing puts on a visitor at a magnitude threshold.
-
-    An aligned pairing takes a boon. An opposed pairing where the place acts takes a hindrance.
-    A read-only box beside Min magnitude says what the number is compared with and lists the
-    charge steps now.
-    """
+    """#3831 - which named buff an ALIGNED affinity pairing grants at a magnitude threshold."""
 
     list_display = ["affinity_interaction", "min_magnitude", "condition_template"]
     list_select_related = ["affinity_interaction", "condition_template"]
     autocomplete_fields = ["condition_template"]
     raw_id_fields = ["affinity_interaction"]
-
-    def get_form(self, request, obj=None, **kwargs):
-        """Put the read-only note in Min magnitude's help line, as the demo draws it."""
-        form = super().get_form(request, obj, **kwargs)
-        severity = ""
-        if obj is not None and obj.affinity_interaction_id is not None:
-            severity = f" ({obj.affinity_interaction.severity_multiplier})"
-        steps = " · ".join(
-            f"{step.name} from {step.starts_at}" for step in ResonanceChargeStep.objects.all()
-        )
-        form.base_fields["min_magnitude"].help_text = format_html(
-            '<div style="border:1px solid var(--hairline-color,#ccc);border-radius:3px;'
-            'padding:6px 8px;font-size:12px">'
-            "Compared with: the room's charge in the place's affinity, added up over its "
-            "resonances, times the visitor's aura share, times this pairing's severity{}.<br>"
-            "Charge steps now: {}.</div>",
-            severity,
-            steps or "none",
-        )
-        return form
 
 
 @admin.register(BeginningsRitualGrant)
@@ -4004,22 +3967,15 @@ class ResonanceChargeStepForm(forms.ModelForm):
 
     class Meta:
         model = ResonanceChargeStep
-        fields = ["rank", "name", "starts_at", "match_power", "dwell_corruption"]
+        fields = ["rank", "name", "starts_at"]
         labels = {
             "rank": "Order",
             "name": "Name",
             "starts_at": "Starts at",
-            "match_power": "Match power",
-            "dwell_corruption": "Corruption per round",
         }
         help_texts = {
             "rank": "1 is the least charge. The game knows only this order.",
             "starts_at": "The least charge a room holds in a resonance to read as this step.",
-            "match_power": "The power a cast gains when its resonance matches a room at this step.",
-            "dwell_corruption": (
-                "A base for a round a visitor takes part in. Her aura share and the "
-                "pairing's severity scale it."
-            ),
         }
 
 
@@ -4072,16 +4028,16 @@ class PrimumStepInline(ConfigRowsInline):
 
 
 class ResonanceChargeStepInline(ConfigRowsInline):
-    """How charged a room is in a resonance, in named steps, and what each step does."""
+    """How charged a room is in a resonance, in named steps."""
 
     model = ResonanceChargeStep
     form = ResonanceChargeStepForm
     extra = 1
     verbose_name_plural = "Resonance charge steps"
-    fields = ["rank", "name", "starts_at", "match_power", "dwell_corruption"]
+    fields = ["rank", "name", "starts_at"]
     note = (
-        "Power rises by step. The gaps between Starts at values widen, so each step takes "
-        "more charge to reach than the one before."
+        "The gaps between Starts at values widen, so each step takes more charge to reach "
+        "than the one before."
     )
 
 
@@ -4134,8 +4090,6 @@ class ResonanceEnvironmentConfigAdmin(admin.ModelAdmin):
         HarvestOutcomeInline,
     ]
 
-    _MATCH_FIELDS = ("resonance_match_power_cap",)
-
     _SUBSTANCE_FIELDS = (
         "substance_place_cap_pct",
         "unmet_surroundings_penalty_pct",
@@ -4154,11 +4108,10 @@ class ResonanceEnvironmentConfigAdmin(admin.ModelAdmin):
 
     def get_fieldsets(self, request, obj=None):
         """The existing settings, the #5018 gift-substance numbers, then the Primum numbers."""
-        grouped = {*self._MATCH_FIELDS, *self._SUBSTANCE_FIELDS, *self._PRIMUM_FIELDS}
+        grouped = {*self._SUBSTANCE_FIELDS, *self._PRIMUM_FIELDS}
         fields = [f for f in self.get_fields(request, obj) if f not in grouped]
         return [
             (None, {"fields": fields}),
-            ("Resonance match", {"fields": list(self._MATCH_FIELDS)}),
             ("Gift substance", {"fields": list(self._SUBSTANCE_FIELDS)}),
             ("Substances and Primum", {"fields": list(self._PRIMUM_FIELDS)}),
         ]

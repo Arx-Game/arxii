@@ -23,7 +23,7 @@ from world.magic.services.technique_forms import (
     base_technique_form,
 )
 from world.magic.services.technique_personalization import hold_display_name
-from world.magic.specialization.services import ALT_RESONANCE_UNSET, SHEET_UNSET
+from world.magic.specialization.services import ALT_RESONANCE_UNSET
 from world.roster.services.npc_lending import current_player_of
 from world.scenes.action_constants import (
     ActionDelivery,
@@ -361,13 +361,7 @@ class CastableTechniqueSerializer(serializers.Serializer):
         # A standalone scene cast is never lethal (cast_services: lethal=False), so the
         # card prices it the same way: capped at her anima, as the charge is.
         preview = _cast_preview(
-            character,
-            obj,
-            lethal=False,
-            lines_cache=self.context.get("substance_lines"),
-            # The sheet and worn alternate self the view read once for every technique.
-            sheet=self.context.get("character_sheet", SHEET_UNSET),
-            alt_resonance=self.context.get("cast_alt_resonance", ALT_RESONANCE_UNSET),
+            character, obj, lethal=False, lines_cache=self.context.get("substance_lines")
         )
         return CastPreviewSerializer(preview).data
 
@@ -429,7 +423,6 @@ class CastableTechniqueSerializer(serializers.Serializer):
             kindling=self.context.get("cast_kindling"),
             # Her worn alternate self's resonance, when the view read it once for every technique.
             alt_resonance=self.context.get("cast_alt_resonance", ALT_RESONANCE_UNSET),
-            lines_cache=self.context.get("substance_lines"),
         )
         return list(CastResonanceOptionSerializer(options, many=True).data)
 

@@ -505,10 +505,10 @@ SETTER_SOURCES: tuple[SetterSource, ...] = (
         label=lambda row: f"Alteration, tier {row.tier}",
     ),
     SetterSource(
-        "resonance boon or hindrance",
+        "resonance boon",
         ResonanceAlignmentBoonTier,
         "condition_template",
-        _fixed("on a visitor to a charged room: a boon if aligned, a hindrance if opposed"),
+        _fixed("on a character in an aligned room"),
         label=lambda row: (
             f"{row.affinity_interaction.source_affinity.name} in "
             f"{row.affinity_interaction.environment_affinity.name}, "

@@ -124,50 +124,20 @@ def cast_surroundings_lines(  # noqa: PLR0913 - the caller hands in what it read
     technique: Technique,
     plan: SubstancePlan,
     *,
-    lines_cache: dict | None = None,
-    sheet: CharacterSheet | None | object = SHEET_UNSET,
-    alt_resonance: Resonance | None | object = ALT_RESONANCE_UNSET,
+    lines_cache: dict | None = None,  # noqa: ARG001 - the place's lines (#3771)
+    sheet: CharacterSheet | None | object = SHEET_UNSET,  # noqa: ARG001 - the place's lines (#3771)
+    alt_resonance: Resonance | None | object = ALT_RESONANCE_UNSET,  # noqa: ARG001 - the place's lines (#3771)
 ) -> list[SurroundingsLine]:
     """Everything the cast card shows under its cost about where she stands (#5018, #3771).
 
-    The Primum lines, then the line for the resonance the cast is worked in when the room is
-    charged with it (the same line the cast's power ledger carries). A cast is worked in one
-    resonance (ADR-5231) and this card prices the default one, ``cast_resonance_for``; the
-    line for a resonance she picks instead is ``CastResonanceOption.place_match``. Then any
-    unmet surroundings restriction. ``lines_cache`` is the dict a caller pricing a whole list
-    keeps. Such a caller also passes the ``sheet`` and worn alternate self's resonance
-    (``alt_resonance``, None for none worn) it read once, so no technique costs a sheet or
-    alternate-self query; left out, they are read per call.
-
-    The cast's resonance is resolved only when it can matter: with no charge steps authored, or
-    a room that holds no resonance, the line is empty and nothing of hers is read.
+    The Primum lines, then any unmet surroundings restriction. ``lines_cache`` is the dict a
+    caller pricing a whole list keeps. Such a caller also passes the ``sheet`` and worn
+    alternate self's resonance (``alt_resonance``, None for none worn) it read once. No line
+    here reads those three yet; they are for the lines about the place (#3771).
     """
-    from world.magic.services.resonance_charge import charge_steps  # noqa: PLC0415
-    from world.magic.services.resonance_match import (  # noqa: PLC0415
-        resonance_match_lines,
-        room_charge,
-    )
     from world.magic.services.substance import surroundings_lines  # noqa: PLC0415
-    from world.magic.specialization.services import cast_resonance_for  # noqa: PLC0415
 
     lines = surroundings_lines(plan)
-    room = character.location
-    if (
-        room is not None
-        and technique.gift_id is not None
-        and charge_steps()
-        and room_charge(room, lines_cache)
-    ):
-        lines.extend(
-            SurroundingsLine(kind=SurroundingsKind.MATCH, text=label, amount=power)
-            for label, power in resonance_match_lines(
-                character,
-                technique,
-                room,
-                cast_resonance_for(character, technique, sheet=sheet, alt_resonance=alt_resonance),
-                cache=lines_cache,
-            )
-        )
     for item in unmet_surroundings(character, technique):
         lines.append(
             SurroundingsLine(

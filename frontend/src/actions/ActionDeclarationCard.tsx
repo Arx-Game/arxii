@@ -23,13 +23,12 @@ import { Flame } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAvailableActionsQuery } from '@/scenes/actionQueries';
 import { SurroundingsLines } from '@/magic/components/SurroundingsLines';
-import { surroundingsForPick } from '@/magic/surroundingsForPick';
 import type { CastPreview, PlayerAction } from '@/scenes/actionTypes';
 import { useCharacterResonances } from '@/magic/queries';
 import { ThreadPullPicker } from '@/magic/components/threads/ThreadPullPicker';
 import { PullBurnInput } from '@/magic/components/threads/PullBurnInput';
 import { burnStrainUnits, effectiveBurn, type StrainBurn } from '@/magic/burn';
-import type { ApplicablePullsRequest, CastResonanceOption } from '@/magic/types';
+import type { ApplicablePullsRequest } from '@/magic/types';
 import type {
   ActionContext,
   CastPosition,
@@ -85,11 +84,6 @@ export interface ActionDeclarationCardProps {
   castPosition?: CastPosition;
   /** Setter for the lifted position selection state. */
   onCastPositionChange?: (next: CastPosition) => void;
-  /**
-   * The resonance the player picked to work the cast in (#5231), or null for her usual one.
-   * The cost preview shows the place's match line for that pick (#3771).
-   */
-  castResonanceId?: number | null;
   /**
    * Strain slider max (#3446) — ParticipantSerializer.available_strain,
    * threaded by YourTurn. Omitted = no strain control rendered (the scene
@@ -666,15 +660,7 @@ function ICChip({ intensity, control }: ICChipProps) {
 // modifiers (Dig deep, Fury) included, so the card never estimates them.
 // ---------------------------------------------------------------------------
 
-function CostPreview({
-  preview,
-  resonanceOptions,
-  castResonanceId,
-}: {
-  preview: CastPreview;
-  resonanceOptions: CastResonanceOption[];
-  castResonanceId: number | null;
-}) {
+function CostPreview({ preview }: { preview: CastPreview }) {
   return (
     <div className="space-y-0.5">
       <p
@@ -687,9 +673,7 @@ function CostPreview({
       >
         Cost: {preview.effective_anima_cost} anima
       </p>
-      <SurroundingsLines
-        lines={surroundingsForPick(preview.surroundings ?? [], resonanceOptions, castResonanceId)}
-      />
+      <SurroundingsLines lines={preview.surroundings ?? []} />
     </div>
   );
 }
@@ -729,7 +713,6 @@ export function ActionDeclarationCard({
   strainPreview,
   strainBurn,
   leadingPick,
-  castResonanceId = null,
 }: ActionDeclarationCardProps) {
   // Fetch available techniques for this character.
   const { data, isLoading } = useAvailableActionsQuery(characterId);
@@ -740,9 +723,8 @@ export function ActionDeclarationCard({
     (a) => a.ref.technique_id !== null && !a.enchants_strike
   );
   // What the chosen cast would run at, from the server (#4799).
-  const chosenCast = techniques.find((a) => a.ref.technique_id === actionContext.techniqueId);
-  const castPreview = chosenCast?.cast_preview ?? null;
-  const castResonanceOptions = chosenCast?.cast_resonance_options ?? [];
+  const castPreview =
+    techniques.find((a) => a.ref.technique_id === actionContext.techniqueId)?.cast_preview ?? null;
 
   // Thread pull state (local — Phase 7 can lift or add onPullsChange prop)
   const [selectedPulls, setSelectedPulls] = useState<Record<number, 0 | 1 | 2 | 3>>({});
@@ -832,13 +814,7 @@ export function ActionDeclarationCard({
 
   const renderTechniqueDetail = () => {
     if (castPreview) {
-      return (
-        <CostPreview
-          preview={castPreview}
-          resonanceOptions={castResonanceOptions}
-          castResonanceId={castResonanceId}
-        />
-      );
+      return <CostPreview preview={castPreview} />;
     }
     if (hasTechnique) {
       return <p className="text-xs text-muted-foreground">Cost unavailable</p>;

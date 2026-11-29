@@ -34,57 +34,6 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-def _tick_end_of_round(
-    targets: list[ObjectDB],
-    *,
-    dwell_sheets: list[CharacterSheet],
-) -> None:
-    """The one end-of-round tick every non-combat scene round advance runs.
-
-    Fires the shared END tick for ``targets`` (acute conditions: DoTs, bleed-out, plummet),
-    then the lingering-corruption tick for ``dwell_sheets``, the characters who took part in
-    this round (#3771). Both round-advance paths (``advance_scene_round`` for OPEN and
-    POSE_ORDER rounds, ``resolve_scene_round`` for STRICT ones) end through here, and a test
-    pins that nothing else in this module calls ``tick_round_for_targets``, so a new advance
-    path cannot skip the dwell tick. Combat rounds never come through here. The dwell tick is
-    best effort: a failure is captured as a system error report and never stops a round (or a
-    rescue's bleed-out tick) from resolving.
-    """
-    from world.magic.services.place_dwell import tick_place_dwell  # noqa: PLC0415
-    from world.player_submissions.services import run_safely  # noqa: PLC0415
-
-    tick_round_for_targets(targets, timing="end")
-
-    def dwell() -> None:
-        with transaction.atomic():  # a savepoint: a failed accrual cannot wedge the round
-            tick_place_dwell(dwell_sheets)
-
-    run_safely("place_dwell_tick", dwell)
-
-
-def _corrupting_room(room: ObjectDB) -> bool:  # noqa: OBJECTDB_PARAM - the round's room
-    """Whether ``room`` could cost a visitor lingering corruption, best effort.
-
-    A failure of the check is captured like the tick's and reads as no: a round always
-    resolves.
-    """
-    from world.magic.services.place_dwell import place_may_corrupt  # noqa: PLC0415
-    from world.player_submissions.services import run_safely  # noqa: PLC0415
-
-    return run_safely("place_dwell_check", lambda: place_may_corrupt(room)) is True
-
-
-def _can_dwell(sheet: CharacterSheet, *, present: bool) -> bool:
-    """Whether ``sheet``'s character, already known to be ``present`` in the round's room, can act.
-
-    The presence test is the caller's (it already holds the room's occupants, or compares one
-    character's location), and goes first: ``can_act`` is only asked of someone who is there.
-    """
-    from world.vitals.services import can_act  # noqa: PLC0415
-
-    return present and can_act(sheet)
-
-
 def _validate_reactive_declaration(
     participant: SceneRoundParticipant,
     ally: SceneRoundParticipant,
@@ -332,18 +281,12 @@ def start_scene_round(scene_round: SceneRound) -> SceneRound:
 
 
 @transaction.atomic
-def advance_scene_round(
-    scene_round: SceneRound, *, actor: CharacterSheet | None = None
-) -> SceneRound:
+def advance_scene_round(scene_round: SceneRound) -> SceneRound:
     """Resolve the current round: fire the shared END tick for all ACTIVE
     participants, then return to BETWEEN_ROUNDS.
 
     Resolving declared actions into outcomes is deferred to the acute-tier plan;
-    this foundation drives only the effect tick. ``actor`` is the one character whose action
-    drove this tick: she alone takes part for the lingering-corruption tick (#3771), and only
-    while she is an ACTIVE participant, in the room, and able to act. An open round ticks
-    every participant's conditions for anyone's action, so without this a character who is
-    away would be ticked by other people's poses. No ``actor`` ticks no one.
+    this foundation drives only the effect tick.
     """
     rnd = SceneRound.objects.select_for_update().get(pk=scene_round.pk)
     if rnd.status != RoundStatus.DECLARING:
@@ -352,25 +295,13 @@ def advance_scene_round(
     rnd.status = RoundStatus.RESOLVING
     rnd.save(update_fields=["status"])
 
-    active = list(
-        rnd.participants.filter(status=SceneRoundParticipantStatus.ACTIVE).select_related(
+    targets = [
+        p.character_sheet.character
+        for p in rnd.participants.filter(status=SceneRoundParticipantStatus.ACTIVE).select_related(
             "character_sheet__character"
         )
-    )
-    targets = [p.character_sheet.character for p in active]
-    dwell_sheets: list[CharacterSheet] = []
-    if actor is not None and any(p.character_sheet_id == actor.pk for p in active):
-        # Cheapest first: a room that could cost nobody anything ends it here, then her own
-        # location against the round's room (no one else's sheet is read), then can_act.
-        location = actor.character.location
-        if (
-            location is not None
-            and location.pk == rnd.room_id
-            and _corrupting_room(location)
-            and _can_dwell(actor, present=True)
-        ):
-            dwell_sheets.append(actor)
-    _tick_end_of_round(targets, dwell_sheets=dwell_sheets)
+    ]
+    tick_round_for_targets(targets, timing="end")
 
     rnd.status = RoundStatus.BETWEEN_ROUNDS
     rnd.save(update_fields=["status"])
@@ -390,13 +321,8 @@ def end_scene_round(scene_round: SceneRound) -> SceneRound:
 
 
 @transaction.atomic
-def advance_scene_round_for_action(
-    scene_round: SceneRound, *, actor: CharacterSheet | None = None
-) -> SceneRound:
+def advance_scene_round_for_action(scene_round: SceneRound) -> SceneRound:
     """Drive one tick of an OPEN/POSE_ORDER scene round in response to a participant's action.
-
-    ``actor`` is the character whose action drove the tick (#3771); only she takes part for
-    the lingering-corruption tick (``advance_scene_round``).
 
     Cycles BETWEEN_ROUNDS -> DECLARING -> (tick) -> BETWEEN_ROUNDS, reusing the
     foundation lifecycle services. STRICT rounds (including danger rounds, which are
@@ -408,7 +334,7 @@ def advance_scene_round_for_action(
         start_scene_round(rnd)
         rnd.refresh_from_db()
     if rnd.status == RoundStatus.DECLARING:
-        advance_scene_round(rnd, actor=actor)
+        advance_scene_round(rnd)
         rnd.refresh_from_db()
     scene_round.refresh_from_db()
     return scene_round
@@ -790,12 +716,6 @@ def resolve_scene_round(scene_round: SceneRound) -> SceneRound:
     _resolve_scene_declarations(rnd)
 
     targets = []
-    # Who took part in this round for the lingering-corruption tick (#3771): a present,
-    # conscious participant who declared. Collected whatever happens to their own peril below.
-    dwell_sheets: list[CharacterSheet] = []
-    # Checked once, before anyone is asked whether they can act: an ordinary room accrues
-    # nothing, so no participant costs a can_act read for it.
-    corrupting_room = _corrupting_room(rnd.room.objectdb)
     # Held-bleed-out+plummeting victims are excluded from the main tick (to keep their
     # bleed-out held) but must still have their plummet advanced this round.
     held_plummet_targets = []
@@ -803,12 +723,6 @@ def resolve_scene_round(scene_round: SceneRound) -> SceneRound:
         "character_sheet__character"
     ):
         sheet = p.character_sheet
-        if (
-            corrupting_room
-            and p.pk in declared_ids
-            and _can_dwell(sheet, present=sheet.character_id in present_ids)
-        ):
-            dwell_sheets.append(sheet)
         # #1480: a present, conscious, undeclared participant's OWN peril does not
         # advance from a round they didn't engage in (AFK own-peril skip) — UNLESS
         # they are plummeting, whose descent always advances (#1479).
@@ -828,7 +742,7 @@ def resolve_scene_round(scene_round: SceneRound) -> SceneRound:
                 held_plummet_targets.append(sheet.character)
             continue
         targets.append(sheet.character)
-    _tick_end_of_round(targets, dwell_sheets=dwell_sheets)
+    tick_round_for_targets(targets, timing="end")
 
     from world.scenes.sudden_harm import resolve_pending_interpose_harm  # noqa: PLC0415
 

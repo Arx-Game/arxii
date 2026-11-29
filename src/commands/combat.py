@@ -889,7 +889,7 @@ class CmdDeclareTechnique(_CombatCommandMixin, DispatchCommand):
         for line in preview.surroundings:
             if line.kind == SurroundingsKind.SOURCE:
                 amount = f" {line.amount}"
-            elif line.kind in (SurroundingsKind.POWER, SurroundingsKind.MATCH):
+            elif line.kind == SurroundingsKind.POWER:
                 amount = f" {line.amount:+d} power"
             else:
                 amount = ""

@@ -12,7 +12,6 @@ const ARDERI: CastResonanceOption = {
   reasons: [],
   stronger: false,
   adds_corruption: false,
-  place_match: null,
 };
 
 const PRAEDARI: CastResonanceOption = {
@@ -24,7 +23,6 @@ const PRAEDARI: CastResonanceOption = {
   reasons: ['Someone is at your mercy.'],
   stronger: true,
   adds_corruption: true,
-  place_match: null,
 };
 
 describe('CastResonancePicker', () => {
@@ -67,26 +65,5 @@ describe('CastResonancePicker', () => {
   it('draws nothing for a single option', () => {
     render(<CastResonancePicker options={[ARDERI]} selectedId={null} onSelect={vi.fn()} />);
     expect(screen.queryByTestId('cast-resonance-picker')).not.toBeInTheDocument();
-  });
-
-  it('shows the power the place gives a cast worked in an option', () => {
-    const answered: CastResonanceOption = {
-      ...PRAEDARI,
-      place_match: {
-        kind: 'match',
-        text: 'Your Praedari answers the place',
-        amount: 4,
-        anima: 0,
-        detail: '',
-      },
-    };
-    render(
-      <CastResonancePicker options={[ARDERI, answered]} selectedId={null} onSelect={vi.fn()} />
-    );
-
-    expect(screen.getByTestId('cast-resonance-place-9')).toHaveTextContent(
-      'Your Praedari answers the place+4 power'
-    );
-    expect(screen.queryByTestId('cast-resonance-place-3')).not.toBeInTheDocument();
   });
 });

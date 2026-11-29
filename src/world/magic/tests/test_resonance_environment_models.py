@@ -15,11 +15,7 @@ from django.test import TestCase
 
 from actions.factories import ConsequencePoolFactory
 from world.conditions.factories import ConditionTemplateFactory
-from world.magic.constants import (
-    AffinityInteractionAggressor,
-    AffinityInteractionKind,
-    ResonanceValence,
-)
+from world.magic.constants import AffinityInteractionKind, ResonanceValence
 from world.magic.factories import AffinityInteractionFactory
 from world.magic.models.resonance_environment import (
     AffinityInteraction,
@@ -74,13 +70,12 @@ class ResonanceAlignmentBoonTierSaveTests(TestCase):
 
 
 class ResonanceAlignmentBoonTierCleanTests(TestCase):
-    """clean() takes an ALIGNED interaction, or an OPPOSED one the place acts on (#3771)."""
+    """clean() enforces ALIGNED valence on the parent interaction."""
 
-    def test_clean_raises_on_opposed_interaction_where_the_caster_acts(self) -> None:
+    def test_clean_raises_on_opposed_interaction(self) -> None:
         interaction = AffinityInteractionFactory(
             valence=ResonanceValence.OPPOSED,
             kind=AffinityInteractionKind.REJECT,
-            aggressor=AffinityInteractionAggressor.CASTER,
         )
         template = ConditionTemplateFactory()
         tier = ResonanceAlignmentBoonTier(
@@ -92,12 +87,11 @@ class ResonanceAlignmentBoonTierCleanTests(TestCase):
             tier.full_clean()
 
     def test_clean_raises_on_corrupt_kind_opposed_interaction(self) -> None:
-        """clean() rejects a CORRUPT pairing where the caster acts (Abyssal into Primal), a
+        """clean() must reject CORRUPT-kind interactions (OPPOSED valence) — a
         meaningfully distinct assertion from the REJECT-kind test above."""
         interaction = AffinityInteractionFactory(
             valence=ResonanceValence.OPPOSED,
             kind=AffinityInteractionKind.CORRUPT,
-            aggressor=AffinityInteractionAggressor.CASTER,
         )
         template = ConditionTemplateFactory()
         tier = ResonanceAlignmentBoonTier(

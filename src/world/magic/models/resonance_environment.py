@@ -96,22 +96,6 @@ class AffinityInteractionManager(GuardedSharedMemoryManager):
             return None
         return result  # type: ignore[return-value]
 
-    def corrupting_place_affinity_ids(self) -> frozenset[int]:
-        """The affinities a place can corrupt a visitor from, read off the cached table (#3771).
-
-        The place affinity of every OPPOSED row of the CORRUPT kind with the environment
-        acting. A place of any other affinity never corrupts anyone by lingering, so a caller
-        stops there before it reads a character. Zero SQL after the table loads.
-        """
-        return frozenset(
-            row.environment_affinity_id
-            for row in self._load_cache().values()
-            if row is not None
-            and row.valence == ResonanceValence.OPPOSED
-            and row.kind == AffinityInteractionKind.CORRUPT
-            and row.aggressor == AffinityInteractionAggressor.ENVIRONMENT
-        )
-
 
 register_test_cache_flusher(AffinityInteractionManager.clear_cache)
 
@@ -432,15 +416,6 @@ class ResonanceEnvironmentConfig(SharedMemoryModel):
         ),
     )
 
-    # --- Resonance match (#3771) ---
-    resonance_match_power_cap = models.PositiveSmallIntegerField(
-        verbose_name="Most match power a cast can gain",
-        default=6,
-        help_text=(
-            "The most power one cast gains from the room's charge in the resonance it is worked in."
-        ),
-    )
-
     updated_at = models.DateTimeField(auto_now=True)
     updated_by = models.ForeignKey(
         "accounts.AccountDB",
@@ -548,19 +523,10 @@ register_test_cache_flusher(ResonanceAlignmentBoonTierManager.clear_cache)
 
 
 class ResonanceAlignmentBoonTier(SharedMemoryModel):
-    """Authored: which named ConditionTemplate a pairing puts on a visitor
+    """Authored: which named buff ConditionTemplate an ALIGNED pairing grants
     at or above a magnitude threshold. Few rows, staff-tunable.
 
-    An ALIGNED pairing grants a boon. An OPPOSED pairing where the place acts (the
-    interaction's aggressor is the environment) puts a hindrance on the visitor (#3771). The
-    name says boon for history; the table holds both.
-
-    The tier is an arrival-time snapshot: ``refresh_resonance_alignment`` reads the room and
-    her aura when she arrives (a move, or logging back in) and picks the tier then. It is not
-    re-read while she stays, so a change to the room's charge or her aura shows on her next
-    arrival or login, and the spec asks for nothing more.
-
-    affinity_interaction — an ALIGNED interaction row, or an OPPOSED one the place acts on.
+    affinity_interaction — must reference an ALIGNED (diagonal) interaction row.
     min_magnitude        — applies when evaluated magnitude >= this value.
                            Highest matching tier wins (selection done in Python).
     condition_template   — the named, player-visible buff applied while present.
@@ -574,10 +540,7 @@ class ResonanceAlignmentBoonTier(SharedMemoryModel):
         "arxii.AffinityInteraction",
         on_delete=models.CASCADE,
         related_name="alignment_boon_tiers",
-        help_text=(
-            "An aligned pairing takes a boon. An opposed pairing where the place acts takes "
-            "a hindrance."
-        ),
+        help_text="Must reference an ALIGNED (diagonal) interaction row.",
     )
     min_magnitude = models.PositiveIntegerField(
         help_text=(
@@ -589,12 +552,7 @@ class ResonanceAlignmentBoonTier(SharedMemoryModel):
         "arxii.ConditionTemplate",
         on_delete=models.PROTECT,
         related_name="resonance_alignment_tiers",
-        help_text=(
-            "Laid on a character when she arrives and removed whenever she moves or logs out, "
-            "so it lasts until she leaves, whatever duration the condition itself carries. Use "
-            "a condition made for this tier. A condition that takes control from a player is "
-            "refused on an opposed pairing."
-        ),
+        help_text="The named, player-visible buff applied while present.",
     )
 
     class Meta:
@@ -607,54 +565,18 @@ class ResonanceAlignmentBoonTier(SharedMemoryModel):
 
     def clean(self) -> None:
         super().clean()
-        if self.affinity_interaction_id is None:
-            return
-        interaction = self.affinity_interaction
-        if interaction.valence == ResonanceValence.ALIGNED:
-            return
         if (
-            interaction.valence != ResonanceValence.OPPOSED
-            or interaction.aggressor != AffinityInteractionAggressor.ENVIRONMENT
+            self.affinity_interaction_id is not None
+            and self.affinity_interaction.valence != ResonanceValence.ALIGNED
         ):
             raise ValidationError(
                 {
                     "affinity_interaction": (
-                        "A tier needs an aligned pairing, or an opposed pairing where the "
-                        f"place acts; got {interaction.valence} with the "
-                        f"{interaction.aggressor} acting."
+                        "ResonanceAlignmentBoonTier requires an ALIGNED interaction row; "
+                        f"got valence='{self.affinity_interaction.valence}'."
                     )
                 }
             )
-        if self.condition_template_id is not None and self._takes_control():
-            raise ValidationError(
-                {
-                    "condition_template": (
-                        "A hindrance cannot use a condition that takes control from a "
-                        "player: one whose category changes behaviour, or one with a "
-                        "compulsion or a loss-of-control trigger."
-                    )
-                }
-            )
-        if self.condition_template_id is not None and not (
-            self.condition_template.player_description.strip()
-        ):
-            raise ValidationError(
-                {
-                    "condition_template": (
-                        "A hindrance needs a player description: that line is how a visitor "
-                        "learns the place is working on her. Write it on the condition first."
-                    )
-                }
-            )
-
-    def _takes_control(self) -> bool:
-        """Whether the condition takes a decision from a player (behaviour, compulsion, form)."""
-        template = self.condition_template
-        return (
-            template.category.alters_behavior
-            or template.control_loss_triggers.exists()
-            or hasattr(template, "compulsion")
-        )
 
     def save(self, *args, **kwargs) -> None:
         """Save, then drop the caches that read this table (a tier edit is seen at once)."""
