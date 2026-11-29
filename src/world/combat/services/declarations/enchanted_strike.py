@@ -285,7 +285,10 @@ class EnchantedStrikeCast:
             TechniqueDamageBonus,
         )
         from world.combat.types import CombatTechniqueResolution  # noqa: PLC0415
-        from world.conditions.services import place_cast_scope  # noqa: PLC0415
+        from world.conditions.services import (  # noqa: PLC0415
+            place_cast_scope,
+            tapered_condition_total,
+        )
         from world.covenants.added_effects import (  # noqa: PLC0415
             record_vow_effect_firings,
             vow_damage_profiles,
@@ -318,7 +321,7 @@ class EnchantedStrikeCast:
         )
         place_lines = _place_penalty_lines(sheet, self.cast_check.check_type)
         technique_roll = self._roll_technique(
-            resolver, place_penalty=sum(line.value for line in place_lines)
+            resolver, place_penalty=tapered_condition_total(place_lines)
         )
         fired = resolver._fired_vow_effects(technique_roll)  # noqa: SLF001 - the cast's vows
         self.fired = fired

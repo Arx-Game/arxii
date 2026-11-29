@@ -453,11 +453,14 @@ class BattleTechniqueResolver:
         """
         if not self.character.conditions.active():
             return 0, []
-        from world.conditions.services import get_check_modifier  # noqa: PLC0415
+        from world.conditions.services import (  # noqa: PLC0415
+            condition_contributions,
+            tapered_condition_total,
+        )
 
-        found = get_check_modifier(self.declaration.participant.character_sheet, check_type)
-        return found.total_modifier, [
-            instance.pk for instance, value, _vow_part in found.breakdown if value != 0
+        lines = condition_contributions(self.declaration.participant.character_sheet, check_type)
+        return tapered_condition_total(lines), [
+            line.condition_instance_id for line in lines if line.value
         ]
 
     def _battle_modifier_stack(self) -> int:
