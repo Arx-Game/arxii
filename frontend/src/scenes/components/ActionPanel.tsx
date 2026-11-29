@@ -62,6 +62,7 @@ import { TargetPicker, type TargetCandidate } from './TargetPicker';
 import { BoonAskForm } from './BoonAskForm';
 import { sceneFeedSceneKey } from '@/scenes/sceneFeedCache';
 import { useDispatchPlayerAction } from '@/combat/queries';
+import { refreshPlaceState } from '@/conditions/queries';
 import { isDispatchFailure } from '@/combat/types';
 
 interface Props {
@@ -195,7 +196,7 @@ export function ActionPanel({ sceneId }: Props) {
 
   // Cast section state
   const [castOpen, setCastOpen] = useState(false);
-  const [selectedTechnique, setSelectedTechnique] = useState<CastableTechnique | null>(null);
+  const [pickedTechnique, setSelectedTechnique] = useState<CastableTechnique | null>(null);
   const [castTargetPersonaId, setCastTargetPersonaId] = useState<number | null>(null);
   /** Selected persona ids for FILTERED_GROUP multi-cast. */
   const [castTargetPersonaIds, setCastTargetPersonaIds] = useState<number[]>([]);
@@ -226,6 +227,7 @@ export function ActionPanel({ sceneId }: Props) {
       queryKey: sceneFeedSceneKey(sceneId),
     });
     queryClient.invalidateQueries({ queryKey: ['pending-requests', sceneId] });
+    refreshPlaceState(queryClient);
     if (characterId !== null) {
       queryClient.invalidateQueries({ queryKey: magicKeys.characterAnima(characterId) });
       queryClient.invalidateQueries({ queryKey: magicKeys.characterResonanceList() });
@@ -260,6 +262,12 @@ export function ActionPanel({ sceneId }: Props) {
   const { data: castableTechniques = [], isLoading: isCastLoading } = useCastableTechniques(
     open ? initiatorPersonaId : null
   );
+  // The card shows the freshest reading of the picked technique, so a re-read of the list
+  // updates its warnings.
+  const selectedTechnique =
+    pickedTechnique === null
+      ? null
+      : (castableTechniques.find((t) => t.id === pickedTechnique.id) ?? pickedTechnique);
 
   // Thread-pull selection hook — manages selectedPulls, pullNotice, pullsContext,
   // balanceByResonanceId, and payload assembly for the cast flow (#895).
@@ -528,6 +536,8 @@ export function ActionPanel({ sceneId }: Props) {
 
   function handleTechniqueSelect(technique: CastableTechnique) {
     setSelectedTechnique(technique);
+    // Opening a card reads the list again: her standing against the place may have changed.
+    queryClient.invalidateQueries({ queryKey: ['castable-techniques'] })?.catch(() => {});
     setSelectedResonanceId(null);
     setCastTargetPersonaId(null);
     setCastTargetPersonaIds([]);

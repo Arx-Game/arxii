@@ -15,6 +15,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { useDispatchPlayerAction } from '@/combat/queries';
+import { refreshPlaceState } from '@/conditions/queries';
 import { isDispatchFailure } from '@/combat/types';
 import type { PersonaMenuItemData } from '@/game/persona-menu/personaMenuApi';
 import { extractErrorMessage } from '@/lib/errors';
@@ -57,6 +58,7 @@ export function RallyDialog({
         }
         // The target's stage, and so this menu's list, may have changed.
         queryClient.invalidateQueries({ queryKey: ['persona-menu'] }).catch(() => {});
+        refreshPlaceState(queryClient);
         onOpenChange(false);
       })
       .catch((err: unknown) => {

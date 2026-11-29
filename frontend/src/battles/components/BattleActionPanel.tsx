@@ -29,6 +29,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAppSelector } from '@/store/hooks';
 import { useMyRosterEntriesQuery } from '@/roster/queries';
 import { useDispatchPlayerAction } from '@/combat/queries';
+import { refreshPlaceState } from '@/conditions/queries';
 import { isDispatchFailure } from '@/combat/types';
 import { registryRef } from '@/combat/duels/DuelChallengeControls';
 import { useCastableTechniques } from '@/scenes/actionQueries';
@@ -423,6 +424,7 @@ function BattleDeclarationSection({
         setFeedback({ text: result.message ?? 'Action declared.', error: false });
         queryClient.invalidateQueries({ queryKey: battleKeys.detail(battleId) });
         queryClient.invalidateQueries({ queryKey: battleKeys.forScene(sceneId) });
+        refreshPlaceState(queryClient);
       })
       .catch((err: unknown) =>
         setFeedback({

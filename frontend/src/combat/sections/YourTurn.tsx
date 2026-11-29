@@ -42,6 +42,7 @@ import { CallUpInFight } from '@/combat/components/CallUpInFight';
 import { DigDeep } from '@/combat/components/DigDeep';
 import { RallyDeclaration } from '@/combat/components/RallyDeclaration';
 import { ConditionRow } from '@/conditions/components/ConditionRow';
+import { refreshPlaceState } from '@/conditions/queries';
 import { KindledResonancesPanel } from '@/magic/components/KindledResonancesPanel';
 import { MovementActions } from '../components/MovementActions';
 import { availableActionsKeys } from '@/scenes/actionQueries';
@@ -2644,6 +2645,7 @@ export function YourTurn({
         .invalidateQueries({ queryKey: combatKeys.encounter(encounterId) })
         .catch(() => {});
       invalidateConsequenceOutcomes(queryClient);
+      refreshPlaceState(queryClient);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Submit failed. Try again.';
       setSubmitError(message);
@@ -2753,6 +2755,7 @@ export function YourTurn({
       if (isDispatchFailure(result)) {
         setRallyError(result.message ?? 'Failed to declare rally.');
       }
+      refreshPlaceState(queryClient);
     } catch (err) {
       setRallyError(err instanceof Error ? err.message : 'Failed to declare rally.');
     }
@@ -2836,6 +2839,7 @@ export function YourTurn({
       if (isDispatchFailure(result)) {
         setChargeError(result.message ?? 'Failed to charge.');
       }
+      refreshPlaceState(queryClient);
     } catch (err) {
       setChargeError(err instanceof Error ? err.message : 'Failed to charge.');
     }
@@ -2855,6 +2859,7 @@ export function YourTurn({
       if (isDispatchFailure(result)) {
         setStrikeError(result.message ?? 'Failed to strike.');
       }
+      refreshPlaceState(queryClient);
     } catch (err) {
       setStrikeError(err instanceof Error ? err.message : 'Failed to strike.');
     }
@@ -2890,6 +2895,7 @@ export function YourTurn({
       if (isDispatchFailure(result)) {
         setJoustError(result.message ?? 'Failed to joust.');
       }
+      refreshPlaceState(queryClient);
     } catch (err) {
       setJoustError(err instanceof Error ? err.message : 'Failed to joust.');
     }

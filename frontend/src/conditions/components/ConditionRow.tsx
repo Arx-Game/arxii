@@ -10,7 +10,7 @@ import { useDispatchPlayerAction } from '@/combat/queries';
 import { isDispatchFailure } from '@/combat/types';
 import { extractErrorMessage } from '@/lib/errors';
 import { cn } from '@/lib/utils';
-import { ownConditionsKey } from '../queries';
+import { refreshPlaceState } from '../queries';
 import type { ConditionInstance } from '../api';
 
 interface Props {
@@ -36,7 +36,7 @@ export function ConditionRow({ characterId, condition, disabled = false, onAttem
           if (isDispatchFailure(result)) toast.error(result.message);
           else toast(result.message);
         }
-        queryClient.invalidateQueries({ queryKey: ownConditionsKey(characterId) }).catch(() => {});
+        refreshPlaceState(queryClient);
         onAttempted?.();
       })
       .catch((err: unknown) => {
