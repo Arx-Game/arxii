@@ -328,45 +328,58 @@ def _record_scene_rally(context: Any, actor: ObjectDB) -> str:
     return ""
 
 
+def _presented_name(character: ObjectDB) -> str:
+    """The name others know ``character`` by now: their active persona's, else their key."""
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+    sheet = character.character_sheet
+    return character.key if sheet is None else active_persona_for_sheet(sheet).name
+
+
 def _rally_against_place(
     actor: ObjectDB, target: ObjectDB, instance: ConditionInstance, name: str
 ) -> ActionResult:
     """Roll the resist check at the place's difficulty; landing moves one level (#3771).
 
     The helper rolls with her own abilities alone: no affinity skill and no fatigue. A
-    failed rally never worsens anyone.
+    failed rally never worsens anyone. A Rally that moves them tells both of them.
     """
-    from world.checks.services import difficulty_points, perform_check  # noqa: PLC0415
-    from world.conditions.services import place_test_for, record_rally_landed  # noqa: PLC0415
-    from world.magic.services.place_conditions import move_one_level  # noqa: PLC0415
+    from world.checks.services import perform_check  # noqa: PLC0415
+    from world.conditions.services import record_rally_landed  # noqa: PLC0415
+    from world.magic.services.place_conditions import (  # noqa: PLC0415
+        move_one_level,
+        place_difficulty_floor,
+        rally_eased_lines,
+    )
     from world.magic.services.resonance_environment import (  # noqa: PLC0415
         get_resonance_environment_config,
     )
 
-    test = place_test_for(target, instance.condition_id)
+    difficulty = place_difficulty_floor(target, instance.condition_id)
     check_type = get_resonance_environment_config().resist_check_type
-    if test is None or check_type is None:
+    if difficulty is None or check_type is None:
         return ActionResult(success=False, message="Cannot determine how to rally them.")
     refusal = _spend_rally_try(actor, instance, place=True)
     if refusal:
         return ActionResult(success=False, message=refusal)
 
-    result = perform_check(
-        actor,
-        check_type,
-        target_difficulty=difficulty_points(test.step.resist_difficulty_level),
-    )
+    result = perform_check(actor, check_type, target_difficulty=difficulty)
     if result.success_level <= 0:
         return ActionResult(success=False, message=_RALLY_MISSED_MESSAGE)
 
     # Read the template first: becoming Fortified deletes the instance.
     template = instance.condition
     record_rally_landed(instance)
-    if move_one_level(target.character_sheet, template) is None:
-        message = f"You rally {name}, but they cannot get further clear here."
-    else:
-        message = f"You rally {name}, and they get one level clearer of this place."
-    return ActionResult(success=True, message=message)
+    reached = move_one_level(target.character_sheet, template)
+    if reached is None:
+        return ActionResult(
+            success=True, message=f"You rally {name}, but they cannot get further clear here."
+        )
+    rallier_line, ally_line = rally_eased_lines(
+        _presented_name(actor), name, target, template, reached
+    )
+    target.msg(ally_line)
+    return ActionResult(success=True, message=rallier_line)
 
 
 def _rally_against_hold(actor: ObjectDB, instance: ConditionInstance, name: str) -> ActionResult:

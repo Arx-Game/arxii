@@ -389,9 +389,8 @@ def _place_hold_on(ally: CombatParticipant) -> tuple[ConditionTemplate | None, i
     Reconciles the ally first, so a scene that started after they arrived is honoured. Of two
     place conditions the worse stage is the one moved. ``(None, 0)`` when they carry none.
     """
-    from world.checks.services import difficulty_points  # noqa: PLC0415
     from world.magic.services.place_conditions import (  # noqa: PLC0415
-        place_tests,
+        place_difficulty_floor,
         reconcile_place_conditions,
         strongest_place_instance,
     )
@@ -403,15 +402,7 @@ def _place_hold_on(ally: CombatParticipant) -> tuple[ConditionTemplate | None, i
     instance = strongest_place_instance(character)
     if instance is None:
         return None, 0
-    difficulty = max(
-        (
-            difficulty_points(test.step.resist_difficulty_level)
-            for test in place_tests(character)
-            if test.pairing.place_condition_id == instance.condition_id
-        ),
-        default=0,
-    )
-    return instance.condition, difficulty
+    return instance.condition, place_difficulty_floor(character, instance.condition_id) or 0
 
 
 def _tell_of_eased_hold(
@@ -427,25 +418,17 @@ def _tell_of_eased_hold(
     """
     from django.db import transaction  # noqa: PLC0415
 
-    from world.magic.constants import PlaceStage  # noqa: PLC0415
-    from world.magic.services.place_conditions import strongest_place_instance  # noqa: PLC0415
+    from world.magic.services.place_conditions import rally_eased_lines  # noqa: PLC0415
 
     ally_character = ally.character_sheet.character
     rallier_character = rallier.character_sheet.character
-    if reached == PlaceStage.FORTIFIED:
-        fortified = "Fortified against this place for the rest of the scene."
-        to_rallier = f"{persona_name_of(ally)} is {fortified}"
-        to_ally = f"You are {fortified}"
-    else:
-        instance = strongest_place_instance(ally_character, condition_id=place_condition.pk)
-        stage = instance.current_stage if instance is not None else None
-        eased = f"{place_condition.name} eases"
-        if stage is not None:
-            eased = f"{eased} to {stage.name}"
-        to_rallier = f"{persona_name_of(ally)}'s {eased}."
-        to_ally = f"{eased}."
-    rallier_line = f"Your Rally succeeds. {to_rallier}"
-    ally_line = f"{persona_name_of(rallier)} rallies you. {to_ally}"
+    rallier_line, ally_line = rally_eased_lines(
+        persona_name_of(rallier),
+        persona_name_of(ally),
+        ally_character,
+        place_condition,
+        reached,
+    )
 
     def _send() -> None:
         rallier_character.msg(rallier_line)

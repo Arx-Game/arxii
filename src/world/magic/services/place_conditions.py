@@ -197,6 +197,58 @@ def place_tests(character: ObjectDB) -> list[PlaceTest]:  # noqa: OBJECTDB_PARAM
     return _tests_for(sheet, _running_scene(character.location))
 
 
+def place_difficulty_floor(
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - a character
+    condition_id: int,
+) -> int | None:
+    """The difficulty, in points, the place ``character`` stands in sets for one place
+    condition: what a Rally against it must at least meet. None when the place does not test
+    them for it.
+    """
+    return max(
+        (
+            difficulty_points(test.step.resist_difficulty_level)
+            for test in place_tests(character)
+            if test.pairing.place_condition_id == condition_id
+        ),
+        default=None,
+    )
+
+
+def rally_eased_lines(
+    rallier_name: str,
+    ally_name: str,
+    ally: ObjectDB,  # noqa: OBJECTDB_PARAM - a character
+    place_condition: ConditionTemplate,
+    reached: PlaceStage,
+) -> tuple[str, str]:
+    """What a Rally that moved ``ally`` one level tells ``(the rallier, the ally)``.
+
+    Args:
+        rallier_name: The name the ally reads.
+        ally_name: The name the rallier reads.
+        ally: Whose new stage is named.
+        place_condition: The condition the Rally moved.
+        reached: The stage ``move_one_level`` returned.
+    """
+    if reached == PlaceStage.FORTIFIED:
+        fortified = "Fortified against this place for the rest of the scene."
+        to_rallier = f"{ally_name} is {fortified}"
+        to_ally = f"You are {fortified}"
+    else:
+        instance = strongest_place_instance(ally, condition_id=place_condition.pk)
+        stage = instance.current_stage if instance is not None else None
+        eased = f"{place_condition.name} eases"
+        if stage is not None:
+            eased = f"{eased} to {stage.name}"
+        to_rallier = f"{ally_name}'s {eased}."
+        to_ally = f"{eased}."
+    return (
+        f"Your Rally succeeds. {to_rallier}",
+        f"{rallier_name} rallies you. {to_ally}",
+    )
+
+
 def _lay(
     character: ObjectDB,  # noqa: OBJECTDB_PARAM - a character
     template: ConditionTemplate,
