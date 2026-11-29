@@ -698,6 +698,7 @@ def _force_battle_form_shift(character: ObjectDB, sheet: CharacterSheet) -> None
     forced one: the rage takes over the shape they already wear). A missing battle form is
     provisioned first.
     """
+    from world.forms.constants import TransformationCause  # noqa: PLC0415
     from world.forms.models import ActiveAlternateSelf, AlternateSelf  # noqa: PLC0415
     from world.forms.services.transformation import trigger_transformation  # noqa: PLC0415
     from world.species.moon_provisioning import ensure_lycan_battle_form  # noqa: PLC0415
@@ -713,4 +714,4 @@ def _force_battle_form_shift(character: ObjectDB, sheet: CharacterSheet) -> None
     if alt is None:
         alt = ensure_lycan_battle_form(sheet)
     clarity = moon_clarity_instance_value(character, character.location)
-    trigger_transformation(sheet, alt, cause="moon", instance_value=clarity)
+    trigger_transformation(sheet, alt, cause=TransformationCause.MOON, instance_value=clarity)

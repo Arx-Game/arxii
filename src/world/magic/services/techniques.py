@@ -1026,6 +1026,7 @@ def _apply_assume_alternate_self_effects(
     """
     if sheet is None:
         return
+    from world.forms.constants import TransformationCause  # noqa: PLC0415
     from world.forms.models import AlternateSelf, FormCombatProfile  # noqa: PLC0415
     from world.forms.services.transformation import trigger_transformation  # noqa: PLC0415
     from world.magic.constants import EffectKind  # noqa: PLC0415
@@ -1061,7 +1062,7 @@ def _apply_assume_alternate_self_effects(
         trigger_transformation(
             sheet,
             alt,
-            cause="technique",
+            cause=TransformationCause.TECHNIQUE,
             instance_value=instance_value,
         )
 
