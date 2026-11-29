@@ -2711,6 +2711,40 @@ class CGExplanation(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         return self.key
 
 
+class CGExplanationVersion(SharedMemoryModel):
+    """A text a ``CGExplanation`` row held before a save replaced it (#5346).
+
+    Written by ``services.save_cg_copy`` before it overwrites a heading or a paragraph,
+    from the in-place staff editor and from the admin page alike, so no edit loses the
+    words that were there. Full text per row. ``saved_by`` is the account whose save
+    replaced it.
+    """
+
+    explanation = models.ForeignKey(
+        CGExplanation,
+        on_delete=models.CASCADE,
+        related_name="versions",
+    )
+    text = models.TextField(blank=True, help_text="The full text as it stood.")
+    created_at = models.DateTimeField(auto_now_add=True)
+    saved_by = models.ForeignKey(
+        "accounts.AccountDB",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+        help_text="The account whose save replaced this text.",
+    )
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        verbose_name = "CG Explanation version"
+        verbose_name_plural = "CG Explanation versions"
+
+    def __str__(self) -> str:
+        return f"{self.explanation.key} @ {self.created_at:%Y-%m-%d}"
+
+
 class TraditionStateLine(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
     """The standard words for one tradition state, and the drawback it carries (#3675).
 
