@@ -5299,6 +5299,155 @@ paths:
               schema:
                 $ref: '#/components/schemas/CGCombatStyleOption'
           description: ''
+  /api/character-creation/copy/:
+    get:
+      operationId: character_creation_copy_list
+      description: |-
+        Staff read and save one row of character creation copy, by its key.
+
+        ``PUT`` saves the words for a key and creates the row when the key has none yet.
+        There is deliberately no destroy action (owner ruling 2026-11-29).
+      parameters:
+      - in: query
+        name: key
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      tags:
+      - character-creation
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedCGCopyList'
+          description: ''
+  /api/character-creation/copy/{key}/:
+    get:
+      operationId: character_creation_copy_retrieve
+      description: |-
+        Staff read and save one row of character creation copy, by its key.
+
+        ``PUT`` saves the words for a key and creates the row when the key has none yet.
+        There is deliberately no destroy action (owner ruling 2026-11-29).
+      parameters:
+      - in: path
+        name: key
+        schema:
+          type: string
+          pattern: ^[\w-]+$
+        required: true
+      tags:
+      - character-creation
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CGCopy'
+          description: ''
+    put:
+      operationId: character_creation_copy_update
+      description: |-
+        Staff read and save one row of character creation copy, by its key.
+
+        ``PUT`` saves the words for a key and creates the row when the key has none yet.
+        There is deliberately no destroy action (owner ruling 2026-11-29).
+      parameters:
+      - in: path
+        name: key
+        schema:
+          type: string
+          pattern: ^[\w-]+$
+        required: true
+      tags:
+      - character-creation
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CGCopyWriteRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CGCopy'
+          description: ''
+  /api/character-creation/copy/{key}/restore/:
+    post:
+      operationId: character_creation_copy_restore_create
+      description: Put an earlier version back.
+      parameters:
+      - in: path
+        name: key
+        schema:
+          type: string
+          pattern: ^[\w-]+$
+        required: true
+      tags:
+      - character-creation
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RestoreCGCopyRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CGCopy'
+          description: ''
+  /api/character-creation/copy/{key}/versions/:
+    get:
+      operationId: character_creation_copy_versions_list
+      description: The texts this row held before each save, newest first.
+      parameters:
+      - in: path
+        name: key
+        schema:
+          type: string
+          pattern: ^[\w-]+$
+        required: true
+      - in: query
+        name: key
+        schema:
+          type: string
+      tags:
+      - character-creation
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CGExplanationVersion'
+          description: ''
   /api/character-creation/draft-markings/:
     get:
       operationId: character_creation_draft_markings_list
@@ -19545,6 +19694,223 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/GroupStoryRequest'
+          description: ''
+  /api/help/entries/:
+    get:
+      operationId: help_entries_list
+      description: |-
+        Read help entries; staff create and change them.
+
+        There is deliberately no destroy action (owner ruling 2026-11-29: nothing is
+        deleted from the web). Reads are limited to entries whose Evennia read lock passes
+        for the requesting account, the test telnet ``help`` applies.
+      parameters:
+      - in: query
+        name: category
+        schema:
+          type: string
+      - in: query
+        name: name
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      tags:
+      - help
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedHelpEntryListList'
+          description: ''
+    post:
+      operationId: help_entries_create
+      description: |-
+        Read help entries; staff create and change them.
+
+        There is deliberately no destroy action (owner ruling 2026-11-29: nothing is
+        deleted from the web). Reads are limited to entries whose Evennia read lock passes
+        for the requesting account, the test telnet ``help`` applies.
+      tags:
+      - help
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HelpEntryWriteRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HelpEntryDetail'
+          description: ''
+  /api/help/entries/{id}/:
+    get:
+      operationId: help_entries_retrieve
+      description: |-
+        Read help entries; staff create and change them.
+
+        There is deliberately no destroy action (owner ruling 2026-11-29: nothing is
+        deleted from the web). Reads are limited to entries whose Evennia read lock passes
+        for the requesting account, the test telnet ``help`` applies.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Help Entry.
+        required: true
+      tags:
+      - help
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HelpEntryDetail'
+          description: ''
+    put:
+      operationId: help_entries_update
+      description: |-
+        Read help entries; staff create and change them.
+
+        There is deliberately no destroy action (owner ruling 2026-11-29: nothing is
+        deleted from the web). Reads are limited to entries whose Evennia read lock passes
+        for the requesting account, the test telnet ``help`` applies.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Help Entry.
+        required: true
+      tags:
+      - help
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HelpEntryWriteRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HelpEntryDetail'
+          description: ''
+    patch:
+      operationId: help_entries_partial_update
+      description: |-
+        Read help entries; staff create and change them.
+
+        There is deliberately no destroy action (owner ruling 2026-11-29: nothing is
+        deleted from the web). Reads are limited to entries whose Evennia read lock passes
+        for the requesting account, the test telnet ``help`` applies.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Help Entry.
+        required: true
+      tags:
+      - help
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedHelpEntryWriteRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HelpEntryDetail'
+          description: ''
+  /api/help/entries/{id}/restore/:
+    post:
+      operationId: help_entries_restore_create
+      description: Put an earlier version back. Staff only.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Help Entry.
+        required: true
+      tags:
+      - help
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RestoreVersionRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HelpEntryDetail'
+          description: ''
+  /api/help/entries/{id}/versions/:
+    get:
+      operationId: help_entries_versions_list
+      description: The texts this entry held before each save, newest first. Staff
+        only.
+      parameters:
+      - in: query
+        name: category
+        schema:
+          type: string
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Help Entry.
+        required: true
+      - in: query
+        name: name
+        schema:
+          type: string
+      tags:
+      - help
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/HelpTextVersion'
           description: ''
   /api/interaction-favorites/:
     get:
@@ -51255,6 +51621,57 @@ components:
       - id
       - name
       - weapon_kinds
+    CGCopy:
+      type: object
+      description: One row of CG copy as staff read it.
+      properties:
+        key:
+          type: string
+          readOnly: true
+        text:
+          type: string
+          readOnly: true
+      required:
+      - key
+      - text
+    CGCopyWriteRequest:
+      type: object
+      description: |-
+        The new words for one key.
+
+        ``previous_text`` is what the page showed when no row exists yet (a stage's
+        built-in heading), so the help entry that answered to it keeps its link.
+      properties:
+        text:
+          type: string
+        previous_text:
+          type: string
+          default: ''
+      required:
+      - text
+    CGExplanationVersion:
+      type: object
+      description: An earlier version of one row of CG copy.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        text:
+          type: string
+          readOnly: true
+          description: The full text as it stood.
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        saved_by:
+          type: string
+          readOnly: true
+      required:
+      - created_at
+      - id
+      - saved_by
+      - text
     CGGiftOption:
       type: object
       description: |-
@@ -65315,6 +65732,136 @@ components:
       required:
       - holder_names
       - position_id
+    HelpEntryDetail:
+      type: object
+      description: One entry with its main text, the text telnet ``help`` prints.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        category:
+          type: string
+          readOnly: true
+        aliases:
+          type: array
+          items:
+            type: string
+          readOnly: true
+        hover_text:
+          type: string
+          readOnly: true
+        text:
+          type: string
+          readOnly: true
+      required:
+      - aliases
+      - category
+      - hover_text
+      - id
+      - name
+      - text
+    HelpEntryList:
+      type: object
+      description: |-
+        What a page needs to link a word: the names it answers to and the mouse-over text.
+
+        ``aliases`` and ``hover_text`` come from the view's context (one query each for the
+        whole list), never per row.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        category:
+          type: string
+          readOnly: true
+        aliases:
+          type: array
+          items:
+            type: string
+          readOnly: true
+        hover_text:
+          type: string
+          readOnly: true
+      required:
+      - aliases
+      - category
+      - hover_text
+      - id
+      - name
+    HelpEntryWriteRequest:
+      type: object
+      description: |-
+        The words of an entry, and nothing else.
+
+        A save from the web writes the name, the two texts and the aliases. It has no
+        field for an entry's lock or category, so a request that sends either changes
+        neither (owner ruling 2026-11-29).
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        text:
+          type: string
+        hover_text:
+          type: string
+          default: ''
+        aliases:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 255
+      required:
+      - name
+      - text
+    HelpTextFieldEnum:
+      enum:
+      - text
+      - hover
+      type: string
+      description: |-
+        * `text` - Main text
+        * `hover` - Mouse-over text
+    HelpTextVersion:
+      type: object
+      description: An earlier version of one of an entry's texts.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        field:
+          allOf:
+          - $ref: '#/components/schemas/HelpTextFieldEnum'
+          readOnly: true
+          description: |-
+            Which of the entry's two texts this was.
+
+            * `text` - Main text
+            * `hover` - Mouse-over text
+        text:
+          type: string
+          readOnly: true
+          description: The full text as it stood.
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        saved_by:
+          type: string
+          readOnly: true
+      required:
+      - created_at
+      - field
+      - id
+      - saved_by
+      - text
     Heritage:
       type: object
       description: A heritage, for staff edit mode's picker (#3988).
@@ -77033,6 +77580,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/BuildingKind'
+    PaginatedCGCopyList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/CGCopy'
     PaginatedCanonReviewList:
       type: object
       required:
@@ -78481,6 +79051,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/HeldClue'
+    PaginatedHelpEntryListList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/HelpEntryList'
     PaginatedHolySiteList:
       type: object
       required:
@@ -83518,6 +84111,30 @@ components:
             start.
         is_active:
           type: boolean
+    PatchedHelpEntryWriteRequest:
+      type: object
+      description: |-
+        The words of an entry, and nothing else.
+
+        A save from the web writes the name, the two texts and the aliases. It has no
+        field for an entry's lock or category, so a request that sends either changes
+        neither (owner ruling 2026-11-29).
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        text:
+          type: string
+        hover_text:
+          type: string
+          default: ''
+        aliases:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 255
     PatchedManageTrainingUpdateRequest:
       type: object
       description: Validate input for updating a training allocation.
@@ -91425,6 +92042,24 @@ components:
         * `pending` - Pending
         * `accepted` - Accepted
         * `declined` - Declined
+    RestoreCGCopyRequest:
+      type: object
+      description: Names the earlier version to put back.
+      properties:
+        version:
+          type: integer
+          minimum: 1
+      required:
+      - version
+    RestoreVersionRequest:
+      type: object
+      description: Names the earlier version to put back.
+      properties:
+        version:
+          type: integer
+          minimum: 1
+      required:
+      - version
     Restriction:
       type: object
       description: Serializer for Restriction lookup records.

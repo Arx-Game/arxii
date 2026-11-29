@@ -5,19 +5,13 @@
  * telnet `help` reads.
  */
 
+import type { components } from '@/generated/api';
+
 /** What a page needs to link a word: the names an entry answers to and its mouse-over text. */
-export interface HelpIndexEntry {
-  id: number;
-  name: string;
-  category: string;
-  aliases: string[];
-  hover_text: string;
-}
+export type HelpIndexEntry = components['schemas']['HelpEntryList'];
 
 /** One entry with its main text, the text telnet `help` prints. */
-export interface HelpEntryDetail extends HelpIndexEntry {
-  text: string;
-}
+export type HelpEntryDetail = components['schemas']['HelpEntryDetail'];
 
 /** The words of an entry as the staff editor saves them. Never a lock or a category. */
 export interface HelpEntryWrite {
