@@ -3430,6 +3430,7 @@ def _declarations() -> tuple[ContentDependency, ...]:
         UNCONSCIOUS_CONDITION_NAME,
         FoundationalCapability,
     )
+    from world.covenants.perks.constants import Situation  # noqa: PLC0415
     from world.forms.constants import IDENTIFICATION_CHECK_TYPE_NAME  # noqa: PLC0415
     from world.items.constants import (  # noqa: PLC0415
         ARMOR_SOAK_TARGET_NAME,
@@ -6466,6 +6467,79 @@ def _declarations() -> tuple[ContentDependency, ...]:
             consequence="A room's charge reads as no band to a character who senses it.",
             probe=AnyRowProbe(label="ResonanceChargeStep"),
             admin_model="ResonanceEnvironmentConfig",
+        ),
+        ContentDependency(
+            key="place-resist-check",
+            label="A check rolled to resist a place",
+            tier=DependencyTier.TUNING,
+            consumer=(
+                "world/magic/services/place_conditions.py, "
+                "ResonanceEnvironmentConfig.resist_check_type"
+            ),
+            consequence=(
+                "No place tests a player's cast: she can cast in the most charged place and "
+                "rolls nothing to resist it."
+            ),
+            probe=FilteredRowProbe(
+                label="ResonanceEnvironmentConfig",
+                filters=(("resist_check_type__isnull", False),),
+                absent_detail="The resonance environment config has no resist check.",
+            ),
+        ),
+        ContentDependency(
+            key="place-pairings",
+            label="An affinity pairing with a place condition",
+            tier=DependencyTier.TUNING,
+            consumer=(
+                "world/magic/models/resonance_environment.py "
+                "AffinityInteractionManager.place_pairings()"
+            ),
+            consequence=(
+                "No place puts a condition on a visitor: a player who walks into a charged "
+                "place gets no warning, and her casts there are not tested."
+            ),
+            probe=FilteredRowProbe(
+                label="AffinityInteraction",
+                filters=(("place_condition__isnull", False),),
+                absent_detail="No affinity pairing names a place condition.",
+            ),
+        ),
+        ContentDependency(
+            key="place-kindling-row",
+            label="A kindling situation for a charged place",
+            tier=DependencyTier.TUNING,
+            consumer=(
+                "world/magic/services/kindling.py KINDLING_EVIDENCE_FINDERS, "
+                "Situation.PLACE_CHARGED"
+            ),
+            consequence=(
+                "A charged place kindles nothing: a player's resonance is no stronger there "
+                "than anywhere else."
+            ),
+            probe=FilteredRowProbe(
+                label="KindlingSituation",
+                filters=(("situation", Situation.PLACE_CHARGED), ("is_active", True)),
+                absent_detail=("No active kindling situation is set to 'A place charged with it'."),
+            ),
+            admin_model="Affinity",
+        ),
+        ContentDependency(
+            key="place-harm-damage-type",
+            label="The damage type of a place's harm",
+            tier=DependencyTier.TUNING,
+            consumer=(
+                "world/magic/services/place_conditions.py, "
+                "ResonanceEnvironmentConfig.harm_damage_type"
+            ),
+            consequence=(
+                "Harm a place deals a player has no type of its own: it counts as physical "
+                "damage, so her physical resistance reduces it."
+            ),
+            probe=FilteredRowProbe(
+                label="ResonanceEnvironmentConfig",
+                filters=(("harm_damage_type__isnull", False),),
+                absent_detail="The resonance environment config has no harm damage type.",
+            ),
         ),
         ContentDependency(
             key="beginnings-ritual-grants",
