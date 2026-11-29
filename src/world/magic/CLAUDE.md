@@ -1378,19 +1378,18 @@ Full reference: `docs/systems/magic.md` "A cast is worked in one resonance".
   touchstone term, the aura term's standing and alignment (pulled threads' payers still join the alignment),
   the resonance scope of POWER and maneuver-effect targets (`technique_effect_context(cast_resonance=)`) and
   the place's reaction (`evaluate_resonance_environment(cast_resonance=)`, a worn alternate self's affinity still
-  winning) and the charged room's matched-resonance line (`resonance_match_lines(..., cast_resonance)`, #3771:
-  "Your Ember answers the place" only for the resonance the cast is worked in, read by the cast, the card's
-  default and each option's `place_match`; its `lines_cache` key carries the resonance). A clash contribution reads the default (`cast_resonance_for`, nothing named). `kindled_cast_power_term`
-  adds `kindled_cast_strength` (`cast_power` through `scale_by_kindled_boost` in `services/kindled_math.py`, the
-  scaling the pull levels use too) of the cast's resonance, read with `kindled_strength_now`, whether or not the
+  winning). A clash contribution reads the default (`cast_resonance_for`, nothing named). `kindled_cast_power_term`
+  adds `kindled_cast_strength_here` (`cast_power` through `scale_by_kindled_boost` in `services/kindled_math.py`, the
+  scaling the pull levels use too, with a charged place's part counted at the caster's share there, #3771) of the
+  cast's resonance, read with `kindled_for`, whether or not the
   cast pulls a thread: kindling's levers stack (giving in, Dig deep, a pull's boost, the cast power) and staff tune
   `cast_power`; suppression by a pull was tried and removed.
-- **The options.** `cast_resonance_options(character, technique, sheet=, kindling=, alt_resonance=)`
+- **The options.** `cast_resonance_options(character, technique, sheet=, kindling=, alt_resonance=, lines_cache=)`
   (`services/cast_resonance_options.py`, separate from `available_technique_forms`, which still lists only
   variant forms): one `CastResonanceOption` per resonance on the Gift's thread, leading first, with a worn
   alternate self's off-thread default added as its own first entry marked `is_default` (a caster with no thread
   on the Gift gets only her default entry); each carries the
-  kindled strength and reasons, `stronger` (the single entry with the highest cast strength, above the
+  `place_hints` about a place that tests its affinity (#3771), the kindled strength and reasons, `stronger` (the single entry with the highest cast strength, above the
   default's; a tie marks none, `stronger_marks` in `services/kindled_math.py`, the rule the pull dialog's payer options
   share) and `adds_corruption` (its affinity's coefficient above 0). A caller listing several techniques reads
   the kindling once with `kindling_by_resonance`, and her sheet and worn alternate self's resonance once. The scene cast
@@ -1677,8 +1676,7 @@ with a roll that moves it onto the Sineater, who carries it as **the Mire** and 
   `accrue_corruption`, not through `resolve_pull_effects`.
 - `SoulTetherRole` (SINNER / SINEATER), `SineatingPoseRole`, `MagicActivity.SINEATING`, `GainSource`
   `SINEATING`, `MIRE_PURIFIED`, `SUCCUMBED`, `SUCCUMB_BONUS`, `SINEATER_FALL`, `CorruptionSource`
-  `SINEATING_CARRIED` / `INDULGED` / `PLACE` (#3771), `CorruptionRecoverySource` `SINEATING` /
-  `MIRE_SETTLED`.
+  `SINEATING_CARRIED` / `INDULGED`, `CorruptionRecoverySource` `SINEATING` / `MIRE_SETTLED`.
 - `exceptions.py`: `SoulTetherError` (base), `AffinityGateError`, `NoSoulTetherUnlockError`,
   `SoulTetherFormationError`, `SineatingValidationError`, `RescueValidationError`, `SineaterFallenError`
   (both a Sineating and a rescue refusal), `StageAdvanceBonusError`.
@@ -2640,13 +2638,20 @@ bond is one situation among many. Full tour: `docs/systems/magic.md` "Kindled re
 - **One read path.** `services/kindling.py`: `kindled_resonances` / `kindled_for` (pass the
   `resolution` and `mission` you hold, and an `act` to ask "does this act feed it"),
   `kindling_context_for(sheet)` and `kindled_resonances_now(sheet)` when you hold neither,
-  `kindled_tiers` (the map a pull reads), `kindled_resonances_for_acts` (many acts, one pass). Do
+  `pull_kindling` in `services/resonance.py` (what a pull reads), `kindled_resonances_for_acts` (many acts,
+  one pass). Do
   not call `kindled_resonances` per row: it costs several queries, and the evaluation already
-  dedupes reads per distinct (situation, params). The six new `Situation` members live in
+  dedupes reads per distinct (situation, params). The seven kindling `Situation` members live in
   `world/covenants/perks/constants.py` with evaluators that call the same finders
-  (`KINDLING_EVIDENCE_FINDERS`), so a vow perk and a kindling read one logic.
-- **Uses.** Drawing strength: `resolve_pull_effects(..., kindled=)` adds the payer's tier
-  `pull_levels` times its affinity's `kindled_boost_percent // 100` to the level the multiplier reads
+  (`KINDLING_EVIDENCE_FINDERS`), so a vow perk and a kindling read one logic. `PLACE_CHARGED` (#3771)
+  is for kindling rows only (`KINDLING_ONLY_SITUATIONS`).
+- **Kinds add (#3771, ADR-3771-C).** The strongest strength of each kind of source counts
+  (`_SITUATION_KINDS`, `STORY` for an unlisted situation; a stored row's kind is `Kindling.source`),
+  the kinds add, and the sum reads as the highest written tier at or below it. A new situation that
+  should not count as story needs its entry in `_SITUATION_KINDS`.
+- **Uses.** Drawing strength: `resolve_pull_effects(..., kindled=)` takes a `PullKindling` and adds the
+  payer's boost (tier `pull_levels` times its affinity's `kindled_boost_percent // 100`, a charged place's
+  part at the character's share) to the level the multiplier reads
   (resolution only, never the thread; never lowers a read). Since #5231 a second kindled resonance on
   the thread adds too (`_second_resonance_boost`): one that has a row on the thread, is kindled and is
   Primal where the payer is not, or the reverse, adds its boost times its share of everything imbued
@@ -2657,7 +2662,8 @@ bond is one situation among many. Full tour: `docs/systems/magic.md` "Kindled re
   in words, a tier deeper than the strength reaches is refused; Fury reads kindling with no act).
   Dig deep and Rally name a resonance (`dig_deep(participant, resonance=)`,
   `declare_rally(participant, ally, resonance=)`; a rallier sees whether the ally's resonance is
-  kindled, never a strength; a Rally writes one `Kindling` at `RallyKindlingStrength(outcome)`).
+  kindled, never a strength; a Rally writes one `Kindling` at `RallyKindlingStrength(outcome)`, even when
+  the resonance is already kindled, and takes only the social action, `CombatRoundAction.rally_target`).
   GM: `kindle_by_gm`, action `stage_kindle`, telnet `stage kindle`. Earning (#5327): a situation never
   pays by itself. `award_kindled_deeds` writes one `GainSource.KINDLED_DEED` grant per resonance a
   chosen-deed row reached (`KindledResonance.chosen_tier`), `KindledDeedAward(outcome).amount x
@@ -2671,6 +2677,24 @@ bond is one situation among many. Full tour: `docs/systems/magic.md` "Kindled re
   above. The model map and `docs/systems/INDEX.md` list the signatures.
 - **Admin.** Situations are authored inline on the Resonance and Affinity pages; the strength tiers,
   Rally strengths, deed amounts and harm property are one page, "Kindling config".
+
+## Places that test casts (#3771, ADR-3771-B)
+
+Full reference: `docs/systems/magic.md` "Abyssal places and room charge".
+
+- **One writer.** `services/place_conditions.py` is the only writer of a character's stage against a
+  place. Other apps call `move_one_level`, `worsen`, `resist`, `place_tests` or
+  `reconcile_place_conditions`; they never apply, remove or re-severity a place or Fortified
+  condition themselves. One event moves at most one level.
+- **Compare rows, never names.** Which places test whom comes from `AffinityInteraction` rows with a
+  `place_condition`, the skill from `affinity_skill_terms`, the difficulty and harm from the charge
+  step. A blank value switches its effect off.
+- **Penalty scope.** A place condition's check modifiers count only inside
+  `conditions.services.place_cast_scope` for the matching affinity. A new cast roll path must run
+  inside `use_technique`'s `resolve_fn` or open the scope itself.
+- **Deliberate casts only.** A new automatic cast path passes `deliberate=False`.
+- **Never name the drawn resonance** to the character: the ledger and lines say "the Abyss".
+- **Harm never kills.** It goes through `apply_resolved_damage(..., lethal=False)`.
 
 ## Recorded acts, marks, gain fatigue, the weekly table and undo (#5327, ADR-5327)
 

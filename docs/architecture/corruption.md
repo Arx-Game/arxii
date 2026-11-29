@@ -650,8 +650,12 @@ Spec B's Soul Tether redirect handler listens on this event and, when the Sinner
 Hollow capacity in the resonance, lowers `payload.amount` by what the Hollow absorbs. A
 payload amount of 0 ends the accrual. The unabsorbed remainder accrues to the Sinner as
 this same accrual; nothing is passed to the Sineater. The handler skips sources
-`SINEATING_CARRIED` and `INDULGED`, so it absorbs `PLACE` (lingering in a place that
-corrupts a visitor, #3771, ADR-3771-B) as it absorbs cast corruption. Foundation does nothing tether-specific.
+`SINEATING_CARRIED` and `INDULGED`. Foundation does nothing tether-specific.
+
+A charged place adds no corruption source of its own (#3771). A cast there corrupts through the
+ordinary cast path: `cast_corruption_part` adds the share the place adds to the caster's Abyssal
+share, and a resonance a failed resist draws into the cast takes the cast's whole intensity as an
+involvement (`docs/systems/magic.md` "Abyssal places and room charge").
 
 ### 3.3 `reduce_corruption` — canonical recovery entry point
 
@@ -1249,8 +1253,7 @@ For implementation reference, the names introduced or finalized:
 - `AlterationKind.MAGE_SCAR`, `AlterationKind.CORRUPTION_TWIST`
 - `CorruptionSource.TECHNIQUE_USE`, `CorruptionSource.SPEC_B_REDIRECT`,
   `CorruptionSource.STAFF_GRANT`, `CorruptionSource.DEFILEMENT`, and, from #5177,
-  `CorruptionSource.SINEATING_CARRIED` and `CorruptionSource.INDULGED`, and, from #3771,
-  `CorruptionSource.PLACE`
+  `CorruptionSource.SINEATING_CARRIED` and `CorruptionSource.INDULGED`
 - `CorruptionRecoverySource.SPEC_B_RESCUE`,
   `CorruptionRecoverySource.PASSIVE_DECAY`,
   `CorruptionRecoverySource.STAFF_GRANT`, and, from #5177,

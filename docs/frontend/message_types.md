@@ -105,9 +105,12 @@ The payload also carries a viewer-relative `charge` block (#3771):
 `{"sensed": [{"resonance_id", "resonance_name", "affinity_name", "step_name", "from_sighting"}],
 "line": "You sense Dread here: Heavy."}`. It lists only resonances this viewer holds or has
 sighted in this room, as the staff-written band word and never a number; `line` is empty and
-`sensed` is empty when she senses nothing, and the panel draws no heading then. A cast card's
-`surroundings` lines carry a `match` kind (signed power in `amount`) for a resonance of hers
-the room is charged with.
+`sensed` is empty when she senses nothing, and the panel draws no heading then.
+
+A place that tests casts (#3771) sends no frame of its own. Its warnings are REST fields (`hint`
+lines in a cast card's `surroundings`, `place_hints` on each resonance option, `place_hint` on a
+pull payer), a cast result carries `place_lines`, and the arrival warning and resist lines reach
+telnet and the web as ordinary text messages.
 
 
 ## Same-connection room-state recovery

@@ -409,18 +409,21 @@ call-up is priced as one step for one shared anima cost with no resonance charge
 Remains for staff: authoring substances on real gifts, dark weather types and styles, and
 tuning the numbers on Resonance environment settings.
 
-## Charged rooms (#3771, ADR-3771-A, ADR-3771-B, BUILT 2026-11-20)
+## Abyssal places (#3771, ADR-3771-A to ADR-3771-E, BUILT 2026-11-29)
 
-Built in one PR, in this order: (1) an arrival hindrance for an opposed visitor, from the existing tier
-table; (2) a matched-resonance power line, graded by the room's charge band and her gift thread, capped;
-(3) named charge bands that only a character who senses the charge reads (the room panel, the `look`
-sentence, the Magesight check extended to resonances); (4) corruption from lingering in a place that
-corrupts a visitor, ticked inside every non-combat scene round advance for the characters who took part.
-Two schema migrations (0465, 0466) and one data migration (0467, four placeholder bands). Remains for
-staff: real band words and numbers, a hindrance condition and tier rows for each opposed pairing where the
-place acts (the Required content page lists the gaps), room resonance rows, and the match power cap.
-`[ABSENT]` by decision: refusing entry or a cast because of a room, and corruption from combat rounds or
-from time passing. Detail: `docs/systems/magic.md` "Charged rooms".
+Built in one PR: named charge steps that only a character who senses a charge reads (room panel,
+`look`, Magesight); pairings whose place lays a two-stage condition and tests deliberate casts and
+pulls with a resist roll; the scene remembering each stage up to an earned Fortified; a failed
+second-stage resist adding the Abyss to a cast or harming the caster without killing; Break Free,
+both Rallies (each now only the social action) and treatments moving one level; kinds of kindling
+source adding, with a charged place as one kind and its share counting toward corruption; web
+warnings, Break Free and Rally controls; and large-battle rolls counting condition modifiers.
+Migrations 0491 to 0495. Remains for staff: the resist check and its costs, the step words and
+effects, the place and Fortified conditions with their interaction rows, the pairing choices and the
+kindling row (the Required content page lists the gaps). `[ABSENT]` by decision: refusing entry or a
+cast because of a room, harm for standing in one, and any clock; deferred: checks that nudge a
+character to cast Abyssal and further loss of control. Adding the Abyss by choice is #5347. Detail:
+`docs/systems/magic.md` "Abyssal places and room charge".
 
 ## Substances and Primum (#5125, ADR-5125, BUILT 2026-11-17)
 
@@ -1422,8 +1425,9 @@ Built as one PR (spec in the issue body; #5129's settling rite folded in):
   are shared with vow perks. `Resonance.feeling` and `MissionTheme` feed them.
 - **Uses.** Drawing strength (a kindled payer reads the thread higher; no control given up), giving
   in (Fury for any kindled resonance, replacing the anchor person; Lose yourself only at a blazing
-  strength), Dig deep and Rally naming a resonance (a Rally kindles an unkindled one until the
-  fight ends), and a GM kindling by hand (`stage kindle`).
+  strength), Dig deep and Rally naming a resonance (a Rally kindles the named one until the
+  fight ends, and since #3771 it adds to any other kind of source), and a GM kindling by hand
+  (`stage kindle`).
 - **Earning.** A situation never pays by itself (changed by #5327, see the entry at the end of this
   file). Only an authored choice, a mission option whose theme names a resonance, pays at once as
   `KINDLED_DEED`, scaled by the roll; every other situation suggests the resonance beside a recorded act and

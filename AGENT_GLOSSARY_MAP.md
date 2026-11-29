@@ -10,7 +10,7 @@ term is chosen and the rest are listed under `_Avoid_`.
 
 - [character_sheets](src/world/character_sheets/AGENT_GLOSSARY.md) - also holds Bonuses band (#5206)
 - [character_creation](src/world/character_creation/AGENT_GLOSSARY.md) - beat, life stage, unknown beat, frame, strike, route, the Final Touches terms, suggested life, clear the life, and Waiting sheet (#5206: the sheet a submitted character's player reads before approval, built from the draft)
-- [magic](src/world/magic/AGENT_GLOSSARY.md) - also holds Substance, Primum, Primum step, Sighting, Calling up and Present (#5018, #5125), Charge band, Arrival hindrance, Matched resonance and Lingering corruption (#3771), technique marks (#5066), Acting aura (#4731), Glimpse Memory and Glimpse Card (#5292), and the Ultimates terms (#4098):
+- [magic](src/world/magic/AGENT_GLOSSARY.md) - also holds Substance, Primum, Primum step, Sighting, Calling up and Present (#5018, #5125), Charge step, Place condition, Fortified and Kind of source (#3771), technique marks (#5066), Acting aura (#4731), Glimpse Memory and Glimpse Card (#5292), and the Ultimates terms (#4098):
   Ultimate, Known ultimate, Readied ultimate, Reveal, Owned ultimate, Bond ultimate, Gift
   ultimate (#4118); the manifestation terms (#4118): Manifestation option, Character
   manifestation; the creation-personalization terms (#4099): Hold, Price, Early form,

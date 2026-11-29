@@ -137,6 +137,9 @@ the unified Persona identity system, and non-combat scene rounds.
   are allowed (up to `max_actions_per_round`). `succor_target` FK (`SceneRoundParticipant`, #1744)
   names the ally this declaration shelters from a round-ticked hazard, paired with a cached
   `succor_resolution` float (this round's graded Succor outcome, read by `get_cover_for`).
+  `is_rally` (#3771) marks the record of a Rally outside a fight: it counts against no action limit,
+  and a second one that round is refused with "You cannot try Rally again yet.". Break Free inside a
+  scene round is likewise once a turn ("You cannot try Break Free again yet.").
   `interpose_target` FK (`SceneRoundParticipant`, #1316) names the ally this declaration guards
   against out-of-combat sudden harm — the scene-round sibling of `succor_target` — but has no
   paired resolution-cache field: `resolve_pending_interpose_harm` reads it directly at round
@@ -356,6 +359,8 @@ bootstrapped so they get a genuine declare-then-resolve window before it lands.
 Key service functions for scene round lifecycle:
 - `actions_this_round(scene_round, participant) -> int`: Declaration count for a participant this round.
 - `distinct_actors_this_round(scene_round) -> int`: Number of distinct participants with declarations.
+  Both skip a Rally record (`is_rally`, #3771): a Rally uses a social slot of its own, once a round
+  for each helper, and `resolve_scene_round` keeps the record until the round advances.
 - `record_pose_order_action(scene_round, participant, target_persona=None)`: Write an `is_immediate=True`
   ledger row for a POSE_ORDER action.
 - `advance_pose_order_round_if_quorum(scene_round) -> SceneRound`: Advance `round_number` when distinct

@@ -81,7 +81,8 @@ They do not use the command system, dispatchers, or handlers.
   REGISTRY actions: `FleeAction`/`CoverAction`/`InterposeAction`/`SuccorAction`/
   `UseItemManeuverAction`/`ReadyAction`/
   `UpgradeComboAction`/`RevertComboAction`/`JoinEncounterAction`/`LeaveEncounterAction`/
-  `RallyAction`/`DemoralizeAction`/`TauntAction`/`ParleyAction` (social maneuvers, #1590/#1591)/
+  `RallyAction` (takes only the social action, #3771)/`DemoralizeAction`/`TauntAction`/`ParleyAction`
+  (social maneuvers, #1590/#1591)/
   `ChargeAction`/`JoustAction` (mounted, #1843)/`StrikeAction` (key `combat_strike`, #4858:
   wraps `declare_strike`; kwargs `opponent_id` and `weapon_id` (web) or `weapon_name` (telnet),
   neither meaning bare hands; telnet `strike <opp> [with <weapon>]` / `combat strike`, web

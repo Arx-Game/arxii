@@ -11,19 +11,24 @@
 
 ### Magic
 
-- **Charged rooms (#3771, ADR-3771-A, ADR-3771-B):** a room's resonance charge reads as
-  named bands (`ResonanceChargeStep`, tuning: `rank`, `name`, `starts_at`, `match_power`,
-  `dwell_corruption`) only to a character who senses it (a resonance she holds, or a
-  `PrimumSighting` with `resonance` set, written by the Magesight effect `REVEAL_PRIMUM`).
-  `ResonanceAlignmentBoonTier` also holds hindrance rows for an opposed pairing where the place
-  acts; `ResonanceEnvironmentConfig.resonance_match_power_cap` caps matched power. Services:
-  `resonance_charge.py` (`charge_rows_for`, `perceived_resonance_ids`, `reveal_charge`),
-  `resonance_match.py` (`resonance_match_lines`, read for the one resonance a cast is worked in,
-  ADR-5231), `place_dwell.py` (`tick_place_dwell`),
-  `resonance_environment.py` (`room_resonance_values`, `environment_acts_unopposed`,
-  `refresh_resonance_alignment`); `round_services._tick_end_of_round`. `CorruptionSource.PLACE`;
-  the `charge` block of `room_state`; cast card line kind `match`. Details:
-  [magic.md](magic.md) "Charged rooms".
+- **Abyssal places and room charge (#3771, ADR-3771-A, ADR-3771-B, ADR-3771-C, ADR-3771-D,
+  ADR-3771-E):** a charge step (`ResonanceChargeStep`: `rank`, `name`, `starts_at`,
+  `resist_difficulty_level`, `kindled_strength`, `added_share`, `failure_harm`, `botch_harm`; a blank
+  effect is off) names how charged a room is, and only a character who senses the charge reads the
+  word (`services/resonance_charge.py`: `charge_rows_for`, `perceived_resonance_ids`,
+  `reveal_charge`, `place_charge_step`, `place_resonance`, `place_share_percent`; `PrimumSighting`
+  with `resonance` set; the `charge` block of `room_state`). An `AffinityInteraction` with a
+  `place_condition` and `fortified_condition` makes a place test casts of its source affinity.
+  `services/place_conditions.py` is the only writer of a character's stage (`place_tests`,
+  `reconcile_place_conditions`, `resist`, `move_one_level`, `worsen`, `abyss_for_cast`,
+  `tell_abyss_added`, `harm_from_place`, `harm_for_severe_resists`,
+  `reset_place_stages_for_room`); `ScenePlaceStage` keeps the stage for a scene.
+  `use_technique(deliberate=, prior_place_resists=, prior_worth_by_affinity=)` and
+  `resist_place_for_affinities(before_rolling=, pull_only=)` roll the resist on casts and pulls;
+  `conditions.services.place_cast_scope` limits a place condition's check modifiers to casts of its
+  own affinity. Config: `ResonanceEnvironmentConfig.resist_check_type`, `resist_fatigue_cost`,
+  `harm_damage_type`. Break Free, both Rallies and treatments move one level. Details:
+  [magic.md](magic.md) "Abyssal places and room charge".
 - **Substances and Primum (#5018, #5125, ADR-5018, ADR-5125):** `Substance` is one shared
   staff-authored list that a major `Gift.substance` (null on a minor gift), a lair's
   `PlacePrimum`, a creature kind's `CreaturePrimum`, a Primum `ItemTemplate.primum_substance`
@@ -167,18 +172,22 @@
 - **Kindled resonances (#5124) [BUILT & WIRED]:** a resonance is kindled when one of its staff-authored
   `KindlingSituation` rows holds (`models/kindling.py`: set on a `resonance` or once on an `affinity`;
   `strength` a rank; `reason_text`), or a Rally or a GM kindled it (`Kindling`, `source`
-  RALLY/GM, ends with its fight or scene). Staff author `KindledStrengthTier` (rank, name, `min_bond_tier`,
+  RALLY/GM, ends with its fight or scene). Since #3771 the strongest of each kind of source
+  (`KindlingKind` plus RALLY and GM) counts and the kinds add, capped at the highest written tier
+  (ADR-3771-C). Staff author `KindledStrengthTier` (rank, name, `min_bond_tier`,
   `min_severity`, `pull_levels`, `give_in_max_depth`, `give_in_bonus_percent`, `give_in_ease_tenths`,
   `dig_deep_scale_percent`, `earn_percent`, and since #5231 `cast_power`), the singleton `KindlingConfig` (`harm_property`, and since #5327 `recorded_act_days`),
   `KindledDeedAward`, `AnimaRitualResonanceAward` and `RallyKindlingStrength` on one admin page; `Resonance.feeling` (Property FK)
   and `missions.MissionTheme` (`themes` on `MissionTemplate` and `MissionOption`) feed the
-  situations. Six new covenants `Situation` members (`THREAD_ANCHOR_PRESENT`, `OWN_FEELING`,
-  `SHARED_FEELING`, `TARGET_IN_STATE_THEY_CAUSED`, `SOMEONE_IN_TROUBLE`, `MISSION_THEME`; `Situation`
-  now has 32 values) also serve vow perks, and `SituationRequirementMixin` gained `mission_theme`
-  and `enemies_only`. Reads (`services/kindling.py`): `kindled_resonances`, `kindled_for`,
-  `kindled_resonances_now`, `kindling_context_for`, `kindled_tiers`, `kindled_resonances_for_acts`;
+  situations. Seven kindling `Situation` members (`THREAD_ANCHOR_PRESENT`, `OWN_FEELING`,
+  `SHARED_FEELING`, `TARGET_IN_STATE_THEY_CAUSED`, `SOMEONE_IN_TROUBLE`, `MISSION_THEME` and, since
+  #3771, `PLACE_CHARGED`; `Situation` has 33 values). The first six also serve vow perks
+  (`PLACE_CHARGED` is in `KINDLING_ONLY_SITUATIONS`), and `SituationRequirementMixin` gained
+  `mission_theme` and `enemies_only`. Reads (`services/kindling.py`): `kindled_resonances`, `kindled_for`,
+  `kindled_resonances_now`, `kindling_context_for`, `kindled_resonances_for_acts`;
   types `KindledResonance`, `KindlingAct`, `KindlingEvidence`, `KindlingActKind`. Uses: drawing
-  strength (`resolve_pull_effects(kindled=)`, `pull_kindled_tiers`, `CombatPullThread.kindled_strength`),
+  strength (`resolve_pull_effects(kindled=)`, `pull_kindling` in `services/resonance.py`, returning `PullKindling`,
+  `CombatPullThread.kindled_strength`),
   giving in (`fury.give_in_strength`, `give_in_refusal`; `CommittingDeclaration.fury_resonance`
   replaced `fury_anchor`), Dig deep and Rally by resonance (`dig_deep(participant, resonance=)`,
   `declare_rally(..., resonance=)`, `CombatRoundAction.rally_resonance`, `record_rally_kindling`), GM
@@ -1598,11 +1607,17 @@ Persistent states that modify capabilities, checks, and resistances with stage p
   `world/conditions/handlers.py`, installed as `@cached_property` on `ObjectParent`).
   `CharacterConditionHandler.active` mirrors `get_active_conditions`. `.invalidate()`
   wired into all `world/conditions/services.py` mutation sites.
+- **Place conditions and Break Free (#3771):** `place_cast_scope`, `place_condition_penalty`,
+  `is_place_condition`, `place_test_for`, `can_break_free`, `resist_attempt_spent`,
+  `rally_attempt_spent` (`ConditionInstance.last_rally_attempt_at`); the condition APIs, `look` and the
+  combat reads hide a condition from a bearer who does not know of it (`is_aware`). See
+  [conditions.md](conditions.md) "Break Free and Rally".
 - **Key Functions:** `apply_condition()`, `remove_condition()`, `get_capability_status()`,
   `get_check_modifier()`, `get_resistance_modifier()`, `process_round_start()`,
   `process_round_end()`, `process_damage_interactions()` (wired into combat #2018), `get_treatment_candidates()`,
   `perform_treatment()` (routes `mend_on_*` through `world.vitals.services.mend_wound()`
-  alongside its existing severity-decay path, #2644; `mend_cap_fraction=` is the mend's own
+  alongside its existing severity-decay path, #2644, except against a place condition, which any
+  positive reduction moves one level, #3771; `mend_cap_fraction=` is the mend's own
   share of the wound, #4600), `is_magical_treatment(treatment, *, technique_driven=False)`
   (#4450, #4600: the one test for magical versus mundane first aid, read by the Magical treatment
   skills and the `treat` path's mend fraction), `get_effective_capability_value()`
@@ -4639,6 +4654,8 @@ without one stands at the threshold (marked in the Here panel, not addressable r
       `.first()` unambiguous. Consumed by `SceneDetailSerializer.get_active_round` (#1467).
     - `actions_this_round(scene_round, participant) -> int` — declaration count for a participant.
     - `distinct_actors_this_round(scene_round) -> int` — distinct participants with declarations this round.
+      Both skip a Rally record (`SceneActionDeclaration.is_rally`, #3771): a Rally is a social slot
+      of its own, once a round for each helper.
     - `record_pose_order_action(scene_round, participant, target_persona=None)` — write an `is_immediate=True` ledger row.
     - `advance_pose_order_round_if_quorum(scene_round) -> SceneRound` — advance `round_number` when quorum met (round stays DECLARING).
     - `scene_round_is_complete(scene_round) -> bool` — quorum-gated (#1480): True when ≥ `ceil(advance_quorum_pct / 100 × present_active_count)` present ACTIVE `can_act` participants have a deferred (`is_immediate=False`) declaration; at 100 reduces to unanimity. Absent and present-`not can_act` participants are implicit passes.
@@ -9387,7 +9404,8 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   (`ThreatPoolEntry.taunt_potency` per pool entry, no damage, resolved in
   `npc_action._resolve_npc_taunt_on_target`; acts on player characters only, so an entry aimed
   at an opponent is skipped; one per target per round), Rally (`rally._surge_rallied_ally`:
-  the Rally roll is the tuning's `check_type` against the fixed `RALLY_BASE_DIFFICULTY`, which
+  the Rally roll is the tuning's `check_type` against `RALLY_BASE_DIFFICULTY`, or the place's
+  difficulty when the ally carries a place condition and it is higher (#3771), which
   the roll line shows, and its outcome picks the band; the rallier's "Rally: surge intensity" maneuver
   effect (base 100, a percentage) scales the intensity by value / 100, `apply_rolled_surge(vow_scaled=True)`, #4739, #4783), and a hurt bonded ally
   (`escalation.apply_ally_hurt_surge`, fired by `ally_hurt_spike_handler` from the
@@ -9734,7 +9752,10 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
     enemy opponents it resolves on, after damage; `CombatTechniqueResolution.morale_shifts`
     carries the state changes (#4619)
   - `declare_rally` / `declare_demoralize` / `declare_taunt` / `declare_parley`
-    (`world/combat/services/`) — arm the four social-combat `CombatRoundAction`s
+    (`world/combat/services/`) — arm the four social-combat `CombatRoundAction`s. Since #3771
+    `declare_rally` takes only the social action: it sets `CombatRoundAction.rally_target`
+    beside a physical or mental focused action, writes no maneuver, and the Rally resolves after
+    the rallier's main action (`rally_survives`; `ParticipantSerializer.rally_eases`)
   - `_resolve_rally` / `_resolve_demoralize` / `_resolve_taunt` / `_resolve_parley` —
     round-tick resolution in `_resolve_pc_action`; roll stat+skill(+spec) checks via
     `collect_check_modifiers` + `perform_check`, with Composure defense
@@ -10296,7 +10317,7 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
     `focused_ally_target__in=[participant, None]` never actually matched a guard-anyone
     declaration — Django drops a `None` `__in` member instead of adding `OR IS NULL`. Both
     now use `Q(focused_ally_target=participant) | Q(focused_ally_target__isnull=True)`.
-- **Enums:** `CombatManeuver` (FLEE / COVER / YIELD / INTERPOSE / SUCCOR / ENGAGE / DISENGAGE / RALLY / DEMORALIZE / TAUNT / PARLEY / USE_ITEM), `OpponentMoraleState` (STEADY / FALTER / BREAK — derived, `world.combat.morale`), `RoundStatus` (shared with
+- **Enums:** `CombatManeuver` (FLEE / COVER / YIELD / INTERPOSE / SUCCOR / ENGAGE / DISENGAGE / RALLY / DEMORALIZE / TAUNT / PARLEY / USE_ITEM; `RALLY` is no longer written since #3771, readers use `CombatRoundAction.rally_target`), `OpponentMoraleState` (STEADY / FALTER / BREAK — derived, `world.combat.morale`), `RoundStatus` (shared with
   `world.scenes.constants`; combat uses the same enum — DECLARING / RESOLVING / BETWEEN_ROUNDS /
   COMPLETED), `OpponentTier`, `ClashFlavor`, `EncounterOutcome`
 - **API:** `/api/combat/` — GM lifecycle (begin_round, resolve_round, add/remove
@@ -10587,7 +10608,8 @@ through abstract round-based VP mechanics. `Battle` is a 1:1 extension of `scene
   STRIKE's net attrition / ROUT's actual morale loss via `_apply_swarm_losses` (#1841).
   Returns `BattleRoundResult(vp_awarded, units_destroyed, units_routed, casualties,
   unit_losses)`.
-  `BattleTechniqueResolver` is the `resolve_fn` passed to `use_technique`.
+  `BattleTechniqueResolver` is the `resolve_fn` passed to `use_technique`; its roll counts the
+  caster's condition check modifiers and spends once-only ones (#3771).
 - **Round context (`world.battles.round_context`):** `BattleRoundContext(RoundContext)` —
   wired into `get_active_round_context` (after combat branch); `resolve_battle_round_context`
   finds the character's ACTIVE participant in an active-scene battle.
@@ -11162,6 +11184,8 @@ combat, poison, spells, exhaustion, and any damage source.
   - `derive_character_status(sheet) -> str` — compute dead/dying/incapacitated/alive at read time.
   - `process_damage_consequences(character_sheet, damage, ...)` — full survivability pipeline:
     knockout check → death check → permanent wound check; each tier rolls the configured pool.
+    `spare_death=True` skips the death check; `apply_resolved_damage(..., lethal=False)` passes it and
+    stops health at 1, so such harm never kills (#3771).
     The wound tier now actually applies conditions (#2644 — closed the audit's central gap) and
     stamps `WoundDetails` on each applied instance via `_record_wound_details`.
   - `mend_wound(healer_sheet, target_sheet, wound_instance, amount, cap_fraction=None) -> int`

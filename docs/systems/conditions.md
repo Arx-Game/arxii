@@ -724,6 +724,9 @@ instance.effective_severity # severity * stage.severity_multiplier
 - `GET /api/conditions/character/summary/` - Conditions with aggregated effects (capabilities, checks, resistances, turn order, aggro)
 - `GET /api/conditions/character/observed/?target_id=X` - Conditions visible to observers
 
+The character reads leave out a condition the bearer does not know of (see "Unaware conditions are
+hidden from their bearer").
+
 Note: Conditions are applied through game logic, not directly through the API.
 
 **GM fiat apply/remove (#2118, #3431)** rides the REGISTRY action dispatch seam instead
@@ -938,6 +941,38 @@ drives `in_control`, consent and form revert. `breakable_condition_filter()` in
 `world/conditions/services.py` is `alters_behavior OR self_shakeable` and is used by
 `BreakFreeAction`, `RallyAction` and `process_break_free_tick`; `RevealConditionAction` stays on
 `alters_behavior`. Conditions still need a `break_free_mode` other than NONE.
+
+## Break Free and Rally (#2706, #3771) [BUILT & WIRED]
+
+- **Break Free.** `attempt_break_free` refuses a second try with "You cannot try Break Free again
+  yet.": one try a turn inside a fight or scene round, else one every
+  `FREEFORM_RESIST_COOLDOWN_SECONDS` (`resist_attempt_spent`, `stamp_resist_attempt`,
+  `last_resist_attempt_at`). The combat tick (`in_combat_tick=True`) has no limit.
+- **Rally is limited apart.** `rally_attempt_spent` and `stamp_rally_attempt` use
+  `ConditionInstance.last_rally_attempt_at`, so a Rally and the bearer's Break Free never block each
+  other. In a scene round the limit is one Rally a round for each helper, kept as an `is_rally`
+  declaration that costs no action.
+- **Aiming a Rally.** `RallyAction` (key `rally`) takes the character (telnet) or a persona id (web),
+  and an optional `condition_id`; `rally_target_instance(target, condition_id=)` otherwise picks the
+  worst breakable condition the target knows of. The persona menu offers a `rally` item listing the
+  target's visible, breakable, known conditions (`PersonaMenuCondition`).
+- **Place conditions** (`is_place_condition`, `place_test_for`; `docs/systems/magic.md` "Abyssal places
+  and room charge"). Break Free rolls the place's resist, a landed Rally moves the bearer one level
+  toward Fortified, and any treatment that would reduce severity moves one level at no less than the
+  place's difficulty.
+- **Web.** `ConditionInstanceSerializer` carries `can_break_free` and `condition_name`;
+  `OwnConditionsPanel` ("Your conditions") and the combat turn show a Break Free button through
+  `ConditionRow`, and `RallyDialog` opens from the persona menu.
+- **Casting penalties.** `place_cast_scope(caster_id, affinity_id, exempt_condition_ids)` is the only
+  context in which a place condition's `ConditionCheckModifier` rows count: on the bearer's own cast
+  of the pairing's source affinity. Every other condition counts on every roll.
+
+## Unaware conditions are hidden from their bearer (#3771) [BUILT & WIRED]
+
+A `ConditionInstance` with `is_aware=False` is left out of these reads when its bearer is the one reading: the
+`CharacterConditionsViewSet` list, summary and own `observed` read, `ConditionInstanceViewSet`, the
+bearer's `look` at themselves, their own combat participant row and round summary, the combat outcome
+detail rows, and the persona menu's Rally list. Staff and the encounter's GM still see it in combat.
 
 ---
 
