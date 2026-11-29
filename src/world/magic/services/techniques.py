@@ -1478,8 +1478,11 @@ def _place_addition_for_cast(  # noqa: PLR0913 - one cast's inputs, all keyword
     resisted = _drawing_resist(
         place_resists, cast_resonance.affinity_id if cast_resonance is not None else None
     )
+    if resisted is None:
+        return None
+    # Read only once a roll adds something: an ordinary cast pays no query for it.
     sheet = _get_character_sheet(character)
-    if resisted is None or sheet is None:
+    if sheet is None:
         return None
     drawn = abyss_for_cast(sheet, resisted)
     if drawn is None:
