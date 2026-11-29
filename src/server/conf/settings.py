@@ -572,6 +572,8 @@ SPECTACULAR_SETTINGS = {
         # The place warnings' `stage` and `place_hint_stage` (#3771), pinned so neither
         # collides with another `stage` field's choices.
         "PlaceStageEnum": "world.magic.constants.PlaceStage.choices",
+        # A path's numbered `stage` keeps the name it had before the one above.
+        "StageEnum": "world.classes.models.PathStage.choices",
         "ChangeEnum": "world.standoffs.constants.ProfileChange.choices",
         # A help text version's `field` (#5346) shares its field name with the profile text
         # version's `field`; both pinned so the profile one keeps the name FieldEnum instead
