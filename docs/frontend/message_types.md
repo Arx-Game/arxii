@@ -15,8 +15,9 @@ under that feed kind (`frontend/src/game/feedKinds.ts`), and telnet prints the t
 
 ### Place warnings (`warning`, #3771)
 
-A line from a place that tests casts has `"type": "warning"`. The web draws it amber, or green when
-the frame also has `"tone": "good"`. No default filter chip owns the kind, so only All hides it.
+A line from a place that tests casts has `"type": "warning"`. The web draws it amber, green when
+the frame also has `"tone": "good"`, or red when it has `"tone": "bad"`. No default filter chip owns
+the kind, so only All hides it.
 
 A warning that reports a change to the character's own conditions also carries
 `"conditions_changed": true`, and the web re-reads the character's conditions and cast cards on any

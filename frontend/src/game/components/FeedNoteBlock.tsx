@@ -147,12 +147,10 @@ function FeedNoteBody({ note, time }: { note: FeedNote; time: string }) {
   }
 
   if (kind === 'warning') {
+    // A line's tone takes the colour of the stage that reads the same way.
+    const stage = note.tone ? { good: 'fortified', bad: 'second' }[note.tone] : 'first';
     return (
-      <div
-        data-testid="feed-note"
-        data-kind={kind}
-        className={placeHintTone(note.tone === 'good' ? 'fortified' : 'first')}
-      >
+      <div data-testid="feed-note" data-kind={kind} className={placeHintTone(stage)}>
         <EvenniaMessage content={note.content} presentation="prose" />
         <span className="sr-only">{time}</span>
       </div>

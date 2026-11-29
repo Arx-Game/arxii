@@ -916,6 +916,12 @@ describe('useGameSocket text frames become feed notes (#3856)', () => {
     });
   });
 
+  it.each(['good', 'bad'])('keeps the %s tone of a place warning (#3771)', async (tone) => {
+    await deliver(['text', ['The place presses on you.'], { type: 'warning', tone }]);
+
+    expect(noteDispatches()[0]).toMatchObject({ note: { kind: 'warning', tone } });
+  });
+
   it('files an untyped text frame as a system note', async () => {
     await deliver(['text', ['You are now logged in.'], {}]);
 

@@ -1216,10 +1216,11 @@ function legacyFeedNote(
       ? { personaId: fromPersonaId, name: fromName }
       : undefined;
   const kind = classifyText(kwargs?.type, kwargs?.category);
+  const tone = kwargs?.tone === 'good' || kwargs?.tone === 'bad' ? kwargs.tone : undefined;
   return {
     kind,
     content: message.content,
-    ...(kind === 'warning' && kwargs?.tone === 'good' ? { tone: 'good' as const } : {}),
+    ...(kind === 'warning' && tone ? { tone: tone as 'good' | 'bad' } : {}),
     ...(subject ? { subject } : {}),
     ...(from ? { from } : {}),
     ...(from && kwargs?.outgoing === true ? { outgoing: true } : {}),

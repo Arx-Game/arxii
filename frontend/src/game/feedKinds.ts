@@ -55,7 +55,7 @@ export function classifyInteraction(mode: string): FeedKind {
  * (the login line too), and the narrative
  * service sends `narrative` or `gemit`, both ambience here. `ooc <message>`
  * sends `ooc`, a player talking out of character to the room (#4337), and a place that tests
- * casts sends `warning` (#3771; `kwargs.tone: 'good'` marks good news). A narrative frame
+ * casts sends `warning` (#3771; `kwargs.tone` is `'good'` or `'bad'` news). A narrative frame
  * also carries its `category` (#3779); the `visions` category is the one lane
  * with its own kind, `vision`, so the treatment reserved for a god's message
  * reaches the feed at the delivery moment. A frame with no type, or one this

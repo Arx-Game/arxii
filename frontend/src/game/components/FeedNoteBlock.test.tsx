@@ -85,6 +85,7 @@ describe('FeedNoteBlock (#3856)', () => {
   it.each([
     [undefined, 'text-amber-700'],
     ['good', 'text-emerald-600'],
+    ['bad', 'text-red-600'],
   ] as const)('colours a warning with tone %s (#3771)', (tone, colour) => {
     render(<FeedNoteBlock note={{ ...note('warning', 'This place watches you.'), tone }} />);
 
