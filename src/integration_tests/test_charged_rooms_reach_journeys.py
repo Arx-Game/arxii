@@ -34,7 +34,7 @@ from integration_tests.test_charged_rooms_journeys import (
     RALLY_MISSED,
     RALLY_SPENT,
     UNCHANGED,
-    WEAKENS,
+    UNCHANGED_GRACE,
     WORSENS,
     _AbyssalPlace,
     _GettingClearCase,
@@ -285,7 +285,7 @@ class PayingASocialPullInAPlace(_AbyssalPlace):
             self.accepted(asked)
 
         self.assertEqual(len(self.resists(seen)), 1)
-        self.assertPlaceLines(orrin, since, resisted("Failure", HARMED, WEAKENS))
+        self.assertPlaceLines(orrin, since, resisted("Failure", HARMED))
         self.assertEqual(self.health(orrin), 40)
         self.assertEqual(self.fatigue(orrin) - before, 3)
 
@@ -309,8 +309,7 @@ class PayingASocialPullInAPlace(_AbyssalPlace):
         gained = self.corruption(orrin) - corrupted
         self.assertGreater(power, 0)
         self.assertGreater(gained, 0)
-        # The pull's roll draws the Abyss and calls nothing weakened; the Celestial cast
-        # rolls its own first stage.
+        # The pull's roll draws the Abyss; the Celestial cast rolls its own first stage.
         expected = [
             *resisted(
                 "Failure",
@@ -318,7 +317,7 @@ class PayingASocialPullInAPlace(_AbyssalPlace):
                 f"Your cast is stronger: +{power} power.",
                 f"You gain {gained} corruption.",
             ),
-            *resisted("Failure", UNCHANGED, WEAKENS),
+            *resisted("Failure", UNCHANGED_GRACE),
         ]
         self.assertPlaceLines(orrin, since, expected)
         self.assertEqual(self.health(orrin), 50)
@@ -551,8 +550,8 @@ class AJoustInAPlace(_AbyssalPlace):
         }
         # Celestial at its second stage, Primal at its first.
         self.assertEqual(penalties, {orrin.pk: -15, hollis.pk: -5})
-        self.assertPlaceLines(orrin, marks[orrin.pk], resisted("Failure", HARMED, WEAKENS))
-        self.assertPlaceLines(hollis, marks[hollis.pk], resisted("Failure", UNCHANGED, WEAKENS))
+        self.assertPlaceLines(orrin, marks[orrin.pk], resisted("Failure", HARMED))
+        self.assertPlaceLines(hollis, marks[hollis.pk], resisted("Failure", UNCHANGED))
         self.assertEqual((self.health(orrin), self.health(hollis)), (40, 50))
 
 
@@ -599,7 +598,7 @@ class ACompelledStrikeIsNotTested(_CompelledMiraInAPlace):
             self.resolve()
 
         self.assertEqual(len(self.resists(seen)), 1)
-        self.assertPlaceLines(self.mira, since, resisted("Success", UNCHANGED, WEAKENS))
+        self.assertPlaceLines(self.mira, since, resisted("Success", UNCHANGED))
 
 
 class ARallyUnderCompulsion(_CompelledMiraInAPlace):
@@ -706,7 +705,8 @@ class OneRallyASceneRound(_RallyingHere):
         self.assertTrue(landed.success, landed.message)
         self.assertEqual(
             landed.message,
-            "Your Rally succeeds. Brin is Fortified against this place for the rest of the scene.",
+            "Your Rally succeeds. Brin is Fortified against Pulled Instincts "
+            "for the rest of the scene.",
         )
 
 
@@ -785,7 +785,7 @@ class WhatThePayloadsCarry(_PlaceFightCase):
         ]
 
     def test_the_cast_card_and_its_picker_carry_each_warnings_stage(self) -> None:
-        second = "Celestial casting is at the second stage here."
+        second = "Celestial casting has grown even more dangerous here."
 
         self.assertEqual(self.warnings(self.rebuke), [(second, "second"), (CARD_HARMS, "second")])
         self.assertEqual(self.warnings(self.briar), [(CARD_DANGEROUS, "first")])
@@ -825,7 +825,7 @@ class WhatThePayloadsCarry(_PlaceFightCase):
             },
             {
                 "Lantern": (
-                    f"Celestial casting is at the second stage here. {CARD_HARMS}",
+                    f"Celestial casting has grown even more dangerous here. {CARD_HARMS}",
                     "second",
                 ),
                 "Yearning": (CARD_DANGEROUS, "first"),

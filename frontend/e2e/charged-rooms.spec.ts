@@ -5,7 +5,7 @@ import { test, expect, type Browser, type Page } from '@playwright/test';
  *
  * Needs the rows `integration_tests.live_seeds.seed_charged_rooms_spec` writes into an `rt_`
  * database: Sefa (mostly Primal, holds Dread) in the Cloister Yard beside the Drowned
- * Reliquary (Dread charged to 60, the Heavy step), Orrin already inside it, and a scene
+ * Reliquary (Dread charged to 60, the third charge step), Orrin already inside it, and a scene
  * running there. The seed forces results through difficulty: every roll Sefa makes against
  * the place fails without worsening her stage, and Orrin's Rally lands. Seed again before
  * each run. Runs with `--config e2e.backend.config.ts`; it is not part of CI.
@@ -26,13 +26,12 @@ const STILL_FORTIFIED = 'You are still Fortified against this place.';
 const KINDLED_REASON = 'This place is charged with the Abyss';
 const CARD_DANGEROUS = 'This place is dangerous to Primal casting.';
 const CARD_FORTIFIED = 'You are Fortified: this place does not test this cast.';
-const UNCHANGED = 'Your stage does not change.';
-const WEAKENS = 'The place weakens this cast.';
+const UNCHANGED = 'Pulled Instincts is unchanged.';
 const RESIST_FAILURE = 'Resist: Failure';
 const FATIGUE = 'Mental fatigue +3.';
-const BREAK_FREE_SPENT = 'You cannot try Break Free again yet.';
-const RALLY_SENT = `Your Rally succeeds. ${SEFA.name} is Fortified against this place for the rest of the scene.`;
-const RALLY_READ = `${ORRIN.name} rallies you. You are Fortified against this place for the rest of the scene.`;
+const BREAK_FREE_SPENT = 'You must wait before acting again.';
+const RALLY_SENT = `Your Rally succeeds. ${SEFA.name} is Fortified against Pulled Instincts for the rest of the scene.`;
+const RALLY_READ = `${ORRIN.name} rallies you. You are Fortified against Pulled Instincts for the rest of the scene.`;
 
 type Who = typeof SEFA;
 
@@ -128,7 +127,7 @@ test.describe('an Abyssal place', () => {
     const conditions = page.getByTestId('own-conditions-panel');
     await expect(conditions).toContainText('Pulled Instincts · Uneasy', { timeout: 15000 });
     await expect(conditions.getByRole('button', { name: 'Break Free' })).toBeVisible();
-    await expect(page.getByTestId('charge-row')).toContainText('Dread: Heavy');
+    await expect(page.getByTestId('charge-row')).toContainText('Dread: <Charge Step 3>');
     const resonances = page.getByTestId('kindled-resonances-panel');
     await expect(resonances).toContainText('Kindled, strong', { timeout: 15000 });
     await expect(resonances).toContainText(KINDLED_REASON);
@@ -149,7 +148,6 @@ test.describe('an Abyssal place', () => {
     await expect(lines).toContainText(UNCHANGED, { timeout: 20000 });
     await expect(lines).toContainText(TECHNIQUE);
     await expect(lines).toContainText(RESIST_FAILURE);
-    await expect(lines).toContainText(WEAKENS);
     await expect(lines).toContainText(FATIGUE);
     await scene.screenshot({ path: test.info().outputPath('03-cast-result.png'), fullPage: true });
   });

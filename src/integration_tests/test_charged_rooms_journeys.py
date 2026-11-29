@@ -1,6 +1,6 @@
 """Journeys for Abyssal places (#3771): the ten behaviours of the spec's verification list.
 
-The Drowned Reliquary is charged with Dread (Abyssal) at 60, which reads as the Heavy charge
+The Drowned Reliquary is charged with Dread (Abyssal) at 60, which reads as the third charge
 step. Staff have written the step's numbers as the demo draws them: a resist difficulty, the
 kindled strength Strong, an added Abyssal share of 20, 10 harm on a failure and 20 on a
 Critical Failure. A Primal caster there carries "Pulled Instincts" (Uneasy, then Overrun;
@@ -199,40 +199,40 @@ KINDLED_REASON = "This place is charged with the Abyss"
 
 # Player copy from the demo, as the plan's Global Constraints list it.
 CARD_DANGEROUS = "This place is dangerous to Primal casting."
-CARD_SECOND = "Primal casting is at the second stage here."
-CARD_ADDS = "A failed resist adds the Abyss to this cast."
-CARD_HARMS = "A failed resist harms you."
+CARD_SECOND = "Primal casting has grown even more dangerous here."
+CARD_ADDS = "You may be touched by the Abyss if you persist."
+CARD_HARMS = "You may be devoured by the Abyss if you persist."
 CARD_FORTIFIED = "You are Fortified: this place does not test this cast."
-UNCHANGED = "Your stage does not change."
-WEAKENS = "The place weakens this cast."
+UNCHANGED = "Pulled Instincts is unchanged."
+UNCHANGED_GRACE = "Beset Grace is unchanged."
 NO_PENALTY = "This cast has no penalty."
-FORTIFIED_LINE = "You are Fortified against this place for the rest of the scene."
-WORSE_ADDS = "The place weakens this cast more. From now on a failed resist adds the Abyss."
+FORTIFIED_LINE = "You are Fortified against Pulled Instincts for the rest of the scene."
+WORSE_ADDS = "The Abyss is seeping into your magic. Persist at your peril."
 NOTHING_ADDED = "Nothing is added to this cast."
-ADDED = "The Abyss is added to this cast."
-MORE_ADDED = "More of the Abyss is added to this cast."
+ADDED = "Abyssal magic has infected your working."
+MORE_ADDED = "More of the Abyss has infected your working."
 HARMED_BY = "The place harms you:"
 HARMED = f"{HARMED_BY} 10 harm."
 #: The harm of a Critical Failure at low health, and what it did (demo screen 3).
 HARMED_TO_ONE = f"{HARMED_BY} 20 harm. Health 14 to 1."
 UNCONSCIOUS = "You fall unconscious."
 FATIGUE = "Mental fatigue +3."
-BREAK_FREE_SPENT = "You cannot try Break Free again yet."
+BREAK_FREE_SPENT = "You must wait before acting again."
 WORSENS = "Pulled Instincts worsens to Overrun."
 EASES = "Pulled Instincts eases to Uneasy."
-RALLY_SPENT = "You cannot try Rally again yet."
+RALLY_SPENT = "You must wait before acting again."
 RALLY_MISSED = "Your words don't seem to reach them."
 
 #: How each line a place writes begins (demo screen 3).
 _PLACE_LINE_STARTS = (
     "Resist:",
-    "Your stage",
     "This cast has",
-    "This pull has",
     "The place",
     "Mental fatigue",
     "Nothing is added",
-    "The Abyss is added",
+    "The Abyss is seeping",
+    "The Abyss has begun",
+    "Abyssal magic has infected",
     "More of the Abyss",
     "Your cast is stronger",
     "From now on",
@@ -247,7 +247,7 @@ def is_place_line(line: str) -> bool:
         line.startswith("You gain ") and "corruption" in line
     ):
         return True
-    return " eases to " in line or " worsens to " in line
+    return line.endswith(" is unchanged.") or " eases to " in line or " worsens to " in line
 
 
 def resisted(result: str, *lines: str) -> list[str]:
@@ -510,7 +510,7 @@ class _PlaceWorld:
         CharacterClassLevelFactory(character=character.sheet_data, level=level, is_primary=True)
 
     def force(self, character, result: str) -> None:
-        """Write the difficulty on the Heavy step that makes ``character``'s next resist come
+        """Write the difficulty on the third charge step that makes ``character``'s next resist come
         out ``result``. The rank read here counts the mental fatigue they carry now."""
         wanted = _RANKS_ABOVE[result]
         penalty = get_fatigue_penalty(character.sheet_data, FatigueCategory.MENTAL)
@@ -841,9 +841,9 @@ class ResistingInBothStages(_AbyssalPlace):
     def test_the_first_stage_row_of_each_result(self) -> None:
         rows = (
             ("Critical Success", [NO_PENALTY, FORTIFIED_LINE], None),
-            ("Success", [UNCHANGED, WEAKENS], 1),
-            ("Partial Success", [UNCHANGED, WEAKENS], 1),
-            ("Failure", [UNCHANGED, WEAKENS], 1),
+            ("Success", [UNCHANGED], 1),
+            ("Partial Success", [UNCHANGED], 1),
+            ("Failure", [UNCHANGED], 1),
             ("Critical Failure", [WORSENS, WORSE_ADDS], 2),
         )
         for index, (result, lines, stage_after) in enumerate(rows):
@@ -854,7 +854,9 @@ class ResistingInBothStages(_AbyssalPlace):
 
                 expected = resisted(result, *lines)
                 self.assertEqual(self.place_lines(cast), expected)
-                self.assertEqual(self.card_styles(cast), ["plain"] * 3 + ["muted"])
+                self.assertEqual(
+                    self.card_styles(cast), ["plain"] * (len(expected) - 1) + ["muted"]
+                )
                 for line in expected:
                     self.assertTold(who, line)
                 self.assertEqual(self.stage_of(who, self.pulled), stage_after)
@@ -870,8 +872,8 @@ class ResistingInBothStages(_AbyssalPlace):
     def test_the_second_stage_row_of_each_result(self) -> None:
         rows = (
             ("Critical Success", [NO_PENALTY, EASES], 1),
-            ("Success", [NOTHING_ADDED, WEAKENS], 2),
-            ("Partial Success", [NOTHING_ADDED, WEAKENS], 2),
+            ("Success", [NOTHING_ADDED], 2),
+            ("Partial Success", [NOTHING_ADDED], 2),
             ("Failure", [ADDED], 2),
             ("Critical Failure", [MORE_ADDED], 2),
         )
@@ -895,12 +897,11 @@ class ResistingInBothStages(_AbyssalPlace):
                         *lines,
                         f"Your cast is stronger: +{power} power.",
                         f"You gain {self.corruption(who)} corruption.",
-                        WEAKENS,
                     ]
-                    styles = ["plain", "strong", "gain", "harm", "plain", "muted"]
+                    styles = ["plain", "strong", "gain", "harm", "muted"]
                 else:
                     expected = lines
-                    styles = ["plain"] * 3 + ["muted"]
+                    styles = ["plain"] * (len(lines) + 1) + ["muted"]
                 self.assertEqual(self.place_lines(cast), resisted(result, *expected))
                 self.assertEqual(self.card_styles(cast), styles)
                 self.assertEqual(self.stage_of(who, self.pulled), stage_after)
@@ -947,7 +948,7 @@ class ResistingInBothStages(_AbyssalPlace):
         self.assertEqual(self.card_lines(orrin, self.briar), [CARD_SECOND, CARD_ADDS])
         self.assertEqual(
             self.card_lines(orrin, self.rebuke),
-            ["Celestial casting is at the second stage here.", CARD_HARMS],
+            ["Celestial casting has grown even more dangerous here.", CARD_HARMS],
         )
 
     def test_an_unconfirmed_soulfray_cast_rolls_nothing(self) -> None:
@@ -1058,7 +1059,7 @@ class ResistingInBothStages(_AbyssalPlace):
 
         self.assertEqual(len(self.resists(seen)), 1)
         self.assertEqual(self.fatigue(sefa), 3)
-        expected = resisted("Success", UNCHANGED, WEAKENS)
+        expected = resisted("Success", UNCHANGED)
         self.assertEqual(self.place_lines(cast), expected)
         self.assertPlaceLines(sefa, since, expected)
 
@@ -1126,8 +1127,9 @@ class PenaltyReach(_AbyssalPlace):
 
     def test_each_cast_takes_only_its_own_affinitys_penalty(self) -> None:
         room_scene = self.scene
-        weakened = resisted("Success", UNCHANGED, WEAKENS)
-        rows = ((self.briar, -5, weakened), (self.rebuke, -7, weakened), (self.grip, 0, []))
+        primal = resisted("Success", UNCHANGED)
+        celestial = resisted("Success", UNCHANGED_GRACE)
+        rows = ((self.briar, -5, primal), (self.rebuke, -7, celestial), (self.grip, 0, []))
         for technique, penalty, lines in rows:
             with self.subTest(technique=technique.name):
                 plain = self.cast_modifier(self.outside, technique, self.yard_scene)
@@ -1279,7 +1281,7 @@ class TheSecondStage(_AbyssalPlace):
 
         failed = self.cast_resisting(orrin, self.rebuke, "Failure")
 
-        self.assertEqual(self.place_lines(failed), resisted("Failure", HARMED, WEAKENS))
+        self.assertEqual(self.place_lines(failed), resisted("Failure", HARMED))
         self.assertEqual(self.health(orrin), 40)
         # The cast still happens.
         self.assertTrue(failed["power_ledger"]["entries"])
@@ -1316,7 +1318,7 @@ class TheSecondStage(_AbyssalPlace):
 
         cast = self.cast_resisting(orrin, self.rebuke, "Critical Failure")
 
-        expected = resisted("Critical Failure", HARMED_TO_ONE, UNCONSCIOUS, WEAKENS)
+        expected = resisted("Critical Failure", HARMED_TO_ONE, UNCONSCIOUS)
         self.assertEqual(self.place_lines(cast), expected)
         self.assertEqual(self.card_styles(cast), ["plain", "harm", "strong", "plain", "muted"])
         self.assertPlaceLines(orrin, since, expected)
@@ -1403,7 +1405,7 @@ class ReflexiveAndDeliberate(_PlaceWorld, _TheCellar):
         self.assertTrue(result.detail.success, result.detail.message)
         self.assertEqual(len(self.resists(seen)), 1)
         self.assertEqual(self.fatigue(self.ondrelle), 3)
-        # A pull with no cast of its own never says a cast is weakened.
+        # A pull with no cast of its own reads the result, the stage and the fatigue.
         self.assertPlaceLines(self.ondrelle, since, resisted("Success", UNCHANGED))
 
     def test_the_automatic_defensive_pull_rolls_nothing(self) -> None:
@@ -1461,7 +1463,7 @@ class AChosenMoveIsDeliberate(_PlaceWorld, _HedgedCellar):
             [r.extra_modifiers for r in seen if r.check_type == self.cast_check.pk], [-5]
         )
         self.assertEqual(self.fatigue(ondrelle), 3)
-        self.assertPlaceLines(ondrelle, since, resisted("Success", UNCHANGED, WEAKENS))
+        self.assertPlaceLines(ondrelle, since, resisted("Success", UNCHANGED))
 
 
 class AnEnchantedStrikeIsDeliberate(_PlaceWorld, _ThrowingField):
@@ -1494,7 +1496,7 @@ class AnEnchantedStrikeIsDeliberate(_PlaceWorld, _ThrowingField):
             [r.extra_modifiers for r in seen if r.check_type == self.cast_check.pk], [-5]
         )
         self.assertEqual(self.fatigue(self.hobb), 3)
-        self.assertPlaceLines(self.hobb, since, resisted("Success", UNCHANGED, WEAKENS))
+        self.assertPlaceLines(self.hobb, since, resisted("Success", UNCHANGED))
 
 
 # 6 -----------------------------------------------------------------------------------
@@ -1769,11 +1771,13 @@ class RallyingOutOfAFight(_GettingClearCase):
             result = self.rally(sefa, "Success")
         self.assertEqual(
             result.detail.message,
-            "Your Rally succeeds. Sefa is Fortified against this place for the rest of the scene.",
+            "Your Rally succeeds. Sefa is Fortified against Pulled Instincts "
+            "for the rest of the scene.",
         )
         self.assertTold(
             sefa,
-            "Orrin rallies you. You are Fortified against this place for the rest of the scene.",
+            "Orrin rallies you. You are Fortified against Pulled Instincts "
+            "for the rest of the scene.",
         )
         self.assertIsNotNone(self.instance(sefa, self.fortified_instincts))
 
@@ -2273,7 +2277,7 @@ class ReplacedBehaviour(_AbyssalPlace):
             told.append([line for line in self.heard(who, since) if is_place_line(line)])
 
         self.assertEqual(modifiers[1] - modifiers[0], -5)
-        self.assertEqual(told, [[], resisted("Success", UNCHANGED, WEAKENS)])
+        self.assertEqual(told, [[], resisted("Success", UNCHANGED)])
 
 
 # 10 ----------------------------------------------------------------------------------
@@ -2368,14 +2372,28 @@ class ReadingARoomsCharge(ResonanceCacheIsolationMixin, JourneyCase):
             )
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.content)
 
+    def test_look_lists_every_sensed_resonance_in_one_sentence(self) -> None:
+        ruin = ResonanceFactory(name="Ruin", affinity=self.dread.affinity)
+        _PlaceWorld.charge(self.chapel, ruin, 1)
+        CharacterResonanceFactory(
+            character_sheet=self.maren.sheet_data, resonance=ruin, balance=5, lifetime_earned=5
+        )
+
+        self.assertIn(
+            "You sense Resonance here: Dread (<Charge Step 4>), Ruin (<Charge Step 1>)",
+            self.telnet(self.maren, "look"),
+        )
+
     def test_a_character_who_holds_the_resonance_reads_a_band_word_and_no_number(self) -> None:
         block = self.charge_block(self.maren)
 
-        self.assertEqual(block["line"], "You sense Dread here: Overwhelming.")
+        self.assertEqual(block["line"], "You sense Resonance here: Dread (<Charge Step 4>)")
         (row,) = block["sensed"]
-        self.assertEqual(row["step_name"], "Overwhelming")
+        self.assertEqual(row["step_name"], "<Charge Step 4>")
         self.assertNotIn("100", str(block))
-        self.assertIn("You sense Dread here: Overwhelming.", self.telnet(self.maren, "look"))
+        self.assertIn(
+            "You sense Resonance here: Dread (<Charge Step 4>)", self.telnet(self.maren, "look")
+        )
 
     def test_a_character_who_holds_nothing_reads_no_line_and_no_heading(self) -> None:
         self.assertEqual(self.charge_block(self.tobias), {"sensed": [], "line": ""})
@@ -2387,7 +2405,8 @@ class ReadingARoomsCharge(ResonanceCacheIsolationMixin, JourneyCase):
         self.cast_magesight()
 
         self.assertEqual(
-            self.charge_block(self.tobias)["line"], "You sense Dread here: Overwhelming."
+            self.charge_block(self.tobias)["line"],
+            "You sense Resonance here: Dread (<Charge Step 4>)",
         )
         self.assertTrue(self.charge_block(self.tobias)["sensed"][0]["from_sighting"])
         # What Tobias's check showed him is his alone: Wick, in the same room, reads nothing.
@@ -2403,7 +2422,9 @@ class ReadingARoomsCharge(ResonanceCacheIsolationMixin, JourneyCase):
         step.name = "Smothering"
         step.save(update_fields=["name"])
 
-        self.assertEqual(self.charge_block(self.maren)["line"], "You sense Dread here: Smothering.")
+        self.assertEqual(
+            self.charge_block(self.maren)["line"], "You sense Resonance here: Dread (Smothering)"
+        )
 
 
 class StaffForms(_PlaceWorld, RefusedAdminSaveCase):
