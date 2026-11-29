@@ -660,6 +660,7 @@ def _charged_rooms_world(  # noqa: PLR0915 - one place and everything staff writ
         ConditionStageFactory,
         ConditionTemplateFactory,
         DamageTypeFactory,
+        HarmConditionFactory,
     )
     from world.covenants.perks.constants import Situation  # noqa: PLC0415
     from world.magic.constants import (  # noqa: PLC0415
@@ -793,6 +794,18 @@ def _charged_rooms_world(  # noqa: PLR0915 - one place and everything staff writ
                 "fortified_condition": fortified,
             },
         )
+    # Only the Celestial pairing harms. Its condition, damage type, flow and trigger carry
+    # placeholder names, for staff to write.
+    devouring = HarmConditionFactory(
+        name="<Place Harm Condition>",
+        category=ConditionCategoryFactory(name="<Place Harm Category>"),
+        damage_type_name=DamageTypeFactory(name="<Place Harm Damage>").name,
+    )
+    harming = AffinityInteraction.objects.get(
+        source_affinity=celestial, environment_affinity=abyssal
+    )
+    harming.harm_condition = devouring
+    harming.save()
     AffinityInteraction.objects.clear_cache()
 
     strong = KindledStrengthTierFactory(rank=2, name="Strong", cast_power=40)
@@ -836,7 +849,6 @@ def _charged_rooms_world(  # noqa: PLR0915 - one place and everything staff writ
     config = get_resonance_environment_config()
     config.resist_check_type = resist_check
     config.resist_fatigue_cost = 3
-    config.harm_damage_type = DamageTypeFactory(name="Spirit")
     config.save()
 
 

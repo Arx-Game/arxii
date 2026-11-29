@@ -6,6 +6,11 @@ with the death step skipped" and "It stops at 1 health, so it can knock a charac
 never kill them." The result table gives a Failure the step's failure harm and a Critical
 Failure the step's botch harm.
 
+A later ruling says how the harm is dealt, in the maintainer's words: "it should be a condition
+that inflicts abyssal damage". The pairing names a harm condition, the step's harm is the
+severity it is applied at, and its trigger deals that severity once. A pairing with no harm
+condition, a blank step harm and an unknown damage type name each deal nothing.
+
 Rule 8, in the maintainer's words: "probably only move one level up with a spectacular success
 or a rally." The levels are the second stage, the first stage and Fortified. The spec's result
 table says which resist moves which way; every other result holds the stage.
@@ -39,7 +44,7 @@ from world.conditions.factories import (
     ConditionConditionInteractionFactory,
     ConditionStageFactory,
     ConditionTemplateFactory,
-    DamageTypeFactory,
+    HarmConditionFactory,
 )
 from world.conditions.models import ConditionInstance, ConditionTemplate
 from world.magic.constants import (
@@ -129,7 +134,8 @@ class PlaceHarmNeverKills(HypothesisTestCase):
             min_size=1,
             max_size=3,
         ),
-        typed=st.booleans(),
+        named=st.booleans(),
+        known_type=st.booleans(),
     )
     # Harm at 1 health, and harm larger than the health left.
     @example(
@@ -137,28 +143,41 @@ class PlaceHarmNeverKills(HypothesisTestCase):
         failure_harm=1,
         botch_harm=_MOST_HARM,
         results=[ResistResult.FAILURE, ResistResult.CRITICAL_FAILURE],
-        typed=True,
+        named=True,
+        known_type=True,
     )
     @example(
         body=(40, 100),
         failure_harm=40,
         botch_harm=None,
         results=[ResistResult.FAILURE],
-        typed=False,
+        named=True,
+        known_type=True,
     )
-    def test_health_stops_at_one_and_nobody_dies(
+    # A flow step that names no damage type deals nothing.
+    @example(
+        body=(40, 100),
+        failure_harm=40,
+        botch_harm=None,
+        results=[ResistResult.FAILURE],
+        named=True,
+        known_type=False,
+    )
+    def test_health_stops_at_one_and_nobody_dies(  # noqa: PLR0913 - one drawn value each
         self,
         body: tuple[int, int],
         failure_harm: int | None,
         botch_harm: int | None,
         results: list[ResistResult],
-        typed: bool,
+        named: bool,
+        known_type: bool,
     ) -> None:
         """Rule 7: "knock out, but not kill, most likely".
 
         Every check the harm leads to is forced to fail, the worst the dice can do. Health
         loses the step's harm for the result and stops at 1, death is never marked and nobody
         starts bleeding out, and harm that reaches the floor still knocks the character out.
+        The harm condition never stays on the character.
         """
         _empty_caches()
         seed_survivability_content()
@@ -171,14 +190,17 @@ class PlaceHarmNeverKills(HypothesisTestCase):
             max_health=max_health,
             base_max_health=max_health,
         )
-        config = get_resonance_environment_config()
-        config.harm_damage_type = DamageTypeFactory() if typed else None
-        config.save(update_fields=["harm_damage_type"])
+        harm_condition = None
+        if named:
+            harm_condition = HarmConditionFactory(
+                damage_type_name=None if known_type else "No such damage"
+            )
+        deals = named and known_type
         step = ResonanceChargeStepFactory(
             rank=1, starts_at=1, failure_harm=failure_harm, botch_harm=botch_harm
         )
         test = PlaceTest(
-            pairing=AffinityInteractionFactory(),
+            pairing=AffinityInteractionFactory(harm_condition=harm_condition),
             step=step,
             instance=None,
             stage=PlaceStage.SECOND,
@@ -196,14 +218,15 @@ class PlaceHarmNeverKills(HypothesisTestCase):
                 fatigue_charged=0,
             )
             with force_every_check_outcome(_outcome(-1)):
-                dealt = harm_from_place(sheet.character, resisted)
-            expected_health = max(expected_health - (amount or 0), 1)
+                lost = harm_from_place(sheet.character, resisted)
+            before = expected_health
+            if deals:
+                expected_health = max(before - (amount or 0), 1)
 
             vitals.refresh_from_db()
-            # What the place reports is the step's harm, which its line names even when the
-            # stop at 1 health cut it: demo screen 3 reads "20 harm. Health 14 to 1.".
-            # Nothing in this world soaks or resists the damage.
-            self.assertEqual(dealt, amount or 0)
+            # What the place reports is the health actually lost, which the stop at 1 health
+            # can cut. Nothing in this world soaks or resists the damage.
+            self.assertEqual(lost, before - expected_health)
             self.assertEqual(vitals.health, expected_health)
             self.assertGreaterEqual(vitals.health, 1)
             self.assertEqual(vitals.life_state, CharacterLifeState.ALIVE)
@@ -215,8 +238,10 @@ class PlaceHarmNeverKills(HypothesisTestCase):
                 ).values_list("condition__name", flat=True)
             )
             self.assertNotIn(BLEED_OUT_SEED_TEMPLATE_NAME, carried)
+            if harm_condition is not None:
+                self.assertNotIn(harm_condition.name, carried)
             # At 1 health of 10 or more she is deep in the knockout band.
-            if dealt and expected_health == 1 and max_health >= 10:
+            if deals and amount and expected_health == 1 and max_health >= 10:
                 self.assertIn(UNCONSCIOUS_CONDITION_NAME, carried)
 
 

@@ -2,8 +2,9 @@
 
 The Drowned Reliquary is charged with Dread (Abyssal) at 60, which reads as the third charge
 step. Staff have written the step's numbers as the demo draws them: a resist difficulty, the
-kindled strength Strong, an added Abyssal share of 20, 10 harm on a failure and 20 on a
-Critical Failure. A Primal caster there carries "Pulled Instincts" (Uneasy, then Overrun;
+kindled strength Strong, an added Abyssal share of 20, harm severity 10 on a failure and 20
+on a Critical Failure. The Celestial pairing names a harm condition whose trigger deals that
+severity as damage. A Primal caster there carries "Pulled Instincts" (Uneasy, then Overrun;
 casting penalties 5 and 12) and a Celestial caster "Beset Grace" (Uneasy, then Besieged;
 penalties 7 and 15). Sefa is mostly Primal with an Abyssal side, Orrin Celestial and Primal,
 Hollis only Primal and Vesna only Abyssal. Names are invented.
@@ -43,6 +44,7 @@ from evennia_extensions.factories import ObjectDBFactory
 from flows.constants import EventName
 from flows.consts import FlowActionChoices
 from flows.factories import FlowDefinitionFactory, FlowStepDefinitionFactory
+from flows.models import Trigger
 from integration_tests.harness import JourneyCase
 from integration_tests.test_blinking_journeys import _TheCellar as _HedgedCellar
 from integration_tests.test_cast_resonance_journeys import (
@@ -110,12 +112,14 @@ from world.conditions.factories import (
     ConditionCategoryFactory,
     ConditionCheckModifierFactory,
     ConditionConditionInteractionFactory,
+    ConditionDamageOverTimeFactory,
     ConditionInstanceFactory,
     ConditionModifierEffectFactory,
     ConditionStageFactory,
     ConditionTemplateFactory,
     DamageSuccessLevelMultiplierFactory,
     DamageTypeFactory,
+    HarmConditionFactory,
     ReactiveConditionFactory,
     TreatmentTemplateFactory,
 )
@@ -166,6 +170,7 @@ from world.magic.services.resonance_environment import (
     get_resonance_environment_config,
 )
 from world.magic.tests._cache_isolation import ResonanceCacheIsolationMixin
+from world.mechanics import effect_handlers
 from world.scenes.constants import RoundStatus
 from world.scenes.factories import SceneFactory
 from world.scenes.tests.cast_test_helpers import grant_technique, make_benign_castable_technique
@@ -211,10 +216,10 @@ WORSE_ADDS = "The Abyss is seeping into your magic. Persist at your peril."
 NOTHING_ADDED = "Nothing is added to this cast."
 ADDED = "Abyssal magic has infected your working."
 MORE_ADDED = "More of the Abyss has infected your working."
-HARMED_BY = "The place harms you:"
-HARMED = f"{HARMED_BY} 10 harm."
-#: The harm of a Critical Failure at low health, and what it did (demo screen 3).
-HARMED_TO_ONE = f"{HARMED_BY} 20 harm. Health 14 to 1."
+HARMED_BY = "The Abyssal resonance here has attempted to devour you:"
+HARMED = f"{HARMED_BY} 10 damage."
+#: A Critical Failure at 14 health: the harm stops at 1, so 13 health is lost.
+HARMED_TO_ONE = f"{HARMED_BY} 13 damage."
 UNCONSCIOUS = "You fall unconscious."
 FATIGUE = "Mental fatigue +3."
 BREAK_FREE_SPENT = "You must wait before acting again."
@@ -227,7 +232,7 @@ RALLY_MISSED = "Your words don't seem to reach them."
 _PLACE_LINE_STARTS = (
     "Resist:",
     "This cast has",
-    "The place",
+    "The Abyssal resonance here",
     "Mental fatigue",
     "Nothing is added",
     "The Abyss is seeping",
@@ -348,7 +353,6 @@ class _PlaceWorld:
         config = get_resonance_environment_config()
         config.resist_check_type = self.resist_check
         config.resist_fatigue_cost = 3
-        config.harm_damage_type = DamageTypeFactory(name="Spirit")
         config.save()
 
         self.pulled, self.fortified_instincts = self.place_condition(
@@ -360,9 +364,15 @@ class _PlaceWorld:
         self.primal_pairing = self.pairing(
             self.primal, AffinityInteractionKind.CORRUPT, self.pulled, self.fortified_instincts
         )
+        self.devoured = HarmConditionFactory(
+            name="Devoured Grace",
+            damage_type_name=DamageTypeFactory(name="Spirit").name,
+        )
         self.celestial_pairing = self.pairing(
             self.celestial, AffinityInteractionKind.REJECT, self.beset, self.fortified_grace
         )
+        self.celestial_pairing.harm_condition = self.devoured
+        self.celestial_pairing.save()
         self.abyssal_pairing = AffinityInteractionFactory(
             source_affinity=self.abyssal,
             environment_affinity=self.abyssal,
@@ -1212,6 +1222,13 @@ class TheSecondStage(_AbyssalPlace):
         self.cast_resisting(who, technique, "Critical Failure")
 
     @staticmethod
+    def damage_dealt():
+        """A spy on the damage a harm condition's trigger deals; the real damage lands."""
+        return patch.object(
+            effect_handlers, "apply_resolved_damage", wraps=effect_handlers.apply_resolved_damage
+        )
+
+    @staticmethod
     def drawn(cast: dict) -> list[int]:
         """The amounts of the power ledger lines the drawn Abyss adds."""
         return [
@@ -1279,17 +1296,40 @@ class TheSecondStage(_AbyssalPlace):
         self.at_the_second_stage(orrin, self.rebuke)
         self.assertEqual(self.health(orrin), 50)
 
-        failed = self.cast_resisting(orrin, self.rebuke, "Failure")
+        with self.damage_dealt() as dealt:
+            failed = self.cast_resisting(orrin, self.rebuke, "Failure")
 
         self.assertEqual(self.place_lines(failed), resisted("Failure", HARMED))
+        self.assertEqual(dealt.call_count, 1)
         self.assertEqual(self.health(orrin), 40)
+        # The harm condition is spent, with its trigger, as soon as it has fired.
+        self.assertNotIn("Devoured Grace", self.carried(orrin))
+        self.assertFalse(Trigger.objects.filter(obj=orrin).exists())
         # The cast still happens.
         self.assertTrue(failed["power_ledger"]["entries"])
 
-        self.cast_resisting(orrin, self.rebuke, "Critical Failure")
+        with self.damage_dealt() as dealt:
+            self.cast_resisting(orrin, self.rebuke, "Critical Failure")
 
+        self.assertEqual(dealt.call_count, 1)
         self.assertEqual(self.health(orrin), 20)
+        self.assertNotIn("Devoured Grace", self.carried(orrin))
         self.assertEqual(self.corruption(orrin), 0)
+
+    def test_a_pairing_with_no_harm_condition_harms_nobody_and_warns_of_none(self) -> None:
+        self.celestial_pairing.harm_condition = None
+        self.celestial_pairing.save()
+        orrin = self.orrin()
+        self.at_the_second_stage(orrin, self.rebuke)
+
+        cast = self.cast_resisting(orrin, self.rebuke, "Failure")
+
+        self.assertFalse(any(line.startswith(HARMED_BY) for line in self.place_lines(cast)))
+        self.assertEqual(self.health(orrin), 50)
+        self.assertEqual(
+            self.card_lines(orrin, self.rebuke),
+            ["Celestial casting has grown even more dangerous here."],
+        )
 
     def test_a_celestial_success_does_no_harm(self) -> None:
         orrin = self.orrin()
@@ -1328,6 +1368,7 @@ class TheSecondStage(_AbyssalPlace):
         self.assertIsNone(vitals.died_at)
         self.assertIn(UNCONSCIOUS_CONDITION_NAME, self.carried(orrin))
         self.assertNotIn(BLEED_OUT_SEED_TEMPLATE_NAME, self.carried(orrin))
+        self.assertNotIn("Devoured Grace", self.carried(orrin))
 
 
 # 5 -----------------------------------------------------------------------------------
@@ -2469,6 +2510,53 @@ class StaffForms(_PlaceWorld, RefusedAdminSaveCase):
         self.charge(reliquary, self.dread, 60)
         sefa.move_to(reliquary, quiet=True)
         self.assertEqual(self.carried(sefa), {"Pulled Instincts"})
+
+    def save_harm(self, harm):
+        url = reverse("admin:arxii_affinityinteraction_change", args=[self.celestial_pairing.pk])
+        data = self.change_post(url)
+        data["harm_condition"] = str(harm.pk)
+        return self.client.post(url, data)
+
+    def stored_harm(self) -> int:
+        return AffinityInteraction.objects.filter(pk=self.celestial_pairing.pk).values_list(
+            "harm_condition_id", flat=True
+        )[0]
+
+    def test_a_condition_that_would_not_harm_when_applied_is_refused(self) -> None:
+        slow = ConditionTemplateFactory(
+            name="Slow Dread",
+            default_duration_type=DurationType.ROUNDS,
+            resist_check_type=self.resist_check,
+        )
+        ConditionDamageOverTimeFactory(condition=slow)
+
+        response = self.save_harm(slow)
+
+        for sentence in (
+            "Slow Dread cannot be a harm condition: it must last Until Used.",
+            "Slow Dread cannot be a harm condition: it has a resist check.",
+            "Slow Dread cannot be a harm condition: it has damage-over-time rows.",
+            "Slow Dread cannot be a harm condition: it has no trigger on Condition Applied.",
+        ):
+            self.assertContains(response, sentence)
+        self.assertEqual(self.stored_harm(), self.devoured.pk)
+
+    def test_a_sound_harm_condition_saves(self) -> None:
+        other = HarmConditionFactory(name="Gnawed Grace")
+
+        response = self.save_harm(other)
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self.stored_harm(), other.pk)
+
+    def test_required_content_names_a_harming_pairing_with_no_harm_condition(self) -> None:
+        detail = "No harm condition on the pairing for Celestial casters in Abyssal places."
+        url = reverse("admin_ops_required_content")
+        self.assertNotContains(self.client.get(url), detail)
+        self.celestial_pairing.harm_condition = None
+        self.celestial_pairing.save()
+
+        self.assertContains(self.client.get(url), detail)
 
     def test_a_sound_condition_pair_saves(self) -> None:
         place, fortified = self.place_condition(
