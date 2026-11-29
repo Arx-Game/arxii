@@ -74,7 +74,7 @@ if TYPE_CHECKING:
     from world.magic.types.corruption import CorruptionAccrualSummary
     from world.magic.types.magic_skills import CastCheck
     from world.magic.types.personalization import PricePayment
-    from world.magic.types.place_conditions import PlaceResist
+    from world.magic.types.place_conditions import AbyssDraw, PlaceResist
     from world.magic.types.pull import CastPullDeclaration, PullActionContext
     from world.magic.types.substance import SubstancePlan
     from world.mechanics.models import ModifierTarget
@@ -310,13 +310,15 @@ def _build_resonance_involvements(  # noqa: PLR0913 - the cast plus its charged 
     burn_result: ResonanceBurnResult | None = None,
     combat_burn_for: str = "",
     drawn_resonance: Resonance | None = None,
+    drawn_intensity: int = 0,
 ) -> tuple[ResonanceInvolvement, ...]:
     """Compute per-resonance involvement for one cast.
 
     A cast is worked in one resonance (#5231): the whole ``runtime_intensity`` goes to
     ``cast_resonance`` as its ``stat_bonus_contribution``. The one other resonance that
-    gets it is ``drawn_resonance``, which a failed resist against a place added to the cast
-    (#3771): it takes the same whole intensity, so it corrupts as a cast in it would.
+    gets any is ``drawn_resonance``, which a failed resist against a place added to the cast
+    (#3771): it takes ``drawn_intensity``, the whole intensity for a Failure, so it corrupts
+    as a cast in it would, and more for a Critical Failure (``AbyssDraw``).
 
     thread_pull_resonance_spent sums the resonance this cast's pulls spent: the
     character's active CombatPull rows and the non-combat ``cast_pull`` charged with
@@ -339,12 +341,12 @@ def _build_resonance_involvements(  # noqa: PLR0913 - the cast plus its charged 
     if cast_resonance is None and drawn_resonance is None and not spends:
         return ()
 
-    worked_in = {
-        resonance.pk: resonance
-        for resonance in (cast_resonance, drawn_resonance)
-        if resonance is not None
-    }
-    involved = [(resonance, runtime_intensity) for resonance in worked_in.values()]
+    worked_in: dict[int, tuple[Resonance, int]] = {}
+    if cast_resonance is not None:
+        worked_in[cast_resonance.pk] = (cast_resonance, runtime_intensity)
+    if drawn_resonance is not None:
+        worked_in.setdefault(drawn_resonance.pk, (drawn_resonance, drawn_intensity))
+    involved = list(worked_in.values())
     involved.extend((res, 0) for pk, (res, _spend) in spends.items() if pk not in worked_in)
 
     involvements = []
@@ -1425,7 +1427,8 @@ class _PlaceAddition:
 
     #: The roll that added it.
     resisted: PlaceResist
-    resonance: Resonance
+    #: What it drew from the place, which sets the corruption.
+    draw: AbyssDraw
     #: The cast power it adds, already scaled by the worth below.
     power: int
     #: What the affinity check of the added resonance made it worth, in percent.
@@ -1481,14 +1484,14 @@ def _place_addition_for_cast(  # noqa: PLR0913 - one cast's inputs, all keyword
     drawn = abyss_for_cast(sheet, resisted)
     if drawn is None:
         return None
-    resonance, power = drawn
+    resonance = drawn.resonance
     worth = rolled_worth.get(resonance.affinity_id)
     if worth is None:
         if cast_check is None:
             cast_check = resolve_cast_check(character, technique)
         stat = act_stat(cast_check.check_type) if cast_check is not None else None
         worth = roll_spend_worth(sheet, resonance.affinity, stat=stat)
-    return _PlaceAddition(resisted, resonance, power * worth // FULL_WORTH_PERCENT, worth)
+    return _PlaceAddition(resisted, drawn, drawn.power * worth // FULL_WORTH_PERCENT, worth)
 
 
 def _corruption_gained(summary: CorruptionAccrualSummary | None, resonance: Resonance) -> int:
@@ -1513,7 +1516,8 @@ def apply_place_second_stage(  # noqa: PLR0913 - one cast's inputs
 
     Such a cast (a joust) has no power term, so a failed second-stage resist of a corrupting
     place brings only the added resonance's corruption, charged on the technique's runtime
-    intensity. A place that does not corrupt harms the caster. Every roll's lines are sent.
+    intensity (more for a Critical Failure, ``AbyssDraw.corruption_intensity``). A place that
+    does not corrupt harms the caster. Every roll's lines are sent.
 
     Args:
         character: The caster.
@@ -1545,7 +1549,7 @@ def apply_place_second_stage(  # noqa: PLR0913 - one cast's inputs
     if resisted is not None and sheet is not None:
         drawn = abyss_for_cast(sheet, resisted)
         if drawn is not None:
-            resonance, _power = drawn
+            resonance = drawn.resonance
             if runtime_intensity is None:
                 runtime_intensity = get_runtime_technique_stats(technique, character).intensity
             if cast_check is None:
@@ -1567,7 +1571,7 @@ def apply_place_second_stage(  # noqa: PLR0913 - one cast's inputs
                     resonance_involvements=(
                         ResonanceInvolvement(
                             resonance=resonance,
-                            stat_bonus_contribution=runtime_intensity,
+                            stat_bonus_contribution=drawn.corruption_intensity(runtime_intensity),
                             thread_pull_resonance_spent=0,
                         ),
                     ),
@@ -1941,7 +1945,7 @@ def _prepare_technique_cast(  # noqa: PLR0913
     )
     if place_addition is not None:
         # Rolled already, so a pull of this cast paid in that affinity reuses it (#5308).
-        worth_by_affinity[place_addition.resonance.affinity_id] = place_addition.worth_percent
+        worth_by_affinity[place_addition.draw.resonance.affinity_id] = place_addition.worth_percent
     if cast_pull is not None:
         from world.magic.services.power_terms import thread_power_term  # noqa: PLC0415
 
@@ -2138,7 +2142,14 @@ def _complete_technique_cast(  # noqa: PLR0913
         burn_result=preparation.burn_result,
         combat_burn_for=preparation.combat_burn_for,
         drawn_resonance=(
-            preparation.place_addition.resonance if preparation.place_addition is not None else None
+            preparation.place_addition.draw.resonance
+            if preparation.place_addition is not None
+            else None
+        ),
+        drawn_intensity=(
+            preparation.place_addition.draw.corruption_intensity(stats.intensity)
+            if preparation.place_addition is not None
+            else 0
         ),
     )
     technique_result = TechniqueUseResult(
@@ -2215,7 +2226,9 @@ def _settle_place_resists(
         added = AbyssAdded(
             resisted=addition.resisted,
             power=addition.power,
-            corruption=_corruption_gained(technique_result.corruption_summary, addition.resonance),
+            corruption=_corruption_gained(
+                technique_result.corruption_summary, addition.draw.resonance
+            ),
         )
     technique_result.place_resists = settle_cast_place_resists(
         character, technique_result.place_resists, added

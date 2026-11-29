@@ -5953,9 +5953,12 @@ and each line is sent with the `conditions_changed` frame tag.
 resonance's affinity, or else to a pull riding the cast, `abyss_for_cast(sheet, resisted)` returns the
 room's strongest resonance of the place affinity and a power: that resonance's kindled cast power at
 the step's `kindled_strength` (the next written rank up on a Critical Failure), times the share
-`place_share_percent` gives. The resonance's own worth check scales it, rolled once. It joins the
-power ledger as "The Abyss" and the cast's corruption involvements with the cast's whole intensity, so
-it corrupts as an Abyssal cast of that intensity would. One cast takes one addition. A large battle
+`place_share_percent` gives. It returns an `AbyssDraw`, whose `corruption_intensity` is the cast's
+intensity for a Failure and, for a Critical Failure, that intensity multiplied by the higher rank's
+kindled power over the step's own, rounded up. The resonance's own worth check scales it, rolled once. It joins the
+power ledger as "The Abyss" and the cast's corruption involvements with
+`AbyssDraw.corruption_intensity`, so a Failure corrupts as an Abyssal cast of that intensity would and
+a Critical Failure corrupts more, in proportion to its added power. One cast takes one addition. A large battle
 ignores the added power and still takes the corruption. Only a cast adds it: a pull with no cast adds
 nothing.
 
@@ -5974,8 +5977,11 @@ to Fortified, which needs a scene; `worsen`).
 - **Rally outside a fight** (`actions/definitions/conditions.py` `RallyAction`, `rally`) takes
   `condition_id` and, from the web, a persona id. Against a place condition the helper rolls
   `resist_check_type` at the place's difficulty, with no affinity skill and no fatigue; success moves
-  one level and tells both (`rally_eased_lines`). A failed Rally never worsens anyone. While a
-  fight's turn runs, only the combat Rally reaches a place condition.
+  one level and tells both (`rally_eased_lines`). A failed Rally never worsens anyone.
+- **Rally when a fight is on** for the helper or the target is the combat Rally, whatever the target
+  carries (`_rally_in_a_fight`). A helper already fighting declares it (`declare_rally`; a target with
+  no seat in that fight is refused). A helper outside the fight joins it and declares in one step
+  (`join_and_declare_rally`), which checks every refusal first, so a refused helper does not join.
 - **Rally in a fight** (`declare_rally`) takes only the social action: it stores
   `CombatRoundAction.rally_target`, clears the social passive, keeps a physical or mental focused
   action, refuses a social one or a held sustained commitment, and replaces a whole-round maneuver. A

@@ -3,15 +3,16 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import math
 from typing import TYPE_CHECKING
 
 from world.magic.constants import PlaceRollScope, PlaceStage, ResistResult
 
 if TYPE_CHECKING:
     from world.conditions.models import ConditionInstance
-    from world.magic.models import AffinityInteraction, ResonanceChargeStep
+    from world.magic.models import AffinityInteraction, Resonance, ResonanceChargeStep
 
-__all__ = ["AbyssAdded", "PlaceResist", "PlaceTest", "ResistResult"]
+__all__ = ["AbyssAdded", "AbyssDraw", "PlaceResist", "PlaceTest", "ResistResult"]
 
 
 @dataclass(frozen=True)
@@ -49,6 +50,27 @@ class PlaceResist:
     change_line: str = ""
     scope: PlaceRollScope = PlaceRollScope.CAST
     effect_lines: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class AbyssDraw:
+    """What one failed resist draws from a place into a cast."""
+
+    resonance: Resonance
+    #: The cast power it adds, at the character's share there, before the worth roll.
+    power: int
+    #: The kindled cast power at the strength this result reads.
+    strength: int
+    #: The kindled cast power at the strength a Failure reads there.
+    failure_strength: int
+
+    def corruption_intensity(self, intensity: int) -> int:
+        """The intensity the added resonance's corruption is charged on, for a cast of
+        ``intensity``: all of it for a Failure, and more in proportion to the added power
+        for a result that adds more than a Failure does (rounded up)."""
+        if not self.failure_strength:
+            return intensity
+        return math.ceil(intensity * self.strength / self.failure_strength)
 
 
 @dataclass(frozen=True)

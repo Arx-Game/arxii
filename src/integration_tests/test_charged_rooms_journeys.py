@@ -1186,9 +1186,10 @@ class TheSecondStage(_AbyssalPlace):
         self.assertGreater(self.corruption(hollis), 0)
         self.assertNotTold(hollis, "Dread")
 
-    def test_a_critical_failure_adds_more_power_and_no_more_corruption(self) -> None:
-        """Decision 2: a second-stage Critical Failure reads the next strength for power
-        only. The made-up strengths double from Strong to Blazing, so the power doubles."""
+    def test_a_critical_failure_adds_more_power_and_more_corruption(self) -> None:
+        """Assumption 27: a second-stage Critical Failure differs from a Failure in amount,
+        a stronger addition and more corruption. The made-up strengths double from Strong to
+        Blazing, so the power doubles and the corruption, charged in proportion, does too."""
         sefa = self.sefa()
         self.at_the_second_stage(sefa, self.briar)
         failed = self.cast_resisting(sefa, self.briar, "Failure")
@@ -1200,7 +1201,7 @@ class TheSecondStage(_AbyssalPlace):
         (large,) = self.drawn(botched)
         self.assertGreater(small, 0)
         self.assertEqual(large, 2 * small)
-        self.assertEqual(self.corruption(sefa) - after_failure, after_failure)
+        self.assertEqual(self.corruption(sefa) - after_failure, 2 * after_failure)
 
     def test_the_share_the_room_adds_makes_an_abyssal_cast_corrupt_in_full(self) -> None:
         """Rules 19 and 20: 30 percent Abyssal is light elsewhere and full with 20 added.

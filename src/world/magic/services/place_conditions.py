@@ -52,7 +52,7 @@ from world.magic.services.resonance_environment import (
     get_resonance_environment_config,
     hold_until_she_leaves,
 )
-from world.magic.types.place_conditions import AbyssAdded, PlaceResist, PlaceTest
+from world.magic.types.place_conditions import AbyssAdded, AbyssDraw, PlaceResist, PlaceTest
 from world.scenes.interaction_services import get_active_scene, invalidate_active_scene_cache
 
 if TYPE_CHECKING:
@@ -63,7 +63,7 @@ if TYPE_CHECKING:
 
     from world.checks.types import ExtraTraitTerm
     from world.conditions.models import ConditionInstance, ConditionTemplate
-    from world.magic.models import Resonance, ResonanceChargeStep
+    from world.magic.models import ResonanceChargeStep
     from world.scenes.models import Scene
 
 _UNCHANGED_LINE = "Your stage does not change."
@@ -809,13 +809,14 @@ def tell_place_resists(
 def abyss_for_cast(
     sheet: CharacterSheet,
     resisted: PlaceResist,
-) -> tuple[Resonance, int] | None:
+) -> AbyssDraw | None:
     """The resonance a failed resist adds to a cast, and the cast power it adds.
 
     The resonance is the one of the place's affinity the room holds most of. The power is its
     kindled cast power at the strength of the room's step, counted at the character's share of
     that affinity there (``place_share_percent``, which may pass 100). A Critical Failure
-    reads the next strength rank up, or the step's own when none is written above it.
+    reads the next strength rank up, or the step's own when none is written above it; the
+    corruption it brings grows with that power (``AbyssDraw.corruption_intensity``).
 
     The caller decides whether the roll adds anything (``severe`` on a pairing that
     corrupts) and scales the power by the affinity's worth roll.
@@ -834,10 +835,17 @@ def abyss_for_cast(
     share = place_share_percent(sheet, resonance.affinity)
     if share is None:
         return None
+    failure_strength = kindled_cast_strength(resonance, tier)
     if resisted.result == ResistResult.CRITICAL_FAILURE:
         higher = [row for row in KindledStrengthTier.objects.all() if row.rank > tier.rank]
         tier = min(higher, key=lambda row: row.rank, default=tier)
-    return resonance, kindled_cast_strength(resonance, tier) * share // 100
+    strength = kindled_cast_strength(resonance, tier)
+    return AbyssDraw(
+        resonance=resonance,
+        power=strength * share // 100,
+        strength=strength,
+        failure_strength=failure_strength,
+    )
 
 
 def harm_from_place(
