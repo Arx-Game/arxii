@@ -1807,6 +1807,18 @@ def someone_in_trouble(ctx: SituationContext, params: SituationParams) -> bool:
     return _kindling_holds(Situation.SOMEONE_IN_TROUBLE, ctx, params)
 
 
+@register(Situation.THREAD_TIE_IN_DANGER)
+def thread_tie_in_danger(ctx: SituationContext, params: SituationParams) -> bool:
+    """Someone a thread of hers is tied to is here and in danger (#5347). Reads no params."""
+    return _kindling_holds(Situation.THREAD_TIE_IN_DANGER, ctx, params)
+
+
+@register(Situation.COVENANT_IN_BAD_SHAPE)
+def covenant_in_bad_shape(ctx: SituationContext, params: SituationParams) -> bool:
+    """Her covenant members here are below ``threshold_percent`` of their health (#5347)."""
+    return _kindling_holds(Situation.COVENANT_IN_BAD_SHAPE, ctx, params)
+
+
 @register(Situation.MISSION_THEME)
 def mission_theme(ctx: SituationContext, params: SituationParams) -> bool:
     """The current mission carries ``mission_theme`` (with an act: the option taken does).

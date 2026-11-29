@@ -87,7 +87,7 @@ from world.conditions.services import (
     has_condition,
 )
 from world.fatigue.models import SINGLETON_PK as FATIGUE_SINGLETON_PK, FatigueConfig
-from world.forms.constants import AlternateSelfRevertKind
+from world.forms.constants import AlternateSelfRevertKind, TransformationCause
 from world.forms.factories import (
     AlternateSelfFactory,
     CharacterFormFactory,
@@ -1650,7 +1650,7 @@ class _AltSelfMira(_ControlLossCase):
             character_sheet=self.sheet, persona_type=PersonaType.ALTERNATE, name="the Beast"
         )
         alt = AlternateSelfFactory(character=self.sheet, persona=persona, **self.alt_kwargs())
-        trigger_transformation(self.sheet, alt, cause="command")
+        trigger_transformation(self.sheet, alt, cause=TransformationCause.COMMAND)
         self.watch(self.mira)
 
     def wearing_the_beast(self) -> bool:
