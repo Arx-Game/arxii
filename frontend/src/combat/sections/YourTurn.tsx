@@ -3082,7 +3082,7 @@ export function YourTurn({
           allyId={rallyAllyId}
           resonances={rallyResonances}
           resonanceId={rallyResonanceId}
-          declaredAllyName={declaredRallyAlly?.character_name ?? null}
+          declaredAlly={declaredRallyAlly ?? null}
           error={rallyError}
           disabled={isLocked || !isDeclaringPhase || maneuverDispatchPending}
           inactive={isLocked || !isDeclaringPhase}

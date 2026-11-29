@@ -331,6 +331,7 @@ function makeParticipant(
     dig_deep: null,
     call_up: null,
     strike_weapons: null,
+    rally_eases: null,
   };
 }
 

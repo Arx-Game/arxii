@@ -25,7 +25,7 @@ interface Props {
   resonances: RallyResonanceChoice[];
   resonanceId: string;
   /** The ally this round's declared Rally is for, or null when none is declared. */
-  declaredAllyName: string | null;
+  declaredAlly: Participant | null;
   error: string | null;
   /** Every control is inert: locked, out of the declaring phase, or mid-dispatch. */
   disabled: boolean;
@@ -43,7 +43,7 @@ export function RallyDeclaration({
   allyId,
   resonances,
   resonanceId,
-  declaredAllyName,
+  declaredAlly,
   error,
   disabled,
   inactive,
@@ -54,20 +54,22 @@ export function RallyDeclaration({
   onDeclare,
 }: Props) {
   const picked = allies.find((ally) => String(ally.id) === allyId);
+  // The place condition a landed Rally would move on the ally being rallied, if any.
+  const eases = (picked ?? declaredAlly)?.rally_eases ?? null;
   return (
     <div className="space-y-1.5">
       <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
         Social action
       </p>
-      {declaredAllyName !== null && (
+      {declaredAlly !== null && (
         <div
           className="rounded border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-300"
           data-testid="rally-declared-badge"
         >
-          Rally {declaredAllyName}
+          Rally {declaredAlly.character_name}
         </div>
       )}
-      {compulsion && declaredAllyName !== null && (
+      {compulsion && declaredAlly !== null && (
         <CompulsionChosenLine compulsion={compulsion} actionKey="rally" />
       )}
       <CompulsionMark compulsion={compulsion} actionKey="rally">
@@ -118,6 +120,11 @@ export function RallyDeclaration({
           </button>
         </div>
       </CompulsionMark>
+      {eases !== null && (
+        <p className="text-xs text-muted-foreground" data-testid="rally-eases-hint">
+          A Rally that lands also eases {eases} by one level.
+        </p>
+      )}
       {error !== null && (
         <p role="alert" className="text-sm text-destructive" data-testid="rally-error">
           {error}
