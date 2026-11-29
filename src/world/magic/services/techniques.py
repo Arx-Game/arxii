@@ -1313,7 +1313,7 @@ def resist_place_for_affinities(
     ``before_rolling`` is called only when a place tests one of those affinities, before
     anything is written or rolled; what it raises passes through with nothing changed.
     ``pull_only`` marks the rolls of a pull with no cast of its own, which words their lines
-    for a pull.
+    for a pull. With no affinity there is nothing to roll, so nothing is read or written.
     """
     from world.magic.services.place_conditions import (  # noqa: PLC0415
         place_tests,
@@ -1322,6 +1322,8 @@ def resist_place_for_affinities(
     )
     from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
 
+    if not affinity_ids:
+        return ()
     sheet = _get_character_sheet(character)
     if sheet is None:
         return ()

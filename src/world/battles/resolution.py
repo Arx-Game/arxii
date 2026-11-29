@@ -77,6 +77,7 @@ if TYPE_CHECKING:
         BattleUnit,
     )
     from world.character_sheets.models import CharacterSheet
+    from world.checks.models import CheckType
     from world.checks.types import CheckResult
     from world.companions.models import CompanionOrder
     from world.conditions.models import ConditionInstance
@@ -420,24 +421,14 @@ class BattleTechniqueResolver:
         ledger: PowerLedger,  # noqa: ARG002 — battle doesn't use the power ledger
         extra_modifiers: int = 0,
     ) -> BattleTechniqueResolution:
-        from world.conditions.services import (  # noqa: PLC0415
-            get_check_modifier,
-            spend_conditions_by_id,
-        )
         from world.magic.services.magic_skills import resolve_cast_check  # noqa: PLC0415
 
         cast_check = resolve_cast_check(self.character, self.technique)
         if cast_check is None:
             msg = f"Technique {self.technique.pk!r} has no cast check for a battle roll."
             raise ValueError(msg)
-        # #3771: read inside the cast, so use_technique's place_cast_scope counts the
-        # caster's place condition too.
-        conditions = get_check_modifier(
-            self.declaration.participant.character_sheet, cast_check.check_type
-        )
-        total_modifiers = (
-            extra_modifiers + self._battle_modifier_stack() + conditions.total_modifier
-        )
+        condition_total, contributing_ids = self._condition_modifiers(cast_check.check_type)
+        total_modifiers = extra_modifiers + self._battle_modifier_stack() + condition_total
         situation_ctx = _battle_situation_ctx(self.character, self.declaration.action_kind)
         check_result = perform_check(
             self.character,
@@ -446,10 +437,28 @@ class BattleTechniqueResolver:
             situation_ctx=situation_ctx,
             extra_traits=cast_check.extra_traits,
         )
-        spend_conditions_by_id(
-            instance.pk for instance, value, _vow_part in conditions.breakdown if value != 0
-        )
+        if contributing_ids:
+            from world.conditions.services import spend_conditions_by_id  # noqa: PLC0415
+
+            spend_conditions_by_id(contributing_ids)
         return BattleTechniqueResolution(check_result=check_result)
+
+    def _condition_modifiers(self, check_type: CheckType) -> tuple[int, list[int]]:
+        """The caster's condition check modifiers on ``check_type`` (#3771): their total, and
+        the ids of the instances that added to it.
+
+        Read inside the cast, so ``use_technique``'s ``place_cast_scope`` counts the caster's
+        place condition too. A caster carrying no condition costs no query past the cached
+        condition list.
+        """
+        if not self.character.conditions.active():
+            return 0, []
+        from world.conditions.services import get_check_modifier  # noqa: PLC0415
+
+        found = get_check_modifier(self.declaration.participant.character_sheet, check_type)
+        return found.total_modifier, [
+            instance.pk for instance, value, _vow_part in found.breakdown if value != 0
+        ]
 
     def _battle_modifier_stack(self) -> int:
         """Sum every modifier source relevant to this declaration (#1711/#1794/#1715/#1841)."""
