@@ -200,8 +200,10 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
     <>
       <ChapterLeaf
         stage={Stage.REVIEW}
+        titleKey="review_heading"
         title={copy?.review_heading ?? 'Review and Submit'}
         intro={copy?.review_intro}
+        introKey="review_intro"
         className="review"
         aside={
           <Marginalia id="note-rite">

@@ -40,6 +40,7 @@
  * rows would be, with nothing to fill in.
  */
 
+import { HelpWord } from '@/help/HelpWord';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -537,7 +538,11 @@ export function LifeGrids({ draft, copy }: Props) {
   return (
     <div className="leafwrap">
       <div className="life">
-        <h2 className="section-h first">{copy?.life_so_far_heading ?? 'Life So Far'}</h2>
+        <h2 className="section-h first">
+          <HelpWord copyKey="life_so_far_heading">
+            {copy?.life_so_far_heading ?? 'Life So Far'}
+          </HelpWord>
+        </h2>
         <p className="helper">
           {named(
             copy?.life_so_far_help ??

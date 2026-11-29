@@ -22,6 +22,7 @@
  * a literal band name.
  */
 
+import { HelpWord } from '@/help/HelpWord';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { ChapterLeaf, Field, Marginalia, Note, RecordRail, stageEyebrow } from '../folio';
@@ -403,8 +404,10 @@ export function AppearanceStage({
   return (
     <ChapterLeaf
       stage={Stage.APPEARANCE}
+      titleKey="appearance_heading"
       title={copy?.appearance_heading ?? 'Appearance'}
       intro={copy?.appearance_intro}
+      introKey="appearance_intro"
       aside={rail}
     >
       <div className="field-row">
@@ -538,7 +541,9 @@ export function AppearanceStage({
           named nowhere (#4979). */}
       {sections.length > 0 && (
         <h2 className="section-h">
-          {copy?.appearance_offers_heading ?? 'What people notice first'}
+          <HelpWord copyKey="appearance_offers_heading">
+            {copy?.appearance_offers_heading ?? 'What people notice first'}
+          </HelpWord>
           <small>{copy?.appearance_offers_note ?? 'offered here'}</small>
         </h2>
       )}
@@ -565,7 +570,9 @@ export function AppearanceStage({
       {draft.selected_species && (
         <>
           <h2 className="section-h">
-            {copy?.appearance_features_heading ?? 'Physical features'}
+            <HelpWord copyKey="appearance_features_heading">
+              {copy?.appearance_features_heading ?? 'Physical features'}
+            </HelpWord>
             {hasQualities && (
               <small>
                 {freeSpent} of {freePoints} feature points spent
@@ -628,13 +635,19 @@ export function AppearanceStage({
       )}
 
       <h2 className="section-h">
-        {copy?.appearance_description_heading ?? 'Physical description'}
+        <HelpWord copyKey="appearance_description_heading">
+          {copy?.appearance_description_heading ?? 'Physical description'}
+        </HelpWord>
       </h2>
       <Field id="description" label="Physical description">
         <textarea id="description" rows={6} {...register('description')} />
       </Field>
 
-      <h2 className="section-h">{copy?.appearance_markings_heading ?? 'Markings'}</h2>
+      <h2 className="section-h">
+        <HelpWord copyKey="appearance_markings_heading">
+          {copy?.appearance_markings_heading ?? 'Markings'}
+        </HelpWord>
+      </h2>
       <MarkingsEditor draft={draft} />
     </ChapterLeaf>
   );

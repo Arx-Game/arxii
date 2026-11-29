@@ -17,6 +17,7 @@
  * five kinds directly above fourteen regions, and read as one block.
  */
 
+import { HelpWord } from '@/help/HelpWord';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import {
@@ -157,7 +158,9 @@ export function MarkingsEditor({ draft }: MarkingsEditorProps = {}) {
         </EntryList>
       )}
 
-      <h3 className="section-h">Add a marking</h3>
+      <h3 className="section-h">
+        <HelpWord>Add a marking</HelpWord>
+      </h3>
       <div className="field-row marking-row">
         <Field id="mk-name" label="Name">
           <input

@@ -26,6 +26,7 @@
  * (`world/seeds/character_creation.py`).
  */
 
+import { HelpWord } from '@/help/HelpWord';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChapterLeaf,
@@ -702,10 +703,12 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
   return (
     <ChapterLeaf
       stage={Stage.FINAL_TOUCHES}
+      titleKey="finaltouches_heading"
       title={copy?.finaltouches_heading ?? "Actor's Sheet"}
       intro={
         copy?.finaltouches_intro ?? 'Questions for the character, to flesh out their motivations.'
       }
+      introKey="finaltouches_intro"
       aside={rail}
     >
       <span className="vh" role="status">
@@ -749,7 +752,11 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
 
       {showCards && (
         <>
-          <h2 className="section-h">{copy?.finaltouches_cards_heading ?? CARDS.heading}</h2>
+          <h2 className="section-h">
+            <HelpWord copyKey="finaltouches_cards_heading">
+              {copy?.finaltouches_cards_heading ?? CARDS.heading}
+            </HelpWord>
+          </h2>
           <p>{copy?.finaltouches_cards_intro ?? CARDS.intro}</p>
           <ChapterOffers
             draft={draft}
@@ -933,7 +940,11 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
         </>
       )}
 
-      <h2 className="section-h">{copy?.finaltouches_goals_heading ?? 'Goals'}</h2>
+      <h2 className="section-h">
+        <HelpWord copyKey="finaltouches_goals_heading">
+          {copy?.finaltouches_goals_heading ?? 'Goals'}
+        </HelpWord>
+      </h2>
       <InstrumentFrame
         label="Goals"
         ledger={{
@@ -1223,7 +1234,9 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
       {/* The character's Background (#5178, owner ruling 2026-11-17): one box, the only
           free text about the life; a second face writes its own inside its door below. */}
       <h2 className="section-h" id="background-heading">
-        {copy?.finaltouches_background_heading ?? 'Background'}
+        <HelpWord copyKey="finaltouches_background_heading">
+          {copy?.finaltouches_background_heading ?? 'Background'}
+        </HelpWord>
       </h2>
       <div className="field">
         <textarea
@@ -1274,7 +1287,11 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
         </IntroductionBlock>
       )}
 
-      <h2 className="section-h">{copy?.introductions_heading ?? 'The Introductions'}</h2>
+      <h2 className="section-h">
+        <HelpWord copyKey="introductions_heading">
+          {copy?.introductions_heading ?? 'The Introductions'}
+        </HelpWord>
+      </h2>
       <p>{copy?.introductions_intro ?? INTRODUCTIONS_INTRO}</p>
 
       {firstJournalOffered && (
@@ -1404,7 +1421,7 @@ function IntroductionBlock({
     <section className="introduction" aria-labelledby={`intro-${id}-title`}>
       <div className="entry-act">
         <h3 className="section-h" id={`intro-${id}-title`}>
-          {title}
+          <HelpWord>{title}</HelpWord>
           {institution && <small> · {institution}</small>}
         </h3>
         <button type="button" className="btn-small" aria-pressed={!open} onClick={onToggle}>

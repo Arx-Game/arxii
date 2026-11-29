@@ -1,4 +1,6 @@
 import { useState, type ReactNode } from 'react';
+import { HelpEditSwitch, HelpPanelSlot } from '@/help/HelpPanel';
+import { HelpWord } from '@/help/HelpWord';
 import { Stage } from '../types';
 import { ChapterRailContext } from './chapterRail';
 import { stageEyebrow } from './ContentsRail';
@@ -6,8 +8,12 @@ import { stageEyebrow } from './ContentsRail';
 interface ChapterLeafProps {
   stage: Stage;
   title: string;
+  /** The `CGExplanation` key the title comes from, so staff can reword it in place (#5346). */
+  titleKey?: string;
   /** Admin-editable intro copy; rendered as one paragraph, absent when empty (render-or-vanish). */
   intro?: string;
+  /** The `CGExplanation` key of the intro, so staff can edit or empty it in place (#5346). */
+  introKey?: string;
   /** The right-hand panel: the "CG selections" every stage shows, then the stage's notes. */
   aside?: ReactNode;
   /**
@@ -24,7 +30,9 @@ interface ChapterLeafProps {
 export function ChapterLeaf({
   stage,
   title,
+  titleKey,
   intro,
+  introKey,
   aside,
   railSlot,
   className,
@@ -36,7 +44,12 @@ export function ChapterLeaf({
     <div className={['chapter', kind, className ?? ''].filter(Boolean).join(' ')}>
       <div className="chapter-main">
         <span className="chapter-no">{stageEyebrow(stage)}</span>
-        <h1>{title}</h1>
+        <HelpEditSwitch />
+        <h1>
+          <HelpWord copyKey={titleKey} paragraphKey={introKey}>
+            {title}
+          </HelpWord>
+        </h1>
         {intro && (
           <div className="leaf-body">
             <p>{intro}</p>
@@ -46,6 +59,7 @@ export function ChapterLeaf({
       </div>
       {(aside || railSlot) && (
         <aside aria-label="Marginalia">
+          <HelpPanelSlot />
           {aside}
           {railSlot && <div className="rail-slot" ref={setSlot} />}
         </aside>

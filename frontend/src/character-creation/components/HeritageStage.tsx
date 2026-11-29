@@ -13,6 +13,7 @@
  * auto-derived at finalization. Age is set in AppearanceStage.
  */
 
+import { HelpWord } from '@/help/HelpWord';
 import {
   ChapterLeaf,
   ChoiceRow,
@@ -228,8 +229,10 @@ export function HeritageStage({ draft, onStageSelect }: HeritageStageProps) {
   return (
     <ChapterLeaf
       stage={Stage.HERITAGE}
-      title={copy?.heritage_heading ?? 'Your Heritage'}
+      titleKey="heritage_heading"
+      title={copy?.heritage_heading ?? 'Heritage'}
       intro={copy?.heritage_intro}
+      introKey="heritage_intro"
       aside={rail}
     >
       {copy?.heritage_lore_intro && (
@@ -239,7 +242,9 @@ export function HeritageStage({ draft, onStageSelect }: HeritageStageProps) {
       )}
 
       <h2 className="section-h" id="beginnings">
-        {copy?.heritage_beginnings_heading ?? 'Beginnings'}
+        <HelpWord copyKey="heritage_beginnings_heading" paragraphKey="heritage_beginnings_desc">
+          {copy?.heritage_beginnings_heading ?? 'Beginnings'}
+        </HelpWord>
       </h2>
       {copy?.heritage_beginnings_desc && (
         <p className="section-desc">{copy.heritage_beginnings_desc}</p>
@@ -286,7 +291,9 @@ export function HeritageStage({ draft, onStageSelect }: HeritageStageProps) {
       {draft.selected_beginnings && (
         <>
           <h2 className="section-h" id="species">
-            {copy?.heritage_species_heading ?? 'Species'}
+            <HelpWord copyKey="heritage_species_heading" paragraphKey="heritage_species_desc">
+              {copy?.heritage_species_heading ?? 'Species'}
+            </HelpWord>
           </h2>
           {copy?.heritage_species_desc && (
             <p className="section-desc">{copy.heritage_species_desc}</p>
@@ -296,7 +303,9 @@ export function HeritageStage({ draft, onStageSelect }: HeritageStageProps) {
       )}
 
       <h2 className="section-h" id="gender">
-        {copy?.heritage_gender_heading ?? 'Gender'}
+        <HelpWord copyKey="heritage_gender_heading">
+          {copy?.heritage_gender_heading ?? 'Gender'}
+        </HelpWord>
       </h2>
       <ChoiceRow
         label="Gender"

@@ -9,6 +9,7 @@ import { AuthProvider } from './components/AuthProvider';
 import { ThemeProvider } from './components/theme-provider';
 import { RealmThemeProvider } from './components/realm-theme-provider';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { HelpProvider } from './help/HelpProvider';
 import App from './App';
 import './index.css';
 
@@ -21,7 +22,9 @@ createRoot(document.getElementById('root')!).render(
             <BrowserRouter>
               <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
                 <RealmThemeProvider>
-                  <App />
+                  <HelpProvider>
+                    <App />
+                  </HelpProvider>
                 </RealmThemeProvider>
               </ThemeProvider>
             </BrowserRouter>

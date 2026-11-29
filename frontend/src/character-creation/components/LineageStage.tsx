@@ -131,8 +131,10 @@ export function LineageStage({ draft, onStageSelect }: LineageStageProps) {
   return (
     <ChapterLeaf
       stage={Stage.LINEAGE}
+      titleKey="lineage_heading"
       title={copy?.lineage_heading ?? STAGE_LABELS[Stage.LINEAGE]}
       intro={copy?.lineage_intro}
+      introKey="lineage_intro"
       aside={rail}
       railSlot
     >
