@@ -269,6 +269,12 @@ class ConditionTemplateAdmin(admin.ModelAdmin):
             },
         ),
         (
+            "Break Free",
+            {
+                "fields": ["break_free_mode", "break_free_check_type"],
+            },
+        ),
+        (
             "Combat",
             {
                 "fields": [

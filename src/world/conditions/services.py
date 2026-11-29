@@ -114,12 +114,14 @@ from world.mechanics.models import CharacterModifier
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
+    from actions.round_context import RoundContext
     from world.character_sheets.models import CharacterSheet
     from world.checks.types import ExtraTraitTerm
     from world.covenants.models import CovenantRole
     from world.items.models import ItemInstance
     from world.magic.models import PendingAlteration, Technique, Thread
     from world.magic.models.techniques import TechniqueCapabilityGrant
+    from world.magic.types.place_conditions import PlaceTest
     from world.magic.types.pull import PullActionContext
     from world.mechanics.models import ModifierTarget
     from world.scenes.models import Scene
@@ -4592,6 +4594,113 @@ def _break_free_blocked(
     return None
 
 
+_BREAK_FREE_SPENT_MESSAGE = "You cannot try Break Free again yet."
+
+
+def is_place_condition(condition_id: int) -> bool:
+    """Whether a pairing names this condition template as its place condition (#3771)."""
+    from world.magic.models import AffinityInteraction  # noqa: PLC0415 - magic sits above
+
+    return condition_id in AffinityInteraction.objects.place_condition_affinities()
+
+
+def place_test_for(
+    character: "ObjectDB",  # noqa: OBJECTDB_PARAM - a character
+    condition_id: int,
+) -> "PlaceTest | None":
+    """The test the place ``character`` stands in puts to them for one place condition."""
+    from world.magic.services.place_conditions import place_tests  # noqa: PLC0415
+
+    return next(
+        (
+            test
+            for test in place_tests(character)
+            if test.pairing.place_condition_id == condition_id
+        ),
+        None,
+    )
+
+
+def turn_started_at(context: "RoundContext | None") -> datetime | None:
+    """When the running turn of a fight or scene round began, or None outside turns."""
+    from world.combat.round_context import CombatRoundContext  # noqa: PLC0415
+    from world.scenes.round_context import SceneRoundContext  # noqa: PLC0415
+
+    if isinstance(context, CombatRoundContext):
+        return context.participant.encounter.round_started_at
+    if isinstance(context, SceneRoundContext):
+        return context.scene_round.round_started_at
+    return None
+
+
+def resist_attempt_spent(instance: ConditionInstance, context: "RoundContext | None") -> bool:
+    """Whether ``instance`` has had its Break Free or Rally try for now (#3771).
+
+    In a turn, one try since the turn began. Outside turns (no round, or between combat
+    rounds), one try each ``FREEFORM_RESIST_COOLDOWN_SECONDS``.
+    """
+    last = instance.last_resist_attempt_at
+    if last is None:
+        return False
+    started = turn_started_at(context)
+    if started is None:
+        return (timezone.now() - last).total_seconds() < FREEFORM_RESIST_COOLDOWN_SECONDS
+    return last >= started
+
+
+def stamp_resist_attempt(instance: ConditionInstance) -> None:
+    """Record that ``instance`` has just had a Break Free or Rally try."""
+    instance.last_resist_attempt_at = timezone.now()
+    instance.save(update_fields=["last_resist_attempt_at"])
+
+
+def _bearer_round_context(instance: ConditionInstance) -> "RoundContext | None":
+    """The round the bearer of ``instance`` is taking turns in, or None."""
+    from actions.round_context import get_active_round_context  # noqa: PLC0415
+
+    sheet = _resolve_character_sheet_for_target(instance.target)
+    if sheet is None:
+        return None
+    return get_active_round_context(sheet)
+
+
+def _break_free_from_place(instance: ConditionInstance) -> BreakFreeResult:
+    """Break Free against a place condition: the place's own resist roll (#3771).
+
+    ``resist`` applies the result table and moves the stage, so this only reports it.
+    """
+    from world.magic.constants import PlaceStage  # noqa: PLC0415
+    from world.magic.services.place_conditions import resist  # noqa: PLC0415
+
+    test = place_test_for(instance.target, instance.condition_id)
+    rolled = None if test is None else resist(instance.target, test, casting=False)
+    if rolled is None:
+        return BreakFreeResult(
+            attempted=False,
+            broke_free=False,
+            message="This effect cannot be shaken off here.",
+        )
+    # A stage's depth: how many levels she is from Fortified.
+    depth = {PlaceStage.FORTIFIED: 0, PlaceStage.FIRST: 1, PlaceStage.SECOND: 2}
+    delta = depth[rolled.stage_after] - depth[rolled.stage_before]
+    broke_free = delta < 0 and rolled.stage_after == PlaceStage.FORTIFIED
+    if broke_free:
+        outcome = BreakFreeOutcome.SHATTERED
+    elif delta < 0:
+        outcome = BreakFreeOutcome.WEAKENED
+    elif delta > 0:
+        outcome = BreakFreeOutcome.STRENGTHENED
+    else:
+        outcome = BreakFreeOutcome.HELD
+    return BreakFreeResult(
+        attempted=True,
+        broke_free=broke_free,
+        outcome=outcome,
+        message=" ".join(rolled.lines),
+        severity_delta=delta,
+    )
+
+
 def attempt_break_free(
     instance: ConditionInstance,
     *,
@@ -4604,13 +4713,15 @@ def attempt_break_free(
 
     Mirrors attempt_wake's shape: rate-limit via last_resist_attempt_at, roll
     perform_check, apply tiered outcome. Called by both BreakFreeAction (PC) and
-    the periodic tick (NPC).
+    the periodic tick (NPC). The limit is one try a turn in a fight or scene round,
+    else one a minute (``resist_attempt_spent``). A place condition rolls the
+    place's resist instead of the outcome map (#3771).
 
     Args:
         extra_modifiers: Caller-provided modifiers (goals, magic, etc.).
         helper_bonus: Bonus from a RallyAction (added to extra_modifiers).
-        in_combat_tick: When True (combat round tick), no rate-limit stamp.
-            When False (player command or non-combat tick), stamps the field.
+        in_combat_tick: When True (combat round tick), no rate limit and no stamp.
+            When False (player command or periodic tick), checks and stamps.
         level_override: When set, substitutes for the target's resolved level
             in perform_check (for ephemeral CombatOpponent NPCs).
 
@@ -4627,16 +4738,16 @@ def attempt_break_free(
         return blocked
 
     if not in_combat_tick:
-        now = timezone.now()
-        last = instance.last_resist_attempt_at
-        if last is not None and (now - last).total_seconds() < FREEFORM_RESIST_COOLDOWN_SECONDS:
+        if resist_attempt_spent(instance, _bearer_round_context(instance)):
             return BreakFreeResult(
                 attempted=False,
                 broke_free=False,
-                message="You are still fighting the grip of the effect.",
+                message=_BREAK_FREE_SPENT_MESSAGE,
             )
-        instance.last_resist_attempt_at = now
-        instance.save(update_fields=["last_resist_attempt_at"])
+        stamp_resist_attempt(instance)
+
+    if is_place_condition(template.pk):
+        return _break_free_from_place(instance)
 
     check_type = template.break_free_check_type or template.resist_check_type
     if check_type is None:
@@ -4702,12 +4813,15 @@ def breakable_condition_filter() -> Q:
 
 def rally_target_instance(
     target: "ObjectDB",  # noqa: OBJECTDB_PARAM - a rally may reach any afflicted body
+    *,
+    condition_id: int | None = None,
 ) -> ConditionInstance | None:
     """The condition instance a rally on *target* reaches, or None when nothing holds them.
 
     The worst breakable condition the target knows they carry: highest severity, then the
     hardest to break. The conditions ``rally`` action and the combat Rally maneuver both
-    aim here, so a rally from either lands on the same instance.
+    aim here, so a rally from either lands on the same instance. ``condition_id`` aims
+    at that one condition template instead, under the same rules (#3771).
     """
     instances = (
         ConditionInstance.objects.select_related("condition", "condition__category")
@@ -4719,6 +4833,8 @@ def rally_target_instance(
         )
         .exclude(condition__break_free_mode=BreakFreeMode.NONE)
     )
+    if condition_id is not None:
+        instances = instances.filter(condition_id=condition_id)
     return max(
         instances,
         key=lambda inst: (inst.severity, inst.condition.break_free_difficulty_tenths),
@@ -5358,6 +5474,35 @@ def _treatment_debit_anima(
     return treatment.anima_cost
 
 
+def _treat_place_condition(instance: ConditionInstance) -> tuple[int, int, bool]:
+    """Move the bearer one level against a place condition, as a treatment result (#3771)."""
+    from world.magic.constants import PlaceStage  # noqa: PLC0415
+    from world.magic.services.place_conditions import move_one_level  # noqa: PLC0415
+
+    sheet = _resolve_character_sheet_for_target(instance.target)
+    reached = None if sheet is None else move_one_level(sheet, instance.condition)
+    if reached is None:
+        return 0, 0, False
+    return 1, 0, reached == PlaceStage.FORTIFIED
+
+
+def _treatment_difficulty(
+    treatment: TreatmentTemplate,
+    target: "ObjectDB",  # noqa: OBJECTDB_PARAM - a character
+    target_effect: "ConditionInstance | PendingAlteration",
+) -> int:
+    """The points a treatment rolls against: at least the place's for a place condition."""
+    difficulty = difficulty_points(treatment.target_difficulty_level)
+    if not isinstance(target_effect, ConditionInstance):
+        return difficulty
+    if not is_place_condition(target_effect.condition_id):
+        return difficulty
+    test = place_test_for(target, target_effect.condition_id)
+    if test is None:
+        return difficulty
+    return max(difficulty, difficulty_points(test.step.resist_difficulty_level))
+
+
 def _apply_treatment_reduction(
     treatment: TreatmentTemplate,
     target_effect: "ConditionInstance | PendingAlteration",
@@ -5366,13 +5511,17 @@ def _apply_treatment_reduction(
     """Apply the outcome-tier reduction to target_effect.
 
     Returns (severity_reduced, tiers_reduced, target_resolved). Condition
-    targets (PRIMARY/AFTERMATH) reduce severity directly; a PENDING_ALTERATION
-    target reduces tier via reduce_pending_alteration_tier (Phase 7 stub).
+    targets (PRIMARY/AFTERMATH) reduce severity directly, except a place condition,
+    which any positive reduction moves one level toward Fortified (#3771); a
+    PENDING_ALTERATION target reduces tier via reduce_pending_alteration_tier
+    (Phase 7 stub).
     """
     if treatment.target_kind in (
         TreatmentTargetKind.PRIMARY,
         TreatmentTargetKind.AFTERMATH,
     ):
+        if is_place_condition(target_effect.condition_id):  # type: ignore[union-attr]
+            return _treat_place_condition(target_effect)  # type: ignore[arg-type]
         decay_result = decay_condition_severity(target_effect, amount=reduction)  # type: ignore[arg-type]
         return reduction, 0, decay_result.resolved
 
@@ -5413,7 +5562,8 @@ def _mend_treatment_target(  # noqa: PLR0913
     before mend_wound(), whose caps remain the final, untouched word on what
     actually lands.
     """
-    if not isinstance(target_effect, ConditionInstance):
+    # A treatment that made her Fortified has already deleted the place condition.
+    if not isinstance(target_effect, ConditionInstance) or target_effect.pk is None:
         return 0
     mend_amount = _map_outcome_to_mend(check_outcome, treatment)
     if mend_amount > 0:
@@ -5498,7 +5648,9 @@ def _persist_treatment_attempt(  # noqa: PLR0913
     }
     if treatment.target_kind == TreatmentTargetKind.PENDING_ALTERATION:
         attempt_kwargs["target_pending_alteration"] = target_effect
-    else:
+    elif target_effect.pk is not None:
+        # A deleted place condition (the helper made her Fortified) leaves the link empty,
+        # as SET_NULL does for every attempt recorded against it earlier.
         attempt_kwargs["target_condition_instance"] = target_effect
 
     try:
@@ -5607,7 +5759,7 @@ def perform_treatment(  # noqa: PLR0913
     check_result = perform_check_with_modifiers(
         helper,
         check_type=treatment.check_type,
-        target_difficulty=difficulty_points(treatment.target_difficulty_level),
+        target_difficulty=_treatment_difficulty(treatment, target, target_effect),
         extra_traits=_treatment_skill_terms(treatment, technique_driven=technique_driven),
     )
 

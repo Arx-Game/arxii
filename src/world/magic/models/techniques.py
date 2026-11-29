@@ -1837,8 +1837,23 @@ class TechniqueAppliedCondition(NaturalKeyMixin, AbstractAppliedCondition):
         return f"{self.technique.name} → {self.condition.name} ({self.target_kind})"
 
     def clean(self) -> None:
-        """Refuse Paramount: only a vow's size step reaches it (#4551 section 5.3)."""
+        """Refuse Paramount, and a Fortified condition.
+
+        Only a vow's size step reaches Paramount (#4551 section 5.3). Fortified is earned
+        one level at a time, so no technique grants it (#3771).
+        """
         super().clean()
+        from world.magic.models.resonance_environment import (  # noqa: PLC0415
+            AffinityInteraction,
+        )
+
+        if (
+            self.condition_id is not None
+            and AffinityInteraction.objects.filter(
+                fortified_condition_id=self.condition_id
+            ).exists()
+        ):
+            raise ValidationError({"condition": "A technique cannot grant a Fortified condition."})
         if self.modifier_size == ModifierSize.PARAMOUNT:
             raise ValidationError(
                 {"modifier_size": "Paramount is reached only through a vow's size step."}
