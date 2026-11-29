@@ -952,6 +952,10 @@ drives `in_control`, consent and form revert. `breakable_condition_filter()` in
   `ConditionInstance.last_rally_attempt_at`, so a Rally and the bearer's Break Free never block each
   other. In a scene round the limit is one Rally a round for each helper, kept as an `is_rally`
   declaration that costs no action.
+- **A fight takes the Rally over.** When a fight is on for the helper or the target, `RallyAction`
+  declares the combat Rally instead, whatever the target carries, and ignores `condition_id`. A
+  helper outside the fight joins it first (`join_and_declare_rally`); a refused join or declaration
+  changes nothing.
 - **Aiming a Rally.** `RallyAction` (key `rally`) takes the character (telnet) or a persona id (web),
   and an optional `condition_id`; `rally_target_instance(target, condition_id=)` otherwise picks the
   worst breakable condition the target knows of. The persona menu offers a `rally` item listing the
