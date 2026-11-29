@@ -3,8 +3,10 @@
 from django.test import TestCase, tag
 from rest_framework.test import APIRequestFactory
 
+from world.magic.constants import PLACE_LINE_BAD_TONE, PLACE_LINE_GOOD_TONE, PlaceStage
 from world.magic.factories import AffinityFactory
 from world.magic.types import TechniqueUseResult
+from world.magic.types.place_conditions import PlaceLine, PlaceResist, ResistResult
 from world.magic.types.substance import SubstanceCallUp
 from world.magic.types.techniques import AnimaCostResult
 from world.roster.factories import RosterEntryFactory, RosterTenureFactory
@@ -50,3 +52,32 @@ class CastResultReaderTests(TestCase):
         self.assertEqual(caster["substance_call_up"]["anima"], 2)
         self.assertEqual(target["worth_line"], "")
         self.assertIsNone(target["substance_call_up"])
+
+    @tag("regression")
+    def test_each_place_line_carries_its_tone(self) -> None:
+        """Regression for #3771. The cast card got the lines without their tone."""
+        self.result.place_resists = (
+            PlaceResist(
+                test=None,
+                result=ResistResult.FAILURE,
+                stage_before=PlaceStage.SECOND,
+                stage_after=PlaceStage.SECOND,
+                severe=True,
+                fatigue_charged=0,
+                toned_lines=(
+                    PlaceLine("Power.", PLACE_LINE_GOOD_TONE),
+                    PlaceLine("Corruption.", PLACE_LINE_BAD_TONE),
+                    PlaceLine("Weakened."),
+                ),
+            ),
+        )
+
+        self.assertEqual(
+            [dict(line) for line in self.read_by(self.caster_account)["place_lines"]],
+            [
+                {"text": "Power.", "tone": "good"},
+                {"text": "Corruption.", "tone": "bad"},
+                {"text": "Weakened.", "tone": ""},
+            ],
+        )
+        self.assertEqual(self.read_by(self.target_account)["place_lines"], [])

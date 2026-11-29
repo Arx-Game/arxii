@@ -139,8 +139,9 @@ sighted in this room, as the staff-written band word and never a number; `line` 
 
 A place that tests casts (#3771) sends no frame of its own. Its warnings are REST fields (`hint`
 lines in a cast card's `surroundings`, `place_hints` on each resonance option, `place_hint` on a
-pull payer), a cast result carries `place_lines`, and the arrival warning and resist lines reach
-telnet and the web as `text` frames typed `warning` (see `text` above).
+pull payer), a cast result carries `place_lines` (each `{text, tone}`, tone `good`, `bad` or blank),
+and the arrival warning and resist lines reach telnet and the web as `text` frames typed `warning`
+(see `text` above).
 
 
 ## Same-connection room-state recovery

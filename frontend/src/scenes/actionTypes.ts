@@ -419,6 +419,12 @@ export interface AppliedEffectData {
   duration?: string;
 }
 
+/** One line about a place that tests a cast (#3771); `tone` is '' on a line with neither. */
+export interface PlaceLineData {
+  text: string;
+  tone: 'good' | 'bad' | '';
+}
+
 export interface TechniqueResultData {
   confirmed: boolean;
   anima_spent: number;
@@ -433,9 +439,9 @@ export interface TechniqueResultData {
   focus_lines?: string[];
   /**
    * What the caster is told about her resist of a place that tests this cast (#3771), the
-   * sentences telnet prints; empty when nothing tested it.
+   * sentences telnet prints, each with its tone; empty when nothing tested it.
    */
-  place_lines?: string[];
+  place_lines?: PlaceLineData[];
   /**
    * What the caster's affinity check made the cast worth (#5308), the sentence telnet prints,
    * for example "Your Villainy check made it worth 130 percent."; empty when nothing changed.

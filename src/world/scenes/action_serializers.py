@@ -10,7 +10,11 @@ from rest_framework import serializers
 from actions.serializers import CastPreviewSerializer, CastResonanceOptionSerializer
 from world.combat.cast_seed import encounter_requiring_risk_acknowledgement
 from world.fatigue.constants import EffortLevel
-from world.magic.constants import MAX_RESONANCE_BURN
+from world.magic.constants import (
+    MAX_RESONANCE_BURN,
+    PLACE_LINE_BAD_TONE,
+    PLACE_LINE_GOOD_TONE,
+)
 from world.magic.models.techniques import Technique
 from world.magic.serializers import (
     TechniqueEffectSummarySerializer,
@@ -852,6 +856,16 @@ class SubstanceCallUpSerializer(serializers.Serializer):
     blocked = serializers.CharField(help_text="Why nothing was called up: no_place, or blank.")
 
 
+class PlaceLineSerializer(serializers.Serializer):
+    """One line a caster reads about a place, and the tone it is drawn in (#3771)."""
+
+    text = serializers.CharField()
+    # Blank for a line that is neither good nor bad news.
+    tone = serializers.ChoiceField(
+        choices=[PLACE_LINE_GOOD_TONE, PLACE_LINE_BAD_TONE], allow_blank=True
+    )
+
+
 class TechniqueResultSerializer(serializers.Serializer):
     confirmed = serializers.BooleanField()
     anima_spent = serializers.SerializerMethodField()
@@ -864,8 +878,8 @@ class TechniqueResultSerializer(serializers.Serializer):
     # same ones telnet prints (empty when she was settled, and for anyone but her player).
     focus_lines = serializers.SerializerMethodField()
     # #3771: the sentences the caster is told about her resist of a place that tests this
-    # cast, the same ones telnet prints (empty when nothing tested it, and for anyone but
-    # the caster's player).
+    # cast, the same ones telnet prints, each with its tone (empty when nothing tested it,
+    # and for anyone but the caster's player).
     place_lines = serializers.SerializerMethodField()
     # #5308: the sentence telling the caster what their affinity check made the cast worth, the
     # same one telnet prints (empty when every worth is 100, and for anyone but the caster's
@@ -891,13 +905,14 @@ class TechniqueResultSerializer(serializers.Serializer):
             return []
         return list(obj.focus.lines)
 
-    @extend_schema_field(serializers.ListField(child=serializers.CharField()))
-    def get_place_lines(self, obj: object) -> list[str]:
+    @extend_schema_field(PlaceLineSerializer(many=True))
+    def get_place_lines(self, obj: object) -> list[dict]:
         from world.magic.types import TechniqueUseResult  # noqa: PLC0415
 
         if not isinstance(obj, TechniqueUseResult) or not self._reads_as_caster():
             return []
-        return [line for resisted in obj.place_resists for line in resisted.lines]
+        lines = [line for resisted in obj.place_resists for line in resisted.toned_lines]
+        return [PlaceLineSerializer(line).data for line in lines]
 
     def _reads_as_caster(self) -> bool:
         """Whether this payload goes to the caster's own player (#3771).

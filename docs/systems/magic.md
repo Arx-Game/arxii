@@ -5946,7 +5946,8 @@ followed: `settle_cast_place_resists` for a cast, `finish_place_resists` for a p
 harm with any health change and knockout, `The place weakens this cast.` (only for a cast of the
 tested affinity), and `Mental fatigue +N.`. A pull paid in another affinity than its cast, and a pull
 with no cast, are never called weakened (`PlaceRollScope`). They travel on
-`TechniqueUseResult.place_resists` (telnet prints them; the web cast result carries `place_lines`),
+`TechniqueUseResult.place_resists` (telnet prints them; the web cast result carries `place_lines`,
+each with its tone, which the cast card draws bold in green or red),
 and each line is sent with the `conditions_changed` frame tag once the transaction commits. A caller
 that shows the cast in a line of its own (a scene cast, a technique-enhanced social action, a standoff
 display) passes `use_technique(defer_place_lines=True)` and calls `tell_place_resists` after that

@@ -2,9 +2,11 @@
  * What a cast spent (#5018): "7 anima spent (3 to call up shadow)". Read from the cast
  * response's technique result.
  */
-import type { CastResultPayload } from '../actionTypes';
+import type { CastResultPayload, PlaceLineData } from '../actionTypes';
 import type { PowerLedger } from '@/magic/types';
 import { PlaceResultHeader } from '@/conditions/components/PlaceResultHeader';
+import { placeHintTone } from '@/magic/placeHintTone';
+import { cn } from '@/lib/utils';
 
 /** The label the power ledger gives the term a kindled resonance adds to a cast (#5231). */
 export const KINDLED_CAST_LINE = 'kindled cast power';
@@ -44,15 +46,18 @@ export function CastFocusLines({ result }: { result: CastResultPayload }) {
 /** The words that open the lines of one roll to resist a place (#3771). */
 const RESIST_PREFIX = 'Resist: ';
 
+/** A toned line takes the colour of the stage that reads the same way. */
+const TONE_STAGES = { good: 'fortified', bad: 'second' } as const;
+
 /**
  * The lines split into rolls, in the server's order: each roll starts at its resist line,
  * which becomes the block's `result`.
  */
-function placeRolls(lines: string[]): { result: string | null; lines: string[] }[] {
-  const rolls: { result: string | null; lines: string[] }[] = [];
+function placeRolls(lines: PlaceLineData[]): { result: string | null; lines: PlaceLineData[] }[] {
+  const rolls: { result: string | null; lines: PlaceLineData[] }[] = [];
   for (const line of lines) {
-    if (line.startsWith(RESIST_PREFIX)) {
-      rolls.push({ result: line, lines: [] });
+    if (line.text.startsWith(RESIST_PREFIX)) {
+      rolls.push({ result: line.text, lines: [] });
     } else if (rolls.length === 0) {
       rolls.push({ result: null, lines: [line] });
     } else {
@@ -64,8 +69,9 @@ function placeRolls(lines: string[]): { result: string | null; lines: string[] }
 
 /**
  * What the caster is told about her resist of a place that tests this cast (#3771): the
- * server's own sentences, the ones telnet prints, in its order. Each roll is a block headed
- * by the technique's name and the resist result. Nothing when nothing tested the cast.
+ * server's own sentences, the ones telnet prints, in its order, and bold in green or red
+ * where the server tones one. Each roll is a block headed by the technique's name and the
+ * resist result. Nothing when nothing tested the cast.
  */
 export function CastPlaceLines({
   result,
@@ -84,8 +90,13 @@ export function CastPlaceLines({
       {placeRolls(lines).map((roll, rollIndex) => (
         <div key={rollIndex} className="space-y-0.5 rounded border border-muted p-2">
           {roll.result !== null && <PlaceResultHeader title={techniqueName} result={roll.result} />}
-          {roll.lines.map((line, index) => (
-            <p key={`${index}-${line}`}>{line}</p>
+          {roll.lines.map(({ text, tone }, index) => (
+            <p
+              key={`${index}-${text}`}
+              className={tone ? cn('font-semibold', placeHintTone(TONE_STAGES[tone])) : undefined}
+            >
+              {text}
+            </p>
           ))}
         </div>
       ))}

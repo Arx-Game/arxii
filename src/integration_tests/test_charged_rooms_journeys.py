@@ -713,7 +713,7 @@ class _AbyssalPlace(ResonanceCacheIsolationMixin, _PlaceWorld, JourneyCase):
 
     @staticmethod
     def place_lines(result: dict) -> list[str]:
-        return result["technique_result"]["place_lines"]
+        return [line["text"] for line in result["technique_result"]["place_lines"]]
 
     def card_lines(self, who, technique) -> list[str]:
         """The lines the cast card shows under ``technique``."""

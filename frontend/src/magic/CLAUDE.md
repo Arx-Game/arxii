@@ -447,7 +447,8 @@ about a place that tests a cast (`hint` lines, #3771) are written for the usual 
 and shows the picked option's (`ActionPanel`, and `ActionDeclarationCard` via `castResonanceId`). A hint
 line takes its stage's colour (`placeHintTone`: `first` amber, `second` red, `fortified` green), from the
 line's `stage`, the picked option's `place_hint_stage` and a pull payer's `place_hint_stage`. The cast
-result's `place_lines` print above the power ledger (`CastPlaceLines`) in the server's order; each
+result's `place_lines` (`{text, tone}`) print above the power ledger (`CastPlaceLines`) in the
+server's order, bold green for a `good` tone and bold red for a `bad` one; each
 "Resist: <result>" line heads its roll beside the technique's name (`PlaceResultHeader`, which also
 heads a place Break Free toast from the dispatch's `data.result_name` and `data.lines`). Nothing is drawn
 with fewer than two options. Picking the default sends nothing (a worn alternate self's resonance is
