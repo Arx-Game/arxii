@@ -134,6 +134,41 @@ describe('DuranceCard', () => {
     expect(screen.getByTestId('durance-cost-unset')).toBeInTheDocument();
   });
 
+  /** Regression for #5338. With nothing to buy the server sends no cost, and the card
+   * printed "not purchased (cost null XP)". */
+  it.each([
+    [
+      'no class level',
+      { has_class_level: false, advancement_authored: false },
+      'You have no class level to advance.',
+    ],
+    [
+      'no unlock for the next level',
+      { has_class_level: true, advancement_authored: false },
+      'No advancement to level 3 yet.',
+    ],
+  ])('prints no XP unlock line with %s', (_label, gate, line) => {
+    setupMocks({
+      status: {
+        ...notReadyStatus,
+        unlock_gate: {
+          ...notReadyStatus.unlock_gate!,
+          ...gate,
+          requirements_met: false,
+          failed_requirements: [],
+          xp_cost: null,
+          class_level_unlock_id: null,
+        },
+      },
+    });
+    renderWithProviders(<DuranceCard characterId={10} />);
+    const card = screen.getByTestId('durance-card');
+    expect(card).not.toHaveTextContent('null');
+    expect(card).not.toHaveTextContent('XP unlock');
+    expect(card).not.toHaveTextContent('Not yet ready');
+    expect(screen.getByTestId('durance-no-unlock-gate')).toHaveTextContent(line);
+  });
+
   it('shows the tier-boundary message and no unlock gate at a tier boundary', () => {
     setupMocks({ status: { ...notReadyStatus, is_tier_boundary: true } });
     renderWithProviders(<DuranceCard characterId={10} />);
