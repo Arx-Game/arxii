@@ -2791,6 +2791,22 @@ Lore storage and character knowledge tracking.
 - **Source:** `src/world/codex/`
 - **Details:** [codex.md](codex.md)
 
+### Help entries (#5346)
+Out-of-character explanations a heading or field label links to. The codex is game lore and
+never holds them (ADR-5346).
+
+- **Store:** Evennia's own `HelpEntry` (read by telnet `help`). `world.help` adds
+  `HelpHoverText` (the mouse-over text, one-to-one) and `HelpTextVersion` (each text a save
+  replaced); `character_creation.CGExplanationVersion` does the same for CG copy.
+- **Key functions:** `world.help.services`: `readable_help_entries`, `find_help_entry`,
+  `save_help_entry`, `restore_help_text`, `follow_heading_rename`, `staff_contributor`.
+  `world.character_creation.cg_copy`: `save_cg_copy`, `restore_cg_copy`, `before_text_change`.
+- **API:** `/api/help/entries/` (read: signed in; write: staff; no delete) and the staff-only
+  `/api/character-creation/copy/{key}/`.
+- **Frontend:** `frontend/src/help/`: `HelpProvider`, `HelpWord`, `HelpPanelSlot`,
+  `HelpEditSwitch`, `HelpEditor`.
+- **Details:** `docs/systems/help.md`
+
 ### Investigation & Discovery
 The mystery core loop: a clue points at something worth finding (codex entry, mission, a
 held captive to rescue, a character secret, or a masked identity); players acquire clues by

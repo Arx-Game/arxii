@@ -3,6 +3,7 @@
  * Shared by the noble house claim and the name path. Pure presentation.
  */
 
+import { HelpWord } from '@/help/HelpWord';
 import { Link } from 'react-router-dom';
 import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
@@ -26,7 +27,9 @@ export function FamilyTemplateForm({
     <div className="space-y-4">
       {template.features.length > 0 && (
         <div className="space-y-1 rounded-md border bg-muted/30 p-2">
-          <Label className="text-xs font-medium text-muted-foreground">{featuresHeading}</Label>
+          <Label className="text-xs font-medium text-muted-foreground">
+            <HelpWord>{featuresHeading}</HelpWord>
+          </Label>
           {template.features.map((feature) => (
             <p key={feature.id} className="text-xs">
               <span className="font-medium">{feature.name}</span>: {feature.description}

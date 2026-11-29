@@ -17,6 +17,7 @@
  * when staff have placed no card here.
  */
 
+import { HelpWord } from '@/help/HelpWord';
 import { useCallback, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { ChapterLeaf, Field, Marginalia, Note, RecordRail, stageEyebrow } from '../folio';
@@ -124,17 +125,25 @@ export function IdentityStage({ draft, onRegisterBeforeLeave }: IdentityStagePro
   return (
     <ChapterLeaf
       stage={Stage.IDENTITY}
+      titleKey="identity_heading"
       title={copy?.identity_heading ?? 'Name & Identity'}
       intro={copy?.identity_intro}
+      introKey="identity_intro"
       aside={rail}
     >
-      <h2 className="section-h">{copy?.identity_name_heading ?? 'Name'}</h2>
+      <h2 className="section-h">
+        <HelpWord copyKey="identity_name_heading">{copy?.identity_name_heading ?? 'Name'}</HelpWord>
+      </h2>
       <p className="ledger-line" data-testid="identity-name">
         {fullNamePreview ||
           (copy?.identity_name_missing ?? 'No first name yet; it is asked on the first page.')}
       </p>
 
-      <h2 className="section-h">{copy?.identity_concept_heading ?? 'Concept'}</h2>
+      <h2 className="section-h">
+        <HelpWord copyKey="identity_concept_heading">
+          {copy?.identity_concept_heading ?? 'Concept'}
+        </HelpWord>
+      </h2>
       <Field id="concept" label="Character concept">
         <input
           id="concept"
@@ -145,7 +154,11 @@ export function IdentityStage({ draft, onRegisterBeforeLeave }: IdentityStagePro
         />
       </Field>
 
-      <h2 className="section-h">{copy?.identity_quote_heading ?? 'Quote'}</h2>
+      <h2 className="section-h">
+        <HelpWord copyKey="identity_quote_heading">
+          {copy?.identity_quote_heading ?? 'Quote'}
+        </HelpWord>
+      </h2>
       <Field id="quote" label="Character quote">
         <input
           id="quote"
@@ -158,7 +171,11 @@ export function IdentityStage({ draft, onRegisterBeforeLeave }: IdentityStagePro
 
       {cards.length > 0 && (
         <>
-          <h2 className="section-h">{copy?.identity_personality_heading ?? 'Personality'}</h2>
+          <h2 className="section-h">
+            <HelpWord copyKey="identity_personality_heading">
+              {copy?.identity_personality_heading ?? 'Personality'}
+            </HelpWord>
+          </h2>
           <ChapterOffers
             draft={draft}
             chapter="identity"
@@ -179,7 +196,11 @@ export function IdentityStage({ draft, onRegisterBeforeLeave }: IdentityStagePro
         </>
       )}
 
-      <h2 className="section-h">{copy?.identity_worship_heading ?? 'Worship'}</h2>
+      <h2 className="section-h">
+        <HelpWord copyKey="identity_worship_heading">
+          {copy?.identity_worship_heading ?? 'Worship'}
+        </HelpWord>
+      </h2>
       <Field id="public_worship" label="Public worship">
         <select
           id="public_worship"

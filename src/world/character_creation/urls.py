@@ -5,6 +5,7 @@ Character Creation URL configuration.
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
+from world.character_creation.cg_copy_views import CGCopyViewSet
 from world.character_creation.views import (
     BeginningsViewSet,
     CanCreateCharacterView,
@@ -54,6 +55,7 @@ router.register("technique-options", CGTechniqueOptionViewSet, basename="cg-tech
 router.register("glimpse-tags", CGGlimpseTagViewSet, basename="cg-glimpse-tag")
 router.register("origin-templates", CGOriginTemplateViewSet, basename="cg-origin-template")
 router.register("vacancies", CGVacancyViewSet, basename="cg-vacancy")
+router.register("copy", CGCopyViewSet, basename="cg-copy")
 
 urlpatterns = [
     # Router-based URLs

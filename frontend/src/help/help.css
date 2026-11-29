@@ -1,0 +1,244 @@
+/*
+ * Help entries (#5346): the linked word, its mouse-over, the panel and the staff editor.
+ *
+ * Imported by HelpProvider, which sits at the root of the app, so these rules reach
+ * every page, the screen-edge sheet included (it is drawn in a portal outside any
+ * page's own scope). Colours are the app's own tokens, which the character creation
+ * tokens are derived from, so the panel reads the same inside a stage's side panel.
+ */
+
+/* A heading or label that has an entry: the same words, underlined, nothing else changed. */
+.help-word {
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  text-align: inherit;
+  cursor: help;
+  text-decoration: underline dotted;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.22em;
+}
+.help-word:hover,
+.help-word[aria-expanded='true'] {
+  text-decoration-style: solid;
+}
+.help-word:focus-visible {
+  outline: 2px solid hsl(var(--primary));
+  outline-offset: 3px;
+}
+
+/* The mouse-over: a small dark tip under the word, as the approved demo drew it. */
+.help-hover {
+  max-width: min(20rem, 80vw);
+  font-family: 'EB Garamond', Georgia, serif;
+  font-size: 1rem;
+  font-weight: 400;
+  line-height: 1.5;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.help-text {
+  margin: 0 0 0.6em;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.help-text:last-child {
+  margin-bottom: 0;
+}
+
+/* The open entry. */
+.help-card,
+.help-editor {
+  /* Named here, not inherited: the edge sheet is drawn outside any page's own fonts. */
+  font-family: 'EB Garamond', Georgia, serif;
+  border-top: 2px solid hsl(var(--primary));
+  background: color-mix(in oklab, hsl(var(--primary)) 9%, transparent);
+  padding: 0.8rem 0.9rem 1.1rem;
+  margin: 0 0 1.6rem;
+  color: hsl(var(--foreground));
+  font-size: 1rem;
+  line-height: 1.55;
+}
+.help-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+}
+.help-card-name,
+.help-editor-title {
+  font-family: 'Cinzel', serif;
+  font-weight: 600;
+  font-size: 0.9375rem;
+  letter-spacing: 0.06em;
+  margin: 0;
+}
+.help-close {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-size: 0.875rem;
+  color: hsl(var(--primary));
+  text-decoration: underline;
+  cursor: pointer;
+}
+.help-close:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.help-close:focus-visible,
+.help-save:focus-visible,
+.help-edit-mark:focus-visible {
+  outline: 2px solid hsl(var(--primary));
+  outline-offset: 2px;
+}
+
+/* The sheet from the screen edge, on a page with no side panel of its own. */
+.help-sheet {
+  overflow-y: auto;
+  max-height: 100dvh;
+}
+.help-sheet .help-card,
+.help-sheet .help-editor {
+  margin-bottom: 0;
+}
+
+/* Staff only: the Edit switch, the mark beside a word, and the editor. */
+.help-edit-switch {
+  float: right;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-family: system-ui, sans-serif;
+  font-size: 0.8125rem;
+  color: hsl(var(--muted-foreground));
+}
+.help-edit-mark {
+  margin-left: 0.6rem;
+  padding: 0.05rem 0.45rem;
+  vertical-align: middle;
+  font-family: system-ui, sans-serif;
+  font-size: 0.6875rem;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  color: hsl(var(--muted-foreground));
+  background: none;
+  border: 1px dashed hsl(var(--muted-foreground));
+  cursor: pointer;
+}
+.help-edit-mark[aria-pressed='true'] {
+  border-style: solid;
+  color: hsl(var(--foreground));
+}
+.help-editor label {
+  display: block;
+  margin: 0.8rem 0 0.25rem;
+  font-family: system-ui, sans-serif;
+  font-size: 0.8125rem;
+  color: hsl(var(--muted-foreground));
+}
+.help-editor input,
+.help-editor textarea {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 0.35rem 0.5rem;
+  font: inherit;
+  color: inherit;
+  background: hsl(var(--background));
+  border: 1px solid hsl(var(--border));
+  resize: vertical;
+}
+.help-versions {
+  list-style: none;
+  margin: 0.1rem 0 0;
+  padding: 0;
+  font-family: system-ui, sans-serif;
+  font-size: 0.75rem;
+  color: hsl(var(--muted-foreground));
+}
+.help-versions li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.15rem 0;
+}
+.help-versions-label {
+  margin: 0.35rem 0 0;
+  font-family: system-ui, sans-serif;
+  font-size: 0.75rem;
+  color: hsl(var(--muted-foreground));
+}
+.help-version-what {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 0;
+}
+/* The start of the old text, on one line, so staff can tell the versions apart. */
+.help-version-text,
+.help-version-when {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.help-version-text {
+  color: hsl(var(--foreground));
+}
+.help-editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 0.9rem;
+  margin-top: 1rem;
+  font-family: system-ui, sans-serif;
+  font-size: 0.8125rem;
+}
+.help-save {
+  padding: 0.4rem 1rem;
+  font: inherit;
+  font-weight: 600;
+  color: hsl(var(--primary-foreground));
+  background: hsl(var(--primary));
+  border: 1px solid hsl(var(--primary));
+  white-space: nowrap;
+  cursor: pointer;
+}
+.help-save:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.help-ask {
+  margin-top: 1rem;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid hsl(var(--destructive));
+  font-family: system-ui, sans-serif;
+  font-size: 0.8125rem;
+}
+.help-ask p {
+  margin: 0 0 0.5rem;
+}
+.help-ask-item {
+  display: grid;
+  gap: 0.15rem;
+  margin-bottom: 0.5rem;
+}
+.help-ask-item span {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  color: hsl(var(--muted-foreground));
+}
+.help-error {
+  margin: 0.7rem 0 0;
+  font-family: system-ui, sans-serif;
+  font-size: 0.8125rem;
+  color: hsl(var(--destructive));
+}

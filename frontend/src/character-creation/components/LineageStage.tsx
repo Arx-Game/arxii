@@ -9,6 +9,7 @@
  * Lineage step section.
  */
 
+import { HelpWord } from '@/help/HelpWord';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
@@ -131,8 +132,10 @@ export function LineageStage({ draft, onStageSelect }: LineageStageProps) {
   return (
     <ChapterLeaf
       stage={Stage.LINEAGE}
+      titleKey="lineage_heading"
       title={copy?.lineage_heading ?? STAGE_LABELS[Stage.LINEAGE]}
       intro={copy?.lineage_intro}
+      introKey="lineage_intro"
       aside={rail}
       railSlot
     >
@@ -231,7 +234,7 @@ export function InventedParentsCard({
   return (
     <div className="space-y-2">
       <Label className="text-sm font-medium text-muted-foreground">
-        {adoptive ? 'Your adoptive parents' : 'Your Parents'}
+        <HelpWord>{adoptive ? 'Your adoptive parents' : 'Your Parents'}</HelpWord>
       </Label>
       {sameGender && !adoptive && (
         <p className="text-xs text-muted-foreground">
@@ -242,7 +245,7 @@ export function InventedParentsCard({
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-2">
           <Label htmlFor="line-parent-name" className="text-xs">
-            {adoptive ? 'First parent' : 'Line parent (your species)'}
+            <HelpWord>{adoptive ? 'First parent' : 'Line parent (your species)'}</HelpWord>
           </Label>
           <Input
             id="line-parent-name"
@@ -276,7 +279,7 @@ export function InventedParentsCard({
         </div>
         <div className="space-y-2">
           <Label htmlFor="other-parent-name" className="text-xs">
-            Other parent
+            <HelpWord>Other parent</HelpWord>
           </Label>
           <Input
             id="other-parent-name"
@@ -491,7 +494,9 @@ export function KinSlotPicker({ draft, familyId, heading }: KinSlotPickerProps) 
 
   return (
     <div className="space-y-2">
-      <Label className="text-sm font-medium text-muted-foreground">{heading}</Label>
+      <Label className="text-sm font-medium text-muted-foreground">
+        <HelpWord>{heading}</HelpWord>
+      </Label>
       <div className="grid gap-2 sm:grid-cols-2">
         {slots.map((slot) => {
           const chosen = selectedSlotId === slot.id;

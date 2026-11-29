@@ -3418,6 +3418,90 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/character-creation/copy/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * @description Staff read and save one row of character creation copy, by its key.
+     *
+     *     ``PUT`` saves the words for a key and creates the row when the key has none yet.
+     *     There is deliberately no destroy action (owner ruling 2026-11-29).
+     */
+    get: operations['character_creation_copy_list'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/character-creation/copy/{key}/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * @description Staff read and save one row of character creation copy, by its key.
+     *
+     *     ``PUT`` saves the words for a key and creates the row when the key has none yet.
+     *     There is deliberately no destroy action (owner ruling 2026-11-29).
+     */
+    get: operations['character_creation_copy_retrieve'];
+    /**
+     * @description Staff read and save one row of character creation copy, by its key.
+     *
+     *     ``PUT`` saves the words for a key and creates the row when the key has none yet.
+     *     There is deliberately no destroy action (owner ruling 2026-11-29).
+     */
+    put: operations['character_creation_copy_update'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/character-creation/copy/{key}/restore/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** @description Put an earlier version back. */
+    post: operations['character_creation_copy_restore_create'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/character-creation/copy/{key}/versions/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description The texts this row held before each save, newest first. */
+    get: operations['character_creation_copy_versions_list'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/character-creation/draft-markings/': {
     parameters: {
       query?: never;
@@ -12460,6 +12544,100 @@ export interface paths {
      *         ``CharacterCovenantRole``.
      */
     get: operations['group_story_requests_retrieve'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/help/entries/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * @description Read help entries; staff create and change them.
+     *
+     *     There is deliberately no destroy action (owner ruling 2026-11-29: nothing is
+     *     deleted from the web). Reads are limited to entries whose Evennia read and view
+     *     locks both pass for the requesting account.
+     */
+    get: operations['help_entries_list'];
+    put?: never;
+    /**
+     * @description Read help entries; staff create and change them.
+     *
+     *     There is deliberately no destroy action (owner ruling 2026-11-29: nothing is
+     *     deleted from the web). Reads are limited to entries whose Evennia read and view
+     *     locks both pass for the requesting account.
+     */
+    post: operations['help_entries_create'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/help/entries/{id}/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * @description Read help entries; staff create and change them.
+     *
+     *     There is deliberately no destroy action (owner ruling 2026-11-29: nothing is
+     *     deleted from the web). Reads are limited to entries whose Evennia read and view
+     *     locks both pass for the requesting account.
+     */
+    get: operations['help_entries_retrieve'];
+    /**
+     * @description Read help entries; staff create and change them.
+     *
+     *     There is deliberately no destroy action (owner ruling 2026-11-29: nothing is
+     *     deleted from the web). Reads are limited to entries whose Evennia read and view
+     *     locks both pass for the requesting account.
+     */
+    put: operations['help_entries_update'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/help/entries/{id}/restore/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** @description Put an earlier version back. Staff only. */
+    post: operations['help_entries_restore_create'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/help/entries/{id}/versions/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description The texts this entry held before each save, newest first. Staff only. */
+    get: operations['help_entries_versions_list'];
     put?: never;
     post?: never;
     delete?: never;
@@ -31102,6 +31280,31 @@ export interface components {
       readonly weapon_kinds: components['schemas']['CGStyleGearKind'][];
       readonly armor_kinds: components['schemas']['CGStyleGearKind'][];
     };
+    /** @description One row of CG copy as staff read it. */
+    CGCopy: {
+      readonly key: string;
+      readonly text: string;
+    };
+    /**
+     * @description The new words for one key.
+     *
+     *     ``previous_text`` is what the page showed when no row exists yet (a stage's
+     *     built-in heading), so the help entry that answered to it keeps its link.
+     */
+    CGCopyWriteRequest: {
+      text: string;
+      /** @default  */
+      previous_text: string;
+    };
+    /** @description An earlier version of one row of CG copy. */
+    CGExplanationVersion: {
+      readonly id: number;
+      /** @description The full text as it stood. */
+      readonly text: string;
+      /** Format: date-time */
+      readonly created_at: string;
+      readonly saved_by: string;
+    };
     /**
      * @description Gift row for the CG gift-options list (#2426).
      *
@@ -37513,6 +37716,65 @@ export interface components {
       readonly position_id: number;
       readonly holder_names: string[];
     };
+    /** @description One entry with its main text, the text telnet ``help`` prints. */
+    HelpEntryDetail: {
+      readonly id: number;
+      readonly name: string;
+      readonly category: string;
+      readonly aliases: string[];
+      readonly hover_text: string;
+      readonly text: string;
+    };
+    /**
+     * @description What a page needs to link a word: the names it answers to and the mouse-over text.
+     *
+     *     ``aliases`` and ``hover_text`` come from the view's context (one query each for the
+     *     whole list), never per row.
+     */
+    HelpEntryList: {
+      readonly id: number;
+      readonly name: string;
+      readonly category: string;
+      readonly aliases: string[];
+      readonly hover_text: string;
+    };
+    /**
+     * @description The words of an entry, and nothing else.
+     *
+     *     A save from the web writes the name, the two texts and the aliases. It has no
+     *     field for an entry's lock or category, so a request that sends either changes
+     *     neither (owner ruling 2026-11-29). All four are required on every save: a save
+     *     replaces the words it names, so one that left the mouse-over text or the aliases out
+     *     would blank them, and is refused instead.
+     */
+    HelpEntryWriteRequest: {
+      name: string;
+      text: string;
+      hover_text: string;
+      aliases: string[];
+    };
+    /**
+     * @description * `text` - Main text
+     *     * `hover` - Mouse-over text
+     * @enum {string}
+     */
+    HelpTextFieldEnum: 'text' | 'hover';
+    /** @description An earlier version of one of an entry's texts. */
+    HelpTextVersion: {
+      readonly id: number;
+      /**
+       * @description Which of the entry's two texts this was.
+       *
+       *     * `text` - Main text
+       *     * `hover` - Mouse-over text
+       */
+      readonly field: components['schemas']['HelpTextFieldEnum'];
+      /** @description The full text as it stood. */
+      readonly text: string;
+      /** Format: date-time */
+      readonly created_at: string;
+      readonly saved_by: string;
+    };
     /** @description A heritage, for staff edit mode's picker (#3988). */
     Heritage: {
       readonly id: number;
@@ -43328,6 +43590,21 @@ export interface components {
       previous?: string | null;
       results: components['schemas']['BuildingKind'][];
     };
+    PaginatedCGCopyList: {
+      /** @example 123 */
+      count: number;
+      /**
+       * Format: uri
+       * @example http://api.example.org/accounts/?page=4
+       */
+      next?: string | null;
+      /**
+       * Format: uri
+       * @example http://api.example.org/accounts/?page=2
+       */
+      previous?: string | null;
+      results: components['schemas']['CGCopy'][];
+    };
     PaginatedCanonReviewList: {
       /** @example 123 */
       count: number;
@@ -44265,6 +44542,21 @@ export interface components {
        */
       previous?: string | null;
       results: components['schemas']['HeldClue'][];
+    };
+    PaginatedHelpEntryListList: {
+      /** @example 123 */
+      count: number;
+      /**
+       * Format: uri
+       * @example http://api.example.org/accounts/?page=4
+       */
+      next?: string | null;
+      /**
+       * Format: uri
+       * @example http://api.example.org/accounts/?page=2
+       */
+      previous?: string | null;
+      results: components['schemas']['HelpEntryList'][];
     };
     PaginatedHolySiteList: {
       /** @example 123 */
@@ -51399,6 +51691,14 @@ export interface components {
      * @enum {string}
      */
     Response7baEnum: 'pending' | 'accepted' | 'declined';
+    /** @description Names the earlier version to put back. */
+    RestoreCGCopyRequest: {
+      version: number;
+    };
+    /** @description Names the earlier version to put back. */
+    RestoreVersionRequest: {
+      version: number;
+    };
     /** @description Serializer for Restriction lookup records. */
     Restriction: {
       readonly id: number;
@@ -62286,6 +62586,125 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['CGCombatStyleOption'];
+        };
+      };
+    };
+  };
+  character_creation_copy_list: {
+    parameters: {
+      query?: {
+        key?: string;
+        /** @description A page number within the paginated result set. */
+        page?: number;
+        /** @description Number of results to return per page. */
+        page_size?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PaginatedCGCopyList'];
+        };
+      };
+    };
+  };
+  character_creation_copy_retrieve: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        key: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CGCopy'];
+        };
+      };
+    };
+  };
+  character_creation_copy_update: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        key: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CGCopyWriteRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CGCopy'];
+        };
+      };
+    };
+  };
+  character_creation_copy_restore_create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        key: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RestoreCGCopyRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CGCopy'];
+        };
+      };
+    };
+  };
+  character_creation_copy_versions_list: {
+    parameters: {
+      query?: {
+        key?: string;
+      };
+      header?: never;
+      path: {
+        key: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CGExplanationVersion'][];
         };
       };
     };
@@ -74270,6 +74689,154 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['GroupStoryRequest'];
+        };
+      };
+    };
+  };
+  help_entries_list: {
+    parameters: {
+      query?: {
+        category?: string;
+        name?: string;
+        /** @description A page number within the paginated result set. */
+        page?: number;
+        /** @description Number of results to return per page. */
+        page_size?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PaginatedHelpEntryListList'];
+        };
+      };
+    };
+  };
+  help_entries_create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['HelpEntryWriteRequest'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HelpEntryDetail'];
+        };
+      };
+    };
+  };
+  help_entries_retrieve: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description A unique integer value identifying this Help Entry. */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HelpEntryDetail'];
+        };
+      };
+    };
+  };
+  help_entries_update: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description A unique integer value identifying this Help Entry. */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['HelpEntryWriteRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HelpEntryDetail'];
+        };
+      };
+    };
+  };
+  help_entries_restore_create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description A unique integer value identifying this Help Entry. */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RestoreVersionRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HelpEntryDetail'];
+        };
+      };
+    };
+  };
+  help_entries_versions_list: {
+    parameters: {
+      query?: {
+        category?: string;
+        name?: string;
+      };
+      header?: never;
+      path: {
+        /** @description A unique integer value identifying this Help Entry. */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HelpTextVersion'][];
         };
       };
     };

@@ -570,6 +570,11 @@ SPECTACULAR_SETTINGS = {
         # ChangeEnum instead of becoming StandoffProfileChangeChangeEnum.
         "ClockChangeEnum": "world.game_clock.constants.ClockChange.choices",
         "ChangeEnum": "world.standoffs.constants.ProfileChange.choices",
+        # A help text version's `field` (#5346) shares its field name with the profile text
+        # version's `field`; both pinned so the profile one keeps the name FieldEnum instead
+        # of becoming ProfileTextVersionFieldEnum.
+        "HelpTextFieldEnum": "world.help.constants.HelpTextField.choices",
+        "FieldEnum": "world.character_sheets.types.ProfileTextField.choices",
     },
 }
 

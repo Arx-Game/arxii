@@ -21,6 +21,7 @@ term is chosen and the rest are listed under `_Avoid_`.
 - [covenants](src/world/covenants/AGENT_GLOSSARY.md) - also holds the #4581 vow added effect terms
   (ADR-4581-A): Vow added effect, Upgrade (of a vow added effect), Added-effect firing
   (_Avoid_: vow rider, vow switch); and Focus pick and Combat style (#4759, ADR-4759)
+- [help](src/world/help/AGENT_GLOSSARY.md) - Help entry, Mouse-over text, Alias (of a help entry), Earlier version, Edit switch (#5346, ADR-5346)
 - [scenes](src/world/scenes/AGENT_GLOSSARY.md), also holds the #4418 playing-the-cast terms (ADR-4418):
   Cast list, Crowd voice, Resist card, Flipped roll (_Avoid_: "cast" alone for the list, which is a technique cast);
   and the #4889 face terms (ADR-4889): Placeholder portrait, Mask description, Face portrait

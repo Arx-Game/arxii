@@ -15,6 +15,7 @@
  * explains nothing (Decision 8).
  */
 
+import { HelpWord } from '@/help/HelpWord';
 import { useCallback, useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import type { ReactNode } from 'react';
@@ -421,8 +422,10 @@ export function GiftStage({ draft, onRegisterBeforeLeave }: GiftStageProps) {
   return (
     <ChapterLeaf
       stage={Stage.GIFT}
+      titleKey="magic_heading"
       title={copy?.magic_heading ?? 'Magic & Gifts'}
       intro={copy?.magic_intro}
+      introKey="magic_intro"
       aside={rail}
     >
       {copy?.gift_lore_intro && (
@@ -536,7 +539,7 @@ export function GiftStage({ draft, onRegisterBeforeLeave }: GiftStageProps) {
       </EntryList>
 
       <h2 className="section-h" id="motif-heading">
-        {copy?.magic_motif_heading ?? 'Motif'}
+        <HelpWord copyKey="magic_motif_heading">{copy?.magic_motif_heading ?? 'Motif'}</HelpWord>
       </h2>
       <Field id="motif" label="Motif" hint={copy?.magic_motif_desc}>
         <textarea id="motif" rows={4} {...register('motif_description')} />
@@ -544,7 +547,9 @@ export function GiftStage({ draft, onRegisterBeforeLeave }: GiftStageProps) {
       <GiftFacetsField draft={draft} resonanceName={leadResonanceName} />
 
       <h2 className="section-h part-h" id="glimpse-heading">
-        {copy?.magic_glimpse_heading ?? 'The Glimpse'}
+        <HelpWord copyKey="magic_glimpse_heading">
+          {copy?.magic_glimpse_heading ?? 'The Glimpse'}
+        </HelpWord>
       </h2>
       <GlimpseSection draft={draft} glimpseProseField={register('glimpse_story')} />
     </ChapterLeaf>

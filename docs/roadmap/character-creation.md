@@ -1,5 +1,30 @@
 # Character Creation & Identity
 
+## Built (2026-11-29, #5346: a heading or label explains itself through a help entry, and staff edit the page in place)
+
+Owner rulings 2026-11-28 and 29. An out-of-character explanation of a mechanic is a help
+entry, never a codex entry: the codex is game lore. Help entries are Evennia's own
+(`HelpEntry`), so telnet `help` prints them; `world.help` adds the mouse-over text and the
+earlier versions of each text. Every chapter heading, section heading and plain field label
+in character creation is wrapped in `HelpWord` and finds its entry by its own words. With an
+entry it is underlined, shows the mouse-over text on hover and on keyboard focus, and opens
+the entry at the top of the stage's side panel on click; clicking it again closes it. With
+no entry it is exactly as it was. Nothing already clickable is linked.
+
+Staff have an Edit switch on every stage (the character sheet's own switch). With it on, each
+heading and label carries an Edit mark that opens an editor in the side panel for the
+heading's words, the paragraph under it and its help entry. The server refuses every save
+from an account that is not staff. Nothing deletes from the web, a save writes words only,
+help text is drawn as plain text, and every text a save replaces is kept with a Restore
+control. Rewording a heading renames its help entry and keeps the old words as an alias. The
+fallback for the stage two heading is now "Heritage".
+
+Owed on production (in #5341): reword the two stage two heading rows, move the paragraphs
+that should become help into entries by hand, and write the entries. Nothing is linked
+until an entry exists. Not built: a help page with a search box, linked words outside
+character creation, and formatting inside an entry's text. Details: `docs/systems/help.md`,
+ADR-5346.
+
 ## Built (2026-11-28, #5292: the Glimpse gives a magical bonus from each of four parts, every part takes one answer, and a Glimpse written in play gives the same bonuses)
 
 Owner rulings 2026-11-22 to 24. The Glimpse gives something for free, as "a monumental,

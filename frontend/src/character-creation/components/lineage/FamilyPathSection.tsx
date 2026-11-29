@@ -7,6 +7,7 @@
  * tarot naming ritual for no family at all.
  */
 
+import { HelpWord } from '@/help/HelpWord';
 import { useEffect, useState } from 'react';
 import { FounderAlmanach } from '@/almanach/founder/FounderAlmanach';
 import { Input } from '@/components/ui/input';
@@ -337,7 +338,9 @@ function ClaimedFamilyPath({
         <div className="space-y-6">
           {houseFamilies.length > 0 && (
             <div className="space-y-2">
-              <Label className="text-sm font-medium text-muted-foreground">Houses</Label>
+              <Label className="text-sm font-medium text-muted-foreground">
+                <HelpWord>Houses</HelpWord>
+              </Label>
               <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                 {houseFamilies.map((family) => (
                   <FamilyCard
@@ -353,7 +356,9 @@ function ClaimedFamilyPath({
 
           {otherFamilies.length > 0 && (
             <div className="space-y-2">
-              <Label className="text-sm font-medium text-muted-foreground">Families</Label>
+              <Label className="text-sm font-medium text-muted-foreground">
+                <HelpWord>Families</HelpWord>
+              </Label>
               <Select value={draft.family?.id?.toString() ?? ''} onValueChange={handleFamilySelect}>
                 <SelectTrigger className="w-full max-w-xs">
                   <SelectValue placeholder="Select a family" />
@@ -417,7 +422,9 @@ function ClaimVacancies({
   }
   return (
     <div className="space-y-2">
-      <Label className="text-sm font-medium text-muted-foreground">{heading}</Label>
+      <Label className="text-sm font-medium text-muted-foreground">
+        <HelpWord>{heading}</HelpWord>
+      </Label>
       <VacancyPicker
         draft={draft}
         vacancies={kin}
