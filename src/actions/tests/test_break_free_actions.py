@@ -3,7 +3,7 @@
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from evennia_extensions.factories import ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
@@ -144,6 +144,21 @@ class RallyActionTest(TestCase):
         mock_check.return_value = SimpleNamespace(success_level=2)
         result = rally.run(self.rallier, target=self.target)
         self.assertTrue(result.success)
+
+    @tag("regression")
+    @patch("world.checks.services.perform_check")
+    def test_the_break_result_goes_to_the_rallied_character(self, mock_check):
+        """Regression for #3771. A great Rally told the helper what only the ally should read."""
+        from actions.definitions.conditions import rally
+
+        mock_check.return_value = SimpleNamespace(success_level=2)
+        with patch.object(self.target, "msg") as target_msg:
+            result = rally.run(self.rallier, target=self.target)
+
+        self.assertEqual(result.message, "Your voice cuts through!")
+        target_msg.assert_called_once()
+        self.assertTrue(target_msg.call_args.args[0])
+        self.assertNotIn(target_msg.call_args.args[0], result.message)
 
     @patch("world.checks.services.perform_check")
     def test_rally_failure_no_bonus(self, mock_check):

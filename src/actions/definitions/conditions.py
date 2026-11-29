@@ -471,10 +471,9 @@ def _rally_against_hold(actor: ObjectDB, instance: ConditionInstance, name: str)
             helper_bonus=sl * 5,
             in_combat_tick=True,
         )
-        return ActionResult(
-            success=True,
-            message=f"Your voice cuts through! {break_result.message}",
-        )
+        # The break result speaks to the one held, so only they read it.
+        instance.target.msg(break_result.message)
+        return ActionResult(success=True, message="Your voice cuts through!")
     bonus = sl * 5
     instance.pending_rally_bonus = bonus
     instance.save(update_fields=["pending_rally_bonus"])
