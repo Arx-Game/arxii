@@ -1407,7 +1407,6 @@ def _ensure_cast_pull_chargeable(  # noqa: PLR0913 - what _charge_cast_pull is g
         burn=burn_result.reached if burn_result is not None else 0,
         burn_resonance=burn_result.resonance if burn_result is not None else None,
         payers=cast_pull.payers,
-        beseech_bonus=cast_pull.beseech_bonus,
     )
 
 

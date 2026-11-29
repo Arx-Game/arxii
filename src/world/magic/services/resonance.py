@@ -2137,13 +2137,13 @@ def ensure_pull_can_be_charged(  # noqa: PLR0913 - the pull's declaration, as th
     burn: int = 0,
     burn_resonance: ResonanceModel | None = None,
     payers: Mapping[int, ResonanceModel] | None = None,
-    beseech_bonus: int = 0,
 ) -> None:
     """Raise what ``spend_resonance_for_pull`` would refuse this pull with, spending nothing.
 
     For a caller that has to do something it cannot take back before the charge, such as a
-    cast rolling to resist a place (#3771). Rolls nothing. A pull that beseeches is not
-    checked for having an effect, because the petition that may raise it is not rolled yet.
+    cast rolling to resist a place (#3771). Rolls nothing. A pull that beseeches is checked
+    like any other: its petition raises what a thread's perks are worth, never which perks
+    apply, so the check needs no petition roll.
 
     Raises:
         ProtagonismLockedError, InvalidImbueAmount, PullValidationError,
@@ -2152,8 +2152,6 @@ def ensure_pull_can_be_charged(  # noqa: PLR0913 - the pull's declaration, as th
     totals = _require_pull_declared(character_sheet, tier, threads, action_context)
     _lock_pull_resonances(character_sheet, tier, threads, max(burn, 0), burn_resonance, payers)
     _lock_pull_anima(character_sheet, totals.anima)
-    if beseech_bonus > 0:
-        return
     resolved = resolve_pull_effects(
         threads,
         tier,
