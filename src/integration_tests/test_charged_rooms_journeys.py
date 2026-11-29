@@ -211,10 +211,29 @@ WORSE_ADDS = "The place weakens this cast more. From now on a failed resist adds
 NOTHING_ADDED = "Nothing is added to this cast."
 ADDED = "The Abyss is added to this cast."
 MORE_ADDED = "More of the Abyss is added to this cast."
-HARMED = "The place harms you."
+HARMED_BY = "The place harms you:"
+HARMED = f"{HARMED_BY} 10 harm."
+#: The harm of a Critical Failure at low health, and what it did (demo screen 3).
+HARMED_TO_ONE = f"{HARMED_BY} 20 harm. Health 14 to 1."
+UNCONSCIOUS = "You fall unconscious."
+FATIGUE = "Mental fatigue +3."
 BREAK_FREE_SPENT = "You cannot try Break Free again yet."
 WORSENS = "Pulled Instincts worsens to Overrun."
 EASES = "Pulled Instincts eases to Uneasy."
+
+
+def resisted(result: str, *lines: str) -> list[str]:
+    """One cast roll's lines as demo screen 3 draws them: the result, what it did, the
+    fatigue. A Partial Success reads as a Success (assumption 29)."""
+    name = "Success" if result == "Partial Success" else result
+    return [f"Resist: {name}", *lines, FATIGUE]
+
+
+def broke_free(result: str, line: str) -> str:
+    """What Break Free answers: the demo's result name, then what happened to the stage."""
+    name = "Success" if result == "Partial Success" else result
+    return f"Break Free: {name}. {line}"
+
 
 #: The result a roll comes out at, as the roller's rank above the difficulty's rank.
 _RANKS_ABOVE = {
@@ -752,8 +771,9 @@ class ResistingInBothStages(_AbyssalPlace):
 
                 cast = self.cast_resisting(who, self.briar, result)
 
-                self.assertCountEqual(self.place_lines(cast), lines)
-                for line in lines:
+                expected = resisted(result, *lines)
+                self.assertEqual(self.place_lines(cast), expected)
+                for line in expected:
                     self.assertTold(who, line)
                 self.assertEqual(self.stage_of(who, self.pulled), stage_after)
                 self.assertEqual(
@@ -770,8 +790,8 @@ class ResistingInBothStages(_AbyssalPlace):
             ("Critical Success", [NO_PENALTY, EASES], 1),
             ("Success", [NOTHING_ADDED, WEAKENS], 2),
             ("Partial Success", [NOTHING_ADDED, WEAKENS], 2),
-            ("Failure", [ADDED, WEAKENS], 2),
-            ("Critical Failure", [MORE_ADDED, WEAKENS], 2),
+            ("Failure", [ADDED], 2),
+            ("Critical Failure", [MORE_ADDED], 2),
         )
         for index, (result, lines, stage_after) in enumerate(rows):
             with self.subTest(result=result):
@@ -780,10 +800,26 @@ class ResistingInBothStages(_AbyssalPlace):
 
                 cast = self.cast_resisting(who, self.briar, result)
 
-                self.assertCountEqual(self.place_lines(cast), lines)
+                drew = result in ("Failure", "Critical Failure")
+                if drew:
+                    # The power and corruption lines name what the ledger and the
+                    # character's corruption show.
+                    (power,) = [
+                        entry["amount"]
+                        for entry in cast["power_ledger"]["entries"]
+                        if entry["source_label"] == "The Abyss"
+                    ]
+                    expected = [
+                        *lines,
+                        f"Your cast is stronger: +{power} power.",
+                        f"You gain {self.corruption(who)} corruption.",
+                        WEAKENS,
+                    ]
+                else:
+                    expected = lines
+                self.assertEqual(self.place_lines(cast), resisted(result, *expected))
                 self.assertEqual(self.stage_of(who, self.pulled), stage_after)
                 self.assertEqual(self.fatigue(who), 6)
-                drew = result in ("Failure", "Critical Failure")
                 self.assertEqual(self.corruption(who) > 0, drew)
 
     def test_a_typed_cast_reads_the_result_lines(self) -> None:
@@ -1114,7 +1150,7 @@ class TheSecondStage(_AbyssalPlace):
 
         failed = self.cast_resisting(orrin, self.rebuke, "Failure")
 
-        self.assertIn(HARMED, self.place_lines(failed))
+        self.assertEqual(self.place_lines(failed), resisted("Failure", HARMED, WEAKENS))
         self.assertEqual(self.health(orrin), 40)
         # The cast still happens.
         self.assertTrue(failed["power_ledger"]["entries"])
@@ -1130,7 +1166,7 @@ class TheSecondStage(_AbyssalPlace):
 
         cast = self.cast_resisting(orrin, self.rebuke, "Success")
 
-        self.assertNotIn(HARMED, self.place_lines(cast))
+        self.assertFalse(any(line.startswith(HARMED_BY) for line in self.place_lines(cast)))
         self.assertEqual(self.health(orrin), 50)
 
     @override_settings(SEED_SAMPLE_CONTENT=True)
@@ -1147,8 +1183,12 @@ class TheSecondStage(_AbyssalPlace):
         orrin = self.orrin(level=1, health=14)
         self.at_the_second_stage(orrin, self.rebuke)
 
-        self.cast_resisting(orrin, self.rebuke, "Critical Failure")
+        cast = self.cast_resisting(orrin, self.rebuke, "Critical Failure")
 
+        self.assertEqual(
+            self.place_lines(cast),
+            resisted("Critical Failure", HARMED_TO_ONE, UNCONSCIOUS, WEAKENS),
+        )
         self.assertEqual(self.health(orrin), 1)
         vitals = CharacterVitals.objects.get(character_sheet=orrin.sheet_data)
         self.assertEqual(vitals.life_state, CharacterLifeState.ALIVE)
@@ -1471,14 +1511,20 @@ class BreakingFree(_GettingClearCase):
         self.conflicted_at_the_second_stage(sefa)
         before = self.fatigue(sefa)
 
-        self.assertEqual(self.break_free_resisting(sefa, "Critical Success"), EASES)
+        self.assertEqual(
+            self.break_free_resisting(sefa, "Critical Success"),
+            broke_free("Critical Success", EASES),
+        )
 
         self.assertEqual(self.stage_of(sefa, self.pulled), 1)
         self.assertEqual(self.fatigue(sefa) - before, 3)
         self.assertConflictUntouched(sefa)
         self.assertEqual(self.break_free(sefa), BREAK_FREE_SPENT)
         with self.minutes_later(2):
-            self.assertEqual(self.break_free_resisting(sefa, "Critical Success"), FORTIFIED_LINE)
+            self.assertEqual(
+                self.break_free_resisting(sefa, "Critical Success"),
+                broke_free("Critical Success", FORTIFIED_LINE),
+            )
         self.assertIsNone(self.stage_of(sefa, self.pulled))
         self.assertIsNotNone(self.instance(sefa, self.fortified_instincts))
 
@@ -1488,15 +1534,24 @@ class BreakingFree(_GettingClearCase):
                 who = self.sefa(f"Holder{index}")
                 self.conflicted_at_the_second_stage(who)
 
-                self.assertEqual(self.break_free_resisting(who, result), UNCHANGED)
+                self.assertEqual(
+                    self.break_free_resisting(who, result), broke_free(result, UNCHANGED)
+                )
 
                 self.assertEqual(self.stage_of(who, self.pulled), 2)
                 self.assertConflictUntouched(who)
         sefa = self.sefa()
         self.enter(sefa)
 
-        self.assertEqual(self.break_free_resisting(sefa, "Critical Failure"), WORSENS)
+        self.force(sefa, "Critical Failure")
+        with self.captureOnCommitCallbacks(execute=True):
+            outcome = self.web(sefa, "break_free", condition_name="Pulled Instincts")
 
+        # A Critical Failure reaches the web as a failure, with its result name.
+        self.assertFalse(outcome.detail.success)
+        self.assertEqual(outcome.detail.message, broke_free("Critical Failure", WORSENS))
+        self.assertEqual(outcome.detail.data["result_name"], "Critical Failure")
+        self.assertEqual(outcome.detail.data["lines"], [WORSENS])
         self.assertEqual(self.stage_of(sefa, self.pulled), 2)
 
     def test_the_typed_break_free_reaches_the_named_condition(self) -> None:
@@ -1552,7 +1607,9 @@ class RallyingOutOfAFight(_GettingClearCase):
         # Once a minute outside turns, and apart from her own Break Free (rule 21).
         self.assertFalse(self.rally(sefa, "Success").detail.success)
         self.assertEqual(self.stage_of(sefa, self.pulled), 1)
-        self.assertEqual(self.break_free_resisting(sefa, "Failure"), UNCHANGED)
+        self.assertEqual(
+            self.break_free_resisting(sefa, "Failure"), broke_free("Failure", UNCHANGED)
+        )
         with self.minutes_later(2):
             result = self.rally(sefa, "Success")
         self.assertEqual(
@@ -1689,7 +1746,10 @@ class RallyingInAFight(_GettingClearCase):
         self.conflicted_at_the_second_stage(sefa)
         self.fight(sefa, self.helper)
 
-        self.assertEqual(self.break_free_resisting(sefa, "Critical Success"), EASES)
+        self.assertEqual(
+            self.break_free_resisting(sefa, "Critical Success"),
+            broke_free("Critical Success", EASES),
+        )
         self.assertEqual(self.break_free(sefa), BREAK_FREE_SPENT)
         self.assertEqual(self.stage_of(sefa, self.pulled), 1)
         self.force(sefa, "Success")
@@ -1703,7 +1763,10 @@ class RallyingInAFight(_GettingClearCase):
         self.resolve()
         self.next_round()
 
-        self.assertEqual(self.break_free_resisting(sefa, "Critical Success"), FORTIFIED_LINE)
+        self.assertEqual(
+            self.break_free_resisting(sefa, "Critical Success"),
+            broke_free("Critical Success", FORTIFIED_LINE),
+        )
 
 
 class TreatingAPlaceCondition(_GettingClearCase):
