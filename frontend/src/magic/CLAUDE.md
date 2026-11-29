@@ -604,12 +604,26 @@ tier 1, where the row reads "Pays with Leader" and nothing is sent. The picker t
 (a thread without one is paid by its leading resonance). The tier strip stays open while ANY
 held resonance can pay. The dialog does the same with its own state, sends the named payers
 to the preview and returns them on `PullSelection.payers` beside `resonances` (the distinct
-payers, which a mixed pull's burn picks from). The dialog offers Gift threads (its always-in-action kinds mirror the server's; only a social pull excludes a Gift thread, via `exclude_gift`, #1919, which the dialog never sends) and a thread while any held
+payers). The dialog offers Gift threads (its always-in-action kinds mirror the server's; only a social pull excludes a Gift thread, via `exclude_gift`, #1919, which the dialog never sends) and a thread while any held
 resonance has a balance, and its cost line reads "3 Fury, 3 Domination" from the named
 payers, not a flat total.
 In combat, `combat/dodging.ts` (`roundPullRequest`) and `combat/sections/YourTurn.tsx` forward
 `selection.payers` as the `pull_payers` kwarg (and `payers` on the burn preview), so a pick made
 in the dialog reaches the declaration.
+
+### `components/threads/PullBurnInput.tsx`, `SafeAbyssNotice.tsx` and `CastPowerPreview.tsx` (#5347)
+
+A burn is a list of parts, one per resonance she holds (`BurnPoints`: resonance id to points).
+`PullBurnInput` shows a row per resonance with something left in balance after the pull is
+paid (`burnRows`), each with its own amount and cells to the one shared ceiling
+(`rowMaximum`), the corrupting row marked with the safe amount and its surplus hatched. The
+callers ask the preview about every held resonance (`burnPartRequests`) so the rows, the
+safe amount (`SafeAbyssNotice`, the warning only past safe, one waiver line in a non-lethal
+fight) and the power (`CastPowerPreview`: the server's lines, total and the comparison with
+the cast's own resonance) answer together. `effectiveBurn` is the list sent: `pull.burn` on a
+scene cast and `pull_burn` on a combat declaration, each `{resonance_id, points}`. A part a
+Compulsion set takes `StrainBurn.forcedResonanceIds` (chip "Set by the Abyss", locked); the
+preview does not carry that, so no caller passes it yet.
 
 ### `components/threads/XPLockBoundaryPanel.tsx`
 

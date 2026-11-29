@@ -1917,14 +1917,26 @@ describe('ActionPanel', () => {
         resolved_effects: [],
         burn: {
           ceiling: 4,
-          strain_units_per_point: '1',
-          hasty_fall: false,
+          capped: 0,
           available: true,
-          resonance_name: 'Ruin',
-          off_affinity: true,
-          corruption_affinity_name: 'Abyssal',
           ceiling_tier_name: 'Amplified',
+          parts: [
+            {
+              resonance_id: 4,
+              resonance_name: 'Ruin',
+              balance: 9,
+              requested: 0,
+              capped: 0,
+              ceiling: 4,
+              strain_units_per_point: '1',
+              hasty_fall: false,
+              off_affinity: true,
+              corruption_affinity_name: 'Abyssal',
+            },
+          ],
         },
+        safe: null,
+        power: null,
       },
     } as unknown as ReturnType<typeof usePullBurnPreview>);
     try {
@@ -1935,16 +1947,16 @@ describe('ActionPanel', () => {
       await user.click(screen.getByRole('button', { name: 'stub-pull-7-tier2' }));
 
       const strain = screen.getByTestId('cast-strain');
-      expect(strain).toHaveTextContent('Ruin (off-affinity)');
+      expect(strain).toHaveTextContent('Ruin');
       expect(screen.getByTestId('pull-burn-ceiling')).toHaveTextContent(
-        'Burn ceiling at Amplified: 4 resonance'
+        '0 of 4 at the Amplified ceiling'
       );
-      fireEvent.change(screen.getByTestId('pull-burn-input'), { target: { value: '9' } });
-      expect(screen.getByTestId('pull-burn-off-affinity')).toHaveTextContent(
-        'Burning Ruin raw. It leaves Abyssal corruption you will need cleansed.'
+      fireEvent.change(screen.getByTestId('pull-burn-input-4'), { target: { value: '9' } });
+      expect(screen.getByTestId('pull-burn-corruption')).toHaveTextContent(
+        'Burning Ruin leaves Abyssal corruption.'
       );
       expect(screen.getByTestId('pull-burn-check')).toHaveTextContent(
-        'Strain check on submit. Degrees decide how much of the 4 you reach.'
+        'A strain roll when you cast decides how much of the 4 you reach.'
       );
       await user.click(screen.getByRole('button', { name: /cast ember touch/i }));
 
@@ -1952,7 +1964,7 @@ describe('ActionPanel', () => {
         expect(castTechnique).toHaveBeenCalledWith(
           '42',
           expect.objectContaining({
-            pull: { tier: 2, thread_ids: [7], burn: 4, burn_resonance_id: 4 },
+            pull: { tier: 2, thread_ids: [7], burn: [{ resonance_id: 4, points: 4 }] },
           })
         );
       });

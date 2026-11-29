@@ -1,148 +1,210 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
-import { PullBurnInput } from '../PullBurnInput';
-import { burnStrainUnits, effectiveBurn } from '../../../burn';
-import type { BurnPreview } from '../../../types';
+import { PullBurnInput, type PullBurnInputProps } from '../PullBurnInput';
+import { burnRows, effectiveBurn, rowMaximum, type HeldResonance } from '../../../burn';
+import type { BurnPartPreview, BurnPreview, CastPowerPreview, SafeAmount } from '../../../types';
 
-const BURN: BurnPreview = {
-  ceiling: 5,
-  strain_units_per_point: '1.5',
+const part = (overrides: Partial<BurnPartPreview>): BurnPartPreview => ({
+  resonance_id: 1,
+  resonance_name: 'Devotion',
+  balance: 14,
+  requested: 0,
+  capped: 0,
+  ceiling: 12,
+  strain_units_per_point: '1',
   hasty_fall: false,
-  available: true,
-  resonance_name: 'Dawnlight',
   off_affinity: false,
   corruption_affinity_name: null,
-  ceiling_tier_name: 'Amplified',
+  ...overrides,
+});
+
+const DEVOTION = part({});
+const CRUELTY = part({
+  resonance_id: 2,
+  resonance_name: 'Cruelty',
+  balance: 9,
+  off_affinity: true,
+  corruption_affinity_name: 'Abyssal',
+});
+
+const BURN: BurnPreview = {
+  ceiling: 12,
+  capped: 10,
+  available: true,
+  ceiling_tier_name: 'Tier 2',
+  parts: [DEVOTION, CRUELTY],
 };
 
+const HELD: HeldResonance[] = [
+  { id: 1, name: 'Devotion', affinityName: 'Primal', balance: 14 },
+  { id: 2, name: 'Cruelty', affinityName: 'Abyssal', balance: 9 },
+];
+
+const SAFE: SafeAmount = {
+  thread_share_percent: 20,
+  spare_control: 2,
+  safe: 4,
+  abyss_reached: 7,
+  surplus: 3,
+  waived: false,
+};
+
+const POWER: CastPowerPreview = {
+  lines: [
+    { kind: 'technique', label: 'Ember Lash', value: 18, detail: '', name: '' },
+    { kind: 'kindled', label: 'Kindled Devotion, whole', value: 6, detail: '', name: 'Devotion' },
+    { kind: 'burn', label: 'Burn: Cruelty 7', value: 10, detail: '', name: 'Cruelty' },
+    {
+      kind: 'edge',
+      label: 'Edge against a Primal target, Abyss part',
+      value: 3,
+      detail: '10 power x (25% edge x Villainy worth 120%) = 30%',
+      name: 'Abyssal',
+    },
+  ],
+  total: 45,
+  primal_alone_total: 39,
+  primal_alone_affinity_name: 'Primal',
+  primal_alone_points: 10,
+  surplus_waived: false,
+  corruption_percent: 15,
+};
+
+function props(overrides: Partial<PullBurnInputProps> = {}): PullBurnInputProps {
+  return {
+    preview: BURN,
+    safe: SAFE,
+    power: POWER,
+    held: HELD,
+    points: { 1: 3, 2: 7 },
+    onChange: vi.fn(),
+    ...overrides,
+  };
+}
+
 describe('PullBurnInput', () => {
-  it('renders nothing without burn numbers', () => {
-    const { container } = render(<PullBurnInput preview={null} value={0} onChange={vi.fn()} />);
+  it('renders nothing without burn numbers or power', () => {
+    const { container } = render(<PullBurnInput {...props({ preview: null, power: null })} />);
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('renders nothing when no strain check is designated', () => {
-    const { container } = render(
-      <PullBurnInput preview={{ ...BURN, available: false }} value={0} onChange={vi.fn()} />
-    );
-    expect(container).toBeEmptyDOMElement();
-  });
-
-  it('labels the row with the pulled resonance as hers', () => {
-    render(<PullBurnInput preview={BURN} value={0} onChange={vi.fn()} />);
-    expect(screen.getByTestId('pull-burn-label')).toHaveTextContent('Dawnlight (yours)');
-  });
-
-  it('labels an off-affinity resonance', () => {
+  it('shows one row per resonance with something in balance, each with its own amount', () => {
     render(
       <PullBurnInput
-        preview={{ ...BURN, resonance_name: 'Ruin', off_affinity: true }}
-        value={0}
-        onChange={vi.fn()}
+        {...props({
+          preview: { ...BURN, parts: [DEVOTION, part({ resonance_id: 3, balance: 0 })] },
+        })}
       />
     );
-    expect(screen.getByTestId('pull-burn-label')).toHaveTextContent('Ruin (off-affinity)');
+    expect(screen.getByTestId('pull-burn-label-1')).toHaveTextContent('Devotion (Primal)');
+    expect(screen.getByTestId('pull-burn-input-1')).toHaveValue(3);
+    expect(screen.getByTestId('pull-burn-balance-1')).toHaveTextContent('of 14 in balance');
+    expect(screen.queryByTestId('pull-burn-row-3')).not.toBeInTheDocument();
   });
 
-  it('shows the ceiling at the intensity tier the server names', () => {
-    render(<PullBurnInput preview={BURN} value={0} onChange={vi.fn()} tier={2} />);
+  it('shows the shared ceiling at the tier the server names', () => {
+    render(<PullBurnInput {...props()} />);
     expect(screen.getByTestId('pull-burn-ceiling')).toHaveTextContent(
-      'Burn ceiling at Amplified: 5 resonance'
+      '10 of 12 at the Tier 2 ceiling'
     );
   });
 
-  it('falls back to the pull tier when no intensity tier is named', () => {
-    render(
+  it('marks the safe amount and warns of the surplus only past safe', () => {
+    const { rerender } = render(<PullBurnInput {...props()} />);
+    expect(screen.getByTestId('safe-abyss-number')).toHaveTextContent('4');
+    expect(screen.getByTestId('safe-abyss-surplus')).toHaveTextContent(
+      '3 of the Abyss are past safe.'
+    );
+    expect(screen.getByTestId('pull-burn-cells-2')).toHaveAttribute(
+      'aria-label',
+      'Cruelty burn: 4 safe points, 3 past safe'
+    );
+    rerender(
       <PullBurnInput
-        preview={{ ...BURN, ceiling_tier_name: null }}
-        value={0}
-        onChange={vi.fn()}
-        tier={2}
+        {...props({ points: { 2: 4 }, safe: { ...SAFE, surplus: 0, abyss_reached: 4 } })}
       />
     );
-    expect(screen.getByTestId('pull-burn-ceiling')).toHaveTextContent(
-      'Burn ceiling at Tier 2: 5 resonance'
+    expect(screen.queryByTestId('safe-abyss-surplus')).not.toBeInTheDocument();
+  });
+
+  it('says the surplus is waived in a fight nobody can die in', () => {
+    render(<PullBurnInput {...props({ safe: { ...SAFE, surplus: 0, waived: true } })} />);
+    expect(screen.queryByTestId('safe-abyss-surplus')).not.toBeInTheDocument();
+    expect(screen.getByTestId('safe-abyss-waived')).toHaveTextContent('costs nothing extra');
+  });
+
+  it('names the corruption the burn leaves, as a share of a tick', () => {
+    render(<PullBurnInput {...props()} />);
+    expect(screen.getByTestId('pull-burn-corruption')).toHaveTextContent(
+      'Burning Cruelty leaves Abyssal corruption. About 15% of a tick for this cast'
     );
   });
 
-  it('notes the strain check and the power only once something is burned', () => {
-    const { rerender } = render(
-      <PullBurnInput preview={BURN} value={0} onChange={vi.fn()} powerBonus={12} />
+  it('lists the power lines, the total and the comparison with the cast alone', () => {
+    render(<PullBurnInput {...props()} />);
+    expect(screen.getByTestId('cast-power-line-technique')).toHaveTextContent('Ember Lash18');
+    expect(screen.getByTestId('cast-power-line-burn')).toHaveTextContent('Burn: Cruelty 7+10');
+    expect(screen.getByTestId('cast-power-detail')).toHaveTextContent(
+      '25% edge x Villainy worth 120%'
     );
-    expect(screen.queryByTestId('pull-burn-check')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('pull-burn-power')).not.toBeInTheDocument();
-    rerender(<PullBurnInput preview={BURN} value={3} onChange={vi.fn()} powerBonus={12} />);
-    expect(screen.getByTestId('pull-burn-check')).toHaveTextContent(
-      'Strain check on submit. Degrees decide how much of the 3 you reach.'
+    expect(screen.getByTestId('cast-power-total')).toHaveTextContent('Power45');
+    expect(screen.getByTestId('cast-power-alone')).toHaveTextContent(
+      'Primal alone, burning the same 10 points: 39.'
     );
-    expect(screen.getByTestId('pull-burn-power')).toHaveTextContent('up to +12 power');
   });
 
-  it('warns that a raw off-affinity burn leaves corruption', () => {
+  it('warns of a hasty fall on the row that has one', () => {
     render(
       <PullBurnInput
-        preview={{
-          ...BURN,
-          resonance_name: 'Ruin',
-          off_affinity: true,
-          corruption_affinity_name: 'Abyssal',
-        }}
-        value={2}
-        onChange={vi.fn()}
-      />
-    );
-    expect(screen.getByTestId('pull-burn-off-affinity')).toHaveTextContent(
-      'Burning Ruin raw. It leaves Abyssal corruption you will need cleansed.'
-    );
-    expect(screen.queryByTestId('pull-burn-hasty')).not.toBeInTheDocument();
-  });
-
-  it('warns of a hasty fall instead of a raw burn', () => {
-    render(
-      <PullBurnInput
-        preview={{
-          ...BURN,
-          hasty_fall: true,
-          off_affinity: true,
-          corruption_affinity_name: 'Abyssal',
-        }}
-        value={2}
-        onChange={vi.fn()}
+        {...props({
+          preview: { ...BURN, parts: [DEVOTION, { ...CRUELTY, hasty_fall: true }] },
+        })}
       />
     );
     expect(screen.getByTestId('pull-burn-hasty')).toHaveTextContent(
       'Hasty fall. No rite, so it leaves extra Abyssal corruption.'
     );
-    expect(screen.queryByTestId('pull-burn-off-affinity')).not.toBeInTheDocument();
   });
 
-  it('reports a whole number clamped to the ceiling', () => {
+  it('reports a whole number clamped to what the balance and the shared ceiling leave', () => {
     const onChange = vi.fn();
-    render(<PullBurnInput preview={BURN} value={0} onChange={onChange} />);
-    const input = screen.getByTestId('pull-burn-input');
-    fireEvent.change(input, { target: { value: '3' } });
-    expect(onChange).toHaveBeenLastCalledWith(3);
+    render(<PullBurnInput {...props({ onChange })} />);
+    const input = screen.getByTestId('pull-burn-input-2');
+    fireEvent.change(input, { target: { value: '4' } });
+    expect(onChange).toHaveBeenLastCalledWith(2, 4);
     fireEvent.change(input, { target: { value: '50' } });
-    expect(onChange).toHaveBeenLastCalledWith(5);
+    expect(onChange).toHaveBeenLastCalledWith(2, 9);
     fireEvent.change(input, { target: { value: '-2' } });
-    expect(onChange).toHaveBeenLastCalledWith(0);
+    expect(onChange).toHaveBeenLastCalledWith(2, 0);
+    fireEvent.change(screen.getByTestId('pull-burn-input-1'), { target: { value: '50' } });
+    expect(onChange).toHaveBeenLastCalledWith(1, 5);
   });
 
-  it('is disabled when the ceiling is 0', () => {
-    render(<PullBurnInput preview={{ ...BURN, ceiling: 0 }} value={0} onChange={vi.fn()} />);
-    expect(screen.getByTestId('pull-burn-input')).toBeDisabled();
+  it('shows a part a Compulsion set as set by the Abyss and locks it', () => {
+    render(<PullBurnInput {...props({ forcedResonanceIds: [2] })} />);
+    expect(screen.getByTestId('pull-burn-forced-2')).toHaveTextContent('Set by the Abyss');
+    expect(screen.getByTestId('pull-burn-input-2')).toBeDisabled();
+    expect(screen.getByTestId('pull-burn-input-1')).not.toBeDisabled();
   });
 });
 
 describe('burn helpers', () => {
-  it('caps the burn at the ceiling and drops it when unavailable', () => {
-    expect(effectiveBurn(BURN, 9)).toBe(5);
-    expect(effectiveBurn({ ...BURN, available: false }, 3)).toBe(0);
-    expect(effectiveBurn(null, 3)).toBe(0);
+  it('holds each part to its balance and the whole to the one ceiling, in order', () => {
+    expect(effectiveBurn(BURN, { 1: 20, 2: 9 })).toEqual([{ resonance_id: 1, points: 12 }]);
+    expect(effectiveBurn(BURN, { 1: 3, 2: 20 })).toEqual([
+      { resonance_id: 1, points: 3 },
+      { resonance_id: 2, points: 9 },
+    ]);
+    expect(effectiveBurn({ ...BURN, available: false }, { 1: 3 })).toEqual([]);
+    expect(effectiveBurn(null, { 1: 3 })).toEqual([]);
   });
 
-  it('values burned points at the per-point strain, floored', () => {
-    expect(burnStrainUnits(BURN, 3)).toBe(4);
-    expect(burnStrainUnits(BURN, 0)).toBe(0);
+  it('shows no rows when no strain check is designated', () => {
+    expect(burnRows({ ...BURN, available: false }, HELD)).toEqual([]);
+  });
+
+  it('leaves a row the ceiling the other rows have not taken', () => {
+    expect(rowMaximum(BURN, { 1: 3, 2: 7 }, 1)).toBe(5);
+    expect(rowMaximum(BURN, { 1: 3, 2: 7 }, 2)).toBe(9);
   });
 });

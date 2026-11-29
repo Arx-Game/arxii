@@ -42,7 +42,7 @@ import { PayerOptions, ThreadMakeup } from './PayerOptions';
 export interface PullSelection {
   tier: 1 | 2 | 3;
   thread_ids: number[];
-  /** The distinct resonances paying for the chosen threads (a burn picks one when several). */
+  /** The distinct resonances paying for the chosen threads. */
   resonances: { id: number; name: string }[];
   /**
    * Thread id → the resonance the player chose to pay it (#5123), for the chosen threads

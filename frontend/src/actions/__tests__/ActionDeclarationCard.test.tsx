@@ -435,29 +435,40 @@ describe('ActionDeclarationCard — #3446 strain slider', () => {
         strainBurn={{
           preview: {
             ceiling: 5,
-            strain_units_per_point: '1.5',
-            hasty_fall: false,
+            capped: 3,
             available: true,
-            resonance_name: 'Dawnlight',
-            off_affinity: false,
-            corruption_affinity_name: null,
             ceiling_tier_name: 'Amplified',
+            parts: [
+              {
+                resonance_id: 4,
+                resonance_name: 'Dawnlight',
+                balance: 8,
+                requested: 3,
+                capped: 3,
+                ceiling: 5,
+                strain_units_per_point: '1.5',
+                hasty_fall: false,
+                off_affinity: false,
+                corruption_affinity_name: null,
+              },
+            ],
           },
-          value: 3,
+          safe: null,
+          power: null,
+          held: [{ id: 4, name: 'Dawnlight', affinityName: 'Primal', balance: 8 }],
+          points: { 4: 3 },
           onChange: onBurnChange,
         }}
       />,
       { wrapper: createWrapper() }
     );
 
-    expect(screen.getByTestId('pull-burn-label')).toHaveTextContent('Dawnlight (yours)');
+    expect(screen.getByTestId('pull-burn-label-4')).toHaveTextContent('Dawnlight (Primal)');
     expect(screen.getByTestId('pull-burn-ceiling')).toHaveTextContent(
-      'Burn ceiling at Amplified: 5 resonance'
+      '3 of 5 at the Amplified ceiling'
     );
-    // 2 anima strain + floor(3 x 1.5) = 6 units: 5 at 3 power, 1 at 2.
-    expect(screen.getByTestId('pull-burn-power')).toHaveTextContent('up to +17 power');
-    fireEvent.change(screen.getByTestId('pull-burn-input'), { target: { value: '4' } });
-    expect(onBurnChange).toHaveBeenLastCalledWith(4);
+    fireEvent.change(screen.getByTestId('pull-burn-input-4'), { target: { value: '4' } });
+    expect(onBurnChange).toHaveBeenLastCalledWith(4, 4);
   });
 });
 

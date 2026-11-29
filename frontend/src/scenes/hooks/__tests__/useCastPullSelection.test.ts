@@ -59,13 +59,24 @@ function setupThreads(threads = [THREAD_1, THREAD_2, THREAD_3]) {
 }
 
 function setupResonances(
-  resonances: Array<{ resonance: number; balance: number }> = [
+  resonances: Array<{
+    resonance: number;
+    balance: number;
+    resonance_name?: string;
+    resonance_detail?: { affinity_name: string };
+  }> = [
     { resonance: 10, balance: 5 },
     { resonance: 20, balance: 3 },
   ]
 ) {
+  // Each row carries the name and affinity the real serializer sends.
+  const rows = resonances.map((r) => ({
+    resonance_name: `Resonance ${r.resonance}`,
+    resonance_detail: { affinity_name: 'Primal' },
+    ...r,
+  }));
   mockUseCharacterResonances.mockReturnValue({
-    data: resonances,
+    data: rows,
     isLoading: false,
   } as ReturnType<typeof useCharacterResonances>);
 }
@@ -305,14 +316,38 @@ describe('useCastPullSelection', () => {
           resolved_effects: [],
           burn: {
             ceiling,
-            strain_units_per_point: '1',
-            hasty_fall: false,
+            capped: 0,
             available: true,
-            resonance_name: 'Dawnlight',
-            off_affinity: false,
-            corruption_affinity_name: null,
             ceiling_tier_name: 'Amplified',
+            parts: [
+              {
+                resonance_id: 10,
+                resonance_name: 'Dawnlight',
+                balance: 7,
+                requested: 0,
+                capped: 0,
+                ceiling,
+                strain_units_per_point: '1',
+                hasty_fall: false,
+                off_affinity: false,
+                corruption_affinity_name: null,
+              },
+              {
+                resonance_id: 20,
+                resonance_name: 'Gloam',
+                balance: 5,
+                requested: 0,
+                capped: 0,
+                ceiling,
+                strain_units_per_point: '1',
+                hasty_fall: false,
+                off_affinity: true,
+                corruption_affinity_name: 'Abyssal',
+              },
+            ],
           },
+          safe: null,
+          power: null,
         },
       }) as unknown as ReturnType<typeof usePullBurnPreview>;
 
@@ -337,44 +372,71 @@ describe('useCastPullSelection', () => {
         { wrapper, initialProps: baseParams }
       );
       act(() => result.current.handlePullsChange({ 1: 2 }));
-      act(() => result.current.setBurn(3));
-      expect(result.current.burn).toBe(3);
+      act(() => result.current.setBurnPoint(10, 3));
+      expect(result.current.burnPoints).toEqual({ 10: 3 });
       rerender({
         ...baseParams,
         selectedTechnique: { ...baseParams.selectedTechnique!, id: 43 },
       });
-      expect(result.current.burn).toBe(0);
+      expect(result.current.burnPoints).toEqual({});
     });
 
-    it('adds a burn to the pull payload, capped at the ceiling', () => {
+    it('adds every part to the pull payload, held to the ceiling they share', () => {
       mockUsePullBurnPreview.mockReturnValue(burnData(4));
       const wrapper = createWrapper();
       const { result } = renderHook(() => useCastPullSelection(baseParams), { wrapper });
       act(() => result.current.handlePullsChange({ 1: 2 }));
-      act(() => result.current.setBurn(9));
+      act(() => result.current.setBurnPoint(10, 3));
+      act(() => result.current.setBurnPoint(20, 9));
       expect(result.current.buildPullPayload()).toEqual({
-        pull: { tier: 2, thread_ids: [1], burn: 4, burn_resonance_id: 10 },
+        pull: {
+          tier: 2,
+          thread_ids: [1],
+          burn: [
+            { resonance_id: 10, points: 3 },
+            { resonance_id: 20, points: 1 },
+          ],
+        },
       });
     });
 
-    it('on a mixed pull, burns only the resonance the player picks (#5066)', () => {
+    it('asks the preview about every resonance she holds, not only the pulled ones', () => {
+      setupResonances([
+        {
+          resonance: 10,
+          resonance_name: 'Dawnlight',
+          balance: 5,
+          resonance_detail: { affinity_name: 'Primal' },
+        },
+        {
+          resonance: 20,
+          resonance_name: 'Gloam',
+          balance: 3,
+          resonance_detail: { affinity_name: 'Abyssal' },
+        },
+        {
+          resonance: 30,
+          resonance_name: 'Wonder',
+          balance: 0,
+          resonance_detail: { affinity_name: 'Celestial' },
+        },
+      ] as never);
       mockUsePullBurnPreview.mockReturnValue(burnData(4));
       const wrapper = createWrapper();
       const { result } = renderHook(() => useCastPullSelection(baseParams), { wrapper });
-      act(() => result.current.handlePullsChange({ 1: 2, 3: 2 }));
-      expect(result.current.pulledResonances).toEqual([
-        { id: 10, name: 'Dawnlight' },
-        { id: 20, name: 'Gloam' },
-      ]);
-      expect(result.current.burnResonanceId).toBeNull();
-      act(() => result.current.setBurnResonanceId(20));
-      act(() => result.current.setBurn(3));
-      expect(result.current.buildPullPayload()).toEqual({
-        pull: { tier: 2, thread_ids: [1, 3], burn: 3, burn_resonance_id: 20 },
-      });
+      act(() => result.current.handlePullsChange({ 1: 2 }));
+      act(() => result.current.setBurnPoint(20, 2));
+      expect(mockUsePullBurnPreview).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          burn_parts: [
+            { resonance_id: 10, points: 0 },
+            { resonance_id: 20, points: 2 },
+          ],
+        })
+      );
     });
 
-    it('omits the burn when it is 0 and clears it on reset', () => {
+    it('omits the burn when nothing is set and clears it on reset', () => {
       mockUsePullBurnPreview.mockReturnValue(burnData(4));
       const wrapper = createWrapper();
       const { result } = renderHook(() => useCastPullSelection(baseParams), { wrapper });
@@ -382,9 +444,9 @@ describe('useCastPullSelection', () => {
       expect(result.current.buildPullPayload()).toEqual({
         pull: { tier: 2, thread_ids: [1] },
       });
-      act(() => result.current.setBurn(3));
+      act(() => result.current.setBurnPoint(10, 3));
       act(() => result.current.reset());
-      expect(result.current.burn).toBe(0);
+      expect(result.current.burnPoints).toEqual({});
     });
   });
   // -------------------------------------------------------------------------
@@ -425,7 +487,6 @@ describe('useCastPullSelection', () => {
       act(() => result.current.handlePullsChange({ 1: 1 }));
       act(() => result.current.resolvePayer(1, null));
       expect(result.current.buildPullPayload()).toEqual({ pull: { tier: 1, thread_ids: [1] } });
-      expect(result.current.pulledResonances).toEqual([{ id: 10, name: 'Dawnlight' }]);
       expect(mockUsePullBurnPreview).toHaveBeenLastCalledWith(
         expect.not.objectContaining({ payers: expect.anything() })
       );
@@ -452,19 +513,6 @@ describe('useCastPullSelection', () => {
       expect(result.current.buildPullPayload()).toEqual({
         pull: { tier: 2, thread_ids: [3] },
       });
-    });
-
-    it('lets the picked payer choose which resonance a burn can come from', () => {
-      setupResonances([
-        { resonance: 10, resonance_name: 'Dawnlight', balance: 5 },
-        { resonance: 20, resonance_name: 'Gloam', balance: 3 },
-      ] as never);
-      const wrapper = createWrapper();
-      const { result } = renderHook(() => useCastPullSelection(baseParams), { wrapper });
-      act(() => result.current.handlePullsChange({ 1: 2 }));
-      act(() => result.current.resolvePayer(1, 20));
-      expect(result.current.pulledResonances).toEqual([{ id: 20, name: 'Gloam' }]);
-      expect(result.current.burnResonanceId).toBe(20);
     });
 
     it('sends the picks to the burn preview and clears them on reset', () => {

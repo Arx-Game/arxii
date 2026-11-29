@@ -8,7 +8,13 @@
  * in the rituals module — not here.
  */
 
-import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query';
 import * as api from './api';
 import { performRitual } from '@/rituals/api';
 import type { PerformRitualRequest } from '@/rituals/types';
@@ -584,8 +590,10 @@ export function useApplicablePulls(context: ApplicablePullsRequest | null) {
 // ---------------------------------------------------------------------------
 
 /**
- * Pull preview carrying the burn numbers (#4736). The request must name a
- * technique_id or the response's `burn` is null. Disabled while `request` is null.
+ * Pull preview carrying the burn numbers, the safe amount and the cast's power (#4736, #5347).
+ * The request must name a technique_id or the response's `burn`, `safe` and `power` are null.
+ * Disabled while `request` is null. The last answer stays on screen while the next loads, so the
+ * rows do not blink out as the amounts change.
  */
 export function usePullBurnPreview(request: PullPreviewRequest | null) {
   return useQuery({
@@ -593,6 +601,7 @@ export function usePullBurnPreview(request: PullPreviewRequest | null) {
     queryFn: () => api.previewPull(request!),
     enabled: request !== null,
     staleTime: 5_000,
+    placeholderData: keepPreviousData,
   });
 }
 

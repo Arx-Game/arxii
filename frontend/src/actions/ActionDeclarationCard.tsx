@@ -27,7 +27,7 @@ import type { CastPreview, PlayerAction } from '@/scenes/actionTypes';
 import { useCharacterResonances } from '@/magic/queries';
 import { ThreadPullPicker } from '@/magic/components/threads/ThreadPullPicker';
 import { PullBurnInput } from '@/magic/components/threads/PullBurnInput';
-import { burnStrainUnits, effectiveBurn, type StrainBurn } from '@/magic/burn';
+import type { StrainBurn } from '@/magic/burn';
 import type { ApplicablePullsRequest } from '@/magic/types';
 import type {
   ActionContext,
@@ -956,24 +956,7 @@ export function ActionDeclarationCard({
                   )}
                 </div>
               )}
-              {strainBurn && (
-                <PullBurnInput
-                  {...strainBurn}
-                  disabled={readOnly}
-                  powerBonus={
-                    strainPreview
-                      ? strainPowerBonus(
-                          strainPreview,
-                          actionContext.strainCommitment +
-                            burnStrainUnits(
-                              strainBurn.preview,
-                              effectiveBurn(strainBurn.preview, strainBurn.value)
-                            )
-                        )
-                      : null
-                  }
-                />
-              )}
+              {strainBurn && <PullBurnInput {...strainBurn} disabled={readOnly} />}
             </div>
           )}
         </Section>

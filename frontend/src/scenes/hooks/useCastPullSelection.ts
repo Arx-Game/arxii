@@ -18,10 +18,18 @@ import type {
   Thread,
   ApplicablePullsRequest,
   BurnPreview,
+  CastPowerPreview,
   PullPreviewRequest,
+  SafeAmount,
 } from '@/magic/types';
 import type { CastableTechnique, CastPullRequestBody } from '@/scenes/actionTypes';
-import { burnResonanceFor, effectiveBurn, pulledResonances } from '@/magic/burn';
+import {
+  burnPartRequests,
+  effectiveBurn,
+  heldResonances,
+  type BurnPoints,
+  type HeldResonance,
+} from '@/magic/burn';
 
 // ---------------------------------------------------------------------------
 // Public interface
@@ -34,16 +42,17 @@ export interface CastPullSelection {
   pullNotice: string | null;
   setPullNotice: (msg: string | null) => void;
   pullsContext: ApplicablePullsRequest | null;
-  /** Resonance to burn for strain on this cast (#4736). */
-  burn: number;
-  setBurn: (next: number) => void;
-  /** The pulled resonances, for picking which one burns on a mixed pull (#5066). */
-  pulledResonances: { id: number; name: string }[];
-  /** The resonance the burn comes from; null on a mixed pull until one is picked. */
-  burnResonanceId: number | null;
-  setBurnResonanceId: (id: number) => void;
+  /** Points to burn for strain on this cast, by resonance id (#4736, #5347). */
+  burnPoints: BurnPoints;
+  setBurnPoint: (resonanceId: number, points: number) => void;
+  /** The resonances she holds with something in balance, for the burn rows. */
+  heldResonances: HeldResonance[];
   /** Burn numbers from the pull preview; null until a pull is chosen. */
   burnPreview: BurnPreview | null;
+  /** The safe amount of the Abyss and the surplus past it; null until a pull is chosen. */
+  safeAmount: SafeAmount | null;
+  /** The cast's power line by line; null until a pull is chosen. */
+  castPower: CastPowerPreview | null;
   /** The chosen pull's tier, for the ceiling line; null with no paid pull. */
   pullTier: 1 | 2 | 3 | null;
   balanceByResonanceId: Record<number, number>;
@@ -82,15 +91,14 @@ export function useCastPullSelection(params: UseCastPullSelectionParams): CastPu
   const [selectedPulls, setSelectedPulls] = useState<Record<number, 0 | 1 | 2 | 3>>({});
   const [showInapplicable, setShowInapplicable] = useState(false);
   const [pullNotice, setPullNotice] = useState<string | null>(null);
-  const [burn, setBurn] = useState(0);
-  const [chosenBurnResonanceId, setBurnResonanceId] = useState<number | null>(null);
+  const [burnPoints, setBurnPoints] = useState<BurnPoints>({});
   const [payerPicks, setPayerPicks] = useState<Record<number, number>>({});
   const [payers, setPayers] = useState<Record<number, number>>({});
 
   // A burn is sized against the technique's ceiling; a new technique starts over.
   const selectedTechniqueId = selectedTechnique?.id ?? null;
   useEffect(() => {
-    setBurn(0);
+    setBurnPoints({});
   }, [selectedTechniqueId]);
 
   // Threads — fetched only while the cast dialog is open to avoid an
@@ -111,10 +119,7 @@ export function useCastPullSelection(params: UseCastPullSelectionParams): CastPu
     return Object.fromEntries(resonances.map((cr) => [cr.resonance, cr.balance ?? 0]));
   }, [resonances]);
 
-  const resonanceNameById = useMemo(
-    () => new Map((resonances ?? []).map((cr) => [cr.resonance, cr.resonance_name])),
-    [resonances]
-  );
+  const held = useMemo(() => heldResonances(resonances ?? []), [resonances]);
 
   // Applicability context for the thread-pull picker — only while a technique
   // is selected in the open cast section.
@@ -132,23 +137,19 @@ export function useCastPullSelection(params: UseCastPullSelectionParams): CastPu
   const pullGroup = useMemo(() => {
     const paid = Object.entries(selectedPulls).filter(([, tier]) => tier > 0);
     if (paid.length === 0) return null;
-    const threads = paid.map(([id]) => threadById.get(Number(id)));
-    if (threads.some((thread) => thread === undefined)) return null;
+    if (paid.some(([id]) => !threadById.has(Number(id)))) return null;
     const threadIds = paid.map(([id]) => Number(id));
     // Only the payers the lists name, for threads that are still pulled.
     const picked = Object.fromEntries(
       threadIds.filter((id) => payers[id] !== undefined).map((id) => [id, payers[id]])
     );
     return {
-      resonances: pulledResonances(threads as Thread[], picked, (id) => resonanceNameById.get(id)),
       tier: paid[0][1] as 1 | 2 | 3,
       threadIds,
       payers: picked,
     };
-  }, [selectedPulls, threadById, payers, resonanceNameById]);
+  }, [selectedPulls, threadById, payers]);
   const pullTier = pullGroup?.tier ?? null;
-  const pulled = useMemo(() => pullGroup?.resonances ?? [], [pullGroup]);
-  const burnResonanceId = burnResonanceFor(pulled, chosenBurnResonanceId);
   const previewRequest = useMemo<PullPreviewRequest | null>(() => {
     if (!castOpen || !selectedTechnique || characterId === null || !pullGroup) return null;
     return {
@@ -157,11 +158,16 @@ export function useCastPullSelection(params: UseCastPullSelectionParams): CastPu
       thread_ids: pullGroup.threadIds,
       ...(Object.keys(pullGroup.payers).length > 0 ? { payers: pullGroup.payers } : {}),
       technique_id: selectedTechnique.id,
-      burn_resonance_id: burnResonanceId,
+      burn_parts: burnPartRequests(held, burnPoints),
+      ...(castTargetPersonaId !== null
+        ? { action_context: { target_persona_id: castTargetPersonaId } }
+        : {}),
     };
-  }, [castOpen, selectedTechnique, characterId, pullGroup, burnResonanceId]);
+  }, [castOpen, selectedTechnique, characterId, pullGroup, held, burnPoints, castTargetPersonaId]);
   const { data: burnPreviewData } = usePullBurnPreview(previewRequest);
   const burnPreview = previewRequest ? (burnPreviewData?.burn ?? null) : null;
+  const safeAmount = previewRequest ? (burnPreviewData?.safe ?? null) : null;
+  const castPower = previewRequest ? (burnPreviewData?.power ?? null) : null;
 
   /**
    * Constrain pull selection to a single tier — the cast payload's pull declaration is
@@ -220,11 +226,8 @@ export function useCastPullSelection(params: UseCastPullSelectionParams): CastPu
     };
     if (Object.keys(pullGroup.payers).length > 0) pull.payers = pullGroup.payers;
     // The ceiling can shrink when the pull changes; never send past it.
-    const burnToSend = effectiveBurn(burnPreview, burn);
-    if (burnToSend > 0) {
-      pull.burn = burnToSend;
-      if (burnResonanceId !== null) pull.burn_resonance_id = burnResonanceId;
-    }
+    const burnToSend = effectiveBurn(burnPreview, burnPoints);
+    if (burnToSend.length > 0) pull.burn = burnToSend;
     return { pull };
   }
 
@@ -249,8 +252,11 @@ export function useCastPullSelection(params: UseCastPullSelectionParams): CastPu
     setPayerPicks({});
     setPayers({});
     setPullNotice(null);
-    setBurn(0);
-    setBurnResonanceId(null);
+    setBurnPoints({});
+  }
+
+  function setBurnPoint(resonanceId: number, points: number): void {
+    setBurnPoints((prev) => ({ ...prev, [resonanceId]: points }));
   }
 
   return {
@@ -260,12 +266,12 @@ export function useCastPullSelection(params: UseCastPullSelectionParams): CastPu
     pullNotice,
     setPullNotice,
     pullsContext,
-    burn,
-    setBurn,
-    pulledResonances: pulled,
-    burnResonanceId,
-    setBurnResonanceId,
+    burnPoints,
+    setBurnPoint,
+    heldResonances: held,
     burnPreview,
+    safeAmount,
+    castPower,
     pullTier,
     balanceByResonanceId,
     payerPicks,
