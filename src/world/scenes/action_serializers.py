@@ -857,7 +857,8 @@ class TechniqueResultSerializer(serializers.Serializer):
     anima_spent = serializers.SerializerMethodField()
     soulfray_stage = serializers.SerializerMethodField()
     mishap_label = serializers.SerializerMethodField()
-    # #5018: what calling up her gift's substance took on this cast, if anything.
+    # #5018: what calling up her gift's substance took on this cast, if anything (null for
+    # anyone but the caster's player).
     substance_call_up = serializers.SerializerMethodField()
     # #5123: the sentences an unsettled caster is told about her focus on this cast, the
     # same ones telnet prints (empty when she was settled, and for anyone but her player).
@@ -867,7 +868,8 @@ class TechniqueResultSerializer(serializers.Serializer):
     # the caster's player).
     place_lines = serializers.SerializerMethodField()
     # #5308: the sentence telling the caster what their affinity check made the cast worth, the
-    # same one telnet prints (empty when every worth is 100).
+    # same one telnet prints (empty when every worth is 100, and for anyone but the caster's
+    # player).
     worth_line = serializers.SerializerMethodField()
 
     @extend_schema_field(serializers.CharField())
@@ -875,7 +877,7 @@ class TechniqueResultSerializer(serializers.Serializer):
         from world.magic.services.resonance_checks import worth_clause  # noqa: PLC0415
         from world.magic.types import TechniqueUseResult  # noqa: PLC0415
 
-        if not isinstance(obj, TechniqueUseResult):
+        if not isinstance(obj, TechniqueUseResult) or not self._reads_as_caster():
             return ""
         return worth_clause(obj.worth_by_affinity)
 
@@ -918,6 +920,8 @@ class TechniqueResultSerializer(serializers.Serializer):
         from world.magic.types import TechniqueUseResult  # noqa: PLC0415
 
         if not isinstance(obj, TechniqueUseResult) or obj.substance_call_up is None:
+            return None
+        if not self._reads_as_caster():
             return None
         return SubstanceCallUpSerializer(obj.substance_call_up).data
 
