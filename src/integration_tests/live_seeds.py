@@ -566,8 +566,9 @@ def seed_charged_rooms_spec() -> ChargedRoomsSeed:
     more above a Success), and the Heavy step asks the highest level Orrin still beats. So
     every roll Sefa makes against the place fails without worsening, and Orrin's Rally lands.
 
-    Run it before the server first reads these tables, or reload the server afterwards. A
-    second run puts Sefa back in the yard and forgets the scene's stages.
+    The server must have been started once on the database, which makes the default home
+    room a new room needs. Reload the server after seeding. A second run puts Sefa back in
+    the yard and forgets the scene's stages.
     """
     from django.db import transaction  # noqa: PLC0415
     from evennia.accounts.models import AccountDB  # noqa: PLC0415
