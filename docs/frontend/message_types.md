@@ -133,7 +133,7 @@ played character who can take them, each with a `character_id`.
 
 The payload also carries a viewer-relative `charge` block (#3771):
 `{"sensed": [{"resonance_id", "resonance_name", "affinity_name", "step_name", "from_sighting"}],
-"line": "You sense Dread here: Heavy."}`. It lists only resonances this viewer holds or has
+"line": "You sense Resonance here: Dread (<Charge Step 3>)"}`. It lists only resonances this viewer holds or has
 sighted in this room, as the staff-written band word and never a number; `line` is empty and
 `sensed` is empty when she senses nothing, and the panel draws no heading then.
 

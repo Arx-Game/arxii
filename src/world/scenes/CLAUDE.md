@@ -138,8 +138,9 @@ the unified Persona identity system, and non-combat scene rounds.
   names the ally this declaration shelters from a round-ticked hazard, paired with a cached
   `succor_resolution` float (this round's graded Succor outcome, read by `get_cover_for`).
   `is_rally` (#3771) marks the record of a Rally outside a fight: it counts against no action limit,
-  and a second one that round is refused with "You cannot try Rally again yet.". Break Free inside a
-  scene round is likewise once a turn ("You cannot try Break Free again yet.").
+  and a second one that round is refused. Break Free inside a scene round is likewise once a turn.
+  Both refusals read the action engine's cooldown message
+  (`ActionDispatchError.ANTI_SPAM_COOLDOWN`).
   `interpose_target` FK (`SceneRoundParticipant`, #1316) names the ally this declaration guards
   against out-of-combat sudden harm — the scene-round sibling of `succor_target` — but has no
   paired resolution-cache field: `resolve_pending_interpose_harm` reads it directly at round

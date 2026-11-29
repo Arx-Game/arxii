@@ -5874,7 +5874,8 @@ Abyssal place that strengthens Abyssal resonance and tests Primal and Celestial 
 `PrimumSighting` holds either a substance or a resonance (one, by a check constraint), written by the
 `REVEAL_PRIMUM` Magesight effect (`primum_perception.reveal` returns `Revealed`) and cleared by
 `clear_sightings`. The `room_state` frame carries a viewer-relative `charge` block
-(`serializers_charge.py`), `look` ends with `You sense <resonance> here: <step>.`, and the room panel
+(`serializers_charge.py`), `look` ends with one line listing every sensed resonance
+(`You sense Resonance here: <resonance> (<step>), <resonance> (<step>)`), and the room panel
 lists it under the "You sense" heading beside Primum (`PrimumPanel`). A reader gets the step's word
 and never a number. `place_charge_step(room, affinity)` sums the room's charges over the affinity's
 resonances and returns the highest step the sum reaches; `place_resonance` is the one of them the
@@ -5942,10 +5943,11 @@ stage change and the fatigue and adds and harms nothing.
 **What the character reads.** A roll sends nothing. Its caller sends the lines once it knows what
 followed: `settle_cast_place_resists` for a cast, `finish_place_resists` for a pull with no cast, and
 `tell_place_resists` for a cast that was stopped. The lines of one roll, in order, are the result
-(`Resist: Success`), what happened to the stage, the Abyss added with its power and corruption or the
-harm with any health change and knockout, `The place weakens this cast.` (only for a cast of the
-tested affinity), and `Mental fatigue +N.`. A pull paid in another affinity than its cast, and a pull
-with no cast, are never called weakened (`PlaceRollScope`). They travel on
+(`Resist: Success`), what happened to the stage (`<condition> is unchanged.` when nothing moved), the
+Abyss added with its power and corruption or the harm with any health change and knockout, and
+`Mental fatigue +N.`. A Critical Success on a cast of the tested affinity also reads
+`This cast has no penalty.`; a pull paid in another affinity than its cast, and a pull with no cast,
+read no such line (`PlaceRollScope`). They travel on
 `TechniqueUseResult.place_resists` (telnet prints them; the web cast result carries `place_lines`,
 each with its card style),
 and each line is sent with the `conditions_changed` frame tag once the transaction commits. A caller
@@ -6149,8 +6151,7 @@ substance of each gift she holds; `sensed_primum` and `sense_line` build what th
 sense" block lists ("<Name> Primum: <Step>" per substance, the `primum` block of the
 `room_state` frame) and the sentence `look` ends with ("You sense fire Primum: Massive."),
 strongest first and then by name. A row she senses only through a sighting carries
-`from_sighting`, and the web block then adds "You see this until you leave the place." It
-never names a substance she has not perceived. What a check can name (`candidate_substances`)
+`from_sighting`. The block never names a substance she has not perceived. What a check can name (`candidate_substances`)
 is the place's amounts and the creatures' amounts, the larger of the two per substance:
 several creatures of one substance in a room add up (a pack of fire elementals reads richer),
 and a place against a creature takes the larger. This is the only place a creature's Primum

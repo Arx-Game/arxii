@@ -944,14 +944,14 @@ drives `in_control`, consent and form revert. `breakable_condition_filter()` in
 
 ## Break Free and Rally (#2706, #3771) [BUILT & WIRED]
 
-- **Break Free.** `attempt_break_free` refuses a second try with "You cannot try Break Free again
-  yet.": one try a turn inside a fight or scene round, else one every
+- **Break Free.** `attempt_break_free` refuses a second try with the action engine's cooldown
+  message (`ActionDispatchError.ANTI_SPAM_COOLDOWN`): one try a turn inside a fight or scene round, else one every
   `FREEFORM_RESIST_COOLDOWN_SECONDS` (`resist_attempt_spent`, `stamp_resist_attempt`,
   `last_resist_attempt_at`). The combat tick (`in_combat_tick=True`) has no limit.
 - **Rally is limited apart.** `rally_attempt_spent` and `stamp_rally_attempt` use
   `ConditionInstance.last_rally_attempt_at`, so a Rally and the bearer's Break Free never block each
   other. In a scene round the limit is one Rally a round for each helper, kept as an `is_rally`
-  declaration that costs no action.
+  declaration that costs no action. A refused second Rally reads the same cooldown message.
 - **A fight takes the Rally over.** When a fight is on for the helper or the target, `RallyAction`
   declares the combat Rally instead, whatever the target carries, and ignores `condition_id`. A
   helper outside the fight joins it first (`join_and_declare_rally`); a refused join or declaration
