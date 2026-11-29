@@ -6,13 +6,18 @@ from typing import TYPE_CHECKING
 
 from world.combat.constants import (
     ENTITY_TYPE_PC,
+    ActionCategory,
     CombatAllegiance,
-    CombatManeuver,
     OpponentStatus,
     ParticipantStatus,
     SurgeTriggerKind,
 )
-from world.combat.models import CombatOpponent, CombatParticipant, CombatRoundAction
+from world.combat.models import (
+    CombatOpponent,
+    CombatParticipant,
+    CombatRoundAction,
+    SustainedAction,
+)
 from world.combat.services.declarations.social_check import roll_social_check
 from world.combat.services.techniques.kindled_deed import award_rolled
 from world.combat.surge_rolls import apply_rolled_surge, persona_name_of, surge_tuning_for
@@ -23,6 +28,7 @@ from world.scenes.constants import RoundStatus
 
 if TYPE_CHECKING:
     from world.combat.models import SurgeTuning
+    from world.conditions.models import ConditionTemplate
     from world.magic.models import KindledStrengthTier, Resonance
     from world.magic.types.kindling import KindledResonance
     from world.traits.models import CheckOutcome
@@ -33,16 +39,18 @@ def declare_rally(
     ally: CombatParticipant,
     resonance: Resonance | None = None,
 ) -> CombatRoundAction:
-    """Declare a rallying maneuver — inspire an ally, auto-ready (#2015).
+    """Declare a Rally, which takes only the rallier's social action (#2015, #3771).
 
     The rallier may name one of the ALLY's resonances (#5124). It is recorded on the action;
     when the Rally resolves a kindled one surges more and an unkindled one is kindled for the
     fight. Naming a resonance the ally does not hold is refused.
 
-    RALLY rolls the RALLIED surge tuning's check at round-tick; on success it applies
-    the designated short-lived ``Inspired`` condition to the ally (a damage-multiplier buff) and,
-    on a great success, restores morale to ally-side summon opponents. This
-    function only records the declaration.
+    The Rally is recorded as ``rally_target`` beside the rest of the round's declaration: a
+    physical or mental focused action keeps its target, its passives and its ready flag, and
+    only the social passive is cleared. A social focused action refuses the Rally, and so does
+    a held sustained commitment. A whole-round maneuver declared earlier is replaced, because
+    the newest declaration wins. ``rally_survives`` decides at resolution whether a later
+    declaration dropped the Rally. This function only records the declaration.
     """
     from world.vitals.services import is_dead  # noqa: PLC0415
 
@@ -76,26 +84,85 @@ def declare_rally(
             msg = "That is not one of their resonances."
             raise ValueError(msg)
 
+    changes: dict[str, object] = {
+        "rally_target": ally,
+        "rally_resonance": resonance,
+        "social_passive": None,
+        **_changes_to_make_room(participant),
+    }
     action, _ = CombatRoundAction.objects.update_or_create(
         participant=participant,
         round_number=encounter.round_number,
-        defaults={
-            "focused_action": None,
-            "focused_category": None,
-            "effort_level": EffortLevel.LOW,
-            "focused_opponent_target": None,
-            "focused_ally_target": ally,
-            "rally_resonance": resonance,
-            "maneuver": CombatManeuver.RALLY,
-            "physical_passive": None,
-            "social_passive": None,
-            "mental_passive": None,
-            "combo_upgrade": None,
-            "cast_resonance": None,  # a re-declaration drops the last cast's resonance (#5231)
-            "is_ready": True,
-        },
+        defaults=changes,
+        create_defaults={**changes, "effort_level": EffortLevel.LOW},
     )
     return action
+
+
+def _changes_to_make_room(participant: CombatParticipant) -> dict[str, object]:
+    """What this round's declaration has to give up so a Rally fits beside it.
+
+    Nothing for a physical or mental declaration. A whole-round maneuver is replaced whole.
+
+    Raises:
+        ValueError: A held sustained commitment or a social focused action leaves no social
+            action for the Rally.
+    """
+    round_number = participant.encounter.round_number
+    held = SustainedAction.objects.filter(
+        participant=participant, resolves_round__gte=round_number
+    ).first()
+    if held is not None:
+        msg = f"Cannot rally: you are still holding {held.subject_name} together."
+        raise ValueError(msg)
+
+    existing = CombatRoundAction.objects.filter(
+        participant=participant, round_number=round_number
+    ).first()
+    if existing is None:
+        return {}
+    if _takes_whole_round(existing.maneuver):
+        return {
+            "maneuver": None,
+            "focused_action": None,
+            "focused_category": None,
+            "focused_opponent_target": None,
+            "focused_ally_target": None,
+            "effort_level": EffortLevel.LOW,
+            "item_instance": None,
+            "strike_thrown": False,
+            "combo_upgrade": None,
+            "cast_resonance": None,  # the replaced action's resonance goes with it (#5231)
+            "is_ready": False,
+        }
+    if existing.focused_category == ActionCategory.SOCIAL:
+        msg = "Cannot rally: your main action this round already uses your social action."
+        raise ValueError(msg)
+    return {}
+
+
+def _takes_whole_round(maneuver: str | None) -> bool:
+    """Whether ``maneuver`` resolves on its own and leaves no room for a Rally."""
+    from world.combat.services.rounds.maneuvers import (  # noqa: PLC0415
+        _STANDALONE_MANEUVER_RESOLVERS,
+    )
+
+    return maneuver in _STANDALONE_MANEUVER_RESOLVERS
+
+
+def rally_survives(action: CombatRoundAction) -> bool:
+    """Whether the round's declaration still holds its Rally (#3771).
+
+    No other declaration clears ``rally_target``, so this is read where it matters. A later
+    social passive, a social focused action or a whole-round maneuver takes the social action
+    the Rally was using.
+    """
+    return (
+        action.rally_target_id is not None
+        and action.social_passive_id is None
+        and action.focused_category != ActionCategory.SOCIAL
+        and not _takes_whole_round(action.maneuver)
+    )
 
 
 def rally_resonance_choices(ally: CombatParticipant) -> list[KindledResonance]:
@@ -130,7 +197,7 @@ def _surge_rallied_ally(  # noqa: PLR0913 - the surge's fixed inputs plus the ki
     """The rallied ally's surge, banded by the Rally roll's outcome (#4737).
 
     A quiet no-op for an ally who left the encounter or died since the declaration.
-    ``difficulty`` is the fixed rally difficulty the roll was made against, shown on the
+    ``difficulty`` is the difficulty the Rally roll was made against, shown on the
     roll line; ``tuning`` is the already-read ``SurgeTuning`` (None looks it up).
 
     The band's intensity is scaled by the rallier's Rally surge intensity (the maneuver
@@ -209,7 +276,7 @@ def _resolve_rally(
     participant: CombatParticipant,
     action: CombatRoundAction,
 ) -> ActionOutcome:
-    """Resolve a declared rally — inspire an ally (#2015).
+    """Resolve a declared Rally in the rallier's turn — inspire an ally (#2015).
 
     Rolls the check the ``RALLIED`` ``SurgeTuning`` names (#4737, #4739). With no such
     tuning nothing is rolled and nothing happens; the Required content dashboard lists the
@@ -217,6 +284,9 @@ def _resolve_rally(
     designates as Rally's success condition (Inspired) to the ally. On a great success
     (SL>=3), also restores morale to ally-side summon opponents: success level x the
     rallier's Rally morale (the maneuver effect catalog, #4783).
+
+    Against an ally carrying a place condition (#3771) the roll meets at least the place's
+    difficulty, and a success also moves that condition (the worse stage first) one level.
 
     Whatever the roll, the ally then gets a rolled surge (#4737): the Rally check's outcome
     picks the band, so a better rally never surges the ally less.
@@ -245,16 +315,19 @@ def _resolve_tuned_rally(
         rally_target_instance,
         record_rally_landed,
     )
+    from world.magic.services.place_conditions import move_one_level  # noqa: PLC0415
 
+    ally = action.rally_target
+    place_condition, place_difficulty = _place_hold_on(ally) if ally is not None else (None, 0)
+    difficulty = max(RALLY_BASE_DIFFICULTY, place_difficulty)
     rally_result = roll_social_check(
         participant,
         surge_tuning.check_type,
-        RALLY_BASE_DIFFICULTY,
+        difficulty,
         # A strained compulsion resist (#4802) lands its penalty on the rally roll.
         extra_modifiers=-action.compulsion_penalty,
     )
     success_level = rally_result.success_level or 0
-    ally = action.focused_ally_target
     # #5124: the Rally's own roll earns what the act feeds (an ally encouraged).
     award_rolled(
         participant,
@@ -263,6 +336,7 @@ def _resolve_tuned_rally(
         what="Rallied",
         outcome=rally_result.outcome,
         check_type=rally_result.check_type,
+        target=ally.character_sheet if ally is not None else None,
     )
     # Read before this Rally writes anything: a resonance she kindles does not surge itself.
     named = action.rally_resonance if ally is not None else None
@@ -289,17 +363,51 @@ def _resolve_tuned_rally(
         if success_level >= RALLY_GREAT_SUCCESS_LEVEL:
             _restore_ally_summon_morale(participant, success_level)
 
+        if place_condition is not None:
+            move_one_level(ally.character_sheet, place_condition)
+
     if ally is not None:
         _surge_rallied_ally(
             participant,
             ally,
             rally_result.outcome,
             surge_tuning,
-            RALLY_BASE_DIFFICULTY,
+            difficulty,
             kindled_tier=kindled_tier,
             resonance=named,
         )
-        _kindle_rallied_resonance(participant, ally, named, rally_result.outcome, kindled_tier)
+        _kindle_rallied_resonance(participant, ally, named, rally_result.outcome)
+
+
+def _place_hold_on(ally: CombatParticipant) -> tuple[ConditionTemplate | None, int]:
+    """The place condition a Rally on ``ally`` moves, and the least difficulty it rolls.
+
+    Reconciles the ally first, so a scene that started after they arrived is honoured. Of two
+    place conditions the worse stage is the one moved. ``(None, 0)`` when they carry none.
+    """
+    from world.checks.services import difficulty_points  # noqa: PLC0415
+    from world.magic.services.place_conditions import (  # noqa: PLC0415
+        place_tests,
+        reconcile_place_conditions,
+        strongest_place_instance,
+    )
+    from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
+
+    sheet = ally.character_sheet
+    character = sheet.character
+    reconcile_place_conditions(sheet, scene=get_active_scene(character.location))
+    instance = strongest_place_instance(character)
+    if instance is None:
+        return None, 0
+    difficulty = max(
+        (
+            difficulty_points(test.step.resist_difficulty_level)
+            for test in place_tests(character)
+            if test.pairing.place_condition_id == instance.condition_id
+        ),
+        default=0,
+    )
+    return instance.condition, difficulty
 
 
 def _restore_ally_summon_morale(participant: CombatParticipant, success_level: int) -> None:
@@ -341,7 +449,6 @@ def _kindle_rallied_resonance(
     ally: CombatParticipant,
     resonance: Resonance | None,
     outcome: CheckOutcome | None,
-    kindled_tier: KindledStrengthTier | None,
 ) -> None:
     """Kindle the ally's named resonance for this fight at the strength the roll earned (#5124).
 
@@ -361,5 +468,4 @@ def _kindle_rallied_resonance(
         rallier=rallier.character_sheet,
         encounter=rallier.encounter,
         outcome=outcome,
-        already_kindled=kindled_tier is not None,
     )

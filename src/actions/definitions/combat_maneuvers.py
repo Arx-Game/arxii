@@ -950,7 +950,7 @@ def _resolve_resonance(resonance_id: int | None) -> Resonance | None:
 
 @dataclass
 class RallyAction(Action):
-    """Rally an ally — inspire them for the round (wraps ``declare_rally``)."""
+    """Rally an ally with the social action of this round (wraps ``declare_rally``)."""
 
     key: str = "combat_rally"
     name: str = "Rally"

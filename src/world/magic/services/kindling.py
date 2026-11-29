@@ -1104,23 +1104,21 @@ def held_resonance_names(sheet_ids: Iterable[int]) -> dict[int, list[tuple[int, 
     return held
 
 
-def record_rally_kindling(  # noqa: PLR0913 - keyword-only fields of one kindling write
+def record_rally_kindling(
     *,
     ally: CharacterSheet,
     resonance: Resonance,
     rallier: CharacterSheet,
     encounter: CombatEncounter,
     outcome: CheckOutcome | None,
-    already_kindled: bool,
 ) -> Kindling | None:
     """Write the kindling a Rally's roll earns the ally's resonance for this fight.
 
     The strength is the ``RallyKindlingStrength`` row for the roll's outcome; an outcome with
     no row (a failure, say) writes nothing. The ally keeps one Rally row per resonance per
     fight: a second Rally raises its strength if the roll earned a stronger one and otherwise
-    leaves it. ``already_kindled`` says the resonance was kindled before this Rally (by a
-    situation, a GM or an earlier Rally); then no new row is made, only a stronger strength
-    lifts an existing Rally row.
+    leaves it. A resonance already kindled by a situation or a GM gets the row too, because
+    encouragement is its own kind of kindling and the kinds add (#3771).
     """
     if outcome is None:
         return None
@@ -1139,8 +1137,6 @@ def record_rally_kindling(  # noqa: PLR0913 - keyword-only fields of one kindlin
             existing.kindled_by = rallier
             existing.save(update_fields=["strength", "kindled_by"])
         return existing
-    if already_kindled:
-        return None
     return Kindling.objects.create(
         character_sheet=ally,
         resonance=resonance,

@@ -40,7 +40,6 @@ from world.checks.services import collect_check_modifiers
 from world.checks.test_helpers import force_check_outcome
 from world.combat.constants import (
     RALLY_BASE_DIFFICULTY,
-    CombatManeuver,
     ParticipantStatus,
     SurgeTriggerKind,
     TargetingMode,
@@ -629,8 +628,8 @@ class BeingRallied(_SurgeField):
         told = self.telnet(self.mira, "combat rally Tomas")
         self.assertIn("You rally your ally.", told)
         declared = CombatRoundAction.objects.get(participant=self.mira_seat, round_number=1)
-        self.assertEqual(declared.maneuver, CombatManeuver.RALLY)
-        self.assertEqual(declared.focused_ally_target, self.tomas_seat)
+        self.assertIsNone(declared.maneuver)
+        self.assertEqual(declared.rally_target, self.tomas_seat)
 
         self.resolve(self.success)
 

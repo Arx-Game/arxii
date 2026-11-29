@@ -239,12 +239,15 @@ class RallyingANamedResonance(_KindledField):
 
         self.assertEqual(self.rows().get().strength, 2)
 
-    def test_a_rally_on_an_already_kindled_resonance_surges_more_and_writes_no_row(self) -> None:
+    def test_a_rally_on_an_already_kindled_resonance_surges_more_and_adds_its_own_row(
+        self,
+    ) -> None:
         kindle_resonance(self.mira.sheet_data, self.mercy, self.blazing)
 
         self.rally(self.success)
 
-        self.assertFalse(self.rows().exists())
+        row = self.rows().get()
+        self.assertEqual((row.source, row.strength), (KindlingSource.RALLY, 1))
         self.assertEqual(self.intensity(self.mira), 2 * RALLY_SUCCESS)
         cause = self.records(SurgeTriggerKind.RALLIED).get().cause
         self.assertIn("Mercy", cause)

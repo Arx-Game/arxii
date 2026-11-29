@@ -845,6 +845,9 @@ class CmdCombat(_CombatCommandMixin, DispatchCommand):
             lines.append(_NOT_DECLARING)
         else:
             from world.combat.models import CombatRoundAction  # noqa: PLC0415
+            from world.combat.services.declarations.rally import (  # noqa: PLC0415
+                rally_survives,
+            )
 
             action = (
                 CombatRoundAction.objects.select_related("fury_commitment", "fury_resonance")
@@ -860,6 +863,9 @@ class CmdCombat(_CombatCommandMixin, DispatchCommand):
             else:
                 ready = "ready" if action.is_ready else "not ready"
                 maneuver = action.maneuver or "action"
+                if rally_survives(action):
+                    alone = action.maneuver is None and action.focused_action_id is None
+                    maneuver = "rally" if alone else f"{maneuver} + rally"
                 lines.append(f"Declared: {maneuver} ({ready}).")
             lines.extend(
                 self._render_windup_lines(participant, self._pending_windups(participant.encounter))

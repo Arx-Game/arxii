@@ -35,10 +35,11 @@ def _mature_sustained_technique(sustained: SustainedAction, round_number: int) -
     entrance`` (a windup declared as a dramatic technique entrance must not
     spuriously re-fire ``_maybe_suggest_entrance_dramatic_moment`` N rounds
     later — ``_resolve_pc_action`` fires that suggestion whenever
-    ``action.from_entrance`` is true, #2705 adversarial review, Fix 4), and
+    ``action.from_entrance`` is true, #2705 adversarial review, Fix 4),
     ``maneuver`` / ``item_instance`` (a maneuver and the item it uses belong to
     the DECLARING round's action shape — a sustained commitment is never itself
-    a maneuver — not to the matured cast).
+    a maneuver — not to the matured cast), and ``rally_target`` / ``rally_resonance``
+    (a Rally is that round's social action and must not replay rounds later, #3771).
 
     **Deliberately PRESERVED, not reset:** ``confirm_soulfray_risk`` (the
     player's consent for THIS specific cast — it does not expire at maturation,
@@ -94,6 +95,8 @@ def _mature_sustained_technique(sustained: SustainedAction, round_number: int) -
     fields["from_entrance"] = False
     fields["maneuver"] = None
     fields["item_instance_id"] = None
+    fields["rally_target_id"] = None
+    fields["rally_resonance_id"] = None
     clone = CombatRoundAction.objects.create(**fields)
 
     if extra_target_opponent_ids:
