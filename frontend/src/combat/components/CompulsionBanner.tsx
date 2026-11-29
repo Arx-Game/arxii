@@ -35,6 +35,9 @@ function lowerFirst(text: string): string {
   return text.charAt(0).toLowerCase() + text.slice(1);
 }
 
+/** The `CompulsionWant` value of a rage that drives her to attack (#4802). */
+export const ATTACK_OPPONENT_WANT = 'attack_opponent';
+
 /** The `CompulsionWant` value of a nudge that works a resonance into her magic (#5347). */
 const WORK_RESONANCE_WANT = 'work_resonance';
 

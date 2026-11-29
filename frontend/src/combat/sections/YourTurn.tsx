@@ -32,6 +32,7 @@ import { AreaAttackWarning } from '@/combat/components/AreaAttackWarning';
 import { DodgePlanPanel } from '@/combat/components/DodgePlanPanel';
 import { RoundThreadPull } from '@/combat/components/RoundThreadPull';
 import {
+  ATTACK_OPPONENT_WANT,
   CompulsionBanner,
   CompulsionChosenLine,
   CompulsionDeclareNote,
@@ -3030,7 +3031,7 @@ export function YourTurn({
           breakFreePending={maneuverDispatchPending}
         />
       )}
-      {compulsion && <CompulsionDeclareNote />}
+      {compulsion?.wants === ATTACK_OPPONENT_WANT && <CompulsionDeclareNote />}
 
       {/* Submitted / ready badge */}
       <ReadyBadge submitted={submitted} serverReady={serverReady} />
