@@ -574,3 +574,73 @@ class EveryWriterKeepsTheOldTextTests(HelpEntryCase):
         self.api(self.staff).put(f"{COPY}heritage_intro/", {"text": "Second."}, format="json")
         version = CGExplanationVersion.objects.get()
         self.assertEqual((version.text, version.saved_by), ("First.", self.staff))
+
+
+class TelnetSetHelpTests(HelpEntryCase):
+    """Owner ruling 2026-11-29: ``sethelp`` is staff-only and cannot change or remove an entry."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.entry_id = self.write_beginnings()
+        self.warden = self.make_player("Warden", room=self.room)
+        staff_account = self.account_of(self.warden)
+        staff_account.is_staff = True
+        staff_account.save()
+
+    def stored(self) -> list[tuple[str, str, str, str]]:
+        return list(
+            HelpEntry.objects.order_by("db_key").values_list(
+                "db_key", "db_entrytext", "db_lock_storage", "db_help_category"
+            )
+        )
+
+    def test_staff_add_a_new_entry_and_a_player_reads_it(self) -> None:
+        said = self.telnet(self.warden, "sethelp Species;kind = What your character is.")
+        self.assertIn("Species", said)
+        row = self.api(self.player).get(ENTRIES, {"name": "kind"}).data["results"][0]
+        self.assertEqual(row["name"], "Species")
+        self.give_a_telnet_screen()
+        self.assertIn("What your character is.", self.telnet(self.brenna, "help species"))
+
+    def test_a_topic_or_alias_that_exists_is_refused_and_nothing_changes(self) -> None:
+        before = self.stored()
+        for line in (
+            "sethelp Beginnings = Overwritten.",
+            "sethelp beginning = Overwritten.",
+            "sethelp Fresh;BEGINNINGS = Overwritten.",
+        ):
+            with self.subTest(line=line):
+                said = self.telnet(self.warden, line)
+                self.assertIn("already has a help entry", said)
+        self.assertEqual(self.stored(), before)
+        self.assertEqual(HelpTextVersion.objects.count(), 0)
+
+    def test_every_switch_is_refused_and_nothing_changes(self) -> None:
+        before = self.stored()
+        for line in (
+            "sethelp/delete Beginnings",
+            "sethelp/replace Beginnings = Overwritten.",
+            "sethelp/append Beginnings = More.",
+            "sethelp/extend Beginnings = More.",
+            "sethelp/locks Beginnings = read:perm(Developer)",
+            "sethelp/category Beginnings = Staff",
+            "sethelp/edit Beginnings",
+        ):
+            with self.subTest(line=line):
+                said = self.telnet(self.warden, line)
+                self.assertIn("only adds a new help entry", said)
+        self.assertEqual(self.stored(), before)
+        self.assertTrue(HelpHoverText.objects.filter(entry_id=self.entry_id).exists())
+
+    def test_an_account_that_is_not_staff_cannot_use_it_even_with_the_helper_permission(
+        self,
+    ) -> None:
+        before = self.stored()
+        self.player.permissions.add("Helper")
+        self.player.permissions.add("Builder")
+        self.assertFalse(self.player.is_staff)
+        for line in ("sethelp Fresh = Words.", "sethelp/delete Beginnings"):
+            with self.subTest(line=line):
+                said = self.telnet(self.brenna, line)
+                self.assertIn("is not available", said)
+        self.assertEqual(self.stored(), before)

@@ -94,12 +94,17 @@ it replaces and credits the operator's contributor when one is linked. `CGExplan
 runs `before_text_change`, so an edit there keeps versions and keeps a reworded heading's
 help entry too.
 
+**Telnet `sethelp` adds an entry and nothing else** (owner ruling 2026-11-29).
+`commands/evennia_overrides/help.py` replaces Evennia's command: it is locked to staff
+(`cmd:is_staff()`, a lock function in `server/conf/lockfuncs.py` that reads the account's
+staff flag, the test the API uses), refuses every switch (`/delete`, `/replace`, `/append`,
+`/extend`, `/locks`, `/category`, `/edit`) and refuses a topic or alias that already has an
+entry. So no telnet path changes or removes an entry, and none needs to keep a version.
+
 **What is not covered.** The main text of a help entry lives in Evennia's own table, whose
-`save` this repo cannot change, so only the web editor and this admin page keep its earlier
-versions. Evennia's telnet `sethelp` is open to any account holding Evennia's `Helper`
-permission (no account holds it unless staff grant it; it is not the staff flag). It can
-change and delete entries, records no version, and its delete removes an entry's versions
-with it, as deleting an entry or a CG copy row on the admin page does.
+`save` this repo cannot change, so its earlier versions are kept by the two writers that
+exist: the web editor and this admin page. Deleting an entry or a CG copy row on the admin
+page deletes its versions with it.
 
 ## Frontend (`frontend/src/help/`)
 

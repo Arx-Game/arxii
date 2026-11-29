@@ -3,7 +3,7 @@
 from django.db import models
 
 #: The category the web editor files a new entry under. Evennia's admin form and
-#: ``sethelp`` let staff choose any other.
+#: telnet ``sethelp`` let staff choose another for a new entry.
 DEFAULT_HELP_CATEGORY = "General"
 
 
