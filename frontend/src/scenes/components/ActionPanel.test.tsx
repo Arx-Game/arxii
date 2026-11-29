@@ -452,6 +452,7 @@ describe('ActionPanel', () => {
     reasons: [],
     stronger: false,
     adds_corruption: false,
+    place_hints: [],
     ...overrides,
   });
 
@@ -463,6 +464,7 @@ describe('ActionPanel', () => {
       reasons: ['Someone is at your mercy.'],
       stronger: true,
       adds_corruption: true,
+      place_hints: [],
     }),
   ];
 

@@ -427,6 +427,11 @@ export interface TechniqueResultData {
    */
   focus_lines?: string[];
   /**
+   * What the caster is told about her resist of a place that tests this cast (#3771), the
+   * sentences telnet prints; empty when nothing tested it.
+   */
+  place_lines?: string[];
+  /**
    * What the caster's affinity check made the cast worth (#5308), the sentence telnet prints,
    * for example "Your Villainy check made it worth 130 percent."; empty when nothing changed.
    */

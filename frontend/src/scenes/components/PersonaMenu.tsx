@@ -50,6 +50,7 @@ import {
   HeartPulse,
   IdCard,
   type LucideIcon,
+  Megaphone,
   Reply,
   ScrollText,
   Shield,
@@ -91,6 +92,7 @@ import type { SceneDetail } from '../types';
 import { WhisperReceiverPicker } from './WhisperReceiverPicker';
 import { TreatActionPanel } from '@/conditions/components/TreatActionPanel';
 import { GiveMissionDialog } from './GiveMissionDialog';
+import { RallyDialog } from './RallyDialog';
 import { sceneFeedSceneKey } from '@/scenes/sceneFeedCache';
 
 /** The whisper action awaiting a recipient choice (#907). */
@@ -193,6 +195,7 @@ const ITEM_ICONS: Record<string, LucideIcon> = {
   scene_succor: Umbrella,
   scene_interpose: Shield,
   treat: HeartPulse,
+  rally: Megaphone,
   give_mission: ScrollText,
   // #4091 task 12 left these two items wired with no icon (Task 14 owns
   // frontend). Matches each action's own `icon` metadata (allegiance.py
@@ -281,6 +284,7 @@ export function PersonaMenu({
   const [blockReason, setBlockReason] = useState('');
   const [treatDialogOpen, setTreatDialogOpen] = useState(false);
   const [giveMissionOpen, setGiveMissionOpen] = useState(false);
+  const [rallyOpen, setRallyOpen] = useState(false);
   const [lookOpen, setLookOpen] = useState(false);
   const [lookText, setLookText] = useState('');
   const [lookLoading, setLookLoading] = useState(false);
@@ -514,6 +518,8 @@ export function PersonaMenu({
         return handleCharmAsset;
       case 'treat':
         return () => setTreatDialogOpen(true);
+      case 'rally':
+        return () => setRallyOpen(true);
       case 'give_mission':
         return () => setGiveMissionOpen(true);
       case 'mute':
@@ -904,6 +910,14 @@ export function PersonaMenu({
           }
           setPendingWhisper(null);
         }}
+      />
+      <RallyDialog
+        open={rallyOpen}
+        onOpenChange={setRallyOpen}
+        characterId={characterId}
+        targetPersonaId={personaId}
+        targetPersonaName={personaName}
+        conditions={items.find((i) => i.key === 'rally')?.conditions ?? []}
       />
       <GiveMissionDialog
         open={giveMissionOpen}

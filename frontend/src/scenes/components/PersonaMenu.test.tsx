@@ -135,6 +135,7 @@ function item(key: string, overrides: Partial<PersonaMenuItemData> = {}): Person
     group: ITEM_GROUPS[key],
     available: true,
     reason: '',
+    conditions: [],
     ...overrides,
   };
 }

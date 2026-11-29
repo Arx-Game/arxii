@@ -41,6 +41,25 @@ export function CastFocusLines({ result }: { result: CastResultPayload }) {
 }
 
 /**
+ * What the caster is told about her resist of a place that tests this cast (#3771): the
+ * server's own sentences, the ones telnet prints. Nothing when nothing tested it.
+ */
+export function CastPlaceLines({ result }: { result: CastResultPayload }) {
+  const lines = result.technique_result?.place_lines ?? [];
+  if (lines.length === 0) {
+    return null;
+  }
+  return (
+    <div className="space-y-0.5 text-xs" data-testid="cast-place-lines">
+      {lines.map((line, index) => (
+        // Two rolls, one for each affinity, can write the same sentence.
+        <p key={`${index}-${line}`}>{line}</p>
+      ))}
+    </div>
+  );
+}
+
+/**
  * What the caster's affinity check made the cast worth (#5308): the server's own sentence, the
  * one telnet prints. Nothing when every worth was 100 percent.
  */

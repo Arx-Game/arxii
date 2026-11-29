@@ -29,6 +29,7 @@ import { EventsSidebarPanel } from '@/events/components/EventsSidebarPanel';
 import { useEncounterForScene, combatKeys } from '@/combat/queries';
 import { CombatRail } from '@/combat/components/CombatRail';
 import { KindledResonancesPanel } from '@/magic/components/KindledResonancesPanel';
+import { OwnConditionsPanel } from '@/conditions/components/OwnConditionsPanel';
 import { CombatMainMap } from '@/combat/components/CombatMainMap';
 import { CombatPickProvider } from '@/combat/CombatPickContext';
 import { useBattleForSceneQuery } from '@/battles/queries';
@@ -252,7 +253,17 @@ function GameRightSidebar({
               <div className="mt-2">
                 <KindledResonancesPanel
                   characterSheetId={activeCharacterId}
-                  refreshKey={roomData?.charge?.sensed.length ?? 0}
+                  refreshKey={roomData?.id ?? null}
+                />
+              </div>
+            )}
+            {/* #3771 Your conditions, with or without a scene: a place lays them on arrival.
+                The combat rail's turn lists them itself. */}
+            {!showCombatRail && activeCharacterId && (
+              <div className="mt-2">
+                <OwnConditionsPanel
+                  characterId={activeCharacterId}
+                  refreshKey={roomData?.id ?? null}
                 />
               </div>
             )}

@@ -441,10 +441,11 @@ The resonances a cast may be worked in, one row each, on the scene cast panel (`
 `CastableTechnique.resonance_options`) and the combat cast declaration (`YourTurn`, from the
 descriptor's `cast_resonance_options`). A row shows the resonance's colour and name, "your usual" on
 the default, the kindled word and its reason, "Stronger here than <the usual one>." on the single option
-the server marked `stronger`, "Adds corruption." where `adds_corruption` is set, and the room's matched
-power line (`place_match`, "Your Ember answers the place +2 power", #3771) for a cast worked in it. The cast
-card prices her usual resonance, so `surroundingsForPick` (`surroundingsForPick.ts`) swaps the card's `match`
-line for the picked option's `place_match` (`ActionPanel`, and `ActionDeclarationCard` via `castResonanceId`). Nothing is drawn
+the server marked `stronger`, and "Adds corruption." where `adds_corruption` is set. The cast card's warnings
+about a place that tests a cast (`hint` lines, #3771) are written for the usual resonance, so
+`surroundingsForPick` (`surroundingsForPick.ts`) drops the lines found in the usual option's `place_hints`
+and shows the picked option's (`ActionPanel`, and `ActionDeclarationCard` via `castResonanceId`). The cast
+result's `place_lines` print above the power ledger (`CastPlaceLines`). Nothing is drawn
 with fewer than two options. Picking the default sends nothing (a worn alternate self's resonance is
 its own default entry and is not on the Gift's thread, so the server would refuse its id); picking
 any other sends `preferred_resonance_id`. It is separate from `TechniqueFormPicker`, which keeps choosing
@@ -582,7 +583,8 @@ The pull's "Pay with" choice, for one pulled thread, drawn from `per_thread` in 
 preview. `PayerOptions` lists each payer with `cost` Name `· you have` balance and its own
 perk rows (label, value, flavor snippet), starting on the thread's leading resonance (or
 the first that can pay when the leader cannot); a payer that cannot afford the cost cannot be picked, and one the thread never took in
-reads "No perks on this thread". A thread holding one resonance shows "Pays with X" and its
+reads "No perks on this thread". The picked (or only) payer shows its `place_hint` (#3771), the server's
+warning about a place that tests its affinity, when it has one. A thread holding one resonance shows "Pays with X" and its
 perks with no radio, unless its own resonance cannot pay: `showsPayerChoice` (`burn.ts`) is
 true for several rows or an unaffordable own resonance, and the picker's tier strip uses the
 same rule. `ThreadMakeup` is the "Level 3 · mostly Fury,

@@ -80,6 +80,8 @@ Scene management interface for RP (roleplay) scenes with filtering, viewing, and
   (`frontend/src/game/persona-menu/personaMenuApi.ts`) — no client-side `canX`
   gating and no scene cache read for availability. Replaces the scene-bound
   `PersonaContextMenu` and the never-wired `EntityContextMenu`.
+  The `rally` item (#3771) carries the target's visible conditions and opens `RallyDialog`, which
+  dispatches the registry action `rally` with `{target: <persona id>, condition_id}`.
 - **`PlaceBar.tsx`**: Place bar for sub-location display
 
 ### `pages/`

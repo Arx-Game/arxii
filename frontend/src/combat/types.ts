@@ -73,8 +73,9 @@ export type SurgeBeatTyped = components['schemas']['SurgeBeat'];
  * Typed overlay for RoundAction entries from RoundActionSerializer.
  * Extends the opaque blob with the fields we actually consume in the UI.
  * maneuver: null = no special maneuver; "flee" / "cover" / "interpose" (#2207,
- * "Guard" in the UI) / "await_opening" (the waiting strike, #4608) / "taunt" and "rally"
- * (social maneuvers, #4737) / "strike" (the basic Strike, #4858) = declared maneuver.
+ * "Guard" in the UI) / "await_opening" (the waiting strike, #4608) / "taunt" (a social
+ * maneuver, #4737) / "strike" (the basic Strike, #4858) = declared maneuver. A Rally is never
+ * a maneuver (#3771): it is `rally_target`, beside the round's action.
  * focused_ally_target: CombatParticipant PK of the covered/guarded ally
  * (cover/interpose only — null on interpose means "guard whoever is hit").
  */
@@ -82,8 +83,10 @@ export interface RoundActionTyped extends RoundAction {
   participant: number;
   participant_name: string;
   is_ready: boolean;
-  maneuver: 'flee' | 'cover' | 'interpose' | 'await_opening' | 'taunt' | 'rally' | 'strike' | null;
+  maneuver: 'flee' | 'cover' | 'interpose' | 'await_opening' | 'taunt' | 'strike' | null;
   focused_ally_target: number | null;
+  /** CombatParticipant PK of the ally a declared Rally is for (#3771), else null. */
+  rally_target?: number | null;
   /** CombatOpponent PK a taunt is aimed at (#4737); null for an ally target. */
   focused_opponent_target?: number | null;
   /** The weapon a declared Strike is made with (#4858); null for bare hands. */

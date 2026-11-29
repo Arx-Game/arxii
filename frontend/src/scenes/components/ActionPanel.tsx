@@ -24,9 +24,16 @@ import {
 import { fetchScene, sceneKeys } from '../queries';
 import { PowerLedgerPanel } from '@/magic/components/PowerLedgerPanel';
 import { SurroundingsLines } from '@/magic/components/SurroundingsLines';
+import { surroundingsForPick } from '@/magic/surroundingsForPick';
 import { CastResonancePicker } from '@/magic/components/CastResonancePicker';
 import { GiftCallUpRow } from './GiftCallUpRow';
-import { CastFocusLines, CastKindledLine, CastSpendLine, CastWorthLine } from './CastSpendLine';
+import {
+  CastFocusLines,
+  CastKindledLine,
+  CastPlaceLines,
+  CastSpendLine,
+  CastWorthLine,
+} from './CastSpendLine';
 import { TechniqueEffectSummaryDisplay } from '@/magic/components/TechniqueEffectSummary';
 import { ThreadPullPicker } from '@/magic/components/threads/ThreadPullPicker';
 import { PullBurnInput } from '@/magic/components/threads/PullBurnInput';
@@ -822,6 +829,7 @@ export function ActionPanel({ sceneId }: Props) {
                     <div className="space-y-2" data-testid="cast-ledger-result">
                       <CastSpendLine result={castLedgerResult.result} />
                       <CastFocusLines result={castLedgerResult.result} />
+                      <CastPlaceLines result={castLedgerResult.result} />
                       <CastWorthLine result={castLedgerResult.result} />
                       <CastKindledLine
                         resonanceName={castKindledResonance}
@@ -915,7 +923,11 @@ export function ActionPanel({ sceneId }: Props) {
                             Cost: {selectedTechnique.cast_preview.effective_anima_cost} anima
                           </p>
                           <SurroundingsLines
-                            lines={selectedTechnique.cast_preview.surroundings ?? []}
+                            lines={surroundingsForPick(
+                              selectedTechnique.cast_preview.surroundings ?? [],
+                              resonanceOptions,
+                              chosenResonanceId
+                            )}
                           />
                         </div>
                       )}

@@ -40,7 +40,8 @@ import {
 } from '@/combat/components/CompulsionBanner';
 import { CallUpInFight } from '@/combat/components/CallUpInFight';
 import { DigDeep } from '@/combat/components/DigDeep';
-import { RallyResonancePick } from '@/combat/components/RallyResonancePick';
+import { RallyDeclaration } from '@/combat/components/RallyDeclaration';
+import { ConditionRow } from '@/conditions/components/ConditionRow';
 import { KindledResonancesPanel } from '@/magic/components/KindledResonancesPanel';
 import { MovementActions } from '../components/MovementActions';
 import { availableActionsKeys } from '@/scenes/actionQueries';
@@ -101,7 +102,6 @@ import type { components } from '@/generated/api';
 const NO_RESONANCES: KindledResonance[] = [];
 
 type ConditionInstance = components['schemas']['ConditionInstance'];
-type RallyResonanceChoice = components['schemas']['RallyResonanceChoice'];
 
 // ---------------------------------------------------------------------------
 // Types
@@ -282,10 +282,12 @@ interface RoundScopedState {
   // #3381 additions — rally/succor ally pickers, use-item declaration,
   // charge/joust mini-panel. Each control's own error is tracked separately
   // from `maneuverError` since these render outside the Maneuvers cluster
-  // (except rally/succor, which share it, mirroring Cover).
+  // (except succor, which shares it, mirroring Cover). The Rally sits beside
+  // the main action since it takes only the social action (#3771).
   rallyAllyId: string;
   /** One of the rallied ally's resonances the Rally names (#5124); '' = none. */
   rallyResonanceId: string;
+  rallyError: string | null;
   succorAllyId: string;
   useItemInstanceId: string;
   useItemTargetValue: string;
@@ -329,6 +331,7 @@ function initialRoundState(): RoundScopedState {
     guardSoulfrayAccepted: false,
     rallyAllyId: '',
     rallyResonanceId: '',
+    rallyError: null,
     succorAllyId: '',
     useItemInstanceId: '',
     useItemTargetValue: USE_ITEM_TARGET_SELF,
@@ -1677,9 +1680,6 @@ interface ManeuverDeclarationSectionProps {
   guardSoulfrayAccepted: boolean;
   animaCurrent: number | null;
   coverAllyId: string;
-  rallyAllyId: string;
-  rallyResonances: RallyResonanceChoice[];
-  rallyResonanceId: string;
   succorAllyId: string;
   guardPending: boolean;
   coverPending: boolean;
@@ -1694,13 +1694,10 @@ interface ManeuverDeclarationSectionProps {
   setGuardTechniqueId: (value: string) => void;
   setGuardDestination: (value: string) => void;
   setGuardSoulfrayAccepted: (value: boolean) => void;
-  setRallyAllyId: (value: string) => void;
-  setRallyResonanceId: (value: string) => void;
   setSuccorAllyId: (value: string) => void;
   handleFlee: () => void;
   handleCover: () => void;
   handleGuard: () => void;
-  handleRally: () => Promise<void>;
   handleSuccor: () => Promise<void>;
 }
 
@@ -1721,9 +1718,6 @@ function ManeuverDeclarationSection({
   guardSoulfrayAccepted,
   animaCurrent,
   coverAllyId,
-  rallyAllyId,
-  rallyResonances,
-  rallyResonanceId,
   succorAllyId,
   guardPending,
   coverPending,
@@ -1738,16 +1732,12 @@ function ManeuverDeclarationSection({
   setGuardTechniqueId,
   setGuardDestination,
   setGuardSoulfrayAccepted,
-  setRallyAllyId,
-  setRallyResonanceId,
   setSuccorAllyId,
   handleFlee,
   handleCover,
   handleGuard,
-  handleRally,
   handleSuccor,
 }: ManeuverDeclarationSectionProps) {
-  const rallyAlly = coverableAllies.find((ally) => String(ally.id) === rallyAllyId);
   return (
     <div className="space-y-2" data-testid="maneuver-declaration-section">
       <p
@@ -1828,67 +1818,6 @@ function ManeuverDeclarationSection({
           setGuardSoulfrayAccepted={setGuardSoulfrayAccepted}
           handleGuard={handleGuard}
         />
-      </CompulsionMark>
-
-      {/* Rally control — ally picker + confirm button (#3381) */}
-      <CompulsionMark compulsion={compulsion} actionKey="rally">
-        <div className="space-y-1.5" data-testid="rally-control">
-          <p className="text-sm font-semibold" data-testid="rally-heading">
-            {rallyAlly ? `Rally ${rallyAlly.character_name}` : 'Rally an ally'}
-          </p>
-          <Select
-            value={rallyAllyId}
-            onValueChange={(value) => {
-              setRallyAllyId(value);
-              setRallyResonanceId('');
-            }}
-            disabled={isLocked || !isDeclaringPhase || maneuverDispatchPending}
-          >
-            <SelectTrigger data-testid="rally-ally-select" className="h-8 text-xs">
-              <SelectValue placeholder="Choose an ally" />
-            </SelectTrigger>
-            <SelectContent>
-              {coverableAllies.map((ally) => (
-                <SelectItem key={ally.id} value={String(ally.id)}>
-                  {ally.character_name}
-                </SelectItem>
-              ))}
-              {coverableAllies.length === 0 && (
-                <SelectItem value="__none__" disabled>
-                  No allies available
-                </SelectItem>
-              )}
-            </SelectContent>
-          </Select>
-          {rallyResonances.length > 0 && (
-            <RallyResonancePick
-              allyName={rallyAlly?.character_name ?? ''}
-              resonances={rallyResonances}
-              selectedId={rallyResonanceId}
-              onSelect={setRallyResonanceId}
-              disabled={isLocked || !isDeclaringPhase || maneuverDispatchPending}
-            />
-          )}
-          <button
-            type="button"
-            disabled={
-              isLocked || !isDeclaringPhase || maneuverDispatchPending || rallyAllyId === ''
-            }
-            onClick={() => {
-              handleRally().catch(() => {});
-            }}
-            data-testid="rally-confirm-btn"
-            className={cn(
-              'w-full rounded-md border px-4 py-1.5 text-xs font-semibold transition-colors',
-              'disabled:cursor-not-allowed disabled:opacity-50',
-              isLocked || !isDeclaringPhase || rallyAllyId === ''
-                ? 'border-border bg-muted text-muted-foreground'
-                : 'border-emerald-500/60 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20'
-            )}
-          >
-            {maneuverDispatchPending ? 'Declaring rally…' : 'Declare Rally'}
-          </button>
-        </div>
       </CompulsionMark>
 
       {/* Succor control — shelter an ally from an environmental hazard (#3381, #1744) */}
@@ -2160,6 +2089,7 @@ export function YourTurn({
     guardSoulfrayAccepted,
     rallyAllyId,
     rallyResonanceId,
+    rallyError,
     succorAllyId,
     useItemInstanceId,
     useItemTargetValue,
@@ -2226,6 +2156,7 @@ export function YourTurn({
   const setGuardSoulfrayAccepted = useMemo(() => makeFieldSetter('guardSoulfrayAccepted'), []);
   const setRallyAllyId = useMemo(() => makeFieldSetter('rallyAllyId'), []);
   const setRallyResonanceId = useMemo(() => makeFieldSetter('rallyResonanceId'), []);
+  const setRallyError = useMemo(() => makeFieldSetter('rallyError'), []);
   const setSuccorAllyId = useMemo(() => makeFieldSetter('succorAllyId'), []);
   const setUseItemInstanceId = useMemo(() => makeFieldSetter('useItemInstanceId'), []);
   const setUseItemTargetValue = useMemo(() => makeFieldSetter('useItemTargetValue'), []);
@@ -2397,6 +2328,9 @@ export function YourTurn({
     (c) => c.name === MOUNTED_CONDITION_NAME
   );
   const isDuelEncounter = encounter?.encounter_type === 'duel';
+  const breakableConditions = (
+    (myParticipantSelf?.active_conditions ?? []) as ConditionInstance[]
+  ).filter((c) => c.can_break_free);
 
   // Active opponents — reused by the opponent-targeted Use Item picker and
   // Charge's opponent select (same source CombatantsList/focusedTargets read).
@@ -2497,6 +2431,9 @@ export function YourTurn({
   // Current declared maneuver (from own round action).
   const declaredManeuver = ownRoundAction?.maneuver ?? null;
   const chosenCompulsionKey = chosenActionKey(compulsion, declaredManeuver, focusedNoTargetKey);
+
+  // A declared Rally sits beside the round's action as its own ally target (#3771).
+  const declaredRallyAlly = participantForId(participants, ownRoundAction?.rally_target ?? null);
 
   // Resolve covered ally's name from participants list.
   const coveredAllyName = maneuverAllyName('cover', declaredManeuver, ownRoundAction, participants);
@@ -2801,10 +2738,10 @@ export function YourTurn({
   async function handleRally() {
     const allyId = parseInt(rallyAllyId, 10);
     if (!allyId) {
-      setManeuverError('Select an ally to rally.');
+      setRallyError('Select an ally to rally.');
       return;
     }
-    setManeuverError(null);
+    setRallyError(null);
     try {
       const result = await dispatchManeuver({
         registryKey: 'combat_rally',
@@ -2814,10 +2751,10 @@ export function YourTurn({
         },
       });
       if (isDispatchFailure(result)) {
-        setManeuverError(result.message ?? 'Failed to declare rally.');
+        setRallyError(result.message ?? 'Failed to declare rally.');
       }
     } catch (err) {
-      setManeuverError(err instanceof Error ? err.message : 'Failed to declare rally.');
+      setRallyError(err instanceof Error ? err.message : 'Failed to declare rally.');
     }
   }
 
@@ -2986,6 +2923,17 @@ export function YourTurn({
       {compulsion && <CompulsionBanner compulsion={compulsion} />}
       {compulsion && <CompulsionDeclareNote />}
 
+      {/* #3771 Break Free beside each condition that allows it; it costs no turn. */}
+      {breakableConditions.map((condition) => (
+        <ConditionRow
+          key={condition.id}
+          characterId={characterId}
+          condition={condition}
+          disabled={readOnly}
+          onAttempted={refreshEncounter}
+        />
+      ))}
+
       {/* Submitted / ready badge */}
       <ReadyBadge submitted={submitted} serverReady={serverReady} />
 
@@ -3044,6 +2992,7 @@ export function YourTurn({
             positions={focusedPositions}
             castPosition={castPosition}
             onCastPositionChange={setCastPosition}
+            castResonanceId={chosenCastResonanceId}
             strainMax={strainMax}
             strainPreview={focusedCastDescriptor?.strain}
             strainBurn={
@@ -3125,6 +3074,30 @@ export function YourTurn({
           />
         )}
       </div>
+
+      {/* #3771 The Rally takes only the social action, so it sits beside the main action. */}
+      {encounter != null && (
+        <RallyDeclaration
+          allies={coverableAllies}
+          allyId={rallyAllyId}
+          resonances={rallyResonances}
+          resonanceId={rallyResonanceId}
+          declaredAllyName={declaredRallyAlly?.character_name ?? null}
+          error={rallyError}
+          disabled={isLocked || !isDeclaringPhase || maneuverDispatchPending}
+          inactive={isLocked || !isDeclaringPhase}
+          pending={maneuverDispatchPending}
+          compulsion={compulsion}
+          onAllyChange={(value) => {
+            setRallyAllyId(value);
+            setRallyResonanceId('');
+          }}
+          onResonanceChange={setRallyResonanceId}
+          onDeclare={() => {
+            handleRally().catch(() => {});
+          }}
+        />
+      )}
 
       {/* Clash contribution subsection — shown when clash actions are available */}
       {clashActions.length > 0 && (
@@ -3402,9 +3375,6 @@ export function YourTurn({
           guardSoulfrayAccepted={guardSoulfrayAccepted}
           animaCurrent={animaCurrent}
           coverAllyId={coverAllyId}
-          rallyAllyId={rallyAllyId}
-          rallyResonances={rallyResonances}
-          rallyResonanceId={rallyResonanceId}
           succorAllyId={succorAllyId}
           guardPending={guardPending}
           coverPending={coverPending}
@@ -3419,13 +3389,10 @@ export function YourTurn({
           setGuardTechniqueId={setGuardTechniqueId}
           setGuardDestination={setGuardDestination}
           setGuardSoulfrayAccepted={setGuardSoulfrayAccepted}
-          setRallyAllyId={setRallyAllyId}
-          setRallyResonanceId={setRallyResonanceId}
           setSuccorAllyId={setSuccorAllyId}
           handleFlee={handleFlee}
           handleCover={handleCover}
           handleGuard={handleGuard}
-          handleRally={handleRally}
           handleSuccor={handleSuccor}
         />
       )}
