@@ -166,6 +166,19 @@ def _keep_pull_rows(participant: CombatParticipant, kwargs: dict[str, Any]) -> C
     return guard
 
 
+def _resist_paid_pull(participant: CombatParticipant, kwargs: dict[str, Any]) -> None:
+    """Test the pull the cast's own door paid, now the declaration is accepted (#3771)."""
+    from world.combat.pull_helpers import (  # noqa: PLC0415
+        PAID_PULL_KEY,
+        resist_declared_pull,
+    )
+    from world.magic.types.pull import CastPullDeclaration  # noqa: PLC0415
+
+    paid_pull = kwargs.get(PAID_PULL_KEY)
+    if isinstance(paid_pull, CastPullDeclaration):
+        resist_declared_pull(paid_pull, participant.character_sheet)
+
+
 def _named_cast_resonance(resonance_id: Any) -> Resonance | None:
     """The Resonance a cast names by id, None when it names none (#5231).
 
@@ -614,6 +627,10 @@ class CombatRoundContext(RoundContext):
         except DeclarationRefusedError as exc:
             # A refusal the player can meet comes back as a 400 with its reason (#4796).
             raise ActionDispatchError(exc.code) from exc
+
+        # #3771: a pull the cast's own door paid before this declaration is tested now that
+        # the declaration is accepted. A client cannot send the instance the check asks for.
+        _resist_paid_pull(participant, kwargs)
 
         # AoE / FILTERED_GROUP: persist the full target set as join rows so the
         # resolver can iterate them without a round-trip to the declaration kwargs.

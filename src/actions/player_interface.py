@@ -1049,6 +1049,9 @@ def _dispatch_clash_contribution(
     within ruff's C901 limit.  Called only when ``ref.clash_id is not None`` and
     ``ctx.is_declaration_open`` is ``True`` (both guaranteed by the caller).
 
+    A paid pull is tested by a place that tests casts only once the contribution is
+    written (#3771).
+
     When ``cast_pull`` is present in *kwargs*, commits the pull immediately via
     ``world.combat.pull_helpers.commit_combat_pull`` so the clash read-path
     (``_sum_active_flat_bonuses`` / ``compute_intensity_for_clash``) reflects the
@@ -1103,6 +1106,7 @@ def _dispatch_clash_contribution(
     from world.combat.constants import PullBurnAction  # noqa: PLC0415
     from world.combat.pull_helpers import (  # noqa: PLC0415
         commit_combat_pull,
+        resist_declared_pull,
         resolve_pull_from_kwargs,
     )
 
@@ -1119,6 +1123,7 @@ def _dispatch_clash_contribution(
             burned_for=PullBurnAction.CLASH,
             target=clash.npc_opponent.objectdb,
             cast_check=resolve_cast_check(sheet.character, technique),
+            resist_now=False,
         )
 
     declare_clash_contribution(
@@ -1128,6 +1133,9 @@ def _dispatch_clash_contribution(
         technique=technique,
         strain_commitment=kwargs.get("strain_commitment", 0),
     )
+    if cast_pull is not None:
+        # #3771: only an accepted declaration is tested by the place.
+        resist_declared_pull(cast_pull, sheet)
     return DispatchResult(backend=ActionBackend.COMBAT, deferred=True)
 
 
