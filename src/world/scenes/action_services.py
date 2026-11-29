@@ -1392,6 +1392,37 @@ def _scene_action_favor(
     return None if pc_resists else declared_invocation_contribution(action_request)
 
 
+def _technique_modifier_collector(
+    action_request: SceneActionRequest,
+    check_type: CheckType,
+    technique_terms: Sequence[ExtraTraitTerm],
+) -> Callable[[], ModifierBreakdown]:
+    """What a technique-enhanced action's roll folds in, gathered when the cast resolves.
+
+    Gathered then and not now (#3771), so the roll sees a place condition's new stage and the
+    conditions the cast itself lays. ``_resolve_enhanced_action`` calls it and spends the
+    once-only terms it returns.
+    """
+    from world.checks.services import collect_check_modifiers  # noqa: PLC0415
+    from world.magic.services.surroundings import surroundings_contributions  # noqa: PLC0415
+
+    sheet = action_request.initiator_persona.character_sheet
+
+    def _collect() -> ModifierBreakdown:
+        return collect_check_modifiers(
+            sheet,
+            check_type,
+            scene=action_request.scene,
+            extra_traits=technique_terms,
+            # #5018: a surroundings restriction the room fails is a named penalty.
+            extra_contributions=surroundings_contributions(
+                sheet.character, action_request.technique
+            ),
+        )
+
+    return _collect
+
+
 def _resolve_action_against_persona(  # noqa: PLR0913 - one target's inputs, keyword after two
     action_request: SceneActionRequest,
     target_persona: Persona,
@@ -1510,27 +1541,11 @@ def _resolve_action_against_persona(  # noqa: PLR0913 - one target's inputs, key
         skill_term = technique_skill_term(character, action_request.technique)
         technique_terms = (skill_term,) if skill_term is not None else ()
         tech_check_type = action_template.check_type
-        collect_modifiers: Callable[[], ModifierBreakdown] | None = None
-        if tech_check_type is not None:
-            from world.magic.services.surroundings import (  # noqa: PLC0415
-                surroundings_contributions,
-            )
-
-            # Collected when the cast resolves (#3771), so the roll sees a place condition's
-            # new stage and the conditions the cast itself lays.
-            def _collect_modifiers() -> ModifierBreakdown:
-                return collect_check_modifiers(
-                    action_request.initiator_persona.character_sheet,
-                    tech_check_type,
-                    scene=action_request.scene,
-                    extra_traits=technique_terms,
-                    # #5018: a surroundings restriction the room fails is a named penalty.
-                    extra_contributions=surroundings_contributions(
-                        character, action_request.technique
-                    ),
-                )
-
-            collect_modifiers = _collect_modifiers
+        collect_modifiers = (
+            None
+            if tech_check_type is None
+            else _technique_modifier_collector(action_request, tech_check_type, technique_terms)
+        )
 
         result = _resolve_enhanced_action(
             character=character,
