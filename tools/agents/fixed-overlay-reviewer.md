@@ -14,9 +14,8 @@ player can scroll that content clear.
 `ActionPanel` draws its button `fixed bottom-6 right-6` from the centre column,
 so on `/game` it sits over the lower right corner of the sidebar, a different
 column with its own scroll container. At the end of that scroll the button still
-covered part of the Actions grid, or the end of the last card with the grid
-folded. Component tests render in jsdom, which has no layout, so every one
-passed.
+covered part of the Actions grid. Component tests render in jsdom, which has no
+layout, so every one passed.
 
 ## What to do
 

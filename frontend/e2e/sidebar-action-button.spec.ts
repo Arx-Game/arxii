@@ -3,8 +3,8 @@ import { mockRestRoutes, reachReadySession } from './support/gameHarness';
 
 // A scene's floating action button is fixed to the window's lower right corner, over the
 // foot of the sidebar. Scrolled to its end, the sidebar must show its last controls above
-// the button; before this rule the button stayed on the Actions grid at every scroll
-// position. REST and the socket are fixtures; the layout is the real one.
+// the button; before this rule the button still sat on the Actions grid there. REST and
+// the socket are fixtures; the layout is the real one.
 
 test('the sidebar scrolls its last controls clear of the floating action button', async ({
   page,
