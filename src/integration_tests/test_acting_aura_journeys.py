@@ -58,6 +58,7 @@ from world.magic.factories import (
     TraditionGiftGrantFactory,
     ensure_canonical_affinities,
     ensure_conversion_pairs,
+    set_aura_split,
 )
 from world.magic.models import Affinity, FallRedemptionRecord
 from world.magic.models.resonance_environment import ResonanceAlignmentBoonTier
@@ -306,7 +307,9 @@ class TheTrueAuraStillAnswersWhoSheIs(_AShifter):
         shares = {row["affinity_name"]: Decimal(row["percent"]) for row in payload["shares"]}
         self.assertEqual(shares, {"Celestial": Decimal(80), "Abyssal": Decimal(20)})
 
-    def test_the_soul_tether_gate_still_sees_a_celestial_sinner(self) -> None:
+    def test_the_soul_tether_gate_reads_her_true_aura_not_the_mask(self) -> None:
+        # Her mask is Abyssal, but her true aura holds no Abyss, so the gate refuses her.
+        set_aura_split(self.sheet.aura, celestial="100.00", primal="0.00", abyssal="0.00")
         sineater = CharacterSheetFactory()
         _true_aura(sineater, celestial="0.00", primal="80.00", abyssal="20.00")
         response = self.api(self.account_of(self.ysmay)).post(
@@ -320,7 +323,10 @@ class TheTrueAuraStillAnswersWhoSheIs(_AShifter):
             format="json",
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST, response.content)
-        self.assertIn("Sinner cannot be Celestial-affinity primary.", response.content.decode())
+        self.assertIn(
+            "A Sinner needs some Abyss in her aura or corruption on a resonance.",
+            response.content.decode(),
+        )
 
 
 class APlaceOfPowerFollowsTheAlternateSelf(_AShifter):

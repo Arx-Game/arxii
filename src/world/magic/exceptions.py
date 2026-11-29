@@ -315,7 +315,7 @@ class AffinityGateError(SoulTetherError):
         {
             "Affinity gate failed for Soul Tether formation.",
             "Sineater must be Celestial- or Primal-affinity primary.",
-            "Sinner cannot be Celestial-affinity primary.",
+            "A Sinner needs some Abyss in her aura or corruption on a resonance.",
         },
     )
 

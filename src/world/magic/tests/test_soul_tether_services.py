@@ -203,11 +203,14 @@ class AcceptSoulTetherAffinityGateTests(TestCase):
             )
         self.assertIn("Sineater", ctx.exception.user_message)
 
-    def test_rejects_celestial_primary_sinner(self) -> None:
-        """Celestial-primary cannot be the Sinner — they don't accrue Corruption."""
+    def test_rejects_a_sinner_with_no_abyss_and_no_corruption(self) -> None:
+        """A Sinner needs an Abyssal share above 0 or corruption on a resonance (#5347)."""
         sinner = CharacterSheetFactory()
         sineater = CharacterSheetFactory()
         _set_primary_affinity_celestial(sinner)
+        from world.magic.factories import set_aura_split
+
+        set_aura_split(sinner.character.aura, celestial="100.00", primal="0.00", abyssal="0.00")
         _set_primary_affinity_primal(sineater)
         _grant_relationship_track_unlock(sinner, self.track)
         _make_active_relationship(sinner, sineater)
