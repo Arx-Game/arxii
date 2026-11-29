@@ -3040,7 +3040,7 @@
 - `declare_joust(participant: 'CombatParticipant', technique: 'Technique') -> 'CombatRoundAction' - Declare a joust — a mounted, lance-armed opposed pass (#1843).`
 - `declare_mark(participant: 'CombatParticipant', opponent: 'CombatOpponent', *, technique: 'Technique | None' = None) -> 'CombatMark' - Declare a mark — a directed, round-scoped combatant reference (#2664).`
 - `declare_parley(participant: 'CombatParticipant', opponent: 'CombatOpponent') -> 'CombatRoundAction' - Declare a parley maneuver — talk a foe down mid-fight, auto-ready (#2015).`
-- `declare_rally(participant: 'CombatParticipant', ally: 'CombatParticipant', resonance: 'Resonance | None' = None) -> 'CombatRoundAction' - Declare a Rally, which takes only the rallier's social action (#2015, #3771).`
+- `declare_rally(participant: 'CombatParticipant', ally: 'CombatParticipant | None', resonance: 'Resonance | None' = None) -> 'CombatRoundAction' - Declare a Rally, which takes only the rallier's social action (#2015, #3771).`
 - `declare_strike(participant: 'CombatParticipant', opponent: 'CombatOpponent', item_instance: 'ItemInstance | None' = None, *, thrown: 'bool' = False, technique: 'Technique | None' = None, confirm_soulfray_risk: 'bool' = False) -> 'CombatRoundAction' - Declare a Strike at ``opponent`` with ``item_instance`` (None: bare hands).`
 - `declare_succor(participant: 'CombatParticipant', ally: 'CombatParticipant') -> 'CombatRoundAction' - Declare a sheltering maneuver for a specific ally — passives-only, auto-ready.`
 - `declare_taunt(participant: 'CombatParticipant', target: 'CombatOpponent | CombatParticipant') -> 'CombatRoundAction' - Declare a taunting maneuver, auto-ready (#2015, #4737).`
@@ -3070,6 +3070,7 @@
 - `has_persistent_identity_references(objectdb: 'ObjectDB') -> 'bool' - Return True if this ObjectDB is referenced by any model that signals`
 - `increment_probing(opponent: 'CombatOpponent', amount: 'int') -> 'None' - Add ``amount`` to an opponent's probing counter (clamped at zero) and persist.`
 - `is_combat_npc_typeclass(objectdb: 'ObjectDB') -> 'bool' - Return True iff the ObjectDB's typeclass is the CombatNPC class.`
+- `join_and_declare_rally(encounter: 'CombatEncounter', character_sheet: 'CharacterSheet', ally: 'CombatParticipant') -> 'CombatRoundAction' - Join the fight ``ally`` is in and declare a Rally on them (#3771).`
 - `join_encounter(encounter: 'CombatEncounter', character_sheet: 'CharacterSheet', *, covenant_role: 'CovenantRole | None' = None) -> 'CombatParticipant' - Allow a PC to join an active combat encounter.`
 - `leave_encounter(participant: 'CombatParticipant') -> 'None' - Allow a participant to voluntarily leave an Open Encounter between rounds.`
 - `maybe_pause_encounter_for_disconnect(character_sheet: 'CharacterSheet') -> 'None' - Pause the character's live CombatEncounter, if any, on disconnect (#1899).`
@@ -3533,6 +3534,7 @@
 - `condition_modifier_totals_by_sheet(sheet_ids: collections.abc.Iterable[int], modifier_target: 'ModifierTarget') -> dict[int, int] - Batched ``get_condition_modifier_total`` across many sheets (#4090).`
 - `condition_target_contributions(character_sheet: 'CharacterSheet', modifier_target: 'ModifierTarget', *, lane: str, inputs: world.mechanics.derived_amounts.DerivedInputs | None = None) -> list[world.checks.types.ModifierContribution] - One CONDITION contribution per active ConditionModifierEffect on a target (#4726).`
 - `contributing_condition_ids(breakdown: world.checks.types.ModifierBreakdown) -> tuple[int, ...] - The condition instances whose nonzero term is in ``breakdown``, in pk order (#4584).`
+- `deal_condition_harm(*, payload: object, damage_type: str) -> None - Deal the applied condition's severity as damage that never kills (#3771).`
 - `decay_all_conditions_tick() -> world.conditions.types.DecayTickSummary - Scheduler entry point. Decays all opt-in conditions by one tick.`
 - `decay_condition_severity(instance: world.conditions.models.ConditionInstance, amount: int, *, _skip_corruption_sync: bool = False) -> world.conditions.types.SeverityDecayResult - Inverse of advance_condition_severity. Walks stage down if threshold crossed.`
 - `derived_amount(sheet: 'CharacterSheet | None', row: 'DerivedAmountMixin', per_step: 'int', inputs: 'DerivedInputs | None' = None) -> 'int' - ``per_step`` times the input's whole steps for ``sheet``, held at the row's cap.`
@@ -6158,6 +6160,7 @@
   - consequence_pool -> actions.ConsequencePool [FK] (nullable)
   - place_condition -> conditions.ConditionTemplate [FK] (nullable)
   - fortified_condition -> conditions.ConditionTemplate [FK] (nullable)
+  - harm_condition -> conditions.ConditionTemplate [FK] (nullable)
 **Pointed to by:**
   - alignment_boon_tiers <- magic.ResonanceAlignmentBoonTier
 
@@ -6950,7 +6953,6 @@
 ### ResonanceEnvironmentConfig
 **Foreign Keys:**
   - resist_check_type -> checks.CheckType [FK] (nullable)
-  - harm_damage_type -> conditions.DamageType [FK] (nullable)
   - harvest_check_type -> checks.CheckType [FK] (nullable)
   - harvest_skill -> skills.Skill [FK] (nullable)
   - updated_by -> evennia.AccountDB [FK] (nullable)
@@ -7647,7 +7649,7 @@
 - `technique_skill_term(character: 'ObjectDB', technique: 'Technique') -> 'ExtraTraitTerm | None' - The technique skill as a roll term for ``character``, or None.`
 - `threads_blocked_by_cap(character_sheet: 'CharacterSheet') -> 'list[Thread]' - Return threads that are at their effective cap (no further imbuing helps).`
 - `update_thread_narrative(thread: 'Thread', *, name: 'str | None' = None, description: 'str | None' = None) -> 'Thread' - Update the narrative name and/or description of a thread.`
-- `use_technique(*, character: 'ObjectDB', technique: 'Technique', resolve_fn: 'Callable[..., Any]', confirm_soulfray_risk: 'bool' = True, check_result: 'CheckResult | None' = None, targets: 'list | None' = None, strain_commitment: 'int' = 0, applicable_threads: 'Sequence[ApplicableThread] | None' = None, cast_pull: 'CastPullDeclaration | None' = None, pull_target: 'ObjectDB | None' = None, power_intensity_bonus: 'int' = 0, lethal: 'bool' = True, apply_variant: 'bool' = True, preferred_resonance=None, situation_ctx: 'object | None' = None, target_sheet: 'CharacterSheet | None' = None, strain_config: 'object | None' = None, strain_power_enabled: 'bool' = True, defer_soulfray_reveal: 'bool' = False, cast_check: 'CastCheck | None' = None, combat_burn_for: 'str' = '', fury: 'FuryCast | None' = None, deliberate: 'bool' = True, prior_place_resists: 'Sequence[PlaceResist]' = (), prior_worth_by_affinity: 'Mapping[int, int] | None' = None) -> 'TechniqueUseResult' - Orchestrate technique use from cost validation through post-cast events.`
+- `use_technique(*, character: 'ObjectDB', technique: 'Technique', resolve_fn: 'Callable[..., Any]', confirm_soulfray_risk: 'bool' = True, check_result: 'CheckResult | None' = None, targets: 'list | None' = None, strain_commitment: 'int' = 0, applicable_threads: 'Sequence[ApplicableThread] | None' = None, cast_pull: 'CastPullDeclaration | None' = None, pull_target: 'ObjectDB | None' = None, power_intensity_bonus: 'int' = 0, lethal: 'bool' = True, apply_variant: 'bool' = True, preferred_resonance=None, situation_ctx: 'object | None' = None, target_sheet: 'CharacterSheet | None' = None, strain_config: 'object | None' = None, strain_power_enabled: 'bool' = True, defer_soulfray_reveal: 'bool' = False, cast_check: 'CastCheck | None' = None, combat_burn_for: 'str' = '', fury: 'FuryCast | None' = None, deliberate: 'bool' = True, prior_place_resists: 'Sequence[PlaceResist]' = (), prior_worth_by_affinity: 'Mapping[int, int] | None' = None, defer_place_lines: 'bool' = False) -> 'TechniqueUseResult' - Orchestrate technique use from cost validation through post-cast events.`
 - `validate_alteration_resolution(*, pending_tier: 'int', pending_affinity_id: 'int', pending_resonance_id: 'int', payload: 'dict', is_staff: 'bool', character_sheet: 'CharacterSheet | None' = None, is_cosmetic: 'bool' = False) -> 'list[str]' - Validate a resolution payload against the pending's tier and origin.`
 - `weave_thread(character_sheet: 'CharacterSheet', target_kind: 'str', target: 'object', resonance: 'ResonanceModel', *, name: 'str' = '', description: 'str' = '') -> 'Thread' - Create a new Thread anchored to the given target.`
 

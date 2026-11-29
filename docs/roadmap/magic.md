@@ -418,9 +418,11 @@ second-stage resist adding the Abyss to a cast or harming the caster without kil
 both Rallies (each now only the social action) and treatments moving one level; kinds of kindling
 source adding, with a charged place as one kind and its share counting toward corruption; web
 warnings, Break Free and Rally controls; and large-battle rolls counting condition modifiers.
-Migrations 0491 to 0495. Remains for staff: the resist check and its costs, the step words and
-effects, the place and Fortified conditions with their interaction rows, the pairing choices and the
-kindling row (the Required content page lists the gaps). `[ABSENT]` by decision: refusing entry or a
+Harm is an authored harm condition on the pairing whose trigger deals non-lethal damage
+(ADR-3771-F). Migrations 0492 to 0494. Remains for staff: the resist check and its costs, the step
+words and effects, the place and Fortified conditions with their interaction rows, the harm
+condition with its damage type, flow and trigger, the pairing choices and the kindling row (the
+Required content page lists the gaps). `[ABSENT]` by decision: refusing entry or a
 cast because of a room, harm for standing in one, and any clock; deferred: checks that nudge a
 character to cast Abyssal and further loss of control. Adding the Abyss by choice is #5347. Detail:
 `docs/systems/magic.md` "Abyssal places and room charge".

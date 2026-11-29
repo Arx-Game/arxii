@@ -975,6 +975,17 @@ drives `in_control`, consent and form revert. `breakable_condition_filter()` in
   lines through the check lane's taper, as `collect_check_modifiers(...).extra_modifiers_total`
   does; `place_condition_penalty` uses it.
 
+## A condition that deals damage when applied (#3771) [BUILT & WIRED]
+
+`deal_condition_harm(*, payload, damage_type)` is a flow service function (registered in
+`world/apps.py`). Staff give an Until Used `ConditionTemplate` a `CONDITION_APPLIED` trigger,
+filtered to `target == self` and `instance.condition.name`, whose flow calls it with
+`{"payload": "@payload", "damage_type": "<damage type name>"}`. It reads the applied instance's
+severity, spends the instance first, then deals that much damage through
+`mechanics.effect_handlers.apply_resolved_damage(..., lethal=False)`: health stops at 1 and nobody
+dies. An unknown damage type name deals nothing and is logged. Charged places harm this way
+(`docs/systems/magic.md` "Abyssal places and room charge").
+
 ## Unaware conditions are hidden from their bearer (#3771) [BUILT & WIRED]
 
 A `ConditionInstance` with `is_aware=False` is left out of these reads when its bearer is the one reading: the

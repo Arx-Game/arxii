@@ -5837,8 +5837,8 @@ aligned power line or arrival boon; see "Abyssal places and room charge" below.
 
 | Model | Purpose | Key Fields |
 |-------|---------|------------|
-| `AffinityInteraction` | 9 directed (caster, place) affinity pairing rows; tuning table | `source_affinity` FK, `environment_affinity` FK, `valence` (ALIGNED/OPPOSED), `kind` (AMPLIFY/REJECT/REPEL/CORRUPT), `severity`, `consequence_pool` FK (nullable — OPPOSED backfire pool) |
-| `ResonanceEnvironmentConfig` | Singleton with scalar tuning coefficients | `backfire_base_difficulty_level`, `backfire_difficulty_per_magnitude_tenths`, `resist_check_type`, `resist_fatigue_cost` and `harm_damage_type` (#3771), the Primum and harvest tuning numbers (#5125, see "Substances and Primum") |
+| `AffinityInteraction` | 9 directed (caster, place) affinity pairing rows; tuning table | `source_affinity` FK, `environment_affinity` FK, `valence` (ALIGNED/OPPOSED), `kind` (AMPLIFY/REJECT/REPEL/CORRUPT), `severity`, `consequence_pool` FK (nullable — OPPOSED backfire pool), `place_condition`, `fortified_condition` and `harm_condition` (nullable `ConditionTemplate` FKs, #3771) |
+| `ResonanceEnvironmentConfig` | Singleton with scalar tuning coefficients | `backfire_base_difficulty_level`, `backfire_difficulty_per_magnitude_tenths`, `resist_check_type` and `resist_fatigue_cost` (#3771), the Primum and harvest tuning numbers (#5125, see "Substances and Primum") |
 | `ResonanceAlignmentBoonTier` | Authored: which buff `ConditionTemplate` an ALIGNED pairing grants at or above a magnitude band | `affinity_interaction` FK (must be ALIGNED diagonal row), `min_magnitude`, `condition_template` FK. `UniqueConstraint(affinity_interaction, min_magnitude)`. `clean()` validates ALIGNED valence. Tier selection is Python `max()` over `interaction.cached_alignment_boon_tiers` — no `Meta.ordering` |
 | `ResonanceChargeStep` | Tuning: a named step of how charged a room is (#3771) | `rank`, `name`, `starts_at` (each unique), `resist_difficulty_level`, `kindled_strength` FK, `added_share`, `failure_harm`, `botch_harm`; a blank or zero effect is off. Staff edit it as an inline on the config page; never in the content export |
 | `ScenePlaceStage` | The stage a scene remembers for one character against one place condition (#3771) | `scene`, `character_sheet`, `place_condition`, `stage` (`PlaceStage`), unique per first three |
@@ -5926,7 +5926,7 @@ modifier sources, and charges `resist_fatigue_cost` mental fatigue (0 charges no
 | Critical Success | No penalty on this cast; Fortified (needs a scene) | No penalty on this cast; first stage |
 | Success or Partial Success | Holds | Holds; nothing added, no harm |
 | Failure | Holds | A pairing of kind CORRUPT adds the Abyss; any other harms |
-| Critical Failure | Second stage | As Failure, with the larger addition or `botch_harm` |
+| Critical Failure | Second stage | As Failure, with the larger addition or harm severity |
 
 **When it rolls.** `use_technique` resists after the Soulfray gate and before the worth roll and the
 power, one roll for each affinity of the cast's resonance and its pull payers
@@ -5944,7 +5944,7 @@ stage change and the fatigue and adds and harms nothing.
 followed: `settle_cast_place_resists` for a cast, `finish_place_resists` for a pull with no cast, and
 `tell_place_resists` for a cast that was stopped. The lines of one roll, in order, are the result
 (`Resist: Success`), what happened to the stage (`<condition> is unchanged.` when nothing moved), the
-Abyss added with its power and corruption or the harm with any health change and knockout, and
+Abyss added with its power and corruption or the harm and any knockout, and
 `Mental fatigue +N.`. A Critical Success on a cast of the tested affinity also reads
 `This cast has no penalty.`; a pull paid in another affinity than its cast, and a pull with no cast,
 read no such line (`PlaceRollScope`). They travel on
@@ -5974,9 +5974,33 @@ ignores the added power and still takes the corruption. Only a cast adds it: a p
 nothing.
 
 **Harm.** A failed second-stage resist of a pairing that does not corrupt harms after the cast
-resolves (at once for a pull with no cast), through `harm_from_place`: the step's `failure_harm` or
-`botch_harm` through `apply_resolved_damage(..., lethal=False)` with `harm_damage_type`. Health stops
-at 1, the death step is skipped, and the wound and knockout steps run.
+resolves (at once for a pull with no cast). `harm_from_place` applies the pairing's
+`AffinityInteraction.harm_condition` with the charge step's `failure_harm` or `botch_harm` as its
+severity and returns the health actually lost. A blank or zero step value, or a pairing with no harm
+condition, harms nothing, and the cast card then gives no harm warning for a pairing with none. No
+code names an affinity, a condition or a damage type for this. Staff author the whole effect:
+
+1. a `DamageType`;
+2. a `FlowDefinition` with one call-service step, function `deal_condition_harm`, parameters
+   `{"payload": "@payload", "damage_type": "<damage type name>"}`;
+3. a `TriggerDefinition` on `CONDITION_APPLIED` that runs the flow, with the filter
+   `{"and": [{"path": "target", "op": "==", "value": "self"},
+   {"path": "instance.condition.name", "op": "==", "value": "<condition name>"}]}`;
+4. an Until Used `ConditionTemplate` with no resist check, no progression and no damage-over-time
+   rows, carrying that trigger;
+5. the pairing's Harm condition.
+
+`conditions.services.deal_condition_harm` reads the applied severity, spends the condition before
+the damage lands (so a knockout or wound condition cannot fire it again and the next harm applies
+cleanly), and calls `apply_resolved_damage(..., lethal=False)`. An unknown damage type name deals
+nothing and is logged. Health stops at 1, the death step is skipped, and the wound and knockout
+steps run. The character reads `The Abyssal resonance here has attempted to devour you: N damage.`
+(N is the health lost; the line is left out when none was lost) and `You fall unconscious.` when the
+harm knocks them out. The pairing admin form refuses a harm condition that is not Until Used, has a
+resist check or damage-over-time rows, or carries no Condition Applied trigger. The form does not
+check the trigger's filter or flow. A condition template caches its triggers for the life of the
+process, so reload the server after changing the triggers of a condition that has already been
+applied.
 
 **Getting clear.** One event moves at most one level (`move_one_level`: second stage to first, first
 to Fortified, which needs a scene; `worsen`).
@@ -6026,10 +6050,11 @@ stage, or Fortified, naming the affinity and never a resonance or a difficulty. 
 colours it by.
 
 Required content: `resonance-charge-steps`, `place-resist-check`, `place-pairings`,
-`place-kindling-row` and `place-harm-damage-type`. Staff author the step words and effects (migration
+`place-kindling-row` and `place-harm-condition` (a pairing that tests casts and harms names no harm
+condition). Staff author the step words and effects (migration
 0494 writes four rank, name and starting-charge rows into an empty table with every effect off), the
-resist check, the two place conditions and their Fortified conditions, the pairing choices and the
-kindling row. Tests: `integration_tests/test_charged_rooms_journeys.py`,
+resist check, the two place conditions and their Fortified conditions, the harm condition with its
+damage type, flow and trigger, the pairing choices and the kindling row. Tests: `integration_tests/test_charged_rooms_journeys.py`,
 `integration_tests/fuzz/test_kindling_kinds_properties.py` and
 `integration_tests/fuzz/test_place_harm_properties.py`.
 

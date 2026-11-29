@@ -2692,15 +2692,20 @@ Full reference: `docs/systems/magic.md` "Abyssal places and room charge".
 - **A place's conditions are marked by columns** (`ConditionInstance.place_room`, `place_scene`),
   never by `source_description`, which players read.
 - **Compare rows, never names.** Which places test whom comes from `AffinityInteraction` rows with a
-  `place_condition`, the skill from `affinity_skill_terms`, the difficulty and harm from the charge
-  step. A blank value switches its effect off.
+  `place_condition`, the skill from `affinity_skill_terms`, the difficulty and harm severity from
+  the charge step, the harm itself from `harm_condition`. A blank value switches its effect off.
 - **Penalty scope.** A place condition's check modifiers count only inside
   `conditions.services.place_cast_scope` for the matching affinity. A new cast roll path must run
   inside `use_technique`'s `resolve_fn` or open the scope itself. A roll that reads condition
   modifiers outside the aggregator sums them with `tapered_condition_total`.
 - **Deliberate casts only.** A new automatic cast path passes `deliberate=False`.
 - **Never name the drawn resonance** to the character: the ledger and lines say "the Abyss".
-- **Harm never kills.** It goes through `apply_resolved_damage(..., lethal=False)`.
+- **Harm is a condition.** `harm_from_place` only applies the pairing's `harm_condition` at the
+  step's severity; the condition's authored trigger calls
+  `conditions.services.deal_condition_harm`. Never deal place damage directly, and never name an
+  affinity, condition or damage type for it.
+- **Harm never kills.** `deal_condition_harm` goes through
+  `apply_resolved_damage(..., lethal=False)`.
 
 ## Recorded acts, marks, gain fatigue, the weekly table and undo (#5327, ADR-5327)
 

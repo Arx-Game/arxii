@@ -13,8 +13,8 @@
 
 - **Abyssal places and room charge (#3771, ADR-3771-A, ADR-3771-B, ADR-3771-C, ADR-3771-D,
   ADR-3771-E):** a charge step (`ResonanceChargeStep`: `rank`, `name`, `starts_at`,
-  `resist_difficulty_level`, `kindled_strength`, `added_share`, `failure_harm`, `botch_harm`; a blank
-  effect is off) names how charged a room is, and only a character who senses the charge reads the
+  `resist_difficulty_level`, `kindled_strength`, `added_share`, `failure_harm`, `botch_harm` (harm
+  severities); a blank effect is off) names how charged a room is, and only a character who senses the charge reads the
   word (`services/resonance_charge.py`: `charge_rows_for`, `perceived_resonance_ids`,
   `reveal_charge`, `place_charge_step`, `place_resonance`, `place_share_percent`; `PrimumSighting`
   with `resonance` set; the `charge` block of `room_state`). An `AffinityInteraction` with a
@@ -30,8 +30,10 @@
   `use_technique(deliberate=, prior_place_resists=, prior_worth_by_affinity=)` and
   `resist_place_for_affinities(before_rolling=, pull_only=)` roll the resist on casts and pulls;
   `conditions.services.place_cast_scope` limits a place condition's check modifiers to casts of its
-  own affinity. Config: `ResonanceEnvironmentConfig.resist_check_type`, `resist_fatigue_cost`,
-  `harm_damage_type`. Break Free, both Rallies and treatments move one level. Details:
+  own affinity. Config: `ResonanceEnvironmentConfig.resist_check_type`, `resist_fatigue_cost`.
+  Harm is the pairing's `AffinityInteraction.harm_condition`, applied at the step's harm severity;
+  its authored `CONDITION_APPLIED` trigger calls `conditions.services.deal_condition_harm(*,
+  payload, damage_type)`, which spends it and deals non-lethal damage. Break Free, both Rallies and treatments move one level. Details:
   [magic.md](magic.md) "Abyssal places and room charge".
 - **Substances and Primum (#5018, #5125, ADR-5018, ADR-5125):** `Substance` is one shared
   staff-authored list that a major `Gift.substance` (null on a minor gift), a lair's
