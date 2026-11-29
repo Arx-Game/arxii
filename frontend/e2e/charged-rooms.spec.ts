@@ -67,16 +67,22 @@ async function sceneId(page: Page): Promise<number> {
   return scene!.id;
 }
 
-/** Open the scene's cast list and pick the technique, so its card is showing. */
-async function openCastCard(page: Page, id: number) {
-  await page.goto(`/scenes/${id}`);
-  await page.locator('button:has(svg.lucide-swords)').click();
-  await page.getByRole('button', { name: 'Cast', exact: true }).click();
-  await page
+/**
+ * Open the scene's cast list in a second tab and pick the technique, so its card is showing.
+ * Loading the scene page in the game tab would close its connection, which takes the
+ * character out of the room.
+ */
+async function openCastCard(game: Page, id: number): Promise<Page> {
+  const tab = await game.context().newPage();
+  await tab.goto(`/scenes/${id}`);
+  await tab.locator('button:has(svg.lucide-swords)').click();
+  await tab.getByRole('button', { name: 'Cast', exact: true }).click();
+  await tab
     .locator('#cast-section')
     .getByRole('button', { name: new RegExp(TECHNIQUE) })
     .first()
     .click();
+  return tab;
 }
 
 async function characterId(page: Page, name: string): Promise<number> {
@@ -131,21 +137,21 @@ test.describe('an Abyssal place', () => {
 
   test('the cast card warns her and the cast says how the resist went', async ({ page }) => {
     await enterWorld(page, SEFA, ROOM);
-    await openCastCard(page, await sceneId(page));
+    const scene = await openCastCard(page, await sceneId(page));
 
-    await expect(page.getByTestId('surroundings-lines').last()).toContainText(CARD_DANGEROUS, {
+    await expect(scene.getByTestId('surroundings-lines').last()).toContainText(CARD_DANGEROUS, {
       timeout: 15000,
     });
-    await page.screenshot({ path: test.info().outputPath('02-cast-card.png'), fullPage: true });
-    await page.getByRole('button', { name: new RegExp(`^Cast ${TECHNIQUE}`) }).click();
+    await scene.screenshot({ path: test.info().outputPath('02-cast-card.png'), fullPage: true });
+    await scene.getByRole('button', { name: new RegExp(`^Cast ${TECHNIQUE}`) }).click();
 
-    const lines = page.getByTestId('cast-place-lines');
+    const lines = scene.getByTestId('cast-place-lines');
     await expect(lines).toContainText(UNCHANGED, { timeout: 20000 });
     await expect(lines).toContainText(TECHNIQUE);
     await expect(lines).toContainText(RESIST_FAILURE);
     await expect(lines).toContainText(WEAKENS);
     await expect(lines).toContainText(FATIGUE);
-    await page.screenshot({ path: test.info().outputPath('03-cast-result.png'), fullPage: true });
+    await scene.screenshot({ path: test.info().outputPath('03-cast-result.png'), fullPage: true });
   });
 
   test('Break Free answers once, then makes her wait', async ({ page }) => {
@@ -201,8 +207,8 @@ test.describe('an Abyssal place', () => {
     await expect(conditions.getByRole('button', { name: 'Break Free' })).toHaveCount(0);
     await page.screenshot({ path: test.info().outputPath('06-fortified.png'), fullPage: true });
 
-    await openCastCard(page, await sceneId(page));
-    await expect(page.getByTestId('surroundings-lines').last()).toContainText(CARD_FORTIFIED, {
+    const scene = await openCastCard(page, await sceneId(page));
+    await expect(scene.getByTestId('surroundings-lines').last()).toContainText(CARD_FORTIFIED, {
       timeout: 15000,
     });
     await orrin.context().close();
