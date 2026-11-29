@@ -69,6 +69,7 @@ if TYPE_CHECKING:
     from world.combat.models import CombatPull
     from world.forms.models import FormCombatProfile
     from world.magic.models import Resonance, Restriction, Technique, Thread
+    from world.magic.services.edges import CastEdge
     from world.magic.services.fury import FuryCast
     from world.magic.services.power_terms import ApplicableThread
     from world.magic.services.resonance_environment import ResonanceEnvironmentEffect
@@ -587,6 +588,8 @@ def _derive_power(  # noqa: PLR0913 — internal helper, one kwarg per orthogona
     substance_lines: Sequence[tuple[str, int]] = (),
     cast_resonance: Resonance | None = None,
     resonance_worth_percent: int = 100,
+    pulled_threads: Sequence[Thread] = (),
+    cast_edge: CastEdge | None = None,
 ) -> PowerLedger:
     """Derive effective power as an ordered ledger. NEVER stored — recomputed each cast.
 
@@ -600,6 +603,13 @@ def _derive_power(  # noqa: PLR0913 — internal helper, one kwarg per orthogona
     ``resonance_worth_percent`` (#5308): what the cast resonance's affinity check made a
     kindled cast worth, forwarded into ``PowerTermContext`` for ``kindled_cast_power_term``.
     100 (the default, and every preview) scales nothing.
+
+    ``pulled_threads`` (#5347): the threads this cast pulls, forwarded into ``PowerTermContext``
+    so every other kindled resonance on them adds its power by its share of the thread.
+
+    ``cast_edge`` (#5347): the cast's power split by affinity and what it is measured against,
+    forwarded into ``PowerTermContext``. Each part whose affinity beats the target's gets its
+    own TERM line (``affinity_edge_lines``). ``None`` (the default, and every preview) adds none.
 
     ``price_payment`` (#4099): the cast's one price decision, forwarded unchanged into
     ``PowerTermContext`` for ``price_power_term``. ``None`` (the default, and every
@@ -652,6 +662,7 @@ def _derive_power(  # noqa: PLR0913 — internal helper, one kwarg per orthogona
     from world.conditions.services import get_condition_modifier_breakdown  # noqa: PLC0415
     from world.magic.services.power_terms import (  # noqa: PLC0415
         PowerTermContext,
+        affinity_edge_lines,
         get_power_term_providers,
     )
     from world.mechanics.services import get_modifier_breakdown  # noqa: PLC0415
@@ -696,9 +707,19 @@ def _derive_power(  # noqa: PLR0913 — internal helper, one kwarg per orthogona
         price_payment=price_payment,
         cast_resonance=cast_resonance,
         resonance_worth_percent=resonance_worth_percent,
+        pulled_threads=tuple(pulled_threads),
+        edge_parts=cast_edge.parts if cast_edge is not None else (),
+        edge_target_affinity=cast_edge.target_affinity if cast_edge is not None else None,
+        edge_target_is_wound=cast_edge.target_is_wound if cast_edge is not None else False,
+        edge_worth_by_affinity=cast_edge.worth_by_affinity if cast_edge is not None else {},
+        edge_target_skill_rank=cast_edge.target_skill_rank if cast_edge is not None else 0,
     )
     for provider in get_power_term_providers():
         builder.add(PowerStage.TERM, _power_term_label(provider), provider(ctx))
+    # An edge is an additive term too (ADR-0158), itemised per part so the caster reads which
+    # part earned it.
+    for line in affinity_edge_lines(ctx):
+        builder.add(PowerStage.TERM, line.label, line.amount)
 
     _add_environment_stage(
         builder,
@@ -1567,6 +1588,66 @@ def _cast_resonance_worth(  # noqa: PLR0913 - one roll's inputs, all keyword
     return roll_spend_worth(sheet, cast_resonance.affinity, stat=stat)
 
 
+def _build_cast_edge(  # noqa: PLR0913 - one edge's inputs, all keyword
+    *,
+    character: ObjectDB,
+    technique: Technique,
+    target: ObjectDB | None,
+    cast_resonance: Resonance | None,
+    resonance_worth_percent: int,
+    channeled_power: int,
+    strain_power_bonus: int,
+    burn: BurnResult | None,
+    cast_check: CastCheck | None,
+) -> CastEdge | None:
+    """What this cast's affinity edge is made of, or None when it has none (#5347).
+
+    The power is split by the affinity each part was worked in, and measured against the
+    target's affinity (the wound's, for a Mend). Only an affinity whose edge applies is rolled,
+    once: the cast resonance's own worth is the one already rolled for it, and any other part's
+    affinity rolls its worth with the stat of the cast's own roll. A cast with no sheet, no
+    target affinity or no part that beats it returns None and rolls nothing.
+    """
+    from world.magic.services.edges import (  # noqa: PLC0415
+        CastEdge,
+        edge_parts_for_cast,
+        edge_target_for_cast,
+        roll_edge_worths,
+    )
+    from world.magic.services.magic_skills import resolve_cast_check  # noqa: PLC0415
+    from world.magic.services.resonance_checks import act_stat  # noqa: PLC0415
+
+    sheet = _get_character_sheet(character)
+    if sheet is None:
+        return None
+    target_affinity, is_wound, skill_rank = edge_target_for_cast(technique, target)
+    if target_affinity is None:
+        return None
+    parts = edge_parts_for_cast(
+        cast_resonance=cast_resonance,
+        channeled_power=channeled_power,
+        strain_power_bonus=strain_power_bonus,
+        burn=burn,
+    )
+    if not parts:
+        return None
+    known = {cast_resonance.affinity_id: resonance_worth_percent} if cast_resonance else {}
+    resolved_check = (
+        cast_check if cast_check is not None else resolve_cast_check(character, technique)
+    )
+    stat = act_stat(resolved_check.check_type) if resolved_check is not None else None
+    worth = roll_edge_worths(
+        sheet=sheet, parts=parts, target_affinity=target_affinity, known=known, stat=stat
+    )
+    return CastEdge(
+        parts=parts,
+        target_affinity=target_affinity,
+        target_is_wound=is_wound,
+        worth_by_affinity=worth,
+        target_skill_rank=skill_rank,
+    )
+
+
 def _prepare_technique_cast(  # noqa: PLR0913
     *,
     character,
@@ -1586,6 +1667,8 @@ def _prepare_technique_cast(  # noqa: PLR0913
     substance_plan: SubstancePlan | None = None,
     cast_resonance: Resonance | None = None,
     resonance_worth_percent: int = 100,
+    pulled_threads: Sequence[Thread] = (),
+    cast_edge: CastEdge | None = None,
 ) -> _CastPreparation | None:
     """Run the pre-cast event and prepare power and pull effects."""
     from world.magic.services.substance import source_power_lines  # noqa: PLC0415
@@ -1611,6 +1694,8 @@ def _prepare_technique_cast(  # noqa: PLR0913
             else ()
         ),
         resonance_worth_percent=resonance_worth_percent,
+        pulled_threads=pulled_threads,
+        cast_edge=cast_edge,
     )
     pre_payload = TechniquePreCastPayload(
         caster=character,
@@ -1634,6 +1719,9 @@ def _prepare_technique_cast(  # noqa: PLR0913
     worth_by_affinity: dict[int, int] = (
         {cast_resonance.affinity_id: resonance_worth_percent} if cast_resonance is not None else {}
     )
+    if cast_edge is not None:
+        # The worth an edge already rolled for an affinity stands for the pull too (#5347).
+        worth_by_affinity = {**cast_edge.worth_by_affinity, **worth_by_affinity}
     if cast_pull is not None:
         from world.magic.services.power_terms import thread_power_term  # noqa: PLC0415
 
@@ -2072,6 +2160,18 @@ def use_technique(  # noqa: PLR0913
         cast_check=cast_check,
         situation_ctx=situation_ctx,
     )
+    surplus_threads = tuple(cast_pull.threads) if cast_pull is not None else combat_threads
+    cast_edge = _build_cast_edge(
+        character=character,
+        technique=technique,
+        target=targets[0] if targets else pull_target,
+        cast_resonance=cast_resonance,
+        resonance_worth_percent=resonance_worth_percent,
+        channeled_power=stats.intensity + max(power_intensity_bonus, 0) + strain_power_bonus,
+        strain_power_bonus=strain_power_bonus,
+        burn=surplus_burn,
+        cast_check=cast_check,
+    )
     preparation = _prepare_technique_cast(
         character=character,
         technique=technique,
@@ -2090,6 +2190,8 @@ def use_technique(  # noqa: PLR0913
         substance_plan=substance_plan,
         cast_resonance=cast_resonance,
         resonance_worth_percent=resonance_worth_percent,
+        pulled_threads=surplus_threads,
+        cast_edge=cast_edge,
     )
     if preparation is None:
         if fury is not None:
@@ -2106,7 +2208,6 @@ def use_technique(  # noqa: PLR0913
         fury.settle()
     preparation.strain_power_bonus = strain_power_bonus
     preparation.combat_burn_for = combat_burn_for
-    surplus_threads = tuple(cast_pull.threads) if cast_pull is not None else combat_threads
     preparation.surplus_burn = surplus_burn
     preparation.surplus_threads = surplus_threads
     cast_sheet = _get_character_sheet(character)

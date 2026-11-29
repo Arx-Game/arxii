@@ -180,6 +180,31 @@ def _missile_wind_contribution(
     )
 
 
+def _with_wind_and_edge(
+    contributions: list[ModifierContribution],
+    opponent_action: CombatOpponentAction,
+    participant: CombatParticipant,
+) -> list[ModifierContribution]:
+    """``contributions`` plus the wind's penalty and the affinity edge on this defence roll.
+
+    Wind-as-mechanic (#1555) symmetry: the same gale that ruins a PC's missile shot ruins an
+    NPC's. The affinity edge (#5347) is read from her aura on this one roll: her edge over the
+    attacker, or the attacker's edge over her shrunk by her affinity skill. Both are added here,
+    before ``collect_check_modifiers``, so the roll counts each once.
+    """
+    from world.magic.services.edges import defence_edge_modifier  # noqa: PLC0415
+
+    extra = [
+        contribution
+        for contribution in (
+            _missile_wind_contribution(opponent_action, participant),
+            defence_edge_modifier(participant.character_sheet, opponent_action.opponent),
+        )
+        if contribution is not None
+    ]
+    return [*contributions, *extra]
+
+
 def resolve_npc_attack(
     opponent_action: CombatOpponentAction,
     participant: CombatParticipant,
@@ -261,11 +286,8 @@ def resolve_npc_attack(
         participant.encounter,
     )
 
-    # Wind-as-mechanic (#1555) symmetry: the same gale that ruins a PC's missile shot
-    # ruins an NPC's.
-    wind = _missile_wind_contribution(opponent_action, participant)
-    if wind is not None:
-        bond_contributions = [*bond_contributions, wind]
+    # Wind-as-mechanic (#1555) symmetry and the affinity edge (#5347), each counted once.
+    bond_contributions = _with_wind_and_edge(bond_contributions, opponent_action, participant)
 
     # The defender's style skill (#4884) counts while every worn armor kind and every
     # held vow is on their combat style. The defense type applies either way.

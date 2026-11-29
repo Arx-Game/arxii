@@ -11,8 +11,8 @@ unconfigured so the term is opt-in for staff.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
@@ -22,6 +22,7 @@ from world.magic.services.resonance_checks import FULL_WORTH_PERCENT
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.magic.models import (
+        Affinity,
         AuraPowerConfig,
         CovenantRoleBlendConfig,
         KindledStrengthTier,
@@ -30,6 +31,7 @@ if TYPE_CHECKING:
         Technique,
         Thread,
     )
+    from world.magic.services.edges import EdgeLine, EdgePart
     from world.magic.types.personalization import PricePayment
 
 
@@ -98,6 +100,14 @@ class PowerTermContext:
     #: power by its share of the thread. Empty = no pull, which adds nothing beyond the cast
     #: resonance's own. ``use_technique`` passes it from the cast's pulled threads.
     pulled_threads: tuple[Thread, ...] = ()
+    #: The cast's edge inputs (#5347): its power split by affinity, what it is measured against,
+    #: the worth rolled for each edged affinity and the target's skill that shrinks a hostile
+    #: edge. Empty = no edge. ``use_technique`` builds them; a preview rolls nothing.
+    edge_parts: tuple[EdgePart, ...] = ()
+    edge_target_affinity: Affinity | None = None
+    edge_target_is_wound: bool = False
+    edge_worth_by_affinity: Mapping[int, int] = field(default_factory=dict)
+    edge_target_skill_rank: int = 0
 
 
 PowerTermProvider = Callable[[PowerTermContext], int]
@@ -788,6 +798,43 @@ def kindled_cast_power_term(ctx: PowerTermContext) -> int:
             if resonance.pk != ctx.cast_resonance.pk
         )
     return power
+
+
+def affinity_edge_lines(ctx: PowerTermContext) -> tuple[EdgeLine, ...]:
+    """One line per part of the cast whose affinity beats the cast's target affinity (#5347).
+
+    "Each affinity gets an edge over the one it beats." Each part of the power takes its own
+    affinity's edge: its power times the staff-set edge percent times that affinity's worth roll.
+    A target the affinity does not beat gives nothing, a beneficial cast never takes a penalty,
+    and a heal reads the wound's affinity (``edge_target_affinity``), not the patient's. Empty
+    when the cast has no edge inputs or staff set no ``AuraPowerConfig`` row.
+    """
+    from world.magic.services.edges import CastEdge, edge_lines  # noqa: PLC0415
+
+    if not ctx.edge_parts or ctx.edge_target_affinity is None:
+        return ()
+    config = get_aura_power_config()
+    if config is None:
+        return ()
+    return edge_lines(
+        edge=CastEdge(
+            parts=ctx.edge_parts,
+            target_affinity=ctx.edge_target_affinity,
+            target_is_wound=ctx.edge_target_is_wound,
+            worth_by_affinity=ctx.edge_worth_by_affinity,
+            target_skill_rank=ctx.edge_target_skill_rank,
+        ),
+        config=config,
+    )
+
+
+def affinity_edge_term(ctx: PowerTermContext) -> int:
+    """The cast's whole affinity edge: the sum of its lines, never negative (#5347).
+
+    An additive power term (ADR-0158), never a multiplier. ``_derive_power`` adds the lines
+    one by one so each part's edge is named in the ledger; this is the same total.
+    """
+    return sum(line.amount for line in affinity_edge_lines(ctx))
 
 
 _PROVIDERS: list[PowerTermProvider] = [
