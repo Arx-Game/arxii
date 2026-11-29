@@ -538,184 +538,306 @@ def seed_gift_substance_spec(*, username: str) -> SubstanceSpecSeed:  # noqa: PL
 class ChargedRoomsSeed:
     """What `frontend/e2e/charged-rooms.spec.ts` reads back (#3771)."""
 
-    character_id: int
-    character_name: str
-    round_id: int | None
+    scene_id: int
+    sefa_character_id: int
+    orrin_character_id: int
+    resist_difficulty_level: int
 
 
-#: Names the charged-rooms spec shows on screen. Aura percents are (celestial, primal, abyssal).
-CHARGED_SPEC_ROOM = "The Ashen Chapel"
+#: Names the charged-rooms spec shows on screen; all invented. The staff words are the demo's.
+CHARGED_SPEC_ROOM = "The Drowned Reliquary"
 CHARGED_SPEC_YARD = "The Cloister Yard"
-CHARGED_SPEC_PEOPLE = {
-    "maren": ("Maren Ashgrave", (80, 10, 10)),
-    "isolde": ("Isolde Vane", (40, 30, 30)),
-    "tobias": ("Tobias Reed", (20, 60, 20)),
-}
-CHARGED_SPEC_LINES = {
-    "heavy": "The chapel bears down on you like a hand on the neck.",
-    "light": "A chill follows you in.",
-    "primal": "The place is working on you. Staying will change you.",
-}
+CHARGED_SPEC_SCENE = "Vigil at the Reliquary"
+CHARGED_SPEC_TECHNIQUE = "Briar Snare"
+CHARGED_SPEC_SEFA = ("e2e_charged_sefa", "Sefa Marrow")
+CHARGED_SPEC_ORRIN = ("e2e_charged_orrin", "Orrin Vell")
 
 
-def seed_charged_rooms_spec(*, username: str, who: str) -> ChargedRoomsSeed:  # noqa: PLR0915
-    """The Ashen Chapel (Dread 100) off a yard, and *who*, a visitor of *username*'s, in the yard.
+def seed_charged_rooms_spec() -> ChargedRoomsSeed:
+    """The Drowned Reliquary and its two visitors, in an ``rt_`` database only (#3771).
 
-    ``who`` is ``maren`` (Celestial-led 80, holds Dread), ``isolde`` (Celestial-led 40) or
-    ``tobias`` (Primal-led 60; a strict scene round is open in the chapel with him and Pip).
-    The world is written once: the two rooms and their exits, Dread at 100 in the chapel, the
-    starter charge steps, the pairings, and the staff's hindrance tiers.
+    The Reliquary holds Dread (Abyssal) at 60, the Heavy charge step, and a scene runs there.
+    Sefa (mostly Primal, partly Abyssal, holds Dread, level 1) waits in the yard outside and
+    knows Briar Snare, a Primal technique. Orrin (level 20) stands in the Reliquary. Each
+    account logs in with the shared e2e password.
+
+    Results are forced through difficulty: the result charts are replaced with three that hold
+    one outcome each (a rank or more below is a Failure, level a Partial Success, a rank or
+    more above a Success), and the Heavy step asks the highest level Orrin still beats. So
+    every roll Sefa makes against the place fails without worsening, and Orrin's Rally lands.
+
+    Run it before the server first reads these tables, or reload the server afterwards. A
+    second run puts Sefa back in the yard and forgets the scene's stages.
     """
-    from decimal import Decimal  # noqa: PLC0415
-
     from django.db import transaction  # noqa: PLC0415
     from evennia.accounts.models import AccountDB  # noqa: PLC0415
+
+    from evennia_extensions.models import PlayerData  # noqa: PLC0415
+    from world.conditions.services import remove_condition  # noqa: PLC0415
+    from world.magic.constants import PLACE_CONDITION_SOURCE  # noqa: PLC0415
+    from world.magic.models import ResonanceChargeStep, ScenePlaceStage  # noqa: PLC0415
+    from world.magic.services.place_conditions import (  # noqa: PLC0415
+        reconcile_place_conditions,
+    )
+    from world.roster.services.selection import set_selected_entry  # noqa: PLC0415
+    from world.scenes.interaction_services import invalidate_active_scene_cache  # noqa: PLC0415
+    from world.seeds.test_account import seed_test_account  # noqa: PLC0415
+
+    _require_throwaway_database()
+    accounts = {}
+    for username, _name in (CHARGED_SPEC_SEFA, CHARGED_SPEC_ORRIN):
+        seed_test_account(username=username, email=f"{username}@example.com")
+        accounts[username] = AccountDB.objects.get(username=username)
+    with transaction.atomic():
+        yard = _attested_room(CHARGED_SPEC_YARD)
+        room = _attested_room(CHARGED_SPEC_ROOM)
+        first_run = not room.contents
+        tenures = {
+            username: _played_character(accounts[username], name, yard)
+            for username, name in (CHARGED_SPEC_SEFA, CHARGED_SPEC_ORRIN)
+        }
+        sefa = tenures[CHARGED_SPEC_SEFA[0]].roster_entry.character_sheet
+        orrin = tenures[CHARGED_SPEC_ORRIN[0]].roster_entry.character_sheet
+        for username, tenure in tenures.items():
+            set_selected_entry(
+                PlayerData.objects.get(account=accounts[username]), tenure.roster_entry
+            )
+        if first_run:
+            _charged_rooms_world(yard, room, sefa, orrin)
+        # Move first: leaving an empty room finishes its scene, which is opened again below.
+        sefa.character.move_to(yard, quiet=True)
+        orrin.character.move_to(room, quiet=True)
+        scene = _attested_scene(
+            room,
+            tuple((account, False, False) for account in accounts.values()),
+            name=CHARGED_SPEC_SCENE,
+        )
+        scene.date_finished = None
+        scene.save(update_fields=["date_finished"])
+        invalidate_active_scene_cache(room)
+        ScenePlaceStage.objects.filter(scene=scene).delete()
+        for sheet in (sefa, orrin):
+            for instance in list(sheet.character.conditions.active()):
+                if instance.source_description.startswith(PLACE_CONDITION_SOURCE):
+                    remove_condition(sheet.character, instance.condition)
+        reconcile_place_conditions(orrin, scene=scene)
+        level = ResonanceChargeStep.objects.get(rank=3).resist_difficulty_level
+    return ChargedRoomsSeed(
+        scene_id=scene.pk,
+        sefa_character_id=sefa.character.pk,
+        orrin_character_id=orrin.character.pk,
+        resist_difficulty_level=level,
+    )
+
+
+def _charged_rooms_world(  # noqa: PLR0915 - one place and everything staff write for it
+    yard: ObjectDB,  # noqa: OBJECTDB_PARAM - a room has no narrower model
+    room: ObjectDB,  # noqa: OBJECTDB_PARAM - a room has no narrower model
+    sefa: CharacterSheet,
+    orrin: CharacterSheet,
+) -> None:
+    """What staff write for the Abyssal place, and what each visitor needs to play in it."""
+    from decimal import Decimal  # noqa: PLC0415
+
     from evennia.utils import create  # noqa: PLC0415
 
-    from evennia_extensions.factories import CharacterFactory  # noqa: PLC0415
-    from evennia_extensions.models import PlayerData  # noqa: PLC0415
-    from world.character_sheets.factories import CharacterSheetFactory  # noqa: PLC0415
-    from world.conditions.factories import ConditionTemplateFactory  # noqa: PLC0415
+    from world.checks.factories import CheckTypeFactory  # noqa: PLC0415
+    from world.checks.services import (  # noqa: PLC0415
+        difficulty_points,
+        preview_check_difficulty,
+    )
+    from world.classes.factories import CharacterClassLevelFactory  # noqa: PLC0415
+    from world.conditions.constants import (  # noqa: PLC0415
+        BreakFreeMode,
+        ConditionInteractionOutcome,
+        ConditionInteractionTrigger,
+        DurationType,
+    )
+    from world.conditions.factories import (  # noqa: PLC0415
+        ConditionCategoryFactory,
+        ConditionCheckModifierFactory,
+        ConditionConditionInteractionFactory,
+        ConditionStageFactory,
+        ConditionTemplateFactory,
+        DamageTypeFactory,
+    )
+    from world.covenants.perks.constants import Situation  # noqa: PLC0415
     from world.magic.constants import (  # noqa: PLC0415
         AffinityInteractionAggressor,
         AffinityInteractionKind,
         ResonanceValence,
     )
     from world.magic.factories import (  # noqa: PLC0415
-        AffinityInteractionFactory,
+        CharacterAnimaFactory,
         CharacterAuraFactory,
         CharacterResonanceFactory,
+        GiftFactory,
+        KindledStrengthTierFactory,
+        KindlingSituationFactory,
         ResonanceFactory,
         ensure_canonical_affinities,
         seed_resonance_charge_tuning,
     )
-    from world.magic.models import AffinityInteraction  # noqa: PLC0415
-    from world.magic.models.resonance_environment import (  # noqa: PLC0415
-        ResonanceAlignmentBoonTier,
-    )
+    from world.magic.models import AffinityInteraction, ResonanceChargeStep  # noqa: PLC0415
     from world.magic.services.gain import tag_room_resonance  # noqa: PLC0415
-    from world.roster.factories import (  # noqa: PLC0415
-        RosterEntryFactory,
-        RosterTenureFactory,
+    from world.magic.services.resonance_environment import (  # noqa: PLC0415
+        get_resonance_environment_config,
     )
-    from world.roster.models import RosterEntry  # noqa: PLC0415
-    from world.roster.services.selection import set_selected_entry  # noqa: PLC0415
-    from world.scenes.constants import (  # noqa: PLC0415
-        RoundStatus,
-        SceneRoundMode,
-        SceneRoundStartReason,
+    from world.scenes.tests.cast_test_helpers import (  # noqa: PLC0415
+        grant_technique,
+        make_benign_castable_technique,
     )
-    from world.scenes.factories import (  # noqa: PLC0415
-        SceneRoundFactory,
-        SceneRoundParticipantFactory,
+    from world.traits.factories import (  # noqa: PLC0415
+        ResultChartFactory,
+        ResultChartOutcomeFactory,
+        ensure_level_ladder,
     )
-    from world.scenes.models import SceneRound  # noqa: PLC0415
+    from world.traits.models import ResultChart, ResultChartOutcome  # noqa: PLC0415
+    from world.traits.services import ensure_canonical_check_outcome  # noqa: PLC0415
+    from world.vitals.models import CharacterVitals  # noqa: PLC0415
 
-    name, (celestial_pct, primal_pct, abyssal_pct) = CHARGED_SPEC_PEOPLE[who]
+    ensure_level_ladder()
+    ResultChartOutcome.objects.all().delete()
+    ResultChart.objects.all().delete()
+    for difference, name in ((-1, "Failure"), (0, "Partial Success"), (1, "Success")):
+        chart = ResultChartFactory(rank_difference=difference, name=f"Certain {name}")
+        ResultChartOutcomeFactory(
+            chart=chart, outcome=ensure_canonical_check_outcome(name), min_roll=1, max_roll=100
+        )
+    ResultChart.clear_cache()
 
-    def person(person_name: str, percents: tuple[int, int, int], room, account=None):
-        character = CharacterFactory(db_key=person_name, location=room)
-        sheet = CharacterSheetFactory(character=character)
+    create.create_object("typeclasses.exits.Exit", key="reliquary", location=yard, destination=room)
+    create.create_object("typeclasses.exits.Exit", key="yard", location=room, destination=yard)
+    celestial, primal, abyssal = ensure_canonical_affinities()
+    dread = ResonanceFactory(name="Dread", affinity=abyssal)
+    yearning = ResonanceFactory(name="Yearning", affinity=primal)
+    row = tag_room_resonance(room.room_profile, dread)
+    row.value = 60
+    row.save(update_fields=["value"])
+
+    technique = make_benign_castable_technique()
+    gift = GiftFactory(name="Briarcraft")
+    gift.resonances.add(yearning)
+    technique.name = CHARGED_SPEC_TECHNIQUE
+    technique.gift = gift
+    technique.anima_cost = 4
+    technique.intensity = 6
+    technique.control = 12
+    technique.save()
+    cast_check = technique.action_template.check_type
+
+    category = ConditionCategoryFactory(
+        name="Place pressure", self_shakeable=True, alters_behavior=False
+    )
+    fortitude = ConditionCategoryFactory(name="Place fortitude", is_negative=False)
+    pairs = {}
+    for affinity, name, worse, fortified_name, penalties in (
+        (primal, "Pulled Instincts", "Overrun", "Fortified Instincts", (-5, -12)),
+        (celestial, "Beset Grace", "Besieged", "Fortified Grace", (-7, -15)),
+    ):
+        place = ConditionTemplateFactory(
+            name=name,
+            category=category,
+            has_progression=True,
+            can_be_dispelled=False,
+            default_duration_type=DurationType.PERMANENT,
+            break_free_mode=BreakFreeMode.SELF_INITIATED,
+            player_description=f"{affinity.name} casting is dangerous in this place.",
+        )
+        for order, (stage_name, value) in enumerate(
+            zip(("Uneasy", worse), penalties, strict=True), start=1
+        ):
+            stage = ConditionStageFactory(
+                condition=place,
+                stage_order=order,
+                name=stage_name,
+                severity_threshold=order,
+                rounds_to_next=None,
+                severity_multiplier=Decimal(1),
+            )
+            ConditionCheckModifierFactory(
+                condition=None, stage=stage, check_type=cast_check, modifier_value=value
+            )
+        fortified = ConditionTemplateFactory(
+            name=fortified_name,
+            category=fortitude,
+            can_be_dispelled=False,
+            default_duration_type=DurationType.PERMANENT,
+            player_description="You are still Fortified against this place.",
+        )
+        for trigger, outcome in (
+            (ConditionInteractionTrigger.ON_SELF_APPLIED, ConditionInteractionOutcome.REMOVE_OTHER),
+            (
+                ConditionInteractionTrigger.ON_OTHER_APPLIED,
+                ConditionInteractionOutcome.PREVENT_OTHER,
+            ),
+        ):
+            ConditionConditionInteractionFactory(
+                condition=fortified, other_condition=place, trigger=trigger, outcome=outcome
+            )
+        pairs[affinity] = (place, fortified)
+    for affinity, kind in (
+        (primal, AffinityInteractionKind.CORRUPT),
+        (celestial, AffinityInteractionKind.REJECT),
+    ):
+        place, fortified = pairs[affinity]
+        AffinityInteraction.objects.update_or_create(
+            source_affinity=affinity,
+            environment_affinity=abyssal,
+            defaults={
+                "valence": ResonanceValence.OPPOSED,
+                "kind": kind,
+                "aggressor": AffinityInteractionAggressor.ENVIRONMENT,
+                "severity_multiplier": Decimal("1.00"),
+                "place_condition": place,
+                "fortified_condition": fortified,
+            },
+        )
+    AffinityInteraction.objects.clear_cache()
+
+    strong = KindledStrengthTierFactory(rank=2, name="Strong", cast_power=40)
+    KindlingSituationFactory(
+        resonance=None,
+        for_affinity=abyssal,
+        situation=Situation.PLACE_CHARGED,
+        strength=None,
+        reason_text="This place is charged with the Abyss",
+    )
+    for sheet, percents, level in ((sefa, (0, 70, 30), 1), (orrin, (70, 30, 0), 20)):
         CharacterAuraFactory(
             character=sheet,
             celestial=Decimal(percents[0]),
             primal=Decimal(percents[1]),
             abyssal=Decimal(percents[2]),
         )
-        entry = RosterEntryFactory(character_sheet=sheet)
-        if account is not None:
-            player_data, _ = PlayerData.objects.get_or_create(account=account)
-            RosterTenureFactory(
-                roster_entry=entry, player_data=player_data, player_number=1, end_date=None
-            )
-            character.db_account = account
-            character.save()
-            account.at_post_create_character(character)
-        return sheet, entry
+        CharacterClassLevelFactory(character=sheet, level=level, is_primary=True)
+        CharacterAnimaFactory(character=sheet, current=40, maximum=40)
+        CharacterVitals.objects.update_or_create(
+            character_sheet=sheet,
+            defaults={"health": 50, "max_health": 50, "base_max_health": 50},
+        )
+    CharacterResonanceFactory(character_sheet=sefa, resonance=dread, balance=5, lifetime_earned=5)
+    grant_technique(sefa.primary_persona, technique)
 
-    with transaction.atomic():
-        celestial, primal, abyssal = ensure_canonical_affinities()
-        seed_resonance_charge_tuning()
-        account = AccountDB.objects.get(username=username)
-        existing = RosterEntry.objects.filter(character_sheet__character__db_key=name).first()
-        yard = chapel = None
-        if not AffinityInteraction.objects.filter(
-            source_affinity=celestial, environment_affinity=abyssal
-        ).exists():
-            env = AffinityInteractionAggressor.ENVIRONMENT
-            for source, place, valence, kind in (
-                (celestial, abyssal, ResonanceValence.OPPOSED, AffinityInteractionKind.REJECT),
-                (primal, abyssal, ResonanceValence.OPPOSED, AffinityInteractionKind.CORRUPT),
-                (abyssal, abyssal, ResonanceValence.ALIGNED, AffinityInteractionKind.AMPLIFY),
-            ):
-                AffinityInteractionFactory(
-                    source_affinity=source,
-                    environment_affinity=place,
-                    valence=valence,
-                    kind=kind,
-                    aggressor=env,
-                )
-            AffinityInteraction.objects.clear_cache()
-            for source, minimum, template_name, line in (
-                (celestial, 1, "Chilled by the Place", CHARGED_SPEC_LINES["light"]),
-                (celestial, 60, "Crushed by the Place", CHARGED_SPEC_LINES["heavy"]),
-                (primal, 1, "Worked on by the Place", CHARGED_SPEC_LINES["primal"]),
-            ):
-                tier = ResonanceAlignmentBoonTier(
-                    affinity_interaction=AffinityInteraction.objects.get(
-                        source_affinity=source, environment_affinity=abyssal
-                    ),
-                    min_magnitude=minimum,
-                    condition_template=ConditionTemplateFactory(
-                        name=template_name, player_description=line
-                    ),
-                )
-                tier.full_clean()
-                tier.save()
-            dread = ResonanceFactory(name="Dread", affinity=abyssal)
-            yard = create.create_object("typeclasses.rooms.Room", key=CHARGED_SPEC_YARD)
-            chapel = create.create_object("typeclasses.rooms.Room", key=CHARGED_SPEC_ROOM)
-            create.create_object(
-                "typeclasses.exits.Exit", key="chapel", location=yard, destination=chapel
-            )
-            create.create_object(
-                "typeclasses.exits.Exit", key="yard", location=chapel, destination=yard
-            )
-            row = tag_room_resonance(chapel.room_profile, dread)
-            row.value = 100
-            row.save(update_fields=["value"])
-        else:
-            from evennia.objects.models import ObjectDB  # noqa: PLC0415
-
-            yard = ObjectDB.objects.get(db_key=CHARGED_SPEC_YARD)
-            chapel = ObjectDB.objects.get(db_key=CHARGED_SPEC_ROOM)
-        if existing is None:
-            sheet, entry = person(name, (celestial_pct, primal_pct, abyssal_pct), yard, account)
-            if who == "maren":
-                dread = ResonanceFactory(name="Dread", affinity=abyssal)
-                CharacterResonanceFactory(
-                    character_sheet=sheet, resonance=dread, balance=5, lifetime_earned=5
-                )
-        else:
-            sheet, entry = existing.character_sheet, existing
-        set_selected_entry(PlayerData.objects.get(account=account), entry)
-        round_id = None
-        if who == "tobias":
-            open_round = SceneRound.objects.filter(room=chapel.room_profile).first()
-            if open_round is None:
-                open_round = SceneRoundFactory(
-                    room=chapel.room_profile,
-                    status=RoundStatus.DECLARING,
-                    round_number=1,
-                    mode=SceneRoundMode.STRICT,
-                    start_reason=SceneRoundStartReason.OPT_IN,
-                    advance_quorum_pct=100,
-                )
-                SceneRoundParticipantFactory(scene_round=open_round, character_sheet=sheet)
-                pip_sheet, _pip_entry = person("Pip Marlow", (20, 60, 20), chapel)
-                SceneRoundParticipantFactory(scene_round=open_round, character_sheet=pip_sheet)
-            round_id = open_round.pk
-    return ChargedRoomsSeed(character_id=sheet.character.pk, character_name=name, round_id=round_id)
+    resist_check = CheckTypeFactory(name="Hold Your Ground")
+    difficulty = max(
+        level
+        for level in range(1, 31)
+        if preview_check_difficulty(orrin.character, resist_check, difficulty_points(level)) > 0
+    )
+    seed_resonance_charge_tuning()
+    step = ResonanceChargeStep.objects.get(rank=3)
+    step.resist_difficulty_level = difficulty
+    step.kindled_strength = strong
+    step.added_share = 20
+    step.failure_harm = 10
+    step.botch_harm = 20
+    step.save()
+    config = get_resonance_environment_config()
+    config.resist_check_type = resist_check
+    config.resist_fatigue_cost = 3
+    config.harm_damage_type = DamageTypeFactory(name="Spirit")
+    config.save()
 
 
 @dataclass(frozen=True)
