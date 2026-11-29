@@ -83098,6 +83098,12 @@ components:
             $ref: '#/components/schemas/StrikeWeaponOption'
           nullable: true
           readOnly: true
+        rally_eases:
+          type: string
+          nullable: true
+          readOnly: true
+          description: The name of the place condition a Rally that lands on this
+            fighter would ease by one level, when others can see it; else null.
       required:
       - active_conditions
       - aftermath
@@ -83121,6 +83127,7 @@ components:
       - intensity_modifier
       - max_health
       - persona_id
+      - rally_eases
       - reactions_used
       - steady_plan
       - strike_weapons

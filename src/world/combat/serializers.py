@@ -55,6 +55,7 @@ from world.conditions.serializers import (
     GEAR_SOURCE_CONTEXT_KEY,
     CompulsionSerializer,
     ConditionInstanceSerializer,
+    condition_display_name,
     serialize_compulsion_summary,
 )
 from world.conditions.services import get_active_conditions
@@ -706,6 +707,12 @@ class ParticipantSerializer(serializers.ModelSerializer):
     dig_deep = serializers.SerializerMethodField()
     call_up = serializers.SerializerMethodField()
     strike_weapons = serializers.SerializerMethodField()
+    rally_eases = serializers.SerializerMethodField(
+        help_text=(
+            "The name of the place condition a Rally that lands on this fighter would ease "
+            "by one level, when others can see it; else null."
+        ),
+    )
 
     class Meta:
         model = CombatParticipant
@@ -739,7 +746,30 @@ class ParticipantSerializer(serializers.ModelSerializer):
             "dig_deep",
             "call_up",
             "strike_weapons",
+            "rally_eases",
         ]
+
+    @extend_schema_field(serializers.CharField(allow_null=True))
+    def get_rally_eases(self, obj: CombatParticipant) -> str | None:
+        """The place condition a Rally on this fighter would move (#3771).
+
+        The combat Rally moves the worse place condition. It is named only when others see
+        it and its bearer knows of it, as the persona menu's Rally item lists conditions.
+        """
+        from world.magic.services.place_conditions import (  # noqa: PLC0415
+            worst_place_instance,
+        )
+
+        character = obj.character_sheet.character
+        instances = _context_active_conditions(character, self.context)
+        if instances is None:
+            instances = character.conditions.active()
+        if not any(instance.condition.is_visible_to_others for instance in instances):
+            return None
+        eased = worst_place_instance(instances)
+        if eased is None or not (eased.is_aware and eased.condition.is_visible_to_others):
+            return None
+        return condition_display_name(eased)
 
     @extend_schema_field(StrikeWeaponOptionSerializer(many=True, allow_null=True))
     def get_strike_weapons(self, obj: CombatParticipant) -> list[dict[str, Any]] | None:

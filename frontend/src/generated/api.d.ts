@@ -47117,6 +47117,8 @@ export interface components {
       readonly dig_deep: components['schemas']['DigDeepOffer'] | null;
       readonly call_up: components['schemas']['CallUpFightOffer'] | null;
       readonly strike_weapons: components['schemas']['StrikeWeaponOption'][] | null;
+      /** @description The name of the place condition a Rally that lands on this fighter would ease by one level, when others can see it; else null. */
+      readonly rally_eases: string | null;
     };
     /**
      * @description Read serializer for combat participants.

@@ -54,7 +54,7 @@ from world.magic.types.place_conditions import PlaceResist, PlaceTest
 from world.scenes.interaction_services import get_active_scene
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Iterable, Sequence
 
     from evennia.objects.models import ObjectDB
 
@@ -696,22 +696,22 @@ def reset_place_stages_for_room(room: ObjectDB) -> None:  # noqa: OBJECTDB_PARAM
             reconcile_place_conditions(sheet, scene=None)
 
 
-def strongest_place_instance(
-    target: ObjectDB,  # noqa: OBJECTDB_PARAM - a character
+def worst_place_instance(
+    instances: Iterable[ConditionInstance],
     *,
     condition_id: int | None = None,
 ) -> ConditionInstance | None:
-    """The place condition ``target`` carries at the worse stage, or None.
+    """The place condition among one character's ``instances`` at the worse stage, or None.
 
     Args:
-        target: Whose conditions to read.
+        instances: Active condition instances of one character, already read.
         condition_id: Consider only this condition template. Equal stages go to the lowest
             template id.
     """
     place_ids = AffinityInteraction.objects.place_condition_affinities()
     carried = [
         instance
-        for instance in target.conditions.active()
+        for instance in instances
         if instance.condition_id in place_ids
         and instance.resolved_at is None
         and (condition_id is None or instance.condition_id == condition_id)
@@ -721,3 +721,14 @@ def strongest_place_instance(
         key=lambda instance: (-instance.severity, instance.condition_id),
         default=None,
     )
+
+
+def strongest_place_instance(
+    target: ObjectDB,  # noqa: OBJECTDB_PARAM - a character
+    *,
+    condition_id: int | None = None,
+) -> ConditionInstance | None:
+    """The place condition ``target`` carries at the worse stage, or None
+    (``worst_place_instance`` over their active conditions).
+    """
+    return worst_place_instance(target.conditions.active(), condition_id=condition_id)
