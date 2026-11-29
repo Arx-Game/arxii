@@ -132,7 +132,8 @@ class UnawareConditionsHiddenFromBearerTests(APITestCase):
             participant=self.participant,
             focused_action=technique,
             interaction=interaction,
-            interaction_timestamp=timezone.now() + timedelta(minutes=5),
+            # PostgreSQL keys the row on both columns; both conditions were applied before it.
+            interaction_timestamp=interaction.timestamp,
         )
         for instance in (self.hidden, self.known):
             instance.source_character = self.character
