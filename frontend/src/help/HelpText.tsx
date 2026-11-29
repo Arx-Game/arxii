@@ -10,13 +10,19 @@ export function HelpText({ text }: { text: string }) {
     .split(/\n\s*\n/)
     .map((paragraph) => paragraph.trim())
     .filter(Boolean);
+  // A key from the words themselves, numbered only where a paragraph repeats.
+  const seen = new Map<string, number>();
   return (
     <>
-      {paragraphs.map((paragraph, index) => (
-        <p key={index} className="help-text">
-          {paragraph}
-        </p>
-      ))}
+      {paragraphs.map((paragraph) => {
+        const count = (seen.get(paragraph) ?? 0) + 1;
+        seen.set(paragraph, count);
+        return (
+          <p key={`${count}:${paragraph}`} className="help-text">
+            {paragraph}
+          </p>
+        );
+      })}
     </>
   );
 }

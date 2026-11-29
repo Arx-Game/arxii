@@ -148,8 +148,8 @@ function EditorForm({
     try {
       const name = await action();
       await onDone(name);
-    } catch (caught) {
-      setError(extractErrorMessage(caught, 'The save failed. Nothing was changed.'));
+    } catch (error_) {
+      setError(extractErrorMessage(error_, 'The save failed. Nothing was changed.'));
     } finally {
       setBusy(false);
       setAsking(null);
@@ -308,7 +308,7 @@ function EditorForm({
           <button type="button" className="help-save" disabled={busy} onClick={save}>
             Save
           </button>
-          {saved && <span role="status">Saved.</span>}
+          {saved && <output>Saved.</output>}
         </div>
       )}
       {error && (
