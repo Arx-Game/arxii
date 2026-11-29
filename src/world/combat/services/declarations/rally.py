@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from world.combat.constants import (
     ENTITY_TYPE_PC,
+    RALLY_MISSED_MESSAGE,
     ActionCategory,
     CombatAllegiance,
     OpponentStatus,
@@ -369,6 +370,8 @@ def _resolve_tuned_rally(
             reached_stage = move_one_level(ally.character_sheet, place_condition)
             if reached_stage is not None:
                 _tell_of_eased_hold(participant, ally, place_condition, reached_stage)
+    elif ally is not None:
+        _tell_of_miss(participant)
 
     if ally is not None:
         _surge_rallied_ally(
@@ -435,6 +438,14 @@ def _tell_of_eased_hold(
         ally_character.msg(ally_line)
 
     transaction.on_commit(_send)
+
+
+def _tell_of_miss(rallier: CombatParticipant) -> None:
+    """Tell the rallier their Rally missed, once the round's transaction commits (#3771)."""
+    from django.db import transaction  # noqa: PLC0415
+
+    character = rallier.character_sheet.character
+    transaction.on_commit(lambda: character.msg(RALLY_MISSED_MESSAGE))
 
 
 def _restore_ally_summon_morale(participant: CombatParticipant, success_level: int) -> None:

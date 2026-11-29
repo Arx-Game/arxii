@@ -234,6 +234,10 @@ COMPULSION_PENALISED_MANEUVERS: frozenset[str] = frozenset(
 )
 
 
+#: What a Rally that misses tells the one who tried it (#3771).
+RALLY_MISSED_MESSAGE = "Your words don't seem to reach them."
+
+
 # ---------------------------------------------------------------------------
 # Mounted combat (#1843) — the unmounted-lance penalty + JOUST margin bands.
 # A CHARGE's to-hit, damage and reach are maneuver effects (the catalog in
