@@ -93,6 +93,7 @@ import { WhisperReceiverPicker } from './WhisperReceiverPicker';
 import { TreatActionPanel } from '@/conditions/components/TreatActionPanel';
 import { GiveMissionDialog } from './GiveMissionDialog';
 import { RallyDialog } from './RallyDialog';
+import { useRally } from './useRally';
 import { sceneFeedSceneKey } from '@/scenes/sceneFeedCache';
 
 /** The whisper action awaiting a recipient choice (#907). */
@@ -285,6 +286,8 @@ export function PersonaMenu({
   const [treatDialogOpen, setTreatDialogOpen] = useState(false);
   const [giveMissionOpen, setGiveMissionOpen] = useState(false);
   const [rallyOpen, setRallyOpen] = useState(false);
+  const { rally, isPending: isRallyPending } = useRally(characterId, personaId);
+  const rallyConditions = items.find((i) => i.key === 'rally')?.conditions ?? [];
   const [lookOpen, setLookOpen] = useState(false);
   const [lookText, setLookText] = useState('');
   const [lookLoading, setLookLoading] = useState(false);
@@ -519,6 +522,13 @@ export function PersonaMenu({
       case 'treat':
         return () => setTreatDialogOpen(true);
       case 'rally':
+        // No condition to choose (the combat Rally): send it without asking (#3771).
+        // `useRally` shows its own error.
+        if (rallyConditions.length === 0) {
+          return () => {
+            rally().catch(() => {});
+          };
+        }
         return () => setRallyOpen(true);
       case 'give_mission':
         return () => setGiveMissionOpen(true);
@@ -538,6 +548,7 @@ export function PersonaMenu({
     scene_interpose: isGuardPending,
     send_away: isSendAwayPending,
     charm_asset: isCharmAssetPending,
+    rally: isRallyPending,
     mute: createMute.isPending,
   };
 
@@ -917,7 +928,7 @@ export function PersonaMenu({
         characterId={characterId}
         targetPersonaId={personaId}
         targetPersonaName={personaName}
-        conditions={items.find((i) => i.key === 'rally')?.conditions ?? []}
+        conditions={rallyConditions}
       />
       <GiveMissionDialog
         open={giveMissionOpen}

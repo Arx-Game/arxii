@@ -91,7 +91,8 @@ Scene management interface for RP (roleplay) scenes with filtering, viewing, and
   gating and no scene cache read for availability. Replaces the scene-bound
   `PersonaContextMenu` and the never-wired `EntityContextMenu`.
   The `rally` item (#3771) carries the target's visible conditions and opens `RallyDialog`, which
-  dispatches the registry action `rally` with `{target: <persona id>, condition_id}`.
+  dispatches the registry action `rally` with `{target: <persona id>, condition_id}`. An item that
+  lists no condition (the combat Rally) is sent straight away with `{target}` and opens no dialog.
 - **`PlaceBar.tsx`**: Place bar for sub-location display
 
 ### `pages/`

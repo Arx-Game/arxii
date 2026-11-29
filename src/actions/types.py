@@ -121,6 +121,7 @@ class PersonaMenuItem:
     available: bool
     reason: str = ""
     # The conditions the ``rally`` item offers (#3771); empty on every other item.
+    # Empty on that item too when it is the combat Rally, which takes none.
     conditions: tuple[PersonaMenuCondition, ...] = ()
 
 

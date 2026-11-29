@@ -1,10 +1,9 @@
 /**
  * RallyDialog (#3771): pick which of another character's visible conditions to Rally them
  * against. The list is the persona menu's own `rally` item; the Rally takes the social action.
+ * An item that lists no condition is sent without this dialog (`useRally`).
  */
 import { useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
-import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -14,12 +13,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { useDispatchPlayerAction } from '@/combat/queries';
-import { refreshPlaceState } from '@/conditions/queries';
-import { isDispatchFailure } from '@/combat/types';
 import type { PersonaMenuItemData } from '@/game/persona-menu/personaMenuApi';
-import { extractErrorMessage } from '@/lib/errors';
 import { cn } from '@/lib/utils';
+import { useRally } from './useRally';
 
 interface Props {
   open: boolean;
@@ -39,31 +35,17 @@ export function RallyDialog({
   targetPersonaName,
   conditions,
 }: Props) {
-  const queryClient = useQueryClient();
-  const { mutateAsync: dispatch, isPending } = useDispatchPlayerAction(characterId ?? 0);
+  const { rally, isPending } = useRally(characterId, targetPersonaId);
   const [pickedId, setPickedId] = useState<number | null>(null);
   // A pick the list no longer holds falls back to the first condition.
   const chosen = conditions.find((c) => c.id === pickedId) ?? conditions[0];
 
-  function rally() {
+  function confirm() {
     if (chosen === undefined) return;
-    dispatch({
-      ref: { backend: 'registry', registry_key: 'rally' },
-      kwargs: { target: targetPersonaId, condition_id: chosen.id },
-    })
-      .then((result) => {
-        if (result.message) {
-          if (isDispatchFailure(result)) toast.error(result.message);
-          else toast.success(result.message);
-        }
-        // The target's stage, and so this menu's list, may have changed.
-        queryClient.invalidateQueries({ queryKey: ['persona-menu'] }).catch(() => {});
-        refreshPlaceState(queryClient);
-        onOpenChange(false);
-      })
-      .catch((err: unknown) => {
-        toast.error(extractErrorMessage(err));
-      });
+    rally(chosen.id)
+      .then(() => onOpenChange(false))
+      // `useRally` has already shown the error; the dialog stays open.
+      .catch(() => {});
   }
 
   return (
@@ -97,7 +79,7 @@ export function RallyDialog({
         </div>
         <DialogFooter>
           <Button
-            onClick={rally}
+            onClick={confirm}
             disabled={isPending || chosen === undefined || characterId === null}
             data-testid="rally-dialog-confirm"
           >

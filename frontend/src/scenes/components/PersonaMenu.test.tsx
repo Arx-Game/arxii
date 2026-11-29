@@ -87,6 +87,7 @@ const ITEM_GROUPS: Record<string, (typeof GROUP_KEYS)[number]> = {
   charm_asset: 'scene',
   treat: 'scene',
   give_mission: 'scene',
+  rally: 'scene',
   mute: 'social',
   block: 'social',
 };
@@ -101,6 +102,7 @@ const ITEM_LABELS: Record<string, string> = {
   charm_asset: 'Take into service',
   treat: 'Treat',
   give_mission: 'Give mission',
+  rally: 'Rally',
   mute: 'Mute',
   block: 'Block',
 };
@@ -509,6 +511,32 @@ describe('PersonaMenu', () => {
     await waitFor(() => {
       expect(toast.success).toHaveBeenCalledWith('You recognize her.');
     });
+  });
+
+  // Regression for #3771: where the Rally is the fight Rally, the server's item lists no
+  // condition, and the menu sends the Rally without asking.
+  it('sends a Rally with no condition to choose straight away, with no dialog', async () => {
+    const mutateAsync = vi.fn(() =>
+      Promise.resolve({ backend: 'registry', deferred: false, success: true, message: 'Sent.' })
+    );
+    vi.mocked(useDispatchPlayerAction).mockReturnValue({
+      mutateAsync,
+      isPending: false,
+    } as unknown as ReturnType<typeof useDispatchPlayerAction>);
+    mockMenu({ items: [item('look'), item('rally')] });
+    renderMenu();
+
+    fireEvent.contextMenu(screen.getByText('Cassia Vell'));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Rally' }));
+
+    await waitFor(() =>
+      expect(mutateAsync).toHaveBeenCalledWith({
+        ref: { backend: 'registry', registry_key: 'rally' },
+        kwargs: { target: 10 },
+      })
+    );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Sent.'));
   });
 
   it('mutes via createMute with the account-first default payload', async () => {

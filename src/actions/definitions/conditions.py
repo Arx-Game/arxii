@@ -14,6 +14,7 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from actions.round_context import RoundContext
+    from world.combat.round_context import CombatRoundContext
     from world.conditions.models import ConditionInstance
 
 _RALLY_SPENT_MESSAGE = ActionDispatchError(ActionDispatchError.ANTI_SPAM_COOLDOWN).user_message
@@ -284,6 +285,23 @@ def _rally_condition_id(value: object) -> int | None:
         return 0  # No template has this id, so the rally finds nothing to aim at.
 
 
+def rally_fight_contexts(
+    actor: ObjectDB, target: ObjectDB
+) -> tuple[CombatRoundContext | None, CombatRoundContext | None]:
+    """The helper's and the target's places in a fight (#3771).
+
+    When either is set, a Rally of ``target`` by ``actor`` is the combat Rally. The action and
+    the persona menu both read this.
+    """
+    from world.combat.round_context import resolve_combat_round_context  # noqa: PLC0415
+
+    sheet = actor.character_sheet
+    ally_sheet = target.character_sheet
+    helping = None if sheet is None else resolve_combat_round_context(sheet)
+    helped = None if ally_sheet is None else resolve_combat_round_context(ally_sheet)
+    return helping, helped
+
+
 def _rally_in_a_fight(actor: ObjectDB, target: ObjectDB) -> ActionResult | None:
     """The combat Rally, when a fight is on for the helper or the target (#3771), else None.
 
@@ -296,13 +314,11 @@ def _rally_in_a_fight(actor: ObjectDB, target: ObjectDB) -> ActionResult | None:
         RALLY_DECLARED_MESSAGE,
     )
     from world.combat.models import CombatParticipant  # noqa: PLC0415
-    from world.combat.round_context import resolve_combat_round_context  # noqa: PLC0415
     from world.combat.services import declare_rally, join_and_declare_rally  # noqa: PLC0415
 
     sheet = actor.character_sheet
     ally_sheet = target.character_sheet
-    helping = None if sheet is None else resolve_combat_round_context(sheet)
-    helped = None if ally_sheet is None else resolve_combat_round_context(ally_sheet)
+    helping, helped = rally_fight_contexts(actor, target)
     if helping is None and helped is None:
         return None
     if sheet is None:

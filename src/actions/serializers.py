@@ -261,7 +261,7 @@ class PersonaMenuItemSerializer(serializers.Serializer):
     group = serializers.ChoiceField(choices=PersonaMenuGroupKey.choices)
     available = serializers.BooleanField()
     reason = serializers.CharField(allow_blank=True)
-    # Filled on the ``rally`` item only (#3771).
+    # Filled on the ``rally`` item only (#3771); empty there when it is the combat Rally.
     conditions = PersonaMenuConditionSerializer(many=True)
 
 

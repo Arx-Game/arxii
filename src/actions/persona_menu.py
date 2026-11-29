@@ -237,8 +237,10 @@ def _rally_items(actor: ObjectDB, persona: Persona) -> list[PersonaMenuItem]:
 
     The conditions listed are those an observer already sees (visible to others), under the
     name and stage observers read, that the ``rally`` action can also aim at: breakable and
-    known to their bearer.
+    known to their bearer. The combat Rally takes no condition, so where the Rally would be
+    that one the item lists none and the client sends it without asking.
     """
+    from actions.definitions.conditions import rally_fight_contexts  # noqa: PLC0415
     from world.conditions.constants import BreakFreeMode  # noqa: PLC0415
     from world.conditions.serializers import condition_display_name  # noqa: PLC0415
     from world.conditions.services import (  # noqa: PLC0415
@@ -273,6 +275,8 @@ def _rally_items(actor: ObjectDB, persona: Persona) -> list[PersonaMenuItem]:
         PersonaMenuGroupKey.SCENE,
         {"target_persona_id": persona.pk},
     )
+    if any(rally_fight_contexts(actor, persona.character_sheet.character)):
+        return [item]
     return [replace(item, conditions=conditions)]
 
 
