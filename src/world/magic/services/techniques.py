@@ -2291,6 +2291,7 @@ def use_technique(  # noqa: PLR0913
     reflexive cast, which a place does not test.
     """
     from world.magic.services.place_conditions import (  # noqa: PLC0415
+        finish_place_resists,
         resists_for_cast,
         tell_place_resists,
     )
@@ -2309,8 +2310,8 @@ def use_technique(  # noqa: PLR0913
     strain_power_bonus = _strain_power_bonus(effective_strain, strain_config, strain_power_enabled)
     soulfray_warning = get_soulfray_warning(character)
     if soulfray_warning and not confirm_soulfray_risk:
-        # A pull this action already paid for was rolled; this cast will not tell it.
-        tell_place_resists(character, prior_place_resists)
+        # A pull this action already paid for was rolled, and no cast follows it now.
+        finish_place_resists(character, prior_place_resists)
         return TechniqueUseResult(
             anima_cost=cost,
             soulfray_warning=soulfray_warning,

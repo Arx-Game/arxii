@@ -55,6 +55,7 @@ from world.scenes.interaction_services import get_active_scene, invalidate_activ
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
+    from datetime import datetime
 
     from evennia.objects.models import ObjectDB
 
@@ -349,6 +350,11 @@ def _keep_attempts(sheet: CharacterSheet, instance: ConditionInstance) -> None:
     row.save(update_fields=["last_resist_attempt_at", "last_rally_attempt_at"])
 
 
+def _later(first: datetime | None, second: datetime | None) -> datetime | None:
+    """The later of two times, either of which may be blank."""
+    return max((time for time in (first, second) if time is not None), default=None)
+
+
 def _mark_laid(
     sheet: CharacterSheet,
     instance: ConditionInstance,
@@ -356,30 +362,28 @@ def _mark_laid(
 ) -> None:
     """Record that the place the character stands in laid ``instance`` during ``scene``.
 
-    A condition that comes to a scene it was not laid during first keeps its times with the
-    scene it leaves, then takes the times the new scene remembers. With nothing remembered
-    it keeps its own only when it comes from no scene at all.
+    A condition coming to another scene first keeps its Break Free and Rally times with the
+    scene it leaves, then takes any later time the new scene remembers, so neither wait is
+    reset by going and coming back.
     """
     room_id = sheet.character.location.pk
     if _laid_here(instance, room_id, scene):
         return
-    scene_id = scene.pk if scene is not None else None
     fields = ["place_room", "place_scene"]
-    if instance.place_scene_id != scene_id:
-        if instance.place_scene_id is not None:
-            _keep_attempts(sheet, instance)
+    if instance.place_scene_id != (scene.pk if scene is not None else None):
+        _keep_attempts(sheet, instance)
         row = None
         if scene is not None:
             row = ScenePlaceStage.objects.filter(
                 scene=scene, character_sheet=sheet, place_condition_id=instance.condition_id
             ).first()
         if row is not None:
-            instance.last_resist_attempt_at = row.last_resist_attempt_at
-            instance.last_rally_attempt_at = row.last_rally_attempt_at
-            fields += ["last_resist_attempt_at", "last_rally_attempt_at"]
-        elif instance.place_scene_id is not None:
-            instance.last_resist_attempt_at = None
-            instance.last_rally_attempt_at = None
+            instance.last_resist_attempt_at = _later(
+                instance.last_resist_attempt_at, row.last_resist_attempt_at
+            )
+            instance.last_rally_attempt_at = _later(
+                instance.last_rally_attempt_at, row.last_rally_attempt_at
+            )
             fields += ["last_resist_attempt_at", "last_rally_attempt_at"]
     instance.place_room_id = room_id
     instance.place_scene = scene
