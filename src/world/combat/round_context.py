@@ -430,14 +430,25 @@ class CombatRoundContext(RoundContext):
         ).first()
         if existing is None:
             return False
-        expected_burned_for = PullBurnAction.CAST if cast_pull.burn_total > 0 else ""
+        # A part a Compulsion forced (#5347) was not asked for, and it may have raised a part
+        # she did ask for: a forced part matches its resonance and any request at or below it.
+        stored = list(existing.burn_parts.values_list("resonance_id", "requested", "forced"))
+        asked = {part.resonance.pk: part.points for part in cast_pull.burn_parts}
+        forced_up_to = {resonance_id: points for resonance_id, points, forced in stored if forced}
+        exact = {(resonance_id, points) for resonance_id, points, forced in stored if not forced}
+        burn_matches = all(
+            resonance_id in forced_up_to or (resonance_id, points) in exact
+            for resonance_id, points in asked.items()
+        ) and all(resonance_id in asked or forced for resonance_id, _p, forced in stored)
+        expected_burned_for = (
+            PullBurnAction.CAST if cast_pull.burn_total > 0 or forced_up_to else ""
+        )
         same = (
             existing.tier == cast_pull.tier
             and set(existing.pull_threads.values_list("thread_id", "paying_resonance_id"))
             == {(thread.pk, cast_pull.payer_for(thread).pk) for thread in cast_pull.threads}
             and existing.burned_for == expected_burned_for
-            and set(existing.burn_parts.values_list("resonance_id", "requested"))
-            == {(part.resonance.pk, part.points) for part in cast_pull.burn_parts}
+            and burn_matches
         )
         if not same:
             raise ActionDispatchError(ActionDispatchError.PULL_ALREADY_COMMITTED)

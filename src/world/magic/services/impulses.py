@@ -288,8 +288,14 @@ def _set_compulsion(
     cfg: CorruptionConfig,
     existing: ConditionInstance | None,
     compelling: list[Impulse],
+    scene: Scene,
 ) -> tuple[bool, bool]:
-    """Lay, raise or lift the Compulsion condition; return (applied, lifted)."""
+    """Lay, raise or lift the Compulsion condition; return (applied, lifted).
+
+    The Compulsion is laid once per resonance per scene (``ImpulseKind.LAID``): once it has
+    been laid and is gone, because she broke free of it or it was lifted, it is not laid
+    again in that scene, so Break Free and a rally stick for the scene (#5347).
+    """
     from world.conditions.services import (  # noqa: PLC0415
         advance_condition_severity,
         apply_condition,
@@ -307,12 +313,26 @@ def _set_compulsion(
     strongest = max(compelling, key=lambda impulse: impulse.stage_order)
     severity = strongest.stage_order - cfg.compulsion_stage + 1
     if existing is None:
+        if ImpulseShown.objects.filter(
+            character_sheet=sheet,
+            resonance=strongest.resonance,
+            scene=scene,
+            kind=ImpulseKind.LAID,
+        ).exists():
+            return False, False
         result = apply_condition(
             character,
             template,
             severity=severity,
             source_description=f"{_COMPULSION_PREFIX}: {strongest.resonance.name}",
         )
+        if result.success:
+            ImpulseShown.objects.get_or_create(
+                character_sheet=sheet,
+                resonance=strongest.resonance,
+                scene=scene,
+                kind=ImpulseKind.LAID,
+            )
         return result.success, False
     if existing.severity < severity:
         advance_condition_severity(existing, severity - existing.severity)
@@ -359,7 +379,7 @@ def refresh_impulses(sheet: CharacterSheet, scene: Scene | None) -> ImpulseRefre
             )
         if line is not None:
             told.append(line)
-    applied, lifted = _set_compulsion(sheet, cfg, existing, compelling)
+    applied, lifted = _set_compulsion(sheet, cfg, existing, compelling, scene)
     return ImpulseRefresh(
         impulses=tuple(impulses),
         told=tuple(told),
@@ -503,7 +523,7 @@ def _give_in(grant: ResonanceGrant, row: CharacterResonance) -> None:
         and impulse.resonance.pk != grant.resonance_id
         and not earned_in_scene(sheet, impulse.resonance, scene)
     ]
-    _set_compulsion(sheet, cfg, existing, remaining)
+    _set_compulsion(sheet, cfg, existing, remaining, scene)
     added = 0
     if cfg.compulsion_indulge_corruption > 0:
         added = accrue_corruption(

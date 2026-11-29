@@ -1473,30 +1473,52 @@ def _resolve_cast_burn(
     ``situation_ctx`` when the caller threaded one, else a context for the caster with
     no target and no live resolution (there is no combat round to read).
 
+    A cast with a pulled thread also rolls her resist against a Compulsion that wants a
+    resonance worked into her magic. A failed resist adds a forced part to the burn, so a
+    pull she never asked to burn with can still burn (#5347). A cast with no pull is never
+    forced.
+
     Raises ``ResonanceBurnUnavailable`` when no strain check is designated, so the
     cast is refused before anything is spent.
     """
-    if cast_pull is None or cast_pull.burn_total <= 0:
+    if cast_pull is None:
         return None
     sheet = _get_character_sheet(character)
     if sheet is None:
         return None
     from world.covenants.perks.context import SituationContext  # noqa: PLC0415
     from world.magic.services.burn import resolve_burn  # noqa: PLC0415
+    from world.magic.services.forced_burn import (  # noqa: PLC0415
+        announce_forced_burn,
+        compelled_burn,
+        with_forced_part,
+    )
     from world.magic.services.threads import pull_resonance_costs  # noqa: PLC0415
+    from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
+
+    forced = compelled_burn(
+        sheet,
+        runtime_intensity=runtime_intensity,
+        scene=get_active_scene(character.location),
+    )
+    parts = with_forced_part(cast_pull.burn_parts, forced)
+    if not parts or sum(part.points for part in parts) <= 0:
+        return None
 
     burn_ctx = (
         situation_ctx
         if isinstance(situation_ctx, SituationContext)
         else SituationContext(holder=sheet, subject=sheet, target=None, resolution=None)
     )
-    return resolve_burn(
+    result = resolve_burn(
         sheet=sheet,
-        parts=cast_pull.burn_parts,
+        parts=parts,
         runtime_intensity=runtime_intensity,
         pull_costs=pull_resonance_costs(cast_pull.tier, cast_pull.threads, cast_pull.payers),
         situation_ctx=burn_ctx,
     )
+    announce_forced_burn(character, forced, result)
+    return result
 
 
 def _cast_resonance_worth(  # noqa: PLR0913 - one roll's inputs, all keyword

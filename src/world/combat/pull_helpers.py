@@ -470,7 +470,11 @@ def commit_combat_pull(  # noqa: PLR0913 - one declaration plus the cast it belo
         )
 
     burn_result = _resolve_combat_burn(
-        cast_pull, sheet=sheet, technique_id=technique_id, participant=participant
+        cast_pull,
+        sheet=sheet,
+        technique_id=technique_id,
+        participant=participant,
+        forcible=bool(burned_for),
     )
     try:
         result = spend_resonance_for_pull(
@@ -484,7 +488,7 @@ def commit_combat_pull(  # noqa: PLR0913 - one declaration plus the cast it belo
             payers=cast_pull.payers,
             # Recorded whenever a burn was asked for (even one that reached nothing),
             # so a resubmitted declaration can be matched against it.
-            burned_for=burned_for if cast_pull.burn_total > 0 else "",
+            burned_for=burned_for if burn_result is not None else "",
         )
     except IntegrityError as exc:
         # Only the one-pull-per-round unique key means "already pulled". The transaction
@@ -537,6 +541,7 @@ def _resolve_combat_burn(
     sheet: CharacterSheet,
     technique_id: int,
     participant: CombatParticipant,
+    forcible: bool = False,
 ) -> BurnResult | None:
     """Resolve a combat pull's burn at declaration, before the pull is debited (#4736).
 
@@ -544,11 +549,15 @@ def _resolve_combat_burn(
     now; the reached amount is debited with the pull and recorded on the ``CombatPull``,
     and the round's casts read its strain units back at resolution.
 
+    ``forcible`` is True for a pull declared with a cast or a clash contribution: only then
+    does her resist against a resonance Compulsion roll, and a failed one adds a forced part
+    (#5347). A pull declared on its own, and an automatic defensive pull, are never forced.
+
     Raises:
         ActionDispatchError(BURN_UNAVAILABLE): No strain check type is designated.
         ActionDispatchError(BURN_NO_FALL_RATE): A hasty fall with no Fall pair authored.
     """
-    if cast_pull.burn_total <= 0:
+    if cast_pull.burn_total <= 0 and not forcible:
         return None
     from actions.errors import ActionDispatchError  # noqa: PLC0415
     from world.combat.round_context import CombatRoundContext  # noqa: PLC0415
@@ -559,15 +568,30 @@ def _resolve_combat_burn(
     )
     from world.magic.models import Technique  # noqa: PLC0415
     from world.magic.services.burn import resolve_burn  # noqa: PLC0415
+    from world.magic.services.forced_burn import (  # noqa: PLC0415
+        announce_forced_burn,
+        compelled_burn,
+        with_forced_part,
+    )
     from world.magic.services.techniques import get_runtime_technique_stats  # noqa: PLC0415
     from world.magic.services.threads import pull_resonance_costs  # noqa: PLC0415
+    from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
 
     technique = Technique.objects.get(pk=technique_id)
     stats = get_runtime_technique_stats(technique, sheet.character)
+    # The Compulsion was laid in the room's live scene; the encounter's own scene is the
+    # fallback for a fight whose room has none.
+    scene = get_active_scene(sheet.character.location) or participant.encounter.scene
+    forced = (
+        compelled_burn(sheet, runtime_intensity=stats.intensity, scene=scene) if forcible else None
+    )
+    parts = with_forced_part(cast_pull.burn_parts, forced)
+    if sum(part.points for part in parts) <= 0:
+        return None
     try:
-        return resolve_burn(
+        result = resolve_burn(
             sheet=sheet,
-            parts=cast_pull.burn_parts,
+            parts=parts,
             runtime_intensity=stats.intensity,
             pull_costs=pull_resonance_costs(cast_pull.tier, cast_pull.threads, cast_pull.payers),
             situation_ctx=SituationContext(
@@ -581,6 +605,8 @@ def _resolve_combat_burn(
         raise ActionDispatchError(ActionDispatchError.BURN_UNAVAILABLE) from exc
     except ConversionMappingError as exc:
         raise ActionDispatchError(ActionDispatchError.BURN_NO_FALL_RATE) from exc
+    announce_forced_burn(sheet.character, forced, result)
+    return result
 
 
 def _resolve_emergency_draw(

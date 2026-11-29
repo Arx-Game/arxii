@@ -25,12 +25,13 @@ from world.checks.services import (
     difficulty_step_points,
     load_difficulty_tables,
 )
-from world.conditions.constants import ControlLossFiresOn
+from world.conditions.constants import CompulsionWant, ControlLossFiresOn
 from world.conditions.types import (
     CompulsionActionCost,
     CompulsionOption,
     CompulsionSummary,
     ControlLossOutcome,
+    ForcedBurnBand,
 )
 
 if TYPE_CHECKING:
@@ -93,17 +94,41 @@ def active_compulsion(
     character: ObjectDB,  # noqa: OBJECTDB_PARAM - the cron and combat hold characters
     active_instances: Sequence[ConditionInstance] | None = None,
 ) -> tuple[Compulsion, ConditionInstance] | None:
-    """The compulsion currently driving *character*: highest severity, ties by instance pk.
+    """The attack compulsion currently driving *character*: highest severity, ties by pk.
 
     Reads the condition handler's cached active list, then one query for the compulsion
     rows of those conditions. A caller that already holds the character's active
     instances (the encounter read preloads them) passes them as ``active_instances``.
+    Only a compulsion that wants her to attack counts: the round lock charges a declaration
+    against it, and a compulsion that wants a resonance worked into her magic is not one
+    (#5347), so a heal is never charged because that one is the stronger.
     """
+    return _active_of_want(character, active_instances, CompulsionWant.ATTACK_OPPONENT)
+
+
+def active_resonance_compulsion(
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - a cast holds the caster's character
+    active_instances: Sequence[ConditionInstance] | None = None,
+) -> tuple[Compulsion, ConditionInstance] | None:
+    """The compulsion that wants a resonance worked into her magic: highest severity first.
+
+    The twin of ``active_compulsion`` for ``CompulsionWant.WORK_RESONANCE`` rows (#5347).
+    The cast reads it to force part of her burn when she fails to resist.
+    """
+    return _active_of_want(character, active_instances, CompulsionWant.WORK_RESONANCE)
+
+
+def _active_of_want(
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - the cron and combat hold characters
+    active_instances: Sequence[ConditionInstance] | None,
+    wants: str,
+) -> tuple[Compulsion, ConditionInstance] | None:
+    """The strongest compulsion of one want that is active on *character*."""
     if active_instances is None:
         active_instances = character.conditions.active()
     if not active_instances:
         return None
-    return _strongest(active_instances, _compulsions_by_condition(active_instances))
+    return _strongest(active_instances, _compulsions_by_condition(active_instances, wants))
 
 
 def active_compulsions_for(
@@ -121,7 +146,7 @@ def active_compulsions_for(
     every = [inst for insts in instances_by_character.values() for inst in insts]
     if not every:
         return {}
-    by_condition = _compulsions_by_condition(every)
+    by_condition = _compulsions_by_condition(every, CompulsionWant.ATTACK_OPPONENT)
     found = {}
     for pk, instances in instances_by_character.items():
         best = _strongest(instances, by_condition)
@@ -132,14 +157,15 @@ def active_compulsions_for(
 
 def _compulsions_by_condition(
     instances: Sequence[ConditionInstance],
+    wants: str,
 ) -> dict[int, Compulsion]:
-    """The compulsion rows of the instances' conditions, keyed by condition id (one query)."""
+    """The ``wants`` compulsion rows of the instances' conditions, by condition id (one query)."""
     from world.conditions.models import Compulsion  # noqa: PLC0415
 
     return {
         compulsion.condition_id: compulsion
         for compulsion in Compulsion.objects.filter(
-            condition_id__in={inst.condition_id for inst in instances}
+            condition_id__in={inst.condition_id for inst in instances}, wants=wants
         ).select_related("condition", "check_type")
     }
 
@@ -265,7 +291,18 @@ def compulsion_summary_for(
         check_name=compulsion.check_type.name,
         attack_target_name=attack_target_name,
         against=against,
+        wants=compulsion.wants,
+        forced_burn_bands=_forced_burn_bands(compulsion),
     )
+
+
+def _forced_burn_bands(compulsion: Compulsion) -> list[ForcedBurnBand]:
+    """The outcomes that force part of her burn reach into a cast, the mildest miss first."""
+    bands = compulsion.bands.filter(forced_burn_percent__gt=0).select_related("outcome")
+    return [
+        ForcedBurnBand(outcome_name=band.outcome.name, forced_burn_percent=band.forced_burn_percent)
+        for band in sorted(bands, key=lambda b: -b.outcome.success_level)
+    ]
 
 
 def has_compulsion(character: ObjectDB) -> bool:  # noqa: OBJECTDB_PARAM

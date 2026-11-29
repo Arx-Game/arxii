@@ -368,11 +368,21 @@ class CompulsionActionCost:
 
 
 @dataclass(frozen=True)
+class ForcedBurnBand:
+    """What one resist outcome forces into a cast under a resonance compulsion (#5347)."""
+
+    outcome_name: str
+    forced_burn_percent: int
+
+
+@dataclass(frozen=True)
 class CompulsionSummary:
     """A character's compulsion and what each costed action asks of them (#4802).
 
     ``attack_target_name`` is who the compulsion would strike as things stand, set by a
-    caller that knows the fight; None when it would strike nobody.
+    caller that knows the fight; None when it would strike nobody. ``wants`` is the
+    ``CompulsionWant`` value. ``forced_burn_bands`` lists the outcomes that force part of her
+    burn reach into a cast, worst outcome last (#5347); empty when none does.
     """
 
     condition_name: str
@@ -380,3 +390,5 @@ class CompulsionSummary:
     check_name: str
     attack_target_name: str | None
     against: list[CompulsionActionCost]
+    wants: str = ""
+    forced_burn_bands: list[ForcedBurnBand] = field(default_factory=list)

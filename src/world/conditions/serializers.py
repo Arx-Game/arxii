@@ -458,6 +458,13 @@ class CompulsionActionCostSerializer(serializers.Serializer):
     )
 
 
+class ForcedBurnBandSerializer(serializers.Serializer):
+    """One resist outcome and the share of her burn reach it forces into a cast (#5347)."""
+
+    outcome_name = serializers.CharField()
+    forced_burn_percent = serializers.IntegerField()
+
+
 class CompulsionSerializer(serializers.Serializer):
     """The viewer's own compulsion and what going against it costs (#4802). Schema-only."""
 
@@ -469,6 +476,11 @@ class CompulsionSerializer(serializers.Serializer):
         help_text="Who the compulsion would strike as things stand; null when nobody.",
     )
     against = CompulsionActionCostSerializer(many=True)
+    wants = serializers.CharField(help_text="The CompulsionWant value: what it drives her to do.")
+    forced_burn_bands = ForcedBurnBandSerializer(
+        many=True,
+        help_text="The resist outcomes that burn part of her reach into a cast; mildest first.",
+    )
 
 
 def serialize_compulsion_summary(summary: CompulsionSummary | None) -> dict[str, Any] | None:
@@ -489,5 +501,10 @@ def serialize_compulsion_summary(summary: CompulsionSummary | None) -> dict[str,
                 "extra_difficulty": c.extra_difficulty,
             }
             for c in summary.against
+        ],
+        "wants": summary.wants,
+        "forced_burn_bands": [
+            {"outcome_name": b.outcome_name, "forced_burn_percent": b.forced_burn_percent}
+            for b in summary.forced_burn_bands
         ],
     }

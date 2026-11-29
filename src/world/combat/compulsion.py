@@ -46,6 +46,7 @@ from world.conditions.constants import CompulsionForbidden, CompulsionResult
 from world.conditions.control_loss import (
     active_compulsion,
     active_compulsions_for,
+    active_resonance_compulsion,
     compulsion_difficulty,
     compulsion_summary_for,
     display_name_of,
@@ -358,7 +359,12 @@ def compulsion_summary(
         return None
     found = active_compulsion(character, active_instances)
     if found is None:
-        return None
+        # A compulsion that wants a resonance worked into her magic costs no declared action:
+        # its card carries the want and the bands that force a burn (#5347).
+        found = active_resonance_compulsion(character, active_instances)
+        if found is None:
+            return None
+        return compulsion_summary_for(character, [], found=found)
     opponent = _first_active_opponent(participant)
     technique = compulsion_technique_for(participant.character_sheet)
     target = opponent.name if opponent is not None and technique is not None else None
