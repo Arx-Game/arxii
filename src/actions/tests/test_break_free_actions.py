@@ -155,7 +155,7 @@ class RallyActionTest(TestCase):
         with patch.object(self.target, "msg") as target_msg:
             result = rally.run(self.rallier, target=self.target)
 
-        self.assertEqual(result.message, "Your voice cuts through!")
+        self.assertEqual(result.message, "Your Rally is a Critical Success!")
         target_msg.assert_called_once()
         self.assertTrue(target_msg.call_args.args[0])
         self.assertNotIn(target_msg.call_args.args[0], result.message)

@@ -4619,7 +4619,6 @@ def _break_free_blocked(
     return None
 
 
-_BREAK_FREE_SPENT_MESSAGE = "You cannot try Break Free again yet."
 _BREAK_FREE_HEADING = "Break Free"
 
 
@@ -4779,6 +4778,7 @@ def attempt_break_free(
     Returns:
         BreakFreeResult with outcome label and severity delta.
     """
+    from actions.errors import ActionDispatchError  # noqa: PLC0415 - actions sits above
     from world.checks.constants import ModifierSourceKind  # noqa: PLC0415
     from world.checks.types import ModifierContribution  # noqa: PLC0415
 
@@ -4793,7 +4793,7 @@ def attempt_break_free(
             return BreakFreeResult(
                 attempted=False,
                 broke_free=False,
-                message=_BREAK_FREE_SPENT_MESSAGE,
+                message=ActionDispatchError(ActionDispatchError.ANTI_SPAM_COOLDOWN).user_message,
             )
         stamp_resist_attempt(instance)
 

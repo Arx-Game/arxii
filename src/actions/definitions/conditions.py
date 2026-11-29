@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 from actions.base import Action
 from actions.constants import ActionCategory, TargetKind
+from actions.errors import ActionDispatchError
 from actions.types import ActionContext, ActionResult, TargetFilters, TargetType
 
 if TYPE_CHECKING:
@@ -15,7 +16,7 @@ if TYPE_CHECKING:
     from actions.round_context import RoundContext
     from world.conditions.models import ConditionInstance
 
-_RALLY_SPENT_MESSAGE = "You cannot try Rally again yet."
+_RALLY_SPENT_MESSAGE = ActionDispatchError(ActionDispatchError.ANTI_SPAM_COOLDOWN).user_message
 _RALLY_MISSED_MESSAGE = "Your words don't seem to reach them."
 
 
@@ -473,7 +474,7 @@ def _rally_against_hold(actor: ObjectDB, instance: ConditionInstance, name: str)
         )
         # The break result speaks to the one held, so only they read it.
         instance.target.msg(break_result.message)
-        return ActionResult(success=True, message="Your voice cuts through!")
+        return ActionResult(success=True, message="Your Rally is a Critical Success!")
     bonus = sl * 5
     instance.pending_rally_bonus = bonus
     instance.save(update_fields=["pending_rally_bonus"])
