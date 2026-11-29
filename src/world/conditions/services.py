@@ -16,6 +16,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from decimal import Decimal
+import logging
 from typing import TYPE_CHECKING, Any
 
 from django.core.exceptions import ObjectDoesNotExist
@@ -125,6 +126,8 @@ if TYPE_CHECKING:
     from world.magic.types.pull import PullActionContext
     from world.mechanics.models import ModifierTarget
     from world.scenes.models import Scene
+
+logger = logging.getLogger(__name__)
 
 # Timing constants
 SECONDS_PER_ROUND = 6
@@ -1431,6 +1434,39 @@ def remove_condition_by_name(*, payload: object, condition_name: str) -> bool:
     except ConditionTemplate.DoesNotExist:
         return False
     return remove_condition(payload.character, template)  # type: ignore[union-attr]
+
+
+def deal_condition_harm(*, payload: object, damage_type: str) -> None:
+    """Deal the applied condition's severity as damage that never kills (#3771).
+
+    ``CALL_SERVICE_FUNCTION`` target for the flow of a harm condition: an Until Used
+    condition whose ``CONDITION_APPLIED`` trigger calls this. The condition is spent
+    before the damage lands, so a knockout or wound condition the damage brings cannot
+    fire it again and a later application starts clean. An unknown ``damage_type`` name
+    deals nothing and is logged.
+
+    Usage in a FlowStepDefinition::
+
+        action=FlowActionChoices.CALL_SERVICE_FUNCTION,
+        variable_name="deal_condition_harm",
+        parameters={"payload": "@payload", "damage_type": "<damage type name>"},
+    """
+    from world.mechanics.effect_handlers import apply_resolved_damage  # noqa: PLC0415
+
+    instance = payload.instance  # type: ignore[union-attr]
+    target = payload.target  # type: ignore[union-attr]
+    severity = instance.severity
+    spend_condition_use(instance, narration=SpendNarration.NONE)
+    try:
+        resolved = DamageType.objects.get(name=damage_type)
+    except DamageType.DoesNotExist:
+        logger.warning("deal_condition_harm: no damage type named %r", damage_type)
+        return
+    try:
+        _ = target.sheet_data.vitals
+    except ObjectDoesNotExist:
+        return
+    apply_resolved_damage(target, severity, resolved, lethal=False)
 
 
 @transaction.atomic

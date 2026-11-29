@@ -48,6 +48,7 @@ def _register_flow_service_functions() -> None:
     from world.conditions import services as condition_services  # noqa: PLC0415
 
     register_service_function("apply_condition_by_name", condition_services.apply_condition_by_name)
+    register_service_function("deal_condition_harm", condition_services.deal_condition_harm)
     register_service_function("advance_condition_stage", condition_services.advance_condition_stage)
     register_service_function(
         "remove_condition_by_name", condition_services.remove_condition_by_name

@@ -89,8 +89,7 @@ _ADDED_LINE = "Abyssal magic has infected your working."
 _MORE_ADDED_LINE = "More of the Abyss has infected your working."
 _ADDED_POWER_LINE = "Your cast is stronger: +{power} power."
 _CORRUPTION_LINE = "You gain {amount} corruption."
-_HARM_LINE = "The place harms you: {harm} harm."
-_HEALTH_LINE = "Health {before} to {after}."
+_HARM_LINE = "The Abyssal resonance here has attempted to devour you: {harm} damage."
 _UNCONSCIOUS_LINE = "You fall unconscious."
 _HEADING_LINE = "Resist: {result}"
 _FATIGUE_LINE = "Mental fatigue +{amount}."
@@ -901,64 +900,52 @@ def harm_from_place(
     character: ObjectDB,  # noqa: OBJECTDB_PARAM - a character
     resisted: PlaceResist,
 ) -> int:
-    """Deal the harm the step sets for this result, which never kills.
+    """Apply the pairing's harm condition, at the severity the step sets for this result.
 
-    A Critical Failure costs the step's ``botch_harm`` and any other result its
-    ``failure_harm``; a blank one is no harm. The caller decides whether the roll harms at
-    all (``severe`` on a pairing that does not corrupt).
+    A Critical Failure applies it at the step's ``botch_harm`` and any other result at its
+    ``failure_harm``; a blank one, or a pairing with no harm condition, harms nothing. The
+    condition's own trigger deals the damage (``deal_condition_harm``), which never kills.
+    The caller decides whether the roll harms at all (``severe`` on a pairing that does not
+    corrupt).
 
     Returns:
-        The damage dealt: 0 with no harm set, no vitals, health already at 0 or below, or all
-        of it absorbed.
+        The health actually lost.
     """
     step = resisted.test.step
     critical = resisted.result == ResistResult.CRITICAL_FAILURE
-    amount = step.botch_harm if critical else step.failure_harm
+    severity = step.botch_harm if critical else step.failure_harm
+    condition = resisted.test.pairing.harm_condition
     sheet = _sheet_of(character)
-    if not amount or sheet is None:
+    if not severity or condition is None or sheet is None:
         return 0
     try:
-        _ = sheet.vitals
+        vitals = sheet.vitals
     except ObjectDoesNotExist:
         return 0
-    from world.mechanics.effect_handlers import apply_resolved_damage  # noqa: PLC0415
-
-    config = get_resonance_environment_config()
-    return apply_resolved_damage(character, amount, config.harm_damage_type, lethal=False)
+    before = vitals.health
+    apply_condition(character, condition, severity=severity)
+    return max(before - sheet.vitals.health, 0)
 
 
 def _harm_lines(
     character: ObjectDB,  # noqa: OBJECTDB_PARAM - a character
     resisted: PlaceResist,
 ) -> tuple[PlaceLine, ...]:
-    """Deal the harm of one failed resist and say what it did; empty when none landed.
-
-    The health change is named when the stop at 1 health cut the harm.
-    """
+    """Harm the character for one failed resist and say what it did; empty when it did
+    nothing. A knockout is said even when no health was left to lose."""
     sheet = _sheet_of(character)
     if sheet is None:
         return ()
-    try:
-        vitals = sheet.vitals
-    except ObjectDoesNotExist:
-        return ()
     from world.vitals.services import unconscious_instance  # noqa: PLC0415
 
-    before = vitals.health
     was_unconscious = unconscious_instance(sheet) is not None
     harm = harm_from_place(character, resisted)
-    if harm <= 0:
-        return ()
-    line = _HARM_LINE.format(harm=harm)
-    after = sheet.vitals.health
-    if before - after < harm:
-        line = f"{line} {_HEALTH_LINE.format(before=before, after=after)}"
+    lines: list[PlaceLine] = []
+    if harm > 0:
+        lines.append(_bad(_HARM_LINE.format(harm=harm), PlaceCardStyle.HARM))
     if not was_unconscious and unconscious_instance(sheet) is not None:
-        return (
-            _bad(line, PlaceCardStyle.HARM),
-            _bad(_UNCONSCIOUS_LINE, PlaceCardStyle.STRONG),
-        )
-    return (_bad(line, PlaceCardStyle.HARM),)
+        lines.append(_bad(_UNCONSCIOUS_LINE, PlaceCardStyle.STRONG))
+    return tuple(lines)
 
 
 def _harmed(

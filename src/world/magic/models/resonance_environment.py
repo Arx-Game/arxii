@@ -123,6 +123,7 @@ class AffinityInteraction(SharedMemoryModel):
     severity_multiplier  — scales the effect magnitude; default 1.00.
     place_condition      — the staged condition a place of this pairing tests a caster with.
     fortified_condition  — what a caster holds once the place no longer tests them.
+    harm_condition       — applied to a caster a place of this pairing harms.
 
     Unique per ordered (source_affinity, environment_affinity) pair.
     """
@@ -216,6 +217,19 @@ class AffinityInteraction(SharedMemoryModel):
         help_text=(
             "The condition a visitor holds once they are Fortified against this pairing's "
             "place condition."
+        ),
+    )
+    harm_condition = models.ForeignKey(
+        "arxii.ConditionTemplate",
+        verbose_name="Harm condition",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text=(
+            "Applied when a caster fails a second-stage resist of a place that does not "
+            "corrupt, with the charge step's harm as its severity. Its own trigger deals "
+            "the damage. Blank: no harm."
         ),
     )
 
@@ -399,16 +413,6 @@ class ResonanceEnvironmentConfig(SharedMemoryModel):
         db_default=0,
         help_text="Mental fatigue every roll to resist a place adds, good roll or bad. 0: none.",
     )
-    harm_damage_type = models.ForeignKey(
-        "arxii.DamageType",
-        verbose_name="Damage type of a place's harm",
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name="+",
-        help_text="The damage type the harm from a failed resist is dealt as. Can be blank.",
-    )
-
     # --- Gift substance (#5018, #5125): place discount and unmet surroundings ---
     substance_place_cap_pct = models.PositiveSmallIntegerField(
         verbose_name="Largest place discount or surcharge (%)",
@@ -527,8 +531,8 @@ class ResonanceChargeStep(NaturalKeyMixin, SharedMemoryModel):
     ``starts_at`` in a resonance reads as the highest step it reaches. A step also says how
     hard the room is to resist (``resist_difficulty_level``), how strongly it kindles
     (``kindled_strength``), what it adds to a visitor's share of the affinity
-    (``added_share``) and what a failed resist costs in health (``failure_harm``,
-    ``botch_harm``). A blank value switches that effect off.
+    (``added_share``) and the severity its pairing's harm condition is applied at on a
+    failed resist (``failure_harm``, ``botch_harm``). A blank value switches that effect off.
 
     Tuning, not authored content: it stays out of the content export, like ``PrimumStep``.
     A room's Primum and a room's resonance charge are separate scales, so they are separate
@@ -574,16 +578,19 @@ class ResonanceChargeStep(NaturalKeyMixin, SharedMemoryModel):
         ),
     )
     failure_harm = models.PositiveSmallIntegerField(
-        verbose_name="Harm on a failure",
+        verbose_name="Harm severity on a failure",
         null=True,
         blank=True,
-        help_text="Health a failed resist costs. Blank: no harm.",
+        help_text="Severity the harm condition is applied at on a failed resist. Blank: no harm.",
     )
     botch_harm = models.PositiveSmallIntegerField(
-        verbose_name="Harm on a critical failure",
+        verbose_name="Harm severity on a critical failure",
         null=True,
         blank=True,
-        help_text="Health a critically failed resist costs. Blank: no harm.",
+        help_text=(
+            "Severity the harm condition is applied at on a critically failed resist. "
+            "Blank: no harm."
+        ),
     )
 
     objects = ResonanceChargeStepManager()

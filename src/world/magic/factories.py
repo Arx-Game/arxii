@@ -331,6 +331,7 @@ class AffinityInteractionFactory(factory.django.DjangoModelFactory):
     aggressor = AffinityInteractionAggressor.ENVIRONMENT
     place_condition = None
     fortified_condition = None
+    harm_condition = None
 
 
 class ResonanceFactory(factory.django.DjangoModelFactory):

@@ -7,8 +7,11 @@ from decimal import Decimal
 import factory
 from factory.django import DjangoModelFactory
 
+from flows.constants import EventName
+from flows.consts import FlowActionChoices
 from flows.factories import (
     FlowDefinitionFactory,
+    FlowStepDefinitionFactory,
     TriggerDefinitionFactory,
     TriggerFactory,
 )
@@ -131,6 +134,48 @@ class ConditionTemplateFactory(DjangoModelFactory):
     max_stacks = 1
     has_progression = False
     can_be_dispelled = True
+
+
+class HarmConditionFactory(ConditionTemplateFactory):
+    """A condition that deals damage the moment it is applied, with the flow and trigger
+    staff author for it (#3771).
+
+    ``damage_type_name`` is the name the flow step hands ``deal_condition_harm``; without it
+    a damage type is made. The name is not checked, so a test can author a wrong one.
+    """
+
+    name = factory.Sequence(lambda n: f"Harm Condition {n}")
+    default_duration_type = DurationType.UNTIL_USED
+
+    @factory.post_generation
+    def damage_type_name(
+        self,
+        create: bool,
+        extracted: str | None,
+        **kwargs: object,
+    ) -> None:
+        if not create:
+            return
+        name = extracted or DamageTypeFactory().name
+        flow = FlowDefinitionFactory(name=f"{self.name} harm flow")
+        FlowStepDefinitionFactory(
+            flow=flow,
+            action=FlowActionChoices.CALL_SERVICE_FUNCTION,
+            variable_name="deal_condition_harm",
+            parameters={"payload": "@payload", "damage_type": name},
+        )
+        trigger = TriggerDefinitionFactory(
+            name=f"{self.name} applied",
+            event_name=EventName.CONDITION_APPLIED,
+            flow_definition=flow,
+            base_filter_condition={
+                "and": [
+                    {"path": "target", "op": "==", "value": "self"},
+                    {"path": "instance.condition.name", "op": "==", "value": self.name},
+                ]
+            },
+        )
+        self.reactive_triggers.add(trigger)
 
 
 class UnconsciousConditionFactory(ConditionTemplateFactory):

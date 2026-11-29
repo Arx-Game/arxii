@@ -15,6 +15,8 @@ from django.urls import reverse
 from django.utils.html import format_html
 from django.utils.text import Truncator
 
+from flows.constants import EventName
+from flows.models.triggers import TriggerDefinition
 from web.admin.authoring.identity_map import keep_for_this_admin_post
 from web.admin.authoring.offers import DistinctionOfferFormSetMixin
 from web.admin.help_text import LiteralHelpTextMixin
@@ -27,10 +29,12 @@ from world.conditions.constants import (
     BreakFreeMode,
     ConditionInteractionOutcome,
     ConditionInteractionTrigger,
+    DurationType,
 )
 from world.conditions.inspection import inspect_condition_template
 from world.conditions.models import (
     ConditionConditionInteraction,
+    ConditionDamageOverTime,
     ConditionModifierEffect,
     ConditionStage,
     ConditionTemplate,
@@ -451,6 +455,25 @@ def _place_condition_faults(template: ConditionTemplate) -> list[str]:
     return faults
 
 
+def _harm_condition_faults(template: ConditionTemplate) -> list[str]:
+    """One sentence for each reason ``template`` cannot be a harm condition."""
+    name = template.name
+    faults = []
+    if template.default_duration_type != DurationType.UNTIL_USED:
+        faults.append(f"{name} cannot be a harm condition: it must last Until Used.")
+    if template.resist_check_type_id is not None:
+        faults.append(f"{name} cannot be a harm condition: it has a resist check.")
+    if ConditionDamageOverTime.objects.filter(
+        Q(condition_id=template.pk) | Q(stage__condition_id=template.pk)
+    ).exists():
+        faults.append(f"{name} cannot be a harm condition: it has damage-over-time rows.")
+    if not TriggerDefinition.objects.filter(
+        installing_templates=template, event_name=EventName.CONDITION_APPLIED
+    ).exists():
+        faults.append(f"{name} cannot be a harm condition: it has no trigger on Condition Applied.")
+    return faults
+
+
 def _fortified_condition_faults(
     fortified: ConditionTemplate, place: ConditionTemplate
 ) -> list[str]:
@@ -477,7 +500,8 @@ def _fortified_condition_faults(
 
 
 class AffinityInteractionAdminForm(forms.ModelForm):
-    """The pairing form: a place condition and its Fortified condition come as a checked pair."""
+    """The pairing form: a place condition and its Fortified condition come as a checked
+    pair, and a harm condition is checked to deal its harm the moment it is applied."""
 
     class Meta:
         model = AffinityInteraction
@@ -493,6 +517,10 @@ class AffinityInteractionAdminForm(forms.ModelForm):
 
     def clean(self) -> dict:
         cleaned = super().clean()
+        harm = cleaned.get("harm_condition")
+        if harm is not None:
+            for fault in _harm_condition_faults(harm):
+                self.add_error("harm_condition", fault)
         place = cleaned.get("place_condition")
         fortified = cleaned.get("fortified_condition")
         if place is None:
@@ -566,12 +594,12 @@ class AffinityInteractionAdmin(admin.ModelAdmin):
     ]
     list_filter = ["valence", "kind", "conversion_type"]
     raw_id_fields = ["source_affinity", "environment_affinity"]
-    autocomplete_fields = ["place_condition", "fortified_condition"]
+    autocomplete_fields = ["place_condition", "fortified_condition", "harm_condition"]
 
-    _PLACE_FIELDS = ("place_condition", "fortified_condition")
+    _PLACE_FIELDS = ("place_condition", "fortified_condition", "harm_condition")
 
     def get_fieldsets(self, request, obj=None):
-        """The pairing's own settings, then the two conditions a place of it uses (#3771)."""
+        """The pairing's own settings, then the conditions a place of it uses (#3771)."""
         fields = [f for f in self.get_fields(request, obj) if f not in self._PLACE_FIELDS]
         return [
             (None, {"fields": fields}),
@@ -4162,12 +4190,18 @@ class ResonanceChargeStepForm(forms.ModelForm):
             "resist_difficulty_level": "Resist difficulty level",
             "kindled_strength": "Kindled strength",
             "added_share": "Added Abyssal share",
-            "failure_harm": "Harm on a failure",
-            "botch_harm": "Harm on a Critical Failure",
+            "failure_harm": "Harm severity on a failure",
+            "botch_harm": "Harm severity on a Critical Failure",
         }
         help_texts = {
             "rank": "1 is the weakest step. A higher rank is a stronger charge.",
             "starts_at": "The least charge a room holds in a resonance to read as this step.",
+            "failure_harm": (
+                "Severity the harm condition is applied at on a failed resist. Blank: no harm."
+            ),
+            "botch_harm": (
+                "Severity the harm condition is applied at on a Critical Failure. Blank: no harm."
+            ),
         }
 
 
@@ -4288,7 +4322,6 @@ class ResonanceEnvironmentConfigForm(forms.ModelForm):
         labels = {
             "resist_check_type": "Resist check",
             "resist_fatigue_cost": "Mental fatigue per resist",
-            "harm_damage_type": "Harm damage type",
         }
         help_texts = {
             "resist_check_type": (
@@ -4296,7 +4329,6 @@ class ResonanceEnvironmentConfigForm(forms.ModelForm):
                 "the cast adds one."
             ),
             "resist_fatigue_cost": "Charged for every resist and Break Free roll.",
-            "harm_damage_type": "The type of the harm a place deals. It never kills.",
         }
 
 
@@ -4343,7 +4375,6 @@ class ResonanceEnvironmentConfigAdmin(admin.ModelAdmin):
     _RESIST_FIELDS = (
         "resist_check_type",
         "resist_fatigue_cost",
-        "harm_damage_type",
     )
 
     def get_fieldsets(self, request, obj=None):

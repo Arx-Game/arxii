@@ -546,6 +546,14 @@ SETTER_SOURCES: tuple[SetterSource, ...] = (
         related=_PAIRING_RELATED,
     ),
     SetterSource(
+        "place harm condition",
+        AffinityInteraction,
+        "harm_condition",
+        _fixed("on a caster a charged place harms"),
+        label=_pairing_label,
+        related=_PAIRING_RELATED,
+    ),
+    SetterSource(
         _CONFIG,
         AudereThreshold,
         "audere_condition",

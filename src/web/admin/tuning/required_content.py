@@ -2461,6 +2461,37 @@ def _probe_soulfray_death_risk() -> ProbeResult:
     )
 
 
+def _probe_place_harm_condition() -> ProbeResult:
+    """No pairing that tests a cast and harms is left without a harm condition (#3771).
+
+    Consumer: `world/magic/services/place_conditions.py harm_from_place()`. A pairing tests
+    a cast when it names a place condition and harms when its kind is not Corrupt; with no
+    harm condition it deals nothing. With no such pairing there is nothing to name.
+    """
+    from world.magic.constants import AffinityInteractionKind  # noqa: PLC0415
+    from world.magic.models import AffinityInteraction  # noqa: PLC0415
+
+    unnamed = (
+        AffinityInteraction.objects.filter(
+            place_condition__isnull=False, harm_condition__isnull=True
+        )
+        .exclude(kind=AffinityInteractionKind.CORRUPT)
+        .select_related("source_affinity", "environment_affinity")
+        .order_by("pk")
+    )
+    names = tuple(
+        f"{row.source_affinity.name} casters in {row.environment_affinity.name} places"
+        for row in unnamed
+    )
+    if not names:
+        return ProbeResult(present=True)
+    return ProbeResult(
+        present=False,
+        missing=names,
+        detail=f"No harm condition on the pairing for {', '.join(names)}.",
+    )
+
+
 def _probe_drift_correction_config() -> ProbeResult:
     """The drift correction rite has a rite, a check type, and a share for every tier (#4733).
 
@@ -6524,22 +6555,18 @@ def _declarations() -> tuple[ContentDependency, ...]:
             admin_model="Affinity",
         ),
         ContentDependency(
-            key="place-harm-damage-type",
-            label="The damage type of a place's harm",
+            key="place-harm-condition",
+            label="A harm condition on each place pairing that harms",
             tier=DependencyTier.TUNING,
             consumer=(
-                "world/magic/services/place_conditions.py, "
-                "ResonanceEnvironmentConfig.harm_damage_type"
+                "world/magic/services/place_conditions.py, AffinityInteraction.harm_condition"
             ),
             consequence=(
-                "Harm a place deals a player has no type of its own: it counts as physical "
-                "damage, so her physical resistance reduces it."
+                "A place of that pairing harms nobody: a player who fails to resist it at "
+                "the second stage loses no health."
             ),
-            probe=FilteredRowProbe(
-                label="ResonanceEnvironmentConfig",
-                filters=(("harm_damage_type__isnull", False),),
-                absent_detail="The resonance environment config has no harm damage type.",
-            ),
+            probe=CustomProbe(fn=_probe_place_harm_condition),
+            admin_model="AffinityInteraction",
         ),
         ContentDependency(
             key="beginnings-ritual-grants",

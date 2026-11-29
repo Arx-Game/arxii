@@ -185,7 +185,9 @@ def place_hint_lines(
             if test.pairing.kind == AffinityInteractionKind.CORRUPT:
                 if own_cast and test.step.kindled_strength_id is not None:
                     texts.append(_PLACE_ADDS_LINE)
-            elif test.step.failure_harm or test.step.botch_harm:
+            elif test.pairing.harm_condition_id is not None and (
+                test.step.failure_harm or test.step.botch_harm
+            ):
                 texts.append(_PLACE_HARMS_LINE)
         for text in texts:
             lines.setdefault(text, PlaceStage(test.stage))

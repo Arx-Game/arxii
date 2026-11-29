@@ -62,18 +62,18 @@ class Migration(migrations.Migration):
                     "failure_harm",
                     models.PositiveSmallIntegerField(
                         blank=True,
-                        help_text="Health a failed resist costs. Blank: no harm.",
+                        help_text="Severity the harm condition is applied at on a failed resist. Blank: no harm.",
                         null=True,
-                        verbose_name="Harm on a failure",
+                        verbose_name="Harm severity on a failure",
                     ),
                 ),
                 (
                     "botch_harm",
                     models.PositiveSmallIntegerField(
                         blank=True,
-                        help_text="Health a critically failed resist costs. Blank: no harm.",
+                        help_text="Severity the harm condition is applied at on a critically failed resist. Blank: no harm.",
                         null=True,
-                        verbose_name="Harm on a critical failure",
+                        verbose_name="Harm severity on a critical failure",
                     ),
                 ),
             ],
@@ -130,6 +130,19 @@ class Migration(migrations.Migration):
         migrations.RemoveConstraint(
             model_name="primumsighting",
             name="magic_primumsighting_unique",
+        ),
+        migrations.AddField(
+            model_name="affinityinteraction",
+            name="harm_condition",
+            field=models.ForeignKey(
+                blank=True,
+                help_text="Applied when a caster fails a second-stage resist of a place that does not corrupt, with the charge step's harm as its severity. Its own trigger deals the damage. Blank: no harm.",
+                null=True,
+                on_delete=django.db.models.deletion.PROTECT,
+                related_name="+",
+                to="arxii.conditiontemplate",
+                verbose_name="Harm condition",
+            ),
         ),
         migrations.AddField(
             model_name="affinityinteraction",
@@ -212,19 +225,6 @@ class Migration(migrations.Migration):
                 on_delete=django.db.models.deletion.CASCADE,
                 related_name="charge_sightings",
                 to="arxii.resonance",
-            ),
-        ),
-        migrations.AddField(
-            model_name="resonanceenvironmentconfig",
-            name="harm_damage_type",
-            field=models.ForeignKey(
-                blank=True,
-                help_text="The damage type the harm from a failed resist is dealt as. Can be blank.",
-                null=True,
-                on_delete=django.db.models.deletion.SET_NULL,
-                related_name="+",
-                to="arxii.damagetype",
-                verbose_name="Damage type of a place's harm",
             ),
         ),
         migrations.AddField(
