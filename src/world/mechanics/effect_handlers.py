@@ -430,6 +430,8 @@ def apply_resolved_damage(
     target: "ObjectDB",  # noqa: OBJECTDB_PARAM
     amount: int,
     damage_type: "DamageType | None",
+    *,
+    lethal: bool = True,
 ) -> int:
     """Apply a resolved (post-interpose, if any) damage amount to *target*'s health.
 
@@ -437,6 +439,10 @@ def apply_resolved_damage(
     vitals debit, survivability consequences. Used both by the immediate path (no
     reactive beat needed) and by ``world.scenes.sudden_harm.resolve_pending_interpose_harm``
     (post-interpose resolution). Returns the actual amount dealt (0 if fully absorbed).
+
+    ``lethal=False`` (a place's harm, #3771) never kills: health stops at 1, the death step
+    is skipped and the wound and knockout steps run as usual. A target already at 0 health or
+    below takes nothing.
     """
     from world.conditions.services import (  # noqa: PLC0415
         resolve_damage_type_resistance,
@@ -450,6 +456,8 @@ def apply_resolved_damage(
     # Untyped damage is Physical (#4742).
     damage_type = resolved_damage_type(damage_type)
     with coherence_cache_scope():
+        if not lethal and target.sheet_data.vitals.health <= 0:
+            return 0
         effective = amount
         if hasattr(target, "threads"):
             effective = apply_damage_reduction_from_threads(target, effective)
@@ -461,12 +469,15 @@ def apply_resolved_damage(
 
         vitals = target.sheet_data.vitals
         vitals.health -= effective
+        if not lethal:
+            vitals.health = max(vitals.health, 1)
         vitals.save(update_fields=["health"])
 
         process_damage_consequences(
             character_sheet=target.sheet_data,
             damage_dealt=effective,
             damage_type=damage_type,
+            spare_death=not lethal,
         )
         return effective
 

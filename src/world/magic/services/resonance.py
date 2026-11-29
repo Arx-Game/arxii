@@ -100,6 +100,7 @@ if TYPE_CHECKING:
     )
     from world.magic.models.power_config import CapabilityPowerConfig
     from world.magic.models.threads import ThreadPullEffect
+    from world.magic.services.threads import PullCostTotals
     from world.magic.types import PullActionContext
     from world.magic.types.burn import BurnValuation
     from world.magic.types.kindling import KindledResonance
@@ -1785,19 +1786,31 @@ def _payer_options_per_thread(  # noqa: PLR0913 - one preview's whole resolution
     the level they are read at. A resonance the thread holds no row for lists no perks and
     reads the thread's own level. A kindled resonance's option carries its strength (#5124) and
     its perks at the higher level that strength reads; ``level_read`` stays the thread's real
-    read, since players never see the pull levels.
+    read, since players never see the pull levels. An option also says when a place tests its
+    affinity here (#3771): every deliberate pull, in a fight, on a cast or on a social action,
+    rolls to resist it.
     """
+    from world.magic.services.surroundings import (  # noqa: PLC0415
+        card_place_tests,
+        place_hint_texts,
+    )
+
+    tests = card_place_tests(character_sheet.character)
     each = get_pull_cost(tier, None).resonance_cost
     held = list(
         CharacterResonance.objects.filter(character_sheet=character_sheet)
         .select_related("resonance")
         .order_by("resonance__name")
     )
+    place_hints = {
+        cr.resonance_id: " ".join(place_hint_texts(tests, cr.resonance, own_cast=False))
+        for cr in held
+    }
     return [
         ThreadPayerPreview(
             thread_id=thread.pk,
             options=_options_for_thread(
-                character_sheet, tier, thread, held, each, in_combat, target, kindled
+                character_sheet, tier, thread, held, each, in_combat, target, kindled, place_hints
             ),
         )
         for thread in threads
@@ -1813,6 +1826,7 @@ def _options_for_thread(  # noqa: PLR0913 - one preview row's whole resolution c
     in_combat: bool,
     target: ObjectDB | None,
     kindled: PullKindling,
+    place_hints: Mapping[int, str],
 ) -> list[PayerOption]:
     """One thread's payer options, the stronger one marked (#5231).
 
@@ -1842,6 +1856,7 @@ def _options_for_thread(  # noqa: PLR0913 - one preview row's whole resolution c
             level_read=reads[i],
             kindled_strength=kindled.tiers.get(cr.resonance_id),
             stronger=stronger[i],
+            place_hint=place_hints[cr.resonance_id],
         )
         for i, cr in enumerate(held)
     ]
@@ -2047,8 +2062,118 @@ def _lock_pull_resonances(  # noqa: PLR0913 - the pull's whole payer declaration
     return costs, held
 
 
+def _require_pull_declared(
+    character_sheet: CharacterSheet,
+    tier: int,
+    threads: list[Thread],
+    action_context: PullActionContext,
+) -> PullCostTotals:
+    """The checks a pull passes before anything is locked; its cost totals.
+
+    Raises:
+        ProtagonismLockedError: The character is locked.
+        InvalidImbueAmount: No threads, a tier with no price, or a thread that is not hers or
+            not in the action (``_validate_pull_threads_for_commit``).
+    """
+    from world.magic.exceptions import ProtagonismLockedError  # noqa: PLC0415
+
+    if character_sheet.is_protagonism_locked:
+        raise ProtagonismLockedError
+
+    if not threads:
+        msg = "Must pull at least one thread."
+        raise InvalidImbueAmount(msg)
+
+    totals = pull_cost_totals(tier, len(threads))
+
+    _validate_pull_threads_for_commit(threads, character_sheet, action_context)
+    return totals
+
+
+def _lock_pull_anima(character_sheet: CharacterSheet, anima_total: int) -> CharacterAnima | None:
+    """Lock and check the anima a pull spends; None when it spends none.
+
+    Raises:
+        ResonanceInsufficient: Her anima is below the cost.
+    """
+    if anima_total <= 0:
+        return None
+    anima = CharacterAnima.objects.select_for_update().get(
+        character=character_sheet,
+    )
+    if anima.current < anima_total:
+        msg = "Insufficient anima for this pull."
+        raise ResonanceInsufficient(msg)
+    return anima
+
+
+def _require_pull_effect(
+    threads: list[Thread],
+    resolved: list[ResolvedPullEffect],
+    payers: Mapping[int, ResonanceModel] | None,
+) -> None:
+    """Refuse a pull that would do nothing.
+
+    A thread paid by a resonance it holds no row for is an ordinary pull with no perks
+    (#5123, ruling 13): the player chose it, so an empty effect list is not a refusal.
+
+    Raises:
+        InvalidImbueAmount: No effect applies and every payer reads its thread.
+    """
+    applicable = [e for e in resolved if not e.inactive]
+    perkless = any(payer_level_read(t, pull_payer(t, payers)) is None for t in threads)
+    if not applicable and not perkless:
+        msg = "This pull would have no effect on that action."
+        raise InvalidImbueAmount(msg)
+
+
 @transaction.atomic
-def spend_resonance_for_pull(  # noqa: PLR0913, C901
+def ensure_pull_can_be_charged(  # noqa: PLR0913 - the pull's declaration, as the charge takes it
+    character_sheet: CharacterSheet,
+    tier: int,
+    threads: list[Thread],
+    action_context: PullActionContext,
+    *,
+    burn: int = 0,
+    burn_resonance: ResonanceModel | None = None,
+    payers: Mapping[int, ResonanceModel] | None = None,
+    beseech_bonus: int = 0,
+) -> None:
+    """Raise what ``spend_resonance_for_pull`` would refuse this pull with, spending nothing.
+
+    For a caller that has to do something it cannot take back before the charge, such as a
+    cast rolling to resist a place (#3771). Rolls nothing. A pull that beseeches is not
+    checked for having an effect, because the petition that may raise it is not rolled yet.
+
+    Raises:
+        ProtagonismLockedError, InvalidImbueAmount, PullValidationError,
+        ResonanceInsufficient: As ``spend_resonance_for_pull``.
+    """
+    totals = _require_pull_declared(character_sheet, tier, threads, action_context)
+    _lock_pull_resonances(character_sheet, tier, threads, max(burn, 0), burn_resonance, payers)
+    _lock_pull_anima(character_sheet, totals.anima)
+    if beseech_bonus > 0:
+        return
+    resolved = resolve_pull_effects(
+        threads,
+        tier,
+        in_combat=action_context.combat_encounter is not None,
+        target=action_context.target,
+        character_sheet=character_sheet,
+        payers=payers,
+        kindled=pull_kindling(character_sheet, action_context.participant),
+    )
+    _require_pull_effect(
+        threads,
+        _fold_distinction_pull_bonus(
+            resolved, character_sheet=character_sheet, threads=threads, payers=payers
+        ),
+        payers,
+    )
+
+
+@transaction.atomic
+def spend_resonance_for_pull(  # noqa: PLR0913
     character_sheet: CharacterSheet,
     tier: int,
     threads: list[Thread],
@@ -2117,18 +2242,7 @@ def spend_resonance_for_pull(  # noqa: PLR0913, C901
         ResonanceInsufficient: a resonance's balance below its cost, or insufficient
             anima.
     """
-    from world.magic.exceptions import ProtagonismLockedError  # noqa: PLC0415
-
-    if character_sheet.is_protagonism_locked:
-        raise ProtagonismLockedError
-
-    if not threads:
-        msg = "Must pull at least one thread."
-        raise InvalidImbueAmount(msg)
-
-    totals = pull_cost_totals(tier, len(threads))
-
-    _validate_pull_threads_for_commit(threads, character_sheet, action_context)
+    totals = _require_pull_declared(character_sheet, tier, threads, action_context)
 
     burn = max(burn, 0)
     costs, held = _lock_pull_resonances(
@@ -2143,15 +2257,7 @@ def spend_resonance_for_pull(  # noqa: PLR0913, C901
     anima_total = totals.anima
     if anima_cost_override is not None:
         anima_total = anima_cost_override
-    if anima_total > 0:
-        anima = CharacterAnima.objects.select_for_update().get(
-            character=character_sheet,
-        )
-        if anima.current < anima_total:
-            msg = "Insufficient anima for this pull."
-            raise ResonanceInsufficient(msg)
-    else:
-        anima = None
+    anima = _lock_pull_anima(character_sheet, anima_total)
 
     in_combat = action_context.combat_encounter is not None
     kindled = pull_kindling(character_sheet, action_context.participant)
@@ -2176,13 +2282,7 @@ def spend_resonance_for_pull(  # noqa: PLR0913, C901
     )
     resolved = [*_scaled_by_worth(resolved, payers, worth), *with_bonus[len(resolved) :]]
 
-    applicable = [e for e in resolved if not e.inactive]
-    # A thread paid by a resonance it holds no row for is an ordinary pull with no perks
-    # (#5123, ruling 13): the player chose it, so an empty effect list is not a refusal.
-    perkless = any(payer_level_read(t, pull_payer(t, payers)) is None for t in threads)
-    if not applicable and not perkless:
-        msg = "This pull would have no effect on that action."
-        raise InvalidImbueAmount(msg)
+    _require_pull_effect(threads, resolved, payers)
 
     # Persist combat pull FIRST so the unique-key check fires before any
     # debit hits the DB. This keeps the in-memory cr / anima instances

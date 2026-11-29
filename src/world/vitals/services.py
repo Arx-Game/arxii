@@ -916,6 +916,7 @@ def process_damage_consequences(  # noqa: PLR0913 - each param is a distinct sur
     extra_modifiers: int = 0,
     combat_interaction_factory: Callable[[], Interaction] | None = None,
     source_character: ObjectDB | None = None,  # noqa: OBJECTDB_PARAM
+    spare_death: bool = False,
 ) -> DamageConsequenceResult:
     """Process survivability consequences after damage is applied.
 
@@ -951,6 +952,7 @@ def process_damage_consequences(  # noqa: PLR0913 - each param is a distinct sur
             skipped — the exactly-one-source constraint forbids a sourceless
             record. Recording is a pure side effect and never changes the
             returned DamageConsequenceResult.
+        spare_death: Skip the death step, for damage that never kills (#3771).
     """
     if character_sheet is None:
         return DamageConsequenceResult(message="No vitals found")
@@ -1002,7 +1004,7 @@ def process_damage_consequences(  # noqa: PLR0913 - each param is a distinct sur
     )
 
     # 2. Death check (health <= 0)
-    if _process_death_tier(
+    if not spare_death and _process_death_tier(
         character_sheet=character_sheet,
         result=result,
         damage_type=damage_type,

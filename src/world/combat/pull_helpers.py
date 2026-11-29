@@ -415,7 +415,9 @@ def commit_combat_pull(  # noqa: PLR0913 - one declaration plus the cast it belo
             #4736). A burn is paid once and strains only that action.
         deliberate: False for a reflexive pull (the automatic defensive one), which a
             place that tests casts does not test (#3771). A deliberate pull rolls one
-            resist for each paying affinity the place tests, once the pull is paid.
+            resist for each paying affinity the place tests, once the pull is paid; a failed
+            second-stage roll against a place that does not corrupt harms at once, never
+            killing. A pull's own roll adds nothing to any cast.
 
     Raises:
         ActionDispatchError(PULL_ALREADY_COMMITTED): When the
@@ -498,13 +500,18 @@ def commit_combat_pull(  # noqa: PLR0913 - one declaration plus the cast it belo
 
         announce_burn(sheet.character, burn_result)
     if deliberate:
+        from world.magic.services.place_conditions import (  # noqa: PLC0415
+            harm_for_severe_resists,
+        )
         from world.magic.services.techniques import resist_place_for_affinities  # noqa: PLC0415
         from world.magic.types.pull import pull_payer  # noqa: PLC0415
 
-        resist_place_for_affinities(
+        rolled = resist_place_for_affinities(
             sheet.character,
             {pull_payer(thread, cast_pull.payers).affinity_id for thread in cast_pull.threads},
         )
+        # A pull paid at declaration has no cast of its own to wait for: harm lands now.
+        harm_for_severe_resists(sheet.character, rolled)
     return result
 
 

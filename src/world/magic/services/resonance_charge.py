@@ -101,13 +101,14 @@ def place_added_share(sheet: CharacterSheet, affinity: Affinity) -> int | None:
     The ``added_share`` of the place's charge step (``place_charge_step``), while an active
     ``PLACE_CHARGED`` kindling row covers the affinity: a row for the whole affinity, or one
     naming a resonance of it. None where no such place holds her, which a caller can tell
-    from a step that adds 0.
+    from a step that adds 0. A step with no kindled strength adds nothing, whatever its
+    ``added_share`` says.
     """
     room = sheet.character.location
     if room is None:
         return None
     step = place_charge_step(room, affinity)
-    if step is None:
+    if step is None or step.kindled_strength_id is None:
         return None
     covered = KindlingSituation.objects.filter(
         Q(for_affinity=affinity) | Q(resonance__affinity=affinity),

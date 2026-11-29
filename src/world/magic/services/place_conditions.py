@@ -10,8 +10,10 @@ leaves, and nobody can earn Fortified. No affinity or condition is named here.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
+from django.core.exceptions import ObjectDoesNotExist
 from django.db import transaction
 
 from actions.constants import ActionCategory
@@ -35,9 +37,14 @@ from world.magic.constants import (
     PlaceStage,
     ResistResult,
 )
-from world.magic.models import AffinityInteraction, ScenePlaceStage
+from world.magic.models import AffinityInteraction, KindledStrengthTier, ScenePlaceStage
 from world.magic.services.acting_aura import acting_aura
-from world.magic.services.resonance_charge import place_charge_step
+from world.magic.services.power_terms import kindled_cast_strength
+from world.magic.services.resonance_charge import (
+    place_charge_step,
+    place_resonance,
+    place_share_percent,
+)
 from world.magic.services.resonance_checks import affinity_skill_terms
 from world.magic.services.resonance_environment import (
     get_resonance_environment_config,
@@ -53,7 +60,7 @@ if TYPE_CHECKING:
 
     from world.checks.types import ExtraTraitTerm
     from world.conditions.models import ConditionInstance, ConditionTemplate
-    from world.magic.models import ResonanceChargeStep
+    from world.magic.models import Resonance, ResonanceChargeStep
     from world.scenes.models import Scene
 
 _UNCHANGED_LINE = "Your stage does not change."
@@ -63,6 +70,9 @@ _NOTHING_ADDED_LINE = "Nothing is added to this cast."
 _FORTIFIED_LINE = "You are Fortified against this place for the rest of the scene."
 _WORSE_ADDS_LINE = "The place weakens this cast more. From now on a failed resist adds the Abyss."
 _WORSE_HARMS_LINE = "The place weakens this cast more. From now on a failed resist harms you."
+_ADDED_LINE = "The Abyss is added to this cast."
+_MORE_ADDED_LINE = "More of the Abyss is added to this cast."
+_HARMED_LINE = "The place harms you."
 
 _FAILURES = (ResistResult.FAILURE, ResistResult.CRITICAL_FAILURE)
 
@@ -515,6 +525,112 @@ def resist(
         lines=lines,
         fatigue_charged=charged,
     )
+
+
+def _tell(
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - a character
+    resisted: PlaceResist,
+    line: str,
+) -> PlaceResist:
+    """Send ``line`` to the character and return ``resisted`` carrying it."""
+    character.msg(line)
+    return replace(resisted, lines=(*resisted.lines, line))
+
+
+def abyss_for_cast(
+    sheet: CharacterSheet,
+    resisted: PlaceResist,
+) -> tuple[Resonance, int] | None:
+    """The resonance a failed resist adds to a cast, and the cast power it adds.
+
+    The resonance is the one of the place's affinity the room holds most of. The power is its
+    kindled cast power at the strength of the room's step, counted at the character's share of
+    that affinity there (``place_share_percent``, which may pass 100). A Critical Failure
+    reads the next strength rank up, or the step's own when none is written above it.
+
+    The caller decides whether the roll adds anything (``severe`` on a pairing that
+    corrupts) and scales the power by the affinity's worth roll.
+
+    Returns:
+        None when the room holds no such resonance, its step kindles none, or the place adds
+        no share to the character.
+    """
+    room = sheet.character.location
+    if room is None:
+        return None
+    resonance = place_resonance(room, resisted.test.pairing.environment_affinity)
+    tier = resisted.test.step.kindled_strength
+    if resonance is None or tier is None:
+        return None
+    share = place_share_percent(sheet, resonance.affinity)
+    if share is None:
+        return None
+    if resisted.result == ResistResult.CRITICAL_FAILURE:
+        higher = [row for row in KindledStrengthTier.objects.all() if row.rank > tier.rank]
+        tier = min(higher, key=lambda row: row.rank, default=tier)
+    return resonance, kindled_cast_strength(resonance, tier) * share // 100
+
+
+def tell_abyss_added(
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - a character
+    resisted: PlaceResist,
+) -> PlaceResist:
+    """Tell the character the Abyss is added to their cast; more of it on a Critical Failure."""
+    critical = resisted.result == ResistResult.CRITICAL_FAILURE
+    return _tell(character, resisted, _MORE_ADDED_LINE if critical else _ADDED_LINE)
+
+
+def harm_from_place(
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - a character
+    resisted: PlaceResist,
+) -> int:
+    """Deal the harm the step sets for this result, which never kills.
+
+    A Critical Failure costs the step's ``botch_harm`` and any other result its
+    ``failure_harm``; a blank one is no harm. The caller decides whether the roll harms at
+    all (``severe`` on a pairing that does not corrupt).
+
+    Returns:
+        The damage dealt: 0 with no harm set, no vitals, health already at 0 or below, or all
+        of it absorbed.
+    """
+    step = resisted.test.step
+    critical = resisted.result == ResistResult.CRITICAL_FAILURE
+    amount = step.botch_harm if critical else step.failure_harm
+    sheet = _sheet_of(character)
+    if not amount or sheet is None:
+        return 0
+    try:
+        _ = sheet.vitals
+    except ObjectDoesNotExist:
+        return 0
+    from world.mechanics.effect_handlers import apply_resolved_damage  # noqa: PLC0415
+
+    config = get_resonance_environment_config()
+    return apply_resolved_damage(character, amount, config.harm_damage_type, lethal=False)
+
+
+def harm_for_severe_resists(
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - a character
+    resists: Sequence[PlaceResist],
+) -> tuple[PlaceResist, ...]:
+    """Harm the character for each failed second-stage resist of a place that does not corrupt.
+
+    Returns:
+        ``resists`` in order; each one that dealt damage now carries the line saying so, which
+        has been sent.
+    """
+    harmed: list[PlaceResist] = []
+    for resisted in resists:
+        if (
+            resisted.severe
+            and resisted.test.pairing.kind != AffinityInteractionKind.CORRUPT
+            and harm_from_place(character, resisted) > 0
+        ):
+            harmed.append(_tell(character, resisted, _HARMED_LINE))
+        else:
+            harmed.append(resisted)
+    return tuple(harmed)
 
 
 def reset_place_stages_for_room(room: ObjectDB) -> None:  # noqa: OBJECTDB_PARAM - a room
