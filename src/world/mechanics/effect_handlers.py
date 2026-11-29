@@ -1,5 +1,6 @@
 """Handlers for applying consequence effects from challenge resolution."""
 
+from functools import partial
 import logging
 from typing import TYPE_CHECKING
 
@@ -473,11 +474,17 @@ def apply_resolved_damage(
             vitals.health = max(vitals.health, 1)
         vitals.save(update_fields=["health"])
 
-        process_damage_consequences(
+        # Only a harm that cannot kill names ``spare_death``: lethal damage calls the
+        # pipeline as it always has.
+        consequences = (
+            process_damage_consequences
+            if lethal
+            else partial(process_damage_consequences, spare_death=True)
+        )
+        consequences(
             character_sheet=target.sheet_data,
             damage_dealt=effective,
             damage_type=damage_type,
-            spare_death=not lethal,
         )
         return effective
 
