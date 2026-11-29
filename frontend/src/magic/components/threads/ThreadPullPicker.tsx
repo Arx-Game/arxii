@@ -125,6 +125,8 @@ function useRowTierPreviews(
 
   useEffect(() => {
     let ignore = false;
+    // A refusal answers the inputs it was asked with, so new inputs start without one.
+    setRefusals({});
 
     const PAID_TIERS: PaidTier[] = [1, 2, 3];
     for (const tier of PAID_TIERS) {
@@ -145,9 +147,10 @@ function useRowTierPreviews(
           }
         })
         .catch((error: unknown) => {
-          // The preview stays null, so the tier remains tentatively enabled.
+          // No preview for a refused tier, so it remains tentatively enabled.
           if (!ignore) {
             const message = extractErrorMessage(error, 'Failed to preview pull effects');
+            setPreviews((prev) => ({ ...prev, [tier]: null }));
             setRefusals((prev) => ({ ...prev, [tier]: message }));
           }
         });

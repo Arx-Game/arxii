@@ -344,6 +344,45 @@ describe('ThreadPullPicker — a refused tier', () => {
       expect(screen.getByTestId(`tier-btn-7-${tier}`)).toBeEnabled();
     }
   });
+
+  it('drops an earlier refusal while the preview for new inputs is pending', async () => {
+    mockApplicable([makeApplicabilityRow(7, true)]);
+    mockThreads([makeThread({ id: 7 })]);
+    const detail = 'That pull tier is not available yet.';
+    mockedPreviewPull.mockRejectedValue(new ApiError(detail, { status: 400, detail }));
+    const { rerender } = render(
+      <ThreadPullPicker {...defaultProps({ selectedPulls: { 7: 1 } })} />,
+      { wrapper: createWrapper() }
+    );
+    expect(await screen.findByRole('alert')).toHaveTextContent(detail);
+
+    mockedPreviewPull.mockReturnValue(new Promise(() => {}));
+    rerender(
+      <ThreadPullPicker {...defaultProps({ characterSheetId: 101, selectedPulls: { 7: 1 } })} />
+    );
+
+    expect(screen.getByText('Loading preview…')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('shows a refusal for new inputs in place of the earlier preview', async () => {
+    mockApplicable([makeApplicabilityRow(7, true)]);
+    mockThreads([makeThread({ id: 7 })]);
+    const { rerender } = render(
+      <ThreadPullPicker {...defaultProps({ selectedPulls: { 7: 1 } })} />,
+      { wrapper: createWrapper() }
+    );
+    expect(await screen.findByText('−4 resonance · −2 anima')).toBeInTheDocument();
+
+    const detail = 'That pull tier is not available yet.';
+    mockedPreviewPull.mockRejectedValue(new ApiError(detail, { status: 400, detail }));
+    rerender(
+      <ThreadPullPicker {...defaultProps({ characterSheetId: 101, selectedPulls: { 7: 1 } })} />
+    );
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(detail);
+    expect(screen.queryByText('−4 resonance · −2 anima')).not.toBeInTheDocument();
+  });
 });
 
 describe('ThreadPullPicker — all-tier previews on mount (Fix 1)', () => {
