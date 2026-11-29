@@ -2,13 +2,15 @@
 
 from django.contrib import admin
 
+from web.admin.help_text import LiteralHelpTextMixin
 from world.projects.models import ContributionMethod, ProjectKindResonanceAward
 
 
 @admin.register(ContributionMethod)
-class ContributionMethodAdmin(admin.ModelAdmin):
+class ContributionMethodAdmin(LiteralHelpTextMixin, admin.ModelAdmin):
     """Staff author the per-ProjectKind, check-based contribution methods (#1574)."""
 
+    literal_help_fields = ("name",)
     list_display = ("name", "kind", "check_type", "ap_cost", "progress_on_success", "is_active")
     list_filter = ("kind", "is_active")
     search_fields = ("name",)

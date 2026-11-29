@@ -12,6 +12,7 @@ from django.forms import BaseInlineFormSet, ModelForm
 from django.http import HttpRequest
 from django.utils.html import format_html
 
+from web.admin.help_text import LiteralHelpTextMixin
 from world.admin_utils import OneRowPerFormSet
 from world.roster.models import (
     Family,
@@ -132,7 +133,8 @@ class FamilyAdmin(admin.ModelAdmin):
 
 
 @admin.register(FamilyKind)
-class FamilyKindAdmin(admin.ModelAdmin):
+class FamilyKindAdmin(LiteralHelpTextMixin, admin.ModelAdmin):
+    literal_help_fields = ("styles_as_house",)
     list_display = ["name", "styles_as_house", "is_active", "sort_order"]
     list_editable = ["styles_as_house", "is_active", "sort_order"]
     search_fields = ["name"]
