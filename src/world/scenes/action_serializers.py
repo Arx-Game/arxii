@@ -860,10 +860,11 @@ class TechniqueResultSerializer(serializers.Serializer):
     # #5018: what calling up her gift's substance took on this cast, if anything.
     substance_call_up = serializers.SerializerMethodField()
     # #5123: the sentences an unsettled caster is told about her focus on this cast, the
-    # same ones telnet prints (empty when she was settled).
+    # same ones telnet prints (empty when she was settled, and for anyone but her player).
     focus_lines = serializers.SerializerMethodField()
     # #3771: the sentences the caster is told about her resist of a place that tests this
-    # cast, the same ones telnet prints (empty when nothing tested it).
+    # cast, the same ones telnet prints (empty when nothing tested it, and for anyone but
+    # the caster's player).
     place_lines = serializers.SerializerMethodField()
     # #5308: the sentence telling the caster what their affinity check made the cast worth, the
     # same one telnet prints (empty when every worth is 100).
@@ -884,15 +885,33 @@ class TechniqueResultSerializer(serializers.Serializer):
 
         if not isinstance(obj, TechniqueUseResult) or obj.focus is None:
             return []
+        if not self._reads_as_caster():
+            return []
         return list(obj.focus.lines)
 
     @extend_schema_field(serializers.ListField(child=serializers.CharField()))
     def get_place_lines(self, obj: object) -> list[str]:
         from world.magic.types import TechniqueUseResult  # noqa: PLC0415
 
-        if not isinstance(obj, TechniqueUseResult):
+        if not isinstance(obj, TechniqueUseResult) or not self._reads_as_caster():
             return []
         return [line for resisted in obj.place_resists for line in resisted.lines]
+
+    def _reads_as_caster(self) -> bool:
+        """Whether this payload goes to the caster's own player (#3771).
+
+        A cast another character accepts resolves on their request, and what the caster is
+        told about their own cast is not theirs to read. With no ``action_request`` in the
+        context the payload answers the caster's own cast.
+        """
+        action_request = self.context.get("action_request")
+        if action_request is None:
+            return True
+        request = self.context.get("request")
+        if request is None:
+            return False
+        player = current_player_of(action_request.initiator_persona.character_sheet)
+        return player is not None and request.user == player
 
     @extend_schema_field(SubstanceCallUpSerializer(allow_null=True))
     def get_substance_call_up(self, obj: object) -> dict | None:
