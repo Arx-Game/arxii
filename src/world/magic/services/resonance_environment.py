@@ -21,6 +21,7 @@ from world.checks.services import (
 )
 from world.checks.types import ResolutionContext
 from world.conditions.services import apply_condition, remove_condition
+from world.covenants.perks.constants import Situation
 from world.locations.constants import KeyType
 from world.locations.models import LocationValueModifier
 from world.locations.services import effective_value, effective_values_for_rooms
@@ -31,7 +32,11 @@ from world.magic.constants import (
     ResonanceDirection,
     ResonanceValence,
 )
-from world.magic.models import AffinityInteraction, ResonanceEnvironmentConfig
+from world.magic.models import (
+    AffinityInteraction,
+    KindlingSituation,
+    ResonanceEnvironmentConfig,
+)
 from world.magic.models.affinity import Affinity, Resonance
 from world.magic.models.aura import CharacterAura
 from world.magic.models.resonance_environment import ResonanceAlignmentBoonTier
@@ -578,6 +583,29 @@ def get_resonance_environment_config() -> ResonanceEnvironmentConfig:
     return cfg
 
 
+def place_kindles(affinity: Affinity) -> bool:
+    """Whether an active ``PLACE_CHARGED`` kindling row covers ``affinity`` (#3771): a row
+    for the whole affinity, or one naming a resonance of it."""
+    return KindlingSituation.objects.filter(
+        models.Q(for_affinity=affinity) | models.Q(resonance__affinity=affinity),
+        situation=Situation.PLACE_CHARGED,
+        is_active=True,
+    ).exists()
+
+
+def kindling_replaces_alignment(effect: ResonanceEnvironmentEffect) -> bool:
+    """Whether place kindling does the aligned job for this effect (#3771).
+
+    True when the caster's affinity is the place's own and a place kindling row covers it.
+    Such a caster gets no aligned power line and no aligned arrival boon.
+    """
+    source = effect.source_affinity
+    place = effect.environment_affinity
+    if source is None or place is None or source.pk != place.pk:
+        return False
+    return place_kindles(place)
+
+
 def clear_resonance_alignment(*, character_sheet: CharacterSheet) -> None:
     """Remove any resonance-alignment buff ConditionInstance from this character.
 
@@ -637,7 +665,8 @@ def refresh_resonance_alignment(*, character_sheet: CharacterSheet) -> None:
     2. Gate: character must be magically active (CharacterAura exists).
     3. Gate: character must have a location with a RoomProfile.
     4. Evaluate presence-time resonance environment (technique=None).
-    5. Gate: effect must be ALIGNED with magnitude > 0.
+    5. Gate: effect must be ALIGNED with magnitude > 0, and place kindling must not do its
+       job (``kindling_replaces_alignment``, #3771).
     6. Band-select the highest authored tier whose min_magnitude <= magnitude (in Python,
        using the ascending-ordered cached_alignment_boon_tiers list on the interaction).
     7. Apply the tier's ConditionTemplate to the character and strip its expiry, so it lasts
@@ -677,6 +706,8 @@ def refresh_resonance_alignment(*, character_sheet: CharacterSheet) -> None:
 
     # Step 5: must be ALIGNED with non-zero magnitude.
     if effect.valence != ResonanceValence.ALIGNED or effect.magnitude == 0:
+        return
+    if kindling_replaces_alignment(effect):
         return
 
     # Step 6: band-select highest tier whose min_magnitude <= effect.magnitude.
@@ -792,6 +823,7 @@ def resonance_environment_for_cast(
     ----------------
     - No CharacterAura         → inert (Quiescent caster; NPCs, unfinalized PCs)
     - magnitude == 0           → inert
+    - pairing has a place condition → inert (the resist of the place replaces it, #3771)
     - kind == CORRUPT          → inert (deferred; direction computed but not acted on here)
     - ALIGNED                  → inert (presence-tied boon; handled by T7)
     - OPPOSED + no pool        → inert (no authored content for this pairing yet)
@@ -820,6 +852,9 @@ def resonance_environment_for_cast(
     effect = _resolve_effect(effect, caster=caster, room=room, technique=technique)
 
     if not _is_opposed_backfire(effect):
+        return _INERT_CAST_RESULT
+    # #3771: a pairing with a place condition tests the cast with a resist instead.
+    if effect.interaction is not None and effect.interaction.place_condition_id is not None:
         return _INERT_CAST_RESULT
 
     # Interaction instance is carried on the primitive result — no re-query.

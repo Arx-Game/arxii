@@ -13,21 +13,20 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from django.db.models import Q
-
 from evennia_extensions.models import RoomProfile
 from world.character_sheets.models import CharacterSheet
 from world.checks.constants import PrimumRevealScope
-from world.covenants.perks.constants import Situation
 from world.magic.constants import TargetKind
 from world.magic.models import (
     CharacterResonance,
-    KindlingSituation,
     PrimumSighting,
     ResonanceChargeStep,
 )
 from world.magic.services.acting_aura import acting_aura
-from world.magic.services.resonance_environment import room_resonance_values
+from world.magic.services.resonance_environment import (
+    place_kindles,
+    room_resonance_values,
+)
 from world.magic.types.charge import ChargeSense
 
 if TYPE_CHECKING:
@@ -110,12 +109,7 @@ def place_added_share(sheet: CharacterSheet, affinity: Affinity) -> int | None:
     step = place_charge_step(room, affinity)
     if step is None or step.kindled_strength_id is None:
         return None
-    covered = KindlingSituation.objects.filter(
-        Q(for_affinity=affinity) | Q(resonance__affinity=affinity),
-        situation=Situation.PLACE_CHARGED,
-        is_active=True,
-    ).exists()
-    return step.added_share if covered else None
+    return step.added_share if place_kindles(affinity) else None
 
 
 def place_share_percent(sheet: CharacterSheet, affinity: Affinity) -> int | None:

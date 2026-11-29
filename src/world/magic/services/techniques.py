@@ -29,6 +29,7 @@ from world.magic.models import CharacterAnima, IntensityTier
 from world.magic.services.anima import deduct_anima
 from world.magic.services.resonance_environment import (
     evaluate_resonance_environment,
+    kindling_replaces_alignment,
     resonance_environment_for_cast,
 )
 from world.magic.services.soulfray import (
@@ -551,11 +552,14 @@ def _environment_amplifies(environment: ResonanceEnvironmentEffect | None) -> bo
       - ALIGNED persistent presence boon: applied as a ConditionInstance on move and
         already flows through the FLAT/condition stage; no entry here.
       - CORRUPT: deferred; no entry.
+      - A place that kindles the caster's own affinity (#3771): kindling raises the
+        resonance instead (``kindling_replaces_alignment``); no entry.
     """
     return (
         environment is not None
         and environment.kind == AffinityInteractionKind.AMPLIFY
         and environment.magnitude > 0
+        and not kindling_replaces_alignment(environment)
     )
 
 
