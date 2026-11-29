@@ -3232,6 +3232,10 @@ describe('YourTurn — compulsion', () => {
     wants: 'attack_opponent',
     wants_label: 'Attack an opponent',
     forced_burn_bands: [],
+    resonance_name: null,
+    break_free_mode: 'none',
+    break_free_check_name: null,
+    break_free_difficulty: null,
     attack_target_name: 'Bandit Captain',
     check_name: 'Resist compulsion',
     against: [

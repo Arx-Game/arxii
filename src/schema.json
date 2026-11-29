@@ -56137,12 +56137,34 @@ components:
             $ref: '#/components/schemas/ForcedBurnBand'
           description: The resist outcomes that burn part of her reach into a cast;
             mildest first.
+        resonance_name:
+          type: string
+          nullable: true
+          description: The resonance a resonance Compulsion presses; null for any
+            other want.
+        break_free_mode:
+          type: string
+          description: The BreakFreeMode value; none means the condition cannot be
+            shaken off.
+        break_free_check_name:
+          type: string
+          nullable: true
+          description: The check Break Free rolls; null when it cannot be shaken off.
+        break_free_difficulty:
+          type: integer
+          nullable: true
+          description: The Break Free check's difficulty in points; null when it cannot
+            be shaken off.
       required:
       - against
       - attack_target_name
+      - break_free_check_name
+      - break_free_difficulty
+      - break_free_mode
       - check_name
       - condition_name
       - forced_burn_bands
+      - resonance_name
       - wants
       - wants_label
     CompulsionActionCost:

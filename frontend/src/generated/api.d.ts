@@ -33306,6 +33306,14 @@ export interface components {
       wants: string;
       /** @description The resist outcomes that burn part of her reach into a cast; mildest first. */
       forced_burn_bands: components['schemas']['ForcedBurnBand'][];
+      /** @description The resonance a resonance Compulsion presses; null for any other want. */
+      resonance_name: string | null;
+      /** @description The BreakFreeMode value; none means the condition cannot be shaken off. */
+      break_free_mode: string;
+      /** @description The check Break Free rolls; null when it cannot be shaken off. */
+      break_free_check_name: string | null;
+      /** @description The Break Free check's difficulty in points; null when it cannot be shaken off. */
+      break_free_difficulty: number | null;
     };
     /** @description One action's cost under a compulsion (#4802). Schema-only. */
     CompulsionActionCost: {

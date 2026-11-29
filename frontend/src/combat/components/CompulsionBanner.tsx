@@ -7,6 +7,7 @@
  */
 
 import type { ReactNode } from 'react';
+import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { components } from '@/generated/api';
 
@@ -44,27 +45,72 @@ function forcedBurnSentence(compulsion: Compulsion): string {
     .join(', ');
 }
 
-function ResonanceCompulsionBanner({ compulsion }: { compulsion: Compulsion }) {
+interface BreakFreeProps {
+  /** Attempts Break Free; the banner shows the button only when a caller supplies this. */
+  onBreakFree?: () => void;
+  breakFreePending?: boolean;
+}
+
+function ResonanceCompulsionBanner({
+  compulsion,
+  onBreakFree,
+  breakFreePending,
+}: { compulsion: Compulsion } & BreakFreeProps) {
   const bands = forcedBurnSentence(compulsion);
+  const canBreakFree =
+    compulsion.break_free_check_name !== null && compulsion.break_free_difficulty !== null;
   return (
     <output
       data-testid="compulsion-banner"
       className="block space-y-0.5 rounded-md border border-red-500/60 bg-red-50 px-3 py-2 text-sm dark:bg-red-950/40"
     >
       <span className="block font-semibold text-red-800 dark:text-red-300">
-        {compulsion.condition_name} compels: work a resonance into your magic.
+        {compulsion.condition_name} compels: work {compulsion.resonance_name ?? 'a resonance'} into
+        your magic.
       </span>
       <span className="block text-red-900 dark:text-red-200" data-testid="compulsion-forced-burn">
         Each cast with a pulled thread needs a {compulsion.check_name} check.
         {bands && ` Fail it and part of your burn reach goes in anyway: ${bands}.`}
       </span>
+      {canBreakFree && (
+        <span
+          className="flex flex-wrap items-center justify-between gap-2 text-red-900 dark:text-red-200"
+          data-testid="compulsion-break-free"
+        >
+          <span>
+            Break Free: a {compulsion.break_free_check_name} check, difficulty{' '}
+            {compulsion.break_free_difficulty}. Pass, and it stays off until this scene ends.
+          </span>
+          {onBreakFree && (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={breakFreePending}
+              onClick={onBreakFree}
+              data-testid="compulsion-break-free-button"
+            >
+              Break Free
+            </Button>
+          )}
+        </span>
+      )}
     </output>
   );
 }
 
-export function CompulsionBanner({ compulsion }: { compulsion: Compulsion }) {
+export function CompulsionBanner({
+  compulsion,
+  onBreakFree,
+  breakFreePending,
+}: { compulsion: Compulsion } & BreakFreeProps) {
   if (compulsion.wants === WORK_RESONANCE_WANT) {
-    return <ResonanceCompulsionBanner compulsion={compulsion} />;
+    return (
+      <ResonanceCompulsionBanner
+        compulsion={compulsion}
+        onBreakFree={onBreakFree}
+        breakFreePending={breakFreePending}
+      />
+    );
   }
   return (
     <output
