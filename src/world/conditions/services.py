@@ -10,7 +10,7 @@ Design principles:
 - Bidirectional modifiers (conditions can be good or bad depending on context)
 """
 
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
@@ -3172,7 +3172,8 @@ def place_condition_penalty(sheet: "CharacterSheet | None", check_type: CheckTyp
     """What the caster's place condition adds to this cast's roll of ``check_type`` (#3771).
 
     For a cast roll that reads no other condition modifier (a chosen movement cast, an
-    enchanted Strike's technique roll). 0 outside ``place_cast_scope``, under a scope that
+    enchanted Strike's technique roll). Summed as every check sums conditions
+    (``tapered_condition_total``). 0 outside ``place_cast_scope``, under a scope that
     passes no affinity, with no sheet, and when no pairing names a place condition.
     """
     from world.magic.models import AffinityInteraction  # noqa: PLC0415
@@ -3183,11 +3184,35 @@ def place_condition_penalty(sheet: "CharacterSheet | None", check_type: CheckTyp
     place_conditions = AffinityInteraction.objects.place_condition_affinities()
     if not place_conditions:
         return 0
-    return sum(
-        value
-        for instance, value, _vow_part in get_check_modifier(sheet, check_type).breakdown
+    place_instance_ids = {
+        instance.pk
+        for instance in sheet.character.conditions.active()
         if instance.condition_id in place_conditions
+    }
+    if not place_instance_ids:
+        return 0
+    return tapered_condition_total(
+        [
+            line
+            for line in condition_contributions(sheet, check_type)
+            if line.condition_instance_id in place_instance_ids
+        ]
     )
+
+
+def tapered_condition_total(contributions: Sequence[ModifierContribution]) -> int:
+    """Condition lines summed as ``collect_check_modifiers(...).extra_modifiers_total`` sums
+    them: through the check lane's staff taper rows (#4594).
+
+    For a roll that reads condition modifiers without the whole aggregator
+    (``condition_contributions`` supplies the lines).
+    """
+    if not contributions:
+        return 0
+    return ModifierBreakdown(
+        contributions=list(contributions),
+        tapers=load_taper_rules(ModifierLane.CHECK),
+    ).extra_modifiers_total
 
 
 def _check_modifier_for_target(
