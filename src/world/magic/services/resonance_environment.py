@@ -677,13 +677,10 @@ def refresh_resonance_alignment(*, character_sheet: CharacterSheet) -> None:
     clear_resonance_alignment(character_sheet=character_sheet)
     # Imported here: the place service reads charge steps through this module.
     from world.magic.services.place_conditions import (  # noqa: PLC0415
-        reconcile_place_conditions,
+        reconcile_where_they_stand,
     )
-    from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
 
-    reconcile_place_conditions(
-        character_sheet, scene=get_active_scene(character_sheet.character.location)
-    )
+    reconcile_where_they_stand(character_sheet)
 
     # Step 2: magic-activity gate.
     aura = magical_profile(character_sheet)

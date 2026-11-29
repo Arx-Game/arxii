@@ -350,6 +350,7 @@ def _rally_against_place(
         move_one_level,
         place_difficulty_floor,
         rally_eased_lines,
+        tell_condition_change,
     )
     from world.magic.services.resonance_environment import (  # noqa: PLC0415
         get_resonance_environment_config,
@@ -378,7 +379,7 @@ def _rally_against_place(
     rallier_line, ally_line = rally_eased_lines(
         _presented_name(actor), name, target, template, reached
     )
-    target.msg(ally_line)
+    tell_condition_change(target, ally_line)
     return ActionResult(success=True, message=rallier_line)
 
 
@@ -464,9 +465,8 @@ class RallyAction(Action):
             rally_target_instance,
         )
         from world.magic.services.place_conditions import (  # noqa: PLC0415
-            reconcile_place_conditions,
+            reconcile_where_they_stand,
         )
-        from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
 
         target, name = _rally_target(actor, kwargs)
         if target is None:
@@ -474,7 +474,7 @@ class RallyAction(Action):
 
         sheet = target.character_sheet
         if sheet is not None:
-            reconcile_place_conditions(sheet, scene=get_active_scene(target.location))
+            reconcile_where_they_stand(sheet)
 
         condition_id = _rally_condition_id(kwargs.get("condition_id"))
         instance = rally_target_instance(target, condition_id=condition_id)

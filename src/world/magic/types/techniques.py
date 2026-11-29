@@ -201,7 +201,8 @@ class TechniqueUseResult:
     #: that tells the caster reads it through ``worth_clause``.
     worth_by_affinity: Mapping[int, int] = field(default_factory=dict)
     #: #3771: the resists this cast rolled against a place that tests casts, one for each
-    #: tested affinity; empty when nothing rolled. Each one's ``lines`` are what telnet
-    #: printed; the web cast result carries the same sentences. A cast a pre-cast trigger
-    #: cancelled keeps them.
+    #: tested affinity; empty when nothing rolled. Each one's ``lines`` were sent to the
+    #: caster, and the web result of a cast that went off carries the same sentences. A cast
+    #: a pre-cast trigger cancelled keeps them here, but the web response of a stopped cast
+    #: carries no result, so the caster has only the sent lines.
     place_resists: tuple[PlaceResist, ...] = ()

@@ -4709,11 +4709,13 @@ def _break_free_from_place(instance: ConditionInstance) -> BreakFreeResult:
 
     ``resist`` applies the result table and moves the stage, so this only reports it.
     """
-    from world.magic.constants import PlaceStage  # noqa: PLC0415
+    from world.magic.constants import PlaceRollScope, PlaceStage  # noqa: PLC0415
     from world.magic.services.place_conditions import resist  # noqa: PLC0415
 
     test = place_test_for(instance.target, instance.condition_id)
-    rolled = None if test is None else resist(instance.target, test, casting=False)
+    rolled = (
+        None if test is None else resist(instance.target, test, scope=PlaceRollScope.BREAK_FREE)
+    )
     if rolled is None:
         return BreakFreeResult(
             attempted=False,

@@ -1305,6 +1305,15 @@ class ResistResult(models.TextChoices):
     CRITICAL_FAILURE = "critical_failure", "Critical Failure"
 
 
+class PlaceRollScope(models.TextChoices):
+    """What a roll to resist a place was made for, which decides what it may say (#3771)."""
+
+    CAST = "cast", "A cast of the tested affinity"
+    OTHER_CAST = "other_cast", "A pull paid in another affinity than its cast"
+    PULL = "pull", "A pull with no cast"
+    BREAK_FREE = "break_free", "Break Free"
+
+
 #: The severities a place condition's two stages sit at (#3771).
 PLACE_FIRST_STAGE_SEVERITY = 1
 PLACE_SECOND_STAGE_SEVERITY = 2

@@ -11,7 +11,7 @@ leaves, and nobody can earn Fortified. No affinity or condition is named here.
 from __future__ import annotations
 
 from dataclasses import replace
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING
 
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import transaction
@@ -34,6 +34,7 @@ from world.magic.constants import (
     PLACE_FIRST_STAGE_SEVERITY,
     PLACE_SECOND_STAGE_SEVERITY,
     AffinityInteractionKind,
+    PlaceRollScope,
     PlaceStage,
     ResistResult,
 )
@@ -50,8 +51,8 @@ from world.magic.services.resonance_environment import (
     get_resonance_environment_config,
     hold_until_she_leaves,
 )
-from world.magic.types.place_conditions import PlaceResist, PlaceTest
-from world.scenes.interaction_services import get_active_scene
+from world.magic.types.place_conditions import AbyssAdded, PlaceResist, PlaceTest
+from world.scenes.interaction_services import get_active_scene, invalidate_active_scene_cache
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
@@ -66,42 +67,25 @@ if TYPE_CHECKING:
 _UNCHANGED_LINE = "Your stage does not change."
 _WEAKENED_LINE = "The place weakens this cast."
 _NO_PENALTY_LINE = "This cast has no penalty."
+_NO_PULL_PENALTY_LINE = "This pull has no penalty."
 _NOTHING_ADDED_LINE = "Nothing is added to this cast."
 _FORTIFIED_LINE = "You are Fortified against this place for the rest of the scene."
 _WORSE_ADDS_LINE = "The place weakens this cast more. From now on a failed resist adds the Abyss."
 _WORSE_HARMS_LINE = "The place weakens this cast more. From now on a failed resist harms you."
+# A pull that rides a cast of another affinity, or no cast, weakens nothing.
+_LATER_ADDS_LINE = "From now on a failed resist adds the Abyss."
+_LATER_HARMS_LINE = "From now on a failed resist harms you."
 _ADDED_LINE = "The Abyss is added to this cast."
 _MORE_ADDED_LINE = "More of the Abyss is added to this cast."
-_HARMED_LINE = "The place harms you."
+_ADDED_POWER_LINE = "Your cast is stronger: +{power} power."
+_CORRUPTION_LINE = "You gain {amount} corruption."
+_HARM_LINE = "The place harms you: {harm} harm."
+_HEALTH_LINE = "Health {before} to {after}."
+_UNCONSCIOUS_LINE = "You fall unconscious."
+_HEADING_LINE = "Resist: {result}"
+_FATIGUE_LINE = "Mental fatigue +{amount}."
 
 _FAILURES = (ResistResult.FAILURE, ResistResult.CRITICAL_FAILURE)
-
-
-class _ResultWords(NamedTuple):
-    """The lines about what a roll does to the thing being tested; "" says nothing."""
-
-    no_penalty: str
-    weakened: str
-    worse_adds: str
-    worse_harms: str
-    nothing_added: str
-
-
-_CAST_WORDS = _ResultWords(
-    no_penalty=_NO_PENALTY_LINE,
-    weakened=_WEAKENED_LINE,
-    worse_adds=_WORSE_ADDS_LINE,
-    worse_harms=_WORSE_HARMS_LINE,
-    nothing_added=_NOTHING_ADDED_LINE,
-)
-# A pull with no cast of its own: nothing is ever added to it.
-_PULL_WORDS = _ResultWords(
-    no_penalty="This pull has no penalty.",
-    weakened="The place weakens this pull.",
-    worse_adds="The place weakens this pull more.",
-    worse_harms="The place weakens this pull more. From now on a failed resist harms you.",
-    nothing_added="",
-)
 
 
 def _sheet_of(character: ObjectDB) -> CharacterSheet | None:  # noqa: OBJECTDB_PARAM - a character
@@ -118,11 +102,17 @@ def _source_tag(room: ObjectDB, scene: Scene | None) -> str:  # noqa: OBJECTDB_P
 
 
 def _running_scene(room: ObjectDB | None) -> Scene | None:  # noqa: OBJECTDB_PARAM - a room
-    """The scene running in ``room``, or None. A cached scene that has finished is not one."""
+    """The scene running in ``room``, or None. A cached scene that has finished is not one.
+
+    "No scene" is never left cached: a place is read on arrival, which can come before a scene
+    starts by a route that clears no cache.
+    """
     scene = get_active_scene(room)
-    if scene is None or scene.is_finished:
+    if scene is None:
+        if room is not None:
+            invalidate_active_scene_cache(room)
         return None
-    return scene
+    return None if scene.is_finished else scene
 
 
 def _stage_of(instance: ConditionInstance) -> PlaceStage:
@@ -176,21 +166,23 @@ def _wanted_stage(
     return PlaceStage.FIRST
 
 
-def _tests_for(sheet: CharacterSheet, scene: Scene | None) -> list[PlaceTest]:
-    """Every pairing that tests ``sheet``'s character where they stand, during ``scene``."""
+def _candidates(sheet: CharacterSheet) -> list[tuple[AffinityInteraction, ResonanceChargeStep]]:
+    """Each pairing that tests ``sheet``'s character where they stand, with the room's step.
+
+    Reads no scene, so a caller learns whether it needs one at all.
+    """
     pairings = AffinityInteraction.objects.place_pairings()
     if not pairings:
         return []
     if get_resonance_environment_config().resist_check_type_id is None:
         return []
-    character = sheet.character
-    room = character.location
+    room = sheet.character.location
     if room is None:
         return []
     aura = acting_aura(sheet)
     if aura is None:
         return []
-    tests: list[PlaceTest] = []
+    candidates: list[tuple[AffinityInteraction, ResonanceChargeStep]] = []
     steps: dict[int, ResonanceChargeStep | None] = {}
     for pairing in sorted(pairings, key=lambda row: row.pk):
         if aura.percent_for(pairing.source_affinity) <= 0:
@@ -201,7 +193,21 @@ def _tests_for(sheet: CharacterSheet, scene: Scene | None) -> list[PlaceTest]:
         step = steps[affinity_id]
         if step is None or step.resist_difficulty_level is None:
             continue
-        stage = _wanted_stage(sheet, pairing, _source_tag(room, scene), scene)
+        candidates.append((pairing, step))
+    return candidates
+
+
+def _tests_from(
+    sheet: CharacterSheet,
+    candidates: Sequence[tuple[AffinityInteraction, ResonanceChargeStep]],
+    scene: Scene | None,
+) -> list[PlaceTest]:
+    """``candidates`` as tests, each at the stage the character stands at during ``scene``."""
+    character = sheet.character
+    tests: list[PlaceTest] = []
+    for pairing, step in candidates:
+        tag = _source_tag(character.location, scene)
+        stage = _wanted_stage(sheet, pairing, tag, scene)
         instance = (
             None
             if stage == PlaceStage.FORTIFIED
@@ -209,6 +215,11 @@ def _tests_for(sheet: CharacterSheet, scene: Scene | None) -> list[PlaceTest]:
         )
         tests.append(PlaceTest(pairing=pairing, step=step, instance=instance, stage=stage))
     return tests
+
+
+def _tests_for(sheet: CharacterSheet, scene: Scene | None) -> list[PlaceTest]:
+    """Every pairing that tests ``sheet``'s character where they stand, during ``scene``."""
+    return _tests_from(sheet, _candidates(sheet), scene)
 
 
 def place_tests(character: ObjectDB) -> list[PlaceTest]:  # noqa: OBJECTDB_PARAM - a character
@@ -221,7 +232,10 @@ def place_tests(character: ObjectDB) -> list[PlaceTest]:  # noqa: OBJECTDB_PARAM
     sheet = _sheet_of(character)
     if sheet is None:
         return []
-    return _tests_for(sheet, _running_scene(character.location))
+    candidates = _candidates(sheet)
+    if not candidates:
+        return []
+    return _tests_from(sheet, candidates, _running_scene(character.location))
 
 
 def place_difficulty_floor(
@@ -316,7 +330,7 @@ def _lay(
         instance.save(update_fields=["source_description"])
     hold_until_she_leaves(instance)
     if newly_carried and template.player_description:
-        character.msg(template.player_description)
+        tell_condition_change(character, template.player_description)
 
 
 def reconcile_place_conditions(sheet: CharacterSheet, *, scene: Scene | None) -> None:
@@ -327,14 +341,37 @@ def reconcile_place_conditions(sheet: CharacterSheet, *, scene: Scene | None) ->
 
     Args:
         sheet: Whose conditions to reconcile.
-        scene: The scene running in their room (``get_active_scene``), or None. A finished
-            scene counts as none.
+        scene: The scene running in their room, or None. A finished scene counts as none.
+            A caller that has not read it yet uses ``reconcile_where_they_stand``.
     """
     if scene is not None and scene.is_finished:
         scene = None
+    _reconcile(sheet, _candidates(sheet), scene)
+
+
+def reconcile_where_they_stand(sheet: CharacterSheet) -> Scene | None:
+    """``reconcile_place_conditions`` against the scene running in their room.
+
+    The scene is read only when some pairing can test them there, so an ordinary room costs
+    no scene lookup.
+
+    Returns:
+        The scene reconciled against, or None.
+    """
+    candidates = _candidates(sheet)
+    scene = _running_scene(sheet.character.location) if candidates else None
+    _reconcile(sheet, candidates, scene)
+    return scene
+
+
+def _reconcile(
+    sheet: CharacterSheet,
+    candidates: Sequence[tuple[AffinityInteraction, ResonanceChargeStep]],
+    scene: Scene | None,
+) -> None:
     character = sheet.character
     wanted: list[tuple[ConditionTemplate, PlaceStage]] = []
-    for test in _tests_for(sheet, scene):
+    for test in _tests_from(sheet, candidates, scene):
         template = (
             test.pairing.fortified_condition
             if test.stage == PlaceStage.FORTIFIED
@@ -427,8 +464,7 @@ def _reconciled_instance(
 ) -> tuple[AffinityInteraction, ConditionInstance, Scene | None] | None:
     """Reconcile, then the pairing, live instance and scene for ``place_condition``."""
     character = sheet.character
-    scene = _running_scene(character.location)
-    reconcile_place_conditions(sheet, scene=scene)
+    scene = reconcile_where_they_stand(sheet)
     pairing = next(
         (
             row
@@ -493,43 +529,72 @@ def _stage_name(instance: ConditionInstance) -> str:
     return stage.name if stage is not None else instance.condition.name
 
 
-def _resist_lines(
-    test: PlaceTest,
-    result: ResistResult,
-    stage_after: PlaceStage,
-    *,
-    casting: bool,
-    pull_only: bool,
-) -> tuple[str, ...]:
-    """What the character reads about a roll. ``casting`` adds what happens to the cast, and
-    ``pull_only`` words it for a pull with no cast, which gets nothing added."""
-    instance = test.instance
-    words = _PULL_WORDS if pull_only else _CAST_WORDS
-    adds = test.pairing.kind == AffinityInteractionKind.CORRUPT
-    moved = stage_after != test.stage
-    lines: list[str] = []
-    if result == ResistResult.CRITICAL_SUCCESS:
-        if casting:
-            lines.append(words.no_penalty)
-        if stage_after == PlaceStage.FORTIFIED:
-            lines.append(_FORTIFIED_LINE)
-        elif moved:
-            lines.append(f"{instance.condition.name} eases to {_stage_name(instance)}.")
-        else:
-            lines.append(_UNCHANGED_LINE)
-    elif moved:
-        lines.append(f"{instance.condition.name} worsens to {_stage_name(instance)}.")
-        if casting:
-            lines.append(words.worse_adds if adds else words.worse_harms)
-    elif not casting:
-        lines.append(_UNCHANGED_LINE)
-    else:
-        if test.stage == PlaceStage.FIRST:
-            lines.append(_UNCHANGED_LINE)
-        elif adds and result == ResistResult.SUCCESS:
-            lines.append(words.nothing_added)
-        lines.append(words.weakened)
-    return tuple(line for line in lines if line)
+def _outcome_lines(resisted: PlaceResist) -> list[str]:
+    """What the roll did to the stage, and what a failed second stage drew or dealt."""
+    own_cast = resisted.scope == PlaceRollScope.CAST
+    adds = resisted.test.pairing.kind == AffinityInteractionKind.CORRUPT
+    if resisted.result == ResistResult.CRITICAL_SUCCESS:
+        no_penalty = _NO_PENALTY_LINE if own_cast else _NO_PULL_PENALTY_LINE
+        return [no_penalty, resisted.change_line or _UNCHANGED_LINE]
+    if resisted.change_line:
+        if own_cast:
+            return [resisted.change_line, _WORSE_ADDS_LINE if adds else _WORSE_HARMS_LINE]
+        if not adds:
+            return [resisted.change_line, _LATER_HARMS_LINE]
+        if resisted.scope == PlaceRollScope.OTHER_CAST:
+            return [resisted.change_line, _LATER_ADDS_LINE]
+        return [resisted.change_line]
+    second = resisted.stage_before == PlaceStage.SECOND
+    lines = [] if second else [_UNCHANGED_LINE]
+    lines.extend(resisted.effect_lines)
+    # A pull with no cast has nothing the Abyss could have been added to.
+    rides_a_cast = resisted.scope != PlaceRollScope.PULL
+    if second and adds and rides_a_cast and resisted.result == ResistResult.SUCCESS:
+        lines.append(_NOTHING_ADDED_LINE)
+    if own_cast:
+        lines.append(_WEAKENED_LINE)
+    return lines
+
+
+def _compose(resisted: PlaceResist) -> tuple[str, ...]:
+    """What the character reads about a roll, in the order they read it.
+
+    A Break Free names only the stage; its caller adds the result. A cast or pull reads the
+    result, the outcome, whether the cast is weakened, and the fatigue. Only a cast of the
+    tested affinity is ever called weakened.
+    """
+    if resisted.scope == PlaceRollScope.BREAK_FREE:
+        return (resisted.change_line or _UNCHANGED_LINE,)
+    lines = [
+        _HEADING_LINE.format(result=ResistResult(resisted.result).label),
+        *_outcome_lines(resisted),
+    ]
+    if resisted.fatigue_charged:
+        lines.append(_FATIGUE_LINE.format(amount=resisted.fatigue_charged))
+    return tuple(lines)
+
+
+def _recomposed(resisted: PlaceResist, **changes: object) -> PlaceResist:
+    """``resisted`` with ``changes`` applied and its lines composed again."""
+    changed = replace(resisted, **changes)
+    return replace(changed, lines=_compose(changed))
+
+
+def resists_for_cast(
+    resists: Sequence[PlaceResist],
+    cast_affinity_id: int | None,
+) -> tuple[PlaceResist, ...]:
+    """``resists`` worded for a cast of ``cast_affinity_id``: a roll of another affinity (a
+    pull that rides the cast) never calls the cast weakened."""
+    return tuple(
+        _recomposed(
+            resisted,
+            scope=PlaceRollScope.CAST
+            if resisted.test.pairing.source_affinity_id == cast_affinity_id
+            else PlaceRollScope.OTHER_CAST,
+        )
+        for resisted in resists
+    )
 
 
 @transaction.atomic
@@ -538,8 +603,7 @@ def resist(
     test: PlaceTest,
     *,
     check_type_terms: Sequence[ExtraTraitTerm] = (),
-    casting: bool = True,
-    pull_only: bool = False,
+    scope: PlaceRollScope = PlaceRollScope.CAST,
 ) -> PlaceResist | None:
     """Roll ``character``'s resist against one place test and apply the result.
 
@@ -547,17 +611,14 @@ def resist(
     caster affinity's skill and the mental fatigue penalty, and charges the staff fatigue cost
     good roll or bad. A Critical Success moves one level toward Fortified (the first stage
     needs a running scene). A Critical Failure in the first stage worsens it. Anything else
-    holds.
+    holds. Nothing is sent: the caller sends the lines once it knows what followed
+    (``finish_place_resists``, ``settle_cast_place_resists``, ``tell_place_resists``).
 
     Args:
         character: Who rolls.
         test: One of ``place_tests(character)``; only its pairing is trusted.
         check_type_terms: Further skill terms the roll adds.
-        casting: True for a cast or pull: the lines also say what happens to it, and each is
-            sent to the character. False (Break Free): the lines name only the stage and
-            nothing is sent, so the caller reports them.
-        pull_only: True for a thread pull with no cast of its own: the lines say "pull" and
-            mention no addition.
+        scope: What the roll is for, which decides what its lines may say.
 
     Returns:
         The roll, or None when nothing was rolled: the place no longer tests them for this
@@ -566,8 +627,7 @@ def resist(
     sheet = _sheet_of(character)
     if sheet is None:
         return None
-    scene = _running_scene(character.location)
-    reconcile_place_conditions(sheet, scene=scene)
+    scene = reconcile_where_they_stand(sheet)
     current = next(
         (row for row in _tests_for(sheet, scene) if row.pairing.pk == test.pairing.pk), None
     )
@@ -597,29 +657,44 @@ def resist(
     elif result == ResistResult.CRITICAL_FAILURE and current.stage == PlaceStage.FIRST:
         moved_to = _deepen(sheet, current.pairing, current.instance, scene)
     stage_after = moved_to or current.stage
-    lines = _resist_lines(current, result, stage_after, casting=casting, pull_only=pull_only)
-    if casting:
-        for line in lines:
-            character.msg(line)
-    return PlaceResist(
-        test=current,
-        result=result,
-        stage_before=current.stage,
-        stage_after=stage_after,
-        severe=current.stage == PlaceStage.SECOND and result in _FAILURES,
-        lines=lines,
-        fatigue_charged=charged,
+    change_line = ""
+    if stage_after == PlaceStage.FORTIFIED != current.stage:
+        change_line = _FORTIFIED_LINE
+    elif stage_after != current.stage:
+        verb = "eases" if result == ResistResult.CRITICAL_SUCCESS else "worsens"
+        instance = current.instance
+        change_line = f"{instance.condition.name} {verb} to {_stage_name(instance)}."
+    return _recomposed(
+        PlaceResist(
+            test=current,
+            result=result,
+            stage_before=current.stage,
+            stage_after=stage_after,
+            severe=current.stage == PlaceStage.SECOND and result in _FAILURES,
+            lines=(),
+            fatigue_charged=charged,
+            change_line=change_line,
+        ),
+        scope=scope,
     )
 
 
-def _tell(
+def tell_condition_change(
     character: ObjectDB,  # noqa: OBJECTDB_PARAM - a character
-    resisted: PlaceResist,
     line: str,
-) -> PlaceResist:
-    """Send ``line`` to the character and return ``resisted`` carrying it."""
-    character.msg(line)
-    return replace(resisted, lines=(*resisted.lines, line))
+) -> None:
+    """Send a line about a change to the character's conditions; the web re-reads them."""
+    character.msg((line, {"conditions_changed": True}))
+
+
+def tell_place_resists(
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - a character
+    resists: Sequence[PlaceResist],
+) -> None:
+    """Send every roll's lines to the character, in order."""
+    for resisted in resists:
+        for line in resisted.lines:
+            tell_condition_change(character, line)
 
 
 def abyss_for_cast(
@@ -656,15 +731,6 @@ def abyss_for_cast(
     return resonance, kindled_cast_strength(resonance, tier) * share // 100
 
 
-def tell_abyss_added(
-    character: ObjectDB,  # noqa: OBJECTDB_PARAM - a character
-    resisted: PlaceResist,
-) -> PlaceResist:
-    """Tell the character the Abyss is added to their cast; more of it on a Critical Failure."""
-    critical = resisted.result == ResistResult.CRITICAL_FAILURE
-    return _tell(character, resisted, _MORE_ADDED_LINE if critical else _ADDED_LINE)
-
-
 def harm_from_place(
     character: ObjectDB,  # noqa: OBJECTDB_PARAM - a character
     resisted: PlaceResist,
@@ -695,27 +761,110 @@ def harm_from_place(
     return apply_resolved_damage(character, amount, config.harm_damage_type, lethal=False)
 
 
-def harm_for_severe_resists(
+def _harm_lines(
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - a character
+    resisted: PlaceResist,
+) -> tuple[str, ...]:
+    """Deal the harm of one failed resist and say what it did; empty when none landed.
+
+    The health change is named when the stop at 1 health cut the harm.
+    """
+    sheet = _sheet_of(character)
+    if sheet is None:
+        return ()
+    try:
+        vitals = sheet.vitals
+    except ObjectDoesNotExist:
+        return ()
+    from world.vitals.services import unconscious_instance  # noqa: PLC0415
+
+    before = vitals.health
+    was_unconscious = unconscious_instance(sheet) is not None
+    harm = harm_from_place(character, resisted)
+    if harm <= 0:
+        return ()
+    line = _HARM_LINE.format(harm=harm)
+    after = sheet.vitals.health
+    if before - after < harm:
+        line = f"{line} {_HEALTH_LINE.format(before=before, after=after)}"
+    if not was_unconscious and unconscious_instance(sheet) is not None:
+        return line, _UNCONSCIOUS_LINE
+    return (line,)
+
+
+def _harmed(
     character: ObjectDB,  # noqa: OBJECTDB_PARAM - a character
     resists: Sequence[PlaceResist],
 ) -> tuple[PlaceResist, ...]:
-    """Harm the character for each failed second-stage resist of a place that does not corrupt.
+    """Harm the character for each failed second-stage resist of a place that does not
+    corrupt, and return ``resists`` in order, each saying what it dealt."""
+    return tuple(_harmed_one(character, resisted) for resisted in resists)
+
+
+def _harmed_one(
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - a character
+    resisted: PlaceResist,
+) -> PlaceResist:
+    if not resisted.severe or resisted.test.pairing.kind == AffinityInteractionKind.CORRUPT:
+        return resisted
+    dealt = _harm_lines(character, resisted)
+    return _recomposed(resisted, effect_lines=dealt) if dealt else resisted
+
+
+def finish_place_resists(
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - a character
+    resists: Sequence[PlaceResist],
+) -> tuple[PlaceResist, ...]:
+    """Settle the rolls of a thread pull that no cast follows, and send their lines.
+
+    A failed second-stage resist of a place that does not corrupt harms now. Nothing is added
+    to a pull, and no line says a cast or pull is weakened.
 
     Returns:
-        ``resists`` in order; each one that dealt damage now carries the line saying so, which
-        has been sent.
+        ``resists`` in order, as the character read them.
     """
-    harmed: list[PlaceResist] = []
-    for resisted in resists:
-        if (
-            resisted.severe
-            and resisted.test.pairing.kind != AffinityInteractionKind.CORRUPT
-            and harm_from_place(character, resisted) > 0
-        ):
-            harmed.append(_tell(character, resisted, _HARMED_LINE))
-        else:
-            harmed.append(resisted)
-    return tuple(harmed)
+    settled = _harmed(
+        character,
+        tuple(_recomposed(resisted, scope=PlaceRollScope.PULL) for resisted in resists),
+    )
+    tell_place_resists(character, settled)
+    return settled
+
+
+def settle_cast_place_resists(
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - a character
+    resists: Sequence[PlaceResist],
+    added: AbyssAdded | None = None,
+) -> tuple[PlaceResist, ...]:
+    """Settle the rolls of a cast that happened, and send their lines.
+
+    The roll that drew the Abyss says so, with the power and corruption it brought. A failed
+    second-stage resist of a place that does not corrupt harms the caster now, after the cast.
+
+    Args:
+        character: The caster.
+        resists: The cast's rolls, already worded for it (``resists_for_cast``).
+        added: What was drawn into the cast, or None.
+
+    Returns:
+        ``resists`` in order, as the caster read them.
+    """
+    if added is not None:
+        critical = added.resisted.result == ResistResult.CRITICAL_FAILURE
+        lines = [_MORE_ADDED_LINE if critical else _ADDED_LINE]
+        if added.power:
+            lines.append(_ADDED_POWER_LINE.format(power=added.power))
+        if added.corruption:
+            lines.append(_CORRUPTION_LINE.format(amount=added.corruption))
+        resists = tuple(
+            _recomposed(resisted, effect_lines=tuple(lines))
+            if resisted is added.resisted
+            else resisted
+            for resisted in resists
+        )
+    settled = _harmed(character, resists)
+    tell_place_resists(character, settled)
+    return settled
 
 
 def reset_place_stages_for_room(room: ObjectDB) -> None:  # noqa: OBJECTDB_PARAM - a room

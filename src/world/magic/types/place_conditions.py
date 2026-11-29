@@ -5,13 +5,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from world.magic.constants import PlaceStage, ResistResult
+from world.magic.constants import PlaceRollScope, PlaceStage, ResistResult
 
 if TYPE_CHECKING:
     from world.conditions.models import ConditionInstance
     from world.magic.models import AffinityInteraction, ResonanceChargeStep
 
-__all__ = ["PlaceResist", "PlaceTest", "ResistResult"]
+__all__ = ["AbyssAdded", "PlaceResist", "PlaceTest", "ResistResult"]
 
 
 @dataclass(frozen=True)
@@ -34,7 +34,9 @@ class PlaceResist:
 
     ``test`` is the test as it stood before the roll. ``severe`` is true when the second stage
     was failed, and false for the roll that worsens a character to it. ``lines`` are what the
-    character reads about the roll.
+    character reads about the roll, composed from the other fields: ``change_line`` names what
+    the roll did to the stage ("" when it held), ``scope`` what the roll was made for, and
+    ``effect_lines`` what a failed second stage then drew or dealt.
     """
 
     test: PlaceTest
@@ -44,3 +46,18 @@ class PlaceResist:
     severe: bool
     lines: tuple[str, ...]
     fatigue_charged: int
+    change_line: str = ""
+    scope: PlaceRollScope = PlaceRollScope.CAST
+    effect_lines: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class AbyssAdded:
+    """What a failed resist added to a cast, as the caster is told it."""
+
+    #: The roll that added it.
+    resisted: PlaceResist
+    #: The cast power it added; 0 says nothing about power.
+    power: int = 0
+    #: The corruption the added resonance brought; 0 says nothing about it.
+    corruption: int = 0
