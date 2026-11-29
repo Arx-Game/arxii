@@ -184,6 +184,11 @@ class PlaceHarmNeverKills(HypothesisTestCase):
         ensure_level_ladder()
         health, max_health = body
         sheet = CharacterSheetFactory()
+        # A condition's applied trigger fires where its bearer stands.
+        sheet.character.location = ObjectDBFactory(
+            db_key="Reliquary", db_typeclass_path="typeclasses.rooms.Room"
+        )
+        sheet.character.save()
         vitals = CharacterVitalsFactory(
             character_sheet=sheet,
             health=health,
