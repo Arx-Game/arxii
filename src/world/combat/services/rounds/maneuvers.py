@@ -20,7 +20,8 @@ from world.combat.types import ActionOutcome
 #: pipeline in :func:`_resolve_pc_action`. COVER is deliberately absent — it
 #: falls through to the passives-only return, since its effect is the
 #: Cover escape bonus it contributes to the sheltered ally's flee check. A Rally
-#: is absent too: it takes only the social action (``rally_survives``).
+#: is absent too: it takes only the social action (``rally_survives``). The declaration of
+#: every maneuver listed here clears ``rally_target`` (#3771); a new entry must do the same.
 _STANDALONE_MANEUVER_RESOLVERS: dict[
     str, Callable[[CombatParticipant, CombatRoundAction], ActionOutcome]
 ] = {

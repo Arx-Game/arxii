@@ -264,6 +264,8 @@ def declare_strike(  # noqa: PLR0913 - the Strike's picks: target, weapon, use, 
             "focused_opponent_target": opponent,
             "focused_ally_target": None,
             "maneuver": CombatManeuver.STRIKE,
+            "rally_target": None,  # a whole-round maneuver drops the Rally (#3771)
+            "rally_resonance": None,
             "item_instance": item_instance,
             "strike_thrown": weapon.thrown,
             "confirm_soulfray_risk": confirm_soulfray_risk if technique is not None else False,

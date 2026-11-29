@@ -99,6 +99,8 @@ def declare_joust(
             "focused_opponent_target": None,
             "focused_ally_target": None,
             "maneuver": CombatManeuver.JOUST,
+            "rally_target": None,  # a whole-round maneuver drops the Rally (#3771)
+            "rally_resonance": None,
             "physical_passive": None,
             "social_passive": None,
             "mental_passive": None,

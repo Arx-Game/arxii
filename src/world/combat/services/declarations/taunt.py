@@ -88,6 +88,8 @@ def declare_taunt(
             "focused_opponent_target": opponent_target,
             "focused_ally_target": ally_target,
             "maneuver": CombatManeuver.TAUNT,
+            "rally_target": None,  # a whole-round maneuver drops the Rally (#3771)
+            "rally_resonance": None,
             "physical_passive": None,
             "social_passive": None,
             "mental_passive": None,

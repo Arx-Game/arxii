@@ -4811,6 +4811,28 @@ def breakable_condition_filter() -> Q:
     )
 
 
+def can_break_free(instance: ConditionInstance) -> bool:
+    """Whether its bearer's Break Free would roll against ``instance`` (#3771).
+
+    The per-instance reading of ``breakable_condition_filter`` and the guards of
+    ``attempt_break_free``, for a list that offers a button on each condition. The
+    once-a-turn limit is not counted: the button stays and the attempt answers.
+    """
+    template = instance.condition
+    category = template.category
+    if not (category.alters_behavior or category.self_shakeable):
+        return False
+    if template.break_free_mode == BreakFreeMode.NONE or template.sets_allegiance:
+        return False
+    if instance.resolved_at is not None or not instance.is_aware:
+        return False
+    return bool(
+        template.break_free_check_type_id
+        or template.resist_check_type_id
+        or is_place_condition(template.pk)
+    )
+
+
 def rally_target_instance(
     target: "ObjectDB",  # noqa: OBJECTDB_PARAM - a rally may reach any afflicted body
     *,

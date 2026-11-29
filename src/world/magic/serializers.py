@@ -1935,6 +1935,8 @@ class PayerOptionSerializer(serializers.Serializer):
     )
     # True for the one option a kindled boost makes the strongest read on this thread.
     stronger = serializers.BooleanField()
+    # The warning when a place tests this resonance's affinity here; blank otherwise (#3771).
+    place_hint = serializers.CharField(allow_blank=True)
 
 
 class ThreadPayerPreviewSerializer(serializers.Serializer):

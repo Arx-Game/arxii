@@ -134,6 +134,9 @@ class CastResonanceOptionSerializer(serializers.Serializer):
     reasons = serializers.ListField(child=serializers.CharField(), read_only=True)
     stronger = serializers.BooleanField(read_only=True)
     adds_corruption = serializers.BooleanField(read_only=True)
+    # The lines about a place that tests this resonance's affinity here (#3771). The card's
+    # own surroundings lines carry the default entry's, so a picker swaps them.
+    place_hints = serializers.ListField(child=serializers.CharField(), read_only=True)
 
 
 class AvailableEnhancementSerializer(serializers.Serializer):
@@ -239,12 +242,23 @@ class PlayerActionSerializer(serializers.Serializer):
         return ActionTemplateMinimalSerializer(obj.action_template).data
 
 
+class PersonaMenuConditionSerializer(serializers.Serializer):
+    """One condition a Rally may name, as an observer sees it (#3771)."""
+
+    # The condition template id the ``rally`` action takes as ``condition_id``.
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+    stage_name = serializers.CharField(allow_null=True)
+
+
 class PersonaMenuItemSerializer(serializers.Serializer):
     key = serializers.CharField()
     label = serializers.CharField()
     group = serializers.ChoiceField(choices=PersonaMenuGroupKey.choices)
     available = serializers.BooleanField()
     reason = serializers.CharField(allow_blank=True)
+    # Filled on the ``rally`` item only (#3771).
+    conditions = PersonaMenuConditionSerializer(many=True)
 
 
 class PersonaMenuGroupSerializer(serializers.Serializer):

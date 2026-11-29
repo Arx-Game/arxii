@@ -11,6 +11,7 @@ target's real key; Look's reason is the same for an absent and a concealed targe
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from django.core.exceptions import ObjectDoesNotExist
@@ -18,7 +19,7 @@ from django.core.exceptions import ObjectDoesNotExist
 from actions.constants import PersonaMenuGroupKey
 from actions.definitions.perception import LOOK_NOT_VISIBLE_MESSAGE, look_target_visible
 from actions.registry import get_action
-from actions.types import PersonaMenu, PersonaMenuGroup, PersonaMenuItem
+from actions.types import PersonaMenu, PersonaMenuCondition, PersonaMenuGroup, PersonaMenuItem
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -112,6 +113,7 @@ def build_persona_menu(actor: ObjectDB, persona: Persona) -> PersonaMenu:
                 {"target_persona_id": persona.pk},
             ),
             _treat_item(actor, persona, scene),
+            *_rally_items(actor, persona),
             _registry_item(
                 actor,
                 "send_away",
@@ -228,6 +230,50 @@ def _treat_item(actor: ObjectDB, persona: Persona, scene: Scene) -> PersonaMenuI
         available=bool(candidates),
         reason="" if candidates else TREAT_UNAVAILABLE,
     )
+
+
+def _rally_items(actor: ObjectDB, persona: Persona) -> list[PersonaMenuItem]:
+    """The Rally item, only while the target visibly carries something a Rally reaches (#3771).
+
+    The conditions listed are those an observer already sees (visible to others), under the
+    name and stage observers read, that the ``rally`` action can also aim at: breakable and
+    known to their bearer.
+    """
+    from world.conditions.constants import BreakFreeMode  # noqa: PLC0415
+    from world.conditions.serializers import condition_display_name  # noqa: PLC0415
+    from world.conditions.services import (  # noqa: PLC0415
+        breakable_condition_filter,
+        get_active_conditions,
+    )
+
+    carried = (
+        get_active_conditions(persona.character_sheet.character)
+        .filter(
+            breakable_condition_filter(),
+            condition__is_visible_to_others=True,
+            is_aware=True,
+        )
+        .exclude(condition__break_free_mode=BreakFreeMode.NONE)
+        .order_by("-condition__display_priority", "condition__name")
+    )
+    conditions = tuple(
+        PersonaMenuCondition(
+            id=instance.condition_id,
+            name=condition_display_name(instance),
+            stage_name=instance.current_stage.name if instance.current_stage else None,
+        )
+        for instance in carried
+    )
+    if not conditions:
+        return []
+    item = _registry_item(
+        actor,
+        "rally",
+        "Rally",
+        PersonaMenuGroupKey.SCENE,
+        {"target_persona_id": persona.pk},
+    )
+    return [replace(item, conditions=conditions)]
 
 
 def _viewer_can_gm(actor: ObjectDB, scene: Scene) -> bool:

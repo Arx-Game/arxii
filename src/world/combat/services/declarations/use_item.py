@@ -86,6 +86,8 @@ def declare_use_item(
             "focused_opponent_target": opponent_target,
             "focused_ally_target": ally_target,
             "maneuver": CombatManeuver.USE_ITEM,
+            "rally_target": None,  # a whole-round maneuver drops the Rally (#3771)
+            "rally_resonance": None,
             "item_instance": item_instance,
             "physical_passive": None,
             "social_passive": None,

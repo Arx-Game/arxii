@@ -103,6 +103,15 @@ class ActionAvailability:
 
 
 @dataclass(frozen=True)
+class PersonaMenuCondition:
+    """One condition a Rally may name: its template id and what an observer reads (#3771)."""
+
+    id: int
+    name: str
+    stage_name: str | None
+
+
+@dataclass(frozen=True)
 class PersonaMenuItem:
     """One persona-menu entry: can the viewer use it on this persona now, and if not, why."""
 
@@ -111,6 +120,8 @@ class PersonaMenuItem:
     group: str  # PersonaMenuGroupKey
     available: bool
     reason: str = ""
+    # The conditions the ``rally`` item offers (#3771); empty on every other item.
+    conditions: tuple[PersonaMenuCondition, ...] = ()
 
 
 @dataclass(frozen=True)

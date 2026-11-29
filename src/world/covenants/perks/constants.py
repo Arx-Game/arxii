@@ -405,6 +405,12 @@ SITUATION_PARAM_SPECS: dict[str, SituationParamSpec] = {
 }
 
 
+#: Situations only a kindling row can use (#3771). ``PLACE_CHARGED`` takes its affinity from
+#: the resonance being kindled, so on a vow perk, rung or added effect it never holds, and
+#: those admin forms do not offer it.
+KINDLING_ONLY_SITUATIONS: frozenset[str] = frozenset({Situation.PLACE_CHARGED})
+
+
 #: Which ``TechniqueFunction`` casts can CREATE each DB-state ``Situation`` (#2640,
 #: the Sphinx of Black Quartz) — the ``target_swayed_by_ally``/``target_distracted``
 #: provenance mapping (``perks.evaluators``, which reads applied-condition rows for

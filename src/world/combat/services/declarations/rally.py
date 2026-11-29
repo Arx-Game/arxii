@@ -29,6 +29,7 @@ from world.scenes.constants import RoundStatus
 if TYPE_CHECKING:
     from world.combat.models import SurgeTuning
     from world.conditions.models import ConditionTemplate
+    from world.magic.constants import PlaceStage
     from world.magic.models import KindledStrengthTier, Resonance
     from world.magic.types.kindling import KindledResonance
     from world.traits.models import CheckOutcome
@@ -49,8 +50,8 @@ def declare_rally(
     physical or mental focused action keeps its target, its passives and its ready flag, and
     only the social passive is cleared. A social focused action refuses the Rally, and so does
     a held sustained commitment. A whole-round maneuver declared earlier is replaced, because
-    the newest declaration wins. ``rally_survives`` decides at resolution whether a later
-    declaration dropped the Rally. This function only records the declaration.
+    the newest declaration wins. A later declaration that takes the social action clears the
+    Rally. This function only records the declaration.
     """
     from world.vitals.services import is_dead  # noqa: PLC0415
 
@@ -153,9 +154,9 @@ def _takes_whole_round(maneuver: str | None) -> bool:
 def rally_survives(action: CombatRoundAction) -> bool:
     """Whether the round's declaration still holds its Rally (#3771).
 
-    No other declaration clears ``rally_target``, so this is read where it matters. A later
-    social passive, a social focused action or a whole-round maneuver takes the social action
-    the Rally was using.
+    A later social passive, a social focused action or a whole-round maneuver takes the
+    social action the Rally was using. Each of those declarations also clears
+    ``rally_target``, so a declaration after it cannot bring the Rally back.
     """
     return (
         action.rally_target_id is not None
@@ -286,7 +287,8 @@ def _resolve_rally(
     rallier's Rally morale (the maneuver effect catalog, #4783).
 
     Against an ally carrying a place condition (#3771) the roll meets at least the place's
-    difficulty, and a success also moves that condition (the worse stage first) one level.
+    difficulty, and a success also moves that condition (the worse stage first) one level and
+    tells both of them.
 
     Whatever the roll, the ally then gets a rolled surge (#4737): the Rally check's outcome
     picks the band, so a better rally never surges the ally less.
@@ -364,7 +366,9 @@ def _resolve_tuned_rally(
             _restore_ally_summon_morale(participant, success_level)
 
         if place_condition is not None:
-            move_one_level(ally.character_sheet, place_condition)
+            reached_stage = move_one_level(ally.character_sheet, place_condition)
+            if reached_stage is not None:
+                _tell_of_eased_hold(participant, ally, place_condition, reached_stage)
 
     if ally is not None:
         _surge_rallied_ally(
@@ -408,6 +412,46 @@ def _place_hold_on(ally: CombatParticipant) -> tuple[ConditionTemplate | None, i
         default=0,
     )
     return instance.condition, difficulty
+
+
+def _tell_of_eased_hold(
+    rallier: CombatParticipant,
+    ally: CombatParticipant,
+    place_condition: ConditionTemplate,
+    reached: PlaceStage,
+) -> None:
+    """Tell the rallier and the ally which level the Rally moved the ally to (#3771).
+
+    The lines are built now and sent once the round's transaction commits, as the free dig
+    deep's line is, so a rolled-back round says nothing.
+    """
+    from django.db import transaction  # noqa: PLC0415
+
+    from world.magic.constants import PlaceStage  # noqa: PLC0415
+    from world.magic.services.place_conditions import strongest_place_instance  # noqa: PLC0415
+
+    ally_character = ally.character_sheet.character
+    rallier_character = rallier.character_sheet.character
+    if reached == PlaceStage.FORTIFIED:
+        fortified = "Fortified against this place for the rest of the scene."
+        to_rallier = f"{persona_name_of(ally)} is {fortified}"
+        to_ally = f"You are {fortified}"
+    else:
+        instance = strongest_place_instance(ally_character, condition_id=place_condition.pk)
+        stage = instance.current_stage if instance is not None else None
+        eased = f"{place_condition.name} eases"
+        if stage is not None:
+            eased = f"{eased} to {stage.name}"
+        to_rallier = f"{persona_name_of(ally)}'s {eased}."
+        to_ally = f"{eased}."
+    rallier_line = f"Your Rally succeeds. {to_rallier}"
+    ally_line = f"{persona_name_of(rallier)} rallies you. {to_ally}"
+
+    def _send() -> None:
+        rallier_character.msg(rallier_line)
+        ally_character.msg(ally_line)
+
+    transaction.on_commit(_send)
 
 
 def _restore_ally_summon_morale(participant: CombatParticipant, success_level: int) -> None:
