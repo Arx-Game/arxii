@@ -900,14 +900,24 @@ class ResistingInBothStages(_AbyssalPlace):
                 self.assertEqual(self.corruption(who) > 0, drew)
 
     def test_a_typed_cast_reads_the_result_lines(self) -> None:
+        """The resist lines arrive together after the cast's own line, each in the tone the
+        web draws it in: harm red, the rest a plain warning."""
         sefa = self.arrive("Sefa")
+        self.connect_telnet(sefa)
         self.force(sefa, "Critical Failure")
+        since = len(self.mailbox(sefa).calls)
 
-        with self.captureOnCommitCallbacks(execute=True):
-            told = self.telnet(sefa, "cast Briar Snare")
+        told = self.telnet(sefa, "cast Briar Snare")
 
-        self.assertIn(WORSENS, told)
-        self.assertIn(WORSE_ADDS, told)
+        expected = ["Resist: Critical Failure", WORSENS, WORSE_ADDS, FATIGUE]
+        after_cast = told[told.index("casts Briar Snare") :].splitlines()[1:]
+        self.assertEqual(after_cast[: len(expected)], expected, told)
+        tones = [
+            text[1].get("tone")
+            for (text, *_), _kwargs in self.mailbox(sefa).calls[since:]
+            if isinstance(text, tuple) and text[0] in expected
+        ]
+        self.assertEqual(tones, ["bad", "bad", "bad", None])
 
     def test_the_resist_adds_the_affinity_skill_of_the_cast(self) -> None:
         orrin = self.arrive("Orrin", self.orrin)
@@ -946,7 +956,7 @@ class ResistingInBothStages(_AbyssalPlace):
         self.assertEqual(self.fatigue(sefa), 0)
         self.assertEqual(self.stage_of(sefa, self.pulled), 1)
 
-        with self.rolls() as seen, self.captureOnCommitCallbacks(execute=True):
+        with self.rolls() as seen:
             told = self.telnet(sefa, "accept soulfray")
 
         self.assertEqual(len(self.resists(seen)), 1)
