@@ -1320,7 +1320,7 @@ class TheSecondStage(_AbyssalPlace):
 
         expected = resisted("Critical Failure", HARMED_TO_ONE, UNCONSCIOUS)
         self.assertEqual(self.place_lines(cast), expected)
-        self.assertEqual(self.card_styles(cast), ["plain", "harm", "strong", "plain", "muted"])
+        self.assertEqual(self.card_styles(cast), ["plain", "harm", "strong", "muted"])
         self.assertPlaceLines(orrin, since, expected)
         self.assertEqual(self.health(orrin), 1)
         vitals = CharacterVitals.objects.get(character_sheet=orrin.sheet_data)
