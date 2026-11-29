@@ -40,6 +40,7 @@
  * rows would be, with nothing to fill in.
  */
 
+import { HelpWord } from '@/help/HelpWord';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -396,7 +397,11 @@ export function LifeGrids({ draft, copy }: Props) {
             )}
             {coverMode && (
               <div className="field cover-box">
-                <label>{copy?.life_cover_label ?? 'Cover story'}</label>
+                <label>
+                  <HelpWord copyKey="life_cover_label">
+                    {copy?.life_cover_label ?? 'Cover story'}
+                  </HelpWord>
+                </label>
                 <div className="cover-val">{coverName(beat)}</div>
                 <span className="hint">
                   {copy?.life_cover_help ??
@@ -407,7 +412,9 @@ export function LifeGrids({ draft, copy }: Props) {
             {!coverMode && secretIds.length > 0 && (
               <div className="field">
                 <label htmlFor={`cover-${beat.beat_id}`}>
-                  {copy?.life_cover_label ?? 'Cover story'}
+                  <HelpWord copyKey="life_cover_label">
+                    {copy?.life_cover_label ?? 'Cover story'}
+                  </HelpWord>
                 </label>
                 <select
                   id={`cover-${beat.beat_id}`}
@@ -537,7 +544,11 @@ export function LifeGrids({ draft, copy }: Props) {
   return (
     <div className="leafwrap">
       <div className="life">
-        <h2 className="section-h first">{copy?.life_so_far_heading ?? 'Life So Far'}</h2>
+        <h2 className="section-h first">
+          <HelpWord copyKey="life_so_far_heading">
+            {copy?.life_so_far_heading ?? 'Life So Far'}
+          </HelpWord>
+        </h2>
         <p className="helper">
           {named(
             copy?.life_so_far_help ??

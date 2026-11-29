@@ -9,6 +9,7 @@
  *   4. Denied / Withdrawn (read-only grace period)
  */
 
+import { HelpWord } from '@/help/HelpWord';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -200,8 +201,10 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
     <>
       <ChapterLeaf
         stage={Stage.REVIEW}
+        titleKey="review_heading"
         title={copy?.review_heading ?? 'Review and Submit'}
         intro={copy?.review_intro}
+        introKey="review_intro"
         className="review"
         aside={
           <Marginalia id="note-rite">
@@ -263,7 +266,11 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
 
         {distinctionEntries.length > 0 && (
           <div className="field">
-            <label>{copy?.review_distinctions_heading ?? 'What you carry'}</label>
+            <label>
+              <HelpWord copyKey="review_distinctions_heading">
+                {copy?.review_distinctions_heading ?? 'What you carry'}
+              </HelpWord>
+            </label>
             <ul className="stances">
               {distinctionEntries.map((entry) => (
                 <li key={entry.distinction_id}>
@@ -493,7 +500,9 @@ function NoApplicationActions({
   return (
     <>
       <div className="field">
-        <label htmlFor="submission-notes">Notes for staff (optional)</label>
+        <label htmlFor="submission-notes">
+          <HelpWord>Notes for staff (optional)</HelpWord>
+        </label>
         <textarea
           id="submission-notes"
           value={submissionNotes}
@@ -608,7 +617,9 @@ function RevisionsActions({
   return (
     <>
       <div className="field">
-        <label htmlFor="resubmit-comment">Notes for staff (optional)</label>
+        <label htmlFor="resubmit-comment">
+          <HelpWord>Notes for staff (optional)</HelpWord>
+        </label>
         <textarea
           id="resubmit-comment"
           value={resubmitComment}

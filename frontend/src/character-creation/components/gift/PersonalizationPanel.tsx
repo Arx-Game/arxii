@@ -16,6 +16,7 @@
  * "Free"/the cost figures are short interface chrome (decision-9 boundary), not
  * authored prose.
  */
+import { HelpWord } from '@/help/HelpWord';
 import { useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { priceCostParts } from '@/magic/priceCost';
@@ -228,7 +229,11 @@ export function PersonalizationPanel({ draft, options, copy }: Props) {
 
   return (
     <section aria-label={copy?.personalize_heading}>
-      {copy?.personalize_heading && <h4 className="section-h">{copy.personalize_heading}</h4>}
+      {copy?.personalize_heading && (
+        <h4 className="section-h">
+          <HelpWord copyKey="personalize_heading">{copy.personalize_heading}</HelpWord>
+        </h4>
+      )}
       <SummaryRow
         sectionKey="name"
         title={copy?.personalize_name_title}

@@ -1,5 +1,6 @@
 /** Facts inherited from the claimed family's Family Template (#3648). */
 
+import { HelpWord } from '@/help/HelpWord';
 import { Label } from '@/components/ui/label';
 import type { Family } from '../../types';
 
@@ -27,7 +28,9 @@ export function InheritedFactsPanel({ family }: Props) {
       ))}
       {features.length > 0 && (
         <div className="space-y-1 rounded-md border bg-muted/30 p-2">
-          <Label className="text-xs font-medium text-muted-foreground">A family like yours</Label>
+          <Label className="text-xs font-medium text-muted-foreground">
+            <HelpWord>A family like yours</HelpWord>
+          </Label>
           {features.map((feature) => (
             <p key={feature.slug} className="text-xs">
               <span className="font-medium">{feature.name}</span>: {feature.description}

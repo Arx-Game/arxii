@@ -60,6 +60,7 @@ import world.forms.models
 import world.game_clock.models
 import world.gm.models
 import world.goals.models
+import world.help.models
 import world.instances.models
 import world.items.models
 import world.journals.models

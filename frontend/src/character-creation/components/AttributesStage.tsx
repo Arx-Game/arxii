@@ -7,6 +7,7 @@
  * lists the spend; it characterises nothing (Decision 8).
  */
 
+import { HelpWord } from '@/help/HelpWord';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChapterLeaf,
@@ -139,13 +140,16 @@ export function AttributesStage({ draft }: AttributesStageProps) {
       stage={Stage.ATTRIBUTES}
       title="Attributes & Skills"
       intro={copy?.attributes_intro}
+      introKey="attributes_intro"
       aside={rail}
     >
       <span className="vh" role="status">
         {announce}
       </span>
       <h2 className="section-h" id="scores">
-        {copy?.attributes_heading ?? 'Attribute Scores'}
+        <HelpWord copyKey="attributes_heading">
+          {copy?.attributes_heading ?? 'Attribute Scores'}
+        </HelpWord>
       </h2>
       <InstrumentFrame
         label="Statistics"
@@ -193,7 +197,7 @@ export function AttributesStage({ draft }: AttributesStageProps) {
       {draft.selected_path && (
         <>
           <h2 className="section-h" id="skills">
-            Skills
+            <HelpWord>Skills</HelpWord>
           </h2>
           <SkillsSection draft={draft} onPointsChange={reportSkillPoints} />
         </>

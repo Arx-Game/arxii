@@ -45,3 +45,25 @@ def can_play(accessing_obj, accessed_obj, *_args, **_kwargs) -> bool:
         return False
     allowed, _reason = accessing_obj.can_puppet_character(accessed_obj)
     return bool(allowed)
+
+
+def is_staff(accessing_obj, accessed_obj, *_args, **_kwargs) -> bool:
+    """``is_staff()``: the account acting is staff, by its staff flag (#5346).
+
+    The same test the web uses for staff-only saves (``IsAdminUser``), so a telnet
+    command locked with this and an API route gated on staff answer alike. Evennia's
+    ``perm()`` ladder is a different thing: an account can hold ``Helper`` or ``Builder``
+    without being staff. A puppeted character answers for the account playing it;
+    anything with no account is refused.
+    """
+    from typeclasses.accounts import Account  # noqa: PLC0415
+
+    del accessed_obj
+    if isinstance(accessing_obj, Account):
+        account = accessing_obj
+    else:
+        try:
+            account = accessing_obj.account
+        except AttributeError:
+            return False
+    return bool(account is not None and account.is_staff)

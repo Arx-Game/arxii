@@ -10,7 +10,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("arxii", "0491_charged_rooms_schema"),
+        ("arxii", "0492_charged_rooms_schema"),
     ]
 
     operations = [

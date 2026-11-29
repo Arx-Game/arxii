@@ -7,6 +7,7 @@ from django.contrib import admin
 from django.utils.html import format_html
 
 from world.admin_utils import OneRowPerFormSet
+from world.character_creation.cg_copy import before_text_change
 from world.character_creation.constants import OfferArrival, OfferChapter
 from world.character_creation.models import (
     AppearanceSection,
@@ -525,12 +526,28 @@ class DraftApplicationAdmin(admin.ModelAdmin):
     inlines = [DraftApplicationCommentInline]
 
 
+#: The one prose field of a ``CGExplanation`` row.
+_COPY_TEXT_FIELD = "text"
+
+
 @admin.register(CGExplanation)
 class CGExplanationAdmin(admin.ModelAdmin):
     list_display = ["key", "truncated_text", "help_text"]
     list_editable = ["help_text"]
     search_fields = ["key", "text", "help_text"]
     ordering = ["key"]
+
+    def save_model(self, request, obj, form, change):
+        """Record that this operator replaced the text (#5346).
+
+        ``CGExplanation.save`` keeps the replaced text and a reworded heading's help entry
+        whoever saves; this names the account on the kept version. A rename onto another
+        entry's words is refused by the model's ``clean`` before this runs.
+        """
+        if _COPY_TEXT_FIELD in form.changed_data:
+            old = form.initial.get(_COPY_TEXT_FIELD, "") if change else ""
+            before_text_change(obj, old, obj.text, request.user)
+        super().save_model(request, obj, form, change)
 
     @admin.display(description="Text")
     def truncated_text(self, obj):
