@@ -658,8 +658,8 @@ class Character(ObjectParent, DefaultCharacter):
     def _run_first_session_entry(self, joining) -> None:
         """Run best-effort work that applies only to the first session."""
         self._run_entry_step("arrival", self._announce_arrival, joining)
-        # Logging out clears the tier condition, so logging back in to the same place is an
-        # arrival too: she meets the place again, and a relog does not shed a hindrance (#3771).
+        # Logging out clears the tier condition, so logging back in lays it again. The same
+        # call reconciles the place conditions, which keep their stage across a relog (#3771).
         self._run_entry_step("alignment", self._reconcile_alignment, joining)
 
         from world.stories.services.login import catch_up_character_stories

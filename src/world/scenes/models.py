@@ -276,7 +276,7 @@ class Scene(CachedPropertiesMixin, SharedMemoryModel):
         """Mark the scene as finished and stop recording new messages.
 
         Also runs the finish side effects every route needs: the power ledger purge, Very
-        Attracted clearing, scene depth credit and NPC loans ending.
+        Attracted clearing, scene depth credit, NPC loans ending and place stages starting over.
         """
         if not self.is_finished:
             self.date_finished = timezone.now()
@@ -322,6 +322,16 @@ class Scene(CachedPropertiesMixin, SharedMemoryModel):
             )
 
             lapse_pending_endorsements(self)
+
+            # #3771: a place condition's stage and Fortified end with the scene, so whoever
+            # is still in the room starts over.
+            room = self.room
+            if room is not None:
+                from world.magic.services.place_conditions import (  # noqa: PLC0415
+                    reset_place_stages_for_room,
+                )
+
+                reset_place_stages_for_room(room)
 
 
 class SceneClock(SharedMemoryModel):

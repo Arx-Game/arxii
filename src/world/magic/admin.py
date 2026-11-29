@@ -38,7 +38,13 @@ from world.magic.audere_majora import (
     AudereMajoraFaithVariantAppliedCondition,
     AudereMajoraThreshold,
 )
-from world.magic.constants import GiftKind, RitualExecutionKind, SubstanceRelationKind
+from world.magic.constants import (
+    PLACE_FIRST_STAGE_SEVERITY,
+    PLACE_SECOND_STAGE_SEVERITY,
+    GiftKind,
+    RitualExecutionKind,
+    SubstanceRelationKind,
+)
 from world.magic.models import (
     Affinity,
     AffinityInteraction,
@@ -399,10 +405,6 @@ class ResonanceAdmin(admin.ModelAdmin):
         return describe_reverse_relations(obj, exclude=frozenset({"gifts"}))
 
 
-#: The severities a place condition's two stages sit at (#3771): the first and the second.
-_PLACE_STAGE_SEVERITIES = (1, 2)
-
-
 def _join_clauses(clauses: list[str]) -> str:
     """Join clauses as English lists them: two with "and", more with commas and "and"."""
     if len(clauses) < 3:  # noqa: PLR2004 - two clauses take no comma
@@ -415,13 +417,16 @@ def _place_condition_faults(template: ConditionTemplate) -> list[str]:
     faults = []
     if template.can_be_dispelled:
         faults.append("it can be dispelled")
+    if not template.has_progression:
+        faults.append("it does not have Has progression ticked")
     stages = list(
         ConditionStage.objects.filter(condition_id=template.pk).values_list(
             "severity_threshold", "rounds_to_next"
         )
     )
     thresholds = {threshold for threshold, _ in stages}
-    missing = [str(severity) for severity in _PLACE_STAGE_SEVERITIES if severity not in thresholds]
+    required = (PLACE_FIRST_STAGE_SEVERITY, PLACE_SECOND_STAGE_SEVERITY)
+    missing = [str(severity) for severity in required if severity not in thresholds]
     if not stages:
         faults.append("it has no stages")
     elif len(stages) == 1:
@@ -495,6 +500,19 @@ class AffinityInteractionAdminForm(forms.ModelForm):
                 "place_condition",
                 f"{place.name} cannot be a place condition: {_join_clauses(faults)}.",
             )
+        other = (
+            AffinityInteraction.objects.filter(place_condition_id=place.pk)
+            .exclude(pk=self.instance.pk)
+            .select_related("source_affinity", "environment_affinity")
+            .first()
+        )
+        if other is not None:
+            self.add_error(
+                "place_condition",
+                f"{place.name} is already the place condition of the pairing for "
+                f"{other.source_affinity.name} casters in {other.environment_affinity.name} "
+                "places.",
+            )
         if fortified is None:
             self.add_error(
                 "fortified_condition",
@@ -538,16 +556,8 @@ class AffinityInteractionAdmin(admin.ModelAdmin):
             ("Place condition", {"fields": list(self._PLACE_FIELDS)}),
         ]
 
-    # The pairing table is cached for the life of the process, so each admin write drops it:
-    # a row staff add or delete here is read by the next cast.
-    def save_model(self, request, obj, form, change) -> None:
-        super().save_model(request, obj, form, change)
-        AffinityInteraction.objects.clear_cache()
-
-    def delete_model(self, request, obj) -> None:
-        super().delete_model(request, obj)
-        AffinityInteraction.objects.clear_cache()
-
+    # The pairing table is cached for the life of the process. A row's own save and delete
+    # drop it; a bulk delete calls neither, so this does.
     def delete_queryset(self, request, queryset) -> None:
         super().delete_queryset(request, queryset)
         AffinityInteraction.objects.clear_cache()

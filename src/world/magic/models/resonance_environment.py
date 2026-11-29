@@ -221,6 +221,17 @@ class AffinityInteraction(SharedMemoryModel):
 
     objects = AffinityInteractionManager()
 
+    def save(self, *args, **kwargs) -> None:
+        """Save, then drop the cached pairing table, so the next cast reads this row."""
+        super().save(*args, **kwargs)
+        AffinityInteraction.objects.clear_cache()
+
+    def delete(self, *args, **kwargs):
+        """Delete, then drop the cached pairing table."""
+        result = super().delete(*args, **kwargs)
+        AffinityInteraction.objects.clear_cache()
+        return result
+
     class Meta:
         constraints = [
             models.UniqueConstraint(

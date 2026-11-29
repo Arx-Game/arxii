@@ -1800,9 +1800,8 @@ def _maybe_move_to_destination(
     """Move a waking character to their dreamwalk destination (#2290 escape lever).
 
     Called after a successful wake when ``destination_room`` is provided. The location is
-    written directly, so no ``at_post_move`` runs: the place's resonance condition is
-    reconciled here instead, so the old room's hindrance goes and the new room's is laid
-    (#3771).
+    written directly, so no ``at_post_move`` runs: the place's resonance conditions are
+    reconciled here instead, so the old room's go and the new room's are laid (#3771).
     """
     from world.magic.services.resonance_environment import (  # noqa: PLC0415
         refresh_resonance_alignment,

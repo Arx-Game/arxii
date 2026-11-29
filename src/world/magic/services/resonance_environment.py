@@ -614,8 +614,8 @@ def clear_resonance_alignment(*, character_sheet: CharacterSheet) -> None:
         remove_condition(character, template)
 
 
-def _hold_until_she_leaves(instance: ConditionInstance) -> None:
-    """Drop the round count and the clock on a tier condition: the place holds her, not time.
+def hold_until_she_leaves(instance: ConditionInstance) -> None:
+    """Drop the round count and the clock on a condition a place lays: the place holds her.
 
     ``apply_condition`` always falls back to the template's own duration, so the expiry it
     set is cleared here; the next move or logout removes the condition instead.
@@ -632,7 +632,8 @@ def refresh_resonance_alignment(*, character_sheet: CharacterSheet) -> None:
 
     Integration-point B from the resonance-environment spec. Steps:
 
-    1. Clear any existing tier condition (idempotent reconcile).
+    1. Clear any existing tier condition (idempotent reconcile), then reconcile the place
+       conditions, which test casts and so apply whatever the steps below decide (#3771).
     2. Gate: character must be magically active (CharacterAura exists).
     3. Gate: character must have a location with a RoomProfile.
     4. Evaluate presence-time resonance environment (technique=None).
@@ -643,8 +644,17 @@ def refresh_resonance_alignment(*, character_sheet: CharacterSheet) -> None:
        until she leaves whatever duration the template carries for other uses (it is cleared
        on the next move or logout).
     """
-    # Step 1: idempotent clear.
+    # Step 1: idempotent clear, then the place conditions, ahead of every gate below.
     clear_resonance_alignment(character_sheet=character_sheet)
+    # Imported here: the place service reads charge steps through this module.
+    from world.magic.services.place_conditions import (  # noqa: PLC0415
+        reconcile_place_conditions,
+    )
+    from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
+
+    reconcile_place_conditions(
+        character_sheet, scene=get_active_scene(character_sheet.character.location)
+    )
 
     # Step 2: magic-activity gate.
     aura = magical_profile(character_sheet)
@@ -690,7 +700,7 @@ def refresh_resonance_alignment(*, character_sheet: CharacterSheet) -> None:
         source_description=RESONANCE_ALIGNMENT_SOURCE,
     )
     if applied.success and applied.instance is not None:
-        _hold_until_she_leaves(applied.instance)
+        hold_until_she_leaves(applied.instance)
 
 
 @dataclass(frozen=True)

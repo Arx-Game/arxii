@@ -1296,6 +1296,25 @@ class PlaceStage(models.TextChoices):
     FORTIFIED = "fortified", "Fortified"
 
 
+class ResistResult(models.TextChoices):
+    """How a roll to resist a place came out (#3771)."""
+
+    CRITICAL_SUCCESS = "critical_success", "Critical Success"
+    SUCCESS = "success", "Success"
+    FAILURE = "failure", "Failure"
+    CRITICAL_FAILURE = "critical_failure", "Critical Failure"
+
+
+#: The severities a place condition's two stages sit at (#3771).
+PLACE_FIRST_STAGE_SEVERITY = 1
+PLACE_SECOND_STAGE_SEVERITY = 2
+
+#: How the ``source_description`` of a condition a place lays begins (#3771). The room and the
+#: scene follow it, so a condition is cleared by where it came from and a finished scene's stage
+#: never carries over.
+PLACE_CONDITION_SOURCE = "resonance environment place"
+
+
 #: The starter power curve as ``(points_reached, power)`` (#5125): the power a caster's summed
 #: Primum points reach. Each extra point buys less than the one before.
 STARTER_POWER_CURVE: tuple[tuple[int, int], ...] = (
