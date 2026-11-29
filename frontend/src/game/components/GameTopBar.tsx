@@ -24,6 +24,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import type { MyRosterEntry } from '@/roster/types';
+import { useCharacterPresence } from '@/roster/useCharacterPresence';
 import { useDisconnectCharacter } from '@/roster/useDisconnectCharacter';
 import { WeatherWidget } from '@/weather/components/WeatherWidget';
 import { ComfortWidget } from '@/comfort/components/ComfortWidget';
@@ -110,13 +111,16 @@ function NpcTag({ entry }: { entry: MyRosterEntry }) {
 
 /** Where a puppeted character stands, under its name on the tab (demo Screen 3). */
 function RoomCaption({ entry }: { entry: MyRosterEntry }) {
-  if (!entry.room_name) return null;
+  // The one presence rule (ADR-4321): this tab's socket knows the room the moment a
+  // walk lands; the roster payload is not refetched on a move.
+  const { inWorld, roomName } = useCharacterPresence(entry);
+  if (!inWorld || !roomName) return null;
   return (
     <span
       data-testid="tab-room"
       className="block max-w-28 truncate text-[10px] leading-tight text-muted-foreground"
     >
-      {entry.room_name}
+      {roomName}
     </span>
   );
 }

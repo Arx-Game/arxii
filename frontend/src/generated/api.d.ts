@@ -35109,10 +35109,11 @@ export interface components {
     /**
      * @description XP-unlock + authored-requirement gate readiness for the character's next level.
      *
-     *     ``xp_cost`` is ``None`` only when the unlock is already purchased — an unpurchased,
-     *     authored unlock always carries a cost, honestly reporting 0 when
-     *     ``ClassXPCost``/``TraitXPCost`` is unauthored (the #3045 "cost unset" case is
-     *     surfaced on the unlock-shop cards, not here; this hub only says purchased or not).
+     *     ``xp_cost`` is ``None`` when there is nothing to buy: no class level
+     *     (``has_class_level`` false), no authored unlock (``advancement_authored`` false), or the
+     *     unlock already purchased. An unpurchased, authored unlock always carries a cost,
+     *     honestly reporting 0 when ``ClassXPCost``/``TraitXPCost`` is unauthored (the #3045
+     *     "cost unset" case).
      */
     DuranceUnlockGate: {
       has_class_level: boolean;

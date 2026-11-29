@@ -603,7 +603,9 @@ name (`onResolve`): the picked or starting payer, only while the list shows the 
 the payer is not the leading resonance, otherwise nobody. A list that unmounts reports
 nothing (a name filter only hides a pulled thread's row); the pulls keep only the payers of
 threads still pulled. So a pick made at tier 3, where the leader cannot pay, does not follow the player to
-tier 1, where the row reads "Pays with Leader" and nothing is sent. The picker takes
+tier 1, where the row reads "Pays with Leader" and nothing is sent. When the picker's preview of a
+tier is refused (a tier with no cost row), picking that tier shows the server's sentence where
+"Loading preview…" was; the tier stays pickable. The picker takes
 `payers` (the picks), `onPayerChange` and `onPayerResolve`; `useCastPullSelection` keeps
 `payerPicks` / `setPayer` and `payers` / `resolvePayer`, and sends `payers` as `pull.payers`
 (a thread without one is paid by its leading resonance). The tier strip stays open while ANY

@@ -1,5 +1,6 @@
 from django.contrib import admin
 
+from web.admin.help_text import LiteralHelpTextMixin
 from world.admin_utils import OneRowPerFormSet
 from world.weather.models import (
     Climate,
@@ -42,7 +43,8 @@ class WeatherTypeAdmin(admin.ModelAdmin):
 
 
 @admin.register(WeatherEmit)
-class WeatherEmitAdmin(admin.ModelAdmin):
+class WeatherEmitAdmin(LiteralHelpTextMixin, admin.ModelAdmin):
+    literal_help_fields = ("key",)
     list_display = ["key", "weather_type", "weight", "text"]
     list_filter = [
         "weather_type",

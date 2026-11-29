@@ -23,10 +23,10 @@ export interface CharacterPresence {
  * about a character standing in a room in the tab next to it.
  *
  * Every surface that states presence reads it here: the header chip, the
- * Hall's docked card and the world menu. `GatefoldPage`'s `/` redirect is
- * the deliberate exception and keeps reading the local socket alone, so a
- * fresh tab is never sent into the game because the character is in the
- * world elsewhere.
+ * Hall's docked card, the world menu and the room named under a character in
+ * the game's top bar. `GatefoldPage`'s `/` redirect is the deliberate
+ * exception and keeps reading the local socket alone, so a fresh tab is never
+ * sent into the game because the character is in the world elsewhere.
  */
 export function useCharacterPresence(entry: MyRosterEntry | null): CharacterPresence {
   const session = useAppSelector((state) => (entry ? state.game.sessions[entry.name] : undefined));
