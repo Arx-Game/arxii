@@ -7,11 +7,12 @@ import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { useDispatchPlayerAction } from '@/combat/queries';
-import { isDispatchFailure } from '@/combat/types';
+import { isDispatchFailure, type DispatchResult } from '@/combat/types';
 import { extractErrorMessage } from '@/lib/errors';
 import { cn } from '@/lib/utils';
 import { refreshPlaceState } from '../queries';
 import type { ConditionInstance } from '../api';
+import { PlaceResultHeader } from './PlaceResultHeader';
 
 interface Props {
   /** The acting character's ObjectDB pk. */
@@ -20,6 +21,14 @@ interface Props {
   disabled?: boolean;
   /** Runs after an attempt the server answered, so the caller can re-read its own data. */
   onAttempted?: () => void;
+}
+
+/** The result name and lines a Break Free against a place answers with; null for others. */
+function placeResult(data: DispatchResult['data']): { name: string; lines: string[] } | null {
+  const name = data?.result_name;
+  const lines = data?.lines;
+  if (typeof name !== 'string' || !Array.isArray(lines)) return null;
+  return { name, lines: lines.map(String) };
 }
 
 export function ConditionRow({ characterId, condition, disabled = false, onAttempted }: Props) {
@@ -32,9 +41,14 @@ export function ConditionRow({ characterId, condition, disabled = false, onAttem
       kwargs: { condition_name: condition.condition_name },
     })
       .then((result) => {
-        if (result.message) {
-          if (isDispatchFailure(result)) toast.error(result.message);
-          else toast(result.message);
+        const show = isDispatchFailure(result) ? toast.error : toast;
+        const place = placeResult(result.data);
+        if (place) {
+          show(<PlaceResultHeader title="Break Free" result={place.name} />, {
+            description: place.lines.map((line) => <p key={line}>{line}</p>),
+          });
+        } else if (result.message) {
+          show(result.message);
         }
         refreshPlaceState(queryClient);
         onAttempted?.();

@@ -445,7 +445,9 @@ the server marked `stronger`, and "Adds corruption." where `adds_corruption` is 
 about a place that tests a cast (`hint` lines, #3771) are written for the usual resonance, so
 `surroundingsForPick` (`surroundingsForPick.ts`) drops the lines found in the usual option's `place_hints`
 and shows the picked option's (`ActionPanel`, and `ActionDeclarationCard` via `castResonanceId`). The cast
-result's `place_lines` print above the power ledger (`CastPlaceLines`). Nothing is drawn
+result's `place_lines` print above the power ledger (`CastPlaceLines`) in the server's order; each
+"Resist: <result>" line heads its roll beside the technique's name (`PlaceResultHeader`, which also
+heads a place Break Free toast from the dispatch's `data.result_name` and `data.lines`). Nothing is drawn
 with fewer than two options. Picking the default sends nothing (a worn alternate self's resonance is
 its own default entry and is not on the Gift's thread, so the server would refuse its id); picking
 any other sends `preferred_resonance_id`. It is separate from `TechniqueFormPicker`, which keeps choosing

@@ -209,6 +209,8 @@ export function ActionPanel({ sceneId }: Props) {
   // afterwards wins over the form's.
   const [selectedResonanceId, setSelectedResonanceId] = useState<number | null>(null);
   const [castLedgerResult, setCastLedgerResult] = useState<CastResponse | null>(null);
+  // The technique the shown cast worked, by name; the pick is cleared once it is cast.
+  const [castTechniqueName, setCastTechniqueName] = useState('');
   // The kindled resonance the shown cast was worked in, by name; null when it was not kindled.
   const [castKindledResonance, setCastKindledResonance] = useState<string | null>(null);
   // The caster's consent (#3573) to hold the selected ward-bearing technique's
@@ -299,6 +301,7 @@ export function ActionPanel({ sceneId }: Props) {
           ? resonanceOptions.find((o) => o.is_default)
           : resonanceOptions.find((o) => o.resonance_id === chosenResonanceId);
       setCastKindledResonance(castIn?.kindled_strength ? castIn.name : null);
+      setCastTechniqueName(selectedTechnique?.name ?? '');
       setSelectedTechnique(null);
       setSelectedForm(null);
       setSelectedResonanceId(null);
@@ -839,7 +842,10 @@ export function ActionPanel({ sceneId }: Props) {
                     <div className="space-y-2" data-testid="cast-ledger-result">
                       <CastSpendLine result={castLedgerResult.result} />
                       <CastFocusLines result={castLedgerResult.result} />
-                      <CastPlaceLines result={castLedgerResult.result} />
+                      <CastPlaceLines
+                        result={castLedgerResult.result}
+                        techniqueName={castTechniqueName}
+                      />
                       <CastWorthLine result={castLedgerResult.result} />
                       <CastKindledLine
                         resonanceName={castKindledResonance}

@@ -4,6 +4,7 @@
  */
 import type { CastResultPayload } from '../actionTypes';
 import type { PowerLedger } from '@/magic/types';
+import { PlaceResultHeader } from '@/conditions/components/PlaceResultHeader';
 
 /** The label the power ledger gives the term a kindled resonance adds to a cast (#5231). */
 export const KINDLED_CAST_LINE = 'kindled cast power';
@@ -40,20 +41,53 @@ export function CastFocusLines({ result }: { result: CastResultPayload }) {
   );
 }
 
+/** The words that open the lines of one roll to resist a place (#3771). */
+const RESIST_PREFIX = 'Resist: ';
+
+/**
+ * The lines split into rolls, in the server's order: each roll starts at its resist line,
+ * which becomes the block's `result`.
+ */
+function placeRolls(lines: string[]): { result: string | null; lines: string[] }[] {
+  const rolls: { result: string | null; lines: string[] }[] = [];
+  for (const line of lines) {
+    if (line.startsWith(RESIST_PREFIX)) {
+      rolls.push({ result: line, lines: [] });
+    } else if (rolls.length === 0) {
+      rolls.push({ result: null, lines: [line] });
+    } else {
+      rolls[rolls.length - 1].lines.push(line);
+    }
+  }
+  return rolls;
+}
+
 /**
  * What the caster is told about her resist of a place that tests this cast (#3771): the
- * server's own sentences, the ones telnet prints. Nothing when nothing tested it.
+ * server's own sentences, the ones telnet prints, in its order. Each roll is a block headed
+ * by the technique's name and the resist result. Nothing when nothing tested the cast.
  */
-export function CastPlaceLines({ result }: { result: CastResultPayload }) {
+export function CastPlaceLines({
+  result,
+  techniqueName,
+}: {
+  result: CastResultPayload;
+  techniqueName: string;
+}) {
   const lines = result.technique_result?.place_lines ?? [];
   if (lines.length === 0) {
     return null;
   }
   return (
-    <div className="space-y-0.5 text-xs" data-testid="cast-place-lines">
-      {lines.map((line, index) => (
-        // Two rolls, one for each affinity, can write the same sentence.
-        <p key={`${index}-${line}`}>{line}</p>
+    <div className="space-y-1.5 text-xs" data-testid="cast-place-lines">
+      {/* The list never reorders, so the position tells two equal blocks or lines apart. */}
+      {placeRolls(lines).map((roll, rollIndex) => (
+        <div key={rollIndex} className="space-y-0.5 rounded border border-muted p-2">
+          {roll.result !== null && <PlaceResultHeader title={techniqueName} result={roll.result} />}
+          {roll.lines.map((line, index) => (
+            <p key={`${index}-${line}`}>{line}</p>
+          ))}
+        </div>
       ))}
     </div>
   );
