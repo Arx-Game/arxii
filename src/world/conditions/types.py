@@ -125,6 +125,9 @@ class AppliedConditionResult:
     severity_applied: int
     duration_rounds: int | None
     success: bool
+    # The row the apply wrote, None when it did not land. A vow nudge is held for its
+    # bearer's consent through this row (#5347).
+    instance: "ConditionInstance | None" = None
 
 
 @dataclass(frozen=True)

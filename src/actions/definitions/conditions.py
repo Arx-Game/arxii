@@ -141,6 +141,45 @@ take_breath = TakeBreathAction()
 
 
 @dataclass
+class AnswerConditionConsentAction(Action):
+    """Accept or decline a nudge a healer's vow perk offered you (#5347).
+
+    Only the bearer answers: an instance on anyone else's character is refused.
+    """
+
+    key: str = "answer_condition_consent"
+    name: str = "Answer a Nudge"
+    icon: str = "hand-heart"
+    category: str = "condition"
+    target_type: TargetType = TargetType.SELF
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        from world.conditions.consent import (  # noqa: PLC0415
+            ConsentNotPending,
+            answer_condition_consent,
+        )
+        from world.conditions.models import ConditionInstance  # noqa: PLC0415
+
+        instance = (
+            ConditionInstance.objects.select_related("condition", "condition__category")
+            .filter(pk=kwargs.get("condition_instance_id"), target=actor, awaiting_consent=True)
+            .first()
+        )
+        if instance is None:
+            return ActionResult(success=False, message=ConsentNotPending.user_message)
+        answer = answer_condition_consent(instance, accept=bool(kwargs.get("accept")))
+        return ActionResult(success=True, message=answer.line, data={"accepted": answer.accepted})
+
+
+answer_condition_consent = AnswerConditionConsentAction()
+
+
+@dataclass
 class RevealConditionAction(Action):
     """Reveal a subtle behavior-altering condition to an unaware target (#2706)."""
 

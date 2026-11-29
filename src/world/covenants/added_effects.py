@@ -91,11 +91,13 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from decimal import Decimal
 import logging
 from typing import TYPE_CHECKING
 
 from django.db.models import Prefetch, QuerySet
+from django.utils import timezone
 
 from world.checks.constants import ModifierLane
 from world.checks.modifier_values import BaselineTable, load_baselines
@@ -365,11 +367,13 @@ def apply_vow_effect_payloads(  # noqa: PLR0913 - the payload seams' own paramet
     payload list that is empty is skipped. ``technique`` stays the provenance on
     everything applied.
 
-    An applied condition whose category ``alters_behavior`` is skipped here as
-    well as refused in authoring (``VowAddedEffectAppliedCondition.clean``): a
-    category can gain the flag, or a condition can move category, after the row
-    was saved, and consent folding never sees a vow row (ADR-4581-A). Returns
-    the applied and removed condition results, in firing order.
+    A condition whose category ``alters_behavior`` is a nudge, and a nudge waits for its
+    patient (#5347): applied to another player character it is held, suppressed and
+    awaiting consent, until she accepts or declines (``world.conditions.consent``). The
+    heal and every other row mend at once either way. An NPC target, or the caster herself,
+    gets the nudge at once. The rule is the same for the caster's own vow rows and for an
+    ally's vow rows riding her cast. Returns the applied and removed condition results, in
+    firing order.
     """
     from world.magic.services.condition_application import (  # noqa: PLC0415
         apply_technique_conditions,
@@ -381,21 +385,27 @@ def apply_vow_effect_payloads(  # noqa: PLR0913 - the payload seams' own paramet
     applied: list[AppliedConditionResult] = []
     for firing in fired:
         effect = firing.effect
-        condition_rows = _consent_free_condition_rows(effect)
-        if condition_rows:
-            applied.extend(
-                apply_technique_conditions(
-                    technique=technique,
-                    success_level=success_level,
-                    eff_intensity=eff_intensity,
-                    targets_by_kind=targets,
-                    source_character=source_character,
-                    applied_condition_rows=condition_rows,
-                    soulfray_consented=soulfray_consented,
-                    severity_bonus=firing.severity_bonus,
-                    duration_bonus=firing.duration_bonus,
-                )
+        if effect.cached_applied_conditions:
+            started = timezone.now()
+            results = apply_technique_conditions(
+                technique=technique,
+                success_level=success_level,
+                eff_intensity=eff_intensity,
+                targets_by_kind=targets,
+                source_character=source_character,
+                applied_condition_rows=effect.cached_applied_conditions,
+                soulfray_consented=soulfray_consented,
+                severity_bonus=firing.severity_bonus,
+                duration_bonus=firing.duration_bonus,
             )
+            _hold_nudges(
+                results,
+                since=started,
+                offered_by=source_character,
+                technique=technique,
+                perk_name=effect.covenant_role.name,
+            )
+            applied.extend(results)
         if effect.cached_treatments:
             apply_technique_treatments(
                 technique=technique,
@@ -423,24 +433,35 @@ def apply_vow_effect_payloads(  # noqa: PLR0913 - the payload seams' own paramet
     return applied, removed
 
 
-def _consent_free_condition_rows(effect: VowAddedEffect) -> list[VowAddedEffectAppliedCondition]:
-    """The row's applied conditions minus any whose category now alters behavior.
+def _hold_nudges(
+    results: Sequence[AppliedConditionResult],
+    *,
+    since: datetime,
+    offered_by: ObjectDB,  # noqa: OBJECTDB_PARAM - the caster, a character
+    technique: Technique,
+    perk_name: str,
+) -> None:
+    """Hold each newly landed behaviour-changing condition on another player character (#5347).
 
-    The category is select_related on the cached list, so this issues no query.
-    A skipped row is logged for staff: the row needs editing in admin.
+    A row created before ``since`` is one she already carried, which the apply only refreshed
+    or stacked, so it is never held and a decline never removes it.
     """
-    rows: list[VowAddedEffectAppliedCondition] = []
-    for row in effect.cached_applied_conditions:
-        if row.condition.category.alters_behavior:
-            logger.warning(
-                "Vow added effect %s skips applied condition %s: its category alters "
-                "behavior, which a vow row may never apply (ADR-4581-A).",
-                effect.pk,
-                row.condition_id,
+    from world.conditions.consent import hold_for_consent, needs_consent_hold  # noqa: PLC0415
+
+    for result in results:
+        if (
+            result.success
+            and result.instance is not None
+            and result.instance.applied_at >= since
+            and result.condition.category.alters_behavior
+            and needs_consent_hold(result.target, source_character=offered_by)
+        ):
+            hold_for_consent(
+                result.instance,
+                offered_by=offered_by,
+                technique=technique,
+                perk_name=perk_name,
             )
-            continue
-        rows.append(row)
-    return rows
 
 
 def vow_damage_profiles(

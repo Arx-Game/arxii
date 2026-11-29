@@ -157,6 +157,7 @@ from actions.definitions.companions import (
     ReleaseCompanionAction,
 )
 from actions.definitions.conditions import (
+    answer_condition_consent,
     break_free,
     rally,
     reveal_condition,
@@ -1112,6 +1113,7 @@ _ALL_ACTIONS: list[Action] = [
     resolve_crossing_offer,
     treat_condition,
     break_free,
+    answer_condition_consent,
     take_breath,
     reveal_condition,
     rally,

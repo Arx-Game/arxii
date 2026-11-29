@@ -197,15 +197,6 @@ class VowAddedEffectChildCleanTests(TestCase):
     def test_damage_in_a_fight_is_clean(self) -> None:
         VowAddedEffectDamageProfileFactory.build(effect=self.effect).full_clean()
 
-    def test_a_behavior_altering_condition_is_refused(self) -> None:
-        category = ConditionCategoryFactory(alters_behavior=True)
-        row = VowAddedEffectAppliedConditionFactory.build(
-            effect=self.effect, condition=ConditionTemplateFactory(category=category)
-        )
-        with self.assertRaises(ValidationError) as caught:
-            row.full_clean()
-        self.assertIn("condition", caught.exception.message_dict)
-
     def test_an_ordinary_condition_is_clean(self) -> None:
         category = ConditionCategoryFactory(alters_behavior=False)
         VowAddedEffectAppliedConditionFactory.build(

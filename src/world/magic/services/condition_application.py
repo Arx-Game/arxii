@@ -309,6 +309,7 @@ def apply_technique_conditions(  # noqa: PLR0913 - cohesive condition-applicatio
                 severity_applied=app.severity,
                 duration_rounds=app.duration_rounds,
                 success=result.success,
+                instance=result.instance,
             )
         )
 

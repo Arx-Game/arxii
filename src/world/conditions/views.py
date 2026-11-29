@@ -22,6 +22,7 @@ from world.conditions.constants import (
     TARGET_EFFECT_ALTERATION,
     TARGET_EFFECT_CONDITION,
 )
+from world.conditions.filters import ObservedConditionFilter, OwnConditionFilter
 from world.conditions.models import (
     CapabilityType,
     ConditionCapabilityEffect,
@@ -339,7 +340,18 @@ class CharacterConditionsViewSet(CharacterContextMixin, viewsets.ViewSet):
                 status=status.HTTP_404_NOT_FOUND,
             )
 
-        conditions = get_active_conditions(character).order_by(
+        # ``awaiting_consent=true`` lists the nudges held for her answer, which the plain
+        # list hides because a held nudge is suppressed (#5347).
+        filterset = OwnConditionFilter(
+            request.query_params, queryset=ConditionInstance.objects.none()
+        )
+        if not filterset.form.is_valid():
+            return Response(filterset.form.errors, status=status.HTTP_400_BAD_REQUEST)
+        filterset.queryset = get_active_conditions(
+            character,
+            include_suppressed=filterset.form.cleaned_data.get("awaiting_consent") is True,
+        )
+        conditions = filterset.qs.order_by(
             "-condition__display_priority",
             "condition__category__display_order",
             "condition__name",
@@ -415,8 +427,6 @@ class CharacterConditionsViewSet(CharacterContextMixin, viewsets.ViewSet):
             target_id: ID of the character being observed (via filterset)
         """
         from evennia.objects.models import ObjectDB  # noqa: PLC0415
-
-        from world.conditions.filters import ObservedConditionFilter  # noqa: PLC0415
 
         filterset = ObservedConditionFilter(
             request.query_params, queryset=ConditionInstance.objects.all()

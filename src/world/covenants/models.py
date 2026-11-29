@@ -3072,19 +3072,6 @@ class VowAddedEffectAppliedCondition(
     def __str__(self) -> str:
         return f"{self.effect}: applies {self.condition.name} ({self.target_kind})"
 
-    def clean(self) -> None:
-        """Refuse a behavior-altering condition: consent is held here, not at cast time."""
-        super().clean()
-        if self.condition_id is not None and self.condition.category.alters_behavior:
-            raise ValidationError(
-                {
-                    "condition": (
-                        "This condition changes how its bearer behaves (compulsion, charm, "
-                        "fear), which needs the bearer's consent. A vow effect cannot apply it."
-                    )
-                }
-            )
-
 
 class VowAddedEffectRemovedCondition(
     RelatedCacheClearingMixin, NaturalKeyMixin, AbstractAppliedCondition

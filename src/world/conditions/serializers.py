@@ -282,6 +282,7 @@ class ConditionInstanceSerializer(serializers.ModelSerializer):
             # Suppression
             "is_suppressed",
             "suppressed_until",
+            "awaiting_consent",
             # Source
             "source_character_name",
             "source_technique_name",
