@@ -1,3 +1,4 @@
+from django.test import tag
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework import status
@@ -11,6 +12,7 @@ from evennia_extensions.factories import (
     RoomProfileFactory,
 )
 from world.character_sheets.factories import CharacterSheetFactory
+from world.magic.factories import DramaticMomentTagFactory
 from world.roster.factories import PlayerDataFactory, RosterEntryFactory, RosterTenureFactory
 from world.scenes.constants import (
     RoundStatus,
@@ -551,11 +553,9 @@ class SceneListQueryCountTests(APITestCase):
     """Lock the query count on the scene list endpoint.
 
     Regression guard for the previous N+1 in
-    ``SceneListSerializer.get_participants`` — a
-    ``Persona.objects.filter(interactions_written__scene=obj, ...)`` per
-    scene. With the upstream ``Prefetch`` on ``SceneViewSet.get_queryset``,
-    the participants are derived from the prefetched interaction list and
-    the query count grows O(1) in the number of scenes (not O(N)).
+    ``SceneListSerializer.get_participants``, one Persona query per scene. The
+    serializer loads the writers and moment tags once for the whole page, so the
+    query count stays the same however many scenes are listed.
     """
 
     def setUp(self):
@@ -591,20 +591,57 @@ class SceneListQueryCountTests(APITestCase):
         #   1. SELECT user/session (auth)
         #   2. SELECT COUNT(*) for the paginator
         #   3. SELECT scenes (page) with privacy/participant filter
-        # The prefetch for interactions+personas is elided on hot cache:
-        # Scene is a SharedMemoryModel, so the warmup populates the same
-        # instances' ``cached_interactions`` and the identity map returns
-        # the same Python objects on the second request. Django's prefetch
-        # machinery sees the attribute is already populated and skips the
-        # extra query. The prior N+1 (one Persona query per scene) was
-        # uncached — this test catches any regression that reintroduces
-        # per-scene queries.
-        with self.assertNumQueries(3):
+        #   4. SELECT each scene's writers (all scenes at once)
+        #   5. SELECT those personas
+        #   6. SELECT dramatic moment tags (all scenes at once)
+        with self.assertNumQueries(6):
             response = self.client.get(url)
         assert response.status_code == status.HTTP_200_OK
 
-        # Sanity check: each scene reports two participants, derived from
-        # the prefetched interactions list rather than a fresh query.
+        # Sanity check: each scene reports its two participants.
         assert len(response.data["results"]) == 5
         for scene_data in response.data["results"]:
             assert len(scene_data["participants"]) == 2
+
+
+class SceneLogRereadTests(APITestCase):
+    """A scene read once answers a later read from the rows as they are now."""
+
+    def setUp(self):
+        self.account = AccountFactory()
+        self.client.force_authenticate(user=self.account)
+        self.scene = SceneFactory(participants=[self.account])
+
+    def _read_every_way(self):
+        detail = self.client.get(reverse("scene-detail", kwargs={"pk": self.scene.pk}))
+        listing = self.client.get(reverse("scene-list"))
+        spotlight = self.client.get(reverse("scene-spotlight"))
+        listed = next(row for row in listing.data["results"] if row["id"] == self.scene.pk)
+        lit = next(row for row in spotlight.data["in_progress"] if row["id"] == self.scene.pk)
+        return detail.data, [detail.data, listed, lit]
+
+    @tag("regression")
+    def test_poses_and_moment_tags_written_after_a_read_are_shown(self):
+        """Regression for #3771.
+
+        A scene first read with no poses kept an empty participant list (and no
+        dramatic moment count) until the server restarted.
+        """
+        detail, rows = self._read_every_way()
+        self.assertEqual(detail["personas"], [])
+        self.assertEqual([row["participants"] for row in rows], [[], [], []])
+
+        persona = PersonaFactory()
+        InteractionFactory(scene=self.scene, persona=persona)
+
+        detail, rows = self._read_every_way()
+        self.assertEqual(
+            [[p["id"] for p in row["participants"]] for row in rows], [[persona.pk]] * 3
+        )
+        self.assertEqual([p["id"] for p in detail["personas"]], [persona.pk])
+
+        DramaticMomentTagFactory(scene=self.scene, character_sheet=persona.character_sheet)
+
+        _detail, rows = self._read_every_way()
+        counts = [row["participants"][0]["dramatic_moment_count"] for row in rows]
+        self.assertEqual(counts, [1, 1, 1])

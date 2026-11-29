@@ -15,7 +15,17 @@ if TYPE_CHECKING:
     from world.magic.types.place_conditions import PlaceResist
     from world.magic.types.power_ledger import PowerLedger
     from world.scenes.action_models import SceneActionRequest
-    from world.scenes.models import Interaction
+    from world.scenes.models import Interaction, Persona
+
+
+@dataclass
+class SceneLog:
+    """What a scene's list or detail payload reads from its poses and moment tags."""
+
+    # One face per writer, in the order of each one's first pose.
+    personas: list[Persona] = field(default_factory=list)
+    # Dramatic moment tags in the scene, counted by character sheet id.
+    dramatic_moment_counts: dict[int, int] = field(default_factory=dict)
 
 
 class PersonaPayload(TypedDict):
