@@ -417,6 +417,10 @@ vi.mock('../../components/ConsentPrompt', () => ({
   ConsentPrompt: () => <div data-testid="consent-prompt-stub">ConsentPrompt</div>,
 }));
 
+vi.mock('@/conditions/NudgeConsentPrompt', () => ({
+  NudgeConsentPrompt: () => <div data-testid="nudge-consent-prompt-stub">NudgeConsentPrompt</div>,
+}));
+
 // #2987: the witness gate polls /api/reaction-windows/pending/ while the scene
 // is active; stubbed like the other answer-needing prompts so this suite never
 // opens a real fetch (jsdom has no origin to resolve the relative URL against).

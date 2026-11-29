@@ -220,6 +220,10 @@ vi.mock('@/scenes/components/ConsentPrompt', () => ({
   ConsentPrompt: () => <div data-testid="consent-prompt">ConsentPrompt</div>,
 }));
 
+vi.mock('@/conditions/NudgeConsentPrompt', () => ({
+  NudgeConsentPrompt: () => <div data-testid="nudge-consent-prompt">NudgeConsentPrompt</div>,
+}));
+
 vi.mock('@/scenes/components/PlaceBar', () => ({
   PlaceBar: () => <div data-testid="place-bar">PlaceBar</div>,
 }));

@@ -173,4 +173,60 @@ describe('ActionResult', () => {
     expect(screen.getByText(/recovered 5 anima/i)).toBeInTheDocument();
     expect(screen.queryByText(/soulfray reduced/i)).not.toBeInTheDocument();
   });
+  describe('containment panel (#5347)', () => {
+    function resultWith(containmentLines: string[]): ActionResultData {
+      return {
+        interaction_id: 1,
+        action_key: 'cast',
+        action_resolution: { main_result: { check_outcome: 'Success' } },
+        technique_result: {
+          confirmed: true,
+          anima_spent: 3,
+          soulfray_stage: null,
+          mishap_label: null,
+          containment_lines: containmentLines,
+          power_line: '18 technique, +4 pull, +13 burned.',
+        },
+        technique_name: 'Ember Lash',
+        check_result: null,
+        selected_consequence: null,
+        applied_effects: [],
+      } as unknown as ActionResultData;
+    }
+
+    it('numbers what landed from the surplus under the power line', () => {
+      render(
+        <ActionResult
+          content=""
+          result={resultWith([
+            'You pushed 3 of the Abyss past safe. Rolling to contain it.',
+            '2 of the Devotion in your Iron ring thread turned to the Abyss.',
+            'Corruption: Abyssal, 15% of a tick, for the Abyss you burned.',
+          ])}
+        />
+      );
+      expect(screen.getByTestId('containment-power-line')).toHaveTextContent(
+        '18 technique, +4 pull, +13 burned.'
+      );
+      expect(screen.getByTestId('containment-pushed')).toHaveTextContent('You pushed 3');
+      const items = screen.getByTestId('containment-landed').querySelectorAll('li');
+      expect(items).toHaveLength(2);
+      expect(items[1]).toHaveTextContent('Corruption: Abyssal');
+    });
+
+    it('says nothing landed when only the pushed line came back', () => {
+      render(
+        <ActionResult
+          content=""
+          result={resultWith(['You pushed 3 of the Abyss past safe. Rolling to contain it.'])}
+        />
+      );
+      expect(screen.getByTestId('containment-nothing-landed')).toBeInTheDocument();
+    });
+
+    it('shows no panel for a cast with no containment lines', () => {
+      render(<ActionResult content="" result={resultWith([])} />);
+      expect(screen.queryByTestId('containment-panel')).not.toBeInTheDocument();
+    });
+  });
 });

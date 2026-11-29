@@ -34,7 +34,38 @@ function lowerFirst(text: string): string {
   return text.charAt(0).toLowerCase() + text.slice(1);
 }
 
+/** The `CompulsionWant` value of a nudge that works a resonance into her magic (#5347). */
+const WORK_RESONANCE_WANT = 'work_resonance';
+
+/** "Failure burns 25%, Critical Failure burns 100%": what each missed resist forces in. */
+function forcedBurnSentence(compulsion: Compulsion): string {
+  return compulsion.forced_burn_bands
+    .map((band) => `${band.outcome_name} burns ${band.forced_burn_percent}%`)
+    .join(', ');
+}
+
+function ResonanceCompulsionBanner({ compulsion }: { compulsion: Compulsion }) {
+  const bands = forcedBurnSentence(compulsion);
+  return (
+    <output
+      data-testid="compulsion-banner"
+      className="block space-y-0.5 rounded-md border border-red-500/60 bg-red-50 px-3 py-2 text-sm dark:bg-red-950/40"
+    >
+      <span className="block font-semibold text-red-800 dark:text-red-300">
+        {compulsion.condition_name} compels: work a resonance into your magic.
+      </span>
+      <span className="block text-red-900 dark:text-red-200" data-testid="compulsion-forced-burn">
+        Each cast with a pulled thread needs a {compulsion.check_name} check.
+        {bands && ` Fail it and part of your burn reach goes in anyway: ${bands}.`}
+      </span>
+    </output>
+  );
+}
+
 export function CompulsionBanner({ compulsion }: { compulsion: Compulsion }) {
+  if (compulsion.wants === WORK_RESONANCE_WANT) {
+    return <ResonanceCompulsionBanner compulsion={compulsion} />;
+  }
   return (
     <output
       data-testid="compulsion-banner"

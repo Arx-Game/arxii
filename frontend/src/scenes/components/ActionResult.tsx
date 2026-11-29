@@ -122,6 +122,43 @@ function AnimaRecoveryPanel({ data }: { data: AnimaRecoveryData }) {
 }
 
 // ---------------------------------------------------------------------------
+// Containment panel (#5347)
+// ---------------------------------------------------------------------------
+
+/**
+ * What a cast's Abyss past the safe amount did: the sentence naming how far past safe she
+ * pushed, the cast's power in one line, and a numbered line for each place the surplus landed.
+ * The server writes every sentence; a cast with no containment lines shows nothing.
+ */
+function ContainmentPanel({ lines, powerLine }: { lines: string[]; powerLine?: string }) {
+  const [pushed, ...landed] = lines;
+  return (
+    <div
+      className="mt-2 space-y-1 rounded-md border bg-background px-3 py-2 text-sm"
+      data-testid="containment-panel"
+    >
+      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        Containment
+      </p>
+      {powerLine && <p data-testid="containment-power-line">{powerLine}</p>}
+      <p data-testid="containment-pushed">{pushed}</p>
+      <p className="pt-1 text-xs font-semibold text-muted-foreground">
+        What landed from the surplus
+      </p>
+      {landed.length > 0 ? (
+        <ol className="list-decimal space-y-0.5 pl-5" data-testid="containment-landed">
+          {landed.map((line, index) => (
+            <li key={`${index}-${line}`}>{line}</li>
+          ))}
+        </ol>
+      ) : (
+        <p data-testid="containment-nothing-landed">Nothing landed from the surplus.</p>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Main component
 // ---------------------------------------------------------------------------
 
@@ -164,6 +201,13 @@ export function ActionResult({ content, actionKey, techniqueName, outcome, resul
                   <span className="ml-2 text-red-400">Mishap: {techniqueInfo.mishap_label}</span>
                 )}
               </div>
+            )}
+
+            {techniqueInfo?.containment_lines && techniqueInfo.containment_lines.length > 0 && (
+              <ContainmentPanel
+                lines={techniqueInfo.containment_lines}
+                powerLine={techniqueInfo.power_line}
+              />
             )}
 
             {result.anima_recovery && <AnimaRecoveryPanel data={result.anima_recovery} />}

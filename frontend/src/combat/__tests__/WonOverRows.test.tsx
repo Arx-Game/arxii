@@ -188,6 +188,7 @@ describe('WonOverRows', () => {
         total_stages: 3,
         is_suppressed: false,
         suppressed_until: null,
+        awaiting_consent: false,
         source_character_name: 'Wren',
         source_technique_name: 'Velvet Bond',
         source_vow_name: null,

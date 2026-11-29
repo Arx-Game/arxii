@@ -86,6 +86,7 @@ import { pendingNpcResponse, poseCarryingAction } from '@/gm/npcs/pendingNpcResp
 import { useNpcOffersQuery } from '@/gm/npcs/queries';
 import { useLoanEndFallback } from '@/gm/npcs/useLoanEndFallback';
 import { ConsentPrompt } from '@/scenes/components/ConsentPrompt';
+import { NudgeConsentPrompt } from '@/conditions/NudgeConsentPrompt';
 import { AnimaRitualEndorsementCard } from '@/magic/components/AnimaRitualEndorsementCard';
 import { PlaceBar } from '@/scenes/components/PlaceBar';
 import { TavernGameWidget } from '@/scenes/components/TavernGameWidget';
@@ -423,14 +424,23 @@ function NpcPlayCards({ activeEntry, interactions, onPoseAs }: NpcPlayCardsProps
 interface GameCenterProps {
   sceneId?: string;
   accountId: number;
+  /** The active character's pk, for the nudges held for her answer (#5347). */
+  characterId: number | null;
   gameWindow: ComponentProps<typeof GameWindow>;
   /** The encounter whose battle map leads the center column while a fight is on (#4670). */
   mapEncounterId?: number;
 }
 
-function GameCenter({ sceneId, accountId, gameWindow, mapEncounterId }: GameCenterProps) {
+function GameCenter({
+  sceneId,
+  accountId,
+  characterId,
+  gameWindow,
+  mapEncounterId,
+}: GameCenterProps) {
   return (
     <>
+      <NudgeConsentPrompt characterId={characterId} />
       {sceneId && <ConsentPrompt sceneId={sceneId} />}
       {sceneId && <AnimaRitualEndorsementCard sceneId={sceneId} />}
       {sceneId && mapEncounterId ? (
@@ -1317,6 +1327,7 @@ export function GamePage() {
             <GameCenter
               sceneId={sceneId}
               accountId={account.id}
+              characterId={activeCharacterId}
               gameWindow={gameWindowProps}
               mapEncounterId={combatMapId(showCombatRail, railEncounterId)}
             />

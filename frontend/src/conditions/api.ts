@@ -20,6 +20,23 @@ export async function fetchConditionInstance(id: number): Promise<ConditionInsta
   return res.json() as Promise<ConditionInstance>;
 }
 
+/**
+ * Fetch the nudges held for the character's answer (#5347).
+ * GET /api/conditions/character/?awaiting_consent=true
+ *
+ * The plain list hides a held nudge because it is suppressed; this filter lists only them.
+ * The backend resolves the character from the `X-Character-ID` header.
+ */
+export async function fetchAwaitingConsentConditions(
+  characterId: number
+): Promise<ConditionInstance[]> {
+  const res = await apiFetch('/api/conditions/character/?awaiting_consent=true', {
+    headers: { 'X-Character-ID': String(characterId) },
+  });
+  if (!res.ok) throw new Error('Failed to load held nudges');
+  return res.json() as Promise<ConditionInstance[]>;
+}
+
 export type DamageType = components['schemas']['DamageType'];
 
 /**

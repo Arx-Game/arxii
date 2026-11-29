@@ -75,6 +75,8 @@ describe('FormSwitcher', () => {
           wants_label: 'Attack an opponent',
           attack_target_name: 'Bandit Captain',
           check_name: 'Resist compulsion',
+          wants: 'attack_opponent',
+          forced_burn_bands: [],
           against: [
             {
               action_key: 'revert_form',

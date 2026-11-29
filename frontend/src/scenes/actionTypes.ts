@@ -431,6 +431,17 @@ export interface TechniqueResultData {
    * for example "Your Villainy check made it worth 130 percent."; empty when nothing changed.
    */
   worth_line?: string;
+  /**
+   * The sentences about the Abyss past the safe amount (#5347), the ones telnet prints: how far
+   * past safe she went, then one line for each place the surplus landed. Empty when the cast
+   * had no surplus. Hand-typed: `TechniqueResultSerializer` is not in `api.d.ts`.
+   */
+  containment_lines?: string[];
+  /**
+   * The cast's power in one sentence (#5347), for example "18 technique, +4 pull, +7 kindled,
+   * +13 burned (3 Devotion, 10 Cruelty power), +3 Abyss edge."; empty when it has none.
+   */
+  power_line?: string;
 }
 
 export interface SubstanceCallUpData {
@@ -638,10 +649,8 @@ export interface CastPullRequestBody {
    * paid by its leading resonance.
    */
   payers?: Record<number, number>;
-  /** Resonance burned for strain (#4736); omitted when 0. */
-  burn?: number;
-  /** Which pulled resonance the burn comes from, when the pull mixes several (#5066). */
-  burn_resonance_id?: number;
+  /** The burn parts (#5347): one entry per resonance burned. */
+  burn?: { resonance_id: number; points: number }[];
 }
 
 export interface CastRequestBody {
