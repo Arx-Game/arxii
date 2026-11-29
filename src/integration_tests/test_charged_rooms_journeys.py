@@ -440,6 +440,35 @@ class _PlaceWorld:
                     modifier_value=value,
                 )
 
+    # -- the seams, with what a commit sends --------------------------------------------
+
+    _committing = False
+
+    @contextmanager
+    def captureOnCommitCallbacks(self, **kwargs) -> Iterator[list]:  # noqa: N802
+        """Django's own, safe to nest: only the outermost block runs the callbacks, so a
+        helper that commits inside another sends each line once."""
+        if self._committing:
+            yield []
+            return
+        self._committing = True
+        try:
+            with super().captureOnCommitCallbacks(**kwargs) as callbacks:
+                yield callbacks
+        finally:
+            self._committing = False
+
+    def telnet(self, character, line: str) -> str:
+        """``JourneyCase.telnet``, with what the command's commit sends included."""
+        since = self.listen(character)
+        with self.captureOnCommitCallbacks(execute=True):
+            super().telnet(character, line)
+        return "\n".join(self.heard(character, since))
+
+    def web(self, character, key: str, **kwargs):
+        with self.captureOnCommitCallbacks(execute=True):
+            return super().web(character, key, **kwargs)
+
     # -- what the game told them --------------------------------------------------------
 
     def listen(self, who) -> int:
@@ -652,7 +681,8 @@ class _AbyssalPlace(ResonanceCacheIsolationMixin, _PlaceWorld, JourneyCase):
 
     def enter(self, who, room=None) -> None:
         """Move ``who`` through the real move, as walking through an exit does."""
-        self.assertTrue(who.move_to(room or self.reliquary, quiet=True))
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertTrue(who.move_to(room or self.reliquary, quiet=True))
 
     def run_a_scene(self, room=None):
         return SceneFactory(room=room or self.reliquary)

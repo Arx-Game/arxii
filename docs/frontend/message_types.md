@@ -20,7 +20,8 @@ the frame also has `"tone": "good"`. No default filter chip owns the kind, so on
 
 A warning that reports a change to the character's own conditions also carries
 `"conditions_changed": true`, and the web re-reads the character's conditions and cast cards on any
-text frame with it. `place_conditions.tell_condition_change` sends these:
+text frame with it. `place_conditions.tell_condition_change` sends these, once the surrounding
+transaction commits, so that re-read sees the saved conditions:
 
 ```json
 ["text", ["<content>"], { "type": "warning", "conditions_changed": true, "tone": "good" }]

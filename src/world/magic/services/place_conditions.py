@@ -11,6 +11,7 @@ leaves, and nobody can earn Fortified. No affinity or condition is named here.
 from __future__ import annotations
 
 from dataclasses import replace
+from functools import partial
 from typing import TYPE_CHECKING
 
 from django.core.exceptions import ObjectDoesNotExist
@@ -788,12 +789,13 @@ def tell_condition_change(
     """Send a place's line about a change to the character's conditions.
 
     The web draws it as a warning, green when ``good``, and re-reads the conditions. Telnet
-    prints the text alone.
+    prints the text alone. The line is sent once the surrounding transaction commits, so the
+    page re-reads saved conditions and a rolled-back change says nothing.
     """
     frame: dict[str, str | bool] = {"type": PLACE_LINE_FEED_KIND, "conditions_changed": True}
     if good:
         frame["tone"] = PLACE_LINE_GOOD_TONE
-    character.msg((line, frame))
+    transaction.on_commit(partial(character.msg, (line, frame)))
 
 
 def tell_place_resists(

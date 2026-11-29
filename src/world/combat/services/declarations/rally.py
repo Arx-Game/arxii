@@ -460,11 +460,9 @@ def _tell_of_eased_hold(
 ) -> None:
     """Tell the rallier and the ally which level the Rally moved the ally to (#3771).
 
-    The lines are built now and sent once the round's transaction commits, as the free dig
-    deep's line is, so a rolled-back round says nothing.
+    ``tell_condition_change`` sends them once the round's transaction commits, so a
+    rolled-back round says nothing.
     """
-    from django.db import transaction  # noqa: PLC0415
-
     from world.magic.services.place_conditions import (  # noqa: PLC0415
         rally_eased_lines,
         tell_condition_change,
@@ -479,12 +477,8 @@ def _tell_of_eased_hold(
         place_condition,
         reached,
     )
-
-    def _send() -> None:
-        tell_condition_change(rallier_character, rallier_line, good=True)
-        tell_condition_change(ally_character, ally_line, good=True)
-
-    transaction.on_commit(_send)
+    tell_condition_change(rallier_character, rallier_line, good=True)
+    tell_condition_change(ally_character, ally_line, good=True)
 
 
 def _tell_of_miss(rallier: CombatParticipant, *, at_a_place: bool) -> None:
