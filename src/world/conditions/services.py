@@ -10,7 +10,7 @@ Design principles:
 - Bidirectional modifiers (conditions can be good or bad depending on context)
 """
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -55,6 +55,7 @@ from world.conditions.constants import (
     DamageTickTiming,
     DurationType,
     ReactiveMoment,
+    ResonanceEffectAction,
     SpendNarration,
     StackBehavior,
     TreatmentTargetKind,
@@ -73,6 +74,7 @@ from world.conditions.models import (
     ConditionInstance,
     ConditionModifierEffect,
     ConditionResistanceModifier,
+    ConditionResonanceEffect,
     ConditionStage,
     ConditionTemplate,
     DamageSuccessLevelMultiplier,
@@ -3441,6 +3443,7 @@ def process_round_end(target: "ObjectDB") -> RoundTickResult:  # noqa: OBJECTDB_
         RoundTickResult with damage, progressions, and expirations
     """
     result = _process_round_tick(target, DamageTickTiming.END_OF_ROUND)
+    _apply_resonance_effects(list(get_active_conditions(target)))
 
     # Process duration countdown and progression
     _process_duration_and_progression(target, result)
@@ -3487,6 +3490,59 @@ def _round_dot_damage(dot: ConditionDamageOverTime, instance: ConditionInstance)
         damage = damage * instance.stacks
 
     return int(damage)
+
+
+def _apply_resonance_effects(instances: Sequence[ConditionInstance], ticks: int = 1) -> None:
+    """Push resonance or accrue corruption for every condition that carries such a row (#5347).
+
+    Loads every ``ConditionResonanceEffect`` of the instances' conditions and current stages in
+    one query. Each row moves ``amount`` (times the instance's effective severity when the row
+    scales with severity, times ``ticks``) for the bearer. A push goes through
+    ``grant_resonance``, so the earn rate and bonus roll apply; corruption goes through
+    ``accrue_corruption``. A bearer with no sheet is skipped. Callers pass only active,
+    unsuppressed instances (``get_active_conditions``), so a suppressed condition never acts.
+    """
+    if not instances:
+        return
+    rows = list(
+        ConditionResonanceEffect.objects.filter(
+            Q(condition_id__in={i.condition_id for i in instances})
+            | Q(stage_id__in={i.current_stage_id for i in instances if i.current_stage_id})
+        ).select_related("resonance")
+    )
+    if not rows:
+        return
+    from world.magic.constants import GainSource  # noqa: PLC0415
+    from world.magic.services.corruption import accrue_corruption  # noqa: PLC0415
+    from world.magic.services.resonance import grant_resonance  # noqa: PLC0415
+    from world.magic.types.corruption import CorruptionSource  # noqa: PLC0415
+
+    for instance in instances:
+        mine = [
+            row
+            for row in rows
+            if row.condition_id == instance.condition_id
+            or (instance.current_stage_id and row.stage_id == instance.current_stage_id)
+        ]
+        if not mine:
+            continue
+        sheet = _chronic_tick_sheet(instance)
+        if sheet is None:
+            continue
+        for row in mine:
+            scale = instance.effective_severity if row.scales_with_severity else 1
+            amount = row.amount * scale * ticks
+            if amount <= 0:
+                continue
+            if row.action == ResonanceEffectAction.PUSH_AURA:
+                grant_resonance(sheet, row.resonance, amount, source=GainSource.CONDITION_EFFECT)
+            elif row.action == ResonanceEffectAction.ACCRUE_CORRUPTION:
+                accrue_corruption(
+                    character_sheet=sheet,
+                    resonance=row.resonance,
+                    amount=amount,
+                    source=CorruptionSource.CONDITION_EFFECT,
+                )
 
 
 def _process_round_tick(
@@ -4859,6 +4915,7 @@ def settled_effects_tick() -> SettledTickSummary:
         )
     )
 
+    ticking: list[ConditionInstance] = []
     for instance in live:
         if now - instance.last_settled_tick_at < period:
             continue
@@ -4868,6 +4925,7 @@ def settled_effects_tick() -> SettledTickSummary:
         if get_active_round_context(sheet) is not None:
             summary.active_round_skipped += 1
             continue
+        ticking.append(instance)
         total = sum(
             _round_dot_damage(dot, instance)
             for dot in rows
@@ -4878,6 +4936,9 @@ def settled_effects_tick() -> SettledTickSummary:
             summary.ticked += 1
         instance.last_settled_tick_at += period
         instance.save(update_fields=["last_settled_tick_at"])
+
+    # One settled tick per run, so a resonance row acts once for each ticking instance.
+    _apply_resonance_effects(ticking)
 
     return summary
 
