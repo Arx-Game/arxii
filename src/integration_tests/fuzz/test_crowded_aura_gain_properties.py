@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from hypothesis import given, settings, strategies as st
+from hypothesis import example, given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from world.character_sheets.factories import CharacterSheetFactory
@@ -80,6 +80,8 @@ class CrowdedAuraGainTests(HypothesisTestCase):
 
     @settings(max_examples=25, deadline=None)
     @given(amount=amounts, earn_rate=earn_rates, floor=floors, share=shares)
+    @example(amount=1000, earn_rate=100, floor=5, share=10)  # a tenth Celestial pays a tenth
+    @example(amount=1000, earn_rate=100, floor=5, share=0)  # none Celestial pays the floor
     def test_gain_follows_the_larger_of_share_and_floor(
         self, amount: int, earn_rate: int, floor: int, share: int
     ) -> None:
@@ -92,13 +94,6 @@ class CrowdedAuraGainTests(HypothesisTestCase):
         scaled = max(amount * earn_rate // 100, 1)
         assert paid == max(scaled * max(share, floor) // 100, 1)
         assert crowded_aura_percent(sheet, self.celestial) == max(share, floor)
-
-    def test_a_tenth_celestial_pays_a_tenth_and_none_pays_the_floor(self) -> None:
-        """Rule 32: at 10 percent Celestial a gain pays 10 percent; at 0 it pays the floor."""
-        self._configure(floor=5)
-
-        assert scale_earned_gain(self._sheet(10), self.resonance, 1000) == 100
-        assert scale_earned_gain(self._sheet(0), self.resonance, 1000) == 50
 
     @settings(max_examples=25, deadline=None)
     @given(amount=amounts, earn_rate=earn_rates, floor=floors, share=shares)

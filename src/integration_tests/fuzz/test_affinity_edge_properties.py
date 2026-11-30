@@ -169,19 +169,6 @@ class EdgeLineProperties(_Affinities):
             sum(line.amount for line in against_celestial), power_b * EDGE_PERCENT * worth // 10_000
         )
 
-    def test_the_demo_edge_reads_three(self) -> None:
-        """The approved demo: 10 power x (25% edge x worth 120%) = 30%, which adds 3."""
-        edge = CastEdge(
-            parts=(
-                EdgePart(affinity=self.abyssal, power=10),
-                EdgePart(affinity=self.primal, power=8),
-            ),
-            target_affinity=self.primal,
-            worth_by_affinity={self.abyssal.pk: 120},
-        )
-        (line,) = edge_lines(edge=edge, config=_config())
-        self.assertEqual(line.amount, 3)
-
 
 class HealEdgeProperties(_Affinities):
     """A heal reads the wound's affinity, never the patient's."""

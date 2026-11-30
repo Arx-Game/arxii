@@ -12,21 +12,18 @@ The maintainer's rules, from the issue:
     46. "A player who makes no choice and accepts the defaults is never weaker in a situation
     where she would expect to be stronger."
 
-    47. "Grabbing a kindled Abyss for free earns no corruption."
-
 ``_kindled_share_boost`` sums every kindled resonance on a thread other than the payer, each
 by its share of what was imbued. It replaced the old rule that counted only the largest
 second resonance of the other kind, so the sum is never below what that rule gave. The cast
-term adds the same shares to the cast resonance's own kindled power, which stays whole, and
-a resonance that is only kindled is never listed as an involvement, so it earns no
-corruption.
+term adds the same shares to the cast resonance's own kindled power, which stays whole. That
+a kindled resonance earns no corruption is proved by a journey.
 """
 
 from __future__ import annotations
 
 from collections.abc import Sequence
 
-from hypothesis import given, settings, strategies as st
+from hypothesis import example, given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from world.character_sheets.factories import CharacterSheetFactory
@@ -47,7 +44,6 @@ from world.magic.services.power_terms import (
     kindled_cast_strength,
 )
 from world.magic.services.resonance import _kindled_share_boost, kindled_boost_levels
-from world.magic.services.techniques import _build_resonance_involvements
 
 RESONANCE_COUNT = 4
 amounts = st.integers(0, 40)
@@ -135,6 +131,13 @@ class KindledShareBoostTests(HypothesisTestCase):
         tiers=tier_indexes,
         payer_index=payer_indexes,
     )
+    # The demo's first screen: Cruelty at a fifth of the thread adds +1 to the Devotion payer.
+    @example(
+        held=[8, 2, 0, 0],
+        flags=[False, True, False, False],
+        tiers=[0, 1, 0, 0],
+        payer_index=0,
+    )
     def test_each_kindled_resonance_adds_by_its_share(
         self, held: list[int], flags: list[bool], tiers: list[int], payer_index: int
     ) -> None:
@@ -153,18 +156,6 @@ class KindledShareBoostTests(HypothesisTestCase):
             if index != payer_index and flags[index] and total:
                 expected += PULL_LEVELS[tiers[index]] * amount // total
         self.assertEqual(_kindled_share_boost(payer, kindled, thread), expected)
-
-    def test_a_fifth_of_the_thread_adds_one_level(self) -> None:
-        """Rule 45, the demo's first screen: Cruelty at 20 percent of the thread adds +1.
-
-        A thread of 8 Devotion and 2 Cruelty, with Cruelty kindled at five pull levels, gives
-        the Devotion payer one level for the Cruelty's fifth of the thread.
-        """
-        tier = KindledStrengthTierFactory(rank=4, pull_levels=5, cast_power=5)
-        sheet = CharacterSheetFactory()
-        thread = _thread_holding(sheet, self.resonances[:2], [8, 2])
-        boost = _kindled_share_boost(self.resonances[0], {self.resonances[1].pk: tier}, thread)
-        self.assertEqual(boost, 1)
 
 
 class KindledCastPowerTermTests(HypothesisTestCase):
@@ -218,19 +209,3 @@ class KindledCastPowerTermTests(HypothesisTestCase):
             self.assertGreaterEqual(pulled, base)
             if cast_held + other_held:
                 self.assertEqual(pulled, base + share_of)
-
-    @settings(max_examples=15, deadline=None)
-    @given(runtime_intensity=st.integers(0, 60))
-    def test_kindled_power_is_never_an_involvement(self, runtime_intensity: int) -> None:
-        """Rule 47: a resonance that is only kindled is no involvement, so it earns nothing.
-
-        Only the cast resonance, a pull payer and a burn part are involvements, and corruption
-        accrues from involvements. Kindled Cruelty on the thread adds power and is never listed.
-        """
-        _thread_holding(self.only_other, [self.cast, self.other], [8, 2])
-        involved = _build_resonance_involvements(
-            character=self.only_other.character,
-            runtime_intensity=runtime_intensity,
-            cast_resonance=self.cast,
-        )
-        self.assertEqual([row.resonance.pk for row in involved], [self.cast.pk])

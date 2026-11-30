@@ -80,9 +80,20 @@ class CorruptionCurveProperties(HypothesisTestCase):
         """From the switch she takes her own share of the corruption, never the whole of it."""
         self.assertEqual(cast_corruption_part(self._caster(share), _config()), share)
 
-    def test_no_aura_counts_whole(self) -> None:
-        """A caster with no aura counts as fully Abyssal and takes all of it."""
-        self.assertEqual(cast_corruption_part(CharacterSheetFactory(), _config()), 100)
+    @given(
+        floor=st.integers(0, 100),
+        ratio=st.integers(0, 100),
+        switch=st.integers(1, 100),
+    )
+    def test_no_aura_counts_whole(self, floor: int, ratio: int, switch: int) -> None:
+        """A caster with no aura counts as fully Abyssal and takes all of it, whatever the
+        three numbers staff set."""
+        config = CorruptionConfig(
+            light_corruption_percent=floor,
+            light_corruption_ratio_percent=ratio,
+            full_corruption_from_share=switch,
+        )
+        self.assertEqual(cast_corruption_part(CharacterSheetFactory(), config), 100)
 
 
 class AffinityReadProperties(HypothesisTestCase):
