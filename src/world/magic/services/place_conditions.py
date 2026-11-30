@@ -385,7 +385,10 @@ def _mark_laid(
     scene it leaves, then takes any later time the new scene remembers, so neither wait is
     reset by going and coming back.
     """
-    room_id = sheet.character.location.pk
+    location = sheet.character.location
+    if location is None:
+        return
+    room_id = location.pk
     if _laid_here(instance, room_id, scene):
         return
     fields = ["place_room", "place_scene"]
