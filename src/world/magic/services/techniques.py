@@ -1645,11 +1645,13 @@ def _build_cast_edge(  # noqa: PLR0913 - one edge's inputs, all keyword
     from world.magic.services.magic_skills import resolve_cast_check  # noqa: PLC0415
     from world.magic.services.resonance_checks import act_stat  # noqa: PLC0415
 
-    sheet = _get_character_sheet(character)
-    if sheet is None:
-        return None
+    # The target is read first: most casts have none with an affinity, and those return here
+    # before the caster's sheet is looked up.
     target_affinity, is_wound, skill_rank = edge_target_for_cast(technique, target)
     if target_affinity is None:
+        return None
+    sheet = _get_character_sheet(character)
+    if sheet is None:
         return None
     parts = edge_parts_for_cast(
         cast_resonance=cast_resonance,
@@ -2251,8 +2253,8 @@ def use_technique(  # noqa: PLR0913
     preparation.surplus_burn = surplus_burn
     preparation.surplus_threads = surplus_threads
     preparation.cast_edge = cast_edge
-    cast_sheet = _get_character_sheet(character)
-    if surplus_burn is not None and cast_sheet is not None:
+    cast_sheet = _get_character_sheet(character) if surplus_burn is not None else None
+    if cast_sheet is not None:
         preparation.safe = safe_amount(
             sheet=cast_sheet,
             threads=surplus_threads,
