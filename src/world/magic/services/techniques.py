@@ -1192,20 +1192,31 @@ def _emit_cast_events(  # noqa: PLR0913 - frozen event payload fields
         )
 
 
-def _cast_pull_context(
-    technique: Technique,
+def _location_id_of(character: ObjectDB) -> int | None:  # noqa: OBJECTDB_PARAM - the caster
+    """The pk of the room ``character`` stands in, or None."""
+    return character.location.pk if character.location is not None else None
+
+
+def cast_pull_context(
+    technique: Technique | None,
     cast_check: CastCheck | None,
     target: ObjectDB | None,
+    location_id: int | None,
 ) -> PullActionContext:
-    """The action a non-combat cast pull is matched against."""
+    """The action a non-combat cast pull is matched against (#5363).
+
+    The one builder the charge, the cast's applicable threads and the pull picker all use.
+    The traits the cast rolls (#4450) are in it: a TRAIT thread on the caster's stat or
+    skills, or on the technique skill, is in this action. So is the caster's room
+    (``location_id``), which a SANCTUM thread anchors to.
+    """
     from world.magic.services.magic_skills import cast_involved_trait_ids  # noqa: PLC0415
     from world.magic.types.pull import PullActionContext  # noqa: PLC0415
 
     return PullActionContext(
         combat_encounter=None,
-        involved_techniques=(technique.pk,),
-        # The traits the cast rolls (#4450): a TRAIT thread on the caster's stat or
-        # skills, or on the technique skill, is in this action.
+        involved_techniques=(technique.pk,) if technique is not None else (),
+        involved_objects=(location_id,) if location_id is not None else (),
         involved_traits=cast_involved_trait_ids(cast_check),
         target=target,
         check_type=cast_check.check_type if cast_check is not None else None,
@@ -1284,7 +1295,7 @@ def _charge_cast_pull(  # noqa: PLR0913 - one pull charge, each argument is a di
         pull_sheet,
         cast_pull.tier,
         list(cast_pull.threads),
-        _cast_pull_context(technique, cast_check, target),
+        cast_pull_context(technique, cast_check, target, _location_id_of(character)),
         beseech_bonus_thread_id=beseech_bonus_thread_id,
         beseech_bonus=applied_bonus,
         burn=burn_result.reached if burn_result is not None else 0,
@@ -1426,7 +1437,7 @@ def _ensure_cast_pull_chargeable(  # noqa: PLR0913 - what _charge_cast_pull is g
         sheet,
         cast_pull.tier,
         list(cast_pull.threads),
-        _cast_pull_context(technique, cast_check, target),
+        cast_pull_context(technique, cast_check, target, _location_id_of(character)),
         burn=burn_result.reached if burn_result is not None else 0,
         burn_resonance=burn_result.resonance if burn_result is not None else None,
         payers=cast_pull.payers,

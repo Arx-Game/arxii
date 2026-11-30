@@ -880,6 +880,8 @@ def anchor_refusal_reason(thread: Thread) -> InapplicabilityReason:
         return InapplicabilityReason.ANCHORED_ON_OTHER_TECHNIQUE
     if thread.target_kind == TargetKind.TRAIT:
         return InapplicabilityReason.ANCHORED_ON_OTHER_TRAIT
+    if thread.target_kind == TargetKind.COVENANT_ROLE:
+        return InapplicabilityReason.COVENANT_ROLE_NOT_ENGAGED
     return InapplicabilityReason.ANCHOR_NOT_INVOLVED
 
 

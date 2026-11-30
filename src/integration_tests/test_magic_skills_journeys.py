@@ -11,7 +11,7 @@ from __future__ import annotations
 from decimal import Decimal
 from unittest.mock import patch
 
-from django.test import override_settings
+from django.test import override_settings, tag
 from django.urls import reverse
 from rest_framework import status
 
@@ -59,8 +59,7 @@ from world.conditions.services import apply_condition
 from world.dreams.conditions import ensure_dream_conditions
 from world.dreams.peril import get_dream_peril_config, resolve_dream_peril_collapse
 from world.fatigue.constants import EffortLevel
-from world.magic.constants import EffectKind, InapplicabilityReason, MagicActivity, TargetKind
-from world.magic.exceptions import CovenantRoleNotEngagedError
+from world.magic.constants import EffectKind, MagicActivity, TargetKind
 from world.magic.factories import (
     BinaryEffectTypeFactory,
     CharacterAnimaFactory,
@@ -316,6 +315,7 @@ class FlirtingWithATechniqueSkill(JourneyCase):
         self.assertIsNone(result["fizzle_note"])
         self.assertEqual(self.balance(), 9)
 
+    @tag("regression")
     def test_a_covenant_thread_she_is_not_fulfilling_fizzles_with_its_own_line(self) -> None:
         """Regression for #5363. The fizzle note read the exception's text, which this refusal
         does not carry, so it said the general fizzle line."""
@@ -325,7 +325,9 @@ class FlirtingWithATechniqueSkill(JourneyCase):
 
         result = self.flirt_with_a_pull_on(thread)
 
-        self.assertEqual(result["fizzle_note"], CovenantRoleNotEngagedError.user_message)
+        self.assertEqual(
+            result["fizzle_note"], "You're not currently fulfilling this covenant role."
+        )
         self.assertEqual(self.balance(), 10)
 
     def test_thread_on_a_skill_the_flirt_does_not_roll_fizzles(self) -> None:
@@ -333,7 +335,10 @@ class FlirtingWithATechniqueSkill(JourneyCase):
 
         result = self.flirt_with_a_pull_on(thread)
 
-        self.assertEqual(result["fizzle_note"], InapplicabilityReason.ANCHORED_ON_OTHER_TRAIT.label)
+        self.assertEqual(
+            result["fizzle_note"],
+            "This thread is tied to a skill or stat this roll does not use.",
+        )
         self.assertEqual(self.balance(), 10)
 
 

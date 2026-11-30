@@ -13,7 +13,7 @@ from actions.factories import ActionTemplateFactory
 from integration_tests.harness import JourneyCase
 from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
 from world.checks.test_helpers import force_check_outcome
-from world.magic.constants import InapplicabilityReason, TargetKind
+from world.magic.constants import TargetKind
 from world.magic.factories import (
     BinaryEffectTypeFactory,
     CharacterAnimaFactory,
@@ -25,7 +25,7 @@ from world.magic.factories import (
     ThreadPullCostFactory,
     ThreadPullEffectFactory,
 )
-from world.magic.models import CharacterResonance
+from world.magic.models import CharacterResonance, Thread
 from world.scenes.factories import SceneFactory
 from world.scenes.tests.cast_test_helpers import grant_technique
 from world.skills.factories import SkillFactory
@@ -51,6 +51,7 @@ class ChoosingAPullForACast(JourneyCase):
         check_type = CheckTypeFactory()
         CheckTypeTraitFactory(check_type=check_type, trait=self.rolled_stat, weight=1)
         self.technique = TechniqueFactory(
+            name="Lantern Rebuke",
             gift=GiftFactory(),
             anima_cost=1,
             effect_type=BinaryEffectTypeFactory(),
@@ -115,31 +116,107 @@ class ChoosingAPullForACast(JourneyCase):
                 format="json",
             )
 
+    def balance(self) -> int:
+        return CharacterResonance.objects.get(
+            character_sheet=self.ysmay.sheet_data, resonance=self.resonance
+        ).balance
+
     @tag("regression")
     def test_the_picker_marks_a_thread_the_roll_does_not_use_and_the_cast_refuses_it(
         self,
     ) -> None:
         """Regression for #5363. The picker listed the skill thread as usable and the cast
         refused it with the general "Invalid imbue amount." line."""
+        sentence = "This thread is tied to a skill or stat this roll does not use."
         rows = self.picker_rows()
         self.assertTrue(rows[self.stat_thread.pk]["applicable"])
-        self.assertFalse(rows[self.skill_thread.pk]["applicable"])
-        reason = rows[self.skill_thread.pk]["inapplicable_reason"]
+        row = rows[self.skill_thread.pk]
+        self.assertFalse(row["applicable"])
+        self.assertEqual(row["inapplicable_reason"], "anchored_on_other_trait")
         # The chip reads the same sentence the refusal below does.
-        self.assertEqual(
-            rows[self.skill_thread.pk]["inapplicable_reason_label"],
-            InapplicabilityReason(reason).label,
-        )
-        self.assertEqual(reason, InapplicabilityReason.ANCHORED_ON_OTHER_TRAIT.value)
+        self.assertEqual(row["inapplicable_reason_label"], sentence)
 
         response = self.cast_with_pull_on(self.skill_thread)
 
         self.assertEqual(response.status_code, 400, response.data)
-        self.assertEqual(response.data["detail"], InapplicabilityReason(reason).label)
-        balance = CharacterResonance.objects.get(
-            character_sheet=self.ysmay.sheet_data, resonance=self.resonance
+        self.assertEqual(response.data["detail"], sentence)
+        self.assertEqual(self.balance(), 10)
+
+    @tag("regression")
+    def test_a_caster_on_telnet_reads_the_same_refusal(self) -> None:
+        """Regression for #5363. What Ysmay reads at the command line when the pull is refused."""
+        self.watch(self.ysmay)
+
+        told = self.telnet(self.ysmay, "cast Lantern Rebuke pull=Unrelated")
+
+        self.assertIn("This thread is tied to a skill or stat this roll does not use.", told)
+        self.assertEqual(self.balance(), 10)
+
+    @tag("regression")
+    def test_a_covenant_thread_she_is_not_fulfilling_is_refused_with_its_own_sentence(
+        self,
+    ) -> None:
+        """Regression for #5363. The picker named no reason for the role thread that the
+        charge refuses as an unfulfilled covenant role."""
+        thread = ThreadFactory(
+            owner=self.ysmay.sheet_data, resonance=self.resonance, as_covenant_role_thread=True
         )
-        self.assertEqual(balance.balance, 10)
+        sentence = "You're not currently fulfilling this covenant role."
+
+        row = self.picker_rows()[thread.pk]
+        response = self.cast_with_pull_on(thread)
+
+        self.assertFalse(row["applicable"])
+        self.assertEqual(row["inapplicable_reason_label"], sentence)
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertEqual(response.data["detail"], sentence)
+
+    @tag("regression")
+    def test_a_sanctum_thread_in_her_own_sanctum_is_offered_and_charged(self) -> None:
+        """Regression for #5363. A sanctum thread in the caster's own room counted toward the
+        cast's power, but the picker and the charge both left her room out of the action."""
+        thread = self.sanctum_thread_in(self.room)
+
+        row = self.picker_rows()[thread.pk]
+        response = self.cast_with_pull_on(thread)
+
+        self.assertTrue(row["applicable"])
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(self.balance(), 9)
+
+    def sanctum_thread_in(self, room):
+        from evennia_extensions.factories import RoomProfileFactory
+        from world.magic.constants import SanctumSlotKind
+        from world.magic.models import SanctumDetails, SanctumOwnerMode
+        from world.room_features.constants import RoomFeatureServiceStrategy
+        from world.room_features.factories import (
+            RoomFeatureInstanceFactory,
+            RoomFeatureKindFactory,
+        )
+
+        ThreadPullEffectFactory(
+            target_kind=TargetKind.SANCTUM, resonance=self.resonance, tier=1, flat_bonus_amount=3
+        )
+        profile = RoomProfileFactory(objectdb=room)
+        instance = RoomFeatureInstanceFactory(
+            room_profile=profile,
+            feature_kind=RoomFeatureKindFactory(
+                service_strategy=RoomFeatureServiceStrategy.SANCTUM
+            ),
+        )
+        sanctum = SanctumDetails.objects.create(
+            feature_instance=instance,
+            resonance_type=self.resonance,
+            owner_mode=SanctumOwnerMode.PERSONAL,
+        )
+        return Thread.objects.create(
+            owner=self.ysmay.sheet_data,
+            resonance=self.resonance,
+            target_kind=TargetKind.SANCTUM,
+            target_sanctum_details=sanctum,
+            target_trait=None,
+            slot_kind=SanctumSlotKind.HELPER,
+        )
 
     def test_a_thread_the_picker_offers_is_charged_by_the_cast(self) -> None:
         self.assertTrue(self.picker_rows()[self.stat_thread.pk]["applicable"])

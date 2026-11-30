@@ -894,11 +894,16 @@ is what it rolls; its declared pull is charged by `_charge_social_pull` against 
 
 **The picker and the charge share one anchor rule (#5363).** `compute_thread_applicability`
 (the `POST /api/magic/applicable-pulls/` picker) asks `_anchor_in_action` over the context the
-charge builds: `pull_action_context` while the caster is in a live fight, `_cast_pull_context`
-otherwise. With no technique in the request the roll is unknown, so a TRAIT thread is not judged.
-`anchor_refusal_reason` names why a thread is out: the picker returns its value as the row's
-reason, and the charge refuses the pull with its label (`PullValidationError`), so a player reads
-one cause in both places.
+charge builds: `pull_action_context` while the caster is in a live fight, `cast_pull_context`
+(`techniques.py`) otherwise. `cast_pull_context` is the one builder of a cast's action for the
+charge, the cast's applicable threads and the picker: it carries the technique, the traits the
+cast rolls and the caster's room, so a SANCTUM thread in her own sanctum is in the action on all
+three. With no technique in the request the roll is unknown, so a TRAIT thread is not judged.
+`anchor_refusal_reason` names why a thread is out (technique, trait, an unfulfilled covenant
+role, or not part of the action): the picker returns its value as the row's reason and its label
+as `inapplicable_reason_label`, and the charge refuses the pull with the label
+(`PullValidationError`; `CovenantRoleNotEngagedError`'s message is the same label), so a player
+reads one cause in both places.
 
 **Character creation.** The Anima Check skill pick excludes skills whose trait category is MAGIC
 (`compute_magic_errors` through `magic_category_skills()`, and the `AnimaCheckStep` options), so a

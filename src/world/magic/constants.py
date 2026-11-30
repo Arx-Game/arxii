@@ -744,6 +744,10 @@ class InapplicabilityReason(models.TextChoices):
         "anchored_on_other_trait",
         "This thread is tied to a skill or stat this roll does not use.",
     )
+    COVENANT_ROLE_NOT_ENGAGED = (
+        "covenant_role_not_engaged",
+        "You're not currently fulfilling this covenant role.",
+    )
     ANCHOR_NOT_INVOLVED = "anchor_not_involved", "This thread is not part of this action."
     PREREQUISITE_UNMET = "prerequisite_unmet", "Prerequisite condition unmet"
     LOCATION_MISMATCH = "location_mismatch", "Location/property mismatch"

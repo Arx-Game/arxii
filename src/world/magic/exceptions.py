@@ -3,6 +3,8 @@ per the project's no-str(exc)-in-API rule (CLAUDE.md)."""
 
 from typing import ClassVar
 
+from world.magic.constants import InapplicabilityReason
+
 
 class MagicError(Exception):
     """Base for player-surfaceable magic failures.
@@ -172,7 +174,8 @@ class PullValidationError(InvalidImbueAmount):
 class CovenantRoleNotEngagedError(InvalidImbueAmount):
     """A COVENANT_ROLE Thread pull was attempted while no engaged membership matches."""
 
-    user_message = "You're not currently fulfilling this covenant role."
+    # The one sentence, shared with the pull picker's reason for the same thread.
+    user_message = InapplicabilityReason.COVENANT_ROLE_NOT_ENGAGED.label
 
 
 class WeavingUnlockMissing(MagicError):

@@ -102,7 +102,7 @@ def _anchor_context(sheet: CharacterSheet, technique: Technique | None) -> Ancho
     from world.combat.pull_helpers import pull_action_context  # noqa: PLC0415
     from world.combat.services.movement_budget import active_combat_participant  # noqa: PLC0415
     from world.magic.services.magic_skills import resolve_cast_check  # noqa: PLC0415
-    from world.magic.services.techniques import _cast_pull_context  # noqa: PLC0415
+    from world.magic.services.techniques import cast_pull_context  # noqa: PLC0415
 
     cast_check = resolve_cast_check(sheet.character, technique)
     participant = active_combat_participant(sheet.character)
@@ -113,7 +113,10 @@ def _anchor_context(sheet: CharacterSheet, technique: Technique | None) -> Ancho
             technique_id=technique.pk,
             cast_check=cast_check,
         )
-    return _cast_pull_context(technique, cast_check, None)
+    location = sheet.character.location
+    return cast_pull_context(
+        technique, cast_check, None, location.pk if location is not None else None
+    )
 
 
 def _check_applicability(

@@ -11,7 +11,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from world.magic.models import Thread
-from world.magic.services.magic_skills import cast_involved_trait_ids
 from world.magic.services.power_terms import ApplicableThread
 from world.magic.services.resonance import (
     _anchor_ambiently_active,
@@ -140,10 +139,7 @@ def build_cast_applicable_threads(
     personal skill or the technique skill is in the cast's action. Without it no trait is
     involved, as before.
     """
-    ctx = PullActionContext(
-        combat_encounter=None,
-        involved_techniques=(technique.pk,) if technique is not None else (),
-        involved_objects=(location_id,) if location_id is not None else (),
-        involved_traits=cast_involved_trait_ids(cast_check),
-    )
+    from world.magic.services.techniques import cast_pull_context  # noqa: PLC0415
+
+    ctx = cast_pull_context(technique, cast_check, None, location_id)
     return build_applicable_threads(sheet, ctx, ambient=False, cast_pull=cast_pull)
