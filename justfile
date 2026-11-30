@@ -48,16 +48,16 @@ test-fast *args: _fs-warn
     set -euo pipefail
     N=$(echo "{{args}}" | wc -w)
     if [ "$N" -gt 1 ]; then
-        echo "yes" | uv run arx test --sqlite --parallel --exclude-tag postgres {{args}}
+        echo "yes" | uv run arx test --sqlite --parallel {{args}}
     else
-        echo "yes" | uv run arx test --sqlite --exclude-tag postgres {{args}}
+        echo "yes" | uv run arx test --sqlite {{args}}
     fi
 
 # Force --parallel on the SQLite fast tier, even for a single app.
 # Use when a single app has 100+ tests and serial is too slow.
 #   just test-fast-par world.conditions
 test-fast-par *args: _fs-warn
-    echo "yes" | uv run arx test --sqlite --parallel --exclude-tag postgres {{args}}
+    echo "yes" | uv run arx test --sqlite --parallel {{args}}
 
 # Derive the Postgres parity-tier test DB name (test_<dbname>) and its
 # host's maintenance-DB URL from src/.env's own DATABASE_URL. A shell-exported

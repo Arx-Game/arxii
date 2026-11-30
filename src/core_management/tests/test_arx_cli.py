@@ -11,6 +11,8 @@ import sys
 import unittest
 from unittest import mock
 
+from django.test import tag
+
 # Make the cli module importable regardless of sys.path state.
 _CLI_DIR = Path(__file__).resolve().parent.parent.parent / "cli"
 if str(_CLI_DIR.parent) not in sys.path:
@@ -435,3 +437,21 @@ class TestCleanupVerdict(unittest.TestCase):
         lines = [call.args[0] for call in echo.call_args_list]
         self.assertTrue(any("killed: pid 11 (server)" in line for line in lines))
         self.assertTrue(any("left alone: pid 22 (server)" in line for line in lines))
+
+
+class TestSqliteTierSkipsPostgresTests(unittest.TestCase):
+    """`arx test --sqlite` leaves out @tag('postgres') tests, as its help says."""
+
+    @tag("regression")
+    def test_sqlite_excludes_postgres_tag(self) -> None:
+        """Regression for #5363. A bare --sqlite run ran PostgreSQL-only journeys."""
+        from typer.testing import CliRunner
+
+        from cli.arx import app
+
+        with mock.patch("cli.arx.subprocess.run") as mock_run, mock.patch("cli.arx.setup_env"):
+            mock_run.return_value = mock.MagicMock(returncode=0)
+            CliRunner().invoke(app, ["test", "--sqlite", "world.roster"])
+        command = mock_run.call_args.args[0]
+        self.assertEqual(command.count("--exclude-tag"), 1)
+        self.assertEqual(command[command.index("--exclude-tag") + 1], "postgres")

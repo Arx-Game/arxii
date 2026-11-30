@@ -437,7 +437,7 @@ def _check_operators() -> None:
 
 
 def _test_command(tier: str, labels: Sequence[str], extra: Sequence[str] = ()) -> str:
-    flags = ["--sqlite", "--exclude-tag", "postgres"] if tier == "sqlite" else ["--keepdb"]
+    flags = ["--sqlite"] if tier == "sqlite" else ["--keepdb"]
     parts = ["uv", "run", "arx", "test", *flags, *extra, *labels]
     return f"echo yes | {shlex.join(parts)} 2>&1"
 
