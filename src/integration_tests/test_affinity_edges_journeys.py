@@ -232,7 +232,7 @@ class ACelestialCastAgainstWhatItBeats(_AFightWhereAffinitiesMeet):
         # 57 * 25 // 100 = 14. The Celestial part's 38 power gains nothing, and nothing is
         # taken from it. The line reads as the approved design shows it.
         self.assertEqual(
-            self.edge_lines(entries), [("Edge against a Primal target, Abyss part", 14)]
+            self.edge_lines(entries), [("Edge against a Primal target, Abyssal part", 14)]
         )
         self.assertTrue(all(row["amount"] >= 0 for row in entries), entries)
 
