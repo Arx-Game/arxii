@@ -254,7 +254,6 @@ class CmdDeclareTechnique(_CombatCommandMixin, DispatchCommand):
     _participant: CombatParticipant | None = None
     # Pull-related parsed state (None means no pull declared).
     _pull_thread_str: str | None = None
-    _pull_resonance_str: str | None = None
     _pull_tier: int = 1
     _beseech_bonus: int = 0
     # Resonance burned with the pull when straining, ``(name, points)`` pairs (#4736,
@@ -283,7 +282,7 @@ class CmdDeclareTechnique(_CombatCommandMixin, DispatchCommand):
     def _parse_args(self) -> None:  # noqa: PLR0915 - one strip step per cast keyword
         """Parse ``self.args`` once; cache technique name, optional target, effort, secondary.
 
-        Also extracts optional pull=<thread>[,…], resonance=<name>, tier=<1-3>,
+        Also extracts optional pull=<thread>[,…], tier=<1-3>,
         and beseech=<n> keywords for a thread-pull declaration.  All keyword=value
         pairs are order-independent and are stripped before the positional
         ``<technique>`` and ``at <target>`` parsing.
@@ -303,14 +302,12 @@ class CmdDeclareTechnique(_CombatCommandMixin, DispatchCommand):
             )
             raise CommandError(msg)
 
-        # Strip pull=<threads>, resonance=<name>, tier=<1-3> if present FIRST so
+        # Strip pull=<threads>, tier=<1-3> if present FIRST so
         # that effort= and pull keywords are fully order-independent.  (If effort=
         # were split first, any pull keyword that follows effort= in the input string
         # would be silently discarded.)
-        # _extract_pull_keywords also validates tier range and pull+resonance pairing.
-        raw, pull_thread_str, resonance_str, pull_tier, beseech_bonus = self._extract_pull_keywords(
-            raw
-        )
+        # _extract_pull_keywords also validates the tier range and refuses resonance=.
+        raw, pull_thread_str, pull_tier, beseech_bonus = self._extract_pull_keywords(raw)
         # Strip burn=<resonance>:<n> (#4736, #5347): resonance burned with the pull when straining.
         raw, burn = self._extract_burn_keyword(raw, has_pull=pull_thread_str is not None)
 
@@ -378,7 +375,6 @@ class CmdDeclareTechnique(_CombatCommandMixin, DispatchCommand):
         self._cast_openly = cast_openly
         self._confirm_soulfray = confirm_soulfray
         self._pull_thread_str = pull_thread_str
-        self._pull_resonance_str = resonance_str
         self._pull_tier = pull_tier
         self._beseech_bonus = beseech_bonus
         self._burn = burn
@@ -855,7 +851,6 @@ class CmdDeclareTechnique(_CombatCommandMixin, DispatchCommand):
         """
         return self._resolve_cast_pull(
             self._pull_thread_str,
-            self._pull_resonance_str,
             self._pull_tier,
             self._beseech_bonus,
             burn=self._burn,
@@ -1126,7 +1121,6 @@ class CmdClashCommit(_CombatCommandMixin, DispatchCommand):
     _parsed: bool = False
     # Pull-related parsed state (None means no pull declared).
     _pull_thread_str: str | None = None
-    _pull_resonance_str: str | None = None
     _pull_tier: int = 1
     _beseech_bonus: int = 0
     _burn: tuple[tuple[str, int], ...] = ()
@@ -1148,12 +1142,10 @@ class CmdClashCommit(_CombatCommandMixin, DispatchCommand):
         if not raw:
             raise CommandError(_CLASH_USAGE)
 
-        # Strip pull=<threads>, resonance=<name>, tier=<1-3>, beseech=<n> FIRST —
-        # order-independent. _extract_pull_keywords also validates the tier range;
-        # resonance= no longer names a burn: the burn names its own resonances (#5347).
-        raw, pull_thread_str, resonance_str, pull_tier, beseech_bonus = self._extract_pull_keywords(
-            raw
-        )
+        # Strip pull=<threads>, tier=<1-3>, beseech=<n> FIRST — order-independent.
+        # _extract_pull_keywords also validates the tier range and refuses resonance=: a
+        # burn names its own resonances (#5347).
+        raw, pull_thread_str, pull_tier, beseech_bonus = self._extract_pull_keywords(raw)
         # Strip burn=<resonance>:<n> (#4736, #5347) before the strain= suffix split swallows it.
         raw, burn = self._extract_burn_keyword(raw, has_pull=pull_thread_str is not None)
 
@@ -1181,7 +1173,6 @@ class CmdClashCommit(_CombatCommandMixin, DispatchCommand):
 
         self._strain = strain
         self._pull_thread_str = pull_thread_str
-        self._pull_resonance_str = resonance_str
         self._pull_tier = pull_tier
         self._beseech_bonus = beseech_bonus
         self._burn = burn
@@ -1257,7 +1248,6 @@ class CmdClashCommit(_CombatCommandMixin, DispatchCommand):
         }
         cast_pull = self._resolve_cast_pull(
             self._pull_thread_str,
-            self._pull_resonance_str,
             self._pull_tier,
             self._beseech_bonus,
             burn=self._burn,

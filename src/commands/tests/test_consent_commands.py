@@ -60,20 +60,19 @@ class PullParsingOnConsentCommandsTests(TestCase):
     def test_extract_pull_keywords_strips_tokens(self) -> None:
         from commands.pull_parsing import PullParsingMixin
 
-        remainder, pull_val, resonance_val, tier, beseech = PullParsingMixin._extract_pull_keywords(
-            "Bob pull=My Thread resonance=Fire tier=2"
+        remainder, pull_val, tier, beseech = PullParsingMixin._extract_pull_keywords(
+            "Bob pull=My Thread tier=2"
         )
         self.assertEqual(remainder, "Bob")
         self.assertEqual(pull_val, "My Thread")
-        self.assertEqual(resonance_val, "Fire")
         self.assertEqual(tier, 2)
         self.assertEqual(beseech, 0)
 
     def test_extract_pull_keywords_discards_beseech(self) -> None:
         from commands.pull_parsing import PullParsingMixin
 
-        remainder, pull_val, _resonance, _tier, beseech = PullParsingMixin._extract_pull_keywords(
-            "Bob pull=Thread resonance=Fire beseech=5"
+        remainder, pull_val, _tier, beseech = PullParsingMixin._extract_pull_keywords(
+            "Bob pull=Thread beseech=5"
         )
         self.assertEqual(remainder, "Bob")
         self.assertEqual(pull_val, "Thread")
@@ -84,9 +83,7 @@ class PullParsingOnConsentCommandsTests(TestCase):
     def test_extract_pull_keywords_no_pull_tokens(self) -> None:
         from commands.pull_parsing import PullParsingMixin
 
-        remainder, pull_val, _resonance, _tier, _beseech = PullParsingMixin._extract_pull_keywords(
-            "Bob"
-        )
+        remainder, pull_val, _tier, _beseech = PullParsingMixin._extract_pull_keywords("Bob")
         self.assertEqual(remainder, "Bob")
         self.assertIsNone(pull_val)
 

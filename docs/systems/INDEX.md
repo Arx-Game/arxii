@@ -11493,8 +11493,9 @@ Thin telnet compatibility layer that delegates to Actions.
   Imbuing; consumes pending effect, calls `spend_resonance_for_imbuing`).
 - **Combat declaration pull (#1455):** A thread pull is a **modifier on `cast`/`clash`**
   or, since #5066, declared on its own (`combat pull <tier>=<thread>[:<resonance>][,...]`).
-  `cast … pull=<thread>[:<resonance>][,…] resonance=<name> [tier=<1-3>]` (`:<resonance>` names
-  the held resonance paying for that thread, #5123; `resonance=` names the burn's) and
+  `cast … pull=<thread>[:<resonance>][,…] [tier=<1-3>]` (`:<resonance>` names
+  the held resonance paying for that thread, #5123; `resonance=` is refused with the
+  `burn=<resonance>:<points>` usage, #5347) and
   `clash … pull=…` parsed by the shared `_CombatCommandMixin` pull parser. Both converge on
   `commit_combat_pull` / `request_technique_cast(cast_pull=…)` via
   `world/combat/pull_helpers.py`. Shared helpers: `build_cast_pull_declaration`,

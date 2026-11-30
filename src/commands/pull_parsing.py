@@ -42,6 +42,8 @@ _GIVE_IN_PREFIX = "givein="
 _PAYER_SEPARATOR = ":"
 # Keyword prefix for burning resonance with a pull when straining (#4736).
 _BURN_PREFIX = "burn="
+# How a burn is written; the usage text both a malformed burn and a stray ``resonance=`` get.
+_BURN_USAGE = "write burn=<resonance>:<points>, with a whole number of points, 0 or more."
 
 
 class PullParsingMixin:
@@ -122,28 +124,31 @@ class PullParsingMixin:
     def _extract_pull_keywords(
         cls,
         raw: str,
-    ) -> tuple[str, str | None, str | None, int, int]:
-        """Extract pull=, resonance=, tier=, and beseech= tokens from *raw*.
+    ) -> tuple[str, str | None, int, int]:
+        """Extract pull=, tier=, and beseech= tokens from *raw*, refusing resonance=.
 
         Each keyword's value is consumed greedily until the next known keyword
         prefix or end-of-string, so multi-word thread names (e.g. "Ember Strand")
         and comma-separated lists ("Strand A,Strand B") are captured intact.
 
+        ``resonance=`` no longer names a burn (#5347): the burn names its own resonances,
+        any she holds, so a command that types it is refused with the burn usage text
+        instead of being silently ignored. It stays in ``_PULL_KWARG_KEYS`` only so its
+        value is consumed greedily and the refusal reads cleanly.
+
         Raises:
-            CommandError: If ``tier=`` is present but not 1–3, if ``beseech=``
-                is present but not a non-negative integer, or if ``pull=`` is
-                given without ``resonance=``.
+            CommandError: If ``resonance=`` is present, if ``tier=`` is present but not
+                1–3, or if ``beseech=`` is present but not a non-negative integer.
 
         Returns:
-            ``(remainder, pull_val, resonance_val, pull_tier, beseech_bonus)``
-            where *remainder* is *raw* with all four keywords stripped out,
+            ``(remainder, pull_val, pull_tier, beseech_bonus)``
+            where *remainder* is *raw* with the three keywords stripped out,
             *pull_tier* defaults to 1 when ``tier=`` is absent, and
             *beseech_bonus* defaults to 0 when ``beseech=`` is absent (#1718).
         """
         pull_keys = cls._PULL_KWARG_KEYS
         tokens = raw.split()
         pull_val: str | None = None
-        resonance_val: str | None = None
         tier_val: str | None = None
         beseech_val: str | None = None
         skip_indices: set[int] = set()
@@ -164,7 +169,8 @@ class PullParsingMixin:
             if matched_key == "pull":  # noqa: STRING_LITERAL
                 pull_val = value or None
             elif matched_key == "resonance":  # noqa: STRING_LITERAL
-                resonance_val = value or None
+                msg = f"resonance= is not used on a cast - {_BURN_USAGE}"
+                raise CommandError(msg)
             elif matched_key == "tier":  # noqa: STRING_LITERAL
                 tier_val = value or None
             else:
@@ -174,7 +180,7 @@ class PullParsingMixin:
 
         pull_tier = cls._validate_pull_tier(tier_val)
         beseech_bonus = cls._validate_pull_beseech(beseech_val)
-        return remainder, pull_val, resonance_val, pull_tier, beseech_bonus
+        return remainder, pull_val, pull_tier, beseech_bonus
 
     @staticmethod
     def _extract_burn_keyword(
@@ -205,10 +211,7 @@ class PullParsingMixin:
                 name = name.strip()
                 # isdecimal, not isdigit: "²" is a digit that int() refuses.
                 if not separator or not name or not points_str.isdecimal():
-                    msg = (
-                        f"Invalid burn '{entry}' - write burn=<resonance>:<points>, "
-                        "with a whole number of points, 0 or more."
-                    )
+                    msg = f"Invalid burn '{entry}' - {_BURN_USAGE}"
                     raise CommandError(msg)
                 parts.append((name, int(points_str)))
         names = [name.lower() for name, _points in parts]
@@ -261,7 +264,6 @@ class PullParsingMixin:
     def _resolve_cast_pull(
         self,
         pull_thread_str: str | None,
-        pull_resonance_str: str | None,
         pull_tier: int,
         beseech_bonus: int = 0,
         burn: tuple[tuple[str, int], ...] = (),
@@ -270,13 +272,10 @@ class PullParsingMixin:
 
         Resolves threads by name/id owned by the caller's character sheet (active only).
         The threads may be of different resonances; each is paid from its own (#5066,
-        maintainer ruling 2026-11-11). ``resonance=`` no longer names a burn (#5347): the
-        burn names its own resonances, any she holds, so ``pull_resonance_str`` is accepted
-        and ignored.
+        maintainer ruling 2026-11-11). A burn names its own resonances, any she holds (#5347).
 
         Args:
             pull_thread_str: Comma-separated thread names/ids, or ``None``.
-            pull_resonance_str: Ignored; a burn names its own resonances.
             pull_tier: Integer tier (1–3).
             beseech_bonus: Emergency thread-bond draw bonus (#1718); 0 means
                 no emergency draw was invoked. Social commands always pass 0.

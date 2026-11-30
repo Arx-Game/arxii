@@ -351,27 +351,21 @@ class CmdClashCommitPullParsingTests(TestCase):
         cmd._parse_args()
 
         self.assertEqual(cmd._pull_thread_str, "EmberStrand")
-        self.assertIsNone(cmd._pull_resonance_str)
 
-    def test_pull_with_resonance_sets_parsed_state(self) -> None:
-        """pull= with resonance= must populate _pull_thread_str and _pull_resonance_str."""
+    def test_pull_with_resonance_is_refused_with_the_burn_usage(self) -> None:
+        """resonance= no longer names a burn (#5347): the clash refuses it, not ignores it."""
         from unittest.mock import MagicMock
 
         from commands.combat import CmdClashCommit
+        from commands.exceptions import CommandError
 
         cmd = CmdClashCommit.__new__(CmdClashCommit)
         cmd.caller = MagicMock()
         cmd.args = "Goblin with Fireball pull=EmberStrand resonance=Flame"
         cmd._parsed = False
 
-        # _parse_args does not query DB for pull validation — it only tokenises.
-        # The DB-backed resolution happens in _resolve_cast_pull (called from
-        # resolve_action_args).  So _parse_args should succeed here.
-        cmd._parse_args()
-
-        self.assertEqual(cmd._pull_thread_str, "EmberStrand")
-        self.assertEqual(cmd._pull_resonance_str, "Flame")
-        self.assertEqual(cmd._pull_tier, 1)
+        with self.assertRaisesMessage(CommandError, "burn=<resonance>:<points>"):
+            cmd._parse_args()
 
     def test_parse_no_pull_sets_none(self) -> None:
         """Absence of pull= leaves _pull_thread_str as None."""
@@ -387,5 +381,4 @@ class CmdClashCommitPullParsingTests(TestCase):
         cmd._parse_args()
 
         self.assertIsNone(cmd._pull_thread_str)
-        self.assertIsNone(cmd._pull_resonance_str)
         self.assertEqual(cmd._pull_tier, 1)
