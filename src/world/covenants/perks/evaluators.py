@@ -49,6 +49,7 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from typeclasses.characters import Character
+    from world.character_sheets.models import CharacterSheet
     from world.combat.models import (
         CombatEncounter,
         CombatOpponent,
@@ -1022,26 +1023,55 @@ def attacker_affinity(ctx: SituationContext, params: SituationParams) -> bool:
     return aura.percent_for(wanted) >= params.threshold_percent
 
 
+def _target_affinity_entity(
+    ctx: SituationContext,
+) -> CharacterSheet | CombatOpponent | None:
+    """The thing a target situation reads an affinity off, or None.
+
+    A sheet-backed ``ctx.target`` wins. Otherwise, in combat, it is the opponent the subject
+    declared as this round's focused target: a plain NPC never populates ``ctx.target``, so
+    without this read the situation could never hold against one (#5347). At most one query.
+    """
+    if ctx.target is not None:
+        return ctx.target
+    participant = _resolution_participant(ctx.resolution)
+    if participant is None:
+        return None
+    return _subject_focused_opponent(participant)
+
+
 @register(Situation.TARGET_AFFINITY)
 def target_affinity(ctx: SituationContext, params: SituationParams) -> bool:
-    """True when ``ctx.target`` is typed to ``params.affinity`` (#5347).
+    """True when the target is typed to ``params.affinity`` (#5347).
 
-    The target's affinity is the leading affinity of the aura it acts with, read through
-    ``entity_affinity``. With ``params.threshold_percent`` set it holds instead when the
-    affinity's own share of that aura is at or above the threshold; a missing share reads as 0
-    and so misses. ``affinity`` is required: without it, or without a target, or with a target
-    whose aura holds no shares, it never holds. Never raises on a missing relation.
+    The target is ``ctx.target`` or, for a plain NPC, the opponent the subject declared as
+    this round's focused target. Its affinity is read through ``entity_affinity``: an
+    opponent's authored ``affinity`` outright, else the leading affinity of the aura it acts
+    with. With ``params.threshold_percent`` set it holds instead when the affinity's own share
+    of that aura is at or above the threshold; an opponent with an authored affinity counts as
+    100 percent of it, and a missing share reads as 0 and so misses. ``affinity`` is required:
+    without it, or without a target, or with a target whose aura holds no shares, it never
+    holds. Never raises on a missing relation.
     """
     wanted = params.affinity
-    if wanted is None or ctx.target is None:
+    if wanted is None:
+        return False
+    entity = _target_affinity_entity(ctx)
+    if entity is None:
         return False
     if params.threshold_percent is None:
-        affinity = entity_affinity(ctx.target)
+        affinity = entity_affinity(entity)
         return affinity is not None and affinity.pk == wanted.pk
 
+    from world.combat.models import CombatOpponent  # noqa: PLC0415
     from world.magic.services.acting_aura import acting_aura  # noqa: PLC0415
 
-    aura = acting_aura(ctx.target)
+    if isinstance(entity, CombatOpponent):
+        if entity.affinity_id is not None:
+            return entity.affinity_id == wanted.pk
+        aura = _attacker_aura(entity)
+    else:
+        aura = acting_aura(entity)
     if aura is None or not aura.has_shares:
         return False
     return aura.percent_for(wanted) >= params.threshold_percent
