@@ -890,12 +890,21 @@ class BurningResonanceInCombat(_BurningResonance):
         )
 
         self.assertEqual(again.status_code, 200, again.data)
-        self.assertEqual(CombatPull.objects.filter(threads__resonance=resonance).count(), 1)
-        self.assertEqual(self.balance(ysmay, resonance), 10 - 1 - 4)
-        self.assertEqual(self.said(ysmay).count("You stoke 4 of 6"), 1)
+        pull = CombatPull.objects.get(threads__resonance=resonance)
+        # The declaration pays the pull once and records the stoke once; nothing is stoked
+        # until the cast resolves (#5347).
+        self.assertEqual(pull.burn_parts.count(), 1)
+        self.assertEqual(self.balance(ysmay, resonance), 10 - 1)
+        self.assertNotTold(ysmay, "You stoke")
 
         # A different pull this round is still refused, and charges nothing.
         different = self.dispatch(ysmay, self.focused_ref(), self.focused_kwargs(other_thread))
         self.assertEqual(different.status_code, 400, different.data)
         self.assertEqual(different.data["detail"], "You have already pulled a thread this round.")
         self.assertEqual(self.balance(ysmay, other), 10)
+
+        # The round resolves the stoke once.
+        with self.captureOnCommitCallbacks(execute=True):
+            self.resolve_watching_the_curve()
+        self.assertEqual(self.balance(ysmay, resonance), 10 - 1 - 4)
+        self.assertEqual(self.said(ysmay).count("You stoke 4 of 6"), 1)
