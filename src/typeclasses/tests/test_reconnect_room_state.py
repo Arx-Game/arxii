@@ -63,3 +63,16 @@ class ReconnectRoomStateTests(TestCase):
         last = states[-1]
         self.assertIn("Visitor", [c["name"] for c in last["characters"]])
         self.assertNotIn("Visitor", [o["name"] for o in last["objects"]])
+
+    @tag("regression")
+    def test_a_player_who_quits_is_gone_from_the_others_room_panel(self) -> None:
+        """Regression for #5363. The room state the others were sent when a player quit
+        still listed that player, until the page was reloaded."""
+        self.watcher.msg = Mock()
+        self.visitor_session.account.unpuppet_object(self.visitor_session)
+
+        states = self._room_states(self.watcher)
+        self.assertTrue(states, "the watcher was sent no room state")
+        last = states[-1]
+        listed = [c["name"] for c in last["characters"]] + [o["name"] for o in last["objects"]]
+        self.assertNotIn("Visitor", listed)
