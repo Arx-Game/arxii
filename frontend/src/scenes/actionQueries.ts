@@ -296,7 +296,7 @@ export async function respondToRequest(
     method: 'POST',
     body: JSON.stringify(requestBody),
   });
-  if (!res.ok) throw new Error('Failed to respond to action request');
+  if (!res.ok) await readErrorDetail(res, 'Failed to respond to action request');
   return res.json();
 }
 

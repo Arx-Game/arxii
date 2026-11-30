@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { ShieldAlert, Check, X } from 'lucide-react';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import {
   Select,
@@ -278,6 +279,12 @@ export function ConsentPrompt({ sceneId }: Props) {
         queryKey: sceneFeedSceneKey(sceneId),
       });
     },
+    // A refused answer (an offer that lapsed while this page was out of date) says why and
+    // reads the list again, so the offer drops (#5363).
+    onError: (err: Error) => {
+      toast.error(err.message);
+      queryClient.invalidateQueries({ queryKey: ['pending-requests', sceneId] });
+    },
   });
 
   const { data: targetData } = useQuery({
@@ -315,6 +322,10 @@ export function ConsentPrompt({ sceneId }: Props) {
       queryClient.invalidateQueries({
         queryKey: sceneFeedSceneKey(sceneId),
       });
+    },
+    onError: (err: Error) => {
+      toast.error(err.message);
+      queryClient.invalidateQueries({ queryKey: ['pending-targets', sceneId] });
     },
   });
 

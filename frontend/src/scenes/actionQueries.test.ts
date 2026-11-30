@@ -223,6 +223,19 @@ describe('actionQueries', () => {
         'Failed to respond to action request'
       );
     });
+
+    it('Regression for #5363: carries the refusal the server wrote and its status', async () => {
+      vi.mocked(apiFetch).mockResolvedValue({
+        ok: false,
+        status: 404,
+        json: () => Promise.resolve({ detail: 'Pending action request not found.' }),
+      } as Response);
+
+      await expect(respondToRequest('42', 7, { accept: true })).rejects.toMatchObject({
+        message: 'Pending action request not found.',
+        status: 404,
+      });
+    });
   });
 
   describe('fetchPlaces', () => {

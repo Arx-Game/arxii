@@ -55,6 +55,7 @@ vi.mock('sonner', () => ({
 
 import { fetchPendingRequests, fetchPendingTargets, respondToRequest } from '../actionQueries';
 import type { PendingActionTarget } from '../actionTypes';
+import { ApiError } from '@/lib/errors';
 import { ConsentPrompt } from './ConsentPrompt';
 import { toast } from 'sonner';
 
@@ -730,6 +731,33 @@ describe('ConsentPrompt', () => {
       expect(respondToRequest).toHaveBeenCalled();
     });
     expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it('Regression for #5363: drops a lapsed offer and shows the refusal when answering it fails', async () => {
+    vi.mocked(fetchPendingRequests)
+      .mockResolvedValueOnce({ results: [MOCK_REQUEST] })
+      .mockResolvedValue({ results: [] });
+    vi.mocked(respondToRequest).mockRejectedValue(
+      new ApiError('Pending action request not found.', {
+        status: 404,
+        detail: 'Pending action request not found.',
+      })
+    );
+    const user = userEvent.setup();
+
+    render(<ConsentPrompt sceneId="42" />, { wrapper: createWrapper() });
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Accept').length).toBeGreaterThan(0);
+    });
+    await user.click(screen.getAllByText('Accept')[0]);
+
+    await waitFor(() => {
+      expect(toast.error).toHaveBeenCalledWith('Pending action request not found.');
+    });
+    await waitFor(() => {
+      expect(screen.queryByText('Darth Maul')).not.toBeInTheDocument();
+    });
   });
 
   describe('resist-only card (#4418)', () => {
