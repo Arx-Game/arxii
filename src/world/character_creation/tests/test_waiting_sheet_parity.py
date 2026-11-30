@@ -29,7 +29,7 @@ from world.character_creation.factories import (
     OriginTemplateFactory,
     enemy_card_entry,
 )
-from world.character_creation.models import CharacterDraft
+from world.character_creation.models import CharacterDraft, DraftStrikingFeature
 from world.character_creation.services import (
     approve_application,
     claim_application,
@@ -52,7 +52,9 @@ from world.classes.factories import (
 )
 from world.currency.models import DistinctionStartingGrant
 from world.distinctions.factories import DistinctionEffectFactory, DistinctionFactory
+from world.forms.constants import StrikingQuality
 from world.forms.factories import FormTraitFactory, FormTraitOptionFactory
+from world.forms.tests.test_striking import make_quality_targets
 from world.items.constants import GearArchetype
 from world.items.factories import ItemTemplateFactory, QualityTierFactory
 from world.magic.constants import AFFINITY_CELESTIAL, GiftKind, GlimpseMemory, GlimpseTagAxis
@@ -143,28 +145,14 @@ _CREATED_ROW_FIELDS: dict[str, tuple[str, ...]] = {
 }
 
 
-def _by_name_then_feature(pair: tuple[str, str]) -> tuple[str, str]:
-    """The order a sheet lists held cards in: the card's name, then the feature it is on."""
-    name, feature = pair
-    return (name.casefold(), feature.casefold())
-
-
-def waiting_in_pick_order(draft: CharacterDraft) -> list[dict[str, str]]:
+def waiting_in_pick_order(draft: CharacterDraft) -> list[str]:
     """The draft's cards in the order the player picked them, named as the sheet names them."""
     from world.distinctions.models import Distinction
-    from world.forms.models import FormTrait
 
     cards = Distinction.objects.in_bulk(
         [e["distinction_id"] for e in draft.draft_data["distinctions"]]
     )
-    traits = {t.name: t.display_name for t in FormTrait.objects.all()}
-    return [
-        {
-            "name": cards[e["distinction_id"]].name,
-            "feature": traits.get(e.get("feature_trait") or "", ""),
-        }
-        for e in draft.draft_data["distinctions"]
-    ]
+    return [cards[e["distinction_id"]].name for e in draft.draft_data["distinctions"]]
 
 
 class WaitingSheetParityTest(FinalizationTestMixin, TestCase):
@@ -200,13 +188,15 @@ class WaitingSheetParityTest(FinalizationTestMixin, TestCase):
         charm_target = ModifierTargetFactory(
             name="charm", category=stat, target_trait=Trait.objects.get(name="charm")
         )
-        # A card held on two features: two holdings, each adding its effect.
+        # Two features, each striking (#5283): the hair in two ways, the eyes in one.
+        make_quality_targets()
         hair = FormTraitFactory(name="parity_hair", display_name="Hair")
         eyes = FormTraitFactory(name="parity_eyes", display_name="Eyes")
         hair_option = FormTraitOptionFactory(trait=hair, name="red", display_name="Red")
         eyes_option = FormTraitOptionFactory(trait=eyes, name="green", display_name="Green")
-        alluring = self._card("Parity Alluring", taken_per_feature=True)
-        DistinctionEffectFactory(distinction=alluring, target=charm_target, value_per_rank=10)
+        # A ranked card: one holding at rank 2, adding its effect twice.
+        charming = self._card("Parity Charming", max_rank=2)
+        DistinctionEffectFactory(distinction=charming, target=charm_target, value_per_rank=10)
         # A card that lands on the Path's stronger Aspect.
         mentor = self._card("Parity Mentor")
         DistinctionPathAspectGrantFactory(distinction=mentor, value=5)
@@ -274,17 +264,18 @@ class WaitingSheetParityTest(FinalizationTestMixin, TestCase):
         )
         draft = self._create_base_draft(
             first_name="Wren",
-            # The two holdings of the charm card widen the statistics budget by 20.
+            # The charm card at rank 2 widens the statistics budget by 20.
             stats={**DEFAULT_STATS, "willpower": 40},
             concept="A doorwarden with a past",
             quote="Mind the step.",
             background="Raised over a tavern.",
             never_do="Betray a guest",
             form_traits={hair.name: hair_option.pk, eyes.name: eyes_option.pk},
+            # The hair is described and the eyes are not.
+            form_trait_descriptors={hair.name: "red as a fox"},
             distinctions=[
-                self._entry(alluring, feature_trait=hair.name),
-                self._entry(alluring, feature_trait=eyes.name),
                 self._entry(mentor),
+                {**self._entry(charming), "rank": 2},
                 self._entry(secret),
                 self._entry(wealthy),
                 self._entry(
@@ -331,6 +322,12 @@ class WaitingSheetParityTest(FinalizationTestMixin, TestCase):
             }
         }
         draft.save()
+        for trait, quality in (
+            (hair, StrikingQuality.MENACING),
+            (eyes, StrikingQuality.ALLURING),
+            (hair, StrikingQuality.ALLURING),
+        ):
+            DraftStrikingFeature.objects.create(draft=draft, trait=trait, quality=quality)
         return draft
 
     def _approved_payload(self, draft: CharacterDraft) -> dict[str, Any]:
@@ -361,7 +358,7 @@ class WaitingSheetParityTest(FinalizationTestMixin, TestCase):
                 self.assertFalse(in_game[key])
                 self.assertFalse(waiting[key])
         # The cases the fixture is built to cover reached both sheets.
-        self.assertEqual(len(in_game["distinctions"]), 8)
+        self.assertEqual(len(in_game["distinctions"]), 7)
         self.assertIn("Parity Sun Sickness", [d["name"] for d in in_game["distinctions"]])
         technique = in_game["magic"]["gifts"][0]["techniques"][0]
         self.assertEqual(
@@ -390,17 +387,40 @@ class WaitingSheetParityTest(FinalizationTestMixin, TestCase):
         self.assertEqual(len(in_game["goals"]), 1)
         self.assertEqual(len(in_game["actor_sheet"]["introductions"]), 2)
         self.assertEqual(in_game["buffed_stats"], {"charm": 50})
-        # Both sheets list the cards, and a row's card sources, by name then feature, never
-        # in the order the cards were picked or the rows happen to come back from the
-        # database (the fixture picks hair before eyes and Mentor before Grudge).
-        held = [(row["name"], row["feature"]) for row in in_game["distinctions"]]
-        picked = [(row["name"], row["feature"]) for row in waiting_in_pick_order(draft)]
-        self.assertNotEqual(picked, sorted(picked, key=_by_name_then_feature))
-        self.assertEqual(held, sorted(held, key=_by_name_then_feature))
+        # Both sheets list the cards by name, never in the order the cards were picked
+        # or the rows happen to come back from the database (the fixture picks Mentor
+        # before Charming and before Grudge).
+        held = [row["name"] for row in in_game["distinctions"]]
+        picked = waiting_in_pick_order(draft)
+        self.assertNotEqual(picked, sorted(picked, key=str.casefold))
+        self.assertEqual(held, sorted(held, key=str.casefold))
         self.assertEqual(
             [s["label"] for s in in_game["bonuses"][0]["rows"][0]["sources"]],
-            ["Parity Alluring on eyes", "Parity Alluring on hair"],
+            ["Parity Charming (Rank 2)"],
         )
+        # The striking features (#5283): the described trait keeps its value, the block
+        # lists each feature once, and each quality's bonus names the feature.
+        self.assertEqual(
+            in_game["appearance"]["form_traits"],
+            [
+                {"trait": "Hair", "value": "Red (red as a fox)"},
+                {"trait": "Eyes", "value": "Green"},
+            ],
+        )
+        self.assertEqual(
+            in_game["appearance"]["striking_features"],
+            [
+                {"feature": "Eyes", "qualities": ["Alluring"]},
+                {"feature": "Hair", "qualities": ["Alluring", "Menacing"]},
+            ],
+        )
+        bonus_sources = {
+            row["target"]: sorted(source["label"] for source in row["sources"])
+            for group in in_game["bonuses"]
+            for row in group["rows"]
+        }
+        self.assertEqual(bonus_sources["allure"], ["Eyes", "Hair"])
+        self.assertEqual(bonus_sources["menace"], ["Hair"])
         self.assertIsNotNone(in_game["magic"])
         self.assertTrue(in_game["standing"]["memberships"])
         self.assertTrue(in_game["keyring"])
@@ -471,6 +491,6 @@ class WaitingSheetParityTest(FinalizationTestMixin, TestCase):
         self.assertIsNone(waiting["magic"])
         self.assertEqual(
             [row["name"] for row in waiting["distinctions"]],
-            ["Parity Alluring", "Parity Sun Sickness"],
+            ["Parity Mentor", "Parity Sun Sickness"],
         )
         self.assertEqual(waiting["stats"], {})

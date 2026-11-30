@@ -331,7 +331,8 @@ def get_modifier_breakdown(
         )
         .select_related(
             "source__distinction_effect__distinction",
-            "source__character_distinction__feature_marking",
+            "source__feature_marking",
+            "source__feature_trait",
         )
         # #4660: a sized effect reads its rank sizes; one query for every row, not one each.
         # A warm (identity-mapped) effect already holds the list and is skipped.
@@ -392,15 +393,14 @@ def get_modifier_breakdown(
 
 
 def _visible_feature_modifiers(character, modifiers: list) -> list:
-    """Drop the rows a covered feature grants (#3739): a hidden feature gives no bonus.
+    """Drop the rows a covered feature grants (#3739, #5283): a hidden feature gives no bonus.
 
-    Called by ``get_modifier_breakdown`` on every read. A presence axis bought on a
-    physical feature is paid for by that feature being *seen* — the scar that makes
-    you menacing does nothing under a sleeve — so a modifier whose distinction names
-    a ``FormMarking`` drops out while the worn layers cover that marking's region.
-    ``covered_regions`` reads the cached equipment handler and runs no query, and the
-    whole check is skipped unless some row actually names a marking, so the ordinary
-    modifier read is unchanged.
+    Called by ``get_modifier_breakdown`` on every read. A striking feature is paid for
+    by that feature being *seen* (the scar that makes you menacing does nothing under a
+    sleeve), so a modifier whose source names a ``FormMarking`` drops out while the worn
+    layers cover that marking's region. ``covered_regions`` reads the cached equipment
+    handler and runs no query, and the whole check is skipped unless some row actually
+    names a marking, so the ordinary modifier read is unchanged.
 
     Trait features (hair, eyes, horns) have no covering rule today: nothing in the
     form layer conceals a trait row the way clothing conceals a region, and the
@@ -408,8 +408,7 @@ def _visible_feature_modifiers(character, modifiers: list) -> list:
     *words* about a trait, never the trait. When a covering rule for those lands,
     this is the seam it extends.
     """
-    marking_rows = [m for m in modifiers if m.source.character_distinction_id]
-    marking_rows = [m for m in marking_rows if m.source.character_distinction.feature_marking_id]
+    marking_rows = [m for m in modifiers if m.source.feature_marking_id]
     if not marking_rows:
         return modifiers
 
@@ -424,11 +423,7 @@ def _visible_feature_modifiers(character, modifiers: list) -> list:
         return modifiers
     if not covered:
         return modifiers
-    hidden = {
-        m.pk
-        for m in marking_rows
-        if m.source.character_distinction.feature_marking.body_region in covered
-    }
+    hidden = {m.pk for m in marking_rows if m.source.feature_marking.body_region in covered}
     return [m for m in modifiers if m.pk not in hidden]
 
 

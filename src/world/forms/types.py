@@ -14,7 +14,8 @@ class PresentedTrait:
 
     ``normalized`` is the searchable bucket (the option's display value); ``descriptor``
     is the active persona's free-text flavor (empty when none); ``display`` is what
-    prose shows — the descriptor when present, else the normalized value.
+    prose shows: the normalized value, then the descriptor in brackets when there is one
+    (``described_value``).
     """
 
     trait_name: str
@@ -22,6 +23,27 @@ class PresentedTrait:
     normalized: str
     descriptor: str
     display: str
+
+
+def described_value(value: str, description: str) -> str:
+    """A trait's value with the player's description after it in brackets (#5283).
+
+    ``Grey (grey as a winter sea)``; the value alone when there is no description.
+    Owner ruling 2026-11-22: the description is an optional addition and never replaces
+    the mechanical value. The sheet, the look and the waiting sheet all compose a
+    described trait through this.
+    """
+    description = description.strip()
+    return f"{value} ({description})" if description else value
+
+
+@dataclass(frozen=True)
+class StrikingFeatureLine:
+    """One striking feature as the sheet lists it (#5283): the feature and its quality
+    words, ``Eye Color`` with ``["Alluring", "Menacing"]``."""
+
+    feature: str
+    qualities: list[str]
 
 
 @dataclass(frozen=True)

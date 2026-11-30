@@ -143,8 +143,8 @@ def bonus_groups_for_sheet(sheet: CharacterSheet, *, privileged: bool) -> list[B
             *(f"target__{relation}" for relation in TARGET_RELATIONS),
             "source__distinction_effect__distinction",
             "source__character_distinction__distinction",
-            "source__character_distinction__feature_marking",
-            "source__character_distinction__feature_trait",
+            "source__feature_marking",
+            "source__feature_trait",
         )
         .prefetch_related(modifier_rank_sizes_prefetch())
     )
@@ -227,7 +227,7 @@ def _bonus_row(  # noqa: PLR0913 - one target's holdings, its equipment, and the
     # whatever order the rows or the draft's picks came in; the valuation is order-free.
     cards = sorted(
         cards,
-        key=lambda card: held_distinction_sort_key(card.held.effect.distinction.name, card.label),
+        key=lambda card: held_distinction_sort_key(card.held.effect.distinction.name),
     )
     value_table = _value_table(target, cards, tables)
     valuation = value_held_effects(
@@ -313,16 +313,13 @@ def _equipment_sources(
     return sources
 
 
-def card_label(name: str, *, feature: str = "", rank: int = 1) -> str:
-    """A card source by its distinction's name, with the feature a per-feature card is held
-    on and its rank when the rank is above 1: ``Alluring on hair color (Rank 2)``.
+def card_label(name: str, *, rank: int = 1) -> str:
+    """A card source by its distinction's name, with its rank when the rank is above 1:
+    ``Attractive (Rank 2)``.
 
-    ``feature`` is the trait's display name or the marking's name, blank for a plain card.
     The sheet names its rows this way and a character-creation draft names its cards the
     same way.
     """
-    if feature:
-        name = f"{name} on {feature.lower()}"
     if rank > 1:
         name = f"{name} (Rank {rank})"
     return name
@@ -334,9 +331,4 @@ def _row_card_label(row: CharacterModifier) -> str:
     held = row.source.character_distinction
     if held is None:
         return name
-    feature = ""
-    if held.feature_trait_id is not None:
-        feature = held.feature_trait.display_name
-    elif held.feature_marking_id is not None:
-        feature = held.feature_marking.name
-    return card_label(name, feature=feature, rank=held.rank)
+    return card_label(name, rank=held.rank)

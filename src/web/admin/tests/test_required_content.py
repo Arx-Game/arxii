@@ -1728,47 +1728,25 @@ class TestCharacterCreationGapProbes(TestCase):
         NobiliaryParticle.objects.create(realm=umbros, kind=noble, particle="arn")
         self.assertTrue(rc._realms_without_nobiliary_particles().present)
 
-    def test_feature_rows_must_all_exist_and_be_active(self) -> None:
-        from world.character_creation.constants import OfferChapter
-        from world.character_creation.factories import DistinctionOfferFactory
-        from world.distinctions.factories import DistinctionFactory
-        from world.seeds.distinctive_features import FEATURE_ROW_NAMES
+    def test_each_striking_quality_needs_its_modifier_target(self) -> None:
+        """#5283: a quality is offered only while its target exists and is active."""
+        from world.mechanics.factories import ModifierCategoryFactory, ModifierTargetFactory
 
-        def quality(name: str, **overrides: bool):
-            row = DistinctionFactory(name=name, taken_per_feature=True, **overrides)
-            DistinctionOfferFactory(
-                distinction=row, chapter=OfferChapter.APPEARANCE, feature_rows=True
-            )
-            return row
-
-        self.assertEqual(FEATURE_ROW_NAMES, ("Alluring", "Menacing", "Majestic"))
-        self.assertEqual(set(rc._probe_feature_distinctions().missing), set(FEATURE_ROW_NAMES))
-        # Staff capitalise as they see fit; the probe matches without regard to case.
-        quality("alluring")
-        quality("Menacing")
-        quality("Majestic", is_active=False)
-        result = rc._probe_feature_distinctions()
-        self.assertFalse(result.present)
-        self.assertEqual(result.missing, ("Majestic",))
-
-    def test_a_feature_row_with_no_feature_rows_offer_is_missing(self) -> None:
-        """The row alone shows nothing on the page: it needs its Appearance offer (#5241)."""
-        from world.character_creation.constants import OfferChapter
-        from world.character_creation.factories import DistinctionOfferFactory
-        from world.distinctions.factories import DistinctionFactory
-
-        for name in ("Alluring", "Menacing"):
-            DistinctionOfferFactory(
-                distinction=DistinctionFactory(name=name, taken_per_feature=True),
-                chapter=OfferChapter.APPEARANCE,
-                feature_rows=True,
-            )
-        majestic = DistinctionFactory(name="Majestic", taken_per_feature=True)
-        self.assertEqual(rc._probe_feature_distinctions().missing, ("Majestic",))
-        DistinctionOfferFactory(
-            distinction=majestic, chapter=OfferChapter.APPEARANCE, feature_rows=True
+        self.assertEqual(
+            rc._probe_striking_quality_targets().missing, ("allure", "menace", "majesty")
         )
-        self.assertTrue(rc._probe_feature_distinctions().present)
+        category = ModifierCategoryFactory(name="roll_modifier")
+        ModifierTargetFactory(name="allure", category=category)
+        # Staff capitalise as they see fit; the game finds the target either way.
+        ModifierTargetFactory(name="Majesty", category=category)
+        menace = ModifierTargetFactory(name="menace", category=category, is_active=False)
+        result = rc._probe_striking_quality_targets()
+        self.assertFalse(result.present)
+        self.assertEqual(result.missing, ("menace",))
+        self.assertIn("menace", result.detail)
+        menace.is_active = True
+        menace.save(update_fields=["is_active"])
+        self.assertTrue(rc._probe_striking_quality_targets().present)
 
     def test_enemy_reasons_are_wanted_only_once_a_card_asks_for_an_enemy(self) -> None:
         """#5255: the enemy section shows only for a card that starts with an enemy."""
@@ -1794,7 +1772,7 @@ class TestCharacterCreationGapProbes(TestCase):
             "character_creation.beginnings_have_traditions",
             "societies.realm_nobiliary_particles",
             "character_creation.appearance_sections",
-            "distinctions.feature_rows",
+            "forms.striking_quality_targets",
             "character_sheets.enemy_reasons",
         ):
             self.assertIn(key, keys)

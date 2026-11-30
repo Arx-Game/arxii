@@ -94,12 +94,6 @@ class StaffSkillsSerializer(serializers.Serializer):
 class StaffDistinctionAddSerializer(serializers.Serializer):
     distinction = serializers.PrimaryKeyRelatedField(queryset=Distinction.objects.all())
     rank = serializers.IntegerField(min_value=1, default=1)
-    feature_trait = serializers.PrimaryKeyRelatedField(
-        queryset=FormTrait.objects.all(), required=False, allow_null=True, default=None
-    )
-    feature_marking = serializers.PrimaryKeyRelatedField(
-        queryset=FormMarking.objects.all(), required=False, allow_null=True, default=None
-    )
 
 
 class StaffDistinctionChangeSerializer(serializers.Serializer):

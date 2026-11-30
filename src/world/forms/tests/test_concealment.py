@@ -56,7 +56,8 @@ class ConcealmentTelnetTests(TestCase):
     def test_none_concealment_shows_descriptor(self):
         apply_disguise(self.character, self.disguise, concealment_level=ConcealmentLevel.NONE)
         trait = self._hair()
-        assert trait.display == "Flowing Crimson"
+        # The value, then the description in brackets (#5283).
+        assert trait.display == "Blonde (Flowing Crimson)"
         assert trait.descriptor == "Flowing Crimson"
         assert trait.normalized == "Blonde"
 
@@ -74,11 +75,11 @@ class ConcealmentTelnetTests(TestCase):
     def test_pierced_read_ignores_concealment(self):
         apply_disguise(self.character, self.disguise, concealment_level=ConcealmentLevel.FULL)
         trait = self._hair(pierced=True)
-        assert trait.display == "Flowing Crimson"
+        assert trait.display == "Red (Flowing Crimson)"
 
     def test_no_overlay_shows_real_form(self):
         trait = self._hair()
-        assert trait.display == "Flowing Crimson"
+        assert trait.display == "Red (Flowing Crimson)"
         assert trait.normalized == "Red"
 
 

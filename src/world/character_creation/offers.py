@@ -59,11 +59,7 @@ from world.character_creation.types import (
 from world.character_sheets.types import EnemyDegree
 from world.classes.models import Aspect, Path
 from world.distinctions.models import Distinction, DistinctionEffect
-from world.distinctions.types import (
-    DraftDistinctionEntry,
-    build_distinction_entry,
-    feature_of,
-)
+from world.distinctions.types import DraftDistinctionEntry, build_distinction_entry
 from world.magic.constants import GLIMPSE_AXIS_ORDER, GLIMPSE_CARD_AXES, GlimpseMemory
 from world.mechanics.terms import term_definition, term_label
 from world.societies.models import Organization, OrganizationType
@@ -71,12 +67,6 @@ from world.societies.models import Organization, OrganizationType
 if TYPE_CHECKING:
     from world.character_creation.models import Beginnings
     from world.magic.models import Tradition
-
-
-#: Where the Appearance chapter's feature-rows lines (#3739) sort relative to its
-#: sections. Sections carry ``AppearanceSection.sort_order``; a feature-rows line
-#: belongs to no section, so it sorts after every one of them.
-_FEATURE_ROWS_GROUP_ORDER = 1_000_000
 
 
 def tradition_is_self_taught(tradition: Tradition) -> bool:
@@ -477,9 +467,7 @@ def _opener_satisfied(offer: DistinctionOffer, ctx: dict) -> bool:
         # The question is always on the leaf; the prompt only says which block (#3709).
         return bool(offer.prompt)
     if chapter == OfferChapter.APPEARANCE:
-        # A feature-rows line (#3739) is opened by the chapter itself: it is offered
-        # on every trait row and every marking, so there is no section to satisfy.
-        return offer.appearance_section_id is not None or offer.feature_rows
+        return offer.appearance_section_id is not None
     if chapter == OfferChapter.ENEMY:
         if offer.enemy_reason_id is not None:
             return offer.enemy_reason_id == ctx["enemy_reason_id"]
@@ -709,7 +697,7 @@ def load_default_life(draft: CharacterDraft) -> list[DraftDistinctionEntry]:
     # The picks the load leaves alone count as held (review on #4866): a card already
     # picked in another chapter is not entered twice, and its exclusion partners stay out.
     kept = _entries_outside_the_life(draft)
-    held: set[int] = {e["distinction_id"] for e in kept if feature_of(e) == ("", 0)}
+    held: set[int] = {e["distinction_id"] for e in kept}
     exclusions = _mutual_exclusions({o.distinction_id for o in grid if o.pk in starred} | held)
     taken_per_beat: dict[int, int] = defaultdict(int)
     entries: list[DraftDistinctionEntry] = []
@@ -848,13 +836,6 @@ def opener_label(offer: DistinctionOffer, *, draft: CharacterDraft | None = None
         return offer.enemy_reason.name
     if offer.appearance_section_id:
         return offer.appearance_section.name
-    if offer.feature_rows:
-        # #3739: which feature is not knowable from the offer -- the same line is
-        # offered on every one. The sync view overwrites this with the feature's own
-        # name once it has resolved it, so ``source_description`` reads "Hair Color"
-        # rather than the generic word; this is the fallback for a caller that has
-        # no feature in hand (the picker, a closed-distinction hint).
-        return "a feature"
     if offer.origin_choice_id:
         return _origin_opener_label(offer, draft)
     # The openers that are a named row: a Glimpse tag, a schooling line, a beat, the
@@ -989,12 +970,9 @@ def offers_for(draft: CharacterDraft, chapter: OfferChapter) -> list[VisibleOffe
     Called by each chapter's view/serializer to render its offer list. Pinned
     (first look) offers sort first, then ``sort_order``, then id (#3709).
     """
-    # A per-feature distinction (#3739) can be held several times over, so an entry
-    # list is grouped by distinction rather than keyed by it. "Held" for the
-    # exclusion checks below still means "the draft has this distinction at all".
-    entries_by_dist: dict[int, list[DraftDistinctionEntry]] = defaultdict(list)
-    for entry in draft.draft_data.get("distinctions", []):
-        entries_by_dist[entry["distinction_id"]].append(entry)
+    entries_by_dist: dict[int, DraftDistinctionEntry] = {
+        entry["distinction_id"]: entry for entry in draft.draft_data.get("distinctions", [])
+    }
     held = set(entries_by_dist)
     chapter_offers = [
         offer
@@ -1012,14 +990,10 @@ def offers_for(draft: CharacterDraft, chapter: OfferChapter) -> list[VisibleOffe
         dist = offer.distinction
         conflict_id = next((x for x in exclusions.get(dist.id, ()) if x in held), None)
         conflict_name = conflict_names.get(conflict_id) if conflict_id is not None else None
-        dist_entries = entries_by_dist.get(dist.id, [])
+        entry = entries_by_dist.get(dist.id)
         # Held elsewhere: the draft has it, and not from this line (a legacy entry with
-        # no offer_ids key counts as elsewhere too). A per-feature line is never held
-        # elsewhere -- it is offered on every feature and the leaf reads its own
-        # per-feature state off the draft entries, which carry the feature.
-        held_elsewhere = not dist.taken_per_feature and any(
-            offer.id not in e.get("offer_ids", []) for e in dist_entries
-        )
+        # no offer_ids key counts as elsewhere too).
+        held_elsewhere = entry is not None and offer.id not in entry.get("offer_ids", [])
         out.append(
             VisibleOffer(
                 offer_id=offer.id,
@@ -1045,8 +1019,6 @@ def offers_for(draft: CharacterDraft, chapter: OfferChapter) -> list[VisibleOffe
                 first_look=offer.id in pinned,
                 held=held_elsewhere,
                 effect_line=effect_line(effects.get(dist.id, [])),
-                taken_per_feature=dist.taken_per_feature,
-                cg_max_rank=dist.cg_max_rank,
                 group=offer.group,
                 asks_figure_name=dist.asks_figure_name,
                 effects=effect_terms(effects.get(dist.id, [])),
@@ -1058,12 +1030,6 @@ def offers_for(draft: CharacterDraft, chapter: OfferChapter) -> list[VisibleOffe
         offer.id: (offer.appearance_section.sort_order if offer.appearance_section_id else 0)
         for offer in chapter_offers
     }
-    # #3739: a feature-rows line belongs to no section, and the leaf mounts it on the
-    # feature rows themselves. Sorting it after every section keeps a section's own
-    # block contiguous for the mounts that group by ``opener_key``.
-    for offer in chapter_offers:
-        if offer.feature_rows:
-            group_orders[offer.id] = _FEATURE_ROWS_GROUP_ORDER
     # Backgrounds groups by beat, in the pool's own order (stage, then the beat's
     # sort order), so one beat's answers stay contiguous for the leaf's mounts (#4124).
     if chapter == OfferChapter.BACKGROUNDS:
@@ -1337,61 +1303,49 @@ def _apply_bundled(
     return changed
 
 
-def opened_features(draft_data: dict) -> set[tuple[str, int]]:
-    """The features this draft has made distinctive, as ``(trait name, marking id)``.
+def opened_features(draft: CharacterDraft) -> set[tuple[str, int]]:
+    """The draft's striking features, as ``(trait name, draft marking id)`` (#5283).
 
-    No query. The single reader of "is this feature distinctive?" for everything
-    downstream of the draft (#3739): the Appearance validator's palette check,
-    ``services._apply_form_trait_descriptors`` at finalize, and the form-options
-    view's widened palette. A feature is distinctive exactly while a quality
-    (Alluring, Menacing, Majestic: any entry that names a feature) is held on it
-    (#5241, owner ruling 2026-11-21: no pick before the qualities). Take the last
-    tier off a feature and its widened palette and its description close again.
+    One query (``CharacterDraft.striking_feature_rows``). The single reader of "does
+    this feature hold a striking feature?" for everything downstream of the draft: the
+    Appearance validator's palette check, ``services._apply_form_trait_descriptors`` at
+    finalize, the form-options view's widened palette and the waiting sheet. A trait
+    with a row may take any option the trait has, not only the species' own (ADR-0287,
+    kept), and loses that when its last row goes.
     """
-    entries = draft_data.get("distinctions") or []
-    return {feature_of(e) for e in entries} - {("", 0)}
+    return {
+        (row.trait.name if row.trait_id else "", row.marking_id or 0)
+        for row in draft.striking_feature_rows()
+    }
 
 
-def opened_feature_traits(draft_data: dict) -> set[str]:
-    """The names of the trait rows this draft has made distinctive (#3739).
+def drop_unoffered_striking_features(draft: CharacterDraft) -> None:
+    """Delete the draft's striking features on traits its species does not offer (#5283).
 
-    ``opened_features`` narrowed to trait features; markings are unlocked the same
-    way but are addressed by id, and their description is free either way.
+    Called after every draft save. A row on a trait is tied to the ``FormTrait``, which
+    survives a change of species; a row on a marking goes with its marking. One query
+    when the draft holds no trait row, which is the usual case.
     """
-    return {trait for trait, _ in opened_features(draft_data) if trait}
+    from world.forms.services import get_cg_form_options  # noqa: PLC0415
+
+    trait_ids = set(
+        draft.striking_features.filter(trait__isnull=False).values_list("trait_id", flat=True)
+    )
+    if not trait_ids:
+        return
+    species = draft.selected_species
+    offered = {trait.pk for trait in get_cg_form_options(species)} if species else set()
+    stale = trait_ids - offered
+    if stale:
+        draft.striking_features.filter(trait_id__in=stale).delete()
 
 
-def _drop_vanished_features(
-    entries: list[DraftDistinctionEntry],
-    draft: CharacterDraft,
-) -> tuple[list[DraftDistinctionEntry], list[str]]:
-    """Drop per-feature picks whose feature has gone (#3739).
+def opened_feature_traits(draft: CharacterDraft) -> set[str]:
+    """The names of the traits this draft holds a striking feature on (#5283).
 
-    Called by ``reconcile_offer_picks`` after the carried/bundled passes. One thing
-    can strand a per-feature entry between syncs: the player deleted the
-    ``DraftMarking`` the pick names. (A trait row cannot vanish: every trait the
-    species offers is always on the page, whether or not an option is chosen for
-    it. And since #5241 a quality needs no pick before it, so there is no unlock
-    whose refund could strand one.)
-
-    The pick is refunded by dropping the entry, which ``_drop_empty_and_reprice``
-    then leaves alone; the returned names go into the caller's changed list so
-    the player is told what the change cost them.
+    ``opened_features`` narrowed to trait features; a marking is addressed by id.
     """
-    marking_ids = {feature_of(e)[1] for e in entries} - {0}
-    if not marking_ids:
-        return entries, []
-
-    live_marking_ids = set(draft.markings.values_list("id", flat=True))
-    kept: list[DraftDistinctionEntry] = []
-    changed: list[str] = []
-    for entry in entries:
-        marking_id = feature_of(entry)[1]
-        if marking_id and marking_id not in live_marking_ids:
-            changed.append(entry["distinction_name"])
-            continue
-        kept.append(entry)
-    return kept, changed
+    return {trait for trait, _ in opened_features(draft) if trait}
 
 
 def _drop_empty_and_reprice(
@@ -1440,10 +1394,7 @@ def _reconcile_pass(
     """One round of ``reconcile_offer_picks`` over ``original``: what is kept, what moved."""
     entries: list[DraftDistinctionEntry] = list(original)
     visible = visible_offers(draft)
-    # Carried and bundled offers are never per-feature (#3739), so they index by
-    # distinction alone -- and must never match a per-feature entry, which would let
-    # a bundled grant reprice "Alluring on your scar" to the bundle's free price.
-    by_dist = {e["distinction_id"]: e for e in entries if feature_of(e) == ("", 0)}
+    by_dist = {e["distinction_id"]: e for e in entries}
     carried = _carried_offer(draft)
     carried_key = f"state:{carried[0].state}" if carried else None
 
@@ -1451,8 +1402,6 @@ def _reconcile_pass(
     changed += _drop_vanished_sources(entries, visible, carried_key)
     changed += _apply_carried(entries, by_dist, carried)
     changed += _apply_bundled(entries, by_dist, visible, draft)
-    entries, dropped_features = _drop_vanished_features(entries, draft)
-    changed += dropped_features
     kept, repriced = _drop_empty_and_reprice(entries)
     changed += repriced
     return kept, changed

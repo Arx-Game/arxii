@@ -56,6 +56,7 @@ from world.character_creation.glimpse import (
 from world.character_creation.models import (
     CharacterDraft,
     CharacterOriginSlot,
+    DraftStrikingFeature,
     OriginTemplate,
     OriginTemplateSlot,
     OriginTemplateSlotChoice,
@@ -64,7 +65,6 @@ from world.character_creation.offers import (
     BeatMarks,
     beat_marks,
     final_touches_prompts,
-    opened_feature_traits,
     picked_offer_ids,
     reconcile_offer_picks,
 )
@@ -275,16 +275,11 @@ def finalize_character(
 
     character.save()
 
-    # Create true form from appearance form traits
-    _create_true_form(character, draft.draft_data)
-
-    # Materialize CG-authored body markings onto the true form (#2985). The returned
-    # map binds each draft marking to the row it became, which is what a per-feature
-    # distinction bought on a marking resolves against below (#3739).
-    markings = _materialize_draft_markings(sheet, draft)
+    # The true form, the markings and the striking features on either (#2985, #5283).
+    _create_form_and_features(character, sheet, draft)
 
     # Create stat trait values, skills, goals, distinctions, path history, post-CG bonuses
-    _apply_character_mechanics(character, draft, markings=markings)
+    _apply_character_mechanics(character, draft)
 
     # The residence comfort modifier (#1514) was never computed at creation: the home is
     # assigned directly above, so the tenancy grant's residence default sees a chosen
@@ -1769,26 +1764,19 @@ def _create_playable_character(full_name: str) -> tuple[ObjectDB, CharacterSheet
 def _apply_character_mechanics(
     character: ObjectDB,
     draft: CharacterDraft,
-    *,
-    markings: dict[int, Any] | None = None,
 ) -> None:
     """
     Create stat trait values, skills, goals, distinctions, path history, and post-CG
     bonuses for the character from draft data.
 
     Centralized so both player and GM finalize flows share the same mechanics setup.
-
-    ``markings`` is ``{DraftMarking pk: FormMarking}`` from
-    ``_materialize_draft_markings`` (#3739). The GM finalize path creates neither a
-    true form nor markings, so it passes none and any per-feature pick bought on a
-    marking is skipped there — the row it would point at does not exist.
     """
     from world.traits.models import CharacterTraitValue, Trait, TraitType  # noqa: PLC0415
 
     _create_stat_values(character, draft, Trait, TraitType, CharacterTraitValue)
     _create_skill_values(character, draft)
     _build_and_create_goals(character, draft)
-    _create_distinctions(character, draft, markings=markings or {})
+    _create_distinctions(character, draft)
     _create_worship_declaration(character, draft)
     _create_path_history(character, draft)
     _stamp_default_class_level(character)
@@ -2076,9 +2064,7 @@ def _connection_asset_names(
     return asset_names
 
 
-def _create_distinctions(
-    character: ObjectDB, draft: CharacterDraft, *, markings: dict[int, Any] | None = None
-) -> None:
+def _create_distinctions(character: ObjectDB, draft: CharacterDraft) -> None:
     """
     Create CharacterDistinction records and their modifiers from draft data.
 
@@ -2096,38 +2082,26 @@ def _create_distinctions(
     both a player's paid pick and a bundled/carried offer. ``asset_names`` (#3675)
     resolves the connection-asset naming for any bundled offer whose group question has
     a PERSON question anchored to it.
-
-    A per-feature distinction (#3739) is held once per feature, so the entry list is
-    keyed by ``feature_key`` rather than by distinction id, and each row carries the
-    ``FormTrait`` or ``FormMarking`` it names. ``markings`` maps the draft's marking
-    ids to the rows ``_materialize_draft_markings`` just created; without it (the GM
-    finalize path, which makes no markings) a marking-bound pick is skipped.
     """
     from world.distinctions.models import CharacterDistinction, Distinction  # noqa: PLC0415
-    from world.distinctions.types import DistinctionOrigin, feature_key  # noqa: PLC0415
+    from world.distinctions.types import DistinctionOrigin  # noqa: PLC0415
 
     distinctions_data = draft.draft_data.get("distinctions", [])
     if not distinctions_data:
         return
 
-    # Keyed by (distinction, feature) so a per-feature pick survives once per feature
-    # while a plain pick still deduplicates: the row's unique constraints have that
-    # same shape (one plain row per distinction, one row per distinction per feature).
-    entries_by_key = {feature_key(d): d for d in distinctions_data if d.get("distinction_id")}
+    # Keyed by distinction, so a pick listed twice lands once: the row is unique per
+    # character and distinction.
+    entries_by_id = {d["distinction_id"]: d for d in distinctions_data if d.get("distinction_id")}
 
     # Fetch all distinctions with effects prefetched in one query
-    distinctions = _distinctions_with_effects(
-        Distinction.objects.filter(id__in={k[0] for k in entries_by_key})
-    )
+    distinctions = _distinctions_with_effects(Distinction.objects.filter(id__in=entries_by_id))
     distinctions_by_id = {d.id: d for d in distinctions}
-    traits_by_name = _feature_traits_by_name(entries_by_key)
 
     char_distinctions = _build_character_distinctions(
         character,
-        entries_by_key,
+        entries_by_id,
         distinctions_by_id,
-        traits_by_name,
-        markings,
         CharacterDistinction,
         DistinctionOrigin.CHARACTER_CREATION,
     )
@@ -2135,8 +2109,8 @@ def _create_distinctions(
         return
 
     marks = beat_marks(draft)
-    _name_figures(char_distinctions, entries_by_key, marks)
-    asset_names = _connection_asset_names(draft, entries_by_key.values())
+    _name_figures(char_distinctions, entries_by_id, marks)
+    asset_names = _connection_asset_names(draft, entries_by_id.values())
     for char_dist in char_distinctions:
         if char_dist.notes and char_dist.distinction.asks_figure_name:
             asset_names.setdefault(char_dist.distinction_id, char_dist.notes)
@@ -2147,11 +2121,11 @@ def _create_distinctions(
         character.sheet_data, created_distinctions, asset_names=asset_names
     )
 
-    _mint_distinction_secrets(created_distinctions, _secret_distinction_ids(entries_by_key, marks))
+    _mint_distinction_secrets(created_distinctions, _secret_distinction_ids(entries_by_id, marks))
     _write_cover_stories(character.sheet_data, draft, marks, created_distinctions)
 
 
-def _name_figures(char_distinctions: list, entries_by_key: dict, marks: BeatMarks) -> None:
+def _name_figures(char_distinctions: list, entries_by_id: dict, marks: BeatMarks) -> None:
     """Put the figure's name on a person card's pick (#4872), as its notes.
 
     Called by ``_create_distinctions`` before the bulk write. A name is kept under the
@@ -2161,7 +2135,7 @@ def _name_figures(char_distinctions: list, entries_by_key: dict, marks: BeatMark
     if not marks.figures:
         return
     figure_by_distinction: dict[int, str] = {}
-    for (distinction_id, _trait, _marking), entry in entries_by_key.items():
+    for distinction_id, entry in entries_by_id.items():
         for offer_id in entry.get("offer_ids", []):
             if isinstance(offer_id, int) and offer_id in marks.figures:
                 figure_by_distinction.setdefault(distinction_id, marks.figures[offer_id])
@@ -2171,14 +2145,14 @@ def _name_figures(char_distinctions: list, entries_by_key: dict, marks: BeatMark
             char_dist.notes = name
 
 
-def _secret_distinction_ids(entries_by_key: dict, marks: BeatMarks) -> set[int]:
+def _secret_distinction_ids(entries_by_id: dict, marks: BeatMarks) -> set[int]:
     """The distinctions whose pick the player marked secret on a beat (#4872)."""
     secret_offers = set().union(*marks.secret.values()) if marks.secret else set()
     if not secret_offers:
         return set()
     return {
         distinction_id
-        for (distinction_id, _trait, _marking), entry in entries_by_key.items()
+        for distinction_id, entry in entries_by_id.items()
         if any(offer_id in secret_offers for offer_id in entry.get("offer_ids", []))
     }
 
@@ -2233,31 +2207,20 @@ def _write_cover_stories(
         held.add(offer.distinction_id)
 
 
-def _build_character_distinctions(  # noqa: PLR0913
+def _build_character_distinctions(
     character: ObjectDB,
-    entries_by_key: dict,
+    entries_by_id: dict,
     distinctions_by_id: dict,
-    traits_by_name: dict[str, Any],
-    markings: dict[int, Any] | None,
     distinction_model: type,
     origin: str,
 ) -> list:
-    """Build valid character distinctions, skipping stale feature references."""
+    """Build the character's distinctions, skipping an entry whose distinction is gone."""
     result = []
-    for (distinction_id, trait_name, marking_id), entry in entries_by_key.items():
+    for distinction_id, entry in entries_by_id.items():
         distinction = distinctions_by_id.get(distinction_id)
         if distinction is None:
             logger.warning(
                 "Invalid distinction ID %s in draft for character %s", distinction_id, character.key
-            )
-            continue
-        trait = traits_by_name.get(trait_name) if trait_name else None
-        marking = (markings or {}).get(marking_id) if marking_id else None
-        if (trait_name and trait is None) or (marking_id and marking is None):
-            logger.warning(
-                "Distinction %s names a feature that did not survive finalize for %s",
-                distinction.name,
-                character.key,
             )
             continue
         result.append(
@@ -2268,8 +2231,6 @@ def _build_character_distinctions(  # noqa: PLR0913
                 notes=entry.get("notes", ""),
                 origin=origin,
                 source_description="; ".join(entry.get("sources", [])),
-                feature_trait=trait,
-                feature_marking=marking,
             )
         )
     return result
@@ -2283,21 +2244,6 @@ def _mint_distinction_secrets(created_distinctions: list, marked: set[int]) -> N
     for distinction in created_distinctions:
         if distinction.distinction.secret_by_default or distinction.distinction_id in marked:
             mint_distinction_secret(distinction)
-
-
-def _feature_traits_by_name(entries_by_key: dict) -> dict[str, Any]:
-    """The ``FormTrait`` rows the draft's per-feature picks name, by name (#3739).
-
-    Called by ``_create_distinctions``; one query, empty dict when no pick names a
-    trait. Draft entries store the trait's ``name`` rather than its pk because that
-    is what ``draft_data["form_traits"]`` is keyed by everywhere else in CG.
-    """
-    names = {k[1] for k in entries_by_key if k[1]}
-    if not names:
-        return {}
-    from world.forms.models import FormTrait  # noqa: PLC0415
-
-    return {t.name: t for t in FormTrait.objects.filter(name__in=names)}
 
 
 def _distinctions_with_effects(distinctions: QuerySet) -> QuerySet:
@@ -2411,9 +2357,9 @@ def _materialize_draft_markings(sheet: Any, draft: CharacterDraft) -> dict[int, 
     Goes through ``grant_marking``, which get-or-creates the TRUE form — a
     species with no required form traits legally reaches here with none.
 
-    Returns ``{DraftMarking pk: FormMarking}`` so ``_create_distinctions`` can
-    bind a per-feature distinction bought on a marking (#3739) to the real row
-    this call just created; a draft marking id means nothing after finalize.
+    Returns ``{DraftMarking pk: FormMarking}`` so ``_create_striking_features`` can
+    bind a striking feature on a marking (#5283) to the real row this call just
+    created; a draft marking id means nothing after finalize.
     """
     from world.forms.constants import MarkingSource  # noqa: PLC0415
     from world.forms.services.markings import grant_marking  # noqa: PLC0415
@@ -2431,13 +2377,71 @@ def _materialize_draft_markings(sheet: Any, draft: CharacterDraft) -> dict[int, 
     return created
 
 
-def _create_true_form(character: ObjectDB, draft_data: dict) -> None:
+def _create_form_and_features(
+    character: ObjectDB, sheet: CharacterSheet, draft: CharacterDraft
+) -> None:
+    """Write the body a draft describes: the true form, its markings, its striking features.
+
+    Called by ``finalize_character``. The draft's striking features are read once: the
+    true form keeps a description only on a trait that holds one, and each row becomes
+    a modifier once the marking it may name exists.
+    """
+    striking_rows = draft.striking_feature_rows()
+    _create_true_form(
+        character,
+        draft.draft_data,
+        striking_traits={row.trait.name for row in striking_rows if row.trait_id is not None},
+    )
+    # The returned map binds each draft marking to the row it became.
+    markings = _materialize_draft_markings(sheet, draft)
+    _create_striking_features(sheet, striking_rows, markings)
+
+
+def _create_striking_features(
+    sheet: CharacterSheet,
+    rows: list[DraftStrikingFeature],
+    markings: dict[int, Any],
+) -> None:
+    """Turn each of the draft's striking features into its modifier (#5283).
+
+    Called by ``finalize_character`` after the markings exist. A row on a trait names
+    the ``FormTrait`` itself; a row on a draft marking is bound to the ``FormMarking``
+    that marking became. A quality whose modifier target has gone from the database
+    since the row was made is skipped with a warning, because there is nothing for the
+    bonus to land on.
+    """
+    from world.forms.services.striking import (  # noqa: PLC0415
+        StrikingQualityUnavailableError,
+        add_striking_feature,
+    )
+
+    for row in rows:
+        marking = markings.get(row.marking_id) if row.marking_id is not None else None
+        if row.marking_id is not None and marking is None:
+            logger.warning("Striking feature %s names a marking that was not created", row.pk)
+            continue
+        try:
+            add_striking_feature(
+                sheet,
+                quality=row.quality,
+                trait=row.trait if row.trait_id is not None else None,
+                marking=marking,
+            )
+        except StrikingQualityUnavailableError:
+            logger.warning("Striking feature %s names a quality with no target", row.pk)
+
+
+def _create_true_form(
+    character: ObjectDB, draft_data: dict, *, striking_traits: set[str] | None = None
+) -> None:
     """
     Create a true form for the character from draft form_traits data.
 
     Args:
         character: The newly created Character object
         draft_data: The draft's JSON data blob
+        striking_traits: The names of the traits the draft holds a striking feature on
+            (#5283); only those keep their description.
     """
     from world.character_creation.sheet_writers import set_true_form_values  # noqa: PLC0415
     from world.forms.models import FormTrait, FormTraitOption  # noqa: PLC0415
@@ -2451,7 +2455,7 @@ def _create_true_form(character: ObjectDB, draft_data: dict) -> None:
     if selections:
         set_true_form_values(character.sheet_data, selections)
 
-    _apply_form_trait_descriptors(character, draft_data, selections)
+    _apply_form_trait_descriptors(character, draft_data, selections, striking_traits or set())
 
 
 def _resolve_form_trait_selections(
@@ -2489,6 +2493,7 @@ def _apply_form_trait_descriptors(
     character: ObjectDB,
     draft_data: dict,
     selections: dict,
+    striking_traits: set[str],
 ) -> None:
     """Write CG-authored per-trait descriptors onto the PRIMARY persona (#2632).
 
@@ -2497,16 +2502,16 @@ def _apply_form_trait_descriptors(
     player-authored here, so the descriptor-never-auto-attach privacy invariant
     (#1109) is untouched — nothing is copied, the player typed it for this face.
 
-    Since #3739 a descriptor is also **bought**: the field opens only on a trait
-    the draft made distinctive (since #5241, a trait holding at least one tier of
-    a quality), so a descriptor left in ``draft_data`` for a trait whose last tier
-    was taken away is dropped here rather than written. This is the finalize-side half of the same
-    gate the Appearance leaf and ``validators._get_form_trait_errors`` apply.
+    A description belongs to a striking feature (#3739, #5283): the field is on the
+    striking feature's row, so a descriptor left in ``draft_data`` for a trait whose
+    last striking feature was removed is dropped here and not written. This is the
+    finalize-side half of the gate the Appearance page applies.
 
     Args:
         character: The newly created Character object.
         draft_data: The draft's JSON data blob.
         selections: Resolved ``{FormTrait: FormTraitOption}`` mapping.
+        striking_traits: The names of the traits that hold a striking feature.
     """
     descriptors = draft_data.get("form_trait_descriptors", {})
     if not selections or not isinstance(descriptors, dict):
@@ -2517,13 +2522,12 @@ def _apply_form_trait_descriptors(
     persona = sheet.primary_persona if sheet else None
     if persona is None:
         return
-    opened = opened_feature_traits(draft_data)
     set_trait_descriptors(
         persona,
         {
             trait: descriptors[trait.name]
             for trait in selections
-            if trait.name in opened
+            if trait.name in striking_traits
             and isinstance(descriptors.get(trait.name), str)
             and descriptors[trait.name].strip()
         },

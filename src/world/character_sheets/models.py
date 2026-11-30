@@ -1111,7 +1111,7 @@ class CharacterSheet(SharedMemoryModel):
 
     @PrunedCachedProperty
     def cached_distinctions(self) -> list:
-        """The distinctions this character holds, the card and its feature joined (#5292).
+        """The distinctions this character holds, each with its card joined (#5292).
 
         The sheet serializer's prefetch lands on this name. Cleared by any
         ``CharacterDistinction`` save or delete (``_drop_sheet_list``, ADR-0298).
@@ -1121,9 +1121,7 @@ class CharacterSheet(SharedMemoryModel):
         one stayed. A writer that skips ``save()`` and ``delete()`` (a queryset delete,
         a bulk create) clears the list itself.
         """
-        return list(
-            self.distinctions.select_related("distinction", "feature_trait", "feature_marking")
-        )
+        return list(self.distinctions.select_related("distinction"))
 
     @PrunedCachedProperty
     def origin_slot_rows(self) -> list:

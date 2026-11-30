@@ -2058,7 +2058,7 @@ _APPEARANCE_TRAITS: tuple[tuple[str, str, str, bool, tuple[tuple[str, str], ...]
             # memorable fact ("multihued") without the detail.
             ("multihued", "Multihued"),
             # #3739 umbrella value: a colour no species carries, taken only on a
-            # feature the player paid to make distinctive. Kept out of every CG
+            # trait that holds a striking feature (#5283). Kept out of every CG
             # palette by ``forms.services.get_cg_form_options`` and reached through
             # the widened list instead, so the normalized layer stays honest under
             # concealment the way Multihued does.
@@ -2099,7 +2099,7 @@ _APPEARANCE_TRAITS: tuple[tuple[str, str, str, bool, tuple[tuple[str, str], ...]
             # #2632 umbrella value: heterochromia — the descriptor names the
             # pair ("one blue, one amber"); the one-word form stays honest.
             ("mismatched", "Mismatched"),
-            # #3739 — see hair_color's note: off-species colour, bought per feature.
+            # #3739 — see hair_color's note: off-species colour, on a striking feature.
             ("unnatural", "Unnatural"),
         ),
     ),
@@ -2114,7 +2114,7 @@ _APPEARANCE_TRAITS: tuple[tuple[str, str, str, bool, tuple[tuple[str, str], ...]
             ("medium", "Medium"),
             ("tan", "Tan"),
             ("dark", "Dark"),
-            # #3739 — see hair_color's note: off-species colour, bought per feature.
+            # #3739 — see hair_color's note: off-species colour, on a striking feature.
             ("unnatural", "Unnatural"),
         ),
     ),
@@ -2323,8 +2323,8 @@ _COMPOSITE_OPTIONS: tuple[tuple[str, str], ...] = (
 #: Trait → its off-species umbrella option (#3739). Same shape as
 #: ``_COMPOSITE_OPTIONS`` and wired the same way, but the two mean different
 #: things: a composite option is a legal species value that names a blend, while
-#: the unnatural option is outside every palette and reachable only on a feature
-#: the draft paid to make distinctive.
+#: the unnatural option is outside every palette and reachable only on a trait
+#: the draft holds a striking feature on (#5283).
 _UNNATURAL_OPTIONS: tuple[tuple[str, str], ...] = (
     ("hair_color", "unnatural"),
     ("eye_color", "unnatural"),

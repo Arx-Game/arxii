@@ -548,12 +548,13 @@ class GetPresentedAppearanceTest(TestCase):
         self.form = CharacterFormFactory(character=self.sheet, form_type=FormType.TRUE)
         CharacterFormValueFactory(form=self.form, trait=self.hair, option=self.red)
 
-    def test_descriptor_overlays_normalized(self):
+    def test_descriptor_follows_the_normalized_value(self):
+        """The value is never hidden by the words: "Red (Crimson)" (#5283)."""
         PersonaTraitDescriptorFactory(persona=self.persona, trait=self.hair, text="Crimson")
         presented = {p.trait_name: p for p in get_presented_appearance(self.character)}
         self.assertEqual(presented["hair_color"].normalized, "Red")
         self.assertEqual(presented["hair_color"].descriptor, "Crimson")
-        self.assertEqual(presented["hair_color"].display, "Crimson")
+        self.assertEqual(presented["hair_color"].display, "Red (Crimson)")
 
     def test_blank_descriptor_falls_back_to_normalized(self):
         presented = {p.trait_name: p for p in get_presented_appearance(self.character)}

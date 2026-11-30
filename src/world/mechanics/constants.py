@@ -87,6 +87,8 @@ SOURCE_TYPE_RESIDENCE_COMFORT = "residence_comfort"
 SOURCE_TYPE_ACHIEVEMENT_REWARD = "achievement_reward"
 SOURCE_TYPE_UNKNOWN = "unknown"
 SOURCE_TYPE_FORM = "form"
+# A striking feature (#5283): the source names the form trait or the marking.
+SOURCE_TYPE_FEATURE = "feature"
 
 
 class ChallengeType(models.TextChoices):

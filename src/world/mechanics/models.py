@@ -37,6 +37,7 @@ from world.mechanics.constants import (
     MANEUVER_EFFECT_KIND,
     SOURCE_TYPE_ACHIEVEMENT_REWARD,
     SOURCE_TYPE_DISTINCTION,
+    SOURCE_TYPE_FEATURE,
     SOURCE_TYPE_FORM,
     SOURCE_TYPE_RESIDENCE_COMFORT,
     SOURCE_TYPE_UNKNOWN,
@@ -904,9 +905,54 @@ class ModifierSource(SharedMemoryModel):
         help_text="Marks the shared source for achievement-granted bonus modifiers.",
     )
 
+    # === Striking Feature Source (#5283) ===
+    # A striking feature is a ``CharacterModifier`` on allure, menace or majesty whose
+    # source names the feature it sits on. Like an achievement reward it carries no effect
+    # template: the modifier holds its own target and value, and ``modifier_target`` stays
+    # None. One source row per trait is shared by every character with a striking feature
+    # on that trait (the modifier's ``character`` scopes it); a marking belongs to one
+    # character, and its source and modifiers go with it by CASCADE.
+    feature_trait = models.ForeignKey(
+        "arxii.FormTrait",
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="modifier_sources",
+        help_text="The form trait (hair color, eye color) a striking feature sits on.",
+    )
+    feature_marking = models.ForeignKey(
+        "arxii.FormMarking",
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="modifier_sources",
+        help_text=(
+            "The marking a striking feature sits on. Its bonus is not counted while the "
+            "marking's region is covered."
+        ),
+    )
+
     class Meta:
         verbose_name = "Modifier source"
         verbose_name_plural = "Modifier sources"
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(feature_trait__isnull=True) | models.Q(feature_marking__isnull=True)
+                ),
+                name="modifiersource_at_most_one_feature",
+            ),
+            models.UniqueConstraint(
+                fields=["feature_trait"],
+                condition=models.Q(feature_trait__isnull=False),
+                name="modifiersource_one_per_feature_trait",
+            ),
+            models.UniqueConstraint(
+                fields=["feature_marking"],
+                condition=models.Q(feature_marking__isnull=False),
+                name="modifiersource_one_per_feature_marking",
+            ),
+        ]
 
     @property
     def source_type(self) -> str:
@@ -919,6 +965,8 @@ class ModifierSource(SharedMemoryModel):
             return SOURCE_TYPE_FORM
         if self.achievement_reward:
             return SOURCE_TYPE_ACHIEVEMENT_REWARD
+        if self.feature_trait_id or self.feature_marking_id:
+            return SOURCE_TYPE_FEATURE
         return SOURCE_TYPE_UNKNOWN
 
     @property
@@ -944,6 +992,11 @@ class ModifierSource(SharedMemoryModel):
             return f"Form: {self.form_combat_profile}"
         if self.achievement_reward:
             return "Achievement reward"
+        if self.feature_trait_id:
+            # A striking feature names the feature itself (#5283): "Eye Color".
+            return self.feature_trait.display_name
+        if self.feature_marking_id:
+            return self.feature_marking.name
         return SOURCE_TYPE_UNKNOWN.capitalize()
 
     def __str__(self) -> str:

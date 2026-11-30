@@ -22,13 +22,15 @@ STAT_DEFAULT_VALUE = 20  # Default starting value
 STAT_CREATION_BUDGET = 350
 STAT_ALLOCATION_STEP = STAT_POINT_VALUE
 
-# Feature qualities (#5241, owner ruling 2026-11-21: "I would just give someone 10 free
-# points of making any features have bonuses"). The qualities a draft holds on its
-# features (Alluring, Menacing, Majestic: the ``taken_per_feature`` distinctions) cost
-# nothing up to this many points in all; past it they cost CG points at the quality's
-# own ``cost_per_rank`` (the owner, asked the same day: "Yes, with CG points"). Points
-# of the allowance left unspent are lost.
-FEATURE_FREE_POINTS = 10
+# Striking features (#5283, owner ruling 2026-11-22: "we give characters a single
+# striking feature, and mouseover on 'add a striking feature' should be, 'Each additional
+# striking feature after the first costs 1 cg point'"). A draft's first
+# ``STRIKING_FEATURES_FREE`` rows cost nothing and each row after them costs
+# ``STRIKING_FEATURE_COST`` CG points. The free part is a count, not a row: removing any
+# row gives one point back while more than the free number remain. This replaces the ten
+# free points of #5241.
+STRIKING_FEATURES_FREE = 1
+STRIKING_FEATURE_COST = 1
 
 # Age constraints for character creation
 AGE_MIN = 18

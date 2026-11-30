@@ -141,7 +141,7 @@ class CharacterDataHandlerTests(TestCase):
         assert handler.hair_color == "Brown"
 
     def test_skin_tone_reflects_descriptor(self):
-        """A persona descriptor overrides the normalized value in item_data."""
+        """A persona descriptor follows the normalized value in item_data (#5283)."""
         from world.forms.factories import PersonaTraitDescriptorFactory
         from world.forms.models import FormTrait
 
@@ -158,7 +158,7 @@ class CharacterDataHandlerTests(TestCase):
 
         handler = CharacterDataHandler(character)
 
-        assert handler.skin_tone == "Porcelain"
+        assert handler.skin_tone == "Fair (Porcelain)"
 
     def test_display_name_methods(self):
         """Test display name helper methods."""
