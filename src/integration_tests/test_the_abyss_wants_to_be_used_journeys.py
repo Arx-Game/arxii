@@ -35,7 +35,7 @@ from world.conditions.factories import (
     ConditionInstanceFactory,
     ConditionTemplateFactory,
 )
-from world.conditions.services import apply_condition, get_condition_instance
+from world.conditions.services import apply_condition, get_condition_instance, remove_condition
 from world.covenants.perks.constants import Situation
 from world.magic.factories import (
     CharacterResonanceFactory,
@@ -212,3 +212,47 @@ class ACompulsionThatWantsAResonanceDoesNotLockHerRound(_CompelledMira):
         )
         self.assertNoRoomRow("against Hungry for Ruin")
         self.assertEqual(self.declared().focused_action, self.mend)
+
+
+class ACompulsionThatWantsAResonanceIsReadInTheFight(_CompelledMira):
+    """The declare panel's read of the Compulsion names the resonance it presses and the resist
+    outcomes that burn part of her reach, through the participant payload the web client reads."""
+
+    def test_the_card_names_the_resonance_and_the_bands_that_force_a_burn(self) -> None:
+        from rest_framework.test import APIRequestFactory
+
+        from world.combat.serializers import ParticipantSerializer
+
+        ruin = ResonanceFactory(name="Ruin")
+        fever = ConditionTemplateFactory(name="Hungry for Ruin", category=self.berserk.category)
+        compulsion = CompulsionFactory(
+            condition=fever,
+            wants=CompulsionWant.WORK_RESONANCE,
+            resonance=ruin,
+            check_type=self.berserk.compulsion.check_type,
+            base_difficulty_level=1,
+            difficulty_per_severity_tenths=0,
+        )
+        CompulsionResistBandFactory(
+            compulsion=compulsion,
+            outcome=self.failure,
+            result=CompulsionResult.COMPULSION_ACTS,
+            forced_burn_percent=60,
+        )
+        # Berserk wants an attack and would be the card shown, so it is lifted first.
+        remove_condition(self.mira, self.berserk)
+        apply_condition(self.mira, fever, severity=2, duration_rounds=3)
+        request = APIRequestFactory().get("/")
+        request.user = self.account_of(self.mira)
+
+        card = ParticipantSerializer(self.seat, context={"request": request}).get_compulsion(
+            self.seat
+        )
+
+        self.assertEqual(card["condition_name"], "Hungry for Ruin")
+        self.assertEqual(card["wants"], CompulsionWant.WORK_RESONANCE)
+        self.assertEqual(card["resonance_name"], "Ruin")
+        self.assertEqual(
+            card["forced_burn_bands"],
+            [{"outcome_name": self.failure.name, "forced_burn_percent": 60}],
+        )

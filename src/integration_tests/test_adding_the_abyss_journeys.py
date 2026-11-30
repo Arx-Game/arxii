@@ -68,6 +68,7 @@ from world.magic.models import Affinity, CharacterAnima, ResonanceConversion, Th
 from world.magic.services.thread_rows import refresh_leading_resonance
 from world.mechanics.factories import CharacterEngagementFactory
 from world.scenes.constants import RoundStatus
+from world.scenes.models import Scene
 from world.traits.constants import CANONICAL_OUTCOME_LEVELS
 from world.traits.models import CheckOutcome
 from world.traits.services import ensure_canonical_check_outcome
@@ -312,6 +313,37 @@ class APastSafeBurnInAScene(_TheAbyssInACast):
         # She was nowhere near empty: the mishap came from the surplus, not from running dry.
         anima = CharacterAnima.objects.get(character=ysmay.sheet_data)
         self.assertGreaterEqual(anima.current, anima.maximum - 1)
+
+    def test_the_web_cast_carries_the_containment_sentences_and_outcome(self) -> None:
+        """The web client reads the same containment sentences telnet prints, and the tier the
+        containment roll landed in, from the cast result it is sent (#5347)."""
+        ysmay, thread = self.abyss_caster("Ysmay")
+        scene = Scene.objects.get(location_id=self.lantern.pk, is_active=True)
+
+        with (
+            force_check_outcome(CheckOutcome.objects.get(name="Critical Success")),
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            response = self.api(self.account_of(ysmay)).post(
+                "/api/action-requests/cast/",
+                {
+                    "scene": scene.pk,
+                    "initiator_persona": ysmay.sheet_data.primary_persona.pk,
+                    "technique_id": self.technique.pk,
+                    "pull": {
+                        "resonance_id": self.devotion.pk,
+                        "tier": 1,
+                        "thread_ids": [thread.pk],
+                        "burn": self.two_part_burn(3, 7),
+                    },
+                },
+                format="json",
+            )
+
+        self.assertEqual(response.status_code, 201, response.data)
+        result = response.json()["result"]["technique_result"]
+        self.assertIn(PAST_SAFE, result["containment_lines"])
+        self.assertEqual(result["containment_outcome"], "Critical Success")
 
     def test_burning_to_safe_in_the_same_scene_draws_nothing(self) -> None:
         ysmay, thread = self.abyss_caster("Ysmay")
