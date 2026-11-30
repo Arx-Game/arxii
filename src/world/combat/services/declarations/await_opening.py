@@ -100,6 +100,8 @@ def declare_await_opening(
             "focused_opponent_target": None,
             "focused_ally_target": None,
             "maneuver": CombatManeuver.AWAIT_OPENING,
+            "rally_target": None,  # a whole-round maneuver drops the Rally (#3771)
+            "rally_resonance": None,
             "physical_passive": None,
             "social_passive": None,
             "mental_passive": None,

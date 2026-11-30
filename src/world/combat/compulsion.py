@@ -90,6 +90,11 @@ _ATTACK_MANEUVERS = frozenset(
     {CombatManeuver.CHARGE, CombatManeuver.JOUST, CombatManeuver.AWAIT_OPENING}
 )
 
+#: A Rally is no maneuver (it is ``CombatRoundAction.rally_target``, #3771), so the declare
+#: panel and the round line name it here.
+_RALLY_OPTION_KEY = "rally"
+_RALLY_OPTION_LABEL = "Rally"
+
 #: The declared maneuvers a compulsion can name as forbidden, by maneuver.
 _FORBIDDEN_BY_MANEUVER: dict[str, str] = {
     CombatManeuver.FLEE: CompulsionForbidden.FLEE,
@@ -252,11 +257,17 @@ def _start_retry_wait(
 def _is_compelled_attack(action: CombatRoundAction) -> bool:
     """Whether the declaration is what the compulsion wants: an attack on an opponent.
 
+    An attack declared with a Rally is not: the Rally goes against it (#3771).
+
     A technique at an opponent with no maneuver, or an attack maneuver with its strike
     technique: a charge, a joust, a waiting strike (a joust and a waiting strike name no
     opponent until they land). A basic Strike (#4858) needs no technique: it is an attack
     whenever it names an opponent.
     """
+    from world.combat.services.declarations.rally import rally_survives  # noqa: PLC0415
+
+    if rally_survives(action):
+        return False
     if action.maneuver == CombatManeuver.STRIKE:
         return action.focused_opponent_target_id is not None
     if action.focused_action_id is None:
@@ -323,7 +334,6 @@ _ROUND_MANEUVERS = (
     CombatManeuver.COVER,
     CombatManeuver.INTERPOSE,
     CombatManeuver.SUCCOR,
-    CombatManeuver.RALLY,
     CombatManeuver.DEMORALIZE,
     CombatManeuver.TAUNT,
     CombatManeuver.PARLEY,
@@ -335,13 +345,14 @@ _OUTSIDE_ROUND = (CompulsionForbidden.LEAVE, CompulsionForbidden.REVERT_FORM)
 
 
 def _summary_options() -> list[CompulsionOption]:
-    """The actions the declare panel costs: round maneuvers, a no-target technique, and the
-    two actions resolved outside the round. Labels are the existing display labels."""
+    """The actions the declare panel costs: round maneuvers, a Rally, a no-target technique,
+    and the two actions resolved outside the round. Labels are the existing display labels."""
     return [
         *(
             CompulsionOption(str(m), str(m.label), _FORBIDDEN_BY_MANEUVER.get(m))
             for m in _ROUND_MANEUVERS
         ),
+        CompulsionOption(_RALLY_OPTION_KEY, _RALLY_OPTION_LABEL, None),
         CompulsionOption(NO_TARGET_TECHNIQUE_KEY, None, None),
         *(CompulsionOption(str(o), str(o.label), str(o)) for o in _OUTSIDE_ROUND),
     ]
@@ -562,12 +573,27 @@ def _apply_band(
 def takes_compulsion_penalty(action: CombatRoundAction) -> bool:
     """Whether the declaration's own roll takes a strained resist's action penalty.
 
-    A declared technique does, on its offense roll, and so does each maneuver in
+    A declared technique does, on its offense roll, and so do a Rally and each maneuver in
     ``COMPULSION_PENALISED_MANEUVERS``. Cover and Use Item roll nothing it can land on.
     """
+    from world.combat.services.declarations.rally import rally_survives  # noqa: PLC0415
+
+    if rally_survives(action):
+        return True
     if action.maneuver:
         return action.maneuver in COMPULSION_PENALISED_MANEUVERS
     return action.focused_action_id is not None
+
+
+def attack_compulsion_penalty(action: CombatRoundAction) -> int:
+    """The strained resist's penalty the declaration's attack or technique roll takes.
+
+    None for a maneuver outside ``COMPULSION_PENALISED_MANEUVERS`` (a Charge, a Strike): a
+    Rally declared beside one takes the penalty on its own roll only (#3771).
+    """
+    if action.maneuver and action.maneuver not in COMPULSION_PENALISED_MANEUVERS:
+        return 0
+    return action.compulsion_penalty
 
 
 def _strain_line(
@@ -631,7 +657,11 @@ def _shift_character_control(character: ObjectDB, control_change: int) -> None: 
 
 
 def _action_label(action: CombatRoundAction) -> str:
-    """The declaration as a verb phrase for the round line: "flee", "use Mend"."""
+    """The declaration as a verb phrase for the round line: "flee", "rally", "use Mend"."""
+    from world.combat.services.declarations.rally import rally_survives  # noqa: PLC0415
+
+    if rally_survives(action):
+        return _RALLY_OPTION_LABEL.lower()
     if action.maneuver:
         return CombatManeuver(action.maneuver).label.lower()
     if action.focused_action is not None:

@@ -1,7 +1,7 @@
 """The staff admin for substances, Primum steps, the power curve and the Gift pick (#5125)."""
 
 from django.core.exceptions import ValidationError
-from django.test import TestCase
+from django.test import TestCase, tag
 from django.urls import reverse
 from evennia.accounts.models import AccountDB
 
@@ -126,6 +126,25 @@ class SubstanceAdminTests(TestCase):
         self.assertEqual(self.client.post(url, data).status_code, 302)
         self.assertEqual(PrimumStep.objects.get(rank=1).name, "Trace")
         self.assertEqual(SubstancePowerStep.objects.get(points_reached=1).power, 1)
+
+    @tag("regression")
+    def test_the_charge_step_table_widens_its_name_columns(self) -> None:
+        """Regression for #3771. A step name such as Overwhelming was cut off."""
+        config = get_resonance_environment_config()
+        self.client.force_login(self.staff)
+        url = reverse("admin:arxii_resonanceenvironmentconfig_change", args=[config.pk])
+
+        page = self.client.get(url).content.decode()
+
+        # The rules are on the page itself, and the table has the cells they select.
+        self.assertIn(
+            ".kindling-config-inline table:has(th.column-added_share) th.column-name "
+            "{ width: 7.5rem; }",
+            page,
+        )
+        self.assertIn(".kindling-config-inline th.column-kindled_strength { width: 6.5rem; }", page)
+        for column in ("added_share", "name", "kindled_strength"):
+            self.assertIn(f'<th class="column-{column}', page)
 
     def test_relation_sync_refuses_a_substance_in_both_sets(self) -> None:
         SubstanceRelationFactory(

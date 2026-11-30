@@ -305,8 +305,13 @@ if the cast is interrupted before resolution (e.g. a reactive PRE_CAST cancellat
 
 `BattleTechniqueResolver` is the `resolve_fn` dataclass passed to `use_technique`; its
 `__call__` resolves the `CastCheck` via `resolve_cast_check` and rolls its check type, with its
-`extra_traits`, via `perform_check` — battle applies no damage-profile/condition logic of its own, that stays in
-`resolve_battle_round`'s STRIKE/SUPPORT/failure routing below.
+`extra_traits`, via `perform_check`. Since #3771 the roll also counts the caster's condition check
+modifiers (`_condition_modifiers`, `get_check_modifier`), including a place condition for the cast's
+affinity, and spends the once-only ones that contributed. Battle applies no damage profile or
+condition of its own; that stays in `resolve_battle_round`'s STRIKE/SUPPORT/failure routing below.
+The roll does not read the cast's power, so a resonance a place adds to a cast
+(`docs/systems/magic.md` "Abyssal places and room charge") does not strengthen a battle declaration,
+while its resist, penalty, corruption and harm still apply.
 
 **Battle situational-perk scoping (#2536 slice 3, ADR-0153):** both `BattleTechniqueResolver
 .__call__` (the check) and `resolve_battle_technique` (the surrounding `use_technique` cast)
@@ -385,8 +390,8 @@ ejection) — that explicit, known mutation calls `move_unit_place()`/
 ## Modifier Stack (#1711)
 
 `BattleTechniqueResolver._battle_modifier_stack()` (`src/world/battles/resolution.py`)
-sums every modifier source into the `extra_modifiers` folded into the STRIKE check
-rolled by `perform_check` inside `__call__`. Each source is independently 0 when it
+sums every battle modifier source into the `extra_modifiers` folded into the STRIKE check
+rolled by `perform_check` inside `__call__`, beside the caster's condition check modifiers (above). Each source is independently 0 when it
 doesn't apply — an unauthored technique/terrain combo, an unassigned commander, or a
 BALANCED posture all contribute nothing:
 

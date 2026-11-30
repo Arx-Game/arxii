@@ -197,6 +197,8 @@ describe('WonOverRows', () => {
         source_description: '',
         nudge_source: null,
         nudge_source_name: null,
+        can_break_free: false,
+        condition_name: 'Enthralled',
       },
     };
 

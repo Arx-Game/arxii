@@ -1112,7 +1112,7 @@ actions, backends, and service functions.
   dispatches the same `travel_to` action. The walk, the stop, a way that closes and
   every refusal are typed over real public rooms and exits in
   `integration_tests/test_working_the_town_journeys.py` (`WalkingAcrossTown`, #3657
-  tranche 14: `evennia.utils.delay` is stood in for and each hop ticked by hand; the
+  tranche 14: the action's `delay` is stood in for and each hop ticked by hand; the
   hand-built `tests/test_travel_command.py` is gone).
 - **`portals.py`**: `CmdPortalAnchor` (`portal`, `cmd:all()`, #2222) — install/dissolve a
   portal anchor in the caller's current room. `portal/install <kind>=<name>` resolves

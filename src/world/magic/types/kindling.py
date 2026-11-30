@@ -42,33 +42,41 @@ class KindlingAct:
 
 @dataclass(frozen=True)
 class KindlingEvidence:
-    """One thing that made a situation hold, with what reaches a strength from it.
+    """One thing that made a situation hold, with what a strength comes from.
 
     ``bond_tier`` and ``severity`` are 0 when the evidence has none; a strength tier is
-    reached through them only where its own reach column is above 0. ``reason`` is the line
-    a player reads. ``resonance_ids`` are the resonances of the thread that made a
-    thread-mode situation hold (#5347); a row for such a situation kindles exactly these.
+    reached through them only where its own reach column is above 0. ``rank`` is a strength
+    rank the evidence names outright (a charged place's step, #3771), 0 when it names none.
+    ``reason`` is the line a player reads. ``resonance_ids`` are the resonances of the thread
+    that made a thread-mode situation hold (#5347); a row for such a situation kindles exactly
+    these.
     """
 
     reason: str
     bond_tier: int = 0
     severity: int = 0
     resonance_ids: tuple[int, ...] = ()
+    rank: int = 0
 
 
 @dataclass(frozen=True)
 class KindledResonance:
     """One resonance the character holds, and whether a situation kindles it now.
 
-    ``tier is None`` means not kindled. ``situations`` are the authored rows that kindled it,
-    strongest first; ``reasons`` are the player-word lines, strongest first, with no numbers.
-    A kindling that came from a Rally or a GM adds a reason and may set the tier but names no
-    situation.
+    ``tier is None`` means not kindled. ``tier`` adds the strongest strength of each kind of
+    source (#3771). ``situations`` are the authored rows that kindled it, strongest first;
+    ``reasons`` hold the strongest player-word line of each kind, strongest first, with no
+    numbers. A kindling that came from a Rally or a GM adds a reason and may raise the tier but
+    names no situation.
 
     ``fed_tier`` and ``fed_reasons`` are the part authored situations account for: the
-    strength of the strongest row that held (with the act, when one was given) and the
-    reasons of the rows only. A Rally or GM raises ``tier`` but never these, so what an act
-    earns and what an option promises read them, never the Rally or GM strength.
+    strength of the rows that held (with the act, when one was given), added across their kinds
+    the same way, and the reasons of the rows only. A Rally or GM raises ``tier`` but never
+    these, so what an act earns and what an option promises read them, never the Rally or GM
+    strength.
+
+    ``unplaced_tier`` is ``tier`` without the place's own kind (#3771): the two are equal
+    when the place adds nothing.
 
     ``chosen_tier``, ``chosen_situation`` and ``chosen_reasons`` are the narrower part that
     authored choice rows alone reach (``CHOSEN_DEED_SITUATIONS``: a mission option's theme).
@@ -85,6 +93,7 @@ class KindledResonance:
     chosen_tier: KindledStrengthTier | None = None
     chosen_situation: KindlingSituation | None = None
     chosen_reasons: tuple[str, ...] = ()
+    unplaced_tier: KindledStrengthTier | None = None
 
     @property
     def is_kindled(self) -> bool:

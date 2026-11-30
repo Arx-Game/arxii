@@ -14,7 +14,7 @@ if TYPE_CHECKING:
     from world.combat.models import CombatEncounter, CombatParticipant
     from world.conditions.models import CapabilityType, DamageType
     from world.forms.models import CharacterForm
-    from world.magic.constants import PowerLineKind
+    from world.magic.constants import PlaceStage, PowerLineKind
     from world.magic.models import KindledStrengthTier, Resonance, Thread
     from world.magic.types.burn import BurnPartRequest, BurnPreview, SafeAmount
 
@@ -200,6 +200,8 @@ class PayerOption:
     pull is read, or None; the effects are already read at the higher level it gives.
     ``stronger`` (#5231) is True for the one option whose kindled boost raised it to the
     strictly highest level read on this thread; a tie, or no boost, marks none.
+    ``place_hint`` (#3771) is the sentence about a place that tests this resonance's affinity
+    here, or blank, and ``place_hint_stage`` the stage it speaks about, or None.
     """
 
     resonance: Resonance
@@ -210,6 +212,8 @@ class PayerOption:
     level_read: int = 0
     kindled_strength: KindledStrengthTier | None = None
     stronger: bool = False
+    place_hint: str = ""
+    place_hint_stage: PlaceStage | None = None
 
 
 @dataclass(frozen=True)

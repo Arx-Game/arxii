@@ -44,6 +44,7 @@ from world.magic.services.condition_application import (
 )
 from world.magic.services.hostility import is_allegiance_renewal, is_technique_hostile
 from world.magic.services.magic_skills import resolve_cast_check
+from world.magic.services.place_conditions import tell_deferred_place_resists
 from world.magic.services.signature_effects import apply_signature_bonus_conditions
 from world.magic.services.targeting import (
     InvalidCastTarget,
@@ -287,6 +288,8 @@ def _resolve_cast(  # noqa: PLR0913 - cohesive cast-resolution params
         # standalone scene cast is never a CombatEncounter, so a character_loss
         # Soulfray consequence can never be selected here.
         lethal=False,
+        # #3771: sent by _resolve_and_pose_cast, after the cast's own line.
+        defer_place_lines=True,
     )
 
     # Soulfray gate: use_technique returned without resolving — propagate None result.
@@ -522,6 +525,19 @@ def _cast_display_form(
     return resolved_name, resolved_intensity
 
 
+def _take_part_by_casting(scene: Scene, character: ObjectDB) -> None:  # noqa: OBJECTDB_PARAM
+    """Join the caster's account to the scene they cast in, as posing and fighting do (#3771).
+
+    Without it a character who has only cast is outside the scene to the cast's own
+    treatments. Only a caster standing in the scene's room joins: a request that waited for
+    consent resolves after its caster may have left, and membership opens a private scene's log.
+    """
+    from world.scenes.interaction_services import ensure_scene_participation  # noqa: PLC0415
+
+    if scene.location_id is not None and scene.location_id == character.db_location_id:
+        ensure_scene_participation(scene, character)
+
+
 def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
     *,
     request: SceneActionRequest,
@@ -556,8 +572,7 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
             means "the caster confirmed this cast" on the immediate path, so it
             doubles as consent there.
     """
-    if soulfray_consented is None:
-        soulfray_consented = confirm_soulfray_risk
+    soulfray_consented = confirm_soulfray_risk if soulfray_consented is None else soulfray_consented
     character = caster_persona.character_sheet.character
     target = target_persona.character_sheet.character if target_persona is not None else None
 
@@ -586,6 +601,8 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
     # Soulfray gate: use_technique returned unconfirmed — propagate without resolving.
     if result is None:
         return None, None, None
+
+    _take_part_by_casting(scene, character)
 
     # #5124: a cast on a person earns what it feeds, scaled by the cast's own roll. This one
     # seam covers every cast that resolves in the scene.
@@ -737,6 +754,8 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
     )
     request.result_interaction = pose
     request.save(update_fields=["result_interaction"])
+    # #3771: after the pose, which was registered to go out on commit first.
+    tell_deferred_place_resists(character, result.technique_result)
 
     from world.scenes.interaction_services import create_action_interaction_core  # noqa: PLC0415
     from world.scenes.power_ledger_services import persist_power_ledger  # noqa: PLC0415

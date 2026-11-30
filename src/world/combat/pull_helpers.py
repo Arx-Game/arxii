@@ -56,6 +56,11 @@ if TYPE_CHECKING:
     )
 
 
+#: The declaration kwarg carrying a pull already paid for a declaration still to be accepted
+#: (#3771). Only server code can fill it: the reader accepts a ``CastPullDeclaration``.
+PAID_PULL_KEY = "paid_pull"
+
+
 def build_cast_pull_declaration(
     owner_sheet_id: int,
     *,
@@ -382,6 +387,8 @@ def commit_combat_pull(  # noqa: PLR0913 - one declaration plus the cast it belo
     cast_check: CastCheck | None = None,
     burned_for: str = "",
     action_context: PullActionContext | None = None,
+    deliberate: bool = True,
+    resist_now: bool = True,
 ) -> ResonancePullResult:
     """Commit *cast_pull* as a ``CombatPull`` row for the current round.
 
@@ -427,6 +434,11 @@ def commit_combat_pull(  # noqa: PLR0913 - one declaration plus the cast it belo
             without it no TRAIT thread is in the action.
         burned_for: The declared action a burn on this pull strains (``PullBurnAction``,
             #4736). A burn is paid once and strains only that action.
+        deliberate: False for a reflexive pull (the automatic defensive one), which a
+            place that tests casts does not test (#3771). A deliberate pull is tested by
+            ``resist_declared_pull``.
+        resist_now: False when the pull rides a declaration that can still be refused; the
+            caller then calls ``resist_declared_pull`` once the declaration is accepted.
 
     Raises:
         ActionDispatchError(PULL_ALREADY_COMMITTED): When the
@@ -510,7 +522,36 @@ def commit_combat_pull(  # noqa: PLR0913 - one declaration plus the cast it belo
         from world.magic.services.burn import announce_burn  # noqa: PLC0415
 
         announce_burn(sheet.character, burn_result)
+    if deliberate and resist_now:
+        resist_declared_pull(cast_pull, sheet)
     return result
+
+
+def resist_declared_pull(cast_pull: CastPullDeclaration, sheet: CharacterSheet) -> None:
+    """Roll the resist of a place that tests casts for a pull that was declared (#3771).
+
+    One roll for each paying affinity the place tests, once the transaction the pull and its
+    declaration are written in has committed (at once outside one), so a refused declaration
+    rolls nothing, says nothing, charges no fatigue and does no harm. A failed second-stage
+    roll against a place that does not corrupt harms then, never killing: a pull paid at
+    declaration has no cast of its own to wait for. A pull's own roll adds nothing to any
+    cast.
+    """
+    from django.db import transaction  # noqa: PLC0415
+
+    from world.magic.services.place_conditions import finish_place_resists  # noqa: PLC0415
+    from world.magic.services.techniques import resist_place_for_affinities  # noqa: PLC0415
+    from world.magic.types.pull import pull_payer  # noqa: PLC0415
+
+    affinity_ids = {
+        pull_payer(thread, cast_pull.payers).affinity_id for thread in cast_pull.threads
+    }
+
+    def _roll() -> None:
+        rolled = resist_place_for_affinities(sheet.character, affinity_ids, pull_only=True)
+        finish_place_resists(sheet.character, rolled)
+
+    transaction.on_commit(_roll)
 
 
 def _pull_committed_this_round(participant: CombatParticipant, encounter: CombatEncounter) -> bool:

@@ -335,7 +335,8 @@ from world.scenes.interaction_services import ensure_scene_participation
 # Create a SceneParticipation for the character's account in the scene if one
 # does not already exist.  Public API — callable by any system that must record
 # a character as a first-class scene participant.  Combat calls this from
-# _create_participant so every fighter is a recorded scene participant.
+# _create_participant so every fighter is a recorded scene participant, and a
+# standalone cast made in the scene's room calls it for its caster (#3771).
 ensure_scene_participation(scene, character)
 ```
 

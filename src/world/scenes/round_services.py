@@ -212,16 +212,24 @@ def active_round_for_room(room: ObjectDB) -> SceneRound | None:
 
 
 def actions_this_round(scene_round: SceneRound, participant: SceneRoundParticipant) -> int:
-    """Return the number of action declarations for a participant in the current round."""
+    """Return the number of action declarations for a participant in the current round.
+
+    A Rally record (``is_rally``) is not one: a Rally takes its own social slot (#3771).
+    """
     return scene_round.action_declarations.filter(
-        round_number=scene_round.round_number, participant=participant
+        round_number=scene_round.round_number, participant=participant, is_rally=False
     ).count()
 
 
 def distinct_actors_this_round(scene_round: SceneRound) -> int:
-    """Return the number of distinct participants with declarations in the current round."""
+    """Return the number of distinct participants with declarations in the current round.
+
+    A Rally record (``is_rally``) does not count as having acted (#3771).
+    """
     return (
-        scene_round.action_declarations.filter(round_number=scene_round.round_number)
+        scene_round.action_declarations.filter(
+            round_number=scene_round.round_number, is_rally=False
+        )
         .values("participant_id")
         .distinct()
         .count()
@@ -918,6 +926,7 @@ def _resolve_scene_declarations(scene_round: SceneRound) -> None:
             scene_round=scene_round, narration=narration
         ),
     )
+    # A Rally record stays too: it holds the one-a-round limit until the round advances.
     scene_round.action_declarations.filter(round_number=scene_round.round_number).exclude(
-        Q(succor_target__isnull=False) | Q(interpose_target__isnull=False)
+        Q(succor_target__isnull=False) | Q(interpose_target__isnull=False) | Q(is_rally=True)
     ).delete()

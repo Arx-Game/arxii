@@ -1,10 +1,11 @@
-"""What a character perceives of Primum (#5125).
+"""What a character perceives of Primum (#5125), and the sightings a Magesight check writes.
 
 A caster always knows the substance she works herself, and knows another substance in a place
 only once she has sensed it there (a ``PrimumSighting``). The read is what the cast card uses
 to decide whether it may name a substance that works against her. A ``REVEAL_PRIMUM`` effect
-(a Magesight check) writes the sightings: ``reveal`` names the strongest substance in the place,
-or all of them, and ``clear_sightings`` takes them back when she leaves.
+(a Magesight check) writes the sightings: ``reveal`` names the strongest substance and resonance
+in the place, or all of them, and ``clear_sightings`` takes them all back when she leaves. The
+resonance side of perception lives in ``resonance_charge`` (#3771).
 """
 
 from __future__ import annotations
@@ -27,6 +28,8 @@ from world.magic.services.primum import (
     room_substance_amounts,
     step_names_for,
 )
+from world.magic.services.resonance_charge import reveal_charge
+from world.magic.types.charge import Revealed
 from world.magic.types.primum import PrimumSense
 
 if TYPE_CHECKING:
@@ -54,9 +57,9 @@ def perceived_substance_ids(character: ObjectDB, room: ObjectDB | None) -> froze
         except RoomProfile.DoesNotExist:
             return frozenset(perceived)
         perceived.update(
-            PrimumSighting.objects.filter(character_sheet=sheet, room_profile=profile).values_list(
-                "substance_id", flat=True
-            )
+            PrimumSighting.objects.filter(
+                character_sheet=sheet, room_profile=profile, substance__isnull=False
+            ).values_list("substance_id", flat=True)
         )
     return frozenset(perceived)
 
@@ -172,12 +175,21 @@ def sense_line(senses: list[PrimumSense]) -> str:
     )
 
 
-def reveal(sheet: CharacterSheet, room: ObjectDB, scope: str) -> list[Substance]:
-    """Let ``sheet`` perceive the Primum in ``room``; returns the substances now named.
+def reveal(sheet: CharacterSheet, room: ObjectDB, scope: str) -> Revealed:
+    """Let ``sheet`` perceive the Primum and the charge in ``room``; returns what is now named.
 
-    ``STRONGEST`` names the one with the most Primum (ties go to the first name in order);
-    ``ALL`` names every one. A substance she already senses here stays named once.
+    ``STRONGEST`` names the substance with the most Primum (ties go to the first name in
+    order) and the resonance the room holds most of; ``ALL`` names every one of each. A
+    substance or resonance she already senses here stays named once.
     """
+    return Revealed(
+        substances=tuple(_reveal_substances(sheet, room, scope)),
+        resonances=tuple(reveal_charge(sheet, room, scope)),
+    )
+
+
+def _reveal_substances(sheet: CharacterSheet, room: ObjectDB, scope: str) -> list[Substance]:
+    """Write the substance sightings for ``reveal``; the substances now named."""
     try:
         profile = room.room_profile
     except RoomProfile.DoesNotExist:
@@ -189,9 +201,9 @@ def reveal(sheet: CharacterSheet, room: ObjectDB, scope: str) -> list[Substance]
     if scope == PrimumRevealScope.STRONGEST:
         named = [max(named, key=lambda substance: amounts[substance.pk])]
     known = set(
-        PrimumSighting.objects.filter(character_sheet=sheet, room_profile=profile).values_list(
-            "substance_id", flat=True
-        )
+        PrimumSighting.objects.filter(
+            character_sheet=sheet, room_profile=profile, substance__isnull=False
+        ).values_list("substance_id", flat=True)
     )
     PrimumSighting.objects.bulk_create(
         [

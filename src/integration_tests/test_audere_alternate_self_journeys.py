@@ -171,7 +171,9 @@ class _AudereSelfJourney(ResonanceCacheIsolationMixin, JourneyCase):
         ``cleanup_completed_encounter`` when one side is out, and staging a whole
         fight to that point would bury what this journey is about.
         """
-        encounter = CombatEncounterFactory()
+        # Completed, as the round resolver leaves a fight before it cleans up: a fight
+        # still running would make a Rally on her the combat Rally (#3771).
+        encounter = CombatEncounterFactory(status=RoundStatus.COMPLETED)
         CombatParticipantFactory(encounter=encounter, character_sheet=self.sheet)
         cleanup_completed_encounter(encounter)
         return encounter

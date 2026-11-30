@@ -218,20 +218,27 @@ STRIKE_HIT_QUALITY: tuple[tuple[int, str], ...] = (
 
 
 #: The declared maneuvers whose own roll takes a strained compulsion resist's action
-#: penalty (#4802, Ruling 22): the flee, social, rally, interpose and succor rolls read
+#: penalty (#4802, Ruling 22): the flee, social, interpose and succor rolls read
 #: ``CombatRoundAction.compulsion_penalty``. A declared technique (no maneuver) takes it
-#: too, on its offense roll. Cover and Use Item make no roll for it to land on.
+#: too, on its offense roll, and so does a declared Rally (``rally_target``). Cover and Use
+#: Item make no roll for it to land on.
 COMPULSION_PENALISED_MANEUVERS: frozenset[str] = frozenset(
     {
         CombatManeuver.FLEE,
         CombatManeuver.PARLEY,
         CombatManeuver.TAUNT,
         CombatManeuver.DEMORALIZE,
-        CombatManeuver.RALLY,
         CombatManeuver.INTERPOSE,
         CombatManeuver.SUCCOR,
     }
 )
+
+
+#: What a Rally that misses tells the one who tried it (#3771).
+RALLY_MISSED_MESSAGE = "Your words don't seem to reach them."
+#: Heads what a combat Rally's result tells the rallier (#3771); the roll's result name
+#: follows it.
+RALLY_RESULT_HEADING = "Your Rally on {name}"
 
 
 # ---------------------------------------------------------------------------

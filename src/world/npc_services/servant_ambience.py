@@ -22,8 +22,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
-from evennia.utils import delay
-
+from server.reactor_timers import delay
 from world.npc_services.servant_fetch import find_servant
 
 if TYPE_CHECKING:

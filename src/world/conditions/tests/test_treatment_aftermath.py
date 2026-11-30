@@ -7,7 +7,7 @@ reduce_pending_alteration_tier lands.
 
 from unittest.mock import MagicMock, patch
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
@@ -16,7 +16,6 @@ from world.conditions.exceptions import (
     HelperEngagedForTreatment,
     NoSupportingBondThread,
     TreatmentAlreadyAttempted,
-    TreatmentAnimaInsufficient,
     TreatmentParentMismatch,
     TreatmentResonanceInsufficient,
     TreatmentScenePrerequisiteFailed,
@@ -27,6 +26,7 @@ from world.conditions.factories import (
     ConditionTemplateFactory,
     TreatmentTemplateFactory,
 )
+from world.conditions.models import ConditionInstance
 from world.conditions.services import perform_treatment
 from world.magic.constants import PendingAlterationStatus, TargetKind
 from world.magic.factories import (
@@ -34,6 +34,7 @@ from world.magic.factories import (
     CharacterResonanceFactory,
     PendingAlterationFactory,
     ResonanceFactory,
+    SoulfrayConfigFactory,
     ThreadFactory,
 )
 from world.mechanics.factories import CharacterEngagementFactory
@@ -656,18 +657,19 @@ class TreatmentResonanceGateTests(TestCase):
 
 
 # =============================================================================
-# Gate 8 — Anima gate
+# Anima cost: charged, never a gate
 # =============================================================================
 
 
-class TreatmentAnimaGateTests(TestCase):
-    """Gate 8: helper must have sufficient anima."""
+class TreatmentAnimaOverspendTests(TestCase):
+    """A treatment's anima cost is never a refusal: the overspend goes through Soulfray."""
 
     def setUp(self):
         self.helper_sheet = CharacterSheetFactory()
         self.target_sheet = CharacterSheetFactory()
         self.scene = SceneFactory(is_active=True)
         self.soulfray = ConditionTemplateFactory(name="Soulfray_AG")
+        SoulfrayConfigFactory(condition=self.soulfray)
         self.aftermath_cond = ConditionTemplateFactory(
             name="SoulAche_AG",
             parent_condition=self.soulfray,
@@ -686,19 +688,36 @@ class TreatmentAnimaGateTests(TestCase):
             reduction_on_failure=0,
         )
 
-    def test_insufficient_anima_raises(self):
-        """CharacterAnima.current < anima_cost → TreatmentAnimaInsufficient."""
-        # Create anima row with only 2 current (cost is 5)
-        CharacterAnimaFactory(character=self.helper_sheet, current=2, maximum=10)
-        target_effect = ConditionInstanceFactory(condition=self.aftermath_cond, severity=10)
-        with self.assertRaises(TreatmentAnimaInsufficient):
-            perform_treatment(
-                helper_sheet=self.helper_sheet,
-                target_sheet=self.target_sheet,
-                scene=self.scene,
-                treatment=self.treatment,
-                target_effect=target_effect,
-            )
+    @tag("regression")
+    @patch("world.checks.services.perform_check")
+    def test_a_healer_short_of_anima_still_treats_and_takes_soulfray(self, mock_check):
+        """Regression for #5023.
+
+        A healer with less anima than the treatment costs was refused.
+        """
+        mock_check.return_value = _make_check_result(success_level=1)
+        anima = CharacterAnimaFactory(character=self.helper_sheet, current=2, maximum=10)
+        target_effect = ConditionInstanceFactory(
+            target=self.target_sheet.character, condition=self.aftermath_cond, severity=10
+        )
+
+        result = perform_treatment(
+            helper_sheet=self.helper_sheet,
+            target_sheet=self.target_sheet,
+            scene=self.scene,
+            treatment=self.treatment,
+            target_effect=target_effect,
+        )
+
+        self.assertEqual(result.severity_reduced, 3)
+        self.assertEqual(result.attempt.anima_spent, 5)
+        anima.refresh_from_db()
+        self.assertEqual(anima.current, 0)
+        self.assertTrue(
+            ConditionInstance.objects.filter(
+                target=self.helper_sheet.character, condition=self.soulfray
+            ).exists()
+        )
 
 
 # =============================================================================

@@ -32,7 +32,9 @@ if TYPE_CHECKING:
         Thread,
     )
     from world.magic.services.edges import EdgeLine, EdgePart
+    from world.magic.types.kindling import KindledResonance
     from world.magic.types.personalization import PricePayment
+    from world.missions.models import MissionInstance
 
 
 @dataclass(frozen=True)
@@ -753,6 +755,29 @@ def kindled_cast_strength(resonance: Resonance, tier: KindledStrengthTier | None
     return scale_by_kindled_boost(resonance, tier.cast_power)
 
 
+def kindled_cast_strength_here(sheet: CharacterSheet, answer: KindledResonance) -> int:
+    """``kindled_cast_strength`` of one kindling answer, where the character stands (#3771).
+
+    The part a charged place adds (``tier`` over ``unplaced_tier``) counts at her share of the
+    resonance's affinity there (``place_share_percent``). The rest counts in full, and so
+    does the whole strength where the place adds no share.
+    """
+    from world.magic.services.resonance_charge import (  # noqa: PLC0415
+        place_share_percent,
+        scale_place_part,
+    )
+
+    resonance = answer.resonance
+    strength = kindled_cast_strength(resonance, answer.tier)
+    if answer.tier == answer.unplaced_tier:
+        return strength
+    share = place_share_percent(sheet, resonance.affinity)
+    if share is None:
+        return strength
+    unplaced = kindled_cast_strength(resonance, answer.unplaced_tier)
+    return scale_place_part(unplaced, strength, share)
+
+
 @dataclass(frozen=True)
 class KindledPart:
     """One kindled resonance's share of a cast's free kindled power (#5347).
@@ -766,18 +791,36 @@ class KindledPart:
     share_percent: int | None = None
 
 
+def _kindled_cast_resonance_power(
+    ctx: PowerTermContext, resolution: object | None, mission: MissionInstance | None
+) -> int:
+    """The cast resonance's own kindled power, where she stands and at its worth (#3771, #5308).
+
+    0 for a resonance she does not hold or one that is not kindled.
+    """
+    from world.magic.services.kindling import holds_resonance, kindled_for  # noqa: PLC0415
+
+    resonance = ctx.cast_resonance
+    if resonance is None or not holds_resonance(ctx.sheet, resonance):
+        return 0
+    answer = kindled_for(ctx.sheet, resonance, resolution=resolution, mission=mission)
+    strength = kindled_cast_strength_here(ctx.sheet, answer)
+    return strength * ctx.resonance_worth_percent // FULL_WORTH_PERCENT
+
+
 def kindled_cast_parts(ctx: PowerTermContext) -> tuple[KindledPart, ...]:
     """Each kindled resonance's free power on a cast, the cast's own resonance first (#5347).
 
     The cast's resonance adds ``kindled_cast_strength`` whole, scaled by the worth its check
-    gave it (#5308). Every other kindled resonance on a pulled thread adds its own strength by
-    its share of that thread (floored per thread, then summed). A resonance that adds nothing
-    is left out. Empty for a cast with no resonance or one that is not kindled.
+    gave it (#5308); in a charged place the part the place adds counts at her share there
+    (``kindled_cast_strength_here``, #3771), and a resonance she does not hold adds nothing.
+    Every other kindled resonance on a pulled thread adds its own strength by its share of that
+    thread (floored per thread, then summed). A resonance that adds nothing is left out.
+    Empty for a cast with no resonance or one that is not kindled.
     """
     from world.combat.round_context import CombatRoundContext  # noqa: PLC0415
     from world.magic.services.kindling import (  # noqa: PLC0415
         active_mission_for,
-        kindled_strength_now,
         kindled_tiers,
         kindling_context_for,
     )
@@ -785,22 +828,17 @@ def kindled_cast_parts(ctx: PowerTermContext) -> tuple[KindledPart, ...]:
     if ctx.cast_resonance is None:
         return ()
     # In a fight the cast's own round context is the resolution: no second lookup of it.
-    resolution = ctx.situation_ctx if isinstance(ctx.situation_ctx, CombatRoundContext) else None
-    strength = kindled_cast_strength(
-        ctx.cast_resonance,
-        kindled_strength_now(ctx.sheet, ctx.cast_resonance, resolution=resolution),
-    )
+    if isinstance(ctx.situation_ctx, CombatRoundContext):
+        resolution, mission = ctx.situation_ctx, active_mission_for(ctx.sheet)
+    else:
+        context = kindling_context_for(ctx.sheet)
+        resolution, mission = context.resolution, context.mission
     parts: list[KindledPart] = []
-    cast_power = strength * ctx.resonance_worth_percent // FULL_WORTH_PERCENT
+    cast_power = _kindled_cast_resonance_power(ctx, resolution, mission)
     if cast_power > 0:
         parts.append(KindledPart(resonance=ctx.cast_resonance, power=cast_power))
     if not ctx.pulled_threads:
         return tuple(parts)
-    if resolution is None:
-        context = kindling_context_for(ctx.sheet)
-        resolution, mission = context.resolution, context.mission
-    else:
-        mission = active_mission_for(ctx.sheet)
     tiers = kindled_tiers(ctx.sheet, resolution=resolution, mission=mission)
     if not tiers:
         return tuple(parts)

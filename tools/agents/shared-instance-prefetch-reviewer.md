@@ -1,6 +1,6 @@
 ---
 name: shared-instance-prefetch-reviewer
-description: Checks a diff that prefetches a many-to-many or reverse relation whose rows are identity-mapped (SharedMemoryModel) instances, or that reads a Prefetch to_attr / cached edge list a long-running process may already hold. Use when a diff adds or changes a Prefetch over a ManyToManyField or a reverse FK onto rows several parents can share (participants, opponents, positions, characters), reads such a prefetched list in a loop, or adds a writer that should refresh one, and when reviewing one. Catches the attack that loses its target while another strikes it twice, and the route search that reads an edge list from before a change.
+description: Checks a diff that prefetches a many-to-many or reverse relation whose rows are identity-mapped (SharedMemoryModel) instances, or that reads a Prefetch to_attr / cached edge list a long-running process may already hold. Use when a diff adds or changes a Prefetch over a ManyToManyField or a reverse FK onto rows several parents can share (participants, opponents, positions, characters), reads such a prefetched list in a loop, or adds a writer that should refresh one, adds a `select_related` of a relation that play reassigns (a character's location) to a web read, and when reviewing one. Catches the attack that loses its target while another strikes it twice, and the route search that reads an edge list from before a change.
 tools: Bash, Read, Grep, Glob
 model: sonnet
 ---
@@ -59,11 +59,23 @@ the sharing happen on purpose, shows it.
    invalidation helper, `invalidate_position_graph_caches`) before the read? A read in
    a request after another request's prefetch is the case to check.
 
-4. **Check the test.** Is there a test that makes two parents share a related row, or
+4. **A join onto a nullable relation that play changes (#3771).** `select_related` writes
+   the joined row's value onto the shared instance, even when that instance is already
+   loaded and another thread has changed it since the row was read. The two account reads
+   joined `character_sheet__character__db_location` on web threads while the reactor was
+   puppeting the character. A read landing during that move reproduces the entry failure
+   `'NoneType' object has no attribute 'at_object_receive'`, seen in about 1 entry in 15
+   in a reload loop. For each `select_related`
+   the diff adds or edits from a view or serializer, name every joined relation that a move,
+   a trade or another action reassigns on a live object (`db_location` first). Use
+   `prefetch_related` for it, which skips loaded instances. The test: change the row with
+   `queryset.update`, run the read, and assert the shared instance is unchanged.
+
+5. **Check the test.** Is there a test that makes two parents share a related row, or
    that primes the cache and then changes the rows before reading? Name it, or say none
    exists and what it would do (the #4607 examples: `TwoEnemiesOnHobb` and
    `StaleEdgeCacheTests`).
 
-5. **Report** each site: file:line, the shared model, the wrong outcome a player sees,
+6. **Report** each site: file:line, the shared model, the wrong outcome a player sees,
    severity, and the fix shape (read the join rows and map ids; read from the database;
    pop the cache in the writer).

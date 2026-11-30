@@ -449,8 +449,9 @@ def steadiers_for(participant: CombatParticipant) -> list[Steadier]:
     .bond_depths``, the one bond measure every kind of help reads). The biggest bonus comes
     first; ties go to the lowest participant pk.
     """
-    from world.combat.constants import CombatManeuver, ParticipantStatus  # noqa: PLC0415
+    from world.combat.constants import ParticipantStatus  # noqa: PLC0415
     from world.combat.models import CombatRoundAction  # noqa: PLC0415
+    from world.combat.services.declarations.rally import rally_survives  # noqa: PLC0415
     from world.conditions.control_loss import active_compulsions_for  # noqa: PLC0415
     from world.magic.models.anima import CharacterAnima  # noqa: PLC0415
     from world.relationships.services import bond_depths  # noqa: PLC0415
@@ -460,18 +461,19 @@ def steadiers_for(participant: CombatParticipant) -> list[Steadier]:
     if config is None or config.steadying_capability_id is None:
         return []
     encounter = participant.encounter
+    # A fight Rally is declared on the helper's social action as ``rally_target`` (#3771).
     allies = [
         rally.participant
         for rally in CombatRoundAction.objects.filter(
             participant__encounter_id=encounter.pk,
             participant__status=ParticipantStatus.ACTIVE,
             round_number=encounter.round_number,
-            maneuver=CombatManeuver.RALLY,
-            focused_ally_target=participant,
+            rally_target=participant,
         )
         .exclude(participant=participant)
         .select_related("participant__character_sheet__character")
         .order_by("participant_id")
+        if rally_survives(rally)
     ]
     # The capability and can_act are per-character oracles with no batch form; the
     # compulsion rows are read once for every ally.

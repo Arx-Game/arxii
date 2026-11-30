@@ -26,8 +26,9 @@ from world.covenants.perks.constants import Situation
 from world.magic.constants import KindlingSource
 
 #: The situations that can supply a strength themselves: a thread anchor or a thread tie in
-#: danger through its bond tier, a feeling through its condition's severity. Any other
-#: situation (a covenant in bad shape carries neither) needs the row's ``strength``.
+#: danger through its bond tier, a feeling through its condition's severity, a charged place
+#: through its charge step (#3771). Any other situation (a covenant in bad shape carries
+#: neither) needs the row's ``strength``.
 STRENGTH_FROM_SOURCE_SITUATIONS = frozenset(
     {
         Situation.THREAD_ANCHOR_PRESENT,
@@ -35,6 +36,7 @@ STRENGTH_FROM_SOURCE_SITUATIONS = frozenset(
         Situation.OWN_FEELING,
         Situation.SHARED_FEELING,
         Situation.TARGET_IN_STATE_THEY_CAUSED,
+        Situation.PLACE_CHARGED,
     }
 )
 
@@ -52,7 +54,7 @@ class KindlingSituation(SituationRequirementMixin, SharedMemoryModel):
 
     Inherits the vow perk situation parameter columns, so the row is checked through the same
     ``SituationCheck``. ``strength`` null means "from the source": the bond tier or the
-    condition severity the situation reads.
+    condition severity the situation reads, or the strength of the place's charge step.
     """
 
     resonance = models.ForeignKey(
@@ -84,7 +86,8 @@ class KindlingSituation(SituationRequirementMixin, SharedMemoryModel):
         validators=[MinValueValidator(1)],
         help_text=(
             "The strength rank this situation kindles at. Blank takes it from the source: "
-            "the bond tier or the condition severity."
+            "here, the charge step. On a bond or feeling row, the bond tier or the condition "
+            "severity."
         ),
     )
     is_active = models.BooleanField(
@@ -132,7 +135,12 @@ class KindlingSituation(SituationRequirementMixin, SharedMemoryModel):
             raise ValidationError({"resonance": msg, "for_affinity": msg})
         if self.strength is None and self.situation not in STRENGTH_FROM_SOURCE_SITUATIONS:
             raise ValidationError(
-                {"strength": "This situation has no bond or severity to read: set a strength."}
+                {
+                    "strength": (
+                        "This situation has no bond, severity or charge step to read: set a "
+                        "strength."
+                    )
+                }
             )
 
     def __str__(self) -> str:

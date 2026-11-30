@@ -24,6 +24,7 @@ from world.conditions.models import (
     DamageType,
     TreatmentTemplate,
 )
+from world.conditions.services import can_break_free
 from world.conditions.types import CompulsionSummary
 from world.gm.models import GMProfile
 
@@ -255,6 +256,11 @@ class ConditionInstanceSerializer(serializers.ModelSerializer):
     # Computed fields
     effective_severity = serializers.IntegerField(read_only=True)
 
+    # #3771: whether to offer Break Free, and the name that action takes (``name`` differs
+    # from it for a corruption condition).
+    can_break_free = serializers.SerializerMethodField()
+    condition_name = serializers.CharField(source="condition.name", read_only=True)
+
     class Meta:
         model = ConditionInstance
         fields = [
@@ -297,11 +303,17 @@ class ConditionInstanceSerializer(serializers.ModelSerializer):
             "source_description",
             "nudge_source",
             "nudge_source_name",
+            # Break Free
+            "can_break_free",
+            "condition_name",
         ]
         read_only_fields = fields
 
     def get_name(self, obj: ConditionInstance) -> str:
         return condition_display_name(obj)
+
+    def get_can_break_free(self, obj: ConditionInstance) -> bool:
+        return can_break_free(obj)
 
     def get_total_stages(self, obj: ConditionInstance) -> int | None:
         """Get total number of stages for progressive conditions."""

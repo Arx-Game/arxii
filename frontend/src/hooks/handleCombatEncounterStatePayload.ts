@@ -1,4 +1,6 @@
 import { combatKeys } from '@/combat/queries';
+import { magicKeys } from '@/magic/queries';
+import { readAgain } from '@/lib/readAgain';
 import { queryClient } from '@/queryClient';
 
 /**
@@ -28,4 +30,6 @@ export function handleCombatEncounterStatePayload(payload: CombatEncounterStateP
       return params?.encounter === payload.encounter_id;
     },
   });
+  // A resolved round may have paid an automatic defensive pull out of a balance (#3771).
+  readAgain(queryClient, magicKeys.characterResonanceList());
 }

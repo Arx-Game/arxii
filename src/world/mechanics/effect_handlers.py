@@ -1,10 +1,14 @@
 """Handlers for applying consequence effects from challenge resolution."""
 
+from functools import partial
 import logging
 from typing import TYPE_CHECKING
 
 from django.core.exceptions import ObjectDoesNotExist
+from django.db import transaction
+from evennia.utils.utils import iter_to_str
 
+from core.text import with_indefinite_article
 from world.checks.constants import SUCCESS_TIER_MIN_LEVEL, EffectTarget, EffectType
 from world.codex.constants import CodexKnowledgeStatus
 from world.codex.models import CharacterCodexKnowledge
@@ -430,6 +434,8 @@ def apply_resolved_damage(
     target: "ObjectDB",  # noqa: OBJECTDB_PARAM
     amount: int,
     damage_type: "DamageType | None",
+    *,
+    lethal: bool = True,
 ) -> int:
     """Apply a resolved (post-interpose, if any) damage amount to *target*'s health.
 
@@ -437,6 +443,10 @@ def apply_resolved_damage(
     vitals debit, survivability consequences. Used both by the immediate path (no
     reactive beat needed) and by ``world.scenes.sudden_harm.resolve_pending_interpose_harm``
     (post-interpose resolution). Returns the actual amount dealt (0 if fully absorbed).
+
+    ``lethal=False`` (a place's harm, #3771) never kills: health stops at 1, the death step
+    is skipped and the wound and knockout steps run as usual. A target already at 0 health or
+    below takes nothing.
     """
     from world.conditions.services import (  # noqa: PLC0415
         resolve_damage_type_resistance,
@@ -450,6 +460,8 @@ def apply_resolved_damage(
     # Untyped damage is Physical (#4742).
     damage_type = resolved_damage_type(damage_type)
     with coherence_cache_scope():
+        if not lethal and target.sheet_data.vitals.health <= 0:
+            return 0
         effective = amount
         if hasattr(target, "threads"):
             effective = apply_damage_reduction_from_threads(target, effective)
@@ -461,9 +473,18 @@ def apply_resolved_damage(
 
         vitals = target.sheet_data.vitals
         vitals.health -= effective
+        if not lethal:
+            vitals.health = max(vitals.health, 1)
         vitals.save(update_fields=["health"])
 
-        process_damage_consequences(
+        # Only a harm that cannot kill names ``spare_death``: lethal damage calls the
+        # pipeline as it always has.
+        consequences = (
+            process_damage_consequences
+            if lethal
+            else partial(process_damage_consequences, spare_death=True)
+        )
+        consequences(
             character_sheet=target.sheet_data,
             damage_dealt=effective,
             damage_type=damage_type,
@@ -1764,11 +1785,13 @@ def _reveal_primum(
     effect: "ConsequenceEffect",
     context: "ResolutionContext",
 ) -> AppliedEffect:
-    """Let the acting character perceive the Primum where she stands (#5125).
+    """Let the acting character perceive the Primum and the charge where she stands (#5125, #3771).
 
-    A plain success names the strongest substance, a good success names them all (the scope the
-    consequence carries). The sightings last until she leaves the room or goes offline. Her room
-    state is pushed afterwards so the web client shows what she now senses.
+    A plain success names the strongest substance and the strongest resonance, a good success
+    names them all (the scope the consequence carries). The sightings last until she leaves the
+    room or goes offline. Her room state is pushed afterwards so the web client shows what she
+    now senses. What she senses, or that she senses nothing, is told to her alone once the
+    resolution commits: the action pipeline keeps no applied effect's description (#3771).
     """
     from world.magic.services.primum_perception import reveal  # noqa: PLC0415
 
@@ -1792,16 +1815,24 @@ def _reveal_primum(
         )
     named = reveal(sheet, room, effect.primum_reveal)
     if not named:
+        nothing = "You sense nothing here: there is no Primum and no resonance."
+        transaction.on_commit(partial(character.msg, nothing))
         return AppliedEffect(
             effect_type=EffectType.REVEAL_PRIMUM,
-            description="You sense no Primum here",
+            description=nothing,
             applied=False,
-            skip_reason="No Primum to sense",
+            skip_reason="You sense neither Primum nor resonance here.",
         )
     character.send_room_state()
+    sensed = [f"{substance.name} Primum" for substance in named.substances]
+    sensed += [
+        with_indefinite_article(f"{resonance.name} resonance") for resonance in named.resonances
+    ]
+    description = f"You sense {iter_to_str(sensed)}."
+    transaction.on_commit(partial(character.msg, description))
     return AppliedEffect(
         effect_type=EffectType.REVEAL_PRIMUM,
-        description="You sense " + ", ".join(f"{substance.name} Primum" for substance in named),
+        description=description,
         applied=True,
     )
 

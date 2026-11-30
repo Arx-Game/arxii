@@ -162,6 +162,9 @@ def resolve_combat_technique(
         # just wraps the already-resolved participant (its encounter rides the
         # SharedMemoryModel identity map), no extra query.
         situation_ctx=CombatRoundContext(participant),
+        # #3771: a strike the compulsion declared is not the player's cast, so a place
+        # that tests casts does not test it.
+        deliberate=not action.declared_by_compulsion,
         # #2536 Task 4 review fix: thread the cast's primary target's
         # CharacterSheet so target-keyed situational-perk POWER_BONUS
         # providers (TARGET_DISTRACTED/TARGET_SWAYED_BY_ALLY/

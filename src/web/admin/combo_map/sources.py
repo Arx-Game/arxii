@@ -86,7 +86,11 @@ from world.magic.models.crossing import CrossingOption
 from world.magic.models.drift import DriftConfig
 from world.magic.models.fury import FuryConfig
 from world.magic.models.kindling import KindlingConfig, KindlingSituation
-from world.magic.models.resonance_environment import ResonanceAlignmentBoonTier
+from world.magic.models.place_conditions import ScenePlaceStage
+from world.magic.models.resonance_environment import (
+    AffinityInteraction,
+    ResonanceAlignmentBoonTier,
+)
 from world.magic.models.rituals import Ritual
 from world.magic.models.signature import SignatureMotifBonusAppliedCondition
 from world.magic.models.soulfray import SoulfrayConfig
@@ -210,6 +214,14 @@ def _named(path: str = "") -> RowText:
         return obj.name
 
     return label
+
+
+def _pairing_label(pairing: Any) -> str:
+    """An affinity pairing by its two affinities: ``Primal in Abyssal``."""
+    return f"{pairing.source_affinity.name} in {pairing.environment_affinity.name}"
+
+
+_PAIRING_RELATED = ("source_affinity", "environment_affinity")
 
 
 @dataclass(frozen=True)
@@ -511,14 +523,36 @@ SETTER_SOURCES: tuple[SetterSource, ...] = (
         "condition_template",
         _fixed("on a character in an aligned room"),
         label=lambda row: (
-            f"{row.affinity_interaction.source_affinity.name} in "
-            f"{row.affinity_interaction.environment_affinity.name}, "
-            f"magnitude {row.min_magnitude}+"
+            f"{_pairing_label(row.affinity_interaction)}, magnitude {row.min_magnitude}+"
         ),
         related=(
             "affinity_interaction__source_affinity",
             "affinity_interaction__environment_affinity",
         ),
+    ),
+    SetterSource(
+        "place condition",
+        AffinityInteraction,
+        "place_condition",
+        _fixed("on a visitor of a charged place, who casts in its source affinity"),
+        label=_pairing_label,
+        related=_PAIRING_RELATED,
+    ),
+    SetterSource(
+        "Fortified condition",
+        AffinityInteraction,
+        "fortified_condition",
+        _fixed("on a visitor who earns Fortified against a charged place"),
+        label=_pairing_label,
+        related=_PAIRING_RELATED,
+    ),
+    SetterSource(
+        "place harm condition",
+        AffinityInteraction,
+        "harm_condition",
+        _fixed("on a caster a charged place harms"),
+        label=_pairing_label,
+        related=_PAIRING_RELATED,
     ),
     SetterSource(
         _CONFIG,
@@ -801,6 +835,7 @@ EXCLUDED_FIELDS: tuple[ExcludedField, ...] = (
     ExcludedField(ObjectProperty, "property", _PLAY_STATE),
     ExcludedField(CovenantRiteParticipant, "granted_condition", _PLAY_STATE),
     ExcludedField(DramaticSurgeRecord, "condition", _PLAY_STATE),
+    ExcludedField(ScenePlaceStage, "place_condition", _PLAY_STATE),
     ExcludedField(StandoffReveal, "drive", _PLAY_STATE),
     ExcludedField(SceneActionRequest, "target_condition_template", _PLAY_STATE),
     ExcludedField(Trigger, "source_stage", "a live trigger installed for a condition instance"),

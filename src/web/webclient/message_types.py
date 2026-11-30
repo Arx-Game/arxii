@@ -110,6 +110,8 @@ class RoomStatePayload:
     scene: Optional["SceneSummary"] = None
     # #5125: what this viewer senses here and can extract; see ``PrimumBlockSerializer``.
     primum: dict[str, Any] = field(default_factory=dict)
+    # #3771: the charge this viewer senses here, as band words; see ``ChargeBlockSerializer``.
+    charge: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass

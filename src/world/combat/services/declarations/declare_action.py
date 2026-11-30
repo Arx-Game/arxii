@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from actions.errors import ActionDispatchError
-from world.combat.constants import EncounterType, OpponentStatus
+from world.combat.constants import ActionCategory, EncounterType, OpponentStatus
 from world.combat.models import (
     CombatOpponent,
     CombatParticipant,
@@ -50,6 +50,20 @@ def refuse_resonance_off_thread(
             ResonanceNotOnGiftThread.user_message,
             code=ActionDispatchError.RESONANCE_NOT_ON_GIFT_THREAD,
         )
+
+
+def _rally_dropped_by(
+    focused_action: Technique | None,
+    focused_category: str | None,
+    social_passive: Technique | None,
+) -> dict[str, None]:
+    """The fields that drop an earlier Rally when this declaration uses the social action
+    or starts a wind-up that holds the whole turn (#3771). Empty otherwise, so any other
+    physical or mental declaration keeps the Rally."""
+    winds_up = focused_action is not None and focused_action.windup_rounds > 0
+    if focused_category != ActionCategory.SOCIAL and social_passive is None and not winds_up:
+        return {}
+    return {"rally_target": None, "rally_resonance": None}
 
 
 def declare_action(  # noqa: PLR0913 - action declaration requires all slot fields
@@ -197,6 +211,7 @@ def declare_action(  # noqa: PLR0913 - action declaration requires all slot fiel
             "cast_position_a": cast_position_a,
             "cast_position_b": cast_position_b,
             "cast_resonance": cast_resonance,
+            **_rally_dropped_by(focused_action, focused_category, social_passive),
         },
     )
 

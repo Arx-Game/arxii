@@ -466,7 +466,7 @@ def _target_declared_action(ctx: SituationContext) -> CombatRoundAction | None:
             participant=target_participant,
             round_number=target_participant.encounter.round_number,
         )
-        .select_related("focused_ally_target__character_sheet")
+        .select_related("focused_ally_target__character_sheet", "rally_target__character_sheet")
         .first()
     )
 
@@ -525,8 +525,8 @@ def target_focused_elsewhere(
     Ally target (a sheet-backed ``ctx.target`` and no NPC opponent declared):
     the ally's own ``CombatRoundAction`` this round (``_target_declared_action``).
     A ``focused_opponent_target`` is an NPC, never the subject, so its presence
-    alone means "elsewhere"; a ``focused_ally_target`` is compared against the
-    subject directly.
+    alone means "elsewhere"; a ``focused_ally_target``, else the ally a declared
+    Rally still names (#3771), is compared against the subject directly.
 
     Three queries at most. Reads no params (absent from
     ``SITUATION_PARAM_SPECS``). False outside combat.
@@ -543,6 +543,10 @@ def target_focused_elsewhere(
         return True
     if action.focused_ally_target_id is not None:
         return action.focused_ally_target.character_sheet_id != ctx.subject.pk
+    from world.combat.services.declarations.rally import rally_survives  # noqa: PLC0415
+
+    if rally_survives(action):
+        return action.rally_target.character_sheet_id != ctx.subject.pk
     return False
 
 
@@ -1861,3 +1865,11 @@ def mission_theme(ctx: SituationContext, params: SituationParams) -> bool:
     """The current mission carries ``mission_theme`` (with an act: the option taken does).
     Required param ``mission_theme``; False outside a mission."""
     return _kindling_holds(Situation.MISSION_THEME, ctx, params)
+
+
+@register(Situation.PLACE_CHARGED)
+def place_charged(ctx: SituationContext, params: SituationParams) -> bool:
+    """The holder's place is charged with ``params.affinity`` at a charge step that has a
+    kindled strength (#3771). Kindling supplies the affinity from the resonance it reads; a
+    vow perk row carries none, so there it is False."""
+    return _kindling_holds(Situation.PLACE_CHARGED, ctx, params)

@@ -103,10 +103,10 @@ def _character_look_worn_data(actor: ObjectDB, target: ObjectDB) -> dict[str, An
 
 
 def _with_primum_line(actor: ObjectDB, target: ObjectDB, description: str) -> str:
-    """End a look at the actor's own room with what she senses there (#5125).
+    """End a look at the actor's own room with what she senses there (#5125, #3771).
 
-    The line names only Primum she has perceived; a room that holds none she senses adds
-    nothing.
+    The Primum sentence, then the charge sentence. Each names only what she has perceived; a
+    room that holds nothing she senses adds nothing.
     """
     if target != actor.location:
         return description
@@ -114,9 +114,20 @@ def _with_primum_line(actor: ObjectDB, target: ObjectDB, description: str) -> st
         sense_line,
         sensed_primum,
     )
+    from world.magic.services.resonance_charge import (  # noqa: PLC0415
+        charge_line,
+        charge_rows_for,
+    )
 
-    line = sense_line(sensed_primum(actor, target))
-    return f"{description}\n{line}" if line else description
+    lines = [
+        line
+        for line in (
+            sense_line(sensed_primum(actor, target)),
+            charge_line(charge_rows_for(actor, target)),
+        )
+        if line
+    ]
+    return "\n".join([description, *lines]) if lines else description
 
 
 def _render_physical_look(

@@ -29,7 +29,7 @@ What a pose or a journal entry (White or Black) says it reflects on: one deed th
 The state of a resonance a character holds when something it cares about is present: one of its **Kindling situations** holds, or a Rally or a GM kindled it by hand. Players see which of their resonances are kindled, how strongly in words, and what kindled each one; the numbers stay hidden. A kindled resonance gives more when a pull is paid with it, can be given in to, surges more on a Dig deep or a Rally, and sets what a **Mark** of that resonance pays. Acting on what kindled it earns nothing by itself: a situation only suggests the resonance beside a **Recorded act**, and only an authored choice such as a mission option's theme pays at once (#5327, ADR-5327). Read live by `kindled_resonances`; never stored for a situation (a **Recorded act** keeps the strengths that were true at the moment). _Avoid_: stirred, activated, triggered, charged.
 
 **Kindling situation** (#5124):
-A staff-authored `KindlingSituation` row: one situation (from the covenants `Situation` list, six of them new) that kindles a resonance, set on the resonance itself or once on an affinity so it counts for every resonance of that affinity, with the strength it kindles at and an optional reason line the player reads. The strongest situation present sets how strongly the resonance is kindled. A thread-anchor situation takes the bond's own tier. _Avoid_: trigger, kindle condition, stir.
+A staff-authored `KindlingSituation` row: one situation (from the covenants `Situation` list, seven of them made for kindling) that kindles a resonance, set on the resonance itself or once on an affinity so it counts for every resonance of that affinity, with the strength it kindles at and an optional reason line the player reads. The strongest situation of each **Kind of source** counts and the kinds add. A thread-anchor situation takes the bond's own tier, and a charged place takes its **Charge step**'s strength. _Avoid_: trigger, kindle condition, stir.
 
 **Kindled strength** (#5124):
 A staff-named step of how strongly a resonance is kindled (Faint, Strong and Blazing to start), one `KindledStrengthTier` row each, compared only by its `rank`. It sets the pull uplift, the deepest Fury tier, the Dig deep and Rally surge, the share of a deed earned and, since #5231, the power a cast **worked in** that resonance gains (`cast_power`, times the resonance's affinity's `kindled_boost_percent`). Players see only the name. _Avoid_: kindle level, intensity (a cast's power), strength of feeling.
@@ -297,10 +297,10 @@ A target's defensive barrier (a positive `barrier_strength`) that Power must pen
 _Avoid_: shield, barrier (as the canonical term).
 
 **Backfire**:
-The adverse consequence resolved when a cast is worked in an environment whose Affinity is OPPOSED to the caster's, drawing from the pairing's authored consequence pool. The opposed half of the resonance-environment interaction.
+The adverse consequence resolved when a cast is worked in an environment whose Affinity is OPPOSED to the caster's, drawing from the pairing's authored consequence pool. The opposed half of the resonance-environment interaction. A pairing that names a **Place condition** rolls no backfire (#3771).
 
 **Resonance Environment**:
-The directed pairing between a caster's Affinity and the place's Affinity that conditions a cast — an ALIGNED pairing amplifies (and may grant a boon), an OPPOSED pairing backfires or defiles. Modeled as nine `AffinityInteraction` rows plus a tuning singleton.
+The directed pairing between a caster's Affinity and the place's Affinity that conditions a cast — an ALIGNED pairing amplifies (and may grant a boon), an OPPOSED pairing backfires or defiles. Since #3771 a pairing may instead name a **Place condition** that tests casts, and a charged place that kindles the caster's own affinity gives no aligned power or boon. Modeled as nine `AffinityInteraction` rows plus a tuning singleton.
 
 **PowerLedger**:
 The transient, never-persisted record of how a cast's Power was derived — an ordered list of entries each carrying a stage, source label, operation, amount, and running total. It is recomputed on every cast and surfaced for transparency.
@@ -748,8 +748,8 @@ The magical essence of one substance, always typed: fire Primum, ice Primum, nev
 **Primum step** (#5125):
 One named band of how much Primum a place or creature holds (`PrimumStep`, ordered by `rank`; the starter names are Trace, Some, Rich and Massive), worth a number of power points to a caster whose gift matches when a place holds it (a creature's step is only sensed and harvested, never drawn on by a cast). Staff own the rows; code compares only the rank. The lowest step, Trace, is what an ordinary room whose condition leans the substance's way reads. _Avoid_: level, tier (those name the Kindled and quality scales), measure.
 
-**Sighting** (#5125):
-A character's record that she has sensed one substance's Primum in one room (`PrimumSighting`), written by a perception check and ended when she leaves. A mage always perceives her own gift's substance without one. A source of another substance she has not perceived is never named to her. _Avoid_: scan, detection, discovery.
+**Sighting** (#5125, #3771):
+A character's record that she has sensed one substance's Primum, or one resonance's charge, in one room (`PrimumSighting`; exactly one of the two is set), written by a perception check and ended when she leaves. A mage always perceives her own gift's substance without one. A source of another substance she has not perceived is never named to her. _Avoid_: scan, detection, discovery.
 
 **Calling up** (#5018; reshaped by #5125):
 Raising the Primum of a gift's substance in the place she stands by one step, for one shared anima amount set once for every substance, with no resonance charge. It happens automatically as part of a cast where the substance is missing (only up to Trace), or with no technique (`call_up_substance`, telnet `callup`). It writes a `PrimumCallUp` that lasts while she stays, and the room sees one line the game writes ("<name> begins to manifest fire in the area."). Never refused for anima. _Avoid_: summon, conjure, generate.
@@ -774,3 +774,18 @@ The resonance a pose names when its author poses and points at no act (`PoseReso
 
 **Present (substance)**:
 A place that holds at least the first Primum step of a substance (Trace), whether from its ordinary condition, a call-up or a scene's GM mark (`stage_substance`). _Avoid_: available, active.
+
+**Charge step** (#3771, ADR-3771-A):
+One named step of how charged a room is (`ResonanceChargeStep`, ordered by `rank`; the starter names are the placeholders `<Charge Step 1>` to `<Charge Step 4>`). A room's charge reads as the highest step it reaches, and only a character who senses it (holds the resonance, or has sighted it with a Magesight check) is told the step's word, never a number. A step also says how hard the room is to resist, how strongly it kindles, what it adds to a visitor's share of the affinity and the severity a failed resist applies the pairing's **Harm condition** at; a blank effect is off. Staff own the rows; code compares only the rank. It is a separate table from the Primum steps, because a room's Primum and its resonance charge are separate scales. _Avoid_: charge band, level, tier (those name the Kindled and quality scales), intensity, aura strength.
+
+**Place condition** (#3771, ADR-3771-B):
+The ordinary two-stage condition a charged place lays on a character whose aura holds an affinity the place tests, named by the pairing (`AffinityInteraction.place_condition`). Its casting penalty counts only on that character's casts of that affinity. A deliberate cast makes the character resist it, a scene remembers the stage (`ScenePlaceStage`), and one event moves a character at most one level: second stage, first stage, **Fortified**. _Avoid_: arrival hindrance, curse, debuff aura, backfire (that is the older roll for a pairing with no place condition).
+
+**Harm condition** (#3771, ADR-3771-F):
+The Until Used condition a pairing names (`AffinityInteraction.harm_condition`) and a failed second-stage resist applies, at the charge step's harm severity, when the pairing does not corrupt. Its staff-written Condition Applied trigger calls `deal_condition_harm`, which spends it and deals that severity as damage that never kills. A pairing with none harms nobody. _Avoid_: harm damage type, place damage, damage-over-time.
+
+**Fortified** (#3771, ADR-3771-B):
+The earned state in which a place no longer tests a character for one affinity, carried as the pairing's `fortified_condition`. A character reaches it only one level at a time from the first stage, only while a scene runs, and keeps it until that scene ends, including after leaving and returning. No technique grants it. _Avoid_: immune (as a standing trait), resisted, cleansed.
+
+**Kind of source** (#3771, ADR-3771-C):
+Which sort of thing a kindling comes from: yourself, people, place, story (`KindlingKind`, read from the situation), a Rally or a GM (`Kindling.source`). The strongest of each kind counts and the kinds add, so thirty frightened people are one kind and a frightened person in a charged room is two. _Avoid_: stack, source type, category.

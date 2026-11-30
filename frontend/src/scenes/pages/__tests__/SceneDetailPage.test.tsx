@@ -444,6 +444,11 @@ vi.mock('../../components/SceneTacticalMap', () => ({
   SceneTacticalMap: () => <div data-testid="scene-tactical-map-stub" />,
 }));
 
+// Fetches her conditions (#3771); this suite's `useQuery` mock would call the real fetch.
+vi.mock('@/conditions/components/OwnConditionsPanel', () => ({
+  OwnConditionsPanel: () => <div data-testid="own-conditions-panel" />,
+}));
+
 vi.mock('../../components/CheckCallPromptCard', () => ({
   CheckCallPromptCard: () => <div data-testid="check-call-prompt-stub" />,
 }));

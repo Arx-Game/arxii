@@ -515,6 +515,11 @@ rows.
    `ConditionTemplate.reactive_triggers` (the legitimate flow/trigger use). The
    universal ALIGNED presence path added here does **not** subsume it and does
    not block it; `evaluate_resonance_environment(technique=None)` serves both.
+   #3771 did not build it: standing in a place harms nobody. What #3771 added on the same
+   arrival seam (`refresh_resonance_alignment`) is a staged place condition for a pairing that
+   names one, which tests the visitor's deliberate casts. Such a pairing runs no cast
+   backfire, and a caster of an affinity a charged place kindles gets no aligned power line or
+   arrival boon (`docs/systems/magic.md` "Abyssal places and room charge"; ADR-3771-B).
 2. **Defilement (`CASTER_DOMINANT`).** The primitive still returns the correct
    `direction`; the cast service treats CORRUPT as inert. The deferred work must
    route caster→world corruption through the interceptable `CORRUPTION_ACCRUING`

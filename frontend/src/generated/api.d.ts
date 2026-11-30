@@ -7820,7 +7820,8 @@ export interface paths {
     /**
      * @description Get character's active conditions.
      *
-     *     Returns all conditions on the character, sorted by display priority.
+     *     Returns the conditions on the character that they know of (``is_aware``),
+     *     sorted by display priority.
      */
     get: operations['conditions_character_retrieve'];
     put?: never;
@@ -7842,7 +7843,8 @@ export interface paths {
      * @description Get conditions visible to observers.
      *
      *     Used when viewing another character's visible conditions.
-     *     Only returns conditions with is_visible_to_others=True.
+     *     Only returns conditions with is_visible_to_others=True. A player observing
+     *     their own character is not shown one the character does not know of.
      *
      *     Query params:
      *         target_id: ID of the character being observed (via filterset)
@@ -7936,9 +7938,9 @@ export interface paths {
      *
      *     Scoping mirrors ``CharacterConditionsViewSet``: a requester may only
      *     see condition instances whose target is one of the characters they
-     *     actively play (``request.user.get_available_characters()``). Instances
-     *     on characters the requester doesn't own are excluded from the queryset,
-     *     so retrieving them yields 404 (queryset-scoped, like the list view).
+     *     actively play (``request.user.get_available_characters()``) and that the
+     *     character knows of (``is_aware``). Any other instance is excluded from the
+     *     queryset, so retrieving it yields 404 (queryset-scoped, like the list view).
      */
     get: operations['conditions_instances_retrieve'];
     put?: never;
@@ -31732,6 +31734,9 @@ export interface components {
       readonly reasons: string[];
       readonly stronger: boolean;
       readonly adds_corruption: boolean;
+      readonly place_hints: string[];
+      readonly place_hint_stage:
+        (components['schemas']['PlaceStageEnum'] | components['schemas']['NullEnum']) | null;
     };
     /**
      * @description Serializes a Technique for the castable-techniques list endpoint.
@@ -33392,7 +33397,7 @@ export interface components {
       readonly is_suppressed: boolean;
       /** Format: date-time */
       readonly suppressed_until: string | null;
-      /** @description Held suppressed until the bearer accepts a vow nudge (#5347) */
+      /** @description Held suppressed until the bearer accepts or declines a behaviour-changing condition from a vow perk, a technique or a signature (#5347) */
       readonly awaiting_consent: boolean;
       /**
        * @description The name others know the source character by: her persona, never her key (#5347).
@@ -33429,6 +33434,8 @@ export interface components {
        *     None for a condition that is not waiting for an answer (#5347).
        */
       readonly nudge_source_name: string | null;
+      readonly can_break_free: boolean;
+      readonly condition_name: string;
     };
     /** @description Serializer for condition stages. */
     ConditionStage: {
@@ -47156,7 +47163,8 @@ export interface components {
        *     Public conditions (``is_visible_to_others=True``) are shown to
        *     everyone; hidden conditions only to the character's owner, GMs, or
        *     staff — reusing the same ownership gate as vitals
-       *     (``_can_view_vitals``). Ordered by ``display_priority`` (highest
+       *     (``_can_view_vitals``). The owner is not shown one the character does not
+       *     know of (``_reads_as_bearer``). Ordered by ``display_priority`` (highest
        *     first). No conditions → ``[]``.
        */
       readonly active_conditions: {
@@ -47198,6 +47206,8 @@ export interface components {
       readonly dig_deep: components['schemas']['DigDeepOffer'] | null;
       readonly call_up: components['schemas']['CallUpFightOffer'] | null;
       readonly strike_weapons: components['schemas']['StrikeWeaponOption'][] | null;
+      /** @description The name of the place condition a Rally that lands on this fighter would ease by one level, when others can see it; else null. */
+      readonly rally_eases: string | null;
     };
     /**
      * @description Read serializer for combat participants.
@@ -49362,6 +49372,9 @@ export interface components {
       level_read: number;
       kindled_strength?: string | null;
       stronger: boolean;
+      place_hint: string;
+      place_hint_stage:
+        (components['schemas']['PlaceStageEnum'] | components['schemas']['NullEnum']) | null;
     };
     /** @description Read-only serializer for pending alterations shown on character sheet. */
     PendingAlteration: {
@@ -49776,6 +49789,12 @@ export interface components {
       scene_actions: components['schemas']['PlayerAction'][];
       anima_ritual_available: boolean;
     };
+    /** @description One condition a Rally may name, as an observer sees it (#3771). */
+    PersonaMenuCondition: {
+      id: number;
+      name: string;
+      stage_name: string | null;
+    };
     PersonaMenuGroup: {
       key: components['schemas']['KeyB77Enum'];
       empty_state: string;
@@ -49786,6 +49805,7 @@ export interface components {
       group: components['schemas']['GroupB77Enum'];
       available: boolean;
       reason: string;
+      conditions: components['schemas']['PersonaMenuCondition'][];
     };
     /** @description A scene persona and the Position it currently occupies (or null). */
     PersonaPosition: {
@@ -49902,6 +49922,13 @@ export interface components {
       room?: number | null;
       status?: components['schemas']['PlaceStatusEnum'];
     };
+    /**
+     * @description * `first` - First stage
+     *     * `second` - Second stage
+     *     * `fortified` - Fortified
+     * @enum {string}
+     */
+    PlaceStageEnum: 'first' | 'second' | 'fortified';
     /**
      * @description * `active` - Active
      *     * `removed` - Removed
@@ -55352,6 +55379,15 @@ export interface components {
       readonly anima: number;
       /** @description A call-up line's right-hand cost; blank otherwise. */
       readonly detail: string;
+      /**
+       * @description A hint line about a place that tests casts: the stage it speaks about.
+       *
+       *     * `first` - First stage
+       *     * `second` - Second stage
+       *     * `fortified` - Fortified
+       */
+      readonly stage:
+        (components['schemas']['PlaceStageEnum'] | components['schemas']['NullEnum']) | null;
     };
     /** @description Observable countdown and erosion for a multi-round commitment. */
     SustainedAction: {

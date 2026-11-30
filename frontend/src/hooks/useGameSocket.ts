@@ -64,6 +64,7 @@ import {
 import { sceneFeedAllKey, sceneFeedSceneKey } from '@/scenes/sceneFeedCache';
 import { channelKeys } from '@/channels/queries';
 import { refreshKindledResonances, refreshReflectableDeeds } from '@/magic/queries';
+import { refreshPlaceState } from '@/conditions/queries';
 
 import { useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -295,6 +296,23 @@ function markEntryFailure(character: MyRosterEntry['name'], dispatch: AppDispatc
   dispatch(setSessionLifecycle({ character, lifecycleState: 'entry-error' }));
 }
 
+/** The room each character's last accepted `room_state` named. */
+const lastRoomByCharacter = new Map<string, string>();
+
+/**
+ * Re-read her conditions, cast cards and kindled resonances when she has moved (#3771):
+ * what a place does to her follows the room. The first room state of a character moves her
+ * from nowhere known, so nothing cached can be stale for it.
+ */
+function refreshOnRoomChange(character: MyRosterEntry['name'], room: string): void {
+  const previous = lastRoomByCharacter.get(character);
+  lastRoomByCharacter.set(character, room);
+  if (previous !== undefined && previous !== room) {
+    refreshPlaceState(queryClient);
+    refreshKindledResonances(queryClient);
+  }
+}
+
 /** Narrows a parsed frame to the `[type, args, kwargs?]` wire shape. */
 function isIncomingMessage(value: unknown): value is IncomingMessage {
   return Array.isArray(value) && value.length >= 2;
@@ -391,7 +409,10 @@ function handlerFor(msgType: SocketMessageType): IncomingMessageHandler | undefi
           kwargs as unknown as RoomStatePayload,
           dispatch
         );
-        if (accepted) onRoomStateAccepted?.();
+        if (accepted) {
+          onRoomStateAccepted?.();
+          refreshOnRoomChange(character, (kwargs as unknown as RoomStatePayload).room.dbref);
+        }
         return accepted;
       };
 
@@ -584,6 +605,10 @@ function dispatchLegacyText(
     if (kwargs?.console === true) {
       dispatch(addConsoleLine({ character, content: message.content }));
       return true;
+    }
+    // A line reporting a change to her conditions (#3771): the panel and cards read again.
+    if (kwargs?.conditions_changed === true) {
+      refreshPlaceState(queryClient);
     }
     // Three tags a `text` frame carries for a compatibility line that has
     // its own render elsewhere, so no note is added for it (#3933):
@@ -1190,9 +1215,12 @@ function legacyFeedNote(
     Number.isFinite(fromPersonaId) && fromPersonaId > 0 && fromName
       ? { personaId: fromPersonaId, name: fromName }
       : undefined;
+  const kind = classifyText(kwargs?.type, kwargs?.category);
+  const tone = kwargs?.tone === 'good' || kwargs?.tone === 'bad' ? kwargs.tone : undefined;
   return {
-    kind: classifyText(kwargs?.type, kwargs?.category),
+    kind,
     content: message.content,
+    ...(kind === 'warning' && tone ? { tone: tone as 'good' | 'bad' } : {}),
     ...(subject ? { subject } : {}),
     ...(from ? { from } : {}),
     ...(from && kwargs?.outgoing === true ? { outgoing: true } : {}),

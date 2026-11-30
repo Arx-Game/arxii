@@ -13,6 +13,7 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from evennia_extensions.models import RoomProfile
+    from world.magic.constants import PlaceStage
     from world.magic.models import Gift, Substance
     from world.magic.types.primum import SourcePoints
 
@@ -129,6 +130,8 @@ class SurroundingsLine:
     #: The right-hand cost for a call-up line ("free, your control covers it", "3 anima");
     #: blank for the other kinds.
     detail: str = ""
+    #: A ``hint`` line about a place that tests casts (#3771): the stage it speaks about.
+    stage: PlaceStage | None = None
 
 
 @dataclass(frozen=True)

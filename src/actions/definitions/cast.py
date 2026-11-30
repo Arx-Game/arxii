@@ -256,7 +256,8 @@ class CastTechniqueAction(Action):
 
         ``cast_pull`` is intentionally NOT forwarded into ``decl_kwargs`` — combat pulls
         come from the ``CombatPull`` read-path, not from the declaration kwargs, to avoid
-        double-charging.
+        double-charging. The paid pull rides ``PAID_PULL_KEY`` instead, so its place
+        resist rolls only once the declaration is accepted (#3771).
 
         **Soulfray gate:** when the caster has an active Soulfray stage and
         ``confirm_soulfray_risk`` is falsy, a ``PendingCast`` carrying all the combat
@@ -289,7 +290,10 @@ class CastTechniqueAction(Action):
         # resolve_pull_from_kwargs normalises both the telnet path (pre-built
         # CastPullDeclaration in kwargs["cast_pull"]) and the web path (raw IDs:
         # pull_tier / pull_thread_ids, of any resonances) into one optional declaration.
-        from world.combat.pull_helpers import resolve_pull_from_kwargs  # noqa: PLC0415
+        from world.combat.pull_helpers import (  # noqa: PLC0415
+            PAID_PULL_KEY,
+            resolve_pull_from_kwargs,
+        )
 
         sheet = ctx.participant.character_sheet
         cast_pull = resolve_pull_from_kwargs(sheet, kwargs)
@@ -309,6 +313,8 @@ class CastTechniqueAction(Action):
         decl_kwargs = _combat_declaration_kwargs(kwargs)
         # cast_pull is deliberately excluded from decl_kwargs: the CombatPull read-path
         # supplies the bonus during resolution; forwarding it here would double-charge.
+        if cast_pull is not None:
+            decl_kwargs[PAID_PULL_KEY] = cast_pull
         return pa, decl_kwargs
 
     @staticmethod
@@ -468,4 +474,5 @@ class CastTechniqueAction(Action):
             cast_check=resolve_cast_check(
                 participant.character_sheet.character, Technique.objects.get(pk=technique_id)
             ),
+            resist_now=False,
         )

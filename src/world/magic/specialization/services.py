@@ -35,7 +35,7 @@ if TYPE_CHECKING:
 
 
 # Sentinel: caller has not yet fetched the sheet (distinct from None = "no sheet").
-_SHEET_UNSET: object = object()
+SHEET_UNSET: object = object()
 # Sentinel: caller has not yet read the worn alternate self's resonance (None = "none worn").
 ALT_RESONANCE_UNSET: object = object()
 
@@ -289,7 +289,7 @@ def gift_threads_for(character, gift: Gift) -> list:
 
 
 def gift_resonances_for(
-    character, gift: Gift, *, sheet: CharacterSheet | None | object = _SHEET_UNSET
+    character, gift: Gift, *, sheet: CharacterSheet | None | object = SHEET_UNSET
 ) -> list[Resonance]:
     """The resonance(s) this gift manifests as FOR THIS character.
 
@@ -318,7 +318,7 @@ def gift_resonances_for(
     sheetless character); left out, it is read here. A caller listing several techniques reads
     it once and passes it in (#5231).
     """
-    if sheet is _SHEET_UNSET:
+    if sheet is SHEET_UNSET:
         from world.magic.services.techniques import (  # noqa: PLC0415
             _get_character_sheet,
         )
@@ -347,7 +347,7 @@ def resolve_specialized_variant(
     character,
     character_technique=None,
     preferred_resonance: Resonance | None = None,
-    _sheet: object = _SHEET_UNSET,
+    _sheet: object = SHEET_UNSET,
 ):
     """Return the resonance-specialized variant of ``entity`` for ``character``,
     else ``entity`` unchanged. Derive-on-read (ADR-0014).
@@ -372,7 +372,7 @@ def resolve_specialized_variant(
     ``_sheet`` is an internal optimisation parameter: callers that have already
     fetched the ``CharacterSheet`` for ``character`` may pass it here to avoid a
     redundant DB round-trip inside the variant resolver.  Pass the sentinel
-    ``_SHEET_UNSET`` (the default) to let the resolver fetch it itself.
+    ``SHEET_UNSET`` (the default) to let the resolver fetch it itself.
     """
     from world.covenants.models import CovenantRole  # noqa: PLC0415
     from world.magic.models import Technique  # noqa: PLC0415
@@ -476,7 +476,7 @@ def resonance_on_gift_thread(
     technique: Technique,
     resonance: Resonance | None,
     *,
-    sheet: CharacterSheet | None | object = _SHEET_UNSET,
+    sheet: CharacterSheet | None | object = SHEET_UNSET,
 ) -> Resonance | None:
     """The named ``resonance`` when a thread this caster's forms come from holds a row for it.
 
@@ -492,7 +492,7 @@ def resonance_on_gift_thread(
 
     if resonance is None or technique.gift_id is None:
         return None
-    if (_get_character_sheet(character) if sheet is _SHEET_UNSET else sheet) is None:
+    if (_get_character_sheet(character) if sheet is SHEET_UNSET else sheet) is None:
         return None
     for thread in _threads_the_forms_come_from(character, technique):
         if character.threads.amount_of(thread, resonance) is not None:
@@ -529,7 +529,7 @@ def cast_resonance_for(  # noqa: PLR0913 - the named pick, the refusal switch, t
     preferred: Resonance | None = None,
     *,
     refuse_off_thread: bool = True,
-    sheet: CharacterSheet | None | object = _SHEET_UNSET,
+    sheet: CharacterSheet | None | object = SHEET_UNSET,
     alt_resonance: Resonance | None | object = ALT_RESONANCE_UNSET,
 ) -> Resonance | None:
     """The one resonance a cast of ``technique`` is worked in (#5231).
@@ -553,7 +553,7 @@ def cast_resonance_for(  # noqa: PLR0913 - the named pick, the refusal switch, t
 
     if technique.gift_id is None:
         return None
-    if sheet is _SHEET_UNSET:
+    if sheet is SHEET_UNSET:
         sheet = _get_character_sheet(character)
     named = resonance_on_gift_thread(character, technique, preferred, sheet=sheet)
     if preferred is not None and named is None and refuse_off_thread:
@@ -606,7 +606,7 @@ def _resolve_technique_variant(
     *,
     character_technique=None,
     preferred_resonance: Resonance | None = None,
-    _sheet: object = _SHEET_UNSET,
+    _sheet: object = SHEET_UNSET,
 ) -> Technique | _ResolvedTechnique:
     from world.magic.specialization.models import TechniqueVariant  # noqa: PLC0415
 
@@ -628,7 +628,7 @@ def _resolve_technique_variant(
     #
     # ``_sheet`` may be a pre-fetched CharacterSheet (or explicit None for NPCs)
     # from the caller; use it directly to avoid a redundant DB round-trip.
-    if _sheet is _SHEET_UNSET:
+    if _sheet is SHEET_UNSET:
         from world.magic.services.techniques import _get_character_sheet  # noqa: PLC0415
 
         sheet = _get_character_sheet(character)

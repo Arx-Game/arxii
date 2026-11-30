@@ -289,6 +289,7 @@ describe('CombatTacticalMap', () => {
             dig_deep: null,
             call_up: null,
             strike_weapons: null,
+            rally_eases: null,
           },
         ],
         opponents: [
@@ -398,6 +399,7 @@ describe('CombatTacticalMap', () => {
       dig_deep: null,
       call_up: null,
       strike_weapons: null,
+      rally_eases: null,
     },
     {
       id: 3,
@@ -427,6 +429,7 @@ describe('CombatTacticalMap', () => {
       dig_deep: null,
       call_up: null,
       strike_weapons: null,
+      rally_eases: null,
     },
   ];
   const overlayOpponents = [
@@ -853,6 +856,7 @@ describe('CombatTacticalMap', () => {
             dig_deep: null,
             call_up: null,
             strike_weapons: null,
+            rally_eases: null,
           },
         ],
         opponents: [],
@@ -1005,6 +1009,7 @@ describe('CombatTacticalMap', () => {
             dig_deep: null,
             call_up: null,
             strike_weapons: null,
+            rally_eases: null,
             current_square: null,
             current_position: { id: 101, name: 'North Wall' },
           },
@@ -1119,6 +1124,7 @@ describe('CombatTacticalMap', () => {
             dodge_plan: null,
             compulsion: null,
             strike_weapons: null,
+            rally_eases: null,
             dig_deep: null,
             call_up: null,
             current_square: null,

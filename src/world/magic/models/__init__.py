@@ -46,6 +46,7 @@ Submodules (see Scope 6 §4.4):
 - substance: Substance, SubstanceRelation, PrimumStep, SubstancePowerStep, HarvestOutcome
   (#5125)
 - primum: PlacePrimum, CreaturePrimum, PrimumCallUp, PrimumSighting (#5125)
+- place_conditions: ScenePlaceStage (#3771)
 - sanctum: SanctumDetails, SanctumOwnerMode, SanctumPendingPayout,
   SanctumHomecomingGainAward, SanctumPurgingRetentionAward,
   SanctumDissolutionRecoveryAward (#1207)
@@ -192,6 +193,9 @@ from world.magic.models.motifs import (
     MotifResonanceAssociation,
     MotifResonanceStyle,
 )
+
+# a scene's memory of a character's stage against a place condition (#3771)
+from world.magic.models.place_conditions import ScenePlaceStage
 from world.magic.models.portals import PortalAnchor, PortalAnchorKind
 from world.magic.models.power_config import (
     AuraPowerConfig,
@@ -215,7 +219,12 @@ from world.magic.models.reflection import Reflection, SettlingRite
 from world.magic.models.reincarnation import Reincarnation
 from world.magic.models.relationship_bond_pull_tuning import RelationshipBondPullTuning
 from world.magic.models.resonance_check import ResonanceCheckAward, ResonanceGainSourceStat
-from world.magic.models.resonance_environment import AffinityInteraction, ResonanceEnvironmentConfig
+from world.magic.models.resonance_environment import (
+    AffinityInteraction,
+    ResonanceAlignmentBoonTier,
+    ResonanceChargeStep,
+    ResonanceEnvironmentConfig,
+)
 from world.magic.models.ritual_check_config import RitualCheckConfig
 from world.magic.models.ritual_pool import RitualAnimaContribution
 from world.magic.models.rituals import (
@@ -501,9 +510,11 @@ __all__ = [
     "RelationshipBondPullTuning",
     # renown award config abstract base (#953)
     "Resonance",
+    # resonance-environment config
+    "ResonanceAlignmentBoonTier",
+    "ResonanceChargeStep",
     # bonus resonance check awards (#5308)
     "ResonanceCheckAward",
-    # resonance-environment config
     "ResonanceConversion",
     "ResonanceEnvironmentConfig",
     # gain config (Spec C §2.1)
@@ -535,6 +546,8 @@ __all__ = [
     "SanctumPurgingRetentionAward",
     # endorsement (Spec C §2.3)
     "SceneEntryEndorsement",
+    # a scene's memory of a stage against a place condition (#3771)
+    "ScenePlaceStage",
     "SettlingRite",
     # signature motif bonuses (#1582)
     "SignatureMotifBonus",

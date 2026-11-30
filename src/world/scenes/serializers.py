@@ -3,6 +3,7 @@ from typing import Any
 from django.core.exceptions import ObjectDoesNotExist
 from django.core.files.uploadedfile import UploadedFile
 from django.core.validators import FileExtensionValidator
+from django.db.models import Min
 from django.db.models.manager import BaseManager
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
@@ -31,6 +32,7 @@ from world.scenes.constants import (
 )
 from world.scenes.face_services import MAX_FACE_DESCRIPTION_CHARS, pickable_portrait_media
 from world.scenes.models import (
+    Interaction,
     Persona,
     PersonaType,
     Scene,
@@ -40,6 +42,7 @@ from world.scenes.models import (
     SceneSummaryRevision,
 )
 from world.scenes.persona_display import mask_description
+from world.scenes.types import SceneLog
 from world.societies.constants import RenownRisk
 from world.societies.houses.constants import NameDegree, TitleSuffixMode
 
@@ -338,6 +341,46 @@ class SceneParticipantSerializer(serializers.ModelSerializer):
         return count_map.get(sheet.pk, 0)
 
 
+def _load_scene_logs(scenes: list[Scene]) -> dict[int, SceneLog]:
+    """Read each scene's writers and moment tags, in three queries for any number of scenes.
+
+    The rows go to the serializer context and never onto the ``Scene``: the identity map
+    hands the same instance to later requests, and Django skips a ``to_attr`` prefetch
+    that the instance already holds, so an early empty read lasted until a restart
+    (ADR-0263).
+    """
+    from world.magic.models.dramatic_moment import DramaticMomentTag  # noqa: PLC0415
+
+    logs = {scene.pk: SceneLog() for scene in scenes}
+    writers = list(
+        Interaction.objects.filter(scene_id__in=logs)
+        .values("scene_id", "persona_id")
+        .annotate(first_pose=Min("id"))
+        .order_by("first_pose")
+    )
+    personas = Persona.objects.select_related(
+        "character_sheet__character",
+        "character_sheet__roster_entry",
+        "thumbnail",
+    ).in_bulk({row["persona_id"] for row in writers})
+    for row in writers:
+        logs[row["scene_id"]].personas.append(personas[row["persona_id"]])
+    tags = DramaticMomentTag.objects.filter(scene_id__in=logs)
+    for scene_id, sheet_id in tags.values_list("scene_id", "character_sheet_id"):
+        counts = logs[scene_id].dramatic_moment_counts
+        counts[sheet_id] = counts.get(sheet_id, 0) + 1
+    return logs
+
+
+class _SceneListListSerializer(serializers.ListSerializer):
+    """Loads the scene logs once for the whole list."""
+
+    def to_representation(self, data: Any) -> list[Any]:
+        scenes = list(data.all() if isinstance(data, BaseManager) else data)
+        self.context["scene_logs"] = _load_scene_logs(scenes)
+        return super().to_representation(scenes)
+
+
 class SceneListSerializer(serializers.ModelSerializer):
     """Simplified scene representation for lists"""
 
@@ -357,6 +400,7 @@ class SceneListSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Scene
+        list_serializer_class = _SceneListListSerializer
         fields = [
             "id",
             "name",
@@ -371,6 +415,11 @@ class SceneListSerializer(serializers.ModelSerializer):
             "running_beat",
         ]
 
+    def to_representation(self, instance: Scene) -> dict[str, Any]:
+        if not isinstance(self.parent, _SceneListListSerializer):
+            self.context["scene_logs"] = _load_scene_logs([instance])
+        return super().to_representation(instance)
+
     def get_location(self, obj):
         room = obj.room
         if room is not None:
@@ -378,50 +427,21 @@ class SceneListSerializer(serializers.ModelSerializer):
         return None
 
     def get_participants(self, obj: Scene) -> list[dict]:
-        personas = self._collect_personas(obj, only_real_names=True)
-        # Build a {character_sheet_id: count} map from the prefetched tags
-        # (cached_scene_drama_tags set by SceneViewSet.get_queryset) to avoid N+1.
-        # Falls back to an empty map if the attr is absent (e.g. direct
-        # serializer instantiation in tests that don't use the viewset).
-        cached_tags = getattr(obj, "cached_scene_drama_tags", None)  # noqa: GETATTR_LITERAL - Prefetch(to_attr=...) sets this
-        if cached_tags is not None:
-            count_map: dict[int, int] = {}
-            for tag in cached_tags:
-                count_map[tag.character_sheet_id] = count_map.get(tag.character_sheet_id, 0) + 1
-        else:
-            count_map = {}
         return SceneParticipantSerializer(
-            personas,
+            self._personas(obj, only_real_names=True),
             many=True,
-            context={"scene": obj, "dramatic_moment_counts": count_map},
+            context={
+                "scene": obj,
+                "dramatic_moment_counts": self.context["scene_logs"][obj.pk].dramatic_moment_counts,
+            },
         ).data
 
-    @staticmethod
-    def _collect_personas(obj: Scene, *, only_real_names: bool) -> list[Persona]:
-        """Dedup personas reachable via the scene's interactions.
-
-        Reads from the ``cached_interactions`` attribute populated by
-        SceneViewSet's prefetch. Falls back to a fresh query if the serializer
-        is used outside the viewset (e.g., direct instantiation in tests).
-        """
-        cached = getattr(obj, "cached_interactions", None)  # noqa: GETATTR_LITERAL - Prefetch(to_attr=...) sets this
-        if cached is None:
-            cached = list(
-                obj.interactions.select_related(
-                    "persona__character_sheet__character",
-                    "persona__character_sheet__roster_entry",
-                    "persona__thumbnail",
-                )
-            )
-        seen: dict[int, Persona] = {}
-        for interaction in cached:
-            persona = interaction.persona
-            if persona is None or persona.pk in seen:
-                continue
-            if only_real_names and persona.is_fake_name:
-                continue
-            seen[persona.pk] = persona
-        return list(seen.values())
+    def _personas(self, obj: Scene, *, only_real_names: bool) -> list[Persona]:
+        """The faces that have written in the scene, from the loaded scene log."""
+        personas = self.context["scene_logs"][obj.pk].personas
+        if only_real_names:
+            return [persona for persona in personas if not persona.is_fake_name]
+        return personas
 
     def validate(self, attrs: dict) -> dict:
         attrs = super().validate(attrs)
@@ -560,7 +580,7 @@ class SceneDetailSerializer(SceneListSerializer):
         extra_kwargs = {"name": {"required": False}}
 
     def get_personas(self, obj: Scene) -> list[dict]:
-        personas = self._collect_personas(obj, only_real_names=False)
+        personas = self._personas(obj, only_real_names=False)
         context = {"request": self.context.get("request"), "scene": obj}
         return PersonaSerializer(personas, many=True, context=context).data
 
@@ -637,7 +657,7 @@ class SceneDetailSerializer(SceneListSerializer):
             return []
         from world.scenes.services import personas_for_sheets  # noqa: PLC0415
 
-        personas = self._collect_personas(obj, only_real_names=False)
+        personas = self._personas(obj, only_real_names=False)
         presented = personas_for_sheets({persona.character_sheet_id for persona in personas})
         result = []
         for persona in personas:

@@ -278,6 +278,7 @@ describe('YourTurn — reach pre-filter (#532)', () => {
           dig_deep: null,
           call_up: null,
           strike_weapons: null,
+          rally_eases: null,
         },
       ],
       opponents: [
@@ -415,6 +416,7 @@ describe('YourTurn — reach pre-filter (#532)', () => {
           dig_deep: null,
           call_up: null,
           strike_weapons: null,
+          rally_eases: null,
         },
       ],
       opponents: [
@@ -579,6 +581,7 @@ describe('YourTurn — reach pre-filter (#532)', () => {
           dig_deep: null,
           call_up: null,
           strike_weapons: null,
+          rally_eases: null,
         },
       ],
       opponents: [
@@ -723,6 +726,7 @@ describe('YourTurn — reach pre-filter (#532)', () => {
           dig_deep: null,
           call_up: null,
           strike_weapons: null,
+          rally_eases: null,
         },
         {
           id: 7,
@@ -752,6 +756,7 @@ describe('YourTurn — reach pre-filter (#532)', () => {
           dig_deep: null,
           call_up: null,
           strike_weapons: null,
+          rally_eases: null,
         },
       ],
       opponents: [
@@ -842,6 +847,7 @@ describe('YourTurn — reach pre-filter (#532)', () => {
           dig_deep: null,
           call_up: null,
           strike_weapons: null,
+          rally_eases: null,
         },
       ],
     });

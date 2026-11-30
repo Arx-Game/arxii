@@ -103,19 +103,8 @@ def remove_participant(participant: CombatParticipant, *, by_gm: bool = False) -
     )
 
 
-def join_encounter(
-    encounter: CombatEncounter,
-    character_sheet: CharacterSheet,
-    *,
-    covenant_role: CovenantRole | None = None,
-) -> CombatParticipant:
-    """Allow a PC to join an active combat encounter.
-
-    Can join during DECLARING or BETWEEN_ROUNDS status. A fighter who fled or left
-    comes back on their existing row (#4794); one a GM removed does not.
-    Raises ValueError if already participating, removed by a GM, or the encounter
-    is not taking joiners.
-    """
+def refuse_join(encounter: CombatEncounter, character_sheet: CharacterSheet) -> None:
+    """Raise ``ValueError`` when ``join_encounter`` would refuse this PC, writing nothing."""
     allowed = {RoundStatus.DECLARING, RoundStatus.BETWEEN_ROUNDS}
     if encounter.status not in allowed:
         msg = "Can only join during declaration or between rounds."
@@ -133,6 +122,21 @@ def join_encounter(
     if status == ParticipantStatus.REMOVED_BY_GM:
         raise ValueError(REMOVED_BY_GM_MESSAGE)
 
+
+def join_encounter(
+    encounter: CombatEncounter,
+    character_sheet: CharacterSheet,
+    *,
+    covenant_role: CovenantRole | None = None,
+) -> CombatParticipant:
+    """Allow a PC to join an active combat encounter.
+
+    Can join during DECLARING or BETWEEN_ROUNDS status. A fighter who fled or left
+    comes back on their existing row (#4794); one a GM removed does not.
+    Raises ValueError if already participating, removed by a GM, or the encounter
+    is not taking joiners.
+    """
+    refuse_join(encounter, character_sheet)
     participant = _create_participant(
         encounter, character_sheet, covenant_role=covenant_role, status=ParticipantStatus.ACTIVE
     )

@@ -7,6 +7,7 @@ import { startScene, finishScene } from '@/scenes/queries';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { setSessionScene, type RoomStateResyncStatus } from '@/store/gameSlice';
 import type {
+  ChargeBlock,
   HubTidings,
   NpcGiver,
   PrimumBlock,
@@ -76,6 +77,8 @@ export interface RoomData {
   has_unseen_presence?: boolean;
   /** What the viewer senses here and can extract (#5125). */
   primum?: PrimumBlock;
+  /** The charge the viewer senses here, as band words (#3771). */
+  charge?: ChargeBlock;
 }
 
 interface RoomPanelProps {
@@ -396,7 +399,9 @@ export function RoomPanel({
 
       {scene && <SceneHighlightsPanel sceneId={scene.id} />}
 
-      {room.primum && <PrimumPanel primum={room.primum} characterId={characterId ?? null} />}
+      {room.primum && (
+        <PrimumPanel primum={room.primum} charge={room.charge} characterId={characterId ?? null} />
+      )}
 
       <CharactersList
         characters={room.characters}

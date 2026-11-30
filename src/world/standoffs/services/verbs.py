@@ -615,6 +615,8 @@ def _press_check(
         resolve_fn=_resolve_fn,
         confirm_soulfray_risk=confirm_soulfray_risk,
         lethal=False,
+        # #3771: the action sends them after the room line (StandoffActionResult).
+        defer_place_lines=True,
     )
     return captured.get("check"), use
 
@@ -774,6 +776,7 @@ def standoff_press(
         fight_started=fight_started,
         morale_line=morale_line,
         cause_lines=cause_lines,
+        place_resists=() if use is None else use.place_resists,
     )
 
 

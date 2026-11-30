@@ -81,7 +81,10 @@ They do not use the command system, dispatchers, or handlers.
   REGISTRY actions: `FleeAction`/`CoverAction`/`InterposeAction`/`SuccorAction`/
   `UseItemManeuverAction`/`ReadyAction`/
   `UpgradeComboAction`/`RevertComboAction`/`JoinEncounterAction`/`LeaveEncounterAction`/
-  `RallyAction`/`DemoralizeAction`/`TauntAction`/`ParleyAction` (social maneuvers, #1590/#1591)/
+  `RallyAction` (takes only the social action, #3771; the condition `rally` action declares it too
+  whenever a fight is on for the helper or the target, joining an outside helper to the fight)/
+  `DemoralizeAction`/`TauntAction`/`ParleyAction`
+  (social maneuvers, #1590/#1591)/
   `ChargeAction`/`JoustAction` (mounted, #1843)/`StrikeAction` (key `combat_strike`, #4858:
   wraps `declare_strike`; kwargs `opponent_id` and `weapon_id` (web) or `weapon_name` (telnet),
   neither meaning bare hands; telnet `strike <opp> [with <weapon>]` / `combat strike`, web
@@ -508,7 +511,7 @@ They do not use the command system, dispatchers, or handlers.
   `world.areas.positioning.travel.find_route()` (cross-Area, public-rooms-only,
   hop-capped frontier-batched BFS over the room exit graph — #2223, ADR-0120)
   and paces one hop per `hop_delay_seconds` via
-  `evennia.utils.delay()`, reusing `check_exit_traversal`/`traverse_exit` per hop
+  `server.reactor_timers.delay()`, reusing `check_exit_traversal`/`traverse_exit` per hop
   so room-state broadcasts match a manual walk; a per-caller
   `.ndb.active_travel_token` makes re-dispatch/cancellation safe — a stale
   scheduled callback no-ops instead of moving the player unexpectedly.

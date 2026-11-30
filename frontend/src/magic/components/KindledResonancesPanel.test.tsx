@@ -3,9 +3,11 @@
  * row says so, and a character with no resonance sees nothing.
  */
 
-import { screen } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
+import { refreshKindledResonances } from '@/magic/queries';
 import type { Impulse, KindledResonance } from '@/magic/types';
 import { KindledResonancesPanel } from './KindledResonancesPanel';
 
@@ -144,5 +146,33 @@ describe('KindledResonancesPanel', () => {
 
     expect(await screen.findByText('Compulsion: Wrath')).toBeInTheDocument();
     expect(screen.queryByText('Your resonances')).not.toBeInTheDocument();
+  });
+
+  // Regression for #3771. A walk just after the page loaded reused the first read, still
+  // running, so its answer from before the walk stood until the next timed re-read.
+  it('shows what a room change kindled while the first read was still running', async () => {
+    let answerFirstRead: () => void = () => {};
+    vi.mocked(api.getKindledResonances)
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            answerFirstRead = () => resolve({ results: [], impulses: [] });
+          })
+      )
+      .mockResolvedValue({ results: rows, impulses: [] });
+    const queryClient = new QueryClient();
+    render(
+      <QueryClientProvider client={queryClient}>
+        <KindledResonancesPanel characterSheetId={7} />
+      </QueryClientProvider>
+    );
+    await vi.waitFor(() => expect(api.getKindledResonances).toHaveBeenCalledTimes(1));
+
+    act(() => refreshKindledResonances(queryClient));
+    await act(async () => answerFirstRead());
+
+    expect(await screen.findByTestId('kindled-resonance-state-1')).toHaveTextContent(
+      'Kindled, blazing'
+    );
   });
 });

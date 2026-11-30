@@ -37,6 +37,18 @@ export async function fetchAwaitingConsentConditions(
   return res.json() as Promise<ConditionInstance[]>;
 }
 
+/**
+ * The acting character's own active conditions, in display order (a bare array).
+ * GET /api/conditions/character/ (`X-Character-ID` header).
+ */
+export async function fetchOwnConditions(characterId: number): Promise<ConditionInstance[]> {
+  const res = await apiFetch('/api/conditions/character/', {
+    headers: { 'X-Character-ID': String(characterId) },
+  });
+  if (!res.ok) throw new Error('Failed to load conditions');
+  return res.json() as Promise<ConditionInstance[]>;
+}
+
 export type DamageType = components['schemas']['DamageType'];
 
 /**

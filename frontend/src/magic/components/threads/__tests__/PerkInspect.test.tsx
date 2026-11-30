@@ -41,6 +41,8 @@ const option = (id: number, name: string, levelRead: number, effects = [effect])
   affordable: true,
   effects,
   level_read: levelRead,
+  place_hint: '',
+  place_hint_stage: null,
   stronger: false,
 });
 

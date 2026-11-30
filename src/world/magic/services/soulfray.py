@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from django.db import transaction
@@ -17,7 +20,7 @@ from world.magic.types import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Iterator, Sequence
 
     from django.db.models import QuerySet
     from evennia.objects.models import ObjectDB
@@ -495,6 +498,64 @@ def roll_containment(
             *activity_skill_terms(MagicActivity.SOULFRAY_RESILIENCE),
             *affinity_skill_terms(abyss_affinity),
         ),
+    )
+
+
+@dataclass
+class _CastShortfall:
+    """Anima a resolving cast's caster came up short on beyond the cast's own cost."""
+
+    caster_id: int
+    deficit: int = 0
+
+
+#: The cast resolving right now; None outside a cast's own resolution.
+_CAST_SHORTFALL: ContextVar[_CastShortfall | None] = ContextVar("cast_shortfall", default=None)
+
+
+@contextmanager
+def cast_shortfall_scope(caster_id: int) -> Iterator[_CastShortfall]:
+    """Collect what ``charge_anima_with_soulfray`` charges ``caster_id`` while a cast resolves.
+
+    ``use_technique`` opens this around ``resolve_fn`` and adds the collected ``deficit`` to
+    the cast's one Soulfray accrual, which reads the pool after every charge.
+    """
+    shortfall = _CastShortfall(caster_id=caster_id)
+    token = _CAST_SHORTFALL.set(shortfall)
+    try:
+        yield shortfall
+    finally:
+        _CAST_SHORTFALL.reset(token)
+
+
+def charge_anima_with_soulfray(
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM
+    cost: int,
+    *,
+    lethal: bool,
+) -> None:
+    """Charge ``cost`` anima for a spend with no cast of its own: deduct, then Soulfray.
+
+    Never refuses for lack of anima (#5023).
+
+    Inside the character's own resolving cast (``cast_shortfall_scope``) only the deduction
+    happens here, and the cast accrues once for both.
+    """
+    from world.magic.models import CharacterAnima  # noqa: PLC0415
+    from world.magic.services.anima import deduct_anima  # noqa: PLC0415
+
+    deficit = deduct_anima(character, cost, lethal=lethal)
+    cast = _CAST_SHORTFALL.get()
+    if cast is not None and cast.caster_id == character.pk:
+        cast.deficit += deficit
+        return
+    accumulate_soulfray(
+        character=character,
+        anima=CharacterAnima.objects.get(character_id=character.pk),
+        deficit=deficit,
+        soulfray_config=SoulfrayConfig.objects.cached_singleton(),
+        check_result=None,
+        lethal=lethal,
     )
 
 

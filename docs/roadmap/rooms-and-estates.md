@@ -102,7 +102,7 @@
   in another room within their estate, and an active SERVANT `NPCAssignment`
   exists, the `NotReachable` failure is intercepted at the action layer
   (`GetAction`, `TakeOutAction`, `ApplyOutfitAction`). A servant NPC
-  "fetches" the item with a delayed completion (`evennia.utils.delay`) and
+  "fetches" the item with a delayed completion (`server.reactor_timers.delay`, #3771) and
   room echoes (departure + arrival).
 - **Estate-scoped:** servant lookup walks the `AreaClosure` chain (same as
   `is_owner`/`is_tenant`).

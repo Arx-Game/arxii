@@ -543,7 +543,7 @@ when already at the destination.
 
 REGISTRY actions (keys `"travel_to"` / `"stop_travel"`) — a server-paced,
 cancellable auto-walk. `TravelAction` computes a route via `find_route()` and
-schedules one hop per `hop_delay_seconds` (1.5s) via `evennia.utils.delay()`,
+schedules one hop per `hop_delay_seconds` (1.5s) via `server.reactor_timers.delay()`,
 reusing the same `check_exit_traversal`/`traverse_exit` primitives a manual
 `TraverseExitAction` hop uses, so room-state broadcasts happen exactly as they
 do for a manual walk. A per-caller `.ndb.active_travel_token` makes

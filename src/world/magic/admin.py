@@ -15,6 +15,8 @@ from django.urls import reverse
 from django.utils.html import format_html
 from django.utils.text import Truncator
 
+from flows.constants import EventName
+from flows.models.triggers import TriggerDefinition
 from web.admin.authoring.identity_map import keep_for_this_admin_post
 from web.admin.authoring.offers import DistinctionOfferFormSetMixin
 from web.admin.help_text import LiteralHelpTextMixin
@@ -27,7 +29,20 @@ from world.character_creation.constants import OfferArrival, OfferChapter
 from world.character_creation.models import DistinctionOffer
 from world.codex.admin import GrantReachOnSaveMixin
 from world.codex.models import TraditionCodexGrant
+from world.conditions.constants import (
+    BreakFreeMode,
+    ConditionInteractionOutcome,
+    ConditionInteractionTrigger,
+    DurationType,
+)
 from world.conditions.inspection import inspect_condition_template
+from world.conditions.models import (
+    ConditionConditionInteraction,
+    ConditionDamageOverTime,
+    ConditionModifierEffect,
+    ConditionStage,
+    ConditionTemplate,
+)
 from world.covenants.perks.constants import SITUATION_PARAM_SPECS, Situation
 from world.items.models import ItemTemplate
 from world.magic.audere import AudereThreshold
@@ -36,7 +51,13 @@ from world.magic.audere_majora import (
     AudereMajoraFaithVariantAppliedCondition,
     AudereMajoraThreshold,
 )
-from world.magic.constants import GiftKind, RitualExecutionKind, SubstanceRelationKind
+from world.magic.constants import (
+    PLACE_FIRST_STAGE_SEVERITY,
+    PLACE_SECOND_STAGE_SEVERITY,
+    GiftKind,
+    RitualExecutionKind,
+    SubstanceRelationKind,
+)
 from world.magic.models import (
     Affinity,
     AffinityInteraction,
@@ -119,6 +140,7 @@ from world.magic.models import (
     Reincarnation,
     RelationshipBondPullTuning,
     Resonance,
+    ResonanceChargeStep,
     ResonanceCheckAward,
     ResonanceEnvironmentConfig,
     ResonanceGainConfig,
@@ -405,8 +427,178 @@ class ResonanceAdmin(admin.ModelAdmin):
         return describe_reverse_relations(obj, exclude=frozenset({"gifts"}))
 
 
+def _join_clauses(clauses: list[str]) -> str:
+    """Join clauses as English lists them: two with "and", more with commas and "and"."""
+    if len(clauses) < 3:  # noqa: PLR2004 - two clauses take no comma
+        return " and ".join(clauses)
+    return f"{', '.join(clauses[:-1])}, and {clauses[-1]}"
+
+
+def _place_condition_faults(template: ConditionTemplate) -> list[str]:
+    """Each reason ``template`` cannot be a place condition, worded to follow "it ..."."""
+    faults = []
+    if template.can_be_dispelled:
+        faults.append("it can be dispelled")
+    if template.break_free_mode == BreakFreeMode.PERIODIC:
+        faults.append("it rolls break free on every tick")
+    if template.passive_decay_per_day:
+        faults.append("it decays each day")
+    if not template.has_progression:
+        faults.append("it does not have Has progression ticked")
+    stages = list(
+        ConditionStage.objects.filter(condition_id=template.pk).values_list(
+            "severity_threshold", "rounds_to_next"
+        )
+    )
+    thresholds = {threshold for threshold, _ in stages}
+    required = (PLACE_FIRST_STAGE_SEVERITY, PLACE_SECOND_STAGE_SEVERITY)
+    missing = [str(severity) for severity in required if severity not in thresholds]
+    if not stages:
+        faults.append("it has no stages")
+    elif len(stages) == 1:
+        faults.append("it has one stage")
+    elif missing:
+        faults.append(f"it has no stage at severity {' or '.join(missing)}")
+    if any(rounds is not None for _, rounds in stages):
+        faults.append("it has a stage with a round timer")
+    if ConditionModifierEffect.objects.filter(
+        Q(condition_id=template.pk) | Q(stage__condition_id=template.pk)
+    ).exists():
+        faults.append("it changes a power value")
+    return faults
+
+
+def _harm_condition_faults(template: ConditionTemplate) -> list[str]:
+    """One sentence for each reason ``template`` cannot be a harm condition."""
+    name = template.name
+    faults = []
+    if template.default_duration_type != DurationType.UNTIL_USED:
+        faults.append(f"{name} cannot be a harm condition: it must last Until Used.")
+    if template.resist_check_type_id is not None:
+        faults.append(f"{name} cannot be a harm condition: it has a resist check.")
+    if ConditionDamageOverTime.objects.filter(
+        Q(condition_id=template.pk) | Q(stage__condition_id=template.pk)
+    ).exists():
+        faults.append(f"{name} cannot be a harm condition: it has damage-over-time rows.")
+    if not TriggerDefinition.objects.filter(
+        installing_templates=template, event_name=EventName.CONDITION_APPLIED
+    ).exists():
+        faults.append(f"{name} cannot be a harm condition: it has no trigger on Condition Applied.")
+    return faults
+
+
+def _fortified_condition_faults(
+    fortified: ConditionTemplate, place: ConditionTemplate
+) -> list[str]:
+    """Each interaction row ``fortified`` lacks against the ``place`` condition."""
+    rows = set(
+        ConditionConditionInteraction.objects.filter(
+            condition_id=fortified.pk, other_condition_id=place.pk
+        ).values_list("trigger", "outcome")
+    )
+    faults = []
+    removes = (
+        ConditionInteractionTrigger.ON_SELF_APPLIED,
+        ConditionInteractionOutcome.REMOVE_OTHER,
+    )
+    if removes not in rows:
+        faults.append(f"it does not remove {place.name} when it is applied")
+    prevents = (
+        ConditionInteractionTrigger.ON_OTHER_APPLIED,
+        ConditionInteractionOutcome.PREVENT_OTHER,
+    )
+    if prevents not in rows:
+        faults.append(f"it does not prevent {place.name} from being applied")
+    return faults
+
+
+class AffinityInteractionAdminForm(forms.ModelForm):
+    """The pairing form: a place condition and its Fortified condition come as a checked
+    pair, and a harm condition is checked to deal its harm the moment it is applied."""
+
+    class Meta:
+        model = AffinityInteraction
+        fields = "__all__"  # noqa: DJ007 - the admin shows every authored column
+        help_texts = {
+            "place_condition": (
+                "Laid on a caster of this affinity who arrives. Its check penalties count only "
+                "on casts of this affinity. Write the warning for the kind of casting and name "
+                "no resonance."
+            ),
+            "fortified_condition": ("Earned against the place condition. Lasts for the scene."),
+        }
+
+    def clean(self) -> dict:
+        cleaned = super().clean()
+        self._check_conditions(cleaned)
+        return cleaned
+
+    def _check_conditions(self, cleaned: dict) -> None:
+        """Add an error for each condition the pairing cannot use."""
+        harm = cleaned.get("harm_condition")
+        if harm is not None:
+            for fault in _harm_condition_faults(harm):
+                self.add_error("harm_condition", fault)
+        place = cleaned.get("place_condition")
+        fortified = cleaned.get("fortified_condition")
+        if place is None:
+            if fortified is not None:
+                self.add_error(
+                    "place_condition",
+                    f"{fortified.name} needs a place condition: choose one, or clear the "
+                    "Fortified condition.",
+                )
+            return
+        faults = _place_condition_faults(place)
+        if faults:
+            self.add_error(
+                "place_condition",
+                f"{place.name} cannot be a place condition: {_join_clauses(faults)}.",
+            )
+        other = (
+            AffinityInteraction.objects.filter(place_condition_id=place.pk)
+            .exclude(pk=self.instance.pk)
+            .select_related("source_affinity", "environment_affinity")
+            .first()
+        )
+        if other is not None:
+            self.add_error(
+                "place_condition",
+                f"{place.name} is already the place condition of the pairing for "
+                f"{other.source_affinity.name} casters in {other.environment_affinity.name} "
+                "places.",
+            )
+        if fortified is None:
+            self.add_error(
+                "fortified_condition",
+                f"{place.name} needs a Fortified condition: choose one, or clear the place "
+                "condition.",
+            )
+            return
+        faults = _fortified_condition_faults(fortified, place)
+        if faults:
+            self.add_error(
+                "fortified_condition",
+                f"{fortified.name} cannot be a Fortified condition: {_join_clauses(faults)}.",
+            )
+        other = (
+            AffinityInteraction.objects.filter(fortified_condition_id=fortified.pk)
+            .exclude(pk=self.instance.pk)
+            .select_related("source_affinity", "environment_affinity")
+            .first()
+        )
+        if other is not None:
+            self.add_error(
+                "fortified_condition",
+                f"{fortified.name} is already the Fortified condition of the pairing for "
+                f"{other.source_affinity.name} casters in {other.environment_affinity.name} "
+                "places.",
+            )
+
+
 @admin.register(AffinityInteraction)
 class AffinityInteractionAdmin(admin.ModelAdmin):
+    form = AffinityInteractionAdminForm
     list_display = [
         "source_affinity",
         "environment_affinity",
@@ -419,6 +611,23 @@ class AffinityInteractionAdmin(admin.ModelAdmin):
     ]
     list_filter = ["valence", "kind", "conversion_type"]
     raw_id_fields = ["source_affinity", "environment_affinity"]
+    autocomplete_fields = ["place_condition", "fortified_condition", "harm_condition"]
+
+    _PLACE_FIELDS = ("place_condition", "fortified_condition", "harm_condition")
+
+    def get_fieldsets(self, request, obj=None):
+        """The pairing's own settings, then the conditions a place of it uses (#3771)."""
+        fields = [f for f in self.get_fields(request, obj) if f not in self._PLACE_FIELDS]
+        return [
+            (None, {"fields": fields}),
+            ("Place condition", {"fields": list(self._PLACE_FIELDS)}),
+        ]
+
+    # The pairing table is cached for the life of the process. A row's own save and delete
+    # drop it; a bulk delete calls neither, so this does.
+    def delete_queryset(self, request, queryset) -> None:
+        super().delete_queryset(request, queryset)
+        AffinityInteraction.objects.clear_cache()
 
 
 @admin.register(EffectType)
@@ -3771,7 +3980,19 @@ class KindledStrengthTierForm(forms.ModelForm):
 
     class Meta:
         model = KindledStrengthTier
-        fields = "__all__"  # noqa: DJ007 - the admin shows every authored column
+        fields = [
+            "rank",
+            "name",
+            "min_bond_tier",
+            "min_severity",
+            "pull_levels",
+            "give_in_max_depth",
+            "give_in_bonus_percent",
+            "give_in_ease_tenths",
+            "dig_deep_scale_percent",
+            "earn_percent",
+            "cast_power",
+        ]
         labels = {
             "name": "Strength",
             "min_bond_tier": "Reached by bond tier",
@@ -4026,6 +4247,43 @@ class PrimumStepForm(forms.ModelForm):
         }
 
 
+class ResonanceChargeStepForm(forms.ModelForm):
+    """The charge step row's form: staff-facing column names (#3771)."""
+
+    class Meta:
+        model = ResonanceChargeStep
+        fields = [
+            "rank",
+            "name",
+            "starts_at",
+            "resist_difficulty_level",
+            "kindled_strength",
+            "added_share",
+            "failure_harm",
+            "botch_harm",
+        ]
+        labels = {
+            "rank": "Rank",
+            "name": "Name",
+            "starts_at": "Starts at",
+            "resist_difficulty_level": "Resist difficulty level",
+            "kindled_strength": "Kindled strength",
+            "added_share": "Added Abyssal share",
+            "failure_harm": "Harm severity on a failure",
+            "botch_harm": "Harm severity on a Critical Failure",
+        }
+        help_texts = {
+            "rank": "1 is the weakest step. A higher rank is a stronger charge.",
+            "starts_at": "The least charge a room holds in a resonance to read as this step.",
+            "failure_harm": (
+                "Severity the harm condition is applied at on a failed resist. Blank: no harm."
+            ),
+            "botch_harm": (
+                "Severity the harm condition is applied at on a Critical Failure. Blank: no harm."
+            ),
+        }
+
+
 class SubstancePowerStepForm(forms.ModelForm):
     """The power curve row's form (#5125)."""
 
@@ -4074,6 +4332,40 @@ class PrimumStepInline(ConfigRowsInline):
     )
 
 
+class ResonanceChargeStepInline(ConfigRowsInline):
+    """How charged a room is in a resonance, in named steps."""
+
+    model = ResonanceChargeStep
+    form = ResonanceChargeStepForm
+    extra = 1
+    verbose_name_plural = "Resonance charge steps"
+    fields = [
+        "rank",
+        "name",
+        "starts_at",
+        "resist_difficulty_level",
+        "kindled_strength",
+        "added_share",
+        "failure_harm",
+        "botch_harm",
+    ]
+    note = (
+        "A place reads as the highest step its charge reaches. A blank effect is off. "
+        "Rank: 1 is the weakest step. A higher rank is a stronger charge."
+    )
+
+    def formfield_for_dbfield(self, db_field, request, **kwargs):
+        field = super().formfield_for_dbfield(db_field, request, **kwargs)
+        if db_field.name == "kindled_strength":  # noqa: STRING_LITERAL - a model field name
+            # A plain select: the strengths are edited on the Kindling config page, and the
+            # add and edit icons do not fit an eight-column table.
+            field.widget.can_add_related = False
+            field.widget.can_change_related = False
+            field.widget.can_delete_related = False
+            field.widget.can_view_related = False
+        return field
+
+
 class SubstancePowerStepInline(ConfigRowsInline):
     """The power a caster's summed Primum points reach, so each extra source adds less."""
 
@@ -4100,10 +4392,52 @@ class HarvestOutcomeInline(ConfigRowsInline):
     note = "A check result with no row yields nothing."
 
 
+class ResonanceEnvironmentConfigForm(forms.ModelForm):
+    """The config row's form: staff-facing names for resisting a place (#3771)."""
+
+    class Meta:
+        model = ResonanceEnvironmentConfig
+        fields = [
+            "base_coefficient",
+            "caster_power_scalar",
+            "balanced_band",
+            "backfire_base_difficulty_level",
+            "backfire_difficulty_per_magnitude_tenths",
+            "defile_degrade_per_cast",
+            "defile_spread_per_cast",
+            "defile_corruption_per_cast",
+            "resist_check_type",
+            "resist_fatigue_cost",
+            "substance_place_cap_pct",
+            "unmet_surroundings_penalty_pct",
+            "substance_related_share_pct",
+            "substance_power_cap",
+            "substance_call_up_anima",
+            "harvest_check_type",
+            "harvest_skill",
+            "harvest_thread_bonus",
+            "harvest_ap_cost",
+            "harvest_fatigue_cost",
+            "updated_by",
+        ]
+        labels = {
+            "resist_check_type": "Resist check",
+            "resist_fatigue_cost": "Mental fatigue per resist",
+        }
+        help_texts = {
+            "resist_check_type": (
+                "Rolled when a place tests a cast. Do not give it Reflection or Heroism: "
+                "the cast adds one."
+            ),
+            "resist_fatigue_cost": "Charged for every resist and Break Free roll.",
+        }
+
+
 @admin.register(ResonanceEnvironmentConfig)
 class ResonanceEnvironmentConfigAdmin(admin.ModelAdmin):
     """Singleton tuning config for the resonance-environment primitive."""
 
+    form = ResonanceEnvironmentConfigForm
     autocomplete_fields = ["updated_by"]
 
     list_display = (
@@ -4116,7 +4450,12 @@ class ResonanceEnvironmentConfigAdmin(admin.ModelAdmin):
         "updated_at",
     )
 
-    inlines = [PrimumStepInline, SubstancePowerStepInline, HarvestOutcomeInline]
+    inlines = [
+        ResonanceChargeStepInline,
+        PrimumStepInline,
+        SubstancePowerStepInline,
+        HarvestOutcomeInline,
+    ]
 
     _SUBSTANCE_FIELDS = (
         "substance_place_cap_pct",
@@ -4134,14 +4473,21 @@ class ResonanceEnvironmentConfigAdmin(admin.ModelAdmin):
         "harvest_fatigue_cost",
     )
 
+    _RESIST_FIELDS = (
+        "resist_check_type",
+        "resist_fatigue_cost",
+    )
+
     def get_fieldsets(self, request, obj=None):
-        """The existing settings, the #5018 gift-substance numbers, then the Primum numbers."""
-        grouped = {*self._SUBSTANCE_FIELDS, *self._PRIMUM_FIELDS}
+        """The existing settings, the #5018 gift-substance numbers, the Primum numbers, then
+        the settings for resisting a place (#3771), beside the charge steps below them."""
+        grouped = {*self._SUBSTANCE_FIELDS, *self._PRIMUM_FIELDS, *self._RESIST_FIELDS}
         fields = [f for f in self.get_fields(request, obj) if f not in grouped]
         return [
             (None, {"fields": fields}),
             ("Gift substance", {"fields": list(self._SUBSTANCE_FIELDS)}),
             ("Substances and Primum", {"fields": list(self._PRIMUM_FIELDS)}),
+            ("Resisting a place", {"fields": list(self._RESIST_FIELDS)}),
         ]
 
     def has_add_permission(self, request) -> bool:  # noqa: ARG002

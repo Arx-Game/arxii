@@ -500,6 +500,21 @@
   }
 }
 
+/* A fight on a phone (#3771): the map, the feed and the composer do not fit one screen, so
+   the story column scrolls and the feed keeps 10rem instead of giving up all its height. */
+@media (max-width: 767px) {
+  .play-story-pane:has(> .play-fight-map) {
+    overflow-y: auto;
+  }
+  .play-fight-map ~ .play-game-window {
+    flex: 1 0 auto;
+  }
+  .play-fight-map ~ .play-game-window > .play-feed-body {
+    flex: 1 0 auto;
+    height: 10rem;
+  }
+}
+
 .play-composer-safe {
   padding-bottom: env(safe-area-inset-bottom);
 }

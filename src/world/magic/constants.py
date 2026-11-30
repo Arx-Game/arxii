@@ -874,6 +874,15 @@ class KindlingSource(models.TextChoices):
     GM = "GM", "GM"
 
 
+class KindlingKind(models.TextChoices):
+    """The kind of source a kindling comes from (#3771): different kinds add, one kind does not."""
+
+    PEOPLE = "people", "People"
+    YOURSELF = "yourself", "Yourself"
+    PLACE = "place", "Place"
+    STORY = "story", "Story"
+
+
 class KindlingActKind(models.TextChoices):
     """What kind of act a ``KindlingAct`` describes (#5124), for the situations that feed on it."""
 
@@ -1303,6 +1312,66 @@ STARTER_PRIMUM_STEPS: tuple[tuple[int, str, int, int], ...] = (
     (3, "Rich", 30, 7),
     (4, "Massive", 100, 10),
 )
+
+#: The starter resonance charge steps as ``(rank, name, starts_at)`` (#3771): how charged a
+#: room is in a resonance before it reads as that step. Every effect a step can have is left
+#: blank, which means off. Placeholders: staff own the real rows;
+#: ``seed_resonance_charge_tuning`` writes these where none exist.
+STARTER_RESONANCE_CHARGE_STEPS: tuple[tuple[int, str, int], ...] = (
+    (1, "<Charge Step 1>", 1),
+    (2, "<Charge Step 2>", 25),
+    (3, "<Charge Step 3>", 60),
+    (4, "<Charge Step 4>", 100),
+)
+
+
+class PlaceStage(models.TextChoices):
+    """Where a character stands against a place condition (#3771)."""
+
+    FIRST = "first", "First stage"
+    SECOND = "second", "Second stage"
+    FORTIFIED = "fortified", "Fortified"
+
+
+class ResistResult(models.TextChoices):
+    """How a roll to resist a place came out (#3771)."""
+
+    CRITICAL_SUCCESS = "critical_success", "Critical Success"
+    SUCCESS = "success", "Success"
+    FAILURE = "failure", "Failure"
+    CRITICAL_FAILURE = "critical_failure", "Critical Failure"
+
+
+class PlaceRollScope(models.TextChoices):
+    """What a roll to resist a place was made for, which decides what it may say (#3771)."""
+
+    CAST = "cast", "A cast of the tested affinity"
+    OTHER_CAST = "other_cast", "A pull paid in another affinity than its cast"
+    PULL = "pull", "A pull with no cast"
+    BREAK_FREE = "break_free", "Break Free"
+
+
+#: The severities a place condition's two stages sit at (#3771).
+PLACE_FIRST_STAGE_SEVERITY = 1
+PLACE_SECOND_STAGE_SEVERITY = 2
+
+#: The feed kind a line about a place that tests casts is sent as (#3771), and the tones
+#: that mark one as good news (a successful resist, Fortified, an eased condition) or as
+#: harm (a worse stage, corruption, damage). A line with neither tone is a plain warning.
+PLACE_LINE_FEED_KIND = "warning"
+PLACE_LINE_GOOD_TONE = "good"
+PLACE_LINE_BAD_TONE = "bad"
+
+
+class PlaceCardStyle(models.TextChoices):
+    """How the cast card draws a line about a place (#3771). The game feed goes by tone."""
+
+    PLAIN = "plain", "Plain"
+    STRONG = "strong", "Bold"
+    MUTED = "muted", "Muted"
+    GAIN = "gain", "Bold, good news"
+    HARM = "harm", "Bold, harm"
+
 
 #: The starter power curve as ``(points_reached, power)`` (#5125): the power a caster's summed
 #: Primum points reach. Each extra point buys less than the one before.

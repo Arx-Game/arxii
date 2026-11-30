@@ -8,6 +8,9 @@ import { FEED_KINDS, classifyInteraction, type FeedKind } from './feedKinds';
  * off (Dan's ruling: deleting a chip can never lose a kind). Show and wake
  * are separate per chip: ambience shows and never wakes by default.
  *
+ * No default chip owns `warning` (#3771): a place's warnings must not go with the
+ * System filter. A stored layout therefore needs no migration for it.
+ *
  * Everything here is pure; the strip and editor components call these and
  * write the result to `PlayPreferences`.
  */
@@ -85,6 +88,7 @@ export const KIND_LABELS: Record<FeedKind, string> = {
   page: 'Pages',
   ooc: 'Out of character',
   channel: 'Channels',
+  warning: 'Warnings',
   system: 'Everything else',
 };
 

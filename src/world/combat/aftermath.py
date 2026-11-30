@@ -222,8 +222,10 @@ def render_aftermath_digest(digest: AftermathDigest, *, include_secret_beat: boo
         selected = digest.consequence.selected_consequence
         lines.append(f"Consequence: {selected.label} ({selected.outcome_tier.name}).")
 
-    if digest.conditions:
-        condition_labels = [c.condition.name for c in digest.conditions]
+    # The text goes to the fighter, so it leaves out what they do not know they carry.
+    known = [c for c in digest.conditions if c.is_aware]
+    if known:
+        condition_labels = [c.condition.name for c in known]
         lines.append(f"You carry out of the fight: {join_labels(condition_labels)}.")
 
     if digest.won_over:

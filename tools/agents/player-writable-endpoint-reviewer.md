@@ -1,6 +1,6 @@
 ---
 name: player-writable-endpoint-reviewer
-description: Checks whether a REST route lets a player create, update or delete rows they should only gain through a service (a grant, a ritual, a purchase, a check). Use when a diff adds or changes a ViewSet, a router registration, a permission class, a serializer used for writes, or http_method_names, and when reviewing one. Catches the ModelViewSet whose router writes any signed-in player can call, so a player gives themselves a gift or refills their anima with one POST.
+description: Checks whether a REST route lets a player create, update or delete rows they should only gain through a service (a grant, a ritual, a purchase, a check). Use when a diff adds or changes a ViewSet, a router registration, a permission class, a serializer used for writes, or http_method_names, or a write that takes a scene, room or encounter id from the client, and when reviewing one. Catches the ModelViewSet whose router writes any signed-in player can call, so a player gives themselves a gift or refills their anima with one POST.
 tools: Bash, Read, Grep, Glob
 model: sonnet
 ---
@@ -58,6 +58,17 @@ router registration in the diff points at:
    fails `test_router_write_permissions` unless it is gated or added to `PLAYER_WRITABLE`
    with its reason. Check any new allowlist entry's reason against the code. Other apps
    have no such test yet, so apply items 1 to 5 by hand.
+
+**A client-named place is checked too (#3771).** A write that takes a `scene`, room or
+encounter id from the client must check that the acting character is there. #3771's web
+cast fetched `Scene.objects.get(pk=scene_id, is_active=True)` and nothing else, so a player
+cast into any running scene, wherever their character stood; telnet and the registry
+action derive the scene from the actor's room, so only REST had the hole. For each such id
+the diff reads, name the check that ties it to the actor (the scene's `location_id`
+against the character's `db_location_id`, or participation), and check every route that
+takes the same id (here `cast/` and the action-request create).
+A missing check is a blocker. The refusal should match the "not found" answer, so it does
+not confirm that a private scene exists.
 
 **Report.** A table: route, write (create / update / partial_update / destroy / custom
 action), who passes the permissions, owning service, frontend writer (`file:line` or

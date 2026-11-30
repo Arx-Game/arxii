@@ -1831,6 +1831,14 @@ class CombatRoundAction(RelatedCacheClearingMixin, CommittingDeclaration, Shared
         related_name="+",
         help_text="The ally's resonance a Rally names (#5124); null for any other action.",
     )
+    rally_target = models.ForeignKey(
+        "CombatParticipant",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text="The ally this round's social Rally aims at",
+    )
     # Every writer of this action row must set or clear this field. The row is rewritten whole
     # by each declaration kind (``declare_action``'s update_or_create and the per-kind writers
     # in ``declarations/``), so a writer that leaves it out would carry the previous

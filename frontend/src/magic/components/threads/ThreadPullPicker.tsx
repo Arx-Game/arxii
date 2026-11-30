@@ -86,6 +86,8 @@ function anchorDescription(thread: Thread): string {
 // An `ignore` flag guards against stale responses: if the effect re-runs (e.g.
 // characterSheetId change), the earlier in-flight response is discarded.
 //
+// A preview carries each payer's balance, so a changed balance asks again (#3771).
+//
 // A tier whose preview is refused keeps the refusal's sentence, which the row
 // shows once that tier is picked.
 // ---------------------------------------------------------------------------
@@ -118,7 +120,8 @@ function tierUnaffordable(
 function useRowTierPreviews(
   thread: Thread,
   characterSheetId: number,
-  targetPersonaId?: number | null
+  targetPersonaId: number | null | undefined,
+  balanceKey: string
 ): { previews: TierPreviews; refusals: TierRefusals } {
   const [previews, setPreviews] = useState<TierPreviews>({ 1: null, 2: null, 3: null });
   const [refusals, setRefusals] = useState<TierRefusals>({});
@@ -159,7 +162,7 @@ function useRowTierPreviews(
     return () => {
       ignore = true;
     };
-  }, [thread.id, characterSheetId, targetPersonaId]);
+  }, [thread.id, characterSheetId, targetPersonaId, balanceKey]);
 
   return { previews, refusals };
 }
@@ -277,7 +280,8 @@ function ApplicableRow({
   const { previews: tierPreviews, refusals } = useRowTierPreviews(
     thread,
     characterSheetId,
-    targetPersonaId
+    targetPersonaId,
+    JSON.stringify(balanceByResonanceId)
   );
 
   // Use the pre-fetched preview for the selected paid tier.

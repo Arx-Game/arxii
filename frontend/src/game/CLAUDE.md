@@ -41,6 +41,12 @@ Core game interface for real-time RPG interaction with WebSocket communication a
   `showCombatRail` is true (`mapEncounterId`). The map is the main view of a fight; `CombatRail`
   keeps "Your Turn" and, for a GM, "GM", and shares cast-position picks with the map through the
   provider. `SceneTacticalMap` shows only outside a fight (on `SceneDetailPage`).
+  On the game page the map yields height (`yieldsHeight`, #3771): `GameWindow` keeps its auto
+  basis and each feed body a 10rem basis, so in a short column the map shrinks, down to 10rem,
+  before the feed does. A new feed body takes the same basis, never `flex-1`.
+  Below 768px the story column scrolls during a fight and the feed holds 10rem (`index.css`,
+  keyed on `play-fight-map`, `play-game-window` and `play-feed-body`).
+  `e2e/battle-map-main-view.spec.ts` measures it.
 - **`GameWindow.tsx`**: Central communication hub with session tabs and
   command input. When the composition root passes a `sceneFeed` prop (an
   active scene), the center renders the structured prose-line feed
@@ -125,8 +131,11 @@ lastSeenByThread, sceneBaselineId, channels})` returns `{here, pages, channels}`
   `system`) and `classifyInteraction(mode)`
   maps an interaction's mode. `channel` (#3299) is a player channel line; it has no wire
   type, since `channels/feedLines.ts`'s `useChannelFeedNotes` builds it from the channel
-  message query caches (`FeedNote.channel` carries the channel and speaker label). A new kind is a deliberate addition here, never an ad
-  hoc string.
+  message query caches (`FeedNote.channel` carries the channel and speaker label). `warning`
+  (#3771) is a line from a place that tests casts: `FeedNoteBlock` draws it with
+  `magic/placeHintTone`'s amber, its green when the frame has `tone: 'good'`, or its red
+  for `tone: 'bad'` (`FeedNote.tone`), and no default chip owns it, so the System chip
+  cannot hide it. A new kind is a deliberate addition here, never an ad hoc string.
 - **`feedChips.ts`**: The filter chips' pure model (#3856 PR 2). `FeedChip {id, label,
 kinds, on, wake, custom}`; a kind belongs to at most one chip; `DEFAULT_FEED_CHIPS`
   are the demo's five plus Visions (#3779) and OOC (#4337) (Roleplay, Whispers, Visions
@@ -437,7 +446,8 @@ chips, dismissed?)` counts unread per waking chip for the strip's "new" pills,
   the fallback center feed when there's no active scene to structure into
   prose lines.
 - **`CommandInput.tsx`**: Textarea input with Enter to submit, Shift+Enter for
-  newline, command history. **The label is the truth (#3857):** `GamePage`'s
+  newline, command history. An accepted scene pose reads the "Attaching" chips again
+  (`useRefreshPendingUnlinkedActions`, #3771), since the Server linked the actions it carried. **The label is the truth (#3857):** `GamePage`'s
   `effectiveComposerMode` derives Pose for the room anchor whenever no mode is
   chosen (a fresh connection, the reset on every character or scene change), so a
   typed line is `pose <line>` and never a raw command by accident; picking a mode

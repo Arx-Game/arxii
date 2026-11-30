@@ -174,8 +174,9 @@ describe('ActionDeclarationCard — Task 5.1 skeleton', () => {
       <ActionDeclarationCard
         characterId={1}
         characterSheetId={1}
-        actionContext={emptyContext()}
+        actionContext={emptyContext({ techniqueId: 101 })}
         onContextChange={() => {}}
+        threadPull={{ selection: null, onChange: () => {} }}
       />,
       { wrapper: createWrapper() }
     );
@@ -588,13 +589,16 @@ describe('ActionDeclarationCard — Task 6.4 ThreadPullPicker section', () => {
     mockPickerHooks();
   });
 
+  const THREAD_PULL = { selection: null, onChange: () => {} };
+
   it('renders the ThreadPullPicker stub inside the Thread Pulls section', () => {
     render(
       <ActionDeclarationCard
         characterId={1}
-        characterSheetId={1}
-        actionContext={emptyContext()}
+        characterSheetId={5}
+        actionContext={emptyContext({ techniqueId: 101 })}
         onContextChange={() => {}}
+        threadPull={THREAD_PULL}
       />,
       { wrapper: createWrapper() }
     );
@@ -607,29 +611,15 @@ describe('ActionDeclarationCard — Task 6.4 ThreadPullPicker section', () => {
       <ActionDeclarationCard
         characterId={1}
         characterSheetId={0}
-        actionContext={emptyContext()}
+        actionContext={emptyContext({ techniqueId: 101 })}
         onContextChange={() => {}}
+        threadPull={THREAD_PULL}
       />,
       { wrapper: createWrapper() }
     );
 
     expect(screen.queryByTestId('thread-pull-picker-stub')).not.toBeInTheDocument();
     expect(screen.getByText(/no sheet context/i)).toBeInTheDocument();
-  });
-
-  it('renders with a technique selected and provides characterSheetId context', () => {
-    render(
-      <ActionDeclarationCard
-        characterId={1}
-        characterSheetId={5}
-        actionContext={emptyContext({ techniqueId: 101 })}
-        onContextChange={() => {}}
-      />,
-      { wrapper: createWrapper() }
-    );
-
-    // The stubbed picker should be visible
-    expect(screen.getByTestId('thread-pull-picker-stub')).toBeInTheDocument();
   });
 });
 

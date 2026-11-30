@@ -208,7 +208,7 @@ modules import combat/checks contexts at function level, never the reverse):
 
 - **`constants.py`** — `Situation`/`PerkEffectKind`/`PerkBeneficiary`/`SituationOriginSide`
   `TextChoices`, plus the `SituationParamSpec`/`SITUATION_PARAM_SPECS` contract (#2623,
-  ADR-0154). `Situation` ships 36 values as of #5347 (32 as of #5124, 22 as of #2664, 26 before #5124): slice 1's 9 plus
+  ADR-0154). `Situation` ships 37 values as of #5347 and #3771 (32 as of #5124, 22 as of #2664, 26 before #5124): slice 1's 9 plus
   `CHAMPION_DUEL` (Battle wiring, Task 3), `COMBAT_OPENED_FROM_PARLEY`/`AMBUSH_UNDERWAY`
   (origin-marker addition, Task 4), `ALLY_INTERCEPTED_FOR_ME` (declared-guard, Task 5), and
   `ATTACKER_AFFINITY` (defense-side seam, Task 6; originally Abyssal-only, renamed and
@@ -231,7 +231,9 @@ modules import combat/checks contexts at function level, never the reverse):
   `TARGET_AFFINITY` (requires `affinity`, allows `threshold_percent`; the target's affinity, read through
   `entity_affinity`) and `WOUND_SOURCE_AFFINITY` (requires `affinity`; the wound being healed was caused by that
   affinity, read from `WoundDetails.source_affinity`). `ATTACKER_AFFINITY` reads through `entity_affinity` too, so
-  an NPC opponent's authored affinity counts.
+  an NPC opponent's authored affinity counts. #3771 added `PLACE_CHARGED` (no params), which only a kindling
+  row can use: it takes its affinity from the resonance being kindled, so it never holds on a vow
+  perk, rung or added effect, and those admin pickers leave it out (`KINDLING_ONLY_SITUATIONS`).
   `SITUATION_PARAM_SPECS` (#2623) names, per situation, which of the seven `SituationRequirementMixin`
   columns are ALLOWED and which are REQUIRED — `ATTACKER_AFFINITY` requires `affinity`;
   `ALLY_LOW_HEALTH`/`SURROUNDED`/`TARGET_FAVORABLY_DISPOSED` allow (but don't require) their

@@ -21,9 +21,10 @@ from world.checks.services import (
 )
 from world.checks.types import ResolutionContext
 from world.conditions.services import apply_condition, remove_condition
+from world.covenants.perks.constants import Situation
 from world.locations.constants import KeyType
 from world.locations.models import LocationValueModifier
-from world.locations.services import effective_value
+from world.locations.services import effective_value, effective_values_for_rooms
 from world.magic.constants import (
     ENDURE_HALLOWED_GROUND_CHECK_TYPE_NAME,
     AffinityInteractionKind,
@@ -31,7 +32,11 @@ from world.magic.constants import (
     ResonanceDirection,
     ResonanceValence,
 )
-from world.magic.models import AffinityInteraction, ResonanceEnvironmentConfig
+from world.magic.models import (
+    AffinityInteraction,
+    KindlingSituation,
+    ResonanceEnvironmentConfig,
+)
 from world.magic.models.affinity import Affinity, Resonance
 from world.magic.models.aura import CharacterAura
 from world.magic.models.resonance_environment import ResonanceAlignmentBoonTier
@@ -43,7 +48,14 @@ if TYPE_CHECKING:
     from evennia.objects.objects import DefaultObject
 
     from world.character_sheets.models import CharacterSheet
+    from world.conditions.models import ConditionInstance
     from world.magic.models.techniques import Technique
+
+
+#: The ``source_description`` a tier condition is applied with, so it can be cleared by where it
+#: came from and not only by which template it is (#3771): staff editing a tier cannot strand a
+#: condition the cleared-template cache has not heard of.
+RESONANCE_ALIGNMENT_SOURCE = "resonance environment alignment"
 
 
 @dataclass(frozen=True)
@@ -167,27 +179,36 @@ class ResonanceReading(NamedTuple):
     magnitude: int
 
 
+def room_resonance_values(room: DefaultObject) -> dict[Resonance, int]:
+    """Every cascade resonance holding at a room with its resolved magnitude, one fixed read.
+
+    ``_get_room_resonances`` for the candidate set, then ``effective_values_for_rooms`` for
+    the resolved magnitudes in one batch (override-beats-modifiers, most-specific-wins: the
+    same resolution every mechanical consumer uses), so the staff panel and the room's sensed
+    charge share one read whose cost does not grow with the number of resonances (#3771).
+    Zero-magnitude rows are dropped; a room with no profile holds none.
+    """
+    resonances = _get_room_resonances(room)
+    if not resonances:
+        return {}
+    values = effective_values_for_rooms([room], resonances=resonances)[room.pk]
+    return {resonance: value for resonance, value in values.items() if value != 0}
+
+
 def room_resonance_readings(room: DefaultObject) -> list[ResonanceReading]:
     """Every cascade resonance holding at a room with its resolved magnitude (#3534).
 
-    The builder Resonance panel's read: ``_get_room_resonances`` for the
-    candidate set, ``effective_value`` per row for the resolved magnitude
-    (override-beats-modifiers, most-specific-wins — the same resolution every
-    mechanical consumer uses). Zero-magnitude rows are dropped; sorted
-    strongest-first, name ascending on ties.
+    The builder Resonance panel's read, built on ``room_resonance_values``. Zero-magnitude
+    rows are dropped; sorted strongest-first, name ascending on ties.
     """
-    readings = []
-    for resonance in _get_room_resonances(room):
-        magnitude = effective_value(room, resonance=resonance)
-        if magnitude == 0:
-            continue
-        readings.append(
-            ResonanceReading(
-                name=resonance.name,
-                affinity=resonance.affinity.name if resonance.affinity_id else None,
-                magnitude=magnitude,
-            )
+    readings = [
+        ResonanceReading(
+            name=resonance.name,
+            affinity=resonance.affinity.name if resonance.affinity_id else None,
+            magnitude=magnitude,
         )
+        for resonance, magnitude in room_resonance_values(room).items()
+    ]
     readings.sort(key=lambda r: (-r.magnitude, r.name))
     return readings
 
@@ -562,39 +583,76 @@ def get_resonance_environment_config() -> ResonanceEnvironmentConfig:
     return cfg
 
 
+def place_kindles(affinity: Affinity) -> bool:
+    """Whether an active ``PLACE_CHARGED`` kindling row covers ``affinity`` (#3771): a row
+    for the whole affinity, or one naming a resonance of it."""
+    return KindlingSituation.objects.filter(
+        models.Q(for_affinity=affinity) | models.Q(resonance__affinity=affinity),
+        situation=Situation.PLACE_CHARGED,
+        is_active=True,
+    ).exists()
+
+
+def kindling_replaces_alignment(effect: ResonanceEnvironmentEffect) -> bool:
+    """Whether place kindling does the aligned job for this effect (#3771).
+
+    True when the caster's affinity is the place's own and a place kindling row covers it.
+    Such a caster gets no aligned power line and no aligned arrival boon.
+    """
+    source = effect.source_affinity
+    place = effect.environment_affinity
+    if source is None or place is None or source.pk != place.pk:
+        return False
+    return place_kindles(place)
+
+
 def clear_resonance_alignment(*, character_sheet: CharacterSheet) -> None:
     """Remove any resonance-alignment buff ConditionInstance from this character.
 
     Membership is data-derived from
     ``ResonanceAlignmentBoonTier.objects.boon_condition_templates()``
-    (the cached accessor). Only ConditionInstances whose template is in that set are removed;
-    all others are untouched. Idempotent — no-op if no buff is present.
+    (the cached accessor), plus any instance this module applied (``RESONANCE_ALIGNMENT_SOURCE``).
+    A tier's condition is removed from a character whenever she moves, so staff give a tier a
+    condition of its own. Every other ConditionInstance is untouched. Idempotent — no-op if no
+    buff is present.
 
-    Hot-path zero-repeated-query design: called on every character move (T9 wires it into
-    at_post_move). Uses ``character.conditions`` (the cached ConditionHandler installed as a
-    cached_property on ObjectParent/Character). After the handler is warmed (first access per
-    identity-map lifetime), subsequent calls are query-free — the handler caches active
-    ConditionInstances; ``instances_for_templates`` filters in Python.
-
-    Common no-buff case (non-magical characters / non-aligned rooms): handler already warm
-    → boon_templates cached → empty Python intersection → return. ZERO queries.
+    Hot path, called on every character move (``at_post_move``) and on logout. The tier
+    templates come from a process-cached set, and ``character.conditions`` is the cached
+    ConditionHandler: once it is warm the match is a Python filter over its active list. The
+    first call after the handler is cold (or after ``remove_condition`` invalidates it) reads
+    the character's active conditions once. A character carrying none of ours costs that read
+    and no write.
     """
     boon_templates = ResonanceAlignmentBoonTier.objects.boon_condition_templates()
-    if not boon_templates:
-        return
-
     character = character_sheet.character
 
-    # instances_for_templates: Python filter over the cached active list — zero queries
+    # instances_for_templates: Python filter over the cached active list — zero DB queries
     # after the handler is warm. ``remove_condition`` invalidates the handler so the
-    # next ``active()`` call re-queries; that is correct and intentional.
-    to_remove = [
+    # next ``active()`` call re-queries; that is correct and intentional. A condition is also
+    # ours when it was applied by this module (its source), so a tier staff added or changed
+    # after the template cache loaded is still cleared when she leaves.
+    to_remove = {
         instance.condition
-        for instance in character.conditions.instances_for_templates(boon_templates)
-    ]
+        for instance in character.conditions.active()
+        if instance.condition in boon_templates
+        or instance.source_description == RESONANCE_ALIGNMENT_SOURCE
+    }
 
     for template in to_remove:
         remove_condition(character, template)
+
+
+def hold_until_she_leaves(instance: ConditionInstance) -> None:
+    """Drop the round count and the clock on a condition a place lays: the place holds her.
+
+    ``apply_condition`` always falls back to the template's own duration, so the expiry it
+    set is cleared here; the next move or logout removes the condition instead.
+    """
+    if instance.rounds_remaining is None and instance.expires_at is None:
+        return
+    instance.rounds_remaining = None
+    instance.expires_at = None
+    instance.save(update_fields=["rounds_remaining", "expires_at"])
 
 
 def refresh_resonance_alignment(*, character_sheet: CharacterSheet) -> None:
@@ -602,18 +660,27 @@ def refresh_resonance_alignment(*, character_sheet: CharacterSheet) -> None:
 
     Integration-point B from the resonance-environment spec. Steps:
 
-    1. Clear any existing resonance-alignment buff (idempotent reconcile).
+    1. Clear any existing tier condition (idempotent reconcile), then reconcile the place
+       conditions, which test casts and so apply whatever the steps below decide (#3771).
     2. Gate: character must be magically active (CharacterAura exists).
     3. Gate: character must have a location with a RoomProfile.
     4. Evaluate presence-time resonance environment (technique=None).
-    5. Gate: effect must be ALIGNED with magnitude > 0.
+    5. Gate: effect must be ALIGNED with magnitude > 0, and place kindling must not do its
+       job (``kindling_replaces_alignment``, #3771).
     6. Band-select the highest authored tier whose min_magnitude <= magnitude (in Python,
        using the ascending-ordered cached_alignment_boon_tiers list on the interaction).
-    7. Apply the tier's ConditionTemplate to the character (no duration_rounds — persists
-       until cleared on next move or explicit clear).
+    7. Apply the tier's ConditionTemplate to the character and strip its expiry, so it lasts
+       until she leaves whatever duration the template carries for other uses (it is cleared
+       on the next move or logout).
     """
-    # Step 1: idempotent clear.
+    # Step 1: idempotent clear, then the place conditions, ahead of every gate below.
     clear_resonance_alignment(character_sheet=character_sheet)
+    # Imported here: the place service reads charge steps through this module.
+    from world.magic.services.place_conditions import (  # noqa: PLC0415
+        reconcile_where_they_stand,
+    )
+
+    reconcile_where_they_stand(character_sheet)
 
     # Step 2: magic-activity gate.
     aura = magical_profile(character_sheet)
@@ -637,6 +704,8 @@ def refresh_resonance_alignment(*, character_sheet: CharacterSheet) -> None:
     # Step 5: must be ALIGNED with non-zero magnitude.
     if effect.valence != ResonanceValence.ALIGNED or effect.magnitude == 0:
         return
+    if kindling_replaces_alignment(effect):
+        return
 
     # Step 6: band-select highest tier whose min_magnitude <= effect.magnitude.
     # interaction is carried on the effect (no re-query).
@@ -652,12 +721,14 @@ def refresh_resonance_alignment(*, character_sheet: CharacterSheet) -> None:
     if tier is None:
         return
 
-    # Step 7: apply; idempotent by construction (step 1 cleared all prior boons).
-    apply_condition(
+    # Step 7: apply; idempotent by construction (step 1 cleared all prior tier conditions).
+    applied = apply_condition(
         character,
         tier.condition_template,
-        source_description="resonance environment alignment",
+        source_description=RESONANCE_ALIGNMENT_SOURCE,
     )
+    if applied.success and applied.instance is not None:
+        hold_until_she_leaves(applied.instance)
 
 
 @dataclass(frozen=True)
@@ -749,6 +820,7 @@ def resonance_environment_for_cast(
     ----------------
     - No CharacterAura         → inert (Quiescent caster; NPCs, unfinalized PCs)
     - magnitude == 0           → inert
+    - pairing has a place condition → inert (the resist of the place replaces it, #3771)
     - kind == CORRUPT          → inert (deferred; direction computed but not acted on here)
     - ALIGNED                  → inert (presence-tied boon; handled by T7)
     - OPPOSED + no pool        → inert (no authored content for this pairing yet)
@@ -777,6 +849,9 @@ def resonance_environment_for_cast(
     effect = _resolve_effect(effect, caster=caster, room=room, technique=technique)
 
     if not _is_opposed_backfire(effect):
+        return _INERT_CAST_RESULT
+    # #3771: a pairing with a place condition tests the cast with a resist instead.
+    if effect.interaction is not None and effect.interaction.place_condition_id is not None:
         return _INERT_CAST_RESULT
 
     # Interaction instance is carried on the primitive result — no re-query.

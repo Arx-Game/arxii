@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from evennia.objects.models import ObjectDB
 from rest_framework.test import APIClient
 
@@ -91,6 +91,22 @@ class MinePresenceTests(TestCase):
         row = self.client.get(self.url).data[0]
         assert row["session_count"] == 0
         assert row["room_name"] is None
+
+    @tag("regression")
+    def test_a_read_of_an_older_row_leaves_the_character_where_she_is(self):
+        """Regression for #3771. A web read that joined the location wrote the row it
+        had read onto the shared character, so entering the world found her nowhere."""
+        character = ObjectDB.objects.get(pk=self.entry.character_sheet.character_id)
+        character.location = self.room
+        # What a read sees when it runs before the entering move commits.
+        ObjectDB.objects.filter(pk=character.pk).update(db_location=None)
+
+        for url in (self.url, "/api/user/"):
+            with self.subTest(url=url):
+                character.db_location = self.room
+                response = self.client.get(url)
+                assert response.status_code == 200, response.content
+                assert character.location == self.room
 
     def test_in_the_world_from_two_tabs(self):
         self._puppet(42, 43)

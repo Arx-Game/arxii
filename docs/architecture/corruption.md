@@ -653,6 +653,11 @@ payload amount of 0 ends the accrual. The unabsorbed remainder accrues to the Si
 this same accrual; nothing is passed to the Sineater. The handler skips sources
 `SINEATING_CARRIED` and `INDULGED`. Foundation does nothing tether-specific.
 
+A charged place adds no corruption source of its own (#3771). A cast there corrupts through the
+ordinary cast path: `cast_corruption_part` adds the share the place adds to the caster's Abyssal
+share, and a resonance a failed resist draws into the cast takes the cast's whole intensity as an
+involvement (`docs/systems/magic.md` "Abyssal places and room charge").
+
 ### 3.3 `reduce_corruption` — canonical recovery entry point
 
 Called by recovery rituals (Spec B's tether-mediated rescue

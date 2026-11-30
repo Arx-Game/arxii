@@ -215,6 +215,8 @@ class Situation(models.TextChoices):
       optionally at or above ``threshold_percent`` of its aura.
     - ``WOUND_SOURCE_AFFINITY`` - the wound being healed was caused by the row's
       ``affinity`` (#5347).
+    - ``PLACE_CHARGED`` - the place the holder stands in is charged with the row's affinity
+      (#3771).
     """
 
     AT_RANGE = "at_range", "At Range"
@@ -268,6 +270,7 @@ class Situation(models.TextChoices):
     )
     TARGET_AFFINITY = "target_affinity", "The target's affinity is"
     WOUND_SOURCE_AFFINITY = "wound_source_affinity", "The wound's source affinity is"
+    PLACE_CHARGED = "place_charged", "A place charged with it"
 
 
 class PerkEffectKind(models.TextChoices):
@@ -427,7 +430,15 @@ SITUATION_PARAM_SPECS: dict[str, SituationParamSpec] = {
     Situation.WOUND_SOURCE_AFFINITY: SituationParamSpec(
         allowed=frozenset({"affinity"}), required=frozenset({"affinity"})
     ),
+    # The affinity comes from the resonance being kindled, so no row authors one (#3771).
+    Situation.PLACE_CHARGED: SituationParamSpec(allowed=frozenset()),
 }
+
+
+#: Situations only a kindling row can use (#3771). ``PLACE_CHARGED`` takes its affinity from
+#: the resonance being kindled, so on a vow perk, rung or added effect it never holds, and
+#: those admin forms do not offer it.
+KINDLING_ONLY_SITUATIONS: frozenset[str] = frozenset({Situation.PLACE_CHARGED})
 
 
 #: Which ``TechniqueFunction`` casts can CREATE each DB-state ``Situation`` (#2640,

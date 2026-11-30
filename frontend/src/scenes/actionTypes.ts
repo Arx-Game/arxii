@@ -229,6 +229,11 @@ export interface SurroundingsLine {
   anima: number;
   /** A call-up line's right-hand cost; empty for the other kinds. */
   detail: string;
+  /**
+   * A place hint's stage (#3771), which colours it: first | second | fortified. Null or
+   * absent on every other line.
+   */
+  stage?: string | null;
 }
 
 /** One gift whose substance she can call up with no technique, priced now (#5018). */
@@ -414,6 +419,12 @@ export interface AppliedEffectData {
   duration?: string;
 }
 
+/** One line about a place that tests a cast (#3771), and how the cast card draws it. */
+export interface PlaceLineData {
+  text: string;
+  card_style: 'plain' | 'strong' | 'muted' | 'gain' | 'harm';
+}
+
 export interface TechniqueResultData {
   confirmed: boolean;
   anima_spent: number;
@@ -426,6 +437,11 @@ export interface TechniqueResultData {
    * telnet prints; empty when she was settled.
    */
   focus_lines?: string[];
+  /**
+   * What the caster is told about her resist of a place that tests this cast (#3771), the
+   * sentences telnet prints, each with its card style; empty when nothing tested it.
+   */
+  place_lines?: PlaceLineData[];
   /**
    * What the caster's affinity check made the cast worth (#5308), the sentence telnet prints,
    * for example "Your Villainy check made it worth 130 percent."; empty when nothing changed.

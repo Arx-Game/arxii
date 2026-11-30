@@ -22,6 +22,7 @@ import { PrecapturePanel } from '../components/PrecapturePanel';
 import { SceneLinesAndVeilsCard } from '@/boundaries/components/SceneLinesAndVeilsCard';
 import { SoulTetherRescuePrompt } from '@/magic/components/SoulTetherRescuePrompt';
 import { KindledResonancesPanel } from '@/magic/components/KindledResonancesPanel';
+import { OwnConditionsPanel } from '@/conditions/components/OwnConditionsPanel';
 import { EntryFlourishOfferGate } from '@/magic/components/EntryFlourishOfferGate';
 import { WitnessReactionOfferGate } from '@/justice/components/WitnessReactionOfferGate';
 import { CommandInput } from '@/game/components/CommandInput';
@@ -413,6 +414,12 @@ export function SceneDetailPage() {
       {isActive && characterSheetId > 0 && (
         <div className="mt-2">
           <KindledResonancesPanel characterSheetId={characterSheetId} />
+        </div>
+      )}
+      {/* #3771 Your conditions, each with Break Free. A fight's rail lists them itself. */}
+      {isActive && !showCombatRail && characterSheetId > 0 && (
+        <div className="mt-2">
+          <OwnConditionsPanel characterId={characterSheetId} />
         </div>
       )}
       {scene?.viewer_can_gm && (
