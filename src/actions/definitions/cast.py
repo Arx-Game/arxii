@@ -134,7 +134,7 @@ class CastTechniqueAction(Action):
 
         Returns:
             ``success=False`` when the soulfray gate fires (pending consent).
-            ``success=True`` when the cast resolves (or is on a PENDING benign/hostile path).
+            ``success=True`` when the cast resolves (or waits on the risk-gated hostile path).
         """
         from world.magic.models import Technique  # noqa: PLC0415
         from world.scenes.cast_services import request_technique_cast  # noqa: PLC0415
