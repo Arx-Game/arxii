@@ -352,21 +352,6 @@ class CmdClashCommitPullParsingTests(TestCase):
 
         self.assertEqual(cmd._pull_thread_str, "EmberStrand")
 
-    def test_pull_with_resonance_is_refused_with_the_burn_usage(self) -> None:
-        """resonance= no longer names a burn (#5347): the clash refuses it, not ignores it."""
-        from unittest.mock import MagicMock
-
-        from commands.combat import CmdClashCommit
-        from commands.exceptions import CommandError
-
-        cmd = CmdClashCommit.__new__(CmdClashCommit)
-        cmd.caller = MagicMock()
-        cmd.args = "Goblin with Fireball pull=EmberStrand resonance=Flame"
-        cmd._parsed = False
-
-        with self.assertRaisesMessage(CommandError, "burn=<resonance>:<points>"):
-            cmd._parse_args()
-
     def test_parse_no_pull_sets_none(self) -> None:
         """Absence of pull= leaves _pull_thread_str as None."""
         from unittest.mock import MagicMock

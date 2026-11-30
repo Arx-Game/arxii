@@ -411,7 +411,11 @@ class BurningResonanceOutOfCombat(_BurningResonance):
         )
 
         self.assertIn("burn=<resonance>:<points>", bare)
-        self.assertIn("burn=<resonance>:<points>", keyword)
+        self.assertIn(
+            "A cast does not take resonance=. Write burn=<resonance>:<points>, "
+            "with a whole number of points, 0 or more.",
+            keyword,
+        )
         self.assertEqual(self.balance(ysmay, resonance), 10)
 
 
@@ -775,6 +779,22 @@ class BurningResonanceInCombat(_BurningResonance):
         self.assertEqual(self.resolve_watching_the_curve(), [4])
         engagement.refresh_from_db()
         self.assertEqual(engagement.intensity_modifier - before, 20)
+
+    def test_a_clash_with_the_resonance_keyword_is_refused_with_the_usage(self) -> None:
+        """resonance= is not a way to name a burn on a clash either (#5347)."""
+        ysmay, _engagement = self.fighter()
+        resonance = ResonanceFactory(affinity=self.primal)
+        thread = self.thread_for(ysmay, resonance)
+
+        told = self.telnet(
+            ysmay,
+            f"clash {self.opponent.name} with {self.technique.name} "
+            f"pull={thread.name} resonance={resonance.name}",
+        )
+
+        self.assertIn("A cast does not take resonance=. Write burn=<resonance>:<points>", told)
+        self.assertEqual(self.balance(ysmay, resonance), 10)
+        self.assertFalse(CombatPull.objects.filter(participant__character_sheet=ysmay.sheet_data))
 
     def clash_ref(self) -> dict:
         return {

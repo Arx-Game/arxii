@@ -257,15 +257,6 @@ class CmdDeclareTechniquePullParseTests(TestCase):
             kwargs = cmd.resolve_action_args()
         self.assertNotIn("cast_pull", kwargs)
 
-    def test_resonance_keyword_is_refused_with_the_burn_usage(self) -> None:
-        """resonance= no longer names a burn (#5347): it is refused, not silently ignored."""
-        cmd = self._make_cmd(f"Firebolt pull={self.thread.name} resonance={self.resonance.name}")
-        with (
-            patch.object(cmd, "_resolve_technique_id", return_value=1),
-            self.assertRaisesMessage(CommandError, "burn=<resonance>:<points>"),
-        ):
-            cmd.resolve_action_ref()
-
     def test_unknown_thread_raises(self) -> None:
         """pull= with a thread name that doesn't exist for the caster raises CommandError."""
         cmd = self._make_cmd("Firebolt pull=NoSuchThreadXXX")
