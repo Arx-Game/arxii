@@ -77,6 +77,7 @@ def hold_for_consent(
     nobody. ``perk_name`` names the vow that offers it.
     """
     from world.conditions.services import _invalidate_condition_handler  # noqa: PLC0415
+    from world.magic.services.edges import is_mend_technique  # noqa: PLC0415
 
     instance.is_suppressed = True
     instance.suppressed_until = None
@@ -86,9 +87,10 @@ def hold_for_consent(
     _invalidate_condition_handler(bearer)
 
     healer = display_name_of(offered_by)
+    reached = "mended you" if is_mend_technique(technique) else "reached you"
     offer = f"{perk_name} also offers" if perk_name else "also offers"
     line = (
-        f"{healer}'s {technique.name} mended you. Their vow perk {offer} "
+        f"{healer}'s {technique.name} {reached}. Their vow perk {offer} "
         f"{condition_display_name(instance)}. Accept the nudge or decline it. "
         "Decline, and you keep the heal."
     )

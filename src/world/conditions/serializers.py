@@ -244,6 +244,7 @@ class ConditionInstanceSerializer(serializers.ModelSerializer):
     # Source info (who/what caused this)
     source_character_name = serializers.SerializerMethodField()
     source_technique_name = serializers.SerializerMethodField()
+    source_technique_is_mend = serializers.SerializerMethodField()
     source_vow_name = serializers.SerializerMethodField()
     source_description = serializers.SerializerMethodField()
 
@@ -286,6 +287,7 @@ class ConditionInstanceSerializer(serializers.ModelSerializer):
             # Source
             "source_character_name",
             "source_technique_name",
+            "source_technique_is_mend",
             "source_vow_name",
             "source_description",
         ]
@@ -311,6 +313,12 @@ class ConditionInstanceSerializer(serializers.ModelSerializer):
         if obj.source_technique:
             return obj.source_technique.name
         return None
+
+    def get_source_technique_is_mend(self, obj: ConditionInstance) -> bool:
+        """Whether the source technique carries the Mend function (it heals), #5347."""
+        from world.magic.services.edges import is_mend_technique  # noqa: PLC0415
+
+        return obj.source_technique is not None and is_mend_technique(obj.source_technique)
 
     def get_source_description(self, obj: ConditionInstance) -> str:
         """The source's free-text description. A condition a worn item gave (#5074) reads the
