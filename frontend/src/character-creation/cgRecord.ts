@@ -20,7 +20,7 @@
  */
 import type { RecordRow } from './folio/RecordRail';
 import { resolveFamilyPath, type CharacterDraft } from './types';
-import { composeFullName } from './utils';
+import { draftFullName } from './utils';
 
 export interface CgRecord {
   head: RecordRow[];
@@ -35,12 +35,10 @@ interface CgRecordOverrides {
 }
 
 export function cgRecord(draft: CharacterDraft, overrides: CgRecordOverrides = {}): CgRecord {
-  const data = draft.draft_data;
   const path = resolveFamilyPath(draft);
   const surname = draft.surname ?? '';
 
-  const firstName = data.first_name ?? '';
-  const name = composeFullName(firstName, surname, '');
+  const name = draftFullName(draft, '');
   const points = overrides.points ?? {
     spent: draft.cg_points_spent,
     remaining: draft.cg_points_remaining,

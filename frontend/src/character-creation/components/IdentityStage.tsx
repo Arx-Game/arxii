@@ -22,16 +22,16 @@ import { useCallback, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { ChapterLeaf, Field, Marginalia, Note, RecordRail, stageEyebrow } from '../folio';
 import { useCGExplanations, useDraftOffers, useUpdateDraft, useWorshippedBeings } from '../queries';
-import type { CharacterDraft } from '../types';
+import type { BeforeLeave, CharacterDraft } from '../types';
 import { Stage } from '../types';
-import { composeFullName } from '../utils';
+import { draftFullName } from '../utils';
 import { cgRecord } from '../cgRecord';
 import { useShownPicks } from '../useShownPicks';
 import { ChapterOffers } from './offers/ChapterOffers';
 
 interface IdentityStageProps {
   draft: CharacterDraft;
-  onRegisterBeforeLeave?: (check: () => Promise<boolean>) => (() => void) | void;
+  onRegisterBeforeLeave?: (check: BeforeLeave) => (() => void) | void;
 }
 
 interface IdentityFormValues {
@@ -69,25 +69,29 @@ export function IdentityStage({ draft, onRegisterBeforeLeave }: IdentityStagePro
     },
   });
 
-  const saveFields = useCallback(async () => {
-    if (!formState.isDirty) return true;
+  const saveFields = useCallback<BeforeLeave>(
+    async (options) => {
+      if (!formState.isDirty) return true;
 
-    try {
-      await updateDraft.mutateAsync({
-        draftId: draft.id,
-        data: {
-          draft_data: {
-            ...getValues(),
+      try {
+        await updateDraft.mutateAsync({
+          draftId: draft.id,
+          data: {
+            draft_data: {
+              ...getValues(),
+            },
           },
-        },
-      });
-      // Clear isDirty so a re-registered save doesn't resend unchanged values.
-      reset(getValues());
-      return true;
-    } catch {
-      return window.confirm('Failed to save. Discard changes and continue?');
-    }
-  }, [draft.id, updateDraft, formState.isDirty, getValues, reset]);
+        });
+        // Clear isDirty so a re-registered save doesn't resend unchanged values.
+        reset(getValues());
+        return true;
+      } catch {
+        if (options?.quiet) return false;
+        return window.confirm('Failed to save. Discard changes and continue?');
+      }
+    },
+    [draft.id, updateDraft, formState.isDirty, getValues, reset]
+  );
 
   useEffect(() => {
     if (!onRegisterBeforeLeave) return;
@@ -98,9 +102,7 @@ export function IdentityStage({ draft, onRegisterBeforeLeave }: IdentityStagePro
   }, [onRegisterBeforeLeave, saveFields]);
 
   // The first name is asked on the Origin leaf (#4874); this stage shows how it renders.
-  const localFirstName = draftData.first_name ?? '';
-  const familyName = draft.family?.name ?? '';
-  const fullNamePreview = composeFullName(localFirstName, familyName, '');
+  const fullNamePreview = draftFullName(draft, '');
 
   const rail = (
     <>

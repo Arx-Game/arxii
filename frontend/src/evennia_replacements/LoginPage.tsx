@@ -104,12 +104,16 @@ export function LoginPage() {
           value={login}
           onChange={(e) => setLogin(e.target.value)}
           placeholder="Username or Email"
+          aria-label="Username or Email"
+          autoComplete="username"
         />
         <Input
           type="password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           placeholder="Password"
+          aria-label="Password"
+          autoComplete="current-password"
         />
         <SubmitButton
           className="w-full"

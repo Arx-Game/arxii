@@ -41,7 +41,7 @@ import {
 } from '../queries';
 import type { ApplicationStatus, CharacterDraft } from '../types';
 import { resolveFamilyPath, Stage, STAGE_LABELS } from '../types';
-import { composeFullName } from '../utils';
+import { draftFullName } from '../utils';
 
 /** How one distinction entry arrived, for the record ledger (#3675 fix round 3):
  * a choice pick wins the label over a bundled/carried one when an entry
@@ -110,7 +110,7 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
   const familyName =
     path === 'named' ? (draftData.new_family_name ?? '') : (draft.family?.name ?? '');
   const familyDisplay = path === 'none' ? 'Unknown' : familyName;
-  const fullName = composeFullName(draftData.first_name, familyName, 'Unnamed Character');
+  const fullName = draftFullName(draft, 'Unnamed Character');
   // The night plate and the status lines name the character by the first name alone.
   const plateName = draftData.first_name?.trim() || fullName;
 

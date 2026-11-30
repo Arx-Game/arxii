@@ -711,6 +711,28 @@ class DistinctionStatBonusTests(TestCase):
         base = STAT_CREATION_BUDGET
         assert draft.calculate_stat_budget() == base - 10
 
+    def test_penalty_under_a_whole_point_takes_nothing(self):
+        """A -7 is less than one stat point, so it takes none; -15 takes one (#5369)."""
+        small = DistinctionFactory()
+        DistinctionEffectFactory(
+            distinction=small,
+            target=self.strength_type,
+            value_per_rank=-7,
+            description="",
+        )
+        large = DistinctionFactory()
+        DistinctionEffectFactory(
+            distinction=large,
+            target=self.agility_type,
+            value_per_rank=-15,
+            description="",
+        )
+        draft = CharacterDraftFactory()
+        self._add_distinction_to_draft(draft, small)
+        self._add_distinction_to_draft(draft, large)
+        assert draft.get_stat_bonuses_from_distinctions() == {"strength": 0, "agility": -10}
+        assert draft.calculate_stat_budget() == STAT_CREATION_BUDGET - 10
+
     def test_stacking_bonuses_increase_budget(self):
         """Multiple distinction bonuses stack and increase budget."""
         d1 = DistinctionFactory()

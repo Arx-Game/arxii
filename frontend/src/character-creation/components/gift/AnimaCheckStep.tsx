@@ -36,6 +36,8 @@ interface AnimaCheckStepProps {
   /** GiftStage's shared react-hook-form register — a single beforeLeave save
    * covers ritual name + motif + glimpse. */
   register: UseFormRegister<GiftFormValues>;
+  /** Called when the player sets either list, so the funnel keeps the step open. */
+  onPick?: () => void;
 }
 
 /** One category of a dropdown: its heading and the options under it, in the order given. */
@@ -100,7 +102,7 @@ function PickSelect({ id, label, value, suggested, groups, onChange }: PickSelec
   );
 }
 
-export function AnimaCheckStep({ draft, register }: AnimaCheckStepProps) {
+export function AnimaCheckStep({ draft, register, onPick }: AnimaCheckStepProps) {
   const updateDraft = useUpdateDraft();
   const { data: copy } = useCGExplanations();
   const { data: statDefinitions } = useStatDefinitions();
@@ -160,6 +162,7 @@ export function AnimaCheckStep({ draft, register }: AnimaCheckStepProps) {
   );
 
   const handleStatChange = (value: number) => {
+    onPick?.();
     updateDraft.mutate({
       draftId: draft.id,
       data: { draft_data: { anima_check_stat_id: value } },
@@ -167,6 +170,7 @@ export function AnimaCheckStep({ draft, register }: AnimaCheckStepProps) {
   };
 
   const handleSkillChange = (value: number) => {
+    onPick?.();
     updateDraft.mutate({
       draftId: draft.id,
       data: { draft_data: { anima_check_skill_id: value } },
