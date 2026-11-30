@@ -179,15 +179,19 @@ def _capped_shares(
     return _shared_amounts(capped_by_part, ceiling)
 
 
-def resolve_burn(
+def resolve_burn(  # noqa: PLR0913 - one burn's inputs, all keyword
     *,
     sheet: CharacterSheet,
     parts: Sequence[BurnPartRequest],
     runtime_intensity: int,
     pull_costs: Mapping[int, int],
     situation_ctx: SituationContext | None = None,
+    ceiling_room: int | None = None,
 ) -> BurnResult:
     """Cap, share, roll and value a burn of several resonances. Debits nothing.
+
+    ``ceiling_room`` is what is left of the one ceiling when part of it was already burned
+    (a fight's declared burn, #5347); the parts share that instead of the whole ceiling.
 
     ``pull_costs`` is what the pull's own cost takes from each resonance (resonance id to
     points), so a part never burns what the pull needs. The caller passes each part's
@@ -214,7 +218,8 @@ def resolve_burn(
         _burn_rate(sheet, part.resonance)
 
     ceiling = burn_ceiling(runtime_intensity, config)
-    shares = _capped_shares(sheet, parts, ceiling, pull_costs)
+    room = ceiling if ceiling_room is None else max(min(ceiling, ceiling_room), 0)
+    shares = _capped_shares(sheet, parts, room, pull_costs)
     check_result = None
     reach_percent = 0
     if sum(shares) > 0:
@@ -314,6 +319,30 @@ def burn_message(result: BurnResult, part: BurnPartResult) -> str:
     if part.hasty_fall and part.reached > 0:
         return f"{line}; it falls at the pair rate to {part.valuation.valued_points}."
     return f"{line}."
+
+
+def debit_burn_parts(sheet: CharacterSheet, result: BurnResult) -> None:
+    """Debit a burn no pull carries: each part's reached points from her balance (#5347).
+
+    For a Compulsion's part forced into a fight cast at resolution, after the pull was
+    already paid at declaration. A place's part (``from_place``) debits nothing. The rows are
+    locked, and a part never takes more than the balance holds now.
+    """
+    owed = {
+        part.resonance.pk: part.reached
+        for part in result.parts
+        if part.reached > 0 and not part.from_place
+    }
+    if not owed:
+        return
+    with transaction.atomic():
+        for row in (
+            CharacterResonance.objects.select_for_update()
+            .filter(character_sheet=sheet, resonance_id__in=owed)
+            .order_by("resonance_id")
+        ):
+            row.balance -= min(row.balance, owed[row.resonance_id])
+            row.save(update_fields=["balance"])
 
 
 def announce_burn(character: ObjectDB, result: BurnResult) -> None:

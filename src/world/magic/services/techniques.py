@@ -1495,11 +1495,11 @@ def apply_place_second_stage(  # noqa: PLR0913 - one cast's inputs
             burn = replace(
                 resolve_burn(
                     sheet=sheet,
-                    parts=with_forced_part((), forced),
+                    parts=with_forced_part((), (forced,)),
                     runtime_intensity=runtime_intensity,
                     pull_costs={},
                 ),
-                forced=forced,
+                forced=(forced,),
             )
             announce_burn(character, burn)
             current = CharacterAnima.objects.filter(character_id=character.pk).first()
@@ -1759,8 +1759,9 @@ def _resolve_cast_burn(  # noqa: PLR0913 - the cast's burn inputs, all keyword
     second stage of forces its own resonance into any deliberate cast, with or without a
     pull (``place_forced_burn``); a Compulsion that wants a resonance worked into her magic
     forces one of hers into a cast with a pulled thread. One resist roll per cast: the
-    place's roll, when a place tested the cast, also decides the Compulsion. The cast takes
-    the larger forced part. It joins her own parts under one ceiling and one strain roll.
+    place's roll, when a place tested the cast, also decides the Compulsion. The two shares
+    add (owner ruling 2026-11-30). They join her own parts under one ceiling and one strain
+    roll.
 
     Raises ``ResonanceBurnUnavailable`` when no strain check is designated, so the
     cast is refused before anything is spent.
@@ -1772,7 +1773,7 @@ def _resolve_cast_burn(  # noqa: PLR0913 - the cast's burn inputs, all keyword
     from world.magic.services.burn import resolve_burn  # noqa: PLC0415
     from world.magic.services.forced_burn import (  # noqa: PLC0415
         compelled_burn,
-        larger_forced,
+        forcing,
         with_forced_part,
     )
     from world.magic.services.place_conditions import (  # noqa: PLC0415
@@ -1795,7 +1796,7 @@ def _resolve_cast_burn(  # noqa: PLR0913 - the cast's burn inputs, all keyword
         if cast_pull is not None
         else None
     )
-    forced = larger_forced(place_forced, compulsion_forced)
+    forced = forcing(place_forced, compulsion_forced)
     parts = with_forced_part(cast_pull.burn_parts if cast_pull is not None else (), forced)
     if not parts or sum(part.points for part in parts) <= 0:
         return None
@@ -1820,19 +1821,24 @@ def _resolve_cast_burn(  # noqa: PLR0913 - the cast's burn inputs, all keyword
     return replace(result, forced=forced)
 
 
-def _place_burn_in_a_fight(
+def _place_burn_in_a_fight(  # noqa: PLR0913 - the cast's burn inputs, all keyword
     *,
     character: ObjectDB,
     declared: BurnResult | None,
     place_resists: Sequence[PlaceResist],
     runtime_intensity: int,
     situation_ctx: object | None = None,
+    cast_affinity_id: int | None = None,
 ) -> BurnResult | None:
-    """The burn part a place forces into a combat cast at resolution (#3771, #5347), or None.
+    """What a place's roll forces into a combat cast at resolution (#3771, #5347), or None.
 
     A fight's own burn was resolved, rolled and debited at declaration; the place's resist
-    rolls when the cast resolves. Its forced part takes what the declared burn left of the
-    one ceiling, and its strain roll is made now. Nothing is debited: the place supplies it.
+    rolls when the cast resolves, and that roll is the cast's one resist roll. It forces the
+    place's share, supplied by the place, plus the share a resonance Compulsion on her reads
+    from the same outcome when she declared a thread pull this round, out of her balance (the
+    two add, owner ruling 2026-11-30; the declaration skipped the Compulsion's own roll). Both
+    parts share what the declared burn left of the one ceiling and one strain roll made now.
+    The Compulsion's part is debited when the cast goes ahead (``_charge_unpulled_burn``).
     """
     sheet = _get_character_sheet(character)
     if sheet is None or not place_resists:
@@ -1840,18 +1846,33 @@ def _place_burn_in_a_fight(
     from world.combat.services.encounter.config import get_strain_config  # noqa: PLC0415
     from world.covenants.perks.context import SituationContext  # noqa: PLC0415
     from world.magic.services.burn import burn_ceiling, resolve_burn  # noqa: PLC0415
-    from world.magic.services.forced_burn import with_forced_part  # noqa: PLC0415
-    from world.magic.services.place_conditions import place_forced_burn  # noqa: PLC0415
+    from world.magic.services.forced_burn import (  # noqa: PLC0415
+        compelled_burn,
+        forcing,
+        with_forced_part,
+    )
+    from world.magic.services.place_conditions import (  # noqa: PLC0415
+        place_forced_burn,
+        place_roll_for_cast,
+    )
+    from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
 
-    forced = place_forced_burn(sheet, place_resists, runtime_intensity)
-    if forced is None:
+    compulsion = None
+    if _pulled_this_round(character):
+        compulsion = compelled_burn(
+            sheet,
+            runtime_intensity=runtime_intensity,
+            scene=get_active_scene(character.location),
+            place_roll=place_roll_for_cast(place_resists, cast_affinity_id),
+        )
+    forced = forcing(place_forced_burn(sheet, place_resists, runtime_intensity), compulsion)
+    if not forced:
         return None
     room = burn_ceiling(runtime_intensity, get_strain_config()) - (
         declared.capped if declared is not None else 0
     )
     if room <= 0:
         return None
-    forced = replace(forced, points=min(forced.points, room))
     burn_ctx = (
         situation_ctx
         if isinstance(situation_ctx, SituationContext)
@@ -1863,8 +1884,37 @@ def _place_burn_in_a_fight(
         runtime_intensity=runtime_intensity,
         pull_costs={},
         situation_ctx=burn_ctx,
+        ceiling_room=room,
     )
     return replace(result, forced=forced)
+
+
+def _pulled_this_round(character: ObjectDB) -> bool:
+    """Whether she declared a thread pull in her fight this round (a Compulsion forces only a
+    cast she makes with a pulled thread)."""
+    from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415
+
+    try:
+        return bool(character.combat_pulls.active())
+    except ObjectDoesNotExist:
+        return False
+
+
+def _charge_unpulled_burn(
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - the caster's game object, as use_technique
+    burn: BurnResult,
+) -> None:
+    """Debit and tell a burn no pull of this cast carries: what a failed resist forced.
+
+    A place's part debits nothing. A Compulsion's part forced into a fight cast at resolution
+    comes out of her balance now (``debit_burn_parts``).
+    """
+    from world.magic.services.burn import announce_burn, debit_burn_parts  # noqa: PLC0415
+
+    sheet = _get_character_sheet(character)
+    if sheet is not None:
+        debit_burn_parts(sheet, burn)
+    announce_burn(character, burn)
 
 
 def _joined_burns(declared: BurnResult | None, place: BurnResult | None) -> BurnResult | None:
@@ -1879,7 +1929,7 @@ def _joined_burns(declared: BurnResult | None, place: BurnResult | None) -> Burn
         capped=declared.capped + place.capped,
         reach_percent=declared.reach_percent,
         check_result=declared.check_result,
-        forced=place.forced,
+        forced=(*declared.forced, *place.forced),
     )
 
 
@@ -1916,6 +1966,7 @@ def _cast_burns(  # noqa: PLR0913 - the cast's burn inputs, all keyword
         place_resists=place_resists,
         runtime_intensity=runtime_intensity,
         situation_ctx=situation_ctx,
+        cast_affinity_id=cast_affinity_id,
     )
     return place, _joined_burns(declared, place), threads
 
@@ -2144,11 +2195,9 @@ def _prepare_technique_cast(  # noqa: PLR0913
             .build()
         )
     elif burn_result is not None:
-        # A burn with no pull is one a place forced (#3771, #5347): nothing is debited, so
-        # she is told of it here, once the pre-cast event has let the cast through.
-        from world.magic.services.burn import announce_burn  # noqa: PLC0415
-
-        announce_burn(character, burn_result)
+        # A burn with no pull of this cast is one a failed resist forced (#3771, #5347),
+        # charged and told here, once the pre-cast event has let the cast through.
+        _charge_unpulled_burn(character, burn_result)
     return _CastPreparation(
         effective_targets,
         caster_room,

@@ -617,7 +617,7 @@ def _resolve_combat_burn(
     (#5347). A pull declared on its own, and an automatic defensive pull, are never forced.
     One resist roll per cast: when a place tests the cast's affinity, its roll at resolution
     is the cast's one roll and decides what is forced (``_place_burn_in_a_fight``), so the
-    Compulsion does not roll here.
+    Compulsion does not roll here; its share is read from that roll and debited then.
 
     Raises:
         ActionDispatchError(BURN_UNAVAILABLE): No strain check type is designated.
@@ -652,7 +652,7 @@ def _resolve_combat_burn(
         if forcible and not _place_tests_cast(sheet, technique)
         else None
     )
-    parts = with_forced_part(cast_pull.burn_parts, forced)
+    parts = with_forced_part(cast_pull.burn_parts, (forced,) if forced is not None else ())
     if sum(part.points for part in parts) <= 0:
         return None
     try:
@@ -673,7 +673,7 @@ def _resolve_combat_burn(
     except ConversionMappingError as exc:
         raise ActionDispatchError(ActionDispatchError.BURN_NO_FALL_RATE) from exc
     # The forced line is told with the debit (announce_burn), never before it.
-    return replace(result, forced=forced)
+    return replace(result, forced=(forced,) if forced is not None else ())
 
 
 def _resolve_emergency_draw(

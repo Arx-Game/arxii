@@ -79,9 +79,9 @@ class BurnResult:
     ``ceiling`` is the one most she may burn at this intensity, shared by every part.
     ``capped`` is the capped total of the parts. ``reach_percent`` is what the one strain
     roll let her reach of each part. ``check_result`` is None when nothing could be reached
-    (a zero cap), so no check was rolled. ``forced`` is the burn a failed resist against a
-    resonance Compulsion added (#5347); ``announce_burn`` tells her of it with the debit, so a
-    refused or cancelled cast never does.
+    (a zero cap), so no check was rolled. ``forced`` is every burn a failed resist added (#5347):
+    a resonance Compulsion's and a place's, which add; ``announce_burn`` tells her of them with
+    the debit, so a refused or cancelled cast never does.
     """
 
     parts: tuple[BurnPartResult, ...]
@@ -89,7 +89,7 @@ class BurnResult:
     capped: int
     reach_percent: int
     check_result: CheckResult | None = None
-    forced: ForcedBurn | None = None
+    forced: tuple[ForcedBurn, ...] = ()
 
     @property
     def reached(self) -> int:

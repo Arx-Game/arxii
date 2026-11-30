@@ -227,3 +227,84 @@ class SafeAmountProperties(HypothesisTestCase):
         assert moved == max(1, surplus * percent // 100)
         if (surplus, percent) == (3, 70):
             assert moved == 2
+
+
+class PlaceForcedBurnProperties(HypothesisTestCase):
+    """Rule 11 and the owner's rulings of 2026-11-30 on what a place forces into a cast.
+
+    Rule 11: the surplus is "higher than 0, in the case of a room's affinity fucking with you".
+    The ruling on two forced shares: "logically it should probably be cumulative ... One of our
+    Evil Gals who is deep into Abyssal corruption also going to a deeply Abyssal place is
+    probably gonna really be struggling."
+    """
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        Affinity.objects.clear_cache()
+        cls.celestial, cls.primal, cls.abyssal = ensure_conversion_pairs()
+        cls.abyss_resonance = ResonanceFactory(name="Forced place abyss", affinity=cls.abyssal)
+        cls.primal_resonance = ResonanceFactory(name="Forced place primal", affinity=cls.primal)
+
+    @settings(max_examples=25, deadline=None)
+    @given(own=points, place=st.integers(1, 60), control=stats, intensity=stats)
+    @example(own=0, place=5, control=40, intensity=0)
+    def test_a_place_part_is_all_past_the_safe_amount(
+        self, own: int, place: int, control: int, intensity: int
+    ) -> None:
+        """Whatever her control spares, every Abyssal point a place forced is surplus."""
+        from dataclasses import replace
+
+        sheet = CharacterSheetFactory()
+        place_part = replace(_part(self.abyss_resonance, place), from_place=True)
+        burn = BurnResult(
+            parts=(_part(self.abyss_resonance, own), place_part),
+            ceiling=own + place,
+            capped=own + place,
+            reach_percent=100,
+        )
+        amount = safe_amount(
+            sheet=sheet,
+            threads=(),
+            burn=burn,
+            control=control,
+            intensity=intensity,
+            waived=False,
+        )
+        self.assertGreaterEqual(amount.surplus, place)
+
+    @given(place=st.integers(0, 60), compelled=st.integers(0, 60), same=st.booleans())
+    @example(place=5, compelled=4, same=True)
+    def test_a_place_and_a_compulsion_force_their_shares_together(
+        self, place: int, compelled: int, same: bool
+    ) -> None:
+        """The two forced shares add: the cast takes the place's points plus the Compulsion's,
+        the place's as its own part supplied by the place, and one line per resonance."""
+        from world.magic.services.forced_burn import (
+            ForcedBurn,
+            forced_lines,
+            forcing,
+            with_forced_part,
+        )
+
+        compelled_resonance = self.abyss_resonance if same else self.primal_resonance
+
+        def forced(resonance, amount: int, *, from_place: bool) -> ForcedBurn:
+            return ForcedBurn(
+                resonance=resonance,
+                points=amount,
+                check_result=None,  # type: ignore[arg-type]  # the roll is not read here
+                band=None,
+                line="",
+                from_place=from_place,
+            )
+
+        rows = forcing(
+            forced(self.abyss_resonance, place, from_place=True),
+            forced(compelled_resonance, compelled, from_place=False),
+        )
+        parts = with_forced_part((), rows)
+
+        self.assertEqual(sum(part.points for part in parts), place + compelled)
+        self.assertEqual(sum(part.points for part in parts if part.from_place), place)
+        expected_lines = len({row.resonance.pk for row in rows})
+        self.assertEqual(len(forced_lines(rows)), expected_lines)

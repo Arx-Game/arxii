@@ -12,8 +12,8 @@ names the resonance.
 
 One resist roll per cast: when a place tested the cast, its roll is the one roll, and the
 Compulsion reads its band from that outcome instead of rolling (``compelled_burn(place_roll=)``).
-A cast takes one forced part, the larger of the two. A Compulsion's part is carried by the
-pull, so a cast with no pulled thread is forced only by a place.
+The two shares add (owner ruling 2026-11-30): a cast takes both forced parts. A Compulsion's
+part is carried by the pull, so a cast with no pulled thread is forced only by a place.
 """
 
 from __future__ import annotations
@@ -157,42 +157,59 @@ def compelled_burn(
     )
 
 
-def larger_forced(*forced: ForcedBurn | None) -> ForcedBurn | None:
-    """The one forced part a cast takes: the largest that forces anything."""
-    forcing = [row for row in forced if row is not None and row.points > 0]
-    return max(forcing, key=lambda row: row.points, default=None)
+def forcing(*forced: ForcedBurn | None) -> tuple[ForcedBurn, ...]:
+    """Every forced part a cast takes: the place's and the Compulsion's add (owner ruling
+    2026-11-30, "logically it should probably be cumulative"). Those that force nothing drop."""
+    return tuple(row for row in forced if row is not None and row.points > 0)
 
 
 def with_forced_part(
-    parts: Sequence[BurnPartRequest], forced: ForcedBurn | None
+    parts: Sequence[BurnPartRequest], forced: Sequence[ForcedBurn]
 ) -> tuple[BurnPartRequest, ...]:
-    """``parts`` with the forced burn added: a part of its resonance is raised, else appended."""
-    if forced is None or forced.points <= 0:
-        return tuple(parts)
-    merged: list[BurnPartRequest] = []
-    found = False
-    for part in parts:
-        # A place's part is never hers: it stays its own part, and nothing is debited for it.
-        if part.resonance.pk == forced.resonance.pk and not forced.from_place:
-            part = replace(part, points=part.points + forced.points, forced=True)  # noqa: PLW2901
-            found = True
-        merged.append(part)
-    if not found:
-        merged.append(
-            BurnPartRequest(
-                forced.resonance, forced.points, forced=True, from_place=forced.from_place
-            )
+    """``parts`` with each forced burn added: her own part of its resonance is raised, else a
+    part is appended. A place's part is never hers, so it stays its own part (nothing is
+    debited for it), and a Compulsion's part never joins it."""
+    merged = list(parts)
+    for row in forced:
+        if row.points <= 0:
+            continue
+        index = next(
+            (
+                i
+                for i, part in enumerate(merged)
+                if part.resonance.pk == row.resonance.pk
+                and not part.from_place
+                and not row.from_place
+            ),
+            None,
         )
+        if index is None:
+            merged.append(
+                BurnPartRequest(row.resonance, row.points, forced=True, from_place=row.from_place)
+            )
+        else:
+            part = merged[index]
+            merged[index] = replace(part, points=part.points + row.points, forced=True)
     return tuple(merged)
+
+
+def forced_lines(forced: Sequence[ForcedBurn]) -> tuple[str, ...]:
+    """What the caster is told of what was forced: one line per resonance, in order."""
+    named: dict[int, str] = {}
+    for row in forced:
+        if row.points > 0:
+            named.setdefault(row.resonance.pk, FORCED_LINE.format(resonance=row.resonance.name))
+    return tuple(named.values())
 
 
 def announce_forced_burn(
     character: ObjectDB,  # noqa: OBJECTDB_PARAM - the caster's character, as announce_burn takes
-    forced: ForcedBurn | None,
+    forced: Sequence[ForcedBurn],
 ) -> None:
-    """Tell the caster what was forced into her cast, once the cast commits."""
-    if forced is None or forced.points <= 0:
+    """Tell the caster what was forced into her cast, once the cast commits: one line per
+    resonance, so a place and a Compulsion forcing the same one read as one line."""
+    lines = forced_lines(forced)
+    if not lines:
         return
-    line = forced.line
 
-    transaction.on_commit(lambda: character.msg(line))
+    transaction.on_commit(lambda: [character.msg(line) for line in lines])
