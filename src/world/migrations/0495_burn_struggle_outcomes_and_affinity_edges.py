@@ -405,15 +405,6 @@ class Migration(migrations.Migration):
         ),
         migrations.AddField(
             model_name="conditioninstance",
-            name="last_rallied_at",
-            field=models.DateTimeField(
-                blank=True,
-                help_text="When a Rally outside a fight last reached this instance (#5353). Outside a fight a hold may be rallied once a minute, the same limit as a struggle. Set by the game, not by staff.",
-                null=True,
-            ),
-        ),
-        migrations.AddField(
-            model_name="conditioninstance",
             name="rounds_held",
             field=models.PositiveIntegerField(
                 db_default=0,

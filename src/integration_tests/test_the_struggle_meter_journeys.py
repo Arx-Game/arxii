@@ -234,7 +234,7 @@ class OneRallyOutsideAFight(_HeldByACharm):
 
         told = self.rally_at("Success")
 
-        self.assertIn("They were rallied a moment ago. Give it a moment.", told)
+        self.assertIn("You must wait before acting again.", told)
 
     def test_a_rally_eases_by_its_row_and_by_the_bond(self) -> None:
         """Rules 6 and 7: an ease of 2 on the row, plus 1 per point of Hobb's depth (3) with

@@ -1904,15 +1904,6 @@ class ConditionInstance(SharedMemoryModel):
             "break-free attempt and consumed (reset to 0) on use."
         ),
     )
-    last_rallied_at = models.DateTimeField(
-        null=True,
-        blank=True,
-        help_text=(
-            "When a Rally outside a fight last reached this instance (#5353). Outside a "
-            "fight a hold may be rallied once a minute, the same limit as a struggle. Set "
-            "by the game, not by staff."
-        ),
-    )
     rallied = models.BooleanField(
         default=False,
         db_default=False,

@@ -1012,9 +1012,8 @@ relationship depth with her), and in a fight `inspires`, `grants_free_dig_deeps`
 `restores_summon_morale`; the surge and the named resonance's kindling are unchanged. In a fight
 the Rally is declared on the helper's social action (`CombatRoundAction.rally_target`, #3771),
 rolled at resolution (`world.combat.services.declarations.rally._resolve_rally`); outside a fight
-it rolls at once, once a minute per hold (`ConditionInstance.last_rallied_at`, refused with "They
-were rallied a moment ago. Give it a moment."), and the helper's own Rally try below applies too
-(`last_rally_attempt_at`; one a scene round). A place condition is moved by its own rule, not by
+it rolls at once. Its one limit is the turn-aware Rally try below
+(`ConditionInstance.last_rally_attempt_at`): one a scene round, else once a minute per condition. A place condition is moved by its own rule, not by
 the outcome rows (below). A Rally on a compelled ally steadies her too (combat docs,
 Steadying). `apply_rally_to_hold` is what both contexts do to the hold.
 ## Break Free and Rally (#2706, #3771) [BUILT & WIRED]

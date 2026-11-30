@@ -622,16 +622,13 @@ def _declare_rally_in_fight(participant: Any, kwargs: dict[str, Any]) -> ActionR
 def _rally_out_of_fight(actor: ObjectDB, target: ObjectDB, name: str) -> ActionResult:
     """A Rally outside a fight rolls now against the worst hold on her.
 
-    Two limits run side by side until they are unified: the hold's own once-a-minute Rally
-    stamp (``last_rallied_at``, #5354) and the helper's turn-aware try (``_spend_rally_try``,
-    #3771: one a scene round, else once a minute on ``last_rally_attempt_at``).
+    The one limit is the turn-aware try (``_spend_rally_try``): one a scene round, else
+    once a minute per condition on ``ConditionInstance.last_rally_attempt_at``.
     """
     from world.checks.services import perform_check_with_modifiers  # noqa: PLC0415
     from world.conditions.rally import (  # noqa: PLC0415
         apply_rally_to_hold,
-        rallied_too_recently,
         rally_check,
-        stamp_rallied,
     )
     from world.conditions.services import struggle_situation  # noqa: PLC0415
     from world.conditions.struggle_outcomes import rally_outcome_for  # noqa: PLC0415
@@ -640,14 +637,9 @@ def _rally_out_of_fight(actor: ObjectDB, target: ObjectDB, name: str) -> ActionR
     if check is None or check.hold is None:
         return ActionResult(success=False, message="They don't seem to be fighting anything.")
     hold = check.hold
-    if rallied_too_recently(hold):
-        return ActionResult(
-            success=False, message="They were rallied a moment ago. Give it a moment."
-        )
     refusal = _spend_rally_try(actor, hold)
     if refusal:
         return ActionResult(success=False, message=refusal)
-    stamp_rallied(hold)
     # Her conditions, gear and vow perks reach the rally like any struggle roll (#5353).
     result = perform_check_with_modifiers(
         actor,

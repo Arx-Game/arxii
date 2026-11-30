@@ -1618,7 +1618,7 @@ Persistent states that modify capabilities, checks, and resistances with stage p
   the struggle outcome rows (#5353, ADR-5347-E: `BreakFreeOutcomeAward`, `RallyOutcomeAward`,
   `ApplicationResistAward`, with defaults and readers in `conditions/struggle_outcomes.py`;
   `ConditionTemplate.break_free_tenths_per_severity`, `CompulsionResistBand.break_free_result`
-  / `break_free_severity`, `ConditionInstance.last_rallied_at`, `struggle_situation`,
+  / `break_free_severity`, `struggle_situation`,
   `break_free_effect`; the one Rally in `conditions/rally.py`, ADR-5347-D),
   `BreathHoldConfig` + `BreathHoldDurationAward` (held-breath rounds per outcome, #4741;
   `ConditionTemplate.holds_breath` / `breath_runs_out_condition` / `breaks_held_breath`,

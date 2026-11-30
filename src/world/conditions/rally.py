@@ -17,19 +17,13 @@ columns (inspired, free dig deeps, summon morale) and the surge.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import timedelta
 from typing import TYPE_CHECKING
-
-from django.utils import timezone
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from world.checks.models import CheckType
     from world.conditions.models import ConditionInstance, RallyOutcomeAward
-
-#: A Rally outside a fight reaches one hold once a minute: the struggle cooldown.
-_OUT_OF_FIGHT_SECONDS = 60
 
 
 @dataclass(frozen=True)
@@ -70,18 +64,6 @@ def rally_check(ally: ObjectDB) -> RallyCheck | None:  # noqa: OBJECTDB_PARAM - 
     if tuning is not None and tuning.check_type.is_active:
         return RallyCheck(tuning.check_type, RALLY_BASE_DIFFICULTY, None)
     return None
-
-
-def rallied_too_recently(hold: ConditionInstance) -> bool:
-    """Whether a Rally outside a fight reached *hold* within the last minute."""
-    last = hold.last_rallied_at
-    return last is not None and timezone.now() - last < timedelta(seconds=_OUT_OF_FIGHT_SECONDS)
-
-
-def stamp_rallied(hold: ConditionInstance) -> None:
-    """Record that a Rally outside a fight reached *hold* now (the once-a-minute limit)."""
-    hold.last_rallied_at = timezone.now()
-    hold.save(update_fields=["last_rallied_at"])
 
 
 def apply_rally_to_hold(
