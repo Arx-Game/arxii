@@ -157,16 +157,15 @@ class EncounterRetrieveQueryCountTests(_SharedSetupMixin, TestCase):
         # count.
         # The viewer's own Strike weapons (#4858) add one: the strike skills the attack
         # check types weight, read once for her own row only.
-        # The viewer's own compulsion (#4802) adds one: the movement config the steady
-        # plan reads (her active conditions come from the preloaded context). Own row
-        # only, so it does not scale with the participant count.
+        # The steady plan's movement-config read (#4802) is gone since #5347 folded
+        # Steadying into the one Rally action, so the viewer's own compulsion adds none.
         # The roster's persona names (#4802) add two: the sheets' worn personas and the
         # persona rows, read once for every participant.
         # The viewer's own fatigue capacities (#5093) add two, read once for all three
         # categories: the fatigue level bonus lane's baselines, and the FatigueConfig row
         # (a database that has no row re-reads it; a seeded one serves it from the
         # idmapper cache). Own row only, so it does not scale with the participant count.
-        with self.assertNumQueries(24):
+        with self.assertNumQueries(23):
             response = self.client.get(url)
         self.assertEqual(response.status_code, 200)
 

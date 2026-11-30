@@ -846,6 +846,8 @@ class ActionRegistryTests(TestCase):
             "endorse_anima_ritual",
             # #5280 - paying to change the picks of an anima ritual.
             "attune_anima_ritual",
+            # #5347 - the bearer accepting or declining a vow nudge held for consent.
+            "answer_condition_consent",
         }
         assert set(ACTIONS_BY_KEY.keys()) == expected_keys
 
