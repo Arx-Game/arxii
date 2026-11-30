@@ -3553,18 +3553,58 @@ def _round_dot_damage(dot: ConditionDamageOverTime, instance: ConditionInstance)
     return int(damage)
 
 
-def _apply_resonance_effects(instances: Sequence[ConditionInstance], ticks: int = 1) -> None:
-    """Push resonance or accrue corruption for every condition that carries such a row (#5347).
+def _pay_resonance_row(
+    sheet: "CharacterSheet", row: ConditionResonanceEffect, condition_name: str
+) -> str:
+    """Pay one resonance row once and return the line its bearer is told.
 
-    Loads every ``ConditionResonanceEffect`` of the instances' conditions and current stages in
-    one query. Each row moves ``amount`` (times the instance's effective severity when the row
-    scales with severity, times ``ticks``) for the bearer. A push goes through
-    ``grant_resonance``, so the earn rate and bonus roll apply; corruption goes through
-    ``accrue_corruption``. A bearer with no sheet is skipped. Callers pass only active,
-    unsuppressed instances (``get_active_conditions``), so a suppressed condition never acts.
-    The bearer is told one line per row once the enclosing transaction commits: what was pushed
-    into her aura (the amount the grant wrote, after the earn rate), or that the condition
-    added corruption (an accrual below a stage threshold says nothing else).
+    The line is empty for an action this does not know.
+
+    A push goes through ``grant_resonance`` (the earn rate and bonus roll apply) and corruption
+    through ``accrue_corruption``, each for the row's ``amount`` as authored.
+    """
+    from world.magic.constants import GainSource  # noqa: PLC0415
+    from world.magic.models import ResonanceGrant  # noqa: PLC0415
+    from world.magic.services.corruption import accrue_corruption  # noqa: PLC0415
+    from world.magic.services.resonance import grant_resonance  # noqa: PLC0415
+    from world.magic.types.corruption import CorruptionSource  # noqa: PLC0415
+
+    if row.action == ResonanceEffectAction.PUSH_AURA:
+        grants: list[ResonanceGrant] = []
+        grant_resonance(
+            sheet,
+            row.resonance,
+            row.amount,
+            source=GainSource.CONDITION_EFFECT,
+            ledger_out=grants,
+        )
+        return (
+            f"{condition_name} takes hold. "
+            f"{grants[0].amount} {row.resonance.name} enters your aura."
+        )
+    if row.action == ResonanceEffectAction.ACCRUE_CORRUPTION:
+        accrue_corruption(
+            character_sheet=sheet,
+            resonance=row.resonance,
+            amount=row.amount,
+            source=CorruptionSource.CONDITION_EFFECT,
+        )
+        return f"{condition_name} takes hold. It adds to your corruption."
+    return ""
+
+
+def _apply_resonance_effects(instances: Sequence[ConditionInstance]) -> None:
+    """Count a round for each condition with a resonance row, and pay the ones that held.
+
+    Called once at each round end with the bearer's active, unsuppressed instances (so a
+    suppressed condition counts nothing). Each instance with a ``ConditionResonanceEffect`` row,
+    on its condition or its current stage, gains one in ``rounds_held``. A row pays once, through
+    ``_pay_resonance_row``, when that count reaches its ``rounds_to_take_hold``. The condition
+    then ends through ``remove_condition`` when the count has reached the largest
+    ``rounds_to_take_hold`` among its rows, so a condition with two rows pays each at its own
+    round and ends after the last. A bearer with no sheet is skipped. The bearer is told once per
+    row, on commit: "<Condition> takes hold. <N> <Resonance> enters your aura." (the amount the
+    grant wrote, after the earn rate), or "<Condition> takes hold. It adds to your corruption."
     """
     if not instances:
         return
@@ -3577,12 +3617,8 @@ def _apply_resonance_effects(instances: Sequence[ConditionInstance], ticks: int 
     if not rows:
         return
     from world.conditions.serializers import condition_display_name  # noqa: PLC0415
-    from world.magic.constants import GainSource  # noqa: PLC0415
-    from world.magic.models import ResonanceGrant  # noqa: PLC0415
-    from world.magic.services.corruption import accrue_corruption  # noqa: PLC0415
-    from world.magic.services.resonance import grant_resonance  # noqa: PLC0415
-    from world.magic.types.corruption import CorruptionSource  # noqa: PLC0415
 
+    finished: list[ConditionInstance] = []
     for instance in instances:
         mine = [
             row
@@ -3590,39 +3626,21 @@ def _apply_resonance_effects(instances: Sequence[ConditionInstance], ticks: int 
             if row.condition_id == instance.condition_id
             or (instance.current_stage_id and row.stage_id == instance.current_stage_id)
         ]
-        if not mine:
-            continue
-        sheet = _chronic_tick_sheet(instance)
+        sheet = _chronic_tick_sheet(instance) if mine else None
         if sheet is None:
             continue
-        for row in mine:
-            scale = instance.effective_severity if row.scales_with_severity else 1
-            amount = row.amount * scale * ticks
-            if amount <= 0:
-                continue
-            name = condition_display_name(instance)
-            if row.action == ResonanceEffectAction.PUSH_AURA:
-                grants: list[ResonanceGrant] = []
-                grant_resonance(
-                    sheet,
-                    row.resonance,
-                    amount,
-                    source=GainSource.CONDITION_EFFECT,
-                    ledger_out=grants,
-                )
-                line = f"{name} pushes {grants[0].amount} {row.resonance.name} into your aura."
-            elif row.action == ResonanceEffectAction.ACCRUE_CORRUPTION:
-                accrue_corruption(
-                    character_sheet=sheet,
-                    resonance=row.resonance,
-                    amount=amount,
-                    source=CorruptionSource.CONDITION_EFFECT,
-                )
-                line = f"{name} adds corruption to {row.resonance.name}."
-            else:
-                continue
-            bearer = instance.target
-            transaction.on_commit(lambda bearer=bearer, line=line: bearer.msg(line))
+        instance.rounds_held += 1
+        instance.save(update_fields=["rounds_held"])
+        name = condition_display_name(instance)
+        for row in (r for r in mine if r.rounds_to_take_hold == instance.rounds_held):
+            line = _pay_resonance_row(sheet, row, name)
+            if line:
+                bearer = instance.target
+                transaction.on_commit(lambda bearer=bearer, line=line: bearer.msg(line))
+        if instance.rounds_held >= max(row.rounds_to_take_hold for row in mine):
+            finished.append(instance)
+    for instance in finished:
+        remove_condition(instance.target, instance.condition)
 
 
 def _process_round_tick(
@@ -4966,46 +4984,7 @@ def batch_chronic_effect_tick() -> ChronicTickSummary:
             if removed > 0:
                 summary.ticked += 1
 
-    _tick_resonance_effects_outside_rounds(summary)
     return summary
-
-
-def _tick_resonance_effects_outside_rounds(summary: ChronicTickSummary) -> None:
-    """Act each ``ConditionResonanceEffect`` once for a bearer who is not in a round (#5347).
-
-    A round end acts a resonance row for a bearer in a round, and the settled tick acts it for
-    a ROUNDS condition settled after a fight. Every other condition (an UNTIL_CURED nudge, a
-    timed or permanent one) has neither, so this daily pass acts its rows once. ROUNDS
-    conditions are left to the other two so no one is ticked twice, and a bearer who is in an
-    active round is left to that round's end.
-    """
-    from actions.round_context import get_active_round_context  # noqa: PLC0415
-
-    now = timezone.now()
-    carriers = (
-        ConditionInstance.objects.filter(resolved_at__isnull=True)
-        .exclude(condition__default_duration_type=DurationType.ROUNDS)
-        .filter(
-            Q(condition__conditionresonanceeffect_set__isnull=False)
-            | Q(current_stage__conditionresonanceeffect_set__isnull=False)
-        )
-        .filter(
-            Q(is_suppressed=False) | Q(suppressed_until__isnull=False, suppressed_until__lt=now)
-        )
-        .select_related("condition", "current_stage", "target")
-        .distinct()
-    )
-    ticking: list[ConditionInstance] = []
-    for instance in carriers:
-        sheet = _chronic_tick_sheet(instance)
-        if sheet is None:
-            continue
-        if get_active_round_context(sheet) is not None:
-            summary.active_round_skipped += 1
-            continue
-        ticking.append(instance)
-    _apply_resonance_effects(ticking)
-    summary.resonance_ticked += len(ticking)
 
 
 def _remove_expired_settled_effects(
@@ -5072,7 +5051,6 @@ def settled_effects_tick() -> SettledTickSummary:
         )
     )
 
-    ticking: list[ConditionInstance] = []
     for instance in live:
         if now - instance.last_settled_tick_at < period:
             continue
@@ -5082,7 +5060,6 @@ def settled_effects_tick() -> SettledTickSummary:
         if get_active_round_context(sheet) is not None:
             summary.active_round_skipped += 1
             continue
-        ticking.append(instance)
         total = sum(
             _round_dot_damage(dot, instance)
             for dot in rows
@@ -5093,9 +5070,6 @@ def settled_effects_tick() -> SettledTickSummary:
             summary.ticked += 1
         instance.last_settled_tick_at += period
         instance.save(update_fields=["last_settled_tick_at"])
-
-    # One settled tick per run, so a resonance row acts once for each ticking instance.
-    _apply_resonance_effects(ticking)
 
     return summary
 

@@ -1524,20 +1524,23 @@ class ConditionDamageOverTime(NaturalKeyMixin, ConditionOrStageEffect):
 
 
 class ConditionResonanceEffect(NaturalKeyMixin, ConditionOrStageEffect):
-    """Resonance or corruption a condition moves for its bearer each tick (#5347).
+    """Resonance or corruption a condition pays its bearer once, after it has held (#5347).
 
     A condition (or one stage of it) pushes some of a resonance into the bearer's aura, or
-    accrues corruption in it. A bearer in a round is acted on at each round end. Outside a round
-    the row acts once per settled tick for a ROUNDS condition settled after a fight, and once a
-    day (the ``conditions.chronic_daily`` task) for any other duration type, so an
-    until-cured nudge keeps pushing between scenes. ``amount`` is scaled by
-    the condition instance's severity when ``scales_with_severity`` is set. The push goes
-    through ``grant_resonance`` (the earn rate and bonus roll apply); corruption goes through
-    ``accrue_corruption``. Break Free ends the condition and so the effect.
+    accrues corruption in it, one time. It pays ``amount`` when the condition has been on the
+    bearer for ``rounds_to_take_hold`` rounds, and then the condition ends. Break Free before
+    that ends the condition and pays nothing. Rounds are combat or scene rounds only: a
+    condition counts a round at each round end (``ConditionInstance.rounds_held``), and
+    nothing is paid between scenes, so no one earns resonance by leaving a condition on.
+    The push goes through ``grant_resonance`` (the earn rate and bonus roll apply); corruption
+    goes through ``accrue_corruption``. The base class's ``scales_with_severity`` does not
+    apply: the amount is paid as authored.
 
     ``ConditionDamageOverTime`` was weighed and ruled out as the carrier: it needs a damage
     type and its tick deals clamped health damage, so a push would mix two meanings in one row.
     """
+
+    scales_with_severity = None  # type: ignore[assignment]  # the amount is paid as authored
 
     resonance = models.ForeignKey(
         "arxii.Resonance",
@@ -1550,13 +1553,21 @@ class ConditionResonanceEffect(NaturalKeyMixin, ConditionOrStageEffect):
         choices=ResonanceEffectAction.choices,
         verbose_name="Does",
         help_text=(
-            "Each round and settled tick, through the normal gain, so her earn rate and bonus "
-            "roll apply. A corruption row accrues corruption instead. Break Free ends it."
+            "Paid once, when the condition takes hold, through the normal gain, so her earn "
+            "rate and bonus roll apply. A corruption row accrues corruption instead. The "
+            "condition ends when it pays."
         ),
     )
     amount = models.PositiveSmallIntegerField(
         validators=[MinValueValidator(1)],
-        help_text="Resonance pushed, or corruption accrued, per tick, before severity scaling.",
+        help_text="Resonance pushed, or corruption accrued, once, when the condition takes hold.",
+    )
+    rounds_to_take_hold = models.PositiveSmallIntegerField(
+        validators=[MinValueValidator(1)],
+        help_text=(
+            "How many rounds the condition must stay on the bearer before it pays. If she "
+            "breaks free first, it never pays."
+        ),
     )
 
     objects = NaturalKeyManager()
@@ -1590,7 +1601,10 @@ class ConditionResonanceEffect(NaturalKeyMixin, ConditionOrStageEffect):
             if self.stage
             else self.condition.name
         )
-        return f"{owner}: {self.get_action_display()} ({self.amount})"
+        return (
+            f"{owner}: {self.get_action_display()} "
+            f"({self.amount} after {self.rounds_to_take_hold} rounds)"
+        )
 
 
 # =============================================================================
@@ -2023,10 +2037,22 @@ class ConditionInstance(SharedMemoryModel):
         null=True,
         blank=True,
     )
+    rounds_held = models.PositiveIntegerField(
+        default=0,
+        db_default=0,
+        help_text=(
+            "Rounds this instance has been on its bearer at a round end, counted only for a "
+            "condition with a resonance effect row. That row pays once when it reaches the "
+            "row's rounds to take hold. Set by the game, not by staff."
+        ),
+    )
     awaiting_consent = models.BooleanField(
         default=False,
         db_default=False,
-        help_text="Held suppressed until the bearer accepts a vow nudge (#5347)",
+        help_text=(
+            "Held suppressed until the bearer accepts or declines a behaviour-changing "
+            "condition from a vow perk, a technique or a signature (#5347)"
+        ),
     )
 
     detected_by = models.ManyToManyField(

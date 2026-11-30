@@ -2712,13 +2712,17 @@ and `docs/adr/adr-5347-c-one-consent-rule-for-vow-perks-techniques-and-signature
   wound by what made it (`TARGET_AFFINITY` reads the target's affinity, optionally at a share threshold).
 - **A condition can push a resonance or corruption.** `ConditionResonanceEffect` (`world/conditions/models.py`;
   natural key condition, stage, resonance, action) beside the other `ConditionOrStageEffect` rows: `action` is
-  `ResonanceEffectAction.PUSH_AURA` ("Push into aura") or `ACCRUE_CORRUPTION`, `amount` is per tick, and
-  `scales_with_severity` multiplies it by the instance's effective severity. `_apply_resonance_effects`
-  (`world/conditions/services.py`) acts at each round end and each settled tick for active, unsuppressed
-  instances; a push goes through `grant_resonance(source=GainSource.CONDITION_EFFECT)` (so her earn rate and bonus
+  `ResonanceEffectAction.PUSH_AURA` ("Push into aura") or `ACCRUE_CORRUPTION`, `amount` is paid once, and
+  `rounds_to_take_hold` is how many rounds the condition must stay on the bearer first. The row has no
+  severity scaling. A condition that paid every round would let a bearer who does nothing gain resonance without
+  limit, so it pays once and ends. `_apply_resonance_effects` (`world/conditions/services.py`) runs only at a
+  combat or scene round end for active, unsuppressed instances, adds one to `ConditionInstance.rounds_held`, and
+  when the count reaches the row's `rounds_to_take_hold` pays and removes the condition (`remove_condition`);
+  nothing is paid between scenes or on a settled tick. A push goes through `grant_resonance(source=GainSource.CONDITION_EFFECT)` (so her earn rate and bonus
   roll apply, and the source is not in `AFFINITY_RATE_EXEMPT_SOURCES`), corruption through `accrue_corruption`
-  (`CorruptionSource.CONDITION_EFFECT`). A bearer with no sheet is skipped, and Break Free ends the condition and
-  so the effect. It sits on `ConditionTemplateAdmin` and `ConditionStageAdmin` as "Resonance effects".
+  (`CorruptionSource.CONDITION_EFFECT`). A bearer with no sheet is skipped, and Break Free before the payout ends
+  the condition and so pays nothing. The bearer is told "{Condition} takes hold. {N} {Resonance} enters your
+  aura." or "{Condition} takes hold. It adds to your corruption." once, at the payout. It sits on `ConditionTemplateAdmin` and `ConditionStageAdmin` as "Resonance effects".
 - **A crowded aura slows Celestial gain.** `earn_scaling.scale_earned_gain(sheet, resonance, amount)` is the one
   place a gain is scaled: the affinity's `earn_rate_percent`, then `crowded_aura_percent(sheet, affinity)`, the
   larger of her aura's share in that affinity and `Affinity.other_affinity_gain_floor_percent` (default 100, so

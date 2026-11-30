@@ -152,7 +152,7 @@ class ConditionDamageOverTimeInline(admin.TabularInline):
 
 
 class ConditionResonanceEffectInline(admin.TabularInline):
-    """Resonance a condition (or one stage) pushes or accrues each tick (#5347)."""
+    """Resonance a condition (or one stage) pays once, after it has held (#5347)."""
 
     model = ConditionResonanceEffect
     extra = 0

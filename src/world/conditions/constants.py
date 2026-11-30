@@ -177,7 +177,7 @@ class CompulsionWant(models.TextChoices):
 
 
 class ResonanceEffectAction(models.TextChoices):
-    """What a ``ConditionResonanceEffect`` does to its bearer each tick (#5347)."""
+    """What a ``ConditionResonanceEffect`` does to its bearer once, when it takes hold (#5347)."""
 
     PUSH_AURA = "push_aura", "Push into aura"
     ACCRUE_CORRUPTION = "accrue_corruption", "Accrue corruption"

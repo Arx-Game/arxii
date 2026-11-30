@@ -4,7 +4,7 @@ Serafine is a Celestial healer. Her technique, Mending Light, is a Mend: it tend
 of its damage (the figure the mending journeys use), worked in her Gift's Mercy, a Celestial
 resonance, at an intensity of 20. Her vow perk, Hands That Lift, rides her heal with a nudge,
 Reaching for the Light: a condition that changes how its bearer behaves, and that pushes 2 Mercy
-into the bearer's aura every round until she shakes it off (demo Screen 4).
+into the bearer's aura once, after it has held for 2 rounds, unless she shakes it off first.
 
 The maintainer's rules this pins:
 
@@ -19,7 +19,9 @@ The maintainer's rules this pins:
   NPC is a target, not a chooser, and a caster who picked her own vow perk has already agreed, so
   neither is held (Review Focus 4).
 * Rules 18 and 57: a condition's push goes through the normal gain, so the affinity's earn rate
-  applies, and Break Free (or a decline) ends it. The demo shows "2 Mercy a round".
+  applies, and Break Free (or a decline) ends it before it pays. The maintainer's rule: a condition
+  pays once, so a bearer who stays in it gains nothing more ("Someone just AFKs and goes with it
+  and gets infinite resonance").
 
 Hand-worked numbers:
 
@@ -305,8 +307,8 @@ class ACelestialHealersEdgeFollowsTheWound(_AHealerAndHerPatients):
 class _ANudgeRidesTheHeal(_AHealerAndHerPatients):
     """Serafine holds Hands That Lift: her vow rides her heal with the nudge Reaching for the Light.
 
-    The nudge is in a behaviour-altering category (it changes how its bearer acts) and pushes 2
-    Mercy into the bearer's aura each round until it is shaken off.
+    The nudge is in a behaviour-altering category (it changes how its bearer acts). It pushes 2
+    Mercy into the bearer's aura once, after it has held for 2 rounds, and then it ends.
     """
 
     def setUp(self) -> None:
@@ -317,11 +319,12 @@ class _ANudgeRidesTheHeal(_AHealerAndHerPatients):
             self.serafine.sheet_data, self.hands_that_lift, covenant=self.covenant, thread_level=20
         )
         self.nudge = self.behaviour_changing("Reaching for the Light")
-        ConditionResonanceEffect.objects.create(
+        self.nudge_row = ConditionResonanceEffect.objects.create(
             condition=self.nudge,
             resonance=self.mercy,
             action=ResonanceEffectAction.PUSH_AURA,
             amount=2,
+            rounds_to_take_hold=2,
         )
         self.ilse = self.wounded("Ilse", source=self.abyssal)
         self.watch(self.ilse)
@@ -545,8 +548,12 @@ class ANudgeOnAnNpcOrOnTheCasterLandsAtOnce(_ANudgeRidesTheHeal):
         self.assertEqual(self.mended_by_serafine(self.ilse), HEALED)
 
 
-class AnAcceptedNudgePushesMercyEachRound(_ANudgeRidesTheHeal):
-    """Reaching for the Light pushes 2 Mercy into Ilse's aura at the end of every round."""
+class AnAcceptedNudgePaysItsMercyOnce(_ANudgeRidesTheHeal):
+    """Reaching for the Light pays 2 Mercy into Ilse's aura once, at the end of its second round.
+
+    It holds for 2 rounds, pays, and ends. A bearer who sits through further rounds earns no more,
+    and one who declines or breaks free first earns nothing.
+    """
 
     def setUp(self) -> None:
         super().setUp()
@@ -558,55 +565,76 @@ class AnAcceptedNudgePushesMercyEachRound(_ANudgeRidesTheHeal):
             lifetime_earned=MERCY_BEFORE,
         )
         self.cast(self.serafine, self.ilse)
-
-    def a_round_passes(self) -> None:
-        """Ilse stands in a fight and its round resolves, which ends the round for her."""
-        encounter = CombatEncounterFactory(
+        self.encounter = CombatEncounterFactory(
             status=RoundStatus.DECLARING, round_number=1, room=self.room, scene=self.scene
         )
         CombatParticipantFactory(
-            encounter=encounter,
+            encounter=self.encounter,
             character_sheet=self.ilse.sheet_data,
             status=ParticipantStatus.ACTIVE,
         )
-        CombatOpponentFactory(encounter=encounter, name="Bandit")
+        CombatOpponentFactory(encounter=self.encounter, name="Bandit")
+
+    def a_round_passes(self) -> None:
+        """Ilse's fight resolves a round, which ends the round for her."""
+        self.encounter.refresh_from_db()
+        self.encounter.status = RoundStatus.DECLARING
+        self.encounter.save(update_fields=["status"])
         with self.captureOnCommitCallbacks(execute=True):
-            resolve_round(encounter)
+            resolve_round(self.encounter)
 
     def mercy_listing(self) -> str:
         return self.telnet(self.ilse, "resonance")
 
-    def test_two_mercy_a_round_through_the_normal_gain(self) -> None:
+    def test_it_pays_two_mercy_after_two_rounds_and_ends(self) -> None:
         self.telnet(self.ilse, "nudge accept Reaching for the Light")
 
         self.a_round_passes()
+        self.assertIn(f"Mercy: {MERCY_BEFORE} (lifetime {MERCY_BEFORE})", self.mercy_listing())
+        self.assertIsNotNone(self.row_of(self.ilse, self.nudge))
 
+        self.a_round_passes()
         self.assertIn(
             f"Mercy: {MERCY_BEFORE + 2} (lifetime {MERCY_BEFORE + 2})", self.mercy_listing()
         )
         self.assertIn("Mercy +2 (Condition effect)", self.telnet(self.ilse, "resonance history"))
+        self.assertTold(self.ilse, "Reaching for the Light takes hold. 2 Mercy enters your aura.")
+        self.assertIsNone(self.row_of(self.ilse, self.nudge))
 
-    def test_the_affinitys_earn_rate_scales_the_push(self) -> None:
+    def test_a_third_round_pays_nothing_more(self) -> None:
+        self.telnet(self.ilse, "nudge accept Reaching for the Light")
+
+        for _ in range(3):
+            self.a_round_passes()
+
+        self.assertIn(
+            f"Mercy: {MERCY_BEFORE + 2} (lifetime {MERCY_BEFORE + 2})", self.mercy_listing()
+        )
+
+    def test_the_affinitys_earn_rate_scales_the_payout(self) -> None:
         self.celestial.earn_rate_percent = 150
         self.celestial.save(update_fields=["earn_rate_percent"])
         Affinity.objects.clear_cache()
         self.telnet(self.ilse, "nudge accept Reaching for the Light")
 
         self.a_round_passes()
+        self.a_round_passes()
 
-        # 2 x 150 // 100 = 3, so the push goes through the earn rate like any other gain.
+        # 2 x 150 // 100 = 3, so the payout goes through the earn rate like any other gain.
         self.assertIn(
             f"Mercy: {MERCY_BEFORE + 3} (lifetime {MERCY_BEFORE + 3})", self.mercy_listing()
         )
 
-    def test_a_nudge_still_held_pushes_nothing(self) -> None:
+    def test_a_nudge_still_held_pays_nothing(self) -> None:
+        self.a_round_passes()
         self.a_round_passes()
 
         self.assertIn(f"Mercy: {MERCY_BEFORE} (lifetime {MERCY_BEFORE})", self.mercy_listing())
 
-    def test_a_declined_nudge_pushes_nothing(self) -> None:
+    def test_a_declined_nudge_pays_nothing(self) -> None:
         self.telnet(self.ilse, "nudge decline Reaching for the Light")
 
+        self.a_round_passes()
         self.a_round_passes()
 
         self.assertIn(f"Mercy: {MERCY_BEFORE} (lifetime {MERCY_BEFORE})", self.mercy_listing())

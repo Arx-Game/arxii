@@ -4924,7 +4924,7 @@ def _abyss_nudge(  # noqa: PLR0913 - one held nudge: its name, healer, technique
         condition=template,
         resonance=resonance,
         action=ResonanceEffectAction.PUSH_AURA,
-        defaults={"amount": 2},
+        defaults={"amount": 2, "rounds_to_take_hold": 2},
     )
     for old in ConditionInstance.objects.filter(target=patient.character, condition=template):
         old.delete()
