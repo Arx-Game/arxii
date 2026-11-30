@@ -1852,7 +1852,7 @@ class RallyingOutOfAFight(_GettingClearCase):
         # One Rally eases every hold (owner ruling 2026-11-30): the conflict by its row too.
         self.assertEqual(
             result.detail.message,
-            "Your Rally succeeds. Sefa has +5 to break free of Resonance Conflict. "
+            "Your Rally succeeds. Sefa is readier to break free of Resonance Conflict. "
             "Sefa's Pulled Instincts eases to Uneasy.",
         )
         self.assertTold(sefa, "Orrin rallies you. Pulled Instincts eases to Uneasy.")
@@ -1870,7 +1870,7 @@ class RallyingOutOfAFight(_GettingClearCase):
             result = self.rally(sefa, "Success")
         self.assertEqual(
             result.detail.message,
-            "Your Rally succeeds. Sefa has +5 to break free of Resonance Conflict. "
+            "Your Rally succeeds. Sefa is readier to break free of Resonance Conflict. "
             "Sefa is Fortified against Pulled Instincts for the rest of the scene.",
         )
         self.assertTold(
@@ -1997,7 +1997,7 @@ class RallyingInAFight(_PlaceFightCase):
         )
         self.assertTold(
             self.helper,
-            "Your Rally succeeds. Sefa has +5 to break free of Resonance Conflict. Sefa's "
+            "Your Rally succeeds. Sefa is readier to break free of Resonance Conflict. Sefa's "
             "Beset Grace eases to Uneasy. Sefa is Fortified against Pulled Instincts for the "
             "rest of the scene.",
         )

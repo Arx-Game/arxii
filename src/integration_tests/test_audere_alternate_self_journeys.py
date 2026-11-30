@@ -442,9 +442,7 @@ class AFriendRalliesHerOutOfTheFury(_ATalkedDownSelf):
 
         with patch("world.checks.services.random.randint", return_value=95):
             rallied = self.telnet(self.hobb, "rally Ysmay")
-        self.assertIn(
-            "You rally Ysmay, granting them +5 to their next attempt to break free.", rallied
-        )
+        self.assertIn("You rally Ysmay. Ysmay is readier to break free.", rallied)
         self.assertTrue(self._fury_held())
 
         self.assertIn("You revert to your true self.", self.telnet(self.character, "form revert"))

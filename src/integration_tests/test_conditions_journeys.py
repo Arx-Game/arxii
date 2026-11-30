@@ -109,9 +109,7 @@ class ShakingOffACharm(JourneyCase):
     def test_a_friend_rallies_her_and_her_next_attempt_carries_it(self) -> None:
         with ROLL_WELL:
             told = self.telnet(self.hobb, "rally Ysmay")
-        self.assertIn(
-            "You rally Ysmay, granting them +5 to their next attempt to break free.", told
-        )
+        self.assertIn("You rally Ysmay. Ysmay is readier to break free.", told)
         self.assertEqual(severity_of(self.charm), 3)
         # A second rally waits a minute; her own try is counted apart and goes at once.
         told = self.telnet(self.hobb, "rally Ysmay")
@@ -162,9 +160,7 @@ class ShakingOffAResonanceConflict(JourneyCase):
     def test_a_friend_rallies_her_and_her_next_attempt_carries_it(self) -> None:
         with ROLL_WELL:
             told = self.telnet(self.hobb, "rally Ysmay")
-        self.assertIn(
-            "You rally Ysmay, granting them +5 to their next attempt to break free.", told
-        )
+        self.assertIn("You rally Ysmay. Ysmay is readier to break free.", told)
         self.assertEqual(severity_of(self.held), 3)
         self.assertTrue(self.ysmay.sheet_data.in_control)
         # A second rally waits a minute; her own try is counted apart and goes at once.

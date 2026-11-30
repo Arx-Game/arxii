@@ -221,9 +221,7 @@ class OneRallyOutsideAFight(_HeldByACharm):
     def test_the_default_row_grants_her_next_break_free_five(self) -> None:
         told = self.rally_at("Success")
 
-        self.assertIn(
-            "You rally Ysmay, granting them +5 to their next attempt to break free.", told
-        )
+        self.assertIn("You rally Ysmay. Ysmay is readier to break free.", told)
         self.assertEqual(ConditionInstance.objects.get(pk=self.hold.pk).pending_rally_bonus, 5)
 
     def test_a_second_rally_within_the_minute_is_refused(self) -> None:
@@ -285,7 +283,7 @@ class OneRallyInAFight(_HeldByACharm):
             resolve_round(self.fight)
 
         self.assertEqual(ConditionInstance.objects.get(pk=self.hold.pk).pending_rally_bonus, 5)
-        self.assertTold(self.hobb, "granting them +5 to their next attempt to break free.")
+        self.assertTold(self.hobb, "Ysmay is readier to break free.")
 
 
 class AGradedResistAsItIsLaid(JourneyCase):

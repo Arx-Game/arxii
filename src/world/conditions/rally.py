@@ -198,19 +198,18 @@ def _ease_hold(
         alone = f"Your voice cuts through! {broke.message}"
         if broke.broke_free:
             return replace(shaken, alone=alone)
-        return _Eased(alone, f"{condition} holds them at severity {hold.severity}.")
+        return _Eased(alone, f"{condition} still holds them.")
     if row.break_free_bonus > 0:
         hold.pending_rally_bonus = row.break_free_bonus
         hold.save(update_fields=["pending_rally_bonus"])
         return _Eased(
-            f"You rally {name}, granting them +{row.break_free_bonus}"
-            " to their next attempt to break free.",
-            f"{name} has +{row.break_free_bonus} to break free of {condition}.",
+            f"You rally {name}. {name} is readier to break free.",
+            f"{name} is readier to break free of {condition}.",
         )
     if ease > 0:
         return _Eased(
-            f"You rally {name}, easing {condition} to severity {hold.severity}.",
-            f"{condition} eases to severity {hold.severity}.",
+            f"You rally {name}. {condition} eases.",
+            f"{condition} eases.",
         )
     return None
 
