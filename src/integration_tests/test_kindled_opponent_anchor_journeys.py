@@ -108,7 +108,7 @@ class SeeingTheBondKindleItAndDrawingOnIt(_OpponentBonded):
         self.assertFalse(rows["Calm"]["kindled"])
         lines = self.telnet(self.brannoc, "resonances").splitlines()
         self.assertIn(f"  {self.reason}", lines)
-        self.assertTrue(any("Wrath" in line and "Kindled, blazing" in line for line in lines))
+        self.assertTrue(any("Wrath" in line and "Blazing" in line for line in lines))
 
     def test_the_pull_preview_reads_the_perk_at_the_larger_level(self) -> None:
         ThreadPullCostFactory(tier=1, resonance_cost=2, anima_per_thread=1)

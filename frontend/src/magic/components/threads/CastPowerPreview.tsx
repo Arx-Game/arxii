@@ -2,8 +2,7 @@
  * CastPowerPreview - what a cast would be worth, line by line (#5347).
  *
  * The lines come from the server in order and add up to the total. An edge line carries
- * the formula behind it. When some stoked point is of another affinity, the same points
- * stoked as the cast's own resonance are shown for comparison.
+ * the formula behind it.
  */
 
 import type { CastPowerPreview as CastPowerPreviewData, PowerPreviewLine } from '../../types';
@@ -57,12 +56,6 @@ export function CastPowerPreview({ power }: CastPowerPreviewProps) {
         <span>Power</span>
         <span className="font-mono">{power.total}</span>
       </div>
-      {power.primal_alone_total !== null && power.primal_alone_affinity_name && (
-        <p className="text-[10px] text-muted-foreground" data-testid="cast-power-alone">
-          {power.primal_alone_affinity_name} alone, stoking the same {power.primal_alone_points}{' '}
-          points: {power.primal_alone_total}.
-        </p>
-      )}
     </div>
   );
 }

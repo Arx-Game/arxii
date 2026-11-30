@@ -451,8 +451,8 @@ server marks `stronger` in the pull preview.
 
 ### `components/KindledResonancesPanel.tsx` (#5124, #5177)
 
-"Your resonances" (demo Screen 1): each resonance she holds with its affinity, "Kindled,
-<strength word>" or "Not kindled" (dimmed), and the reasons in player words; no numbers. Reads
+"Your resonances" (demo Screen 1): each resonance she holds with its affinity, the
+strength word alone ("Blazing", capitalized by `kindledWord` in `magic/kindled.ts`, with the aria-label "Kindled Blazing"; the same chip on the cast resonance picker and the pull's payer list) or "Not kindled" (dimmed), and the reasons in player words; no numbers. Reads
 `useKindledResonances(characterSheetId)` (`GET /api/magic/kindled-resonances/`, refetched every
 30 s), whose data is a `KindledReading` `{ results: KindledResonance[], impulses: Impulse[] }`
 (`YourTurn` reads `data?.results`). Under the resonances, "Impulses" lists what the corruption the
@@ -620,9 +620,9 @@ A burn is a list of parts, one per resonance she holds (`BurnPoints`: resonance 
 paid (`burnRows`), each with its own amount and cells to the one shared ceiling
 (`rowMaximum`), the corrupting row marked with the safe amount and its surplus hatched. The
 callers ask the preview about every held resonance (`burnPartRequests`) so the rows, the
-safe amount (`SafeAbyssNotice`, one "Past the safe margin." box only past safe with no number, one
-waiver line in a non-lethal fight; there is no separate corruption box) and the power (`CastPowerPreview`: the server's lines, total and the comparison with
-the cast's own resonance) answer together. `effectiveBurn` is the list sent: `pull.burn` on a
+safe amount (`SafeAbyssNotice`, one "Past the safe margin." box only past safe with no heading and no number, one
+waiver line in a non-lethal fight, nothing otherwise; there is no separate corruption box) and the power (`CastPowerPreview`: the server's lines and total, no
+comparison line though the API still sends `primal_alone_*`) answer together. `effectiveBurn` is the list sent: `pull.burn` on a
 scene cast and `pull_burn` on a combat declaration, each `{resonance_id, points}`. A part a
 Compulsion set takes `StrainBurn.forcedResonanceIds` (chip "Set by the Abyss", locked); the
 preview does not carry that, so no caller passes it yet.

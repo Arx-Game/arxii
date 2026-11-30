@@ -237,7 +237,10 @@ test.describe('A mage adds the Abyss to a cast (#5347)', () => {
 
     // 3 Devotion and 3 Cruelty reach 6: safe is floor(20 percent of 6) + 2 = 3, none past it.
     await setBurn(page, seed, 3, 3);
-    await expect(page.getByTestId('safe-abyss-number')).toHaveText('3', { timeout: 20000 });
+    await expect(page.getByTestId(`pull-burn-safe-tick-${seed.cruelty_id}`)).toHaveText('safe 3', {
+      timeout: 20000,
+    });
+    await expect(page.getByTestId('safe-abyss')).toHaveCount(0);
     await expect(page.getByTestId('safe-abyss-surplus')).toHaveCount(0);
 
     // 3 Devotion and 7 Cruelty reach 10, the ceiling: safe is floor(20 percent of 10) + 2 = 4.
@@ -245,7 +248,10 @@ test.describe('A mage adds the Abyss to a cast (#5347)', () => {
     await expect(page.getByTestId('pull-burn-ceiling')).toHaveText(/^10 of 10 /, {
       timeout: 20000,
     });
-    await expect(page.getByTestId('safe-abyss-number')).toHaveText('4', { timeout: 20000 });
+    await expect(page.getByTestId(`pull-burn-safe-tick-${seed.cruelty_id}`)).toHaveText('safe 4', {
+      timeout: 20000,
+    });
+    await expect(page.getByText('Safe Abyss for this cast')).toHaveCount(0);
     await expect(page.getByTestId('safe-abyss-parts')).toHaveCount(0);
     // 7 - 4 = 3 are past safe: one box says so, and no separate corruption box shows.
     const surplus = page.getByTestId('safe-abyss-surplus');
@@ -257,8 +263,7 @@ test.describe('A mage adds the Abyss to a cast (#5347)', () => {
     );
 
     // The power preview: the pull, the kindled Devotion (free), a burn line per resonance and
-    // the technique's own line, which add up to the total; the same ten points burned as
-    // Devotion alone are worth less.
+    // the technique's own line, which add up to the total.
     const power = page.getByTestId('cast-power');
     await expect(power.getByTestId('cast-power-line-technique')).toContainText(seed.technique_name);
     // The seeded pull gives a bonus to the roll, not power, so the power lines carry no pull line.
@@ -266,20 +271,15 @@ test.describe('A mage adds the Abyss to a cast (#5347)', () => {
     await expect(kindled).toContainText(`Kindled ${seed.devotion_name}`);
     await expect(kindled).toContainText('+6');
     await expect(power.getByTestId('cast-power-line-burn')).toHaveCount(2);
-    await expect(power).toContainText(`Stoke: ${seed.devotion_name} 3`);
-    await expect(power).toContainText(`Stoke: ${seed.cruelty_name} 7`);
-    const alone = power.getByTestId('cast-power-alone');
-    await expect(alone).toHaveText(/^Primal alone, stoking the same 10 points: \d+\.$/);
+    await expect(power).toContainText(`Stoked ${seed.devotion_name}`);
+    await expect(power).toContainText(`Stoked ${seed.cruelty_name}`);
+    await expect(power).not.toContainText('Stoke:');
+    await expect(power.getByTestId('cast-power-alone')).toHaveCount(0);
     const { lines, total } = await powerNumbers(power);
     expect(
       lines.reduce((sum, value) => sum + value, 0),
       'the lines add up to the total'
     ).toBe(total);
-    const aloneTotal = Number(((await alone.innerText()).match(/: (\d+)\.$/) ?? [])[1]);
-    expect(total, 'the Abyss never makes the cast weaker than Primal alone').toBeGreaterThan(
-      aloneTotal
-    );
-
     await power.scrollIntoViewIfNeeded();
     await shot(testInfo, '01a-cast-panel-burn-safe-abyss-and-power-preview.png', list);
     await shot(testInfo, '01b-cast-panel-page.png', page);
@@ -460,11 +460,11 @@ test.describe('A mage adds the Abyss to a cast (#5347)', () => {
     const rows = panel.getByTestId(/^kindled-resonance-\d+$/);
     const tie = rows.filter({ hasText: seed.tie_resonance_name });
     await expect(tie).toContainText('Primal');
-    await expect(tie).toContainText('Kindled, blazing');
+    await expect(tie).toContainText('Blazing');
     await expect(tie).toContainText('Someone you have a thread to is in danger here.');
     const covenant = rows.filter({ hasText: seed.covenant_resonance_name });
     await expect(covenant).toContainText('Celestial');
-    await expect(covenant).toContainText('Kindled, strong');
+    await expect(covenant).toContainText('Strong');
     await expect(covenant).toContainText('The covenant members here are in bad shape together.');
     const untouched = rows.filter({ hasText: seed.untouched_resonance_name });
     await expect(untouched).toContainText('Not kindled');

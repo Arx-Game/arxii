@@ -106,7 +106,7 @@ class SeeingWhatIsKindled(JourneyCase):
         self.assertEqual(
             told.splitlines(),
             [
-                "|wFury|n (Primal) - Kindled, blazing",
+                "|wFury|n (Primal) - Blazing",
                 "  You carry Rage",
                 "|wWonder|n (Primal) - Not kindled",
                 "  7 waiting for your anima ritual",
@@ -168,7 +168,7 @@ class SeeingWhatTheSituationKindles(JourneyCase):
         rows, lines = self._both()
         self.assertEqual(rows["Fury"]["strength_name"], "Strong")
         self.assertEqual(rows["Fury"]["reasons"], [reason])
-        self.assertEqual(lines, ["|wFury|n (Primal) - Kindled, strong", f"  {reason}"])
+        self.assertEqual(lines, ["|wFury|n (Primal) - Strong", f"  {reason}"])
 
     def test_her_active_mission_kindles_by_its_theme(self) -> None:
         theme = MissionThemeFactory(player_text="This mission is about people held captive.")
@@ -183,7 +183,7 @@ class SeeingWhatTheSituationKindles(JourneyCase):
         self.assertEqual(
             lines,
             [
-                "|wFury|n (Primal) - Kindled, faint",
+                "|wFury|n (Primal) - Faint",
                 "  This mission is about people held captive.",
             ],
         )
@@ -244,7 +244,7 @@ class SeeingWhatThePeopleSheLovesKindle(JourneyCase):
             self.assertTrue(rows[name]["kindled"], name)
             self.assertEqual(rows[name]["strength_name"], "Blazing")
             self.assertEqual(rows[name]["reasons"], [reason])
-            self.assertIn(f"|w{name}|n (Primal) - Kindled, blazing", lines)
+            self.assertIn(f"|w{name}|n (Primal) - Blazing", lines)
         self.assertFalse(rows["Wonder"]["kindled"])
         self.assertEqual(rows["Wonder"]["reasons"], [])
         self.assertIn("|wWonder|n (Primal) - Not kindled", lines)
@@ -321,6 +321,6 @@ class SeeingWhatACovenantInBadShapeKindles(JourneyCase):
         self.assertTrue(rows["Fellowship"]["kindled"])
         self.assertEqual(rows["Fellowship"]["strength_name"], "Strong")
         self.assertEqual(rows["Fellowship"]["reasons"], [reason])
-        self.assertIn("|wFellowship|n (Celestial) - Kindled, strong", lines)
+        self.assertIn("|wFellowship|n (Celestial) - Strong", lines)
         self.assertIn(f"  {reason}", lines)
         self.assertFalse(rows["Wonder"]["kindled"])

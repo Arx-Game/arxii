@@ -10,6 +10,7 @@
  */
 import { useId } from 'react';
 import { cn } from '@/lib/utils';
+import { kindledLabel, kindledWord } from '../kindled';
 import type { CastResonanceOption } from '../types';
 
 interface CastResonancePickerProps {
@@ -73,8 +74,9 @@ export function CastResonancePicker({
                   <span
                     className="border border-current px-1.5 py-0.5 text-[11px] font-semibold text-primary"
                     data-testid={`cast-resonance-kindled-${option.resonance_id}`}
+                    aria-label={kindledLabel(option.kindled_strength)}
                   >
-                    Kindled, {option.kindled_strength}
+                    {kindledWord(option.kindled_strength)}
                   </span>
                 )}
               </span>

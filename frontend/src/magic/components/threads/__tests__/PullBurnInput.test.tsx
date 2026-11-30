@@ -53,7 +53,7 @@ const POWER: CastPowerPreview = {
   lines: [
     { kind: 'technique', label: 'Ember Lash', value: 18, detail: '', name: '' },
     { kind: 'kindled', label: 'Kindled Devotion', value: 6, detail: '', name: 'Devotion' },
-    { kind: 'burn', label: 'Stoke: Cruelty 7', value: 10, detail: '', name: 'Cruelty' },
+    { kind: 'burn', label: 'Stoked Cruelty', value: 10, detail: '', name: 'Cruelty' },
     {
       kind: 'edge',
       label: 'Edge against a Primal target, Abyss part',
@@ -111,7 +111,8 @@ describe('PullBurnInput', () => {
 
   it('marks the safe amount and warns of the surplus only past safe', () => {
     const { rerender } = render(<PullBurnInput {...props()} />);
-    expect(screen.getByTestId('safe-abyss-number')).toHaveTextContent('4');
+    expect(screen.queryByTestId('safe-abyss-number')).not.toBeInTheDocument();
+    expect(screen.getByTestId('safe-abyss')).not.toHaveTextContent('Safe Abyss');
     expect(screen.queryByTestId('safe-abyss-parts')).not.toBeInTheDocument();
     expect(screen.getByTestId('safe-abyss-surplus')).toHaveTextContent(
       'Past the safe margin. This can cause mishaps and corruption.'
@@ -127,6 +128,7 @@ describe('PullBurnInput', () => {
       />
     );
     expect(screen.queryByTestId('safe-abyss-surplus')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('safe-abyss')).not.toBeInTheDocument();
   });
 
   it('says the surplus is waived in a fight nobody can die in', () => {
@@ -146,17 +148,16 @@ describe('PullBurnInput', () => {
     );
   });
 
-  it('lists the power lines, the total and the comparison with the cast alone', () => {
+  it('lists the power lines and the total, with no comparison line', () => {
     render(<PullBurnInput {...props()} />);
     expect(screen.getByTestId('cast-power-line-technique')).toHaveTextContent('Ember Lash18');
-    expect(screen.getByTestId('cast-power-line-burn')).toHaveTextContent('Stoke: Cruelty 7+10');
+    expect(screen.getByTestId('cast-power-line-burn')).toHaveTextContent('Stoked Cruelty+10');
     expect(screen.getByTestId('cast-power-detail')).toHaveTextContent(
       '25% edge x Villainy worth 120%'
     );
     expect(screen.getByTestId('cast-power-total')).toHaveTextContent('Power45');
-    expect(screen.getByTestId('cast-power-alone')).toHaveTextContent(
-      'Primal alone, stoking the same 10 points: 39.'
-    );
+    expect(screen.queryByTestId('cast-power-alone')).not.toBeInTheDocument();
+    expect(screen.getByTestId('cast-power')).not.toHaveTextContent('alone');
   });
 
   it('warns of a hasty fall on the row that has one', () => {

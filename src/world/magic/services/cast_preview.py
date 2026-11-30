@@ -80,7 +80,7 @@ def cast_power_lines(  # noqa: PLR0913 - one cast's power, every piece named
     named.extend(
         PowerPreviewLine(
             kind=PowerLineKind.BURN,
-            label=f"Stoke: {part.resonance.name} {part.reached}",
+            label=f"Stoked {part.resonance.name}",
             value=power,
             name=part.resonance.name,
         )

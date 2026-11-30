@@ -1,8 +1,9 @@
 /**
- * SafeAbyssNotice - the safe amount of the Abyss for a cast, shown with the burn rows (#5347).
+ * SafeAbyssNotice - the warning under the burn rows when a cast is past the safe Abyss (#5347).
  *
- * The warning appears only past safe. In a fight nobody can die in, one line says going
- * past the safe margin costs nothing more.
+ * The warning appears only past safe, and nothing is drawn otherwise; the slider carries the
+ * safe mark. In a fight nobody can die in, one line says going past the safe margin costs
+ * nothing more.
  */
 
 import type { SafeAmount } from '../../types';
@@ -14,14 +15,9 @@ export interface SafeAbyssNoticeProps {
 export function SafeAbyssNotice({ safe }: SafeAbyssNoticeProps) {
   const pastSafe = safe.surplus > 0;
   const waiverApplies = safe.waived && safe.abyss_reached > safe.safe;
+  if (!pastSafe && !waiverApplies) return null;
   return (
     <div className="space-y-1" data-testid="safe-abyss">
-      <div className="flex items-baseline justify-between border-t border-border/50 pt-1.5">
-        <span className="text-xs font-semibold">Safe Abyss for this cast</span>
-        <span className="font-mono text-xs font-semibold" data-testid="safe-abyss-number">
-          {safe.safe}
-        </span>
-      </div>
       {pastSafe && (
         <p
           className="rounded-md border border-amber-500/50 bg-amber-500/10 px-2.5 py-1.5 text-xs text-amber-900 dark:text-amber-200"

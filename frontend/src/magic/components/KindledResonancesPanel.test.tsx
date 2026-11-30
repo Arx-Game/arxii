@@ -86,7 +86,7 @@ describe('KindledResonancesPanel', () => {
     renderWithProviders(<KindledResonancesPanel characterSheetId={7} />);
 
     expect(await screen.findByText('Your resonances')).toBeInTheDocument();
-    expect(screen.getByTestId('kindled-resonance-state-1')).toHaveTextContent('Kindled, blazing');
+    expect(screen.getByTestId('kindled-resonance-state-1')).toHaveTextContent(/^Blazing$/);
     expect(screen.getByText('The overseer who branded you is here.')).toBeInTheDocument();
     expect(screen.getByTestId('kindled-resonance-state-2')).toHaveTextContent('Not kindled');
     // The kindled tag is a pill; the unkindled state is plain muted text.

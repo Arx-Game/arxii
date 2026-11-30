@@ -18,6 +18,7 @@ import {
   showsPayerChoice,
   threadMixInWords,
 } from '../../burn';
+import { kindledLabel, kindledWord } from '../../kindled';
 import type { PayerOption, Thread } from '../../types';
 import { PerkInspect } from './PerkInspect';
 
@@ -76,7 +77,7 @@ function PerkRows({ thread, option }: { thread: Thread; option: PayerOption }) {
 }
 
 /**
- * The kindled word beside a payer (#5124, Screen 2): "Kindled, blazing", the strength word
+ * The kindled word beside a payer (#5124, Screen 2): "Blazing", the strength word
  * staff wrote and never a number. Nothing for a resonance that is not kindled.
  */
 function KindledTag({ option, threadId }: { option: PayerOption; threadId: number }) {
@@ -85,8 +86,9 @@ function KindledTag({ option, threadId }: { option: PayerOption; threadId: numbe
     <span
       className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary"
       data-testid={`payer-kindled-${threadId}-${option.resonance_id}`}
+      aria-label={kindledLabel(option.kindled_strength)}
     >
-      Kindled, {option.kindled_strength.toLowerCase()}
+      {kindledWord(option.kindled_strength)}
     </span>
   );
 }

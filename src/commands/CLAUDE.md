@@ -903,8 +903,8 @@ actions, backends, and service functions.
   test_manageroom_command.py` keeps only the `room/aura` resonance parse checks (magic
   ground). A new `room` switch gets its lines in that journey module.
 - **`kindled_resonances.py`** (#5124): `CmdKindledResonances` (`resonances`, separate from the
-  bare `resonance` balances command) prints each held resonance with its affinity and "Kindled,
-  blazing" or "Not kindled", then the reasons, from `kindled_resonances_now`. Never a number. Since
+  bare `resonance` balances command) prints each held resonance with its affinity and the strength
+  word alone ("Blazing") or "Not kindled", then the reasons, from `kindled_resonances_now`. Never a number. Since
   #5177 it also refreshes the character's impulses (`refresh_impulses_for_character`) and lists them
   after a blank line ("Intrusive Thoughts: Ruin - here now", the reasons, the resonance's impulse words).
 - **`reflection.py`** (#5124, #5177): `CmdReflect` (`reflect`) lists what a character can reflect on, the

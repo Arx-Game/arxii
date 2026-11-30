@@ -2371,7 +2371,7 @@ boost (`_kindled_level`). Before #5347 only the largest boost of a second kindle
 `source_thread_level` or the preview's `level_read`. Because INTENSITY_BUMP scales with the multiplier, intensity rises with it, and
 A non-combat cast counts a pull's intensity once: `thread_power_term` covers passive threads only and skips pulled ones, and `_prepare_technique_cast` adds the charged pull's intensity to the power and itemises it in the ledger as "thread power", so the cast agrees with the preview. `pull_levels` is in thread levels as players read them (ten per multiplier step); a boost that would read lower than the unkindled level (the curve dips below level 10) is not applied. A payer that is not kindled, or a
 tier with no row, reads as before. `CombatPullThread.kindled_strength` stores the tier's rank (0 = none) at commit. `PayerOption.kindled_strength` carries
-the tier and `PayerOptionSerializer.kindled_strength` its name only (never the rank or levels); the Pay with list shows "Kindled, <name>"
+the tier and `PayerOptionSerializer.kindled_strength` its name only (never the rank or levels); the Pay with list shows the strength word alone ("Blazing", styled as kindled, with an accessible name "Kindled Blazing")
 beside the payer. No control changes.
 
 **Preview:** `preview_resonance_pull` (`POST /api/magic/thread-pull-preview/`) is the read-only
@@ -2571,10 +2571,10 @@ The decision record is `docs/adr/adr-5347-a-a-burn-may-name-several-resonances-a
   `usePullBurnPreview`); on the scene cast, which has no anima strain control, a Strain block of its own under the
   pull picker (`ActionPanel`, `useCastPullSelection`). `PullBurnInput` shows a row for each resonance with balance
   left after the pull is paid, each with its own amount and cells to the one shared ceiling; the corrupting row is
-  marked with the safe amount and its surplus is hatched (`SafeAbyssNotice` carries the safe amount and the warning
-  only past safe, as one box that reads "Past the safe margin. This can cause mishaps and corruption." with no
+  marked with the safe amount and its surplus is hatched (`SafeAbyssNotice` draws only the warning
+  past safe, with no heading and no safe number (the slider's "safe N" mark carries it), as one box that reads "Past the safe margin. This can cause mishaps and corruption." with no
   number, and one waiver line in a fight nobody can die in), and `CastPowerPreview` shows the server's
-  power lines, the total and the comparison with the cast's own resonance. A kindled line reads "Kindled
+  power lines and the total (the API still carries `primal_alone_*`, but the web no longer draws the comparison line). A kindled line reads "Kindled
   {Resonance}" with its power beside it. The strain sentence reads "A strain roll decides how much of this burn
   takes hold." There is no separate corruption box. "Hasty fall. No rite, so it leaves extra
   {Affinity} corruption." stays on the row. The burn resets when the pull or the technique changes. A part a
