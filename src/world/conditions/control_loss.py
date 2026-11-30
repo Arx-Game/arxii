@@ -342,7 +342,12 @@ def _forced_burn_bands(compulsion: Compulsion) -> list[ForcedBurnBand]:
 
 
 def has_compulsion(character: ObjectDB) -> bool:  # noqa: OBJECTDB_PARAM
-    """Whether *character* is currently compelled by any condition."""
+    """Whether *character* is currently compelled to attack by a condition.
+
+    Only an attack Compulsion counts (``active_compulsion``). A Compulsion that wants a
+    resonance worked into her magic is read by ``active_resonance_compulsion`` and does not
+    count here (#5347).
+    """
     return active_compulsion(character) is not None
 
 
