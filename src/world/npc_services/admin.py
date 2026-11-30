@@ -12,6 +12,7 @@ vocabulary, reaction lines, and the regard-seed/regard-event-config tables.
 
 from django.contrib import admin
 
+from web.admin.help_text import LiteralHelpTextMixin
 from world.admin_utils import OneRowPerFormSet
 from world.npc_services.models import (
     ClueRevealOfferDetails,
@@ -283,9 +284,10 @@ class StaffingProfileLineAdmin(admin.ModelAdmin):
 
 
 @admin.register(NPCReactionLine)
-class NPCReactionLineAdmin(admin.ModelAdmin):
+class NPCReactionLineAdmin(LiteralHelpTextMixin, admin.ModelAdmin):
     """#3831 - a banded, data-authored NPC reaction line."""
 
+    literal_help_fields = ("template",)
     list_display = ["role", "functionary", "metric", "band_floor"]
     list_filter = ["metric"]
     search_fields = ["role__name", "template"]

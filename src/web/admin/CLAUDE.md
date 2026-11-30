@@ -153,6 +153,16 @@ only admins left without it are plain-model ones (Django's `Group`, allauth's, `
   a refused rename on Evennia's object page). Decision record: ADR-4626. Reviewer:
   `tools/agents/idmapper-form-binding-reviewer.md`.
 
+### Help text with a placeholder in angle brackets (`help_text.py`)
+
+Admin renders help text as HTML, so `'Compulsion: <resonance>'` reaches the page as
+`'Compulsion: '`. A model whose help text is prose with `<placeholders>` has its admin (or
+inline) list those fields in `literal_help_fields` and take `LiteralHelpTextMixin`, which
+escapes them at the form field; the model and its migrations stay as they are. A new field
+can also avoid angle brackets altogether. `tests/test_help_text_placeholders.py` walks every
+registered admin's add form and inlines and fails for a help text the browser would swallow
+part of.
+
 ### Combat roles panel on the front page (#4857, slice 1 of #4843)
 
 `ArxAdminSite.index` adds `combat_roles_links` (`web/admin/combat_roles.py`), and

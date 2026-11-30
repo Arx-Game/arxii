@@ -83,6 +83,7 @@ export function DuranceCard({ characterId }: DuranceCardProps) {
   }
 
   const declaredPathId = intentData?.intent?.intended_path.id ?? null;
+  const gate = status?.unlock_gate ?? null;
 
   // Takes the gate rather than reading `status`: the call site is inside a
   // `{status && ...}` guard, and TypeScript does not flow that narrowing into a
@@ -123,20 +124,23 @@ export function DuranceCard({ characterId }: DuranceCardProps) {
 
         {status && !status.is_tier_boundary && (
           <>
-            {status.unlock_gate === null ? (
+            {/* With nothing to buy the server sends no cost, so no XP line (#5338). */}
+            {!gate?.advancement_authored ? (
               <p className="text-sm text-muted-foreground" data-testid="durance-no-unlock-gate">
-                No advancement is authored yet.
+                {gate && !gate.has_class_level
+                  ? 'You have no class level to advance.'
+                  : `No advancement to level ${status.target_level} yet.`}
               </p>
             ) : (
               <div className="space-y-1 rounded-lg border p-3" data-testid="durance-unlock-gate">
-                {status.unlock_gate.ready ? (
+                {gate.ready ? (
                   <p className="font-medium text-green-600" data-testid="durance-ready">
                     Ready to advance to level {status.target_level}.
                   </p>
                 ) : (
                   <>
                     <p className="font-medium">Not yet ready:</p>
-                    {status.unlock_gate.failed_requirements.map((reason) => (
+                    {gate.failed_requirements.map((reason) => (
                       <p key={reason} className="text-sm text-muted-foreground">
                         — {reason}
                       </p>
@@ -145,7 +149,7 @@ export function DuranceCard({ characterId }: DuranceCardProps) {
                 )}
                 {/* A div, not a p: the status can be a Badge, which is a div. */}
                 <div className="text-sm text-muted-foreground">
-                  XP unlock: {renderUnlockStatus(status.unlock_gate)}
+                  XP unlock: {renderUnlockStatus(gate)}
                 </div>
               </div>
             )}

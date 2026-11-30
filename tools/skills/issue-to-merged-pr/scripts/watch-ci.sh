@@ -50,6 +50,19 @@ check_state() {
     return
   fi
 
+  # The rollup keeps superseded runs: editing a PR body while a check runs cancels it
+  # and starts it again, and both stay listed. Judge only the newest run of each check
+  # in each workflow, as `gh pr checks` does (#5340). A run that has not started yet
+  # carries a zero or empty startedAt, and it is the newest one.
+  json=$(jq -c '
+    group_by([.workflowName, (.name // .context)])
+    | map(max_by(
+        (.startedAt // "") as $started
+        | if .status != "COMPLETED" and ($started == "" or ($started | startswith("0001-")))
+          then "9999" else $started end
+      ))
+  ' <<<"$json")
+
   local failing pending
   failing=$(jq -r '
     .[] | select(.status == "COMPLETED" and
@@ -97,7 +110,7 @@ review_state() {
   open=$(jq -r '.data.repository.pullRequest.reviewThreads.nodes[]
     | select(.isResolved == false)
     | "  \(.path):\(.line // "?") [\(.comments.nodes[0].author.login // "?")] \(.comments.nodes[0].body | split("\n")[0] | .[0:160])  (thread \(.id))"' \
-    <<<"$threads_json")
+    <<<"$threads_json") || { echo "ERROR"; return; }
   if [[ -z "$open" ]]; then
     echo "OK"
   else

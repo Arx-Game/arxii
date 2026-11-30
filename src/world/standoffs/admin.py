@@ -6,6 +6,7 @@ Builder (``web/admin/standoff_profile``, #4354), not here.
 
 from django.contrib import admin
 
+from web.admin.help_text import LiteralHelpTextMixin
 from world.standoffs.models import (
     StandoffApproach,
     StandoffCauseGloss,
@@ -17,9 +18,10 @@ from world.standoffs.models import (
 from world.standoffs.services.describe import config_preview
 
 
-class StandoffReactionLineInline(admin.StackedInline):
+class StandoffReactionLineInline(LiteralHelpTextMixin, admin.StackedInline):
     """Reaction lines edited on the approach or terms page (stacked: they carry prose)."""
 
+    literal_help_fields = ("text",)
     model = StandoffReactionLine
     extra = 0
     autocomplete_fields = ("creature_template",)
