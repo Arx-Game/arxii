@@ -2155,3 +2155,26 @@ class SpectacleReactionLineFactory(factory_django.DjangoModelFactory):
 
     reaction = SpectacleReaction.FALTERING
     text = "The <group> give ground before <actor>'s <display>."
+
+
+def combat_result_for(resolution):
+    """What ``resolve_combat_technique`` returns for a confirmed cast whose inner resolver
+    produced ``resolution`` (a ``CombatTechniqueResolution``), for tests that patch it.
+
+    The real function always wraps the resolution in a ``CombatTechniqueResult`` carrying
+    the cast's ``TechniqueUseResult`` (``_build_combat_result``); a double that returns the
+    bare resolution skips the use result every caller reads.
+    """
+    from world.combat.services.techniques.technique_resolution import (
+        _build_combat_result,
+    )
+    from world.magic.types import AnimaCostResult, TechniqueUseResult
+
+    use_result = TechniqueUseResult(
+        anima_cost=AnimaCostResult(
+            base_cost=0, effective_cost=0, control_delta=0, current_anima=0, deficit=0
+        ),
+        confirmed=True,
+        resolution_result=resolution,
+    )
+    return _build_combat_result(use_result, None)

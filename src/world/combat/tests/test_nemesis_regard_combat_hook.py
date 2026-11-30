@@ -21,6 +21,7 @@ from world.combat.factories import (
     CombatParticipantFactory,
     ThreatPoolEntryFactory,
     ThreatPoolFactory,
+    combat_result_for,
 )
 from world.combat.models import CombatOpponentAction, CombatRoundAction
 from world.combat.services import _resolve_npc_action, _resolve_pc_action
@@ -56,6 +57,11 @@ def _declare_action(participant, technique, target):
 
 
 def _resolution_with_result(*, opponent_id, defeated):
+    """What resolve_combat_technique returns for a cast whose damage landed as given."""
+    return combat_result_for(_resolution(opponent_id=opponent_id, defeated=defeated))
+
+
+def _resolution(*, opponent_id, defeated):
     return CombatTechniqueResolution(
         check_result=MagicMock(success_level=2, outcome=None),
         damage_results=[

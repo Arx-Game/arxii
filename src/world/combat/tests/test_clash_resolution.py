@@ -109,7 +109,7 @@ class AggregateClashRoundTests(TestCase):
             was_overburn=False,
             was_audere=False,
             soulfray_severity_accrued=0,
-            technique_use_result=MagicMock(),
+            technique_use_result=MagicMock(power_parts=()),
         )
 
     # -------------------------------------------------------------------------
@@ -276,7 +276,7 @@ class AggregateClashRoundTests(TestCase):
             was_overburn=False,
             was_audere=False,
             soulfray_severity_accrued=0,
-            technique_use_result=MagicMock(),
+            technique_use_result=MagicMock(power_parts=()),
             clash_interaction=interaction,
             power_ledger=None,
         )
@@ -321,7 +321,7 @@ class AggregateClashRoundTests(TestCase):
             was_overburn=False,
             was_audere=False,
             soulfray_severity_accrued=0,
-            technique_use_result=MagicMock(),
+            technique_use_result=MagicMock(power_parts=()),
             clash_interaction=interaction,
             power_ledger=ledger,
         )
@@ -350,7 +350,7 @@ class AggregateClashRoundTests(TestCase):
             was_overburn=False,
             was_audere=False,
             soulfray_severity_accrued=0,
-            technique_use_result=MagicMock(),
+            technique_use_result=MagicMock(power_parts=()),
             clash_interaction=None,
             power_ledger=None,
         )
