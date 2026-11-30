@@ -6,10 +6,11 @@ from rest_framework.views import APIView
 from world.scenes.models import Persona, Scene, SceneParticipation
 
 
-class IsSceneOwnerOrStaff(permissions.BasePermission):
+class IsSceneOwnerOrStaff(permissions.IsAuthenticated):
     """
     Permission to check if user is scene owner (via participation) or staff.
-    Used for modifying scenes (edit, delete, finish).
+    Used for modifying scenes (edit, delete, finish). Anonymous callers are refused up front
+    (``IsAuthenticated``), before the object check reads their participations.
     """
 
     def has_object_permission(self, request: Request, view: APIView, obj: Scene) -> bool:
@@ -25,7 +26,7 @@ class IsSceneOwnerOrStaff(permissions.BasePermission):
         ).exists()
 
 
-class IsSceneGMOrOwnerOrStaff(permissions.BasePermission):
+class IsSceneGMOrOwnerOrStaff(permissions.IsAuthenticated):
     """
     Permission to check if user is scene GM, owner, or staff.
     Used for scene management actions that GMs should also be able to do.

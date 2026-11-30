@@ -1,5 +1,6 @@
 import json
 
+from django.test import tag
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
@@ -148,6 +149,30 @@ class SceneViewActionsTestCase(APITestCase):
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
         assert "already finished" in response.data["error"]
+
+    @tag("regression")
+    @suppress_permission_errors
+    def test_anonymous_finish_is_refused_not_a_server_error(self):
+        """Regression for #5363. An anonymous POST to finish answered 500: the permission
+        class asked the anonymous user for its scene participations."""
+        url = reverse("scene-finish", kwargs={"pk": self.active_public_scene.pk})
+        response = self.client.post(url)
+
+        assert response.status_code in (
+            status.HTTP_401_UNAUTHORIZED,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    @tag("regression")
+    @suppress_permission_errors
+    def test_anonymous_update_and_delete_are_refused_not_a_server_error(self):
+        """Regression for #5363. Update and delete share finish's owner permission class."""
+        url = reverse("scene-detail", kwargs={"pk": self.active_public_scene.pk})
+        for response in (self.client.patch(url, {"name": "Mine"}), self.client.delete(url)):
+            assert response.status_code in (
+                status.HTTP_401_UNAUTHORIZED,
+                status.HTTP_403_FORBIDDEN,
+            )
 
     def test_scene_update_owner_permission(self):
         """Test scene owner can update scenes"""
