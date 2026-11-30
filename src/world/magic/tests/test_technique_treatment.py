@@ -10,13 +10,13 @@ from unittest.mock import patch
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from evennia_extensions.factories import ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
 from world.conditions.constants import TreatmentTargetKind
-from world.conditions.exceptions import TreatmentAlreadyAttempted
+from world.conditions.exceptions import NoSupportingBondThread, TreatmentAlreadyAttempted
 from world.conditions.factories import (
     ConditionInstanceFactory,
     ConditionTemplateFactory,
@@ -181,6 +181,46 @@ class ApplyTechniqueTreatmentsTest(TestCase):
             )
         # No exception raised; empty results (treatment was caught).
         self.assertEqual(results, [])
+
+    def _cast_and_read_caster(self) -> list[str]:
+        """Cast the technique at the target and return what the caster was told."""
+        with patch.object(self.caster, "msg") as told, self.captureOnCommitCallbacks(execute=True):
+            apply_technique_treatments(
+                technique=self.technique,
+                success_level=3,
+                eff_intensity=5,
+                targets_by_kind={ConditionTargetKind.ALLY: [self.target]},
+                source_character=self.caster,
+                scene=self.scene,
+            )
+        return [call.args[0] for call in told.call_args_list]
+
+    @tag("regression")
+    @patch("world.checks.services.perform_check")
+    def test_refused_treatment_is_told_to_the_caster(self, mock_perform_check):
+        """Regression for #3771.
+
+        A second tending in one scene was refused and only logged.
+        """
+        mock_perform_check.return_value = _make_check_result(success_level=2)
+        self.treatment_template.once_per_scene_per_helper = True
+        self.treatment_template.save()
+        ConditionInstanceFactory(target=self.target, condition=self.condition_template, severity=3)
+        self._cast_and_read_caster()
+
+        self.assertIn(TreatmentAlreadyAttempted.user_message, self._cast_and_read_caster())
+
+    @tag("regression")
+    def test_missing_bond_is_told_to_the_caster(self):
+        """Regression for #3771.
+
+        A treatment that needs a bond the caster lacks was skipped with a debug log.
+        """
+        self.treatment_template.requires_bond = True
+        self.treatment_template.save()
+        ConditionInstanceFactory(target=self.target, condition=self.condition_template, severity=3)
+
+        self.assertEqual(self._cast_and_read_caster(), [NoSupportingBondThread.user_message])
 
     @patch("world.checks.services.perform_check")
     def test_skip_engagement_gate_passed_to_perform_treatment(self, mock_perform_check):

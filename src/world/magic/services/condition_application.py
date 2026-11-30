@@ -43,6 +43,7 @@ if TYPE_CHECKING:
 
     from evennia.objects.models import ObjectDB
 
+    from world.character_sheets.models import CharacterSheet
     from world.checks.types import ExtraTraitTerm
     from world.magic.models.techniques import Technique
     from world.scenes.models import Scene
@@ -487,6 +488,9 @@ def _treat_technique_target(*, row: Any, target: ObjectDB, context: _TreatmentCo
         treatment, target, target_sheet, context.candidate_threads
     )
     if bond_thread is _BOND_NOT_FOUND:
+        from world.conditions.exceptions import NoSupportingBondThread  # noqa: PLC0415
+
+        _tell_treatment_refusal(context.caster_sheet, NoSupportingBondThread.user_message)
         return None
     return _perform_treatment_for_target(
         treatment=treatment,
@@ -658,6 +662,15 @@ def _resolve_treatment_bond_thread(
     return bond_thread
 
 
+def _tell_treatment_refusal(caster_sheet: CharacterSheet, user_message: str) -> None:
+    """Tell the caster why a treatment their cast carried did nothing (#3771).
+
+    ``user_message`` is the refusal's own safe line (``TreatmentError.user_message``),
+    sent once the cast commits.
+    """
+    transaction.on_commit(partial(caster_sheet.character.msg, user_message))
+
+
 def _perform_treatment_for_target(  # noqa: PLR0913
     *,
     treatment: Any,
@@ -691,13 +704,10 @@ def _perform_treatment_for_target(  # noqa: PLR0913
 
     Returns:
         The ``TreatmentOutcome`` on success, or ``None`` if the treatment
-        raised a ``TreatmentError`` (logged as a warning, no re-raise). A scene
-        refusal (a party who is not in the scene) is also told to the caster (#3771).
+        raised a ``TreatmentError``: logged as a warning and told to the caster
+        (#3771), no re-raise.
     """
-    from world.conditions.exceptions import (  # noqa: PLC0415
-        TreatmentError,
-        TreatmentScenePrerequisiteFailed,
-    )
+    from world.conditions.exceptions import TreatmentError  # noqa: PLC0415
     from world.conditions.services import perform_treatment  # noqa: PLC0415
 
     try:
@@ -721,6 +731,5 @@ def _perform_treatment_for_target(  # noqa: PLR0913
             target,
             exc,
         )
-        if isinstance(exc, TreatmentScenePrerequisiteFailed):
-            transaction.on_commit(partial(caster_sheet.character.msg, exc.user_message))
+        _tell_treatment_refusal(caster_sheet, exc.user_message)
         return None
