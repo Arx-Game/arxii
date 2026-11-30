@@ -838,13 +838,23 @@ def resolve_accepted_cast(action_request: SceneActionRequest) -> None:
 
     Args:
         action_request: A PENDING SceneActionRequest with ``is_standalone_cast`` True.
+
+    Raises:
+        ValueError: The request is not a hostile cast at another character, so it is not
+            waiting on a risk acknowledgement.
     """
     initiator = action_request.initiator_persona
     target = action_request.target_persona
     technique = action_request.technique
-    if target is None or target.character_sheet_id == initiator.character_sheet_id:
+    if (
+        target is None
+        or target.character_sheet_id == initiator.character_sheet_id
+        or not is_technique_hostile(technique)
+    ):
+        # A benign request written before #5347 is never turned into a fight. ValueError is
+        # what the consent seams refuse cleanly (the web respond view answers it with a 400).
         msg = "That cast is not waiting for anyone's answer."
-        raise ValidationError(msg)
+        raise ValueError(msg)
     _resolve_hostile_accepted_cast(action_request, initiator, target, technique)
 
 
