@@ -41,6 +41,7 @@ from commands.companion import CmdCompanion
 from commands.conditions import (
     CmdBreakFree,
     CmdBreathe,
+    CmdNudge,
     CmdRally,
     CmdRevealCondition,
     CmdTreatCondition,
@@ -378,6 +379,7 @@ class CharacterCmdSet(default_cmds.CharacterCmdSet):
             # #2706 — break-free from behavior-altering conditions.
             CmdBreakFree,
             CmdBreathe,
+            CmdNudge,
             CmdRevealCondition,
             CmdRally,
             # #1487 - telnet consent preference management namespace.

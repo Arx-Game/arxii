@@ -63,6 +63,19 @@ def needs_consent_hold(
     return sheet is not None and is_player_character(sheet)
 
 
+def held_nudges(
+    bearer: ObjectDB,  # noqa: OBJECTDB_PARAM - any character that can be offered a nudge
+) -> list[ConditionInstance]:
+    """The nudges held for ``bearer``'s answer, oldest first."""
+    from world.conditions.services import get_active_conditions  # noqa: PLC0415
+
+    return list(
+        get_active_conditions(bearer, include_suppressed=True)
+        .filter(awaiting_consent=True)
+        .order_by("applied_at", "pk")
+    )
+
+
 def hold_for_consent(
     instance: ConditionInstance,
     *,
@@ -89,9 +102,10 @@ def hold_for_consent(
     healer = display_name_of(offered_by)
     reached = "mended you" if is_mend_technique(technique) else "reached you"
     offer = f"{perk_name} also offers" if perk_name else "also offers"
+    name = condition_display_name(instance)
     line = (
-        f"{healer}'s {technique.name} {reached}. Their vow perk {offer} "
-        f"{condition_display_name(instance)}. Accept the nudge or decline it. "
+        f"{healer}'s {technique.name} {reached}. Their vow perk {offer} {name}. "
+        f"Type 'nudge accept {name}' to accept it or 'nudge decline {name}' to decline it. "
         "Decline, and you keep the heal."
     )
     transaction.on_commit(lambda: bearer.msg(line))
