@@ -11,7 +11,7 @@ from __future__ import annotations
 from decimal import Decimal
 from unittest.mock import patch
 
-from django.test import override_settings
+from django.test import override_settings, tag
 from django.urls import reverse
 from rest_framework import status
 
@@ -85,6 +85,7 @@ from world.progression.factories import CharacterPathHistoryFactory
 from world.progression.models import WeeklySkillUsage
 from world.scenes.constants import RoundStatus
 from world.scenes.factories import SceneFactory
+from world.scenes.models import Scene
 from world.scenes.tests.cast_test_helpers import grant_technique
 from world.skills.factories import SkillFactory
 from world.standoffs.factories import StandoffApproachFactory
@@ -206,6 +207,74 @@ class CastingWithATechniqueSkill(JourneyCase):
         self.assertEqual(self.roll_modifiers - unpulled, 3)
         balance = CharacterResonance.objects.get(character_sheet=sheet, resonance=resonance)
         self.assertEqual(balance.balance, 9)
+
+    @tag("regression")
+    def test_a_thread_on_a_skill_the_cast_does_not_roll_is_not_offered(self) -> None:
+        """Regression for #5347. The pull panel offered a thread on a skill the cast does not
+        roll ("Bonus to this cast"), and the cast then refused it as "Invalid imbue amount."
+
+        The panel and the cast now ask one question: is the thread's anchor in this cast. A
+        thread on a skill the cast does not roll is shown as not usable, and a cast that names
+        it anyway is refused with that reason.
+        """
+        sheet = self.ysmay.sheet_data
+        resonance = ResonanceFactory()
+        CharacterResonanceFactory(
+            character_sheet=sheet, resonance=resonance, balance=10, lifetime_earned=10
+        )
+        ThreadPullCostFactory(tier=1, resonance_cost=1, anima_per_thread=0)
+        ThreadPullEffectFactory(
+            target_kind=TargetKind.TRAIT,
+            resonance=resonance,
+            tier=1,
+            flat_bonus_amount=3,
+            effect_kind=EffectKind.FLAT_BONUS,
+        )
+        # A skill she has trained that this technique's cast does not roll.
+        stray_skill = SkillFactory()
+        CharacterTraitValue.objects.create(character=sheet, trait=stray_skill, value=10)
+        CharacterThreadWeavingUnlockFactory(
+            character=sheet,
+            unlock=ThreadWeavingUnlockFactory(
+                target_kind=TargetKind.TRAIT, unlock_trait=stray_skill
+            ),
+        )
+        thread = weave_thread(sheet, TargetKind.TRAIT, stray_skill, resonance, name="Stray Thread")
+        client = self.api(self.account_of(self.ysmay))
+        scene = Scene.objects.get(location_id=self.lantern.pk, is_active=True)
+
+        panel = client.post(
+            "/api/magic/applicable-pulls/",
+            {
+                "character_sheet_id": sheet.pk,
+                "technique_id": self.technique.pk,
+                "scene_id": scene.pk,
+            },
+            format="json",
+        )
+
+        self.assertEqual(panel.status_code, status.HTTP_200_OK, panel.data)
+        row = next(r for r in panel.data if r["thread_id"] == thread.pk)
+        self.assertFalse(row["applicable"])
+        self.assertEqual(row["inapplicable_reason"], "trait_not_rolled")
+
+        cast = client.post(
+            "/api/action-requests/cast/",
+            {
+                "scene": scene.pk,
+                "initiator_persona": sheet.primary_persona.pk,
+                "technique_id": self.technique.pk,
+                "pull": {"resonance_id": resonance.pk, "tier": 1, "thread_ids": [thread.pk]},
+            },
+            format="json",
+        )
+
+        self.assertEqual(cast.status_code, status.HTTP_400_BAD_REQUEST, cast.data)
+        self.assertEqual(
+            cast.data["detail"], "This cast does not roll the trait that thread is tied to."
+        )
+        balance = CharacterResonance.objects.get(character_sheet=sheet, resonance=resonance)
+        self.assertEqual(balance.balance, 10)
 
 
 class FlirtingWithATechniqueSkill(JourneyCase):
