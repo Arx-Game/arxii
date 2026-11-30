@@ -50,8 +50,9 @@ The magic system for Arx II. Power flows from identity and connection.
   `BurnResult` in `types/burn.py`). Each part is capped by its own balance after the pull is paid, the parts
   share one ceiling and one strain roll, and a part whose hasty fall has no Fall pair refuses the whole burn.
   The burn rides the pull and is debited with it in `spend_resonance_for_pull(burn=)`; a combat burn is
-  resolved and valued at declaration, stored as `PullBurnPart` rows on `CombatPull`, and strains only the action
-  it was declared with (`use_technique(combat_burn_for=)`). A hasty fall (Abyssal acting aura burning another
+  recorded at declaration as `PullBurnPart` rows on `CombatPull` (nothing reached, nothing debited) and resolves
+  once, with one strain roll, when the action it was declared with resolves (`use_technique(combat_burn_for=)`),
+  as a scene cast's does (#5347). A hasty fall (Abyssal acting aura burning another
   affinity) converts at the Fall pair rate and corrupts at `CorruptionConfig.hasty_fall_multiplier`. The Abyss
   burned past the safe amount is the surplus: it widens the mishap range, is contained by one roll and spreads as
   an infection (`services/surplus.py`, `roll_containment` in `services/soulfray.py`); a failed resist against a

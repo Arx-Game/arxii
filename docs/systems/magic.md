@@ -2391,7 +2391,7 @@ distinction POWER bonus is folded into every option; the spend applies it once p
 | `CombatPull` | Per-round commit envelope for a thread pull | `participant` FK, `encounter` FK, `round_number`, `tier` (1/2/3), `threads` M2M through `CombatPullThread`, `resonance_spent`, `anima_spent`, `burned_for` (`PullBurnAction`), the burn as `PullBurnPart` rows (`burn_parts`), `committed_at`. Unique per (participant, round_number); indexed on (encounter, round_number) |
 | `CombatPullThread` | One thread in a committed pull and the resonance paying for it (#5123) | `pull` FK (CASCADE, `related_name="pull_threads"`), `thread` FK (CASCADE), `paying_resonance` FK to `Resonance` (PROTECT; a held resonance with no `ThreadResonance` row may pay). Unique `(pull, thread)`. The scene-action twin is `ScenePullThread` on `SceneActionPullDeclaration` (`scenes/action_models.py`) |
 | `CombatPullResolvedEffect` | Frozen snapshot of one resolved effect at pull commit | `pull` FK, `kind`, `authored_value`, `level_multiplier`, `scaled_value`, `vital_target`, `source_thread` FK, `source_thread_level`, `source_tier`, `granted_capability` FK, `capability_grant_value` (frozen curved magnitude for CAPABILITY_GRANT, #2730/ADR-0173), `narrative_snippet`. CheckConstraints mirror ThreadPullEffect payload rules |
-| `PullBurnPart` | One resonance a pull burns, frozen at declaration (#5347) | `combat_pull` FK or `scene_declaration` FK (exactly one, CASCADE, `related_name="burn_parts"`), `resonance` FK (PROTECT), `requested`, `reached`, `valued_points`, `strain_units`, `hasty_fall`, `forced` (set by a Compulsion's failed resist). Unique per (parent, resonance) |
+| `PullBurnPart` | One resonance a pull burns: the request at declaration, what it reached once the action resolves (#5347) | `combat_pull` FK or `scene_declaration` FK (exactly one, CASCADE, `related_name="burn_parts"`), `resonance` FK (PROTECT), `requested`, `reached`, `valued_points`, `strain_units`, `hasty_fall`, `forced` (set by a Compulsion's failed resist). Unique per (parent, resonance) |
 
 A CombatPull is considered *active* while `round_number == encounter.round_number`
 (canonical liveness check). `expire_pulls_for_round` (combat services) deletes
@@ -2508,11 +2508,15 @@ The decision record is `docs/adr/adr-5347-a-a-burn-may-name-several-resonances-a
   `_share_strain_with_engagement` adds `StrainConfig.engagement_share_percent` (default 50) of the bonus, floored,
   to `CharacterEngagement.intensity_modifier` under a row lock (`select_for_update`). Out of an engagement nothing
   is added. #4738 reuses it.
-- **One burn per declared action.** A combat burn is resolved, valued and debited at declaration
-  (`commit_combat_pull` -> `_resolve_combat_burn`), stored as `PullBurnPart` rows on `CombatPull.burn_parts`
-  (`resonance`, `requested`, `reached`, `valued_points`, `strain_units`, `hasty_fall`, `forced`; `burned_for` stays
-  on `CombatPull` = `PullBurnAction` CAST or CLASH) and read back at resolution without re-valuing
-  (`declared_combat_burn` rebuilds a `BurnResult` from the audited parts). Only the action it was declared with
+- **One burn per declared action, resolved once at resolution (#5347).** Declaration only records what she asked
+  (`commit_combat_pull` -> `_resolve_combat_burn` -> `burn.declared_burn`: `PullBurnPart` rows on
+  `CombatPull.burn_parts` with `requested` and nothing reached; `burned_for` stays on `CombatPull` = `PullBurnAction`
+  CAST or CLASH), refuses a burn that could never resolve, and pays the pull alone. As the action resolves,
+  `techniques._fight_cast_burn` reads the request back (`declared_combat_burn`), adds every forced part from the
+  cast's one resist roll, and resolves them under one ceiling and one strain roll, as a scene cast does; her parts
+  are debited then (`debit_burn_parts`), the rows brought up to what was reached (`record_combat_burn`: `reached`,
+  `valued_points`, `strain_units`, `hasty_fall`, `forced`) and the stoke lines told. A declared cast that never
+  resolves costs no burn. Only the action it was declared with
   (`use_technique(combat_burn_for=)`) gets its strain units and burn corruption, so a focused cast plus a clash
   contribution in one round is strained once; the engagement share follows it once. The pull's own cost still
   counts toward corruption for every cast in the round, as before. A non-combat cast resolves the burn inside
