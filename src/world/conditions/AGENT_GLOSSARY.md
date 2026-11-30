@@ -16,7 +16,7 @@ _Avoid_: phase, level, step
 A boolean on `ConditionCategory`: the character may shake the category's conditions off herself with `breakfree` (and be helped by `rally`) without them altering her behaviour. Resonance Conflict's category sets it. Separate from `alters_behavior`, which drives `in_control`, consent and form revert. Read through `breakable_condition_filter()`.
 
 **alters_behavior**:
-A boolean flag on `ConditionCategory` marking conditions that change how a character BEHAVES (compulsion, charm, fear, rage) rather than only their capabilities or stats. It is the consent gate: a behavior-altering effect on another PC requires that PC's consent; pure capability/stat effects do not. A **Nudge** from a vow perk takes its consent after the cast (#5347); a technique's own behavior-altering condition still takes it before. The canonical behavior-altering category is `Control`, seeded with `alters_behavior=True`, and the fury `Berserk` condition belongs to it. Distinct from `sets_allegiance` (below): `alters_behavior` is the PC-consent gate and is never read to derive an NPC's side; before #4091 a name match stood in for the allegiance read, which `sets_allegiance` replaced.
+A boolean flag on `ConditionCategory` marking conditions that change how a character BEHAVES (compulsion, charm, fear, rage) rather than only their capabilities or stats. It is the consent gate: a behavior-altering effect on another PC requires that PC's consent; pure capability/stat effects do not. Every behavior-altering condition a cast lands, whether a vow perk's, the technique's own or the caster's signature's, is a **Nudge** that takes its consent after the cast, and the cast never waits for it (#5347, ADR-5347-C). The canonical behavior-altering category is `Control`, seeded with `alters_behavior=True`, and the fury `Berserk` condition belongs to it. Distinct from `sets_allegiance` (below): `alters_behavior` is the PC-consent gate and is never read to derive an NPC's side; before #4091 a name match stood in for the allegiance read, which `sets_allegiance` replaced.
 _Avoid_: is_mental, is_control, hostile (the flag is about behavior-change, not harm)
 
 **sets_allegiance / Hold strength** (#4091, ADR-4091):
@@ -213,10 +213,10 @@ reads this model. _Avoid_: lock, forced action, declaration lock, mind control
 (that is the condition, not the compulsion).
 
 **Nudge** (#5347, ADR-5347-C):
-A condition in an `alters_behavior` category that a healer's vow perk offers along with a heal. The heal lands at once; the nudge waits for the patient to accept or decline it.
+A condition in an `alters_behavior` category that a cast offers its target: a healer's vow perk riding a heal, a charm technique's own condition, or the caster's signature bonus. The rest of the cast lands at once; the nudge waits for the target to accept or decline it. The offer line names which part of the cast offers it (`NudgeSource`: technique, signature or vow). _Avoid_: consent request (that is a `SceneActionRequest` waiting for its target).
 
 **Held nudge** (`ConditionInstance.awaiting_consent`, #5347):
-A **Nudge** that has been applied to another player character and is held suppressed until she answers. Accepting lifts the hold, and declining removes the row and keeps the heal. A nudge on an NPC, or on the caster herself, is never held.
+A **Nudge** that has been applied to another player character and is held suppressed until she answers. Accepting lifts the hold, and declining removes the row and keeps the rest of the cast, a heal included. A nudge on an NPC, or on the caster herself, is never held.
 
 **Band** (`ControlLossBand`, `CompulsionResistBand`, #4802):
 One row per check outcome saying what that outcome does. A better outcome may never be worse for

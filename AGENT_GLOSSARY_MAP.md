@@ -839,7 +839,9 @@ A concrete, observed shortfall in a journey, filed as a single actionable issue.
 **Consent-gates-behavior**:
 The rule that consent for an effect on another PC depends on whether it alters that PC's
 *behavior* (compulsion/charm/fear), not on benign-vs-hostile; pure capability/stat changes
-are consent-free. _Avoid_: consent-gates-harm.
+are consent-free. The consent is asked of the condition, which lands held as a **Nudge**
+(`world/conditions/AGENT_GLOSSARY.md`), never of the whole cast (ADR-5347-C).
+_Avoid_: consent-gates-harm.
 
 **PvP non-lethality**:
 The structural rule that PC-vs-PC combat never kills or injures — it resolves to yield or

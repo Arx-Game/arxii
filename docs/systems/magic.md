@@ -1526,8 +1526,6 @@ Lives on `world/conditions/models.py:ConditionCategory`.
 | Function | Purpose |
 |----------|---------|
 | `derive_target_relationship(technique) -> ConditionTargetKind` | ENEMY if hostile (damage, an ENEMY condition or removal, or a morale row, #4619; it only lands on opposing combatants); ALLY if any applied, removed or **treatment** row has `target_kind=ALLY`; ENEMY if a treatment row targets an enemy (stabilising a downed foe is aimed at an adversary without being hostile); else SELF. Treatments joined in #3682 - a technique whose only payload was an ALLY treatment derived SELF, and the SELF branch of `_check_relationship` then refused to let the authored heal name its ally. Reads the technique's `cached_*` payload lists rather than its own `.filter().exists()` queries (#2898). Exactly one relationship comes back, so a technique whose payload rows disagree gets a guess - see `technique_relationship_is_ambiguous` below. |
-| `technique_alters_behavior(technique) -> bool` | True if any applied condition's `category.alters_behavior` is True |
-| `cast_requires_consent(technique) -> bool` | True iff `technique_alters_behavior` — **behavior only**, not blanket benign |
 | `validate_cast_target(*, technique, initiator_persona, target_personas)` | Raises `InvalidCastTarget` on cardinality or relationship violations |
 | `resolve_targets(*, technique, initiator_persona, scene, supplied_personas) -> list[Persona]` | Expands target_type to concrete personas: SELF→caster; SINGLE→one; AREA→all eligible in scene; FILTERED_GROUP→supplied ∩ eligible |
 | `protective_condition_and_flavor(technique) -> tuple[ConditionTemplate, str] \| None` (#2207) | Classifies a technique's reactive-trigger handler into `barrier`/`blink`/`redirect` by walking `condition_applications → condition.reactive_triggers → flow_definition.steps` (one batched Prefetch query); returns the matched `ConditionTemplate` too, since combat's guardian resolution needs its `reactive_anima_cost`. No new authored field — derives from the existing effect-palette data. |
@@ -1603,10 +1601,13 @@ fire narrates distinctly (`_broadcast_commitment_line`): "tears at their own sou
 the line over {ally}" for an interpose, "bleeds soul to keep the ward on {bearer}" for
 upkeep. See ADR-0255 (amends ADR-0118).
 
-**Consent routing** (in `world/scenes/cast_services.py:request_technique_cast`):
-- Hostile → `seed_or_feed_encounter_from_cast` (combat).
-- Benign + behavior-altering → PENDING `SceneActionRequest` (consent required).
-- Benign + capability/stat → resolves immediately, including on other PCs.
+**Cast routing** (in `world/scenes/cast_services.py:request_technique_cast`):
+- Hostile → `seed_or_feed_encounter_from_cast` (combat); PENDING only when it would pull an
+  unacknowledged target into a high-risk fight (#777).
+- Benign → resolves immediately, including on other PCs. A behaviour-changing condition the
+  cast carries does not hold the cast: it lands held on another player character until she
+  answers (ADR-5347-C, "A held nudge" below), and an AREA or FILTERED_GROUP cast carrying one
+  resolves like any other.
 - **Allegiance renewal is a cast, never a fight (#4091, ADR-4091 Decision 9).** A pure
   allegiance technique (charm/turn/calm: no damage profile, no removed conditions, every
   applied condition sets allegiance) re-cast on a target the caster already holds routes
@@ -1617,8 +1618,8 @@ upkeep. See ADR-0255 (amends ADR-0118).
   is already there.
 - **Any benign cast that affects an ACTIVE combatant** seats the caster in
   that combatant's encounter (#2226, ADR-0119) — via
-  `seat_caster_for_benign_intervention`, called post-resolution on both the
-  immediate and consent-accept paths. Risk acknowledgement is automatic.
+  `seat_caster_for_benign_intervention`, called post-resolution on the immediate
+  path. Risk acknowledgement is automatic.
 
 ### Technique effect summary (#2898)
 
@@ -2510,8 +2511,8 @@ The decision record is `docs/adr/adr-5347-a-a-burn-may-name-several-resonances-a
   (`use_technique(combat_burn_for=)`) gets its strain units and burn corruption, so a focused cast plus a clash
   contribution in one round is strained once; the engagement share follows it once. The pull's own cost still
   counts toward corruption for every cast in the round, as before. A non-combat cast resolves the burn inside
-  `use_technique`, after the Soulfray gate; a pending (consent-gated) scene cast stores it as
-  `PullBurnPart` rows on `SceneActionPullDeclaration.burn_parts`. A part is unique per pull and resonance, and a
+  `use_technique`, after the Soulfray gate. `PullBurnPart` rows on
+  `SceneActionPullDeclaration.burn_parts` belong to a social action request's declared pull. A part is unique per pull and resonance, and a
   row has exactly one parent (a combat pull or a scene declaration). Both strain checks read situational perks:
   the combat burn passes a `SituationContext` with the live `CombatRoundContext`; the non-combat burn
   (`_resolve_cast_burn`) passes the cast's own `situation_ctx` when one was threaded, else a `SituationContext`
@@ -2732,29 +2733,35 @@ and `docs/adr/adr-5347-c-one-consent-rule-for-vow-perks-techniques-and-signature
   or corruption on any of her resonances (`_has_some_abyss`, `soul_tether._validate_affinity_gates`). A
   Celestial-primary Sinner with a little Abyss passes. The Sineater gate stays: not Abyssal-primary
   (`entity_affinity(sheet, acting=False)`, so a worn alternate self never counts).
-- **A held nudge** (`world/conditions/consent.py`). A vow perk's condition whose category `alters_behavior` is a
-  nudge. `apply_vow_effect_payloads` (`world/covenants/added_effects.py`) applies every row at once, then
-  `_hold_nudges` holds each newly landed nudge on another player character (`needs_consent_hold`: not the caster,
-  and `is_player_character`): `ConditionInstance.awaiting_consent=True` with `is_suppressed=True`, so the ~20
-  readers of a condition ignore it, and the patient is told on commit, "{healer}'s {technique} mended you" (or
-  "reached you" for a technique that is not a Mend) "Their vow perk {perk} also offers {name}. Type 'nudge accept
-  {name}' ... Decline, and you keep the heal." The heal and every other row land at once. A nudge on an NPC or on
+- **A held nudge** (`world/conditions/consent.py`). Any condition a cast lands whose category `alters_behavior`
+  is a nudge, whether the technique's own applied conditions, the caster's signature bonus or a vow perk's
+  added effect carries it (ADR-5347-C, maintainer ruling 2026-11-30). The shared `apply_technique_conditions`
+  seam applies every row at once, then `hold_behaviour_changes` holds each newly landed nudge on another player
+  character (`needs_consent_hold`: not the caster, and `is_player_character`): `ConditionInstance.awaiting_consent=True`
+  with `is_suppressed=True`, so the ~20 readers of a condition ignore it, and the bearer is told on commit what
+  offers it (`offer_sentence`, the part named by `NudgeOffer` / `NudgeSource`): "{caster}'s {technique} mended
+  you" (or "reached you" for a technique that is not a Mend), then "and offers {name}." for the technique's own
+  condition, "Their signature {signature} also offers {name}." for a signature's, or "Their vow perk {perk}
+  also offers {name}." for a vow perk's, then "Type 'nudge accept {name}' ... Decline, and you keep the heal."
+  (or "Decline, and the rest of the cast stays."). The heal and every other row land at once, and no cast
+  waits for consent because of a nudge. A nudge on an NPC or on
   the caster herself applies at once with no hold, for the caster's own vow rows and an ally's alike, on both
   cast paths. `answer_condition_consent(instance, accept=)` lifts the hold (accept) or removes the row
   (decline, only a held row, never a condition she already carried); `ConsentNotPending` refuses any other.
   Surfaces: the `answer_condition_consent` action (bearer only), telnet `nudge` (lists held nudges) and
   `nudge accept|decline [<condition>]` (`CmdNudge`, `commands/conditions.py`), the REST list
   `?awaiting_consent=true` on the own-conditions endpoint (a held nudge is suppressed, so the plain list hides
-  it) and the web `NudgeConsentPrompt` (`frontend/src/conditions/`). `VowAddedEffectAppliedCondition.clean` no
-  longer refuses a behaviour-altering condition. A technique's and a signature's own behaviour-altering
-  conditions still use the pre-cast whole-cast consent (`technique_alters_behavior` in
-  `world/magic/services/targeting.py`); whether they should hold only the nudge is open and not yet ruled
-  (ADR-5347-C).
+  it) and the web `NudgeConsentPrompt` (`frontend/src/conditions/`), which reads `nudge_source` and
+  `nudge_source_name` off `ConditionInstanceSerializer` (`offer_of` reads the part back from the condition's
+  provenance) so the card names the same part the telnet line does. `VowAddedEffectAppliedCondition.clean` no
+  longer refuses a behaviour-altering condition. The pre-cast whole-cast consent a technique's or a
+  signature's own behaviour-altering condition used to take (`technique_alters_behavior` /
+  `cast_requires_consent`, the PENDING benign route) is removed (ADR-5347-C).
 - **Loved ones and the covenant kindle resonance.** The two thread situations of #5347 are in "Kindled
   resonances". Choosing her dark self pays its act, above.
 
 Journeys: `src/integration_tests/test_affinity_edges_journeys.py`, `test_crowded_aura_journeys.py`,
-`test_corrupting_and_redemptive_heals_journeys.py`, `test_mending_a_wound_journeys.py`,
+`test_corrupting_and_redemptive_heals_journeys.py`, `test_held_charm_journeys.py`, `test_mending_a_wound_journeys.py`,
 `test_your_resonances_journeys.py`; properties: `integration_tests/fuzz/test_affinity_edge_properties.py`,
 `test_crowded_aura_gain_properties.py` and `test_kindled_share_properties.py`.
 
@@ -2783,11 +2790,12 @@ cast's power and its corruption both follow it. The record of why is `docs/adr/a
   `request_technique_cast` all refuse the same way before anything is charged: the combat doors run the
   declaration's own `refuse_resonance_off_thread` before committing the pull, so a refused choice never changes a
   balance. A stored choice that fails it later (the thread lost the resonance since) falls back to
-  the default and never refuses or aborts: round resolution (`resolve_combat_technique`) and scene consent
-  (`_stored_cast_resonance_still_held`) both pass the result of this test on, not the stored value. A bad id reads
+  the default and never refuses or aborts: round resolution (`resolve_combat_technique`) and the accepted
+  risk-gated hostile cast (`_stored_cast_resonance_still_held`) both pass the result of this test on, not the
+  stored value. A bad id reads
   "Resonance not found." on the web and on telnet.
 - **Where the choice rides.** Scenes: the body key `preferred_resonance_id` into `use_technique(preferred_resonance=)`;
-  a consent-gated benign cast and a hostile cast awaiting consent store the validated named choice on
+  a hostile cast awaiting the target's risk acknowledgement stores the validated named choice on
   `SceneActionRequest.cast_resonance` and use it when the request resolves; the field means one thing, the
   resonance the player named while the request is pending (null: she named none), and an immediate cast or an
   accepted hostile cast writes nothing to it. Fights: `declare_action(cast_resonance=)` stores
@@ -4670,7 +4678,7 @@ technique is a limited form, a high-tier option on an ultimate is the full arriv
 | The technique picker (`services/manifestation.py`, #4341) | [BUILT & WIRED] | `manifest_choices_for(sheet)` lists each manifesting technique she knows with every option and her current pick; an option whose bond does not hold is listed unavailable, with the reason. `set_character_manifestation(sheet, technique, option, companion=None)` writes the row (one per character and technique) or raises `ManifestChoiceError`; for an archetype option with no companion named, her first unreleased companion of that archetype goes. Action `manifest_set`; telnet `manifest` (list) and `manifest <technique>=<option>`; `GET /api/magic/manifest-choices/?character_sheet=<id>` (owner or staff); the Spellbook's `ManifestPickerPanel`. A being option holds for any active patronage, so a being pact's patron can be chosen. |
 | The "Your resonances" panel (`views_kindling.py`, `serializers_kindling.py`, #5124) | [BUILT & WIRED] | `GET /api/magic/kindled-resonances/?character_sheet=<id>` (owner or staff) runs `kindled_resonances(sheet)` once and lists each held resonance as `{id, name, affinity_name, kindled, strength_name, reasons}`: the strength is the tier's own word, the reasons are player words, no numbers. Read by the frontend `KindledResonancesPanel` (scene tools in the scene sidebar; combat rail beside Dig deep) and by telnet `resonances` (`commands/kindled_resonances.py`, the same list as lines). |
 | Dig deep, Rally and the GM name a resonance (`combat/dig_deep.py`, `combat/services/declarations/rally.py`, `services/kindling.py`, `actions/definitions/gm_props.py`, #5124) | [BUILT & WIRED] | `dig_deep(participant, resonance=None)` refuses a resonance she does not hold; a kindled one adds its tier's `dig_deep_scale_percent` to the surge's `intensity_scale` and is named in the surge cause, an unkindled one or none works as before. `declare_rally(participant, ally, resonance=None)` stores `CombatRoundAction.rally_resonance` (the ALLY must hold it; the rallier's picker reads `GET /api/combat/<id>/rally-resonances/?ally=<participant id>`, which runs `rally_resonance_choices` for the one picked ally and returns each `{id, name, kindled}`, never a strength; an active fighter may ask about another active fighter, and a PvP duel returns none; the polled encounter payload carries no kindling evaluation). `_resolve_tuned_rally` reads the ally's kindled tier before writing anything: a kindled resonance adds the same percent to the Rally surge's scale; `record_rally_kindling` then writes one `Kindling(source=RALLY, encounter=, kindled_by=rallier)` at the `RallyKindlingStrength` for the roll outcome (no row for that outcome writes nothing; a repeat Rally on the same ally, resonance and fight raises the one row's strength and never lowers it; an already-kindled resonance gets no new row). The row cascades with its encounter and stops counting when `completed_at` is set. A GM kindles by hand with the `stage_kindle` action (`KindleResonanceAction`, GM/owner/staff of the room's active scene; web Stage tab "Kindle" mode lists via `gm_list_kindling`, which reads only a character in the GM's room; telnet `stage kindle <character>=<resonance>[:<strength name or rank>]`), which writes `kindle_by_gm`'s one `Kindling(source=GM, scene=)` per character, resonance and scene. Web: `combat_dig_deep` / `combat_rally` take `resonance_id` (also on the REST `dig-deep` and `rally` posts); telnet `combat digdeep [<resonance>]`, `combat rally <ally>[=<resonance>]`. |
-| An authored choice pays at once and every other act is recorded for a mark (`services/kindling.py` `award_kindled_deeds`, `combat/services/techniques/kindled_deed.py`, #5124, #5327) | [BUILT & WIRED] | `award_kindled_deeds(sheet, *, act, outcome, resolution=None, mission=None)` (every act builder fills `KindlingAct.label` with the act in player words: the mission option's title, the technique's name "on <target>", "Struck <opponent>", the challenge a reaction answered; the grant stores it as `ResonanceGrant.deed_label` and `reflection.deed_what` reads it, falling back to `situation_reason(row)`, the row's `reason_text` or its theme's player text, never the situation's type name) runs `kindled_resonances(include_named_unheld=True)` with the act in context (the sheet's own live fight and mission when neither is given) and, for each resonance a chosen-deed row (`CHOSEN_DEED_SITUATIONS`, today `MISSION_THEME`) reached (`KindledResonance.chosen_tier`), takes `KindledDeedAward(outcome).amount x earn_percent // 100` of that row's strength and pays all of it at once as one `GainSource.KINDLED_DEED` grant through `grant_resonance(kindling_situation=<the chosen row>, ledger_out=)`, whether or not the resonance is in her aura and whatever its affinity, except a Primal one she lacks, which no row ever pays (#5327). One bonus check rolls per affinity paid. Every other situation, Primal included, pays nothing: when no chosen deed paid, the act is written down as a `RecordedAct` with a `RecordedActSuggestion` for each resonance a situation reached (`KindledResonance.fed_tier`), and her stale unmarked acts are pruned (`_record_act`). A missing award row, tier or a 0 share pays and records nothing; only player characters earn or record. The actor alone is told "You earned N <resonance>." (N is what the ledger recorded after the earn rate) after commit (a private `SYSTEM` narrative message). An act with no roll of its own (Cover, a taunt of a player character, using an item, an auto-succeeding mission approach) passes `lowest_success_outcome()`: the `CheckOutcome` with the lowest positive `success_level` (lowest pk on a tie). Wired after a PC's roll in: the scene action-request seam (`_resolve_standard_action` in `world/scenes/action_services.py` calls `_award_kindled_deeds_for_action` after `_resolve_action_against_persona` rolls the primary target, so a multi-target action earns once; `resolve_scene_action` in `actions/services.py` has no production caller), a treatment request (`_resolve_treatment_request`), and a standalone scene technique cast (`_resolve_and_pose_cast` in `world/scenes/cast_services.py`, covering the immediate and the consent-accepted cast); the scene acts share `kindling.award_scene_act` (TECHNIQUE with a technique, else SOCIAL, and a beneficial technique on someone else aids); combat through `award_rolled` / `award_unrolled` (cast, Strike, Cover, Rally, Taunt, Demoralize, Parley, Joust, flee, use item (only when the item use succeeded), the PC's defense roll, technique Interpose, a lock-clash contribution that frees someone) and the shared reaction spine `mechanics/reactions.dispatch_capability_reaction` (Succor, mundane Interpose, scene Cover, catching a faller, all AID acts on the one answered for, with `aids` false when it is not a character); and a mission option that rolls a check (`missions/services/resolution.resolve_option`, grant and routing in one transaction, group and joint picks earn per roller). A pure outcome (a death, a condition tick) and a no-roll branch option earn nothing. `KINDLED_DEED` is in `DEED_GAIN_SOURCES`, so a main-affinity kindled deed in a live scene opens the chance to atone. A mission option shows what it would pay: `BeatOption.feeds` (`KindledFeed{resonance_name, strength_name, reason}`, the viewer's own check options only, the chosen-deed rows only, for every resonance the option's theme names whether or not it is in her aura, never an amount, read once per beat by `kindled_resonances_for_acts(include_named_unheld=True)`) is rendered by the web `OptionLabel` and the telnet `mission beat` list (PLACEHOLDER: a later task of #5327 words the line as "Pays you <resonance> at once"; today it still reads "Your <resonance> is kindled: <reason>"). |
+| An authored choice pays at once and every other act is recorded for a mark (`services/kindling.py` `award_kindled_deeds`, `combat/services/techniques/kindled_deed.py`, #5124, #5327) | [BUILT & WIRED] | `award_kindled_deeds(sheet, *, act, outcome, resolution=None, mission=None)` (every act builder fills `KindlingAct.label` with the act in player words: the mission option's title, the technique's name "on <target>", "Struck <opponent>", the challenge a reaction answered; the grant stores it as `ResonanceGrant.deed_label` and `reflection.deed_what` reads it, falling back to `situation_reason(row)`, the row's `reason_text` or its theme's player text, never the situation's type name) runs `kindled_resonances(include_named_unheld=True)` with the act in context (the sheet's own live fight and mission when neither is given) and, for each resonance a chosen-deed row (`CHOSEN_DEED_SITUATIONS`, today `MISSION_THEME`) reached (`KindledResonance.chosen_tier`), takes `KindledDeedAward(outcome).amount x earn_percent // 100` of that row's strength and pays all of it at once as one `GainSource.KINDLED_DEED` grant through `grant_resonance(kindling_situation=<the chosen row>, ledger_out=)`, whether or not the resonance is in her aura and whatever its affinity, except a Primal one she lacks, which no row ever pays (#5327). One bonus check rolls per affinity paid. Every other situation, Primal included, pays nothing: when no chosen deed paid, the act is written down as a `RecordedAct` with a `RecordedActSuggestion` for each resonance a situation reached (`KindledResonance.fed_tier`), and her stale unmarked acts are pruned (`_record_act`). A missing award row, tier or a 0 share pays and records nothing; only player characters earn or record. The actor alone is told "You earned N <resonance>." (N is what the ledger recorded after the earn rate) after commit (a private `SYSTEM` narrative message). An act with no roll of its own (Cover, a taunt of a player character, using an item, an auto-succeeding mission approach) passes `lowest_success_outcome()`: the `CheckOutcome` with the lowest positive `success_level` (lowest pk on a tie). Wired after a PC's roll in: the scene action-request seam (`_resolve_standard_action` in `world/scenes/action_services.py` calls `_award_kindled_deeds_for_action` after `_resolve_action_against_persona` rolls the primary target, so a multi-target action earns once; `resolve_scene_action` in `actions/services.py` has no production caller), a treatment request (`_resolve_treatment_request`), and a standalone scene technique cast (`_resolve_and_pose_cast` in `world/scenes/cast_services.py`, the cast that resolves in the scene); the scene acts share `kindling.award_scene_act` (TECHNIQUE with a technique, else SOCIAL, and a beneficial technique on someone else aids); combat through `award_rolled` / `award_unrolled` (cast, Strike, Cover, Rally, Taunt, Demoralize, Parley, Joust, flee, use item (only when the item use succeeded), the PC's defense roll, technique Interpose, a lock-clash contribution that frees someone) and the shared reaction spine `mechanics/reactions.dispatch_capability_reaction` (Succor, mundane Interpose, scene Cover, catching a faller, all AID acts on the one answered for, with `aids` false when it is not a character); and a mission option that rolls a check (`missions/services/resolution.resolve_option`, grant and routing in one transaction, group and joint picks earn per roller). A pure outcome (a death, a condition tick) and a no-roll branch option earn nothing. `KINDLED_DEED` is in `DEED_GAIN_SOURCES`, so a main-affinity kindled deed in a live scene opens the chance to atone. A mission option shows what it would pay: `BeatOption.feeds` (`KindledFeed{resonance_name, strength_name, reason}`, the viewer's own check options only, the chosen-deed rows only, for every resonance the option's theme names whether or not it is in her aura, never an amount, read once per beat by `kindled_resonances_for_acts(include_named_unheld=True)`) is rendered by the web `OptionLabel` and the telnet `mission beat` list (PLACEHOLDER: a later task of #5327 words the line as "Pays you <resonance> at once"; today it still reads "Your <resonance> is kindled: <reason>"). |
 | Marking an act (`services/marking.py`, `services/gain_fatigue.py`, `services/undo.py`, `models/recorded_act.py`, #5327, ADR-5327) | [BUILT & WIRED] | `pending_mark_from`, `record_pending_mark`, `mark_base_amount`, `weekly_percent_paid`, `charge_gain_fatigue`, `gain_fatigue_payer`, `undo_resonance_grant`, `may_undo_grant`; `RecordedAct`, `RecordedActSuggestion`, `WeeklyMarkReturn`; `GainSource.MARKED_ACT`; `MarkError`, `ResonanceUndoError`. The "Recorded acts and marks" bullet under "Kindled resonances" carries the rules. Wired on `PoseAction`, the REST pose and the journal (`CreateJournalEntryAction`). Journeys: `src/integration_tests/test_attested_resonance_journeys.py` (PLACEHOLDER: written by a later task of #5327). |
 | The Anima ritual with a partner (`services/anima_ritual_action.py`, `services/ritual_bond.py`, `commands/ritual.py`, #5181) | [BUILT & WIRED] | `start_partner_ritual`, `check_partner_ritual`, `partner_is_run_by_a_gm`, `resolve_ritual_request`, `ritual_succeeded`, `ritual_earning_parts`, `apply_ritual_bond`, `ritual_partner_effect_sentence`, `anima_ritual_open_in_scene`; `GainSource.ANIMA_RITUAL`; `AnimaRitualResonanceAward`; `Affinity.ritual_partner_fatigue`. Never performed alone, two picks, the partner's answer and attunement (#5280): see "The anima ritual is never performed alone". Telnet `ritual anima <partner>`; web persona menu "Anima ritual". |
 | The anima ritual's picks, the partner's answer and attunement (`services/anima_ritual_picks.py`, `services/anima_ritual_endorsement.py`, `services/anima_ritual_attunement.py`, `actions/definitions/anima_ritual.py`, #5280, ADR-5280) | [BUILT & WIRED] | `anima_ritual_choices`, `set_up_anima_ritual_resonances`, `answer_anima_ritual`, `lapse_pending_endorsements`, `attune_anima_ritual`; `AnimaRitualEndorsement`, `AnimaConfig.failed_endorsement_percent` and the attunement costs; `AnimaRitualSetupViewSet` (`/api/magic/anima-ritual/`), `AnimaRitualEndorsementViewSet` (`/api/magic/anima-ritual-endorsements/`); telnet `ritual endorse`, `ritual withhold`, `ritual attune`. |
@@ -4886,9 +4894,9 @@ time:
 
 | Branch | What happens |
 |--------|--------------|
-| Resolved inline (self/room/no-target, or a benign no-consent cast at another PC) | Full hooks fire immediately once the success level clears 0: entry-flourish offer, disposition delta (non-hostile only), the `Dramatic Moment Suggestion` check. A **benign-intervention combat join** (`seat_caster_for_benign_intervention`, #2226/ADR-0119) fires for *any* benign cast (not just entrances) that affects an ACTIVE combatant — see the consent-routing note above. |
+| Resolved inline (self/room/no-target, or any benign cast at another PC) | Full hooks fire immediately once the success level clears 0: entry-flourish offer, disposition delta (non-hostile only), the `Dramatic Moment Suggestion` check. A **benign-intervention combat join** (`seat_caster_for_benign_intervention`, #2226/ADR-0119) fires for *any* benign cast (not just entrances) that affects an ACTIVE combatant — see the cast-routing note above. |
 | Hostile cast at another PC | Seeds/feeds a combat encounter (`seed_or_feed_encounter_from_cast(..., from_entrance=True)`) — flourish only; the success level isn't known until the declared cast resolves at round resolution (see combat.md's `_maybe_suggest_entrance_dramatic_moment`). |
-| PENDING (benign consent-gated, or hostile #777 risk-gated) | No hooks at declaration; `SceneActionRequest.originated_as_entrance` marks the request so `resolve_accepted_cast` fires the deferred hooks at accept-time resolution instead. |
+| PENDING (hostile, #777 risk-gated; a benign cast never waits, ADR-5347-C) | No hooks at declaration; `SceneActionRequest.originated_as_entrance` marks the request so `resolve_accepted_cast` fires the deferred hooks at accept-time resolution instead. |
 | Soulfray gate not confirmed | Registers a `PendingCast` (mirrors `cast.py`) carrying an `"entrance": True` marker in its kwargs; `SoulfrayPendingHandler`'s `accept soulfray` re-dispatch reads the marker and re-enters through the `"entrance"` REGISTRY action (not `"cast_technique"`) so the flourish/suggestion/intervention hooks stay reachable — see `world/magic/offer_handlers.py`. |
 | Already an ACTIVE participant in a feedable encounter | Clean failure — "You're already in the fight." |
 | No active scene at the actor's location | The cast seam's own failure message. |
@@ -6371,9 +6379,9 @@ ACTION row's `technique_name`.
 
 **`cast_openly`** (`SceneActionRequest.cast_openly`, `BooleanField`, default False) is
 the caster's one-way waiver — it can only remove concealment for this cast, never add
-it. Persisted rather than passed as a plain kwarg, because a consent-gated cast poses at
-*accept* time: a flag held only in the declaring call's frame would silently go subtle
-by the time a target accepts a PENDING request.
+it. Persisted rather than passed as a plain kwarg, so a request that waits for its target
+(today only a risk-gated hostile cast, #777) still reads the caster's choice when it
+resolves. A benign cast never waits (ADR-5347-C), so it poses at once with the flag in hand.
 
 **Three enforcement points close three distinct leaks.** The scene log (above) is the
 most visible one and the least of it — a concealed cast that only hid the pose while

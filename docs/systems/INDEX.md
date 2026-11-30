@@ -1038,10 +1038,6 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     Hostility itself reads the payload rows only — `EffectType.base_power` is a
     magnitude knob and is NOT consulted (ADR-0281, #3682): it used to be, which
     made all 54 authored Defense techniques classify as hostile.
-    `technique_alters_behavior(technique) -> bool` — True if any applied condition's
-    `category.alters_behavior` is True (compulsion, charm, fear).
-    `cast_requires_consent(technique) -> bool` — True iff `technique_alters_behavior`; **behavior
-    only**, not blanket benign (capability/stat buffs on other PCs are consent-free).
     `validate_cast_target(*, technique, initiator_persona, target_personas)` — raises
     `InvalidCastTarget` on cardinality or relationship violations.
     `resolve_targets(*, technique, initiator_persona, scene, supplied_personas) -> list[Persona]` —
@@ -1582,7 +1578,8 @@ Persistent states that modify capabilities, checks, and resistances with stage p
   Fired by the `INTOXICATE` consequence effect; drugs are future content on the same seam.
 
 - **Models:** `ConditionCategory` (`alters_behavior` bool — marks behavior-altering categories
-  such as compulsion, charm, fear; used by `technique_alters_behavior` to gate consent;
+  such as compulsion, charm, fear; a cast's condition in one lands held on another player
+  character until she answers, `world/conditions/consent.py`, ADR-5347-C;
   `self_shakeable` bool: the character may shake the category's conditions off with `breakfree`
   without them altering her behaviour (Resonance Conflict, #4732; `breakable_condition_filter()`),
   `grants_intangibility` bool — marks incorporeal categories; `is_intangible` queries this for held ground only, #4742),

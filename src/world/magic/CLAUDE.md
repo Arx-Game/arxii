@@ -61,8 +61,9 @@ The magic system for Arx II. Power flows from identity and connection.
 - **Affinity edges, one affinity read and the held nudge (#5347)**: `services/entity_affinity.py`
   (`entity_affinity`, `beaten_affinity`) is the one read of an entity's affinity; `services/edges.py` carries
   the additive affinity edge on a cast and the defence edge (`AuraPowerConfig.affinity_edge_percent`,
-  ADR-5347-B); `services/earn_scaling.py` slows gain in a crowded aura; `world/conditions/consent.py` holds a
-  vow perk's behaviour-changing nudge for its patient (ADR-5347-C). See `docs/systems/magic.md` "Affinity edges,
+  ADR-5347-B); `services/earn_scaling.py` slows gain in a crowded aura; `world/conditions/consent.py` holds every
+  behaviour-changing condition a cast lands on another player character (the technique's own, the
+  signature's, a vow perk's) for her answer, and the cast never waits (ADR-5347-C). See `docs/systems/magic.md` "Affinity edges,
   one affinity read, a crowded aura and held nudges".
 - **ThreadWeaving**: Acquisition layer. `ThreadWeavingUnlock` is the authored
   catalog (per anchor scope); `CharacterThreadWeavingUnlock` is the per-character
@@ -510,8 +511,8 @@ byte-identically to before. Delegates to `world.conditions.services.remove_condi
 **Targeting/hostility** (`services/hostility.py` + `services/targeting.py`): stripping an ENEMY's
 buff is hostile; cleansing an ALLY's debuff resolves ALLY; a self-cleanse resolves SELF. Dispel
 is **not** consent-gated — removing a behavior-altering condition (dispelling a charm) is
-beneficial, so `removed_conditions` is intentionally NOT added to
-`technique_alters_behavior`/`cast_requires_consent`.
+beneficial, so a removal is never held; only an applied behavior-altering condition waits for its
+bearer (`world/conditions/consent.py`, ADR-5347-C).
 
 **Authoring:** mirrors `applied_conditions` through the budget builder (`RemovedConditionSpec` →
 `TechniqueDesignInput.removed_conditions` → `build_technique`; priced at flat
@@ -741,14 +742,13 @@ no `creation_point_cost` is still reachable later in play, once a thread reaches
   into `use_technique(power_intensity_bonus=…)`) + `apply_signature_bonus_conditions`
   (uses shared `apply_technique_conditions` seam via `applied_condition_rows=` param added
   in #1582). Both cast paths (non-combat + combat) wired.
-- **Consent (ADR-0024):** because a signature bonus lands its conditions on the resolved
-  target, `technique_alters_behavior` / `cast_requires_consent`
-  (`services/targeting.py`) take an optional `caster=` and fold in the caster's active
-  signature bonus's `cached_condition_applications`. A benign technique signed with a
-  bonus carrying a behavior-altering condition is consent-gated exactly as if the
-  technique itself carried it; a non-behavior-altering signature condition (e.g.
-  Entangled) stays consent-free. The non-combat cast routes (`world/scenes/cast_services.py`)
-  pass `caster=initiator_persona.character_sheet.character` at all three consent gates.
+- **Consent (ADR-0024, ADR-5347-C):** a signature bonus lands its conditions on the resolved
+  target through the shared seam, so a behavior-altering one is held on another player
+  character until she answers, exactly as if the technique itself carried it, and the
+  cast resolves at once. `apply_signature_bonus_conditions` passes
+  `offer=NudgeOffer(source=NudgeSource.SIGNATURE, name=bonus.name)`, so the offer line
+  reads "Their signature {name} also offers ...". A non-behavior-altering signature
+  condition (e.g. Entangled) lands at once.
 - **Combat damage seam (#1728)** (`services/signature_effects.py`):
   `signature_damage_profiles(character, technique)` returns the signed bonus's
   `cached_damage_profiles` (or `[]` if unsigned); `CombatTechniqueResolver._apply_damage`
@@ -1374,8 +1374,8 @@ Full reference: `docs/systems/magic.md` "A cast is worked in one resonance".
   resonance and has no picker, so it is always worked in the default resonance and its combat descriptor
   carries no `cast_resonance_options`). The combat doors refuse an off-thread pick with
   `refuse_resonance_off_thread` before the pull is committed. Scenes: the body key `preferred_resonance_id`,
-  stored on `SceneActionRequest.cast_resonance` by the consent-gated and hostile-awaiting-consent routes and
-  used when the request resolves. The field has one meaning, the resonance the player named while the
+  stored on `SceneActionRequest.cast_resonance` by the hostile route that waits for the target's risk
+  acknowledgement (#777; no benign cast waits since ADR-5347-C) and used when the request resolves. The field has one meaning, the resonance the player named while the
   request is pending (null: she named none); an immediate cast or an accepted hostile cast writes nothing to
   it. Telnet: `variant=<resonance>`.
 - **Corruption follows it.** `_build_resonance_involvements` gives the whole `runtime_intensity` to the

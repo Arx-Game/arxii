@@ -99,7 +99,10 @@ magic." Each is a filed issue — work these, not micro-hardening tickets.
      False) marks behavior-altering categories (compulsion, charm, fear). The consent gate
      is now **behavior-based**: hostile → combat; benign + behavior-altering → PENDING
      consent; benign + capability/stat → resolves immediately (including on other PCs).
-     `cast_requires_consent` in `targeting.py` implements this predicate.
+     `cast_requires_consent` in `targeting.py` implemented this predicate. **Changed
+     2026-11-30 (#5347, ADR-5347-C):** no cast waits for consent because of a
+     behavior-altering condition; the condition lands held on another player character until
+     she answers, and `cast_requires_consent` is gone.
      **Corrected 2026-09-07 (#3682, ADR-0281):** the hostile/benign half of that routing
      was wrong for the whole authored Defense line. `is_technique_hostile` read
      `EffectType.base_power`, which Defense carries at 10, so all 54 Defense techniques
@@ -123,7 +126,8 @@ magic." Each is a filed issue — work these, not micro-hardening tickets.
    **Still deferred (follow-ups):**
    - Resonance → aspect mapping (all magic checks still use the Arcana aspect).
    - Relocate `AppliedConditionResult` out of `world/combat/types.py`.
-   - Standalone hostile/behavior-altering FILTERED_GROUP multi-consent state machine.
+   - Standalone hostile FILTERED_GROUP (per-target combat seeds). A behavior-altering one
+     needs no state machine since #5347: each player character holds her own condition.
 3. **✅ #2898 — RESOLVED: techniques now show what they do** (`level:1` → done). Four
    technique payloads had grown independently and disagreed, and every one of them stopped
    at the `Technique` row — so the fields players could see (`level`, `intensity`, `control`,
@@ -713,7 +717,7 @@ cast time, not a boolean on the Technique or the Interaction.
   materialised into (writer + `InteractionReceiver` rows + staff + scene GM), sitting
   between `DEFAULT` and the stricter, no-exception `VERY_PRIVATE`.
 - `SceneActionRequest.cast_openly` — the caster's one-way waiver, persisted so it
-  survives a consent-gated cast's accept-time pose.
+  survives a request that resolves later (since #5347 only a risk-gated hostile cast waits).
 - Three enforcement points closed against leaking a concealed cast's identity: the scene
   log (`InteractionQuerySet.visible_to`, needed no change), the request-row REST surface
   (`SceneActionRequestViewSet.get_queryset`, `Exists()`/`OuterRef` filter), and the
@@ -1737,15 +1741,18 @@ can see. Built as one PR (the numbered steps of the spec were the build order; o
 - **Loved ones and the covenant kindle resonance; the dark self pays.** `THREAD_TIE_IN_DANGER` and
   `COVENANT_IN_BAD_SHAPE`; choosing an alternate self by command, technique or Audere pays its
   `assumption_act`. A Sinner needs only some Abyss in her aura or corruption on a resonance.
-- **A healer's vow nudge waits for the patient.** `ConditionInstance.awaiting_consent`, telnet `nudge`, the web
-  `NudgeConsentPrompt`; the heal lands at once. Condition resonance effects (`ConditionResonanceEffect`) and the
+- **A behaviour-changing condition waits for its bearer, and the cast never does.** A vow perk's nudge, a
+  technique's own charm and a signature's charm all land held on another player character
+  (`ConditionInstance.awaiting_consent`, telnet `nudge`, the web `NudgeConsentPrompt`, which names the part of
+  the cast that offers it); the heal and the rest of the cast land at once. The old whole-cast consent for a
+  technique's or a signature's charm, and the refusal of an AREA or FILTERED_GROUP cast carrying one, are gone
+  (ADR-5347-C). Condition resonance effects (`ConditionResonanceEffect`) and the
   wound's `source_affinity` give a healer's perk something to push and something to answer.
 - **Journeys:** `test_adding_the_abyss_journeys.py`, `test_the_abyss_wants_to_be_used_journeys.py`,
   `test_affinity_edges_journeys.py`, `test_crowded_aura_journeys.py`,
-  `test_corrupting_and_redemptive_heals_journeys.py` and the extended `test_resonance_strain_journeys.py`,
+  `test_corrupting_and_redemptive_heals_journeys.py`, `test_held_charm_journeys.py` and the extended `test_resonance_strain_journeys.py`,
   `test_mending_a_wound_journeys.py` and `test_your_resonances_journeys.py`.
-- **Not built (open).** A technique's or signature's own behaviour-changing condition still holds the whole cast
-  for consent before it resolves; whether it should hold only the nudge is not yet ruled (ADR-5347-C). The pull
+- **Not built (open).** The pull
   preview does not tell the panel which resonance a Compulsion will force, so the "Set by the Abyss" chip is not
   shown yet. One `WORK_RESONANCE` want per Compulsion: a Compulsion cannot want both an attack and a resonance.
 - **Staff must author** the `INFECT_FROM_SURPLUS` rows on the mishap tier's pool and the Soulfray stage pools,
