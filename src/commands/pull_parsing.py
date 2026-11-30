@@ -43,7 +43,7 @@ _PAYER_SEPARATOR = ":"
 # Keyword prefix for burning resonance with a pull when straining (#4736).
 _BURN_PREFIX = "burn="
 # How a burn is written; the usage text both a malformed burn and a stray ``resonance=`` get.
-_BURN_USAGE = "write burn=<resonance>:<points>, with a whole number of points, 0 or more."
+_BURN_USAGE = "Write burn=<resonance>:<points>, with a whole number of points, 0 or more."
 
 
 class PullParsingMixin:
@@ -169,7 +169,7 @@ class PullParsingMixin:
             if matched_key == "pull":  # noqa: STRING_LITERAL
                 pull_val = value or None
             elif matched_key == "resonance":  # noqa: STRING_LITERAL
-                msg = f"resonance= is not used on a cast - {_BURN_USAGE}"
+                msg = f"A cast does not take resonance=. {_BURN_USAGE}"
                 raise CommandError(msg)
             elif matched_key == "tier":  # noqa: STRING_LITERAL
                 tier_val = value or None
@@ -211,7 +211,7 @@ class PullParsingMixin:
                 name = name.strip()
                 # isdecimal, not isdigit: "²" is a digit that int() refuses.
                 if not separator or not name or not points_str.isdecimal():
-                    msg = f"Invalid burn '{entry}' - {_BURN_USAGE}"
+                    msg = f"Invalid burn '{entry}'. {_BURN_USAGE}"
                     raise CommandError(msg)
                 parts.append((name, int(points_str)))
         names = [name.lower() for name, _points in parts]
