@@ -2461,7 +2461,7 @@ technique can end the surge early via the existing `remove_condition` path.
 ### Burning Resonance as a Strain Option (#4736, slice 7 of #4672; several resonances and the safe amount, #5347, ADR-5347-A) [BUILT & WIRED]
 
 A character who pulls a thread may also **burn** resonance to push the cast harder. Players read and type
-"stoke" for this (owner ruling 2026-11-30: the web says "Stoke with <Resonance>" and "Stoked <Resonance> +N", the
+"stoke" for this (owner ruling 2026-11-30: the web heads the panel "Stoke resonance" and shows "Stoked <Resonance> +N", the
 server lines say "You stoke", telnet writes `stoke=`); every code name (`burn`, `burn_parts`, `pull_burn`,
 `PullBurnPart`, `BurnPartRequest`) keeps "burn". A burn is a list of
 parts, one per resonance she holds, a payer of the pull or not. The burn rides the pull: no pull, no burn

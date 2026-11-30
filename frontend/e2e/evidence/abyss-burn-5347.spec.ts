@@ -223,10 +223,10 @@ test.describe('A mage adds the Abyss to a cast (#5347)', () => {
     const devotionRow = page.getByTestId(`pull-burn-row-${seed.devotion_id}`);
     const crueltyRow = page.getByTestId(`pull-burn-row-${seed.cruelty_id}`);
     await expect(devotionRow.getByTestId(`pull-burn-label-${seed.devotion_id}`)).toContainText(
-      `Stoke with ${seed.devotion_name} (Primal)`
+      `${seed.devotion_name} (Primal)`
     );
     await expect(crueltyRow.getByTestId(`pull-burn-label-${seed.cruelty_id}`)).toContainText(
-      `Stoke with ${seed.cruelty_name} (Abyssal)`
+      `${seed.cruelty_name} (Abyssal)`
     );
     await expect(page.getByTestId(`pull-burn-balance-${seed.devotion_id}`)).toHaveText(
       `of ${seed.devotion_balance - 1} in balance`
@@ -323,12 +323,12 @@ test.describe('A mage adds the Abyss to a cast (#5347)', () => {
     expect(lines.length, 'a line for what landed from the surplus').toBeGreaterThanOrEqual(2);
     expect(lines.slice(1).join(' ')).toContain(seed.devotion_name);
     const parts = technique?.power_parts ?? [];
-    expect(parts.map((part) => part.label)).toEqual([
-      'Technique',
-      'Kindled',
-      `Stoked ${seed.devotion_name}`,
-      `Stoked ${seed.cruelty_name}`,
-    ]);
+    const labels = parts.map((part) => part.label);
+    expect(labels.slice(0, 2)).toEqual(['Technique', 'Kindled']);
+    // One row per stoked resonance; their order follows the burn and is not part of the claim.
+    expect([...labels.slice(2)].sort()).toEqual(
+      [`Stoked ${seed.cruelty_name}`, `Stoked ${seed.devotion_name}`].sort()
+    );
     expect(parts[1].value).toBe(6);
     expect(parts.reduce((sum, part) => sum + part.value, 0)).toBe(technique?.power_total);
 

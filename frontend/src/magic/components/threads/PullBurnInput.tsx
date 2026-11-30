@@ -135,7 +135,7 @@ export function PullBurnInput({
                   className="text-xs"
                   data-testid={`pull-burn-label-${row.id}`}
                 >
-                  Stoke with {row.name}{' '}
+                  {row.name}{' '}
                   {row.affinityName && (
                     <span className="text-muted-foreground">({row.affinityName})</span>
                   )}
