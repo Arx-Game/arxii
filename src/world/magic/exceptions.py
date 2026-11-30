@@ -291,7 +291,10 @@ class ProtagonismLockedError(CorruptionError):
 
 #: What can refuse a declared pull when it is charged: a magic refusal (an anchor not in the
 #: action, a drained balance) or a character locked from protagonism.
-PULL_REFUSALS: tuple[type[Exception], ...] = (MagicError, ProtagonismLockedError)
+PULL_REFUSALS: tuple[type[MagicError] | type[ProtagonismLockedError], ...] = (
+    MagicError,
+    ProtagonismLockedError,
+)
 
 
 def pull_fizzle_note(refusal: MagicError | ProtagonismLockedError) -> str:
