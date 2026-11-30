@@ -4909,7 +4909,11 @@ resolves bond threads when `requires_bond`, and calls `perform_treatment` with
 does not abort the cast. Every refusal is told to the caster with the exception's
 `user_message` once the cast commits (#3771): a party who is not in the scene, a second
 attempt, a cost the caster cannot pay, or a required bond the caster lacks. A target that
-carries nothing the treatment applies to is skipped without a message. A standalone
+carries nothing the treatment applies to is skipped without a message. The web cast
+endpoint, and an action request that carries a technique, accept a running scene only when
+the caster stands in its room, or the scene has no room; any other scene id gets the same
+404 "Active scene not found." as one that is not running (`action_views._running_scenes`,
+#3771). A standalone
 cast made in the scene's room joins its caster to the scene before the treatments run
 (`cast_services._take_part_by_casting`, #3771), so a caster who has only cast passes
 the gate, as does a patient who has posed, cast or fought.

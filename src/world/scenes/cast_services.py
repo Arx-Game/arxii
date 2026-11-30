@@ -535,8 +535,8 @@ def _take_part_by_casting(scene: Scene, character: ObjectDB) -> None:  # noqa: O
     """Join the caster's account to the scene they cast in, as posing and fighting do (#3771).
 
     Without it a character who has only cast is outside the scene to the cast's own
-    treatments. Only a caster standing in the scene's room joins: the web cast may name any
-    running scene, and membership opens a private scene's log.
+    treatments. Only a caster standing in the scene's room joins: a request that waited for
+    consent resolves after its caster may have left, and membership opens a private scene's log.
     """
     from world.scenes.interaction_services import ensure_scene_participation  # noqa: PLC0415
 

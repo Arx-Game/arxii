@@ -2113,12 +2113,21 @@ class TreatingAPlaceCondition(_GettingClearCase):
         )
         self.assertFalse(self.scene.participations.filter(account=self.account_of(sefa)).exists())
 
-    def test_a_cast_from_outside_the_room_takes_no_part_in_its_scene(self) -> None:
-        """The web cast names any running scene; only a caster standing in its room joins it."""
+    def test_a_cast_from_outside_the_room_is_refused_and_takes_no_part(self) -> None:
+        """A caster names a running scene only from its room."""
         outsider = self.vesna("Wren", room=self.yard)
 
-        self.cast(outsider, self.grip)
+        response = self.api(self.account_of(outsider)).post(
+            CAST_URL,
+            {
+                "scene": self.scene.pk,
+                "initiator_persona": outsider.sheet_data.primary_persona.pk,
+                "technique_id": self.grip.pk,
+            },
+            format="json",
+        )
 
+        self.assertEqual(response.status_code, 404, response.data)
         self.assertFalse(
             self.scene.participations.filter(account=self.account_of(outsider)).exists()
         )
