@@ -18,6 +18,7 @@ const NUDGE = {
   description: 'Mercy comes a little easier while this is on you.',
   source_character_name: 'Healer A',
   source_technique_name: 'Mending Light',
+  source_technique_is_mend: true,
   source_vow_name: 'Hands That Lift',
   awaiting_consent: true,
 } as unknown as ConditionInstance;

@@ -191,6 +191,7 @@ describe('WonOverRows', () => {
         awaiting_consent: false,
         source_character_name: 'Wren',
         source_technique_name: 'Velvet Bond',
+        source_technique_is_mend: false,
         source_vow_name: null,
         source_description: '',
       },

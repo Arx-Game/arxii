@@ -20,12 +20,16 @@ interface NudgeConsentPromptProps {
   characterId?: number | null;
 }
 
-/** "Healer A's Mending Light mended you. Their vow perk Hands That Lift also offers X." */
+/**
+ * "Healer A's Mending Light mended you. Their vow perk Hands That Lift also offers X."
+ * A technique that is not a heal "reached you" instead.
+ */
 function offerSentence(nudge: ConditionInstance): string {
   const healer = nudge.source_character_name;
   const technique = nudge.source_technique_name;
   const vow = nudge.source_vow_name;
-  const lead = healer && technique ? `${healer}'s ${technique} mended you.` : '';
+  const reached = nudge.source_technique_is_mend ? 'mended you' : 'reached you';
+  const lead = healer && technique ? `${healer}'s ${technique} ${reached}.` : '';
   if (!vow) return `A nudge is waiting for you: ${nudge.name}.`;
   const perk = lead ? 'Their vow perk' : 'The vow perk';
   return `${lead} ${perk} ${vow} also offers ${nudge.name}.`.trim();

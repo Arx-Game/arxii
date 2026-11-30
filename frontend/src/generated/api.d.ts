@@ -33389,6 +33389,8 @@ export interface components {
       readonly source_character_name: string | null;
       /** @description Get the name of the source technique. */
       readonly source_technique_name: string | null;
+      /** @description Whether the source technique carries the Mend function (it heals), #5347. */
+      readonly source_technique_is_mend: boolean;
       /**
        * @description Get the name of the applier's engaged vow (covenant role) at apply time (#2643).
        *

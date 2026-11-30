@@ -56349,6 +56349,11 @@ components:
           nullable: true
           description: Get the name of the source technique.
           readOnly: true
+        source_technique_is_mend:
+          type: boolean
+          description: 'Whether the source technique carries the Mend function (it
+            heals), #5347.'
+          readOnly: true
         source_vow_name:
           type: string
           nullable: true
@@ -56388,6 +56393,7 @@ components:
       - severity
       - source_character_name
       - source_description
+      - source_technique_is_mend
       - source_technique_name
       - source_vow_name
       - stacks
