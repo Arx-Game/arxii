@@ -220,8 +220,8 @@ FORTIFIED_LINE = "You are Fortified against Pulled Instincts for the rest of the
 WORSE_ADDS = "The Abyss is seeping into your magic. Persist at your peril."
 NOTHING_ADDED = "Nothing is added to this cast."
 #: What a failed second-stage resist forces into the cast (#5347): the place's resonance as a
-#: burn part, told as every forced burn is, all of it past the safe margin.
-FORCED = "You fail to resist. Dread floods into your cast."
+#: burn part, all of it past the safe margin, told in the place's own words, never naming it.
+FORCED = "Abyssal magic has infected your working."
 PUSHED = "You pushed the Abyss past the safe margin. You roll to contain it."
 #: The place condition's own struggle rows: the share of her burn reach a failed second-stage
 #: resist forces, of a ceiling of 10 (intensity 20 at the default 0.50 a point).
@@ -928,12 +928,8 @@ class ResistingInBothStages(_AbyssalPlace):
                 self.assertEqual(FORCED in told, forced, told)
                 self.assertEqual(PUSHED in told, forced, told)
                 if forced:
-                    self.assertIn(
-                        f"You stoke {FORCED_PERCENT[result] // 10} of "
-                        f"{FORCED_PERCENT[result] // 10} Dread resonance.",
-                        told,
-                    )
                     self.assertIn(PUSHED, cast["technique_result"]["containment_lines"])
+                    self.assertIn("The Abyss", self.power_rows(cast))
                 self.assertEqual(self.corruption(who) > 0, forced)
 
     def test_a_typed_cast_reads_the_result_lines(self) -> None:
@@ -1246,6 +1242,20 @@ class TheSecondStage(_AbyssalPlace):
             effect_handlers, "apply_resolved_damage", wraps=effect_handlers.apply_resolved_damage
         )
 
+    @staticmethod
+    def power_rows(cast: dict) -> list[str]:
+        return [row["label"] for row in cast["technique_result"]["power_parts"]]
+
+    @staticmethod
+    def abyss_row(cast: dict) -> int:
+        """The power the place's forced part added, as the cast result's own row shows it."""
+        (value,) = [
+            row["value"]
+            for row in cast["technique_result"]["power_parts"]
+            if row["label"] == "The Abyss"
+        ]
+        return value
+
     def held_dread(self, character) -> int:
         """Her balance of the room's Dread: the place supplies what it forces, so none is spent."""
         row = CharacterResonance.objects.filter(
@@ -1271,26 +1281,24 @@ class TheSecondStage(_AbyssalPlace):
 
         told = self.heard(hollis, since)
         self.assertIn(FORCED, told)
-        self.assertIn("You stoke 5 of 5 Dread resonance.", told)
         self.assertIn(PUSHED, told)
+        self.assertIn("The Abyss", self.power_rows(failed))
         self.assertGreater(failed["power_ledger"]["total"], steady["power_ledger"]["total"])
         self.assertGreater(self.corruption(hollis), 0)
         self.assertEqual(self.held_dread(hollis), 0)
+        self.assertNotTold(hollis, "Dread")
 
     def test_a_critical_failure_forces_more(self) -> None:
         """Assumption 27: a second-stage Critical Failure differs from a Failure in amount: the
         place condition's rows force 50 and 100 percent of a ceiling of 10."""
         sefa = self.sefa()
         self.at_the_second_stage(sefa, self.briar)
-        since = self.listen(sefa)
-        self.cast_resisting(sefa, self.briar, "Failure")
+        failed = self.cast_resisting(sefa, self.briar, "Failure")
         after_failure = self.corruption(sefa)
-        self.assertIn("You stoke 5 of 5 Dread resonance.", self.heard(sefa, since))
-        since = self.listen(sefa)
 
-        self.cast_resisting(sefa, self.briar, "Critical Failure")
+        botched = self.cast_resisting(sefa, self.briar, "Critical Failure")
 
-        self.assertIn("You stoke 10 of 10 Dread resonance.", self.heard(sefa, since))
+        self.assertGreater(self.abyss_row(botched), self.abyss_row(failed))
         self.assertGreater(self.corruption(sefa) - after_failure, after_failure)
 
     def test_the_share_the_room_adds_makes_an_abyssal_cast_corrupt_in_full(self) -> None:

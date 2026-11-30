@@ -76,6 +76,9 @@ _WORSE_HARMS_LINE = "The Abyss has begun to devour your magic. Persist at your p
 # A pull that rides a cast of another affinity, or no cast, weakens nothing.
 _LATER_ADDS_LINE = "From now on a failed resist adds the Abyss."
 _LATER_HARMS_LINE = "From now on a failed resist harms you."
+#: What a place's forced burn tells her (#5347). The place's resonance is never named to her
+#: (#3771), so the line is the one the place's Abyss always read.
+_FORCED_LINE = "Abyssal magic has infected your working."
 _HARM_LINE = "The Abyssal resonance here has attempted to devour you: {harm} damage."
 _UNCONSCIOUS_LINE = "You fall unconscious."
 _HEADING_LINE = "Resist: {result}"
@@ -895,6 +898,7 @@ def place_forced_burn(
     one of the place's affinity the room holds most of), so she need hold none of it and
     nothing is debited from her balance. The part joins the burn's one ceiling and one
     strain roll, and all of it is past the safe amount, so the containment roll settles it.
+    She is told "Abyssal magic has infected your working.": the resonance is never named.
     A cast takes one forced part: the largest a roll forces. None when no roll forces any,
     no strain check is designated (a burn would refuse the cast), or the room holds no
     resonance of the place's affinity.
@@ -902,7 +906,7 @@ def place_forced_burn(
     from world.combat.services.encounter.config import get_strain_config  # noqa: PLC0415
     from world.conditions.struggle_outcomes import condition_band_for  # noqa: PLC0415
     from world.magic.services.burn import burn_ceiling  # noqa: PLC0415
-    from world.magic.services.forced_burn import FORCED_LINE, ForcedBurn  # noqa: PLC0415
+    from world.magic.services.forced_burn import ForcedBurn  # noqa: PLC0415
 
     room = sheet.character.location
     config = get_strain_config()
@@ -929,7 +933,7 @@ def place_forced_burn(
             points=points,
             check_result=check,
             band=None,
-            line=FORCED_LINE.format(resonance=resonance.name),
+            line=_FORCED_LINE,
             from_place=True,
         )
     return best

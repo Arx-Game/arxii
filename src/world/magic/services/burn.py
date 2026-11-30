@@ -327,7 +327,9 @@ def announce_burn(character: ObjectDB, result: BurnResult) -> None:
     from world.magic.services.forced_burn import announce_forced_burn  # noqa: PLC0415
 
     announce_forced_burn(character, result.forced)
-    messages = [burn_message(result, part) for part in result.parts]
+    # A part a place forced is told by the forced line alone: its resonance is never named
+    # to her (#3771), and she did not ask to stoke it.
+    messages = [burn_message(result, part) for part in result.parts if not part.from_place]
 
     def _send() -> None:
         for message in messages:

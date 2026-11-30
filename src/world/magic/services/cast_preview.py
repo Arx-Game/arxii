@@ -39,6 +39,9 @@ if TYPE_CHECKING:
     from world.magic.types.pull import CastPullDeclaration
 
 _PERCENT = 100
+#: The power row of a burn part a place forced into the cast (#3771, #5347). The place's
+#: resonance is never named to the caster; the row reads as the place's old ledger line did.
+_PLACE_PART_LABEL = "The Abyss"
 
 
 def _burn_power_shares(
@@ -78,11 +81,12 @@ def cast_power_lines(  # noqa: PLR0913 - one cast's power, every piece named
         named.append(pull)
     named.extend(line for line in kindled if line.value)
     named.extend(
+        # A part a place forced is never named to her (#3771): it reads "The Abyss".
         PowerPreviewLine(
             kind=PowerLineKind.BURN,
-            label=f"Stoked {part.resonance.name}",
+            label=_PLACE_PART_LABEL if part.from_place else f"Stoked {part.resonance.name}",
             value=power,
-            name=part.resonance.name,
+            name="" if part.from_place else part.resonance.name,
         )
         for part, power in _burn_power_shares(burn, strain_power_bonus)
     )
@@ -124,7 +128,8 @@ def power_parts(lines: Sequence[PowerPreviewLine]) -> tuple[PowerPart, ...]:
     if total_of(PowerLineKind.KINDLED):
         parts.append(PowerPart("Kindled", total_of(PowerLineKind.KINDLED)))
     parts.extend(
-        PowerPart(f"Stoked {line.name}", line.value) for line in by_kind.get(PowerLineKind.BURN, [])
+        PowerPart(f"Stoked {line.name}" if line.name else line.label, line.value)
+        for line in by_kind.get(PowerLineKind.BURN, [])
     )
     parts.extend(
         PowerPart(f"{line.name} edge", line.value) for line in by_kind.get(PowerLineKind.EDGE, [])
