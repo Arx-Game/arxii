@@ -4525,18 +4525,9 @@ def _abyss_corruption_template(resonance: Resonance) -> None:
         ConditionStageFactory(condition=template, stage_order=order, severity_threshold=threshold)
 
 
-def _abyss_world() -> dict[str, Resonance]:
-    """The staff-set numbers every frame stands on; the resonances by name.
-
-    Written from explicit values: Abyssal values a burned point at 1.50 against Primal's 1
-    and leaves corruption (coefficient 10, light 10 percent below half Abyssal); the strain
-    check reaches all of a burn at every result (so the cast is the preview, whatever the dice
-    say); a pull costs 1 resonance and no anima; a past-safe cast draws one mishap row for every
-    result that spreads 70 percent of the surplus into the pulled threads; Primal falls into the
-    Abyss at the 1.20 rate and Devotion falls into Cruelty; strengths 1 to 3 are Faint, Strong
-    and Blazing, Blazing adding 6 power; Devotion adds nothing to a cast but is kindled by one
-    thread-tie situation and Fellowship by the covenant one (rows written with the characters).
-    """
+def _abyss_mishap_tiers() -> None:
+    """The two mishap tiers: a deficit of 6 or more spills into her threads, a smaller one
+    seeps into her aura. Each pool holds one infection row for every result (made once)."""
     from actions.factories import (  # noqa: PLC0415
         ConsequencePoolEntryFactory,
         ConsequencePoolFactory,
@@ -4546,18 +4537,57 @@ def _abyss_world() -> dict[str, Resonance]:
         ConsequenceEffectFactory,
         ConsequenceFactory,
     )
+    from world.magic.factories import MishapPoolTierFactory  # noqa: PLC0415
+    from world.magic.models import MishapPoolTier  # noqa: PLC0415
+    from world.traits.constants import CANONICAL_OUTCOME_LEVELS  # noqa: PLC0415
+    from world.traits.services import ensure_canonical_check_outcome  # noqa: PLC0415
+
+    if not MishapPoolTier.objects.exists():
+        for pool_name, label, target, percent, low, high in (
+            ("Where the Abyss spills", "Spill", InfectionTarget.THREADS, 70, 6, None),
+            ("Where the Abyss seeps", "Seep", InfectionTarget.AURA, 50, 1, 5),
+        ):
+            pool = ConsequencePoolFactory(name=pool_name)
+            for name in CANONICAL_OUTCOME_LEVELS:
+                spill = ConsequenceFactory(
+                    outcome_tier=ensure_canonical_check_outcome(name), label=f"{label} {name}"
+                )
+                ConsequenceEffectFactory(
+                    consequence=spill,
+                    effect_type=EffectType.INFECT_FROM_SURPLUS,
+                    infection_target=target,
+                    surplus_percent=percent,
+                )
+                ConsequencePoolEntryFactory(pool=pool, consequence=spill)
+            MishapPoolTierFactory(min_deficit=low, max_deficit=high, consequence_pool=pool)
+
+
+def _abyss_world() -> dict[str, Resonance]:
+    """The staff-set numbers every frame stands on; the resonances by name.
+
+    Written from explicit values: Abyssal values a burned point at 1.50 against Primal's 1
+    and leaves corruption (coefficient 10, light 10 percent below half Abyssal); the strain
+    check reaches all of a burn at every result (so the cast is the preview, whatever the dice
+    say); a pull costs 1 resonance and no anima; a past-safe cast draws one mishap row for every
+    result that spreads 70 percent of the surplus into the pulled threads (a deficit of 6 or
+    more; a smaller one draws a second tier whose rows spread it into her aura); Soulfray's
+    resilience check is staff-set, so the cast makes its one containment roll and the result
+    names the outcome tier it landed in; Primal falls into the
+    Abyss at the 1.20 rate and Devotion falls into Cruelty; strengths 1 to 3 are Faint, Strong
+    and Blazing, Blazing adding 6 power; Devotion adds nothing to a cast but is kindled by one
+    thread-tie situation and Fellowship by the covenant one (rows written with the characters).
+    """
     from world.combat.models import StrainBurnReach  # noqa: PLC0415
     from world.combat.services.encounter.config import get_strain_config  # noqa: PLC0415
     from world.magic.factories import (  # noqa: PLC0415
-        MishapPoolTierFactory,
         ThreadPullCostFactory,
         ensure_conversion_pairs,
+        ensure_soulfray_config,
     )
     from world.magic.models import (  # noqa: PLC0415
         Affinity,
         KindledStrengthTier,
         KindlingConfig,
-        MishapPoolTier,
         ResonanceConversion,
     )
     from world.magic.services.corruption import get_corruption_config  # noqa: PLC0415
@@ -4614,21 +4644,13 @@ def _abyss_world() -> dict[str, Resonance]:
             outcome_tier=ensure_canonical_check_outcome(name), defaults={"reach_percent": 100}
         )
     ThreadPullCostFactory(tier=1, resonance_cost=1, anima_per_thread=0)
+    # Her one containment roll is made once Soulfray has its resilience check (the config row).
+    soulfray = ensure_soulfray_config()
+    soulfray.resilience_check_type = _abyss_check_type("Ember resilience")
+    soulfray.base_check_difficulty_level = 0
+    soulfray.save()
 
-    if not MishapPoolTier.objects.exists():
-        pool = ConsequencePoolFactory(name="Where the Abyss spills")
-        for name in CANONICAL_OUTCOME_LEVELS:
-            spill = ConsequenceFactory(
-                outcome_tier=ensure_canonical_check_outcome(name), label=f"Spill {name}"
-            )
-            ConsequenceEffectFactory(
-                consequence=spill,
-                effect_type=EffectType.INFECT_FROM_SURPLUS,
-                infection_target=InfectionTarget.THREADS,
-                surplus_percent=70,
-            )
-            ConsequencePoolEntryFactory(pool=pool, consequence=spill)
-        MishapPoolTierFactory(min_deficit=1, max_deficit=None, consequence_pool=pool)
+    _abyss_mishap_tiers()
     return resonances
 
 
@@ -4895,6 +4917,7 @@ def _abyss_nudge(  # noqa: PLR0913 - one held nudge: its name, healer, technique
         name=nudge,
         category=category,
         description=description,
+        player_description=description,
         default_duration_type=DurationType.UNTIL_CURED,
     )
     ConditionResonanceEffect.objects.get_or_create(
