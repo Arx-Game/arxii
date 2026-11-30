@@ -24,8 +24,8 @@ def trigger_transformation(
     consistently. ``cause`` says why the transformation happened (#5347). A voluntary cause
     (``VOLUNTARY_TRANSFORMATION_CAUSES``: command, technique, audere) is her own choice, so
     when she was not already wearing the self and it names an ``assumption_act``, she is paid
-    that act through the normal gain. A forced change (the moon, a flow's reaction) pays
-    nothing.
+    that act through the normal gain (an act worth 0 pays nothing). A forced change (the moon,
+    a flow's reaction) pays nothing.
 
     The maintainer's rule (2026-11-29): "It'd be the -action- of transforming that is Abyssal:
     choosing to turn into her Dark Self is an Abyssal act - she owns that choice. What the
@@ -45,7 +45,13 @@ def trigger_transformation(
     from world.forms.models import ActiveAlternateSelf  # noqa: PLC0415
     from world.forms.services import assume_alternate_self  # noqa: PLC0415
 
-    pays = cause in VOLUNTARY_TRANSFORMATION_CAUSES and alt.assumption_act_id is not None
+    # An act worth 0 pays nothing (and is not an error): the gain refuses a zero amount, and
+    # the self has already been assumed by the time it would.
+    pays = (
+        cause in VOLUNTARY_TRANSFORMATION_CAUSES
+        and alt.assumption_act_id is not None
+        and alt.assumption_act.amount > 0
+    )
     # Re-assuming the self she already wears is a no-op, so it pays nothing either.
     already_worn = (
         pays and ActiveAlternateSelf.objects.filter(character=sheet, alternate_self=alt).exists()
