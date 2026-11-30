@@ -110,8 +110,13 @@ action dispatch (travel, a servant fetch, a meal or bath) runs on a web thread, 
 code imports `delay` and `cancel` from `server/reactor_timers.py`. Off the reactor
 thread both are queued with `reactor.callFromThread`, and `delay` returns None, so a
 callback that may be stopped also checks a token. `commands/evennia_overrides/
-cmdset_handler.py` calls `reactor.callLater` directly and no typeclass installs it.
-Tests: `server/tests/test_web_timers_reactor_thread.py`.
+cmdset_handler.py` calls `reactor.callLater` directly and no typeclass installs it (it
+re-sends the commands frame on a cmdset change, #108; if it is ever installed, arm its timer
+through `reactor_timers.delay`). The Sentry log observer
+(`evennia_extensions/observability/sentry_twisted.py`) runs on whichever thread logged the
+error, so off the reactor thread it queues its flush timer with `reactor.callFromThread`
+(#5363). Tests: `server/tests/test_web_timers_reactor_thread.py`,
+`evennia_extensions/observability/tests/test_sentry_twisted.py`.
 
 ## Telnet framing at the Portal boundary
 
