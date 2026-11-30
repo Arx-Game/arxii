@@ -654,7 +654,7 @@ test.describe('what gives a character strength', () => {
     await expect(rows.nth(0)).not.toContainText('Stronger');
     await expect(rows.nth(1)).toContainText(seed.kindled_name);
     await expect(rows.nth(1)).toContainText('Stronger here than');
-    await expect(rows.nth(1)).toContainText('Kindled');
+    await expect(rows.nth(1)).toContainText('Blazing');
     await shot(list, 'built-screen4-picker.png');
 
     // B2: a cast worked in the usual resonance has no kindled line and no corruption.
@@ -903,7 +903,7 @@ test.describe('what gives a character strength', () => {
     await expect(rows.nth(0)).toContainText('your usual');
     await expect(rows.nth(0)).not.toContainText('Stronger');
     await expect(rows.nth(1)).toContainText(seed.kindled_name);
-    await expect(rows.nth(1)).toContainText('Kindled');
+    await expect(rows.nth(1)).toContainText('Blazing');
     await expect(rows.nth(1)).toContainText('Stronger here than');
 
     // Press the Abyssal one and declare.
