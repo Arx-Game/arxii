@@ -5,6 +5,7 @@ import logging
 from typing import TYPE_CHECKING
 
 from django.core.exceptions import ObjectDoesNotExist
+from django.db import transaction
 from evennia.utils.utils import iter_to_str
 
 from core.text import with_indefinite_article
@@ -1783,7 +1784,8 @@ def _reveal_primum(
     A plain success names the strongest substance and the strongest resonance, a good success
     names them all (the scope the consequence carries). The sightings last until she leaves the
     room or goes offline. Her room state is pushed afterwards so the web client shows what she
-    now senses.
+    now senses. What she senses, or that she senses nothing, is told to her alone once the
+    resolution commits: the action pipeline keeps no applied effect's description (#3771).
     """
     from world.magic.services.primum_perception import reveal  # noqa: PLC0415
 
@@ -1807,9 +1809,11 @@ def _reveal_primum(
         )
     named = reveal(sheet, room, effect.primum_reveal)
     if not named:
+        nothing = "You sense nothing here: there is no Primum and no resonance."
+        transaction.on_commit(partial(character.msg, nothing))
         return AppliedEffect(
             effect_type=EffectType.REVEAL_PRIMUM,
-            description="You sense nothing here: there is no Primum and no resonance.",
+            description=nothing,
             applied=False,
             skip_reason="You sense neither Primum nor resonance here.",
         )
@@ -1818,9 +1822,11 @@ def _reveal_primum(
     sensed += [
         with_indefinite_article(f"{resonance.name} resonance") for resonance in named.resonances
     ]
+    description = f"You sense {iter_to_str(sensed)}."
+    transaction.on_commit(partial(character.msg, description))
     return AppliedEffect(
         effect_type=EffectType.REVEAL_PRIMUM,
-        description=f"You sense {iter_to_str(sensed)}.",
+        description=description,
         applied=True,
     )
 
