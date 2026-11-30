@@ -50,8 +50,7 @@ from world.scenes.interaction_services import invalidate_active_scene_cache
 from world.traits.factories import StatTraitFactory
 from world.traits.models import CheckOutcome
 
-FAILED_TO_RESIST = "You failed to resist Ruin."
-BURNED_SIX = "It burned 6 of your reach into this cast. You did not choose it."
+FAILED_TO_RESIST = "You fail to resist. Ruin floods into your cast."
 
 
 class _ACompelledCaster(_BurningResonance):
@@ -132,7 +131,6 @@ class ACompulsionBurnsHerReach(_ACompelledCaster):
         told = self.cast_with_pull(ysmay, thread, "Failure", "Critical Success")
 
         self.assertIn(FAILED_TO_RESIST, told)
-        self.assertIn(BURNED_SIX, told)
         # Ruin was burned into the cast: 6 points gone, and it earned corruption like any burn.
         self.assertEqual(self.balance(ysmay, self.ruin), 10 - 6)
         self.assertGreater(self.corruption(ysmay, self.ruin), 200)

@@ -199,26 +199,28 @@ describe('ActionResult', () => {
         <ActionResult
           content=""
           result={resultWith([
-            'You pushed 3 of the Abyss past safe. Rolling to contain it.',
-            '2 of the Devotion in your Iron ring thread turned to the Abyss.',
-            'Corruption: Abyssal, 15% of a tick, for the Abyss you burned.',
+            'You pushed the Abyss past the safe margin. You roll to contain it.',
+            '2 Devotion in Iron ring turns to Cruelty.',
+            'The Abyss adds to your corruption.',
           ])}
         />
       );
       expect(screen.getByTestId('containment-power-line')).toHaveTextContent(
         '18 technique, +4 pull, +13 burned.'
       );
-      expect(screen.getByTestId('containment-pushed')).toHaveTextContent('You pushed 3');
+      expect(screen.getByTestId('containment-pushed')).toHaveTextContent('You pushed the Abyss');
       const items = screen.getByTestId('containment-landed').querySelectorAll('li');
       expect(items).toHaveLength(2);
-      expect(items[1]).toHaveTextContent('Corruption: Abyssal');
+      expect(items[1]).toHaveTextContent('The Abyss adds to your corruption.');
     });
 
     it('says nothing landed when only the pushed line came back', () => {
       render(
         <ActionResult
           content=""
-          result={resultWith(['You pushed 3 of the Abyss past safe. Rolling to contain it.'])}
+          result={resultWith([
+            'You pushed the Abyss past the safe margin. You roll to contain it.',
+          ])}
         />
       );
       expect(screen.getByTestId('containment-nothing-landed')).toBeInTheDocument();

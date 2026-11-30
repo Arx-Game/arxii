@@ -44,7 +44,7 @@ describe('CompulsionBanner', () => {
 });
 
 describe('CompulsionBanner under a resonance nudge', () => {
-  it('names the check and what each missed resist burns in', () => {
+  it('names the check a cast with a pulled thread needs', () => {
     render(
       <CompulsionBanner
         compulsion={{
@@ -65,10 +65,9 @@ describe('CompulsionBanner under a resonance nudge', () => {
       'The Abyss wants to be used compels: work a resonance into your magic.'
     );
     expect(screen.getByTestId('compulsion-forced-burn')).toHaveTextContent(
-      'Each cast with a pulled thread needs a Resolve check. ' +
-        'A missed resist burns part of your reach into the cast: ' +
-        'Failure burns 25%, Critical Failure burns 100%.'
+      'Each cast with a pulled thread needs a Resolve check.'
     );
+    expect(screen.getByTestId('compulsion-forced-burn')).not.toHaveTextContent('missed resist');
     expect(banner).not.toHaveTextContent('Attacking is free');
   });
 });

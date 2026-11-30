@@ -32,17 +32,16 @@ import {
  *   share is floor(20 percent of 6) = 1; with the 2 spare control, safe is 3 and nothing is past
  *   it, so no warning shows.
  * - Burning 3 Devotion and 7 Cruelty reaches 10, the ceiling: floor(20 percent of 10) = 2 plus 2
- *   is 4 safe, and 7 - 4 = 3 are past safe. The warning names the 3, the corruption line names
- *   Cruelty, and the power preview has a burn line for each resonance named for the points
+ *   is 4 safe, and 7 - 4 = 3 are past safe. One warning box says so with no number, and the
+ *   power preview has a burn line for each resonance named for the points
  *   reached.
  * - "It's always additive": the same ten points burned as Devotion alone are worth less, so the
  *   preview's total is greater than the "Primal alone" figure under it, and the lines add up to
  *   the total.
- * - The cast result names the 3 past safe ("You pushed 3 of the Abyss past safe. Rolling to
- *   contain it.") and the sentences for what the surplus did, which the cast response carries.
+ * - The cast result says the Abyss went past the safe margin ("You pushed the Abyss past the
+ *   safe margin. You roll to contain it.") and the sentences for what the surplus did, which the cast response carries.
  * - A Compulsion that wants a resonance worked in names that resonance on its card, says each
- *   cast with a pulled thread needs the resist check, lists what each missed result burns
- *   (Partial Success 25, Failure 40, Critical Failure 100 percent, mildest first), and offers
+ *   cast with a pulled thread needs the resist check, and offers
  *   Break Free with its check and difficulty. It carries no "If you declare nothing, you attack"
  *   note: that one belongs to a Compulsion that wants an attack.
  * - A nudge a vow perk offered waits for its patient: the line says what the technique did, which
@@ -79,7 +78,7 @@ import {
 const ACCOUNT = 'e2e_test_account';
 const PASSWORD = 'TestPass123!';
 const VIEWPORT = { width: 1440, height: 900 };
-const PUSHED = 'You pushed 3 of the Abyss past safe. Rolling to contain it.';
+const PUSHED = 'You pushed the Abyss past the safe margin. You roll to contain it.';
 
 interface Seed {
   player_password: string;
@@ -250,15 +249,13 @@ test.describe('A mage adds the Abyss to a cast (#5347)', () => {
     await expect(page.getByTestId('safe-abyss-parts')).toContainText(
       "2 is the Abyss's 20% share of what is in your pulled threads. 2 more come from spare control."
     );
-    // 7 - 4 = 3 are past safe: the warning says so and says what the roll after the cast does.
+    // 7 - 4 = 3 are past safe: one box says so, and no separate corruption box shows.
     const surplus = page.getByTestId('safe-abyss-surplus');
-    await expect(surplus).toContainText('3 of the Abyss are past safe.');
-    await expect(surplus).toContainText('After the cast you roll to contain it.');
-    await expect(page.getByTestId('pull-burn-corruption')).toContainText(
-      'Burning Cruelty leaves Abyssal corruption.'
-    );
+    await expect(surplus).toContainText('Past the safe margin.');
+    await expect(surplus).toContainText('This can cause mishaps and corruption.');
+    await expect(page.getByTestId('pull-burn-corruption')).toHaveCount(0);
     await expect(page.getByTestId('pull-burn-check')).toContainText(
-      'A strain roll when you cast decides how much of the 10 you reach.'
+      'A strain roll decides how much of this burn takes hold.'
     );
 
     // The power preview: the pull, the kindled Devotion (free), a burn line per resonance and
@@ -268,7 +265,7 @@ test.describe('A mage adds the Abyss to a cast (#5347)', () => {
     await expect(power.getByTestId('cast-power-line-technique')).toContainText(seed.technique_name);
     // The seeded pull gives a bonus to the roll, not power, so the power lines carry no pull line.
     const kindled = power.getByTestId('cast-power-line-kindled');
-    await expect(kindled).toContainText(`Kindled ${seed.devotion_name}, whole`);
+    await expect(kindled).toContainText(`Kindled ${seed.devotion_name}`);
     await expect(kindled).toContainText('+6');
     await expect(power.getByTestId('cast-power-line-burn')).toHaveCount(2);
     await expect(power).toContainText(`Burn: ${seed.devotion_name} 3`);
@@ -299,10 +296,9 @@ test.describe('A mage adds the Abyss to a cast (#5347)', () => {
     await openCast(page, seed);
     await pullThread(page, seed);
     await setBurn(page, seed, 3, 7);
-    await expect(page.getByTestId('safe-abyss-surplus')).toContainText(
-      '3 of the Abyss are past safe.',
-      { timeout: 20000 }
-    );
+    await expect(page.getByTestId('safe-abyss-surplus')).toContainText('Past the safe margin.', {
+      timeout: 20000,
+    });
 
     const cast = page.waitForResponse(
       (r) => r.url().includes('/api/action-requests/cast/') && r.request().method() === 'POST'
@@ -364,9 +360,7 @@ test.describe('A mage adds the Abyss to a cast (#5347)', () => {
     await expect(forced).toContainText(
       `Each cast with a pulled thread needs a ${seed.compelled_check_name} check.`
     );
-    await expect(forced).toContainText(
-      'Partial Success burns 25%, Failure burns 40%, Critical Failure burns 100%'
-    );
+    await expect(forced).not.toContainText('missed resist');
     const breakFree = banner.getByTestId('compulsion-break-free');
     await expect(breakFree).toContainText(
       new RegExp(

@@ -30,7 +30,6 @@ if TYPE_CHECKING:
     from world.checks.types import CheckResult
     from world.conditions.models import CompulsionResistBand, ConditionInstance
     from world.magic.models import Resonance
-    from world.magic.types.burn import BurnResult
     from world.scenes.models import Scene
 
 #: A place, monster or scar Compulsion (one that names its own resonance) begins forcing a
@@ -143,7 +142,7 @@ def compelled_burn(
         points=points,
         check_result=result,
         band=band,
-        line=f"You failed to resist {resonance.name}." if points > 0 else "",
+        line=f"You fail to resist. {resonance.name} floods into your cast." if points > 0 else "",
     )
 
 
@@ -168,19 +167,10 @@ def with_forced_part(
 def announce_forced_burn(
     character: ObjectDB,  # noqa: OBJECTDB_PARAM - the caster's character, as announce_burn takes
     forced: ForcedBurn | None,
-    result: BurnResult,
 ) -> None:
-    """Tell the caster what was forced into her cast, once the cast commits.
-
-    The first sentence is true whatever the strain roll let through. The second says how much
-    of the forced share reached the cast, and is left out when none did.
-    """
+    """Tell the caster what was forced into her cast, once the cast commits."""
     if forced is None or forced.points <= 0:
         return
-    part = result.part_for(forced.resonance.pk)
-    reached = min(forced.points, part.reached) if part is not None else 0
     line = forced.line
-    if reached > 0:
-        line = f"{line} It burned {reached} of your reach into this cast. You did not choose it."
 
     transaction.on_commit(lambda: character.msg(line))

@@ -288,6 +288,7 @@ def spread_into_threads(
     that is a Sanctum thread or signature-locked, holds nothing but the Abyss, or has no
     authored Fall rate moves nothing and is logged. Returns one sentence per thread moved.
     """
+    from world.magic.crossing.handlers import thread_display_name  # noqa: PLC0415
     from world.magic.exceptions import ThreadResonanceChangeError  # noqa: PLC0415
     from world.magic.services.thread_resonance import (  # noqa: PLC0415
         change_thread_resonance,
@@ -337,7 +338,10 @@ def spread_into_threads(
         except ThreadResonanceChangeError as exc:
             logger.info("Surplus infection skipped thread %s: %s", thread.pk, exc)
             continue
-        lines.append(moved.message)
+        lines.append(
+            f"{moved.amount_moved} {source.name} in {thread_display_name(thread)} "
+            f"turns to {target.name}."
+        )
     return lines
 
 
@@ -372,8 +376,6 @@ def spread_into_aura(sheet: CharacterSheet, points: int, abyss: Affinity) -> lis
     if target is None or pair is None:
         logger.info("Surplus infection of the aura: no Fall rate from %s.", source.affinity_id)
         return []
-    aura = sheet.aura_or_none
-    before = int(aura.percent_for(abyss)) if aura is not None else None
     convert_resonance_amount(
         sheet,
         source_resonance=source,
@@ -382,11 +384,7 @@ def spread_into_aura(sheet: CharacterSheet, points: int, abyss: Affinity) -> lis
         multiplier=pair.conversion_multiplier,
         gain_source=GainSource.SURPLUS_INFECTION,
     )
-    aura = sheet.aura_or_none
-    if aura is None or before is None:
-        return ["The Abyss spread into your aura."]
-    after = int(aura.percent_for(abyss))
-    return [f"The Abyss spread into your aura: {abyss.name} {before}% to {after}%."]
+    return ["The Abyss seeps into your aura."]
 
 
 def spread_into_corruption(
@@ -408,8 +406,7 @@ def spread_into_corruption(
         amount=points,
         source=CorruptionSource.SURPLUS_INFECTION,
     )
-    noun = "point" if points == 1 else "points"
-    return [f"Corruption: {resonance.affinity.name}, {points} {noun}, for the Abyss past safe."]
+    return ["The Abyss adds to your corruption."]
 
 
 def spread_surplus(

@@ -1275,8 +1275,8 @@ describe('ActionPanel', () => {
       soulfray_stage: null,
       mishap_label: null,
       containment_lines: [
-        'You pushed 3 of the Abyss past safe. Rolling to contain it.',
-        'Corruption: Abyssal, 15% of a tick, for the Abyss you burned.',
+        'You pushed the Abyss past the safe margin. You roll to contain it.',
+        'The Abyss adds to your corruption.',
       ],
       containment_outcome: 'Partial Success',
       power_line: '18 technique, +4 pull.',
@@ -1288,9 +1288,13 @@ describe('ActionPanel', () => {
     await user.click(screen.getByRole('button', { name: /^cast ember touch$/i }));
 
     const panel = await screen.findByTestId('containment-panel');
-    expect(panel).toHaveTextContent('You pushed 3 of the Abyss past safe. Rolling to contain it.');
+    expect(panel).toHaveTextContent(
+      'You pushed the Abyss past the safe margin. You roll to contain it.'
+    );
     expect(screen.getByTestId('containment-outcome')).toHaveTextContent('Partial Success');
-    expect(screen.getByTestId('containment-landed')).toHaveTextContent('Corruption: Abyssal');
+    expect(screen.getByTestId('containment-landed')).toHaveTextContent(
+      'The Abyss adds to your corruption.'
+    );
   });
 
   it('says nothing about kindling when the cast was worked in the usual, unkindled resonance (#5231)', async () => {
@@ -1978,11 +1982,9 @@ describe('ActionPanel', () => {
         '0 of 4 at the Amplified ceiling'
       );
       fireEvent.change(screen.getByTestId('pull-burn-input-4'), { target: { value: '9' } });
-      expect(screen.getByTestId('pull-burn-corruption')).toHaveTextContent(
-        'Burning Ruin leaves Abyssal corruption.'
-      );
+      expect(screen.queryByTestId('pull-burn-corruption')).not.toBeInTheDocument();
       expect(screen.getByTestId('pull-burn-check')).toHaveTextContent(
-        'A strain roll when you cast decides how much of the 4 you reach.'
+        'A strain roll decides how much of this burn takes hold.'
       );
       await user.click(screen.getByRole('button', { name: /cast ember touch/i }));
 

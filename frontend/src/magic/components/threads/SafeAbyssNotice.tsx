@@ -1,8 +1,8 @@
 /**
  * SafeAbyssNotice - the safe amount of the Abyss for a cast, shown with the burn rows (#5347).
  *
- * The warning appears only past safe. In a fight nobody can die in, one line says the
- * surplus costs nothing extra in its place.
+ * The warning appears only past safe. In a fight nobody can die in, one line says going
+ * past the safe margin costs nothing more.
  */
 
 import type { SafeAmount } from '../../types';
@@ -33,18 +33,13 @@ export function SafeAbyssNotice({ safe }: SafeAbyssNoticeProps) {
           role="alert"
           data-testid="safe-abyss-surplus"
         >
-          <b className="text-amber-700 dark:text-amber-500">
-            {safe.surplus} of the Abyss {safe.surplus === 1 ? 'is' : 'are'} past safe.
-          </b>{' '}
-          Past safe, the Abyss can spread into your aura, into your threads and into corruption.
-          After the cast you roll to contain it. Even with anima to spare, past safe can cost you a
-          control mishap.
+          <b className="text-amber-700 dark:text-amber-500">Past the safe margin.</b> This can cause
+          mishaps and corruption.
         </p>
       )}
       {waiverApplies && (
         <p className="text-xs text-muted-foreground" data-testid="safe-abyss-waived">
-          Nobody can die in this fight, so the Abyss past safe costs nothing extra. Usual corruption
-          still applies.
+          Nobody can die in this fight. Going past the safe margin costs nothing more.
         </p>
       )}
     </div>

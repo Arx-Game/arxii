@@ -41,13 +41,6 @@ export const ATTACK_OPPONENT_WANT = 'attack_opponent';
 /** The `CompulsionWant` value of a nudge that works a resonance into her magic (#5347). */
 const WORK_RESONANCE_WANT = 'work_resonance';
 
-/** "Failure burns 25%, Critical Failure burns 100%": what each missed resist forces in. */
-function forcedBurnSentence(compulsion: Compulsion): string {
-  return compulsion.forced_burn_bands
-    .map((band) => `${band.outcome_name} burns ${band.forced_burn_percent}%`)
-    .join(', ');
-}
-
 interface BreakFreeProps {
   /** Attempts Break Free; the banner shows the button only when a caller supplies this. */
   onBreakFree?: () => void;
@@ -59,7 +52,6 @@ function ResonanceCompulsionBanner({
   onBreakFree,
   breakFreePending,
 }: { compulsion: Compulsion } & BreakFreeProps) {
-  const bands = forcedBurnSentence(compulsion);
   const canBreakFree =
     compulsion.break_free_check_name !== null && compulsion.break_free_difficulty !== null;
   return (
@@ -73,7 +65,6 @@ function ResonanceCompulsionBanner({
       </span>
       <span className="block text-red-900 dark:text-red-200" data-testid="compulsion-forced-burn">
         Each cast with a pulled thread needs a {compulsion.check_name} check.
-        {bands && ` A missed resist burns part of your reach into the cast: ${bands}.`}
       </span>
       {canBreakFree && (
         <span

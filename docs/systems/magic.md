@@ -2569,10 +2569,12 @@ The decision record is `docs/adr/adr-5347-a-a-burn-may-name-several-resonances-a
   pull picker (`ActionPanel`, `useCastPullSelection`). `PullBurnInput` shows a row for each resonance with balance
   left after the pull is paid, each with its own amount and cells to the one shared ceiling; the corrupting row is
   marked with the safe amount and its surplus is hatched (`SafeAbyssNotice` carries the safe amount and the warning
-  only past safe, with one waiver line in a fight nobody can die in), and `CastPowerPreview` shows the server's
-  power lines, the total and the comparison with the cast's own resonance. The warnings "Burning {Resonance} raw.
-  It leaves {Affinity} corruption you will need cleansed." and "Hasty fall. No rite, so it leaves extra
-  {Affinity} corruption." stay on the row. The burn resets when the pull or the technique changes. A part a
+  only past safe, as one box that reads "Past the safe margin. This can cause mishaps and corruption." with no
+  number, and one waiver line in a fight nobody can die in), and `CastPowerPreview` shows the server's
+  power lines, the total and the comparison with the cast's own resonance. A kindled line reads "Kindled
+  {Resonance}" with its power beside it. The strain sentence reads "A strain roll decides how much of this burn
+  takes hold." There is no separate corruption box. "Hasty fall. No rite, so it leaves extra
+  {Affinity} corruption." stays on the row. The burn resets when the pull or the technique changes. A part a
   Compulsion set would take `StrainBurn.forcedResonanceIds` (chip "Set by the Abyss", locked); the preview does
   not carry it yet, so no caller passes it.
 - **Authored numbers.** `StrainConfig.burn_per_intensity`, `safe_burn_per_spare_control`,
@@ -2627,8 +2629,10 @@ A cast has a safe amount of the Abyss she may burn into it. The Abyss she burns 
   logged when there is no surplus, no sheet, or no Fall rate. A draw with no surplus drops its infection rows
   from the pool before selection (`without_infection_rows`). A Mage Scar a surplus queues is marked with the
   resonance of the Abyssal part that reached the most (`ResolutionContext.burned_resonance`).
-- **Telling her.** `_tell_containment` sends "You pushed {surplus} of the Abyss past safe. Rolling to contain
-  it." then one sentence per infection that landed, on commit. `TechniqueUseResult` carries `safe`,
+- **Telling her.** `_tell_containment` sends "You pushed the Abyss past the safe margin. You roll to contain
+  it." then one sentence per infection that landed, on commit: "{n} {Resonance} in {Thread} turns to
+  {Abyssal resonance}." for a thread, "The Abyss seeps into your aura." for the aura and "The Abyss adds to your
+  corruption." for corruption. `TechniqueUseResult` carries `safe`,
   `containment_lines`, `containment_outcome` (the outcome tier the containment roll landed in) and `power_line`;
   the web cast result (`ActionResult`) shows the same sentences and the tier.
 
@@ -2651,14 +2655,14 @@ from the first cast). `compelled_burn` (`world/magic/services/forced_burn.py`) r
 (`Compulsion.check_type` against `compulsion_difficulty`); the `CompulsionResistBand.forced_burn_percent` of the
 band the roll lands in names the share of `burn_ceiling` that is forced. The share becomes one more burn part
 marked `forced`: it rides the cast's one ceiling and one strain roll, corrupts like every other burn and counts
-toward the surplus. The caster is told "You failed to resist {Resonance}." and, when some reached the cast, "It
-burned {n} of your reach into this cast. You did not choose it." NPCs never roll. Combat's round lock reads only
+toward the surplus. The caster is told "You fail to resist. {Resonance} floods into your cast." NPCs never roll. Combat's round lock reads only
 `ATTACK_OPPONENT` Compulsions (`active_compulsion`); `active_resonance_compulsion` reads only the new want, so a
 heal is never charged because a resonance Compulsion is the stronger one. The Compulsion is laid once per
 resonance per scene (`ImpulseKind.LAID`), so Break Free, which uses `attempt_break_free` and the condition's
 `break_free_*` fields (now in a "Break Free" fieldset on `ConditionTemplateAdmin`), keeps it off for the scene.
-The combat Compulsion card (`CompulsionBanner`) names the resonance and offers Break Free with its check and
-difficulty (`resonance_name`, `break_free_*` and `forced_burn_bands` on the Compulsion summary).
+The combat Compulsion card (`CompulsionBanner`) names the resonance and the check a cast needs, and offers Break
+Free with its check and difficulty (`resonance_name` and `break_free_*` on the Compulsion summary). It does not
+list the bands.
 
 Journeys: `src/integration_tests/test_resonance_strain_journeys.py`,
 `test_adding_the_abyss_journeys.py` and `test_the_abyss_wants_to_be_used_journeys.py`; properties:

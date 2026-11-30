@@ -620,8 +620,8 @@ A burn is a list of parts, one per resonance she holds (`BurnPoints`: resonance 
 paid (`burnRows`), each with its own amount and cells to the one shared ceiling
 (`rowMaximum`), the corrupting row marked with the safe amount and its surplus hatched. The
 callers ask the preview about every held resonance (`burnPartRequests`) so the rows, the
-safe amount (`SafeAbyssNotice`, the warning only past safe, one waiver line in a non-lethal
-fight) and the power (`CastPowerPreview`: the server's lines, total and the comparison with
+safe amount (`SafeAbyssNotice`, one "Past the safe margin." box only past safe with no number, one
+waiver line in a non-lethal fight; there is no separate corruption box) and the power (`CastPowerPreview`: the server's lines, total and the comparison with
 the cast's own resonance) answer together. `effectiveBurn` is the list sent: `pull.burn` on a
 scene cast and `pull_burn` on a combat declaration, each `{resonance_id, points}`. A part a
 Compulsion set takes `StrainBurn.forcedResonanceIds` (chip "Set by the Abyss", locked); the

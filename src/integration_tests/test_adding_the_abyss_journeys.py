@@ -73,7 +73,7 @@ from world.traits.constants import CANONICAL_OUTCOME_LEVELS
 from world.traits.models import CheckOutcome
 from world.traits.services import ensure_canonical_check_outcome
 
-PAST_SAFE = "You pushed 3 of the Abyss past safe. Rolling to contain it."
+PAST_SAFE = "You pushed the Abyss past the safe margin. You roll to contain it."
 
 
 class _TheAbyssInACast(_BurningResonance):
@@ -270,7 +270,7 @@ class AddingTheAbyssToAPrimalCast(_TheFight):
         self.assertTold(ysmay, f"You burn 3 of 3 {self.cruelty.name} resonance.")
         self.resolve()
 
-        self.assertNotTold(ysmay, "past safe")
+        self.assertNotTold(ysmay, "past the safe margin")
         # The Abyss she burned is 3 points and a Primal caster takes the light 10 percent of
         # them, rounded up once: ceil(3 x 10 / 100) = 1. Devotion corrupts nothing.
         self.assertEqual(self.corruption(ysmay, self.cruelty), 1)
@@ -352,7 +352,7 @@ class APastSafeBurnInAScene(_TheAbyssInACast):
             ysmay, self.burn_cast_line(thread, 3, 3), "Critical Success"
         )
 
-        self.assertNotIn("past safe", told)
+        self.assertNotIn("past the safe margin", told)
         self.assertEqual(self.thread_rows(thread), {self.devotion.pk: 8, self.cruelty.pk: 2})
 
 
@@ -401,7 +401,7 @@ class APastSafeBurnInAFightNobodyCanDieIn(APastSafeBurnInAFight):
     def test_only_the_resonance_is_lost(self) -> None:
         ysmay, thread = self.burn_past_safe()
 
-        self.assertNotTold(ysmay, "past safe")
+        self.assertNotTold(ysmay, "past the safe margin")
         self.assertEqual(self.thread_rows(thread), {self.devotion.pk: 8, self.cruelty.pk: 2})
         # The resonance is what it cost her: 3 and 7 burned, and 1 Devotion for the pull.
         self.assertEqual(self.balance(ysmay, self.devotion), 10 - 1 - 3)

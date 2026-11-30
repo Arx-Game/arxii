@@ -1911,7 +1911,7 @@ def _tell_containment(
     """
     if safe is None or draw is None:
         return ()
-    pushed = f"You pushed {safe.surplus} of the Abyss past safe. Rolling to contain it."
+    pushed = "You pushed the Abyss past the safe margin. You roll to contain it."
     lines = (pushed, *draw.lines)
     outcome = _containment_outcome_name(draw)
     told = (

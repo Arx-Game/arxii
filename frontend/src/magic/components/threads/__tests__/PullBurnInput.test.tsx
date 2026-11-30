@@ -52,7 +52,7 @@ const SAFE: SafeAmount = {
 const POWER: CastPowerPreview = {
   lines: [
     { kind: 'technique', label: 'Ember Lash', value: 18, detail: '', name: '' },
-    { kind: 'kindled', label: 'Kindled Devotion, whole', value: 6, detail: '', name: 'Devotion' },
+    { kind: 'kindled', label: 'Kindled Devotion', value: 6, detail: '', name: 'Devotion' },
     { kind: 'burn', label: 'Burn: Cruelty 7', value: 10, detail: '', name: 'Cruelty' },
     {
       kind: 'edge',
@@ -113,7 +113,7 @@ describe('PullBurnInput', () => {
     const { rerender } = render(<PullBurnInput {...props()} />);
     expect(screen.getByTestId('safe-abyss-number')).toHaveTextContent('4');
     expect(screen.getByTestId('safe-abyss-surplus')).toHaveTextContent(
-      '3 of the Abyss are past safe.'
+      'Past the safe margin. This can cause mishaps and corruption.'
     );
     expect(screen.getByTestId('pull-burn-cells-2')).toHaveAttribute(
       'aria-label',
@@ -131,13 +131,17 @@ describe('PullBurnInput', () => {
   it('says the surplus is waived in a fight nobody can die in', () => {
     render(<PullBurnInput {...props({ safe: { ...SAFE, surplus: 0, waived: true } })} />);
     expect(screen.queryByTestId('safe-abyss-surplus')).not.toBeInTheDocument();
-    expect(screen.getByTestId('safe-abyss-waived')).toHaveTextContent('costs nothing extra');
+    expect(screen.getByTestId('safe-abyss-waived')).toHaveTextContent(
+      'Nobody can die in this fight. Going past the safe margin costs nothing more.'
+    );
   });
 
-  it('names the corruption the burn leaves, as a share of a tick', () => {
+  it('shows one past-safe box and no separate corruption box with a number or a Sineater', () => {
     render(<PullBurnInput {...props()} />);
-    expect(screen.getByTestId('pull-burn-corruption')).toHaveTextContent(
-      'Burning Cruelty leaves Abyssal corruption. About 15% of a tick for this cast'
+    expect(screen.queryByTestId('pull-burn-corruption')).not.toBeInTheDocument();
+    expect(screen.getByTestId('pull-burn')).not.toHaveTextContent('Sineater');
+    expect(screen.getByTestId('pull-burn-check')).toHaveTextContent(
+      'A strain roll decides how much of this burn takes hold.'
     );
   });
 

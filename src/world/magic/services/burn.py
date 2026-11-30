@@ -319,7 +319,7 @@ def announce_burn(character: ObjectDB, result: BurnResult) -> None:
     """
     from world.magic.services.forced_burn import announce_forced_burn  # noqa: PLC0415
 
-    announce_forced_burn(character, result.forced, result)
+    announce_forced_burn(character, result.forced)
     messages = [burn_message(result, part) for part in result.parts]
 
     def _send() -> None:

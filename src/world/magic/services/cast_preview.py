@@ -169,7 +169,7 @@ def _kindled_lines(
     cast_resonance: Resonance | None,
     threads: tuple[Thread, ...],
 ) -> list[PowerPreviewLine]:
-    """One free kindled line per resonance: the cast's own whole, the rest by thread share."""
+    """One free kindled line per resonance, labelled with its name and the power beside it."""
     from world.magic.services.power_terms import (  # noqa: PLC0415
         PowerTermContext,
         kindled_cast_parts,
@@ -182,15 +182,10 @@ def _kindled_lines(
         cast_resonance=cast_resonance,
         pulled_threads=threads,
     )
-    noun = "threads" if len(threads) > 1 else "thread"
     return [
         PowerPreviewLine(
             kind=PowerLineKind.KINDLED,
-            label=(
-                f"Kindled {part.resonance.name}, whole"
-                if part.share_percent is None
-                else f"Kindled {part.resonance.name}, {part.share_percent}% of the {noun}"
-            ),
+            label=f"Kindled {part.resonance.name}",
             value=part.power,
             name=part.resonance.name,
         )

@@ -111,7 +111,6 @@ export function PullBurnInput({
   const pointsOf = (id: number) => sent.find((part) => part.resonance_id === id)?.points ?? 0;
   const corrupting = rows.filter((row) => row.part.corruption_affinity_name !== null);
   const showsSafe = safe !== null && corrupting.length > 0;
-  const leaving = corrupting.find((row) => pointsOf(row.id) > 0);
   return (
     <div className="space-y-2" data-testid="pull-burn">
       <div className="space-y-1.5 rounded-md border border-border/50 p-2">
@@ -193,25 +192,10 @@ export function PullBurnInput({
         })}
         {total > 0 && (
           <p className="text-[10px] text-muted-foreground" data-testid="pull-burn-check">
-            A strain roll when you cast decides how much of the {total} you reach. Reached points
-            are what is spent.
+            A strain roll decides how much of this burn takes hold.
           </p>
         )}
         {showsSafe && <SafeAbyssNotice safe={safe} />}
-        {leaving && (
-          <p
-            className="rounded-md border border-amber-500/50 bg-amber-500/10 px-2.5 py-1.5 text-xs text-amber-900 dark:text-amber-200"
-            role="alert"
-            data-testid="pull-burn-corruption"
-          >
-            <b className="text-amber-700 dark:text-amber-500">
-              Burning {leaving.name} leaves {leaving.part.corruption_affinity_name} corruption.
-            </b>
-            {power && power.corruption_percent > 0
-              ? ` About ${power.corruption_percent}% of a tick for this cast, which you will need a Sineater to cleanse.`
-              : ' You will need a Sineater to cleanse it.'}
-          </p>
-        )}
       </div>
       <CastPowerPreview power={power} />
     </div>
