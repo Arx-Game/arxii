@@ -53,7 +53,18 @@ function Cells({ row, points, safe }: CellsProps) {
   const cells = [];
   for (let i = 0; i < total; i++) {
     if (safe !== null && i === safe) {
-      cells.push(<span key={`tick-${i}`} className="h-3 w-0.5 bg-foreground" aria-hidden />);
+      cells.push(
+        <span
+          key={`tick-${i}`}
+          className="relative mx-px h-[18px] w-0.5 flex-none bg-foreground"
+          aria-hidden
+          data-testid={`pull-burn-safe-tick-${row.id}`}
+        >
+          <span className="absolute left-[-14px] top-[19px] whitespace-nowrap text-[9px]">
+            safe {safe}
+          </span>
+        </span>
+      );
     }
     const hatched = safe !== null && i >= safe && i < points;
     const filled = i < points && !hatched;
@@ -72,7 +83,7 @@ function Cells({ row, points, safe }: CellsProps) {
       : `${row.name} burn: ${points - pastSafe} safe points, ${pastSafe} past safe`;
   return (
     <div
-      className="flex flex-wrap items-end gap-0.5"
+      className={`flex flex-wrap items-end gap-0.5 ${safe === null ? '' : 'pb-4'}`}
       role="img"
       aria-label={label}
       data-testid={`pull-burn-cells-${row.id}`}
@@ -131,7 +142,7 @@ export function PullBurnInput({
                   )}
                   {forced && (
                     <span
-                      className="ml-1 rounded-full bg-red-900/40 px-1.5 py-0.5 text-[10px] text-red-300"
+                      className="ml-1 rounded-full bg-red-100 px-1.5 py-0.5 text-[10px] text-red-800 dark:bg-red-900/40 dark:text-red-300"
                       data-testid={`pull-burn-forced-${row.id}`}
                     >
                       Set by the Abyss
@@ -150,7 +161,7 @@ export function PullBurnInput({
                     disabled={disabled || forced || maximum === 0}
                     onChange={(e) => onChange(row.id, clampBurn(e.target.value, maximum))}
                     data-testid={`pull-burn-input-${row.id}`}
-                    className={`h-7 w-16 ${forced ? 'border-dashed border-red-400/60 text-red-300' : ''}`}
+                    className={`h-7 w-16 ${forced ? 'border-dashed border-red-400/60 text-red-700 dark:text-red-300' : ''}`}
                   />
                   <span
                     className="text-[10px] text-muted-foreground"
@@ -168,7 +179,11 @@ export function PullBurnInput({
                 }
               />
               {chosen > 0 && row.part.hasty_fall && row.part.corruption_affinity_name && (
-                <p className="text-xs text-amber-500" role="alert" data-testid="pull-burn-hasty">
+                <p
+                  className="text-xs text-amber-700 dark:text-amber-500"
+                  role="alert"
+                  data-testid="pull-burn-hasty"
+                >
                   <b>Hasty fall.</b> No rite, so it leaves extra {row.part.corruption_affinity_name}{' '}
                   corruption.
                 </p>
@@ -185,11 +200,11 @@ export function PullBurnInput({
         {showsSafe && <SafeAbyssNotice safe={safe} />}
         {leaving && (
           <p
-            className="rounded-md border border-amber-500/50 bg-amber-500/10 px-2.5 py-1.5 text-xs text-amber-200"
+            className="rounded-md border border-amber-500/50 bg-amber-500/10 px-2.5 py-1.5 text-xs text-amber-900 dark:text-amber-200"
             role="alert"
             data-testid="pull-burn-corruption"
           >
-            <b className="text-amber-500">
+            <b className="text-amber-700 dark:text-amber-500">
               Burning {leaving.name} leaves {leaving.part.corruption_affinity_name} corruption.
             </b>
             {power && power.corruption_percent > 0

@@ -119,6 +119,7 @@ describe('PullBurnInput', () => {
       'aria-label',
       'Cruelty burn: 4 safe points, 3 past safe'
     );
+    expect(screen.getByTestId('pull-burn-safe-tick-2')).toHaveTextContent('safe 4');
     rerender(
       <PullBurnInput
         {...props({ points: { 2: 4 }, safe: { ...SAFE, surplus: 0, abyss_reached: 4 } })}

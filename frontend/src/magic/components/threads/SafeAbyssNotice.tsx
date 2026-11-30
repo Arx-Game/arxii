@@ -29,11 +29,11 @@ export function SafeAbyssNotice({ safe }: SafeAbyssNoticeProps) {
       </p>
       {pastSafe && (
         <p
-          className="rounded-md border border-amber-500/50 bg-amber-500/10 px-2.5 py-1.5 text-xs text-amber-200"
+          className="rounded-md border border-amber-500/50 bg-amber-500/10 px-2.5 py-1.5 text-xs text-amber-900 dark:text-amber-200"
           role="alert"
           data-testid="safe-abyss-surplus"
         >
-          <b className="text-amber-500">
+          <b className="text-amber-700 dark:text-amber-500">
             {safe.surplus} of the Abyss {safe.surplus === 1 ? 'is' : 'are'} past safe.
           </b>{' '}
           Past safe, the Abyss can spread into your aura, into your threads and into corruption.
