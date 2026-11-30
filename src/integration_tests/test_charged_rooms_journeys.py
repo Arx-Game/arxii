@@ -1303,7 +1303,9 @@ class TheSecondStage(_AbyssalPlace):
 
     def test_the_share_the_room_adds_makes_an_abyssal_cast_corrupt_in_full(self) -> None:
         """Rules 19 and 20: 30 percent Abyssal is light elsewhere and full with 20 added.
-        The numbers are the cast corruption rule's: 20 in full, a tenth (2) when light."""
+        The numbers are the cast corruption rule's (#5347) on a tick of 20: below the line of
+        50 she takes the larger of 10 percent and half her share, 15 percent of 20 (3); at 50
+        she takes her share itself, 50 percent of 20 (10)."""
         sefa = self.sefa()
         yard_scene, room_scene = self.run_a_scene(self.yard), self.scene
         self.scene = yard_scene
@@ -1315,7 +1317,7 @@ class TheSecondStage(_AbyssalPlace):
         self.cast(sefa, self.grip)
         chosen = self.corruption(sefa) - elsewhere
 
-        self.assertEqual((elsewhere, chosen), (2, 20))
+        self.assertEqual((elsewhere, chosen), (3, 10))
 
     def test_a_failed_celestial_cast_harms_and_never_corrupts(self) -> None:
         orrin = self.orrin()
@@ -1372,9 +1374,12 @@ class TheSecondStage(_AbyssalPlace):
         self.assertNotIn("devour your magic", "\n".join(self.place_lines(cast)))
 
     @tag("regression")
-    def test_worsening_warns_of_no_addition_when_the_step_kindles_none(self) -> None:
+    def test_worsening_warns_of_the_abyss_only_where_a_failure_forces_it(self) -> None:
         """Regression for #3771. The roll that moved a character to the second stage said
-        the Abyss was seeping in at a charge step that adds nothing."""
+        the Abyss was seeping in where a failed resist adds nothing. Since #5347 a failed
+        second-stage resist forces the place's resonance into the cast whatever the charge
+        step kindles, so at a step that kindles none the warning stays, and is true: the next
+        failed resist forces the Abyss in."""
         for step in ResonanceChargeStep.objects.all():
             step.kindled_strength = None
             step.save()
@@ -1384,7 +1389,10 @@ class TheSecondStage(_AbyssalPlace):
         cast = self.cast_resisting(sefa, self.briar, "Critical Failure")
 
         self.assertEqual(self.stage_of(sefa, self.pulled), 2)
-        self.assertNotIn(WORSE_ADDS, self.place_lines(cast))
+        self.assertIn(WORSE_ADDS, self.place_lines(cast))
+        since = self.listen(sefa)
+        self.cast_resisting(sefa, self.briar, "Failure")
+        self.assertIn(FORCED, self.heard(sefa, since))
 
     def test_a_celestial_success_does_no_harm(self) -> None:
         orrin = self.orrin()
