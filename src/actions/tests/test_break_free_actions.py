@@ -151,7 +151,7 @@ class RallyActionTest(TestCase):
         """Regression for #3771. A great Rally told the helper what only the ally should read."""
         from actions.definitions.conditions import rally
 
-        mock_check.return_value = SimpleNamespace(success_level=2)
+        mock_check.return_value = SimpleNamespace(success_level=2, outcome=None)
         with patch.object(self.target, "msg") as target_msg:
             result = rally.run(self.rallier, target=self.target)
 

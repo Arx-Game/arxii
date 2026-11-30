@@ -122,6 +122,7 @@ def _place_rally_check(
 
 _MISSED_LINE = "Your words don't seem to reach them."
 _LANDED_LINE = "Your Rally succeeds."
+_BREAKS_NOW_LINE = "Your Rally is a Critical Success!"
 
 
 @dataclass(frozen=True)
@@ -195,10 +196,11 @@ def _ease_hold(
             return shaken
     if row.breaks_free_now:
         broke = attempt_break_free(hold, helper_bonus=row.break_free_bonus, in_combat_tick=True)
-        alone = f"Your voice cuts through! {broke.message}"
+        # The break result speaks to the one held, so only she reads it (#3771).
+        hold.target.msg(broke.message)
         if broke.broke_free:
-            return replace(shaken, alone=alone)
-        return _Eased(alone, f"{condition} still holds them.")
+            return replace(shaken, alone=_BREAKS_NOW_LINE)
+        return _Eased(_BREAKS_NOW_LINE, f"{condition} still holds them.")
     if row.break_free_bonus > 0:
         hold.pending_rally_bonus = row.break_free_bonus
         hold.save(update_fields=["pending_rally_bonus"])
