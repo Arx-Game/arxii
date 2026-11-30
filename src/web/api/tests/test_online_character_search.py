@@ -30,10 +30,10 @@ class OnlineCharacterSearchRegressionTests(TestCase):
         self.account = AccountFactory(username="online-search-player")
         self.account.is_connected = True
         self.account.save()
-        player_data = PlayerDataFactory(account=self.account)
+        self.player_data = PlayerDataFactory(account=self.account)
         character = CharacterFactory(db_key="Bob")
         entry = RosterEntryFactory(character_sheet__character=character)
-        tenure = RosterTenureFactory(roster_entry=entry, player_data=player_data)
+        tenure = RosterTenureFactory(roster_entry=entry, player_data=self.player_data)
         TenureDisplaySettingsFactory(tenure=tenure)
 
     def test_connected_player_gets_their_online_characters(self) -> None:
@@ -50,3 +50,20 @@ class OnlineCharacterSearchRegressionTests(TestCase):
         response = self.client.get(self.URL, {"search": "Zed"})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), [])
+
+    def test_a_character_whose_tenure_ended_is_not_listed(self) -> None:
+        """Regression for #5363. A connected player's ended tenure still listed its character."""
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        old = CharacterFactory(db_key="Oldname")
+        entry = RosterEntryFactory(character_sheet__character=old)
+        RosterTenureFactory(
+            roster_entry=entry,
+            player_data=self.player_data,
+            end_date=timezone.now() - timedelta(days=1),
+        )
+        self.client.force_login(self.account)
+        response = self.client.get(self.URL)
+        self.assertEqual(response.json(), [{"value": "Bob", "label": "Bob"}])
