@@ -147,7 +147,9 @@ def _berserk_of(character):
 # One reads the applications about moving, for the viewer's own dodge plan (#5066).
 # Three read the check ladder (#5093): the fatigue level-bonus lane's baselines for the
 # viewer's capacity, and the CHECK baselines and the level tiers once for every option's cost.
-COMPELLED_READ_QUERIES = 33
+# One reads the compulsion's struggle rows (#5347). The steady plan and its capability reads
+# are gone: steadying is part of the one Rally action (#5354).
+COMPELLED_READ_QUERIES = 31
 
 
 def knock_out_condition():
@@ -1378,9 +1380,11 @@ class _SteadyingAllies(_CompelledMira):
         return character
 
     def resolve_with_rolls(self, *outcomes):
-        """Resolve the round with the compulsion's rolls landing on ``outcomes`` in turn.
+        """Resolve the round with Mira's compulsion rolls landing on ``outcomes`` in turn.
 
-        Returns the real ``perform_check`` calls made on the compulsion's check type.
+        Returns the real ``perform_check`` calls made for Mira on the compulsion's check type.
+        A compelled ally resists her own compulsion against her declared Rally (#5354: the
+        Rally is her action for the round); that roll succeeds and is not returned.
         """
         remaining = list(outcomes)
         calls: list = []
@@ -1389,6 +1393,9 @@ class _SteadyingAllies(_CompelledMira):
             # Only the compulsion's rolls take the outcomes; a Rally's own roll rolls as it may.
             if args[1] != self.berserk.compulsion.check_type:
                 return perform_check(*args, **kwargs)
+            if args[0].pk != self.mira.pk:
+                with force_check_outcome(self.success):
+                    return perform_check(*args, **kwargs)
             calls.append((args, kwargs))
             if not remaining:
                 return perform_check(*args, **kwargs)
