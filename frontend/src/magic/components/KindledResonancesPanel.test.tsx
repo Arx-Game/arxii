@@ -171,8 +171,6 @@ describe('KindledResonancesPanel', () => {
     act(() => refreshKindledResonances(queryClient));
     await act(async () => answerFirstRead());
 
-    expect(await screen.findByTestId('kindled-resonance-state-1')).toHaveTextContent(
-      'Kindled, blazing'
-    );
+    expect(await screen.findByTestId('kindled-resonance-state-1')).toHaveTextContent(/^Blazing$/);
   });
 });
