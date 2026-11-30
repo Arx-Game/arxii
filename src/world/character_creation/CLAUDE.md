@@ -45,8 +45,8 @@ Character creation is a multi-stage process that guides players through creating
    `/api/character-creation/draft-striking-features/`. The first row is free and each one
    after costs 1 CG point (`STRIKING_FEATURES_FREE`, `STRIKING_FEATURE_COST`,
    `CharacterDraft.striking_feature_cost`, one breakdown line). A trait holding a row may
-   take every option of its trait and keeps its description (`offers.opened_features`
-   reads the draft's rows). The draft API reports `striking_features` and
+   take every option of its trait and keeps its description (each reader takes the
+   traits from `CharacterDraft.striking_feature_rows()`). The draft API reports `striking_features` and
    `striking_qualities`. Finalize turns each row into a modifier on allure, menace or
    majesty (`_create_striking_features`). A colour option carries
    `forms.FormTraitOption.color_hex` for the page's swatches

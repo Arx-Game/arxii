@@ -54,6 +54,8 @@ interface StrikingFeaturesProps {
   onDescribe: (feature: StrikingFeatureChoice, text: string) => void;
   /** The last row came off a trait. */
   onTraitLeft?: (traitName: string) => void;
+  /** Staff's line for a save that failed (the copy key `offers_sync_error`). */
+  syncErrorHint?: string;
 }
 
 /** The owner's words for the price (ruling 2026-11-22). */
@@ -64,7 +66,8 @@ export function strikingFeatureCost(rowCount: number): number {
   return Math.max(0, rowCount - 1);
 }
 
-function rowKey(row: DraftStrikingFeature): string {
+/** The feature a row sits on, as `StrikingFeatureChoice.key` spells it. */
+export function rowKey(row: DraftStrikingFeature): string {
   return row.trait !== null ? `t:${row.trait}` : `m:${row.marking}`;
 }
 
@@ -78,6 +81,7 @@ export function StrikingFeatures({
   features,
   onDescribe,
   onTraitLeft,
+  syncErrorHint,
 }: StrikingFeaturesProps) {
   const queryClient = useQueryClient();
   const tipId = useId();
@@ -201,6 +205,9 @@ export function StrikingFeatures({
   };
 
   const openFeatures = freeFeatures();
+  const canAdd = !busy && openFeatures.length > 0;
+  // A button that cannot be pressed says why, and says nothing of the price: the price
+  // of a further row is no use to a player who cannot add a first.
   let addTitle: string | undefined;
   if (busy) addTitle = 'Saving';
   else if (features.length === 0) addTitle = 'Choose a physical feature or add a marking first';
@@ -287,20 +294,22 @@ export function StrikingFeatures({
         <button
           type="button"
           className="btn-small"
-          aria-describedby={tipId}
-          disabled={busy || openFeatures.length === 0}
+          aria-describedby={canAdd ? tipId : undefined}
+          disabled={!canAdd}
           title={addTitle}
           onClick={addRow}
         >
           Add a striking feature
         </button>
-        <span className="tip" role="tooltip" id={tipId}>
-          {PRICE_LINE}
-        </span>
+        {canAdd && (
+          <span className="tip" role="tooltip" id={tipId}>
+            {PRICE_LINE}
+          </span>
+        )}
       </span>
       {failed && (
         <p className="ledger-line" role="alert">
-          That did not save. Try again.
+          {syncErrorHint ?? 'That did not save. Try again.'}
         </p>
       )}
     </section>

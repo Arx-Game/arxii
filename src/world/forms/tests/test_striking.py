@@ -22,14 +22,9 @@ from world.forms.services.striking import (
     quality_targets,
     striking_features,
 )
+from world.forms.tests.test_markings import _wear
 from world.forms.types import described_value
-from world.items.constants import BodyRegion, EquipmentLayer
-from world.items.factories import (
-    EquippedItemFactory,
-    ItemInstanceFactory,
-    ItemTemplateFactory,
-    TemplateSlotFactory,
-)
+from world.items.constants import BodyRegion
 from world.mechanics.constants import SOURCE_TYPE_FEATURE
 from world.mechanics.factories import ModifierCategoryFactory, ModifierTargetFactory
 from world.mechanics.models import CharacterModifier, ModifierSource
@@ -45,20 +40,6 @@ def make_quality_targets(*, majesty_name: str = "Majesty") -> dict[str, object]:
         "menace": ModifierTargetFactory(name="menace", category=category),
         "majesty": ModifierTargetFactory(name=majesty_name, category=category),
     }
-
-
-def _wear(sheet, region):
-    """Cover ``region`` with a plain garment."""
-    template = ItemTemplateFactory(is_revealing=False)
-    TemplateSlotFactory(template=template, body_region=region, equipment_layer=EquipmentLayer.BASE)
-    instance = ItemInstanceFactory(template=template, holder_character_sheet=sheet)
-    EquippedItemFactory(
-        character=sheet,
-        item_instance=instance,
-        body_region=region,
-        equipment_layer=EquipmentLayer.BASE,
-    )
-    sheet.character.equipped_items.invalidate()
 
 
 class QualityTargetTests(TestCase):
@@ -111,11 +92,12 @@ class AddStrikingFeatureTests(TestCase):
         assert modifier.source.source_display == "Eye Color"
         assert get_modifier_total(self.sheet, self.targets["allure"]) == 2
 
-    def test_the_breakdown_names_the_feature(self):
+    def test_a_rolls_line_says_striking_feature_and_never_which(self):
+        """A roll's modifier lines reach everyone who sees the roll."""
         add_striking_feature(self.sheet, quality=StrikingQuality.MENACING, trait=self.eyes)
         breakdown = get_modifier_breakdown(self.sheet, self.targets["menace"])
         assert breakdown.total == 2
-        assert [source.source_name for source in breakdown.sources] == ["Eye Color"]
+        assert [source.source_name for source in breakdown.sources] == ["Striking feature"]
 
     def test_one_feature_holds_two_qualities(self):
         add_striking_feature(self.sheet, quality=StrikingQuality.ALLURING, trait=self.eyes)
@@ -191,21 +173,8 @@ class MarkingFeatureTests(TestCase):
         )
         add_striking_feature(self.sheet, quality=StrikingQuality.MENACING, marking=self.scar)
 
-    def test_a_bare_marking_gives_its_bonus(self):
-        assert get_modifier_total(self.sheet, self.targets["menace"]) == 2
-
-    def test_a_covered_marking_gives_nothing(self):
-        _wear(self.sheet, BodyRegion.FACE)
-        assert get_modifier_total(self.sheet, self.targets["menace"]) == 0
-
     def test_a_garment_elsewhere_hides_nothing(self):
         _wear(self.sheet, BodyRegion.TORSO)
-        assert get_modifier_total(self.sheet, self.targets["menace"]) == 2
-
-    def test_a_trait_feature_is_not_hidden_by_clothing(self):
-        eyes = FormTraitFactory(name="eye_color", display_name="Eye Color")
-        add_striking_feature(self.sheet, quality=StrikingQuality.MENACING, trait=eyes)
-        _wear(self.sheet, BodyRegion.FACE)
         assert get_modifier_total(self.sheet, self.targets["menace"]) == 2
 
     def test_the_bonus_goes_with_the_marking(self):

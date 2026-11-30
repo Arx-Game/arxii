@@ -17918,7 +17918,15 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** @description List and retrieve character modifiers. */
+    /**
+     * @description List and retrieve the modifiers of the characters the requester plays.
+     *
+     *     A modifier names where it came from: a card, which may be a secret one, or a
+     *     striking feature's marking, which may be under clothing or behind a mask (#5283).
+     *     None of the sheet's rules about who reads those run here, so the list is the
+     *     character's own player's and staff's. Until #5283 any signed-in account could list
+     *     every character's modifiers under the character's real name.
+     */
     get: operations['mechanics_character_modifiers_list'];
     put?: never;
     post?: never;
@@ -17935,7 +17943,15 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** @description List and retrieve character modifiers. */
+    /**
+     * @description List and retrieve the modifiers of the characters the requester plays.
+     *
+     *     A modifier names where it came from: a card, which may be a secret one, or a
+     *     striking feature's marking, which may be under clothing or behind a mask (#5283).
+     *     None of the sheet's rules about who reads those run here, so the list is the
+     *     character's own player's and staff's. Until #5283 any signed-in account could list
+     *     every character's modifiers under the character's real name.
+     */
     get: operations['mechanics_character_modifiers_retrieve'];
     put?: never;
     post?: never;

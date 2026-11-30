@@ -4,7 +4,7 @@ Mechanics System Views
 API viewsets for game mechanics.
 """
 
-from django.db.models import Prefetch
+from django.db.models import Prefetch, QuerySet
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import viewsets
 from rest_framework.pagination import PageNumberPagination
@@ -73,7 +73,14 @@ class ModifierTargetViewSet(viewsets.ReadOnlyModelViewSet):
 
 
 class CharacterModifierViewSet(viewsets.ReadOnlyModelViewSet):
-    """List and retrieve character modifiers."""
+    """List and retrieve the modifiers of the characters the requester plays.
+
+    A modifier names where it came from: a card, which may be a secret one, or a
+    striking feature's marking, which may be under clothing or behind a mask (#5283).
+    None of the sheet's rules about who reads those run here, so the list is the
+    character's own player's and staff's. Until #5283 any signed-in account could list
+    every character's modifiers under the character's real name.
+    """
 
     pagination_class = None  # 2026-07 audit: opt out of default paginator (ADR-0138)
 
@@ -84,11 +91,23 @@ class CharacterModifierViewSet(viewsets.ReadOnlyModelViewSet):
         "target__category",
         "source",
         "source__distinction_effect__distinction",
+        "source__feature_trait",
+        "source__feature_marking",
     )
     serializer_class = CharacterModifierSerializer
     permission_classes = [IsAuthenticated]
     filter_backends = [DjangoFilterBackend]
     filterset_class = CharacterModifierFilter
+
+    def get_queryset(self) -> QuerySet[CharacterModifier]:
+        """Staff read every character's; a player reads those of characters they play now."""
+        queryset = super().get_queryset()
+        if self.request.user.is_staff:
+            return queryset
+        return queryset.filter(
+            character__roster_entry__tenures__player_data__account=self.request.user,
+            character__roster_entry__tenures__end_date__isnull=True,
+        ).distinct()
 
 
 class MechanicsPagination(PageNumberPagination):

@@ -204,7 +204,9 @@ class DraftStrikingFeatureFilter(django_filters.FilterSet):
 
     class Meta:
         model = DraftStrikingFeature
-        fields = ["draft", "quality"]
+        # No filter by draft: the list is already the requester's own draft's rows, and
+        # a draft id would only tell a caller whether that draft exists.
+        fields = ["quality"]
 
 
 class CGCopyFilter(django_filters.FilterSet):

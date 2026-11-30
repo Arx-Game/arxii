@@ -2404,7 +2404,8 @@ def _create_striking_features(
 ) -> None:
     """Turn each of the draft's striking features into its modifier (#5283).
 
-    Called by ``finalize_character`` after the markings exist. A row on a trait names
+    Called by ``finalize_character`` after the markings exist, and by
+    ``finalize_gm_character`` with no markings. A row on a trait names
     the ``FormTrait`` itself; a row on a draft marking is bound to the ``FormMarking``
     that marking became. A quality whose modifier target has gone from the database
     since the row was made is skipped with a warning, because there is nothing for the
@@ -2431,9 +2432,7 @@ def _create_striking_features(
             logger.warning("Striking feature %s names a quality with no target", row.pk)
 
 
-def _create_true_form(
-    character: ObjectDB, draft_data: dict, *, striking_traits: set[str] | None = None
-) -> None:
+def _create_true_form(character: ObjectDB, draft_data: dict, *, striking_traits: set[str]) -> None:
     """
     Create a true form for the character from draft form_traits data.
 
@@ -2455,7 +2454,7 @@ def _create_true_form(
     if selections:
         set_true_form_values(character.sheet_data, selections)
 
-    _apply_form_trait_descriptors(character, draft_data, selections, striking_traits or set())
+    _apply_form_trait_descriptors(character, draft_data, selections, striking_traits)
 
 
 def _resolve_form_trait_selections(
@@ -3461,6 +3460,10 @@ def finalize_gm_character(
     # Populate sheet demographics and mechanics (shared helpers).
     _apply_sheet_demographics(sheet, draft)
     _apply_character_mechanics(character, draft)
+    # This path makes neither a true form nor markings, so a striking feature on a
+    # trait is written and one on a marking is skipped with a warning (#5283): the
+    # row it would name does not exist.
+    _create_striking_features(sheet, draft.striking_feature_rows(), {})
 
     # Vacancy binding (#3648): take the chosen opening's kin claim and org
     # membership, mirroring the player finalize flow.

@@ -58,7 +58,7 @@ _GOVERNANCE_CHECK_COMPOSITION: dict[str, tuple[str, str, str]] = {
     # appealing to the people on your right to rule. Presence + Leadership with no
     # specialization, because the ask is command itself rather than any one office;
     # this is also the target the ``majesty`` accent axis binds to, for items and for
-    # the Majestic distinctive feature alike (``world.seeds.crafting_materials``).
+    # a Majestic striking feature alike (``world.seeds.crafting_materials``).
     "Command": ("presence", "Leadership", ""),
 }
 
@@ -219,8 +219,8 @@ def _bind_majesty_accent_to_command() -> None:
     second. Fill-if-empty: a target a content repo already pointed somewhere keeps
     its binding.
 
-    The axis is read by item accents (#2886) and by the Majestic distinctive feature
-    (#3739) alike — both are "how commanding you read", and both land on one check.
+    The axis is read by item accents (#2886) and by a Majestic striking feature
+    (#5283) alike — both are "how commanding you read", and both land on one check.
     """
     from world.checks.models import CheckType  # noqa: PLC0415
     from world.mechanics.models import ModifierTarget  # noqa: PLC0415

@@ -43,11 +43,13 @@ from world.mechanics.constants import (
     ASPECT_CATEGORY_NAME,
     EQUIPMENT_RELEVANT_CATEGORIES,
     FAVOR_CATEGORY_NAMES,
+    FEATURE_SOURCE_LABEL,
     MANEUVER_EFFECT_CATEGORY_NAME,
     POWER_CATEGORY_NAME,
     POWER_MULTIPLIER_TARGET_NAME,
     RESONANCE_CATEGORY_NAME,
     SOURCE_TYPE_DISTINCTION,
+    SOURCE_TYPE_FEATURE,
     SOURCE_TYPE_UNKNOWN,
     STAT_CATEGORY_NAME,
     CapabilitySourceType,
@@ -149,9 +151,12 @@ def _flat_source_contributions(
             blocked_count += 1
         else:
             total += base_value
+        # A roll's modifier lines are shown to everyone who sees the roll, so a striking
+        # feature is named by its kind there, never by the feature (#5283).
+        is_feature = mod.source.source_type == SOURCE_TYPE_FEATURE
         sources.append(
             ModifierSourceDetail(
-                source_name=mod.source.source_display,
+                source_name=FEATURE_SOURCE_LABEL if is_feature else mod.source.source_display,
                 base_value=base_value,
                 amplification=0,
                 final_value=0 if blocked else base_value,

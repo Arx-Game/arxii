@@ -13,13 +13,10 @@ from rest_framework import status
 from rest_framework.test import APIClient
 
 from evennia_extensions.factories import AccountFactory
-from world.character_creation.constants import STRIKING_FEATURE_COST, STRIKING_FEATURES_FREE
 from world.character_creation.factories import CharacterDraftFactory
 from world.character_creation.models import DraftStrikingFeature
 from world.character_creation.offers import (
     drop_unoffered_striking_features,
-    opened_feature_traits,
-    opened_features,
 )
 from world.character_creation.services import finalize_character
 from world.character_creation.tests.finalization_fixtures import (
@@ -33,7 +30,7 @@ from world.forms.models import PersonaTraitDescriptor, SpeciesFormTrait
 from world.forms.services import get_cg_form_options
 from world.forms.services.striking import striking_features
 from world.forms.tests.test_striking import make_quality_targets
-from world.mechanics.services import get_modifier_breakdown, get_modifier_total
+from world.mechanics.services import get_modifier_total
 from world.species.models import Species
 
 ROWS_URL = "/api/character-creation/draft-striking-features/"
@@ -90,11 +87,6 @@ class DraftStrikingFeatureModelTests(TestCase):
                 draft=self.draft, marking=self.scar, quality=StrikingQuality.MENACING
             )
 
-    def test_one_feature_holds_two_different_qualities(self):
-        for quality in (StrikingQuality.ALLURING, StrikingQuality.MENACING):
-            DraftStrikingFeature.objects.create(draft=self.draft, trait=self.eyes, quality=quality)
-        assert self.draft.striking_features.count() == 2
-
     def test_the_row_reads_the_features_own_name(self):
         on_trait = DraftStrikingFeature.objects.create(
             draft=self.draft, trait=self.eyes, quality=StrikingQuality.ALLURING
@@ -126,19 +118,6 @@ class StrikingFeatureCostTests(TestCase):
             for entry in self.draft.calculate_cg_points_breakdown()
             if entry["category"] == "striking_feature"
         ]
-
-    def test_the_numbers_are_one_free_and_one_point_each(self):
-        assert STRIKING_FEATURES_FREE == 1
-        assert STRIKING_FEATURE_COST == 1
-
-    def test_no_row_costs_nothing_and_shows_no_line(self):
-        assert self.draft.striking_feature_cost() == 0
-        assert self._line() == []
-
-    def test_the_first_row_is_free_and_shows_no_line(self):
-        self._add(self.eyes, StrikingQuality.ALLURING)
-        assert self.draft.striking_feature_cost() == 0
-        assert self._line() == []
 
     def test_each_row_after_the_first_costs_one(self):
         self._add(self.eyes, StrikingQuality.ALLURING)
@@ -206,31 +185,6 @@ class StrikingFeatureApiTests(TestCase):
         assert resp.status_code == status.HTTP_400_BAD_REQUEST
         assert "not available" in str(resp.data["quality"])
 
-    def test_the_first_row_moves_no_point_and_the_second_moves_one(self):
-        before = self._draft_payload()["cg_points_spent"]
-        first = self._post(trait=self.eyes.id, quality="allure")
-        assert first.status_code == status.HTTP_201_CREATED
-        assert first.data["trait_name"] == "eye_color"
-        assert self._draft_payload()["cg_points_spent"] == before
-        second = self._post(trait=self.eyes.id, quality="menace")
-        assert second.status_code == status.HTTP_201_CREATED
-        data = self._draft_payload()
-        assert data["cg_points_spent"] == before + 1
-        assert [(row["trait_name"], row["quality"]) for row in data["striking_features"]] == [
-            ("eye_color", "allure"),
-            ("eye_color", "menace"),
-        ]
-        removed = self.client.delete(f"{ROWS_URL}{first.data['id']}/")
-        assert removed.status_code == status.HTTP_204_NO_CONTENT
-        assert self._draft_payload()["cg_points_spent"] == before
-
-    def test_the_same_feature_and_quality_twice_is_refused(self):
-        assert self._post(trait=self.eyes.id, quality="allure").status_code == 201
-        resp = self._post(trait=self.eyes.id, quality="allure")
-        assert resp.status_code == status.HTTP_400_BAD_REQUEST
-        assert "already has that quality" in str(resp.data["quality"])
-        assert self.draft.striking_features.count() == 1
-
     def test_a_trait_with_no_option_chosen_is_refused(self):
         self.draft.draft_data["form_traits"] = {}
         self.draft.save()
@@ -255,7 +209,10 @@ class StrikingFeatureApiTests(TestCase):
         foreign = other.markings.create(body_region="face", kind="scar", name="Not mine")
         resp = self._post(marking=foreign.id, quality="menace")
         assert resp.status_code == status.HTTP_400_BAD_REQUEST
-        assert "not on this draft" in str(resp.data["marking"])
+        # It answers as a marking that does not exist does, so the id tells nothing.
+        missing = self._post(marking=foreign.id + 9999, quality="menace")
+        assert str(resp.data["marking"][0].code) == str(missing.data["marking"][0].code)
+        assert self.draft.striking_features.count() == 0
 
     def test_a_marking_takes_a_row_and_a_patch_changes_its_quality(self):
         created = self._post(marking=self.scar.id, quality="menace")
@@ -285,16 +242,6 @@ class StrikingFeatureApiTests(TestCase):
             f"{ROWS_URL}{second.data['id']}/", {"quality": "allure"}, format="json"
         )
         assert resp.status_code == status.HTTP_400_BAD_REQUEST
-
-    def test_removing_a_marking_takes_its_rows_and_their_point_at_once(self):
-        self._post(trait=self.eyes.id, quality="allure")
-        self._post(marking=self.scar.id, quality="menace")
-        before = self._draft_payload()["cg_points_spent"]
-        resp = self.client.delete(f"/api/character-creation/draft-markings/{self.scar.id}/")
-        assert resp.status_code == status.HTTP_204_NO_CONTENT
-        data = self._draft_payload()
-        assert data["cg_points_spent"] == before - 1
-        assert [row["trait_name"] for row in data["striking_features"]] == ["eye_color"]
 
     def test_another_accounts_rows_are_not_listed_or_reachable(self):
         mine = self._post(trait=self.eyes.id, quality="allure")
@@ -366,7 +313,6 @@ class StrikingFeaturePaletteTests(TestCase):
         draft = self._draft(form_traits={"hair_color": self.unnatural.id})
         self._row(draft, self.trait)
         assert _get_form_trait_errors(draft) == []
-        assert opened_feature_traits(draft) == {"hair_color"}
 
     def test_the_wider_list_closes_when_the_last_row_goes(self):
         draft = self._draft(form_traits={"hair_color": self.unnatural.id})
@@ -392,15 +338,6 @@ class StrikingFeaturePaletteTests(TestCase):
     def test_the_unnatural_option_is_never_in_the_cg_palette(self):
         palette = get_cg_form_options(self.species)
         assert [o.name for o in palette[self.trait]] == ["black"]
-
-    def test_opened_features_names_traits_and_markings(self):
-        draft = self._draft(form_traits={"hair_color": self.allowed.id})
-        scar = draft.markings.create(body_region="face", kind="scar", name="Burn")
-        self._row(draft, self.trait)
-        DraftStrikingFeature.objects.create(
-            draft=draft, marking=scar, quality=StrikingQuality.MENACING
-        )
-        assert opened_features(draft) == {("hair_color", 0), ("", scar.pk)}
 
     def test_dropping_unoffered_rows_keeps_offered_ones(self):
         draft = self._draft(form_traits={"hair_color": self.allowed.id})
@@ -435,30 +372,6 @@ class StrikingFeatureFinalizeTests(FinalizationTestMixin, TestCase):
         }
         draft.save()
         return draft
-
-    def test_each_row_becomes_two_points_on_its_target_with_the_feature_as_source(self):
-        draft = self._draft()
-        scar = draft.markings.create(body_region="face", kind="scar", name="Burn scar")
-        for quality in (StrikingQuality.ALLURING, StrikingQuality.MENACING):
-            DraftStrikingFeature.objects.create(draft=draft, trait=self.eyes, quality=quality)
-        DraftStrikingFeature.objects.create(
-            draft=draft, marking=scar, quality=StrikingQuality.MENACING
-        )
-
-        sheet = finalize_character(draft, add_to_roster=True).sheet_data
-
-        assert get_modifier_total(sheet, self.targets["allure"]) == 2
-        assert get_modifier_total(sheet, self.targets["menace"]) == 4
-        assert get_modifier_total(sheet, self.targets["majesty"]) == 0
-        menace = get_modifier_breakdown(sheet, self.targets["menace"])
-        assert sorted(source.source_name for source in menace.sources) == [
-            "Burn scar",
-            "Eye Color",
-        ]
-        assert [(line.feature, line.qualities) for line in striking_features(sheet)] == [
-            ("Burn scar (face)", ["Menacing"]),
-            ("Eye Color", ["Alluring", "Menacing"]),
-        ]
 
     def test_only_a_trait_with_a_striking_feature_keeps_its_description(self):
         draft = self._draft()

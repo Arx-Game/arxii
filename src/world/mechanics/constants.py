@@ -89,6 +89,10 @@ SOURCE_TYPE_UNKNOWN = "unknown"
 SOURCE_TYPE_FORM = "form"
 # A striking feature (#5283): the source names the form trait or the marking.
 SOURCE_TYPE_FEATURE = "feature"
+#: A striking feature's source as anyone but the owner and staff reads it (#5283): a
+#: roll's modifier line and the Bonuses band shown to another player say what kind of
+#: source it is, never which eye colour or which scar.
+FEATURE_SOURCE_LABEL = "Striking feature"
 
 
 class ChallengeType(models.TextChoices):

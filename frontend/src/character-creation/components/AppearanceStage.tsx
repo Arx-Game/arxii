@@ -46,6 +46,7 @@ import {
 } from './MarkingsEditor';
 import {
   StrikingFeatures,
+  rowKey,
   strikingFeatureName,
   type StrikingFeatureChoice,
 } from './appearance/StrikingFeatures';
@@ -112,7 +113,7 @@ export function AppearanceStage({
   const record = cgRecord(draft, { points: shown });
   // Which traits hold a striking feature (#5283). That is what opens the widened
   // palette; the server reads the same thing off the draft's rows
-  // (`offers.opened_features`).
+  // (`CharacterDraft.striking_feature_rows`).
   const openedTraits = useMemo(
     () => new Set(draft.striking_features.map((row) => row.trait_name).filter(Boolean)),
     [draft.striking_features]
@@ -373,8 +374,7 @@ export function AppearanceStage({
   };
   // The side panel names each row: "Alluring eye color".
   const strikingNames = draft.striking_features.map((row) => {
-    const key = row.trait !== null ? `t:${row.trait}` : `m:${row.marking}`;
-    const feature = strikingChoices.find((choice) => choice.key === key);
+    const feature = strikingChoices.find((choice) => choice.key === rowKey(row));
     const quality = draft.striking_qualities.find((q) => q.value === row.quality);
     return strikingFeatureName(
       quality?.label ?? row.quality,
@@ -705,6 +705,7 @@ export function AppearanceStage({
         features={strikingChoices}
         onDescribe={describeFeature}
         onTraitLeft={handleTraitLeft}
+        syncErrorHint={copy?.offers_sync_error}
       />
     </ChapterLeaf>
   );

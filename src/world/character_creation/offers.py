@@ -1303,22 +1303,6 @@ def _apply_bundled(
     return changed
 
 
-def opened_features(draft: CharacterDraft) -> set[tuple[str, int]]:
-    """The draft's striking features, as ``(trait name, draft marking id)`` (#5283).
-
-    One query (``CharacterDraft.striking_feature_rows``). The single reader of "does
-    this feature hold a striking feature?" for everything downstream of the draft: the
-    Appearance validator's palette check, ``services._apply_form_trait_descriptors`` at
-    finalize, the form-options view's widened palette and the waiting sheet. A trait
-    with a row may take any option the trait has, not only the species' own (ADR-0287,
-    kept), and loses that when its last row goes.
-    """
-    return {
-        (row.trait.name if row.trait_id else "", row.marking_id or 0)
-        for row in draft.striking_feature_rows()
-    }
-
-
 def drop_unoffered_striking_features(draft: CharacterDraft) -> None:
     """Delete the draft's striking features on traits its species does not offer (#5283).
 
@@ -1338,14 +1322,6 @@ def drop_unoffered_striking_features(draft: CharacterDraft) -> None:
     stale = trait_ids - offered
     if stale:
         draft.striking_features.filter(trait_id__in=stale).delete()
-
-
-def opened_feature_traits(draft: CharacterDraft) -> set[str]:
-    """The names of the traits this draft holds a striking feature on (#5283).
-
-    ``opened_features`` narrowed to trait features; a marking is addressed by id.
-    """
-    return {trait for trait, _ in opened_features(draft) if trait}
 
 
 def _drop_empty_and_reprice(

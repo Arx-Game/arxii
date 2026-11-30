@@ -2416,7 +2416,11 @@
    line, ruled above and below like a ledger. */
 .interview .striking-rows {
   display: grid;
-  margin-bottom: 1.1rem;
+  margin: 0.75rem 0 1.1rem;
+}
+/* With no row the button stands the same distance under the heading. */
+.interview .section-h + .tipwrap {
+  margin-top: 0.75rem;
 }
 .interview .striking-row {
   display: grid;
@@ -2449,13 +2453,18 @@
 .interview .striking-row select:disabled {
   cursor: progress;
 }
+/* Grey, not the page's muted ink: `--cg-muted` is 87% of the ink and reads as typed
+   text beside it. The empty field's hint and the greyed copy are both drawn at 55%. */
 .interview .striking-row input[type='text']::placeholder {
-  color: var(--cg-muted);
+  color: color-mix(in oklab, var(--cg-text) 55%, var(--cg-bg));
+  opacity: 1;
 }
 /* A later row on a feature shows the first row's description, greyed and not
    editable. */
 .interview .striking-row input[type='text']:disabled {
-  color: var(--cg-muted);
+  color: color-mix(in oklab, var(--cg-text) 55%, var(--cg-bg));
+  -webkit-text-fill-color: color-mix(in oklab, var(--cg-text) 55%, var(--cg-bg));
+  opacity: 1;
   font-style: italic;
   border-bottom-style: dotted;
   cursor: default;
@@ -2463,7 +2472,7 @@
 .interview .striking-remove {
   background: none;
   border: none;
-  color: var(--cg-muted);
+  color: color-mix(in oklab, var(--cg-text) 55%, var(--cg-bg));
   font-size: 1rem;
   line-height: 1;
   padding: 0 0.2rem;

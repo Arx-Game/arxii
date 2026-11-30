@@ -259,6 +259,17 @@ class BonusGroupsForSheetTests(TestCase):
             ],
         )
 
+    def test_a_striking_features_name_is_the_owners_and_staffs(self) -> None:
+        """Anyone else shown the band reads what kind of source it is (#5283)."""
+        rows = {
+            row.target_name: row
+            for group in bonus_groups_for_sheet(self.sheet, privileged=False)
+            for row in group.rows
+        }
+        self.assertEqual(rows["allure"].total, 3 + 2 + 1)
+        self.assertIn(BonusSource(label="Striking feature", value=2), rows["allure"].sources)
+        self.assertNotIn("Eye Color", [source.label for source in rows["allure"].sources])
+
     def test_spent_at_creation_and_zero_totals_are_left_out(self) -> None:
         rows = self._rows()
 

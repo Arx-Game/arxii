@@ -5,11 +5,13 @@ from django.test import TestCase
 from rest_framework import status
 from rest_framework.test import APIClient
 
+from evennia_extensions.models import PlayerData
 from world.character_sheets.factories import CharacterSheetFactory
 from world.mechanics.factories import (
     ModifierCategoryFactory,
     ModifierTargetFactory,
 )
+from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 
 
 class ModifierCategoryViewSetTests(TestCase):
@@ -169,6 +171,13 @@ class CharacterModifierViewSetTests(TestCase):
         cls.user = User.objects.create_user(username="testuser", password="testpass")
         cls.sheet1 = CharacterSheetFactory()
         cls.sheet2 = CharacterSheetFactory()
+        # The user plays the first character and is a stranger to the second.
+        RosterTenureFactory(
+            roster_entry=RosterEntryFactory(character_sheet=cls.sheet1),
+            player_data=PlayerData.objects.get_or_create(account=cls.user)[0],
+            player_number=1,
+            end_date=None,
+        )
         cls.category = ModifierCategoryFactory(name="ModTestCategory")
         cls.modifier_target1 = ModifierTargetFactory(name="ModType1", category=cls.category)
         cls.modifier_target2 = ModifierTargetFactory(name="ModType2", category=cls.category)
@@ -222,12 +231,32 @@ class CharacterModifierViewSetTests(TestCase):
             return response_data["results"]
         return response_data
 
-    def test_list_modifiers_authenticated(self):
-        """Authenticated users can list character modifiers."""
+    def test_a_player_lists_only_the_modifiers_of_characters_they_play(self):
+        """A modifier names where it came from (a card, a marking), so it is the
+        character's own player's and staff's to read (#5283)."""
         response = self.client.get("/api/mechanics/character-modifiers/")
         assert response.status_code == status.HTTP_200_OK
         data = self._get_results(response.data)
-        assert len(data) >= 3
+        assert {row["id"] for row in data} == {self.modifier1.id, self.modifier2.id}
+
+    def test_another_characters_modifier_is_not_found(self):
+        response = self.client.get(f"/api/mechanics/character-modifiers/{self.modifier3.id}/")
+        assert response.status_code == status.HTTP_404_NOT_FOUND
+        listed = self.client.get(f"/api/mechanics/character-modifiers/?character={self.sheet2.pk}")
+        assert self._get_results(listed.data) == []
+
+    def test_staff_list_every_characters_modifiers(self):
+        staff = get_user_model().objects.create_user(
+            username="modstaff", password="testpass", is_staff=True
+        )
+        self.client.force_authenticate(user=staff)
+        response = self.client.get("/api/mechanics/character-modifiers/")
+        data = self._get_results(response.data)
+        assert {row["id"] for row in data} >= {
+            self.modifier1.id,
+            self.modifier2.id,
+            self.modifier3.id,
+        }
 
     def test_list_modifiers_unauthenticated(self):
         """Unauthenticated users cannot list modifiers."""

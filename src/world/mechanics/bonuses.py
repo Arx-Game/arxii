@@ -28,7 +28,12 @@ from typing import TYPE_CHECKING
 
 from world.checks.modifier_values import ValueTable, load_value_table
 from world.distinctions.types import held_distinction_sort_key
-from world.mechanics.constants import SOURCE_TYPE_DISTINCTION, SOURCE_TYPE_UNKNOWN
+from world.mechanics.constants import (
+    FEATURE_SOURCE_LABEL,
+    SOURCE_TYPE_DISTINCTION,
+    SOURCE_TYPE_FEATURE,
+    SOURCE_TYPE_UNKNOWN,
+)
 from world.mechanics.derived_amounts import DerivedInputs
 from world.mechanics.models import CharacterModifier, ModifierTarget
 from world.mechanics.services import (
@@ -164,9 +169,13 @@ def bonus_groups_for_sheet(sheet: CharacterSheet, *, privileged: bool) -> list[B
                 )
             )
         elif row.source.source_type not in (SOURCE_TYPE_DISTINCTION, SOURCE_TYPE_UNKNOWN):
-            flats[row.target_id].append(
-                BonusSource(label=row.source.source_display, value=row.value)
-            )
+            # A striking feature's source is named for the feature, a real-body detail
+            # (#5283). Its name is the owner's and staff's; anyone else who is shown
+            # the band reads what kind of source it is. The Physical page decides
+            # separately which features a viewer may see.
+            named = privileged or row.source.source_type != SOURCE_TYPE_FEATURE
+            label = row.source.source_display if named else FEATURE_SOURCE_LABEL
+            flats[row.target_id].append(BonusSource(label=label, value=row.value))
 
     walk_ids = equipment_walk_target_ids(sheet)
     crafted_ids = _crafted_target_ids(sheet)

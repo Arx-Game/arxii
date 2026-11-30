@@ -109,6 +109,23 @@ const seen = (label: string, value: unknown) => {
   console.log(`[seen] ${label}: ${JSON.stringify(value)}`);
 };
 
+/**
+ * How dark a field's text is drawn, from 0 (white) to 1 (black). Read by painting the
+ * computed colour, so any CSS colour syntax works.
+ */
+async function inkDarkness(field: Locator): Promise<number> {
+  return field.evaluate((el) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 1;
+    const ctx = canvas.getContext('2d')!;
+    const style = getComputedStyle(el);
+    ctx.fillStyle = style.webkitTextFillColor || style.color;
+    ctx.fillRect(0, 0, 1, 1);
+    const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+    return 1 - (r + g + b) / 765;
+  });
+}
+
 async function shot(page: Page, info: TestInfo, name: string, target?: Locator) {
   const path = info.outputPath(name);
   if (target) {
@@ -159,8 +176,10 @@ test.describe('striking features', () => {
     await expect(rows(page)).toHaveCount(0);
     await expect(page.getByText(/feature points/i)).toHaveCount(0);
     await expect(page.locator('.tiers, .qualities')).toHaveCount(0);
-    // No feature has a value yet, so there is nothing a row could sit on.
+    // No feature has a value yet, so there is nothing a row could sit on, and the
+    // button that cannot be pressed says nothing of the price.
     await expect(addButton(page)).toBeDisabled();
+    await expect(page.getByRole('tooltip')).toHaveCount(0);
     await shot(page, info, '01-stage-no-feature-chosen-1440.png');
 
     // Choose the eyes and the hair. Cobalt is outside the species' list and not offered.
@@ -176,6 +195,14 @@ test.describe('striking features', () => {
     await expect(tip).toBeVisible();
     await expect(tip).toHaveText(PRICE_LINE);
     seen('hover text', await tip.innerText());
+    // The box has finished fading in before it is read or photographed.
+    await expect(tip).toHaveCSS('opacity', '1');
+    const tipColours = await tip.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return { background: style.backgroundColor, text: style.color };
+    });
+    seen('the hover box, as drawn', tipColours);
+    expect(tipColours.background).not.toBe(tipColours.text);
     // The hover box hangs below the button, outside the block's own box.
     const buttonBox = (await addButton(page).boundingBox())!;
     const tipBox = (await tip.boundingBox())!;
@@ -233,6 +260,14 @@ test.describe('striking features', () => {
     });
     seen('the second row’s description, as drawn', greyed);
     expect(greyed).toEqual({ fontStyle: 'italic', borderBottomStyle: 'dotted' });
+    // Greyed means grey: its ink is well short of the first row's (the mock draws it
+    // at about half). Italic and dotted alone passed while it was nearly ink.
+    const inks = {
+      first: await inkDarkness(firstLine),
+      copy: await inkDarkness(copy),
+    };
+    seen('darkness of the description ink, first row and greyed copy (0 to 1)', inks);
+    expect(inks.copy).toBeLessThan(inks.first * 0.75);
     // It follows the first row as it is typed.
     await firstLine.fill('grey');
     await expect(copy).toHaveValue('grey');
@@ -366,6 +401,11 @@ test.describe('striking features', () => {
     expect(boxes.line).toBeGreaterThan(boxes.feature);
     await heading.scrollIntoViewIfNeeded();
     await shot(page, info, '06-block-390.png', heading.locator('..'));
+    // The side panel's long line wraps inside the panel at this width.
+    const panel = page.locator('.record-rail');
+    await panel.scrollIntoViewIfNeeded();
+    await expect(railValue(page, 'Striking features')).toBeVisible();
+    await shot(page, info, '09-side-panel-390.png', panel);
     expect(await savedDraft(page, seed)).toBeTruthy();
   });
 
@@ -466,5 +506,16 @@ test.describe('striking features', () => {
     ]);
     await shot(stranger, info, '08-sheet-physical-stranger-1440.png');
     await other.close();
+
+    // The owner's page on a phone: the long value wraps in its column.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(glance('Eye color').first()).toHaveText(`Grey (${EYE_WORDS})`);
+    const sheetWidth = await page.evaluate(() => ({
+      scroll: document.documentElement.scrollWidth,
+      client: document.documentElement.clientWidth,
+    }));
+    seen('sheet width at 390', sheetWidth);
+    expect(sheetWidth.scroll).toBe(sheetWidth.client);
+    await shot(page, info, '10-sheet-physical-owner-390.png');
   });
 });

@@ -145,8 +145,10 @@ class StrikingFeatureJourney(FinalizationTestMixin, JourneyCase):
         self.assertEqual(get_modifier_total(sheet, self.targets["menace"]), 4)
         self.assertEqual(get_modifier_total(sheet, self.targets["majesty"]), 0)
         menace = get_modifier_breakdown(sheet, self.targets["menace"])
+        # A roll's line says what kind of source it is, never which feature.
         self.assertEqual(
-            sorted(source.source_name for source in menace.sources), ["Burn scar", "Eye Color"]
+            [source.source_name for source in menace.sources],
+            ["Striking feature", "Striking feature"],
         )
 
         # A covered marking gives nothing; the eyes still count.

@@ -301,10 +301,23 @@ describe('AppearanceStage (folio)', () => {
     ).toBeInTheDocument();
   });
 
-  it('shows the Striking features block as a heading and one button, with the price in its hover', () => {
+  it('says nothing of the price on a button that cannot add a row', () => {
     renderWithCharacterCreationProviders(<AppearanceStage {...props} />);
+    const add = screen.getByRole('button', { name: 'Add a striking feature' });
+    expect(add).toBeDisabled();
+    expect(add).toHaveAttribute('title', 'Choose a physical feature or add a marking first');
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
+  it('shows the Striking features block as a heading and one button, with the price in its hover', () => {
+    const chosen = createMockDraft({
+      ...draft,
+      draft_data: { form_traits: { hair_color: black.id } },
+    });
+    renderWithCharacterCreationProviders(<AppearanceStage {...props} draft={chosen} />);
     expect(screen.getByRole('heading', { name: 'Striking features' })).toBeInTheDocument();
     const add = screen.getByRole('button', { name: 'Add a striking feature' });
+    expect(add).toBeEnabled();
     expect(add).toHaveAccessibleDescription(
       'Each additional striking feature after the first costs 1 CG point'
     );

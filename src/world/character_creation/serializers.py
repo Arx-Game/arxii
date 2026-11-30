@@ -1355,6 +1355,14 @@ class DraftStrikingFeatureSerializer(serializers.ModelSerializer):
         model = DraftStrikingFeature
         fields = ["id", "trait", "trait_name", "marking", "quality"]
 
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        """Offer only the requester's own draft's markings, so another account's marking
+        answers as a missing one does."""
+        super().__init__(*args, **kwargs)
+        draft = self.context.get("draft")
+        if draft is not None:
+            self.fields["marking"].queryset = DraftMarking.objects.filter(draft=draft)
+
     def get_trait_name(self, obj: DraftStrikingFeature) -> str:
         """The trait's name, blank for a row on a marking."""
         return obj.trait.name if obj.trait_id is not None else ""

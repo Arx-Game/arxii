@@ -419,8 +419,11 @@ of its own (ADR-5283): it is one `CharacterModifier` of `STRIKING_FEATURE_VALUE`
   a modifier whose source names a marking while the worn layers cover that marking's region.
   A trait has no covering rule.
 - **The bonus is flat.** It is added as a recognized non-distinction source, like an
-  achievement's bonus: no amplification, no rank size table. A roll's breakdown and the
-  sheet's Bonuses band name the feature as the source ("Eye Color").
+  achievement's bonus: no amplification, no rank size table.
+- **Who reads the feature's name.** The sheet's Bonuses band names the feature as the source
+  ("Eye Color", "Burn scar") to the owner and staff. Anyone else shown the band, and every
+  roll's modifier line, reads "Striking feature" (`mechanics.constants.FEATURE_SOURCE_LABEL`).
+  The modifier list endpoint is the character's own player's and staff's.
 
 In character creation a striking feature is a row of `DraftStrikingFeature`; see
 [character_creation.md](character_creation.md), "Striking features". Holding one does two

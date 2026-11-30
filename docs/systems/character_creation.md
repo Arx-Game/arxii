@@ -321,10 +321,6 @@ from world.character_creation.offers import (
                                #   TraditionStateLine carries, if any
     entry_price,                # (entry, distinction) -> int: 0 if any source arrived
                                #   bundled/carried, else distinction.calculate_total_cost
-    opened_features,           # (draft) -> set[(trait name, draft marking id)]: the
-                               #   features the draft holds a striking feature on
-                               #   (#5283), read from its DraftStrikingFeature rows
-    opened_feature_traits,     # (draft) -> set[str]: the same, narrowed to traits
     drop_unoffered_striking_features,  # (draft): delete the rows on traits the draft's
                                #   species does not offer; run after every draft save
 )
@@ -349,11 +345,13 @@ The first `STRIKING_FEATURES_FREE` (1) rows cost nothing and each one after cost
 counts the rows, and `calculate_cg_points_breakdown` carries one line, "Striking features",
 absent at zero. The draft API carries `striking_features` (the rows) and
 `striking_qualities` (the qualities this database can offer). A trait holding a row may take
-any option the trait carries (`opened_features`), and the Appearance validator names a row
+any option the trait carries (each reader takes the traits from
+`CharacterDraft.striking_feature_rows()`), and the Appearance validator names a row
 left on a trait whose option was cleared. At finalize `_create_striking_features` turns each
 row into its modifier through `forms.services.striking.add_striking_feature`, a draft
 marking mapped to the `FormMarking` it became; see [forms.md](forms.md), "Striking
-features". The waiting sheet shows the same block and the same bonuses
+features". `finalize_gm_character` makes neither a true form nor markings, so it writes a
+row on a trait and skips a row on a marking with a warning. The waiting sheet shows the same block and the same bonuses
 (`sheet_preview._appearance`, `_striking_flats`). No distinction stands for a quality: the
 per-feature picks of #3739 and the ten free points of #5241 are removed.
 
