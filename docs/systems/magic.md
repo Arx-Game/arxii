@@ -2656,12 +2656,16 @@ affinity row, takes all of it (100). The admin fieldset is "Abyssal corruption a
 #### A forced burn (#5347) [BUILT & WIRED]
 
 A `Compulsion` whose want is `CompulsionWant.WORK_RESONANCE` ("Work a resonance into her magic") presses a
-resonance into the next cast she makes with a pulled thread. A cast with no pulled thread is never forced. The
-resonance is `Compulsion.resonance` when set (a place, monster or Mage Scar; it forces only from the condition's
-second stage), else the one laid in the scene (`ImpulseShown`, `ImpulseKind.LAID`; corruption's condition forces
-from the first cast). `compelled_burn` (`world/magic/services/forced_burn.py`) rolls her resist
-(`Compulsion.check_type` against `compulsion_difficulty`); the `CompulsionResistBand.forced_burn_percent` of the
-band the roll lands in names the share of `burn_ceiling` that is forced. The share becomes one more burn part
+resonance into the next cast she makes with a pulled thread. A Compulsion never forces a cast with no pulled
+thread (a place does, below). The resonance is `Compulsion.resonance` when set (a monster or Mage Scar; it forces
+only from the condition's second stage), else the one her corruption presses now (`impulses.pressing_resonance`,
+the strongest Compulsion-stage impulse whose situation holds; corruption's condition forces from the first cast).
+`compelled_burn` (`world/magic/services/forced_burn.py`) rolls her resist (`Compulsion.check_type` against
+`compulsion_difficulty`), unless a place tested the cast: then the place's roll is the cast's one resist roll and
+the Compulsion reads that outcome. The condition's own struggle row for the outcome
+(`ConditionStruggleBand.forced_burn_percent`, moved off `CompulsionResistBand` in #5347) names the share of
+`burn_ceiling` that is forced. A corrupting place forces the same way, from its place condition's rows, with the
+place's own resonance (see "The forced burn" under places); a cast takes the larger forced part. The share becomes one more burn part
 marked `forced`: it rides the cast's one ceiling and one strain roll, corrupts like every other burn and counts
 toward the surplus. The caster is told "You fail to resist. {Resonance} floods into your cast." NPCs never roll. Combat's round lock reads only
 `ATTACK_OPPONENT` Compulsions (`active_compulsion`); `active_resonance_compulsion` reads only the new want, so a
@@ -6115,7 +6119,7 @@ aligned power line or arrival boon; see "Abyssal places and room charge" below.
 | `ResonanceEnvironmentConfig` | Singleton with scalar tuning coefficients | `backfire_base_difficulty_level`, `backfire_difficulty_per_magnitude_tenths`, `resist_check_type` and `resist_fatigue_cost` (#3771), the Primum and harvest tuning numbers (#5125, see "Substances and Primum") |
 | `ResonanceAlignmentBoonTier` | Authored: which buff `ConditionTemplate` an ALIGNED pairing grants at or above a magnitude band | `affinity_interaction` FK (must be ALIGNED diagonal row), `min_magnitude`, `condition_template` FK. `UniqueConstraint(affinity_interaction, min_magnitude)`. `clean()` validates ALIGNED valence. Tier selection is Python `max()` over `interaction.cached_alignment_boon_tiers` — no `Meta.ordering` |
 | `ResonanceChargeStep` | Tuning: a named step of how charged a room is (#3771) | `rank`, `name`, `starts_at` (each unique), `resist_difficulty_level`, `kindled_strength` FK, `added_share`, `failure_harm`, `botch_harm`; a blank or zero effect is off. Staff edit it as an inline on the config page; never in the content export |
-| `ScenePlaceStage` | The stage a scene remembers for one character against one place condition (#3771) | `scene`, `character_sheet`, `place_condition`, `stage` (`PlaceStage`), unique per first three |
+| `SceneConditionStage` | The stage a scene remembers for one character against one condition (#3771): a place condition's stage, or a Fortified row for a Compulsion she broke free of (#5347) | `scene`, `character_sheet`, `condition`, `stage` (`PlaceStage`), unique per first three |
 
 `AffinityInteraction.consequence_pool` (added migration `magic/0064`) is a nullable FK to
 `actions.ConsequencePool`. `None` = inert (CORRUPT-deferred or no authored content yet).
@@ -6176,7 +6180,8 @@ that has not read the scene: it reads it only when some pairing can test her the
 "no scene" cached on the room. It runs from `refresh_resonance_alignment` (every move, the first
 session of a login, a dream wake and the two dream moves), from `Scene.finish_scene`
 (`end_scene_place_stages`: everyone still in the room starts over and the scene's rows are deleted),
-and before every resist, Break Free and Rally. A running scene keeps the stage in `ScenePlaceStage`,
+and before every resist, Break Free and Rally. A running scene keeps the stage in `SceneConditionStage`
+(the one "shaken off for the rest of the scene" record, which also holds a Compulsion she broke free of, #5347),
 with the Break Free and Rally times (`last_resist_attempt_at`, `last_rally_attempt_at`), so leaving
 and returning changes neither the stage nor a wait, and a new scene starts at the first stage. With no
 scene running, and in a large battle, the live condition alone holds the stage until she leaves, and
@@ -6193,23 +6198,30 @@ condition modifiers as every check does, through the check lane's taper (`tapere
 
 **The resist.** `resist(character, test)` rolls `resist_check_type` against the step's difficulty,
 adding `affinity_skill_terms` of the caster affinity, the mental fatigue penalty and the ordinary
-modifier sources, and charges `resist_fatigue_cost` mental fatigue (0 charges nothing).
+modifier sources, and charges `resist_fatigue_cost` mental fatigue (0 charges nothing). The same roll
+(`_roll_resist`) serves a cast, a pull and Break Free. What its outcome does to the stage is the place
+condition's own struggle row (`ConditionStruggleBand.break_free_result`, #5347), the rows Break Free
+reads too; with none the place's own rule applies (`struggle_outcomes.default_place_break_free`, #3771
+rule 8), which the table shows. The general Break Free rows are never read for a place condition,
+since they ease on an ordinary success.
 
 | Result | First stage | Second stage |
 |---|---|---|
 | Critical Success | No penalty on this cast; Fortified (needs a scene) | No penalty on this cast; first stage |
-| Success or Partial Success | Holds | Holds; nothing added, no harm |
-| Failure | Holds | A pairing of kind CORRUPT adds the Abyss; any other harms |
-| Critical Failure | Second stage | As Failure, with the larger addition or harm severity |
+| Success or Partial Success | Holds | Holds; nothing forced, no harm |
+| Failure | Holds | A pairing of kind CORRUPT forces its row's share; any other harms |
+| Critical Failure | Second stage | As Failure, with its own row's share or the larger harm severity |
 
 **When it rolls.** `use_technique` resists after the Soulfray gate and before the worth roll and the
 power, one roll for each affinity of the cast's resonance and its pull payers
 (`resist_place_for_affinities`). A cast pull that cannot be charged is refused first
-(`ensure_pull_can_be_charged`). `deliberate=False` marks a reflexive cast, which is not tested
+(`ensure_pull_can_be_charged`). The place's roll comes before the burn, since what it forces joins the
+burn. `deliberate=False` marks a reflexive cast, which is not tested
 (automatic dodges and softened blows; the automatic defensive pull passes it to
 `commit_combat_pull`). A declared combat pull rolls once its declaration has committed
 (`combat.pull_helpers.resist_declared_pull`) and the cast rolls again when it resolves. Each side of
-a joust is a cast that is tested (`apply_place_second_stage` settles it, with no power term). A social
+a joust is a cast that is tested (`apply_place_second_stage` settles it: a forced part is burned on its
+own strain roll and corrupts, with no containment roll). A social
 action's pull rolls when it is paid and hands its rolls to the cast (`SocialPullRolls`,
 `use_technique(prior_place_resists=)`). A cast that a `TECHNIQUE_PRE_CAST` trigger cancels keeps the
 stage change and the fatigue and adds and harms nothing.
@@ -6218,7 +6230,7 @@ stage change and the fatigue and adds and harms nothing.
 followed: `settle_cast_place_resists` for a cast, `finish_place_resists` for a pull with no cast, and
 `tell_place_resists` for a cast that was stopped. The lines of one roll, in order, are the result
 (`Resist: Success`), what happened to the stage (`<condition> is unchanged.` when nothing moved), the
-Abyss added with its power and corruption or the harm and any knockout, and
+harm and any knockout, and
 `Mental fatigue +N.`. A Critical Success on a cast of the tested affinity also reads
 `This cast has no penalty.`; a pull paid in another affinity than its cast, and a pull with no cast,
 read no such line (`PlaceRollScope`). They travel on
@@ -6228,24 +6240,32 @@ and each line is sent with the `conditions_changed` frame tag once the transacti
 that shows the cast in a line of its own (a scene cast, a technique-enhanced social action, a standoff
 display) passes `use_technique(defer_place_lines=True)` and calls `tell_place_resists` after that
 line, so the resist lines arrive together after it. Each line carries a tone (`PlaceLine`): good news
-(a Success or Critical Success, an eased stage, the added power), harm (a Critical Failure, a worse
-stage, corruption, damage, falling unconscious), or none for a plain warning. The tone colours the
-game feed only. The cast card draws each line in its `PlaceCardStyle`: the Abyss added and falling
-unconscious bold, mental fatigue grey, added power bold green, corruption and harm bold red, and
-every other line plain.
+(a Success or Critical Success, an eased stage), harm (a Critical Failure, a worse
+stage, damage, falling unconscious), or none for a plain warning. The tone colours the
+game feed only. The cast card draws each line in its `PlaceCardStyle`: falling unconscious bold,
+mental fatigue grey, harm bold red, and every other line plain. What a place forced into the cast is
+told with the burn, not as a place line (below).
 
-**The addition.** When a failed second-stage resist against a CORRUPT pairing belongs to the cast
-resonance's affinity, or else to a pull riding the cast, `abyss_for_cast(sheet, resisted)` returns the
-room's strongest resonance of the place affinity and a power: that resonance's kindled cast power at
-the step's `kindled_strength` (the next written rank up on a Critical Failure), times the share
-`place_share_percent` gives. It returns an `AbyssDraw`, whose `corruption_intensity` is the cast's
-intensity for a Failure and, for a Critical Failure, that intensity multiplied by the higher rank's
-kindled power over the step's own, rounded up. The resonance's own worth check scales it, rolled once. It joins the
-power ledger as "The Abyss" and the cast's corruption involvements with
-`AbyssDraw.corruption_intensity`, so a Failure corrupts as an Abyssal cast of that intensity would and
-a Critical Failure corrupts more, in proportion to its added power. One cast takes one addition. A large battle
-ignores the added power and still takes the corruption. Only a cast adds it: a pull with no cast adds
-nothing.
+**The forced burn (#5347, ADR-5347-G).** One way a place puts its Abyss into a cast: the forced burn.
+When a resist against a CORRUPT pairing's second stage (the cast resonance's affinity, or a pull riding
+the cast) lands on an outcome whose place-condition row names a `forced_burn_percent`,
+`place_conditions.place_forced_burn` forces that share of `burn_ceiling(runtime_intensity)` into the
+cast as one burn part of the room's strongest resonance of the place affinity (`place_resonance`). The
+place supplies it (`BurnPartRequest.from_place`): she need hold none of it, no balance caps it and
+nothing is debited. It applies to any deliberate cast, with or without a pull, and in a fight it joins
+the declared burn at resolution (`_place_burn_in_a_fight`, its strain roll made then, under what the
+declared burn left of the ceiling). It joins the burn's one ceiling and strain roll, all of it is past
+the safe amount (`safe_amount` leaves it out of the safe share and adds its Abyssal points to the
+surplus whole), the containment roll settles it, and it corrupts like every other burn. The place's
+resonance is never named to her: she is told "Abyssal magic has infected your working.", no stoke line
+is sent for the part, and its power row reads "The Abyss".
+**One resist roll per cast:** when a place tested the cast, its roll is the one roll, and a resonance
+Compulsion reads its band from that outcome (`compelled_burn(place_roll=)`) instead of rolling; the
+cast takes the larger forced part (`larger_forced`). A fight declaration skips the Compulsion's roll
+when a place tests the cast's affinity. With no row for the outcome, nothing is forced. The power
+preview (`CastPowerPreview.place_lines`, `place_forces_abyss`) shows the place's warnings and, where a
+failed resist would force the Abyss, the same past-the-safe-margin warning as a surplus. Before
+#5347 the place added a power term ("The Abyss", `abyss_for_cast`); that is gone.
 
 **Harm.** A failed second-stage resist of a pairing that does not corrupt harms after the cast
 resolves (at once for a pull with no cast). `harm_from_place` applies the pairing's
@@ -6253,7 +6273,7 @@ resolves (at once for a pull with no cast). `harm_from_place` applies the pairin
 severity and returns the health actually lost. A blank or zero step value, or a pairing with no harm
 condition, harms nothing. Every warning of a later effect, on the cast card, the pickers and the
 roll that moves a character to the second stage, reads `PlaceTest.harms_on_failure` or
-`PlaceTest.adds_on_failure` (a pairing that corrupts at a step that kindles), so none is given for an
+`PlaceTest.adds_on_failure` (a pairing that corrupts), so none is given for an
 effect that is not authored. No code names an affinity, a condition or a damage type for this. Staff
 author the whole effect:
 

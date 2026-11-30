@@ -234,11 +234,19 @@ A roll she makes against a condition, or a friend makes for her: Break Free, Ral
 as a condition is laid, a pact's resist, feeding restraint and a Compulsion's resist. Each
 passes `struggle_situation`, so vow perks reach it, and each turns its outcome into an effect
 through a row staff author per outcome (`BreakFreeOutcomeAward`, `RallyOutcomeAward`,
-`ApplicationResistAward`, `FeedingRestraintAward`, or a Compulsion's band). _Avoid_: resist roll
-(for the whole family), save.
+`ApplicationResistAward`, `FeedingRestraintAward`, or the condition's own **Struggle band**).
+_Avoid_: resist roll (for the whole family), save.
+
+**Struggle band** (`ConditionStruggleBand`, #5347, ADR-5347-G):
+One condition's own row for one struggle outcome: what Break Free at that outcome does to it, and
+the share of her burn reach a failed resist forces into a cast (for a resonance Compulsion on the
+condition, or a corrupting place condition at its second stage). Read before the general rows; a
+place condition with none eases only on a Critical Success or a Rally. _Avoid_: compulsion band
+(for these columns), place table.
 
 **Rally** (#2706, #2015, #5353, ADR-5347-D):
 The one action by which a friend helps her against what grips her, in a scene or a fight. One
 roll, one row per outcome; in a fight it is the round's action and also inspires, surges and
-steadies her; outside a fight it rolls at once, once a minute per hold. _Avoid_: combat rally,
+steadies her; outside a fight it rolls at once, once a scene round or else once a minute per
+condition (`last_rally_attempt_at`). Against a place condition it moves the stage one level. _Avoid_: combat rally,
 scene rally (as two things), steady plan.

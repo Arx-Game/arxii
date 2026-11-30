@@ -907,15 +907,15 @@ Berserk of ADR-0183. Everything below is a `ConditionTemplate`-hung model in
   `WORK_RESONANCE` since #5347), `check_type` (the roll to go against it; distinct from
   `ConditionTemplate.resist_check_type`, which resists the condition being applied),
   `base_difficulty`, `difficulty_per_severity_tenths`, and, since #5347, `resonance` (nullable FK: the resonance a
-  `WORK_RESONANCE` Compulsion presses; blank reads it from her corruption or the one laid in the scene, so a place,
-  monster or Mage Scar sets it).
+  `WORK_RESONANCE` Compulsion presses; blank reads it from her corruption, so a monster or Mage Scar sets it).
   - **`CompulsionForbiddenAction`**: FLEE, PARLEY, LEAVE or REVERT_FORM, each with an
     `extra_difficulty_tenths`. Unique per compulsion and action.
   - **`CompulsionResistBand`**: per `CheckOutcome`, a `result` (`CompulsionResult`:
     `ACTS_FREELY`, `ACTS_STRAINED`, `COMPULSION_ACTS`), an `action_penalty` and a
-    `control_change`, validated monotonic by `validate_compulsion_bands`, and, since #5347, `forced_burn_percent` (0 to
-    100: the share of her burn reach this band burns into her next pulled cast, for a `WORK_RESONANCE`
-    Compulsion, `world/magic/services/forced_burn.py`). The penalty bites
+    `control_change`, validated monotonic by `validate_compulsion_bands`. What a struggle outcome does to
+    the condition itself (its Break Free result and the share of her burn reach a failed resist forces)
+    lives on the condition's own `ConditionStruggleBand` rows, below; #5347 moved those columns off this
+    band. The penalty bites
     only an action that rolls: taking cover and using an item have no roll, so a strained
     cover or item use costs nothing (ruled 2026-10-31).
   - `retry_wait_minutes`: how long a character who failed to change back outside a fight
@@ -984,10 +984,16 @@ rescaled.
 - **Break Free difficulty climbs with severity.** `break_free_difficulty(instance, check_type)`
   is `break_free_difficulty_tenths` plus `break_free_tenths_per_severity` x severity (default 0)
   in tenths of a level, plus the caster's opposition. Rally reads the same difficulty.
-- **What a result does.** `break_free_effect(instance, outcome, level)` reads the Compulsion's
-  resist band for the outcome when the condition carries a Compulsion and the band names a
-  `break_free_result` (with `break_free_severity`); otherwise the `BreakFreeOutcomeAward` row
-  for the outcome (`result`: `BreakFreeOutcome` Free, Eases, Holds, Worsens; `severity_amount`).
+- **What a result does.** `break_free_effect(instance, outcome, level)` reads the condition's own
+  struggle row for the outcome first (`ConditionStruggleBand`, one row per `(condition, outcome)`,
+  authored in the "Struggle outcomes" inline on the condition's admin page; #5347): a non-blank
+  `break_free_result` (with `break_free_severity`) decides. Its `forced_burn_percent` is the share of her
+  burn reach a failed resist forces into a cast, read for a resonance Compulsion on the condition and for
+  a corrupting place condition at its second stage (`docs/systems/magic.md`). A place condition with no
+  row follows its own rule (`struggle_outcomes.default_place_break_free`: one level toward relief only on
+  a Critical Success, an ordinary success holds, a Critical Failure worsens), never the general rows.
+  Every other condition falls back to the `BreakFreeOutcomeAward` row for the outcome (`result`:
+  `BreakFreeOutcome` Free, Eases, Holds, Worsens; `severity_amount`).
 - **Graded resists.** The resist as a condition is laid reads `ApplicationResistAward`
   (`lands_percent`: 0 blocks it, 100 lands it in full, a share between lands it at that share
   of its severity, rounded up). Feeding restraint reads `FeedingRestraintAward`
@@ -1013,8 +1019,9 @@ relationship depth with her), and in a fight `inspires`, `grants_free_dig_deeps`
 the Rally is declared on the helper's social action (`CombatRoundAction.rally_target`, #3771),
 rolled at resolution (`world.combat.services.declarations.rally._resolve_rally`); outside a fight
 it rolls at once. Its one limit is the turn-aware Rally try below
-(`ConditionInstance.last_rally_attempt_at`): one a scene round, else once a minute per condition. A place condition is moved by its own rule, not by
-the outcome rows (below). A Rally on a compelled ally steadies her too (combat docs,
+(`ConditionInstance.last_rally_attempt_at`): one a scene round, else once a minute per condition. Against a
+place condition the roll is the place's resist check at the place's difficulty, and a Rally whose row
+lands moves it one level toward Fortified (`rally._rally_place_hold`), in a scene and a fight alike. A Rally on a compelled ally steadies her too (combat docs,
 Steadying). `apply_rally_to_hold` is what both contexts do to the hold.
 ## Break Free and Rally (#2706, #3771) [BUILT & WIRED]
 
@@ -1036,13 +1043,19 @@ Steadying). `apply_rally_to_hold` is what both contexts do to the hold.
   worst breakable condition the target knows of. The persona menu offers a `rally` item listing the
   target's visible, breakable, known conditions (`PersonaMenuCondition`).
 - **Place conditions** (`is_place_condition`, `place_test_for`; `docs/systems/magic.md` "Abyssal places
-  and room charge"). Break Free rolls the place's resist, a landed Rally moves the bearer one level
-  toward Fortified, and any treatment that would reduce severity moves one level at no less than the
-  place's difficulty and tells helper and patient what eased. The Break Free and Rally times survive
-  the bearer leaving and returning within a scene (`ScenePlaceStage`).
+  and room charge"). Break Free rolls the place's resist and reads the same struggle rows
+  (`_place_break_free_result`), a landed Rally moves the bearer one level toward Fortified, and any
+  treatment that would reduce severity moves one level at no less than the place's difficulty and tells
+  helper and patient what eased. The Break Free and Rally times survive the bearer leaving and returning
+  within a scene (`SceneConditionStage`).
+- **Shaken off for the scene (#5347).** Breaking free of a Compulsion (Break Free, or a Rally that frees
+  her) writes a Fortified `SceneConditionStage` row (`remember_shaken_off`), the same record a place
+  condition's Fortified uses; corruption does not lay that Compulsion again while the scene runs.
 - **Web.** `ConditionInstanceSerializer` carries `can_break_free` and `condition_name`;
   `OwnConditionsPanel` ("Your conditions") and the combat turn show a Break Free button through
-  `ConditionRow`, and `RallyDialog` opens from the persona menu.
+  `ConditionRow`, and `RallyDialog` opens from the persona menu (the out-of-fight Rally). A compelled
+  fighter's Compulsion card names the check and carries no button of its own, so she sees one Break Free
+  per condition (#5347).
 - **Casting penalties.** `place_cast_scope(caster_id, affinity_id, exempt_condition_ids)` is the only
   context in which a place condition's `ConditionCheckModifier` rows count: on the bearer's own cast
   of the pairing's source affinity. Every other condition counts on every roll.

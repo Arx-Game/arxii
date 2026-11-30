@@ -21,10 +21,11 @@
   `place_condition` and `fortified_condition` makes a place test casts of its source affinity.
   `services/place_conditions.py` is the only writer of a character's stage (`place_tests`,
   `reconcile_place_conditions`, `reconcile_where_they_stand`, `resist`, `move_one_level`,
-  `worsen`, `abyss_for_cast`, `harm_from_place`, `resists_for_cast`, `settle_cast_place_resists`,
+  `worsen`, `place_forced_burn`, `place_roll_for_cast`, `remember_shaken_off`, `shaken_off_in_scene`,
+  `harm_from_place`, `resists_for_cast`, `settle_cast_place_resists`,
   `finish_place_resists`, `tell_place_resists`, `tell_condition_change`,
   `tell_treatment_eased`, `reset_place_stages_for_room`, `end_scene_place_stages`);
-  `techniques.apply_place_second_stage` settles a cast outside `use_technique`; `ScenePlaceStage`
+  `techniques.apply_place_second_stage` settles a cast outside `use_technique`; `SceneConditionStage`
   keeps the stage and the Break Free and Rally times for a scene, and
   `ConditionInstance.place_room` / `place_scene` mark what a place laid.
   `use_technique(deliberate=, prior_place_resists=, prior_worth_by_affinity=)` and
@@ -765,7 +766,7 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     mishap draw and every Soulfray stage draw), `EffectType.INFECT_FROM_SURPLUS` with
     `ConsequenceEffect.infection_target` (`InfectionTarget`) and `surplus_percent`, `forced_burn.py`
     (`compelled_burn`, `with_forced_part`; `CompulsionWant.WORK_RESONANCE`, `Compulsion.resonance`,
-    `CompulsionResistBand.forced_burn_percent`, `ImpulseKind.LAID`), `entity_affinity.py` (`entity_affinity`,
+    `ConditionStruggleBand.forced_burn_percent`, `impulses.pressing_resonance`), `entity_affinity.py` (`entity_affinity`,
     `beaten_affinity`), `edges.py` (`edge_lines`, `defence_edge_modifier`, `edge_target_for_cast`;
     `AuraPowerConfig.affinity_edge_percent` and `edge_mitigation_percent_per_skill_point`),
     `earn_scaling.py` (`scale_earned_gain`, `crowded_aura_percent`; `Affinity.other_affinity_gain_floor_percent`),
@@ -1617,8 +1618,8 @@ Persistent states that modify capabilities, checks, and resistances with stage p
   absorption buffer seeded by `init_absorb_buffer`), `ConditionCapabilityEffect`,
   the struggle outcome rows (#5353, ADR-5347-E: `BreakFreeOutcomeAward`, `RallyOutcomeAward`,
   `ApplicationResistAward`, with defaults and readers in `conditions/struggle_outcomes.py`;
-  `ConditionTemplate.break_free_tenths_per_severity`, `CompulsionResistBand.break_free_result`
-  / `break_free_severity`, `struggle_situation`,
+  `ConditionTemplate.break_free_tenths_per_severity`, `ConditionStruggleBand` (a condition's own `break_free_result`
+  / `break_free_severity` / `forced_burn_percent`, #5347), `struggle_situation`,
   `break_free_effect`; the one Rally in `conditions/rally.py`, ADR-5347-D),
   `BreathHoldConfig` + `BreathHoldDurationAward` (held-breath rounds per outcome, #4741;
   `ConditionTemplate.holds_breath` / `breath_runs_out_condition` / `breaks_held_breath`,

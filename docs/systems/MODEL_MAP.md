@@ -1853,7 +1853,7 @@
   - kindlings <- magic.Kindling
   - manifestations <- magic.CharacterManifestation
   - motif <- magic.Motif
-  - scene_place_stages <- magic.ScenePlaceStage
+  - scene_condition_stages <- magic.SceneConditionStage
   - prepared_crossing_texts <- magic.CharacterCrossingText
   - prepared_surge_text <- magic.CharacterSurgeText
   - primum_call_ups <- magic.PrimumCallUp
@@ -3367,6 +3367,11 @@
   - stage -> conditions.ConditionStage [FK]
   - condition -> conditions.ConditionTemplate [FK]
 
+### ConditionStruggleBand
+**Foreign Keys:**
+  - condition -> conditions.ConditionTemplate [FK]
+  - outcome -> traits.CheckOutcome [FK]
+
 ### ConditionTemplate
 **Foreign Keys:**
   - written_by -> contributors.ContentContributor [FK] (nullable)
@@ -3410,6 +3415,7 @@
   - treatments <- conditions.TreatmentTemplate
   - treatment_backlash_source <- conditions.TreatmentTemplate
   - compulsion <- conditions.Compulsion
+  - struggle_bands <- conditions.ConditionStruggleBand
   - control_loss_triggers <- conditions.ControlLossTrigger
   - opponent_modifier_targets <- mechanics.ModifierTarget
   - inflicting_prices <- magic.Restriction
@@ -7149,6 +7155,12 @@
 **Foreign Keys:**
   - outcome_tier -> traits.CheckOutcome [OneToOne]
 
+### SceneConditionStage
+**Foreign Keys:**
+  - scene -> scenes.Scene [FK]
+  - character_sheet -> character_sheets.CharacterSheet [FK]
+  - condition -> conditions.ConditionTemplate [FK]
+
 ### SceneEntryEndorsement
 **Foreign Keys:**
   - endorser_sheet -> character_sheets.CharacterSheet [FK]
@@ -7160,12 +7172,6 @@
   - resonance -> magic.Resonance [FK]
 **Pointed to by:**
   - resonance_grants <- magic.ResonanceGrant
-
-### ScenePlaceStage
-**Foreign Keys:**
-  - scene -> scenes.Scene [FK]
-  - character_sheet -> character_sheets.CharacterSheet [FK]
-  - place_condition -> conditions.ConditionTemplate [FK]
 
 ### SettlingRite
 **Foreign Keys:**
@@ -10218,7 +10224,7 @@
   - impulses_shown <- magic.ImpulseShown
   - covenant_rite_instances <- covenants.CovenantRiteInstance
   - kindlings <- magic.Kindling
-  - place_stages <- magic.ScenePlaceStage
+  - condition_stages <- magic.SceneConditionStage
   - primum_call_ups <- magic.PrimumCallUp
   - ritual_sessions <- magic.RitualSession
   - sineating_pending_offers <- magic.SineatingPendingOffer

@@ -55,7 +55,8 @@ The magic system for Arx II. Power flows from identity and connection.
   affinity) converts at the Fall pair rate and corrupts at `CorruptionConfig.hasty_fall_multiplier`. The Abyss
   burned past the safe amount is the surplus: it widens the mishap range, is contained by one roll and spreads as
   an infection (`services/surplus.py`, `roll_containment` in `services/soulfray.py`); a failed resist against a
-  `WORK_RESONANCE` Compulsion forces a part (`services/forced_burn.py`). Telnet writes
+  `WORK_RESONANCE` Compulsion, or a corrupting place's second stage, forces a part (`services/forced_burn.py`,
+  `place_conditions.place_forced_burn`; ADR-5347-G). Telnet writes
   `stoke=<resonance>:<points>[,...]` and refuses `resonance=`. `docs/systems/magic.md` "Burning Resonance as a
   Strain Option" has the full flow, and ADR-5347-A the decision.
 - **Affinity edges, one affinity read and the held nudge (#5347)**: `services/entity_affinity.py`
@@ -2708,7 +2709,13 @@ Full reference: `docs/systems/magic.md` "Abyssal places and room charge".
   condition themselves. One event moves at most one level.
 - **A roll sends nothing.** Call `finish_place_resists` (a pull with no cast),
   `settle_cast_place_resists` (a cast) or `apply_place_second_stage` (a cast outside
-  `use_technique`) so the lines arrive in order, with the harm or the addition inside them.
+  `use_technique`) so the lines arrive in order, with the harm inside them.
+- **A place forces its Abyss as a burn (#5347, ADR-5347-G).** A failed resist against a corrupting
+  place's second stage forces its place condition's row share into any deliberate cast as a burn part
+  the place supplies (`place_forced_burn`, `BurnPartRequest.from_place`: no balance, no debit, all of
+  it surplus). There is no power term for it. One resist roll per cast: a resonance Compulsion reads
+  the place's roll (`compelled_burn(place_roll=)`). Struggle rows are per condition
+  (`ConditionStruggleBand`); a place condition with none eases only on a Critical Success or a Rally.
 - **A place's conditions are marked by columns** (`ConditionInstance.place_room`, `place_scene`),
   never by `source_description`, which players read.
 - **Compare rows, never names.** Which places test whom comes from `AffinityInteraction` rows with a
@@ -2719,7 +2726,9 @@ Full reference: `docs/systems/magic.md` "Abyssal places and room charge".
   inside `use_technique`'s `resolve_fn` or open the scope itself. A roll that reads condition
   modifiers outside the aggregator sums them with `tapered_condition_total`.
 - **Deliberate casts only.** A new automatic cast path passes `deliberate=False`.
-- **Never name the drawn resonance** to the character: the ledger and lines say "the Abyss".
+- **Never name the forced resonance** to the character: the forced line says "Abyssal magic has
+  infected your working.", no stoke line is sent for a `from_place` part, and its power row reads
+  "The Abyss".
 - **Harm is a condition.** `harm_from_place` only applies the pairing's `harm_condition` at the
   step's severity; the condition's authored trigger calls
   `conditions.services.deal_condition_harm`. Never deal place damage directly, and never name an

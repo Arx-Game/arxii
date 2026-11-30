@@ -1749,8 +1749,14 @@ can see. Built as one PR (the numbered steps of the spec were the build order; o
   `_second_resonance_boost` is replaced by `_kindled_share_boost`, and the cast takes the same power for free
   (`kindled_cast_parts`).
 - **A failed resist forces a burn.** `CompulsionWant.WORK_RESONANCE`, `Compulsion.resonance`,
-  `CompulsionResistBand.forced_burn_percent`; breaking free of the Compulsion writes the Fortified scene record
-  (`SceneConditionStage`), so Break Free holds for the scene; the combat card names the resonance and offers Break Free.
+  `ConditionStruggleBand.forced_burn_percent`; breaking free of the Compulsion writes the Fortified scene record
+  (`SceneConditionStage`), so Break Free holds for the scene; the combat card names the resonance and its check.
+- **The #3771 overlap folded in (ADR-5347-G).** A corrupting place's failed second-stage resist forces the place's
+  own resonance into any deliberate cast as a burn part the place supplies (no pull needed, none of it held, nothing
+  debited), all of it surplus; one resist roll per cast decides a place and a Compulsion; each condition owns its
+  struggle rows (`ConditionStruggleBand`), and a place condition with none eases only on a Critical Success or a
+  Rally; a Rally on a place condition goes through the one Rally hold path; Rally keeps one limit column; one Break
+  Free button per condition on the fight turn; the power preview shows a place's warnings.
 - **Affinity edges.** Each affinity has an edge over the one it beats (Celestial over Abyssal, Abyssal over
   Primal, Primal over Celestial) on casts, heals (the wound's source affinity) and defence rolls; its size is
   `AuraPowerConfig.affinity_edge_percent`. `ClashConfig.affinity_tilt_coefficient` is removed (a deliberate

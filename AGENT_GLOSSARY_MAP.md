@@ -36,7 +36,7 @@ term is chosen and the rest are listed under `_Avoid_`.
   (_Avoid_: motive, reaction, regard rule, spark, ask, hook, aura, sway, persona opponent,
   aggro, re-aggro, timer)
 - [battles](src/world/battles/AGENT_GLOSSARY.md)
-- [conditions](src/world/conditions/AGENT_GLOSSARY.md), also holds the #4091 settle terms, and vulnerability, control-loss trigger, compulsion and band (#4802) (the corruption Compulsion of #5177 is a different thing, in the magic glossary), and the struggle terms (#5353, #5354): Struggle meter, Struggle roll, Rally (one action in a scene or a fight)
+- [conditions](src/world/conditions/AGENT_GLOSSARY.md), also holds the #4091 settle terms, and vulnerability, control-loss trigger, compulsion and band (#4802) (the corruption Compulsion of #5177 is a different thing, in the magic glossary), and the struggle terms (#5353, #5354): Struggle meter, Struggle roll, Struggle band (a condition's own row per outcome, #5347), Rally (one action in a scene or a fight)
   (ADR-4091): Settle, Settle pool, Hold strength; and (ADR-4120) Settled round / Settle round
   effects
 - [vitals](src/world/vitals/AGENT_GLOSSARY.md) - also holds Certain death (deferred) (#4098) and Mend fraction (#4600)
