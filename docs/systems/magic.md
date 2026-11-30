@@ -4914,7 +4914,10 @@ row passing the SL gate, finds the matching `ConditionInstance` (or
 `PendingAlteration`) on each resolved target via `_condition_matches_treatment`,
 resolves bond threads when `requires_bond`, and calls `perform_treatment` with
 `skip_engagement_gate=True`. Treatment exceptions are caught — a treatment no-op
-does not abort the cast. Every refusal is told to the caster with the exception's
+does not abort the cast. A treatment whose roll fails is told too (#5363): `tell_treatment_failed`
+(`world/magic/services/place_conditions.py`, beside `tell_treatment_eased`) sends the caster and
+the patient a line the same way, keyed on `TreatmentOutcome.failed`.
+Every refusal is told to the caster with the exception's
 `user_message` once the cast commits (#3771): a party who is not in the scene, a second
 attempt, a resonance cost the caster cannot pay, or a required bond the caster lacks. Anima is
 never one of those refusals (#5023, see "A treatment's anima cost" below). A target that
@@ -4933,9 +4936,12 @@ the gate, as does a patient who has posed, cast or fought.
 `accumulate_soulfray`). It is lethal only inside a lethal fight; elsewhere `deduct_anima` takes
 what the healer has and the empty pool alone drives the Soulfray gain. A combat cast performs its
 treatments inside `resolve_fn`, where `use_technique` holds `cast_shortfall_scope`: the charge only
-deducts, and the shortfall joins the cast's one Soulfray accrual. A standalone cast performs its
-treatments after `use_technique`, so each charge accrues on its own, as the scene `treat` path
-does. The scene `treat` path asks for no Soulfray confirmation.
+deducts, and the shortfall joins the cast's one Soulfray accrual. A standalone cast does the
+same (#5363): `cast_services._resolve_cast` runs what the cast does to its targets
+(`_apply_cast_effects`: conditions, treatments, vow payloads, removals) through its `after_roll`
+hook, inside `use_technique`'s resolution, so the cast and its treatments draw the Soulfray stage
+once and the caster reads one reveal. Only the scene `treat` path, which has no cast, accrues the
+charge on its own. The scene `treat` path asks for no Soulfray confirmation.
 
 **Cast pipeline ordering:** `apply_technique_treatments` fires AFTER
 `apply_technique_conditions` + `apply_signature_bonus_conditions` and BEFORE

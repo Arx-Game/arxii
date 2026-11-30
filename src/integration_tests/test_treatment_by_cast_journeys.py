@@ -1,0 +1,176 @@
+"""Journeys for #5363: a healing cast and the treatment it performs.
+
+Aldo knows a healing technique whose treatment tends Ilse's wound. He casts it in the
+scene, on the web seam. These journeys read what Aldo and Ilse were told: the Soulfray
+reveal a short-of-anima cast spins, and what a treatment that fails its roll says.
+"""
+
+from __future__ import annotations
+
+from django.test import tag
+
+from actions.factories import (
+    ActionTemplateFactory,
+    ConsequencePoolEntryFactory,
+    ConsequencePoolFactory,
+)
+from integration_tests.harness import JourneyCase
+from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory, ConsequenceFactory
+from world.checks.test_helpers import force_check_outcome, force_every_check_outcome
+from world.conditions.constants import TreatmentTargetKind
+from world.conditions.factories import (
+    ConditionInstanceFactory,
+    ConditionStageFactory,
+    ConditionTemplateFactory,
+    SoulfrayTemplateFactory,
+    TreatmentTemplateFactory,
+)
+from world.magic.factories import (
+    BinaryEffectTypeFactory,
+    CharacterAnimaFactory,
+    GiftFactory,
+    TechniqueFactory,
+    ensure_soulfray_config,
+)
+from world.magic.models import TechniqueTreatment
+from world.magic.models.techniques import ConditionTargetKind
+from world.scenes.factories import SceneFactory
+from world.scenes.tests.cast_test_helpers import grant_technique
+from world.traits.factories import CheckSystemSetupFactory, StatTraitFactory
+from world.traits.models import CheckOutcome
+from world.vitals.models import CharacterVitals, WoundDetails
+
+TREATMENT_ANIMA = 5
+
+
+class _AldoHealsIlseByCasting(JourneyCase):
+    """Aldo casts a healing technique at Ilse, whose wound its treatment tends."""
+
+    aldos_anima = 20
+
+    def setUp(self) -> None:
+        super().setUp()
+        CheckSystemSetupFactory.create()
+        self.room = self.make_room("The Field Hospital")
+        SceneFactory(room=self.room)
+        check_type = CheckTypeFactory()
+        CheckTypeTraitFactory(check_type=check_type, trait=StatTraitFactory(), weight=1)
+        wound_condition = ConditionTemplateFactory(name="Torn Shoulder")
+        self.binding = TreatmentTemplateFactory(
+            name="Binding the Wound",
+            target_kind=TreatmentTargetKind.PRIMARY,
+            target_condition=wound_condition,
+            check_type=CheckTypeFactory(),
+            target_difficulty_level=0,
+            scene_required=False,
+            once_per_scene_per_helper=False,
+            anima_cost=TREATMENT_ANIMA,
+            mend_on_success=5,
+        )
+        self.technique = TechniqueFactory(
+            name="Field Mend",
+            gift=GiftFactory(),
+            anima_cost=1,
+            effect_type=BinaryEffectTypeFactory(),
+            damage_profile=False,
+            action_template=ActionTemplateFactory(check_type=check_type),
+        )
+        TechniqueTreatment.objects.create(
+            technique=self.technique,
+            treatment_template=self.binding,
+            target_kind=ConditionTargetKind.ALLY,
+            minimum_success_level=1,
+        )
+        self.ilse = self.player("Ilse", anima=20)
+        self.aldo = self.player("Aldo", anima=self.aldos_anima)
+        grant_technique(self.aldo.sheet_data.primary_persona, self.technique)
+        wound = ConditionInstanceFactory(target=self.ilse, condition=wound_condition, severity=1)
+        WoundDetails.objects.create(condition_instance=wound, damage_taken=20)
+        self.watch(self.aldo, self.ilse)
+
+    def player(self, name: str, *, anima: int):
+        character = self.make_player(name, room=self.room)
+        CharacterAnimaFactory(character=character.sheet_data, current=anima, maximum=40)
+        CharacterVitals.objects.create(
+            character_sheet=character.sheet_data, health=50, max_health=100, base_max_health=100
+        )
+        return character
+
+    def aldo_casts_on_ilse(self):
+        return self.web(
+            self.aldo,
+            "cast_technique",
+            technique_id=self.technique.pk,
+            target_persona_id=self.ilse.sheet_data.primary_persona.pk,
+            confirm_soulfray_risk=True,
+        )
+
+
+@tag("regression")
+class ACastShortOfAnimaThatTreats(_AldoHealsIlseByCasting):
+    """Aldo has 3 anima. The cast costs 1 and the treatment 5, so he ends the cast empty and
+    already carries Soulfray, whose stage spins a wheel when it is drawn."""
+
+    aldos_anima = 3
+
+    def setUp(self) -> None:
+        super().setUp()
+        success = CheckOutcome.objects.get(name="Success")
+        template = SoulfrayTemplateFactory(has_progression=True)
+        ensure_soulfray_config()
+        pool = ConsequencePoolFactory()
+        ConsequencePoolEntryFactory(
+            pool=pool,
+            consequence=ConsequenceFactory(outcome_tier=success, label="PLACEHOLDER", theater=True),
+        )
+        stage = ConditionStageFactory(
+            condition=template,
+            stage_order=1,
+            name="Fraying",
+            severity_threshold=1,
+            consequence_pool=pool,
+        )
+        ConditionInstanceFactory(
+            target=self.aldo,
+            condition=template,
+            current_stage=stage,
+            severity=1,
+            rounds_remaining=None,
+        )
+
+    def soulfray_wheels_aldo_saw(self) -> list[str]:
+        return [
+            kwargs["roulette_result"][1].get("stage_label", "")
+            for _args, kwargs in self.mailbox(self.aldo).calls
+            if "roulette_result" in kwargs
+        ]
+
+    def test_the_cast_and_its_treatment_show_one_soulfray_reveal(self) -> None:
+        """Regression for #5363. The cast drew the Soulfray stage once and the treatment drew
+        it again, so a healing cast outside a fight spun two wheels. A fight cast spins one."""
+        with (
+            force_every_check_outcome(CheckOutcome.objects.get(name="Success")),
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            result = self.aldo_casts_on_ilse()
+
+        self.assertTrue(result.detail.success, result.detail.message)
+        self.assertEqual(len(self.soulfray_wheels_aldo_saw()), 1, self.soulfray_wheels_aldo_saw())
+
+
+@tag("regression")
+class ATreatmentThatFailsItsRollInACast(_AldoHealsIlseByCasting):
+    def test_aldo_and_ilse_are_both_told_the_treatment_failed(self) -> None:
+        """Regression for #5363. The cast landed and the treatment's roll failed, and neither
+        of them read a word about the treatment."""
+        success = CheckOutcome.objects.get(name="Success")
+        failure = CheckOutcome.objects.get(name="Failure")
+        with (
+            force_check_outcome(success, failure),
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            result = self.aldo_casts_on_ilse()
+
+        self.assertTrue(result.detail.success, result.detail.message)
+        self.assertTold(self.aldo, "Your treatment fails.")
+        self.assertTold(self.ilse, "Aldo treats you with Field Mend. It does not take hold.")

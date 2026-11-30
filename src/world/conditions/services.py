@@ -5977,6 +5977,7 @@ def perform_treatment(  # noqa: PLR0913
         helper_backlash_applied=helper_backlash,
         target_resolved=target_resolved,
         health_mended=health_mended,
+        failed=is_failure,
     )
 
 

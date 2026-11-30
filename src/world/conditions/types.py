@@ -343,7 +343,8 @@ class TreatmentOutcome:
 
     Captures what happened: which attempt was persisted, the raw CheckOutcome
     row, whether any severity or tier reduction was applied, how much backlash
-    the helper received, and whether the target effect was fully resolved.
+    the helper received, whether the target effect was fully resolved, and whether the
+    roll failed (``failed``).
     """
 
     attempt: "TreatmentAttempt"
@@ -354,6 +355,7 @@ class TreatmentOutcome:
     helper_backlash_applied: int
     target_resolved: bool
     health_mended: int = 0
+    failed: bool = False
 
 
 @dataclass(frozen=True)

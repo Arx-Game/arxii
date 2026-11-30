@@ -18,6 +18,7 @@ matrix:
 from __future__ import annotations
 
 from datetime import datetime
+from functools import partial
 from typing import TYPE_CHECKING
 
 from django.core.exceptions import ValidationError
@@ -73,6 +74,8 @@ from world.scenes.narrator import get_or_create_narrator_persona
 from world.scenes.types import CastResult, EnhancedSceneActionResult
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from evennia.objects.models import ObjectDB
 
     from actions.types import PendingActionResolution
@@ -173,6 +176,7 @@ def _resolve_cast(  # noqa: PLR0913 - cohesive cast-resolution params
     confirm_soulfray_risk: bool = True,
     apply_variant: bool = True,
     preferred_resonance: Resonance | None = None,
+    after_roll: Callable[[PendingActionResolution, PowerLedger], None] | None = None,
 ) -> tuple[EnhancedSceneActionResult | None, PowerLedger | None, FuryResolution | None]:
     """Resolve a standalone cast through use_technique + start_action_resolution.
 
@@ -190,6 +194,8 @@ def _resolve_cast(  # noqa: PLR0913 - cohesive cast-resolution params
             forwarded to ``use_technique`` so anima costs are tallied correctly.
         fury_commitment: Optional FuryTier the player declared.
         fury_resonance: the kindled Resonance she gives in to (its strength caps the tier).
+        after_roll: Run with the resolved roll and the power ledger inside ``use_technique``'s
+            resolution, so what it does is part of the one cast (#5363).
 
     Returns the ``EnhancedSceneActionResult`` (``None`` when ``use_technique``
     returns ``confirmed=False`` — soulfray gate not confirmed), the cast-level
@@ -274,6 +280,10 @@ def _resolve_cast(  # noqa: PLR0913 - cohesive cast-resolution params
         # the cast before this closure runs, and then nothing was rolled (#4584).
         if cast_breakdown is not None:
             spend_or_defer_condition_uses(resolution, cast_breakdown)
+        # What the cast does to its targets runs here, inside the cast's resolution, as a
+        # fight cast's does: a treatment's anima then joins the cast's one Soulfray accrual.
+        if after_roll is not None:
+            after_roll(resolution, ledger)
         return resolution
 
     technique_result = use_technique(
@@ -544,98 +554,45 @@ def _take_part_by_casting(scene: Scene, character: ObjectDB) -> None:  # noqa: O
         ensure_scene_participation(scene, character)
 
 
-def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
+def _apply_cast_effects(  # noqa: PLR0913 - one cast's effects, bound once by its caller
+    resolution: PendingActionResolution,
+    ledger: PowerLedger,
     *,
-    request: SceneActionRequest,
     scene: Scene,
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - the caster's character, as use_technique takes it
     caster_persona: Persona,
     target_persona: Persona | None,
     technique: Technique,
-    strain_commitment: int,
-    fury_commitment: FuryTier | None = None,
-    fury_resonance: Resonance | None = None,
-    cast_pull: CastPullDeclaration | None = None,
-    fizzle_note: str | None = None,
-    supplied_personas: list[Persona] | None = None,
-    confirm_soulfray_risk: bool = True,
-    soulfray_consented: bool | None = None,
-    use_base_form: bool = False,
-    position_params: dict[str, int] | None = None,
-    preferred_resonance: Resonance | None = None,
-) -> tuple[EnhancedSceneActionResult | None, PowerLedger | None, Interaction | None]:
-    """Resolve a persisted standalone-cast request, mark it RESOLVED, author the OUTCOME pose.
+    supplied_personas: list[Persona] | None,
+    preferred_resonance: Resonance | None,
+    position_params: dict[str, int] | None,
+    soulfray_consented: bool,
+    resolved_intensity: int,
+) -> None:
+    """What the cast does to its targets, run as the roll settles.
 
-    Shared by the immediate path (request just created) and the consent-accept path
-    (an existing PENDING request). The caller MUST wrap this in ``transaction.atomic()``.
-
-    Args:
-        fizzle_note: Optional note forwarded to ``create_cast_outcome_pose`` when a
-            declared pull could not be charged and fizzled instead.
-        supplied_personas: For FILTERED_GROUP techniques, the player-picked subset of
-            targets already resolved from ``target_persona_ids``. Passed directly to
-            ``resolve_targets`` as ``supplied_personas``. If ``None``, falls back to
-            ``[target_persona]`` (the pre-existing single-target path).
-        soulfray_consented: The caster's Soulfray consent (#3573) to stamp on any
-            condition minted by this cast. When ``None`` (the default, used by the
-            immediate path), derived from ``confirm_soulfray_risk`` - that flag
-            means "the caster confirmed this cast" on the immediate path, so it
-            doubles as consent there. The consent-accept path passes ``False``
-            explicitly: its ``confirm_soulfray_risk=True`` only bypasses the
-            re-halt on a cast the caster already got past, and is NOT the
-            caster's Soulfray consent.
+    Inside ``use_technique``'s resolution, as a fight cast's effects are, so a treatment's
+    anima joins the cast's one Soulfray accrual and the caster reads one reveal (#5363).
     """
-    soulfray_consented = confirm_soulfray_risk if soulfray_consented is None else soulfray_consented
-    character = caster_persona.character_sheet.character
-    target = target_persona.character_sheet.character if target_persona is not None else None
-
-    resolved_name, resolved_intensity = _cast_display_form(
-        caster_persona, technique, use_base_form, preferred_resonance
-    )
-
-    difficulty = derive_cast_difficulty(technique)
-
-    result, power_ledger, fury_res = _resolve_cast(
-        technique=technique,
-        character=character,
-        target=target,
-        difficulty=difficulty,
-        scene=scene,
-        character_sheet=caster_persona.character_sheet,
-        strain_commitment=strain_commitment,
-        fury_commitment=fury_commitment,
-        fury_resonance=fury_resonance,
-        cast_pull=cast_pull,
-        confirm_soulfray_risk=confirm_soulfray_risk,
-        apply_variant=not use_base_form,
-        preferred_resonance=preferred_resonance,
-    )
-
-    # Soulfray gate: use_technique returned unconfirmed — propagate without resolving.
-    if result is None:
-        return None, None, None
-
     _take_part_by_casting(scene, character)
 
     # #5124: a cast on a person earns what it feeds, scaled by the cast's own roll. This one
     # seam covers the immediate cast and the consent-accepted one.
-    if result.action_resolution.main_result is not None:
+    if resolution.main_result is not None:
         from world.magic.services.kindling import award_scene_act  # noqa: PLC0415
 
         award_scene_act(
             caster_persona.character_sheet,
             target_persona.character_sheet if target_persona is not None else None,
             technique,
-            result.action_resolution.main_result.check_result.outcome,
-            check_type=result.action_resolution.main_result.check_result.check_type,
+            resolution.main_result.check_result.outcome,
+            check_type=resolution.main_result.check_result.check_type,
         )
 
     # Apply technique-authored conditions to resolved targets.
-    success_level = (
-        result.action_resolution.main_result.check_result.success_level
-        if result.action_resolution.main_result is not None
-        else 0
-    )
-    eff_intensity = power_ledger.total if power_ledger is not None else resolved_intensity
+    main_result = resolution.main_result
+    success_level = main_result.check_result.success_level if main_result is not None else 0
+    eff_intensity = ledger.total if ledger is not None else resolved_intensity
     relationship = derive_target_relationship(technique)
     if relationship == ConditionTargetKind.SELF:
         # A SELF technique's effect always lands on the caster, independent of the
@@ -742,6 +699,90 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
         targets_by_kind=targets_by_kind,
         source_character=character,
     )
+
+
+def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
+    *,
+    request: SceneActionRequest,
+    scene: Scene,
+    caster_persona: Persona,
+    target_persona: Persona | None,
+    technique: Technique,
+    strain_commitment: int,
+    fury_commitment: FuryTier | None = None,
+    fury_resonance: Resonance | None = None,
+    cast_pull: CastPullDeclaration | None = None,
+    fizzle_note: str | None = None,
+    supplied_personas: list[Persona] | None = None,
+    confirm_soulfray_risk: bool = True,
+    soulfray_consented: bool | None = None,
+    use_base_form: bool = False,
+    position_params: dict[str, int] | None = None,
+    preferred_resonance: Resonance | None = None,
+) -> tuple[EnhancedSceneActionResult | None, PowerLedger | None, Interaction | None]:
+    """Resolve a persisted standalone-cast request, mark it RESOLVED, author the OUTCOME pose.
+
+    Shared by the immediate path (request just created) and the consent-accept path
+    (an existing PENDING request). The caller MUST wrap this in ``transaction.atomic()``.
+
+    Args:
+        fizzle_note: Optional note forwarded to ``create_cast_outcome_pose`` when a
+            declared pull could not be charged and fizzled instead.
+        supplied_personas: For FILTERED_GROUP techniques, the player-picked subset of
+            targets already resolved from ``target_persona_ids``. Passed directly to
+            ``resolve_targets`` as ``supplied_personas``. If ``None``, falls back to
+            ``[target_persona]`` (the pre-existing single-target path).
+        soulfray_consented: The caster's Soulfray consent (#3573) to stamp on any
+            condition minted by this cast. When ``None`` (the default, used by the
+            immediate path), derived from ``confirm_soulfray_risk`` - that flag
+            means "the caster confirmed this cast" on the immediate path, so it
+            doubles as consent there. The consent-accept path passes ``False``
+            explicitly: its ``confirm_soulfray_risk=True`` only bypasses the
+            re-halt on a cast the caster already got past, and is NOT the
+            caster's Soulfray consent.
+    """
+    soulfray_consented = confirm_soulfray_risk if soulfray_consented is None else soulfray_consented
+    character = caster_persona.character_sheet.character
+    target = target_persona.character_sheet.character if target_persona is not None else None
+
+    resolved_name, resolved_intensity = _cast_display_form(
+        caster_persona, technique, use_base_form, preferred_resonance
+    )
+
+    difficulty = derive_cast_difficulty(technique)
+
+    result, power_ledger, fury_res = _resolve_cast(
+        technique=technique,
+        character=character,
+        target=target,
+        difficulty=difficulty,
+        scene=scene,
+        character_sheet=caster_persona.character_sheet,
+        strain_commitment=strain_commitment,
+        fury_commitment=fury_commitment,
+        fury_resonance=fury_resonance,
+        cast_pull=cast_pull,
+        confirm_soulfray_risk=confirm_soulfray_risk,
+        apply_variant=not use_base_form,
+        preferred_resonance=preferred_resonance,
+        after_roll=partial(
+            _apply_cast_effects,
+            scene=scene,
+            character=character,
+            caster_persona=caster_persona,
+            target_persona=target_persona,
+            technique=technique,
+            supplied_personas=supplied_personas,
+            preferred_resonance=preferred_resonance,
+            position_params=position_params,
+            soulfray_consented=soulfray_consented,
+            resolved_intensity=resolved_intensity,
+        ),
+    )
+
+    # Soulfray gate: use_technique returned unconfirmed — propagate without resolving.
+    if result is None:
+        return None, None, None
 
     request.status = ActionRequestStatus.RESOLVED
     request.resolved_at = timezone.now()

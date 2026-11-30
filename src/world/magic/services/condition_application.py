@@ -709,9 +709,10 @@ def _perform_treatment_for_target(  # noqa: PLR0913
     """
     from world.conditions.exceptions import TreatmentError  # noqa: PLC0415
     from world.conditions.services import perform_treatment  # noqa: PLC0415
+    from world.magic.services.place_conditions import tell_treatment_failed  # noqa: PLC0415
 
     try:
-        return perform_treatment(
+        outcome = perform_treatment(
             helper_sheet=caster_sheet,
             target_sheet=target_sheet,
             scene=scene,
@@ -724,6 +725,11 @@ def _perform_treatment_for_target(  # noqa: PLR0913
             mend_cap_fraction=mend_cap_fraction,
             treated_with=treated_with,
         )
+        # A success that moved a place condition told them inside perform_treatment; the
+        # scene's own offer path tells a failure in its pose. A cast tells it here (#5363).
+        if outcome.failed:
+            tell_treatment_failed(caster_sheet, target_sheet, treated_with)
+        return outcome
     except TreatmentError as exc:
         logger.warning(
             "Technique treatment %s failed for target %s: %s",
