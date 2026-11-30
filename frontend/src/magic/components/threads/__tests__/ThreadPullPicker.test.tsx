@@ -265,7 +265,7 @@ describe('ThreadPullPicker — show-inapplicable toggle', () => {
         2,
         false,
         'anchored_on_other_technique',
-        'Anchored on a different technique not used this round'
+        'This thread is tied to a technique you are not using.'
       ),
     ]);
     mockThreads([applicable, inapplicable]);
@@ -280,7 +280,7 @@ describe('ThreadPullPicker — show-inapplicable toggle', () => {
     });
     // The chip reads the server's label, the sentence a refused cast names.
     expect(screen.getByTestId('inapplicable-reason-chip-2')).toHaveTextContent(
-      'Anchored on a different technique not used this round'
+      'This thread is tied to a technique you are not using.'
     );
   });
 

@@ -734,17 +734,17 @@ class InapplicabilityReason(models.TextChoices):
     WRONG_AFFINITY = "wrong_affinity", "Wrong affinity for this action"
     ANCHOR_TARGET_NOT_PRESENT = (
         "anchor_target_not_present",
-        "Anchor target not present in scene",
+        "This thread is tied to someone or something not in this scene.",
     )
     ANCHORED_ON_OTHER_TECHNIQUE = (
         "anchored_on_other_technique",
-        "Anchored on a different technique not used this round",
+        "This thread is tied to a technique you are not using.",
     )
     ANCHORED_ON_OTHER_TRAIT = (
         "anchored_on_other_trait",
-        "Woven into a skill or stat this roll does not use",
+        "This thread is tied to a skill or stat this roll does not use.",
     )
-    ANCHOR_NOT_INVOLVED = "anchor_not_involved", "This thread has no part in this action"
+    ANCHOR_NOT_INVOLVED = "anchor_not_involved", "This thread is not part of this action."
     PREREQUISITE_UNMET = "prerequisite_unmet", "Prerequisite condition unmet"
     LOCATION_MISMATCH = "location_mismatch", "Location/property mismatch"
     THREAD_RETIRED = "thread_retired", "Thread is retired"

@@ -371,7 +371,7 @@ def tell_treatment_failed(
     helper_name = active_persona_for_sheet(helper_sheet).name
     tell_condition_change(
         patient_sheet.character,
-        f"{helper_name} treats you with {treated_with}. It does not take hold.",
+        f"{helper_name} treats you with {treated_with}. The treatment fails.",
         tone=PLACE_LINE_BAD_TONE,
     )
 

@@ -228,11 +228,11 @@ describe('actionQueries', () => {
       vi.mocked(apiFetch).mockResolvedValue({
         ok: false,
         status: 404,
-        json: () => Promise.resolve({ detail: 'Pending action request not found.' }),
+        json: () => Promise.resolve({ detail: 'That offer has ended.' }),
       } as Response);
 
       await expect(respondToRequest('42', 7, { accept: true })).rejects.toMatchObject({
-        message: 'Pending action request not found.',
+        message: 'That offer has ended.',
         status: 404,
       });
     });

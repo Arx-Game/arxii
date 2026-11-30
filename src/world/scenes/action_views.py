@@ -757,7 +757,7 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
             )
         except SceneActionRequest.DoesNotExist:
             return Response(
-                {"detail": "Pending action request not found."},
+                {"detail": "That offer has ended."},
                 status=status.HTTP_404_NOT_FOUND,
             )
 

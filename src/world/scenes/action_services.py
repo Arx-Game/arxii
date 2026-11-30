@@ -141,7 +141,7 @@ def settle_treatment_requests_for_condition(instance: ConditionInstance) -> None
         tell_treatment_message(
             request.initiator_persona.character_sheet,
             f"{request.target_persona.name}'s {request.target_condition_name} is gone, "
-            "so your offer to treat it has lapsed.",
+            "so your offer to treat it has ended.",
         )
 
 

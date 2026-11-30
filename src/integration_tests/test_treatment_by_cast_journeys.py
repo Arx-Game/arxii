@@ -176,7 +176,7 @@ class ATreatmentThatFailsItsRollInACast(_AldoHealsIlseByCasting):
 
         self.assertTrue(result.detail.success, result.detail.message)
         self.assertTold(self.aldo, "Your treatment fails.")
-        self.assertTold(self.ilse, "Aldo treats you with Field Mend. It does not take hold.")
+        self.assertTold(self.ilse, "Aldo treats you with Field Mend. The treatment fails.")
 
 
 @tag("regression")
@@ -225,7 +225,7 @@ class TwoHealersOfferToTreatOneWound(JourneyCase):
             self.assertEqual(
                 SceneActionRequest.objects.get(pk=offer).status, ActionRequestStatus.EXPIRED
             )
-        line = "Sefa's Torn Shoulder is gone, so your offer to treat it has lapsed."
+        line = "Sefa's Torn Shoulder is gone, so your offer to treat it has ended."
         self.assertTold(self.hollis, line)
         self.assertTold(self.orrin, line)
         self.assertNotTold(self.sefa, "lapsed")

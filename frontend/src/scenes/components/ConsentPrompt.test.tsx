@@ -738,9 +738,9 @@ describe('ConsentPrompt', () => {
       .mockResolvedValueOnce({ results: [MOCK_REQUEST] })
       .mockResolvedValue({ results: [] });
     vi.mocked(respondToRequest).mockRejectedValue(
-      new ApiError('Pending action request not found.', {
+      new ApiError('That offer has ended.', {
         status: 404,
-        detail: 'Pending action request not found.',
+        detail: 'That offer has ended.',
       })
     );
     const user = userEvent.setup();
@@ -753,7 +753,7 @@ describe('ConsentPrompt', () => {
     await user.click(screen.getAllByText('Accept')[0]);
 
     await waitFor(() => {
-      expect(toast.error).toHaveBeenCalledWith('Pending action request not found.');
+      expect(toast.error).toHaveBeenCalledWith('That offer has ended.');
     });
     await waitFor(() => {
       expect(screen.queryByText('Darth Maul')).not.toBeInTheDocument();

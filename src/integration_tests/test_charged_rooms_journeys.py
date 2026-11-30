@@ -2218,7 +2218,7 @@ class TreatingAPlaceCondition(_GettingClearCase):
         self.assertIsNone(offer.target_condition_instance_id)
         self.assertEqual(offer.target_condition_name, self.pulled.name)
         # The deletion settled this very offer; it is not another healer's lapsed one (#5363).
-        self.assertNotTold(self.healer, "has lapsed")
+        self.assertNotTold(self.healer, "has ended")
 
     def test_a_treat_offer_that_misses_tells_nobody_it_eased(self) -> None:
         self.seed_social_engagement()
