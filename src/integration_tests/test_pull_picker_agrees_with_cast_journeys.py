@@ -8,6 +8,7 @@ used to decide separately whether a skill or stat thread belongs to the cast's r
 from __future__ import annotations
 
 from django.test import tag
+from django.urls import reverse
 
 from actions.factories import ActionTemplateFactory
 from integration_tests.harness import JourneyCase
@@ -27,7 +28,11 @@ from world.magic.factories import (
 )
 from world.magic.models import CharacterResonance, Thread
 from world.scenes.factories import SceneFactory
-from world.scenes.tests.cast_test_helpers import grant_technique
+from world.scenes.models import Interaction
+from world.scenes.tests.cast_test_helpers import (
+    attach_behavior_altering_condition,
+    grant_technique,
+)
 from world.skills.factories import SkillFactory
 from world.traits.factories import CheckSystemSetupFactory, StatTraitFactory
 from world.traits.models import CheckOutcome
@@ -183,6 +188,46 @@ class ChoosingAPullForACast(JourneyCase):
         self.assertTrue(row["applicable"])
         self.assertEqual(response.status_code, 201, response.data)
         self.assertEqual(self.balance(), 9)
+
+    @tag("regression")
+    def test_a_pull_refused_when_the_target_accepts_the_cast_says_why(self) -> None:
+        """Regression for #5363. Hobb accepts Ysmay's cast, whose declared pull on a skill the
+        roll does not use is then refused. The cast went off with a note that the pull's
+        resonance was spent, which was false: nothing was charged."""
+        self.seed_social_engagement()
+        attach_behavior_altering_condition(self.technique)
+        hobb = self.make_player("Hobb", room=self.room)
+        created = self.api(self.account_of(self.ysmay)).post(
+            CAST_URL,
+            {
+                "scene": self.scene.pk,
+                "initiator_persona": self.ysmay.sheet_data.primary_persona.pk,
+                "technique_id": self.technique.pk,
+                "target_persona": hobb.sheet_data.primary_persona.pk,
+                "pull": {"tier": 1, "thread_ids": [self.skill_thread.pk]},
+            },
+            format="json",
+        )
+        self.assertEqual(created.status_code, 201, created.data)
+
+        with (
+            force_check_outcome(CheckOutcome.objects.get(name="Success")),
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            accepted = self.api(self.account_of(hobb)).post(
+                reverse("sceneactionrequest-respond", args=[created.data["id"]]),
+                {"decision": "accept"},
+                format="json",
+                headers={"X-Character-ID": str(hobb.pk)},
+            )
+
+        self.assertEqual(accepted.status_code, 200, accepted.data)
+        poses = " ".join(
+            Interaction.objects.filter(scene=self.scene).values_list("content", flat=True)
+        )
+        self.assertIn("This thread is tied to a skill or stat this roll does not use.", poses)
+        self.assertNotIn("committed resonance is spent", poses)
+        self.assertEqual(self.balance(), 10)
 
     def sanctum_thread_in(self, room):
         from evennia_extensions.factories import RoomProfileFactory

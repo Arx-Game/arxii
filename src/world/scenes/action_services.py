@@ -1025,10 +1025,7 @@ def _charge_primary_pull_flat_bonus(
     rolls = SocialPullRolls()
     action_template = action_request.action_template
     if action_template is not None and action_template.check_type_id is not None:
-        from world.magic.exceptions import (  # noqa: PLC0415
-            MagicError,
-            ProtagonismLockedError,
-        )
+        from world.magic.exceptions import PULL_REFUSALS, pull_fizzle_note  # noqa: PLC0415
 
         try:
             pull_flat_bonus = _charge_social_pull(
@@ -1037,8 +1034,8 @@ def _charge_primary_pull_flat_bonus(
                 rolls=rolls,
                 cast_follows=_cast_follows_pull(action_request, action_request.target_persona),
             )
-        except (MagicError, ProtagonismLockedError) as exc:
-            fizzle_note = exc.user_message or "The thread pull fizzled."
+        except PULL_REFUSALS as exc:
+            fizzle_note = pull_fizzle_note(exc)
     return pull_flat_bonus, fizzle_note, rolls
 
 

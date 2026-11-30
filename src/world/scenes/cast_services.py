@@ -986,7 +986,7 @@ def resolve_accepted_cast(
     cast_pull, fizzle_note = _resolve_cast_pull(declaration, action_request.initiator_persona)
     cast_resonance = _stored_cast_resonance_still_held(action_request)
 
-    from world.magic.exceptions import MagicError  # noqa: PLC0415
+    from world.magic.exceptions import PULL_REFUSALS, pull_fizzle_note  # noqa: PLC0415
 
     def _resolve(
         pull: CastPullDeclaration | None, note: str | None
@@ -1012,13 +1012,13 @@ def resolve_accepted_cast(
 
     try:
         result, _power_ledger, _pose = _resolve(cast_pull, fizzle_note)
-    except MagicError:
+    except PULL_REFUSALS as refusal:
         if cast_pull is None:
             raise
         # Charge-time pull failure after an affordable preview (drained balance,
         # anchor no longer in action, lock acquired, …) — degrade to the fizzle
-        # path instead of failing the consent accept.
-        result, _power_ledger, _pose = _resolve(None, _PULL_FIZZLE_NOTE)
+        # path instead of failing the consent accept, and say why, as a social pull does.
+        result, _power_ledger, _pose = _resolve(None, pull_fizzle_note(refusal))
 
     if action_request.originated_as_entrance and result is not None:
         _run_entrance_benign_accept_hooks(action_request, initiator, target, technique, result)

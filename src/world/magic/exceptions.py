@@ -289,6 +289,17 @@ class ProtagonismLockedError(CorruptionError):
     )
 
 
+#: What can refuse a declared pull when it is charged: a magic refusal (an anchor not in the
+#: action, a drained balance) or a character locked from protagonism.
+PULL_REFUSALS: tuple[type[Exception], ...] = (MagicError, ProtagonismLockedError)
+
+
+def pull_fizzle_note(refusal: MagicError | ProtagonismLockedError) -> str:
+    """The line a cast or action tells when its declared pull was refused at the charge: the
+    refusal's own player message, which every ``PULL_REFUSALS`` member carries (#5363)."""
+    return refusal.user_message or "The thread pull fizzled."
+
+
 # =============================================================================
 # Soul Tether exceptions (Spec B)
 # =============================================================================
