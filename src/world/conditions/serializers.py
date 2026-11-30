@@ -327,9 +327,17 @@ class ConditionInstanceSerializer(serializers.ModelSerializer):
         Severity is the struggle meter: Break Free, Rally and treatment move it down, and at
         zero she is free. The bar's full length is the condition's highest stage threshold,
         or its present severity when that is higher (a condition with no stages draws a full
-        bar until it moves).
+        bar until it moves). A stage with no threshold (one advanced by time, not severity)
+        does not set the length.
         """
-        top = max((stage.severity_threshold for stage in obj.condition.stages.all()), default=0)
+        top = max(
+            (
+                stage.severity_threshold
+                for stage in obj.condition.stages.all()
+                if stage.severity_threshold is not None
+            ),
+            default=0,
+        )
         return max(obj.severity, top, 1)
 
     def get_source_character_name(self, obj: ConditionInstance) -> str | None:
