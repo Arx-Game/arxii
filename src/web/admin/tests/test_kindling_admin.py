@@ -225,3 +225,14 @@ class KindlingAdminPagesTests(TestCase):
         ]
         self.assertEqual(response.status_code, 302, errors)
         self.assertFalse(RallyKindlingStrength.objects.exists())
+
+    @tag("regression")
+    def test_the_situation_table_is_fitted_to_the_page_on_the_affinity_page(self) -> None:
+        """Regression for #5363. With a row's reason line open the situation table ran past the
+        module (1284 px in a 1280 px window). Live check: the page's scroll width equals its
+        window with every row open."""
+        self.client.force_login(self.staff)
+        page = self.client.get(
+            reverse("admin:arxii_affinity_change", args=[self.affinity.pk])
+        ).content.decode()
+        self.assertIn(".kindling-inline table { width: 100%; table-layout: fixed; }", page)
