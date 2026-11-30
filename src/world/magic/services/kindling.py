@@ -6,8 +6,8 @@ scene (a live ``Kindling``). Everything is computed on demand and never stored, 
 perk situations are. Code compares only a strength's ``rank``; the word players read is the
 ``KindledStrengthTier.name`` staff wrote.
 
-Each row runs through the covenants ``SituationCheck``, so the 26 vow situations work as
-kindling rows unchanged. The eight kindling situations (``THREAD_ANCHOR_PRESENT``,
+Each row runs through the covenants ``SituationCheck``, so every vow situation works as a
+kindling row unchanged. The eight kindling situations (``THREAD_ANCHOR_PRESENT``,
 ``OWN_FEELING``, ``SHARED_FEELING``, ``TARGET_IN_STATE_THEY_CAUSED``, ``SOMEONE_IN_TROUBLE``,
 ``MISSION_THEME``, ``THREAD_TIE_IN_DANGER``, ``COVENANT_IN_BAD_SHAPE``) are registered
 covenants evaluators too, so a vow perk can use them. Their

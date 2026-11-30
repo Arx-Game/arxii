@@ -161,7 +161,7 @@
   and `missions.MissionTheme` (`themes` on `MissionTemplate` and `MissionOption`) feed the
   situations. Six new covenants `Situation` members (`THREAD_ANCHOR_PRESENT`, `OWN_FEELING`,
   `SHARED_FEELING`, `TARGET_IN_STATE_THEY_CAUSED`, `SOMEONE_IN_TROUBLE`, `MISSION_THEME`; `Situation`
-  now has 32 values) also serve vow perks, and `SituationRequirementMixin` gained `mission_theme`
+  had 32 values then and has 36 since #5347) also serve vow perks, and `SituationRequirementMixin` gained `mission_theme`
   and `enemies_only`. Reads (`services/kindling.py`): `kindled_resonances`, `kindled_for`,
   `kindled_resonances_now`, `kindling_context_for`, `kindled_tiers`, `kindled_resonances_for_acts`;
   types `KindledResonance`, `KindlingAct`, `KindlingEvidence`, `KindlingActKind`. Uses: drawing
