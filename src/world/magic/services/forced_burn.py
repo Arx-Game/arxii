@@ -1,12 +1,18 @@
-"""The forced burn: a failed resist against a resonance Compulsion burns part of her reach (#5347).
+"""The forced burn: a failed resist burns part of her reach into a cast (#5347, #3771).
 
-A Compulsion whose want is ``WORK_RESONANCE`` presses a resonance into the next cast she makes
-with a pulled thread. The cast rolls the Compulsion's resist check. The band that roll lands in
-says what share of her burn reach goes into the cast whether she meant it or not. That share is
-one more burn part, marked ``forced``. It rides the cast's one ceiling and one strain roll like
-every other part, it earns corruption like every other burn, and it counts toward the surplus.
+Two things can force a burn, and both force it the same way. A Compulsion whose want is
+``WORK_RESONANCE`` presses a resonance into the next cast she makes with a pulled thread; a
+corrupting place she stands at the second stage of presses its own resonance into any
+deliberate cast (``place_conditions.place_forced_burn``). The share of her burn reach the
+roll's outcome forces is one more burn part, marked ``forced``. It rides the cast's one ceiling
+and one strain roll like every other part, it earns corruption like every other burn, and it
+counts toward the surplus. A place's part is ``from_place``: the place supplies the resonance,
+so she need hold none of it and nothing is debited.
 
-A cast with no pulled thread is never forced, because the forced part is carried by the pull.
+One resist roll per cast: when a place tested the cast, its roll is the one roll, and the
+Compulsion reads its band from that outcome instead of rolling (``compelled_burn(place_roll=)``).
+A cast takes one forced part, the larger of the two. A Compulsion's part is carried by the
+pull, so a cast with no pulled thread is forced only by a place.
 """
 
 from __future__ import annotations
@@ -26,9 +32,12 @@ if TYPE_CHECKING:
 
     from world.character_sheets.models import CharacterSheet
     from world.checks.types import CheckResult
-    from world.conditions.models import CompulsionResistBand, ConditionInstance
+    from world.conditions.models import ConditionInstance, ConditionStruggleBand
     from world.magic.models import Resonance
     from world.scenes.models import Scene
+
+#: What the caster is told when a resist forces a burn into her cast, whatever forced it.
+FORCED_LINE = "You fail to resist. {resonance} floods into your cast."
 
 #: A place, monster or scar Compulsion (one that names its own resonance) begins forcing a
 #: burn at this stage of its condition. Corruption's Compulsion forces from the first cast.
@@ -40,15 +49,18 @@ class ForcedBurn:
     """What a failed resist against a resonance Compulsion forces into one cast.
 
     ``points`` is the share of her burn reach the band names (0 when she resisted). ``band``
-    is the band the roll landed in, None when staff authored none for the outcome. ``line``
-    is the sentence she is told when something was forced, empty otherwise.
+    is the band the roll landed in, None when staff authored none for the outcome (or for a
+    place). ``line`` is the sentence she is told when something was forced, empty otherwise.
+    ``from_place`` is True when a place supplied the resonance: she need not hold it, and
+    nothing is debited.
     """
 
     resonance: Resonance
     points: int
     check_result: CheckResult
-    band: CompulsionResistBand | None
+    band: ConditionStruggleBand | None
     line: str
+    from_place: bool = False
 
 
 def _forcing_stage_reached(compulsion_names_resonance: bool, instance: ConditionInstance) -> bool:
@@ -86,23 +98,29 @@ def _can_be_priced(sheet: CharacterSheet, resonance: Resonance) -> bool:
 
 
 def compelled_burn(
-    sheet: CharacterSheet, *, runtime_intensity: int, scene: Scene | None
+    sheet: CharacterSheet,
+    *,
+    runtime_intensity: int,
+    scene: Scene | None,
+    place_roll: CheckResult | None = None,
 ) -> ForcedBurn | None:
-    """Roll her resist against the resonance Compulsion on her and say what it forces.
+    """Her resist against the resonance Compulsion on her, and what it forces.
 
     None when nothing can be forced: no resonance Compulsion on her, a non-player character
     (NPCs never roll), a place or monster Compulsion still on its first stage, no resonance
     to press, no strain check designated (a burn would refuse the cast), or a burn of that
-    resonance that cannot be valued. Otherwise she rolls the Compulsion's check and the band
-    it lands in names the share of ``burn_ceiling(runtime_intensity)`` that is forced.
+    resonance that cannot be valued. Otherwise the condition's struggle band for the outcome
+    names the share of ``burn_ceiling(runtime_intensity)`` that is forced. ``place_roll`` is
+    the roll a place made against this cast: it is the one roll, and the Compulsion reads its
+    band from that outcome instead of rolling its own.
     """
     from world.checks.services import perform_check_with_modifiers  # noqa: PLC0415
-    from world.combat.compulsion import compulsion_band  # noqa: PLC0415
     from world.combat.services.encounter.config import get_strain_config  # noqa: PLC0415
     from world.conditions.control_loss import (  # noqa: PLC0415
         active_resonance_compulsion,
         compulsion_difficulty,
     )
+    from world.conditions.struggle_outcomes import condition_band_for  # noqa: PLC0415
     from world.magic.services.burn import burn_ceiling  # noqa: PLC0415
     from world.roster.services.activity import is_player_character  # noqa: PLC0415
 
@@ -121,12 +139,12 @@ def compelled_burn(
         return None
     if not _can_be_priced(sheet, resonance):
         return None
-    result = perform_check_with_modifiers(
+    result = place_roll or perform_check_with_modifiers(
         character,
         compulsion.check_type,
         target_difficulty=compulsion_difficulty(compulsion, instance, None),
     )
-    band = compulsion_band(compulsion, result.outcome)
+    band = condition_band_for(compulsion.condition_id, result.outcome)
     percent = band.forced_burn_percent if band is not None else 0
     points = burn_ceiling(runtime_intensity, config) * percent // 100
     return ForcedBurn(
@@ -134,8 +152,14 @@ def compelled_burn(
         points=points,
         check_result=result,
         band=band,
-        line=f"You fail to resist. {resonance.name} floods into your cast." if points > 0 else "",
+        line=FORCED_LINE.format(resonance=resonance.name) if points > 0 else "",
     )
+
+
+def larger_forced(*forced: ForcedBurn | None) -> ForcedBurn | None:
+    """The one forced part a cast takes: the largest that forces anything."""
+    forcing = [row for row in forced if row is not None and row.points > 0]
+    return max(forcing, key=lambda row: row.points, default=None)
 
 
 def with_forced_part(
@@ -147,12 +171,17 @@ def with_forced_part(
     merged: list[BurnPartRequest] = []
     found = False
     for part in parts:
-        if part.resonance.pk == forced.resonance.pk:
+        # A place's part is never hers: it stays its own part, and nothing is debited for it.
+        if part.resonance.pk == forced.resonance.pk and not forced.from_place:
             part = replace(part, points=part.points + forced.points, forced=True)  # noqa: PLW2901
             found = True
         merged.append(part)
     if not found:
-        merged.append(BurnPartRequest(forced.resonance, forced.points, forced=True))
+        merged.append(
+            BurnPartRequest(
+                forced.resonance, forced.points, forced=True, from_place=forced.from_place
+            )
+        )
     return tuple(merged)
 
 

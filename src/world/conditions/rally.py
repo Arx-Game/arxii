@@ -39,22 +39,33 @@ class RallyCheck:
     hold: ConditionInstance | None
 
 
-def rally_check(ally: ObjectDB) -> RallyCheck | None:  # noqa: OBJECTDB_PARAM - any afflicted body
+def rally_check(
+    ally: ObjectDB,  # noqa: OBJECTDB_PARAM - any afflicted body
+    *,
+    aimed: ConditionInstance | None = None,
+) -> RallyCheck | None:
     """The roll a Rally on *ally* makes, or None when there is nothing to roll.
 
     Against the worst hold on her (``rally_target_instance``) it is that hold's Break Free
-    check at its Break Free difficulty, which climbs with its severity. With no hold it is the
-    RALLIED surge tuning's check at ``RALLY_BASE_DIFFICULTY``, which only a fight uses.
+    check at its Break Free difficulty, which climbs with its severity. Against a place
+    condition it is the place's resist check at the difficulty the place sets (#3771). With
+    no hold it is the RALLIED surge tuning's check at ``RALLY_BASE_DIFFICULTY``, which only a
+    fight uses. ``aimed`` is a hold the Rally names, which it reaches instead of the worst.
     """
     from world.combat.constants import RALLY_BASE_DIFFICULTY, SurgeTriggerKind  # noqa: PLC0415
     from world.combat.surge_rolls import surge_tuning_for  # noqa: PLC0415
     from world.conditions.services import (  # noqa: PLC0415
         break_free_check_type,
         break_free_difficulty,
+        is_place_condition,
         rally_target_instance,
     )
 
-    hold = rally_target_instance(ally)
+    hold = aimed or rally_target_instance(ally)
+    if hold is not None and is_place_condition(hold.condition_id):
+        place_check = _place_rally_check(ally, hold)
+        if place_check is not None:
+            return place_check
     if hold is not None:
         check_type = break_free_check_type(hold.condition)
         if check_type is not None:
@@ -64,6 +75,65 @@ def rally_check(ally: ObjectDB) -> RallyCheck | None:  # noqa: OBJECTDB_PARAM - 
     if tuning is not None and tuning.check_type.is_active:
         return RallyCheck(tuning.check_type, RALLY_BASE_DIFFICULTY, None)
     return None
+
+
+def _place_rally_check(
+    ally: ObjectDB,  # noqa: OBJECTDB_PARAM - a rally may reach any afflicted body
+    hold: ConditionInstance,
+) -> RallyCheck | None:
+    """A Rally against a place condition rolls the place's resist check at its difficulty."""
+    from world.magic.services.place_conditions import place_difficulty_floor  # noqa: PLC0415
+    from world.magic.services.resonance_environment import (  # noqa: PLC0415
+        get_resonance_environment_config,
+    )
+
+    difficulty = place_difficulty_floor(ally, hold.condition_id)
+    check_type = get_resonance_environment_config().resist_check_type
+    if difficulty is None or check_type is None:
+        return None
+    return RallyCheck(check_type, difficulty, hold)
+
+
+def _rally_place_hold(
+    rallier: ObjectDB,  # noqa: OBJECTDB_PARAM - the rallier's body, for her name
+    hold: ConditionInstance,
+    row: RallyOutcomeAward,
+    *,
+    name: str,
+) -> str:
+    """A Rally that lands moves a place condition one level toward relief and tells her.
+
+    Rule 8 of #3771: a place condition moves only on a Critical Success or through a Rally,
+    one level per event, whatever the row's ease or bonus says.
+    """
+    from world.conditions.services import record_rally_landed  # noqa: PLC0415
+    from world.magic.constants import PLACE_LINE_GOOD_TONE  # noqa: PLC0415
+    from world.magic.services.place_conditions import (  # noqa: PLC0415
+        move_one_level,
+        rally_eased_lines,
+        tell_condition_change,
+    )
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+    if not row.lands:
+        return _MISSED_LINE
+    target = hold.target
+    # Read the template first: becoming Fortified deletes the instance.
+    template = hold.condition
+    record_rally_landed(hold)
+    reached = move_one_level(target.character_sheet, template)
+    if reached is None:
+        return f"You rally {name}, but they cannot get further clear here."
+    rallier_sheet = rallier.character_sheet
+    rallier_name = (
+        rallier.key if rallier_sheet is None else active_persona_for_sheet(rallier_sheet).name
+    )
+    rallier_line, ally_line = rally_eased_lines(rallier_name, name, target, template, reached)
+    tell_condition_change(target, ally_line, tone=PLACE_LINE_GOOD_TONE)
+    return f"Your Rally succeeds. {rallier_line}"
+
+
+_MISSED_LINE = "Your words don't seem to reach them."
 
 
 def apply_rally_to_hold(
@@ -79,15 +149,19 @@ def apply_rally_to_hold(
     of the rallier's relationship depth with her, the one bond measure), comes off the hold's
     severity, and at zero she is free. A landed rally is recorded (``record_rally_landed``).
     Then she rolls Break Free at once with the row's bonus, or the bonus waits for her next
-    Break Free. ``name`` is how the rallier sees her.
+    Break Free. ``name`` is how the rallier sees her. A place condition is moved one level
+    instead (``_rally_place_hold``), so a Rally in a scene and in a fight treat it alike.
     """
     from world.conditions.services import (  # noqa: PLC0415
         attempt_break_free,
         decay_condition_severity,
+        is_place_condition,
         record_rally_landed,
     )
     from world.magic.services.place_conditions import remember_shaken_off  # noqa: PLC0415
 
+    if is_place_condition(hold.condition_id):
+        return _rally_place_hold(rallier, hold, row, name=name)
     if row.lands:
         # Kept for the instance's life: a talked-down self it holds may now change back
         # (#4887). The bonus below is consumed; this is not.
@@ -112,7 +186,7 @@ def apply_rally_to_hold(
         return f"You rally {name}, easing {hold.condition.name} to severity {hold.severity}."
     if row.lands:
         return f"You rally {name}."
-    return "Your words don't seem to reach them."
+    return _MISSED_LINE
 
 
 def _bond_ease(rallier: ObjectDB, hold: ConditionInstance) -> int:  # noqa: OBJECTDB_PARAM

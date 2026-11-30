@@ -2,14 +2,11 @@
 
 from __future__ import annotations
 
-from functools import partial
 from typing import TYPE_CHECKING
 
 from actions.errors import ActionDispatchError
 from world.combat.constants import (
     ENTITY_TYPE_PC,
-    RALLY_MISSED_MESSAGE,
-    RALLY_RESULT_HEADING,
     ActionCategory,
     CombatAllegiance,
     OpponentStatus,
@@ -33,10 +30,7 @@ from world.scenes.constants import RoundStatus
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
-    from world.checks.types import CheckResult
     from world.combat.models import CombatEncounter, SurgeTuning
-    from world.conditions.models import ConditionTemplate
-    from world.magic.constants import PlaceStage
     from world.magic.models import KindledStrengthTier, Resonance
     from world.magic.types.kindling import KindledResonance
     from world.traits.models import CheckOutcome
@@ -331,10 +325,10 @@ def _resolve_rally(
     is the one Rally roll (``world.conditions.rally.rally_check``): against the worst hold on
     the ally, its Break Free check at its Break Free difficulty; with no hold, the RALLIED
     surge tuning's check at the base rally difficulty. With neither nothing is rolled and
-    nothing happens; the Required content dashboard lists a missing tuning. Against an ally
-    carrying a place condition (#3771) the roll meets at least the place's difficulty, and a
-    success also moves that condition (the worse stage first) one level and tells both of
-    them; the place condition is moved by that rule and not by the outcome rows.
+    nothing happens; the Required content dashboard lists a missing tuning. Against a place
+    condition (#3771) the roll is the place's resist check at the place's difficulty, and a
+    Rally that lands moves it one level and tells both of them (``apply_rally_to_hold``), the
+    same as outside a fight.
 
     The outcome's ``RallyOutcomeAward`` row says what lands: on the hold, the same ease and
     Break Free bonus a Rally outside a fight gives; in the fight, the Rally success condition
@@ -359,16 +353,18 @@ def _resolve_rolled_rally(
     from world.conditions.rally import apply_rally_to_hold, rally_check  # noqa: PLC0415
     from world.conditions.services import apply_condition  # noqa: PLC0415
     from world.conditions.struggle_outcomes import rally_outcome_for  # noqa: PLC0415
+    from world.magic.services.place_conditions import (  # noqa: PLC0415
+        reconcile_where_they_stand,
+    )
 
     ally_character = ally.character_sheet.character
-    place_condition, place_difficulty = _place_hold_on(ally)
+    # A scene that started after she arrived is honoured before the hold is read.
+    reconcile_where_they_stand(ally.character_sheet)
     check = rally_check(ally_character)
     if check is None:
         return
     hold = check.hold
-    if hold is not None and place_condition is not None and hold.condition_id == place_condition.pk:
-        hold = None  # a place condition moves by its own rule (#3771), not by outcome rows
-    difficulty = max(check.difficulty, place_difficulty)
+    difficulty = check.difficulty
     rally_result = roll_social_check(
         participant,
         check.check_type,
@@ -409,11 +405,6 @@ def _resolve_rolled_rally(
         _grant_free_dig_deeps(participant, ally)
     if row.restores_summon_morale:
         _restore_ally_summon_morale(participant, success_level)
-    if place_condition is not None:
-        if success_level >= 1:
-            _ease_place_hold(participant, ally, place_condition, rally_result)
-        else:
-            _tell_of_miss(participant, ally, rally_result.outcome, at_a_place=True)
     _surge_rallied_ally(
         participant,
         ally,
@@ -424,116 +415,6 @@ def _resolve_rolled_rally(
         resonance=named,
     )
     _kindle_rallied_resonance(participant, ally, named, rally_result.outcome)
-
-
-def _ease_place_hold(
-    participant: CombatParticipant,
-    ally: CombatParticipant,
-    place_condition: ConditionTemplate,
-    rally_result: CheckResult,
-) -> None:
-    """A landed Rally moves the ally's place condition one level and tells both (#3771)."""
-    from world.conditions.services import (  # noqa: PLC0415
-        rally_target_instance,
-        record_rally_landed,
-    )
-    from world.magic.services.place_conditions import move_one_level  # noqa: PLC0415
-
-    reached = rally_target_instance(ally.character_sheet.character, condition_id=place_condition.pk)
-    if reached is not None:
-        record_rally_landed(reached)
-    reached_stage = move_one_level(ally.character_sheet, place_condition)
-    if reached_stage is not None:
-        _tell_of_eased_hold(participant, ally, place_condition, reached_stage, rally_result.outcome)
-
-
-def _place_hold_on(ally: CombatParticipant) -> tuple[ConditionTemplate | None, int]:
-    """The place condition a Rally on ``ally`` moves, and the least difficulty it rolls.
-
-    Reconciles the ally first, so a scene that started after they arrived is honoured. Of two
-    place conditions the worse stage is the one moved. ``(None, 0)`` when they carry none.
-    """
-    from world.magic.services.place_conditions import (  # noqa: PLC0415
-        place_difficulty_floor,
-        reconcile_where_they_stand,
-        strongest_place_instance,
-    )
-
-    sheet = ally.character_sheet
-    character = sheet.character
-    reconcile_where_they_stand(sheet)
-    instance = strongest_place_instance(character)
-    if instance is None:
-        return None, 0
-    return instance.condition, place_difficulty_floor(character, instance.condition_id) or 0
-
-
-def _rally_heading(ally: CombatParticipant, outcome: CheckOutcome | None) -> str:
-    """The line that heads what a Rally on ``ally`` tells the rallier, with the result."""
-    heading = RALLY_RESULT_HEADING.format(name=persona_name_of(ally))
-    return heading if outcome is None else f"{heading}: {outcome.name}"
-
-
-def _tell_of_eased_hold(
-    rallier: CombatParticipant,
-    ally: CombatParticipant,
-    place_condition: ConditionTemplate,
-    reached: PlaceStage,
-    outcome: CheckOutcome | None,
-) -> None:
-    """Tell the rallier and the ally which level the Rally moved the ally to (#3771).
-
-    ``tell_condition_change`` sends them once the round's transaction commits, so a
-    rolled-back round says nothing.
-    """
-    from world.magic.constants import PLACE_LINE_GOOD_TONE  # noqa: PLC0415
-    from world.magic.services.place_conditions import (  # noqa: PLC0415
-        rally_eased_lines,
-        tell_condition_change,
-    )
-
-    ally_character = ally.character_sheet.character
-    rallier_character = rallier.character_sheet.character
-    rallier_line, ally_line = rally_eased_lines(
-        persona_name_of(rallier),
-        persona_name_of(ally),
-        ally_character,
-        place_condition,
-        reached,
-    )
-    for line in (_rally_heading(ally, outcome), rallier_line):
-        tell_condition_change(rallier_character, line, tone=PLACE_LINE_GOOD_TONE)
-    tell_condition_change(ally_character, ally_line, tone=PLACE_LINE_GOOD_TONE)
-
-
-def _tell_of_miss(
-    rallier: CombatParticipant,
-    ally: CombatParticipant,
-    outcome: CheckOutcome | None,
-    *,
-    at_a_place: bool,
-) -> None:
-    """Tell the rallier their Rally missed, once the round's transaction commits (#3771).
-
-    A miss against a place condition reads as a place warning, its heading as harm on a
-    Critical Failure.
-    """
-    from django.db import transaction  # noqa: PLC0415
-
-    from world.checks.constants import BOTCH_SUCCESS_LEVEL_MAX  # noqa: PLC0415
-    from world.magic.constants import PLACE_LINE_BAD_TONE, PLACE_LINE_FEED_KIND  # noqa: PLC0415
-
-    character = rallier.character_sheet.character
-    heading = _rally_heading(ally, outcome)
-    if not at_a_place:
-        lines = [heading, RALLY_MISSED_MESSAGE]
-    else:
-        warning = {"type": PLACE_LINE_FEED_KIND}
-        botched = outcome is not None and outcome.success_level <= BOTCH_SUCCESS_LEVEL_MAX
-        headed = {**warning, "tone": PLACE_LINE_BAD_TONE} if botched else warning
-        lines = [(heading, headed), (RALLY_MISSED_MESSAGE, warning)]
-    for line in lines:
-        transaction.on_commit(partial(character.msg, line))
 
 
 def _restore_ally_summon_morale(participant: CombatParticipant, success_level: int) -> None:

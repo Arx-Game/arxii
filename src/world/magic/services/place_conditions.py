@@ -21,6 +21,7 @@ from actions.constants import ActionCategory
 from world.character_sheets.models import CharacterSheet
 from world.checks.constants import BOTCH_SUCCESS_LEVEL_MAX, CRITICAL_SUCCESS_TIER_MIN_LEVEL
 from world.checks.services import difficulty_points, perform_check_with_modifiers
+from world.conditions.constants import BreakFreeOutcome
 from world.conditions.services import (
     advance_condition_severity,
     apply_condition,
@@ -42,26 +43,15 @@ from world.magic.constants import (
     PlaceStage,
     ResistResult,
 )
-from world.magic.models import AffinityInteraction, KindledStrengthTier, SceneConditionStage
+from world.magic.models import AffinityInteraction, SceneConditionStage
 from world.magic.services.acting_aura import acting_aura
-from world.magic.services.power_terms import kindled_cast_strength
-from world.magic.services.resonance_charge import (
-    place_charge_step,
-    place_resonance,
-    place_share_percent,
-)
+from world.magic.services.resonance_charge import place_charge_step, place_resonance
 from world.magic.services.resonance_checks import affinity_skill_terms
 from world.magic.services.resonance_environment import (
     get_resonance_environment_config,
     hold_until_she_leaves,
 )
-from world.magic.types.place_conditions import (
-    AbyssAdded,
-    AbyssDraw,
-    PlaceLine,
-    PlaceResist,
-    PlaceTest,
-)
+from world.magic.types.place_conditions import PlaceLine, PlaceResist, PlaceTest
 from world.scenes.interaction_services import get_active_scene, invalidate_active_scene_cache
 
 if TYPE_CHECKING:
@@ -70,9 +60,10 @@ if TYPE_CHECKING:
 
     from evennia.objects.models import ObjectDB
 
-    from world.checks.types import ExtraTraitTerm
+    from world.checks.types import CheckResult, ExtraTraitTerm
     from world.conditions.models import ConditionInstance, ConditionTemplate
     from world.magic.models import ResonanceChargeStep
+    from world.magic.services.forced_burn import ForcedBurn
     from world.magic.types.techniques import TechniqueUseResult
     from world.scenes.models import Scene
 
@@ -85,10 +76,6 @@ _WORSE_HARMS_LINE = "The Abyss has begun to devour your magic. Persist at your p
 # A pull that rides a cast of another affinity, or no cast, weakens nothing.
 _LATER_ADDS_LINE = "From now on a failed resist adds the Abyss."
 _LATER_HARMS_LINE = "From now on a failed resist harms you."
-_ADDED_LINE = "Abyssal magic has infected your working."
-_MORE_ADDED_LINE = "More of the Abyss has infected your working."
-_ADDED_POWER_LINE = "Your cast is stronger: +{power} power."
-_CORRUPTION_LINE = "You gain {amount} corruption."
 _HARM_LINE = "The Abyssal resonance here has attempted to devour you: {harm} damage."
 _UNCONSCIOUS_LINE = "You fall unconscious."
 _HEADING_LINE = "Resist: {result}"
@@ -748,6 +735,41 @@ def resists_for_cast(
     )
 
 
+def _roll_resist(
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - a character
+    sheet: CharacterSheet,
+    test: PlaceTest,
+    check_type_terms: Sequence[ExtraTraitTerm] = (),
+) -> tuple[CheckResult, int]:
+    """Roll the place's resist check for ``test`` and charge its fatigue: ``(roll, charged)``.
+
+    The one roll a place makes, for a cast, a pull and Break Free alike. It adds the caster
+    affinity's skill and the mental fatigue penalty, and charges the staff fatigue cost good
+    roll or bad.
+    """
+    config = get_resonance_environment_config()
+    check = perform_check_with_modifiers(
+        character,
+        config.resist_check_type,
+        difficulty_points(test.step.resist_difficulty_level),
+        fatigue_penalty=get_fatigue_penalty(sheet, ActionCategory.MENTAL),
+        extra_traits=(
+            *affinity_skill_terms(test.pairing.source_affinity),
+            *check_type_terms,
+        ),
+    )
+    charged = 0
+    # ``apply_fatigue`` charges at least one point, so a cost of none must not reach it.
+    if config.resist_fatigue_cost:
+        charged = apply_fatigue(
+            sheet, ActionCategory.MENTAL, config.resist_fatigue_cost, EffortLevel.MEDIUM
+        )
+    return check, charged
+
+
+_EASES = (BreakFreeOutcome.SHATTERED, BreakFreeOutcome.WEAKENED)
+
+
 @transaction.atomic
 def resist(
     character: ObjectDB,  # noqa: OBJECTDB_PARAM - a character
@@ -758,12 +780,13 @@ def resist(
 ) -> PlaceResist | None:
     """Roll ``character``'s resist against one place test and apply the result.
 
-    Reconciles first, so the roll reads the stage the running scene holds. The roll adds the
-    caster affinity's skill and the mental fatigue penalty, and charges the staff fatigue cost
-    good roll or bad. A Critical Success moves one level toward Fortified (the first stage
-    needs a running scene). A Critical Failure in the first stage worsens it. Anything else
-    holds. Nothing is sent: the caller sends the lines once it knows what followed
-    (``finish_place_resists``, ``settle_cast_place_resists``, ``tell_place_resists``).
+    Reconciles first, so the roll reads the stage the running scene holds. What the outcome
+    does to the stage is the place condition's struggle row (``ConditionStruggleBand``), the
+    same rows Break Free reads, else the place's own rule (``default_place_break_free``): one
+    level toward Fortified only on a Critical Success (the first stage needs a running scene),
+    a Critical Failure in the first stage worsens it, anything else holds. Nothing is sent:
+    the caller sends the lines once it knows what followed (``finish_place_resists``,
+    ``settle_cast_place_resists``, ``tell_place_resists``).
 
     Args:
         character: Who rolls.
@@ -775,6 +798,8 @@ def resist(
         The roll, or None when nothing was rolled: the place no longer tests them for this
         pairing, they are Fortified, or the place condition could not be laid.
     """
+    from world.conditions.struggle_outcomes import place_break_free_effect  # noqa: PLC0415
+
     sheet = _sheet_of(character)
     if sheet is None:
         return None
@@ -784,35 +809,22 @@ def resist(
     )
     if current is None or current.instance is None:
         return None
-    config = get_resonance_environment_config()
-    check = perform_check_with_modifiers(
-        character,
-        config.resist_check_type,
-        difficulty_points(current.step.resist_difficulty_level),
-        fatigue_penalty=get_fatigue_penalty(sheet, ActionCategory.MENTAL),
-        extra_traits=(
-            *affinity_skill_terms(current.pairing.source_affinity),
-            *check_type_terms,
-        ),
-    )
-    charged = 0
-    # ``apply_fatigue`` charges at least one point, so a cost of none must not reach it.
-    if config.resist_fatigue_cost:
-        charged = apply_fatigue(
-            sheet, ActionCategory.MENTAL, config.resist_fatigue_cost, EffortLevel.MEDIUM
-        )
+    check, charged = _roll_resist(character, sheet, current, check_type_terms)
     result = _result_of(check.success_level)
+    effect, _amount = place_break_free_effect(
+        current.pairing.place_condition_id, check.outcome, check.success_level
+    )
     moved_to = None
-    if result == ResistResult.CRITICAL_SUCCESS:
+    if effect in _EASES:
         moved_to = _ease(sheet, current.pairing, current.instance, scene)
-    elif result == ResistResult.CRITICAL_FAILURE and current.stage == PlaceStage.FIRST:
+    elif effect == BreakFreeOutcome.STRENGTHENED and current.stage == PlaceStage.FIRST:
         moved_to = _deepen(sheet, current.pairing, current.instance, scene)
     stage_after = moved_to or current.stage
     change_line = ""
     if stage_after == PlaceStage.FORTIFIED != current.stage:
         change_line = _FORTIFIED_LINE.format(condition=current.instance.condition.name)
     elif stage_after != current.stage:
-        verb = "eases" if result == ResistResult.CRITICAL_SUCCESS else "worsens"
+        verb = "eases" if effect in _EASES else "worsens"
         instance = current.instance
         change_line = f"{instance.condition.name} {verb} to {_stage_name(instance)}."
     return _recomposed(
@@ -824,6 +836,7 @@ def resist(
             severe=current.stage == PlaceStage.SECOND and result in _FAILURES,
             fatigue_charged=charged,
             change_line=change_line,
+            check_result=check,
         ),
         scope=scope,
     )
@@ -868,46 +881,75 @@ def tell_deferred_place_resists(
         tell_place_resists(character, technique_result.place_resists)
 
 
-def abyss_for_cast(
+def place_forced_burn(
     sheet: CharacterSheet,
-    resisted: PlaceResist,
-) -> AbyssDraw | None:
-    """The resonance a failed resist adds to a cast, and the cast power it adds.
+    resists: Sequence[PlaceResist],
+    runtime_intensity: int,
+) -> ForcedBurn | None:
+    """What a place forces into a cast as a burn part (#3771, #5347), or None.
 
-    The resonance is the one of the place's affinity the room holds most of. The power is its
-    kindled cast power at the strength of the room's step, counted at the character's share of
-    that affinity there (``place_share_percent``, which may pass 100). A Critical Failure
-    reads the next strength rank up, or the step's own when none is written above it; the
-    corruption it brings grows with that power (``AbyssDraw.corruption_intensity``).
-
-    The caller decides whether the roll adds anything (``severe`` on a pairing that
-    corrupts) and scales the power by the affinity's worth roll.
-
-    Returns:
-        None when the room holds no such resonance, its step kindles none, or the place adds
-        no share to the character.
+    One way a place puts its resonance into a cast: the forced burn. A resist against a
+    corrupting place's second stage reads its place condition's struggle row for the roll's
+    outcome; that row's ``forced_burn_percent`` of ``burn_ceiling(runtime_intensity)`` is
+    forced into the cast whether she meant it or not. The place supplies the resonance (the
+    one of the place's affinity the room holds most of), so she need hold none of it and
+    nothing is debited from her balance. The part joins the burn's one ceiling and one
+    strain roll, and all of it is past the safe amount, so the containment roll settles it.
+    A cast takes one forced part: the largest a roll forces. None when no roll forces any,
+    no strain check is designated (a burn would refuse the cast), or the room holds no
+    resonance of the place's affinity.
     """
+    from world.combat.services.encounter.config import get_strain_config  # noqa: PLC0415
+    from world.conditions.struggle_outcomes import condition_band_for  # noqa: PLC0415
+    from world.magic.services.burn import burn_ceiling  # noqa: PLC0415
+    from world.magic.services.forced_burn import FORCED_LINE, ForcedBurn  # noqa: PLC0415
+
     room = sheet.character.location
-    if room is None:
+    config = get_strain_config()
+    if room is None or config.strain_check_type_id is None:
         return None
-    resonance = place_resonance(room, resisted.test.pairing.environment_affinity)
-    tier = resisted.test.step.kindled_strength
-    if resonance is None or tier is None:
-        return None
-    share = place_share_percent(sheet, resonance.affinity)
-    if share is None:
-        return None
-    failure_strength = kindled_cast_strength(resonance, tier)
-    if resisted.result == ResistResult.CRITICAL_FAILURE:
-        higher = [row for row in KindledStrengthTier.objects.all() if row.rank > tier.rank]
-        tier = min(higher, key=lambda row: row.rank, default=tier)
-    strength = kindled_cast_strength(resonance, tier)
-    return AbyssDraw(
-        resonance=resonance,
-        power=strength * share // 100,
-        strength=strength,
-        failure_strength=failure_strength,
+    best: ForcedBurn | None = None
+    for resisted in resists:
+        pairing = resisted.test.pairing
+        check = resisted.check_result
+        if (
+            check is None
+            or pairing.kind != AffinityInteractionKind.CORRUPT
+            or resisted.stage_before != PlaceStage.SECOND
+        ):
+            continue
+        band = condition_band_for(pairing.place_condition_id, check.outcome)
+        percent = band.forced_burn_percent if band is not None else 0
+        points = burn_ceiling(runtime_intensity, config) * percent // 100
+        resonance = place_resonance(room, pairing.environment_affinity)
+        if points <= 0 or resonance is None or (best is not None and best.points >= points):
+            continue
+        best = ForcedBurn(
+            resonance=resonance,
+            points=points,
+            check_result=check,
+            band=None,
+            line=FORCED_LINE.format(resonance=resonance.name),
+            from_place=True,
+        )
+    return best
+
+
+def place_roll_for_cast(
+    resists: Sequence[PlaceResist], affinity_id: int | None
+) -> CheckResult | None:
+    """The roll a place made against this cast, which also decides a Compulsion (#5347).
+
+    One resist roll per cast: when a place tested the cast, its roll is the one roll, and a
+    Compulsion on her reads its band from that outcome instead of rolling its own. The roll
+    for the cast resonance's affinity is preferred, else the first the cast made.
+    """
+    rolled = [resisted for resisted in resists if resisted.check_result is not None]
+    match = next(
+        (row for row in rolled if row.test.pairing.source_affinity_id == affinity_id),
+        rolled[0] if rolled else None,
     )
+    return match.check_result if match is not None else None
 
 
 def harm_from_place(
@@ -1004,41 +1046,24 @@ def finish_place_resists(
 def settle_cast_place_resists(
     character: ObjectDB,  # noqa: OBJECTDB_PARAM - a character
     resists: Sequence[PlaceResist],
-    added: AbyssAdded | None = None,
     *,
     tell: bool = True,
 ) -> tuple[PlaceResist, ...]:
     """Settle the rolls of a cast that happened, and send their lines.
 
-    The roll that drew the Abyss says so, with the power and corruption it brought. A failed
-    second-stage resist of a place that does not corrupt harms the caster now, after the cast.
+    A failed second-stage resist of a place that does not corrupt harms the caster now,
+    after the cast. What a corrupting place forced into the cast is told with the burn
+    (``announce_burn``), not here.
 
     Args:
         character: The caster.
         resists: The cast's rolls, already worded for it (``resists_for_cast``).
-        added: What was drawn into the cast, or None.
         tell: False when the caller sends the lines itself (``tell_place_resists``), after
             the line that shows the cast.
 
     Returns:
         ``resists`` in order, as the caster read them.
     """
-    if added is not None:
-        critical = added.resisted.result == ResistResult.CRITICAL_FAILURE
-        headline = _MORE_ADDED_LINE if critical else _ADDED_LINE
-        lines = [PlaceLine(headline, card_style=PlaceCardStyle.STRONG)]
-        if added.power:
-            power = _ADDED_POWER_LINE.format(power=added.power)
-            lines.append(_good(power, PlaceCardStyle.GAIN))
-        if added.corruption:
-            corruption = _CORRUPTION_LINE.format(amount=added.corruption)
-            lines.append(_bad(corruption, PlaceCardStyle.HARM))
-        resists = tuple(
-            _recomposed(resisted, effect_lines=tuple(lines))
-            if resisted is added.resisted
-            else resisted
-            for resisted in resists
-        )
     settled = _harmed(character, resists)
     if tell:
         tell_place_resists(character, settled)

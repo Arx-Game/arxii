@@ -4,7 +4,10 @@ The struggle rolls are Break Free, Rally, the resist as a condition is laid on h
 feeding restraint (``world.magic.services.feeding``). Each turns its roll's outcome into an
 effect through a row staff author per outcome tier (the ``OutcomeTierAward`` pattern):
 ``BreakFreeOutcomeAward``, ``RallyOutcomeAward``, ``ApplicationResistAward`` and
-``FeedingRestraintAward``.
+``FeedingRestraintAward``. A condition may own its own rows, one per outcome
+(``ConditionStruggleBand``, #5347): Break Free reads them first, and a cast's resist reads
+their forced share. A place condition with none follows its own rule
+(``default_place_break_free``), never the general rows.
 
 The defaults below are the tables these rolls used to hard-code, keyed by the outcome's
 success level, so a fresh database plays exactly as before until staff edit a row.
@@ -25,6 +28,7 @@ if TYPE_CHECKING:
     from world.conditions.models import (
         ApplicationResistAward,
         BreakFreeOutcomeAward,
+        ConditionStruggleBand,
         RallyOutcomeAward,
     )
     from world.traits.models import CheckOutcome
@@ -49,6 +53,50 @@ def default_break_free(success_level: int) -> dict[str, Any]:
     if success_level > _CRITICAL_FAILURE:
         return {"result": BreakFreeOutcome.HELD, "severity_amount": 0}
     return {"result": BreakFreeOutcome.STRENGTHENED, "severity_amount": 1}
+
+
+def default_place_break_free(success_level: int) -> tuple[str, int]:
+    """A place condition's Break Free with no row of its own (#3771 rule 8, #5347).
+
+    It moves one level toward relief only on a Critical Success (or through a Rally); an
+    ordinary success holds; a Critical Failure worsens it to the second stage. The general
+    rows are never read for a place condition, since they ease on an ordinary success.
+    """
+    from world.checks.constants import (  # noqa: PLC0415
+        BOTCH_SUCCESS_LEVEL_MAX,
+        CRITICAL_SUCCESS_TIER_MIN_LEVEL,
+    )
+
+    if success_level >= CRITICAL_SUCCESS_TIER_MIN_LEVEL:
+        return BreakFreeOutcome.WEAKENED, 1
+    if success_level <= BOTCH_SUCCESS_LEVEL_MAX:
+        return BreakFreeOutcome.STRENGTHENED, 1
+    return BreakFreeOutcome.HELD, 0
+
+
+def place_break_free_effect(
+    condition_id: int, outcome: CheckOutcome | None, success_level: int
+) -> tuple[str, int]:
+    """What a struggle outcome does to a place condition: its own row, else its own rule.
+
+    The place's resist on a cast and Break Free against it both read this, so one set of
+    rows moves the stage. A place condition moves one level whatever the amount says.
+    """
+    band = condition_band_for(condition_id, outcome)
+    if band is not None and band.break_free_result:
+        return band.break_free_result, band.break_free_severity
+    return default_place_break_free(success_level)
+
+
+def condition_band_for(
+    condition_id: int, outcome: CheckOutcome | None
+) -> ConditionStruggleBand | None:
+    """The struggle band ``condition_id`` owns for ``outcome``, or None when staff wrote none."""
+    from world.conditions.models import ConditionStruggleBand  # noqa: PLC0415
+
+    if outcome is None:
+        return None
+    return ConditionStruggleBand.objects.filter(condition_id=condition_id, outcome=outcome).first()
 
 
 def default_rally(success_level: int) -> dict[str, Any]:

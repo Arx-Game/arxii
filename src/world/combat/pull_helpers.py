@@ -47,6 +47,7 @@ if TYPE_CHECKING:
         CombatPullResolvedEffect,
     )
     from world.covenants.perks.context import SituationContext
+    from world.magic.models import Technique
     from world.magic.types.burn import BurnResult
     from world.magic.types.magic_skills import CastCheck
     from world.magic.types.pull import (
@@ -583,6 +584,20 @@ def _with_style_skill(sheet: CharacterSheet, trait_ids: tuple[int, ...]) -> tupl
     return tuple(dict.fromkeys([*trait_ids, fit.style.skill.pk]))
 
 
+def _place_tests_cast(sheet: CharacterSheet, technique: Technique) -> bool:
+    """Whether a place tests this cast's affinity where she stands (#3771, #5347)."""
+    from world.magic.services.place_conditions import place_tests  # noqa: PLC0415
+    from world.magic.specialization.services import cast_resonance_for  # noqa: PLC0415
+
+    character = sheet.character
+    resonance = cast_resonance_for(character, technique, None)
+    if resonance is None:
+        return False
+    return any(
+        test.pairing.source_affinity_id == resonance.affinity_id for test in place_tests(character)
+    )
+
+
 def _resolve_combat_burn(
     cast_pull: CastPullDeclaration,
     *,
@@ -600,6 +615,9 @@ def _resolve_combat_burn(
     ``forcible`` is True for a pull declared with a cast or a clash contribution: only then
     does her resist against a resonance Compulsion roll, and a failed one adds a forced part
     (#5347). A pull declared on its own, and an automatic defensive pull, are never forced.
+    One resist roll per cast: when a place tests the cast's affinity, its roll at resolution
+    is the cast's one roll and decides what is forced (``_place_burn_in_a_fight``), so the
+    Compulsion does not roll here.
 
     Raises:
         ActionDispatchError(BURN_UNAVAILABLE): No strain check type is designated.
@@ -630,7 +648,9 @@ def _resolve_combat_burn(
     # fallback for a fight whose room has none.
     scene = get_active_scene(sheet.character.location) or participant.encounter.scene
     forced = (
-        compelled_burn(sheet, runtime_intensity=stats.intensity, scene=scene) if forcible else None
+        compelled_burn(sheet, runtime_intensity=stats.intensity, scene=scene)
+        if forcible and not _place_tests_cast(sheet, technique)
+        else None
     )
     parts = with_forced_part(cast_pull.burn_parts, forced)
     if sum(part.points for part in parts) <= 0:

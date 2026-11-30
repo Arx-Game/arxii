@@ -659,6 +659,7 @@ def _charged_rooms_world(  # noqa: PLR0915 - one place and everything staff writ
         ConditionCheckModifierFactory,
         ConditionConditionInteractionFactory,
         ConditionStageFactory,
+        ConditionStruggleBandFactory,
         ConditionTemplateFactory,
         DamageTypeFactory,
         HarmConditionFactory,
@@ -778,6 +779,15 @@ def _charged_rooms_world(  # noqa: PLR0915 - one place and everything staff writ
                 condition=fortified, other_condition=place, trigger=trigger, outcome=outcome
             )
         pairs[affinity] = (place, fortified)
+    # The corrupting place's condition owns its struggle rows (#5347): a failed resist at its
+    # second stage forces the place's resonance into the cast. No Break Free result, so the
+    # place condition's own rule moves its stage.
+    for outcome_name, percent in (("Failure", 50), ("Critical Failure", 100)):
+        ConditionStruggleBandFactory(
+            condition=pairs[primal][0],
+            outcome=ensure_canonical_check_outcome(outcome_name),
+            forced_burn_percent=percent,
+        )
     for affinity, kind in (
         (primal, AffinityInteractionKind.CORRUPT),
         (celestial, AffinityInteractionKind.REJECT),
@@ -5111,6 +5121,7 @@ def _abyss_compulsion(fighter_id: int, resonance_name: str) -> tuple[str, str]:
     from world.conditions.factories import (  # noqa: PLC0415
         CompulsionFactory,
         CompulsionResistBandFactory,
+        ConditionStruggleBandFactory,
         ConditionTemplateFactory,
     )
     from world.conditions.models import (  # noqa: PLC0415
@@ -5161,6 +5172,10 @@ def _abyss_compulsion(fighter_id: int, resonance_name: str) -> tuple[str, str]:
                 compulsion=compulsion,
                 outcome=ensure_canonical_check_outcome(outcome),
                 result=CompulsionResult.COMPULSION_ACTS,
+            )
+            ConditionStruggleBandFactory(
+                condition=template,
+                outcome=ensure_canonical_check_outcome(outcome),
                 forced_burn_percent=percent,
             )
     if not ConditionInstance.objects.filter(target=character, condition=template).exists():

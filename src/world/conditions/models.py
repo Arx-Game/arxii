@@ -2855,27 +2855,6 @@ class CompulsionResistBand(SharedMemoryModel):
             "resolution applies it."
         ),
     )
-    break_free_result = models.CharField(
-        max_length=20,
-        choices=BreakFreeOutcome.choices,
-        blank=True,
-        help_text=(
-            "What Break Free at this outcome does to the condition (#5353). Blank uses the "
-            "general Break Free outcome rows."
-        ),
-    )
-    break_free_severity = models.PositiveSmallIntegerField(
-        default=0,
-        help_text="Severity an Eases result takes off, or a Worsens result adds.",
-    )
-    forced_burn_percent = models.PositiveSmallIntegerField(
-        default=0,
-        validators=[MaxValueValidator(100)],
-        help_text=(
-            "The share of her reach this band burns into her cast whether she meant to or "
-            "not. 0 means none."
-        ),
-    )
 
     class Meta:
         verbose_name = "Compulsion Resist Band"
@@ -2915,6 +2894,71 @@ class CompulsionResistBand(SharedMemoryModel):
 
     def __str__(self) -> str:
         return f"{self.compulsion}: {self.outcome.name}"
+
+
+class ConditionStruggleBand(SharedMemoryModel):
+    """What one struggle outcome does to one condition (#5347, #3771).
+
+    A set of rows owned by one condition, one per roll outcome, like a Compulsion's resist
+    bands. Break Free reads ``break_free_result`` (blank falls back: a place condition to its
+    own rule, every other condition to the general ``BreakFreeOutcomeAward`` rows). A cast's
+    resist reads ``forced_burn_percent``: against a resonance Compulsion on this condition, or
+    against this place condition at its second stage, the share of her burn reach the outcome
+    forces into the cast. A place condition moves one level per event whatever the severity
+    column says.
+    """
+
+    condition = models.ForeignKey(
+        ConditionTemplate,
+        on_delete=models.CASCADE,
+        related_name="struggle_bands",
+        help_text="The condition this band belongs to. Set by staff in its inline.",
+    )
+    outcome = models.ForeignKey(
+        "arxii.CheckOutcome",
+        on_delete=models.PROTECT,
+        related_name="+",
+        help_text="The roll outcome this band answers. Staff pick it.",
+    )
+    break_free_result = models.CharField(
+        max_length=20,
+        choices=BreakFreeOutcome.choices,
+        blank=True,
+        help_text=(
+            "What Break Free at this outcome does to the condition. Blank uses the general "
+            "Break Free outcome rows, or for a place condition its own rule (one level toward "
+            "Fortified only on a Critical Success, a Critical Failure worsens)."
+        ),
+    )
+    break_free_severity = models.PositiveSmallIntegerField(
+        default=0,
+        help_text=(
+            "Severity an Eases result takes off, or a Worsens result adds. A place condition "
+            "moves one level instead."
+        ),
+    )
+    forced_burn_percent = models.PositiveSmallIntegerField(
+        default=0,
+        validators=[MaxValueValidator(100)],
+        help_text=(
+            "The share of her reach this outcome burns into her cast whether she meant to or "
+            "not. 0 means none."
+        ),
+    )
+
+    class Meta:
+        verbose_name = "Condition Struggle Band"
+        verbose_name_plural = "Condition Struggle Bands"
+        ordering = ["condition", "outcome__success_level"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["condition", "outcome"],
+                name="unique_struggle_band_per_condition_outcome",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.condition.name}: {self.outcome.name}"
 
 
 class ControlLossTrigger(SharedMemoryModel):

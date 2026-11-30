@@ -139,7 +139,9 @@ def safe_amount(  # noqa: PLR0913 - one cast's inputs, all keyword
     With T the points the burn reached over every resonance and A the Abyssal points it
     reached, ``safe = floor(the Abyss's share of the pulled threads x T) + max(control -
     intensity, 0) x StrainConfig.safe_burn_per_spare_control`` and ``surplus = max(0, A -
-    safe)``. A cast that is ``waived`` (a non-lethal combat encounter) has no surplus. A game
+    safe)``. A part a place forced into the cast (``from_place``, #3771) is all past the safe
+    amount: it is left out of T and of the safe share, and its Abyssal points join the surplus
+    whole. A cast that is ``waived`` (a non-lethal combat encounter) has no surplus. A game
     with no Abyssal affinity has none either.
     """
     from world.combat.services.encounter.config import get_strain_config  # noqa: PLC0415
@@ -150,8 +152,14 @@ def safe_amount(  # noqa: PLR0913 - one cast's inputs, all keyword
     if abyss is None or burn is None:
         return SafeAmount(0, spare_control, spare, 0, 0, waived)
     in_threads, total = thread_abyss_amounts(sheet, threads, abyss)
-    reached = burn.reached
-    abyss_reached = burn.reached_by_affinity().get(abyss.pk, 0)
+    own = [part for part in burn.parts if not part.from_place]
+    reached = sum(part.reached for part in own)
+    own_abyss = sum(part.reached for part in own if part.resonance.affinity_id == abyss.pk)
+    place_abyss = sum(
+        part.reached
+        for part in burn.parts
+        if part.from_place and part.resonance.affinity_id == abyss.pk
+    )
     safe = safe_points(
         abyssal_in_threads=in_threads, total_in_threads=total, reached=reached, spare=spare
     )
@@ -159,8 +167,8 @@ def safe_amount(  # noqa: PLR0913 - one cast's inputs, all keyword
         thread_share_percent=in_threads * _PERCENT // total if total > 0 else 0,
         spare_control=spare_control,
         safe=safe,
-        abyss_reached=abyss_reached,
-        surplus=0 if waived else max(0, abyss_reached - safe),
+        abyss_reached=own_abyss + place_abyss,
+        surplus=0 if waived else max(0, own_abyss - safe) + place_abyss,
         waived=waived,
     )
 

@@ -92,13 +92,14 @@ from world.combat.factories import (
     ThreatPoolEntryFactory,
     ThreatPoolFactory,
 )
-from world.combat.models import CombatOpponent, CombatPull, CombatRoundAction
+from world.combat.models import CombatOpponent, CombatPull, CombatRoundAction, StrainBurnReach
 from world.combat.services import (
     add_participant,
     begin_declaration_phase,
     movement_use,
     resolve_round,
 )
+from world.combat.services.encounter.config import get_strain_config
 from world.conditions.constants import (
     BLEED_OUT_SEED_TEMPLATE_NAME,
     UNCONSCIOUS_CONDITION_NAME,
@@ -116,6 +117,7 @@ from world.conditions.factories import (
     ConditionInstanceFactory,
     ConditionModifierEffectFactory,
     ConditionStageFactory,
+    ConditionStruggleBandFactory,
     ConditionTemplateFactory,
     DamageSuccessLevelMultiplierFactory,
     DamageTypeFactory,
@@ -177,6 +179,7 @@ from world.scenes.factories import SceneFactory
 from world.scenes.models import SceneActionRequest
 from world.scenes.tests.cast_test_helpers import grant_technique, make_benign_castable_technique
 from world.skills.factories import MagicSkillFactory
+from world.traits.constants import CANONICAL_OUTCOME_LEVELS
 from world.traits.factories import (
     CheckOutcomeFactory,
     CheckSystemSetupFactory,
@@ -216,8 +219,13 @@ NO_PENALTY = "This cast has no penalty."
 FORTIFIED_LINE = "You are Fortified against Pulled Instincts for the rest of the scene."
 WORSE_ADDS = "The Abyss is seeping into your magic. Persist at your peril."
 NOTHING_ADDED = "Nothing is added to this cast."
-ADDED = "Abyssal magic has infected your working."
-MORE_ADDED = "More of the Abyss has infected your working."
+#: What a failed second-stage resist forces into the cast (#5347): the place's resonance as a
+#: burn part, told as every forced burn is, all of it past the safe margin.
+FORCED = "You fail to resist. Dread floods into your cast."
+PUSHED = "You pushed the Abyss past the safe margin. You roll to contain it."
+#: The place condition's own struggle rows: the share of her burn reach a failed second-stage
+#: resist forces, of a ceiling of 10 (intensity 20 at the default 0.50 a point).
+FORCED_PERCENT = {"Failure": 50, "Critical Failure": 100}
 HARMED_BY = "The Abyssal resonance here has attempted to devour you:"
 HARMED = f"{HARMED_BY} 10 damage."
 #: A Critical Failure at 14 health: the harm stops at 1, so 13 health is lost.
@@ -239,9 +247,6 @@ _PLACE_LINE_STARTS = (
     "Nothing is added",
     "The Abyss is seeping",
     "The Abyss has begun",
-    "Abyssal magic has infected",
-    "More of the Abyss",
-    "Your cast is stronger",
     "From now on",
     "You are Fortified against",
     "You fall unconscious",
@@ -250,9 +255,7 @@ _PLACE_LINE_STARTS = (
 
 def is_place_line(line: str) -> bool:
     """Whether a told line is one a place writes about a roll or a change of stage."""
-    if line.startswith(_PLACE_LINE_STARTS) or (
-        line.startswith("You gain ") and "corruption" in line
-    ):
+    if line.startswith(_PLACE_LINE_STARTS):
         return True
     return line.endswith(" is unchanged.") or " eases to " in line or " worsens to " in line
 
@@ -356,6 +359,15 @@ class _PlaceWorld:
         config.resist_check_type = self.resist_check
         config.resist_fatigue_cost = 3
         config.save()
+        # A place's forced burn rides the burn's strain roll (#5347); every outcome reaches all.
+        strain = get_strain_config()
+        strain.strain_check_type = CheckTypeFactory(name="Push Hard")
+        strain.save()
+        for name in CANONICAL_OUTCOME_LEVELS:
+            StrainBurnReach.objects.update_or_create(
+                outcome_tier=ensure_canonical_check_outcome(name),
+                defaults={"reach_percent": 100},
+            )
 
         self.pulled, self.fortified_instincts = self.place_condition(
             "Pulled Instincts", "Overrun", PRIMAL_WARNING, "Fortified Instincts"
@@ -366,6 +378,14 @@ class _PlaceWorld:
         self.primal_pairing = self.pairing(
             self.primal, AffinityInteractionKind.CORRUPT, self.pulled, self.fortified_instincts
         )
+        # Staff's struggle rows for the corrupting place's condition: what a failed resist at
+        # its second stage forces. No Break Free result, so its own rule moves the stage.
+        for outcome_name, percent in FORCED_PERCENT.items():
+            ConditionStruggleBandFactory(
+                condition=self.pulled,
+                outcome=ensure_canonical_check_outcome(outcome_name),
+                forced_burn_percent=percent,
+            )
         self.devoured = HarmConditionFactory(
             name="Devoured Grace",
             damage_type_name=DamageTypeFactory(name="Spirit").name,
@@ -882,43 +902,39 @@ class ResistingInBothStages(_AbyssalPlace):
                 self.assertEqual(self.health(who), 50)
 
     def test_the_second_stage_row_of_each_result(self) -> None:
+        """A failed second-stage resist forces the place's own resonance into the cast as a burn
+        part (#5347): she is told it was forced, it is past the safe margin, and it corrupts."""
         rows = (
             ("Critical Success", [NO_PENALTY, EASES], 1),
             ("Success", [NOTHING_ADDED], 2),
             ("Partial Success", [NOTHING_ADDED], 2),
-            ("Failure", [ADDED], 2),
-            ("Critical Failure", [MORE_ADDED], 2),
+            ("Failure", [], 2),
+            ("Critical Failure", [], 2),
         )
         for index, (result, lines, stage_after) in enumerate(rows):
             with self.subTest(result=result):
                 who = self.arrive(f"Second{index}")
                 self.cast_resisting(who, self.briar, "Critical Failure")
+                since = self.listen(who)
 
                 cast = self.cast_resisting(who, self.briar, result)
 
-                drew = result in ("Failure", "Critical Failure")
-                if drew:
-                    # The power and corruption lines name what the ledger and the
-                    # character's corruption show.
-                    (power,) = [
-                        entry["amount"]
-                        for entry in cast["power_ledger"]["entries"]
-                        if entry["source_label"] == "The Abyss"
-                    ]
-                    expected = [
-                        *lines,
-                        f"Your cast is stronger: +{power} power.",
-                        f"You gain {self.corruption(who)} corruption.",
-                    ]
-                    styles = ["plain", "strong", "gain", "harm", "muted"]
-                else:
-                    expected = lines
-                    styles = ["plain"] * (len(lines) + 1) + ["muted"]
-                self.assertEqual(self.place_lines(cast), resisted(result, *expected))
-                self.assertEqual(self.card_styles(cast), styles)
+                forced = result in FORCED_PERCENT
+                self.assertEqual(self.place_lines(cast), resisted(result, *lines))
+                self.assertEqual(self.card_styles(cast), ["plain"] * (len(lines) + 1) + ["muted"])
                 self.assertEqual(self.stage_of(who, self.pulled), stage_after)
                 self.assertEqual(self.fatigue(who), 6)
-                self.assertEqual(self.corruption(who) > 0, drew)
+                told = self.heard(who, since)
+                self.assertEqual(FORCED in told, forced, told)
+                self.assertEqual(PUSHED in told, forced, told)
+                if forced:
+                    self.assertIn(
+                        f"You stoke {FORCED_PERCENT[result] // 10} of "
+                        f"{FORCED_PERCENT[result] // 10} Dread resonance.",
+                        told,
+                    )
+                    self.assertIn(PUSHED, cast["technique_result"]["containment_lines"])
+                self.assertEqual(self.corruption(who) > 0, forced)
 
     def test_a_typed_cast_reads_the_result_lines(self) -> None:
         """The resist lines arrive together after the cast's own line, each in the tone the
@@ -1020,7 +1036,7 @@ class ResistingInBothStages(_AbyssalPlace):
             orrin, since, "Resist: Failure", FATIGUE, "Resist: Critical Failure", FATIGUE
         )
         told = "\n".join(self.heard(orrin, since))
-        for drawn_or_dealt in (ADDED, MORE_ADDED, HARMED_BY, "stronger", "corruption"):
+        for drawn_or_dealt in (FORCED, PUSHED, HARMED_BY, "stoke"):
             self.assertNotIn(drawn_or_dealt, told)
 
     def test_a_caster_with_both_conditions_rolls_once_for_each_affinity(self) -> None:
@@ -1230,47 +1246,52 @@ class TheSecondStage(_AbyssalPlace):
             effect_handlers, "apply_resolved_damage", wraps=effect_handlers.apply_resolved_damage
         )
 
-    @staticmethod
-    def drawn(cast: dict) -> list[int]:
-        """The amounts of the power ledger lines the drawn Abyss adds."""
-        return [
-            entry["amount"]
-            for entry in cast["power_ledger"]["entries"]
-            if entry["source_label"] == "The Abyss"
-        ]
+    def held_dread(self, character) -> int:
+        """Her balance of the room's Dread: the place supplies what it forces, so none is spent."""
+        row = CharacterResonance.objects.filter(
+            character_sheet=character.sheet_data, resonance=self.dread
+        ).first()
+        return row.balance if row is not None else 0
 
-    def test_a_failed_primal_cast_is_stronger_and_corrupts_one_with_no_abyss_in_her(
+    def test_a_failed_primal_cast_forces_the_place_resonance_into_one_with_no_abyss_in_her(
         self,
     ) -> None:
+        """Rules 5 and 19, and the ruling of 2026-11-30 ("the place supplies it"): the place
+        forces its own Dread into the cast as a burn part though she holds none, and corrupts
+        her. Nothing is debited from her."""
         hollis = self.hollis()
         self.at_the_second_stage(hollis, self.briar)
+        since = self.listen(hollis)
         steady = self.cast_resisting(hollis, self.briar, "Success")
-        self.assertEqual(self.drawn(steady), [])
+        self.assertNotIn(FORCED, self.heard(hollis, since))
         self.assertEqual(self.corruption(hollis), 0)
+        since = self.listen(hollis)
 
         failed = self.cast_resisting(hollis, self.briar, "Failure")
 
+        told = self.heard(hollis, since)
+        self.assertIn(FORCED, told)
+        self.assertIn("You stoke 5 of 5 Dread resonance.", told)
+        self.assertIn(PUSHED, told)
         self.assertGreater(failed["power_ledger"]["total"], steady["power_ledger"]["total"])
-        self.assertEqual(len(self.drawn(failed)), 1)
         self.assertGreater(self.corruption(hollis), 0)
-        self.assertNotTold(hollis, "Dread")
+        self.assertEqual(self.held_dread(hollis), 0)
 
-    def test_a_critical_failure_adds_more_power_and_more_corruption(self) -> None:
-        """Assumption 27: a second-stage Critical Failure differs from a Failure in amount,
-        a stronger addition and more corruption. The made-up strengths double from Strong to
-        Blazing, so the power doubles and the corruption, charged in proportion, does too."""
+    def test_a_critical_failure_forces_more(self) -> None:
+        """Assumption 27: a second-stage Critical Failure differs from a Failure in amount: the
+        place condition's rows force 50 and 100 percent of a ceiling of 10."""
         sefa = self.sefa()
         self.at_the_second_stage(sefa, self.briar)
-        failed = self.cast_resisting(sefa, self.briar, "Failure")
+        since = self.listen(sefa)
+        self.cast_resisting(sefa, self.briar, "Failure")
         after_failure = self.corruption(sefa)
+        self.assertIn("You stoke 5 of 5 Dread resonance.", self.heard(sefa, since))
+        since = self.listen(sefa)
 
-        botched = self.cast_resisting(sefa, self.briar, "Critical Failure")
+        self.cast_resisting(sefa, self.briar, "Critical Failure")
 
-        (small,) = self.drawn(failed)
-        (large,) = self.drawn(botched)
-        self.assertGreater(small, 0)
-        self.assertEqual(large, 2 * small)
-        self.assertEqual(self.corruption(sefa) - after_failure, 2 * after_failure)
+        self.assertIn("You stoke 10 of 10 Dread resonance.", self.heard(sefa, since))
+        self.assertGreater(self.corruption(sefa) - after_failure, after_failure)
 
     def test_the_share_the_room_adds_makes_an_abyssal_cast_corrupt_in_full(self) -> None:
         """Rules 19 and 20: 30 percent Abyssal is light elsewhere and full with 20 added.
@@ -1285,13 +1306,8 @@ class TheSecondStage(_AbyssalPlace):
 
         self.cast(sefa, self.grip)
         chosen = self.corruption(sefa) - elsewhere
-        self.cast_resisting(sefa, self.briar, "Critical Failure")
-        before = self.corruption(sefa)
-        self.cast_resisting(sefa, self.briar, "Failure")
 
         self.assertEqual((elsewhere, chosen), (2, 20))
-        # Assumption 37: the added Abyss is charged as an Abyssal cast of the same intensity.
-        self.assertEqual(self.corruption(sefa) - before, chosen)
 
     def test_a_failed_celestial_cast_harms_and_never_corrupts(self) -> None:
         orrin = self.orrin()
@@ -1947,11 +1963,11 @@ class RallyingInAFight(_PlaceFightCase):
     def test_a_landed_rally_moves_the_worse_condition_and_the_main_action_still_resolves(
         self,
     ) -> None:
-        """Review Focus 1: with both conditions, the worse stage moves first."""
+        """Review Focus 1: with both conditions, the worse stage moves first. The one Rally
+        reaches one hold, the worst, and moves a place condition one level (#5347)."""
         sefa = self.caster("Sefa", celestial=40, primal=40, abyssal=20)
         self.enter(sefa)
         self.cast_resisting(sefa, self.rebuke, "Critical Failure")
-        self.in_conflict(sefa)
         self.fight(sefa, self.helper)
 
         action = self.declare_main_action_and_rally("Success")
@@ -1961,11 +1977,8 @@ class RallyingInAFight(_PlaceFightCase):
 
         self.assertEqual(self.stage_of(sefa, self.beset), 1)
         self.assertEqual(self.stage_of(sefa, self.pulled), 1)
-        self.assertConflictUntouched(sefa)
         self.assertTold(sefa, "Hollis rallies you. Beset Grace eases to Uneasy.")
-        self.assertTold(
-            self.helper, "Your Rally on Sefa: Success\nSefa's Beset Grace eases to Uneasy."
-        )
+        self.assertTold(self.helper, "Your Rally succeeds. Sefa's Beset Grace eases to Uneasy.")
         self.assertLess(self.gristle_health(), 5000)
 
     def test_a_failed_rally_moves_nothing_and_the_main_action_still_resolves(self) -> None:
@@ -1978,7 +1991,7 @@ class RallyingInAFight(_PlaceFightCase):
 
         self.assertEqual(self.stage_of(sefa, self.pulled), 2)
         self.assertNotTold(sefa, "rallies you")
-        self.assertTold(self.helper, f"Your Rally on Sefa: Failure\n{RALLY_MISSED}")
+        self.assertTold(self.helper, RALLY_MISSED)
         self.assertLess(self.gristle_health(), 5000)
 
     def test_break_free_in_a_fight_is_once_a_turn_and_costs_no_turn(self) -> None:

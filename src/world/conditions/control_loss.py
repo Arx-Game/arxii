@@ -334,7 +334,11 @@ def _break_free_fields(instance: ConditionInstance) -> dict[str, str | int | Non
 
 def _forced_burn_bands(compulsion: Compulsion) -> list[ForcedBurnBand]:
     """The outcomes that force part of her burn reach into a cast, the mildest miss first."""
-    bands = compulsion.bands.filter(forced_burn_percent__gt=0).select_related("outcome")
+    from world.conditions.models import ConditionStruggleBand  # noqa: PLC0415
+
+    bands = ConditionStruggleBand.objects.filter(
+        condition_id=compulsion.condition_id, forced_burn_percent__gt=0
+    ).select_related("outcome")
     return [
         ForcedBurnBand(outcome_name=band.outcome.name, forced_burn_percent=band.forced_burn_percent)
         for band in sorted(bands, key=lambda b: -b.outcome.success_level)

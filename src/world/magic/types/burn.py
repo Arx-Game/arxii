@@ -34,12 +34,15 @@ class BurnValuation:
 class BurnPartRequest:
     """One resonance she asks to burn into a cast, and how many points of it (#5347).
 
-    ``forced`` is set only by a Compulsion's failed resist, never by a player's request.
+    ``forced`` is set only by a failed resist (a Compulsion's or a place's), never by a
+    player's request. ``from_place`` marks a place's forced part: the place supplies the
+    resonance, so no balance caps it and nothing is debited for it (#3771, #5347).
     """
 
     resonance: Resonance
     points: int
     forced: bool = False
+    from_place: bool = False
 
 
 @dataclass(frozen=True)
@@ -48,7 +51,8 @@ class BurnPartResult:
 
     ``capped`` is the request after the balance left once the pull's own cost is paid and
     after its share of the one ceiling. ``reached`` is the burn's reach percent of
-    ``capped`` and is the only amount debited from this resonance.
+    ``capped`` and is the only amount debited from this resonance; a ``from_place`` part
+    (the place supplied it) is capped by the ceiling alone and debits nothing.
     """
 
     resonance: Resonance
@@ -57,6 +61,7 @@ class BurnPartResult:
     reached: int
     valuation: BurnValuation
     forced: bool = False
+    from_place: bool = False
 
     @property
     def strain_units(self) -> int:

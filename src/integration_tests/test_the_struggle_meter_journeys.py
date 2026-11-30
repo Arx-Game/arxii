@@ -43,11 +43,10 @@ from world.combat.models import MovementConfig
 from world.combat.services import resolve_round
 from world.conditions.constants import BreakFreeMode, BreakFreeOutcome, TreatmentTargetKind
 from world.conditions.factories import (
-    CompulsionFactory,
-    CompulsionResistBandFactory,
     ConditionCategoryFactory,
     ConditionInstanceFactory,
     ConditionStageFactory,
+    ConditionStruggleBandFactory,
     ConditionTemplateFactory,
     TreatmentTemplateFactory,
 )
@@ -188,12 +187,11 @@ class BreakingFreeReadsTheMeter(_HeldByACharm):
 
 
 class BreakingFreeOfACompulsion(_HeldByACharm):
-    """Rule 2: a condition with a Compulsion reads that Compulsion's own bands."""
+    """Rule 2: a condition reads its own struggle rows (``ConditionStruggleBand``)."""
 
-    def test_the_compulsions_band_decides_and_the_general_row_does_not(self) -> None:
-        compulsion = CompulsionFactory(condition=self.charm)
-        CompulsionResistBandFactory(
-            compulsion=compulsion,
+    def test_the_conditions_own_row_decides_and_the_general_row_does_not(self) -> None:
+        ConditionStruggleBandFactory(
+            condition=self.charm,
             outcome=outcome("Success"),
             break_free_result=BreakFreeOutcome.STRENGTHENED,
             break_free_severity=2,
@@ -205,8 +203,7 @@ class BreakingFreeOfACompulsion(_HeldByACharm):
         self.assertEqual(severity_of(self.hold), 7)
 
     def test_a_band_that_names_no_break_free_result_falls_back_to_the_rows(self) -> None:
-        compulsion = CompulsionFactory(condition=self.charm)
-        CompulsionResistBandFactory(compulsion=compulsion, outcome=outcome("Success"))
+        ConditionStruggleBandFactory(condition=self.charm, outcome=outcome("Success"))
         self.staff_set_break_free("Success", BreakFreeOutcome.WEAKENED, 3)
 
         self.break_free_at("Success")

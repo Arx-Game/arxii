@@ -33,6 +33,7 @@ from world.conditions.factories import (
     CompulsionFactory,
     CompulsionResistBandFactory,
     ConditionInstanceFactory,
+    ConditionStruggleBandFactory,
     ConditionTemplateFactory,
 )
 from world.conditions.services import apply_condition, get_condition_instance, remove_condition
@@ -78,6 +79,10 @@ class _ACompelledCaster(_BurningResonance):
             compulsion=self.compulsion,
             outcome=CheckOutcome.objects.get(name="Failure"),
             result=CompulsionResult.COMPULSION_ACTS,
+        )
+        ConditionStruggleBandFactory(
+            condition=self.compulsion_condition,
+            outcome=CheckOutcome.objects.get(name="Failure"),
             forced_burn_percent=60,
         )
         feeling = PropertyFactory()
@@ -235,8 +240,8 @@ class ACompulsionThatWantsAResonanceIsReadInTheFight(_CompelledMira):
             compulsion=compulsion,
             outcome=self.failure,
             result=CompulsionResult.COMPULSION_ACTS,
-            forced_burn_percent=60,
         )
+        ConditionStruggleBandFactory(condition=fever, outcome=self.failure, forced_burn_percent=60)
         # Berserk wants an attack and would be the card shown, so it is lifted first.
         remove_condition(self.mira, self.berserk)
         apply_condition(self.mira, fever, severity=2, duration_rounds=3)

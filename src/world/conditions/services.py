@@ -4737,23 +4737,22 @@ def break_free_effect(
 ) -> tuple[str, int]:
     """What a Break Free roll's outcome does to *instance*: ``(BreakFreeOutcome, amount)``.
 
-    A condition carrying a Compulsion reads that Compulsion's resist band for the outcome
-    when the band names a Break Free result (#5353); every other condition, and a band that
-    leaves it blank, reads the general Break Free outcome rows staff author.
+    A condition reads its own struggle band for the outcome first, when the band names a
+    Break Free result (``ConditionStruggleBand``, #5353, #5347). A place condition with none
+    follows its own rule (#3771 rule 8: one level toward relief only on a Critical Success);
+    every other condition reads the general Break Free outcome rows staff author.
     """
-    from world.conditions.models import CompulsionResistBand  # noqa: PLC0415
-    from world.conditions.struggle_outcomes import break_free_outcome_for  # noqa: PLC0415
+    from world.conditions.struggle_outcomes import (  # noqa: PLC0415
+        break_free_outcome_for,
+        condition_band_for,
+        place_break_free_effect,
+    )
 
-    if outcome is not None:
-        band = (
-            CompulsionResistBand.objects.filter(
-                compulsion__condition_id=instance.condition_id, outcome=outcome
-            )
-            .exclude(break_free_result="")
-            .first()
-        )
-        if band is not None:
-            return band.break_free_result, band.break_free_severity
+    if is_place_condition(instance.condition_id):
+        return place_break_free_effect(instance.condition_id, outcome, success_level)
+    band = condition_band_for(instance.condition_id, outcome)
+    if band is not None and band.break_free_result:
+        return band.break_free_result, band.break_free_severity
     row = break_free_outcome_for(outcome, success_level)
     return row.result, row.severity_amount
 
@@ -4938,10 +4937,13 @@ def _bearer_round_context(instance: ConditionInstance) -> "RoundContext | None":
     return get_active_round_context(sheet)
 
 
-def _break_free_from_place(instance: ConditionInstance) -> BreakFreeResult:
-    """Break Free against a place condition: the place's own resist roll (#3771).
+def _place_break_free_result(instance: ConditionInstance) -> BreakFreeResult:
+    """Break Free against a place condition: the place's resist roll, read through the same
+    struggle rows as every condition (#3771, #5347).
 
-    ``resist`` applies the result table and moves the stage, so this only reports it.
+    The place sets the roll (its resist check at the room's difficulty), and the outcome
+    reads the place condition's ``ConditionStruggleBand`` row, else its own rule, through
+    ``resist``, which moves the stage one level. This only reports what it did.
     """
     from world.magic.constants import (  # noqa: PLC0415
         PlaceRollScope,
@@ -4998,7 +5000,7 @@ def attempt_break_free(
     perform_check, apply tiered outcome. Called by both BreakFreeAction (PC) and
     the periodic tick (NPC). The limit is one try a turn in a fight or scene round,
     else one a minute (``resist_attempt_spent``). A place condition rolls the
-    place's resist instead of the outcome map (#3771).
+    place's resist check and reads the same struggle rows (#3771, #5347).
 
     Args:
         extra_modifiers: Caller-provided modifiers (goals, magic, etc.).
@@ -5031,7 +5033,7 @@ def attempt_break_free(
         stamp_resist_attempt(instance)
 
     if is_place_condition(template.pk):
-        return _break_free_from_place(instance)
+        return _place_break_free_result(instance)
 
     check_type = break_free_check_type(template)
     if check_type is None:

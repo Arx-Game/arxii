@@ -2097,7 +2097,8 @@ def _lock_pull_resonances(
     names = {pull_payer(t, payers).pk: pull_payer(t, payers).name for t in threads}
     if burn is not None:
         for part in burn.parts:
-            if part.reached > 0:
+            # A place's forced part is supplied by the place and debits nothing (#3771).
+            if part.reached > 0 and not part.from_place:
                 costs[part.resonance.pk] = costs.get(part.resonance.pk, 0) + part.reached
                 names.setdefault(part.resonance.pk, part.resonance.name)
     held = {

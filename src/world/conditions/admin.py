@@ -34,6 +34,7 @@ from world.conditions.models import (
     ConditionResonanceEffect,
     ConditionStage,
     ConditionStageOnEntry,
+    ConditionStruggleBand,
     ConditionTemplate,
     ControlLossBand,
     ControlLossTrigger,
@@ -183,6 +184,19 @@ class CompulsionInline(admin.StackedInline):
     model = Compulsion
     extra = 0
     autocomplete_fields = ["check_type", "resonance"]
+
+
+class ConditionStruggleBandInline(admin.TabularInline):
+    """What each struggle outcome does to this condition (#5347): its Break Free result and
+    the share of her reach a failed resist forces into a cast. A place condition's rows are
+    authored here; none falls back to the general rows, or for a place condition to its own
+    rule."""
+
+    model = ConditionStruggleBand
+    formset = OneRowPerFormSet
+    extra = 0
+    verbose_name_plural = "Struggle outcomes"
+    autocomplete_fields = ["outcome"]
 
 
 # =============================================================================
@@ -441,6 +455,7 @@ class ConditionTemplateAdmin(admin.ModelAdmin):
         ConditionDamageDealtModifierInline,
         ConditionDamageOverTimeInline,
         ConditionResonanceEffectInline,
+        ConditionStruggleBandInline,
         ConditionDamageInteractionInline,
         ConditionConditionInteractionInline,
     ]

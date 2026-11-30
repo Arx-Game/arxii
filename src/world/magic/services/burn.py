@@ -160,10 +160,15 @@ def _capped_shares(
     ceiling: int,
     pull_costs: Mapping[int, int],
 ) -> list[int]:
-    """What each part burns once its own balance and the one shared ceiling cap it."""
+    """What each part burns once its own balance and the one shared ceiling cap it.
+
+    A place's forced part is not hers, so no balance caps it: only the ceiling does.
+    """
     capped_by_part = [
         max(
-            min(
+            part.points
+            if part.from_place
+            else min(
                 part.points,
                 _available_balance(sheet, part.resonance, pull_costs.get(part.resonance.pk, 0)),
             ),
@@ -232,6 +237,7 @@ def resolve_burn(
                 reached=reached,
                 valuation=value_burn(sheet, part.resonance, reached),
                 forced=part.forced,
+                from_place=part.from_place,
             )
         )
     return BurnResult(
@@ -279,6 +285,7 @@ def capped_burn(
                 reached=share,
                 valuation=_priced(sheet, part.resonance, share),
                 forced=part.forced,
+                from_place=part.from_place,
             )
             for part, share in zip(parts, shares, strict=True)
         ),
