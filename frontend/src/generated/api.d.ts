@@ -33363,6 +33363,15 @@ export interface components {
       /** @description Intensity/potency affecting modifier scaling */
       readonly severity: number;
       readonly effective_severity: number;
+      /**
+       * @description The full length of the struggle meter the card draws severity against (#5353).
+       *
+       *     Severity is the struggle meter: Break Free, Rally and treatment move it down, and at
+       *     zero she is free. The bar's full length is the condition's highest stage threshold,
+       *     or its present severity when that is higher (a condition with no stages draws a full
+       *     bar until it moves).
+       */
+      readonly severity_scale: number;
       readonly duration_type: string;
       /** @description Rounds until expiration, if duration is rounds */
       readonly rounds_remaining: number | null;
@@ -47175,7 +47184,6 @@ export interface components {
       readonly reactions_used: number | null;
       readonly dodge_plan: components['schemas']['DodgePlan'] | null;
       readonly compulsion: components['schemas']['Compulsion'] | null;
-      readonly steady_plan: components['schemas']['SteadyPlan'] | null;
       readonly dig_deep: components['schemas']['DigDeepOffer'] | null;
       readonly call_up: components['schemas']['CallUpFightOffer'] | null;
       readonly strike_weapons: components['schemas']['StrikeWeaponOption'][] | null;
@@ -54577,13 +54585,6 @@ export interface components {
      * @enum {string}
      */
     StatusF08Enum: 'active' | 'inactive' | 'completed' | 'cancelled';
-    /** @description The viewer's own steady plan (#4802). Schema-only. */
-    SteadyPlan: {
-      enabled: boolean;
-      cost_line: string;
-      bonus_hint: string;
-      capability_name: string;
-    };
     /** @description What the panel's send or dismiss reports back. */
     StewardActionResult: {
       detail: string;

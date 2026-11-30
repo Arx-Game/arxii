@@ -2831,7 +2831,7 @@ export function YourTurn({
     setManeuverError(null);
     try {
       const result = await dispatchManeuver({
-        registryKey: 'combat_rally',
+        registryKey: 'rally',
         kwargs: {
           ally_participant_id: allyId,
           ...(rallyResonanceId !== '' ? { resonance_id: parseInt(rallyResonanceId, 10) } : {}),
@@ -3235,10 +3235,9 @@ export function YourTurn({
         dispatchAction={dispatchAction}
         onDispatched={refreshEncounter}
       />
-      {(myParticipantSelf?.dodge_plan || myParticipantSelf?.steady_plan) && (
+      {myParticipantSelf?.dodge_plan && (
         <DodgePlanPanel
           plan={myParticipantSelf.dodge_plan}
-          steadyPlan={myParticipantSelf.steady_plan}
           currentPositionId={actorPositionId}
           isLocked={isLocked}
           dispatchAction={dispatchAction}

@@ -587,15 +587,6 @@ class StrikeWeaponOptionSerializer(serializers.Serializer):
     )
 
 
-class SteadyPlanSerializer(serializers.Serializer):
-    """The viewer's own steady plan (#4802). Schema-only."""
-
-    enabled = serializers.BooleanField()
-    cost_line = serializers.CharField()
-    bonus_hint = serializers.CharField()
-    capability_name = serializers.CharField()
-
-
 class CallUpFightOfferSerializer(serializers.Serializer):
     """Her gift's substance she can call up this round, beside Dig deep (#5018); read-only."""
 
@@ -702,7 +693,6 @@ class ParticipantSerializer(serializers.ModelSerializer):
     reactions_used = serializers.SerializerMethodField(required=False)
     dodge_plan = serializers.SerializerMethodField()
     compulsion = serializers.SerializerMethodField()
-    steady_plan = serializers.SerializerMethodField()
     dig_deep = serializers.SerializerMethodField()
     call_up = serializers.SerializerMethodField()
     strike_weapons = serializers.SerializerMethodField()
@@ -735,7 +725,6 @@ class ParticipantSerializer(serializers.ModelSerializer):
             "reactions_used",
             "dodge_plan",
             "compulsion",
-            "steady_plan",
             "dig_deep",
             "call_up",
             "strike_weapons",
@@ -914,25 +903,6 @@ class ParticipantSerializer(serializers.ModelSerializer):
         character = obj.character_sheet.character
         summary = compulsion_summary(obj, _context_active_conditions(character, self.context))
         return serialize_compulsion_summary(summary)
-
-    @extend_schema_field(SteadyPlanSerializer(allow_null=True))
-    def get_steady_plan(self, obj: CombatParticipant) -> dict[str, Any] | None:
-        """The viewer's own steady plan; None for anyone else or when nothing lets her steady."""
-        if not self._is_viewers_own(obj):
-            return None
-        from world.combat.models import MovementConfig  # noqa: PLC0415
-        from world.combat.services.reactions import steady_capability_value  # noqa: PLC0415
-
-        capability = steady_capability_value(obj)
-        if capability <= 0:
-            return None
-        config = MovementConfig.objects.cached_singleton()
-        return {
-            "enabled": obj.steady_enabled,
-            "cost_line": f"{config.steady_anima_cost} anima each",
-            "bonus_hint": f"+{capability}",
-            "capability_name": config.steadying_capability.name,
-        }
 
     def _is_viewers_own(self, obj: CombatParticipant) -> bool:
         """True when the requesting account plays this participant's character."""

@@ -56,9 +56,8 @@ export function ConditionDetailModal({ id }: ConditionDetailModalProps) {
             Source: {condition.source_description}
           </p>
         )}
+        <SeverityMeter severity={condition.severity} scale={condition.severity_scale} />
         <dl className="grid grid-cols-2 gap-1 text-xs">
-          <dt className="text-muted-foreground">Severity</dt>
-          <dd className="text-right font-mono">{condition.severity}</dd>
           {condition.stacks > 1 && (
             <>
               <dt className="text-muted-foreground">Stacks</dt>
@@ -71,5 +70,39 @@ export function ConditionDetailModal({ id }: ConditionDetailModalProps) {
         </dl>
       </div>
     </>
+  );
+}
+
+interface SeverityMeterProps {
+  severity: number;
+  scale: number;
+}
+
+/**
+ * Severity as the struggle meter (#5353): Break Free, a Rally and treatment move it down,
+ * and at zero she is free.
+ */
+function SeverityMeter({ severity, scale }: SeverityMeterProps) {
+  const full = Math.max(scale, severity, 1);
+  const percent = Math.round((severity / full) * 100);
+  return (
+    <div className="space-y-1 text-xs" data-testid="condition-modal-severity">
+      <div className="flex justify-between">
+        <span className="text-muted-foreground">Severity</span>
+        <span className="font-mono">
+          {severity} / {full}
+        </span>
+      </div>
+      <div
+        role="meter"
+        aria-label="Severity"
+        aria-valuemin={0}
+        aria-valuemax={full}
+        aria-valuenow={severity}
+        className="h-2 w-full overflow-hidden rounded bg-muted"
+      >
+        <div className="h-full rounded bg-destructive" style={{ width: `${percent}%` }} />
+      </div>
+    </div>
   );
 }

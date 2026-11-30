@@ -327,7 +327,6 @@ function makeParticipant(
     reactions_used: null,
     dodge_plan: null,
     compulsion: null,
-    steady_plan: null,
     dig_deep: null,
     call_up: null,
     strike_weapons: null,
@@ -2956,7 +2955,7 @@ describe('YourTurn — rally/succor maneuver pickers (#3381)', () => {
     await userEvent.click(confirmBtn);
 
     expect(mockManeuverMutateAsync).toHaveBeenCalledWith({
-      registryKey: 'combat_rally',
+      registryKey: 'rally',
       kwargs: { ally_participant_id: 4 },
     });
   });
@@ -2992,7 +2991,7 @@ describe('YourTurn — rally/succor maneuver pickers (#3381)', () => {
     await userEvent.click(screen.getByTestId('rally-confirm-btn'));
 
     expect(mockManeuverMutateAsync).toHaveBeenCalledWith({
-      registryKey: 'combat_rally',
+      registryKey: 'rally',
       kwargs: { ally_participant_id: 4, resonance_id: 32 },
     });
   });

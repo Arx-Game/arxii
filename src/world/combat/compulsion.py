@@ -479,10 +479,14 @@ def _resist(
     """
     from world.checks.services import perform_check_with_modifiers  # noqa: PLC0415
     from world.combat.services.reactions import try_steady  # noqa: PLC0415
+    from world.conditions.services import struggle_situation  # noqa: PLC0415
 
     character = participant.character_sheet.character
     first = perform_check_with_modifiers(
-        character, compulsion.check_type, target_difficulty=difficulty
+        character,
+        compulsion.check_type,
+        target_difficulty=difficulty,
+        situation_ctx=struggle_situation(character),
     )
     name = _name(participant)
     _tell_room(
@@ -511,23 +515,20 @@ def _resist(
 
 
 def _steady_line(steady: SteadyResult, *, name: str, difficulty: int) -> str:
-    """The steady round line, from what the steadying did: its bonus, roll and anima paid.
+    """The steady round line, from what the rally's steadying did: bonus, roll, anima paid.
 
-    "Tomas steadies Mira (+6). Resist compulsion vs 36: Success. Tomas spends 4 anima;
-    their next reaction this round is harder." With nothing paid the spend is left out.
+    "Tomas's rally steadies Mira (+6). Resist compulsion vs 36: Success. Tomas spends 4
+    anima." With nothing paid the spend is left out.
     """
     steadier = _name(steady.steadier)
     roll = steady.check_result
     line = (
-        f"{steadier} steadies {name} ({steady.bonus:+d}). "
+        f"{steadier}'s rally steadies {name} ({steady.bonus:+d}). "
         f"{roll.check_type.name} vs {difficulty}: {_outcome_name(roll)}."
     )
     if steady.anima_paid:
-        return (
-            f"{line} {steadier} spends {steady.anima_paid} anima; "
-            "their next reaction this round is harder."
-        )
-    return f"{line} {steadier}'s next reaction this round is harder."
+        return f"{line} {steadier} spends {steady.anima_paid} anima."
+    return line
 
 
 def _apply_band(

@@ -32,6 +32,7 @@ const conditionFixture = {
   name: 'Bleeding',
   description: 'Losing blood each round.',
   severity: 3,
+  severity_scale: 6,
   stage_name: 'Deep Wound',
 };
 
@@ -136,6 +137,17 @@ describe('DeepLinkModalHost', () => {
     });
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(screen.getByText('Bleeding')).toBeInTheDocument();
+  });
+
+  it('draws severity as a meter against its scale', () => {
+    const { store } = renderHost();
+    act(() => {
+      store.dispatch(openDeepLink({ modal: 'condition', id: 7 }));
+    });
+    expect(screen.getByTestId('condition-modal-severity')).toHaveTextContent('3 / 6');
+    const meter = screen.getByRole('meter', { name: 'Severity' });
+    expect(meter).toHaveAttribute('aria-valuenow', '3');
+    expect(meter).toHaveAttribute('aria-valuemax', '6');
   });
 
   it('shows the condition source line when source_description is set', () => {

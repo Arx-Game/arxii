@@ -209,52 +209,47 @@ def _resolve_rally(
     participant: CombatParticipant,
     action: CombatRoundAction,
 ) -> ActionOutcome:
-    """Resolve a declared rally — inspire an ally (#2015).
+    """Resolve a declared Rally: the one Rally action's fight half (#2015, #5353, #5354).
 
-    Rolls the check the ``RALLIED`` ``SurgeTuning`` names (#4737, #4739). With no such
-    tuning nothing is rolled and nothing happens; the Required content dashboard lists the
-    missing tuning. On success, applies the condition ``SocialManeuverConfig``
-    designates as Rally's success condition (Inspired) to the ally. On a great success
-    (SL>=3), also restores morale to ally-side summon opponents: success level x the
-    rallier's Rally morale (the maneuver effect catalog, #4783).
-
-    Whatever the roll, the ally then gets a rolled surge (#4737): the Rally check's outcome
-    picks the band, so a better rally never surges the ally less.
+    The roll is the one Rally roll (``world.conditions.rally.rally_check``): against the worst
+    hold on the ally, its Break Free check at its Break Free difficulty; with no hold, the
+    RALLIED surge tuning's check at the base rally difficulty. With neither nothing is rolled
+    and nothing happens; the Required content dashboard lists a missing tuning. The outcome's
+    ``RallyOutcomeAward`` row says what lands: on the hold, the same ease and Break Free bonus
+    a Rally outside a fight gives; in the fight, the Rally success condition (Inspired), free
+    dig deeps, and allied summons' morale. Whatever the roll, the ally then gets a rolled
+    surge (#4737): the outcome picks the band, so a better rally never surges her less.
     """
     outcome = ActionOutcome(entity_type=ENTITY_TYPE_PC, entity_label=str(participant))
-    surge_tuning = surge_tuning_for(SurgeTriggerKind.RALLIED, warn=False)
-    # An inactive check type counts as unset, the same rule Taunt follows.
-    if surge_tuning is not None and surge_tuning.check_type.is_active:
-        _resolve_tuned_rally(participant, action, surge_tuning)
+    ally = action.focused_ally_target
+    if ally is not None:
+        _resolve_rolled_rally(participant, action, ally)
     return outcome
 
 
-def _resolve_tuned_rally(
-    participant: CombatParticipant, action: CombatRoundAction, surge_tuning: SurgeTuning
+def _resolve_rolled_rally(
+    participant: CombatParticipant, action: CombatRoundAction, ally: CombatParticipant
 ) -> None:
-    """Apply the effects of a rally when its check is configured."""
-    from world.combat.constants import (  # noqa: PLC0415
-        RALLY_BASE_DIFFICULTY,
-        RALLY_GREAT_SUCCESS_LEVEL,
-    )
+    """Roll the one Rally roll and apply its outcome row in the fight."""
     from world.combat.services.encounter.config import (  # noqa: PLC0415
         get_social_maneuver_config,
     )
-    from world.conditions.services import (  # noqa: PLC0415
-        apply_condition,
-        rally_target_instance,
-        record_rally_landed,
-    )
+    from world.conditions.rally import apply_rally_to_hold, rally_check  # noqa: PLC0415
+    from world.conditions.services import apply_condition  # noqa: PLC0415
+    from world.conditions.struggle_outcomes import rally_outcome_for  # noqa: PLC0415
 
+    ally_character = ally.character_sheet.character
+    check = rally_check(ally_character)
+    if check is None:
+        return
     rally_result = roll_social_check(
         participant,
-        surge_tuning.check_type,
-        RALLY_BASE_DIFFICULTY,
+        check.check_type,
+        check.difficulty,
         # A strained compulsion resist (#4802) lands its penalty on the rally roll.
         extra_modifiers=-action.compulsion_penalty,
     )
     success_level = rally_result.success_level or 0
-    ally = action.focused_ally_target
     # #5124: the Rally's own roll earns what the act feeds (an ally encouraged).
     award_rolled(
         participant,
@@ -265,41 +260,37 @@ def _resolve_tuned_rally(
         check_type=rally_result.check_type,
     )
     # Read before this Rally writes anything: a resonance she kindles does not surge itself.
-    named = action.rally_resonance if ally is not None else None
-    kindled_tier = _kindled_tier_of(ally, named) if ally is not None and named else None
-    if success_level >= 1 and ally is not None:
-        # The rally reaches whatever grips her, as the out-of-combat rally does (#4887):
-        # an Audere talked-down self it holds may change back once Audere ends.
-        reached = rally_target_instance(ally.character_sheet.character)
-        if reached is not None:
-            record_rally_landed(reached)
-        # Apply the designated success condition (Inspired) to the ally.
+    named = action.rally_resonance
+    kindled_tier = _kindled_tier_of(ally, named) if named else None
+    row = rally_outcome_for(rally_result.outcome, success_level)
+    rallier_character = participant.character_sheet.character
+    if check.hold is not None:
+        rallier_character.msg(
+            apply_rally_to_hold(rallier_character, check.hold, row, name=persona_name_of(ally))
+        )
+    if row.inspires:
         inspired = get_social_maneuver_config().rally_success_condition
         if inspired is not None:
             apply_condition(
-                ally.character_sheet.character,
+                ally_character,
                 inspired,
-                source_character=participant.character_sheet.character,
+                source_character=rallier_character,
                 source_description="Rallied in combat.",
             )
-
+    if row.grants_free_dig_deeps:
         _grant_free_dig_deeps(participant, ally)
-
-        # Great success: restore morale to ally-side summon opponents.
-        if success_level >= RALLY_GREAT_SUCCESS_LEVEL:
-            _restore_ally_summon_morale(participant, success_level)
-
-    if ally is not None:
-        _surge_rallied_ally(
-            participant,
-            ally,
-            rally_result.outcome,
-            surge_tuning,
-            RALLY_BASE_DIFFICULTY,
-            kindled_tier=kindled_tier,
-            resonance=named,
-        )
-        _kindle_rallied_resonance(participant, ally, named, rally_result.outcome, kindled_tier)
+    if row.restores_summon_morale:
+        _restore_ally_summon_morale(participant, success_level)
+    _surge_rallied_ally(
+        participant,
+        ally,
+        rally_result.outcome,
+        surge_tuning_for(SurgeTriggerKind.RALLIED, warn=False),
+        check.difficulty,
+        kindled_tier=kindled_tier,
+        resonance=named,
+    )
+    _kindle_rallied_resonance(participant, ally, named, rally_result.outcome, kindled_tier)
 
 
 def _restore_ally_summon_morale(participant: CombatParticipant, success_level: int) -> None:

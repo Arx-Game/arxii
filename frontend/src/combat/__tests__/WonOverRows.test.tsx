@@ -178,6 +178,7 @@ describe('WonOverRows', () => {
         max_stacks: 1,
         severity: 6,
         effective_severity: 3,
+        severity_scale: 6,
         duration_type: 'real_time',
         rounds_remaining: null,
         stage_rounds_remaining: null,

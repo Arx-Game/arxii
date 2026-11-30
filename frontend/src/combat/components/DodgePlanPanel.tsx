@@ -23,16 +23,13 @@ import {
 import { cn } from '@/lib/utils';
 import type { components } from '@/generated/api';
 import { isDispatchFailure, type DispatchActionRequest, type DispatchResult } from '@/combat/types';
-import { dodgeRequest, dodgeSettingsRequest, steadyRequest } from '@/combat/dodging';
+import { dodgeRequest, dodgeSettingsRequest } from '@/combat/dodging';
 import { SoulfrayAcceptGate } from '@/combat/components/SoulfrayAcceptGate';
 
 type DodgePlan = components['schemas']['DodgePlan'];
-type SteadyPlan = components['schemas']['SteadyPlan'];
 
 export interface DodgePlanPanelProps {
   plan: DodgePlan | null;
-  /** Her steady plan, sent only when she holds the steadying capability. */
-  steadyPlan?: SteadyPlan | null;
   /** The viewer's own place now: the first option is always where she stands. */
   currentPositionId: number | null;
   isLocked: boolean;
@@ -42,7 +39,6 @@ export interface DodgePlanPanelProps {
 
 export function DodgePlanPanel({
   plan,
-  steadyPlan = null,
   currentPositionId,
   isLocked,
   dispatchAction,
@@ -79,26 +75,6 @@ export function DodgePlanPanel({
           send={send}
           sendSettings={(kwargs) => dispatchPlan(dodgeSettingsRequest(kwargs))}
         />
-      )}
-      {steadyPlan && (
-        <div className="space-y-1.5" data-testid="steady-plan">
-          <div className="flex items-center gap-2 text-sm">
-            <Switch
-              id="steady-toggle"
-              data-testid="steady-toggle"
-              checked={steadyPlan.enabled}
-              disabled={isLocked}
-              onCheckedChange={(on) => dispatchPlan(steadyRequest(on))}
-            />
-            <label htmlFor="steady-toggle">Steady allies who lose to a compulsion</label>
-          </div>
-          <p className="text-xs text-muted-foreground" data-testid="steady-cost">
-            ({steadyPlan.capability_name}) · {steadyPlan.cost_line} · {steadyPlan.bonus_hint}
-          </p>
-          <p className="text-xs text-muted-foreground" data-testid="reaction-shared-note">
-            Each reaction this round makes the next one harder, steadying and dodging alike.
-          </p>
-        </div>
       )}
     </section>
   );

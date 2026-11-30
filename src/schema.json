@@ -56290,6 +56290,16 @@ components:
         effective_severity:
           type: integer
           readOnly: true
+        severity_scale:
+          type: integer
+          description: |-
+            The full length of the struggle meter the card draws severity against (#5353).
+
+            Severity is the struggle meter: Break Free, Rally and treatment move it down, and at
+            zero she is free. The bar's full length is the condition's highest stage threshold,
+            or its present severity when that is higher (a condition with no stages draws a full
+            bar until it moves).
+          readOnly: true
         duration_type:
           type: string
           readOnly: true
@@ -56394,6 +56404,7 @@ components:
       - name
       - rounds_remaining
       - severity
+      - severity_scale
       - source_character_name
       - source_description
       - source_technique_is_mend
@@ -83208,11 +83219,6 @@ components:
           - $ref: '#/components/schemas/Compulsion'
           nullable: true
           readOnly: true
-        steady_plan:
-          allOf:
-          - $ref: '#/components/schemas/SteadyPlan'
-          nullable: true
-          readOnly: true
         dig_deep:
           allOf:
           - $ref: '#/components/schemas/DigDeepOffer'
@@ -83253,7 +83259,6 @@ components:
       - max_health
       - persona_id
       - reactions_used
-      - steady_plan
       - strike_weapons
       - thumbnail_media_url
       - thumbnail_url
@@ -98195,23 +98200,6 @@ components:
         * `inactive` - Inactive
         * `completed` - Completed
         * `cancelled` - Cancelled
-    SteadyPlan:
-      type: object
-      description: The viewer's own steady plan (#4802). Schema-only.
-      properties:
-        enabled:
-          type: boolean
-        cost_line:
-          type: string
-        bonus_hint:
-          type: string
-        capability_name:
-          type: string
-      required:
-      - bonus_hint
-      - capability_name
-      - cost_line
-      - enabled
     StewardActionResult:
       type: object
       description: What the panel's send or dismiss reports back.
