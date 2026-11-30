@@ -654,7 +654,7 @@ export function ActionPanel({ sceneId }: Props) {
   // ------------------------------------------------------------------------
 
   return (
-    <div className="fixed bottom-6 right-6 z-50">
+    <div className="play-action-fab z-50">
       <Popover
         open={open}
         onOpenChange={(next) => {
