@@ -18,6 +18,8 @@ import type { PlayerAction } from '@/scenes/actionTypes';
 import { isMoveAction } from '@/combat/roundActionHelpers';
 import { useAppSelector } from '@/store/hooks';
 import { markTargetMenusStale } from '@/game/target-menu/targetMenuApi';
+import { magicKeys } from '@/magic/queries';
+import { readAgain } from '@/lib/readAgain';
 
 // ---------------------------------------------------------------------------
 // Query key factory
@@ -331,15 +333,19 @@ export function useOutcomeDetails(actionInteractionIds: number[]) {
  * POST /api/actions/characters/{characterId}/dispatch/
  * Body: { ref: ActionRef, kwargs: Record<string, unknown> }
  *
- * Does not auto-invalidate — the caller (YourTurn submit handler) controls
- * when to refetch the encounter.
+ * Does not auto-invalidate the encounter — the caller (YourTurn submit handler)
+ * controls when to refetch it. A dispatch carrying a thread pull has spent
+ * resonance, so the balances are read again here, for every caller (#3771).
  */
 export function useDispatchPlayerAction(characterId: number) {
   const queryClient = useQueryClient();
   const accountId = useAppSelector((state) => state.auth.account?.id ?? null);
   return useMutation({
     mutationFn: (body: DispatchActionRequest) => api.postDispatchAction(characterId, body),
-    onSettled: () => {
+    onSettled: (_result, _error, body) => {
+      if (body.kwargs?.pull_thread_ids !== undefined) {
+        readAgain(queryClient, magicKeys.characterResonanceList());
+      }
       if (accountId !== null && characterId > 0) {
         void markTargetMenusStale(queryClient, `account-${accountId}`, characterId);
       }

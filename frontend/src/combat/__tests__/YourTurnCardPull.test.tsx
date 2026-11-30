@@ -16,6 +16,7 @@ vi.mock('@/evennia_replacements/api', async (importOriginal) => {
 
 import { apiFetch } from '@/evennia_replacements/api';
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
+import { ResonanceBudget } from '../sections/ResonanceBudget';
 import { YourTurn } from '../sections/YourTurn';
 import type { EncounterDetail } from '../types';
 import type { PlayerAction } from '@/scenes/actionTypes';
@@ -38,12 +39,12 @@ const THREAD = {
   retired_at: null,
 };
 
-function payer(resonanceId: number, name: string) {
+function payer(resonanceId: number, name: string, balance = 20) {
   return {
     resonance_id: resonanceId,
     resonance_name: name,
     cost: 1,
-    balance: 20,
+    balance,
     affordable: true,
     effects: [],
     kindled_strength: null,
@@ -94,7 +95,7 @@ const ENCOUNTER = {
 } as unknown as EncounterDetail;
 
 /** The server's answer for each URL the turn panel reads. */
-function answerFor(url: string): unknown {
+function answerFor(url: string, veilBalance = 20): unknown {
   if (url.includes('/dispatch/')) return { backend: 'combat', deferred: true };
   if (url.includes('/available/')) return { count: 1, results: [TECHNIQUE] };
   if (url.includes('/applicable-pulls/')) {
@@ -107,14 +108,25 @@ function answerFor(url: string): unknown {
       affordable: true,
       capped_intensity: false,
       resolved_effects: [],
-      per_thread: [{ thread_id: THREAD.id, options: [payer(5, 'Veil'), payer(6, 'Ember')] }],
+      per_thread: [
+        {
+          thread_id: THREAD.id,
+          options: [payer(5, 'Veil', veilBalance), payer(6, 'Ember')],
+        },
+      ],
       burn: null,
     };
   }
   if (url.includes('/character-resonances/')) {
     return [
-      { resonance: 5, resonance_name: 'Veil', balance: 20 },
-      { resonance: 6, resonance_name: 'Ember', balance: 20 },
+      {
+        id: 1,
+        resonance: 5,
+        resonance_name: 'Veil',
+        balance: veilBalance,
+        lifetime_earned: 40,
+      },
+      { id: 2, resonance: 6, resonance_name: 'Ember', balance: 20, lifetime_earned: 40 },
     ];
   }
   if (url.includes('/threads/')) return { count: 1, results: [THREAD] };
@@ -132,17 +144,21 @@ function sentDispatches(): { kwargs: Record<string, unknown> }[] {
     .map(([, init]) => JSON.parse(String(init?.body)));
 }
 
+/** The turn panel beside the resonance budget, as the combat rail draws them. */
 function renderTurn() {
   renderWithProviders(
-    <YourTurn
-      encounterId={1}
-      characterId={10}
-      characterSheetId={100}
-      roundNumber={1}
-      availableActions={[TECHNIQUE]}
-      encounter={ENCOUNTER}
-      readOnly={false}
-    />
+    <>
+      <ResonanceBudget characterSheetId={100} />
+      <YourTurn
+        encounterId={1}
+        characterId={10}
+        characterSheetId={100}
+        roundNumber={1}
+        availableActions={[TECHNIQUE]}
+        encounter={ENCOUNTER}
+        readOnly={false}
+      />
+    </>
   );
 }
 
@@ -214,5 +230,28 @@ describe('YourTurn: a pull picked on the focused card', () => {
 
     expect(await screen.findAllByTestId('thread-pull-picker')).toHaveLength(1);
     expect(screen.getByTestId('open-pull-dialog-btn')).toBeInTheDocument();
+  });
+
+  // Regression for #3771: after the pull was paid, the budget and the card kept the old
+  // balance until a reload.
+  it('shows the balance left once the pull is paid', async () => {
+    vi.mocked(apiFetch).mockImplementation(async (url) => {
+      const paid = sentDispatches().length > 0;
+      return new Response(JSON.stringify(answerFor(String(url), paid ? 19 : 20)), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+    await renderAndPickTierTwo();
+    const budgetRow = await screen.findByTestId('resonance-row-1');
+    expect(budgetRow).toHaveTextContent('20 / 40');
+    expect(await screen.findByRole('radio', { name: /Veil/ })).toHaveTextContent('you have 20');
+
+    await userEvent.click(screen.getByTestId('submit-declarations-btn'));
+
+    await waitFor(() => expect(budgetRow).toHaveTextContent('19 / 40'));
+    await waitFor(() =>
+      expect(screen.getByRole('radio', { name: /Veil/ })).toHaveTextContent('you have 19')
+    );
   });
 });

@@ -252,6 +252,10 @@ React Query hooks with a `magicKeys` query key factory.
 - `useThreads()`
 - `useThread(id)` — disabled when id ≤ 0
 - `useCharacterResonances()` — replaces the inline hook in ResonancePickerField (TODO follow-up)
+  A thread pull in a fight spends a balance (#3771): `useDispatchPlayerAction` reads this list again
+  after any dispatch carrying `pull_thread_ids`, and so does a `combat_encounter_state` frame
+  (an automatic defensive pull). `ThreadPullPicker` re-asks its payer previews when a balance
+  changes.
 - `useThreadHubSummary(characterSheetId?)` — optional alt-guard param
 - `useTeachingOffers()`
 - `usePathIntent(characterId)` — GET `/api/progression/path-intent/`; disabled when `characterId ≤ 0`

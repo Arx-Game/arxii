@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { handleCombatEncounterStatePayload } from '../handleCombatEncounterStatePayload';
 import { combatKeys } from '@/combat/queries';
+import { magicKeys } from '@/magic/queries';
 import { queryClient } from '@/queryClient';
 
 // A handler unit: the socket routes the frame here, and no journey reaches the browser cache.
@@ -25,5 +26,16 @@ describe('handleCombatEncounterStatePayload', () => {
 
     expect(queryClient.getQueryState(mine)?.isInvalidated).toBe(true);
     expect(queryClient.getQueryState(other)?.isInvalidated).toBe(false);
+  });
+
+  // Regression for #3771: an automatic defensive pull is paid while a round resolves, and
+  // the balance on screen stayed old until a reload.
+  it('marks the resonance balances stale', () => {
+    const balances = [...magicKeys.characterResonanceList(), 100];
+    queryClient.setQueryData(balances, []);
+
+    handleCombatEncounterStatePayload({ encounter_id: 17, round_number: 5 });
+
+    expect(queryClient.getQueryState(balances)?.isInvalidated).toBe(true);
   });
 });
