@@ -293,6 +293,7 @@ class PullBurnPartInline(admin.TabularInline):
 
     model = PullBurnPart
     fk_name = "combat_pull"
+    formset = OneRowPerFormSet
     extra = 0
     can_delete = False
     fields = [
