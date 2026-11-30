@@ -23,7 +23,6 @@ power ledger for the resolved round.
 
 from __future__ import annotations
 
-import math
 from unittest.mock import MagicMock
 
 from django.utils import timezone
@@ -291,11 +290,11 @@ class WorkingACastInAChosenResonance(_AYsmayWithATwoResonanceGift):
         full = self.corruption(hobb)["Ruin"] - hobb_before
         light = self.corruption(ysmay)["Ruin"] - ysmay_before
         # Hand-worked: intensity 20 at coefficients of 1.0 (Abyssal 10 tenths, tier 1 10
-        # tenths) is 20 for Hobb, who is past the line of 50. Ysmay at 20 percent Abyssal takes
-        # the light 10 percent: 20 x 10 / 100 = 2.
-        self.assertEqual(full, 20)
+        # tenths) is a tick of 20. Hobb is past the line of 50, so she takes her Abyssal share
+        # itself (#5347): 20 x 60 / 100 = 12. Ysmay at 20 percent Abyssal takes the light 10
+        # percent: 20 x 10 / 100 = 2.
+        self.assertEqual(full, 12)
         self.assertEqual(light, 2)
-        self.assertEqual(light, math.ceil(full / 10))
 
     def test_a_resonance_not_on_the_gifts_thread_is_refused_and_nothing_is_charged(self) -> None:
         ysmay = self.caster("Ysmay", primal="80", abyssal="20")
@@ -326,9 +325,9 @@ class WorkingACastInAChosenResonance(_AYsmayWithATwoResonanceGift):
         self.assertEqual(response.status_code, 201, response.data)
         self.assertShownTheBaseLine(response.json()["result"]["power_ledger"])
         # Ruin is the only resonance the Gift lists, so it is the default: 20 x (10/10) x (10/10),
-        # in full for a caster 60 percent Abyssal.
+        # of which a caster 60 percent Abyssal takes her share, 60 percent (#5347): 12.
         after = self.corruption(hobb)
-        self.assertEqual(after["Ruin"] - before["Ruin"], 20)
+        self.assertEqual(after["Ruin"] - before["Ruin"], 12)
         self.assertEqual(after["Warmth"], before["Warmth"])
 
     def test_a_caster_with_no_thread_on_the_gift_casts_in_its_primal_resonance_first(self) -> None:
