@@ -229,3 +229,36 @@ class TwoHealersOfferToTreatOneWound(JourneyCase):
         self.assertTold(self.hollis, line)
         self.assertTold(self.orrin, line)
         self.assertNotTold(self.sefa, "lapsed")
+
+
+@tag("regression")
+class OfferingToTreatACharacterWithATwoWordName(JourneyCase):
+    """Hollis types ``treat`` for Sefa Marrow, whose name is two words."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        CheckSystemSetupFactory.create()
+        self.room = self.make_room("The Field Hospital")
+        SceneFactory(room=self.room)
+        wound_condition = ConditionTemplateFactory(name="Torn Shoulder")
+        TreatmentTemplateFactory(
+            name="Binding the Wound",
+            target_kind=TreatmentTargetKind.PRIMARY,
+            target_condition=wound_condition,
+            check_type=CheckTypeFactory(),
+            scene_required=False,
+        )
+        self.hollis = self.make_player("Hollis", room=self.room)
+        self.sefa = self.make_player("Sefa Marrow", room=self.room)
+        ConditionInstanceFactory(target=self.sefa, condition=wound_condition, severity=1)
+
+    def test_the_full_name_lists_and_then_offers(self) -> None:
+        """Regression for #5363. ``treat`` took the first word as the name, so a character
+        with a two-word name could not be named."""
+        listed = self.telnet(self.hollis, "treat Sefa Marrow")
+        self.assertIn("Treatable conditions on Sefa Marrow:", listed)
+
+        offered = self.telnet(self.hollis, "treat Sefa Marrow 1")
+
+        self.assertIn("You offer to treat Sefa Marrow for Torn Shoulder", offered)
+        self.assertEqual(SceneActionRequest.objects.count(), 1)
