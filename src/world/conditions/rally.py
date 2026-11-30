@@ -26,6 +26,7 @@ if TYPE_CHECKING:
 
     from world.checks.models import CheckType
     from world.conditions.models import ConditionInstance, RallyOutcomeAward
+    from world.traits.models import CheckOutcome
 
 
 @dataclass(frozen=True)
@@ -122,7 +123,18 @@ def _place_rally_check(
 
 _MISSED_LINE = "Your words don't seem to reach them."
 _LANDED_LINE = "Your Rally succeeds."
-_BREAKS_NOW_LINE = "Your Rally is a Critical Success!"
+_BREAKS_NOW_LINE = "Your Rally is a {outcome}!"
+
+
+def rally_outcome_name(outcome: CheckOutcome | None, level: int) -> str:
+    """The name of the result a Rally's roll got: its outcome's, else the canonical name for
+    its success level (a roll with no check chart has no outcome row)."""
+    from world.traits.constants import CANONICAL_OUTCOME_LEVELS  # noqa: PLC0415
+
+    if outcome is not None:
+        return str(outcome.name)
+    by_level = {value: name for name, value in CANONICAL_OUTCOME_LEVELS.items()}
+    return by_level[min(max(level, min(by_level)), max(by_level))]
 
 
 @dataclass(frozen=True)
@@ -170,8 +182,12 @@ def _ease_hold(
     hold: ConditionInstance,
     row: RallyOutcomeAward,
     name: str,
+    outcome_name: str,
 ) -> _Eased | None:
-    """What the outcome row does to one hold that is not a place's (None: nothing to say)."""
+    """What the outcome row does to one hold that is not a place's (None: nothing to say).
+
+    ``outcome_name`` is the name of the result the roll got, for the helper's line when the
+    row breaks her free at once."""
     from world.conditions.services import (  # noqa: PLC0415
         attempt_break_free,
         decay_condition_severity,
@@ -198,9 +214,10 @@ def _ease_hold(
         broke = attempt_break_free(hold, helper_bonus=row.break_free_bonus, in_combat_tick=True)
         # The break result speaks to the one held, so only she reads it (#3771).
         hold.target.msg(broke.message)
+        alone = _BREAKS_NOW_LINE.format(outcome=outcome_name)
         if broke.broke_free:
-            return replace(shaken, alone=_BREAKS_NOW_LINE)
-        return _Eased(_BREAKS_NOW_LINE, f"{condition} still holds them.")
+            return replace(shaken, alone=alone)
+        return _Eased(alone, f"{condition} still holds them.")
     if row.break_free_bonus > 0:
         hold.pending_rally_bonus = row.break_free_bonus
         hold.save(update_fields=["pending_rally_bonus"])
@@ -222,6 +239,7 @@ def apply_rally_to_holds(
     row: RallyOutcomeAward,
     *,
     name: str,
+    outcome_name: str,
 ) -> str:
     """Do what one Rally's outcome *row* does to every hold on her; the one line the
     rallier reads (owner ruling 2026-11-30: one Rally eases all of them).
@@ -247,7 +265,7 @@ def apply_rally_to_holds(
     eased = [
         _ease_place_hold(hold, row, name)
         if is_place_condition(hold.condition_id)
-        else _ease_hold(rallier, hold, row, name)
+        else _ease_hold(rallier, hold, row, name, outcome_name)
         for hold in holds
     ]
     said = [entry for entry in eased if entry is not None]

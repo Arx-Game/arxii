@@ -351,7 +351,11 @@ def _resolve_rolled_rally(
     from world.combat.services.encounter.config import (  # noqa: PLC0415
         get_social_maneuver_config,
     )
-    from world.conditions.rally import apply_rally_to_holds, rally_check  # noqa: PLC0415
+    from world.conditions.rally import (  # noqa: PLC0415
+        apply_rally_to_holds,
+        rally_check,
+        rally_outcome_name,
+    )
     from world.conditions.services import apply_condition  # noqa: PLC0415
     from world.conditions.struggle_outcomes import rally_outcome_for  # noqa: PLC0415
     from world.magic.services.place_conditions import (  # noqa: PLC0415
@@ -390,7 +394,13 @@ def _resolve_rolled_rally(
     rallier_character = participant.character_sheet.character
     if check.holds:
         rallier_character.msg(
-            apply_rally_to_holds(rallier_character, check.holds, row, name=persona_name_of(ally))
+            apply_rally_to_holds(
+                rallier_character,
+                check.holds,
+                row,
+                name=persona_name_of(ally),
+                outcome_name=rally_outcome_name(rally_result.outcome, success_level),
+            )
         )
     if row.inspires:
         inspired = get_social_maneuver_config().rally_success_condition

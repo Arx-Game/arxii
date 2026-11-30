@@ -573,6 +573,7 @@ def _rally_out_of_fight(
     from world.conditions.rally import (  # noqa: PLC0415
         apply_rally_to_holds,
         rally_check,
+        rally_outcome_name,
     )
     from world.conditions.services import struggle_situation  # noqa: PLC0415
     from world.conditions.struggle_outcomes import rally_outcome_for  # noqa: PLC0415
@@ -591,7 +592,13 @@ def _rally_out_of_fight(
         situation_ctx=struggle_situation(actor, target=target),
     )
     row = rally_outcome_for(result.outcome, result.success_level)
-    message = apply_rally_to_holds(actor, check.holds, row, name=name)
+    message = apply_rally_to_holds(
+        actor,
+        check.holds,
+        row,
+        name=name,
+        outcome_name=rally_outcome_name(result.outcome, result.success_level),
+    )
     return ActionResult(success=row.lands, message=message)
 
 
