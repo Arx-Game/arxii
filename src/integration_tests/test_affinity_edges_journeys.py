@@ -191,6 +191,8 @@ class _AFightWhereAffinitiesMeet(_BurningResonance):
             ACTION_OUTCOMES_URL, {"action_interaction_ids": str(action.interaction_id)}
         )
         self.assertEqual(read.status_code, 200, read.data)
+        # The rows the combat log's detail view draws, the same a scene cast shows (#5347).
+        self.power_rows = [(row["label"], row["value"]) for row in read.data[0]["power_parts"]]
         return read.data[0]["power_ledger"]["entries"]
 
     @staticmethod
@@ -216,6 +218,9 @@ class ACelestialCastAgainstWhatItBeats(_AFightWhereAffinitiesMeet):
         self.assertEqual(
             self.edge_lines(entries), [("Edge against an Abyssal target, Celestial part", 14)]
         )
+        # The combat log shows the cast's power as rows, the edge among them.
+        self.assertIn(("Celestial edge", 14), self.power_rows)
+        self.assertEqual(self.power_rows[0][0], "Technique")
 
     def test_the_same_cast_against_a_primal_opponent_gains_no_edge(self) -> None:
         ysmay = self.fighter_against(self.primal)
