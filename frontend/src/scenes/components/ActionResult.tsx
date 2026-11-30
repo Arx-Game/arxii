@@ -130,7 +130,15 @@ function AnimaRecoveryPanel({ data }: { data: AnimaRecoveryData }) {
  * pushed, the cast's power in one line, and a numbered line for each place the surplus landed.
  * The server writes every sentence; a cast with no containment lines shows nothing.
  */
-function ContainmentPanel({ lines, powerLine }: { lines: string[]; powerLine?: string }) {
+function ContainmentPanel({
+  lines,
+  powerLine,
+  outcome,
+}: {
+  lines: string[];
+  powerLine?: string;
+  outcome?: string;
+}) {
   const [pushed, ...landed] = lines;
   return (
     <div
@@ -142,6 +150,12 @@ function ContainmentPanel({ lines, powerLine }: { lines: string[]; powerLine?: s
       </p>
       {powerLine && <p data-testid="containment-power-line">{powerLine}</p>}
       <p data-testid="containment-pushed">{pushed}</p>
+      {outcome && (
+        <p data-testid="containment-outcome">
+          <span className="text-xs text-muted-foreground">Containment roll: </span>
+          <span className={`font-medium ${getOutcomeTextColor(outcome)}`}>{outcome}</span>
+        </p>
+      )}
       <p className="pt-1 text-xs font-semibold text-muted-foreground">
         What landed from the surplus
       </p>
@@ -207,6 +221,7 @@ export function ActionResult({ content, actionKey, techniqueName, outcome, resul
               <ContainmentPanel
                 lines={techniqueInfo.containment_lines}
                 powerLine={techniqueInfo.power_line}
+                outcome={techniqueInfo.containment_outcome}
               />
             )}
 

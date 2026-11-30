@@ -438,6 +438,11 @@ export interface TechniqueResultData {
    */
   containment_lines?: string[];
   /**
+   * The outcome tier the containment roll landed in (#5347), for example "Partial Success";
+   * empty when the cast made no containment roll. Hand-typed like `containment_lines`.
+   */
+  containment_outcome?: string;
+  /**
    * The cast's power in one sentence (#5347), for example "18 technique, +4 pull, +7 kindled,
    * +13 burned (3 Devotion, 10 Cruelty power), +3 Abyss edge."; empty when it has none.
    */
