@@ -271,7 +271,7 @@ class CastingWithATechniqueSkill(JourneyCase):
 
         self.assertEqual(cast.status_code, status.HTTP_400_BAD_REQUEST, cast.data)
         self.assertEqual(
-            cast.data["detail"], "This cast does not roll the trait that thread is tied to."
+            cast.data["detail"], "This action does not roll the trait that thread is tied to."
         )
         balance = CharacterResonance.objects.get(character_sheet=sheet, resonance=resonance)
         self.assertEqual(balance.balance, 10)
