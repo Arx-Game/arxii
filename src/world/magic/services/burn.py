@@ -2,9 +2,10 @@
 
 A character who strains while pulling a thread may also burn resonance. The burn is a list
 of parts, one per resonance she burns into the cast (any resonance she holds, #5347). It
-rides the pull: it is declared on ``CastPullDeclaration.burn_parts``, debited with the pull
-under the same lock in ``spend_resonance_for_pull`` and audited on
-``CombatPull.burn_parts``.
+rides the pull: it is declared on ``CastPullDeclaration.burn_parts``. Outside a fight it is
+debited with the pull under the same lock in ``spend_resonance_for_pull``. A fight records the
+request on ``CombatPull.burn_parts`` at declaration (``declared_burn``) and resolves it once with
+the cast, at resolution, where it is debited (``debit_burn_parts``) and its rows updated.
 
 ``resolve_burn`` decides how much of a request is reached:
 
@@ -179,19 +180,15 @@ def _capped_shares(
     return _shared_amounts(capped_by_part, ceiling)
 
 
-def resolve_burn(  # noqa: PLR0913 - one burn's inputs, all keyword
+def resolve_burn(
     *,
     sheet: CharacterSheet,
     parts: Sequence[BurnPartRequest],
     runtime_intensity: int,
     pull_costs: Mapping[int, int],
     situation_ctx: SituationContext | None = None,
-    ceiling_room: int | None = None,
 ) -> BurnResult:
     """Cap, share, roll and value a burn of several resonances. Debits nothing.
-
-    ``ceiling_room`` is what is left of the one ceiling when part of it was already burned
-    (a fight's declared burn, #5347); the parts share that instead of the whole ceiling.
 
     ``pull_costs`` is what the pull's own cost takes from each resonance (resonance id to
     points), so a part never burns what the pull needs. The caller passes each part's
@@ -218,8 +215,7 @@ def resolve_burn(  # noqa: PLR0913 - one burn's inputs, all keyword
         _burn_rate(sheet, part.resonance)
 
     ceiling = burn_ceiling(runtime_intensity, config)
-    room = ceiling if ceiling_room is None else max(min(ceiling, ceiling_room), 0)
-    shares = _capped_shares(sheet, parts, room, pull_costs)
+    shares = _capped_shares(sheet, parts, ceiling, pull_costs)
     check_result = None
     reach_percent = 0
     if sum(shares) > 0:
@@ -251,6 +247,39 @@ def resolve_burn(  # noqa: PLR0913 - one burn's inputs, all keyword
         capped=sum(shares),
         reach_percent=reach_percent,
         check_result=check_result,
+    )
+
+
+def declared_burn(*, sheet: CharacterSheet, parts: Sequence[BurnPartRequest]) -> BurnResult:
+    """A burn as declared in a fight, before it resolves: what she asked, nothing reached.
+
+    Refuses now what ``resolve_burn`` would refuse later, so a declaration never stands that
+    cannot resolve. Rolls nothing and debits nothing (#5347).
+
+    Raises:
+        ResonanceBurnUnavailable: No strain check type is designated.
+        ConversionMappingError: A hasty fall with no Fall pair authored.
+    """
+    from world.combat.services.encounter.config import get_strain_config  # noqa: PLC0415
+
+    if get_strain_config().strain_check_type_id is None:
+        raise ResonanceBurnUnavailable
+    return BurnResult(
+        parts=tuple(
+            BurnPartResult(
+                resonance=part.resonance,
+                requested=part.points,
+                capped=0,
+                reached=0,
+                valuation=value_burn(sheet, part.resonance, 0),
+                forced=part.forced,
+                from_place=part.from_place,
+            )
+            for part in parts
+        ),
+        ceiling=0,
+        capped=0,
+        reach_percent=0,
     )
 
 

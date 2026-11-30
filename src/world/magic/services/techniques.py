@@ -206,21 +206,21 @@ class _PullSpend:
             self.raw += points
 
 
-def _pull_spends_for_cast(  # noqa: PLR0913 - the cast, its charged pull, the read gate
+def _pull_spends_for_cast(
     *,
     character: ObjectDB,
     cast_pull: CastPullDeclaration | None,
     cast_pull_spent: int,
     burn_result: BurnResult | None,
-    combat_burn_for: str = "",
     read_combat_pulls: bool = True,
 ) -> dict[int, tuple[Resonance, _PullSpend]]:
     """Resonance pk -> what the pulls of this cast spent, burns included.
 
     Reads the character's active combat pulls for the round (combat casts and clash
     contributions) and the non-combat cast pull charged with this cast, so a pull's
-    spend reaches corruption on both paths. A combat burn is paid once: it counts only
-    for the action it was declared with (``combat_burn_for``), valued as it was then.
+    spend reaches corruption on both paths. The cast's burn is ``burn_result`` in either
+    context: a fight's burn resolves with the cast it was declared for (#5347), so it is
+    counted once, from there.
 
     ``read_combat_pulls=False`` skips the combat-pull read (one query per caster) when
     the caller knows no combat pull can add an involvement.
@@ -241,14 +241,6 @@ def _pull_spends_for_cast(  # noqa: PLR0913 - the cast, its charged pull, the re
             pull.resonance_spent,
             [row.paying_resonance for row in pull.pull_threads.all()],
         )
-        if combat_burn_for and pull.burned_for == combat_burn_for:
-            _add_burn_spends(
-                spends,
-                [
-                    (part.resonance, part.reached, part.valued_points, part.hasty_fall)
-                    for part in pull.burn_parts.all()
-                ],
-            )
     if cast_pull is not None:
         _add_payer_spends(
             spends,
@@ -332,7 +324,6 @@ def _build_resonance_involvements(  # noqa: PLR0913 - the cast plus its charged 
         cast_pull=cast_pull,
         cast_pull_spent=cast_pull_spent,
         burn_result=burn_result,
-        combat_burn_for=combat_burn_for,
         # Combat pulls exist only in a combat encounter, whose casts and clash
         # contributions name ``combat_burn_for``. Any other cast reads them only to add
         # to its resonance, so with none it skips the per-caster query (#1846).
@@ -1821,31 +1812,26 @@ def _resolve_cast_burn(  # noqa: PLR0913 - the cast's burn inputs, all keyword
     return replace(result, forced=forced)
 
 
-def _place_burn_in_a_fight(  # noqa: PLR0913 - the cast's burn inputs, all keyword
+def _fight_cast_burn(  # noqa: PLR0913 - the cast's burn inputs, all keyword
     *,
     character: ObjectDB,
-    declared: BurnResult | None,
+    combat_burn_for: str,
     place_resists: Sequence[PlaceResist],
     runtime_intensity: int,
-    situation_ctx: object | None = None,
-    cast_affinity_id: int | None = None,
-) -> BurnResult | None:
-    """What a place's roll forces into a combat cast at resolution (#3771, #5347), or None.
+    situation_ctx: object | None,
+    cast_affinity_id: int | None,
+) -> tuple[BurnResult | None, tuple[Thread, ...]]:
+    """A fight cast's burn, resolved once as the cast resolves (#4736, #5347).
 
-    A fight's own burn was resolved, rolled and debited at declaration; the place's resist
-    rolls when the cast resolves, and that roll is the cast's one resist roll. It forces the
-    place's share, supplied by the place, plus the share a resonance Compulsion on her reads
-    from the same outcome when she declared a thread pull this round, out of her balance (the
-    two add, owner ruling 2026-11-30; the declaration skipped the Compulsion's own roll). Both
-    parts share what the declared burn left of the one ceiling and one strain roll made now.
-    The Compulsion's part is debited when the cast goes ahead (``_charge_unpulled_burn``).
+    The declaration recorded what she asked to stoke (``PullBurnPart`` rows) and paid only
+    the pull. Here, as a scene cast does, the parts she asked for and every forced part are
+    resolved together: one ceiling, one strain roll. The forced parts come from the cast's
+    one resist roll: the place's share, supplied by the place, plus a resonance Compulsion's
+    share when she pulled a thread this round (they add, owner ruling 2026-11-30). The pull
+    was paid at declaration, so the balances read now are what is left to burn.
     """
-    sheet = _get_character_sheet(character)
-    if sheet is None or not place_resists:
-        return None
-    from world.combat.services.encounter.config import get_strain_config  # noqa: PLC0415
     from world.covenants.perks.context import SituationContext  # noqa: PLC0415
-    from world.magic.services.burn import burn_ceiling, resolve_burn  # noqa: PLC0415
+    from world.magic.services.burn import resolve_burn  # noqa: PLC0415
     from world.magic.services.forced_burn import (  # noqa: PLC0415
         compelled_burn,
         forcing,
@@ -1857,6 +1843,11 @@ def _place_burn_in_a_fight(  # noqa: PLR0913 - the cast's burn inputs, all keywo
     )
     from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
 
+    asked, threads = declared_combat_burn(character, combat_burn_for)
+    sheet = _get_character_sheet(character)
+    if sheet is None:
+        return None, threads
+    place = place_forced_burn(sheet, place_resists, runtime_intensity) if place_resists else None
     compulsion = None
     if _pulled_this_round(character):
         compulsion = compelled_burn(
@@ -1865,14 +1856,10 @@ def _place_burn_in_a_fight(  # noqa: PLR0913 - the cast's burn inputs, all keywo
             scene=get_active_scene(character.location),
             place_roll=place_roll_for_cast(place_resists, cast_affinity_id),
         )
-    forced = forcing(place_forced_burn(sheet, place_resists, runtime_intensity), compulsion)
-    if not forced:
-        return None
-    room = burn_ceiling(runtime_intensity, get_strain_config()) - (
-        declared.capped if declared is not None else 0
-    )
-    if room <= 0:
-        return None
+    forced = forcing(place, compulsion)
+    parts = with_forced_part(asked, forced)
+    if not parts or sum(part.points for part in parts) <= 0:
+        return None, threads
     burn_ctx = (
         situation_ctx
         if isinstance(situation_ctx, SituationContext)
@@ -1880,13 +1867,12 @@ def _place_burn_in_a_fight(  # noqa: PLR0913 - the cast's burn inputs, all keywo
     )
     result = resolve_burn(
         sheet=sheet,
-        parts=with_forced_part((), forced),
+        parts=parts,
         runtime_intensity=runtime_intensity,
         pull_costs={},
         situation_ctx=burn_ctx,
-        ceiling_room=room,
     )
-    return replace(result, forced=forced)
+    return replace(result, forced=forced), threads
 
 
 def _pulled_this_round(character: ObjectDB) -> bool:
@@ -1903,34 +1889,23 @@ def _pulled_this_round(character: ObjectDB) -> bool:
 def _charge_unpulled_burn(
     character: ObjectDB,  # noqa: OBJECTDB_PARAM - the caster's game object, as use_technique
     burn: BurnResult,
+    combat_burn_for: str = "",
 ) -> None:
-    """Debit and tell a burn no pull of this cast carries: what a failed resist forced.
+    """Debit and tell a burn no pull of this cast carries.
 
-    A place's part debits nothing. A Compulsion's part forced into a fight cast at resolution
-    comes out of her balance now (``debit_burn_parts``).
+    A fight cast's burn, resolved as the cast resolves, and a burn a place forced into a scene
+    cast with no pull. A place's part debits nothing. A fight's declaration rows are brought
+    up to what the burn reached (``record_combat_burn``).
     """
     from world.magic.services.burn import announce_burn, debit_burn_parts  # noqa: PLC0415
+    from world.magic.services.surplus import record_combat_burn  # noqa: PLC0415
 
     sheet = _get_character_sheet(character)
     if sheet is not None:
         debit_burn_parts(sheet, burn)
+    if combat_burn_for:
+        record_combat_burn(character, combat_burn_for, burn)
     announce_burn(character, burn)
-
-
-def _joined_burns(declared: BurnResult | None, place: BurnResult | None) -> BurnResult | None:
-    """A fight cast's declared burn with the part a place forced at resolution beside it."""
-    if place is None:
-        return declared
-    if declared is None:
-        return place
-    return BurnResult(
-        parts=(*declared.parts, *place.parts),
-        ceiling=max(declared.ceiling, place.ceiling),
-        capped=declared.capped + place.capped,
-        reach_percent=declared.reach_percent,
-        check_result=declared.check_result,
-        forced=(*declared.forced, *place.forced),
-    )
 
 
 def _cast_burns(  # noqa: PLR0913 - the cast's burn inputs, all keyword
@@ -1942,12 +1917,12 @@ def _cast_burns(  # noqa: PLR0913 - the cast's burn inputs, all keyword
     situation_ctx: object | None,
     place_resists: Sequence[PlaceResist],
     cast_affinity_id: int | None,
-) -> tuple[BurnResult | None, BurnResult | None, tuple[Thread, ...]]:
-    """``(burn resolved now, the cast's whole burn, the threads a fight's pull pulled)``.
+) -> tuple[BurnResult | None, tuple[Thread, ...]]:
+    """``(the cast's burn, the threads a fight's pull pulled)``, resolved once, now.
 
-    Outside a fight the burn is resolved now (``_resolve_cast_burn``). A fight's burn was
-    resolved, debited and valued at declaration and is read back from its audit rows; a part
-    a place forces joins it as the cast resolves (``_place_burn_in_a_fight``).
+    Outside a fight the burn rides the cast's pull (``_resolve_cast_burn``). A fight's burn
+    was only recorded at declaration and resolves here the same way
+    (``_fight_cast_burn``): one ceiling and one strain roll in either context.
     """
     if not combat_burn_for:
         burn = _resolve_cast_burn(
@@ -1958,17 +1933,15 @@ def _cast_burns(  # noqa: PLR0913 - the cast's burn inputs, all keyword
             place_resists=place_resists,
             cast_affinity_id=cast_affinity_id,
         )
-        return burn, burn, ()
-    declared, threads = declared_combat_burn(character, combat_burn_for)
-    place = _place_burn_in_a_fight(
+        return burn, ()
+    return _fight_cast_burn(
         character=character,
-        declared=declared,
+        combat_burn_for=combat_burn_for,
         place_resists=place_resists,
         runtime_intensity=runtime_intensity,
         situation_ctx=situation_ctx,
         cast_affinity_id=cast_affinity_id,
     )
-    return place, _joined_burns(declared, place), threads
 
 
 def _cast_resonance_worth(  # noqa: PLR0913 - one roll's inputs, all keyword
@@ -2113,6 +2086,7 @@ def _prepare_technique_cast(  # noqa: PLR0913
     resonance_worth_percent: int = 100,
     pulled_threads: Sequence[Thread] = (),
     cast_edge: CastEdge | None = None,
+    combat_burn_for: str = "",
 ) -> _CastPreparation | None:
     """Run the pre-cast event and prepare power and pull effects."""
     effective_targets = targets or []
@@ -2195,9 +2169,10 @@ def _prepare_technique_cast(  # noqa: PLR0913
             .build()
         )
     elif burn_result is not None:
-        # A burn with no pull of this cast is one a failed resist forced (#3771, #5347),
-        # charged and told here, once the pre-cast event has let the cast through.
-        _charge_unpulled_burn(character, burn_result)
+        # A burn no pull of this cast carries: a fight cast's, resolved now, or one a failed
+        # resist forced into a scene cast (#3771, #5347). Charged and told here, once the
+        # pre-cast event has let the cast through.
+        _charge_unpulled_burn(character, burn_result, combat_burn_for)
     return _CastPreparation(
         effective_targets,
         caster_room,
@@ -2567,10 +2542,11 @@ def use_technique(  # noqa: PLR0913
 
     Burning resonance (#4736): a non-combat ``cast_pull`` with burn parts is resolved
     here (ceiling, strain check, reach) once the Soulfray gate passes, and its strain
-    units join the anima strain before the one curve. Combat burns were resolved, debited
-    and valued at declaration with the round's pull; a combat caller names the action
-    it resolves as ``combat_burn_for`` (``PullBurnAction``) and only a burn declared
-    for that action strains it, once.
+    units join the anima strain before the one curve. A combat burn is only recorded at
+    declaration with the round's pull; a combat caller names the action it resolves as
+    ``combat_burn_for`` (``PullBurnAction``), and the burn declared for that action
+    resolves here, once, with every forced part: one ceiling and one strain roll, as a
+    scene cast's does (#5347).
 
     ``cast_check`` is the check this cast rolls, when the caller already holds it (#4450);
     a paid cast pull builds its involved traits from it. ``None`` re-resolves the caster's
@@ -2673,7 +2649,7 @@ def use_technique(  # noqa: PLR0913
         )
     cast_affinity_id = cast_resonance.affinity_id if cast_resonance is not None else None
     place_resists = resists_for_cast(place_resists, cast_affinity_id)
-    burn_result, surplus_burn, combat_threads = _cast_burns(
+    burn_result, combat_threads = _cast_burns(
         character=character,
         cast_pull=cast_pull,
         combat_burn_for=combat_burn_for,
@@ -2682,6 +2658,7 @@ def use_technique(  # noqa: PLR0913
         place_resists=place_resists,
         cast_affinity_id=cast_affinity_id,
     )
+    surplus_burn = burn_result
     burn_units = surplus_burn.strain_units if surplus_burn is not None else 0
     if burn_units > 0:
         strain_power_bonus = _strain_power_bonus(
@@ -2729,6 +2706,7 @@ def use_technique(  # noqa: PLR0913
         resonance_worth_percent=resonance_worth_percent,
         pulled_threads=surplus_threads,
         cast_edge=cast_edge,
+        combat_burn_for=combat_burn_for,
     )
     if preparation is None:
         if fury is not None:

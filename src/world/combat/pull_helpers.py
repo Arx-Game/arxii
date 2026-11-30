@@ -29,7 +29,6 @@ resolution to this helper so the logic lives in exactly one place.
 
 from __future__ import annotations
 
-from dataclasses import replace
 from typing import TYPE_CHECKING, Any, cast
 
 from world.checks.services import difficulty_points
@@ -47,7 +46,6 @@ if TYPE_CHECKING:
         CombatPullResolvedEffect,
     )
     from world.covenants.perks.context import SituationContext
-    from world.magic.models import Technique
     from world.magic.types.burn import BurnResult
     from world.magic.types.magic_skills import CastCheck
     from world.magic.types.pull import (
@@ -434,7 +432,8 @@ def commit_combat_pull(  # noqa: PLR0913 - one declaration plus the cast it belo
             skill traits are the ``involved_traits`` a TRAIT thread is matched against;
             without it no TRAIT thread is in the action.
         burned_for: The declared action a burn on this pull strains (``PullBurnAction``,
-            #4736). A burn is paid once and strains only that action.
+            #4736). The burn is only recorded here; it resolves, is paid and strains once,
+            with that action (#5347).
         deliberate: False for a reflexive pull (the automatic defensive one), which a
             place that tests casts does not test (#3771). A deliberate pull is tested by
             ``resist_declared_pull``.
@@ -489,13 +488,7 @@ def commit_combat_pull(  # noqa: PLR0913 - one declaration plus the cast it belo
             sheet, cast_pull, situation_ctx=situation_ctx
         )
 
-    burn_result = _resolve_combat_burn(
-        cast_pull,
-        sheet=sheet,
-        technique_id=technique_id,
-        participant=participant,
-        forcible=bool(burned_for),
-    )
+    burn_result = _resolve_combat_burn(cast_pull, sheet=sheet)
     try:
         result = spend_resonance_for_pull(
             character_sheet=sheet,
@@ -519,10 +512,6 @@ def commit_combat_pull(  # noqa: PLR0913 - one declaration plus the cast it belo
         raise ActionDispatchError(ActionDispatchError.PULL_ALREADY_COMMITTED) from exc
     except MagicError as exc:
         raise ActionDispatchError(ActionDispatchError.PULL_INVALID) from exc
-    if burn_result is not None:
-        from world.magic.services.burn import announce_burn  # noqa: PLC0415
-
-        announce_burn(sheet.character, burn_result)
     if deliberate and resist_now:
         resist_declared_pull(cast_pull, sheet)
     return result
@@ -584,96 +573,36 @@ def _with_style_skill(sheet: CharacterSheet, trait_ids: tuple[int, ...]) -> tupl
     return tuple(dict.fromkeys([*trait_ids, fit.style.skill.pk]))
 
 
-def _place_tests_cast(sheet: CharacterSheet, technique: Technique) -> bool:
-    """Whether a place tests this cast's affinity where she stands (#3771, #5347)."""
-    from world.magic.services.place_conditions import place_tests  # noqa: PLC0415
-    from world.magic.specialization.services import cast_resonance_for  # noqa: PLC0415
-
-    character = sheet.character
-    resonance = cast_resonance_for(character, technique, None)
-    if resonance is None:
-        return False
-    return any(
-        test.pairing.source_affinity_id == resonance.affinity_id for test in place_tests(character)
-    )
-
-
 def _resolve_combat_burn(
-    cast_pull: CastPullDeclaration,
-    *,
-    sheet: CharacterSheet,
-    technique_id: int,
-    participant: CombatParticipant,
-    forcible: bool = False,
+    cast_pull: CastPullDeclaration, *, sheet: CharacterSheet
 ) -> BurnResult | None:
-    """Resolve a combat pull's burn at declaration, before the pull is debited (#4736).
+    """Record what a combat pull asks to stoke, at declaration, rolling nothing (#4736, #5347).
 
-    The ceiling comes from the technique's runtime intensity now; the strain check rolls
-    now; the reached amount is debited with the pull and recorded on the ``CombatPull``,
-    and the round's casts read its strain units back at resolution.
-
-    ``forcible`` is True for a pull declared with a cast or a clash contribution: only then
-    does her resist against a resonance Compulsion roll, and a failed one adds a forced part
-    (#5347). A pull declared on its own, and an automatic defensive pull, are never forced.
-    One resist roll per cast: when a place tests the cast's affinity, its roll at resolution
-    is the cast's one roll and decides what is forced (``_place_burn_in_a_fight``), so the
-    Compulsion does not roll here; its share is read from that roll and debited then.
+    A fight's burn resolves with the cast it was declared for, once, at resolution
+    (``techniques._fight_cast_burn``): one ceiling and one strain roll over the parts she
+    asked for and every part a failed resist forces, as a scene cast's does. Declaration only
+    refuses a burn that could never resolve and records the request: each part's ``requested``
+    with nothing reached, so nothing is debited beside the pull now.
 
     Raises:
         ActionDispatchError(BURN_UNAVAILABLE): No strain check type is designated.
         ActionDispatchError(BURN_NO_FALL_RATE): A hasty fall with no Fall pair authored.
     """
-    if cast_pull.burn_total <= 0 and not forcible:
+    if cast_pull.burn_total <= 0:
         return None
     from actions.errors import ActionDispatchError  # noqa: PLC0415
-    from world.combat.round_context import CombatRoundContext  # noqa: PLC0415
-    from world.covenants.perks.context import SituationContext  # noqa: PLC0415
     from world.magic.exceptions import (  # noqa: PLC0415
         ConversionMappingError,
         ResonanceBurnUnavailable,
     )
-    from world.magic.models import Technique  # noqa: PLC0415
-    from world.magic.services.burn import resolve_burn  # noqa: PLC0415
-    from world.magic.services.forced_burn import (  # noqa: PLC0415
-        compelled_burn,
-        with_forced_part,
-    )
-    from world.magic.services.techniques import get_runtime_technique_stats  # noqa: PLC0415
-    from world.magic.services.threads import pull_resonance_costs  # noqa: PLC0415
-    from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
+    from world.magic.services.burn import declared_burn  # noqa: PLC0415
 
-    technique = Technique.objects.get(pk=technique_id)
-    stats = get_runtime_technique_stats(technique, sheet.character)
-    # The Compulsion was laid in the room's live scene; the encounter's own scene is the
-    # fallback for a fight whose room has none.
-    scene = get_active_scene(sheet.character.location) or participant.encounter.scene
-    forced = (
-        compelled_burn(sheet, runtime_intensity=stats.intensity, scene=scene)
-        if forcible and not _place_tests_cast(sheet, technique)
-        else None
-    )
-    parts = with_forced_part(cast_pull.burn_parts, (forced,) if forced is not None else ())
-    if sum(part.points for part in parts) <= 0:
-        return None
     try:
-        result = resolve_burn(
-            sheet=sheet,
-            parts=parts,
-            runtime_intensity=stats.intensity,
-            pull_costs=pull_resonance_costs(cast_pull.tier, cast_pull.threads, cast_pull.payers),
-            situation_ctx=SituationContext(
-                holder=sheet,
-                subject=sheet,
-                target=None,
-                resolution=CombatRoundContext(participant),
-            ),
-        )
+        return declared_burn(sheet=sheet, parts=cast_pull.burn_parts)
     except ResonanceBurnUnavailable as exc:
         raise ActionDispatchError(ActionDispatchError.BURN_UNAVAILABLE) from exc
     except ConversionMappingError as exc:
         raise ActionDispatchError(ActionDispatchError.BURN_NO_FALL_RATE) from exc
-    # The forced line is told with the debit (announce_burn), never before it.
-    return replace(result, forced=(forced,) if forced is not None else ())
 
 
 def _resolve_emergency_draw(

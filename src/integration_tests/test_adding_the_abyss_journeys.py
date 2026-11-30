@@ -266,9 +266,11 @@ class AddingTheAbyssToAPrimalCast(_TheFight):
         )
 
         self.declare_burn(ysmay, thread, self.two_part_burn(devotion=3, cruelty=3))
+        # A fight's burn resolves with the cast, once (#5347): nothing is stoked yet.
+        self.assertNotTold(ysmay, "You stoke")
+        self.resolve()
         self.assertTold(ysmay, f"You stoke 3 of 3 {self.devotion.name} resonance.")
         self.assertTold(ysmay, f"You stoke 3 of 3 {self.cruelty.name} resonance.")
-        self.resolve()
 
         self.assertNotTold(ysmay, "past the safe margin")
         # The Abyss she burned is 3 points and a Primal caster takes the light 10 percent of

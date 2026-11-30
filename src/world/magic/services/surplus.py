@@ -35,9 +35,9 @@ from world.magic.models.affinity import Affinity
 from world.magic.models.aura import CharacterResonance
 from world.magic.models.fall_redemption import ResonanceConversion
 from world.magic.types.burn import (
+    BurnPartRequest,
     BurnPartResult,
     BurnResult,
-    BurnValuation,
     SafeAmount,
 )
 
@@ -47,6 +47,7 @@ if TYPE_CHECKING:
     from actions.types import WeightedConsequence
     from world.character_sheets.models import CharacterSheet
     from world.checks.constants import InfectionTarget
+    from world.combat.models import CombatPull
     from world.magic.models import Resonance, Thread
 
 logger = logging.getLogger(__name__)
@@ -195,52 +196,90 @@ def burned_abyss_resonance(burn: BurnResult | None, abyss: Affinity) -> Resonanc
     return best.resonance if best is not None else None
 
 
-def declared_combat_burn(
+def _declared_pulls(
     character: ObjectDB,  # noqa: OBJECTDB_PARAM - the cast's character, a combat pull reads its sheet
     combat_burn_for: str,
-) -> tuple[BurnResult | None, tuple[Thread, ...]]:
-    """The burn and the threads a combat pull declared for the action ``combat_burn_for``.
-
-    A combat burn was resolved, debited and valued at declaration (``commit_combat_pull``),
-    so this rebuilds a ``BurnResult`` from the audited parts: each part's reached points are
-    what it burned, and the ceiling and reach roll are not read again (``ceiling`` 0,
-    ``reach_percent`` 100). ``(None, ())`` when nothing was declared for the action.
-    """
+) -> list[CombatPull]:
+    """Her active combat pulls this round that ride the action ``combat_burn_for``: the one
+    that declared a burn for it, and a pull that declared none."""
     if not combat_burn_for:
-        return None, ()
+        return []
     try:
         pulls = character.combat_pulls.active()
     except ObjectDoesNotExist:
-        return None, ()
-    parts: list[BurnPartResult] = []
+        return []
+    return [pull for pull in pulls if pull.burned_for in (combat_burn_for, "")]
+
+
+def declared_combat_burn(
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - the cast's character, a combat pull reads its sheet
+    combat_burn_for: str,
+) -> tuple[tuple[BurnPartRequest, ...], tuple[Thread, ...]]:
+    """What a combat pull asked to stoke for the action ``combat_burn_for``, and its threads.
+
+    A fight's burn is only recorded at declaration (``commit_combat_pull`` writes a
+    ``PullBurnPart`` per resonance with what she asked); it resolves with the cast it was
+    declared for, once (``techniques._fight_cast_burn``, #5347). ``((), ())`` when she
+    pulled nothing for the action.
+    """
+    asked: list[BurnPartRequest] = []
     threads: list[Thread] = []
-    for pull in pulls:
-        if pull.burned_for != combat_burn_for:
-            continue
-        parts.extend(
-            BurnPartResult(
-                resonance=row.resonance,
-                requested=row.requested,
-                capped=row.reached,
-                reached=row.reached,
-                valuation=BurnValuation(
-                    points=row.reached,
-                    valued_points=row.valued_points,
-                    strain_units=row.strain_units,
-                    hasty_fall=row.hasty_fall,
-                ),
-                forced=row.forced,
+    for pull in _declared_pulls(character, combat_burn_for):
+        if pull.burned_for == combat_burn_for:
+            asked.extend(
+                BurnPartRequest(resonance=row.resonance, points=row.requested)
+                for row in pull.burn_parts.select_related("resonance")
+                if not row.forced
             )
-            for row in pull.burn_parts.select_related("resonance")
-        )
         threads.extend(row.thread for row in pull.pull_threads.select_related("thread"))
-    if not parts:
-        return None, ()
-    capped = sum(part.reached for part in parts)
-    return (
-        BurnResult(parts=tuple(parts), ceiling=0, capped=capped, reach_percent=100),
-        tuple(threads),
+    return tuple(asked), tuple(threads)
+
+
+def record_combat_burn(
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - the cast's character, a combat pull reads its sheet
+    combat_burn_for: str,
+    burn: BurnResult,
+) -> None:
+    """Bring the declared pull's ``PullBurnPart`` rows up to what the burn reached (#5347).
+
+    Each part she stoked from her balance updates its resonance's row, or adds one for a
+    part a Compulsion forced in another resonance. A part a place supplied is not hers and
+    has no row.
+    """
+    from world.magic.models import PullBurnPart  # noqa: PLC0415
+
+    pull = next(
+        (
+            row
+            for row in _declared_pulls(character, combat_burn_for)
+            if row.burned_for == combat_burn_for
+        ),
+        None,
     )
+    if pull is None:
+        return
+    for part in burn.parts:
+        if part.from_place:
+            continue
+        PullBurnPart.objects.update_or_create(
+            combat_pull=pull,
+            resonance=part.resonance,
+            defaults={
+                "reached": part.reached,
+                "valued_points": part.valuation.valued_points,
+                "strain_units": part.strain_units,
+                "hasty_fall": part.hasty_fall,
+                "forced": part.forced,
+            },
+            create_defaults={
+                "requested": part.requested,
+                "reached": part.reached,
+                "valued_points": part.valuation.valued_points,
+                "strain_units": part.strain_units,
+                "hasty_fall": part.hasty_fall,
+                "forced": part.forced,
+            },
+        )
 
 
 def without_infection_rows(
