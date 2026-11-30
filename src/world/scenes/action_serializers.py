@@ -897,28 +897,11 @@ class TechniqueResultSerializer(serializers.Serializer):
     power_parts = serializers.SerializerMethodField()
     power_total = serializers.SerializerMethodField()
 
-    def _viewer_is_caster(self) -> bool:
-        """Whether the requesting user is the caster's own player (#5347).
-
-        The cast endpoint passes no ``action_request``: its caller is the caster. A request
-        resolved by someone else (a target accepting) carries the ``action_request``, and
-        only the initiator's player, read through the roster tenure, sees what the Abyss
-        and the burn cost her.
-        """
-        request = self.context.get("request")
-        if request is None:
-            return False
-        action_request = self.context.get("action_request")
-        if action_request is None:
-            return True
-        initiator_account = current_player_of(action_request.initiator_persona.character_sheet)
-        return initiator_account is not None and request.user == initiator_account
-
     @extend_schema_field(PowerPartSerializer(many=True))
     def get_power_parts(self, obj: object) -> list[dict[str, Any]]:
         from world.magic.types import TechniqueUseResult  # noqa: PLC0415
 
-        if not isinstance(obj, TechniqueUseResult) or not self._viewer_is_caster():
+        if not isinstance(obj, TechniqueUseResult) or not self._reads_as_caster():
             return []
         return [PowerPartSerializer(part).data for part in obj.power_parts]
 
@@ -926,7 +909,7 @@ class TechniqueResultSerializer(serializers.Serializer):
     def get_power_total(self, obj: object) -> int:
         from world.magic.types import TechniqueUseResult  # noqa: PLC0415
 
-        if not isinstance(obj, TechniqueUseResult) or not self._viewer_is_caster():
+        if not isinstance(obj, TechniqueUseResult) or not self._reads_as_caster():
             return 0
         return obj.power_total
 
@@ -934,7 +917,7 @@ class TechniqueResultSerializer(serializers.Serializer):
     def get_containment_outcome(self, obj: object) -> str:
         from world.magic.types import TechniqueUseResult  # noqa: PLC0415
 
-        if not isinstance(obj, TechniqueUseResult) or not self._viewer_is_caster():
+        if not isinstance(obj, TechniqueUseResult) or not self._reads_as_caster():
             return ""
         return obj.containment_outcome
 
@@ -942,7 +925,7 @@ class TechniqueResultSerializer(serializers.Serializer):
     def get_containment_lines(self, obj: object) -> list[str]:
         from world.magic.types import TechniqueUseResult  # noqa: PLC0415
 
-        if not isinstance(obj, TechniqueUseResult) or not self._viewer_is_caster():
+        if not isinstance(obj, TechniqueUseResult) or not self._reads_as_caster():
             return []
         return list(obj.containment_lines)
 
@@ -975,11 +958,13 @@ class TechniqueResultSerializer(serializers.Serializer):
         return [PlaceLineSerializer(line).data for line in lines]
 
     def _reads_as_caster(self) -> bool:
-        """Whether this payload goes to the caster's own player (#3771).
+        """Whether this payload goes to the caster's own player (#3771, #5347).
 
-        A cast another character accepts resolves on their request, and what the caster is
-        told about their own cast is not theirs to read. With no ``action_request`` in the
-        context the payload answers the caster's own cast.
+        The one caster check for every caster-only field (place lines, worth, focus, the
+        Abyss's containment and the power rows). A cast another character accepts resolves
+        on their request and carries the ``action_request``: only the initiator's player,
+        read through the roster tenure, reads what the caster is told. With no
+        ``action_request`` in the context the payload answers the caster's own cast.
         """
         action_request = self.context.get("action_request")
         if action_request is None:
