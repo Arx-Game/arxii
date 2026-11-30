@@ -538,6 +538,35 @@ def _take_part_by_casting(scene: Scene, character: ObjectDB) -> None:  # noqa: O
         ensure_scene_participation(scene, character)
 
 
+def _cast_targets_by_kind(
+    *,
+    technique: Technique,
+    caster_persona: Persona,
+    target_persona: Persona | None,
+    scene: Scene,
+    supplied_personas: list[Persona] | None,
+) -> dict[str, list]:
+    """The characters a scene cast's conditions land on, keyed by the technique's relationship."""
+    relationship = derive_target_relationship(technique)
+    if relationship == ConditionTargetKind.SELF:
+        # A SELF technique's effect always lands on the caster, independent of the
+        # technique's target_type cardinality — mirrors combat's _resolve_condition_target,
+        # where SELF resolves to caster_od unconditionally. resolve_targets is
+        # cardinality-driven (SINGLE + no supplied target → []), so a self-cast with
+        # the default SINGLE cardinality would otherwise resolve to no targets and
+        # silently drop the condition.
+        return {relationship: [caster_persona.character_sheet.character]}
+    # Use the caller-supplied list when provided (FILTERED_GROUP picks a subset);
+    # fall back to the single-target form for SELF/SINGLE/AREA paths.
+    resolved_personas = resolve_targets(
+        technique=technique,
+        initiator_persona=caster_persona,
+        scene=scene,
+        supplied_personas=_supplied_or_single(supplied_personas, target_persona),
+    )
+    return {relationship: [p.character_sheet.character for p in resolved_personas]}
+
+
 def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
     *,
     request: SceneActionRequest,
@@ -624,26 +653,13 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
         else 0
     )
     eff_intensity = power_ledger.total if power_ledger is not None else resolved_intensity
-    relationship = derive_target_relationship(technique)
-    if relationship == ConditionTargetKind.SELF:
-        # A SELF technique's effect always lands on the caster, independent of the
-        # technique's target_type cardinality — mirrors combat's _resolve_condition_target,
-        # where SELF resolves to caster_od unconditionally. resolve_targets is
-        # cardinality-driven (SINGLE + no supplied target → []), so a self-cast with
-        # the default SINGLE cardinality would otherwise resolve to no targets and
-        # silently drop the condition.
-        targets_by_kind: dict[str, list] = {relationship: [character]}
-    else:
-        # Use the caller-supplied list when provided (FILTERED_GROUP picks a subset);
-        # fall back to the single-target form for SELF/SINGLE/AREA paths.
-        _supplied = _supplied_or_single(supplied_personas, target_persona)
-        resolved_personas = resolve_targets(
-            technique=technique,
-            initiator_persona=caster_persona,
-            scene=scene,
-            supplied_personas=_supplied,
-        )
-        targets_by_kind = {relationship: [p.character_sheet.character for p in resolved_personas]}
+    targets_by_kind = _cast_targets_by_kind(
+        technique=technique,
+        caster_persona=caster_persona,
+        target_persona=target_persona,
+        scene=scene,
+        supplied_personas=supplied_personas,
+    )
     # The caster's condition severity and duration modifiers (#4822), worked out per target so
     # an opponent scope reads who each condition lands on (#4823), ride the technique's own
     # rows only; the signature and vow rows below keep their own sources.

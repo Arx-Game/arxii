@@ -1096,6 +1096,19 @@ def _evaluate_acts(  # noqa: PLR0913 - the shared reads plus which resonances ar
     ]
 
 
+def _row_reaches(row: KindlingSituation, resonance: Resonance, *, held: bool) -> bool:
+    """Whether a kindling row can feed *resonance*: a row that names it, or one for its whole
+    affinity when the character holds it."""
+    if row.situation in THREAD_KINDLING_SITUATIONS:
+        # A thread row names no resonance: it kindles the ones its evidence carries, and
+        # only for a character who holds them.
+        return held
+    names_it = row.resonance_id == resonance.pk
+    if not held:
+        return names_it
+    return names_it or row.for_affinity_id == resonance.affinity_id
+
+
 def _resonance_contributions(  # noqa: PLR0913 - one resonance's share of the act's reads
     resonance: Resonance,
     sheet: CharacterSheet,
@@ -1113,16 +1126,9 @@ def _resonance_contributions(  # noqa: PLR0913 - one resonance's share of the ac
     held = resonance.pk not in direct_only
     contributions: list[_Contribution] = []
     for row in rows:
-        from_thread = row.situation in THREAD_KINDLING_SITUATIONS
-        names_it = row.resonance_id == resonance.pk
-        covers_it = row.for_affinity_id == resonance.affinity_id
-        if from_thread:
-            # A thread row names no resonance: it kindles the ones its evidence carries, and
-            # only for a character who holds them.
-            if not held:
-                continue
-        elif (held and not (names_it or covers_it)) or (not held and not names_it):
+        if not _row_reaches(row, resonance, held=held):
             continue
+        from_thread = row.situation in THREAD_KINDLING_SITUATIONS
         evidence = evaluation.evidence(row.situation, _effective_params(row, resonance))
         if from_thread:
             evidence = [item for item in evidence if resonance.pk in item.resonance_ids]

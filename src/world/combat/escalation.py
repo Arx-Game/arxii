@@ -435,8 +435,7 @@ def apply_relationship_escalation_spike(
     The ALLY_PERIL leg never fires for a companion: acute peril is BLEED_OUT on the
     participant vitals path, and an opponent goes ACTIVE to DEFEATED with no peril band.
     """
-    from world.combat.models import CombatEncounter, CombatParticipant  # noqa: PLC0415
-    from world.relationships.models import CharacterRelationship  # noqa: PLC0415
+    from world.combat.models import CombatEncounter  # noqa: PLC0415
     from world.scenes.constants import RoundStatus  # noqa: PLC0415
 
     fallen_sheet = fallen_character.character_sheet
@@ -452,50 +451,72 @@ def apply_relationship_escalation_spike(
     ).exclude(status=RoundStatus.COMPLETED)
 
     for encounter in encounters:
-        curve = encounter.escalation_curve
-        participants = CombatParticipant.objects.filter(
-            encounter=encounter,
-            status=ParticipantStatus.ACTIVE,
-        ).select_related("character_sheet__character")
-        if fallen_sheet is not None:
-            participants = participants.exclude(character_sheet=fallen_sheet)
-        participants = list(participants)
-        # A fallen character's bonds are read by the one bond measure (#5354); a companion
-        # has no sheet, so its bond keeps its own read of the same depth.
-        bonded = (
-            qualifying_bond_depths(
-                [participant.character_sheet for participant in participants],
-                fallen_sheet,
-                encounter,
-            )
-            if fallen_companion is None
-            else {}
+        _spike_bonded_in_encounter(encounter, fallen_sheet, fallen_companion)
+
+
+def _bonded_to_companion(
+    participant: CombatParticipant, companion: Companion, curve: EscalationCurve
+) -> bool:
+    """Whether *participant* holds a spike-fuelling bond to *companion* of at least the
+    curve's minimum depth (#3575)."""
+    from world.relationships.models import CharacterRelationship  # noqa: PLC0415
+
+    return (
+        CharacterRelationship.objects.filter(
+            source=participant.character_sheet,
+            target_companion=companion,
+            is_active=True,
+            labels__ended_at__isnull=True,
+            labels__type__fuels_escalation_spikes=True,
         )
-        for participant in participants:
-            if fallen_companion is None:
-                if participant.character_sheet_id not in bonded:
-                    continue
-            elif not (
-                CharacterRelationship.objects.filter(
-                    source=participant.character_sheet,
-                    target_companion=fallen_companion,
-                    is_active=True,
-                    labels__ended_at__isnull=True,
-                    labels__type__fuels_escalation_spikes=True,
-                )
-                .annotate(_depth=F("scene_depth") + F("invested_depth"))
-                .filter(_depth__gte=curve.spike_minimum_track_points)
-                .exists()
-            ):
-                continue
-            apply_dramatic_surge(
-                encounter=encounter,
-                participant=participant,
-                amount=curve.spike_intensity_amount,
-                trigger_kind=SurgeTriggerKind.ALLY_FALLEN,
-                subject_sheet=fallen_sheet,
-                subject_companion=fallen_companion,
-            )
+        .annotate(_depth=F("scene_depth") + F("invested_depth"))
+        .filter(_depth__gte=curve.spike_minimum_track_points)
+        .exists()
+    )
+
+
+def _spike_bonded_in_encounter(
+    encounter: CombatEncounter,
+    fallen_sheet: CharacterSheet | None,
+    fallen_companion: Companion | None,
+) -> None:
+    """Spike every active participant of *encounter* bonded to the fallen (#872)."""
+    from world.combat.models import CombatParticipant  # noqa: PLC0415
+
+    curve = encounter.escalation_curve
+    participants = CombatParticipant.objects.filter(
+        encounter=encounter,
+        status=ParticipantStatus.ACTIVE,
+    ).select_related("character_sheet__character")
+    if fallen_sheet is not None:
+        participants = participants.exclude(character_sheet=fallen_sheet)
+    participants = list(participants)
+    # A fallen character's bonds are read by the one bond measure (#5354); a companion
+    # has no sheet, so its bond keeps its own read of the same depth.
+    bonded = (
+        qualifying_bond_depths(
+            [participant.character_sheet for participant in participants],
+            fallen_sheet,
+            encounter,
+        )
+        if fallen_companion is None
+        else {}
+    )
+    for participant in participants:
+        if fallen_companion is None:
+            qualifies = participant.character_sheet_id in bonded
+        else:
+            qualifies = _bonded_to_companion(participant, fallen_companion, curve)
+        if not qualifies:
+            continue
+        apply_dramatic_surge(
+            encounter=encounter,
+            participant=participant,
+            amount=curve.spike_intensity_amount,
+            trigger_kind=SurgeTriggerKind.ALLY_FALLEN,
+            subject_sheet=fallen_sheet,
+            subject_companion=fallen_companion,
+        )
 
 
 def relationship_spike_handler(*, payload: Any) -> None:

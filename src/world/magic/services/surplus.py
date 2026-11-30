@@ -326,6 +326,27 @@ def _fall_rate_exists(source: Resonance, abyss: Affinity) -> bool:
     return True
 
 
+def _leading_non_abyssal_rows(
+    sheet: CharacterSheet, threads: Sequence[Thread], abyss: Affinity
+) -> dict[int, tuple[Resonance, int]]:
+    """Each thread's leading resonance that is not of the Abyss and its amount, by thread id;
+    a thread that holds nothing but the Abyss is left out."""
+    handler = sheet.character.threads
+    leading: dict[int, tuple[Resonance, int]] = {}
+    for thread in threads:
+        row = next(
+            (
+                (res, amount)
+                for res, amount in handler.rows_of(thread)
+                if res.affinity_id != abyss.pk
+            ),
+            None,
+        )
+        if row is not None:
+            leading[thread.pk] = row
+    return leading
+
+
 def spread_into_threads(
     sheet: CharacterSheet, threads: Sequence[Thread], points: int, abyss: Affinity
 ) -> list[str]:
@@ -345,20 +366,8 @@ def spread_into_threads(
     if not threads:
         logger.info("Surplus infection of threads: the cast pulled no thread.")
         return []
-    handler = sheet.character.threads
     # Read every thread's rows before the first move: a move clears the handler's cache.
-    leading: dict[int, tuple[Resonance, int]] = {}
-    for thread in threads:
-        row = next(
-            (
-                (res, amount)
-                for res, amount in handler.rows_of(thread)
-                if res.affinity_id != abyss.pk
-            ),
-            None,
-        )
-        if row is not None:
-            leading[thread.pk] = row
+    leading = _leading_non_abyssal_rows(sheet, threads, abyss)
     counterparts = abyssal_counterparts([res for res, _ in leading.values()], abyss)
     each, extra = divmod(points, len(threads))
     lines: list[str] = []

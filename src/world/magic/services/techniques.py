@@ -577,6 +577,25 @@ def _add_environment_stage(
             builder.add(PowerStage.ENVIRONMENT, label, amount)
 
 
+def _add_flat_stage(
+    builder: PowerLedgerBuilder,
+    *,
+    sheet: CharacterSheet,
+    flat_targets: Sequence[ModifierTarget],
+) -> None:
+    """Add one FLAT line per modifier source and condition on each flat power target."""
+    from world.conditions.services import get_condition_modifier_breakdown  # noqa: PLC0415
+    from world.mechanics.services import get_modifier_breakdown  # noqa: PLC0415
+
+    for target in flat_targets:
+        for source in get_modifier_breakdown(sheet, target).sources:
+            if source.blocked_by_immunity:
+                continue
+            builder.add(PowerStage.FLAT_MODIFIER, source.source_name, source.final_value)
+        for name, value in get_condition_modifier_breakdown(sheet, target):
+            builder.add(PowerStage.FLAT_MODIFIER, name, value)
+
+
 def _derive_power(  # noqa: PLR0913 — internal helper, one kwarg per orthogonal cast input
     *,
     channeled_intensity: int,
@@ -665,13 +684,11 @@ def _derive_power(  # noqa: PLR0913 — internal helper, one kwarg per orthogona
     Power-scoped contributions raise landed effect only; channeled intensity
     (anima/mishap/Soulfray) is untouched by construction.
     """
-    from world.conditions.services import get_condition_modifier_breakdown  # noqa: PLC0415
     from world.magic.services.power_terms import (  # noqa: PLC0415
         PowerTermContext,
         affinity_edge_lines,
         get_power_term_providers,
     )
-    from world.mechanics.services import get_modifier_breakdown  # noqa: PLC0415
 
     if character is None:
         return PowerLedgerBuilder(base=max(0, channeled_intensity)).build()
@@ -695,13 +712,7 @@ def _derive_power(  # noqa: PLR0913 — internal helper, one kwarg per orthogona
         )
 
     # --- FLAT stage (per source; addition does not round) ---
-    for target in flat_targets:
-        for source in get_modifier_breakdown(sheet, target).sources:
-            if source.blocked_by_immunity:
-                continue
-            builder.add(PowerStage.FLAT_MODIFIER, source.source_name, source.final_value)
-        for name, value in get_condition_modifier_breakdown(sheet, target):
-            builder.add(PowerStage.FLAT_MODIFIER, name, value)
+    _add_flat_stage(builder, sheet=sheet, flat_targets=flat_targets)
 
     # --- TERM stage (per provider) ---
     ctx = PowerTermContext(
@@ -2558,6 +2569,77 @@ def _complete_technique_cast(  # noqa: PLR0913
     return technique_result
 
 
+def _cast_place_resists(  # noqa: PLR0913 - the cast, its pull and the rolls already made
+    *,
+    character: ObjectDB,
+    technique: Technique,
+    cast_resonance: Resonance | None,
+    cast_pull: CastPullDeclaration | None,
+    pull_target: ObjectDB | None,
+    cast_check: CastCheck | None,
+    prior_place_resists: Sequence[PlaceResist],
+    deliberate: bool,
+) -> tuple[PlaceResist, ...]:
+    """The place resists that test this cast (#3771): the rolls already made, plus a deliberate
+    cast's own, kept to those that test the cast's affinity."""
+    from world.magic.services.place_conditions import resists_for_cast  # noqa: PLC0415
+
+    place_resists = tuple(prior_place_resists)
+    if deliberate:
+        place_resists = _resist_place_for_cast(
+            character=character,
+            technique=technique,
+            cast_resonance=cast_resonance,
+            cast_pull=cast_pull,
+            pull_target=pull_target,
+            cast_check=cast_check,
+            burn_result=None,
+            already_rolled=place_resists,
+        )
+    cast_affinity_id = cast_resonance.affinity_id if cast_resonance is not None else None
+    return resists_for_cast(place_resists, cast_affinity_id)
+
+
+def _cast_safe_amount(
+    character: ObjectDB,
+    *,
+    burn: BurnResult | None,
+    threads: Sequence[Thread],
+    stats: RuntimeTechniqueStats,
+    waived: bool,
+) -> SafeAmount | None:
+    """The safe amount of the Abyss for a cast that burns (#5347); None when it burns nothing
+    or the caster has no sheet."""
+    sheet = _get_character_sheet(character) if burn is not None else None
+    if sheet is None:
+        return None
+    return safe_amount(
+        sheet=sheet,
+        threads=threads,
+        burn=burn,
+        control=stats.control,
+        intensity=stats.intensity,
+        waived=waived,
+    )
+
+
+def _withdraw_cancelled_cast(
+    character: ObjectDB,
+    *,
+    fury: FuryCast | None,
+    place_resists: Sequence[PlaceResist],
+    result: TechniqueUseResult,
+) -> TechniqueUseResult:
+    """A cast cancelled before it resolved: withdraw its Fury, tell the place resists it
+    rolled, and return the unconfirmed *result*."""
+    from world.magic.services.place_conditions import tell_place_resists  # noqa: PLC0415
+
+    if fury is not None:
+        fury.withdraw()
+    tell_place_resists(character, place_resists)
+    return result
+
+
 def use_technique(  # noqa: PLR0913
     *,
     character: ObjectDB,
@@ -2641,8 +2723,6 @@ def use_technique(  # noqa: PLR0913
     """
     from world.magic.services.place_conditions import (  # noqa: PLC0415
         finish_place_resists,
-        resists_for_cast,
-        tell_place_resists,
     )
     from world.magic.specialization.services import cast_resonance_for  # noqa: PLC0415
 
@@ -2694,20 +2774,17 @@ def use_technique(  # noqa: PLR0913
     price_payment = price_paid_for_cast(character, technique)
     # The place's resist comes first (#3771): its roll is the cast's one resist roll, and what
     # it forces joins the burn (#5347). A pull that cannot be charged is refused before it.
-    place_resists = tuple(prior_place_resists)
-    if deliberate:
-        place_resists = _resist_place_for_cast(
-            character=character,
-            technique=technique,
-            cast_resonance=cast_resonance,
-            cast_pull=cast_pull,
-            pull_target=pull_target or (targets[0] if targets else None),
-            cast_check=cast_check,
-            burn_result=None,
-            already_rolled=place_resists,
-        )
+    place_resists = _cast_place_resists(
+        character=character,
+        technique=technique,
+        cast_resonance=cast_resonance,
+        cast_pull=cast_pull,
+        pull_target=pull_target or (targets[0] if targets else None),
+        cast_check=cast_check,
+        prior_place_resists=prior_place_resists,
+        deliberate=deliberate,
+    )
     cast_affinity_id = cast_resonance.affinity_id if cast_resonance is not None else None
-    place_resists = resists_for_cast(place_resists, cast_affinity_id)
     burn_result, combat_threads = _cast_burns(
         character=character,
         cast_pull=cast_pull,
@@ -2768,17 +2845,19 @@ def use_technique(  # noqa: PLR0913
         combat_burn_for=combat_burn_for,
     )
     if preparation is None:
-        if fury is not None:
-            fury.withdraw()
-        tell_place_resists(character, place_resists)
-        return TechniqueUseResult(
-            anima_cost=cost,
-            confirmed=False,
-            technique=technique,
-            declared_strain_commitment=strain_commitment,
-            effective_strain_commitment=effective_strain,
-            strain_power_bonus=strain_power_bonus,
+        return _withdraw_cancelled_cast(
+            character,
+            fury=fury,
             place_resists=place_resists,
+            result=TechniqueUseResult(
+                anima_cost=cost,
+                confirmed=False,
+                technique=technique,
+                declared_strain_commitment=strain_commitment,
+                effective_strain_commitment=effective_strain,
+                strain_power_bonus=strain_power_bonus,
+                place_resists=place_resists,
+            ),
         )
     if fury is not None:
         fury.settle()
@@ -2787,16 +2866,9 @@ def use_technique(  # noqa: PLR0913
     preparation.surplus_burn = surplus_burn
     preparation.surplus_threads = surplus_threads
     preparation.cast_edge = cast_edge
-    cast_sheet = _get_character_sheet(character) if surplus_burn is not None else None
-    if cast_sheet is not None:
-        preparation.safe = safe_amount(
-            sheet=cast_sheet,
-            threads=surplus_threads,
-            burn=surplus_burn,
-            control=stats.control,
-            intensity=stats.intensity,
-            waived=surplus_waived,
-        )
+    preparation.safe = _cast_safe_amount(
+        character, burn=surplus_burn, threads=surplus_threads, stats=stats, waived=surplus_waived
+    )
     preparation.cast_affinity_id = cast_affinity_id
     preparation.place_resists = place_resists
     preparation.cast_resonance = cast_resonance

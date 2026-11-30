@@ -3757,31 +3757,36 @@ def _apply_resonance_effects(instances: Sequence[ConditionInstance]) -> None:
     )
     if not rows:
         return
-    from world.conditions.serializers import condition_display_name  # noqa: PLC0415
-
-    finished: list[ConditionInstance] = []
-    for instance in instances:
-        mine = [
-            row
-            for row in rows
-            if row.condition_id == instance.condition_id
-            or (instance.current_stage_id and row.stage_id == instance.current_stage_id)
-        ]
-        sheet = _chronic_tick_sheet(instance) if mine else None
-        if sheet is None:
-            continue
-        instance.rounds_held += 1
-        instance.save(update_fields=["rounds_held"])
-        name = condition_display_name(instance)
-        for row in (r for r in mine if r.rounds_to_take_hold == instance.rounds_held):
-            line = _pay_resonance_row(sheet, row, name)
-            if line:
-                bearer = instance.target
-                transaction.on_commit(lambda bearer=bearer, line=line: bearer.msg(line))
-        if instance.rounds_held >= max(row.rounds_to_take_hold for row in mine):
-            finished.append(instance)
+    finished = [instance for instance in instances if _hold_resonance_round(instance, rows)]
     for instance in finished:
         remove_condition(instance.target, instance.condition)
+
+
+def _hold_resonance_round(
+    instance: ConditionInstance, rows: Sequence[ConditionResonanceEffect]
+) -> bool:
+    """Count one round for *instance* against its own rows among *rows* and pay the rows that
+    held this round. Returns whether the condition has held long enough to end."""
+    from world.conditions.serializers import condition_display_name  # noqa: PLC0415
+
+    mine = [
+        row
+        for row in rows
+        if row.condition_id == instance.condition_id
+        or (instance.current_stage_id and row.stage_id == instance.current_stage_id)
+    ]
+    sheet = _chronic_tick_sheet(instance) if mine else None
+    if sheet is None:
+        return False
+    instance.rounds_held += 1
+    instance.save(update_fields=["rounds_held"])
+    name = condition_display_name(instance)
+    for row in (r for r in mine if r.rounds_to_take_hold == instance.rounds_held):
+        line = _pay_resonance_row(sheet, row, name)
+        if line:
+            bearer = instance.target
+            transaction.on_commit(lambda bearer=bearer, line=line: bearer.msg(line))
+    return instance.rounds_held >= max(row.rounds_to_take_hold for row in mine)
 
 
 def _process_round_tick(
