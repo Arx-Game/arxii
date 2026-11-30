@@ -1042,7 +1042,7 @@ make `FuryConfig` pk=1 when absent.
 
 All models registered with comprehensive admin interfaces:
 
-- `ConditionTemplateAdmin` - Full editing with 7 inlines (stages, capability effects, check modifiers, resistance modifiers, DoT, damage interactions, condition interactions)
+- `ConditionTemplateAdmin` - Full editing with 10 inlines (compulsion, stages, stat modifiers, capability effects, check modifiers, resistance modifiers, damage dealt modifiers, DoT, damage interactions, condition interactions). The admin lists its fields by hand, so a new editable `ConditionTemplate` field also needs a place in `fieldsets` (`conditions/tests/test_admin_fields.py` fails without one)
 - `ConditionStageAdmin` - Stage management with autocomplete
 - `ConditionInstanceAdmin` - Runtime debugging with state/timing/source fieldsets
 - Lookup table admins for categories, capabilities, check types, damage types
