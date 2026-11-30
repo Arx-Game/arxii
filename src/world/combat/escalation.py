@@ -499,14 +499,14 @@ def _spike_bonded_in_encounter(
             fallen_sheet,
             encounter,
         )
-        if fallen_companion is None
+        if fallen_sheet is not None
         else {}
     )
     for participant in participants:
-        if fallen_companion is None:
-            qualifies = participant.character_sheet_id in bonded
-        else:
+        if fallen_companion is not None:
             qualifies = _bonded_to_companion(participant, fallen_companion, curve)
+        else:
+            qualifies = participant.character_sheet_id in bonded
         if not qualifies:
             continue
         apply_dramatic_surge(
