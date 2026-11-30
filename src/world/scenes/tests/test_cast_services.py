@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.core.exceptions import ValidationError
-from django.test import TestCase
+from django.test import TestCase, tag
 from django.utils import timezone
 from evennia import create_object
 
@@ -814,8 +814,11 @@ class TestCastPullThroughCastServices(CastScenarioMixin):
         self.assertEqual(character_resonance.balance, self.STARTING_BALANCE)
         self.assertIn("fizzles", cast.request.result_interaction.content)
 
+    @tag("regression")
     def test_consent_accept_fizzles_on_charge_time_magic_error(self) -> None:
-        """A pull that passes the preview but fails at charge time fizzles, never errors.
+        """Regression for #5363. A pull that passes the preview but fails at charge time
+        fizzles, never errors, and the note names the refusal's own reason (it used to say
+        the pull's resonance was spent, which was false).
 
         A TRAIT-anchored thread passes declaration-time validation (owned, active,
         resonance-matched) and the affordability preview, but the cast's
@@ -847,7 +850,11 @@ class TestCastPullThroughCastServices(CastScenarioMixin):
         self.assertEqual(cast.request.status, ActionRequestStatus.RESOLVED)
         character_resonance.refresh_from_db()
         self.assertEqual(character_resonance.balance, self.STARTING_BALANCE)
-        self.assertIn("fizzles", cast.request.result_interaction.content)
+        self.assertIn(
+            "This thread is tied to a skill or stat this roll does not use.",
+            cast.request.result_interaction.content,
+        )
+        self.assertNotIn("spent", cast.request.result_interaction.content)
 
     def test_hostile_cast_with_pull_raises(self) -> None:
         """Declaring a pull on a hostile cast is rejected before any row is written."""

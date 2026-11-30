@@ -148,7 +148,7 @@ describe('TreatActionPanel', () => {
     });
   });
 
-  it('re-reads everything an action outcome changes once an offer is made (#5363)', async () => {
+  it('Regression for #5363: re-reads everything an action outcome changes once an offer is made', async () => {
     vi.mocked(fetchTreatmentCandidates).mockResolvedValue(MOCK_RESPONSE);
     vi.mocked(createActionRequest).mockResolvedValue({ status: 'pending', request_id: 999 });
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });

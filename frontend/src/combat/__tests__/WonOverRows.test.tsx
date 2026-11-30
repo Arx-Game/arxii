@@ -319,7 +319,7 @@ describe('WonOverRows', () => {
     });
   });
 
-  it('Settle re-reads everything an action outcome changes (#5363)', async () => {
+  it('Regression for #5363: Settle re-reads everything an action outcome changes', async () => {
     const user = userEvent.setup();
     const namedRow: WonOverRow = {
       ...baseRow,
