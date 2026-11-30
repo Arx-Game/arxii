@@ -487,8 +487,11 @@ class UseTechniqueCheckResultExtractionTests(TestCase):
             confirm_soulfray_risk=True,
         )
 
-        # _resolve_mishap must have been called with the extracted check_result
-        mock_resolve_mishap.assert_called_once_with(self.character, fake_pool, mock_check_result)
+        # _resolve_mishap must have been called with the extracted check_result and, with no
+        # surplus on the cast, none for its fourth argument
+        mock_resolve_mishap.assert_called_once_with(
+            self.character, fake_pool, mock_check_result, None
+        )
 
 
 class PowerIntensityBonusTests(TestCase):
