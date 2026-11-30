@@ -511,7 +511,7 @@ They do not use the command system, dispatchers, or handlers.
   `world.areas.positioning.travel.find_route()` (cross-Area, public-rooms-only,
   hop-capped frontier-batched BFS over the room exit graph — #2223, ADR-0120)
   and paces one hop per `hop_delay_seconds` via
-  `evennia.utils.delay()`, reusing `check_exit_traversal`/`traverse_exit` per hop
+  `server.reactor_timers.delay()`, reusing `check_exit_traversal`/`traverse_exit` per hop
   so room-state broadcasts match a manual walk; a per-caller
   `.ndb.active_travel_token` makes re-dispatch/cancellation safe — a stale
   scheduled callback no-ops instead of moving the player unexpectedly.

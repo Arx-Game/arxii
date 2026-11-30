@@ -105,6 +105,14 @@ the protocol, because Evennia's factory ignores `AMP_CLIENT_PROTOCOL_CLASS`. Onl
 Server loads this code, so the deploy's normal `evennia reload` picks it up.
 Tests: `server/tests/test_amp_reactor_thread.py`.
 
+Timers follow the same rule. The reactor's timer list is not thread safe, and a REST
+action dispatch (travel, a servant fetch, a meal or bath) runs on a web thread, so that
+code imports `delay` and `cancel` from `server/reactor_timers.py`. Off the reactor
+thread both are queued with `reactor.callFromThread`, and `delay` returns None, so a
+callback that may be stopped also checks a token. `commands/evennia_overrides/
+cmdset_handler.py` calls `reactor.callLater` directly and no typeclass installs it.
+Tests: `server/tests/test_web_timers_reactor_thread.py`.
+
 ## Telnet framing at the Portal boundary
 
 `TELNET_PROTOCOL_CLASS` selects `server.portal.telnet.ValidatedTelnetProtocol`.

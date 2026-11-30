@@ -34,6 +34,10 @@ mostly looks right.
    `reactor.callFromThread` when `reactor.running and not isInIOThread()`. Trace the
    callers up to a command (reactor thread) or a view (pool thread); a service
    function is usually both.
+   Timers go through `server/reactor_timers.py` (`delay`, `cancel`). The travel button's
+   REST dispatch armed `evennia.utils.delay` on a pool thread, and a move made in a web
+   request cancelled a fetch timer there. Flag a new import of `evennia.utils.delay`, or
+   a direct `task.cancel()`, in code an action or service a view can reach.
 4. **Work handed to the reactor that reads the caller's mutable objects or the
    database later.** Serialize on the calling thread, then hand over.
 5. **A handoff with no fallback.** With `reactor.running` false the queue never
