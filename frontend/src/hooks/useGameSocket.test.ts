@@ -42,7 +42,10 @@ vi.mock('@/evennia_replacements/api', () => ({
 }));
 
 vi.mock('@/queryClient', () => ({
-  queryClient: { invalidateQueries: vi.fn(() => Promise.resolve()) },
+  queryClient: {
+    cancelQueries: vi.fn(() => Promise.resolve()),
+    invalidateQueries: vi.fn(() => Promise.resolve()),
+  },
 }));
 
 const { mockFetchPoseSubmission } = vi.hoisted(() => ({

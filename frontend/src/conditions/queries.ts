@@ -5,6 +5,7 @@
  */
 
 import { useQuery, type QueryClient } from '@tanstack/react-query';
+import { readAgain } from '@/lib/readAgain';
 import {
   fetchConditionInstance,
   fetchDamageTypes,
@@ -25,7 +26,7 @@ const OWN_CONDITIONS_REFETCH_MS = 15_000;
  */
 export function refreshPlaceState(queryClient: QueryClient): void {
   for (const queryKey of [['conditions', 'own'], ['castable-techniques'], ['available-actions']]) {
-    queryClient.invalidateQueries({ queryKey })?.catch(() => {});
+    readAgain(queryClient, queryKey);
   }
 }
 

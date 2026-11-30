@@ -74,6 +74,9 @@ Scene management interface for RP (roleplay) scenes with filtering, viewing, and
   a cast, a Break Free or a Rally. `ActionPanel` also re-reads the castable list when a technique's
   card opens, and the card draws the freshest copy of the picked technique. A move to another
   room also marks the kindled resonances stale (`refreshKindledResonances`), mounted or not.
+  Both refreshes go through `readAgain` (`frontend/src/lib/readAgain.ts`), which cancels a read
+  that is still running before it invalidates: an invalidate alone reuses a first read that has
+  no data yet and keeps its answer from before the change.
   "Your conditions" (`OwnConditionsPanel`) is mounted by `GamePage` and `SceneDetailPage` while no
   combat rail shows, and by `CombatTurnPanel` for a watcher, a standoff and a concluded fight.
   The combat turn (`YourTurn`) names every condition on her own participant row, with Break Free

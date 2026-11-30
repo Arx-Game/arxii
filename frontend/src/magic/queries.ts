@@ -13,6 +13,7 @@ import * as api from './api';
 import { performRitual } from '@/rituals/api';
 import type { PerformRitualRequest } from '@/rituals/types';
 import { useAppSelector } from '@/store/hooks';
+import { readAgain } from '@/lib/readAgain';
 import { combatKeys } from '@/combat/queries';
 import { auraKeys } from './auraQueries';
 import { availableActionsKeys } from '@/scenes/actionQueries';
@@ -1187,9 +1188,7 @@ const KINDLED_RESONANCES_REFETCH_MS = 30_000;
 
 /** Every character's kindled-resonances reading, re-read (a deed was earned, a room change). */
 export function refreshKindledResonances(queryClient: QueryClient): void {
-  queryClient
-    .invalidateQueries({ queryKey: [...magicKeys.all, 'kindled-resonances'] })
-    .catch(() => {});
+  readAgain(queryClient, [...magicKeys.all, 'kindled-resonances']);
 }
 
 /**
