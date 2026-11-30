@@ -23,6 +23,7 @@ import type {
   PendingActionTarget,
   StakesSummary,
 } from '../actionTypes';
+import { extractErrorMessage } from '@/lib/errors';
 import { sceneFeedSceneKey } from '@/scenes/sceneFeedCache';
 
 interface Props {
@@ -251,6 +252,14 @@ export function ConsentPrompt({ sceneId }: Props) {
   // Primary requests: key = `req-${id}`, targets: key = `target-${action_target_id}`
   const [resistEffort, setResistEffort] = useState<Record<string, string>>({});
 
+  // A refused answer (an offer that lapsed while this page was out of date) shows the server's
+  // own sentence, which `respondToRequest` carries on the error, and reads the list again so
+  // the offer drops (#5363). The one place both kinds of answer end up on a refusal.
+  function answerRefused(err: Error, listKey: readonly string[]) {
+    toast.error(extractErrorMessage(err));
+    queryClient.invalidateQueries({ queryKey: listKey });
+  }
+
   const { data } = useQuery({
     queryKey: ['pending-requests', sceneId],
     queryFn: () => fetchPendingRequests(sceneId),
@@ -279,12 +288,7 @@ export function ConsentPrompt({ sceneId }: Props) {
         queryKey: sceneFeedSceneKey(sceneId),
       });
     },
-    // A refused answer (an offer that lapsed while this page was out of date) says why and
-    // reads the list again, so the offer drops (#5363).
-    onError: (err: Error) => {
-      toast.error(err.message);
-      queryClient.invalidateQueries({ queryKey: ['pending-requests', sceneId] });
-    },
+    onError: (err: Error) => answerRefused(err, ['pending-requests', sceneId]),
   });
 
   const { data: targetData } = useQuery({
@@ -323,10 +327,7 @@ export function ConsentPrompt({ sceneId }: Props) {
         queryKey: sceneFeedSceneKey(sceneId),
       });
     },
-    onError: (err: Error) => {
-      toast.error(err.message);
-      queryClient.invalidateQueries({ queryKey: ['pending-targets', sceneId] });
-    },
+    onError: (err: Error) => answerRefused(err, ['pending-targets', sceneId]),
   });
 
   const requests = data?.results ?? [];
