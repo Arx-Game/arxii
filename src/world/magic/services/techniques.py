@@ -1757,6 +1757,10 @@ def _resolve_cast_burn(  # noqa: PLR0913 - the cast's burn inputs, all keyword
     Raises ``ResonanceBurnUnavailable`` when no strain check is designated, so the
     cast is refused before anything is spent.
     """
+    if cast_pull is None and not place_resists:
+        # Nothing asks to burn and nothing can force a part: no place tested the cast, and a
+        # Compulsion forces only into a cast with a pulled thread. No query for the sheet.
+        return None
     sheet = _get_character_sheet(character)
     if sheet is None:
         return None
