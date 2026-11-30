@@ -63,6 +63,7 @@ from world.magic.factories import (
     MishapPoolTierFactory,
     ResonanceFactory,
     ThreadResonanceFactory,
+    ensure_soulfray_config,
 )
 from world.magic.models import Affinity, CharacterAnima, ResonanceConversion, ThreadResonance
 from world.magic.services.thread_rows import refresh_leading_resonance
@@ -286,6 +287,12 @@ class APastSafeBurnInAScene(_TheAbyssInACast):
 
     def setUp(self) -> None:
         super().setUp()
+        # Staff have named the resilience check, so the containment roll is made.
+        config = ensure_soulfray_config()
+        # Out of a fight she is not engaged, so her control also carries the social safety
+        # bonus. Take it off the technique so her spare control is the fight's 2 again.
+        self.technique.control = self.CONTROL - config.social_safety_bonus
+        self.technique.save(update_fields=["control"])
         pool = ConsequencePoolFactory(name="Where the Abyss spills")
         for name in CANONICAL_OUTCOME_LEVELS:
             spill = ConsequenceFactory(
@@ -322,8 +329,9 @@ class APastSafeBurnInAScene(_TheAbyssInACast):
         ysmay, thread = self.abyss_caster("Ysmay")
         scene = Scene.objects.get(location_id=self.lantern.pk, is_active=True)
 
+        # Every roll, the containment roll included, lands Critical Success.
         with (
-            force_check_outcome(CheckOutcome.objects.get(name="Critical Success")),
+            force_every_check_outcome(CheckOutcome.objects.get(name="Critical Success")),
             self.captureOnCommitCallbacks(execute=True),
         ):
             response = self.api(self.account_of(ysmay)).post(
@@ -380,6 +388,8 @@ class APastSafeBurnInAFight(_TheFight):
 
     def burn_past_safe(self):
         ysmay, thread = self.fighter("Ysmay")
+        # Record what she is told from the declaration on: the round tells her on commit.
+        self.watch(ysmay)
         self.declare_burn(ysmay, thread, self.two_part_burn(devotion=3, cruelty=7))
         self.resolve()
         return ysmay, thread

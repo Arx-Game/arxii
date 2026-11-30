@@ -73,7 +73,7 @@ from world.magic.factories import (
     ThreadWeavingUnlockFactory,
     ensure_conversion_pairs,
 )
-from world.magic.models import CharacterResonance, PullBurnPart
+from world.magic.models import CharacterResonance, PullBurnPart, ThreadPullEffect
 from world.magic.services.strain import strain_to_intensity
 from world.magic.services.threads import weave_thread
 from world.mechanics.engagement import CharacterEngagement
@@ -168,13 +168,17 @@ class _BurningResonance(JourneyCase):
         CharacterResonanceFactory(
             character_sheet=sheet, resonance=resonance, balance=balance, lifetime_earned=balance
         )
-        ThreadPullEffectFactory(
-            target_kind=TargetKind.TRAIT,
-            resonance=resonance,
-            tier=1,
-            flat_bonus_amount=2,
-            effect_kind=EffectKind.FLAT_BONUS,
-        )
+        # One pull effect per resonance: a second caster's thread at the same resonance reads it.
+        if not ThreadPullEffect.objects.filter(
+            target_kind=TargetKind.TRAIT, resonance=resonance, tier=1, min_thread_level=0
+        ).exists():
+            ThreadPullEffectFactory(
+                target_kind=TargetKind.TRAIT,
+                resonance=resonance,
+                tier=1,
+                flat_bonus_amount=2,
+                effect_kind=EffectKind.FLAT_BONUS,
+            )
         # One thread per anchor (#5123): a second resonance's thread takes a skill of its own.
         skill, unlock = self.skill, self.skill_unlock
         if sheet.character.threads.threads_of_kind(TargetKind.TRAIT):

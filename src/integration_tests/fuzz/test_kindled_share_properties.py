@@ -37,13 +37,18 @@ from world.magic.factories import (
     ensure_canonical_affinities,
     kindle_resonance,
 )
-from world.magic.models import KindledStrengthTier, Resonance, Thread
+from world.magic.models import Resonance, Thread
+from world.magic.services.kindled_math import scale_by_kindled_boost
 from world.magic.services.power_terms import (
     PowerTermContext,
     kindled_cast_power_term,
     kindled_cast_strength,
 )
-from world.magic.services.resonance import _kindled_share_boost, kindled_boost_levels
+from world.magic.services.resonance import (
+    PullKindling,
+    _kindled_share_boost,
+    kindled_boost_levels,
+)
 
 RESONANCE_COUNT = 4
 amounts = st.integers(0, 40)
@@ -84,14 +89,21 @@ class KindledShareBoostTests(HypothesisTestCase):
             ResonanceFactory(name="Share Mercy", affinity=cls.celestial),
         ]
 
-    def _kindled(
-        self, flags: Sequence[bool], tiers: Sequence[int]
-    ) -> dict[int, KindledStrengthTier]:
-        return {
-            resonance.pk: self.tiers[tier]
+    def _kindled(self, flags: Sequence[bool], tiers: Sequence[int]) -> PullKindling:
+        """What a pull reads for these kindled resonances: no charged place, so each one's
+        boost is its strength's pull levels scaled by its affinity (100 percent here)."""
+        chosen = {
+            resonance: self.tiers[tier]
             for resonance, flag, tier in zip(self.resonances, flags, tiers, strict=True)
             if flag
         }
+        return PullKindling(
+            tiers={resonance.pk: tier for resonance, tier in chosen.items()},
+            boost_levels={
+                resonance.pk: scale_by_kindled_boost(resonance, tier.pull_levels)
+                for resonance, tier in chosen.items()
+            },
+        )
 
     @settings(max_examples=40, deadline=None)
     @given(
@@ -120,7 +132,7 @@ class KindledShareBoostTests(HypothesisTestCase):
         if total:
             for resonance, amount in zip(self.resonances, held, strict=True):
                 other_kind = (resonance.affinity_id == self.primal.pk) != payer_is_primal
-                if resonance.pk in kindled and other_kind:
+                if resonance.pk in kindled.tiers and other_kind:
                     old = max(old, kindled_boost_levels(resonance, kindled) * amount // total)
         self.assertGreaterEqual(_kindled_share_boost(payer, kindled, thread), old)
 
