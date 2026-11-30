@@ -65,6 +65,12 @@ interface Token {
 // Pattern for color codes: |r, |[123], etc. and |n for reset
 const COLOR_START_RE = /\|(\[(\d{1,3})\]|([a-zA-Z]))/g;
 const COLOR_RESET_RE = /\|n/g;
+// Evennia's own xterm256 forms: |RGB (each digit 0-5) and |=a greyscale are foregrounds. The
+// background forms |[RGB, |[=a and |[r are not drawn, so they are removed before parsing; the
+// lookahead leaves the |[123] indexed form above alone.
+const EVENNIA_FG_RE = /\|([0-5])([0-5])([0-5])/g;
+const EVENNIA_GREY_RE = /\|=([a-z])/g;
+const EVENNIA_BG_RE = /\|\[(?:[0-5]{3}(?!\d*\])|=[a-z]|[a-zA-Z])/g;
 const BOLD_RE = /\*\*/g;
 const STRIKE_RE = /~~/g;
 const URL_RE = /https?:\/\/[^\s<>"{}|\\^`[\]]+/g;
@@ -83,10 +89,38 @@ function collectColorTokens(text: string, tokens: Token[]): void {
     }
   }
 
+  for (const [re, toHex] of [
+    [EVENNIA_FG_RE, cubeHex],
+    [EVENNIA_GREY_RE, greyHex],
+  ] as const) {
+    re.lastIndex = 0;
+    while ((m = re.exec(text)) !== null) {
+      tokens.push({
+        kind: 'colorStart',
+        start: m.index,
+        end: m.index + m[0].length,
+        hex: toHex(m),
+      });
+    }
+  }
+
   COLOR_RESET_RE.lastIndex = 0;
   while ((m = COLOR_RESET_RE.exec(text)) !== null) {
     tokens.push({ kind: 'colorReset', start: m.index, end: m.index + m[0].length });
   }
+}
+
+/** The hex of an Evennia `|RGB` match: a cell of the 6x6x6 cube, xterm index 16 + 36r + 6g + b. */
+function cubeHex(m: RegExpExecArray): string | undefined {
+  return xtermToHex(16 + 36 * Number(m[1]) + 6 * Number(m[2]) + Number(m[3]));
+}
+
+/** The hex of an Evennia `|=a` match: a is black, z is white, b to y are xterm 232 to 255. */
+function greyHex(m: RegExpExecArray): string | undefined {
+  const letter = m[1];
+  if (letter === 'a') return xtermToHex(16);
+  if (letter === 'z') return xtermToHex(231);
+  return xtermToHex(134 + letter.charCodeAt(0));
 }
 
 /** The hex a `|[123]` or `|r` match resolves to, or undefined if it names no color. */
@@ -188,7 +222,7 @@ function pushText(segments: Segment[], content: string): void {
  * the content they wrap occupies `contentStart..contentEnd`.
  */
 interface Range {
-  type: SegmentType;
+  type: SegmentType | 'strip';
   contentStart: number;
   contentEnd: number;
   fullStart: number;
@@ -358,6 +392,26 @@ function matchColorRanges(
 }
 
 /**
+ * Remove each reset no color claimed, so a path like `Cloister Estate|n` shows no raw `|n`.
+ *
+ * Like a link, a stray reset inside a range something else owns is left alone.
+ */
+function matchStrayResets(tokens: Token[], consumed: Set<number>, ranges: Range[]): void {
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i];
+    if (consumed.has(i) || t.kind !== 'colorReset') continue;
+    ranges.push({
+      type: 'strip',
+      contentStart: t.start,
+      contentEnd: t.start,
+      fullStart: t.start,
+      fullEnd: t.end,
+    });
+    consumed.add(i);
+  }
+}
+
+/**
  * Add ranges for URLs and markdown links that no other range already covers.
  *
  * A link inside a bold or colored span is left alone: that span already owns
@@ -401,7 +455,9 @@ function buildSegments(text: string, ranges: Range[]): Segment[] {
     }
 
     const content = text.slice(range.contentStart, range.contentEnd);
-    if (range.type === 'link') {
+    if (range.type === 'strip') {
+      // Markup that draws nothing: the text on either side stays, the code goes.
+    } else if (range.type === 'link') {
       segments.push({ type: 'link', content, url: range.url! });
     } else if (range.type === 'color') {
       segments.push({ type: 'color', content, hex: range.hex! });
@@ -426,7 +482,9 @@ function buildSegments(text: string, ranges: Range[]): Segment[] {
  * inside it, italics take what bold and strikethrough left, colors and links
  * skip anything already claimed.
  */
-export function parseFormattedContent(text: string): Segment[] {
+export function parseFormattedContent(raw: string): Segment[] {
+  if (!raw) return [];
+  const text = raw.replace(EVENNIA_BG_RE, '');
   if (!text) return [];
 
   const tokens = collectTokens(text);
@@ -437,6 +495,7 @@ export function parseFormattedContent(text: string): Segment[] {
   matchPairedMarkers(tokens, text, 'strikeMarker', 'strikethrough', consumed, ranges);
   matchItalicRanges(text, ranges);
   matchColorRanges(tokens, text, consumed, ranges);
+  matchStrayResets(tokens, consumed, ranges);
   matchLinkRanges(tokens, consumed, ranges);
 
   return buildSegments(text, ranges);
