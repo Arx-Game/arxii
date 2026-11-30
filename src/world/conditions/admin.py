@@ -214,6 +214,10 @@ class ConditionTemplateAdmin(admin.ModelAdmin):
         "allegiance_break_check_type",
         "settle_consequence_pool",
         "cure_check_type",
+        "resist_check_type",
+        "break_free_check_type",
+        "parent_condition",
+        "corruption_resonance",
         "properties",
     ]
     readonly_fields = ["get_mechanics_diagnostic"]
@@ -240,7 +244,20 @@ class ConditionTemplateAdmin(admin.ModelAdmin):
         (
             "Duration",
             {
-                "fields": ["default_duration_type", "default_duration_value"],
+                "fields": [
+                    "default_duration_type",
+                    "default_duration_value",
+                    "upkeep_anima_per_round",
+                    "passive_decay_per_day",
+                    "passive_decay_max_severity",
+                    "passive_decay_blocked_in_engagement",
+                ],
+            },
+        ),
+        (
+            "Resisting",
+            {
+                "fields": ["resist_check_type", "resist_difficulty_level"],
             },
         ),
         (
@@ -265,7 +282,20 @@ class ConditionTemplateAdmin(admin.ModelAdmin):
         (
             "Removal",
             {
-                "fields": ["can_be_dispelled", "cure_check_type", "cure_difficulty_level"],
+                "fields": [
+                    "can_be_dispelled",
+                    "cure_check_type",
+                    "cure_difficulty_level",
+                    "break_free_mode",
+                    "break_free_check_type",
+                    "break_free_difficulty_tenths",
+                ],
+            },
+        ),
+        (
+            "Aftermath",
+            {
+                "fields": ["parent_condition"],
             },
         ),
         (
@@ -289,6 +319,8 @@ class ConditionTemplateAdmin(admin.ModelAdmin):
                     "retaliation_damage",
                     "retaliation_damage_type",
                     "retaliation_condition",
+                    "is_clash_lock",
+                    "clash_lock_strength",
                 ],
                 "classes": ["collapse"],
             },
@@ -335,6 +367,7 @@ class ConditionTemplateAdmin(admin.ModelAdmin):
                     "color_hex",
                     "display_priority",
                     "is_visible_to_others",
+                    "subtlety_tenths",
                     "thumbnail",
                 ],
             },
@@ -342,11 +375,18 @@ class ConditionTemplateAdmin(admin.ModelAdmin):
         (
             "Reactive Behavior",
             {
-                "fields": ["reactive_triggers"],
+                "fields": ["reactive_triggers", "reactive_anima_cost"],
                 "description": (
                     "TriggerDefinitions installed as Trigger rows on the bearer "
                     "when this condition is applied."
                 ),
+                "classes": ["collapse"],
+            },
+        ),
+        (
+            "Corruption",
+            {
+                "fields": ["corruption_resonance"],
                 "classes": ["collapse"],
             },
         ),
