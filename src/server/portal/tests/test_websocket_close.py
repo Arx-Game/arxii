@@ -117,3 +117,13 @@ class WebSocketCloseEndsServerSessionTests(SimpleTestCase):
         for event in ("close_frame_received", "close_callback"):
             self.assertEqual(by_event[event]["close_code"], 1000, event)
             self.assertEqual(by_event[event]["category"], "clean", event)
+
+    def test_a_dropped_connection_with_no_close_frame_keeps_the_session(self):
+        """A network blip sends no close frame; the session waits for the reconnect."""
+        from twisted.internet.error import ConnectionLost
+
+        protocol, handler = self._open_connection()
+
+        protocol.connectionLost(Failure(ConnectionLost()))
+
+        handler.disconnect.assert_not_called()
