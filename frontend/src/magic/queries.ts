@@ -91,8 +91,10 @@ export const magicKeys = {
   applicablePulls: (context: ApplicablePullsRequest | null) =>
     [...magicKeys.all, 'applicable-pulls', context] as const,
 
+  // Under the resonance list: a burn is sized against her balances, so any change to them
+  // (a cast, a rite, a grant) re-reads the preview.
   pullBurnPreview: (request: PullPreviewRequest | null) =>
-    [...magicKeys.all, 'pull-burn-preview', request] as const,
+    [...magicKeys.characterResonanceList(), 'pull-burn-preview', request] as const,
 
   characterAnima: (characterId: number) =>
     [...magicKeys.all, 'character-anima', characterId] as const,
