@@ -245,7 +245,13 @@ def _bonus_row(  # noqa: PLR0913 - one target's holdings, its equipment, and the
         value_table=value_table,
         derived_reader=derived_reader,
     )
-    flat_shown = [flat for flat in flats if not (valuation.has_immunity and flat.value < 0)]
+    # The flat sources read by name too. A character's rows come back in whatever order
+    # the database holds them, and a draft's come in the order they were made, so without
+    # this the sheet and the waiting sheet could list two striking features differently.
+    flat_shown = sorted(
+        (flat for flat in flats if not (valuation.has_immunity and flat.value < 0)),
+        key=lambda flat: (flat.label.lower(), flat.value),
+    )
     total = (
         valuation.total
         + sum(flat.value for flat in flat_shown)

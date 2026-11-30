@@ -24,8 +24,9 @@ from world.distinctions.factories import (
     DistinctionEffectFactory,
     DistinctionFactory,
 )
-from world.forms.constants import StrikingQuality
+from world.forms.constants import MarkingKind, StrikingQuality
 from world.forms.factories import FormTraitFactory
+from world.forms.services.markings import grant_marking
 from world.forms.services.striking import add_striking_feature
 from world.items.constants import BodyRegion, EquipmentLayer
 from world.items.factories import (
@@ -43,7 +44,7 @@ from world.mechanics.factories import (
     ModifierSourceFactory,
     ModifierTargetFactory,
 )
-from world.mechanics.models import ModifierTarget
+from world.mechanics.models import CharacterModifier, ModifierSource, ModifierTarget
 from world.mechanics.services import (
     create_distinction_modifiers,
     ensure_aspect_target,
@@ -257,6 +258,35 @@ class BonusGroupsForSheetTests(TestCase):
                 BonusSource(label="Eye Color", value=2),
                 BonusSource(label="Residence comfort", value=1),
             ],
+        )
+
+    def test_flat_sources_read_by_name_whatever_order_they_were_written_in(self) -> None:
+        """The waiting sheet builds the band from a draft's rows and the in-game sheet from
+        the character's modifiers; the two orders are unrelated, and CI caught the two
+        pages disagreeing on Postgres (#5283)."""
+        rope = ModifierSource.objects.create(
+            feature_marking=grant_marking(
+                self.sheet, body_region=BodyRegion.LEFT_ARM, kind=MarkingKind.SCAR, name="Rope scar"
+            )
+        )
+        burn = ModifierSource.objects.create(
+            feature_marking=grant_marking(
+                self.sheet, body_region=BodyRegion.TORSO, kind=MarkingKind.SCAR, name="Burn scar"
+            )
+        )
+        # Written rope first, then burn: the reverse of the order they read in.
+        menace = ModifierTargetFactory(category=self.roll, name="menace", display_order=3)
+        for source in (rope, burn):
+            CharacterModifier.objects.create(
+                character=self.sheet, target=menace, value=2, source=source
+            )
+        rows = {
+            row.target_name: row
+            for group in bonus_groups_for_sheet(self.sheet, privileged=True)
+            for row in group.rows
+        }
+        self.assertEqual(
+            [source.label for source in rows["menace"].sources], ["Burn scar", "Rope scar"]
         )
 
     def test_a_striking_features_name_is_the_owners_and_staffs(self) -> None:
