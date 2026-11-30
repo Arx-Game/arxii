@@ -25,11 +25,13 @@ from world.covenants.models import SituationRequirementMixin
 from world.covenants.perks.constants import Situation
 from world.magic.constants import KindlingSource
 
-#: The situations that can supply a strength themselves: a thread anchor through its bond tier,
-#: a feeling through its condition's severity. Any other situation needs the row's ``strength``.
+#: The situations that can supply a strength themselves: a thread anchor or a thread tie in
+#: danger through its bond tier, a feeling through its condition's severity. Any other
+#: situation (a covenant in bad shape carries neither) needs the row's ``strength``.
 STRENGTH_FROM_SOURCE_SITUATIONS = frozenset(
     {
         Situation.THREAD_ANCHOR_PRESENT,
+        Situation.THREAD_TIE_IN_DANGER,
         Situation.OWN_FEELING,
         Situation.SHARED_FEELING,
         Situation.TARGET_IN_STATE_THEY_CAUSED,
