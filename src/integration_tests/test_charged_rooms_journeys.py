@@ -28,7 +28,7 @@ from datetime import timedelta
 from decimal import Decimal
 from unittest.mock import PropertyMock, patch
 
-from django.test import override_settings
+from django.test import override_settings, tag
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework import status
@@ -2016,8 +2016,13 @@ class TreatingAPlaceCondition(_GettingClearCase):
             self.scene.participations.get_or_create(account=self.account_of(who))
 
     def heal(self, patient, result: str) -> str:
-        """Hollis casts the healing technique at ``patient``; what Hollis was told."""
+        """Hollis casts the healing technique at ``patient``, both already in the scene; what
+        Hollis was told."""
         self.join_the_scene(patient, self.healer)
+        return self.cast_the_hearth(patient, result)
+
+    def cast_the_hearth(self, patient, result: str) -> str:
+        """Hollis casts the healing technique at ``patient``; what Hollis was told."""
         self.force(self.healer, result)
         self.mailbox(self.healer).lines.clear()
         with self.captureOnCommitCallbacks(execute=True):
@@ -2071,6 +2076,51 @@ class TreatingAPlaceCondition(_GettingClearCase):
         self.assertIn("Your treatment succeeds. Sefa's Pulled Instincts eases to Uneasy.", told)
         self.assertTold(
             sefa, "Hollis treats you with Quiet Hearth. Pulled Instincts eases to Uneasy."
+        )
+
+    @tag("regression")
+    def test_healing_works_between_two_characters_who_have_cast_and_never_posed(self) -> None:
+        """Regression for #3771. A cast takes part in the scene, so a healer and a patient who
+        have only cast are healer and patient."""
+        sefa = self.sefa()
+        # Sefa's own cast is the only thing she does in the scene, and the healing cast is
+        # the only thing Hollis does.
+        self.conflicted_at_the_second_stage(sefa)
+
+        told = self.cast_the_hearth(sefa, "Success")
+
+        self.assertEqual(self.stage_of(sefa, self.pulled), 1, told)
+        self.assertIn("Your treatment succeeds. Sefa's Pulled Instincts eases to Uneasy.", told)
+        self.assertTold(
+            sefa, "Hollis treats you with Quiet Hearth. Pulled Instincts eases to Uneasy."
+        )
+
+    @tag("regression")
+    def test_healing_a_patient_who_has_taken_no_part_tells_the_healer(self) -> None:
+        """Regression for #3771. Arriving takes no part in a scene: the healing is refused,
+        and the healer is told."""
+        sefa = self.sefa()
+        self.enter(sefa)
+        since = self.listen(sefa)
+
+        told = self.cast_the_hearth(sefa, "Success")
+
+        self.assertEqual(self.stage_of(sefa, self.pulled), 1, told)
+        self.assertIsNone(self.instance(sefa, self.fortified_instincts))
+        self.assertIn("You cannot attempt this treatment right now.", told)
+        self.assertNotIn(
+            "You cannot attempt this treatment right now.", "\n".join(self.heard(sefa, since))
+        )
+        self.assertFalse(self.scene.participations.filter(account=self.account_of(sefa)).exists())
+
+    def test_a_cast_from_outside_the_room_takes_no_part_in_its_scene(self) -> None:
+        """The web cast names any running scene; only a caster standing in its room joins it."""
+        outsider = self.vesna("Wren", room=self.yard)
+
+        self.cast(outsider, self.grip)
+
+        self.assertFalse(
+            self.scene.participations.filter(account=self.account_of(outsider)).exists()
         )
 
     def test_a_treat_offer_moves_one_level(self) -> None:

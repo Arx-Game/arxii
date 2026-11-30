@@ -10,8 +10,11 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from functools import partial
 import logging
 from typing import TYPE_CHECKING, Any
+
+from django.db import transaction
 
 from world.checks.services import difficulty_points, perform_check_with_modifiers
 from world.conditions.services import (
@@ -688,9 +691,13 @@ def _perform_treatment_for_target(  # noqa: PLR0913
 
     Returns:
         The ``TreatmentOutcome`` on success, or ``None`` if the treatment
-        raised a ``TreatmentError`` (logged as a warning, no re-raise).
+        raised a ``TreatmentError`` (logged as a warning, no re-raise). A scene
+        refusal (a party who is not in the scene) is also told to the caster (#3771).
     """
-    from world.conditions.exceptions import TreatmentError  # noqa: PLC0415
+    from world.conditions.exceptions import (  # noqa: PLC0415
+        TreatmentError,
+        TreatmentScenePrerequisiteFailed,
+    )
     from world.conditions.services import perform_treatment  # noqa: PLC0415
 
     try:
@@ -714,4 +721,6 @@ def _perform_treatment_for_target(  # noqa: PLR0913
             target,
             exc,
         )
+        if isinstance(exc, TreatmentScenePrerequisiteFailed):
+            transaction.on_commit(partial(caster_sheet.character.msg, exc.user_message))
         return None

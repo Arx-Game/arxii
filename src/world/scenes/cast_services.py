@@ -531,6 +531,19 @@ def _cast_display_form(
     return resolved_name, resolved_intensity
 
 
+def _take_part_by_casting(scene: Scene, character: ObjectDB) -> None:  # noqa: OBJECTDB_PARAM
+    """Join the caster's account to the scene they cast in, as posing and fighting do (#3771).
+
+    Without it a character who has only cast is outside the scene to the cast's own
+    treatments. Only a caster standing in the scene's room joins: the web cast may name any
+    running scene, and membership opens a private scene's log.
+    """
+    from world.scenes.interaction_services import ensure_scene_participation  # noqa: PLC0415
+
+    if scene.location_id is not None and scene.location_id == character.db_location_id:
+        ensure_scene_participation(scene, character)
+
+
 def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
     *,
     request: SceneActionRequest,
@@ -571,8 +584,7 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
             re-halt on a cast the caster already got past, and is NOT the
             caster's Soulfray consent.
     """
-    if soulfray_consented is None:
-        soulfray_consented = confirm_soulfray_risk
+    soulfray_consented = confirm_soulfray_risk if soulfray_consented is None else soulfray_consented
     character = caster_persona.character_sheet.character
     target = target_persona.character_sheet.character if target_persona is not None else None
 
@@ -601,6 +613,8 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
     # Soulfray gate: use_technique returned unconfirmed — propagate without resolving.
     if result is None:
         return None, None, None
+
+    _take_part_by_casting(scene, character)
 
     # #5124: a cast on a person earns what it feeds, scaled by the cast's own roll. This one
     # seam covers the immediate cast and the consent-accepted one.
