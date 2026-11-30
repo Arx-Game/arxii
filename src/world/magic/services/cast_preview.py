@@ -373,6 +373,7 @@ def preview_cast_power(  # noqa: PLR0913 - one cast's whole derivation, keyword 
         primal_alone_name = cast_resonance.affinity.name
     waived = encounter is not None and not encounter.is_lethal
     corruption_config = CorruptionConfig.objects.cached_singleton() or CorruptionConfig()
+    place_lines, place_stage, place_forces = _place_warnings(character, cast_resonance)
     return CastPowerPreview(
         lines=lines,
         total=total,
@@ -389,4 +390,38 @@ def preview_cast_power(  # noqa: PLR0913 - one cast's whole derivation, keyword 
         corruption_percent=cast_corruption_part(sheet, corruption_config),
         primal_alone_affinity_name=primal_alone_name,
         primal_alone_points=burn.capped if primal_alone_total is not None else 0,
+        place_lines=place_lines,
+        place_stage=place_stage,
+        place_forces_abyss=place_forces,
     )
+
+
+def _place_warnings(
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - the caster
+    cast_resonance: Resonance | None,
+) -> tuple[tuple[str, ...], str | None, bool]:
+    """``(lines, stage, forces)`` a place that tests this cast gives the preview (#3771, #5347).
+
+    The lines and stage are the cast card's own (``place_hint_lines``). ``forces`` is True at
+    the second stage of a corrupting place: a failed resist there forces its Abyss into the
+    cast, all of it past the safe margin.
+    """
+    from world.magic.constants import PlaceStage  # noqa: PLC0415
+    from world.magic.services.place_conditions import place_tests  # noqa: PLC0415
+    from world.magic.services.surroundings import (  # noqa: PLC0415
+        place_hint_lines,
+        place_hint_stage,
+    )
+
+    if cast_resonance is None:
+        return (), None, False
+    tests = place_tests(character)
+    hints = place_hint_lines(tests, cast_resonance)
+    stage = place_hint_stage(tests, cast_resonance)
+    forces = any(
+        test.pairing.source_affinity_id == cast_resonance.affinity_id
+        and test.stage == PlaceStage.SECOND
+        and test.adds_on_failure
+        for test in tests
+    )
+    return tuple(text for text, _stage in hints), (str(stage) if stage else None), forces

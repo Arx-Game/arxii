@@ -2,13 +2,21 @@
  * CastPowerPreview - what a cast would be worth, line by line (#5347).
  *
  * The lines come from the server in order and add up to the total. An edge line carries
- * the formula behind it.
+ * the formula behind it. A place that tests the cast adds its warnings, the cast card's own
+ * words, under the total (#3771); where a failed resist would force the place's Abyss into
+ * the cast, the preview warns that it is past the safe margin, as it does for a surplus
+ * (#5347).
  */
 
+import { cn } from '@/lib/utils';
+import { placeHintTone } from '../../placeHintTone';
 import type { CastPowerPreview as CastPowerPreviewData, PowerPreviewLine } from '../../types';
+import { PastSafeWarning } from './SafeAbyssNotice';
 
 export interface CastPowerPreviewProps {
   power: CastPowerPreviewData | null;
+  /** True when the burn rows above already show the past-safe warning. */
+  pastSafeShown?: boolean;
 }
 
 function signed(line: PowerPreviewLine): string {
@@ -16,7 +24,7 @@ function signed(line: PowerPreviewLine): string {
   return line.value >= 0 ? `+${line.value}` : `${line.value}`;
 }
 
-export function CastPowerPreview({ power }: CastPowerPreviewProps) {
+export function CastPowerPreview({ power, pastSafeShown = false }: CastPowerPreviewProps) {
   if (!power) return null;
   return (
     <div className="space-y-1 rounded-md border border-border/50 p-2" data-testid="cast-power">
@@ -56,6 +64,16 @@ export function CastPowerPreview({ power }: CastPowerPreviewProps) {
         <span>Power</span>
         <span className="font-mono">{power.total}</span>
       </div>
+      {power.place_lines.length > 0 && (
+        <div className="space-y-0.5" data-testid="cast-power-place">
+          {power.place_lines.map((line) => (
+            <p key={line} className={cn('text-xs', placeHintTone(power.place_stage))}>
+              {line}
+            </p>
+          ))}
+        </div>
+      )}
+      {power.place_forces_abyss && !pastSafeShown && <PastSafeWarning />}
     </div>
   );
 }

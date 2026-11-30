@@ -52485,9 +52485,21 @@ components:
           type: boolean
         corruption_percent:
           type: integer
+        place_lines:
+          type: array
+          items:
+            type: string
+        place_stage:
+          type: string
+          nullable: true
+        place_forces_abyss:
+          type: boolean
       required:
       - corruption_percent
       - lines
+      - place_forces_abyss
+      - place_lines
+      - place_stage
       - primal_alone_affinity_name
       - primal_alone_points
       - primal_alone_total

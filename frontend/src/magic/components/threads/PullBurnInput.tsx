@@ -197,7 +197,7 @@ export function PullBurnInput({
         )}
         {showsSafe && <SafeAbyssNotice safe={safe} />}
       </div>
-      <CastPowerPreview power={power} />
+      <CastPowerPreview power={power} pastSafeShown={showsSafe && (safe?.surplus ?? 0) > 0} />
     </div>
   );
 }

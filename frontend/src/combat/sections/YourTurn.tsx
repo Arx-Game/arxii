@@ -15,7 +15,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { SetStateAction } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { PersonaAvatar } from '@/components/PersonaAvatar';
 import { ActionDeclarationCard, type LeadingPick } from '@/actions/ActionDeclarationCard';
@@ -2856,23 +2855,6 @@ export function YourTurn({
     }
   }
 
-  /** Break Free from the Compulsion on her card; the attempt's own line says how it went. */
-  async function handleBreakFree() {
-    if (!compulsion) return;
-    try {
-      const result = await dispatchManeuver({
-        registryKey: 'break_free',
-        kwargs: { condition_name: compulsion.condition_name },
-      });
-      if (result.message) {
-        if (isDispatchFailure(result)) toast.error(result.message);
-        else toast.success(result.message);
-      }
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to Break Free.');
-    }
-  }
-
   async function handleCharge() {
     const opponentId = parseInt(chargeOpponentId, 10);
     const techniqueId = parseInt(chargeTechniqueId, 10);
@@ -2976,13 +2958,9 @@ export function YourTurn({
         onStrike={readOnly ? undefined : handlePrefillStrike}
       />
 
-      {compulsion && (
-        <CompulsionBanner
-          compulsion={compulsion}
-          onBreakFree={readOnly ? undefined : () => void handleBreakFree()}
-          breakFreePending={maneuverDispatchPending}
-        />
-      )}
+      {/* The card names the check; its one Break Free button is the condition's own row
+          below (#5347), so a compelled fighter sees one button per condition. */}
+      {compulsion && <CompulsionBanner compulsion={compulsion} />}
       {compulsion?.wants === ATTACK_OPPONENT_WANT && <CompulsionDeclareNote />}
 
       {/* #3771 Each condition by name, with Break Free where it allows one; it costs no turn. */}

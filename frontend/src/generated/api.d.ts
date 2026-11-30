@@ -31692,6 +31692,9 @@ export interface components {
       primal_alone_points: number;
       surplus_waived: boolean;
       corruption_percent: number;
+      place_lines: string[];
+      place_stage: string | null;
+      place_forces_abyss: boolean;
     };
     /** @description Read-only serializer for CastPreview: what a cast would run at right now (#4799). */
     CastPreview: {

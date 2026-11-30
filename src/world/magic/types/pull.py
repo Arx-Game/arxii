@@ -263,6 +263,11 @@ class CastPowerPreview:
     affinity. ``safe`` is the safe amount of the Abyss and the surplus past it, and
     ``surplus_waived`` is True in a non-lethal fight where the surplus costs nothing.
     ``corruption_percent`` is the part of an ordinary tick of corruption the cast leaves her.
+    ``place_lines`` are the warnings a place that tests the cast's affinity gives, the same
+    words the cast card and the pull picker read (#3771), and ``place_stage`` the stage they
+    speak about, which the web colours them by. ``place_forces_abyss`` is True where a failed
+    resist would force the place's Abyss into the cast, all of it past the safe margin
+    (#5347), so the preview warns of it as it warns of a surplus.
     """
 
     lines: tuple[PowerPreviewLine, ...]
@@ -273,6 +278,9 @@ class CastPowerPreview:
     corruption_percent: int
     primal_alone_affinity_name: str | None = None
     primal_alone_points: int = 0
+    place_lines: tuple[str, ...] = ()
+    place_stage: str | None = None
+    place_forces_abyss: bool = False
 
 
 @dataclass(frozen=True)

@@ -68,6 +68,9 @@ const POWER: CastPowerPreview = {
   primal_alone_points: 10,
   surplus_waived: false,
   corruption_percent: 15,
+  place_lines: [],
+  place_stage: null,
+  place_forces_abyss: false,
 };
 
 function props(overrides: Partial<PullBurnInputProps> = {}): PullBurnInputProps {

@@ -2037,6 +2037,11 @@ class CastPowerPreviewSerializer(serializers.Serializer):
     primal_alone_points = serializers.IntegerField()
     surplus_waived = serializers.BooleanField()
     corruption_percent = serializers.IntegerField()
+    # #5347: what a place that tests the cast's affinity warns of, the cast card's own words,
+    # the stage they speak about, and whether a failed resist would force its Abyss past safe.
+    place_lines = serializers.ListField(child=serializers.CharField())
+    place_stage = serializers.CharField(allow_null=True)
+    place_forces_abyss = serializers.BooleanField()
 
 
 class ThreadPullPreviewResponseSerializer(serializers.Serializer):
