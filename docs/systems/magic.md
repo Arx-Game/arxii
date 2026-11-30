@@ -4908,7 +4908,8 @@ resolves bond threads when `requires_bond`, and calls `perform_treatment` with
 `skip_engagement_gate=True`. Treatment exceptions are caught — a treatment no-op
 does not abort the cast. Every refusal is told to the caster with the exception's
 `user_message` once the cast commits (#3771): a party who is not in the scene, a second
-attempt, a cost the caster cannot pay, or a required bond the caster lacks. A target that
+attempt, a resonance cost the caster cannot pay, or a required bond the caster lacks. Anima is
+never one of those refusals (#5023, see "A treatment's anima cost" below). A target that
 carries nothing the treatment applies to is skipped without a message. The web cast
 endpoint and the action-request create accept a running scene only when the acting
 character stands in its room, or the scene has no room; any other scene id gets the same
@@ -4917,6 +4918,16 @@ character stands in its room, or the scene has no room; any other scene id gets 
 cast made in the scene's room joins its caster to the scene before the treatments run
 (`cast_services._take_part_by_casting`, #3771), so a caster who has only cast passes
 the gate, as does a patient who has posed, cast or fought.
+
+**A treatment's anima cost (#5023).** A healer short of anima still treats.
+`perform_treatment` charges `anima_cost` once for each attempt, after the roll, through
+`world.magic.services.soulfray.charge_anima_with_soulfray` (`deduct_anima`, then
+`accumulate_soulfray`). It is lethal only inside a lethal fight; elsewhere `deduct_anima` takes
+what the healer has and the empty pool alone drives the Soulfray gain. A combat cast performs its
+treatments inside `resolve_fn`, where `use_technique` holds `cast_shortfall_scope`: the charge only
+deducts, and the shortfall joins the cast's one Soulfray accrual. A standalone cast performs its
+treatments after `use_technique`, so each charge accrues on its own, as the scene `treat` path
+does. The scene `treat` path asks for no Soulfray confirmation.
 
 **Cast pipeline ordering:** `apply_technique_treatments` fires AFTER
 `apply_technique_conditions` + `apply_signature_bonus_conditions` and BEFORE

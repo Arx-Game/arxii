@@ -776,6 +776,13 @@ behavior-altering, so it uses the default-allow consent model: the helper sees
 the target among candidates, the request is sent, and the target player chooses
 ACCEPT or DENY.
 
+### Costs
+
+A treatment may cost resonance, anima or both. A helper short of resonance is refused. A helper
+short of anima is never refused or left out of the candidates (#5023): the anima is charged after
+the roll and the overspend goes through Soulfray (`charge_anima_with_soulfray`, see
+`docs/systems/magic.md`, "A treatment's anima cost").
+
 ### Resolution seam
 
 Treatment requests bypass the `ActionTemplate`/`_resolve_standard_action`

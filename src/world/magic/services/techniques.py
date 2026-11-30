@@ -36,6 +36,7 @@ from world.magic.services.resonance_environment import (
 from world.magic.services.soulfray import (
     _resolve_mishap,
     accumulate_soulfray,
+    cast_shortfall_scope,
     get_soulfray_warning,
     select_mishap_pool,
 )
@@ -2097,20 +2098,23 @@ def _complete_technique_cast(  # noqa: PLR0913
     # #5177: the Compulsion's condition goes on before this cast's modifiers are gathered.
     safe_refresh_impulses_for_character(character)
     focus_outcome = check_resonance_focus(character, technique)
-    resolution_result, price_payment = _resolve_and_settle_price(
-        character=character,
-        technique=technique,
-        resolve_fn=resolve_fn,
-        preparation=preparation,
-        price_payment=price_payment,
-    )
+    # A treatment the cast performs charges its own anima; its shortfall joins the one
+    # accrual below (#5023).
+    with cast_shortfall_scope(character.pk) as shortfall:
+        resolution_result, price_payment = _resolve_and_settle_price(
+            character=character,
+            technique=technique,
+            resolve_fn=resolve_fn,
+            preparation=preparation,
+            price_payment=price_payment,
+        )
     effective_check_result = _resolve_check_result(check_result, resolution_result)
     from world.magic.models import SoulfrayConfig  # noqa: PLC0415
 
     soulfray_result = accumulate_soulfray(
         character=character,
         anima=anima,
-        deficit=deficit,
+        deficit=deficit + shortfall.deficit,
         soulfray_config=SoulfrayConfig.objects.cached_singleton(),
         check_result=effective_check_result,
         lethal=lethal,

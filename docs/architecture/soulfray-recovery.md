@@ -394,12 +394,11 @@ class TreatmentError(Exception):
     user_message = "Treatment failed."
 
 class TreatmentTargetMismatch(TreatmentError): user_message = "This treatment cannot target that effect."
-class TreatmentParentMismatch(TreatmentError): user_message = "The targeted aftermath isn't linked to this treatment's parent condition."
+class TreatmentParentMismatch(TreatmentError): user_message = "You can't use this treatment on that effect, because the effect does not come from the condition this treatment belongs to."
 class NoSupportingBondThread(TreatmentError): user_message = "You need a supporting bond with the target to attempt this treatment."
 class TreatmentAlreadyAttempted(TreatmentError): user_message = "You've already attempted this treatment on the target this scene."
 class TreatmentScenePrerequisiteFailed(TreatmentError): user_message = "You cannot attempt this treatment right now."
 class TreatmentResonanceInsufficient(TreatmentError): user_message = "You don't have enough resonance to attempt this."
-class TreatmentAnimaInsufficient(TreatmentError): user_message = "You don't have enough anima to attempt this."
 class HelperEngagedForTreatment(TreatmentError): user_message = "You cannot treat someone while engaged in combat."
 ```
 
@@ -473,7 +472,8 @@ Internally resolves `helper = helper_sheet.character` and `target = target_sheet
 5. **Engagement gate:** neither helper nor target has an active `CharacterEngagement` (imported from `world.mechanics.engagement`); else raise `HelperEngagedForTreatment`. (Stabilization is in-scene aftercare, not mid-combat.)
 6. **Duplicate gate:** if `treatment.once_per_scene_per_helper`, no prior `TreatmentAttempt` exists for `(helper, target, scene, treatment)`; else raise `TreatmentAlreadyAttempted`. The pre-check is racy under concurrent calls; the partial-unique constraint on `TreatmentAttempt` (Section 4.2) is the authoritative gate. The service wraps the final INSERT in `try/except IntegrityError → raise TreatmentAlreadyAttempted` to give a clean exception across both paths.
 7. **Resonance cost:** if `treatment.resonance_cost > 0`, then `bond_thread` MUST be set (enforced by `TreatmentTemplate.clean()` in §4.2: `resonance_cost > 0 ⇒ requires_bond=True`, and step 3 validates `bond_thread`). Debit via `CharacterResonance.objects.select_for_update().get(character_sheet=helper_sheet, resonance=bond_thread.resonance)`; raise `TreatmentResonanceInsufficient` if `balance < resonance_cost`. (`bond_thread.resonance` is the `Resonance` FK on the Thread; the helper's spendable currency row is `CharacterResonance`.)
-8. **Anima cost:** if `treatment.anima_cost > 0`, debit via `deduct_anima(helper, treatment.anima_cost)`; raise `TreatmentAnimaInsufficient` on shortfall.
+
+The anima cost is not a gate (#5023). If `treatment.anima_cost > 0`, it is charged after the attempt row is written, through `charge_anima_with_soulfray` (`deduct_anima`, then `accumulate_soulfray`): a helper short of anima still treats, and the overspend goes through Soulfray. See `docs/systems/magic.md`, "A treatment's anima cost".
 
 **Execute:**
 1. Resolve check via `perform_check(helper, check_type=treatment.check_type, target_difficulty=treatment.target_difficulty)`. (`TreatmentTemplate.target_difficulty` is the new field added in §4.2.)

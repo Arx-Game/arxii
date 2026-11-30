@@ -5561,26 +5561,26 @@ def _treatment_debit_resonance(
     return treatment.resonance_cost
 
 
-def _treatment_debit_anima(
+def _treatment_charge_anima(
     treatment: TreatmentTemplate,
-    helper_sheet: "CharacterSheet",
-) -> int:
-    """Debit anima cost and return the amount spent (0 when treatment is free).
+    helper: "ObjectDB",  # noqa: OBJECTDB_PARAM - a character
+) -> None:
+    """Charge the treatment's anima cost, if it has one.
 
-    Raises TreatmentAnimaInsufficient when the helper's current anima is short.
-    Mirrors the resonance debit: lock, check, debit in-place; no overburn.
+    A helper short of anima is never refused (#5023): the charge takes the cast's own
+    deduct-then-Soulfray path. As for any cast, it can kill only in a lethal fight.
     """
-    from world.conditions.exceptions import TreatmentAnimaInsufficient  # noqa: PLC0415
-    from world.magic.models import CharacterAnima  # noqa: PLC0415
-
     if treatment.anima_cost <= 0:
-        return 0
-    anima_row = CharacterAnima.objects.select_for_update().get(character=helper_sheet)
-    if anima_row.current < treatment.anima_cost:
-        raise TreatmentAnimaInsufficient
-    anima_row.current -= treatment.anima_cost
-    anima_row.save(update_fields=["current"])
-    return treatment.anima_cost
+        return
+    from world.combat.services import active_combat_engagement_for  # noqa: PLC0415
+    from world.magic.services.soulfray import charge_anima_with_soulfray  # noqa: PLC0415
+
+    engagement = active_combat_engagement_for(helper)
+    charge_anima_with_soulfray(
+        helper,
+        treatment.anima_cost,
+        lethal=engagement is not None and engagement.source.is_lethal,
+    )
 
 
 def _treat_place_condition(instance: ConditionInstance) -> tuple[int, int, bool]:
@@ -5849,7 +5849,9 @@ def perform_treatment(  # noqa: PLR0913
          ``skip_engagement_gate=True`` (magical treatment works in combat; #2668)
       6. Duplicate pre-check (racy; INSERT-time UniqueConstraint is authoritative)
       7. Resonance cost debit
-      8. Anima cost debit
+
+    The anima cost is not a gate. It is charged after the roll
+    (``_treatment_charge_anima``), and an overspend goes through Soulfray.
 
     The PENDING_ALTERATION branch calls reduce_pending_alteration_tier (lazy
     import) to reduce the alteration's tier. The import is lazy so an ImportError
@@ -5887,7 +5889,6 @@ def perform_treatment(  # noqa: PLR0913
     _treatment_gate_duplicate(treatment, helper_sheet, target_sheet, scene, target_effect)
 
     resonance_spent = _treatment_debit_resonance(treatment, helper_sheet, bond_thread)
-    anima_spent = _treatment_debit_anima(treatment, helper_sheet)
 
     # ------------------------------------------------------------------
     # Execute: perform check
@@ -5953,9 +5954,11 @@ def perform_treatment(  # noqa: PLR0913
         tiers_reduced,
         helper_backlash,
         resonance_spent,
-        anima_spent,
+        treatment.anima_cost,
         health_mended,
     )
+    # Charged once the attempt stands, so the Soulfray it brings never weighs on its own roll.
+    _treatment_charge_anima(treatment, helper)
     if severity_reduced:
         _tell_place_treatment(
             helper_sheet,

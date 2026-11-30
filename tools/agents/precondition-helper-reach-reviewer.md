@@ -1,6 +1,6 @@
 ---
 name: precondition-helper-reach-reviewer
-description: Checks that a helper which raises on a subset of its input type (a `_require_*` guard, a service refusal) is reached only with inputs that satisfy it, especially from read paths that a list links every row into. Use when a diff adds a call to such a helper, adds such a helper, or adds a page, document builder or serializer for a model that has such guards, and when reviewing one. Catches the row that every list shows and whose page is a 500.
+description: Checks that a helper which raises on a subset of its input type (a `_require_*` guard, a service refusal) is reached only with inputs that satisfy it, especially from read paths that a list links every row into. Use when a diff adds a call to such a helper, adds such a helper, or adds a page, document builder or serializer for a model that has such guards, when a diff compares a character's anima with a cost (a raise, a refusal result, a filtered list, a disabled control, a serializer cap), and when reviewing one. Catches the row that every list shows and whose page is a 500, and magic refused for lack of anima.
 tools: Bash, Read, Grep, Glob
 model: sonnet
 ---
@@ -29,6 +29,21 @@ the page planted a chain top and fetched that; every test of the ladder asserted
 test fetched the page of a row the ladder shows. A unit test proves the helper refuses; it
 cannot see who calls it with what.
 
+**One refusal is banned outright: lack of anima (#5023).** The owner's standing rule is that
+magic is never refused, greyed out or hidden for lack of anima; the overspend goes through
+Soulfray. A healer short of anima was still refused a treatment
+(`TreatmentAnimaInsufficient`, "You don't have enough anima to attempt this.") long after the
+rule, because the treatment debit copied the resonance debit beside it: lock, compare, raise.
+Grep the diff and the code it touches for `anima.current` or `current_anima` compared with
+a cost, for `.current -= `, for exception names and player strings that pair "anima" with
+"not enough" or "insufficient", and for a list, preview, serializer or web control that
+filters or disables on anima. Each one is a FAIL unless an owner ruling for that very
+spend is quoted beside it. A spend belongs on `deduct_anima` followed by
+`accumulate_soulfray`, or on `charge_anima_with_soulfray`
+(`world/magic/services/soulfray.py`); a hand-written subtraction is a finding too. A
+reactive spend the player did not choose may fizzle when its Soulfray consent was not
+given (#3573); say which consent field it reads.
+
 **What to check in the diff.** For every helper that raises on a subset of its input type,
 new or newly called:
 
@@ -53,4 +68,5 @@ new or newly called:
 
 **Report.** A table: guard, refusal set, caller (`file:line`), writer or read, reach (the
 list or link that feeds it), filtered (yes / no), verdict. Then findings with severity.
-"Every read caller either filters the refusal set upstream or renders it" is the only PASS.
+"Every read caller either filters the refusal set upstream or renders it, and nothing new
+refuses, hides or disables for lack of anima" is the only PASS.

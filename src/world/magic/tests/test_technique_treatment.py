@@ -8,6 +8,7 @@ perform_treatment's bounded-mend machinery.
 from decimal import Decimal
 from unittest.mock import patch
 
+from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.test import TestCase, tag
@@ -15,6 +16,8 @@ from django.test import TestCase, tag
 from evennia_extensions.factories import ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
+from world.combat.constants import RiskLevel
+from world.combat.factories import CombatEncounterFactory
 from world.conditions.constants import TreatmentTargetKind
 from world.conditions.exceptions import NoSupportingBondThread, TreatmentAlreadyAttempted
 from world.conditions.factories import (
@@ -22,10 +25,11 @@ from world.conditions.factories import (
     ConditionTemplateFactory,
     TreatmentTemplateFactory,
 )
-from world.conditions.models import TreatmentAttempt
+from world.conditions.models import ConditionInstance, TreatmentAttempt
 from world.conditions.services import perform_treatment
 from world.magic.factories import (
     CharacterAnimaFactory,
+    SoulfrayConfigFactory,
     TechniqueFactory,
 )
 from world.magic.models.techniques import (
@@ -33,6 +37,9 @@ from world.magic.models.techniques import (
     TechniqueTreatment,
 )
 from world.magic.services.condition_application import apply_technique_treatments
+from world.magic.services.techniques import use_technique
+from world.mechanics.constants import EngagementType
+from world.mechanics.factories import CharacterEngagementFactory
 from world.scenes.factories import SceneFactory
 from world.traits.factories import CheckOutcomeFactory
 from world.vitals.constants import NEVER_TO_FULL_FRACTION
@@ -436,3 +443,70 @@ class MendCapFractionAuthoringTests(TestCase):
         self.assertIn("mend_cap_fraction", caught.exception.message_dict)
         with self.assertRaises(IntegrityError), transaction.atomic():
             VowAddedEffectTreatmentFactory(mend_cap_fraction=Decimal("0.00"))
+
+
+class TreatmentCostInsideACastTests(TestCase):
+    """A treatment a cast performs while it resolves accrues Soulfray with the cast's own."""
+
+    @tag("regression")
+    @patch("world.checks.services.perform_check")
+    def test_a_short_healers_cast_takes_soulfray_once(self, mock_perform_check):
+        """Regression for #5023.
+
+        A short healer's treatment inside a cast was refused. It is performed, and the
+        overspend joins the cast's one Soulfray accrual.
+        """
+        mock_perform_check.return_value = _make_check_result(success_level=2)
+        caster_sheet = CharacterSheetFactory()
+        target_sheet = CharacterSheetFactory()
+        caster = caster_sheet.character
+        soulfray = ConditionTemplateFactory(name="Soulfray_TT")
+        SoulfrayConfigFactory(condition=soulfray)
+        wound = ConditionTemplateFactory(name="Wound_TT_cast")
+        technique = TechniqueFactory(anima_cost=0)
+        TechniqueTreatment.objects.create(
+            technique=technique,
+            treatment_template=TreatmentTemplateFactory(
+                target_kind=TreatmentTargetKind.PRIMARY,
+                target_condition=wound,
+                scene_required=False,
+                once_per_scene_per_helper=False,
+                check_type=CheckTypeFactory(),
+                anima_cost=5,
+                reduction_on_success=1,
+            ),
+            target_kind=ConditionTargetKind.ALLY,
+            minimum_success_level=1,
+        )
+        anima = CharacterAnimaFactory(character=caster_sheet, current=2, maximum=10)
+        ConditionInstanceFactory(target=target_sheet.character, condition=wound, severity=3)
+        encounter = CombatEncounterFactory(risk_level=RiskLevel.LETHAL)
+        CharacterEngagementFactory(
+            character=caster_sheet,
+            engagement_type=EngagementType.COMBAT,
+            source_content_type=ContentType.objects.get_for_model(encounter),
+            source_id=encounter.pk,
+        )
+        treated: list = []
+
+        def _resolve(**_kwargs):
+            treated.extend(
+                apply_technique_treatments(
+                    technique=technique,
+                    success_level=2,
+                    eff_intensity=1,
+                    targets_by_kind={ConditionTargetKind.ALLY: [target_sheet.character]},
+                    source_character=caster,
+                    scene=SceneFactory(is_active=True),
+                )
+            )
+
+        use_technique(character=caster, technique=technique, resolve_fn=_resolve)
+
+        self.assertEqual(len(treated), 1)
+        anima.refresh_from_db()
+        self.assertEqual(anima.current, 0)
+        # One accrual of an empty pool and a shortfall of 3: 10 + ceil(5 * 3). A second
+        # accrual would add another 10.
+        instance = ConditionInstance.objects.get(target=caster, condition=soulfray)
+        self.assertEqual(instance.severity, 25)
