@@ -29,6 +29,7 @@ resolution to this helper so the logic lives in exactly one place.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any, cast
 
 from world.checks.services import difficulty_points
@@ -575,7 +576,6 @@ def _resolve_combat_burn(
     from world.magic.models import Technique  # noqa: PLC0415
     from world.magic.services.burn import resolve_burn  # noqa: PLC0415
     from world.magic.services.forced_burn import (  # noqa: PLC0415
-        announce_forced_burn,
         compelled_burn,
         with_forced_part,
     )
@@ -611,8 +611,8 @@ def _resolve_combat_burn(
         raise ActionDispatchError(ActionDispatchError.BURN_UNAVAILABLE) from exc
     except ConversionMappingError as exc:
         raise ActionDispatchError(ActionDispatchError.BURN_NO_FALL_RATE) from exc
-    announce_forced_burn(sheet.character, forced, result)
-    return result
+    # The forced line is told with the debit (announce_burn), never before it.
+    return replace(result, forced=forced)
 
 
 def _resolve_emergency_draw(

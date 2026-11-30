@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from contextlib import nullcontext
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import ROUND_HALF_UP, Decimal
 import logging
 from typing import TYPE_CHECKING
@@ -1539,7 +1539,6 @@ def _resolve_cast_burn(
     from world.covenants.perks.context import SituationContext  # noqa: PLC0415
     from world.magic.services.burn import resolve_burn  # noqa: PLC0415
     from world.magic.services.forced_burn import (  # noqa: PLC0415
-        announce_forced_burn,
         compelled_burn,
         with_forced_part,
     )
@@ -1567,8 +1566,8 @@ def _resolve_cast_burn(
         pull_costs=pull_resonance_costs(cast_pull.tier, cast_pull.threads, cast_pull.payers),
         situation_ctx=burn_ctx,
     )
-    announce_forced_burn(character, forced, result)
-    return result
+    # The forced line is told with the debit (announce_burn), never before it.
+    return replace(result, forced=forced)
 
 
 def _cast_resonance_worth(  # noqa: PLR0913 - one roll's inputs, all keyword

@@ -312,8 +312,14 @@ def burn_message(result: BurnResult, part: BurnPartResult) -> str:
 def announce_burn(character: ObjectDB, result: BurnResult) -> None:
     """Tell the caster what she burned, one line per part, once the debit commits.
 
-    Sent on commit, so a declaration or cast that rolls back tells her nothing.
+    Sent on commit, so a declaration or cast that rolls back tells her nothing. A burn a
+    Compulsion forced into the cast is told first, and only here: this is called once the
+    burn is charged, so a cast that was cancelled or refused never says the Abyss was burned
+    (#5347).
     """
+    from world.magic.services.forced_burn import announce_forced_burn  # noqa: PLC0415
+
+    announce_forced_burn(character, result.forced, result)
     messages = [burn_message(result, part) for part in result.parts]
 
     def _send() -> None:

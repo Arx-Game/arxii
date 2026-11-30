@@ -10,6 +10,7 @@ if TYPE_CHECKING:
 
     from world.checks.types import CheckResult
     from world.magic.models import Resonance, Thread
+    from world.magic.services.forced_burn import ForcedBurn
 
 
 @dataclass(frozen=True)
@@ -73,7 +74,9 @@ class BurnResult:
     ``ceiling`` is the one most she may burn at this intensity, shared by every part.
     ``capped`` is the capped total of the parts. ``reach_percent`` is what the one strain
     roll let her reach of each part. ``check_result`` is None when nothing could be reached
-    (a zero cap), so no check was rolled.
+    (a zero cap), so no check was rolled. ``forced`` is the burn a failed resist against a
+    resonance Compulsion added (#5347); ``announce_burn`` tells her of it with the debit, so a
+    refused or cancelled cast never does.
     """
 
     parts: tuple[BurnPartResult, ...]
@@ -81,6 +84,7 @@ class BurnResult:
     capped: int
     reach_percent: int
     check_result: CheckResult | None = None
+    forced: ForcedBurn | None = None
 
     @property
     def reached(self) -> int:
