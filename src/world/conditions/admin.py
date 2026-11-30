@@ -286,9 +286,6 @@ class ConditionTemplateAdmin(admin.ModelAdmin):
                     "can_be_dispelled",
                     "cure_check_type",
                     "cure_difficulty_level",
-                    "break_free_mode",
-                    "break_free_check_type",
-                    "break_free_difficulty_tenths",
                 ],
             },
         ),
@@ -301,7 +298,11 @@ class ConditionTemplateAdmin(admin.ModelAdmin):
         (
             "Break Free",
             {
-                "fields": ["break_free_mode", "break_free_check_type"],
+                "fields": [
+                    "break_free_mode",
+                    "break_free_check_type",
+                    "break_free_difficulty_tenths",
+                ],
             },
         ),
         (
