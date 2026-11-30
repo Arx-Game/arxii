@@ -459,22 +459,34 @@ def apply_relationship_escalation_spike(
         ).select_related("character_sheet__character")
         if fallen_sheet is not None:
             participants = participants.exclude(character_sheet=fallen_sheet)
+        participants = list(participants)
+        # A fallen character's bonds are read by the one bond measure (#5354); a companion
+        # has no sheet, so its bond keeps its own read of the same depth.
+        bonded = (
+            qualifying_bond_depths(
+                [participant.character_sheet for participant in participants],
+                fallen_sheet,
+                encounter,
+            )
+            if fallen_companion is None
+            else {}
+        )
         for participant in participants:
-            bond = (
+            if fallen_companion is None:
+                if participant.character_sheet_id not in bonded:
+                    continue
+            elif not (
                 CharacterRelationship.objects.filter(
                     source=participant.character_sheet,
+                    target_companion=fallen_companion,
                     is_active=True,
                     labels__ended_at__isnull=True,
                     labels__type__fuels_escalation_spikes=True,
                 )
                 .annotate(_depth=F("scene_depth") + F("invested_depth"))
                 .filter(_depth__gte=curve.spike_minimum_track_points)
-            )
-            if fallen_companion is not None:
-                bond = bond.filter(target_companion=fallen_companion)
-            else:
-                bond = bond.filter(target=fallen_sheet)
-            if not bond.exists():
+                .exists()
+            ):
                 continue
             apply_dramatic_surge(
                 encounter=encounter,
@@ -515,7 +527,6 @@ def apply_peril_escalation_spike(
     no separate one-shot bookkeeping needed here.
     """
     from world.combat.models import CombatEncounter, CombatParticipant  # noqa: PLC0415
-    from world.relationships.models import CharacterRelationship  # noqa: PLC0415
     from world.scenes.constants import RoundStatus  # noqa: PLC0415
 
     victim_sheet = victim_character.character_sheet
@@ -537,20 +548,13 @@ def apply_peril_escalation_spike(
             .exclude(character_sheet=victim_sheet)
             .select_related("character_sheet__character")
         )
+        participants = list(participants)
+        # The one bond measure (#5354), through the escalation curve's own qualifying rule.
+        bonded = qualifying_bond_depths(
+            [participant.character_sheet for participant in participants], victim_sheet, encounter
+        )
         for participant in participants:
-            qualifies = (
-                CharacterRelationship.objects.filter(
-                    source=participant.character_sheet,
-                    target=victim_sheet,
-                    is_active=True,
-                    labels__ended_at__isnull=True,
-                    labels__type__fuels_escalation_spikes=True,
-                )
-                .annotate(_depth=F("scene_depth") + F("invested_depth"))
-                .filter(_depth__gte=curve.spike_minimum_track_points)
-                .exists()
-            )
-            if not qualifies:
+            if participant.character_sheet_id not in bonded:
                 continue
             apply_dramatic_surge(
                 encounter=encounter,
@@ -585,33 +589,22 @@ def qualifying_bond_depths(
 ) -> dict[int, int]:
     """Each source sheet's deepest qualifying bond to ``target_sheet``, by sheet pk (#4737).
 
-    One query. A bond qualifies when it is active, carries a live label whose type fuels
-    escalation spikes, and is at least the encounter's spike minimum deep (scene plus
-    invested depth). Sources with no qualifying bond are absent, and an encounter with no
-    escalation curve has none. Both the hurt-ally surge
-    and a steadying ally read bond depth through this one filter (#4802).
+    The depth is the one bond measure (``world.relationships.services.bond_depths``, #5354).
+    A bond qualifies when it is active, carries a live label whose type fuels escalation
+    spikes, and is at least the encounter's spike minimum deep. Sources with no qualifying
+    bond are absent, and an encounter with no escalation curve has none.
     """
-    from world.relationships.models import CharacterRelationship  # noqa: PLC0415
+    from world.relationships.services import bond_depths  # noqa: PLC0415
 
     curve = encounter.escalation_curve
     if curve is None:
         return {}
-    depth_by_sheet: dict[int, int] = {}
-    bonds = (
-        CharacterRelationship.objects.filter(
-            source__in=sources,
-            target=target_sheet,
-            is_active=True,
-            labels__ended_at__isnull=True,
-            labels__type__fuels_escalation_spikes=True,
-        )
-        .annotate(_depth=F("scene_depth") + F("invested_depth"))
-        .filter(_depth__gte=curve.spike_minimum_track_points)
-        .values_list("source_id", "_depth")
-    )
-    for source_id, depth in bonds:
-        depth_by_sheet[source_id] = max(depth, depth_by_sheet.get(source_id, 0))
-    return depth_by_sheet
+    depths = bond_depths(sources, target_sheet, fuels_escalation_only=True)
+    return {
+        sheet_id: depth
+        for sheet_id, depth in depths.items()
+        if depth >= curve.spike_minimum_track_points
+    }
 
 
 def _hurt_ally_rollers(

@@ -45,6 +45,7 @@ from world.magic.models import (
     Kindling,
     KindlingSituation,
 )
+from world.relationships.factories import deepen_side_to_tier
 
 PANEL = "/api/magic/kindled-resonances/"
 GIVE_IN_SURRENDERS = 8
@@ -55,8 +56,9 @@ def tie_a_thread_to(owner_sheet, resonance, other_sheet, *, tier: int):
     thread = ThreadFactory(owner=owner_sheet, resonance=resonance, level=0, as_track_thread=True)
     side = thread.target_relationship
     side.target = other_sheet
-    side.tier = tier
     side.save()
+    # The bond is read by its depth (#5354): the depth that reaches that tier.
+    deepen_side_to_tier(side, tier)
     return thread
 
 

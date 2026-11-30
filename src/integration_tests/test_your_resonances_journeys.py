@@ -48,6 +48,7 @@ from world.missions.factories import (
     MissionParticipantFactory,
     MissionThemeFactory,
 )
+from world.relationships.factories import deepen_side_to_tier
 from world.vitals.models import CharacterVitals
 
 URL = "/api/magic/kindled-resonances/"
@@ -147,8 +148,9 @@ class SeeingWhatTheSituationKindles(JourneyCase):
         thread = ThreadFactory(owner=self.sheet, resonance=self.fury, as_track_thread=True)
         side = thread.target_relationship
         side.target = overseer
-        side.tier = 2
         side.save()
+        # The bond is read by its depth (#5354): the depth that reaches tier 2.
+        deepen_side_to_tier(side, 2)
         KindlingSituationFactory(
             resonance=self.fury,
             situation=Situation.THREAD_ANCHOR_PRESENT,
@@ -211,8 +213,9 @@ class SeeingWhatThePeopleSheLovesKindle(JourneyCase):
         add_to_resonance_row(thread, self.grief, 5)
         side = thread.target_relationship
         side.target = self.brann.sheet_data
-        side.tier = 2
         side.save()
+        # The bond is read by its depth (#5354): the depth that reaches tier 2.
+        deepen_side_to_tier(side, 2)
         self.mira.threads.invalidate()
         self.vitals = CharacterVitals.objects.create(
             character_sheet=self.brann.sheet_data, health=100, max_health=100, base_max_health=100

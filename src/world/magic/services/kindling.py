@@ -256,7 +256,11 @@ def _anchor_hit(
         return None
     if aimed_at is not None and aimed_at != side.target_id:
         return None
-    return side.target_id, "", side.tier
+    # The one bond measure (#5354): the tie's depth, read as the tier that depth reaches.
+    from world.relationships.services import bond_depth, tier_reached_at_depth  # noqa: PLC0415
+
+    depth = bond_depth(side.source_id, side.target_id)
+    return side.target_id, "", tier_reached_at_depth(depth)
 
 
 def _anchor_reason(name: str, enemies_only: bool) -> str:
