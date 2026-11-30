@@ -43041,6 +43041,8 @@ export interface components {
       action_interaction_id: number;
       effects: components['schemas']['EffectRow'][];
       power_ledger?: components['schemas']['PowerLedger'] | null;
+      power_parts: components['schemas']['PowerPart'][];
+      power_total?: number | null;
       strain_committed?: number | null;
       strain_effective?: number | null;
       strain_power_bonus?: number | null;
@@ -50507,6 +50509,11 @@ export interface components {
       op: string;
       amount: number;
       running_total: number;
+    };
+    /** @description One row of a finished cast's power: the part's name and the power it added (#5347). */
+    PowerPart: {
+      label: string;
+      value: number;
     };
     /**
      * @description One line of the cast's power preview (#5347).

@@ -76645,6 +76645,13 @@ components:
           allOf:
           - $ref: '#/components/schemas/PowerLedger'
           nullable: true
+        power_parts:
+          type: array
+          items:
+            $ref: '#/components/schemas/PowerPart'
+        power_total:
+          type: integer
+          nullable: true
         strain_committed:
           type: integer
           nullable: true
@@ -76663,6 +76670,7 @@ components:
       required:
       - action_interaction_id
       - effects
+      - power_parts
     OutcomeDisplayRow:
       type: object
       description: |-
@@ -89552,6 +89560,18 @@ components:
       - running_total
       - source_label
       - stage
+    PowerPart:
+      type: object
+      description: 'One row of a finished cast''s power: the part''s name and the
+        power it added (#5347).'
+      properties:
+        label:
+          type: string
+        value:
+          type: integer
+      required:
+      - label
+      - value
     PowerPreviewLine:
       type: object
       description: |-
