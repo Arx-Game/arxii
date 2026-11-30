@@ -170,7 +170,11 @@ def _wanted_stage(
         )
         if remembered is not None:
             return PlaceStage(remembered)
-    room_id = sheet.character.location.pk
+    # A character leaving the world loses their location while this is being read.
+    location = sheet.character.location
+    if location is None:
+        return PlaceStage.FIRST
+    room_id = location.pk
     for instance in sheet.character.conditions.active():
         if not _laid_here(instance, room_id, scene) or instance.resolved_at is not None:
             continue
