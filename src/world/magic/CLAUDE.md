@@ -2726,9 +2726,9 @@ Full reference: `docs/systems/magic.md` "Abyssal places and room charge".
   inside `use_technique`'s `resolve_fn` or open the scope itself. A roll that reads condition
   modifiers outside the aggregator sums them with `tapered_condition_total`.
 - **Deliberate casts only.** A new automatic cast path passes `deliberate=False`.
-- **Never name the forced resonance** to the character: the forced line says "Abyssal magic has
-  infected your working.", no stoke line is sent for a `from_place` part, and its power row reads
-  "The Abyss".
+- **A forced resonance is named** (owner ruling 2026-11-30, superseding #3771's never-name rule):
+  a place's forced part reads "You fail to resist. {Resonance} floods into your cast." and
+  "Stoked {Resonance}", like a Compulsion's.
 - **Harm is a condition.** `harm_from_place` only applies the pairing's `harm_condition` at the
   step's severity; the condition's authored trigger calls
   `conditions.services.deal_condition_harm`. Never deal place damage directly, and never name an

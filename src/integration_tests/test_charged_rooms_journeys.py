@@ -220,8 +220,8 @@ FORTIFIED_LINE = "You are Fortified against Pulled Instincts for the rest of the
 WORSE_ADDS = "The Abyss is seeping into your magic. Persist at your peril."
 NOTHING_ADDED = "Nothing is added to this cast."
 #: What a failed second-stage resist forces into the cast (#5347): the place's resonance as a
-#: burn part, all of it past the safe margin, told in the place's own words, never naming it.
-FORCED = "Abyssal magic has infected your working."
+#: burn part, all of it past the safe margin, told as every forced burn is, naming it.
+FORCED = "You fail to resist. Dread floods into your cast."
 PUSHED = "You pushed the Abyss past the safe margin. You roll to contain it."
 #: The place condition's own struggle rows: the share of her burn reach a failed second-stage
 #: resist forces, of a ceiling of 10 (intensity 20 at the default 0.50 a point).
@@ -929,7 +929,7 @@ class ResistingInBothStages(_AbyssalPlace):
                 self.assertEqual(PUSHED in told, forced, told)
                 if forced:
                     self.assertIn(PUSHED, cast["technique_result"]["containment_lines"])
-                    self.assertIn("The Abyss", self.power_rows(cast))
+                    self.assertIn("Stoked Dread", self.power_rows(cast))
                 self.assertEqual(self.corruption(who) > 0, forced)
 
     def test_a_typed_cast_reads_the_result_lines(self) -> None:
@@ -1252,7 +1252,7 @@ class TheSecondStage(_AbyssalPlace):
         (value,) = [
             row["value"]
             for row in cast["technique_result"]["power_parts"]
-            if row["label"] == "The Abyss"
+            if row["label"] == "Stoked Dread"
         ]
         return value
 
@@ -1282,11 +1282,11 @@ class TheSecondStage(_AbyssalPlace):
         told = self.heard(hollis, since)
         self.assertIn(FORCED, told)
         self.assertIn(PUSHED, told)
-        self.assertIn("The Abyss", self.power_rows(failed))
+        self.assertIn("Stoked Dread", self.power_rows(failed))
         self.assertGreater(failed["power_ledger"]["total"], steady["power_ledger"]["total"])
         self.assertGreater(self.corruption(hollis), 0)
+        self.assertIn("You stoke 5 of 5 Dread resonance.", told)
         self.assertEqual(self.held_dread(hollis), 0)
-        self.assertNotTold(hollis, "Dread")
 
     def test_a_critical_failure_forces_more(self) -> None:
         """Assumption 27: a second-stage Critical Failure differs from a Failure in amount: the

@@ -7,7 +7,8 @@ deliberate cast (``place_conditions.place_forced_burn``). The share of her burn 
 roll's outcome forces is one more burn part, marked ``forced``. It rides the cast's one ceiling
 and one strain roll like every other part, it earns corruption like every other burn, and it
 counts toward the surplus. A place's part is ``from_place``: the place supplies the resonance,
-so she need hold none of it and nothing is debited, and its resonance is never named to her.
+so she need hold none of it and nothing is debited. Both are told with ``FORCED_LINE``, which
+names the resonance.
 
 One resist roll per cast: when a place tested the cast, its roll is the one roll, and the
 Compulsion reads its band from that outcome instead of rolling (``compelled_burn(place_roll=)``).
@@ -36,7 +37,7 @@ if TYPE_CHECKING:
     from world.magic.models import Resonance
     from world.scenes.models import Scene
 
-#: What the caster is told when a Compulsion forces a burn into her cast (a place has its own).
+#: What the caster is told when a resist forces a burn into her cast, a Compulsion's or a place's.
 FORCED_LINE = "You fail to resist. {resonance} floods into your cast."
 
 #: A place, monster or scar Compulsion (one that names its own resonance) begins forcing a

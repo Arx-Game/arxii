@@ -6256,9 +6256,10 @@ nothing is debited. It applies to any deliberate cast, with or without a pull, a
 the declared burn at resolution (`_place_burn_in_a_fight`, its strain roll made then, under what the
 declared burn left of the ceiling). It joins the burn's one ceiling and strain roll, all of it is past
 the safe amount (`safe_amount` leaves it out of the safe share and adds its Abyssal points to the
-surplus whole), the containment roll settles it, and it corrupts like every other burn. The place's
-resonance is never named to her: she is told "Abyssal magic has infected your working.", no stoke line
-is sent for the part, and its power row reads "The Abyss".
+surplus whole), the containment roll settles it, and it corrupts like every other burn. She is told
+"You fail to resist. {Resonance} floods into your cast." (the Compulsion's line, naming the resonance; the
+owner's ruling of 2026-11-30 supersedes #3771's never-name rule), the stoke line, and its power row reads
+"Stoked {Resonance}" like every other part.
 **One resist roll per cast:** when a place tested the cast, its roll is the one roll, and a resonance
 Compulsion reads its band from that outcome (`compelled_burn(place_roll=)`) instead of rolling; the
 cast takes the larger forced part (`larger_forced`). A fight declaration skips the Compulsion's roll
