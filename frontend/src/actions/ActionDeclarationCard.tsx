@@ -13,7 +13,6 @@
  *                      CombatTurnPanel knows both.
  *
  * Deferred (not in this phase):
- * - `onCommitPulls` — wired by the combat panel in Phase 7 (CombatTurnPanel).
  * - `onSubmit` — wired by the combat panel in Phase 7.
  * - Real target picker with combatants list — deferred to Phase 7.
  */
@@ -25,10 +24,19 @@ import { useAvailableActionsQuery } from '@/scenes/actionQueries';
 import { SurroundingsLines } from '@/magic/components/SurroundingsLines';
 import { surroundingsForPick } from '@/magic/surroundingsForPick';
 import type { CastPreview, PlayerAction } from '@/scenes/actionTypes';
-import { useCharacterResonances } from '@/magic/queries';
+import { useCharacterResonances, useThreads } from '@/magic/queries';
 import { ThreadPullPicker } from '@/magic/components/threads/ThreadPullPicker';
 import { PullBurnInput } from '@/magic/components/threads/PullBurnInput';
 import { burnStrainUnits, effectiveBurn, type StrainBurn } from '@/magic/burn';
+import {
+  keepOneTier,
+  picksOf,
+  pullFromPicks,
+  pullWithPayer,
+  type PullLookup,
+  type TierPicks,
+} from '@/magic/pullSelection';
+import type { PullSelection } from '@/magic/components/threads/ThreadPullDialog';
 import type { ApplicablePullsRequest, CastResonanceOption } from '@/magic/types';
 import type {
   ActionContext,
@@ -104,11 +112,21 @@ export interface ActionDeclarationCardProps {
    */
   strainBurn?: StrainBurn;
   /**
+   * The round's thread pull, owned by the caller that sends it (#3771): the Thread Pulls
+   * list shows it and writes it. Omitted, the list keeps its picks to itself.
+   */
+  threadPull?: ThreadPullBinding;
+  /**
    * A pick shown first in the action pick row, ahead of the techniques (combat's Strike,
    * #4858). Picked, its panel sits directly under the row and the technique-only sections
    * (effort, cost, thread pulls) step aside; the target selection stays shared.
    */
   leadingPick?: LeadingPick;
+}
+
+export interface ThreadPullBinding {
+  selection: PullSelection | null;
+  onChange: (update: (current: PullSelection | null) => PullSelection | null) => void;
 }
 
 export interface LeadingPick {
@@ -728,6 +746,7 @@ export function ActionDeclarationCard({
   strainMax,
   strainPreview,
   strainBurn,
+  threadPull,
   leadingPick,
   castResonanceId = null,
 }: ActionDeclarationCardProps) {
@@ -744,8 +763,12 @@ export function ActionDeclarationCard({
   const castPreview = chosenCast?.cast_preview ?? null;
   const castResonanceOptions = chosenCast?.cast_resonance_options ?? [];
 
-  // Thread pull state (local — Phase 7 can lift or add onPullsChange prop)
-  const [selectedPulls, setSelectedPulls] = useState<Record<number, 0 | 1 | 2 | 3>>({});
+  // Thread pull picks. With `threadPull` the paid picks are the caller's pull; only the
+  // tier-0 rows she has clicked are the card's own.
+  const [localPulls, setLocalPulls] = useState<TierPicks>({});
+  const selectedPulls: TierPicks = threadPull
+    ? { ...localPulls, ...picksOf(threadPull.selection) }
+    : localPulls;
   const [showInapplicable, setShowInapplicable] = useState(false);
   const [revertNotice, setRevertNotice] = useState<string | null>(null);
 
@@ -757,6 +780,34 @@ export function ActionDeclarationCard({
     if (!resonances) return {};
     return Object.fromEntries(resonances.map((cr) => [cr.resonance, cr.balance ?? 0]));
   }, [resonances]);
+
+  // The threads and payer names a pull is described with.
+  const { data: threadsData } = useThreads({ enabled: characterSheetId > 0 });
+  const pullLookup = useMemo<PullLookup>(
+    () => ({
+      threadById: new Map((threadsData?.results ?? []).map((thread) => [thread.id, thread])),
+      nameOf: (id) => resonances?.find((cr) => cr.resonance === id)?.resonance_name,
+    }),
+    [threadsData, resonances]
+  );
+
+  function handlePullsChange(next: TierPicks) {
+    if (!threadPull) {
+      setLocalPulls(next);
+      return;
+    }
+    // A locked declaration keeps its pull, as the pull dialog's buttons do.
+    if (readOnly) return;
+    const { picks, notice } = keepOneTier(selectedPulls, next);
+    if (notice) setRevertNotice(notice);
+    setLocalPulls(Object.fromEntries(Object.entries(picks).filter(([, tier]) => tier === 0)));
+    threadPull.onChange((current) => pullFromPicks(current, picks, pullLookup));
+  }
+
+  function handlePayer(threadId: number, resonanceId: number | null) {
+    if (readOnly) return;
+    threadPull?.onChange((current) => pullWithPayer(current, threadId, resonanceId, pullLookup));
+  }
 
   // Build applicable-pulls context from current card state.
   //
@@ -1020,7 +1071,10 @@ export function ActionDeclarationCard({
               characterSheetId={characterSheetId}
               actionContext={pullsContext}
               selectedPulls={selectedPulls}
-              onPullsChange={setSelectedPulls}
+              onPullsChange={handlePullsChange}
+              payers={threadPull?.selection?.payers}
+              onPayerChange={handlePayer}
+              onPayerResolve={handlePayer}
               showInapplicable={showInapplicable}
               onToggleInapplicable={setShowInapplicable}
               onAutoRevertNotice={setRevertNotice}

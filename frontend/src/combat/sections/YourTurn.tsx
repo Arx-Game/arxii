@@ -2131,19 +2131,30 @@ export function YourTurn({
   const setSubmitted = useMemo(() => makeFieldSetter('submitted'), []);
   const setSubmitError = useMemo(() => makeFieldSetter('submitError'), []);
   const setPullDialogOpen = useMemo(() => makeFieldSetter('pullDialogOpen'), []);
-  const setSelectedPullField = useMemo(() => makeFieldSetter('selectedPull'), []);
   const setPullBurn = useMemo(() => makeFieldSetter('pullBurn'), []);
   const setPullBurnResonanceId = useMemo(() => makeFieldSetter('pullBurnResonanceId'), []);
   const setPullCommitted = useMemo(() => makeFieldSetter('pullCommitted'), []);
+  // The round's one pull, written by the pull dialog and by the focused card's thread list.
   // A new or cleared pull starts with no burn and has not been committed yet.
-  const setSelectedPull = useMemo(
-    () => (value: PullSelection | null) => {
-      setSelectedPullField(value);
-      setPullBurn(0);
-      setPullBurnResonanceId(null);
-      setPullCommitted(false);
+  const updateSelectedPull = useMemo(
+    () => (update: (current: PullSelection | null) => PullSelection | null) => {
+      setRoundState((prev) => {
+        const selectedPull = update(prev.selectedPull);
+        if (selectedPull === prev.selectedPull) return prev;
+        return {
+          ...prev,
+          selectedPull,
+          pullBurn: 0,
+          pullBurnResonanceId: null,
+          pullCommitted: false,
+        };
+      });
     },
-    [setSelectedPullField, setPullBurn, setPullBurnResonanceId, setPullCommitted]
+    []
+  );
+  const setSelectedPull = useMemo(
+    () => (value: PullSelection | null) => updateSelectedPull(() => value),
+    [updateSelectedPull]
   );
   const setSoulfrayAccepted = useMemo(() => makeFieldSetter('soulfrayAccepted'), []);
   const setFuryTierId = useMemo(() => makeFieldSetter('furyTierId'), []);
@@ -3001,6 +3012,7 @@ export function YourTurn({
             castPosition={castPosition}
             onCastPositionChange={setCastPosition}
             castResonanceId={chosenCastResonanceId}
+            threadPull={{ selection: selectedPull, onChange: updateSelectedPull }}
             strainMax={strainMax}
             strainPreview={focusedCastDescriptor?.strain}
             strainBurn={

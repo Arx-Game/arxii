@@ -623,7 +623,14 @@ resonance has a balance, and its cost line reads "3 Fury, 3 Domination" from the
 payers, not a flat total.
 In combat, `combat/dodging.ts` (`roundPullRequest`) and `combat/sections/YourTurn.tsx` forward
 `selection.payers` as the `pull_payers` kwarg (and `payers` on the burn preview), so a pick made
-in the dialog reaches the declaration.
+in the dialog reaches the declaration. The focused card's picker writes that same
+`PullSelection` (`ActionDeclarationCard`'s `threadPull` prop, #3771), so a tier or payer picked
+on the card shows in the dialog's summary row and goes out with the same `pull_tier`,
+`pull_thread_ids`, `pull_payers` and burn kwargs. `pullSelection.ts` holds the conversion
+between per-thread tier picks and the one pull (`keepOneTier`, shared with
+`useCastPullSelection`; `picksOf`, `pullFromPicks`, `pullWithPayer`). The passive cards get no
+`threadPull`: the server reads a pull only on the focused declaration and a clash contribution,
+so a pick on a passive card is sent nowhere.
 
 ### `components/threads/XPLockBoundaryPanel.tsx`
 
