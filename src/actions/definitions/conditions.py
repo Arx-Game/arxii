@@ -286,13 +286,14 @@ class RallyAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        from world.checks.services import perform_check  # noqa: PLC0415
+        from world.checks.services import perform_check_with_modifiers  # noqa: PLC0415
         from world.conditions.services import (  # noqa: PLC0415
             attempt_break_free,
             break_free_check_type,
             break_free_difficulty,
             rally_target_instance,
             record_rally_landed,
+            struggle_situation,
         )
 
         target = kwargs.get("target")
@@ -312,10 +313,12 @@ class RallyAction(Action):
 
         difficulty = break_free_difficulty(instance, check_type)
 
-        result = perform_check(
+        # Her conditions, gear and vow perks reach the rally like any struggle roll (#5353).
+        result = perform_check_with_modifiers(
             actor,
             check_type,
             target_difficulty=difficulty,
+            situation_ctx=struggle_situation(actor, target=target),
         )
         sl = result.success_level
 

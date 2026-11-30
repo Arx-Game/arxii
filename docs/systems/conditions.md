@@ -946,6 +946,18 @@ drives `in_control`, consent and form revert. `breakable_condition_filter()` in
 `BreakFreeAction`, `RallyAction` and `process_break_free_tick`; `RevealConditionAction` stays on
 `alters_behavior`. Conditions still need a `break_free_mode` other than NONE.
 
+## Struggle rolls reach vow perks (#5353, #5354)
+
+The struggle rolls are Break Free (`attempt_break_free`), a friend's Rally (`RallyAction`), the
+resist as a condition is laid (`_check_application_resist`), a pact's resist
+(`world.pacts.services._resist_rise`) and feeding restraint
+(`world.magic.services.feeding._restraint_holds`). Each rolls through
+`perform_check_with_modifiers` with `struggle_situation(character, target=...)`, the roller's own
+sheet as holder and subject and her live round as the resolution, so a vow's check-bonus perk
+reaches them as it reaches an attack, and her conditions, gear and rollmods reach Rally and
+restraint, which used to roll bare `perform_check`. With no perk and no modifier every roll is
+unchanged. Proved by `src/integration_tests/test_struggle_roll_perk_journeys.py`.
+
 ---
 
 ## Designated conditions (#4739) [BUILT & WIRED]

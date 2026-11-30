@@ -116,6 +116,7 @@ if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.checks.types import ExtraTraitTerm
     from world.covenants.models import CovenantRole
+    from world.covenants.perks.context import SituationContext
     from world.items.models import ItemInstance
     from world.magic.models import PendingAlteration, Technique, Thread
     from world.magic.models.techniques import TechniqueCapabilityGrant
@@ -804,6 +805,35 @@ def loss_of_self_terms(template: ConditionTemplate) -> "tuple[ExtraTraitTerm, ..
     return activity_skill_terms(MagicActivity.RESISTING_LOSS_OF_SELF)
 
 
+def struggle_situation(
+    character: "ObjectDB",  # noqa: OBJECTDB_PARAM - any body that rolls; resolved to a sheet
+    *,
+    target: "ObjectDB | None" = None,  # noqa: OBJECTDB_PARAM - the person the roll is for
+) -> "SituationContext | None":
+    """The situation a struggle roll is made in, so covenant perks reach it (#5353, #5354).
+
+    The struggle rolls are Break Free, Rally, the resist as a condition is applied, a pact's
+    resist and feeding restraint. Each passes this to ``perform_check_with_modifiers`` the way
+    an attack passes its own, so a vow perk that answers the roller's checks answers these
+    too. ``resolution`` is her live round when she is in one (combat or a danger round), so
+    a perk about the fight holds in a fight and never outside it. ``target`` is the person a
+    Rally is for. None for a body with no sheet, which takes no perks.
+    """
+    from actions.round_context import get_active_round_context  # noqa: PLC0415
+    from world.covenants.perks.context import SituationContext  # noqa: PLC0415
+
+    sheet = _resolve_character_sheet_for_target(character)
+    if sheet is None:
+        return None
+    target_sheet = _resolve_character_sheet_for_target(target) if target is not None else None
+    return SituationContext(
+        holder=sheet,
+        subject=sheet,
+        target=target_sheet,
+        resolution=get_active_round_context(sheet),
+    )
+
+
 def _check_application_resist(
     target: "ObjectDB",  # noqa: OBJECTDB_PARAM
     template: ConditionTemplate,
@@ -823,6 +853,7 @@ def _check_application_resist(
         check_type=template.resist_check_type,
         target_difficulty=difficulty_points(template.resist_difficulty_level),
         extra_traits=loss_of_self_terms(template),
+        situation_ctx=struggle_situation(target),
     )
     return int(result.success_level) > 0
 
@@ -4695,6 +4726,7 @@ def attempt_break_free(
         level_override=level_override,
         extra_contributions=contributions or None,
         extra_traits=loss_of_self_terms(template),
+        situation_ctx=struggle_situation(instance.target),
     )
     return _resolve_break_free_outcome(instance, result.success_level)
 

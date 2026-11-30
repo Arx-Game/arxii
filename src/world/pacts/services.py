@@ -775,8 +775,13 @@ def _resist_rise(
     ease_points = ease.points if ease is not None else 0
     base_points = difficulty_points(worse.resist_difficulty_level)
     difficulty = max(base_points - ease_points, 0)
+    from world.conditions.services import struggle_situation  # noqa: PLC0415
+
     raw = perform_check_with_modifiers(
-        sheet.character, worse.resist_check_type, target_difficulty=difficulty
+        sheet.character,
+        worse.resist_check_type,
+        target_difficulty=difficulty,
+        situation_ctx=struggle_situation(sheet.character),
     )
     result = replace(raw, outcome=lift_botch(raw.outcome))
     level = result.success_level

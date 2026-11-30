@@ -215,7 +215,8 @@ def _restraint_holds(feeder_sheet) -> bool:
     a dedicated appetite-restraint check is a content follow-through on #2853.
     """
     from world.checks.models import CheckType  # noqa: PLC0415
-    from world.checks.services import perform_check  # noqa: PLC0415
+    from world.checks.services import perform_check_with_modifiers  # noqa: PLC0415
+    from world.conditions.services import struggle_situation  # noqa: PLC0415
     from world.magic.constants import MagicActivity  # noqa: PLC0415
     from world.magic.services.magic_skills import activity_skill_terms  # noqa: PLC0415
 
@@ -224,11 +225,13 @@ def _restraint_holds(feeder_sheet) -> bool:
     if check_type is None or character is None:
         logger.warning("Feeding restraint check unavailable; restraint holds by default.")
         return True
-    result = perform_check(
+    # Her conditions, gear and vow perks reach the restraint like any struggle roll (#5353).
+    result = perform_check_with_modifiers(
         character,
         check_type,
         RESTRAINT_DIFFICULTY,
         extra_traits=activity_skill_terms(MagicActivity.FEEDING_RESTRAINT),
+        situation_ctx=struggle_situation(character),
     )
     return result.success_level > 0
 

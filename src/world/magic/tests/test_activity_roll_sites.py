@@ -365,7 +365,7 @@ class MagicServiceRollSiteTests(ActivityTermTestCase):
         sheet = CharacterSheetFactory()
 
         self.assert_terms_reach(
-            "world.checks.services.perform_check",
+            "world.checks.services.perform_check_with_modifiers",
             MagicActivity.FEEDING_RESTRAINT,
             lambda: _restraint_holds(sheet),
         )
