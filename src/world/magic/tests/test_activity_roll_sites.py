@@ -751,6 +751,7 @@ class TreatmentRollSiteTests(ActivityTermTestCase):
         from world.scenes.action_services import _resolve_treatment_request
 
         request = SimpleNamespace(
+            pk=None,  # unsaved: no request row for the resolver to settle
             treatment=treatment,
             target_condition_instance=self.wound,
             target_pending_alteration=None,
