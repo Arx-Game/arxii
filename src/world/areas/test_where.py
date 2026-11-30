@@ -42,24 +42,23 @@ class ColoredAreaPathTests(TestCase):
         path = colored_area_path(self.room)
         assert path.index("Umbros") < path.index("Blackgate Ward") < path.index("Sable Hold")
 
-    @tag("regression")
+    @tag("regression", "postgres")  # colored_area_path queries areas_areaclosure (PG-only)
     def test_an_uncoloured_area_leaves_no_colour_reset_in_the_path(self) -> None:
         """Regression for #5363. An area with no colour still ended its name with a reset
         code, which the Who panel drew as a raw "|n"."""
         area = AreaFactory(name="Cloister Estate", level=AreaLevel.WARD, color="")
         room = RoomProfileFactory(area=area).objectdb
-        # get_ancestry reads a PostgreSQL-only materialized view, so stand it in.
-        with patch("world.areas.services.get_ancestry", return_value=[area]):
-            path = colored_area_path(room)
+        path = colored_area_path(room)
         assert "|" not in path
         assert path == f"Cloister Estate - {room.key}"
 
-    @tag("regression")
+    @tag("regression", "postgres")  # colored_area_path queries areas_areaclosure (PG-only)
     def test_a_coloured_area_still_resets_after_its_name(self) -> None:
+        """Regression for #5363. A coloured area keeps its reset, so only an uncoloured one
+        lost it."""
         area = AreaFactory(name="Umbros", level=AreaLevel.COUNTY, color="|y")
         room = RoomProfileFactory(area=area).objectdb
-        with patch("world.areas.services.get_ancestry", return_value=[area]):
-            path = colored_area_path(room)
+        path = colored_area_path(room)
         assert path == f"|yUmbros|n - |y{room.key}|n"
 
     def test_room_without_area_returns_plain_name(self) -> None:

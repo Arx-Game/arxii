@@ -229,8 +229,9 @@ class KindlingAdminPagesTests(TestCase):
     @tag("regression")
     def test_the_situation_table_is_fitted_to_the_page_on_the_affinity_page(self) -> None:
         """Regression for #5363. With a row's reason line open the situation table ran past the
-        module (1284 px in a 1280 px window). Live check: the page's scroll width equals its
-        window with every row open."""
+        module (1284 px in a 1280 px window). This checks that the rule fitting the table to its
+        module reaches the page; it cannot measure layout. The width itself was measured out of
+        band in a headless browser: 1285 px before the rule and 1280 px after, every row open."""
         self.client.force_login(self.staff)
         page = self.client.get(
             reverse("admin:arxii_affinity_change", args=[self.affinity.pk])
