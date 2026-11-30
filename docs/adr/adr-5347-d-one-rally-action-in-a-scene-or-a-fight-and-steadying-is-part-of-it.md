@@ -4,4 +4,6 @@ Rally used to be two actions: a scene action (`rally`) that rolled a hold's Brea
 
 **Rejected:** keeping the scene action and the maneuver as twins that share a helper (the maintainer's "totally separate things" is exactly that shape); keeping steadying as a reaction plan beside Rally (a second way to help a compelled friend with its own toggle); and making the fight's Rally roll the surge tuning's check even against a hold (two rolls for one act, and the scene would need surge tuning to rally at all).
 
+Amended by ADR-5347-G (2026-11-30): one Rally now eases every hold on her, not only the worst, with one line for the helper.
+
 > Status: accepted · Source: issues #5353 and #5354, folded into #5347, maintainer ruling 2026-11-30 · verify against `src/world/conditions/rally.py`, `src/actions/definitions/conditions.py` (`RallyAction`), `src/world/combat/services/declarations/rally.py` (`_resolve_rally`), `src/world/combat/services/reactions.py` (`steadiers_for`, `try_steady`) and `src/world/conditions/struggle_outcomes.py` (`default_rally`)

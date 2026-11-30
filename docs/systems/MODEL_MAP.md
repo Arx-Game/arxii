@@ -3627,6 +3627,7 @@
 - `provoking_instances_by_target(targets: collections.abc.Iterable['ObjectDB']) -> dict[int, world.conditions.models.ConditionInstance] - Each target's provoking instance from active forces_attack_on_source conditions.`
 - `rally_attempt_spent(instance: world.conditions.models.ConditionInstance, context: 'RoundContext | None') -> bool - Whether ``instance`` has had its Rally try for now. Break Free is counted apart.`
 - `rally_target_instance(target: 'ObjectDB', *, condition_id: int | None = None) -> world.conditions.models.ConditionInstance | None - The condition instance a rally on *target* reaches, or None when nothing holds them.`
+- `rally_target_instances(target: 'ObjectDB') -> list[world.conditions.models.ConditionInstance] - Every condition instance one Rally on *target* eases, the worst first (#5347).`
 - `record_rally_landed(instance: world.conditions.models.ConditionInstance) -> None - An ally's rally landed on *instance* (#4887): the one writer of ``rallied``.`
 - `register_detection(observer_sheet: 'CharacterSheet', target: 'ObjectDB') -> None - Record that observer_sheet has pierced target's active concealment(s) (#1225).`
 - `remove_condition(target: 'ObjectDB', condition: world.conditions.models.ConditionTemplate, *, remove_all_stacks: bool = True, include_suppressed: bool = False) -> bool - Remove a condition from a target.`

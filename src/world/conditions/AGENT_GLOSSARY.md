@@ -248,5 +248,6 @@ place condition with none eases only on a Critical Success or a Rally. _Avoid_: 
 The one action by which a friend helps her against what grips her, in a scene or a fight. One
 roll, one row per outcome; in a fight it is the round's action and also inspires, surges and
 steadies her; outside a fight it rolls at once, once a scene round or else once a minute per
-condition (`last_rally_attempt_at`). Against a place condition it moves the stage one level. _Avoid_: combat rally,
+condition (`last_rally_attempt_at`). One Rally eases every hold on her (#5347), a place condition
+by one level. _Avoid_: combat rally,
 scene rally (as two things), steady plan.

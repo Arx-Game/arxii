@@ -2714,7 +2714,7 @@ Full reference: `docs/systems/magic.md` "Abyssal places and room charge".
   place's second stage forces its place condition's row share into any deliberate cast as a burn part
   the place supplies (`place_forced_burn`, `BurnPartRequest.from_place`: no balance, no debit, all of
   it surplus). There is no power term for it. One resist roll per cast: a resonance Compulsion reads
-  the place's roll (`compelled_burn(place_roll=)`). Struggle rows are per condition
+  the place's roll (`compelled_burn(place_roll=)`), and the two forced shares add (`forcing`). Struggle rows are per condition
   (`ConditionStruggleBand`); a place condition with none eases only on a Critical Success or a Rally.
 - **A place's conditions are marked by columns** (`ConditionInstance.place_room`, `place_scene`),
   never by `source_description`, which players read.

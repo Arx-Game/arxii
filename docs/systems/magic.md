@@ -2665,7 +2665,7 @@ the strongest Compulsion-stage impulse whose situation holds; corruption's condi
 the Compulsion reads that outcome. The condition's own struggle row for the outcome
 (`ConditionStruggleBand.forced_burn_percent`, moved off `CompulsionResistBand` in #5347) names the share of
 `burn_ceiling` that is forced. A corrupting place forces the same way, from its place condition's rows, with the
-place's own resonance (see "The forced burn" under places); a cast takes the larger forced part. The share becomes one more burn part
+place's own resonance (see "The forced burn" under places); the two forced shares add on one cast. The share becomes one more burn part
 marked `forced`: it rides the cast's one ceiling and one strain roll, corrupts like every other burn and counts
 toward the surplus. The caster is told "You fail to resist. {Resonance} floods into your cast." NPCs never roll. Combat's round lock reads only
 `ATTACK_OPPONENT` Compulsions (`active_compulsion`); `active_resonance_compulsion` reads only the new want, so a
@@ -6262,8 +6262,11 @@ owner's ruling of 2026-11-30 supersedes #3771's never-name rule), the stoke line
 "Stoked {Resonance}" like every other part.
 **One resist roll per cast:** when a place tested the cast, its roll is the one roll, and a resonance
 Compulsion reads its band from that outcome (`compelled_burn(place_roll=)`) instead of rolling; the
-cast takes the larger forced part (`larger_forced`). A fight declaration skips the Compulsion's roll
-when a place tests the cast's affinity. With no row for the outcome, nothing is forced. The power
+two forced shares add (`forcing`, owner ruling 2026-11-30), one forced line per resonance. A fight
+declaration skips the Compulsion's roll when a place tests the cast's affinity; at resolution the
+place's roll forces both parts, which share what the declared burn left of the ceiling
+(`resolve_burn(ceiling_room=)`) and one strain roll made then, and the Compulsion's part is debited
+from her balance when the cast goes ahead (`debit_burn_parts`). With no row for the outcome, nothing is forced. The power
 preview (`CastPowerPreview.place_lines`, `place_forces_abyss`) shows the place's warnings and, where a
 failed resist would force the Abyss, the same past-the-safe-margin warning as a surplus. Before
 #5347 the place added a power term ("The Abyss", `abyss_for_cast`); that is gone.

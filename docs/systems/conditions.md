@@ -1020,9 +1020,14 @@ the Rally is declared on the helper's social action (`CombatRoundAction.rally_ta
 rolled at resolution (`world.combat.services.declarations.rally._resolve_rally`); outside a fight
 it rolls at once. Its one limit is the turn-aware Rally try below
 (`ConditionInstance.last_rally_attempt_at`): one a scene round, else once a minute per condition. Against a
-place condition the roll is the place's resist check at the place's difficulty, and a Rally whose row
-lands moves it one level toward Fortified (`rally._rally_place_hold`), in a scene and a fight alike. A Rally on a compelled ally steadies her too (combat docs,
-Steadying). `apply_rally_to_hold` is what both contexts do to the hold.
+place condition the roll is the place's resist check at the place's difficulty. One Rally eases
+every hold on her (`rally_target_instances`, worst first; owner ruling 2026-11-30), each by its own
+rule: a place condition one level toward Fortified when the row lands (`rally._ease_place_hold`), any
+other by the Rally row (`rally._ease_hold`); the one roll is against the worst hold, never below the
+hardest place she carries. The helper reads one line (`apply_rally_to_holds`): the sentence a Rally
+always used when one hold changed, else "Your Rally succeeds." and one sentence per hold; the bearer
+is told once what eased among her place conditions. A Rally on a compelled ally steadies her too
+(combat docs, Steadying).
 ## Break Free and Rally (#2706, #3771) [BUILT & WIRED]
 
 - **Break Free.** `attempt_break_free` refuses a second try with the action engine's cooldown
@@ -1039,8 +1044,9 @@ Steadying). `apply_rally_to_hold` is what both contexts do to the hold.
   changes nothing. The persona menu's `rally` item then lists no condition (`rally_fight_contexts` is
   the one test both read), and the web sends the Rally without asking.
 - **Aiming a Rally.** `RallyAction` (key `rally`) takes the character (telnet) or a persona id (web),
-  and an optional `condition_id`; `rally_target_instance(target, condition_id=)` otherwise picks the
-  worst breakable condition the target knows of. The persona menu offers a `rally` item listing the
+  and an optional `condition_id`, which picks the hold whose check the Rally rolls; otherwise it rolls
+  against the worst. Either way it eases every hold (#5347). Outside a fight it is refused only when
+  every hold has had its try, and it stamps them all. The persona menu offers a `rally` item listing the
   target's visible, breakable, known conditions (`PersonaMenuCondition`).
 - **Place conditions** (`is_place_condition`, `place_test_for`; `docs/systems/magic.md` "Abyssal places
   and room charge"). Break Free rolls the place's resist and reads the same struggle rows
