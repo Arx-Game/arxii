@@ -1754,7 +1754,7 @@ The deferred items above, ordered by recommended sequence with rationale and own
 The combat **Clash** mechanic (see `docs/roadmap/combat.md` → "Clash of Wills") is now
 **SHIPPED** on branch `clash-design`. As designed, it reuses the same `AffinityInteraction`
 rows and `ResonanceEnvironmentConfig` tuning from this section — `affinity_tilt` in
-`src/world/combat/clash.py` applies the directed RPS matrix to each round's PC progress
+`src/world/combat/clash.py` (removed by #5347, ADR-5347-B, in favour of the affinity edge) applied the directed RPS matrix to each round's PC progress
 delta without authoring any parallel opposition table.
 
 ### Strain mechanism (breadcrumb — Clash is the v1 consumer)

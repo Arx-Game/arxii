@@ -33,3 +33,5 @@ holds equally).
 > `src/world/combat/services/auto_pull.py`.
 
 > Partly superseded by ADR-5123-A: each thread pays from the resonance the player names for it (default: its leading resonance), stored on `CombatPullThread` / `ScenePullThread`, not always the thread's own. ADR-5123-B removes the drift focus roll's off-aura steps (`off_aura_pull_steps`).
+
+> Amended by ADR-5347-A: a burn is a list of parts, each naming any resonance she holds, under one ceiling and one strain roll; it no longer comes from one pulled resonance the player names, and `CombatPull.burned_resonance` and `SceneActionPullDeclaration.burn_resonance` are replaced by `PullBurnPart` rows.

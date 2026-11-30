@@ -284,10 +284,13 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
   (`services/cast_resonance_options.py`, with `kindling_by_resonance` and `stronger_marks`) lists the choices for the
   scene cast panel and the combat declaration; `CombatRoundAction.cast_resonance` and
   `SceneActionRequest.cast_resonance` hold the choice; `ResonanceNotOnGiftThread`; `_build_resonance_involvements`
-  gives the whole intensity to that resonance; `cast_corruption_part` with `CorruptionConfig.light_corruption_percent`
-  and `full_corruption_from_share` scales the corruption by how Abyssal the caster is; `kindled_cast_power_term`
-  (`KindledStrengthTier.cast_power`, `Affinity.kindled_boost_percent`) adds power; a pull adds a second kindled resonance
-  of the other kind (`_second_resonance_boost`) and marks the stronger payer (`PayerOption.stronger`); Sineating moves
+  gives the whole intensity to that resonance; `cast_corruption_part` with `CorruptionConfig.light_corruption_percent`,
+  `light_corruption_ratio_percent` and `full_corruption_from_share` scales the corruption by how Abyssal the caster is
+  (the share itself from the switch share, #5347); `kindled_cast_power_term` / `kindled_cast_parts`
+  (`KindledStrengthTier.cast_power`, `Affinity.kindled_boost_percent`) add power, the cast resonance's whole and every
+  other kindled resonance on a pulled thread by its share of the thread, free (#5347); a pull adds every other kindled
+  resonance on the thread by its share (`_kindled_share_boost`, which replaced `_second_resonance_boost`) and marks the
+  stronger payer (`PayerOption.stronger`); Sineating moves
   corruption in the resonance on the thread with the most of the Sinner's own (`_plea_resonance`) and pays her across
   the thread (`_earning_parts`); `Resonance.color_hex` and the React `AuraSwirl`, `CastResonancePicker` and
   `StrengthStep` (creation takes one Primal pick and at most one Celestial or Abyssal pick). See magic.md "A cast is
@@ -707,22 +710,46 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     `resolve_pull_from_kwargs`. Non-combat cast calls
     `request_technique_cast(cast_pull=…)` instead.
   - **Burning resonance as a Strain option (#4736, `world/magic/services/burn.py`):**
-    `resolve_resonance_burn` (ceiling = floor(runtime intensity x `StrainConfig.burn_per_intensity`),
-    strain check, `StrainBurnReach` reach per outcome tier), `value_burn` (`Affinity.burn_value`;
+    `resolve_burn` (a list of parts, one per resonance she holds: each part capped by its own balance, one
+    ceiling = floor(runtime intensity x `StrainConfig.burn_per_intensity`) shared in proportion, one strain
+    check, `StrainBurnReach` reach per outcome tier), `value_burn` (`Affinity.burn_value`;
     a hasty fall for an Abyssal acting aura burning another affinity converts at the Fall pair
-    rate, corruption x `CorruptionConfig.hasty_fall_multiplier`), `preview_burn`, `announce_burn`;
-    types `BurnValuation`, `ResonanceBurnResult`, `BurnPreview`. Rides the pull:
-    `spend_resonance_for_pull(burn=, burn_resonance=, burn_valuation=, burned_for=)`,
-    `CombatPull.resonance_burned` (+ `burned_resonance`, `burn_valued_points`,
-    `burn_strain_units`, `burn_hasty_fall`, `burned_for`), `SceneActionPullDeclaration.burn`
-    (+ `burn_resonance`); a pull may mix resonances, each thread paid from its own, and a
-    burn names which pulled resonance it comes from (#5066); one burn strains only the declared action
+    rate, corruption x `CorruptionConfig.hasty_fall_multiplier`), `preview_burn`, `capped_burn`,
+    `announce_burn`; types `BurnPartRequest`, `BurnPartResult`, `BurnResult`, `BurnValuation`, `BurnPreview`,
+    `SafeAmount`, `SurplusDraw`. Rides the pull:
+    `spend_resonance_for_pull(burn=<BurnResult>, burned_for=)`, `PullBurnPart` rows (`combat_pull` or
+    `scene_declaration`, `resonance`, `requested`, `reached`, `valued_points`, `strain_units`, `hasty_fall`,
+    `forced`) on `CombatPull.burn_parts` (+ `burned_for`) and `SceneActionPullDeclaration.burn_parts` (#5347);
+    a pull may mix resonances, each thread paid from its own, and a burn may name any resonance she holds;
+    one burn strains only the declared action
     (`use_technique(combat_burn_for=)`); `StrainConfig.engagement_share_percent` feeds a share of
-    the strain bonus into `CharacterEngagement.intensity_modifier`. Telnet `burn=<n>` on `cast`
-    and `clash`; web `pull_burn` (combat dispatch) and `pull.burn` (scene cast); the pull
-    preview carries a `burn` block. See `docs/systems/magic.md` "Burning Resonance as a Strain
+    the strain bonus into `CharacterEngagement.intensity_modifier`. Telnet
+    `burn=<resonance>:<points>[,...]` on `cast` and `clash` (`resonance=` is refused); web `pull_burn`
+    (combat dispatch) and `pull.burn` (scene cast), each a list of `{resonance_id, points}`; the pull
+    preview carries a `burn` block with one row per resonance, plus `safe` and `power`. See `docs/systems/magic.md` "Burning Resonance as a Strain
     Option". The web declaration's focused-cast pull is now committed by
     `CombatRoundContext._commit_focused_pull` (it was dropped before).
+  - **The Abyss in a Primal cast, affinity edges and held nudges (#5347, ADR-5347-A, -B, -C) [BUILT & WIRED]:**
+    `world/magic/services/surplus.py` (`safe_amount`, `thread_abyss_amounts`, `spread_surplus`,
+    `without_infection_rows`, `declared_combat_burn`; the safe amount is the Abyss's share of the pulled threads
+    plus spare control at `StrainConfig.safe_burn_per_spare_control`, the surplus is the Abyssal points reached
+    past it), `roll_containment` and `surplus_context` in `services/soulfray.py` (one containment roll for the
+    mishap draw and every Soulfray stage draw), `EffectType.INFECT_FROM_SURPLUS` with
+    `ConsequenceEffect.infection_target` (`InfectionTarget`) and `surplus_percent`, `forced_burn.py`
+    (`compelled_burn`, `with_forced_part`; `CompulsionWant.WORK_RESONANCE`, `Compulsion.resonance`,
+    `CompulsionResistBand.forced_burn_percent`, `ImpulseKind.LAID`), `entity_affinity.py` (`entity_affinity`,
+    `beaten_affinity`), `edges.py` (`edge_lines`, `defence_edge_modifier`, `edge_target_for_cast`;
+    `AuraPowerConfig.affinity_edge_percent` and `edge_mitigation_percent_per_skill_point`),
+    `earn_scaling.py` (`scale_earned_gain`, `crowded_aura_percent`; `Affinity.other_affinity_gain_floor_percent`),
+    `cast_preview.py` (`preview_cast_power`, `cast_power_line`; `CastPowerPreview`), `WoundDetails.source_affinity`,
+    `ConditionResonanceEffect` and `ResonanceEffectAction`, `GainSource.SURPLUS_INFECTION` /
+    `CONDITION_EFFECT` and the matching `CorruptionSource` members, `AlternateSelf.assumption_act` with
+    `TransformationCause`, `Situation.THREAD_TIE_IN_DANGER` / `COVENANT_IN_BAD_SHAPE` / `TARGET_AFFINITY` /
+    `WOUND_SOURCE_AFFINITY`, and `world/conditions/consent.py` (`needs_consent_hold`, `hold_for_consent`,
+    `answer_condition_consent`, `held_nudges`; `ConditionInstance.awaiting_consent`; action
+    `answer_condition_consent`, telnet `nudge`). `ClashConfig.affinity_tilt_coefficient` and `clash.affinity_tilt`
+    were removed. See magic.md "Burning Resonance as a Strain Option" and "Affinity edges, one affinity read, a
+    crowded aura and held nudges".
   - Distinction → resonance (#1834, `world/magic/services/distinction_resonance.py`):
     `reconcile_distinction_resonance_grants(character_distinction)` (establish + idempotent
     seed top-off; called by `create_distinction_modifiers`/`update_distinction_rank`),

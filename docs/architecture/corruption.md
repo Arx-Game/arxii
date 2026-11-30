@@ -550,8 +550,9 @@ tick(R)        = ceil(base_tick(R) × multipliers)
 `stat_bonus_contribution` (the whole runtime intensity); a pull's spend still attaches to the resonance that paid for
 it. The tick is no longer rounded on its own. With `ordinary` the exact `base_tick × multipliers` (`_raw_tick`),
 `hasty_fall` the exact hasty-fall part, and `part` the caster's share of the full corruption
-(`cast_corruption_part`: 100 when the Abyssal share of her own true aura reaches
-`CorruptionConfig.full_corruption_from_share`, else `CorruptionConfig.light_corruption_percent`; no aura counts as 100),
+(`cast_corruption_part`: the Abyssal share of her own true aura itself once it reaches
+`CorruptionConfig.full_corruption_from_share`, else the larger of `CorruptionConfig.light_corruption_percent` and
+`light_corruption_ratio_percent` of that share, since #5347; no aura counts as 100),
 `tick(R) = ceil((ordinary × part / 100 + hasty_fall) × leak_percent / 100)`: one rounding up, the light part reduces the
 ordinary tick (a pull paid in an Abyssal resonance included) and never the hasty-fall part, and the part is read only
 when some ordinary tick is above zero. See `docs/systems/magic.md` "A cast is worked in one resonance".

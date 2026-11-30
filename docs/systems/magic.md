@@ -2304,7 +2304,8 @@ one pull per combat round (cap → `PULL_ALREADY_COMMITTED`).
 - Non-combat cast: `CastPullRequestSerializer` nested inside the cast request body.
 - Combat cast/clash: `pull_tier` / `pull_thread_ids` in the dispatch kwargs (passed
   alongside the `ActionRef`), `pull_payers` (`{thread_id: resonance_id}`, #5123) naming the
-  paying resonance per thread, and `pull_burn` with `pull_burn_resonance_id` for a burn.
+  paying resonance per thread, and `pull_burn` for a burn: a list of `{resonance_id, points}`, one
+  part per resonance she holds (#5347).
   `POST /api/magic/thread-pull-preview/` and the scene-action pull take the same map as
   `payers`.
 
@@ -2325,13 +2326,12 @@ cast's own overspend path. Pull effects key on the payer, not the thread's own r
 (`resolve_pull_effects(..., payers=)`; see "Pull perks by payer" below). A distinction's
 resonance-scoped POWER bonus applies once per distinct paying resonance, and an unscoped POWER target once per pull
 (`_fold_distinction_pull_bonus`, one folded entry for the pull as a whole). A burn
-(#4736) comes from one pulled resonance the player names (`burn_resonance` on
-`CastPullDeclaration`, `burn_resonance_id` on the web, `resonance=<name>` on telnet); a pull of
-one resonance burns that one without naming it (`CastPullDeclaration.burned_resonance`).
-`CombatPull` stores no resonance of its own: what each resonance paid is derived from the pull's
-threads and their payers (`techniques._add_thread_spends`, for corruption per resonance), and
-`CombatPull.burned_resonance` records a burn's. `SceneActionPullDeclaration.burn_resonance`
-does the same for a pending scene pull. The same rule covers every pull: combat casts and
+(#4736) is a list of parts, each naming any resonance she holds, a payer of the pull or not
+(`CastPullDeclaration.burn_parts`, `burn=<resonance>:<points>[,...]` on telnet, `pull_burn` and
+`pull.burn` on the web, #5347). `CombatPull` stores no resonance of its own: what each resonance paid is
+derived from the pull's threads and their payers (`techniques._add_thread_spends`, for corruption per
+resonance), and a burn's parts are `PullBurnPart` rows on `CombatPull.burn_parts` (and
+`SceneActionPullDeclaration.burn_parts` for a pending scene pull). The same rule covers every pull: combat casts and
 clashes, a pull on its own, the automatic defensive pull, scene casts and social actions.
 
 **Shared commit paths (`world/combat/pull_helpers.py`):**
@@ -2365,8 +2365,8 @@ an effect, since it runs before the payer is picked.
 
 **Drawing strength (#5124) [BUILT & WIRED].** A payer that is kindled reads the thread higher: `resolve_pull_effects(..., kindled=)`
 takes `{resonance id: KindledStrengthTier}` (built once per pull by `pull_kindled_tiers(sheet, participant)`, which wraps
-`kindling.kindled_tiers`) and adds the payer's tier `pull_levels` times its affinity's `kindled_boost_percent // 100` to the level the multiplier reads, plus (#5231) the largest boost a second kindled resonance of the other kind on the thread adds, `boost * amount // total` (it must have a row on the thread, be kindled and be Primal where the payer is not, or the reverse; nothing counts while `total` is 0; a payer that brings no perks never takes the preview's `stronger` mark), beside the beseech
-boost (`_kindled_level`). The boost is read for that resolution only: it never touches the thread, the `min_thread_level` gate,
+`kindling.kindled_tiers`) and adds the payer's tier `pull_levels` times its affinity's `kindled_boost_percent // 100` to the level the multiplier reads, plus (#5347) what every other kindled resonance on the thread adds, `boost * amount // total` each, the shares summed (`_kindled_share_boost`; a resonance counts when the thread holds a row for it and it is kindled, whatever its affinity; nothing counts while `total` is 0; a payer that brings no perks never takes the preview's `stronger` mark), beside the beseech
+boost (`_kindled_level`). Before #5347 only the largest boost of a second kindled resonance of the other kind counted (`_second_resonance_boost`, #5231). Kindled power costs no resonance and leaves no corruption; it is never a `ResonanceInvolvement` (only the cast resonance, the pull's payers and the burn parts are). The boost is read for that resolution only: it never touches the thread, the `min_thread_level` gate,
 `source_thread_level` or the preview's `level_read`. Because INTENSITY_BUMP scales with the multiplier, intensity rises with it, and
 A non-combat cast counts a pull's intensity once: `thread_power_term` covers passive threads only and skips pulled ones, and `_prepare_technique_cast` adds the charged pull's intensity to the power and itemises it in the ledger as "thread power", so the cast agrees with the preview. `pull_levels` is in thread levels as players read them (ten per multiplier step); a boost that would read lower than the unkindled level (the curve dips below level 10) is not applied. A payer that is not kindled, or a
 tier with no row, reads as before. `CombatPullThread.kindled_strength` stores the tier's rank (0 = none) at commit. `PayerOption.kindled_strength` carries
@@ -2385,9 +2385,10 @@ distinction POWER bonus is folded into every option; the spend applies it once p
 
 | Model | Purpose | Key Fields |
 |-------|---------|------------|
-| `CombatPull` | Per-round commit envelope for a thread pull | `participant` FK, `encounter` FK, `round_number`, `tier` (1/2/3), `threads` M2M through `CombatPullThread`, `resonance_spent`, `anima_spent`, the burn columns (`resonance_burned`, `burned_resonance` FK, ...), `committed_at`. Unique per (participant, round_number); indexed on (encounter, round_number) |
+| `CombatPull` | Per-round commit envelope for a thread pull | `participant` FK, `encounter` FK, `round_number`, `tier` (1/2/3), `threads` M2M through `CombatPullThread`, `resonance_spent`, `anima_spent`, `burned_for` (`PullBurnAction`), the burn as `PullBurnPart` rows (`burn_parts`), `committed_at`. Unique per (participant, round_number); indexed on (encounter, round_number) |
 | `CombatPullThread` | One thread in a committed pull and the resonance paying for it (#5123) | `pull` FK (CASCADE, `related_name="pull_threads"`), `thread` FK (CASCADE), `paying_resonance` FK to `Resonance` (PROTECT; a held resonance with no `ThreadResonance` row may pay). Unique `(pull, thread)`. The scene-action twin is `ScenePullThread` on `SceneActionPullDeclaration` (`scenes/action_models.py`) |
 | `CombatPullResolvedEffect` | Frozen snapshot of one resolved effect at pull commit | `pull` FK, `kind`, `authored_value`, `level_multiplier`, `scaled_value`, `vital_target`, `source_thread` FK, `source_thread_level`, `source_tier`, `granted_capability` FK, `capability_grant_value` (frozen curved magnitude for CAPABILITY_GRANT, #2730/ADR-0173), `narrative_snippet`. CheckConstraints mirror ThreadPullEffect payload rules |
+| `PullBurnPart` | One resonance a pull burns, frozen at declaration (#5347) | `combat_pull` FK or `scene_declaration` FK (exactly one, CASCADE, `related_name="burn_parts"`), `resonance` FK (PROTECT), `requested`, `reached`, `valued_points`, `strain_units`, `hasty_fall`, `forced` (set by a Compulsion's failed resist). Unique per (parent, resonance) |
 
 A CombatPull is considered *active* while `round_number == encounter.round_number`
 (canonical liveness check). `expire_pulls_for_round` (combat services) deletes
@@ -2456,129 +2457,306 @@ with different curved values.
 **Dispel:** the Thread Surge condition has `can_be_dispelled=True`; a dispel
 technique can end the surge early via the existing `remove_condition` path.
 
-### Burning Resonance as a Strain Option (#4736, slice 7 of #4672) [BUILT & WIRED]
+### Burning Resonance as a Strain Option (#4736, slice 7 of #4672; several resonances and the safe amount, #5347, ADR-5347-A) [BUILT & WIRED]
 
-A character who pulls a thread may also **burn** resonance from that thread's resonance to
-push the cast harder. The burn rides the pull: no pull, no burn (`ResonanceBurnNeedsPull`,
-`ActionDispatchError.BURN_NEEDS_PULL`). Code: `world/magic/services/burn.py`, types in
-`world/magic/types/burn.py`.
+A character who pulls a thread may also **burn** resonance to push the cast harder. A burn is a list of
+parts, one per resonance she holds, a payer of the pull or not. The burn rides the pull: no pull, no burn
+(`ResonanceBurnNeedsPull`, `ActionDispatchError.BURN_NEEDS_PULL`). Code: `world/magic/services/burn.py`
+(`resolve_burn`), the safe amount and the surplus in `world/magic/services/surplus.py`, types in
+`world/magic/types/burn.py` (`BurnPartRequest`, `BurnPartResult`, `BurnResult`, `SafeAmount`, `SurplusDraw`).
+The decision record is `docs/adr/adr-5347-a-a-burn-may-name-several-resonances-and-the-abyss-past-safe-is-contained-by-a-roll.md`.
 
-- **Ceiling.** `burn_ceiling(runtime_intensity, config)` = floor(runtime intensity x
-  `StrainConfig.burn_per_intensity`, default 0.50). A request is capped by the ceiling and by
-  the balance left once the pull's own cost is paid.
-- **Strain check and reach.** If anything is left to burn, `resolve_resonance_burn` rolls
-  `StrainConfig.strain_check_type` (target difficulty `StrainConfig.strain_check_difficulty_level`,
-  default 0) with the `MagicActivity.PUSHING_HARD` skill terms. The outcome tier selects a
-  `StrainBurnReach` row (`world/combat/models.py`, an `OutcomeTierAward`): `reach_percent` of the
-  capped request is what she **reaches** and the only amount debited. `clean()` enforces that a
-  better tier never reaches less than a worse one. A tier with no row reaches 0%; the Required
-  content page lists the missing tiers. A zero cap rolls nothing (`check_result` is None).
-- **Strain units.** Reached points become strain units at the burned resonance's
-  `Affinity.burn_value` (default 1.00), added to the anima strain before the one diminishing
-  curve (`strain_to_intensity`) in `use_technique`. Anima strain stays deterministic; only the
-  burn is rolled.
-- **Hasty fall.** A caster whose acting aura (`acting_aura`) is dominantly Abyssal who burns
-  resonance of any other affinity falls hastily: the points are first converted at the Fall pair
-  rate (`conversion_pair(source, abyssal).conversion_multiplier`) and valued at the Abyssal
-  `burn_value`. With no Fall pair authored the burn is refused (`BURN_NO_FALL_RATE`, "No Fall
-  rate is set up for burning that resonance."). Corruption for the fallen points accrues on the
-  burned resonance at the Abyssal coefficient times `CorruptionConfig.hasty_fall_multiplier`
-  (integer tenths, default 20 = 2.0x), even when the burned resonance's own affinity (Celestial)
-  has coefficient 0. It does not move to a mapped Abyssal resonance. Every other pairing burns
-  raw.
-- **Corruption.** `_build_resonance_involvements` gives the cast's whole intensity to the one resonance
-  it is worked in (#5231; see "A cast is worked in one resonance") and counts the active combat pulls and the
-  non-combat cast pull plus burned points (`_PullSpend.add_burn` in
-  `world/magic/services/techniques.py`, `hasty_fall_points`), which also closes a gap: a non-combat pull's resonance spend never
-  reached corruption before. A pull on any resonance still involves that resonance, whichever
-  resonance the cast is worked in. A coefficient of 0 (Celestial and, since #4751, Primal in the canonical values) means no
-  corruption; only Abyssal casts add it, and it falls by daily decay, a Sineater's rescue and Sineating
-  (a Sineater takes it on, #5177; the Rite of Atonement was removed, ADR-4751).
-- **Engagement share.** After every cast whose strain bonus is above 0 (anima-only strain
-  included), `_share_strain_with_engagement` adds
-  `StrainConfig.engagement_share_percent` (default 50) of the bonus, floored, to
-  `CharacterEngagement.intensity_modifier` under a row lock (`select_for_update`). Out of an
-  engagement nothing is added. #4738 reuses it.
-- **One burn per declared action.** A combat burn is resolved, valued and debited at
-  declaration (`commit_combat_pull` -> `_resolve_combat_burn`), stored on `CombatPull`
-  (`resonance_burned`, `burn_valued_points`, `burn_strain_units`, `burn_hasty_fall`, `burned_for`
-  = `PullBurnAction` CAST or CLASH) and read back at resolution without re-valuing. Only the
-  action it was declared with (`use_technique(combat_burn_for=)`) gets its strain units and burn
-  corruption, so a focused cast plus a clash contribution in one round is strained once; the
-  engagement share follows it once. The pull's own cost still counts toward corruption for every
-  cast in the round, as before. A non-combat cast resolves the burn inside `use_technique`,
-  after the Soulfray gate; a pending (consent-gated) scene cast stores it on
-  `SceneActionPullDeclaration.burn`. Both strain checks read situational perks: the combat burn
-  passes a `SituationContext` with the live `CombatRoundContext`; the non-combat burn
-  (`_resolve_cast_burn`) passes the cast's own `situation_ctx` when one was threaded, else a
-  `SituationContext` for the caster with no target and `resolution=None` (no round to read, so
-  combat-positioning situations never hold there).
-- **One pull per round, one job per pull.** A `CombatPull` is unique per (participant, round).
-  The web client sends the pull and its burn on exactly one dispatch: the clash contribution
-  when a clash is chosen, the focused cast otherwise (`YourTurn` `buildFocusedJob` /
-  `buildClashJob`). Sending it on both made the second commit refuse with "You have already
-  pulled a thread this round." `burned_for` is recorded whenever a burn was asked for, even one
-  that reached nothing, and is blank when none was.
-- **Idempotent resubmit.** A submit is several dispatches; when a later one fails, the player
-  submits again. `_commit_focused_pull` first checks this round's committed pull
-  (`_focused_pull_already_committed`): the same tier and threads, with
-  `burned_for` CAST when a burn is asked (blank when not) and a stored reach no more than the
-  request, is a no-op (no second charge, no second burn line); any other pull is refused with
-  `PULL_ALREADY_COMMITTED`. The client also leaves the pull off a retried submit once the job
-  carrying it succeeded (`pullCommitted` in `YourTurn`'s round state). The clash path has no
-  such check; the client guard covers it.
-- **Refusals.** No strain check type designated: `ResonanceBurnUnavailable` /
-  `BURN_UNAVAILABLE` (a pending cast refused at accept time degrades to the pull-fizzle path).
-  Bad web value (non-integer, bool, negative, above `MAX_RESONANCE_BURN` = 2**31-1):
-  `BURN_INVALID` / `ResonanceBurnInvalid`, "A burn must be a whole number of resonance, 0 or
-  more." Balance below cost plus burn: `spend_resonance_for_pull(burn=)` refuses under the same
-  lock and debits nothing. A web focused pull with a Soulfray warning and no
-  `confirm_soulfray_risk` is refused (`PULL_NEEDS_SOULFRAY_CONSENT`) before anything is charged;
-  telnet instead holds the declaration for `accept soulfray`.
-- **Telling her.** `announce_burn` sends, on commit, "You burn {reached} of {requested}
-  {Resonance} resonance." (a hasty fall adds "; it falls at the pair rate to {valued}."). A burn
-  that reached nothing says why: "You burn none of the {requested} {Resonance} resonance you
-  asked for: " then "your burn ceiling is 0 at this intensity", "you have no {Resonance}
-  resonance left once the pull is paid", or "your strain check reached none of it".
-- **Surfaces.** Telnet `cast` and `clash` take `burn=<n>`, valid only beside `pull=`. Web combat
-  dispatch takes `pull_burn` (and `pull_burn_resonance_id` on a mixed pull) beside
-  `pull_tier` / `pull_thread_ids`
-  (`_parse_pull_burn` in `world/combat/pull_helpers.py`). Web scene cast
-  `POST /api/action-requests/cast/` takes `pull.burn` (`CastPullWithBurnRequestSerializer`); the
-  social action endpoint takes none. The pull preview (`POST /api/magic/thread-pull-preview/`)
-  takes an optional `technique_id` (only a technique she knows, `CharacterTechnique`; another
-  is a 404) and returns `burn` = `{ceiling, strain_units_per_point, hasty_fall, available,
-  resonance_name, off_affinity, corruption_affinity_name, ceiling_tier_name}` (null without a
-  technique); `ceiling` is already capped by the balance left after the pull's cost, and
-  `available` is False when no strain check is designated or the hasty fall has no Fall pair.
-  `off_affinity` is True when the resonance is not of the caster's acting-aura affinity;
-  `corruption_affinity_name` is the affinity whose corruption the burn leaves (the Abyssal on a
-  hasty fall, the resonance's own when its coefficient is above 0, else null);
-  `ceiling_tier_name` is the `IntensityTier` her runtime intensity has reached.
+- **Ceiling, shared.** `burn_ceiling(runtime_intensity, config)` = floor(runtime intensity x
+  `StrainConfig.burn_per_intensity`, default 0.50). Each part is capped by the balance left in its own
+  resonance once the pull's cost is paid (`pull_costs`, resonance id to points), and the capped total is capped by
+  the one ceiling, shared between the parts in proportion to what each asked (`_shared_amounts`: each share
+  floored, the remainder one point at a time in part order to a part with room).
+- **Strain check and reach.** If anything is left to burn, `resolve_burn` rolls once, not once per part:
+  `StrainConfig.strain_check_type` (target difficulty `StrainConfig.strain_check_difficulty_level`, default 0) with
+  the `MagicActivity.PUSHING_HARD` skill terms. The outcome tier selects a `StrainBurnReach` row
+  (`world/combat/models.py`, an `OutcomeTierAward`): `reach_percent` of each part's share is what she **reaches**
+  and the only amount debited. `clean()` enforces that a better tier never reaches less than a worse one. A tier
+  with no row reaches 0%; the Required content page lists the missing tiers. A zero cap rolls nothing
+  (`check_result` is None).
+- **Strain units.** Reached points become strain units at the burned resonance's `Affinity.burn_value` (default
+  1.00), summed over the parts, and added to the anima strain before the one diminishing curve
+  (`strain_to_intensity`) in `use_technique`. Anima strain stays deterministic; only the burn is rolled.
+- **Hasty fall.** A caster whose acting aura (`acting_aura`) is dominantly Abyssal who burns resonance of any
+  other affinity falls hastily on that part: the points are first converted at the Fall pair rate
+  (`conversion_pair(source, abyssal).conversion_multiplier`) and valued at the Abyssal `burn_value`. A part with
+  no Fall pair authored refuses the whole burn before anything is rolled (`BURN_NO_FALL_RATE`, "No Fall rate is
+  set up for burning that resonance."). Corruption for the fallen points accrues on the burned resonance at the
+  Abyssal coefficient times `CorruptionConfig.hasty_fall_multiplier` (integer tenths, default 20 = 2.0x), even
+  when the burned resonance's own affinity (Celestial) has coefficient 0. It does not move to a mapped Abyssal
+  resonance. Every other pairing burns raw.
+- **Corruption.** `_build_resonance_involvements` gives the cast's whole intensity to the one resonance it is
+  worked in (#5231; see "A cast is worked in one resonance") and counts the active combat pulls and the non-combat
+  cast pull plus each burn part's points on that part's own resonance (`_add_burn_spends` and
+  `_PullSpend.add_burn` in `world/magic/services/techniques.py`, `hasty_fall_points`). A pull on any resonance
+  still involves that resonance, whichever resonance the cast is worked in. A coefficient of 0 (Celestial and,
+  since #4751, Primal in the canonical values) means no corruption; only Abyssal casts add it, and it falls by
+  daily decay, a Sineater's rescue and Sineating (a Sineater takes it on, #5177; the Rite of Atonement was
+  removed, ADR-4751). The caster's share of the ordinary tick grows with her Abyssal share (see "The corruption
+  part of a cast" below).
+- **Engagement share.** After every cast whose strain bonus is above 0 (anima-only strain included),
+  `_share_strain_with_engagement` adds `StrainConfig.engagement_share_percent` (default 50) of the bonus, floored,
+  to `CharacterEngagement.intensity_modifier` under a row lock (`select_for_update`). Out of an engagement nothing
+  is added. #4738 reuses it.
+- **One burn per declared action.** A combat burn is resolved, valued and debited at declaration
+  (`commit_combat_pull` -> `_resolve_combat_burn`), stored as `PullBurnPart` rows on `CombatPull.burn_parts`
+  (`resonance`, `requested`, `reached`, `valued_points`, `strain_units`, `hasty_fall`, `forced`; `burned_for` stays
+  on `CombatPull` = `PullBurnAction` CAST or CLASH) and read back at resolution without re-valuing
+  (`declared_combat_burn` rebuilds a `BurnResult` from the audited parts). Only the action it was declared with
+  (`use_technique(combat_burn_for=)`) gets its strain units and burn corruption, so a focused cast plus a clash
+  contribution in one round is strained once; the engagement share follows it once. The pull's own cost still
+  counts toward corruption for every cast in the round, as before. A non-combat cast resolves the burn inside
+  `use_technique`, after the Soulfray gate; a pending (consent-gated) scene cast stores it as
+  `PullBurnPart` rows on `SceneActionPullDeclaration.burn_parts`. A part is unique per pull and resonance, and a
+  row has exactly one parent (a combat pull or a scene declaration). Both strain checks read situational perks:
+  the combat burn passes a `SituationContext` with the live `CombatRoundContext`; the non-combat burn
+  (`_resolve_cast_burn`) passes the cast's own `situation_ctx` when one was threaded, else a `SituationContext`
+  for the caster with no target and `resolution=None` (no round to read, so combat-positioning situations never
+  hold there).
+- **One pull per round, one job per pull.** A `CombatPull` is unique per (participant, round). The web client
+  sends the pull and its burn on exactly one dispatch: the clash contribution when a clash is chosen, the focused
+  cast otherwise (`YourTurn` `buildFocusedJob` / `buildClashJob`). Sending it on both made the second commit refuse
+  with "You have already pulled a thread this round." `burned_for` is recorded whenever a burn was asked for, even
+  one that reached nothing, and is blank when none was.
+- **Idempotent resubmit.** A submit is several dispatches; when a later one fails, the player submits again.
+  `_commit_focused_pull` first checks this round's committed pull (`_focused_pull_already_committed`): the same
+  tier and threads, with `burned_for` CAST when a burn is asked (blank when not) and every stored part naming the
+  same resonance with the same points requested, is a no-op (no second charge, no second burn line); a part a
+  Compulsion forced matches its resonance at any request at or below it. Any other pull is refused with
+  `PULL_ALREADY_COMMITTED`. The client also leaves the pull off a retried submit once the job carrying it
+  succeeded (`pullCommitted` in `YourTurn`'s round state). The clash path has no such check; the client guard
+  covers it.
+- **Refusals.** No strain check type designated: `ResonanceBurnUnavailable` / `BURN_UNAVAILABLE` (a pending cast
+  refused at accept time degrades to the pull-fizzle path). Bad web value (not a list of `{resonance_id, points}`
+  whole numbers, a negative number of points, a resonance named twice, points adding up above
+  `MAX_RESONANCE_BURN` = 2**31-1): `BURN_INVALID` / `ResonanceBurnInvalid`, "A burn must be a whole number of
+  resonance, 0 or more." Balance below cost plus burn: `spend_resonance_for_pull(burn=)` refuses under the same
+  lock and debits nothing. A web focused pull with a Soulfray warning and no `confirm_soulfray_risk` is refused
+  (`PULL_NEEDS_SOULFRAY_CONSENT`) before anything is charged; telnet instead holds the declaration for
+  `accept soulfray`.
+- **Telling her.** `announce_burn` sends, on commit, one line per part: "You burn {reached} of {requested}
+  {Resonance} resonance." (a hasty fall adds "; it falls at the pair rate to {valued}."). A part that reached
+  nothing says why: "You burn none of the {requested} {Resonance} resonance you asked for: " then "your burn
+  ceiling is 0 at this intensity", "you have no {Resonance} resonance left once the pull is paid", or "your strain
+  check reached none of it".
+- **Surfaces.** Telnet `cast` and `clash` take `burn=<resonance>:<points>[,<resonance>:<points>]`, valid only
+  beside `pull=` (`_extract_burn_keyword` in `commands/pull_parsing.py`; the bare `burn=<n>` form and `resonance=`
+  are refused with the burn usage text, a resonance named twice and a burn with no `pull=` are refused too).
+  Web combat dispatch takes `pull_burn` (a list of `{resonance_id, points}`) beside `pull_tier` / `pull_thread_ids`
+  (`_parse_pull_burn` in `world/combat/pull_helpers.py`). Web scene cast `POST /api/action-requests/cast/` takes
+  `pull.burn` (the same list, `CastPullWithBurnRequestSerializer`); the social action endpoint takes none. The pull
+  preview (`POST /api/magic/thread-pull-preview/`) takes an optional `technique_id` (only a technique she knows,
+  `CharacterTechnique`; another is a 404), `burn_parts` (`[{resonance_id, points}]`; with none named, the pull's
+  paying resonances are previewed at 0 points), `target_id` (the object the cast is aimed at, gated by
+  `can_perceive`) and `wound_id` (the wound a heal mends). It returns `burn` = `{ceiling, capped, available,
+  ceiling_tier_name, parts[]}`, one `parts` row per resonance `{resonance_id, resonance_name, ceiling,
+  strain_units_per_point, hasty_fall, off_affinity, corruption_affinity_name, balance, requested, capped}`, plus
+  `safe` (the safe amount below) and `power` (the cast's power line by line, `CastPowerPreview` from
+  `world/magic/services/cast_preview.py`: `lines[]` of `{kind, label, value, detail, name}`, `total`,
+  `primal_alone_total` with its affinity name and points, `surplus_waived`, `corruption_percent`); `burn`, `safe`
+  and `power` are null without a technique. A part's `ceiling` is already capped by its balance once the pull is
+  paid, and `available` is False when no strain check is designated or a part's hasty fall has no Fall pair. The
+  preview takes every roll at its middle: the burn reaches what the balances and the one ceiling cap it to
+  (`capped_burn`), nothing is rolled, written or announced to the room.
 - **Web Strain area.** The burn is entered in the Strain area, not the pull dialog: in combat,
-  `ActionDeclarationCard`'s Strain block under the anima strain slider (`strainBurn` prop, fed
-  by `YourTurn` from `usePullBurnPreview`); on the scene cast, which has no anima strain
-  control, a Strain block of its own under the pull picker (`ActionPanel`,
-  `useCastPullSelection`). `PullBurnInput` labels the row "{Resonance} (yours)" or
-  "(off-affinity)", shows "Burn ceiling at {tier name}: N resonance" (falling back to the pull
-  tier), and once something is burned: "Strain check on submit. Degrees decide how much of the
-  N you reach.", the combat power of anima strain plus burn on the client mirror of the strain
-  curve ("up to +N power", `strainPowerBonus` with `burnStrainUnits` from `magic/burn.ts`), and
-  the warnings "Burning {Resonance} raw. It leaves {Affinity} corruption you will need
-  cleansed." or "Hasty fall. No rite, so it leaves extra {Affinity} corruption." The burn resets
-  when the pull or the technique changes. The demo's "intensity after" and "anima cost"
-  projection rows are not built (they need a server projection of the spiral).
-- **Authored numbers.** `StrainConfig.burn_per_intensity`, `engagement_share_percent`,
-  `strain_check_type`, `strain_check_difficulty_level`; `StrainBurnReach` rows; `Affinity.burn_value`;
-  `CorruptionConfig.hasty_fall_multiplier`; and for digging deep (#4738)
-  `dig_deep_fatigue_category`, `dig_deep_fatigue_cost`, `free_dig_deeps_per_encouragement`.
-  Migrations 0314 (fields, `CombatPull` burn columns) and 0315 (`SceneActionPullDeclaration.burn`).
-- **Web combat fix.** `CombatRoundContext._record_combat_declaration` used to drop the web
-  declaration card's `pull_*` kwargs, so a pull declared from the web focused cast was never
-  committed (only the telnet registry path and clash committed pulls). It now commits the
-  focused slot's pull, with its burn, through `_commit_focused_pull`.
+  `ActionDeclarationCard`'s Strain block under the anima strain slider (`strainBurn` prop, fed by `YourTurn` from
+  `usePullBurnPreview`); on the scene cast, which has no anima strain control, a Strain block of its own under the
+  pull picker (`ActionPanel`, `useCastPullSelection`). `PullBurnInput` shows a row for each resonance with balance
+  left after the pull is paid, each with its own amount and cells to the one shared ceiling; the corrupting row is
+  marked with the safe amount and its surplus is hatched (`SafeAbyssNotice` carries the safe amount and the warning
+  only past safe, with one waiver line in a fight nobody can die in), and `CastPowerPreview` shows the server's
+  power lines, the total and the comparison with the cast's own resonance. The warnings "Burning {Resonance} raw.
+  It leaves {Affinity} corruption you will need cleansed." and "Hasty fall. No rite, so it leaves extra
+  {Affinity} corruption." stay on the row. The burn resets when the pull or the technique changes. A part a
+  Compulsion set would take `StrainBurn.forcedResonanceIds` (chip "Set by the Abyss", locked); the preview does
+  not carry it yet, so no caller passes it.
+- **Authored numbers.** `StrainConfig.burn_per_intensity`, `safe_burn_per_spare_control`,
+  `engagement_share_percent`, `strain_check_type`, `strain_check_difficulty_level`; `StrainBurnReach` rows;
+  `Affinity.burn_value`; `CorruptionConfig.hasty_fall_multiplier`; and for digging deep (#4738)
+  `dig_deep_fatigue_category`, `dig_deep_fatigue_cost`, `free_dig_deeps_per_encouragement`. Migrations 0314
+  (fields, `CombatPull` burn columns) and 0315 (`SceneActionPullDeclaration.burn`); #5347's single migration
+  replaces those single-burn columns with `PullBurnPart`.
+- **Web combat fix.** `CombatRoundContext._record_combat_declaration` used to drop the web declaration card's
+  `pull_*` kwargs, so a pull declared from the web focused cast was never committed (only the telnet registry path
+  and clash committed pulls). It now commits the focused slot's pull, with its burn, through
+  `_commit_focused_pull`.
 
-Journeys: `src/integration_tests/test_resonance_strain_journeys.py`.
+#### The safe amount, the surplus and the containment roll (#5347) [BUILT & WIRED]
+
+A cast has a safe amount of the Abyss she may burn into it. The Abyss she burns past that is the **surplus**.
+`safe_amount(sheet, threads, burn, control, intensity, waived)` in `world/magic/services/surplus.py` returns a
+`SafeAmount` (`thread_share_percent`, `spare_control`, `safe`, `abyss_reached`, `surplus`, `waived`):
+
+- **Safe** = floor(the Abyss's share of what is imbued in the pulled threads x the points the burn reached over
+  every resonance) + max(control - intensity, 0) x `StrainConfig.safe_burn_per_spare_control` (default 1). A
+  thread tied to a character the same account plays never counts toward the thread share
+  (`played_by_one_account`), so one player cannot raise her safe amount through her other character. Her
+  affinity skill is not an input: it already counts in the worth roll.
+- **Surplus** = max(0, Abyssal points reached - safe). A game with no Abyssal affinity row has none. A cast in a
+  non-lethal combat encounter is **waived** (`surplus_waived=not encounter.is_lethal` from the combat callers) and
+  costs only the resonance; a scene cast with no encounter passes `surplus_waived=False` even though it runs
+  `lethal=False` (that flag only guards death), so it pays the cost.
+- **A wider mishap range.** `_resolve_control_mishap` adds the surplus to the gap between her intensity and her
+  control (`max(0, intensity - control) + surplus`) before `select_mishap_pool`, so a surplus draws a mishap
+  pool even when her intensity is under her control.
+- **One containment roll.** `roll_containment(character, abyss_affinity, control, intensity, config)` in
+  `world/magic/services/soulfray.py` rolls the Soulfray `resilience_check_type` plus her skill in the Abyss's
+  affinity (`affinity_skill_terms`), with `control - intensity` as a modifier. `use_technique` rolls it once
+  (`_surplus_draw`, a `SurplusDraw`) and the mishap draw and every Soulfray stage draw of the cast read that one
+  roll in place of their own. With no Soulfray configuration naming a resilience check, each draw falls back to
+  the cast's own roll. A stage draw with a surplus skips the stage's own penalty and outcome modifiers (they
+  shape the roll it replaces).
+- **Infection.** `EffectType.INFECT_FROM_SURPLUS` ("Infection from surplus") is a consequence effect with two
+  columns on `ConsequenceEffect`, `infection_target` (`InfectionTarget`: `THREADS` "Threads she pulled", `AURA` "Her
+  aura", `CORRUPTION` "Corruption") and `surplus_percent`; `clean()` requires both. Staff put the row in the mishap
+  tier's pool and in the Soulfray stage pools, and `ConsequenceEffectInline` shows "Spreads into" and "Percent of
+  the surplus". The handler (`_apply_surplus_infection` in `world/mechanics/effect_handlers.py`) moves
+  `max(1, floor(surplus x surplus_percent / 100))` points through `spread_surplus`: into her **threads**, a
+  trickle of each pulled thread's non-Abyssal leading resonance becomes its Abyssal counterpart
+  (`change_thread_resonance`, split evenly, the remainder to the first thread; a Sanctum or signature-locked thread
+  refuses through `thread_resonance_refusal`); into her **aura**, resonance of the most lifetime converts to its
+  Abyssal counterpart at the authored Fall rate (`convert_resonance_amount` with
+  `GainSource.SURPLUS_INFECTION`, which is in `AFFINITY_RATE_EXEMPT_SOURCES`); into her **corruption**, corruption
+  accrues on the resonance whose burn reached the most Abyssal points
+  (`accrue_corruption` with `CorruptionSource.SURPLUS_INFECTION`). Nothing moves, nothing raises and one line is
+  logged when there is no surplus, no sheet, or no Fall rate. A draw with no surplus drops its infection rows
+  from the pool before selection (`without_infection_rows`). A Mage Scar a surplus queues is marked with the
+  resonance of the Abyssal part that reached the most (`ResolutionContext.burned_resonance`).
+- **Telling her.** `_tell_containment` sends "You pushed {surplus} of the Abyss past safe. Rolling to contain
+  it." then one sentence per infection that landed, on commit. `TechniqueUseResult` carries `safe`,
+  `containment_lines`, `containment_outcome` (the outcome tier the containment roll landed in) and `power_line`;
+  the web cast result (`ActionResult`) shows the same sentences and the tier.
+
+#### The corruption part of a cast (#5347, ADR-5347-A) [BUILT & WIRED]
+
+`cast_corruption_part(caster_sheet, config)` is the percent of a cast's ordinary corruption the caster takes. The
+Abyssal share of her true aura sets it: from `full_corruption_from_share` she takes that share itself (60 percent
+Abyssal takes 60 percent), and below it the larger of `light_corruption_percent` (the floor, default 10) and
+`light_corruption_ratio_percent` (default 50) of her share. A caster with no aura, or a game with no Abyssal
+affinity row, takes all of it (100). The admin fieldset is "Abyssal corruption and safe amount" on
+`CorruptionConfigAdmin`.
+
+#### A forced burn (#5347) [BUILT & WIRED]
+
+A `Compulsion` whose want is `CompulsionWant.WORK_RESONANCE` ("Work a resonance into her magic") presses a
+resonance into the next cast she makes with a pulled thread. A cast with no pulled thread is never forced. The
+resonance is `Compulsion.resonance` when set (a place, monster or Mage Scar; it forces only from the condition's
+second stage), else the one laid in the scene (`ImpulseShown`, `ImpulseKind.LAID`; corruption's condition forces
+from the first cast). `compelled_burn` (`world/magic/services/forced_burn.py`) rolls her resist
+(`Compulsion.check_type` against `compulsion_difficulty`); the `CompulsionResistBand.forced_burn_percent` of the
+band the roll lands in names the share of `burn_ceiling` that is forced. The share becomes one more burn part
+marked `forced`: it rides the cast's one ceiling and one strain roll, corrupts like every other burn and counts
+toward the surplus. The caster is told "You failed to resist {Resonance}." and, when some reached the cast, "It
+burned {n} of your reach into this cast. You did not choose it." NPCs never roll. Combat's round lock reads only
+`ATTACK_OPPONENT` Compulsions (`active_compulsion`); `active_resonance_compulsion` reads only the new want, so a
+heal is never charged because a resonance Compulsion is the stronger one. The Compulsion is laid once per
+resonance per scene (`ImpulseKind.LAID`), so Break Free, which uses `attempt_break_free` and the condition's
+`break_free_*` fields (now in a "Break Free" fieldset on `ConditionTemplateAdmin`), keeps it off for the scene.
+The combat Compulsion card (`CompulsionBanner`) names the resonance and offers Break Free with its check and
+difficulty (`resonance_name`, `break_free_*` and `forced_burn_bands` on the Compulsion summary).
+
+Journeys: `src/integration_tests/test_resonance_strain_journeys.py`,
+`test_adding_the_abyss_journeys.py` and `test_the_abyss_wants_to_be_used_journeys.py`; properties:
+`integration_tests/fuzz/test_burn_parts_properties.py`, `test_safe_amount_properties.py` and
+`test_corruption_curve_properties.py`.
+
+### Affinity edges, one affinity read, a crowded aura and held nudges (#5347) [BUILT & WIRED]
+
+The record of why is `docs/adr/adr-5347-b-an-affinity-edge-is-an-additive-power-term-and-replaces-the-clash-tilt.md`
+and `docs/adr/adr-5347-c-one-consent-rule-for-vow-perks-techniques-and-signatures.md`.
+
+- **One affinity read.** `entity_affinity(entity, *, acting=True)` in `world/magic/services/entity_affinity.py`
+  answers for a `CharacterSheet`, a `CombatOpponent` (its authored `affinity` first, else its sheet) and a bare
+  `ObjectDB` (its sheet, else the latest opponent row it backs); a sheet reads her aura's `dominant_affinity`
+  (the acting aura when `acting`, a worn alternate self included, else her true aura), and an entity with no
+  shares reads None. The vow perk evaluators `attacker_affinity`, `target_affinity` and
+  `wound_source_affinity`, the Soul Tether gates, the edge and the wound's source all read through it.
+  `beaten_affinity(affinity)` is the affinity this one beats, in code and through the manager getters:
+  Celestial beats Abyssal, Abyssal beats Primal, Primal beats Celestial.
+- **The edge on a cast** (`world/magic/services/edges.py`, `affinity_edge_lines` in `power_terms.py`). The cast's
+  channeled power is split by the affinity each part was worked in (`edge_parts_for_cast`: the cast resonance
+  takes the technique's base, each burned resonance takes its share of the strain power bonus by its strain
+  units). Each part whose affinity beats the target's gets one ledger line, "Edge against {a/an} {Affinity}
+  target" (or "wound" for a heal; ", {Affinity} part" when the cast has more than one part), worth
+  `power x AuraPowerConfig.affinity_edge_percent x the worth roll of that affinity x the percent kept after the
+  target's skill` (floored). A target the affinity does not beat gives nothing, and a beneficial cast never takes
+  a penalty. A hostile cast reads the target's affinity (`entity_affinity`, an NPC's authored affinity first) and
+  the target's rating in its own affinity's skill, which shrinks the edge by
+  `edge_mitigation_percent_per_skill_point` (default 0). A Mend technique reads the **wound's** source affinity,
+  not the patient's (`mended_wound_affinity`), and a steel wound has none. A beneficial non-heal cast on an ally
+  reads no edge. An NPC with no authored affinity and no sheet has no affinity, so no edge. One cast never rolls an
+  affinity's worth twice: the cast resonance's own worth is reused and any other part's affinity rolls once with
+  the cast's own stat (`roll_edge_worths`). The edge is an additive term (ADR-0158), itemised per part.
+- **The edge on a defence** (`defence_edge_modifier`). On an NPC attack roll the defender's aura carries
+  `ModifierContribution(AFFINITY, "Affinity edge")`: her edge over the attacker is
+  `difficulty_points(1) x edge percent x her worth roll / 10000`; the attacker's edge over her is the same at full
+  worth, shrunk by her skill in her own affinity and never below zero. It is added once in
+  `npc_attack._with_wind_and_edge`, before `collect_check_modifiers`. No authored affinity and no sheet on the
+  attacker, no aura on her, or no `AuraPowerConfig` row, gives nothing.
+- **Authored numbers.** `AuraPowerConfig.affinity_edge_percent` (default 25) and
+  `edge_mitigation_percent_per_skill_point` (default 0), in the "Edges" fieldset of `AuraPowerConfigAdmin`.
+  `ClashConfig.affinity_tilt_coefficient` and `clash.affinity_tilt` are gone: the tilt never reached a roll.
+- **The wound remembers its source.** `WoundDetails.source_affinity` (nullable, `SET_NULL`) is stamped when a
+  wound is applied (`vitals.services._record_wound_details`, `_wound_source_affinity`): the damage type's
+  resonance's affinity when it has one, else the attacker's affinity through `entity_affinity`. Steel with no
+  attacker affinity has none. The `WOUND_SOURCE_AFFINITY` situation reads it, so a healer's vow perk can answer a
+  wound by what made it (`TARGET_AFFINITY` reads the target's affinity, optionally at a share threshold).
+- **A condition can push a resonance or corruption.** `ConditionResonanceEffect` (`world/conditions/models.py`;
+  natural key condition, stage, resonance, action) beside the other `ConditionOrStageEffect` rows: `action` is
+  `ResonanceEffectAction.PUSH_AURA` ("Push into aura") or `ACCRUE_CORRUPTION`, `amount` is per tick, and
+  `scales_with_severity` multiplies it by the instance's effective severity. `_apply_resonance_effects`
+  (`world/conditions/services.py`) acts at each round end and each settled tick for active, unsuppressed
+  instances; a push goes through `grant_resonance(source=GainSource.CONDITION_EFFECT)` (so her earn rate and bonus
+  roll apply, and the source is not in `AFFINITY_RATE_EXEMPT_SOURCES`), corruption through `accrue_corruption`
+  (`CorruptionSource.CONDITION_EFFECT`). A bearer with no sheet is skipped, and Break Free ends the condition and
+  so the effect. It sits on `ConditionTemplateAdmin` and `ConditionStageAdmin` as "Resonance effects".
+- **A crowded aura slows Celestial gain.** `earn_scaling.scale_earned_gain(sheet, resonance, amount)` is the one
+  place a gain is scaled: the affinity's `earn_rate_percent`, then `crowded_aura_percent(sheet, affinity)`, the
+  larger of her aura's share in that affinity and `Affinity.other_affinity_gain_floor_percent` (default 100, so
+  no slowdown; staff set 5 to 10 on Celestial). A gain of at least 1 is never scaled to nothing, and nothing is
+  taken away, only slowed. `grant_resonance`, the marking preview (`marking._full_size`, so a shrunk-gain line
+  agrees with the grant) and Redemption's ceremony multiplier (`fall_redemption._perform_fall`, scaled by the
+  target affinity's crowding) all read it. The floor sits in the "Gain in a crowded aura" fieldset of
+  `AffinityAdmin`.
+- **The dark self pays its act.** `trigger_transformation` takes a `TransformationCause` (`COMMAND`, `TECHNIQUE`,
+  `AUDERE`, `MOON`, `TRIGGER` in `world/forms/constants.py`). A voluntary cause
+  (`VOLUNTARY_TRANSFORMATION_CAUSES`: command, technique, audere) pays the `AlternateSelf.assumption_act`
+  (a `CompromiseActType`, nullable) through `grant_compromise_resonance` when she was not already wearing the
+  self; the moon and a flow's reaction never pay. A technique's transformation is applied to the caster's own sheet
+  (`_apply_assume_alternate_self_effects`), so it pays her.
+- **The Sinner gate.** A Soul Tether's Sinner needs some Abyss in her: an Abyssal share above 0 in her true aura,
+  or corruption on any of her resonances (`_has_some_abyss`, `soul_tether._validate_affinity_gates`). A
+  Celestial-primary Sinner with a little Abyss passes. The Sineater gate stays: not Abyssal-primary
+  (`entity_affinity(sheet, acting=False)`, so a worn alternate self never counts).
+- **A held nudge** (`world/conditions/consent.py`). A vow perk's condition whose category `alters_behavior` is a
+  nudge. `apply_vow_effect_payloads` (`world/covenants/added_effects.py`) applies every row at once, then
+  `_hold_nudges` holds each newly landed nudge on another player character (`needs_consent_hold`: not the caster,
+  and `is_player_character`): `ConditionInstance.awaiting_consent=True` with `is_suppressed=True`, so the ~20
+  readers of a condition ignore it, and the patient is told on commit, "{healer}'s {technique} mended you" (or
+  "reached you" for a technique that is not a Mend) "Their vow perk {perk} also offers {name}. Type 'nudge accept
+  {name}' ... Decline, and you keep the heal." The heal and every other row land at once. A nudge on an NPC or on
+  the caster herself applies at once with no hold, for the caster's own vow rows and an ally's alike, on both
+  cast paths. `answer_condition_consent(instance, accept=)` lifts the hold (accept) or removes the row
+  (decline, only a held row, never a condition she already carried); `ConsentNotPending` refuses any other.
+  Surfaces: the `answer_condition_consent` action (bearer only), telnet `nudge` (lists held nudges) and
+  `nudge accept|decline [<condition>]` (`CmdNudge`, `commands/conditions.py`), the REST list
+  `?awaiting_consent=true` on the own-conditions endpoint (a held nudge is suppressed, so the plain list hides
+  it) and the web `NudgeConsentPrompt` (`frontend/src/conditions/`). `VowAddedEffectAppliedCondition.clean` no
+  longer refuses a behaviour-altering condition. A technique's and a signature's own behaviour-altering
+  conditions still use the pre-cast whole-cast consent (`technique_alters_behavior` in
+  `world/magic/services/targeting.py`); whether they should hold only the nudge is open and not yet ruled
+  (ADR-5347-C).
+- **Loved ones and the covenant kindle resonance.** The two thread situations of #5347 are in "Kindled
+  resonances". Choosing her dark self pays its act, above.
+
+Journeys: `src/integration_tests/test_affinity_edges_journeys.py`, `test_crowded_aura_journeys.py`,
+`test_corrupting_and_redemptive_heals_journeys.py`, `test_mending_a_wound_journeys.py`,
+`test_your_resonances_journeys.py`; properties: `integration_tests/fuzz/test_affinity_edge_properties.py`,
+`test_crowded_aura_gain_properties.py` and `test_kindled_share_properties.py`.
 
 ### A cast is worked in one resonance (#5231, ADR-5231) [BUILT & WIRED]
 
@@ -2624,11 +2802,13 @@ cast's power and its corruption both follow it. The record of why is `docs/adr/a
   gives the whole intensity to the cast's resonance as its `stat_bonus_contribution` and gives no other resonance
   any; a pull's spend still attaches to the resonance that paid for it, so a pull paid in Abyssal corrupts
   whichever resonance the cast is worked in. `accrue_corruption_for_cast` then scales by how Abyssal the
-  caster is (`cast_corruption_part`): `part` is 100 when the Abyssal share of the caster's own true aura
+  caster is (`cast_corruption_part`, #5347): `part` is the Abyssal share of the caster's own true aura
   (`CharacterAura.percent_for`; a caster with no aura counts as fully Abyssal, and neither her settled shares nor
-  a worn alternate self are read) is at or above `CorruptionConfig.full_corruption_from_share` (50), else
-  `CorruptionConfig.light_corruption_percent` (10); a game with no Abyssal affinity row takes the full part and
-  never raises out of a cast. For each resonance the cast involves,
+  a worn alternate self are read) once it is at or above `CorruptionConfig.full_corruption_from_share` (50), and
+  below that the larger of `CorruptionConfig.light_corruption_percent` (10) and `light_corruption_ratio_percent`
+  (50) of her share, so the part grows as the aura darkens (before #5347 it was a flat 100 above the switch and
+  the light part below it); a game with no Abyssal affinity row takes the full part and never raises out of a
+  cast. For each resonance the cast involves,
   `tick = ceil((ordinary * part / 100 + hasty_fall) * leak_percent / 100)`: the light part reduces the ordinary
   tick, which includes a pull paid in an Abyssal resonance, and never the hasty-fall part; the single rounding
   up means any corruption a cast adds is at least 1. `_raw_tick` is exact (a `Fraction`), and the light part is
@@ -2649,9 +2829,12 @@ cast's power and its corruption both follow it. The record of why is `docs/adr/a
   none of its corruption, and the same cast worked in the Abyssal resonance gets both.
   `kindled_cast_power_term` adds `kindled_cast_strength`: `KindledStrengthTier.cast_power` scaled by the affinity's
   `kindled_boost_percent` (`scale_by_kindled_boost`, `services/kindled_math.py`, the one scaling the pull levels
-  also use) of the cast's resonance, the strength read with `kindled_strength_now` (her live fight and mission, no
-  act, the read Fury and the "Your resonances" panel use). It adds nothing when the resonance is not kindled, and
-  it applies whether or not the cast pulls a thread: suppression by a pull was tried and removed, because it could
+  also use) of the cast's resonance, whole, the strength read with `kindled_strength_now` (her live fight and
+  mission, no act, the read Fury and the "Your resonances" panel use). Since #5347 every other kindled resonance
+  on a thread the cast pulls adds its own `kindled_cast_strength` by its share of that thread, floored per thread
+  and summed, for free (`kindled_cast_parts` returns each resonance's part, the cast's own first, and
+  `PowerTermContext.pulled_threads` carries the threads). It adds nothing when the cast's resonance is not
+  kindled, and the cast resonance's part applies whether or not the cast pulls a thread: suppression by a pull was tried and removed, because it could
   not be made exact (it dropped the power for a pull that gave the cast nothing, such as a payer with no perks, a
   pull paid in an unkindled resonance, or an automatic defensive pull). Kindling's levers stack: giving in (Fury),
   Dig deep, a pull's kindled boost and the kindled cast power can all feed one cast, so with a `cast_power` of 6 at
@@ -2672,10 +2855,11 @@ cast's power and its corruption both follow it. The record of why is `docs/adr/a
   descriptor (`cast_resonance_options`, `actions/player_interface.py`) both carry it; the pickers
   (`CastResonancePicker`) send `preferred_resonance_id` only for an option that is not the default.
 - **Earning.** `grant_resonance` scales by `resonance.affinity.earn_rate_percent`: Abyssal resonance grows
-  fast for anyone who earns it, whatever her main affinity. The deed decides what is earned, whichever
-  resonance powered the cast.
+  fast for anyone who earns it, whatever her main affinity, and, since #5347, a crowded aura slows what comes in
+  (see "A crowded aura slows Celestial gain"). The deed decides what is earned, whichever resonance powered
+  the cast.
 - **Staff must author** each resonance's colour, `Affinity.kindled_boost_percent` (Abyssal's larger), each
-  kindled strength's `cast_power`, and may tune `light_corruption_percent`, `full_corruption_from_share` and
+  kindled strength's `cast_power`, and may tune `light_corruption_percent`, `light_corruption_ratio_percent`, `full_corruption_from_share` and
   `own_side_tolerance_percent`. Each starts at a neutral value (grey, 100, 0, 10, 50, 15).
 
 ### Kindled resonances (#5124) [BUILT & WIRED]
@@ -2692,7 +2876,8 @@ one situation among many: `docs/adr/adr-5124-furys-anchor-person-became-a-kindle
   and the singleton Kindling config page). `KindlingSituation` inherits `SituationRequirementMixin`
   (so it reads the same param columns a vow perk situation does) and names a `Situation` from the
   covenants library, set on a `resonance` or, once, on an `affinity` for every resonance of that
-  affinity (a check constraint demands exactly one); `strength` is a rank (blank reads it from the
+  affinity, or, for a thread situation (`THREAD_KINDLING_SITUATIONS`, #5347), on neither (the check
+  constraint `kindling_situation_one_source` demands exactly one of the three); `strength` is a rank (blank reads it from the
   source: the bond tier or the condition severity; `clean` refuses blank on a situation with no
   such source), `is_active`, `display_order`, `reason_text`. `KindledStrengthTier` (natural key
   `rank`; `name`, `min_bond_tier`, `min_severity`, `pull_levels`, `give_in_max_depth`,
@@ -2714,13 +2899,14 @@ one situation among many: `docs/adr/adr-5124-furys-anchor-person-became-a-kindle
   `strength` rank, `encounter` XOR `scene`, `kindled_by`). A Rally row ends with the encounter
   (`_live_kindlings` ignores a completed one) and a GM row with the scene. Every other kindling is
   read live from the situations, so it can never go stale.
-- **The six new situations** (`world/covenants/perks/constants.py`; they also work as vow perk
+- **The six situations of #5124** (`world/covenants/perks/constants.py`; they also work as vow perk
   situations, see `docs/systems/covenants.md`): `THREAD_ANCHOR_PRESENT` (a person or organization one
   of her live relationship, capstone or organization threads is tied to is present; with
   `enemies_only`, an opponent in the fight; the bond's tier is the thread side's own `tier`, an
   organization has none so its row sets the strength), `OWN_FEELING`, `SHARED_FEELING` (opponents
   count; harm she laid does not), `TARGET_IN_STATE_THEY_CAUSED`, `SOMEONE_IN_TROUBLE` (a
-  non-opponent in peril, badly hurt or held; opponents are excluded) and `MISSION_THEME`. With no
+  non-opponent in peril, badly hurt or held; opponents are excluded) and `MISSION_THEME`. #5347 adds
+  two more, below. With no
   `SituationContext.act` a situation answers "does this hold now"; with an act it answers "does
   this act feed it" (a thread anchor wants an attack, defense or technique aimed at the anchor;
   trouble wants an aiding act; a mission theme wants the option taken to carry it; a feeling is fed
@@ -2743,6 +2929,18 @@ one situation among many: `docs/adr/adr-5124-furys-anchor-person-became-a-kindle
   `kindled_resonances_now(sheet)`; `kindled_tiers` is the `{resonance id: tier}` map a pull reads;
   `kindled_resonances_for_acts` evaluates many acts in one pass (the mission beat's promised feeds).
   Names in reasons go through the persona display map, so an undiscovered mask stays a mask.
+- **Two situations that kindle through a thread** (#5347 [BUILT & WIRED], `services/kindling.py`).
+  `THREAD_TIE_IN_DANGER` ("Someone she has a thread to is in danger here"): the other side of one of her
+  relationship or capstone threads is present and in danger (`someone_in_trouble`'s own read: peril,
+  badly hurt or held), and a person the same account plays as the holder never counts, so one player cannot
+  kindle her own resonance by endangering her other character. The evidence carries that thread's resonances
+  (`KindlingEvidence.resonance_ids`), so the row kindles exactly those, and the bond's tier sets the
+  strength. `COVENANT_IN_BAD_SHAPE` ("Covenant members present are in bad shape together"): for each covenant
+  she is an active member of, the members present have their health added against their maximum, and the
+  covenant is in bad shape when the sum is below the row's `threshold_percent` (required) of the maximum;
+  the evidence carries the resonances of her thread to the role she holds there. Both rows are authored with
+  neither a resonance nor an affinity, and `kindled_resonances` takes them through `from_thread`: they kindle
+  only a resonance she holds that the evidence names. Both are also vow perk situations.
 - **Panel.** `GET /api/magic/kindled-resonances/?character_sheet=<id>` (owner or staff) lists each
   held resonance as `{id, name, affinity_name, kindled, strength_name, reasons}` plus, since
   #5308, `waiting_trickle` (what her days piled up there for the next anima ritual); telnet `resonances`. See the "Your resonances" row in the table below.
@@ -3944,6 +4142,18 @@ first-creation and the advance branch, through the same bound the non-lethal cap
 (`_bounded_advance`); when both caps apply, the lower wins. At anima 0, or with the field
 unset, there is no anima cap. `accumulate_soulfray` passes the refreshed `anima.current`;
 a direct caller that passes none gets no anima cap.
+
+**A surplus of the Abyss changes the draw (#5347, ADR-5347-A) [BUILT & WIRED].** When a cast burns Abyss past
+its safe amount, `use_technique` rolls one containment roll (`roll_containment`: the Soulfray resilience check,
+plus her skill in the Abyss's affinity, with `control - intensity` as a modifier) and builds a `SurplusDraw`
+that `accumulate_soulfray` passes down to `_fire_stage_consequence_pool`. With a surplus the stage draw uses that
+roll instead of the one it builds from the stage's penalty and the technique's outcome modifiers
+(`_stage_resilience_check`), and its infection rows (`INFECT_FROM_SURPLUS`, authored on the stage's pool) can land
+and spread the surplus; without a surplus those rows are dropped from the pool before selection
+(`without_infection_rows`), so a draw with nothing to spread never offers them. The mishap draw reads the same
+roll. `surplus_context` hands the infection handler the surplus, the resonance whose burn reached the most Abyss
+and the threads the cast pulled through `ResolutionContext`. Full flow: "The safe amount, the surplus and the
+containment roll" under "Burning Resonance as a Strain Option".
 
 **Authoring path.** A Soulfray stage's own fields, its on-entry conditions, its
 resilience-check penalty, its consequence pool (own rows and an optional one-level-deep
@@ -6680,7 +6890,7 @@ Telnet parity: `train <technique> [=<ap>]` / bare `train` for the meter list (`C
 | `/threads/{id}/` | GET | Thread detail with anchor + the leading `resonance` and `resonances[]` (every `ThreadResonance` row: `resonance_id`, `resonance_name`, `amount`, `leads`; #5123) |
 | `/threads/{id}/resonance-options/` | GET | The retune rite's targets for a thread (`?from_resonance=&amount=`; see "Thread retune") |
 | `/threads/{id}/` | DELETE | Soft-retire (stamps `retired_at`; row remains for historical references) |
-| `/thread-pull-preview/` | POST | Read-only preview; body `{character_sheet_id, tier, thread_ids[] (any resonances), payers? ({thread_id: resonance_id}), burn_resonance_id?, action_context?}`; returns resonance/anima cost + `affordable` + `resolved_effects[]` + `per_thread[]` (every held resonance as a payer option with its cost, balance, effects and `level_read`) |
+| `/thread-pull-preview/` | POST | Read-only preview; body `{character_sheet_id, tier, thread_ids[] (any resonances), payers? ({thread_id: resonance_id}), burn_parts? ([{resonance_id, points}]), action_context?, technique_id?, target_id?, wound_id?}`; returns resonance/anima cost + `affordable` + `resolved_effects[]` + `per_thread[]` (every held resonance as a payer option with its cost, balance, effects and `level_read`) |
 | `/rituals/perform/` | POST | Dispatch a Ritual via `PerformRitualAction.run()` (`actions/definitions/ritual.py`, key `perform_ritual`; shared with telnet `CmdRitual`, #1331). Body `{character_sheet_id, ritual_id, kwargs, components[]}`; Imbuing takes `{thread_id, resonance_id}` in kwargs (the view resolves the thread; `resonance_id` must be a resonance the character holds, #5123) |
 | `/teaching-offers/` | GET | Read-only list of `ThreadWeavingTeachingOffer` records |
 

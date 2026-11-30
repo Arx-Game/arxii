@@ -275,7 +275,7 @@ _Avoid_: skipped, idle, AFK
 
 **Edge / Setback** (GM fiat, #3387):
 A curated, catalog-safe one-round nudge a GM applies through the existing `gm_apply_condition` lever — two authored `ConditionTemplate` rows (`world/conditions/gm_edge_content.py`) delivering a ±10 `ConditionCheckModifier` scoped to the Combat `CheckCategory`, `scales_with_severity=True`, expiring at the end of the round applied. Not a new mechanism — no bespoke GM-fiat modifier system exists or should exist alongside it.
-_Avoid_: buff/debuff (generic — Edge/Setback name this specific GM-fiat lever), bonus/penalty
+_Avoid_: buff/debuff (generic — Edge/Setback name this specific GM-fiat lever), bonus/penalty. Not the **Affinity edge** of the magic glossary (#5347), which replaced the clash tilt.
 
 **Strain**:
 Anima a PC commits beyond a technique's effective cost floor, converted by a diminishing-returns curve (`StrainConfig`) into a power/intensity bonus passed to the cast. Strain scales the technique's power and progress delta — never the check roll.

@@ -89,7 +89,7 @@ What happens when a **Succumb** leaves a Sineater's aura predominantly Abyssal (
 How a character's corruption shows from the stage `CorruptionConfig.intrusive_thoughts_stage`: the condition reads "Intrusive Thoughts: <resonance>" (display only, `corruption_display_name`; no template is renamed). When something the resonance cares about is present in a scene, the character is sent `Resonance.impulse_text` once. Nothing else happens, and the player chooses what the character does. Felt by a Sinner for their own corruption and by a Sineater for the **Mire** alike. _Avoid_: whispers, urge.
 
 **Compulsion** (corruption, #5177):
-The later impulse stage (`CorruptionConfig.compulsion_stage`): the corruption condition reads "Compulsion: <resonance>", and while something the resonance cares about is present, `CorruptionConfig.compulsion_condition` (staff author it with a scene duration and a check modifier that scales with severity) penalizes the character's rolls until her player marks a gain in that resonance in that scene (a **Mark**, or a kindled deed she chose from a mission option; `COMPULSION_INDULGING_SOURCES`; an Anima ritual does not lift it, and neither does merely acting on it), which lifts it, adds `compulsion_indulge_corruption` of corruption and, for a Sineater, adds to the Mire. A grant from another player, a GM or a cron, and succumbing to the Mire, do not lift it. Settling below the stage clears it. **Not the `Compulsion` model of `world/conditions/models.py`** (see that glossary's **Compulsion**: an authored block on a behavior-altering condition, with forbidden actions and resist bands). The two are told apart by the code path: the corruption Compulsion is `corruption_display_name`, `refresh_impulses` and `CorruptionConfig.compulsion_condition` in this app; the control-loss one is a `Compulsion` row in the conditions app. _Avoid_: possession, charm.
+The later impulse stage (`CorruptionConfig.compulsion_stage`): the corruption condition reads "Compulsion: <resonance>", and while something the resonance cares about is present, `CorruptionConfig.compulsion_condition` (staff author it with a scene duration and a check modifier that scales with severity) penalizes the character's rolls until her player marks a gain in that resonance in that scene (a **Mark**, or a kindled deed she chose from a mission option; `COMPULSION_INDULGING_SOURCES`; an Anima ritual does not lift it, and neither does merely acting on it), which lifts it, adds `compulsion_indulge_corruption` of corruption and, for a Sineater, adds to the Mire. A grant from another player, a GM or a cron, and succumbing to the Mire, do not lift it. Settling below the stage clears it. Since #5347 the condition is laid once per resonance per scene, and staff may author a `WORK_RESONANCE` Compulsion row on it so that a failed resist forces part of her burn into her next pulled cast (a **Forced burn**). **Not the `Compulsion` model of `world/conditions/models.py`** (see that glossary's **Compulsion**: an authored block on a behavior-altering condition, with forbidden actions and resist bands). The two are told apart by the code path: the corruption Compulsion is `corruption_display_name`, `refresh_impulses` and `CorruptionConfig.compulsion_condition` in this app; the control-loss one is a `Compulsion` row in the conditions app. _Avoid_: possession, charm.
 
 **Resonance Conflict**:
 The authored condition a failed focus check (`check_resonance_focus`) puts on a character for the template's duration (authored as the scene), designated by `DriftConfig.conflict_condition`; its own check modifier is the penalty. Her category is `self_shakeable`, never `alters_behavior`. She shakes it off with `breakfree`; others stir it up through authored social actions.
@@ -253,14 +253,38 @@ The magical strain a character accrues by casting while anima is depleted below 
 The condition where a cast's effective anima cost exceeds the available pool and the deficit is drawn from the caster's life force. Non-lethal encounters clamp cost to available anima instead.
 
 **Burn**:
-Resonance a character spends from the resonance of a thread she is pulling, on top of the pull's cost, to push a cast harder (#4736). Rolled on the strain check, the outcome tier's `StrainBurnReach` sets the share she reaches, and only that share is debited. Reached points become strain units at the resonance's affinity `burn_value`, joining the anima strain before the one diminishing curve. It exists only with a pull and strains only the action it was declared with.
+Resonance a character spends on top of a pull's cost to push a cast harder (#4736). A burn is a list of parts, one per resonance she holds, a payer of the pull or not (#5347, ADR-5347-A; stored as `PullBurnPart`). Rolled once on the strain check, the outcome tier's `StrainBurnReach` sets the share of each part she reaches, and only that share is debited. Reached points become strain units at the resonance's affinity `burn_value`, joining the anima strain before the one diminishing curve. It exists only with a pull and strains only the action it was declared with.
 _Avoid_: overburn (that is the anima deficit), sacrifice.
 
 **Burn ceiling**:
-The most resonance a cast may burn: its runtime intensity times `StrainConfig.burn_per_intensity`, floored, and never more than the balance left after the pull's cost. The pull preview shows it.
+The most resonance a cast may burn in all: its runtime intensity times `StrainConfig.burn_per_intensity`, floored. The parts of a burn share it, and each part is also held to the balance left in its resonance after the pull's cost. The pull preview shows it.
 
 **Hasty fall**:
 A burn by a caster whose acting aura is dominantly Abyssal, of resonance from another affinity. The points convert at the Fall pair rate and are valued as Abyssal, and the corruption they cause is multiplied by `CorruptionConfig.hasty_fall_multiplier`.
+
+**Safe amount** (#5347, ADR-5347-A):
+How much of the Abyss a cast may burn without cost: the Abyss's share of everything imbued in the threads she pulled, applied to the points her burn reached, plus her spare control (control over intensity) at `StrainConfig.safe_burn_per_spare_control` a point. A thread tied to another character the same account plays does not count.
+
+**Surplus** (#5347, ADR-5347-A):
+The Abyssal points a burn reached past the **Safe amount**. It widens the mishap range, is contained by one roll and spreads as an **Infection**. A non-lethal combat encounter waives it. _Avoid_: overflow, overburn (that is the anima deficit).
+
+**Containment roll** (#5347, ADR-5347-A):
+The one roll a cast makes when it has a **Surplus**: the Soulfray resilience check plus her skill in the Abyss's affinity, with her control against her intensity as a modifier. The mishap draw and every Soulfray stage draw of the cast read it.
+
+**Infection** (#5347, ADR-5347-A):
+Where a **Surplus** spreads: into the threads she pulled, into her aura or into her corruption, as staff author on the mishap tier's pool and the Soulfray stage pools (`EffectType.INFECT_FROM_SURPLUS`). Threads and aura move resonance to its Abyssal counterpart at the authored Fall rate.
+
+**Forced burn** (#5347):
+The part of a burn a failed resist against a `WORK_RESONANCE` Compulsion puts into her next pulled cast whether she meant it or not. It is one more burn part, marked `forced`.
+
+**Affinity edge** (#5347, ADR-5347-B):
+The power a part of a cast gains, or the modifier a defence roll carries, from its affinity beating the affinity of its target. Which affinity beats which is fixed in code (Celestial beats Abyssal, Abyssal beats Primal, Primal beats Celestial); its size is `AuraPowerConfig.affinity_edge_percent`. A heal measures against the affinity of the wound it mends. Not the GM's **Edge / Setback** in the combat glossary. _Avoid_: tilt, clash tilt (removed).
+
+**Thread-share kindling** (#5347):
+The free power every other kindled resonance on a pulled thread adds to the pull and to the cast, by its share of what is imbued in that thread. It costs no resonance and causes no corruption.
+
+**Crowded aura** (#5347):
+An aura whose share in an affinity is small, which slows gain in that affinity down to `Affinity.other_affinity_gain_floor_percent` of normal speed. Nothing is taken away; only what comes in is slowed.
 
 **Engagement share**:
 The percentage (`StrainConfig.engagement_share_percent`) of a cast's strain bonus that is also added to the caster's engagement intensity modifier, so strained intensity feeds back into her engagement.
@@ -425,7 +449,7 @@ A bond mechanic between two characters (a player's or an NPC a GM runs) whose tu
 One of the two roles in a Soul Tether bond: the participant who performs **Sineating** and carries what they take on as the **Mire**. The complementary role is the Sinner. A Sineater whose aura is predominantly Abyssal has fallen (**Fall of a Sineater**).
 
 **Sinner**:
-The other role in a Soul Tether bond: the character who accrues corruption from non-Celestial casting, whose Hollow absorbs some of it, and who asks the Sineater by pose to take on what they carry. A Sinner profits from every Sineating and gains when their Sineater **Succumbs**. _Avoid_: victim.
+The other role in a Soul Tether bond: the character who has some Abyss in her (an Abyssal share in her aura above 0, or corruption on any resonance, #5347) and accrues corruption from her casting, whose Hollow absorbs some of it, and who asks the Sineater by pose to take on what they carry. A Sinner profits from every Sineating and gains when their Sineater **Succumbs**. _Avoid_: victim.
 
 **Dramatic Moment**:
 A staff-tagged scene moment of an authored category that simultaneously grants a character Resonance and fires a renown award. Tags are immutable provenance records, capped per character per scene.

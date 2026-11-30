@@ -1331,7 +1331,9 @@ on corruption). A share of the strain bonus feeds the caster's engagement intens
 (`StrainConfig.engagement_share_percent`; #4738 reuses it). One burn is paid once and strains only the
 action it was declared with. Corruption now counts burned points and the non-combat pull's
 resonance spend (that gap is closed). Built: `world/magic/services/burn.py`, burn columns on
-`CombatPull` and `SceneActionPullDeclaration`, telnet `burn=<n>`, web `pull_burn` / `pull.burn`,
+`CombatPull` and `SceneActionPullDeclaration`, telnet `burn=<n>`, web `pull_burn` / `pull.burn`
+(since #5347 a burn is a list of parts naming any resonance she holds, stored as `PullBurnPart` rows,
+telnet `burn=<resonance>:<points>`; see "The Abyss in a Primal cast" below),
 the pull preview's `burn` block and the frontend `PullBurnInput` in the Strain area (combat
 card and scene cast). Also fixed: the web combat declaration used to drop its focused-cast pull;
 the web now sends the pull on one job (the clash when chosen) and a resubmit never charges it
@@ -1511,12 +1513,16 @@ others gives her strength. Built as one PR (one migration, eight columns, no tab
   `CorruptionConfig.light_corruption_percent` (10) applies to the ordinary tick and to a pull paid in Abyssal while the
   caster's aura is below `full_corruption_from_share` (50) Abyssal; the hasty-fall part is never reduced; one rounding
   up, so any corruption added is at least 1 (a few results differ from the old two-step rounding even at 100).
+  Since #5347 the caster's part is her Abyssal share itself from that switch share, and below it the larger of the
+  light floor and `light_corruption_ratio_percent` (50) of her share.
 - **Power follows it.** Every resonance-tied power term (touchstones, resonance standing, aura alignment, resonance-scoped
   power and effect targets, the place's reaction) reads the cast's one resonance (`cast_working_resonances`). A cast
   worked in a kindled resonance gains `KindledStrengthTier.cast_power` times the affinity's `kindled_boost_percent`,
   with or without a pull (suppression by a pull was tried and removed; kindling's levers stack and staff tune
   `cast_power`). On a pull a second kindled resonance of the other kind
-  adds its boost scaled by its share of the thread, and a payer that brings no perks never takes the stronger mark.
+  adds its boost scaled by its share of the thread (since #5347 every other kindled resonance on the thread does,
+  by its share, and the cast takes the same share-of-thread power for free), and a payer that brings no perks never
+  takes the stronger mark.
 - **The caster sees the choice.** `cast_resonance_options` lists each resonance with its colour, whether it is her usual,
   kindled, stronger and adds corruption; the scene cast panel and the combat declaration show `CastResonancePicker`; the
   pull dialog tags the stronger payer. The technique forms stay separate.
@@ -1700,3 +1706,50 @@ Built as one PR (the numbered steps of the spec were the build order; one schema
 - **Not built (by design).** Gloat, taunt and mock social actions (their own issue), fatigue pools for
   game-run monsters, code that detects cruelty or selflessness, any option that makes an action stronger for
   being cruel, and a claim for leftover shares.
+
+## The Abyss in a Primal cast, affinity edges and a vow nudge that waits (#5347, ADR-5347-A, B and C, BUILT 2026-11-30)
+
+A caster can burn several resonances into one cast, and the Abyss she burns past a safe amount has a cost she
+can see. Built as one PR (the numbered steps of the spec were the build order; one schema-only migration):
+
+- **A burn names several resonances.** Any resonance she holds, a payer of the pull or not, as `PullBurnPart` rows
+  under one ceiling and one strain roll. Telnet `burn=<resonance>:<points>[,...]` (`resonance=` is refused), web
+  `pull_burn` and `pull.burn` as lists of `{resonance_id, points}`; the pull preview returns a row per resonance
+  with the safe amount and the cast's power line by line, and the pull panel shows each. A part with no authored
+  Fall rate refuses the whole burn.
+- **The safe amount and the surplus.** The Abyss's share of the pulled threads plus spare control
+  (`StrainConfig.safe_burn_per_spare_control`); the Abyss past it widens the mishap range, is contained by one
+  roll (her affinity skill, control against intensity) and spreads through `INFECT_FROM_SURPLUS` rows into her
+  threads, aura or corruption. A non-lethal fight waives it; a scene cast with no encounter pays it. The cast
+  result carries the sentences and the outcome tier the roll landed in.
+- **Free kindled power by thread share, and a corruption curve that follows the Abyssal share.**
+  `_second_resonance_boost` is replaced by `_kindled_share_boost`, and the cast takes the same power for free
+  (`kindled_cast_parts`).
+- **A failed resist forces a burn.** `CompulsionWant.WORK_RESONANCE`, `Compulsion.resonance`,
+  `CompulsionResistBand.forced_burn_percent`; the Compulsion is laid once per resonance per scene, so Break Free
+  holds for the scene; the combat card names the resonance and offers Break Free.
+- **Affinity edges.** Each affinity has an edge over the one it beats (Celestial over Abyssal, Abyssal over
+  Primal, Primal over Celestial) on casts, heals (the wound's source affinity) and defence rolls; its size is
+  `AuraPowerConfig.affinity_edge_percent`. `ClashConfig.affinity_tilt_coefficient` is removed (a deliberate
+  discard: the tilt never reached a roll).
+- **A crowded aura slows gain.** `Affinity.other_affinity_gain_floor_percent` slows Celestial gain as her aura
+  grows less Celestial, in grants, the marking preview and Redemption.
+- **Loved ones and the covenant kindle resonance; the dark self pays.** `THREAD_TIE_IN_DANGER` and
+  `COVENANT_IN_BAD_SHAPE`; choosing an alternate self by command, technique or Audere pays its
+  `assumption_act`. A Sinner needs only some Abyss in her aura or corruption on a resonance.
+- **A healer's vow nudge waits for the patient.** `ConditionInstance.awaiting_consent`, telnet `nudge`, the web
+  `NudgeConsentPrompt`; the heal lands at once. Condition resonance effects (`ConditionResonanceEffect`) and the
+  wound's `source_affinity` give a healer's perk something to push and something to answer.
+- **Journeys:** `test_adding_the_abyss_journeys.py`, `test_the_abyss_wants_to_be_used_journeys.py`,
+  `test_affinity_edges_journeys.py`, `test_crowded_aura_journeys.py`,
+  `test_corrupting_and_redemptive_heals_journeys.py` and the extended `test_resonance_strain_journeys.py`,
+  `test_mending_a_wound_journeys.py` and `test_your_resonances_journeys.py`.
+- **Not built (open).** A technique's or signature's own behaviour-changing condition still holds the whole cast
+  for consent before it resolves; whether it should hold only the nudge is not yet ruled (ADR-5347-C). The pull
+  preview does not tell the panel which resonance a Compulsion will force, so the "Set by the Abyss" chip is not
+  shown yet. One `WORK_RESONANCE` want per Compulsion: a Compulsion cannot want both an attack and a resonance.
+- **Staff must author** the `INFECT_FROM_SURPLUS` rows on the mishap tier's pool and the Soulfray stage pools,
+  a Fall rate from each affinity into the Abyss for every resonance a burn or infection touches, the edge and
+  safe-amount numbers (the "Edges" and "Abyssal corruption and safe amount" admin sections), Celestial's
+  crowded-aura floor, each alternate self's `assumption_act`, and any `WORK_RESONANCE` Compulsion with its band
+  percentages.

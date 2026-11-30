@@ -16,7 +16,7 @@ _Avoid_: phase, level, step
 A boolean on `ConditionCategory`: the character may shake the category's conditions off herself with `breakfree` (and be helped by `rally`) without them altering her behaviour. Resonance Conflict's category sets it. Separate from `alters_behavior`, which drives `in_control`, consent and form revert. Read through `breakable_condition_filter()`.
 
 **alters_behavior**:
-A boolean flag on `ConditionCategory` marking conditions that change how a character BEHAVES (compulsion, charm, fear, rage) rather than only their capabilities or stats. It is the consent gate: a behavior-altering effect on another PC requires that PC's consent; pure capability/stat effects do not. The canonical behavior-altering category is `Control`, seeded with `alters_behavior=True`, and the fury `Berserk` condition belongs to it. Distinct from `sets_allegiance` (below): `alters_behavior` is the PC-consent gate and is never read to derive an NPC's side; before #4091 a name match stood in for the allegiance read, which `sets_allegiance` replaced.
+A boolean flag on `ConditionCategory` marking conditions that change how a character BEHAVES (compulsion, charm, fear, rage) rather than only their capabilities or stats. It is the consent gate: a behavior-altering effect on another PC requires that PC's consent; pure capability/stat effects do not. A **Nudge** from a vow perk takes its consent after the cast (#5347); a technique's own behavior-altering condition still takes it before. The canonical behavior-altering category is `Control`, seeded with `alters_behavior=True`, and the fury `Berserk` condition belongs to it. Distinct from `sets_allegiance` (below): `alters_behavior` is the PC-consent gate and is never read to derive an NPC's side; before #4091 a name match stood in for the allegiance read, which `sets_allegiance` replaced.
 _Avoid_: is_mental, is_control, hostile (the flag is about behavior-change, not harm)
 
 **sets_allegiance / Hold strength** (#4091, ADR-4091):
@@ -204,14 +204,19 @@ form. The moon is one trigger row, never a special case. _Avoid_: moon check, ra
 loss-of-control event.
 
 **Compulsion** (`Compulsion`, #4802):
-An authored block on a condition in an `alters_behavior` category: what it wants (today,
-attacking an opponent), the roll to go against it, the actions it forbids with each one's extra
+An authored block on a condition in an `alters_behavior` category: what it wants (attacking an opponent, or, since #5347, working a resonance into her magic: `CompulsionWant`), the roll to go against it, the actions it forbids with each one's extra
 difficulty, and a `CompulsionResistBand` per roll outcome (acts freely, acts strained, the
 compulsion acts). It never refuses an action: anything other than what it wants rolls the
 resist check. NPCs never roll. Not the corruption **Compulsion** of `world/magic/AGENT_GLOSSARY.md`
 (#5177), which is a display name on a corruption condition plus one penalty condition and never
 reads this model. _Avoid_: lock, forced action, declaration lock, mind control
 (that is the condition, not the compulsion).
+
+**Nudge** (#5347, ADR-5347-C):
+A condition in an `alters_behavior` category that a healer's vow perk offers along with a heal. The heal lands at once; the nudge waits for the patient to accept or decline it.
+
+**Held nudge** (`ConditionInstance.awaiting_consent`, #5347):
+A **Nudge** that has been applied to another player character and is held suppressed until she answers. Accepting lifts the hold, and declining removes the row and keeps the heal. A nudge on an NPC, or on the caster herself, is never held.
 
 **Band** (`ControlLossBand`, `CompulsionResistBand`, #4802):
 One row per check outcome saying what that outcome does. A better outcome may never be worse for

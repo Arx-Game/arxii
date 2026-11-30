@@ -53,7 +53,10 @@ Core survivability pipeline:
   (ADR-0156). A wound that lands while its bearer is an ACTIVE participant of an unfinished
   fight is stamped with `WoundDetails.created_encounter`/`created_round` (#4810); a mend in
   that same fight loses `MovementConfig.wound_cap_shrink_per_round` percent of its fraction per round since. Another
-  fight, or a null round, never shrinks.
+  fight, or a null round, never shrinks. A wound also remembers the affinity that caused it (#5347,
+  `WoundDetails.source_affinity`, stamped by `_record_wound_details` through `_wound_source_affinity`: the damage
+  type's resonance's affinity, else the attacker's through `entity_affinity`; steel from an unaffined attacker has
+  none). A healing technique's affinity edge and the `WOUND_SOURCE_AFFINITY` situation read it.
 - `advance_bleed_out(sheet) -> bool` — called once per round for each participant carrying
   Bleeding Out. Non-terminal stages: resist-check; failure advances stage. Terminal stage: delegates
   to `_resolve_terminal_bleed_out` (guarded pool, not unconditional death). Returns True iff the

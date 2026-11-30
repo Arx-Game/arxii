@@ -44,13 +44,26 @@ The magic system for Arx II. Power flows from identity and connection.
   A tier with no authored `ThreadPullCost` row is refused with "That pull tier is not
   available yet." on preview, cast and commit: `get_pull_cost` raises `PullTierNotAvailable`
   (an `InvalidImbueAmount`) and `build_cast_pull_declaration` checks it up front.
-- **Burning resonance (#4736)**: a pull may also burn resonance as a Strain option
-  (`services/burn.py`: `resolve_resonance_burn`, `value_burn`, `preview_burn`). The burn rides the
-  pull and is debited with it in `spend_resonance_for_pull(burn=)`; a combat burn is resolved and
-  valued at declaration, stored on `CombatPull`, and strains only the action it was declared with
-  (`use_technique(combat_burn_for=)`). A hasty fall (Abyssal acting aura burning another affinity)
-  converts at the Fall pair rate and corrupts at `CorruptionConfig.hasty_fall_multiplier`.
-  `docs/systems/magic.md` "Burning Resonance as a Strain Option" has the full flow.
+- **Burning resonance (#4736, #5347)**: a pull may also burn resonance as a Strain option. A burn is a
+  list of parts, one per resonance she holds, a payer of the pull or not (`services/burn.py`:
+  `resolve_burn`, `value_burn`, `preview_burn`, `capped_burn`; types `BurnPartRequest`, `BurnPartResult`,
+  `BurnResult` in `types/burn.py`). Each part is capped by its own balance after the pull is paid, the parts
+  share one ceiling and one strain roll, and a part whose hasty fall has no Fall pair refuses the whole burn.
+  The burn rides the pull and is debited with it in `spend_resonance_for_pull(burn=)`; a combat burn is
+  resolved and valued at declaration, stored as `PullBurnPart` rows on `CombatPull`, and strains only the action
+  it was declared with (`use_technique(combat_burn_for=)`). A hasty fall (Abyssal acting aura burning another
+  affinity) converts at the Fall pair rate and corrupts at `CorruptionConfig.hasty_fall_multiplier`. The Abyss
+  burned past the safe amount is the surplus: it widens the mishap range, is contained by one roll and spreads as
+  an infection (`services/surplus.py`, `roll_containment` in `services/soulfray.py`); a failed resist against a
+  `WORK_RESONANCE` Compulsion forces a part (`services/forced_burn.py`). Telnet writes
+  `burn=<resonance>:<points>[,...]` and refuses `resonance=`. `docs/systems/magic.md` "Burning Resonance as a
+  Strain Option" has the full flow, and ADR-5347-A the decision.
+- **Affinity edges, one affinity read and the held nudge (#5347)**: `services/entity_affinity.py`
+  (`entity_affinity`, `beaten_affinity`) is the one read of an entity's affinity; `services/edges.py` carries
+  the additive affinity edge on a cast and the defence edge (`AuraPowerConfig.affinity_edge_percent`,
+  ADR-5347-B); `services/earn_scaling.py` slows gain in a crowded aura; `world/conditions/consent.py` holds a
+  vow perk's behaviour-changing nudge for its patient (ADR-5347-C). See `docs/systems/magic.md` "Affinity edges,
+  one affinity read, a crowded aura and held nudges".
 - **ThreadWeaving**: Acquisition layer. `ThreadWeavingUnlock` is the authored
   catalog (per anchor scope); `CharacterThreadWeavingUnlock` is the per-character
   purchase record; `ThreadWeavingTeachingOffer` is the teacher-facing offer
@@ -1367,8 +1380,9 @@ Full reference: `docs/systems/magic.md` "A cast is worked in one resonance".
   it. Telnet: `variant=<resonance>`.
 - **Corruption follows it.** `_build_resonance_involvements` gives the whole `runtime_intensity` to the
   cast's resonance; a pull's spend still attaches to the resonance that paid for it. In
-  `accrue_corruption_for_cast`, `cast_corruption_part` is 100 once the Abyssal share of the caster's true
-  aura reaches `CorruptionConfig.full_corruption_from_share`, else `light_corruption_percent` (no aura, or a game with no Abyssal
+  `accrue_corruption_for_cast`, `cast_corruption_part` is the Abyssal share of the caster's true aura itself once
+  it reaches `CorruptionConfig.full_corruption_from_share`, else the larger of `light_corruption_percent` and
+  `light_corruption_ratio_percent` of that share (#5347; no aura, or a game with no Abyssal
   affinity row, counts as 100: a missing row never raises out of a cast); it reduces the ordinary tick (the cast's resonance and a pull paid in an Abyssal resonance), never
   the hasty-fall part, and is read only when some ordinary tick is above zero. The tick is
   `ceil((ordinary * part / 100 + hasty_fall) * leak_percent / 100)`, one rounding up (`_raw_tick` is exact).
@@ -1731,7 +1745,8 @@ either is absent.
 **Services (`services/soul_tether.py`):**
 - `accept_soul_tether(initiator_sheet, partner_sheet, sinner_role, resonance, ritual_components,
   sineater_resonance=None)` - Formation ritual: `ensure_aura` for both, affinity gate (Sineater must be
-  non-Abyssal-primary; Sinner non-Celestial-primary), unlock gate (Sinner must have a RELATIONSHIP_TRACK
+  non-Abyssal-primary; Sinner needs some Abyss in her, an Abyssal aura share above 0 or corruption on any
+  resonance, #5347), unlock gate (Sinner must have a RELATIONSHIP_TRACK
   ThreadWeavingUnlock), idempotency check, the Sinner's Thread (RELATIONSHIP_CAPSTONE), the Sineater's
   thread, and the `SoulTetherActive` ConditionInstance and trigger rows on the Sinner. Returns the
   Sinner's-side capstone.
@@ -2639,16 +2654,20 @@ bond is one situation among many. Full tour: `docs/systems/magic.md` "Kindled re
   `kindling_context_for(sheet)` and `kindled_resonances_now(sheet)` when you hold neither,
   `kindled_tiers` (the map a pull reads), `kindled_resonances_for_acts` (many acts, one pass). Do
   not call `kindled_resonances` per row: it costs several queries, and the evaluation already
-  dedupes reads per distinct (situation, params). The six new `Situation` members live in
+  dedupes reads per distinct (situation, params). The six `Situation` members of #5124, and `THREAD_TIE_IN_DANGER` and
+  `COVENANT_IN_BAD_SHAPE` from #5347 (which kindle through a thread and are authored with neither a resonance
+  nor an affinity), live in
   `world/covenants/perks/constants.py` with evaluators that call the same finders
   (`KINDLING_EVIDENCE_FINDERS`), so a vow perk and a kindling read one logic.
 - **Uses.** Drawing strength: `resolve_pull_effects(..., kindled=)` adds the payer's tier
   `pull_levels` times its affinity's `kindled_boost_percent // 100` to the level the multiplier reads
-  (resolution only, never the thread; never lowers a read). Since #5231 a second kindled resonance on
-  the thread adds too (`_second_resonance_boost`): one that has a row on the thread, is kindled and is
-  Primal where the payer is not, or the reverse, adds its boost times its share of everything imbued
-  (`boost * amount // total`), whether or not the payer is kindled; the largest such addition counts and
-  none counts while nothing is imbued. A payer that brings no perks never competes for the stronger
+  (resolution only, never the thread; never lowers a read). Since #5347 every other kindled resonance on
+  the thread adds too (`_kindled_share_boost`): each one that has a row on the thread adds its boost times its
+  share of everything imbued (`boost * amount // total`), whether or not the payer is kindled, the shares add
+  and none counts while nothing is imbued (before #5347, `_second_resonance_boost` counted only the largest
+  second resonance of the other kind). The same free share-of-thread power reaches a cast through
+  `kindled_cast_parts`; kindled power is never a `ResonanceInvolvement`, so it costs nothing and corrupts
+  nothing. A payer that brings no perks never competes for the stronger
   mark in the pull preview (`PayerOption.stronger`). A cast worked in a kindled resonance is stronger
   (`kindled_cast_power_term`, below). Giving in: `fury.give_in_strength`, `give_in_refusal` (an unkindled resonance is refused
   in words, a tier deeper than the strength reaches is refused; Fury reads kindling with no act).
@@ -2756,7 +2775,7 @@ and marks"; flow and diagrams: `docs/architecture/resonance-gain.md` §14.
 (one store), feels it pull. The same code serves a Sinner and a Sineater because it reads corruption, not
 the tether.
 
-- **Config.** `CorruptionConfig`: `light_corruption_percent` (10) and `full_corruption_from_share` (50, #5231; see "A cast
+- **Config.** `CorruptionConfig`: `light_corruption_percent` (10), `light_corruption_ratio_percent` (50, #5347) and `full_corruption_from_share` (50, #5231; see "A cast
   is worked in one resonance"), `intrusive_thoughts_stage` (1), `compulsion_stage` (2), `sineater_max_stage`
   (2; `clean` keeps it and `compulsion_stage` at or above the first), `compulsion_condition` (nullable FK to a `ConditionTemplate`
   staff author with a scene duration and a check modifier that scales with severity),
@@ -2769,8 +2788,10 @@ the tether.
   observer), `mire_carried_by`, telnet `resonances` and the Soul Tether panel use it. No template is renamed
   and it is never a lookup key. **This `Compulsion` is a name on a corruption condition; it is not the
   control-loss `Compulsion` model in `world/conditions/models.py`** (forbidden actions and resist bands on a
-  condition template). The corruption Compulsion is a display name plus a penalty condition and never reads
-  or writes that model; the way to tell them apart is the code path: `corruption_display_name` and
+  condition template). The corruption Compulsion is a display name plus a penalty condition, and `refresh_impulses`
+  never reads or writes that model. Staff may also author a `WORK_RESONANCE` `Compulsion` row on the same
+  condition (#5347): a cast then reads it to force a burn (`forced_burn.compelled_burn`), and the Compulsion is
+  laid once per resonance per scene (`ImpulseKind.LAID`). The way to tell them apart is the code path: `corruption_display_name` and
   `CorruptionConfig.compulsion_condition` here, `Compulsion` rows in the conditions app.
 - **Reading and applying.** `impulses_now(sheet)` returns an `Impulse` per resonance the character carries
   corruption in at the Intrusive Thoughts stage or above (`present` = `kindled_for(...).fed_tier` is set,
