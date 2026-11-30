@@ -1331,6 +1331,35 @@ class TheSecondStage(_AbyssalPlace):
             ["Celestial casting has grown even more dangerous here."],
         )
 
+    @tag("regression")
+    def test_worsening_warns_of_no_harm_when_no_harm_condition_is_set(self) -> None:
+        """Regression for #3771. The roll that moved a character to the second stage said
+        the place would harm them with no harm condition on the pairing."""
+        self.celestial_pairing.harm_condition = None
+        self.celestial_pairing.save()
+        orrin = self.orrin()
+        self.enter(orrin)
+
+        cast = self.cast_resisting(orrin, self.rebuke, "Critical Failure")
+
+        self.assertEqual(self.stage_of(orrin, self.beset), 2)
+        self.assertNotIn("devour your magic", "\n".join(self.place_lines(cast)))
+
+    @tag("regression")
+    def test_worsening_warns_of_no_addition_when_the_step_kindles_none(self) -> None:
+        """Regression for #3771. The roll that moved a character to the second stage said
+        the Abyss was seeping in at a charge step that adds nothing."""
+        for step in ResonanceChargeStep.objects.all():
+            step.kindled_strength = None
+            step.save()
+        sefa = self.sefa()
+        self.enter(sefa)
+
+        cast = self.cast_resisting(sefa, self.briar, "Critical Failure")
+
+        self.assertEqual(self.stage_of(sefa, self.pulled), 2)
+        self.assertNotIn(WORSE_ADDS, self.place_lines(cast))
+
     def test_a_celestial_success_does_no_harm(self) -> None:
         orrin = self.orrin()
         self.at_the_second_stage(orrin, self.rebuke)

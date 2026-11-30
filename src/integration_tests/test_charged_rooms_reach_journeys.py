@@ -15,7 +15,7 @@ from __future__ import annotations
 import re
 from typing import ClassVar
 
-from django.test import override_settings
+from django.test import override_settings, tag
 from django.urls import reverse
 
 from actions.constants import ActionTargetType
@@ -272,6 +272,23 @@ class PayingASocialPullInAPlace(_AbyssalPlace):
         self.assertEqual(self.health(orrin), 40)
         self.assertEqual(self.corruption(orrin), 0)
         self.assertEqual(self.fatigue(orrin) - before, 3)
+
+    @tag("regression")
+    def test_a_pull_that_worsens_her_warns_of_no_harm_with_no_harm_condition(self) -> None:
+        """Regression for #3771. A pull that moved a character to the second stage said a
+        failed resist would harm them with no harm condition on the pairing."""
+        self.celestial_pairing.harm_condition = None
+        self.celestial_pairing.save()
+        orrin = self.orrin_here
+        thread = self.thread_paid_by(self.lantern_light)
+        asked = self.ask_paying(thread, self.lantern_light)
+        self.force(orrin, "Critical Failure")
+        since = self.listen(orrin)
+
+        self.accepted(asked)
+
+        self.assertEqual(self.stage_of(orrin, self.beset), 2)
+        self.assertNotIn("a failed resist harms you", "\n".join(self.heard(orrin, since)))
 
     def test_a_pull_the_cast_follows_in_its_own_affinity_rolls_once_then_harms(self) -> None:
         orrin = self.orrin_here

@@ -6,7 +6,13 @@ from dataclasses import dataclass
 import math
 from typing import TYPE_CHECKING
 
-from world.magic.constants import PlaceCardStyle, PlaceRollScope, PlaceStage, ResistResult
+from world.magic.constants import (
+    AffinityInteractionKind,
+    PlaceCardStyle,
+    PlaceRollScope,
+    PlaceStage,
+    ResistResult,
+)
 
 if TYPE_CHECKING:
     from world.conditions.models import ConditionInstance
@@ -27,6 +33,30 @@ class PlaceTest:
     step: ResonanceChargeStep
     instance: ConditionInstance | None
     stage: PlaceStage
+
+    @property
+    def adds_on_failure(self) -> bool:
+        """Whether a failed second-stage resist here can add the place's resonance to a cast.
+
+        Every line that warns of it reads this: the pairing corrupts and the step kindles.
+        """
+        return (
+            self.pairing.kind == AffinityInteractionKind.CORRUPT
+            and self.step.kindled_strength_id is not None
+        )
+
+    @property
+    def harms_on_failure(self) -> bool:
+        """Whether a failed second-stage resist here can harm her.
+
+        Every line that warns of it reads this: the pairing does not corrupt, it names a harm
+        condition and the step sets a harm.
+        """
+        return (
+            self.pairing.kind != AffinityInteractionKind.CORRUPT
+            and self.pairing.harm_condition_id is not None
+            and bool(self.step.failure_harm or self.step.botch_harm)
+        )
 
 
 @dataclass(frozen=True)

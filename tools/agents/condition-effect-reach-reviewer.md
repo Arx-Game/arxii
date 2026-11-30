@@ -1,6 +1,6 @@
 ---
 name: condition-effect-reach-reviewer
-description: Checks that a condition or technique effect reaches every target combat resolves it against, and by field rather than by name, and that a perk situation about the target can hold against an NPC. Use when a diff adds or changes an authorable effect field on ConditionTemplate or a technique effect, adds or changes an effect handler, a tick or damage path, an NPC-versus-PC branch in combat resolution, or a situational-perk evaluator that reads the target (world/covenants/perks/evaluators.py), and when reviewing one. Catches an effect that staff can author and a summary view shows but that resolution reads only for player characters, only for one named row, or not at all.
+description: Checks that a condition or technique effect reaches every target combat resolves it against, and by field rather than by name, and that a perk situation about the target can hold against an NPC. Use when a diff adds or changes an authorable effect field on ConditionTemplate or a technique effect, adds or changes an effect handler, a tick or damage path, an NPC-versus-PC branch in combat resolution, or a situational-perk evaluator that reads the target (world/covenants/perks/evaluators.py), or a player line that promises an effect, and when reviewing one. Catches an effect that staff can author and a summary view shows but that resolution reads only for player characters, only for one named row, or not at all.
 tools: Bash, Read, Grep, Glob
 model: sonnet
 ---
@@ -111,6 +111,15 @@ For every new or changed effect field, effect row or handler in the diff:
    opponent's `objectdb` for conditions, via `_target_bearer_id`). A docstring
    saying the NPC case "correctly reads False" is a claim to check against the
    situation's authored intent (its #2536 table entry), not a reason.
+
+8. **A line that promises an effect reads the effect's own gate (#3771).** The cast card
+   warned of harm only when the pairing named a harm condition and the step set a harm, but
+   the roll that worsened a character's stage chose its warning from the pairing's kind
+   alone, so a player read "The Abyss has begun to devour your magic" where nothing could
+   harm. For each player line the diff adds about what will or may happen (a warning, a
+   hint, a "from now on"), name the fields resolution needs for it, and check the line
+   reads one shared predicate with them (`PlaceTest.harms_on_failure`,
+   `adds_on_failure`). Ask for a test with each field blank.
 
 ## What a finding looks like
 

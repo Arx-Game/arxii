@@ -5987,8 +5987,11 @@ nothing.
 resolves (at once for a pull with no cast). `harm_from_place` applies the pairing's
 `AffinityInteraction.harm_condition` with the charge step's `failure_harm` or `botch_harm` as its
 severity and returns the health actually lost. A blank or zero step value, or a pairing with no harm
-condition, harms nothing, and the cast card then gives no harm warning for a pairing with none. No
-code names an affinity, a condition or a damage type for this. Staff author the whole effect:
+condition, harms nothing. Every warning of a later effect, on the cast card, the pickers and the
+roll that moves a character to the second stage, reads `PlaceTest.harms_on_failure` or
+`PlaceTest.adds_on_failure` (a pairing that corrupts at a step that kindles), so none is given for an
+effect that is not authored. No code names an affinity, a condition or a damage type for this. Staff
+author the whole effect:
 
 1. a `DamageType`;
 2. a `FlowDefinition` with one call-service step, function `deal_condition_harm`, parameters

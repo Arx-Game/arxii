@@ -22,7 +22,7 @@ from world.checks.constants import ModifierSourceKind
 from world.checks.types import ModifierContribution
 from world.locations.constants import StatKey
 from world.locations.services import felt_exposure
-from world.magic.constants import AffinityInteractionKind, PlaceStage, RestrictionKind
+from world.magic.constants import PlaceStage, RestrictionKind
 from world.magic.specialization.services import (
     ALT_RESONANCE_UNSET,
     SHEET_UNSET,
@@ -182,12 +182,9 @@ def place_hint_lines(
             texts.append(_PLACE_DANGEROUS_LINE.format(affinity=affinity))
         else:
             texts.append(_PLACE_SECOND_LINE.format(affinity=affinity))
-            if test.pairing.kind == AffinityInteractionKind.CORRUPT:
-                if own_cast and test.step.kindled_strength_id is not None:
-                    texts.append(_PLACE_ADDS_LINE)
-            elif test.pairing.harm_condition_id is not None and (
-                test.step.failure_harm or test.step.botch_harm
-            ):
+            if own_cast and test.adds_on_failure:
+                texts.append(_PLACE_ADDS_LINE)
+            if test.harms_on_failure:
                 texts.append(_PLACE_HARMS_LINE)
         for text in texts:
             lines.setdefault(text, PlaceStage(test.stage))

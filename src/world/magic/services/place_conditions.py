@@ -653,12 +653,15 @@ def _bad(text: str, card_style: PlaceCardStyle = PlaceCardStyle.PLAIN) -> PlaceL
 
 
 def _worsened_lines(resisted: PlaceResist) -> list[PlaceLine]:
-    """What a roll that moved the character to a worse stage reads."""
-    adds = resisted.test.pairing.kind == AffinityInteractionKind.CORRUPT
+    """What a roll that moved the character to a worse stage reads. It warns only of an
+    effect a later failed resist here can have."""
+    test = resisted.test
     changed = _bad(resisted.change_line)
+    if not (test.adds_on_failure or test.harms_on_failure):
+        return [changed]
     if resisted.scope == PlaceRollScope.CAST:
-        return [changed, _bad(_WORSE_ADDS_LINE if adds else _WORSE_HARMS_LINE)]
-    if not adds:
+        return [changed, _bad(_WORSE_ADDS_LINE if test.adds_on_failure else _WORSE_HARMS_LINE)]
+    if test.harms_on_failure:
         return [changed, _bad(_LATER_HARMS_LINE)]
     if resisted.scope == PlaceRollScope.OTHER_CAST:
         return [changed, _bad(_LATER_ADDS_LINE)]
