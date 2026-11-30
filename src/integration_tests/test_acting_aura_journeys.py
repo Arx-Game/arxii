@@ -18,6 +18,7 @@ from __future__ import annotations
 from decimal import Decimal
 from unittest.mock import patch
 
+from django.test import override_settings
 from django.urls import reverse
 from rest_framework import status
 
@@ -44,6 +45,7 @@ from world.magic.constants import (
     AffinityInteractionKind,
     ResonanceValence,
     RitualExecutionKind,
+    TargetKind,
 )
 from world.magic.factories import (
     AffinityInteractionFactory,
@@ -51,14 +53,18 @@ from world.magic.factories import (
     CharacterAnimaFactory,
     CharacterAuraFactory,
     CharacterGiftFactory,
+    CharacterResonanceFactory,
+    CharacterThreadWeavingUnlockFactory,
     GiftFactory,
     ResonanceFactory,
     RitualFactory,
+    ThreadWeavingUnlockFactory,
     TraditionFactory,
     TraditionGiftGrantFactory,
     ensure_canonical_affinities,
     ensure_conversion_pairs,
     set_aura_split,
+    wire_soul_tether_content,
 )
 from world.magic.models import Affinity, FallRedemptionRecord
 from world.magic.models.resonance_environment import ResonanceAlignmentBoonTier
@@ -67,6 +73,8 @@ from world.magic.services.gain import tag_room_resonance
 from world.magic.tests._cache_isolation import ResonanceCacheIsolationMixin
 from world.mechanics.factories import ModifierCategoryFactory, ModifierSourceFactory
 from world.mechanics.models import CharacterModifier, ModifierTarget
+from world.relationships.factories import RelationshipTypeFactory
+from world.relationships.models import CharacterRelationship
 from world.scenes.factories import SceneFactory
 from world.scenes.tests.cast_test_helpers import grant_technique, make_benign_castable_technique
 from world.traits.factories import CheckSystemSetupFactory
@@ -326,6 +334,82 @@ class TheTrueAuraStillAnswersWhoSheIs(_AShifter):
         self.assertIn(
             "A Sinner needs some Abyss in her aura or corruption on a resonance.",
             response.content.decode(),
+        )
+
+
+@override_settings(SEED_SAMPLE_CONTENT=True)
+class ASinnerNeedsOnlySomeAbyss(_AShifter):
+    """Verification 11: the Soul Tether gate follows corruption, not the main affinity.
+
+    The maintainer's rule (2026-11-29): "that gate should go - if they have sufficient abyssal
+    resonance in their aura to get abyssal corruption, they can be a Sinner for a Soultether
+    bond. Basically whether they can have enough corruption to ever go into a Hollow". The
+    spec's gate: a nonzero Abyssal share, or any corruption carried. Ysmay is Celestial-primary
+    each time; her Sineater is Primal-primary.
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+        wire_soul_tether_content()
+        self.ysmay = self.make_player("Ysmay", room=self.room)
+        self.sheet = self.ysmay.sheet_data
+        self.ruin = ResonanceFactory(name="Ruin", affinity=self.abyssal)
+        self.ruin_row = CharacterResonanceFactory(character_sheet=self.sheet, resonance=self.ruin)
+        unlock = ThreadWeavingUnlockFactory(
+            target_kind=TargetKind.RELATIONSHIP_TRACK,
+            unlock_type=RelationshipTypeFactory(),
+            unlock_trait=None,
+        )
+        CharacterThreadWeavingUnlockFactory(character=self.sheet, unlock=unlock)
+        self.sineater = CharacterSheetFactory()
+        _true_aura(self.sineater, celestial="0", primal="80", abyssal="20")
+
+    def accept(self):
+        return self.api(self.account_of(self.ysmay)).post(
+            "/api/magic/soul-tether/accept/",
+            {
+                "actor_sheet_id": self.sheet.pk,
+                "partner_sheet_id": self.sineater.pk,
+                "sinner_role": "SINNER",
+                "resonance_id": self.ruin.pk,
+            },
+            format="json",
+        )
+
+    def assertBonded(self, response) -> None:  # noqa: N802 - unittest style
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.content)
+        self.assertTrue(
+            CharacterRelationship.objects.filter(
+                source=self.sheet, target=self.sineater, is_soul_tether=True
+            ).exists()
+        )
+
+    def test_a_celestial_primary_with_ten_percent_abyssal_can_be_a_sinner(self) -> None:
+        _true_aura(self.sheet, celestial="90", primal="0", abyssal="10")
+
+        self.assertBonded(self.accept())
+
+    def test_a_celestial_primary_with_corruption_and_no_abyssal_share_can_be_a_sinner(
+        self,
+    ) -> None:
+        _true_aura(self.sheet, celestial="100", primal="0", abyssal="0")
+        self.ruin_row.corruption_current = 5
+        self.ruin_row.save(update_fields=["corruption_current"])
+
+        self.assertBonded(self.accept())
+
+    def test_one_with_no_abyss_and_no_corruption_cannot(self) -> None:
+        _true_aura(self.sheet, celestial="100", primal="0", abyssal="0")
+
+        response = self.accept()
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST, response.content)
+        self.assertIn(
+            "A Sinner needs some Abyss in her aura or corruption on a resonance.",
+            response.content.decode(),
+        )
+        self.assertFalse(
+            CharacterRelationship.objects.filter(source=self.sheet, is_soul_tether=True).exists()
         )
 
 

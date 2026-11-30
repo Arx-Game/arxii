@@ -4,6 +4,14 @@ The scene sidebar and the combat rail read it through the API; telnet ``resonanc
 the same list. A condition the character bears that matches a resonance's feeling kindles it.
 Kindling only strengthens her magic and suggests a resonance beside an act she took (#5327):
 the panel lists no amount and nothing here pays.
+
+Two situations kindle the resonances of a thread she holds (#5347). The maintainer's rules
+(2026-11-29): "I do think 'someone I love is in danger' is a pretty major one we need to have"
+and "I want it to be the resonances of the thread, to make that more meaningful"; and "if your
+covenant is in really bad shape (say the aggregate health of covenant members present is below
+a threshold), that should be another situation and can kindle the resonance of your covenant
+thread". A person is in danger below half health (``someone_in_trouble``'s own read). Numbers
+stay hidden: the panel names a strength word and a reason, never an amount.
 """
 
 from __future__ import annotations
@@ -16,7 +24,13 @@ from world.combat.factories import (
     CombatParticipantFactory,
 )
 from world.conditions.factories import ConditionInstanceFactory, ConditionTemplateFactory
+from world.covenants.factories import (
+    CharacterCovenantRoleFactory,
+    CovenantFactory,
+    CovenantRoleFactory,
+)
 from world.covenants.perks.constants import Situation
+from world.magic.constants import TargetKind
 from world.magic.factories import (
     AffinityFactory,
     CharacterResonanceFactory,
@@ -27,12 +41,14 @@ from world.magic.factories import (
     TrickleAccrualFactory,
 )
 from world.magic.models import KindledStrengthTier
+from world.magic.services.thread_rows import add_to_resonance_row
 from world.mechanics.factories import PropertyFactory
 from world.missions.factories import (
     MissionInstanceFactory,
     MissionParticipantFactory,
     MissionThemeFactory,
 )
+from world.vitals.models import CharacterVitals
 
 URL = "/api/magic/kindled-resonances/"
 
@@ -169,3 +185,139 @@ class SeeingWhatTheSituationKindles(JourneyCase):
                 "  This mission is about people held captive.",
             ],
         )
+
+
+class SeeingWhatThePeopleSheLovesKindle(JourneyCase):
+    """Mira's thread is tied to Brann, and holds Devotion and Grief. Wonder is hers too, but
+    not on the thread. Someone she has a thread to in danger here kindles exactly Devotion and
+    Grief, at the strength staff set for the row (3, Blazing)."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        KindledStrengthTier.objects.all().delete()
+        for rank, name in ((1, "Faint"), (2, "Strong"), (3, "Blazing")):
+            KindledStrengthTierFactory(rank=rank, name=name)
+        self.room = self.make_room("The Hollow")
+        self.mira = self.make_player("Mira", room=self.room)
+        self.brann = self.make_player("Brann", room=self.room)
+        self.sheet = self.mira.sheet_data
+        primal = AffinityFactory(name="Primal")
+        self.devotion = ResonanceFactory(name="Devotion", affinity=primal)
+        self.grief = ResonanceFactory(name="Grief", affinity=primal)
+        self.wonder = ResonanceFactory(name="Wonder", affinity=primal)
+        for resonance in (self.devotion, self.grief, self.wonder):
+            CharacterResonanceFactory(character_sheet=self.sheet, resonance=resonance)
+        thread = ThreadFactory(owner=self.sheet, resonance=self.devotion, as_track_thread=True)
+        add_to_resonance_row(thread, self.grief, 5)
+        side = thread.target_relationship
+        side.target = self.brann.sheet_data
+        side.tier = 2
+        side.save()
+        self.mira.threads.invalidate()
+        self.vitals = CharacterVitals.objects.create(
+            character_sheet=self.brann.sheet_data, health=100, max_health=100, base_max_health=100
+        )
+        KindlingSituationFactory(
+            resonance=None, situation=Situation.THREAD_TIE_IN_DANGER, strength=3
+        )
+
+    def _both(self) -> tuple[dict, list[str]]:
+        response = self.api(self.account_of(self.mira)).get(URL, {"character_sheet": self.sheet.pk})
+        self.assertEqual(response.status_code, 200, response.content)
+        rows = {row["name"]: row for row in response.json()["results"]}
+        return rows, self.telnet(self.mira, "resonances").splitlines()
+
+    def test_a_loved_one_in_danger_kindles_the_resonances_of_the_thread_and_no_other(self) -> None:
+        rows, lines = self._both()
+        self.assertFalse(rows["Devotion"]["kindled"])
+        self.assertIn("|wDevotion|n (Primal) - Not kindled", lines)
+
+        self.vitals.health = 10
+        self.vitals.save()
+        reason = "Someone you have a thread to is in danger here."
+        rows, lines = self._both()
+
+        for name in ("Devotion", "Grief"):
+            self.assertTrue(rows[name]["kindled"], name)
+            self.assertEqual(rows[name]["strength_name"], "Blazing")
+            self.assertEqual(rows[name]["reasons"], [reason])
+            self.assertIn(f"|w{name}|n (Primal) - Kindled, blazing", lines)
+        self.assertFalse(rows["Wonder"]["kindled"])
+        self.assertEqual(rows["Wonder"]["reasons"], [])
+        self.assertIn("|wWonder|n (Primal) - Not kindled", lines)
+        self.assertIn(f"  {reason}", lines)
+
+
+class SeeingWhatACovenantInBadShapeKindles(JourneyCase):
+    """Mira and Corin hold one covenant. Staff set the row's share at 60 percent: below it, the
+    covenant members here are in bad shape together, and Mira's covenant thread's resonance,
+    Fellowship, is kindled at the row's strength (2, Strong). Wonder is not on that thread."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        KindledStrengthTier.objects.all().delete()
+        for rank, name in ((1, "Faint"), (2, "Strong"), (3, "Blazing")):
+            KindledStrengthTierFactory(rank=rank, name=name)
+        self.room = self.make_room("The Hollow")
+        self.mira = self.make_player("Mira", room=self.room)
+        self.corin = self.make_player("Corin", room=self.room)
+        self.sheet = self.mira.sheet_data
+        celestial = AffinityFactory(name="Celestial")
+        self.fellowship = ResonanceFactory(name="Fellowship", affinity=celestial)
+        self.wonder = ResonanceFactory(name="Wonder", affinity=celestial)
+        for resonance in (self.fellowship, self.wonder):
+            CharacterResonanceFactory(character_sheet=self.sheet, resonance=resonance)
+        covenant = CovenantFactory()
+        role = CovenantRoleFactory(covenant_type=covenant.covenant_type)
+        for member in (self.mira, self.corin):
+            CharacterCovenantRoleFactory(
+                character_sheet=member.sheet_data, covenant=covenant, covenant_role=role
+            )
+        ThreadFactory(
+            owner=self.sheet,
+            resonance=self.fellowship,
+            target_kind=TargetKind.COVENANT_ROLE,
+            target_trait=None,
+            target_covenant_role=role,
+            level=10,
+        )
+        self.mira.threads.invalidate()
+        self.vitals = [
+            CharacterVitals.objects.create(
+                character_sheet=member.sheet_data, health=100, max_health=100, base_max_health=100
+            )
+            for member in (self.mira, self.corin)
+        ]
+        KindlingSituationFactory(
+            resonance=None,
+            situation=Situation.COVENANT_IN_BAD_SHAPE,
+            strength=2,
+            threshold_percent=60,
+        )
+
+    def _both(self) -> tuple[dict, list[str]]:
+        response = self.api(self.account_of(self.mira)).get(URL, {"character_sheet": self.sheet.pk})
+        self.assertEqual(response.status_code, 200, response.content)
+        rows = {row["name"]: row for row in response.json()["results"]}
+        return rows, self.telnet(self.mira, "resonances").splitlines()
+
+    def test_their_combined_health_below_the_share_kindles_the_covenant_threads_resonance(
+        self,
+    ) -> None:
+        # 200 of 200 together is not below 60 percent.
+        rows, _lines = self._both()
+        self.assertFalse(rows["Fellowship"]["kindled"])
+
+        # 20 and 30 of 200 together is 25 percent, below the 60 percent staff set.
+        for vitals, health in zip(self.vitals, (20, 30), strict=True):
+            vitals.health = health
+            vitals.save()
+        reason = "The covenant members here are in bad shape together."
+        rows, lines = self._both()
+
+        self.assertTrue(rows["Fellowship"]["kindled"])
+        self.assertEqual(rows["Fellowship"]["strength_name"], "Strong")
+        self.assertEqual(rows["Fellowship"]["reasons"], [reason])
+        self.assertIn("|wFellowship|n (Celestial) - Kindled, strong", lines)
+        self.assertIn(f"  {reason}", lines)
+        self.assertFalse(rows["Wonder"]["kindled"])
