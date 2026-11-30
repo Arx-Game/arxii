@@ -3517,6 +3517,9 @@ def _apply_resonance_effects(instances: Sequence[ConditionInstance], ticks: int 
     ``grant_resonance``, so the earn rate and bonus roll apply; corruption goes through
     ``accrue_corruption``. A bearer with no sheet is skipped. Callers pass only active,
     unsuppressed instances (``get_active_conditions``), so a suppressed condition never acts.
+    The bearer is told one line per row once the enclosing transaction commits: what was pushed
+    into her aura (the amount the grant wrote, after the earn rate), or that the condition
+    added corruption (an accrual below a stage threshold says nothing else).
     """
     if not instances:
         return
@@ -3528,7 +3531,9 @@ def _apply_resonance_effects(instances: Sequence[ConditionInstance], ticks: int 
     )
     if not rows:
         return
+    from world.conditions.serializers import condition_display_name  # noqa: PLC0415
     from world.magic.constants import GainSource  # noqa: PLC0415
+    from world.magic.models import ResonanceGrant  # noqa: PLC0415
     from world.magic.services.corruption import accrue_corruption  # noqa: PLC0415
     from world.magic.services.resonance import grant_resonance  # noqa: PLC0415
     from world.magic.types.corruption import CorruptionSource  # noqa: PLC0415
@@ -3550,8 +3555,17 @@ def _apply_resonance_effects(instances: Sequence[ConditionInstance], ticks: int 
             amount = row.amount * scale * ticks
             if amount <= 0:
                 continue
+            name = condition_display_name(instance)
             if row.action == ResonanceEffectAction.PUSH_AURA:
-                grant_resonance(sheet, row.resonance, amount, source=GainSource.CONDITION_EFFECT)
+                grants: list[ResonanceGrant] = []
+                grant_resonance(
+                    sheet,
+                    row.resonance,
+                    amount,
+                    source=GainSource.CONDITION_EFFECT,
+                    ledger_out=grants,
+                )
+                line = f"{name} pushes {grants[0].amount} {row.resonance.name} into your aura."
             elif row.action == ResonanceEffectAction.ACCRUE_CORRUPTION:
                 accrue_corruption(
                     character_sheet=sheet,
@@ -3559,6 +3573,11 @@ def _apply_resonance_effects(instances: Sequence[ConditionInstance], ticks: int 
                     amount=amount,
                     source=CorruptionSource.CONDITION_EFFECT,
                 )
+                line = f"{name} adds corruption to {row.resonance.name}."
+            else:
+                continue
+            bearer = instance.target
+            transaction.on_commit(lambda bearer=bearer, line=line: bearer.msg(line))
 
 
 def _process_round_tick(
