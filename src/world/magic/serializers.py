@@ -3819,14 +3819,20 @@ class ApplicablePullsRequestSerializer(serializers.Serializer):
 class ThreadApplicabilitySerializer(serializers.Serializer):
     """One row in the applicable-pulls response.
 
-    Response shape: ``{thread_id, applicable, inapplicable_reason}``.
-    ``inapplicable_reason`` is null when ``applicable`` is true.
+    Response shape: ``{thread_id, applicable, inapplicable_reason, inapplicable_reason_label}``.
+    Both reason fields are null when ``applicable`` is true. The code is for logic; the label
+    is the sentence the picker shows, the same one a refused cast names.
     """
 
     thread_id = serializers.IntegerField(source="thread.pk")
     applicable = serializers.BooleanField()
     inapplicable_reason = serializers.CharField(
         source="reason",
+        allow_null=True,
+        required=False,
+    )
+    inapplicable_reason_label = serializers.CharField(
+        source="reason_label",
         allow_null=True,
         required=False,
     )

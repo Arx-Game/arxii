@@ -89,12 +89,14 @@ function makeThread(overrides: Partial<Thread> = {}): Thread {
 function makeApplicabilityRow(
   threadId: number,
   applicable: boolean,
-  inapplicable_reason?: string
+  inapplicable_reason?: string,
+  inapplicable_reason_label?: string
 ): ThreadApplicability {
   return {
     thread_id: threadId,
     applicable,
     inapplicable_reason: inapplicable_reason ?? null,
+    inapplicable_reason_label: inapplicable_reason_label ?? null,
   };
 }
 
@@ -259,7 +261,12 @@ describe('ThreadPullPicker — show-inapplicable toggle', () => {
     const inapplicable = makeThread({ id: 2, name: 'Inapplicable Thread' });
     mockApplicable([
       makeApplicabilityRow(1, true),
-      makeApplicabilityRow(2, false, 'anchored_on_other_technique'),
+      makeApplicabilityRow(
+        2,
+        false,
+        'anchored_on_other_technique',
+        'Anchored on a different technique not used this round'
+      ),
     ]);
     mockThreads([applicable, inapplicable]);
 
@@ -271,9 +278,9 @@ describe('ThreadPullPicker — show-inapplicable toggle', () => {
       expect(screen.getByTestId('inapplicable-row-2')).toBeInTheDocument();
       expect(screen.getByTestId('inapplicable-reason-chip-2')).toBeInTheDocument();
     });
-    // Reason chip text: underscores replaced with spaces
+    // The chip reads the server's label, the sentence a refused cast names.
     expect(screen.getByTestId('inapplicable-reason-chip-2')).toHaveTextContent(
-      'anchored on other technique'
+      'Anchored on a different technique not used this round'
     );
   });
 

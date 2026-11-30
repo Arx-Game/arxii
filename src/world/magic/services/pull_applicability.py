@@ -31,6 +31,11 @@ class ThreadApplicability:
     applicable: bool
     reason: str | None  # InapplicabilityReason value; None when applicable
 
+    @property
+    def reason_label(self) -> str | None:
+        """The reason's player-facing sentence, from the enum's one label; None when applicable."""
+        return InapplicabilityReason(self.reason).label if self.reason else None
+
 
 def compute_thread_applicability(
     sheet: CharacterSheet,

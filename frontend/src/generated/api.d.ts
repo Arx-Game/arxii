@@ -56090,13 +56090,15 @@ export interface components {
     /**
      * @description One row in the applicable-pulls response.
      *
-     *     Response shape: ``{thread_id, applicable, inapplicable_reason}``.
-     *     ``inapplicable_reason`` is null when ``applicable`` is true.
+     *     Response shape: ``{thread_id, applicable, inapplicable_reason, inapplicable_reason_label}``.
+     *     Both reason fields are null when ``applicable`` is true. The code is for logic; the label
+     *     is the sentence the picker shows, the same one a refused cast names.
      */
     ThreadApplicability: {
       thread_id: number;
       applicable: boolean;
       inapplicable_reason?: string | null;
+      inapplicable_reason_label?: string | null;
     };
     /** @description Response serializer for GET /api/magic/thread-hub-summary/. */
     ThreadHubSummary: {

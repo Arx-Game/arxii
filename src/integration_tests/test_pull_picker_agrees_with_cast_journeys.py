@@ -125,6 +125,11 @@ class ChoosingAPullForACast(JourneyCase):
         self.assertTrue(rows[self.stat_thread.pk]["applicable"])
         self.assertFalse(rows[self.skill_thread.pk]["applicable"])
         reason = rows[self.skill_thread.pk]["inapplicable_reason"]
+        # The chip reads the same sentence the refusal below does.
+        self.assertEqual(
+            rows[self.skill_thread.pk]["inapplicable_reason_label"],
+            InapplicabilityReason(reason).label,
+        )
         self.assertEqual(reason, InapplicabilityReason.ANCHORED_ON_OTHER_TRAIT.value)
 
         response = self.cast_with_pull_on(self.skill_thread)
