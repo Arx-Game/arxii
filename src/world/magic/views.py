@@ -1401,7 +1401,11 @@ class ThreadPullPreviewView(APIView):
         if encounter_id:
             from world.combat.models import CombatEncounter  # noqa: PLC0415
 
-            combat_encounter = get_object_or_404(CombatEncounter, pk=encounter_id)
+            # Only a fight she is in: the preview reads the encounter's lethality, so an
+            # encounter she is not part of is treated as no encounter at all (#5347).
+            combat_encounter = CombatEncounter.objects.filter(
+                pk=encounter_id, participants__character_sheet=sheet
+            ).first()
 
         target = _pull_preview_target(sheet, action_ctx)
         if data.get("target_id") is not None:
