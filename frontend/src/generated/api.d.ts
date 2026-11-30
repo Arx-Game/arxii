@@ -33385,7 +33385,11 @@ export interface components {
       readonly suppressed_until: string | null;
       /** @description Held suppressed until the bearer accepts a vow nudge (#5347) */
       readonly awaiting_consent: boolean;
-      /** @description Get the name of the source character. */
+      /**
+       * @description The name others know the source character by: her persona, never her key (#5347).
+       *
+       *     A disguised healer stays disguised on the nudge card, as in the telnet offer line.
+       */
       readonly source_character_name: string | null;
       /** @description Get the name of the source technique. */
       readonly source_technique_name: string | null;

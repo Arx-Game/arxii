@@ -56342,7 +56342,10 @@ components:
         source_character_name:
           type: string
           nullable: true
-          description: Get the name of the source character.
+          description: |-
+            The name others know the source character by: her persona, never her key (#5347).
+
+            A disguised healer stays disguised on the nudge card, as in the telnet offer line.
           readOnly: true
         source_technique_name:
           type: string
