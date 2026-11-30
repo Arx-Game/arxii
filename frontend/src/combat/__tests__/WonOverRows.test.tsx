@@ -13,8 +13,9 @@ import { toast } from 'sonner';
 
 import { store } from '@/store/store';
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
-import { useDispatchPlayerAction } from '@/combat/queries';
+import { combatKeys, useDispatchPlayerAction } from '@/combat/queries';
 import { createActionRequest } from '@/scenes/actionQueries';
+import { sceneFeedSceneKey } from '@/scenes/sceneFeedCache';
 import { useCompanionArchetypes } from '@/companions/queries';
 import { useCharacterGifts } from '@/magic/queries';
 import { WonOverRows } from '../components/WonOverRows';
@@ -41,9 +42,10 @@ vi.mock('@/companions/queries', () => ({
   useCompanionArchetypes: vi.fn(),
 }));
 
-vi.mock('@/magic/queries', () => ({
-  useCharacterGifts: vi.fn(),
-}));
+vi.mock('@/magic/queries', async () => {
+  const actual = await vi.importActual<typeof import('@/magic/queries')>('@/magic/queries');
+  return { ...actual, useCharacterGifts: vi.fn() };
+});
 
 vi.mock('sonner', () => ({
   toast: {
@@ -315,6 +317,28 @@ describe('WonOverRows', () => {
         target_persona_id: 99,
       });
     });
+  });
+
+  it('Settle re-reads everything an action outcome changes (#5363)', async () => {
+    const user = userEvent.setup();
+    const namedRow: WonOverRow = {
+      ...baseRow,
+      nameless: false,
+      persona_id: 99,
+      can_bind: false,
+      can_take_into_service: true,
+      can_send_away: true,
+      can_settle: true,
+    };
+    const queryClient = renderRowsWithClient([namedRow], 42, '7');
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
+
+    await user.click(screen.getByText('Settle'));
+
+    await waitFor(() => {
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: sceneFeedSceneKey('7') });
+    });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: combatKeys.all });
   });
 
   it('hides Settle when there is no scene to post the request to', () => {
