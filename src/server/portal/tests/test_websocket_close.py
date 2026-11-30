@@ -104,3 +104,16 @@ class WebSocketCloseEndsServerSessionTests(SimpleTestCase):
         protocol.connectionLost(Failure(ConnectionDone()))
 
         handler.disconnect.assert_not_called()
+
+    def test_empty_close_is_logged_as_a_clean_close(self):
+        """Regression for #5363. Telemetry named a deliberate empty close a transport loss."""
+        protocol, _handler = self._open_connection()
+
+        with mock.patch.object(protocol, "_emit_portal_event") as emit:
+            protocol.dataReceived(CLOSE_FRAME_EMPTY_BODY)
+            protocol.connectionLost(Failure(ConnectionDone()))
+
+        by_event = {call.args[0]: call.kwargs for call in emit.call_args_list}
+        for event in ("close_frame_received", "close_callback"):
+            self.assertEqual(by_event[event]["close_code"], 1000, event)
+            self.assertEqual(by_event[event]["category"], "clean", event)

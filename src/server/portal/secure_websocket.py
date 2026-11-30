@@ -242,13 +242,6 @@ class SecureWebSocketClient(WebSocketClient):
 
     def onClose(self, wasClean, code=None, reason=None):  # noqa: N802, N803
         """Record the terminal close status without retaining its reason text."""
-        self._emit_portal_event(
-            "close_callback",
-            close_code=code,
-            clean=wasClean,
-            category="clean" if wasClean else "transport_loss",
-            cause="peer_close" if wasClean else "connection_lost",
-        )
         if wasClean and code is None:
             # `WebSocket.close()` with no argument, which the web client's "Disconnect
             # Character" uses, sends a close frame with an empty body: autobahn reports
@@ -257,15 +250,24 @@ class SecureWebSocketClient(WebSocketClient):
             # character stayed logged in until something tried to write to the dead
             # socket (#5363). An empty close is as deliberate as a 1000.
             code = CLOSE_NORMAL
+        self._emit_portal_event(
+            "close_callback",
+            close_code=code,
+            clean=wasClean,
+            category="clean" if wasClean else "transport_loss",
+            cause="peer_close" if wasClean else "connection_lost",
+        )
         return super().onClose(wasClean, code, reason)
 
     def onCloseFrame(self, code, reasonRaw):  # noqa: N802, N803
         """Record a peer close frame without retaining the raw reason."""
+        # A close frame with an empty body carries no code and is a normal close (#5363).
+        logged_code = CLOSE_NORMAL if code is None else code
         self._emit_portal_event(
             "close_frame_received",
-            close_code=code,
-            clean=code in (CLOSE_NORMAL, 1001),
-            category="clean" if code in (CLOSE_NORMAL, 1001) else "transport_loss",
+            close_code=logged_code,
+            clean=logged_code in (CLOSE_NORMAL, 1001),
+            category="clean" if logged_code in (CLOSE_NORMAL, 1001) else "transport_loss",
             cause="peer_close",
         )
         return super().onCloseFrame(code, reasonRaw)
