@@ -176,24 +176,22 @@ character-creation/
     │                        #   own offered distinctions (ChapterOffers chapter="appearance",
     │                        #   #3675 Task 15), one block per authored section. Then the
     │                        #   features, two across (`.feature-grid`), each an
-    │                        #   `appearance/TraitBlock`. The heading and the side panel's
-    │                        #   "Feature points" row say how many of the free ten are spent
-    │                        #   (from `useShownPicks(draft).featureSpent`, so they move with
-    │                        #   a click); neither shows when staff have authored no quality
+    │                        #   `appearance/TraitBlock`. Under the markings,
+    │                        #   `appearance/StrikingFeatures` (#5283). The side panel's
+    │                        #   "Striking features" row names each row ("Alluring eye
+    │                        #   color") or reads "None"
     ├── appearance/
-    │   └── TraitBlock.tsx   # One feature: a `SwatchRow` for a colour (`trait_type`
-    │                        #   "color"; the chosen colour's name beside the trait's name),
-    │                        #   a dropdown for anything else; under it the qualities line
-    │                        #   (`offers/FeatureDistinctions`), and the "Describe it" field
-    │                        #   once the feature holds a tier. Options outside the ordinary
-    │                        #   list are a dashed swatch or a "Distinctive" group
+    │   ├── TraitBlock.tsx   # One feature: a `SwatchRow` for a colour (`trait_type`
+    │   │                    #   "color"; the chosen colour's name beside the trait's name),
+    │   │                    #   a dropdown for anything else. Options outside the ordinary
+    │   │                    #   list (offered while the trait holds a striking feature)
+    │   │                    #   are a dashed swatch or a "Striking" group
+    │   └── StrikingFeatures.tsx # The Striking features block (#5283); see its section below
     ├── MarkingsEditor.tsx   # Markings (#2985): the form asks name, kind and region on one
-    │                        #   line, kind and region as dropdowns (#5241); each saved
-    │                        #   marking carries the qualities line. Removing a marking
-    │                        #   also refetches the draft's picks, the draft and its CG
-    │                        #   points: the server drops the marking's qualities in the
-    │                        #   same request, and a stale list was sent again with the
-    │                        #   next quality clicked and refused
+    │                        #   line, kind and region as dropdowns (#5241). Removing a
+    │                        #   marking also refetches the draft and its CG points: the
+    │                        #   server removes the marking's striking features in the
+    │                        #   same request, and their point with them
     ├── IdentityStage.tsx    # Stage 9: Identity (concept, quote, worship); the name is a
     │                        #   read-only line since #4874, asked on Origin. The Background
     │                        #   is Final Touches' (#5178); this stage neither reads nor
@@ -595,24 +593,40 @@ the one element (`.interview.popover`), taking back what the root rule adds (the
 the `portaled-style-reach-reviewer` agent reads a diff for the shape. Evidence for a
 styled element is its computed style and its box in a browser, never its class name.
 
-## Feature qualities and the free points (#3739, #5241)
+## Striking features (#5283)
 
-`offers/FeatureDistinctions` is one feature's qualities (Alluring, Menacing, Majestic: the
-chapter's `taken_per_feature` offers) on one thin line, each tier a round button; it mounts
-once per trait and once per marking. A click sets that tier, and a click on the top tier
-held takes it off; there is no step before the tiers (ADR-5241). It reads a tier from the
-save in flight (`pendingEntries`) and takes no second click until that save answers.
-`onClosed` fires when a click takes the last tier off the feature, and the Appearance stage
-then lets go of a colour only a distinctive feature may hold. With no quality authored it
-renders nothing.
+`appearance/StrikingFeatures` is one block under the features and the markings: a heading,
+the draft's rows and one button, "Add a striking feature". A row is a feature, a quality
+(Alluring, Menacing, Majestic) and the player's description of the feature, with a remove
+mark. Owner rulings 2026-11-22: the first row is free and each one after it costs 1 CG
+point, the price is said only in the hover on the button ("Each additional striking feature
+after the first costs 1 CG point", also shown on keyboard focus), and there is no counter
+and there are no tiers.
 
-The first `draft.feature_points_free` points of qualities cost no CG points. Every sum the
-frontend makes of a pick list goes through `chargedCost(picks, free)`
-(`offers/syncHelpers.ts`): the prices together, less the part of the qualities the
-allowance covers (`featureCost`). `useShownPicks` uses it for a save in flight and returns
-`featureSpent`; `useSyncDistinctions` uses it when a save answers and writes
-`feature_points_spent` into the cached draft. A draft fixture needs both
-`feature_points_spent` and `feature_points_free`, or those sums are NaN.
+- The rows are `draft.striking_features` and the qualities on offer are
+  `draft.striking_qualities`; with no quality and no row the block renders nothing. A row is
+  written through `createStrikingFeature` / `updateStrikingFeature` /
+  `deleteStrikingFeature` (`api.ts`, `draft-striking-features/`). When a save answers, the
+  block writes the new rows and the re-priced points into the cached draft
+  (`strikingFeatureCost`), then asks for the draft again. While a save is in flight the
+  rows take no second change.
+- The Appearance stage hands the block the features a row can sit on: a trait that has an
+  option chosen (a feature with no value cannot be striking) and every marking. A feature
+  that holds all three qualities is not offered, and a quality a feature holds is not
+  offered on it again. A new row prefers a feature no row names yet.
+- The description belongs to the feature, not the row. A trait's is
+  `draft_data.form_trait_descriptors[trait]`, saved through the draft when the field is
+  left; a marking's is the marking's own description, saved through `updateDraftMarking`.
+  The first row on a feature carries the field (its empty text reads `<description>`), a
+  later row on it shows the same words greyed as they are typed, and removing the first row
+  hands the field to the next.
+- `onTraitLeft` fires when the last row comes off a trait, and the Appearance stage then
+  lets go of a colour only a trait with a striking feature may hold.
+- Striking features are not picks. Their points are in the draft's own total, and
+  `useShownPicks` re-prices only the cards (`picksCost`).
+
+A draft fixture needs `striking_features` and `striking_qualities`; `createMockDraft` gives
+no rows and the three qualities.
 
 ## Counts and names in copy (#5207)
 

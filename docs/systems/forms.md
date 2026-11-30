@@ -390,30 +390,59 @@ All models registered with appropriate filters, search, and inline editing:
 
 ---
 
-## Distinctive features (#3739)
+## Striking features (#3739, #5283)
 
-A **feature** is any trait row or any marking, species-required markers included.
-A feature is distinctive while it holds at least one tier of a **quality** (Alluring,
-Menacing, Majestic: the `taken_per_feature` distinctions). A feature takes a quality
-directly; until #5241 a one-point "Make It Distinctive" pick came first (ADR-5241). Being
-distinctive does two things to that feature and no other:
+A **feature** is any trait row or any marking, species-required markers included. A
+**striking feature** is a feature that is Alluring, Menacing or Majestic. It is not a row
+of its own (ADR-5283): it is one `CharacterModifier` of `STRIKING_FEATURE_VALUE` (2) on the
+`allure`, `menace` or `majesty` target, whose `ModifierSource` names the feature
+(`feature_trait` or `feature_marking`). One feature can hold each quality once.
+
+- **The three qualities** are `world.forms.constants.StrikingQuality`. Each value is the
+  name of its modifier target and each label is the word a player reads. Nothing is authored
+  for a quality. `services.striking.quality_targets()` finds the targets by name without
+  regard to case (production spells one "Majesty") among the active ones, preferring the
+  `roll_modifier` category; a quality whose target is missing is not offered. The Required
+  content row `forms.striking_quality_targets` reports a missing one.
+- **The write seam** is `services.striking.add_striking_feature(sheet, *, quality, trait=None,
+  marking=None)`. It refuses a quality the character already has on that feature
+  (`StrikingFeatureHeldError`), a row naming both or neither kind of feature, and a quality
+  with no target. Character creation calls it at finalize, once for each of the draft's rows.
+  Nothing adds or removes one after creation yet.
+- **The sheet's lines** are `services.striking.striking_features(sheet)`: one
+  `StrikingFeatureLine` per feature (`feature`, `qualities`), the qualities in the page's
+  order. The sheet returns them as `appearance.striking_features`, empty for a viewer who is
+  shown a mask or a disguise.
+- **A covered marking gives nothing.** `mechanics.services._visible_feature_modifiers` drops
+  a modifier whose source names a marking while the worn layers cover that marking's region.
+  A trait has no covering rule.
+- **The bonus is flat.** It is added as a recognized non-distinction source, like an
+  achievement's bonus: no amplification, no rank size table. A roll's breakdown and the
+  sheet's Bonuses band name the feature as the source ("Eye Color").
+
+In character creation a striking feature is a row of `DraftStrikingFeature`; see
+[character_creation.md](character_creation.md), "Striking features". Holding one does two
+things to a **trait** and no other:
 
 1. **Widens its palette.** `get_cg_form_options` narrows a trait to the species'
-   `allowed_options` and always drops the trait's `unnatural_option`; a
-   distinctive trait reaches past both, to every option the trait carries. The
-   gate is `character_creation.validators._get_form_trait_errors`, which skips
-   the palette-legality check for a trait a quality is held on
-   (`offers.opened_feature_traits`). The Appearance leaf reads the same widened list from the
-   form-options view's `all_options`, and draws the values the species does not
-   itself list apart from the ones it does.
-2. **Opens its description.** `PersonaTraitDescriptor` is written at finalize
-   only for a trait the draft made distinctive; a marking's own name and
-   description were always free and are unaffected.
+   `allowed_options` and always drops the trait's `unnatural_option`; a trait with a
+   striking feature reaches past both, to every option the trait carries. The gate is
+   `character_creation.validators._get_form_trait_errors`, which skips the palette-legality
+   check for such a trait. The Appearance stage reads the same widened list from the
+   form-options view's `all_options`, and draws the values the species does not itself list
+   apart from the ones it does.
+2. **Keeps its description.** `PersonaTraitDescriptor` is written at finalize only for a
+   trait that holds a striking feature; a marking's own name and description were always
+   free and are unaffected.
 
-The qualities go on a feature in any combination, at up to `cg_max_rank` tiers each in
-character creation. The first ten points of them are free and the rest cost CG points
-(`FEATURE_FREE_POINTS`; see [character_creation.md](character_creation.md), "Feature
-qualities").
+### How a described trait reads (#5283)
+
+A trait's description never replaces its value. `world.forms.types.described_value(value,
+description)` gives "Grey (grey as a winter sea)", or the value alone with no description,
+and every reader composes through it: `PresentedTrait.display` (the look and telnet's
+`item_data`), the sheet's `appearance.form_traits` and the waiting sheet. A disguise that
+hides descriptions still shows the value alone. Until #5283 the description was shown in
+place of the value.
 
 ### Colour swatches (#5241)
 

@@ -934,10 +934,10 @@ forms, `base_site.html`, a page-owned `extrastyle` link to `forms.css`.
   stock-take found missing, each a REQUIRED dependency on the same panel:
   Beginnings that allow no species, Beginnings with no tradition on their slate,
   realms in the canon particle table (`CANON_NOBILIARY_PARTICLES`) with no
-  `NobiliaryParticle` row, no `AppearanceSection` headings, the three feature
-  qualities not showing (`FEATURE_ROW_NAMES`: Alluring, Menacing, Majestic; since #5241
-  a row counts only when it is active, taken per feature and has an active Appearance
-  offer on the feature rows, matched by name without regard to case), and no
+  `NobiliaryParticle` row, no `AppearanceSection` headings, a striking quality with no
+  modifier target (#5283: `_probe_striking_quality_targets` asks
+  `forms.services.striking.quality_targets()`, the game's own lookup, for allure, menace
+  and majesty; it replaced the row for the three per-feature distinctions), and no
   `EnemyReason` (since #5255 a gap only once an active card asks for an enemy:
   `_probe_enemy_reasons`, which names the asking cards).
   Each names the rows in `missing` so a realm can be filled from the panel rather
@@ -1052,7 +1052,7 @@ gate, plain Django forms, `base_site.html`, a page-owned `extrastyle` link.
 - **Openers per chapter and the first look (#3709)** - the "Where it is
   offered" row renders every opener widget (`schooling_line`, `glimpse_tag`,
   `origin_choice`, `prompt`, `enemy_reason`, `enemy_degree`,
-  `appearance_section`, `feature_rows`, `beat`, and since #4846 `unlocked_by`, the
+  `appearance_section`, `beat`, and since #4846 `unlocked_by`, the
   Final Touches chapter's card; the Identity chapter, #5255, accepts none, so its row
   shows no opener and the "not opened by anything" check skips it; a card has one line
   there and it is always a choice, both refused by the model; the Builder's offers
@@ -1151,8 +1151,8 @@ gate, plain Django forms, `base_site.html`, a page-owned `extrastyle` link.
   loaded automatically by `change_form.html` but not by `base_site.html`).
 - **Every field the form saves is drawn (#5241).** `DistinctionForm` is a ModelForm, so a
   field it lists and `page.html` does not draw is posted absent and saved as off, 0 or
-  blank. The page shipped without `taken_per_feature`, `cg_max_rank` and
-  `final_touches_prompt`: none could be authored here, and every save cleared all three.
+  blank. The page shipped without `final_touches_prompt` and two fields since removed
+  (#5283): none could be authored here, and every save cleared them.
   `BuilderEveryFieldTest` walks `DistinctionForm.base_fields` against the rendered page.
   The slug is not required: blank means "made from the name" (`clean_slug`, as the table
   paste makes it), because a required field under the folded "More" cannot be focused and

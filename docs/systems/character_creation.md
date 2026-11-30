@@ -66,7 +66,7 @@ expands seed data in this public repo (TehomCD ruling, 2026-07-17).
 | `BeginningTradition` | Maps traditions to beginnings, with which slate line each reads (#3675); `CreditedContent` because `own_wording` is player-facing prose | `beginning`, `tradition`, `state`, `own_wording`, `sort_order`, `written_by`, `written_on`, `reviewed_by`, `reviewed_on` |
 | `TraditionStateLine` | The standard line for one `TraditionState` and the drawback it carries (#3675) | `state`, `entry_line`, `carries` |
 | `SchoolingLine` | One stance under a tradition whose state opens stances (LIVING_MASTERS ranks 0-2, TEACHERS_GONE ranks 0-1, #4457) and what it grants (#3675); the Magic-skill training points it gives are its `grants` distinction's `magic_training_points` effect at its rank (#4659; the `magic_skill_floor` column was dropped) | `rank`, `name`, `player_line`, `grants` |
-| `DistinctionOffer` | Where a distinction is shown in CG, what opens it there, how it arrives, and which Beginnings pin it into the first look (#3675, #3709) | `distinction`, `chapter` (`OfferChapter`, now with `enemy`, `backgrounds`, `final_touches` (#4846) and `identity` (#5255, which takes no opener)), `arrives_as`, exactly one opener of the chapter's kind: `glimpse_tag`/`origin_choice`/`schooling_line`/`prompt` (`ActorSheetPrompt`)/`enemy_reason`/`enemy_degree` (ruined or destroy)/`appearance_section`/`feature_rows` (#3739 — Appearance's second opener: offered on every trait row and marking rather than under a section)/`beat` (#4124)/`unlocked_by` (#4846, Final Touches: the card a draft must hold for the line to show; never the line's own distinction); `first_look` (M2M `Beginnings` through `OfferFirstLook`); `opener_key`, `chapter_opener_fields`, `set_openers` |
+| `DistinctionOffer` | Where a distinction is shown in CG, what opens it there, how it arrives, and which Beginnings pin it into the first look (#3675, #3709) | `distinction`, `chapter` (`OfferChapter`, now with `enemy`, `backgrounds`, `final_touches` (#4846) and `identity` (#5255, which takes no opener)), `arrives_as`, exactly one opener of the chapter's kind: `glimpse_tag`/`origin_choice`/`schooling_line`/`prompt` (`ActorSheetPrompt`)/`enemy_reason`/`enemy_degree` (ruined or destroy)/`appearance_section`/`beat` (#4124)/`unlocked_by` (#4846, Final Touches: the card a draft must hold for the line to show; never the line's own distinction); `first_look` (M2M `Beginnings` through `OfferFirstLook`); `opener_key`, `chapter_opener_fields`, `set_openers` |
 | `EnemyReason` | Why an enemy wants the character to fail, as staff wrote it once for every enemy (#3709); the enemy chapter's opener | `name`, `player_line`, `fits` (`EnemyReasonFits`: person/group/either), `sort_order`, `is_active`, credit |
 | `AppearanceSection` | A heading Appearance groups its offers under (#3709); one of the Appearance chapter's two openers | `name`, `player_line`, `sort_order`, credit |
 | `OfferFirstLook` | One Beginning pinning one offer line into the few shown at rest (#3709); `preselected` (#4865) makes the pin part of the beginning's suggested life | `offer`, `beginning` (unique together), `preselected` |
@@ -321,41 +321,41 @@ from world.character_creation.offers import (
                                #   TraditionStateLine carries, if any
     entry_price,                # (entry, distinction) -> int: 0 if any source arrived
                                #   bundled/carried, else distinction.calculate_total_cost
-    opened_features,           # (draft_data) -> set[(trait name, marking id)]: the
-                               #   features that hold a tier of any quality, which is
-                               #   what makes a feature distinctive (#3739, #5241)
-    opened_feature_traits,     # (draft_data) -> set[str]: the same, narrowed to trait
-                               #   rows -- the one reader of "is this feature
-                               #   distinctive?" for the palette check, the descriptor
-                               #   write and the form-options view
+    opened_features,           # (draft) -> set[(trait name, draft marking id)]: the
+                               #   features the draft holds a striking feature on
+                               #   (#5283), read from its DraftStrikingFeature rows
+    opened_feature_traits,     # (draft) -> set[str]: the same, narrowed to traits
+    drop_unoffered_striking_features,  # (draft): delete the rows on traits the draft's
+                               #   species does not offer; run after every draft save
 )
 ```
 
-**Per-feature picks (#3739).** A `Distinction.taken_per_feature` row is offered on
-every trait row and marking of the Appearance chapter (its offer's opener is
-`feature_rows`, not a section) and can be held once per feature. Draft entries are
-therefore keyed by `world.distinctions.types.feature_key` --
-`(distinction_id, trait name, draft marking id)` -- everywhere they used to be keyed
-by distinction id, and the sync payload carries `feature_trait` / `feature_marking`
-on each row. `reconcile_offer_picks` drops a per-feature pick whose feature is gone
-(a deleted marking), refunding it. Anything that is not per-feature keys as
-`(id, "", 0)` and is unaffected. See [distinctions.md](distinctions.md) "Distinctive
-features".
+**Striking features (#5283, ADR-5283).** A feature that is Alluring, Menacing or Majestic
+is a row of `DraftStrikingFeature`: the draft, one feature (`trait`, a `forms.FormTrait`,
+or `marking`, a `DraftMarking`; a check constraint holds it to exactly one) and a `quality`
+(`forms.constants.StrikingQuality`). A feature holds each quality once (two partial unique
+constraints). The rows are written through `DraftStrikingFeatureViewSet`
+(`/api/character-creation/draft-striking-features/`, the requester's own draft only, no
+pagination): the serializer refuses a marking of another draft, a trait the species does
+not offer or that has no option chosen, a quality whose modifier target is missing, and a
+feature and quality the draft already holds. A change of feature or quality is one PATCH.
+The description is not on the row: a trait's is `draft_data["form_trait_descriptors"]` and
+a marking's is `DraftMarking.description`, each kept once for the feature. A marking's rows
+go with the marking by CASCADE, and a change of species deletes the rows on traits the new
+species does not offer.
 
-**Feature qualities (#5241, ADR-5241).** The per-feature rows are the qualities:
-Alluring, Menacing, Majestic. A feature takes one directly, with no pick before it
-(owner ruling 2026-11-21; the one-point "Make It Distinctive" row is gone), and a
-feature holding at least one tier is distinctive (`opened_features`), which opens its
-description and every option its trait carries. The first `FEATURE_FREE_POINTS` (10,
-`constants.py`) that a draft's qualities cost are free: every quality keeps its own
-priced line in `calculate_cg_points_breakdown`, and `_append_feature_allowance` adds one
-line, "Free feature points", that takes `min(10, feature_points_spent())` back off.
-Past ten a tier costs CG points at the quality's own `cost_per_rank`. Unspent free
-points are lost and no stage asks for them. The draft API carries
-`feature_points_spent` (before the allowance) and `feature_points_free`; the Appearance
-page prints the lesser as spent. The frontend makes the same sum for a save in flight
-(`chargedCost` in `offers/syncHelpers.ts`, read by `useShownPicks` and by
-`useSyncDistinctions` when a save answers).
+The first `STRIKING_FEATURES_FREE` (1) rows cost nothing and each one after costs
+`STRIKING_FEATURE_COST` (1) CG point (owner ruling 2026-11-22): `striking_feature_cost()`
+counts the rows, and `calculate_cg_points_breakdown` carries one line, "Striking features",
+absent at zero. The draft API carries `striking_features` (the rows) and
+`striking_qualities` (the qualities this database can offer). A trait holding a row may take
+any option the trait carries (`opened_features`), and the Appearance validator names a row
+left on a trait whose option was cleared. At finalize `_create_striking_features` turns each
+row into its modifier through `forms.services.striking.add_striking_feature`, a draft
+marking mapped to the `FormMarking` it became; see [forms.md](forms.md), "Striking
+features". The waiting sheet shows the same block and the same bonuses
+(`sheet_preview._appearance`, `_striking_flats`). No distinction stands for a quality: the
+per-feature picks of #3739 and the ten free points of #5241 are removed.
 
 **Which stances a state opens (#4457, ADR-4457-A).** The Tradition Step
 offers are the schooling stances. `_opener_satisfied` opens an offer when its `schooling_line.rank`

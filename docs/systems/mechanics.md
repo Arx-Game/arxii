@@ -235,8 +235,10 @@ kind, each with the sources that gave it.
   (`services.py`), a bounded superset read through the cached thread, equipment and covenant
   handlers; crafted pieces are read only on `CharacterEquipmentHandler.crafted_modifier_target_ids()`
   (`world/items/handlers.py`), which reads the cached rows with no query.
-- **`card_label(name, *, feature, rank)`** names a card source, with the feature a per-feature
-  card is held on. The sheet and the waiting sheet both use it.
+- **`card_label(name, *, rank)`** names a card source, with its rank above 1. The sheet and
+  the waiting sheet both use it. A striking feature (#5283) is not a card: its source is a
+  `ModifierSource` naming a form trait or a marking (`SOURCE_TYPE_FEATURE`), a flat addend
+  labelled with the feature's own name.
 - **The waiting sheet.** `world.character_creation.sheet_preview` calls `bonus_groups` with a
   draft's cards and the home's comfort, at the level approval gives a new character, so the
   band reads the same before and after approval.

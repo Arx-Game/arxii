@@ -69,6 +69,16 @@ that's a finding, not a defensible caution.
 non-obvious shape and no stated defense is itself incomplete, whether or not
 the shape turns out to be right.
 
+**6. A new seed module, or a new Required content row, for rows staff must author.**
+Either one means the design depends on authored rows. For each such row, ask what existing
+row or primitive already means the same thing. A row whose only content is a pointer at
+something the game already has (a distinction with one effect on an existing modifier
+target, a config row naming an existing catalogue entry) is a duplicate carrier: the fact
+exists twice and the second copy has to be typed in on every database. #3739 added a seed
+for three distinctions that each only pointed at an existing modifier target; production
+never held them, the feature never showed there, and #5283 removed them. Report the row,
+the thing it duplicates, and that the consumer should read the existing thing directly.
+
 ## Reporting
 
 Lead with whether the shape is sound as proposed. Then each finding: the
