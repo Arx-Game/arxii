@@ -2093,8 +2093,9 @@ class TreatingAPlaceCondition(_GettingClearCase):
         # Neither is told that anything eased.
         self.assertNotIn("Your treatment succeeds.", told)
         self.assertNotIn(" eases", told)
+        # The patient is told the treatment failed (#5363), and nothing says it eased.
         theirs = "\n".join(self.heard(sefa, since))
-        self.assertNotIn("treats you with", theirs)
+        self.assertIn("Hollis treats you with Quiet Hearth. The treatment fails.", theirs)
         self.assertNotIn(" eases", theirs)
 
     def test_the_healing_tells_both_of_them_what_it_eased(self) -> None:
