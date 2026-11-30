@@ -107,6 +107,7 @@ from world.conditions.types import (
     SettledTickSummary,
     SeverityAdvanceResult,
     SeverityDecayResult,
+    TreatmentContext,
     TreatmentOutcome,
 )
 from world.game_clock.services import get_ic_now
@@ -5320,16 +5321,19 @@ def get_treatment_candidates(
 
     Discovery query for the treat-condition consent flow: every TreatmentTemplate against
     the target's open conditions and pending alterations, kept when it passes the gates
-    ``perform_treatment`` runs (``_treatment_preflight``), so no offer is made that the
-    accept step would refuse (#5363). Each returned dict carries: treatment, target_effect,
-    target_effect_type (TARGET_EFFECT_CONDITION | TARGET_EFFECT_ALTERATION), and bond_thread
-    (the helper's thread anchored to the target, or None when the treatment does not
-    require a bond).
+    ``perform_treatment`` runs, so no offer is made that the accept step would refuse
+    (#5363). The helper-and-patient facts are loaded once (``_build_treatment_context``);
+    each pair is then checked without a query. Each returned dict carries: treatment,
+    target_effect, target_effect_type (TARGET_EFFECT_CONDITION | TARGET_EFFECT_ALTERATION),
+    and bond_thread (the helper's thread anchored to the target, or None when the
+    treatment does not require a bond).
     """
     from world.magic.constants import PendingAlterationStatus  # noqa: PLC0415
-    from world.magic.models import PendingAlteration, Thread  # noqa: PLC0415
+    from world.magic.models import PendingAlteration  # noqa: PLC0415
 
-    candidate_threads = list(Thread.objects.filter(owner=helper_sheet, retired_at__isnull=True))
+    context = _build_treatment_context(
+        helper_sheet, target_sheet, scene, find_bond_thread(helper_sheet, target_sheet)
+    )
     effects: list[ConditionInstance | PendingAlteration] = [
         *ConditionInstance.objects.filter(
             target=target_sheet.character, resolved_at__isnull=True
@@ -5341,13 +5345,8 @@ def get_treatment_candidates(
 
     candidates: list[dict[str, Any]] = []
     for treatment in TreatmentTemplate.objects.all():
-        bond_thread = (
-            _find_bond_thread(candidate_threads, target_sheet) if treatment.requires_bond else None
-        )
         for effect in effects:
-            if _treatment_preflight_refusal(
-                treatment, effect, helper_sheet, target_sheet, scene, bond_thread
-            ):
+            if _treatment_pair_refusal(context, treatment, effect):
                 continue
             candidates.append(
                 {
@@ -5358,7 +5357,7 @@ def get_treatment_candidates(
                         if isinstance(effect, ConditionInstance)
                         else TARGET_EFFECT_ALTERATION
                     ),
-                    "bond_thread": bond_thread,
+                    "bond_thread": context.bond_thread if treatment.requires_bond else None,
                 }
             )
     return candidates
@@ -5397,138 +5396,122 @@ def _treatment_gate_parent_match(
     # PENDING_ALTERATION: no parent-match check per spec §5.2 step 2.
 
 
-def _treatment_gate_bond(
-    treatment: TreatmentTemplate,
-    bond_thread: "Thread | None",
-    helper_sheet: "CharacterSheet",
-    target_sheet: "CharacterSheet",
-) -> None:
-    """Raise NoSupportingBondThread when the bond thread fails a requires_bond check."""
-    from world.conditions.exceptions import NoSupportingBondThread  # noqa: PLC0415
+def find_bond_thread(
+    helper_sheet: "CharacterSheet", target_sheet: "CharacterSheet"
+) -> "Thread | None":
+    """The helper's own live thread anchored to the patient, or None."""
+    from world.magic.models import Thread  # noqa: PLC0415
 
-    if not treatment.requires_bond:
-        return
-    if bond_thread is None or int(bond_thread.owner_id) != int(helper_sheet.pk):
-        raise NoSupportingBondThread
-    if bond_thread.retired_at is not None:
-        raise NoSupportingBondThread
-    if not _thread_anchors_to_character(bond_thread, target_sheet):
-        raise NoSupportingBondThread
+    threads = list(Thread.objects.filter(owner=helper_sheet, retired_at__isnull=True))
+    return _find_bond_thread(threads, target_sheet)
 
 
-def _treatment_gate_scene(
-    treatment: TreatmentTemplate,
-    scene: "Scene",
-    helper: "ObjectDB",  # noqa: OBJECTDB_PARAM
-    target: "ObjectDB",  # noqa: OBJECTDB_PARAM
-) -> None:
-    """Raise TreatmentScenePrerequisiteFailed when the scene gate isn't satisfied."""
-    from world.conditions.exceptions import TreatmentScenePrerequisiteFailed  # noqa: PLC0415
-
-    if not treatment.scene_required:
-        return
-    if (
-        not scene.is_active
-        or not _scene_participant(scene, helper)
-        or not _scene_participant(scene, target)
-    ):
-        raise TreatmentScenePrerequisiteFailed
-
-
-def _treatment_gate_engagement(
-    helper: "ObjectDB",  # noqa: OBJECTDB_PARAM
-    target: "ObjectDB",  # noqa: OBJECTDB_PARAM
-    skip_engagement_gate: bool,
-) -> None:
-    """Raise HelperEngagedForTreatment unless skipped or neither party is engaged.
-
-    #2668: skip_engagement_gate lifts the out-of-combat restriction for
-    magical treatment (technique-cast path). Mundane treatment (the
-    treat_condition scene action) leaves it False (default - unchanged).
-    """
-    from world.conditions.exceptions import HelperEngagedForTreatment  # noqa: PLC0415
-    from world.mechanics.engagement import CharacterEngagement  # noqa: PLC0415
-
-    if skip_engagement_gate:
-        return
-    if CharacterEngagement.objects.filter(character_id__in=[helper.pk, target.pk]).exists():
-        raise HelperEngagedForTreatment
-
-
-def _treatment_gate_duplicate(
-    treatment: TreatmentTemplate,
-    helper_sheet: "CharacterSheet",
-    target_sheet: "CharacterSheet",
-    scene: "Scene",
-    target_effect: "ConditionInstance | PendingAlteration",
-) -> None:
-    """Raise TreatmentAlreadyAttempted per the once_per_wound / once_per_scene guard.
-
-    #2644: once_per_wound_per_helper treatments gate on (helper, wound
-    instance) instead of (helper, scene) - scene-independent, each healer
-    gets exactly one tending per wound, ever. Mutually exclusive with the
-    once_per_scene_per_helper gate (a wound treatment authors
-    once_per_scene_per_helper=False).
-    """
-    from world.conditions.exceptions import TreatmentAlreadyAttempted  # noqa: PLC0415
-
-    if treatment.once_per_wound_per_helper:
-        if TreatmentAttempt.objects.filter(
-            helper=helper_sheet,
-            target_condition_instance=target_effect,
-            once_per_wound_guard=True,
-        ).exists():
-            raise TreatmentAlreadyAttempted
-    elif (
-        treatment.once_per_scene_per_helper
-        and TreatmentAttempt.objects.filter(
-            helper=helper_sheet,
-            target=target_sheet,
-            scene=scene,
-            treatment=treatment,
-        ).exists()
-    ):
-        raise TreatmentAlreadyAttempted
-
-
-def _treatment_preflight(  # noqa: PLR0913 - the gates' own inputs, one each
-    treatment: TreatmentTemplate,
-    target_effect: "ConditionInstance | PendingAlteration",
+def _build_treatment_context(
     helper_sheet: "CharacterSheet",
     target_sheet: "CharacterSheet",
     scene: "Scene",
     bond_thread: "Thread | None",
     *,
     skip_engagement_gate: bool = False,
+) -> TreatmentContext:
+    """Load, once, everything the treatment gates need that does not depend on the pair.
+
+    ``perform_treatment`` and ``get_treatment_candidates`` both build this and then run the
+    same ``_treatment_pair_gates``, so the accept step and the offer list cannot disagree.
+
+    #2668: ``skip_engagement_gate`` lifts the out-of-combat restriction for magical
+    treatment (technique-cast path). Mundane treatment (the treat_condition scene action)
+    leaves it False.
+    """
+    from world.mechanics.engagement import CharacterEngagement  # noqa: PLC0415
+
+    helper = helper_sheet.character
+    target = target_sheet.character
+    bond_valid = (
+        bond_thread is not None
+        and int(bond_thread.owner_id) == int(helper_sheet.pk)
+        and bond_thread.retired_at is None
+        and _thread_anchors_to_character(bond_thread, target_sheet)
+    )
+    both_in_active_scene = (
+        scene.is_active
+        and _scene_participant(scene, helper_sheet)
+        and _scene_participant(scene, target_sheet)
+    )
+    engagement_blocks = not skip_engagement_gate and (
+        CharacterEngagement.objects.filter(character_id__in=[helper.pk, target.pk]).exists()
+    )
+    return TreatmentContext(
+        helper_sheet=helper_sheet,
+        target_sheet=target_sheet,
+        bond_thread=bond_thread,
+        bond_valid=bond_valid,
+        both_in_active_scene=both_in_active_scene,
+        engagement_blocks=engagement_blocks,
+        wound_attempt_condition_ids=frozenset(
+            TreatmentAttempt.objects.filter(
+                helper=helper_sheet,
+                target_condition_instance__target=target,
+                once_per_wound_guard=True,
+            ).values_list("target_condition_instance_id", flat=True)
+        ),
+        scene_attempt_treatment_ids=frozenset(
+            TreatmentAttempt.objects.filter(
+                helper=helper_sheet, target=target_sheet, scene=scene
+            ).values_list("treatment_id", flat=True)
+        ),
+    )
+
+
+def _treatment_pair_gates(
+    context: TreatmentContext,
+    treatment: TreatmentTemplate,
+    target_effect: "ConditionInstance | PendingAlteration",
 ) -> None:
     """Run every gate a treatment passes before it rolls, in order; the first to refuse raises.
 
-    ``perform_treatment`` runs this, and ``treatment_refusal`` reads from it why a pair a
-    client submitted is not a candidate, so both name the same reason.
+    Pure in ``context`` and the pair, so a list of pairs asks the database nothing more.
+    ``perform_treatment`` runs this, ``get_treatment_candidates`` and ``treatment_refusal``
+    read the refusal from it, so all three name the same reason.
     """
-    helper = helper_sheet.character
-    target = target_sheet.character
+    from world.conditions.exceptions import (  # noqa: PLC0415
+        HelperEngagedForTreatment,
+        NoSupportingBondThread,
+        TreatmentAlreadyAttempted,
+        TreatmentScenePrerequisiteFailed,
+    )
+
     _treatment_gate_type_match(treatment, target_effect)
     _treatment_gate_parent_match(treatment, target_effect)
-    _treatment_gate_bond(treatment, bond_thread, helper_sheet, target_sheet)
-    _treatment_gate_scene(treatment, scene, helper, target)
-    _treatment_gate_engagement(helper, target, skip_engagement_gate)
-    _treatment_gate_duplicate(treatment, helper_sheet, target_sheet, scene, target_effect)
+    if treatment.requires_bond and not context.bond_valid:
+        raise NoSupportingBondThread
+    if treatment.scene_required and not context.both_in_active_scene:
+        raise TreatmentScenePrerequisiteFailed
+    if context.engagement_blocks:
+        raise HelperEngagedForTreatment
+    # #2644: a once_per_wound_per_helper treatment gates on (helper, wound instance), not on
+    # the scene; each healer tends a wound once, ever. Mutually exclusive with the
+    # once_per_scene_per_helper gate (a wound treatment authors that False).
+    if treatment.once_per_wound_per_helper:
+        if (
+            isinstance(target_effect, ConditionInstance)
+            and target_effect.pk in context.wound_attempt_condition_ids
+        ):
+            raise TreatmentAlreadyAttempted
+    elif (
+        treatment.once_per_scene_per_helper and treatment.pk in context.scene_attempt_treatment_ids
+    ):
+        raise TreatmentAlreadyAttempted
 
 
-def _treatment_preflight_refusal(  # noqa: PLR0913 - the gates' own inputs, one each
+def _treatment_pair_refusal(
+    context: TreatmentContext,
     treatment: TreatmentTemplate,
     target_effect: "ConditionInstance | PendingAlteration",
-    helper_sheet: "CharacterSheet",
-    target_sheet: "CharacterSheet",
-    scene: "Scene",
-    bond_thread: "Thread | None",
 ) -> TreatmentError | None:
     """The refusal the gates give this pair, or None when every gate passes it."""
     try:
-        _treatment_preflight(
-            treatment, target_effect, helper_sheet, target_sheet, scene, bond_thread
-        )
+        _treatment_pair_gates(context, treatment, target_effect)
     except TreatmentError as exc:
         return exc
     return None
@@ -5547,15 +5530,10 @@ def treatment_refusal(
     (#5363). The bond is the helper's own thread anchored to the patient, found as
     ``get_treatment_candidates`` finds it.
     """
-    from world.magic.models import Thread  # noqa: PLC0415
-
-    bond_thread = None
-    if treatment.requires_bond:
-        threads = list(Thread.objects.filter(owner=helper_sheet, retired_at__isnull=True))
-        bond_thread = _find_bond_thread(threads, target_sheet)
-    return _treatment_preflight_refusal(
-        treatment, target_effect, helper_sheet, target_sheet, scene, bond_thread
+    context = _build_treatment_context(
+        helper_sheet, target_sheet, scene, find_bond_thread(helper_sheet, target_sheet)
     )
+    return _treatment_pair_refusal(context, treatment, target_effect)
 
 
 def _treatment_debit_resonance(
@@ -5905,14 +5883,16 @@ def perform_treatment(  # noqa: PLR0913
     helper = helper_sheet.character
     target = target_sheet.character
 
-    _treatment_preflight(
+    _treatment_pair_gates(
+        _build_treatment_context(
+            helper_sheet,
+            target_sheet,
+            scene,
+            bond_thread,
+            skip_engagement_gate=skip_engagement_gate,
+        ),
         treatment,
         target_effect,
-        helper_sheet,
-        target_sheet,
-        scene,
-        bond_thread,
-        skip_engagement_gate=skip_engagement_gate,
     )
 
     resonance_spent = _treatment_debit_resonance(treatment, helper_sheet, bond_thread)

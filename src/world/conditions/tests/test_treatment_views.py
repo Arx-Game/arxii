@@ -11,7 +11,9 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
-from django.test import TestCase
+from django.db import connection
+from django.test import TestCase, tag
+from django.test.utils import CaptureQueriesContext
 from rest_framework import status
 from rest_framework.test import APIClient
 
@@ -169,3 +171,49 @@ class TreatmentCandidateViewTests(TestCase):
         assert issubclass(TreatmentCandidateViewSet, CharacterContextMixin)
         assert issubclass(TreatmentCandidateViewSet, viewsets.ViewSet)
         assert IsAuthenticated in TreatmentCandidateViewSet.permission_classes
+
+
+class TreatmentCandidateQueryCountTests(TestCase):
+    """The candidate list loads its context once, not once per (treatment, effect) pair."""
+
+    def setUp(self) -> None:
+        self.room = ObjectDBFactory(
+            db_key="Clinic",
+            db_typeclass_path="typeclasses.rooms.Room",
+        )
+        self.helper_sheet = CharacterSheetFactory(character=CharacterFactory(location=self.room))
+        self.target_sheet = CharacterSheetFactory(character=CharacterFactory(location=self.room))
+        self.scene = SceneFactory(is_active=True, room=self.room)
+
+    def _add_pair_rows(self, count: int) -> None:
+        """Add *count* treatments, each matching its own open condition on the patient."""
+        for index in range(count):
+            condition = ConditionTemplateFactory()
+            TreatmentTemplateFactory(
+                target_condition=condition,
+                target_kind=TreatmentTargetKind.PRIMARY,
+                scene_required=bool(index % 2),
+                once_per_scene_per_helper=True,
+                once_per_wound_per_helper=bool(index % 3 == 2),
+            )
+            ConditionInstanceFactory(target=self.target_sheet.character, condition=condition)
+
+    def _count_queries(self) -> int:
+        from world.conditions.services import get_treatment_candidates
+
+        with CaptureQueriesContext(connection) as captured:
+            get_treatment_candidates(self.helper_sheet, self.target_sheet, self.scene)
+        return len(captured)
+
+    @tag("regression")
+    def test_candidate_queries_do_not_grow_with_pairs(self) -> None:
+        """Regression for #5363.
+
+        A list over one treatment and one effect and a list over four of each run the
+        same number of queries.
+        """
+        self._add_pair_rows(1)
+        few = self._count_queries()
+        self._add_pair_rows(3)
+        many = self._count_queries()
+        assert many == few, f"{few} queries for 1 pair, {many} for 4 pairs"
