@@ -539,7 +539,6 @@ class ConditionRollSiteTests(ActivityTermTestCase):
             "world.checks.services.perform_check",
             MagicActivity.RESISTING_LOSS_OF_SELF,
             lambda: RallyAction().execute(actor, target=target),
-            passes_terms=False,
         )
 
     def peril(self, *, marked: bool):
