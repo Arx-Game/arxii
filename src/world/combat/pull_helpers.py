@@ -29,7 +29,7 @@ resolution to this helper so the logic lives in exactly one place.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from world.checks.services import difficulty_points
 
@@ -230,9 +230,15 @@ def _parse_pull_burn(raw: object) -> tuple[tuple[int, int], ...]:
     for entry in raw:
         if not isinstance(entry, dict):
             raise ActionDispatchError(ActionDispatchError.BURN_INVALID)
-        resonance_id = entry.get("resonance_id")
-        points = entry.get("points")
-        if any(isinstance(n, bool) or not isinstance(n, int) for n in (resonance_id, points)):
+        fields = cast("dict[str, object]", entry)
+        resonance_id = fields.get("resonance_id")
+        points = fields.get("points")
+        if (
+            not isinstance(resonance_id, int)
+            or not isinstance(points, int)
+            or isinstance(resonance_id, bool)
+            or isinstance(points, bool)
+        ):
             raise ActionDispatchError(ActionDispatchError.BURN_INVALID)
         pairs.append((resonance_id, points))
     if (

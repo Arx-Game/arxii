@@ -170,7 +170,7 @@ class CmdNudge(ArxCommand):
             condition_instance_id=instance.pk,
             accept=_NUDGE_ANSWERS[verb],
         )
-        self.send_result(result.message, failed=not result.success)
+        self.send_result(result.message or "", failed=not result.success)
 
     def _list_held(self, held: list[ConditionInstance]) -> None:
         if not held:

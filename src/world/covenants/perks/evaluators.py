@@ -998,6 +998,13 @@ def attacker_affinity(ctx: SituationContext, params: SituationParams) -> bool:
         return False
 
     if params.threshold_percent is None:
+        from evennia.objects.models import ObjectDB  # noqa: PLC0415
+
+        from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
+        from world.combat.models import CombatOpponent  # noqa: PLC0415
+
+        if not isinstance(attacker, CharacterSheet | CombatOpponent | ObjectDB):
+            return False
         affinity = entity_affinity(attacker)
         return affinity is not None and affinity.pk == wanted.pk
 
