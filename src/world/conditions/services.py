@@ -4862,7 +4862,46 @@ def batch_chronic_effect_tick() -> ChronicTickSummary:
             if removed > 0:
                 summary.ticked += 1
 
+    _tick_resonance_effects_outside_rounds(summary)
     return summary
+
+
+def _tick_resonance_effects_outside_rounds(summary: ChronicTickSummary) -> None:
+    """Act each ``ConditionResonanceEffect`` once for a bearer who is not in a round (#5347).
+
+    A round end acts a resonance row for a bearer in a round, and the settled tick acts it for
+    a ROUNDS condition settled after a fight. Every other condition (an UNTIL_CURED nudge, a
+    timed or permanent one) has neither, so this daily pass acts its rows once. ROUNDS
+    conditions are left to the other two so no one is ticked twice, and a bearer who is in an
+    active round is left to that round's end.
+    """
+    from actions.round_context import get_active_round_context  # noqa: PLC0415
+
+    now = timezone.now()
+    carriers = (
+        ConditionInstance.objects.filter(resolved_at__isnull=True)
+        .exclude(condition__default_duration_type=DurationType.ROUNDS)
+        .filter(
+            Q(condition__conditionresonanceeffect_set__isnull=False)
+            | Q(current_stage__conditionresonanceeffect_set__isnull=False)
+        )
+        .filter(
+            Q(is_suppressed=False) | Q(suppressed_until__isnull=False, suppressed_until__lt=now)
+        )
+        .select_related("condition", "current_stage", "target")
+        .distinct()
+    )
+    ticking: list[ConditionInstance] = []
+    for instance in carriers:
+        sheet = _chronic_tick_sheet(instance)
+        if sheet is None:
+            continue
+        if get_active_round_context(sheet) is not None:
+            summary.active_round_skipped += 1
+            continue
+        ticking.append(instance)
+    _apply_resonance_effects(ticking)
+    summary.resonance_ticked += len(ticking)
 
 
 def _remove_expired_settled_effects(

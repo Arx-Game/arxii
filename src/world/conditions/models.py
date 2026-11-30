@@ -1518,7 +1518,10 @@ class ConditionResonanceEffect(NaturalKeyMixin, ConditionOrStageEffect):
     """Resonance or corruption a condition moves for its bearer each tick (#5347).
 
     A condition (or one stage of it) pushes some of a resonance into the bearer's aura, or
-    accrues corruption in it, at each round end and each settled tick. ``amount`` is scaled by
+    accrues corruption in it. A bearer in a round is acted on at each round end. Outside a round
+    the row acts once per settled tick for a ROUNDS condition settled after a fight, and once a
+    day (the ``conditions.chronic_daily`` task) for any other duration type, so an
+    until-cured nudge keeps pushing between scenes. ``amount`` is scaled by
     the condition instance's severity when ``scales_with_severity`` is set. The push goes
     through ``grant_resonance`` (the earn rate and bonus roll apply); corruption goes through
     ``accrue_corruption``. Break Free ends the condition and so the effect.
