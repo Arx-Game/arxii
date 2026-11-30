@@ -110,7 +110,10 @@ def settle_treatment_requests_for_condition(instance: ConditionInstance) -> None
     to treat is gone and there is nothing left to resolve it against. Every request, open
     or resolved, gets its template and name snapshot filled in if the save-time snapshot
     missed it (rows the previous release wrote carry none), so the history still says
-    what was treated once the instance row is gone.
+    what was treated once the instance row is gone. Each request also drops its link
+    here: the database nulls the column, and the cached request must match it, because
+    a treatment that makes someone Fortified deletes the condition its own request is
+    still resolving (#3771).
     """
     open_statuses = (ActionRequestStatus.PENDING, ActionRequestStatus.ACCEPTED)
     for request in SceneActionRequest.objects.filter(target_condition_instance=instance):
@@ -122,6 +125,7 @@ def settle_treatment_requests_for_condition(instance: ConditionInstance) -> None
         if request.status in open_statuses:
             request.status = ActionRequestStatus.EXPIRED
             fields.append("status")
+        request.target_condition_instance = None
         if fields:
             request.save(update_fields=fields)
 

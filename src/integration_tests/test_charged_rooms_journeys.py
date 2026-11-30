@@ -171,8 +171,10 @@ from world.magic.services.resonance_environment import (
 )
 from world.magic.tests._cache_isolation import ResonanceCacheIsolationMixin
 from world.mechanics import effect_handlers
+from world.scenes.action_constants import ActionRequestStatus
 from world.scenes.constants import RoundStatus
 from world.scenes.factories import SceneFactory
+from world.scenes.models import SceneActionRequest
 from world.scenes.tests.cast_test_helpers import grant_technique, make_benign_castable_technique
 from world.skills.factories import MagicSkillFactory
 from world.traits.factories import (
@@ -2185,6 +2187,36 @@ class TreatingAPlaceCondition(_GettingClearCase):
             patient_since,
             "Hollis treats you with Quiet Hearth. Pulled Instincts eases to Uneasy.",
         )
+
+    @tag("regression")
+    def test_a_treat_offer_that_earns_fortified_is_accepted_on_the_web(self) -> None:
+        """Regression for #3771. Becoming Fortified deletes the place condition, and the
+        offer that earned it still resolves."""
+        self.seed_social_engagement()
+        sefa = self.sefa()
+        self.enter(sefa)
+        self.join_the_scene(sefa, self.healer)
+        self.assertIn("You offer to treat Sefa for", self.telnet(self.healer, "treat Sefa 1"))
+        offer = SceneActionRequest.objects.get(
+            initiator_persona__character_sheet=self.healer.sheet_data
+        )
+        self.force(self.healer, "Success")
+
+        with self.captureOnCommitCallbacks(execute=True):
+            accepted = self.api(self.account_of(sefa)).post(
+                reverse("sceneactionrequest-respond", args=[offer.pk]),
+                {"decision": "accept"},
+                format="json",
+                headers={"X-Character-ID": str(sefa.pk)},
+            )
+
+        self.assertEqual(accepted.status_code, 200, accepted.data)
+        self.assertIsNone(self.instance(sefa, self.pulled))
+        self.assertIsNotNone(self.instance(sefa, self.fortified_instincts))
+        offer = SceneActionRequest.objects.get(pk=offer.pk)
+        self.assertEqual(offer.status, ActionRequestStatus.RESOLVED)
+        self.assertIsNone(offer.target_condition_instance_id)
+        self.assertEqual(offer.target_condition_name, self.pulled.name)
 
     def test_a_treat_offer_that_misses_tells_nobody_it_eased(self) -> None:
         self.seed_social_engagement()
