@@ -36,6 +36,7 @@ if TYPE_CHECKING:
     from world.combat.models import CombatEncounter
     from world.conditions.models import ConditionInstance
     from world.magic.models import Affinity, Resonance, Technique, Thread
+    from world.magic.services.resonance_environment import ResonanceEnvironmentEffect
     from world.magic.types.power_ledger import PowerLedger
     from world.magic.types.pull import CastPullDeclaration
 
@@ -141,6 +142,55 @@ def power_parts(lines: Sequence[PowerPreviewLine]) -> tuple[PowerPart, ...]:
     return tuple(parts)
 
 
+#: A ward's row on a fight cast's power (#5347): what penetrating it did to the power.
+WARD_POWER_LABEL = "Ward"
+#: The pull's row on a cast's power.
+PULL_POWER_LABEL = "Pull"
+
+
+def outcome_power_parts(parts: Sequence[PowerPart], ledger: PowerLedger | None) -> list[PowerPart]:
+    """The rows a cast's outcome saves, from its own rows and the ledger the outcome ends on.
+
+    A fight adds stages after the cast's own power: its round's pulls (``COMBAT_PULL``) join
+    the Pull row, and a ward (``PENETRATION``) is a "Ward" row of what penetrating it did.
+    The technique's row takes the rest of the ledger's total, so the rows always add up to the
+    power the outcome used. Empty when the cast has no rows.
+    """
+    from world.magic.constants import PowerStage  # noqa: PLC0415
+
+    if not parts:
+        return []
+    if ledger is None:
+        return list(parts)
+    pull_extra = sum(
+        entry.amount for entry in ledger.entries if entry.stage == PowerStage.COMBAT_PULL
+    )
+    before_ward = next(
+        (
+            ledger.entries[index - 1].running_total
+            for index, entry in enumerate(ledger.entries)
+            if entry.stage == PowerStage.PENETRATION and index > 0
+        ),
+        None,
+    )
+    ward = ledger.total - before_ward if before_ward is not None else 0
+    _technique, *rest = parts
+    rows: list[PowerPart] = []
+    pull_seen = False
+    for part in rest:
+        if part.label == PULL_POWER_LABEL:
+            rows.append(PowerPart(PULL_POWER_LABEL, part.value + pull_extra))
+            pull_seen = True
+        else:
+            rows.append(part)
+    if pull_extra and not pull_seen:
+        rows.insert(0, PowerPart(PULL_POWER_LABEL, pull_extra))
+    if ward:
+        rows.append(PowerPart(WARD_POWER_LABEL, ward))
+    rows = [row for row in rows if row.value]
+    return [PowerPart("Technique", ledger.total - sum(row.value for row in rows)), *rows]
+
+
 def power_part_texts(parts: Sequence[PowerPart], total: int) -> tuple[str, ...]:
     """Telnet's lines for a cast's power: one per part (the technique's first), then the total."""
     technique, *rest = parts
@@ -151,15 +201,35 @@ def power_part_texts(parts: Sequence[PowerPart], total: int) -> tuple[str, ...]:
     )
 
 
-def place_power_lines(ledger: PowerLedger) -> list[tuple[str, int]]:
+def here_label(name: str) -> str:
+    """A place row's label: the thing the place holds, with "here" ("Praedari here",
+    "Fire here"; owner ruling 2026-11-30)."""
+    return f"{name[:1].upper()}{name[1:]} here"
+
+
+def place_resonance_name(
+    room: ObjectDB | None,  # noqa: OBJECTDB_PARAM - the room the cast is made in
+    environment: ResonanceEnvironmentEffect | None,
+) -> str:
+    """The resonance a place's reaction (#639) comes from: the one of the place's affinity the
+    room holds most of, else the affinity's own name; blank with no reaction."""
+    from world.magic.services.resonance_charge import place_resonance  # noqa: PLC0415
+
+    affinity = environment.environment_affinity if environment is not None else None
+    if affinity is None:
+        return ""
+    resonance = place_resonance(room, affinity) if room is not None else None
+    return resonance.name if resonance is not None else affinity.name
+
+
+def place_power_lines(ledger: PowerLedger, resonance_name: str = "") -> list[tuple[str, int]]:
     """What the place added to or took from a cast's power, one ``(label, power)`` per line.
 
-    The ledger's ENVIRONMENT stage: the place's resonance reaction (#639), named
-    ``PLACE_RESONANCE_POWER_LABEL``, and one line per Primum source her gift draws on, with
-    the label its card shows (#5125).
+    The ledger's ENVIRONMENT stage: the place's resonance reaction (#639), named after
+    ``resonance_name`` ("Praedari here"), and one line per Primum source her gift draws on,
+    whose ledger label already names it ("Fire here", #5125).
     """
     from world.magic.constants import (  # noqa: PLC0415
-        PLACE_RESONANCE_POWER_LABEL,
         RESONANCE_ENVIRONMENT_LEDGER_LABEL,
         LedgerOp,
         PowerStage,
@@ -167,8 +237,8 @@ def place_power_lines(ledger: PowerLedger) -> list[tuple[str, int]]:
 
     return [
         (
-            PLACE_RESONANCE_POWER_LABEL
-            if entry.source_label == RESONANCE_ENVIRONMENT_LEDGER_LABEL
+            here_label(resonance_name)
+            if entry.source_label == RESONANCE_ENVIRONMENT_LEDGER_LABEL and resonance_name
             else entry.source_label,
             entry.amount,
         )
@@ -221,11 +291,14 @@ def _kindled_lines(
     technique: Technique,
     cast_resonance: Resonance | None,
     threads: tuple[Thread, ...],
-) -> list[PowerPreviewLine]:
-    """One free kindled line per resonance, labelled with its name and the power beside it."""
+) -> tuple[list[PowerPreviewLine], list[tuple[str, int]]]:
+    """One free kindled line per resonance, labelled with its name and the power beside it,
+    and the place line for what a charged place adds to the cast resonance's own kindling
+    ("Praedari here"), which its kindled line leaves out."""
     from world.magic.services.power_terms import (  # noqa: PLC0415
         PowerTermContext,
         kindled_cast_parts,
+        kindled_place_power,
     )
 
     context = PowerTermContext(
@@ -235,15 +308,19 @@ def _kindled_lines(
         cast_resonance=cast_resonance,
         pulled_threads=threads,
     )
-    return [
+    parts = kindled_cast_parts(context)
+    place = kindled_place_power(context) if parts else 0
+    lines = [
         PowerPreviewLine(
             kind=PowerLineKind.KINDLED,
             label=f"Kindled {part.resonance.name}",
-            value=part.power,
+            value=part.power - (place if part.share_percent is None else 0),
             name=part.resonance.name,
         )
-        for part in kindled_cast_parts(context)
+        for part in parts
     ]
+    here = [(here_label(cast_resonance.name), place)] if place and cast_resonance else []
+    return lines, here
 
 
 def _edge_target(
@@ -336,7 +413,8 @@ def preview_cast_power(  # noqa: PLR0913 - one cast's whole derivation, keyword 
     target_affinity, is_wound, skill_rank = _edge_target(technique, target, wound)
     intensity_bonus = max(signature_intensity_delta(character, technique), 0)
     edge_config = get_aura_power_config()
-    kindled = _kindled_lines(sheet, technique, cast_resonance, threads)
+    kindled, kindled_here = _kindled_lines(sheet, technique, cast_resonance, threads)
+    environment_name = place_resonance_name(character.location, environment)
     pull = _pull_line(cast_pull, pull_power)
 
     def priced(
@@ -394,7 +472,7 @@ def preview_cast_power(  # noqa: PLR0913 - one cast's whole derivation, keyword 
             burn=burn,
             strain_power_bonus=strain_bonus,
             edges=edges,
-            place=place_power_lines(ledger),
+            place=[*kindled_here, *place_power_lines(ledger, environment_name)],
         )
         return lines, total, burn
 

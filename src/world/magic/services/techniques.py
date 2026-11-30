@@ -1568,29 +1568,81 @@ class _CastPreparation:
     place_exempt_ids: frozenset[int] = frozenset()
     #: The resists this cast rolled against the place she is in (#3771).
     place_resists: tuple[PlaceResist, ...] = ()
+    #: What the cast's power rows read to split a charged place's part out of its kindled
+    #: power (#5347): the cast's resonance, its worth and the round it resolves in.
+    cast_resonance: Resonance | None = None
+    resonance_worth_percent: int = 100
+    situation_ctx: object | None = None
 
 
-def _cast_power_parts(preparation: _CastPreparation) -> tuple[PowerPart, ...]:
-    """The rows a finished cast reports its power in (#5347)."""
+def _cast_power_parts(
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - the caster
+    preparation: _CastPreparation,
+) -> tuple[PowerPart, ...]:
+    """The rows a finished cast reports its power in (#5347).
+
+    The place rows name what the place holds, with "here": a charged place's part of the cast
+    resonance's kindling ("Praedari here"), split out of the Kindled row, the place's
+    resonance reaction, and each Primum source ("Fire here"). The split is read only for a
+    cast the ledger shows kindled.
+    """
     from world.magic.services.cast_preview import (  # noqa: PLC0415
         cast_power_parts,
+        here_label,
         place_power_lines,
+        place_resonance_name,
     )
-    from world.magic.services.power_terms import kindled_cast_power_term  # noqa: PLC0415
+    from world.magic.services.power_terms import (  # noqa: PLC0415
+        PowerTermContext,
+        kindled_cast_power_term,
+        kindled_place_power,
+    )
+    from world.magic.services.resonance_environment import (  # noqa: PLC0415
+        ResonanceEnvironmentEffect,
+    )
 
+    environment = preparation.environment_effect
     kindled_label = _power_term_label(kindled_cast_power_term)
+    kindled_power = sum(
+        entry.amount
+        for entry in preparation.effective_ledger.entries
+        if entry.source_label == kindled_label
+    )
+    resonance = preparation.cast_resonance
+    sheet = _get_character_sheet(character) if kindled_power > 0 and resonance else None
+    kindled_here = (
+        kindled_place_power(
+            PowerTermContext(
+                sheet=sheet,
+                technique=None,
+                applicable_threads=[],
+                situation_ctx=preparation.situation_ctx,
+                cast_resonance=resonance,
+                resonance_worth_percent=preparation.resonance_worth_percent,
+            )
+        )
+        if sheet is not None
+        else 0
+    )
+    kindled_here = min(kindled_here, kindled_power)
+    place = [
+        *([(here_label(resonance.name), kindled_here)] if kindled_here and resonance else []),
+        *place_power_lines(
+            preparation.effective_ledger,
+            place_resonance_name(
+                preparation.caster_room,
+                environment if isinstance(environment, ResonanceEnvironmentEffect) else None,
+            ),
+        ),
+    ]
     return cast_power_parts(
         total=preparation.effective_power,
         pull_power=preparation.pull_power,
-        kindled_power=sum(
-            entry.amount
-            for entry in preparation.effective_ledger.entries
-            if entry.source_label == kindled_label
-        ),
+        kindled_power=kindled_power - kindled_here,
         burn=preparation.surplus_burn,
         strain_power_bonus=preparation.strain_power_bonus,
         cast_edge=preparation.cast_edge,
-        place=place_power_lines(preparation.effective_ledger),
+        place=place,
     )
 
 
@@ -2408,7 +2460,7 @@ def _complete_technique_cast(  # noqa: PLR0913
     )
     from world.magic.services.cast_preview import power_part_texts  # noqa: PLC0415
 
-    power_parts = _cast_power_parts(preparation)
+    power_parts = _cast_power_parts(character, preparation)
     containment_lines = _tell_containment(
         character,
         preparation.safe,
@@ -2748,6 +2800,9 @@ def use_technique(  # noqa: PLR0913
         )
     preparation.cast_affinity_id = cast_affinity_id
     preparation.place_resists = place_resists
+    preparation.cast_resonance = cast_resonance
+    preparation.resonance_worth_percent = resonance_worth_percent
+    preparation.situation_ctx = situation_ctx
     preparation.place_exempt_ids = _unpenalised_place_ids(place_resists)
     # Resolution may supply an explicit check result; retain it over extraction.
     # The price settles with resolve_fn in one savepoint (_resolve_and_settle_price).

@@ -758,7 +758,7 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
     tell_deferred_place_resists(character, result.technique_result)
 
     from world.scenes.interaction_services import create_action_interaction_core  # noqa: PLC0415
-    from world.scenes.power_ledger_services import persist_power_ledger  # noqa: PLC0415
+    from world.scenes.power_ledger_services import persist_cast_power  # noqa: PLC0415
 
     action_interaction = create_action_interaction_core(
         persona=caster_persona,
@@ -769,7 +769,11 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
     )
     if audience.concealed:
         _conceal_action_interaction(action_interaction, audience)
-    persist_power_ledger(interaction=action_interaction, ledger=power_ledger)
+    persist_cast_power(
+        interaction=action_interaction,
+        ledger=power_ledger,
+        parts=result.technique_result.power_parts if result.technique_result else (),
+    )
     request.action_interaction = action_interaction
     request.save(update_fields=["action_interaction"])
 

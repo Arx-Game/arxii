@@ -246,6 +246,38 @@ class Migration(migrations.Migration):
             },
         ),
         migrations.CreateModel(
+            name="InteractionPowerPart",
+            fields=[
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
+                (
+                    "ordering",
+                    models.PositiveSmallIntegerField(
+                        default=0,
+                        help_text="0-based index; the technique's own row is 0.",
+                    ),
+                ),
+                (
+                    "label",
+                    models.CharField(help_text="What the part is called.", max_length=120),
+                ),
+                (
+                    "value",
+                    models.IntegerField(help_text="The power the part adds (the first: the rest)."),
+                ),
+            ],
+            options={
+                "ordering": ["ordering"],
+            },
+        ),
+        migrations.CreateModel(
             name="PullBurnPart",
             fields=[
                 (
@@ -1065,6 +1097,17 @@ class Migration(migrations.Migration):
             ),
         ),
         migrations.AddField(
+            model_name="interactionpowerpart",
+            name="interaction",
+            field=models.ForeignKey(
+                db_constraint=False,
+                help_text="The ACTION-mode Interaction this power row belongs to.",
+                on_delete=django.db.models.deletion.CASCADE,
+                related_name="power_parts",
+                to="arxii.interaction",
+            ),
+        ),
+        migrations.AddField(
             model_name="pullburnpart",
             name="combat_pull",
             field=models.ForeignKey(
@@ -1170,6 +1213,13 @@ class Migration(migrations.Migration):
             constraint=models.UniqueConstraint(
                 fields=("scene_declaration", "resonance"),
                 name="uniq_pull_burn_part_scene_resonance",
+            ),
+        ),
+        migrations.AddIndex(
+            model_name="interactionpowerpart",
+            index=models.Index(
+                fields=["interaction", "ordering"],
+                name="arxii_inter_interac_dbc049_idx",
             ),
         ),
     ]

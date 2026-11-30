@@ -2646,12 +2646,19 @@ A cast has a safe amount of the Abyss she may burn into it. The Abyss she burns 
   `power_total`; the web cast result (`ActionResult`) shows the same sentences and the tier. The power is one row
   per part (`cast_power_parts`: "Technique 18", "Pull +4", "Kindled +7", one row per line the place added or
   took away, "Stoked Cruelty +10", "Abyssal edge +3") and a total row, drawn by `CastPowerRows`
-  (`ContainmentPanel.tsx`); telnet prints one line per part then "Power 35" (`power_part_texts`). The place
-  rows are the ledger's ENVIRONMENT stage (`place_power_lines`): the place's resonance reaction reads "The
-  place's resonance" (`PLACE_RESONANCE_POWER_LABEL`) and each Primum line keeps its ledger label. The scene
-  cast panel shows these rows for every cast, above the containment box, and no longer draws the old
-  "Power ledger" card (owner ruling 2026-11-30); the persisted ledger and the `power_ledger` payload stay, for
-  narration, the combat log's `PoseUnitDetailPanel` and staff.
+  (`ContainmentPanel.tsx`); telnet prints one line per part then "Power 35" (`power_part_texts`). A place row
+  names what the place holds, with "here" (owner ruling 2026-11-30, `here_label`): the part of the cast
+  resonance's kindling a charged room adds (`kindled_place_power`, split out of the Kindled row) and the place's
+  resonance reaction read "Praedari here", and a perceived Primum source reads "Fire here" or "Water here"
+  (`primum._place_label`; one she has not perceived still reads "Something here ..."). The other place rows
+  come from the ledger's ENVIRONMENT stage (`place_power_lines`). The rows are saved on the cast's ACTION
+  interaction as `InteractionPowerPart` rows (`persist_cast_power`, play state, purged with the ledger when the
+  scene finishes) for scene casts, fight casts and clash contributions; a fight's own stages fold in
+  (`outcome_power_parts`: the round's pulls join Pull, a ward is a "Ward" row). The scene cast panel and the
+  log's detail view (`PoseUnitDetailPanel`, from `action-outcome-details`' `power_parts` and `power_total`,
+  gated like the ledger) both draw them with `CastPowerRows`; the old "Power ledger" card is gone (owner ruling
+  2026-11-30). The persisted ledger and the `power_ledger` payload stay for narration, `CastKindledLine` and
+  staff.
 
 #### The corruption part of a cast (#5347, ADR-5347-A) [BUILT & WIRED]
 

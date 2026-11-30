@@ -693,11 +693,15 @@ def aggregate_clash_round(
 
     # 4b. Persist each contribution's power ledger anchored to its interaction.
     #     Must be called inside the existing @transaction.atomic — no nested transaction.
-    from world.scenes.power_ledger_services import persist_power_ledger  # noqa: PLC0415
+    from world.scenes.power_ledger_services import persist_cast_power  # noqa: PLC0415
 
     for c in pc_contributions:
         if c.clash_interaction is not None:
-            persist_power_ledger(interaction=c.clash_interaction, ledger=c.power_ledger)
+            persist_cast_power(
+                interaction=c.clash_interaction,
+                ledger=c.power_ledger,
+                parts=c.technique_use_result.power_parts,
+            )
 
     # 4c. Mirror this round's progress delta into the bound Rampart (#2209),
     #     using clash.progress's still-pre-mutation value as the "before".

@@ -11,7 +11,7 @@ Phase 5 — combat-resolution-loop PR.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
 from django.utils.functional import cached_property
@@ -26,10 +26,11 @@ from rest_framework.views import APIView
 from world.combat.constants import OpponentStatus
 from world.combat.models import ClashContribution, CombatRoundAction
 from world.combat.permissions import can_view_encounter_effects
-from world.scenes.action_serializers import PowerLedgerSerializer
+from world.scenes.action_serializers import PowerLedgerSerializer, PowerPartSerializer
 
 if TYPE_CHECKING:
     from world.magic.types.power_ledger import PowerLedger
+    from world.magic.types.pull import PowerPart
     from world.scenes.models import Interaction
 
 _ERR_NON_INTEGER_IDS = "action_interaction_ids must be comma-separated integers."
@@ -67,6 +68,10 @@ class ActionOutcomeDetail:
     action_interaction_id: int
     effects: list[EffectRow] = field(default_factory=list)
     power_ledger: PowerLedger | None = None
+    #: The cast's power as rows (#5347), the same rows the scene cast panel shows, and their
+    #: sum; empty and None when the viewer cannot see the cast's power or it has none.
+    power_parts: list[PowerPart] = field(default_factory=list)
+    power_total: int | None = None
     # Clash-contribution fields — None on non-clash details.
     strain_committed: int | None = None
     strain_effective: int | None = None
@@ -116,6 +121,8 @@ class OutcomeDetailSerializer(serializers.Serializer):
     action_interaction_id = serializers.IntegerField()
     effects = EffectRowSerializer(many=True)
     power_ledger = PowerLedgerSerializer(allow_null=True, required=False)
+    power_parts = PowerPartSerializer(many=True)
+    power_total = serializers.IntegerField(allow_null=True, required=False)
     # Clash-only fields; None when the detail is for a CombatRoundAction.
     strain_committed = serializers.IntegerField(allow_null=True, required=False)
     strain_effective = serializers.IntegerField(allow_null=True, required=False)
@@ -331,6 +338,26 @@ def _outcome_interaction(
 
 
 def _build_outcome_detail(
+    action_interaction_id: int,
+    user: object,
+    persona_ids: list[int] | None = None,
+) -> ActionOutcomeDetail:
+    """Derive visible effect rows and, where the viewer may see them, the power rows."""
+    from world.scenes.power_ledger_services import load_power_parts  # noqa: PLC0415
+
+    detail = _build_outcome_effects(action_interaction_id, user, persona_ids)
+    # The ledger is gated to the caster and staff; the power rows follow the same gate.
+    if detail.power_ledger is None:
+        return detail
+    parts = list(load_power_parts(action_interaction_id))
+    return replace(
+        detail,
+        power_parts=parts,
+        power_total=sum(part.value for part in parts) if parts else None,
+    )
+
+
+def _build_outcome_effects(
     action_interaction_id: int,
     user: object,
     persona_ids: list[int] | None = None,

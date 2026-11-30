@@ -9924,6 +9924,7 @@
   - pose_links <- scenes.InteractionAction
   - pose_submissions <- scenes.PoseSubmission
   - power_ledger_entries <- scenes.InteractionPowerLedgerEntry
+  - power_parts <- scenes.InteractionPowerPart
   - action_request_result <- scenes.SceneActionRequest
   - action_request_action <- scenes.SceneActionRequest
   - receivers <- scenes.InteractionReceiver
@@ -9940,6 +9941,10 @@
   - roster_entry -> roster.RosterEntry [FK]
 
 ### InteractionPowerLedgerEntry
+**Foreign Keys:**
+  - interaction -> scenes.Interaction [FK]
+
+### InteractionPowerPart
 **Foreign Keys:**
   - interaction -> scenes.Interaction [FK]
 

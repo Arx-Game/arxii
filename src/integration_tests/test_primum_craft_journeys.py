@@ -120,7 +120,7 @@ class CraftingWithPrimum(_PrimumCraft):
     ) -> None:
         self.give_primum(self.fine)
         baseline = self.primum_lines(self.cast())
-        self.assertEqual(baseline, {"Surroundings: fire": 2})
+        self.assertEqual(baseline, {"Fire here": 2})
 
         result = self.craft_coat(optional=[self.primum_req.pk])
 

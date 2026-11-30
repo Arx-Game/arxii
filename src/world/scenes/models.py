@@ -1765,6 +1765,37 @@ class InteractionPowerLedgerEntry(SharedMemoryModel):
         return f"{self.interaction_id} [{self.ordering}] {self.stage}={self.running_total}"
 
 
+class InteractionPowerPart(SharedMemoryModel):
+    """One row of a cast's power as the player reads it (#5347): "Technique 18", "Pull +4".
+
+    Child of the ACTION-mode Interaction the cast resolved into, saved beside its ledger
+    entries so the combat log and a scene's action detail show the same rows the scene cast
+    panel does. The first row is the technique's own, which is the rest of the total. Play
+    state: purged with the ledger when the scene finishes. The FK uses ``db_constraint=False``
+    because ``arxii_interaction`` is partitioned.
+    """
+
+    interaction = models.ForeignKey(
+        INTERACTION_MODEL,
+        on_delete=models.CASCADE,
+        related_name="power_parts",
+        db_constraint=False,
+        help_text="The ACTION-mode Interaction this power row belongs to.",
+    )
+    ordering = models.PositiveSmallIntegerField(
+        default=0, help_text="0-based index; the technique's own row is 0."
+    )
+    label = models.CharField(max_length=120, help_text="What the part is called.")
+    value = models.IntegerField(help_text="The power the part adds (the first: the rest).")
+
+    class Meta:
+        ordering = ["ordering"]
+        indexes = [models.Index(fields=["interaction", "ordering"])]
+
+    def __str__(self) -> str:
+        return f"{self.interaction_id} [{self.ordering}] {self.label}={self.value}"
+
+
 class SceneSummaryRevision(SharedMemoryModel):
     """A revision in the collaborative summary editing flow for ephemeral scenes.
 

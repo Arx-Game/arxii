@@ -808,6 +808,39 @@ def _kindled_cast_resonance_power(
     return strength * ctx.resonance_worth_percent // FULL_WORTH_PERCENT
 
 
+def kindled_place_power(ctx: PowerTermContext) -> int:
+    """The part of the cast resonance's own kindled power a charged place adds (#3771, #5347).
+
+    ``kindled_cast_strength_here`` less the strength without the place's part, both at the
+    worth the cast's affinity check gave the resonance. 0 when the place adds nothing, she
+    does not hold the resonance, or the cast has none. A cast result shows it as its own row
+    ("{Resonance} here"), apart from the rest of the kindled power.
+    """
+    from world.combat.round_context import CombatRoundContext  # noqa: PLC0415
+    from world.magic.services.kindling import (  # noqa: PLC0415
+        active_mission_for,
+        holds_resonance,
+        kindled_for,
+        kindling_context_for,
+    )
+
+    resonance = ctx.cast_resonance
+    if resonance is None or not holds_resonance(ctx.sheet, resonance):
+        return 0
+    if isinstance(ctx.situation_ctx, CombatRoundContext):
+        resolution, mission = ctx.situation_ctx, active_mission_for(ctx.sheet)
+    else:
+        context = kindling_context_for(ctx.sheet)
+        resolution, mission = context.resolution, context.mission
+    answer = kindled_for(ctx.sheet, resonance, resolution=resolution, mission=mission)
+    if answer.tier == answer.unplaced_tier:
+        return 0
+    worth = ctx.resonance_worth_percent
+    here = kindled_cast_strength_here(ctx.sheet, answer) * worth // FULL_WORTH_PERCENT
+    unplaced = kindled_cast_strength(resonance, answer.unplaced_tier) * worth // FULL_WORTH_PERCENT
+    return max(here - unplaced, 0)
+
+
 def kindled_cast_parts(ctx: PowerTermContext) -> tuple[KindledPart, ...]:
     """Each kindled resonance's free power on a cast, the cast's own resonance first (#5347).
 

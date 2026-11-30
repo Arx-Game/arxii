@@ -1313,7 +1313,6 @@ describe('ActionPanel', () => {
     // The power rows show once, above the panel, not again inside it.
     expect(screen.getByTestId('cast-power-total')).toHaveTextContent('Power22');
     expect(screen.queryByTestId('containment-power')).toBeNull();
-    expect(screen.queryByTestId('power-ledger-panel')).toBeNull();
     expect(screen.getByTestId('containment-landed')).toHaveTextContent(
       'The Abyss adds to your corruption.'
     );
