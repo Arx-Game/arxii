@@ -2564,6 +2564,11 @@ class DraftStrikingFeature(SharedMemoryModel):
     ``DraftMarking.description``, each kept once for the feature, which is why a second
     quality on the same feature has nothing of its own to type.
 
+    ``draft`` is on every row, a marking's too, where it repeats ``marking.draft``. That
+    is deliberate: a trait row has no other way to name its draft, and one column for
+    both kinds keeps the count and the list one query each. The serializer refuses a
+    marking of another draft.
+
     Play state: the rows go with the draft.
     """
 

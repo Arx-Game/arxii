@@ -5,6 +5,7 @@ target, the sheet's lines, the rule that a covered marking gives no bonus, and h
 described trait reads.
 """
 
+from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.test import TestCase
 
@@ -15,6 +16,7 @@ from world.forms.services.markings import grant_marking, remove_marking
 from world.forms.services.striking import (
     StrikingFeatureHeldError,
     StrikingFeatureNeedsOneFeatureError,
+    StrikingFeatureNotOwnError,
     StrikingQualityUnavailableError,
     add_striking_feature,
     quality_targets,
@@ -146,6 +148,21 @@ class AddStrikingFeatureTests(TestCase):
             add_striking_feature(
                 self.sheet, quality=StrikingQuality.ALLURING, trait=self.eyes, marking=marking
             )
+
+    def test_a_marking_on_another_characters_body_is_refused(self):
+        other = CharacterSheetFactory()
+        theirs = grant_marking(
+            other, body_region=BodyRegion.FACE, kind=MarkingKind.SCAR, name="Not mine"
+        )
+        with self.assertRaises(StrikingFeatureNotOwnError):
+            add_striking_feature(self.sheet, quality=StrikingQuality.MENACING, marking=theirs)
+        assert not CharacterModifier.objects.filter(character=self.sheet).exists()
+
+    def test_a_feature_source_can_name_nothing_else(self):
+        source = ModifierSource(feature_trait=self.eyes, achievement_reward=True)
+        with self.assertRaises(ValidationError):
+            source.full_clean()
+        ModifierSource(feature_trait=self.eyes).full_clean()
 
     def test_a_quality_with_no_target_is_refused(self):
         self.targets["majesty"].delete()

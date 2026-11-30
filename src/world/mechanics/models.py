@@ -954,6 +954,27 @@ class ModifierSource(SharedMemoryModel):
             ),
         ]
 
+    def clean(self) -> None:
+        """A feature source is only a feature source (#5283).
+
+        ``source_type`` resolves by precedence, so a row that named a feature and also
+        a distinction, a form profile, residence comfort or an achievement would stop
+        counting as a striking feature's flat bonus. The services never write such a
+        row; this refuses one typed into the admin.
+        """
+        super().clean()
+        if not (self.feature_trait_id or self.feature_marking_id):
+            return
+        if (
+            self.distinction_effect_id
+            or self.character_distinction_id
+            or self.form_combat_profile_id
+            or self.residence_comfort
+            or self.achievement_reward
+        ):
+            msg = "A source that names a feature can name nothing else."
+            raise ValidationError(msg)
+
     @property
     def source_type(self) -> str:
         """Get the type of source (distinction, equipment, etc.)."""

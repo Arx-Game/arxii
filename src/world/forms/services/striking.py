@@ -58,6 +58,12 @@ class StrikingQualityUnavailableError(StrikingFeatureError):
     user_message = "That quality is not available."
 
 
+class StrikingFeatureNotOwnError(StrikingFeatureError):
+    """The marking is on another character's body."""
+
+    user_message = "That marking is not this character's."
+
+
 class StrikingFeatureHeldError(StrikingFeatureError):
     """The character already has this quality on this feature."""
 
@@ -122,7 +128,9 @@ def add_striking_feature(
     Refuses a quality the character already has on that feature. "One modifier per
     character, target and feature" cannot be a database constraint, because the
     feature is on the source's table, so the check runs under a lock on the sheet's
-    row.
+    row. Refuses a marking on another character's body: the modifier's character and
+    the marking's are two statements of one fact, and a mismatch would hide one
+    character's bonus under another's clothes.
     """
     from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
 
@@ -130,6 +138,8 @@ def add_striking_feature(
     target = quality_targets().get(quality)
     if target is None:
         raise StrikingQualityUnavailableError
+    if marking is not None and marking.form.character_id != sheet.pk:
+        raise StrikingFeatureNotOwnError
     source = feature_source(trait=trait, marking=marking)
     # The lock serializes two writers adding the same quality to the same feature.
     CharacterSheet.objects.select_for_update().filter(pk=sheet.pk).first()
