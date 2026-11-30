@@ -751,6 +751,10 @@ class _AbyssalPlace(ResonanceCacheIsolationMixin, _PlaceWorld, JourneyCase):
     def card_styles(result: dict) -> list[str]:
         return [line["card_style"] for line in result["technique_result"]["place_lines"]]
 
+    @staticmethod
+    def power_rows(cast: dict) -> list[str]:
+        return [row["label"] for row in cast["technique_result"]["power_parts"]]
+
     def card_lines(self, who, technique) -> list[str]:
         """The lines the cast card shows under ``technique``."""
         response = self.api(self.account_of(who)).get(
@@ -1241,10 +1245,6 @@ class TheSecondStage(_AbyssalPlace):
         return patch.object(
             effect_handlers, "apply_resolved_damage", wraps=effect_handlers.apply_resolved_damage
         )
-
-    @staticmethod
-    def power_rows(cast: dict) -> list[str]:
-        return [row["label"] for row in cast["technique_result"]["power_parts"]]
 
     @staticmethod
     def abyss_row(cast: dict) -> int:
