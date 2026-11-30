@@ -71,6 +71,10 @@ const COLOR_RESET_RE = /\|n/g;
 const EVENNIA_FG_RE = /\|([0-5])([0-5])([0-5])/g;
 const EVENNIA_GREY_RE = /\|=([a-z])/g;
 const EVENNIA_BG_RE = /\|\[(?:[0-5]{3}(?!\d*\])|=[a-z]|[a-zA-Z])/g;
+// Evennia's escape: || is one literal bar. It is held as a private-use character while the text
+// is read, so it cannot start a code, and put back as a bar in the segments.
+const ESCAPED_BAR_RE = /\|\|/g;
+const ESCAPED_BAR = '\uE000';
 const BOLD_RE = /\*\*/g;
 const STRIKE_RE = /~~/g;
 const URL_RE = /https?:\/\/[^\s<>"{}|\\^`[\]]+/g;
@@ -222,7 +226,7 @@ function pushText(segments: Segment[], content: string): void {
  * the content they wrap occupies `contentStart..contentEnd`.
  */
 interface Range {
-  type: SegmentType | 'strip';
+  type: SegmentType;
   contentStart: number;
   contentEnd: number;
   fullStart: number;
@@ -392,26 +396,6 @@ function matchColorRanges(
 }
 
 /**
- * Remove each reset no color claimed, so a path like `Cloister Estate|n` shows no raw `|n`.
- *
- * Like a link, a stray reset inside a range something else owns is left alone.
- */
-function matchStrayResets(tokens: Token[], consumed: Set<number>, ranges: Range[]): void {
-  for (let i = 0; i < tokens.length; i++) {
-    const t = tokens[i];
-    if (consumed.has(i) || t.kind !== 'colorReset') continue;
-    ranges.push({
-      type: 'strip',
-      contentStart: t.start,
-      contentEnd: t.start,
-      fullStart: t.start,
-      fullEnd: t.end,
-    });
-    consumed.add(i);
-  }
-}
-
-/**
  * Add ranges for URLs and markdown links that no other range already covers.
  *
  * A link inside a bold or colored span is left alone: that span already owns
@@ -455,9 +439,7 @@ function buildSegments(text: string, ranges: Range[]): Segment[] {
     }
 
     const content = text.slice(range.contentStart, range.contentEnd);
-    if (range.type === 'strip') {
-      // Markup that draws nothing: the text on either side stays, the code goes.
-    } else if (range.type === 'link') {
+    if (range.type === 'link') {
       segments.push({ type: 'link', content, url: range.url! });
     } else if (range.type === 'color') {
       segments.push({ type: 'color', content, hex: range.hex! });
@@ -483,8 +465,7 @@ function buildSegments(text: string, ranges: Range[]): Segment[] {
  * skip anything already claimed.
  */
 export function parseFormattedContent(raw: string): Segment[] {
-  if (!raw) return [];
-  const text = raw.replace(EVENNIA_BG_RE, '');
+  const text = removeSilentCodes(raw.replace(ESCAPED_BAR_RE, ESCAPED_BAR));
   if (!text) return [];
 
   const tokens = collectTokens(text);
@@ -495,10 +476,44 @@ export function parseFormattedContent(raw: string): Segment[] {
   matchPairedMarkers(tokens, text, 'strikeMarker', 'strikethrough', consumed, ranges);
   matchItalicRanges(text, ranges);
   matchColorRanges(tokens, text, consumed, ranges);
-  matchStrayResets(tokens, consumed, ranges);
   matchLinkRanges(tokens, consumed, ranges);
 
-  return buildSegments(text, ranges);
+  return buildSegments(text, ranges).map(restoreBars);
+}
+
+/**
+ * Remove the codes that draw nothing, wherever they sit, before any span is read.
+ *
+ * Those are the background codes, and a reset with no colour open before it. Taking them out
+ * first means a code inside bold, italic or a link label goes too, instead of showing as raw
+ * text because the span owns that stretch.
+ */
+function removeSilentCodes(text: string): string {
+  const withoutBackgrounds = text.replace(EVENNIA_BG_RE, '');
+  const colorTokens: Token[] = [];
+  collectColorTokens(withoutBackgrounds, colorTokens);
+  colorTokens.sort((a, b) => a.start - b.start);
+  let open = false;
+  let result = '';
+  let from = 0;
+  for (const token of colorTokens) {
+    if (token.kind === 'colorStart') {
+      open = true;
+    } else if (open) {
+      open = false;
+    } else {
+      result += withoutBackgrounds.slice(from, token.start);
+      from = token.end;
+    }
+  }
+  return result + withoutBackgrounds.slice(from);
+}
+
+function restoreBars(segment: Segment): Segment {
+  const content = segment.content.replaceAll(ESCAPED_BAR, '|');
+  return segment.type === 'link'
+    ? { ...segment, content, url: segment.url.replaceAll(ESCAPED_BAR, '||') }
+    : { ...segment, content };
 }
 
 /**

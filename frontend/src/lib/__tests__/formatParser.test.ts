@@ -220,7 +220,7 @@ describe('excerptOf', () => {
 
 // Regression for #5363: the Who panel drew an area's colour as raw text. Evennia's own
 // xterm256 forms are |RGB (each digit 0-5), |=a greyscale, and |[RGB / |[=a backgrounds.
-describe('parseFormattedContent with Evennia xterm256 codes (#5363)', () => {
+describe('Regression for #5363. parseFormattedContent with Evennia xterm256 codes', () => {
   const plain = (text: string) =>
     parseFormattedContent(text)
       .map((segment) => segment.content)
@@ -267,6 +267,35 @@ describe('parseFormattedContent with Evennia xterm256 codes (#5363)', () => {
     expect(plain('Cloister Estate|n - The Side Chapel|n')).toBe(
       'Cloister Estate - The Side Chapel'
     );
+  });
+
+  it('reads || as one literal bar that starts no code', () => {
+    expect(plain('||555')).toBe('|555');
+    expect(plain('||n')).toBe('|n');
+    expect(plain('||rtext')).toBe('|rtext');
+    expect(parseFormattedContent('||555')).toEqual([{ type: 'text', content: '|555' }]);
+  });
+
+  it('keeps || beside a real code', () => {
+    const result = parseFormattedContent('|rred||n|n');
+    expect(result).toEqual([{ type: 'color', content: 'red|n', hex: '#800000' }]);
+  });
+
+  it('removes a stray reset inside bold, italic and a link label', () => {
+    expect(parseFormattedContent('**bold|n text**')).toEqual([
+      { type: 'bold', content: 'bold text' },
+    ]);
+    expect(parseFormattedContent('*lean|n in*')).toEqual([{ type: 'italic', content: 'lean in' }]);
+    const [link] = parseFormattedContent('[click|n](https://example.com)');
+    expect(link).toMatchObject({ type: 'link', content: 'click' });
+  });
+
+  it('removes a background code inside bold', () => {
+    expect(plain('**a|[520b**')).toBe('ab');
+  });
+
+  it('removes a second reset after the first closed a colour', () => {
+    expect(plain('|rA|n B|n')).toBe('A B');
   });
 
   it('still reads the indexed |[196] form as a foreground colour', () => {

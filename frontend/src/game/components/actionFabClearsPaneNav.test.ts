@@ -6,7 +6,7 @@ const read = (relative: string) => readFileSync(resolve(__dirname, relative), 'u
 
 // jsdom has no layout, so the geometry cannot be measured here: these check that the rule
 // that lifts the button reaches the page. A live pass at a phone width confirms the pixels.
-describe('the floating actions button on a phone (#5363)', () => {
+describe('Regression for #5363. the floating actions button on a phone', () => {
   it('is drawn by the class that the layout stylesheet lifts above the pane switcher', () => {
     expect(read('../../scenes/components/ActionPanel.tsx')).toContain('play-action-fab');
     const css = read('../../index.css');
