@@ -363,6 +363,8 @@ export interface ActionRequest {
   initiator_persona: number;
   initiator_name: string;
   action_key: string;
+  /** The registry's player-facing name for the action (#5363). */
+  action_name: string;
   technique: number | null;
   technique_name: string | null;
   strain_commitment: number;
@@ -399,6 +401,7 @@ export interface IncomingConsentRequest {
   target_name: string;
   initiator_name: string;
   action_key: string;
+  action_name: string;
   technique_name: string | null;
   created_at: string;
 }
@@ -726,6 +729,7 @@ export interface PendingActionTarget {
   initiator_name: string;
   scene: number;
   action_key: string;
+  action_name: string;
   action_template: number | null;
   technique: number | null;
   technique_name: string | null;

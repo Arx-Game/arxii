@@ -51,6 +51,7 @@ const RESIST_EFFORT_OPTIONS = [
 interface ConsentCardProps {
   initiatorName: string;
   actionKey: string;
+  actionName: string;
   techniqueName?: string | null;
   /** What an Anima ritual will do to your fatigue; blank when it does nothing (#5181). */
   ritualPartnerEffect?: string;
@@ -73,6 +74,7 @@ interface ConsentCardProps {
 function ConsentCard({
   initiatorName,
   actionKey,
+  actionName,
   techniqueName,
   ritualPartnerEffect,
   strainCommitment,
@@ -150,7 +152,7 @@ function ConsentCard({
           <p className="text-sm font-medium">
             <span className="font-semibold">{initiatorName}</span> wants to use{' '}
             <span className="font-semibold">
-              {actionKey}
+              {actionName}
               {techniqueName ? ` (${techniqueName})` : ''}
             </span>{' '}
             on your character.
@@ -345,6 +347,7 @@ export function ConsentPrompt({ sceneId }: Props) {
             key={req.id}
             initiatorName={req.initiator_name}
             actionKey={req.action_key}
+            actionName={req.action_name}
             techniqueName={req.technique_name}
             ritualPartnerEffect={req.ritual_partner_effect}
             strainCommitment={req.strain_commitment}
@@ -380,6 +383,7 @@ export function ConsentPrompt({ sceneId }: Props) {
             key={`target-${t.action_target_id}`}
             initiatorName={t.initiator_name}
             actionKey={t.action_key}
+            actionName={t.action_name}
             techniqueName={t.technique_name}
             ritualPartnerEffect={t.ritual_partner_effect}
             strainCommitment={t.strain_commitment}

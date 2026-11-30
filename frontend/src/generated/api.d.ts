@@ -52347,6 +52347,8 @@ export interface components {
       readonly target_name: string;
       /** @description Key identifying the action type (e.g., 'intimidate', 'persuade') */
       action_key?: string;
+      /** @description Player-facing name of the action (the consent prompt's "wants to use X"). */
+      readonly action_name: string;
       /** @description Data-driven action template if applicable */
       action_template?: number | null;
       /** @description Technique used for this action, if any */
@@ -52463,6 +52465,8 @@ export interface components {
       readonly initiator_name: string;
       readonly scene: number;
       readonly action_key: string;
+      /** @description Player-facing name of the action (mirrors the request serializer). */
+      readonly action_name: string;
       readonly action_template: number | null;
       readonly technique: number | null;
       /** @description Human label for the enhancing technique (mirrors the request serializer). */

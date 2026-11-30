@@ -93386,6 +93386,11 @@ components:
           type: string
           description: Key identifying the action type (e.g., 'intimidate', 'persuade')
           maxLength: 100
+        action_name:
+          type: string
+          description: Player-facing name of the action (the consent prompt's "wants
+            to use X").
+          readOnly: true
         action_template:
           type: integer
           nullable: true
@@ -93508,6 +93513,7 @@ components:
           description: When this action was resolved
       required:
       - action_interaction
+      - action_name
       - boon
       - combat_risk_level
       - combat_stakes
@@ -93631,6 +93637,10 @@ components:
         action_key:
           type: string
           readOnly: true
+        action_name:
+          type: string
+          description: Player-facing name of the action (mirrors the request serializer).
+          readOnly: true
         action_template:
           type: integer
           readOnly: true
@@ -93691,6 +93701,7 @@ components:
           readOnly: true
       required:
       - action_key
+      - action_name
       - action_request_id
       - action_target_id
       - action_template
