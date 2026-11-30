@@ -1,6 +1,7 @@
 """The kindled resonances admin pages (#5124, Screen 8) render and save for a staff user."""
 
-from django.test import TestCase
+from django import forms
+from django.test import TestCase, tag
 from django.urls import reverse
 from evennia.accounts.models import AccountDB
 
@@ -197,3 +198,30 @@ class KindlingAdminPagesTests(TestCase):
         self.assertEqual(RallyKindlingStrength.objects.get(outcome_tier=success).strength, 2)
         self.assertEqual(KindledDeedAward.objects.get(outcome_tier=good).amount, 5)
         self.assertEqual(AnimaRitualResonanceAward.objects.get(outcome_tier=success).amount, 7)
+
+    @tag("regression")
+    def test_an_unchanged_save_of_the_config_page_is_accepted(self) -> None:
+        """Regression for #5363. A browser posts the first option of a select that shows no
+        blank, so the empty Rally row (strength 1, no result) counted as filled in and the
+        page answered "This field is required" to a save that changed nothing."""
+        self.client.force_login(self.staff)
+        self.config.harm_property = PropertyFactory()
+        self.config.save()
+        url = reverse("admin:arxii_kindlingconfig_change", args=[self.config.pk])
+        response = self.client.get(url)
+        data = form_data(response)
+        # What a browser sends: every select with nothing chosen posts its first option.
+        for inline in response.context["inline_admin_formsets"]:
+            for form in inline.formset.forms:
+                for name, field in form.fields.items():
+                    if isinstance(field.widget, forms.Select) and form[name].value() is None:
+                        choices = list(field.choices)
+                        if choices:
+                            data[form[name].html_name] = str(choices[0][0])
+        data["_save"] = "Save"
+        response = self.client.post(url, data)
+        errors = response.context and [
+            f.errors for i in response.context["inline_admin_formsets"] for f in i.formset.forms
+        ]
+        self.assertEqual(response.status_code, 302, errors)
+        self.assertFalse(RallyKindlingStrength.objects.exists())

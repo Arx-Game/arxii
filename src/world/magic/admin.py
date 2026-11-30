@@ -7,7 +7,7 @@ from django.contrib.admin import helpers
 from django.contrib.admin.checks import InlineModelAdminChecks
 from django.contrib.admin.utils import flatten_fieldsets
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db.models import Count, Prefetch, Q
+from django.db.models import BLANK_CHOICE_DASH, Count, Prefetch, Q
 from django.forms.models import BaseInlineFormSet, BaseModelFormSet, modelformset_factory
 from django.http import HttpRequest, HttpResponseRedirect
 from django.template.response import TemplateResponse
@@ -236,8 +236,11 @@ class StrengthByNameMixin:
     """An inline whose ``strength`` column is a select naming the strengths (#5124).
 
     The choices are the ``KindledStrengthTier`` rows (label = name, value = rank), read when
-    the formset is built for a request, never at import. ``blank_strength_label`` adds a
-    leading blank option that stores null; leave it ``None`` where a strength is required.
+    the formset is built for a request, never at import. ``blank_strength_label`` names the
+    leading blank option and makes the strength optional (it stores null); leave it ``None``
+    where a strength is required. The blank option is there either way: a browser posts the
+    first option of a select that shows no blank, and that would make an empty extra row look
+    filled in, so the page refused a save that changed nothing (#5363).
     """
 
     blank_strength_label: str | None = None
@@ -248,8 +251,7 @@ class StrengthByNameMixin:
         choices: list[tuple[int | str, str]] = [
             (tier.rank, tier.name) for tier in KindledStrengthTier.objects.order_by("rank")
         ]
-        if self.blank_strength_label is not None:
-            choices.insert(0, ("", self.blank_strength_label))
+        choices.insert(0, ("", self.blank_strength_label or BLANK_CHOICE_DASH[0][1]))
         return forms.TypedChoiceField(
             choices=choices,
             coerce=int,
