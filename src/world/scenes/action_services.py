@@ -1029,7 +1029,7 @@ def _charge_primary_pull_flat_bonus(
                 cast_follows=_cast_follows_pull(action_request, action_request.target_persona),
             )
         except (MagicError, ProtagonismLockedError) as exc:
-            fizzle_note = str(exc) or "The thread pull fizzled."
+            fizzle_note = exc.user_message or "The thread pull fizzled."
     return pull_flat_bonus, fizzle_note, rolls
 
 

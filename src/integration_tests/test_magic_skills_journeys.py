@@ -60,6 +60,7 @@ from world.dreams.conditions import ensure_dream_conditions
 from world.dreams.peril import get_dream_peril_config, resolve_dream_peril_collapse
 from world.fatigue.constants import EffortLevel
 from world.magic.constants import EffectKind, InapplicabilityReason, MagicActivity, TargetKind
+from world.magic.exceptions import CovenantRoleNotEngagedError
 from world.magic.factories import (
     BinaryEffectTypeFactory,
     CharacterAnimaFactory,
@@ -72,6 +73,7 @@ from world.magic.factories import (
     ResonanceFactory,
     TechniqueFactory,
     TechniqueStyleFactory,
+    ThreadFactory,
     ThreadPullCostFactory,
     ThreadPullEffectFactory,
     ThreadWeavingUnlockFactory,
@@ -313,6 +315,18 @@ class FlirtingWithATechniqueSkill(JourneyCase):
 
         self.assertIsNone(result["fizzle_note"])
         self.assertEqual(self.balance(), 9)
+
+    def test_a_covenant_thread_she_is_not_fulfilling_fizzles_with_its_own_line(self) -> None:
+        """Regression for #5363. The fizzle note read the exception's text, which this refusal
+        does not carry, so it said the general fizzle line."""
+        thread = ThreadFactory(
+            owner=self.ysmay.sheet_data, resonance=self.resonance, as_covenant_role_thread=True
+        )
+
+        result = self.flirt_with_a_pull_on(thread)
+
+        self.assertEqual(result["fizzle_note"], CovenantRoleNotEngagedError.user_message)
+        self.assertEqual(self.balance(), 10)
 
     def test_thread_on_a_skill_the_flirt_does_not_roll_fizzles(self) -> None:
         thread = self.thread_on(SkillFactory())
