@@ -195,6 +195,8 @@ describe('WonOverRows', () => {
         source_technique_is_mend: false,
         source_vow_name: null,
         source_description: '',
+        nudge_source: null,
+        nudge_source_name: null,
       },
     };
 

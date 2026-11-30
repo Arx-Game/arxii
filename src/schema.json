@@ -56385,6 +56385,20 @@ components:
             staff): ``show_gear_source`` in the serializer context. An onlooker never learns
             from it that a ring is enchanted.
           readOnly: true
+        nudge_source:
+          type: string
+          nullable: true
+          description: |-
+            For a held nudge, which part of the cast offers it: technique, signature or vow
+            (``NudgeSource``, #5347). None for a condition that is not waiting for an answer.
+          readOnly: true
+        nudge_source_name:
+          type: string
+          nullable: true
+          description: |-
+            For a held nudge, the signature's or vow perk's name ("" for the technique itself).
+            None for a condition that is not waiting for an answer (#5347).
+          readOnly: true
       required:
       - applied_at
       - awaiting_consent
@@ -56402,6 +56416,8 @@ components:
       - is_visible_to_others
       - max_stacks
       - name
+      - nudge_source
+      - nudge_source_name
       - rounds_remaining
       - severity
       - severity_scale

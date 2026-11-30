@@ -33419,6 +33419,16 @@ export interface components {
        *     from it that a ring is enchanted.
        */
       readonly source_description: string;
+      /**
+       * @description For a held nudge, which part of the cast offers it: technique, signature or vow
+       *     (``NudgeSource``, #5347). None for a condition that is not waiting for an answer.
+       */
+      readonly nudge_source: string | null;
+      /**
+       * @description For a held nudge, the signature's or vow perk's name ("" for the technique itself).
+       *     None for a condition that is not waiting for an answer (#5347).
+       */
+      readonly nudge_source_name: string | null;
     };
     /** @description Serializer for condition stages. */
     ConditionStage: {

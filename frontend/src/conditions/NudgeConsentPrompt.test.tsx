@@ -20,6 +20,8 @@ const NUDGE = {
   source_technique_name: 'Mending Light',
   source_technique_is_mend: true,
   source_vow_name: 'Hands That Lift',
+  nudge_source: 'vow',
+  nudge_source_name: 'Hands That Lift',
   awaiting_consent: true,
 } as unknown as ConditionInstance;
 
@@ -66,6 +68,55 @@ describe('NudgeConsentPrompt', () => {
     const card = await screen.findByTestId('nudge-consent-41');
     expect(card).toHaveTextContent('Decline, and the rest of the cast stays.');
     expect(card).not.toHaveTextContent('keep the heal');
+  });
+
+  it("names the technique when the technique's own condition is the nudge", async () => {
+    vi.mocked(useDispatchPlayerAction).mockReturnValue({
+      mutate: vi.fn(),
+      isPending: false,
+    } as unknown as ReturnType<typeof useDispatchPlayerAction>);
+    vi.mocked(fetchAwaitingConsentConditions).mockResolvedValue([
+      {
+        ...NUDGE,
+        name: 'Charmed',
+        source_character_name: 'Ysmay',
+        source_technique_name: 'Honeyed Words',
+        source_technique_is_mend: false,
+        nudge_source: 'technique',
+        nudge_source_name: '',
+      } as unknown as ConditionInstance,
+    ]);
+
+    renderWithProviders(<NudgeConsentPrompt characterId={7} />);
+
+    const card = await screen.findByTestId('nudge-consent-41');
+    expect(card).toHaveTextContent("Ysmay's Honeyed Words reached you and offers Charmed.");
+    expect(card).not.toHaveTextContent('vow perk');
+  });
+
+  it('names the signature when the caster signature offers the nudge', async () => {
+    vi.mocked(useDispatchPlayerAction).mockReturnValue({
+      mutate: vi.fn(),
+      isPending: false,
+    } as unknown as ReturnType<typeof useDispatchPlayerAction>);
+    vi.mocked(fetchAwaitingConsentConditions).mockResolvedValue([
+      {
+        ...NUDGE,
+        name: 'Hungry for Her',
+        source_character_name: 'Ysmay',
+        source_technique_name: 'Honeyed Words',
+        source_technique_is_mend: false,
+        nudge_source: 'signature',
+        nudge_source_name: "Wolf's Hunger",
+      } as unknown as ConditionInstance,
+    ]);
+
+    renderWithProviders(<NudgeConsentPrompt characterId={7} />);
+
+    const card = await screen.findByTestId('nudge-consent-41');
+    expect(card).toHaveTextContent(
+      "Ysmay's Honeyed Words reached you. Their signature Wolf's Hunger also offers Hungry for Her."
+    );
   });
 
   it('renders nothing when no nudge is waiting', async () => {
