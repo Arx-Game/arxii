@@ -796,7 +796,11 @@ back to the SCENE_ADAPTIVE pipeline).
 
 The web execution path re-validates the chosen candidate pair server-side via
 `get_treatment_candidates`, so a client cannot fabricate a treatment/effect
-pair that evades scene, engagement, or bond gating.
+pair that evades scene, engagement, or bond gating. A pair that is not a candidate is
+refused with the reason `treatment_refusal(...)` reads from `_treatment_preflight`, the one
+gate sequence `perform_treatment` also runs, so the refusal text is the exception's own
+`user_message` (for example `TreatmentParentMismatch`); the general "not available" line is
+only for a pair no gate refuses (#5363).
 
 See ADR-0048 for the rationale behind the custom-action-resolver registry.
 

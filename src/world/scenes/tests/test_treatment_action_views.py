@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APIClient
@@ -20,6 +20,7 @@ from rest_framework.test import APIClient
 from evennia_extensions.factories import AccountFactory, CharacterFactory, ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.conditions.constants import TreatmentTargetKind
+from world.conditions.exceptions import TreatmentParentMismatch
 from world.conditions.factories import (
     ConditionInstanceFactory,
     ConditionTemplateFactory,
@@ -146,12 +147,14 @@ class TreatConditionActionViewTests(TestCase):
         "world.mechanics.engagement.CharacterEngagement.objects.filter",
         return_value=MagicMock(exists=MagicMock(return_value=False)),
     )
+    @tag("regression")
     def test_rejects_fabricated_treatment_pair(
         self,
         mock_engagement_filter: MagicMock,
         mock_scene_participant: MagicMock,
     ) -> None:
-        """POST a treatment_id + instance that is NOT a valid candidate -> 400.
+        """Regression for #5363. POST a treatment_id + instance that is NOT a valid candidate
+        -> 400 carrying the exception's own refusal, not a general line another path wrote.
 
         A TreatmentTemplate whose target_condition doesn't match the instance's
         condition means get_treatment_candidates returns no match for that pair.
@@ -170,7 +173,7 @@ class TreatConditionActionViewTests(TestCase):
         assert response.status_code == status.HTTP_400_BAD_REQUEST
         assert "treatment" in response.data
         treatment_msg = _field_messages(response.data["treatment"])
-        assert any("not available for this target" in m for m in treatment_msg), treatment_msg
+        assert treatment_msg == [TreatmentParentMismatch.user_message], treatment_msg
 
     @patch("world.conditions.services._scene_participant", return_value=True)
     @patch(

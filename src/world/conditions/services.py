@@ -62,6 +62,7 @@ from world.conditions.constants import (
     StackBehavior,
     TreatmentTargetKind,
 )
+from world.conditions.exceptions import TreatmentError
 from world.conditions.models import (
     BreathHoldConfig,
     BreathHoldDurationAward,
@@ -5534,6 +5535,59 @@ def _treatment_gate_duplicate(
         raise TreatmentAlreadyAttempted
 
 
+def _treatment_preflight(  # noqa: PLR0913 - the gates' own inputs, one each
+    treatment: TreatmentTemplate,
+    target_effect: "ConditionInstance | PendingAlteration",
+    helper_sheet: "CharacterSheet",
+    target_sheet: "CharacterSheet",
+    scene: "Scene",
+    bond_thread: "Thread | None",
+    *,
+    skip_engagement_gate: bool = False,
+) -> None:
+    """Run every gate a treatment passes before it rolls, in order; the first to refuse raises.
+
+    ``perform_treatment`` runs this, and ``treatment_refusal`` reads from it why a pair a
+    client submitted is not a candidate, so both name the same reason.
+    """
+    helper = helper_sheet.character
+    target = target_sheet.character
+    _treatment_gate_type_match(treatment, target_effect)
+    _treatment_gate_parent_match(treatment, target_effect)
+    _treatment_gate_bond(treatment, bond_thread, helper_sheet, target_sheet)
+    _treatment_gate_scene(treatment, scene, helper, target)
+    _treatment_gate_engagement(helper, target, skip_engagement_gate)
+    _treatment_gate_duplicate(treatment, helper_sheet, target_sheet, scene, target_effect)
+
+
+def treatment_refusal(
+    treatment: TreatmentTemplate,
+    target_effect: "ConditionInstance | PendingAlteration",
+    helper_sheet: "CharacterSheet",
+    target_sheet: "CharacterSheet",
+    scene: "Scene",
+) -> TreatmentError | None:
+    """The refusal a treatment would meet for this pair, or None when no gate refuses it.
+
+    For a caller that holds a pair a client submitted and must say why it is not offered
+    (#5363). The bond is the helper's own thread anchored to the patient, found as
+    ``get_treatment_candidates`` finds it.
+    """
+    from world.magic.models import Thread  # noqa: PLC0415
+
+    bond_thread = None
+    if treatment.requires_bond:
+        threads = list(Thread.objects.filter(owner=helper_sheet, retired_at__isnull=True))
+        bond_thread = _find_bond_thread(threads, target_sheet)
+    try:
+        _treatment_preflight(
+            treatment, target_effect, helper_sheet, target_sheet, scene, bond_thread
+        )
+    except TreatmentError as exc:
+        return exc
+    return None
+
+
 def _treatment_debit_resonance(
     treatment: TreatmentTemplate,
     helper_sheet: "CharacterSheet",
@@ -5881,12 +5935,15 @@ def perform_treatment(  # noqa: PLR0913
     helper = helper_sheet.character
     target = target_sheet.character
 
-    _treatment_gate_type_match(treatment, target_effect)
-    _treatment_gate_parent_match(treatment, target_effect)
-    _treatment_gate_bond(treatment, bond_thread, helper_sheet, target_sheet)
-    _treatment_gate_scene(treatment, scene, helper, target)
-    _treatment_gate_engagement(helper, target, skip_engagement_gate)
-    _treatment_gate_duplicate(treatment, helper_sheet, target_sheet, scene, target_effect)
+    _treatment_preflight(
+        treatment,
+        target_effect,
+        helper_sheet,
+        target_sheet,
+        scene,
+        bond_thread,
+        skip_engagement_gate=skip_engagement_gate,
+    )
 
     resonance_spent = _treatment_debit_resonance(treatment, helper_sheet, bond_thread)
 
