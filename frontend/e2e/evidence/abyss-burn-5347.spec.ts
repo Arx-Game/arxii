@@ -387,6 +387,22 @@ test.describe('A mage adds the Abyss to a cast (#5347)', () => {
     await banner.scrollIntoViewIfNeeded();
     await shot(testInfo, '03a-compulsion-card.png', banner);
     await shot(testInfo, '03b-combat-panel.png', page);
+
+    // Severity is the struggle meter (#5353): the condition's own page draws it as a bar.
+    await page
+      .locator('[data-testid^="condition-badge-"]')
+      .filter({ has: page.locator(`[aria-label*="${seed.compelled_condition_name}"]`) })
+      .or(page.getByRole('button', { name: new RegExp(seed.compelled_condition_name) }))
+      .first()
+      .click();
+    const meter = page.getByRole('meter', { name: 'Severity' });
+    await expect(meter).toBeVisible({ timeout: 15000 });
+    const now = Number(await meter.getAttribute('aria-valuenow'));
+    const max = Number(await meter.getAttribute('aria-valuemax'));
+    expect(now).toBeGreaterThan(0);
+    expect(max).toBeGreaterThanOrEqual(now);
+    await expect(page.getByTestId('condition-modal-severity')).toContainText(`${now} / ${max}`);
+    await shot(testInfo, '03c-severity-bar.png', page.getByRole('dialog'));
   });
 
   test('screen 4: the patient answers a nudge a vow perk offered, accepting one and declining the other', async ({
