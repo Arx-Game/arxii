@@ -266,7 +266,7 @@ test.describe('A mage adds the Abyss to a cast (#5347)', () => {
     // Devotion alone are worth less.
     const power = page.getByTestId('cast-power');
     await expect(power.getByTestId('cast-power-line-technique')).toContainText(seed.technique_name);
-    await expect(power.getByTestId('cast-power-line-pull')).toContainText('Tier 1');
+    // The seeded pull gives a bonus to the roll, not power, so the power lines carry no pull line.
     const kindled = power.getByTestId('cast-power-line-kindled');
     await expect(kindled).toContainText(`Kindled ${seed.devotion_name}, whole`);
     await expect(kindled).toContainText('+6');
@@ -325,7 +325,7 @@ test.describe('A mage adds the Abyss to a cast (#5347)', () => {
     expect(lines.length, 'a line for what landed from the surplus').toBeGreaterThanOrEqual(2);
     expect(lines.slice(1).join(' ')).toContain(seed.devotion_name);
     expect(technique?.power_line ?? '').toMatch(
-      /^\d+ technique, \+\d+ pull, \+6 kindled, \+\d+ burned \(\d+ \w+, \d+ \w+ power\)\.$/
+      /^\d+ technique, \+6 kindled, \+\d+ burned \(\d+ \w+, \d+ \w+ power\)\.$/
     );
 
     // What she reads on the page.

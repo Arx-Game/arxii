@@ -4460,7 +4460,6 @@ ABYSS_ROOM = "The Cinderwell Hall"
 ABYSS_SCENE = "Embers on the Cinderwell Road"
 ABYSS_CASTER = "Ysmay Cinderwell"
 ABYSS_TECHNIQUE = "Ember Lash"
-ABYSS_SKILL = "Ember Craft"
 ABYSS_THREAD = "Ember Strand"
 ABYSS_DEVOTION_BALANCE = 14
 ABYSS_CRUELTY_BALANCE = 9
@@ -4640,35 +4639,28 @@ def _abyss_caster_thread(sheet: CharacterSheet, resonances: dict[str, Resonance]
     """
     from world.magic.constants import EffectKind, TargetKind  # noqa: PLC0415
     from world.magic.factories import (  # noqa: PLC0415
-        CharacterThreadWeavingUnlockFactory,
         ThreadPullEffectFactory,
         ThreadResonanceFactory,
-        ThreadWeavingUnlockFactory,
     )
-    from world.magic.models import Thread  # noqa: PLC0415
+    from world.magic.models import Gift, Thread  # noqa: PLC0415
     from world.magic.services.thread_rows import refresh_leading_resonance  # noqa: PLC0415
     from world.magic.services.threads import weave_thread  # noqa: PLC0415
-    from world.skills.factories import MagicSkillFactory  # noqa: PLC0415
-    from world.traits.models import CharacterTraitValue  # noqa: PLC0415
 
-    thread = Thread.objects.filter(owner=sheet, retired_at__isnull=True).first()
+    gift = Gift.objects.get(name="Cinderheart")
+    thread = Thread.objects.filter(
+        owner=sheet, retired_at__isnull=True, target_kind=TargetKind.GIFT
+    ).first()
     if thread is None:
-        skill = MagicSkillFactory(name=ABYSS_SKILL)
-        CharacterTraitValue.objects.update_or_create(
-            character=sheet, trait=skill, defaults={"value": 10}
-        )
+        # A Gift thread is always part of a cast of that Gift's techniques, so the pull counts.
         ThreadPullEffectFactory(
-            target_kind=TargetKind.TRAIT,
+            target_kind=TargetKind.GIFT,
             resonance=resonances["Devotion"],
             tier=1,
             flat_bonus_amount=4,
             effect_kind=EffectKind.FLAT_BONUS,
         )
-        unlock = ThreadWeavingUnlockFactory(target_kind=TargetKind.TRAIT, unlock_trait=skill)
-        CharacterThreadWeavingUnlockFactory(character=sheet, unlock=unlock)
-        sheet.character.weaving_unlocks.invalidate()
         thread = weave_thread(
-            sheet, TargetKind.TRAIT, skill, resonances["Devotion"], name=ABYSS_THREAD
+            sheet, TargetKind.GIFT, gift, resonances["Devotion"], name=ABYSS_THREAD
         )
     ThreadResonanceFactory(thread=thread, resonance=resonances["Devotion"], amount=8)
     ThreadResonanceFactory(thread=thread, resonance=resonances["Cruelty"], amount=2)
@@ -4740,7 +4732,9 @@ def _abyss_build_caster(
             name=ABYSS_TECHNIQUE,
             gift=gift,
             intensity=20,
-            control=22,
+            # Runtime control adds the intensity tier's control on top, so control 12 runs as
+            # 2 more than her runtime intensity: 2 spare control.
+            control=12,
             anima_cost=1,
             effect_type=BinaryEffectTypeFactory(),
             damage_profile=False,
@@ -5050,7 +5044,7 @@ def seed_abyss_burn_spec(*, username: str) -> AbyssBurnSeed:
 
     *username*'s account plays Ysmay Cinderwell, 70 percent Primal and 30 percent Abyssal, in
     a running scene. Her thread holds 8 Devotion (Primal, leading) and 2 Cruelty (Abyssal); she
-    holds 14 Devotion and 9 Cruelty. Her technique channels 20 intensity at control 22, so a
+    holds 14 Devotion and 9 Cruelty. Her technique channels 20 intensity at control 12, so a
     burn's ceiling is 10 and spare control 2. No fight runs in her room, so a cast past safe
     pays the surplus (a scene with no encounter pays).
 
