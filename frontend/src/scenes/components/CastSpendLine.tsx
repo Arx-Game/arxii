@@ -55,19 +55,29 @@ const CARD_STYLES: Record<PlaceLineData['card_style'], string | undefined> = {
   harm: cn('font-semibold', placeHintTone('second')),
 };
 
+/** One roll's block on the cast card. */
+interface PlaceRoll {
+  /** Tells two blocks that read the same apart: the roll's order and its opening line. */
+  key: string;
+  result: string | null;
+  lines: PlaceLineData[];
+}
+
 /**
  * The lines split into rolls, in the server's order: each roll starts at its resist line,
  * which becomes the block's `result`.
  */
-function placeRolls(lines: PlaceLineData[]): { result: string | null; lines: PlaceLineData[] }[] {
-  const rolls: { result: string | null; lines: PlaceLineData[] }[] = [];
+function placeRolls(lines: PlaceLineData[]): PlaceRoll[] {
+  const rolls: PlaceRoll[] = [];
   for (const line of lines) {
+    const key = `${rolls.length}-${line.text}`;
+    const current = rolls.at(-1);
     if (line.text.startsWith(RESIST_PREFIX)) {
-      rolls.push({ result: line.text, lines: [] });
-    } else if (rolls.length === 0) {
-      rolls.push({ result: null, lines: [line] });
+      rolls.push({ key, result: line.text, lines: [] });
+    } else if (current === undefined) {
+      rolls.push({ key, result: null, lines: [line] });
     } else {
-      rolls[rolls.length - 1].lines.push(line);
+      current.lines.push(line);
     }
   }
   return rolls;
@@ -92,9 +102,9 @@ export function CastPlaceLines({
   }
   return (
     <div className="space-y-1.5 text-xs" data-testid="cast-place-lines">
-      {/* The list never reorders, so the position tells two equal blocks or lines apart. */}
-      {placeRolls(lines).map((roll, rollIndex) => (
-        <div key={rollIndex} className="space-y-0.5 rounded border border-muted p-2">
+      {/* The lists never reorder, so a position tells two equal blocks or lines apart. */}
+      {placeRolls(lines).map((roll) => (
+        <div key={roll.key} className="space-y-0.5 rounded border border-muted p-2">
           {roll.result !== null && <PlaceResultHeader title={techniqueName} result={roll.result} />}
           {roll.lines.map(({ text, card_style }, index) => (
             <p key={`${index}-${text}`} className={CARD_STYLES[card_style]}>

@@ -29,7 +29,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from django.db.models import F, FloatField
 from django.db.models.expressions import ExpressionWrapper
@@ -599,7 +599,7 @@ def _effective_params(row: KindlingSituation, resonance: Resonance) -> Situation
     ``PLACE_CHARGED`` reads the resonance's affinity."""
     params = row.params
     if row.situation == Situation.PLACE_CHARGED:
-        return replace(params, affinity=resonance.affinity)
+        return cast("SituationParams", replace(params, affinity=resonance.affinity))
     if row.situation in _FEELING_SITUATIONS and params.condition_property is None:
         return replace(params, condition_property=resonance.feeling)
     return params

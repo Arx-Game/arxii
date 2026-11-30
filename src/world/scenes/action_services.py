@@ -257,7 +257,7 @@ if TYPE_CHECKING:
     from world.magic.models import FuryTier, PendingAlteration, Resonance, Technique, Thread
     from world.magic.types import SoulfrayReveal
     from world.magic.types.power_ledger import PowerLedger
-    from world.magic.types.pull import CastPullDeclaration
+    from world.magic.types.pull import CastPullDeclaration, ResolvedPullEffect
     from world.roster.models import RosterTenure
     from world.scenes.boon_services import BoonAsk
     from world.scenes.place_models import Place
@@ -1196,6 +1196,19 @@ def _scene_is_high_stakes(action_request: SceneActionRequest) -> bool:
     ).exists()
 
 
+def _flat_bonus_of(resolved_effects: Sequence[ResolvedPullEffect]) -> int:
+    """The summed FLAT_BONUS of a pull's effects, the inactive ones left out."""
+    from world.magic.constants import EffectKind  # noqa: PLC0415
+
+    total = 0
+    for eff in resolved_effects:
+        if eff.inactive:
+            continue
+        if eff.kind == EffectKind.FLAT_BONUS:
+            total += eff.scaled_value or 0
+    return total
+
+
 def _charge_social_pull(
     *,
     action_request: SceneActionRequest,
@@ -1230,7 +1243,7 @@ def _charge_social_pull(
             (balance drained, anchor not in action, lock acquired, …). The caller
             (``respond_to_action_request``) catches these to degrade to a fizzle.
     """
-    from world.magic.constants import EffectKind, TargetKind  # noqa: PLC0415
+    from world.magic.constants import TargetKind  # noqa: PLC0415
     from world.magic.services.magic_skills import (  # noqa: PLC0415
         involved_trait_ids,
         technique_skill_term,
@@ -1285,12 +1298,7 @@ def _charge_social_pull(
         payers=declaration.payers(),
     )
 
-    pull_flat_bonus = 0
-    for eff in pull_result.resolved_effects:
-        if eff.inactive:
-            continue
-        if eff.kind == EffectKind.FLAT_BONUS:
-            pull_flat_bonus += eff.scaled_value or 0
+    pull_flat_bonus = _flat_bonus_of(pull_result.resolved_effects)
 
     # Stamp the charge guard + cached bonus so subsequent calls (multi-target)
     # return the same bonus without re-charging.
@@ -1427,6 +1435,25 @@ def _technique_modifier_collector(
     return _collect
 
 
+def _finish_uncast_pull(
+    action_request: SceneActionRequest,
+    pull_rolls: SocialPullRolls,
+    *,
+    pc_resists: bool,
+) -> None:
+    """Settle a pull's place resists when no cast follows it (#3771): a place's harm lands
+    now and the rolls are told."""
+    if not pull_rolls.place_resists:
+        return
+    if not (pc_resists or action_request.technique is None):
+        return
+    from world.magic.services.place_conditions import finish_place_resists  # noqa: PLC0415
+
+    finish_place_resists(
+        action_request.initiator_persona.character_sheet.character, pull_rolls.place_resists
+    )
+
+
 def _resolve_action_against_persona(  # noqa: PLR0913 - one target's inputs, keyword after two
     action_request: SceneActionRequest,
     target_persona: Persona,
@@ -1518,14 +1545,7 @@ def _resolve_action_against_persona(  # noqa: PLR0913 - one target's inputs, key
     pc_resists = _pc_resists(action_request, target_persona)
     favor = _scene_action_favor(action_request, pc_resists)
     pull_rolls = pull_rolls or SocialPullRolls()
-    if pull_rolls.place_resists and (pc_resists or action_request.technique is None):
-        # #3771: no cast follows this pull, so a place's harm lands now and the rolls
-        # are told.
-        from world.magic.services.place_conditions import (  # noqa: PLC0415
-            finish_place_resists,
-        )
-
-        finish_place_resists(character, pull_rolls.place_resists)
+    _finish_uncast_pull(action_request, pull_rolls, pc_resists=pc_resists)
     if pc_resists:
         result = _resolve_pc_resisting(
             action_request,

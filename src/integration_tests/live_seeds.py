@@ -617,7 +617,7 @@ def seed_charged_rooms_spec() -> ChargedRoomsSeed:
         invalidate_active_scene_cache(room)
         ScenePlaceStage.objects.filter(scene=scene).delete()
         for sheet in (sefa, orrin):
-            for instance in list(sheet.character.conditions.active()):
+            for instance in sheet.character.conditions.active():
                 if instance.place_room_id is not None:
                     remove_condition(sheet.character, instance.condition)
         reconcile_place_conditions(orrin, scene=scene)

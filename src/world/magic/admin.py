@@ -517,6 +517,11 @@ class AffinityInteractionAdminForm(forms.ModelForm):
 
     def clean(self) -> dict:
         cleaned = super().clean()
+        self._check_conditions(cleaned)
+        return cleaned
+
+    def _check_conditions(self, cleaned: dict) -> None:
+        """Add an error for each condition the pairing cannot use."""
         harm = cleaned.get("harm_condition")
         if harm is not None:
             for fault in _harm_condition_faults(harm):
@@ -530,7 +535,7 @@ class AffinityInteractionAdminForm(forms.ModelForm):
                     f"{fortified.name} needs a place condition: choose one, or clear the "
                     "Fortified condition.",
                 )
-            return cleaned
+            return
         faults = _place_condition_faults(place)
         if faults:
             self.add_error(
@@ -556,7 +561,7 @@ class AffinityInteractionAdminForm(forms.ModelForm):
                 f"{place.name} needs a Fortified condition: choose one, or clear the place "
                 "condition.",
             )
-            return cleaned
+            return
         faults = _fortified_condition_faults(fortified, place)
         if faults:
             self.add_error(
@@ -576,7 +581,6 @@ class AffinityInteractionAdminForm(forms.ModelForm):
                 f"{other.source_affinity.name} casters in {other.environment_affinity.name} "
                 "places.",
             )
-        return cleaned
 
 
 @admin.register(AffinityInteraction)
@@ -3913,7 +3917,19 @@ class KindledStrengthTierForm(forms.ModelForm):
 
     class Meta:
         model = KindledStrengthTier
-        fields = "__all__"  # noqa: DJ007 - the admin shows every authored column
+        fields = [
+            "rank",
+            "name",
+            "min_bond_tier",
+            "min_severity",
+            "pull_levels",
+            "give_in_max_depth",
+            "give_in_bonus_percent",
+            "give_in_ease_tenths",
+            "dig_deep_scale_percent",
+            "earn_percent",
+            "cast_power",
+        ]
         labels = {
             "name": "Strength",
             "min_bond_tier": "Reached by bond tier",
@@ -4318,7 +4334,29 @@ class ResonanceEnvironmentConfigForm(forms.ModelForm):
 
     class Meta:
         model = ResonanceEnvironmentConfig
-        fields = "__all__"  # noqa: DJ007 - the admin shows every authored column
+        fields = [
+            "base_coefficient",
+            "caster_power_scalar",
+            "balanced_band",
+            "backfire_base_difficulty_level",
+            "backfire_difficulty_per_magnitude_tenths",
+            "defile_degrade_per_cast",
+            "defile_spread_per_cast",
+            "defile_corruption_per_cast",
+            "resist_check_type",
+            "resist_fatigue_cost",
+            "substance_place_cap_pct",
+            "unmet_surroundings_penalty_pct",
+            "substance_related_share_pct",
+            "substance_power_cap",
+            "substance_call_up_anima",
+            "harvest_check_type",
+            "harvest_skill",
+            "harvest_thread_bonus",
+            "harvest_ap_cost",
+            "harvest_fatigue_cost",
+            "updated_by",
+        ]
         labels = {
             "resist_check_type": "Resist check",
             "resist_fatigue_cost": "Mental fatigue per resist",

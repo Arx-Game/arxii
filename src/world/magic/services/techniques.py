@@ -301,6 +301,17 @@ def _combat_burn_strain_units(character: ObjectDB, combat_burn_for: str) -> int:
     )
 
 
+def _cast_burn_units(
+    character: ObjectDB,
+    burn_result: ResonanceBurnResult | None,
+    combat_burn_for: str,
+) -> int:
+    """The strain units burning adds to a cast: its own pull's burn, else its combat pull's."""
+    if burn_result is not None:
+        return burn_result.strain_units
+    return _combat_burn_strain_units(character, combat_burn_for)
+
+
 def _build_resonance_involvements(  # noqa: PLR0913 - the cast plus its charged pull
     *,
     character: ObjectDB,
@@ -2378,11 +2389,7 @@ def use_technique(  # noqa: PLR0913
         runtime_intensity=stats.intensity,
         situation_ctx=situation_ctx,
     )
-    burn_units = (
-        burn_result.strain_units
-        if burn_result is not None
-        else _combat_burn_strain_units(character, combat_burn_for)
-    )
+    burn_units = _cast_burn_units(character, burn_result, combat_burn_for)
     if burn_units > 0:
         strain_power_bonus = _strain_power_bonus(
             effective_strain + burn_units, strain_config, strain_power_enabled

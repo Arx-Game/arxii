@@ -33,6 +33,7 @@ from world.scenes.constants import RoundStatus
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
+    from world.checks.types import CheckResult
     from world.combat.models import CombatEncounter, SurgeTuning
     from world.conditions.models import ConditionTemplate
     from world.magic.constants import PlaceStage
@@ -352,19 +353,7 @@ def _resolve_tuned_rally(
     participant: CombatParticipant, action: CombatRoundAction, surge_tuning: SurgeTuning
 ) -> None:
     """Apply the effects of a rally when its check is configured."""
-    from world.combat.constants import (  # noqa: PLC0415
-        RALLY_BASE_DIFFICULTY,
-        RALLY_GREAT_SUCCESS_LEVEL,
-    )
-    from world.combat.services.encounter.config import (  # noqa: PLC0415
-        get_social_maneuver_config,
-    )
-    from world.conditions.services import (  # noqa: PLC0415
-        apply_condition,
-        rally_target_instance,
-        record_rally_landed,
-    )
-    from world.magic.services.place_conditions import move_one_level  # noqa: PLC0415
+    from world.combat.constants import RALLY_BASE_DIFFICULTY  # noqa: PLC0415
 
     ally = action.rally_target
     place_condition, place_difficulty = _place_hold_on(ally) if ally is not None else (None, 0)
@@ -391,33 +380,7 @@ def _resolve_tuned_rally(
     named = action.rally_resonance if ally is not None else None
     kindled_tier = _kindled_tier_of(ally, named) if ally is not None and named else None
     if success_level >= 1 and ally is not None:
-        # The rally reaches whatever grips her, as the out-of-combat rally does (#4887):
-        # an Audere talked-down self it holds may change back once Audere ends.
-        reached = rally_target_instance(ally.character_sheet.character)
-        if reached is not None:
-            record_rally_landed(reached)
-        # Apply the designated success condition (Inspired) to the ally.
-        inspired = get_social_maneuver_config().rally_success_condition
-        if inspired is not None:
-            apply_condition(
-                ally.character_sheet.character,
-                inspired,
-                source_character=participant.character_sheet.character,
-                source_description="Rallied in combat.",
-            )
-
-        _grant_free_dig_deeps(participant, ally)
-
-        # Great success: restore morale to ally-side summon opponents.
-        if success_level >= RALLY_GREAT_SUCCESS_LEVEL:
-            _restore_ally_summon_morale(participant, success_level)
-
-        if place_condition is not None:
-            reached_stage = move_one_level(ally.character_sheet, place_condition)
-            if reached_stage is not None:
-                _tell_of_eased_hold(
-                    participant, ally, place_condition, reached_stage, rally_result.outcome
-                )
+        _land_rally(participant, ally, place_condition, rally_result)
     elif ally is not None:
         _tell_of_miss(
             participant, ally, rally_result.outcome, at_a_place=place_condition is not None
@@ -434,6 +397,54 @@ def _resolve_tuned_rally(
             resonance=named,
         )
         _kindle_rallied_resonance(participant, ally, named, rally_result.outcome)
+
+
+def _land_rally(
+    participant: CombatParticipant,
+    ally: CombatParticipant,
+    place_condition: ConditionTemplate | None,
+    rally_result: CheckResult,
+) -> None:
+    """What a successful Rally does for ``ally``, before the surge and the kindling."""
+    from world.combat.constants import RALLY_GREAT_SUCCESS_LEVEL  # noqa: PLC0415
+    from world.combat.services.encounter.config import (  # noqa: PLC0415
+        get_social_maneuver_config,
+    )
+    from world.conditions.services import (  # noqa: PLC0415
+        apply_condition,
+        rally_target_instance,
+        record_rally_landed,
+    )
+    from world.magic.services.place_conditions import move_one_level  # noqa: PLC0415
+
+    success_level = rally_result.success_level or 0
+    # The rally reaches whatever grips her, as the out-of-combat rally does (#4887):
+    # an Audere talked-down self it holds may change back once Audere ends.
+    reached = rally_target_instance(ally.character_sheet.character)
+    if reached is not None:
+        record_rally_landed(reached)
+    # Apply the designated success condition (Inspired) to the ally.
+    inspired = get_social_maneuver_config().rally_success_condition
+    if inspired is not None:
+        apply_condition(
+            ally.character_sheet.character,
+            inspired,
+            source_character=participant.character_sheet.character,
+            source_description="Rallied in combat.",
+        )
+
+    _grant_free_dig_deeps(participant, ally)
+
+    # Great success: restore morale to ally-side summon opponents.
+    if success_level >= RALLY_GREAT_SUCCESS_LEVEL:
+        _restore_ally_summon_morale(participant, success_level)
+
+    if place_condition is not None:
+        reached_stage = move_one_level(ally.character_sheet, place_condition)
+        if reached_stage is not None:
+            _tell_of_eased_hold(
+                participant, ally, place_condition, reached_stage, rally_result.outcome
+            )
 
 
 def _place_hold_on(ally: CombatParticipant) -> tuple[ConditionTemplate | None, int]:

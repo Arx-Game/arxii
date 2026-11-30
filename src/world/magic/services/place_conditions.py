@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from functools import partial
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import transaction
@@ -412,6 +412,19 @@ def _mark_laid(
     instance.save(update_fields=fields)
 
 
+def _move_to_stage(instance: ConditionInstance, stage: PlaceStage) -> None:
+    """Move a live place condition's severity to ``stage``. Fortified sets no severity."""
+    if stage == PlaceStage.FORTIFIED:
+        return
+    wanted = (
+        PLACE_SECOND_STAGE_SEVERITY if stage == PlaceStage.SECOND else PLACE_FIRST_STAGE_SEVERITY
+    )
+    if instance.severity < wanted:
+        advance_condition_severity(instance, wanted - instance.severity)
+    elif instance.severity > wanted:
+        decay_condition_severity(instance, instance.severity - wanted)
+
+
 def _lay(
     sheet: CharacterSheet,
     template: ConditionTemplate,
@@ -434,16 +447,7 @@ def _lay(
         if not applied.success or applied.instance is None:
             return
         instance = applied.instance
-    if stage != PlaceStage.FORTIFIED:
-        wanted = (
-            PLACE_SECOND_STAGE_SEVERITY
-            if stage == PlaceStage.SECOND
-            else PLACE_FIRST_STAGE_SEVERITY
-        )
-        if instance.severity < wanted:
-            advance_condition_severity(instance, wanted - instance.severity)
-        elif instance.severity > wanted:
-            decay_condition_severity(instance, instance.severity - wanted)
+    _move_to_stage(instance, stage)
     _mark_laid(sheet, instance, scene)
     hold_until_she_leaves(instance)
     if newly_carried and template.player_description:
@@ -723,8 +727,8 @@ def _compose(resisted: PlaceResist) -> tuple[PlaceLine, ...]:
 
 def _recomposed(resisted: PlaceResist, **changes: object) -> PlaceResist:
     """``resisted`` with ``changes`` applied and its lines composed again."""
-    changed = replace(resisted, **changes)
-    return replace(changed, toned_lines=_compose(changed))
+    changed = cast("PlaceResist", replace(resisted, **changes))
+    return cast("PlaceResist", replace(changed, toned_lines=_compose(changed)))
 
 
 def resists_for_cast(

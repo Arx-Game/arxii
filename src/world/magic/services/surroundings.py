@@ -150,6 +150,21 @@ def card_place_tests(
     return lines_cache[key]
 
 
+def _hint_texts_for(test: PlaceTest, *, own_cast: bool) -> list[str]:
+    """The lines one place test of the resonance's affinity reads, in order."""
+    affinity = test.pairing.source_affinity.name
+    if test.stage == PlaceStage.FORTIFIED:
+        return [_PLACE_FORTIFIED_LINE]
+    if test.stage == PlaceStage.FIRST:
+        return [_PLACE_DANGEROUS_LINE.format(affinity=affinity)]
+    texts = [_PLACE_SECOND_LINE.format(affinity=affinity)]
+    if own_cast and test.adds_on_failure:
+        texts.append(_PLACE_ADDS_LINE)
+    if test.harms_on_failure:
+        texts.append(_PLACE_HARMS_LINE)
+    return texts
+
+
 def place_hint_lines(
     tests: Sequence[PlaceTest],
     resonance: Resonance | None,
@@ -174,19 +189,7 @@ def place_hint_lines(
     for test in tests:
         if test.pairing.source_affinity_id != resonance.affinity_id:
             continue
-        affinity = test.pairing.source_affinity.name
-        texts: list[str] = []
-        if test.stage == PlaceStage.FORTIFIED:
-            texts.append(_PLACE_FORTIFIED_LINE)
-        elif test.stage == PlaceStage.FIRST:
-            texts.append(_PLACE_DANGEROUS_LINE.format(affinity=affinity))
-        else:
-            texts.append(_PLACE_SECOND_LINE.format(affinity=affinity))
-            if own_cast and test.adds_on_failure:
-                texts.append(_PLACE_ADDS_LINE)
-            if test.harms_on_failure:
-                texts.append(_PLACE_HARMS_LINE)
-        for text in texts:
+        for text in _hint_texts_for(test, own_cast=own_cast):
             lines.setdefault(text, PlaceStage(test.stage))
     return tuple(lines.items())
 
