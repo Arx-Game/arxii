@@ -203,6 +203,9 @@ class TechniqueUseResult:
     #: result carries the same ones.
     safe: SafeAmount | None = None
     containment_lines: tuple[str, ...] = ()
+    #: #5347: the name of the outcome tier the cast's containment roll landed in ("Partial
+    #: Success"), empty when the cast had no surplus or no containment roll was made.
+    containment_outcome: str = ""
     #: #5347: the cast's power in one sentence, "18 technique, +4 pull, +7 kindled, +13 burned
     #: (3 Devotion, 10 Cruelty power), +3 Abyssal edge."; the web cast result carries it.
     power_line: str = ""

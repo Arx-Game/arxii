@@ -860,6 +860,9 @@ class TechniqueResultSerializer(serializers.Serializer):
     # #5347: the sentences about the Abyss past the safe amount, the same ones telnet prints
     # (empty when the cast had no surplus).
     containment_lines = serializers.SerializerMethodField()
+    # #5347: the outcome tier the containment roll landed in ("Partial Success"), empty when
+    # the cast made no containment roll.
+    containment_outcome = serializers.SerializerMethodField()
     # #5347: the cast's power in one sentence ("18 technique, +4 pull, +7 kindled, +13 burned
     # (3 Devotion, 10 Cruelty power), +3 Abyssal edge."), empty when the cast has none.
     power_line = serializers.SerializerMethodField()
@@ -871,6 +874,14 @@ class TechniqueResultSerializer(serializers.Serializer):
         if not isinstance(obj, TechniqueUseResult):
             return ""
         return obj.power_line
+
+    @extend_schema_field(serializers.CharField())
+    def get_containment_outcome(self, obj: object) -> str:
+        from world.magic.types import TechniqueUseResult  # noqa: PLC0415
+
+        if not isinstance(obj, TechniqueUseResult):
+            return ""
+        return obj.containment_outcome
 
     @extend_schema_field(serializers.ListField(child=serializers.CharField()))
     def get_containment_lines(self, obj: object) -> list[str]:

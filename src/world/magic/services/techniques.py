@@ -1893,6 +1893,13 @@ def _surplus_draw(
     )
 
 
+def _containment_outcome_name(draw: SurplusDraw | None) -> str:
+    """The outcome tier the cast's one containment roll landed in; empty when it made none."""
+    if draw is None or draw.containment is None or draw.containment.outcome is None:
+        return ""
+    return draw.containment.outcome.name
+
+
 def _tell_containment(
     character: ObjectDB, safe: SafeAmount | None, draw: SurplusDraw | None
 ) -> tuple[str, ...]:
@@ -2027,6 +2034,7 @@ def _complete_technique_cast(  # noqa: PLR0913
         worth_by_affinity=preparation.worth_by_affinity,
         safe=preparation.safe,
         containment_lines=containment_lines,
+        containment_outcome=_containment_outcome_name(surplus_draw),
         power_line=_cast_power_line(preparation),
     )
     from world.magic.audere import maybe_create_audere_offer  # noqa: PLC0415
