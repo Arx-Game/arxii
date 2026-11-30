@@ -1971,33 +1971,6 @@ class FinalizeGMCharacterTests(TestCase):
         # Match the typed key (#2728), never the display label.
         assert entry.roster.roster_type == RosterType.AVAILABLE
 
-    def test_a_striking_feature_on_a_trait_is_written_and_one_on_a_marking_is_not(self) -> None:
-        """This path makes no markings, so a row on one has nothing to name (#5283)."""
-        from world.character_creation.models import DraftStrikingFeature
-        from world.character_creation.services import finalize_gm_character
-        from world.forms.factories import FormTraitFactory
-        from world.forms.services.striking import striking_features
-        from world.forms.tests.test_striking import make_quality_targets
-        from world.mechanics.services import get_modifier_total
-
-        targets = make_quality_targets()
-        eyes = FormTraitFactory(name="gm_eye_color", display_name="Eye Color")
-        draft = self._make_gm_draft()
-        scar = draft.markings.create(body_region="face", kind="scar", name="Burn scar")
-        DraftStrikingFeature.objects.create(draft=draft, trait=eyes, quality="allure")
-        DraftStrikingFeature.objects.create(draft=draft, marking=scar, quality="menace")
-
-        with self.assertLogs("world.character_creation.services", level="WARNING") as logs:
-            entry, _ = finalize_gm_character(draft)
-
-        sheet = entry.character_sheet
-        assert get_modifier_total(sheet, targets["allure"]) == 2
-        assert get_modifier_total(sheet, targets["menace"]) == 0
-        assert [(line.feature, line.qualities) for line in striking_features(sheet)] == [
-            ("Eye Color", ["Alluring"])
-        ]
-        assert any("marking that was not created" in line for line in logs.output)
-
     def test_stamps_gm_table_provenance(self) -> None:
         """The roster entry records GM_TABLE provenance + the authoring GM + table (#1506)."""
         from world.character_creation.services import finalize_gm_character

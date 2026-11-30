@@ -6,11 +6,20 @@ themselves, with nothing authored to stand for them; a character gets one striki
 feature free and each one after it costs 1 CG point; the same feature can be picked more
 than once; and on the sheet a feature keeps its value with the description after it in
 brackets.
+
+A second journey follows a striking feature onto a roll. Corvin has a Menacing burn scar
+and stares down the toll-keeper in Ravenna's scene while Maren watches. Menace counts on
+the roll, and the roll's line says "Striking feature": everyone who sees a roll reads its
+lines, and the name of a scar would let a stranger match two faces of one character.
 """
 
 from __future__ import annotations
 
-from evennia_extensions.factories import AccountFactory
+from decimal import Decimal
+import json
+
+from actions.constants import ActionBackend
+from evennia_extensions.factories import AccountFactory, ObjectDBFactory
 from evennia_extensions.models import PlayerData
 from integration_tests.harness import JourneyCase
 from world.character_creation.services import finalize_character
@@ -18,9 +27,16 @@ from world.character_creation.tests.finalization_fixtures import (
     DEFAULT_STATS,
     FinalizationTestMixin,
 )
+from world.checks.factories import CheckTypeFactory, ConsequenceFactory
+from world.checks.test_helpers import force_check_outcome
+from world.conditions.factories import CapabilityTypeFactory
+from world.forms.constants import MarkingKind, StrikingQuality
 from world.forms.factories import FormTraitFactory, FormTraitOptionFactory
 from world.forms.models import FormMarking, SpeciesFormTrait
+from world.forms.services.markings import grant_marking
+from world.forms.services.striking import add_striking_feature, striking_features
 from world.forms.tests.test_striking import make_quality_targets
+from world.gm.factories import GMProfileFactory, GMTableFactory
 from world.items.constants import BodyRegion, EquipmentLayer
 from world.items.factories import (
     EquippedItemFactory,
@@ -28,9 +44,23 @@ from world.items.factories import (
     ItemTemplateFactory,
     TemplateSlotFactory,
 )
+from world.magic.factories import TechniqueCapabilityGrantFactory, TechniqueFactory
+from world.mechanics.factories import (
+    ApplicationFactory,
+    ChallengeApproachFactory,
+    ChallengeTemplateConsequenceFactory,
+    ChallengeTemplateFactory,
+    PropertyFactory,
+    SituationInstanceFactory,
+)
+from world.mechanics.models import ChallengeInstance, ModifierTarget
 from world.mechanics.services import get_modifier_breakdown, get_modifier_total
 from world.roster.factories import RosterTenureFactory
 from world.roster.models import RosterEntry
+from world.scenes.interaction_services import get_active_scene
+from world.scenes.tests.cast_test_helpers import grant_technique
+from world.seeds.checks import seed_check_resolution_tables
+from world.traits.models import CheckOutcome, ResultChart
 
 ROWS_URL = "/api/character-creation/draft-striking-features/"
 MARKINGS_URL = "/api/character-creation/draft-markings/"
@@ -180,3 +210,143 @@ class StrikingFeatureJourney(FinalizationTestMixin, JourneyCase):
                 {"feature": "Eye Color", "qualities": ["Alluring", "Menacing"]},
             ],
         )
+
+        # Telnet's sheet reads the feature the same way, typed as the character.
+        character = sheet.character
+        character.db_account = self.account
+        character.save()
+        told = self.telnet(character, "sheet")
+        self.assertIn("Eye Color: Grey (grey as a winter sea)", told)
+
+    def test_a_gm_made_character_keeps_a_feature_on_a_trait_and_not_on_a_marking(self) -> None:
+        """The GM finalize route makes no markings, so a row on one has nothing to name."""
+        gm = GMProfileFactory()
+        table = GMTableFactory(gm=gm)
+        self.account = gm.account
+        self.client = self.api(self.account)
+        draft = self._draft()
+        scar = self._add_marking("Burn scar", BodyRegion.FACE)
+        self._add_row(trait=self.eyes.id, quality="allure")
+        self._add_row(marking=scar, quality="menace")
+
+        with self.assertLogs("world.character_creation.services", level="WARNING") as logs:
+            response = self.client.post(
+                f"/api/character-creation/drafts/{draft.pk}/finalize-gm/",
+                {"target_table": table.pk, "story_title": "The Toll Road"},
+                format="json",
+            )
+        self.assertEqual(response.status_code, 201, response.content)
+
+        sheet = RosterEntry.objects.get(pk=response.data["roster_entry_id"]).character_sheet
+        self.assertEqual(get_modifier_total(sheet, self.targets["allure"]), 2)
+        self.assertEqual(get_modifier_total(sheet, self.targets["menace"]), 0)
+        self.assertEqual(
+            [(line.feature, line.qualities) for line in striking_features(sheet)],
+            [("Eye Color", ["Alluring"])],
+        )
+        self.assertTrue(
+            any("names a marking that was not created" in line for line in logs.output),
+            logs.output,
+        )
+
+
+class AStrikingFeatureOnARollIsNotNamed(JourneyCase):
+    """Corvin stares the toll-keeper down in Ravenna's scene; Maren watches."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        seed_check_resolution_tables()
+        ResultChart.clear_cache()
+        ModifierTarget.clear_trait_cache()
+        # Staff point the menace modifier at the check it plays into.
+        self.intimidation = CheckTypeFactory(name="Intimidation")
+        menace = make_quality_targets()["menace"]
+        menace.target_check_type = self.intimidation
+        menace.save(update_fields=["target_check_type"])
+        self.room = self.make_room("The Toll Gate")
+        self.corvin = self.make_player("Corvin", room=self.room)
+        self.maren = self.make_player("Maren", room=self.room)
+        self.ravenna = self.make_player("Ravenna", room=self.room)
+        self.telnet(self.ravenna, "scene start")
+        self.telnet(self.maren, "pose settles in to watch.")
+        scar = grant_marking(
+            self.corvin.sheet_data,
+            body_region=BodyRegion.FACE,
+            kind=MarkingKind.SCAR,
+            name="Burn scar",
+        )
+        add_striking_feature(self.corvin.sheet_data, quality=StrikingQuality.MENACING, marking=scar)
+        looming = CapabilityTypeFactory(name="Looming")
+        prop = PropertyFactory(name="cowed")
+        template = ChallengeTemplateFactory(name="The Toll-keeper", severity_level=1)
+        template.properties.add(prop)
+        ChallengeTemplateConsequenceFactory(
+            challenge_template=template,
+            consequence=ConsequenceFactory(
+                outcome_tier=CheckOutcome.objects.get(name="Failure"),
+                label="He does not blink.",
+            ),
+        )
+        self.approach = ChallengeApproachFactory(
+            challenge_template=template,
+            application=ApplicationFactory(
+                name="Stare Him Down", capability=looming, target_property=prop
+            ),
+            check_type=self.intimidation,
+            display_name="Stare him down",
+            action_template=None,
+        )
+        self.toll_keeper = ChallengeInstance.objects.create(
+            template=template,
+            location=self.room,
+            target_object=ObjectDBFactory(db_key="the toll-keeper", location=self.room),
+            situation_instance=SituationInstanceFactory(
+                location=self.room, scene=get_active_scene(self.room)
+            ),
+            is_active=True,
+            is_revealed=True,
+        )
+        presence = TechniqueFactory(name="Heavy Silence", damage_profile=False)
+        TechniqueCapabilityGrantFactory(
+            technique=presence,
+            capability=looming,
+            base_value=5,
+            intensity_multiplier=Decimal(0),
+        )
+        grant_technique(self.corvin.sheet_data.primary_persona, presence)
+
+    def tearDown(self) -> None:
+        ModifierTarget.clear_trait_cache()
+        super().tearDown()
+
+    def _roll_as_read_by(self, character) -> dict:
+        """The stored roll, as ``character``'s player reads it over REST."""
+        response = self.api(self.account_of(character)).get("/api/checks/consequence-outcomes/")
+        self.assertEqual(response.status_code, 200, response.content)
+        (outcome,) = response.json()["results"]
+        return outcome
+
+    def test_the_rolls_line_says_striking_feature_to_him_and_to_her(self) -> None:
+        with force_check_outcome(CheckOutcome.objects.get(name="Failure")):
+            response = self.api(self.account_of(self.corvin)).post(
+                f"/api/actions/characters/{self.corvin.pk}/dispatch/",
+                {
+                    "ref": {
+                        "backend": ActionBackend.CHALLENGE,
+                        "challenge_instance_id": self.toll_keeper.pk,
+                        "approach_id": self.approach.pk,
+                    },
+                    "kwargs": {},
+                },
+                format="json",
+            )
+        self.assertEqual(response.status_code, 200, response.content)
+
+        his = self._roll_as_read_by(self.corvin)
+        hers = self._roll_as_read_by(self.maren)
+        for reader in (his, hers):
+            lines = [(m["source_kind"], m["source_label"], m["value"]) for m in reader["modifiers"]]
+            # Menace counted on the roll, under the kind of source it is.
+            self.assertIn(("character", "Striking feature", 2), lines)
+            # The scar's name is nowhere in what the roll's readers are sent.
+            self.assertNotIn("Burn scar", json.dumps(reader))
