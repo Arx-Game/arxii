@@ -174,6 +174,8 @@ class RedemptionIsSlowedToo(JourneyCase):
     def setUp(self) -> None:
         super().setUp()
         self.celestial, _primal, self.abyssal = ensure_conversion_pairs()
+        self.celestial.other_affinity_gain_floor_percent = 5
+        self.celestial.save()
         Affinity.objects.clear_cache()
         AffinityInteraction.objects.clear_cache()
         self.ruin = ResonanceFactory(name="Ruin", affinity=self.abyssal)
@@ -206,6 +208,8 @@ class RedemptionIsSlowedToo(JourneyCase):
             self.ysmay, f"ritual Ritual of Falling target_affinity={self.celestial.pk}"
         )
 
+        # The rite's only line is this one: the game does not tell her how much turned, so the
+        # amount is read from what she holds.
         self.assertIn("You perform Ritual of Falling.", told)
         dawnlight = CharacterResonance.objects.get(
             character_sheet=self.sheet, resonance=self.dawnlight
@@ -300,6 +304,7 @@ class AMoonThatForcesTheChangePaysNothing(_ControlLossCase):
         self.battle_form.save()
 
     def test_the_moon_changes_her_and_she_is_paid_nothing(self) -> None:
+        self.watch(self.wynn)
         with (
             self.captureOnCommitCallbacks(execute=True),
             _night_full_moon(),
@@ -318,3 +323,5 @@ class AMoonThatForcesTheChangePaysNothing(_ControlLossCase):
             ).exists()
         )
         self.assertFalse(ResonanceGrant.objects.filter(character_sheet=self.sheet).exists())
+        # The game announces no payment, so there is no line to read: she is told of no gain.
+        self.assertNotTold(self.wynn, "resonance")
