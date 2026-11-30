@@ -984,6 +984,22 @@ class CastEndpointTestCase(APITestCase):
         assert response.data["detail"] == "Active scene not found."
         assert not SceneActionRequest.objects.filter(scene=elsewhere).exists()
 
+    @tag("regression")
+    def test_plain_action_naming_a_scene_in_another_room_is_refused(self) -> None:
+        """Regression for #3771. An action with no technique accepted the id of any
+        running scene."""
+        elsewhere = SceneFactory(room=RoomProfileFactory().objectdb)
+        data = {
+            "scene": elsewhere.pk,
+            "initiator_persona": self.persona.pk,
+            "target_persona": self.target_persona.pk,
+            "action_key": "intimidate",
+        }
+        response = self.client.post(reverse("sceneactionrequest-list"), data, format="json")
+        assert response.status_code == status.HTTP_404_NOT_FOUND, response.data
+        assert response.data["detail"] == "Active scene not found."
+        assert not SceneActionRequest.objects.filter(scene=elsewhere).exists()
+
     def test_unauthenticated_cast_returns_403(self) -> None:
         """Unauthenticated request → 403 (session auth returns forbidden, not 401)."""
         self.client.force_authenticate(user=None)

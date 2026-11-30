@@ -4910,8 +4910,8 @@ does not abort the cast. Every refusal is told to the caster with the exception'
 `user_message` once the cast commits (#3771): a party who is not in the scene, a second
 attempt, a cost the caster cannot pay, or a required bond the caster lacks. A target that
 carries nothing the treatment applies to is skipped without a message. The web cast
-endpoint, and an action request that carries a technique, accept a running scene only when
-the caster stands in its room, or the scene has no room; any other scene id gets the same
+endpoint and the action-request create accept a running scene only when the acting
+character stands in its room, or the scene has no room; any other scene id gets the same
 404 "Active scene not found." as one that is not running (`action_views._running_scenes`,
 #3771). A standalone
 cast made in the scene's room joins its caster to the scene before the treatments run

@@ -122,17 +122,14 @@ class SceneActionRequestPagination(PageNumberPagination):
     page_size = 20
 
 
-def _running_scenes(initiator_persona: Persona, *, casting: bool) -> QuerySet[Scene]:
-    """The running scenes a client may name for this persona's action.
+def _running_scenes(initiator_persona: Persona) -> QuerySet[Scene]:
+    """The running scenes a client may name for this persona's action or cast.
 
-    A cast names only the scene in the caster's room, or one with no room to stand in, as
-    posing treats it (#3771).
+    Only the scene in the character's room, or one with no room to stand in, as posing
+    treats it (#3771).
     """
-    scenes = Scene.objects.filter(is_active=True)
-    if not casting:
-        return scenes
     room_id = initiator_persona.character_sheet.character.db_location_id
-    return scenes.filter(Q(location__isnull=True) | Q(location_id=room_id))
+    return Scene.objects.filter(Q(location__isnull=True) | Q(location_id=room_id), is_active=True)
 
 
 def _scene_not_found() -> Response:
@@ -484,10 +481,7 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
         selected_initiator = get_object_or_404(Persona, pk=initiator_persona_id)
         initiator_persona = active_persona_for_sheet(selected_initiator.character_sheet)
         try:
-            # An action carrying a technique casts it, so it takes the cast's room rule.
-            scene = _running_scenes(initiator_persona, casting=technique_id is not None).get(
-                pk=scene_id
-            )
+            scene = _running_scenes(initiator_persona).get(pk=scene_id)
         except Scene.DoesNotExist:
             return _scene_not_found()
 
@@ -842,7 +836,7 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
         selected_initiator = get_object_or_404(Persona, pk=initiator_persona_id)
         initiator_persona = active_persona_for_sheet(selected_initiator.character_sheet)
         try:
-            scene = _running_scenes(initiator_persona, casting=True).get(pk=scene_id)
+            scene = _running_scenes(initiator_persona).get(pk=scene_id)
         except Scene.DoesNotExist:
             return _scene_not_found()
 

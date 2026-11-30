@@ -66,7 +66,7 @@ cast into any running scene, wherever their character stood; telnet and the regi
 action derive the scene from the actor's room, so only REST had the hole. For each such id
 the diff reads, name the check that ties it to the actor (the scene's `location_id`
 against the character's `db_location_id`, or participation), and check every route that
-takes the same id (here `cast/` and the action-request create that carries a technique).
+takes the same id (here `cast/` and the action-request create).
 A missing check is a blocker. The refusal should match the "not found" answer, so it does
 not confirm that a private scene exists.
 
