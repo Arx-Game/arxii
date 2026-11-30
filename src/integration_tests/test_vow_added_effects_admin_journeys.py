@@ -6,8 +6,11 @@ staff read back is what the row does, never free prose.
 
 - The summary reads in plain words, and a bare row says it adds nothing yet.
 - Editing a payload row changes the summary the next time it is read.
-- The authoring rules (#4581 clean() rules) surface in the admin: a behavior-altering
-  condition, a once-a-round row outside a fight, a damage row on an any-context effect.
+- The authoring rules (#4581 clean() rules) surface in the admin: a once-a-round row outside
+  a fight, a damage row on an any-context effect.
+- A behavior-altering condition saves: since #5347 (ADR-5347-C) it is held for the patient's
+  answer when the cast lands it, as the technique's own would be, so the row no longer
+  refuses it.
 - A good row saves, and its summary shows on its change page, the changelist, and the
   covenant role's own page.
 """
@@ -178,7 +181,9 @@ class StaffAuthorVowAddedEffectsInAdmin(JourneyCase):
                 data[f"{formset.prefix}-0-{name}"] = str(value)
         return data
 
-    def test_staff_cannot_save_a_behavior_altering_condition(self) -> None:
+    def test_staff_can_save_a_behavior_altering_condition(self) -> None:
+        """A vow perk's behavior-changing condition is held for her answer at cast time, the
+        same as the technique's own (#5347, ADR-5347-C), so staff may author one."""
         charm = ConditionTemplateFactory(
             name="Enthralled", category=ConditionCategoryFactory(alters_behavior=True)
         )
@@ -186,14 +191,11 @@ class StaffAuthorVowAddedEffectsInAdmin(JourneyCase):
 
         response = self.client.post(reverse("admin:arxii_vowaddedeffect_add"), data)
 
-        self.assertEqual(response.status_code, 200)
-        [applied] = [
-            inline.formset
-            for inline in response.context["inline_admin_formsets"]
-            if inline.formset.prefix == "applied_conditions"
-        ]
-        self.assertIn("condition", applied.forms[0].errors)
-        self.assertFalse(VowAddedEffect.objects.exists())
+        self.assertEqual(
+            response.status_code, 302, response.context and response.context.get("errors")
+        )
+        effect = VowAddedEffect.objects.get()
+        self.assertEqual([row.condition for row in effect.applied_conditions.all()], [charm])
 
     def test_staff_cannot_save_a_once_a_round_row_outside_a_fight(self) -> None:
         data = self.add_post(
