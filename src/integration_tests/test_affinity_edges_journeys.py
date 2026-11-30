@@ -181,7 +181,9 @@ class _AFightWhereAffinitiesMeet(_BurningResonance):
                 format="json",
             )
         self.assertEqual(response.status_code, 200, response.data)
-        with force_every_check_outcome(CheckOutcome.objects.get(name="Success")):
+        # A fight's strain roll is made once, as the cast resolves (#5347), so the round's
+        # rolls land Critical Success: every point of the burn is reached.
+        with force_every_check_outcome(CheckOutcome.objects.get(name="Critical Success")):
             resolve_round(self.encounter)
         action = CombatRoundAction.objects.get(participant__character_sheet=character.sheet_data)
         self.assertIsNotNone(action.interaction_id, "Her action left no log entry.")
