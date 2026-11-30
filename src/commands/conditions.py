@@ -146,7 +146,8 @@ class CmdNudge(ArxCommand):
         nudge decline [<condition>]
 
     A bare nudge lists the ones waiting for your answer. Accepting lets it take hold;
-    declining removes it and you keep the heal. Name the condition when more than one waits.
+    declining removes it and the rest of the cast stays, the heal included. Name the condition
+    when more than one waits.
     """
 
     key = "nudge"

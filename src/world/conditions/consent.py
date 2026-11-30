@@ -63,6 +63,14 @@ def needs_consent_hold(
     return sheet is not None and is_player_character(sheet)
 
 
+def _is_a_mend(technique: Technique | None) -> bool:
+    """Whether the cast that offered a nudge was a mend, by ``is_mend_technique``: the test the
+    web card's ``source_technique_is_mend`` reads, so telnet and the card say the same (#5347)."""
+    from world.magic.services.edges import is_mend_technique  # noqa: PLC0415
+
+    return technique is not None and is_mend_technique(technique)
+
+
 def held_nudges(
     bearer: ObjectDB,  # noqa: OBJECTDB_PARAM - any character that can be offered a nudge
 ) -> list[ConditionInstance]:
@@ -100,13 +108,17 @@ def hold_for_consent(
     _invalidate_condition_handler(bearer)
 
     healer = display_name_of(offered_by)
-    reached = "mended you" if is_mend_technique(technique) else "reached you"
+    mend = is_mend_technique(technique)
+    reached = "mended you" if mend else "reached you"
+    decline_note = (
+        "Decline, and you keep the heal." if mend else "Decline, and the rest of the cast stays."
+    )
     offer = f"{perk_name} also offers" if perk_name else "also offers"
     name = condition_display_name(instance)
     line = (
         f"{healer}'s {technique.name} {reached}. Their vow perk {offer} {name}. "
         f"Type 'nudge accept {name}' to accept it or 'nudge decline {name}' to decline it. "
-        "Decline, and you keep the heal."
+        f"{decline_note}"
     )
     transaction.on_commit(lambda: bearer.msg(line))
 
@@ -129,7 +141,12 @@ def answer_condition_consent(instance: ConditionInstance, *, accept: bool) -> Co
     bearer = instance.target
     if not accept:
         _teardown_removed_condition_instance(bearer, instance)
-        return ConsentAnswer(accepted=False, line=f"You decline {name}, and keep the heal.")
+        kept = (
+            "keep the heal"
+            if _is_a_mend(instance.source_technique)
+            else "the rest of the cast stays"
+        )
+        return ConsentAnswer(accepted=False, line=f"You decline {name}, and {kept}.")
     instance.is_suppressed = False
     instance.suppressed_until = None
     instance.awaiting_consent = False
