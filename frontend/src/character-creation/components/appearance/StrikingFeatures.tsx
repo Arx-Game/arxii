@@ -206,8 +206,9 @@ export function StrikingFeatures({
 
   const openFeatures = freeFeatures();
   const canAdd = !busy && openFeatures.length > 0;
-  // A button that cannot be pressed says why, and says nothing of the price: the price
-  // of a further row is no use to a player who cannot add a first.
+  // A button that cannot be pressed says nothing of the price: the price of a further
+  // row is no use to a player who cannot add one. It says why while saving and while
+  // no feature is chosen; with every feature holding all three qualities it says nothing.
   let addTitle: string | undefined;
   if (busy) addTitle = 'Saving';
   else if (features.length === 0) addTitle = 'Choose a physical feature or add a marking first';

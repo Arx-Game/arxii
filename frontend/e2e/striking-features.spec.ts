@@ -401,7 +401,7 @@ test.describe('striking features', () => {
     expect(boxes.line).toBeGreaterThan(boxes.feature);
     await heading.scrollIntoViewIfNeeded();
     await shot(page, info, '06-block-390.png', heading.locator('..'));
-    // The side panel's long line wraps inside the panel at this width.
+    // The side panel's long line fits inside the panel at this width.
     const panel = page.locator('.record-rail');
     await panel.scrollIntoViewIfNeeded();
     await expect(railValue(page, 'Striking features')).toBeVisible();
@@ -507,7 +507,7 @@ test.describe('striking features', () => {
     await shot(stranger, info, '08-sheet-physical-stranger-1440.png');
     await other.close();
 
-    // The owner's page on a phone: the long value wraps in its column.
+    // The owner's page on a phone: the long value fits its column.
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(glance('Eye color').first()).toHaveText(`Grey (${EYE_WORDS})`);
     const sheetWidth = await page.evaluate(() => ({
