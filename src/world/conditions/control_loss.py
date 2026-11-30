@@ -249,19 +249,21 @@ def _forbidden_extra_points(
     return _step_points(row.extra_difficulty_tenths, compulsion, tables)
 
 
-def compulsion_summary_for(
+def compulsion_summary_for(  # noqa: PLR0913 - the compulsion read and its card fields, keyword past options
     character: ObjectDB | None,  # noqa: OBJECTDB_PARAM - the forms and combat reads hold characters
     options: Sequence[CompulsionOption],
     active_instances: Sequence[ConditionInstance] | None = None,
     attack_target_name: str | None = None,
     *,
     found: tuple[Compulsion, ConditionInstance] | None = None,
+    resonance_name: str | None = None,
 ) -> CompulsionSummary | None:
     """The character's compulsion and what each of *options* costs under it.
 
     The compulsion and its forbidden rows are read once; each option's cost is derived
     from them, so the number of options adds no queries. A caller that already found the
     compulsion (``active_compulsion``) passes it as ``found`` and it is not looked up again.
+    ``resonance_name`` is the resonance a resonance compulsion presses, when the caller knows it.
     """
     if character is None:
         return None
@@ -294,6 +296,7 @@ def compulsion_summary_for(
         against=against,
         wants=compulsion.wants,
         forced_burn_bands=_forced_burn_bands(compulsion),
+        resonance_name=resonance_name,
         **_break_free_fields(instance),
     )
 

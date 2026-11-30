@@ -16,7 +16,7 @@ columns (inspired, free dig deeps, summon morale) and the surge.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -70,9 +70,9 @@ def rally_check(
     holds = tuple(rally_target_instances(ally))
     hold = aimed or (holds[0] if holds else None)
     if hold is not None and is_place_condition(hold.condition_id):
-        place_check = _place_rally_check(ally, hold)
+        place_check = _place_rally_check(ally, hold, holds or (hold,))
         if place_check is not None:
-            return replace(place_check, holds=holds or (hold,))
+            return place_check
     if hold is not None:
         check_type = break_free_check_type(hold.condition)
         if check_type is not None:
@@ -107,8 +107,12 @@ def _place_floor(
 def _place_rally_check(
     ally: ObjectDB,  # noqa: OBJECTDB_PARAM - a rally may reach any afflicted body
     hold: ConditionInstance,
+    holds: tuple[ConditionInstance, ...],
 ) -> RallyCheck | None:
-    """A Rally against a place condition rolls the place's resist check at its difficulty."""
+    """A Rally against a place condition rolls the place's resist check at its difficulty.
+
+    ``holds`` is every hold the Rally eases, carried on the check it returns.
+    """
     from world.magic.services.place_conditions import place_difficulty_floor  # noqa: PLC0415
     from world.magic.services.resonance_environment import (  # noqa: PLC0415
         get_resonance_environment_config,
@@ -118,7 +122,7 @@ def _place_rally_check(
     check_type = get_resonance_environment_config().resist_check_type
     if difficulty is None or check_type is None:
         return None
-    return RallyCheck(check_type, difficulty, hold)
+    return RallyCheck(check_type, difficulty, hold, holds)
 
 
 _MISSED_LINE = "Your words don't seem to reach them."
@@ -216,7 +220,7 @@ def _ease_hold(
         hold.target.msg(broke.message)
         alone = _BREAKS_NOW_LINE.format(outcome=outcome_name)
         if broke.broke_free:
-            return replace(shaken, alone=alone)
+            return _Eased(alone, shaken.to_rallier, shaken.to_ally)
         return _Eased(alone, f"{condition} still holds them.")
     if row.break_free_bonus > 0:
         hold.pending_rally_bonus = row.break_free_bonus

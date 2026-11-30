@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from contextlib import nullcontext
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal
 from functools import partial
 import logging
@@ -1483,13 +1483,11 @@ def apply_place_second_stage(  # noqa: PLR0913 - one cast's inputs
             runtime_intensity = get_runtime_technique_stats(technique, character).intensity
         forced = place_forced_burn(sheet, resists, runtime_intensity)
         if forced is not None:
-            burn = replace(
-                resolve_burn(
-                    sheet=sheet,
-                    parts=with_forced_part((), (forced,)),
-                    runtime_intensity=runtime_intensity,
-                    pull_costs={},
-                ),
+            burn = resolve_burn(
+                sheet=sheet,
+                parts=with_forced_part((), (forced,)),
+                runtime_intensity=runtime_intensity,
+                pull_costs={},
                 forced=(forced,),
             )
             announce_burn(character, burn)
@@ -1857,7 +1855,7 @@ def _resolve_cast_burn(  # noqa: PLR0913 - the cast's burn inputs, all keyword
         if isinstance(situation_ctx, SituationContext)
         else SituationContext(holder=sheet, subject=sheet, target=None, resolution=None)
     )
-    result = resolve_burn(
+    return resolve_burn(
         sheet=sheet,
         parts=parts,
         runtime_intensity=runtime_intensity,
@@ -1867,9 +1865,9 @@ def _resolve_cast_burn(  # noqa: PLR0913 - the cast's burn inputs, all keyword
             else {}
         ),
         situation_ctx=burn_ctx,
+        # The forced line is told with the debit (announce_burn), never before it.
+        forced=forced,
     )
-    # The forced line is told with the debit (announce_burn), never before it.
-    return replace(result, forced=forced)
 
 
 def _fight_cast_burn(  # noqa: PLR0913 - the cast's burn inputs, all keyword
@@ -1931,8 +1929,9 @@ def _fight_cast_burn(  # noqa: PLR0913 - the cast's burn inputs, all keyword
         runtime_intensity=runtime_intensity,
         pull_costs={},
         situation_ctx=burn_ctx,
+        forced=forced,
     )
-    return replace(result, forced=forced), threads
+    return result, threads
 
 
 def _pulled_this_round(character: ObjectDB) -> bool:

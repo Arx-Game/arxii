@@ -54,6 +54,7 @@ if TYPE_CHECKING:
     from world.combat.models import StrainConfig
     from world.covenants.perks.context import SituationContext
     from world.magic.models import Resonance, Technique
+    from world.magic.services.forced_burn import ForcedBurn
     from world.traits.models import CheckOutcome
 
 _PERCENT = 100
@@ -180,18 +181,20 @@ def _capped_shares(
     return _shared_amounts(capped_by_part, ceiling)
 
 
-def resolve_burn(
+def resolve_burn(  # noqa: PLR0913 - the burn inputs, all keyword
     *,
     sheet: CharacterSheet,
     parts: Sequence[BurnPartRequest],
     runtime_intensity: int,
     pull_costs: Mapping[int, int],
     situation_ctx: SituationContext | None = None,
+    forced: tuple[ForcedBurn, ...] = (),
 ) -> BurnResult:
     """Cap, share, roll and value a burn of several resonances. Debits nothing.
 
     ``pull_costs`` is what the pull's own cost takes from each resonance (resonance id to
-    points), so a part never burns what the pull needs. The caller passes each part's
+    points), so a part never burns what the pull needs. ``forced`` is every burn a failed
+    resist added, carried on the result for ``announce_burn`` to tell. The caller passes each part's
     ``reached`` to ``spend_resonance_for_pull``, which debits it with the pull under the
     same lock and refuses if a balance no longer covers it.
 
@@ -247,6 +250,7 @@ def resolve_burn(
         capped=sum(shares),
         reach_percent=reach_percent,
         check_result=check_result,
+        forced=forced,
     )
 
 

@@ -35,7 +35,6 @@ to the first swing, and bystanders get rounds to talk the beast down.
 
 from __future__ import annotations
 
-from dataclasses import replace
 import logging
 import math
 from typing import TYPE_CHECKING
@@ -393,11 +392,11 @@ def compulsion_summary(
         found = active_resonance_compulsion(character, active_instances)
         if found is None:
             return None
-        summary = compulsion_summary_for(character, [], found=found)
-        if summary is None:
-            return None
-        return replace(
-            summary, resonance_name=_pressed_resonance_name(participant, character, found[0])
+        return compulsion_summary_for(
+            character,
+            [],
+            found=found,
+            resonance_name=_pressed_resonance_name(participant, character, found[0]),
         )
     opponent = _first_active_opponent(participant)
     technique = compulsion_technique_for(participant.character_sheet)

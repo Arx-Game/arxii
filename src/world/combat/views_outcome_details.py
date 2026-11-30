@@ -11,7 +11,7 @@ Phase 5 — combat-resolution-loop PR.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from django.utils.functional import cached_property
@@ -350,11 +350,10 @@ def _build_outcome_detail(
     if detail.power_ledger is None:
         return detail
     parts = list(load_power_parts(action_interaction_id))
-    return replace(
-        detail,
-        power_parts=parts,
-        power_total=sum(part.value for part in parts) if parts else None,
-    )
+    # The detail was built for this call alone, so its power rows are filled in place.
+    detail.power_parts = parts
+    detail.power_total = sum(part.value for part in parts) if parts else None
+    return detail
 
 
 def _build_outcome_effects(

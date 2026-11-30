@@ -29,7 +29,7 @@ if TYPE_CHECKING:
 
 def _build_combat_result(
     technique_use_result: TechniqueUseResult,
-    resolver: CombatTechniqueResolver,  # noqa: ARG001 - kept for future extensibility
+    resolver: CombatTechniqueResolver | None,  # noqa: ARG001 - kept for future extensibility
     fury_committed: FuryTier | None = None,
 ) -> CombatTechniqueResult:
     """Translate use_technique's outcome into the adapter's return shape."""
