@@ -865,8 +865,8 @@ class TechniqueResultSerializer(serializers.Serializer):
     # prints it as "Containment roll: <tier>."
     containment_outcome = serializers.SerializerMethodField()
     # #5347: the cast's power in one sentence ("18 technique, +4 pull, +7 kindled, +13 burned
-    # (3 Devotion, 10 Cruelty power), +3 Abyssal edge."), empty when the cast has none and for
-    # anyone but the caster's own player.
+    # (3 Devotion, 10 Cruelty power), +3 Abyssal edge."), empty for anyone but the caster's own
+    # player; telnet prints it with the containment sentences.
     power_line = serializers.SerializerMethodField()
 
     def _viewer_is_caster(self) -> bool:

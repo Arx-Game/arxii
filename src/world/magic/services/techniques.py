@@ -1902,20 +1902,29 @@ def _containment_outcome_name(draw: SurplusDraw | None) -> str:
 
 
 def _tell_containment(
-    character: ObjectDB, safe: SafeAmount | None, draw: SurplusDraw | None
+    character: ObjectDB,
+    safe: SafeAmount | None,
+    draw: SurplusDraw | None,
+    power_line: str,
 ) -> tuple[str, ...]:
     """The sentences about this cast's surplus, and tell the caster them after the cast.
 
     The first says how far past safe she went; the rest say what landed from each infection.
-    The web cast result carries the same sentences.
+    The web cast result carries the same sentences. The caster is also told her cast's power
+    and the tier the containment roll landed in, which the web panel shows beside them.
     """
     if safe is None or draw is None:
         return ()
-    lines = (
-        f"You pushed {safe.surplus} of the Abyss past safe. Rolling to contain it.",
+    pushed = f"You pushed {safe.surplus} of the Abyss past safe. Rolling to contain it."
+    lines = (pushed, *draw.lines)
+    outcome = _containment_outcome_name(draw)
+    told = (
+        power_line,
+        pushed,
+        *((f"Containment roll: {outcome}.",) if outcome else ()),
         *draw.lines,
     )
-    transaction.on_commit(lambda: [character.msg(line) for line in lines])
+    transaction.on_commit(lambda: [character.msg(line) for line in told if line])
     return lines
 
 
@@ -1990,7 +1999,8 @@ def _complete_technique_cast(  # noqa: PLR0913
             surplus=surplus_draw,
         )
     )
-    containment_lines = _tell_containment(character, preparation.safe, surplus_draw)
+    power_line = _cast_power_line(preparation)
+    containment_lines = _tell_containment(character, preparation.safe, surplus_draw, power_line)
     sheet = _get_character_sheet(character)
     _apply_technique_fatigue_step(
         sheet=sheet,
@@ -2036,7 +2046,7 @@ def _complete_technique_cast(  # noqa: PLR0913
         safe=preparation.safe,
         containment_lines=containment_lines,
         containment_outcome=_containment_outcome_name(surplus_draw),
-        power_line=_cast_power_line(preparation),
+        power_line=power_line,
     )
     from world.magic.audere import maybe_create_audere_offer  # noqa: PLC0415
 
