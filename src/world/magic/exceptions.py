@@ -3,6 +3,8 @@ per the project's no-str(exc)-in-API rule (CLAUDE.md)."""
 
 from typing import ClassVar
 
+from world.magic.constants import InapplicabilityReason
+
 
 class MagicError(Exception):
     """Base for player-surfaceable magic failures.
@@ -167,6 +169,32 @@ class PullValidationError(InvalidImbueAmount):
         super().__init__(*args)
         if args and isinstance(args[0], str) and args[0]:
             self.user_message = args[0]
+
+
+class ThreadNotInActionError(InvalidImbueAmount):
+    """A pulled thread whose anchor is not part of the action (#5347).
+
+    ``reason`` is the ``InapplicabilityReason`` value the pull panel shows for the same
+    thread, so the refusal and the panel name one cause.
+    """
+
+    user_message = "That thread is not part of this action."
+    _MESSAGES: ClassVar[dict[str, str]] = {
+        InapplicabilityReason.TRAIT_NOT_ROLLED: (
+            "This action does not roll the trait that thread is tied to."
+        ),
+        InapplicabilityReason.ANCHORED_ON_OTHER_TECHNIQUE: (
+            "That thread is tied to a different technique."
+        ),
+        InapplicabilityReason.LOCATION_MISMATCH: "You are not in that thread's sanctum.",
+    }
+
+    def __init__(self, reason: str) -> None:
+        message = self._MESSAGES.get(reason, type(self).user_message)
+        # The sentence is the exception's text too: a social pull's fizzle note reads it.
+        super().__init__(message)
+        self.reason = reason
+        self.user_message = message
 
 
 class CovenantRoleNotEngagedError(InvalidImbueAmount):

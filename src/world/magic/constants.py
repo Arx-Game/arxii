@@ -779,6 +779,10 @@ class InapplicabilityReason(models.TextChoices):
         "relationship_no_stake",
         "Relationship pull has no effect on this target",
     )
+    # #5347: the panel and the cast ask one question (``pull_anchor_refusal``), so a thread
+    # the cast would refuse is never offered.
+    TRAIT_NOT_ROLLED = "trait_not_rolled", "This action does not roll the thread's trait"
+    ROLE_NOT_ENGAGED = "role_not_engaged", "Not fulfilling this covenant role now"
     OTHER = "other", "Other (see details)"
 
 

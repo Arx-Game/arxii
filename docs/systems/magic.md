@@ -3288,6 +3288,20 @@ currently `1.0`) is a flagged tuning placeholder for playtest. No-op (returns
 `base_scaled` unchanged) when no Court leader is resolvable, the target has no
 `CharacterSheet`, regard is 0, or the polarity doesn't match.
 
+**The pull panel and the cast ask one question (#5347).** With a technique in context,
+`compute_thread_applicability` builds the cast's own `PullActionContext` with
+`cast_pull_action_context` (`world/magic/services/cast_threads.py`: the technique and its
+prerequisites, the traits its check rolls, the room she casts in), the same function the scene
+cast's charge (`_charge_cast_pull`) and its power threads use, and asks
+`pull_anchor_refusal` (`world/magic/services/resonance.py`), the test
+`_validate_pull_threads_for_commit` applies. A thread the cast would refuse is shown as not
+usable with the cast's reason (`TRAIT_NOT_ROLLED`, `ANCHORED_ON_OTHER_TECHNIQUE`,
+`ROLE_NOT_ENGAGED`, `LOCATION_MISMATCH`), and a pull that names one anyway is refused with
+`ThreadNotInActionError`, whose sentence names that reason ("This action does not roll the
+trait that thread is tied to.") instead of "Invalid imbue amount.". Before this the panel
+offered every TRAIT and SANCTUM thread, and the scene cast's charge left out the room, so a
+sanctum thread was refused even in its sanctum.
+
 **Picker signal** — `compute_thread_applicability` (`world/magic/services/pull_applicability.py`,
 the `POST /api/magic/applicable-pulls/` combat-UI picker; this module's own
 `PullActionContext` is a distinct, caller-supplied dataclass from

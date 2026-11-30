@@ -1250,12 +1250,9 @@ def _charge_cast_pull(  # noqa: PLR0913 - one pull charge, each argument is a di
     """
     from world.combat.pull_helpers import _resolve_emergency_draw  # noqa: PLC0415
     from world.magic.constants import EffectKind  # noqa: PLC0415
-    from world.magic.services.magic_skills import (  # noqa: PLC0415
-        cast_involved_trait_ids,
-        resolve_cast_check,
-    )
+    from world.magic.services.cast_threads import cast_pull_action_context  # noqa: PLC0415
+    from world.magic.services.magic_skills import resolve_cast_check  # noqa: PLC0415
     from world.magic.services.resonance import spend_resonance_for_pull  # noqa: PLC0415
-    from world.magic.types.pull import PullActionContext  # noqa: PLC0415
 
     pull_flat_bonus = 0
     pull_sheet = _get_character_sheet(character)
@@ -1276,14 +1273,13 @@ def _charge_cast_pull(  # noqa: PLR0913 - one pull charge, each argument is a di
         pull_sheet,
         cast_pull.tier,
         list(cast_pull.threads),
-        PullActionContext(
-            combat_encounter=None,
-            involved_techniques=(technique.pk,),
-            # The traits the cast rolls (#4450): a TRAIT thread on the caster's stat or
-            # skills, or on the technique skill, is in this action.
-            involved_traits=cast_involved_trait_ids(cast_check),
+        # The one cast context the pull panel offers threads against (#5347): the
+        # technique, the traits the cast rolls (#4450) and the room she casts in.
+        cast_pull_action_context(
+            technique,
+            cast_check,
+            location_id=character.location.pk if character.location is not None else None,
             target=target,
-            check_type=cast_check.check_type if cast_check is not None else None,
         ),
         beseech_bonus_thread_id=beseech_bonus_thread_id,
         beseech_bonus=applied_bonus,

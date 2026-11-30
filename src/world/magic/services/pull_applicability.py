@@ -3,12 +3,18 @@
 See docs/superpowers/specs/2026-05-23-unified-combat-ui-design.md §5.
 """
 
+from __future__ import annotations
+
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from world.character_sheets.models import CharacterSheet
 from world.magic.constants import InapplicabilityReason, TargetKind
 from world.magic.models import Thread
 from world.magic.models.techniques import Technique
+
+if TYPE_CHECKING:
+    from world.magic.types.pull import PullActionContext as MagicPullContext
 
 
 @dataclass(frozen=True)
@@ -39,13 +45,14 @@ def compute_thread_applicability(
     Returns one row per active (non-retired) Thread owned by the character sheet.
 
     Current rule set (first match wins):
-    - ANCHORED_ON_OTHER_TECHNIQUE: TECHNIQUE-kind threads whose anchor is neither
-      the context technique nor one of its transitive prerequisites (#4097) are
-      inapplicable — a thread woven into a prerequisite technique carries through
-      to what it unlocks, the same widening ``PullActionContext
-      .involved_technique_closure`` (``world.magic.types.pull``) applies for
-      combat/cast pulls. The allowed-anchor set is computed once per call (via
-      ``_technique_anchor_ids``), not once per thread.
+    - Not in this cast (#5347): with a technique in context, the context is the cast's own
+      (``cast_pull_action_context``: the technique and its prerequisites, the traits its
+      check rolls, the room she stands in) and a thread is applicable only when
+      ``pull_anchor_refusal`` - the test the cast's charge applies - finds no reason to refuse
+      it. Its reason is the one the cast would refuse with: TRAIT_NOT_ROLLED,
+      ANCHORED_ON_OTHER_TECHNIQUE, ROLE_NOT_ENGAGED or LOCATION_MISMATCH. With no technique
+      in context there is no cast, and only a TECHNIQUE-kind thread is inapplicable
+      (ANCHORED_ON_OTHER_TECHNIQUE).
     - COURT_LEADER_NO_STAKE: COVENANT_ROLE threads (#1831) with a target_persona_id
       in context are inapplicable when no candidate ThreadPullEffect would be
       empowered by the Court leader's signed regard for that target (leader
@@ -67,7 +74,6 @@ def compute_thread_applicability(
     - WRONG_AFFINITY: requires an affinity on Technique (not yet modelled).
     - ANCHOR_TARGET_NOT_PRESENT: requires scene-presence query.
     - PREREQUISITE_UNMET: requires prerequisite evaluation infrastructure.
-    - LOCATION_MISMATCH: requires room-property query at action time.
     - THREAD_RETIRED: filtered out by the queryset below; never returned.
     """
     threads = (
@@ -75,47 +81,50 @@ def compute_thread_applicability(
         .select_related("resonance", "target_technique")
         .order_by("pk")
     )
-    allowed_technique_ids = _technique_anchor_ids(context.technique)
+    cast_context = _cast_context(sheet, context.technique)
     out: list[ThreadApplicability] = []
     for thread in threads:
-        applicable, reason = _check_applicability(thread, context, allowed_technique_ids)
+        applicable, reason = _check_applicability(thread, context, cast_context)
         out.append(ThreadApplicability(thread=thread, applicable=applicable, reason=reason))
     return out
 
 
-def _technique_anchor_ids(technique: Technique | None) -> frozenset[int]:
-    """The TECHNIQUE-thread anchors applicable for casting ``technique`` (#4097).
+def _cast_context(sheet: CharacterSheet, technique: Technique | None) -> MagicPullContext | None:
+    """The context the cast of ``technique`` charges its pull against; None with no technique.
 
-    ``{technique.pk}`` plus its transitive prerequisite closure — a thread woven
-    into a prerequisite technique carries through to what it unlocks. Empty when
-    ``technique`` is None (no technique in context -> no TECHNIQUE-kind thread is
-    applicable). Computed once per ``compute_thread_applicability`` call.
+    Built once per ``compute_thread_applicability`` call by the same function the cast's charge
+    uses (#5347), so the panel and the cast cannot disagree about a thread.
     """
     if technique is None:
-        return frozenset()
-    from world.magic.services.technique_prerequisites import (  # noqa: PLC0415
-        prerequisite_technique_ids,
-    )
+        return None
+    from world.magic.services.cast_threads import cast_pull_action_context  # noqa: PLC0415
+    from world.magic.services.magic_skills import resolve_cast_check  # noqa: PLC0415
 
-    return frozenset({technique.pk}) | prerequisite_technique_ids((technique.pk,))
+    character = sheet.character
+    location = character.location
+    return cast_pull_action_context(
+        technique,
+        resolve_cast_check(character, technique),
+        location_id=location.pk if location is not None else None,
+    )
 
 
 def _check_applicability(
     thread: Thread,
     context: PullActionContext,
-    allowed_technique_ids: frozenset[int],
+    cast_context: MagicPullContext | None,
 ) -> tuple[bool, str | None]:
     """Run the applicability rules for one thread. Returns (applicable, reason)."""
-    # Rule: anchored-on-other-technique.
-    # A TECHNIQUE-kind thread is only applicable when its anchor is the context
-    # technique or one of its transitive prerequisites (#4097) —
-    # `allowed_technique_ids`, computed once per call by `_technique_anchor_ids`.
-    # When the context has no technique (technique=None), that set is empty, so
-    # a TECHNIQUE-kind thread is always inapplicable.
-    if (
-        thread.target_kind == TargetKind.TECHNIQUE
-        and thread.target_technique_id not in allowed_technique_ids
-    ):
+    from world.magic.services.resonance import pull_anchor_refusal  # noqa: PLC0415
+
+    # Rule: not in this cast (#5347). The cast's own test, so the panel never offers a
+    # thread the cast will refuse. With no technique there is no cast, and a TECHNIQUE-kind
+    # thread relates to nothing.
+    if cast_context is not None:
+        refusal = pull_anchor_refusal(thread, cast_context)
+        if refusal is not None:
+            return False, refusal
+    elif thread.target_kind == TargetKind.TECHNIQUE:
         return False, InapplicabilityReason.ANCHORED_ON_OTHER_TECHNIQUE.value
 
     # Rule: Court-leader-no-stake (#1831). A COVENANT_ROLE thread's pull only

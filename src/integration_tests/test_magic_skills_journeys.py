@@ -388,7 +388,9 @@ class FlirtingWithATechniqueSkill(JourneyCase):
 
         result = self.flirt_with_a_pull_on(thread)
 
-        self.assertEqual(result["fizzle_note"], "Thread anchor is not involved in this action.")
+        self.assertEqual(
+            result["fizzle_note"], "This action does not roll the trait that thread is tied to."
+        )
         self.assertEqual(self.balance(), 10)
 
 
