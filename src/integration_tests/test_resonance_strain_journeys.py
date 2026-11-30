@@ -17,6 +17,11 @@ once, #5231):
   tick is ceil(6 x 1.0 x 1.0 x 2.0 hasty) = 12 on the burned Celestial resonance;
 - a Celestial caster (no Abyssal share) burning 4 Abyssal raw beside a 1-point pull spends 5,
   and takes the light 10 percent of it: ceil(5 x 1.0 x 10 / 100) = 1.
+
+A burn names each resonance it burns, ``burn=<resonance>:<points>``, and may name several
+(#5347): the parts share one ceiling and one strain roll. The journeys for the Abyss in a cast,
+what is past safe and a Compulsion's forced burn are in ``test_adding_the_abyss_journeys`` and
+``test_the_abyss_wants_to_be_used_journeys``.
 """
 
 from __future__ import annotations
@@ -366,6 +371,48 @@ class BurningResonanceOutOfCombat(_BurningResonance):
 
         self.assertEqual(self.balance(ysmay, resonance), 5)
         self.assertEqual(self.corruption(ysmay, resonance), 0)
+
+    def test_a_burn_names_several_resonances_and_each_part_is_told_what_it_reached(self) -> None:
+        """A burn of several resonances shares one ceiling and one strain roll (#5347).
+
+        Burning Devotion:3 and Cruelty:7 asks for 10, the whole ceiling, so each part keeps
+        what it asked. A Success reaches 75 percent of each part, floored: 2 of 3 and 5 of 7.
+        The 7 reached points are worth 7 strain units, which give 50 + 2 x 9 = 68 power on the
+        curve (10 a point for the first 5, then 9), channeled on top of the technique's 20.
+        """
+        ysmay = self.caster("Ysmay")
+        devotion = ResonanceFactory(name="Devotion", affinity=self.primal)
+        cruelty = ResonanceFactory(name="Cruelty", affinity=self.abyssal)
+        thread = self.thread_for(ysmay, devotion)
+        CharacterResonanceFactory(
+            character_sheet=ysmay.sheet_data, resonance=cruelty, balance=10, lifetime_earned=10
+        )
+        line = f"cast {self.technique.name} pull={thread.name} burn=Devotion:3,Cruelty:7"
+
+        told, channeled = self.cast_with_outcome(ysmay, line, "Success")
+
+        self.assertIn("You burn 2 of 3 Devotion resonance.", told)
+        self.assertIn("You burn 5 of 7 Cruelty resonance.", told)
+        self.assertEqual(self.balance(ysmay, devotion), 10 - 1 - 2)
+        self.assertEqual(self.balance(ysmay, cruelty), 10 - 5)
+        self.assertEqual(channeled, 20 + 68)
+
+    def test_a_bare_burn_number_and_resonance_keyword_are_refused_with_the_usage(self) -> None:
+        """burn=<resonance>:<points> is the one way to ask for a burn (#5347)."""
+        ysmay = self.caster("Ysmay")
+        resonance = ResonanceFactory(affinity=self.primal)
+        thread = self.thread_for(ysmay, resonance)
+
+        bare = self.telnet(ysmay, f"cast {self.technique.name} pull={thread.name} burn=5")
+        keyword = self.telnet(
+            ysmay,
+            f"cast {self.technique.name} pull={thread.name} "
+            f"resonance={resonance.name} burn={resonance.name}:3",
+        )
+
+        self.assertIn("burn=<resonance>:<points>", bare)
+        self.assertIn("burn=<resonance>:<points>", keyword)
+        self.assertEqual(self.balance(ysmay, resonance), 10)
 
 
 class BurningResonanceOnTheWeb(_BurningResonance):
