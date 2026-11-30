@@ -249,6 +249,14 @@ class SecureWebSocketClient(WebSocketClient):
             category="clean" if wasClean else "transport_loss",
             cause="peer_close" if wasClean else "connection_lost",
         )
+        if wasClean and code is None:
+            # `WebSocket.close()` with no argument, which the web client's "Disconnect
+            # Character" uses, sends a close frame with an empty body: autobahn reports
+            # no code. Evennia ends the session only for 1000 and 1001 and keeps any
+            # other code as a dropped link, so the Server was never told and the
+            # character stayed logged in until something tried to write to the dead
+            # socket (#5363). An empty close is as deliberate as a 1000.
+            code = CLOSE_NORMAL
         return super().onClose(wasClean, code, reason)
 
     def onCloseFrame(self, code, reasonRaw):  # noqa: N802, N803
