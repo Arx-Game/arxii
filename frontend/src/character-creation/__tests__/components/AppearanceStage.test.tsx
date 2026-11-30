@@ -437,6 +437,8 @@ describe('AppearanceStage (folio)', () => {
       expect(updateDraftMarking).toHaveBeenCalledWith(9, { description: 'a white seam' })
     );
     await screen.findByRole('group', { name: 'Menacing seam' });
+    // The row's list names a marking with what and where it is.
+    expect(screen.getByRole('option', { name: 'Seam (scar, face)' })).toBeInTheDocument();
   });
 
   it('names each row in the side panel', () => {

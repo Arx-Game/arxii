@@ -64,6 +64,14 @@ const EMPTY_FORM: DraftMarkingCreate = {
 
 export const MARKINGS_QUERY_KEY = ['draft-markings'] as const;
 
+/** A marking's kind as a player reads it: "Scar". */
+export const markingKindLabel = (value: string) =>
+  MARKING_KINDS.find((k) => k.value === value)?.label ?? value;
+
+/** A marking's region as a player reads it: "Left Arm". */
+export const markingRegionLabel = (value: string) =>
+  BODY_REGIONS.find((r) => r.value === value)?.label ?? value;
+
 interface MarkingsEditorProps {
   /**
    * The draft, when the caller has it: removing a marking then refreshes the draft,
@@ -113,9 +121,8 @@ export function MarkingsEditor({ draft }: MarkingsEditorProps = {}) {
     addTitle = 'Saving';
   }
 
-  const regionLabel = (value: string) =>
-    BODY_REGIONS.find((r) => r.value === value)?.label ?? value;
-  const kindLabel = (value: string) => MARKING_KINDS.find((k) => k.value === value)?.label ?? value;
+  const regionLabel = markingRegionLabel;
+  const kindLabel = markingKindLabel;
 
   return (
     <>

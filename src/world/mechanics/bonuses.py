@@ -33,7 +33,6 @@ from world.mechanics.derived_amounts import DerivedInputs
 from world.mechanics.models import CharacterModifier, ModifierTarget
 from world.mechanics.services import (
     DerivedAmountReader,
-    _visible_feature_modifiers,
     equipment_walk_target_ids,
     equipment_walk_total,
     held_effect_for,
@@ -41,6 +40,7 @@ from world.mechanics.services import (
     sheet_derived_reader,
     sheet_valuation_level,
     value_held_effects,
+    visible_feature_modifiers,
 )
 from world.mechanics.terms import term_definition, term_label
 from world.mechanics.types import BonusGroup, BonusRow, BonusSource, HeldCardBonus
@@ -148,7 +148,7 @@ def bonus_groups_for_sheet(sheet: CharacterSheet, *, privileged: bool) -> list[B
         )
         .prefetch_related(modifier_rank_sizes_prefetch())
     )
-    rows = _visible_feature_modifiers(sheet, rows)
+    rows = visible_feature_modifiers(sheet, rows)
     cards: dict[int, list[HeldCardBonus]] = defaultdict(list)
     flats: dict[int, list[BonusSource]] = defaultdict(list)
     targets: dict[int, ModifierTarget] = {}

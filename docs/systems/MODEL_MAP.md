@@ -8005,6 +8005,7 @@
 - `trait_modifiers_for_sheet(character_sheet: 'CharacterSheet', traits: 'Iterable[Trait]') -> 'dict[int, int]' - ``trait.pk`` to the modifier a roll on that stat or skill gets, for the sheet.`
 - `update_distinction_rank(character_distinction: 'CharacterDistinction') -> 'None' - Update CharacterModifier values when rank changes.`
 - `value_held_effects(held: 'Sequence[HeldEffect]', *, level: 'int | None', value_table: 'ValueTable | None', derived_reader: 'DerivedAmountReader') -> 'HeldEffectsValuation' - Value one target's held distinction effects as a roll does (#5206).`
+- `visible_feature_modifiers(character, modifiers: 'list') -> 'list' - Drop the rows a covered feature grants (#3739, #5283): a hidden feature gives no bonus.`
 - `volatile_object_property(target: 'ObjectDB') -> 'ObjectProperty | None' - Return the ``ObjectProperty`` making *target* volatile (detonatable), or None.`
 - `vow_stat_scaling_bonus(sheet: 'object', target: 'ModifierTarget') -> 'int' - Sum the vow-driven stat scaling across engaged PRIMARY roles (#2022).`
 - `worn_quality_aggregate(rows: 'Iterable[object]') -> 'Decimal' - Sum (item_quality_multiplier × attachment_quality_multiplier) over worn rows.`

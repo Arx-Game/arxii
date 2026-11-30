@@ -143,6 +143,16 @@ def add_striking_feature(
     )
 
 
+def marking_feature_label(name: str, region_display: str) -> str:
+    """A marking as the sheet's Striking features block names it: "Burn scar (face)".
+
+    A marking's name alone does not say where it is; the block reads beside hair and
+    eyes, so it carries the region. The in-game sheet and the waiting sheet both name
+    a marking through this.
+    """
+    return f"{name} ({region_display.lower()})"
+
+
 def striking_feature_lines(features: list[tuple[str, str]]) -> list[StrikingFeatureLine]:
     """Fold ``(feature name, quality)`` pairs into one line per feature (#5283).
 
@@ -166,20 +176,34 @@ def striking_feature_lines(features: list[tuple[str, str]]) -> list[StrikingFeat
     ]
 
 
-def striking_features(sheet: CharacterSheet) -> list[StrikingFeatureLine]:
+def striking_features(
+    sheet: CharacterSheet, *, visible_only: bool = False
+) -> list[StrikingFeatureLine]:
     """The character's striking features, one line per feature (#5283).
 
-    Reads the modifiers whose source names a feature. One query.
+    Reads the modifiers whose source names a feature. One query. ``visible_only`` leaves
+    out a marking the worn layers cover, which is what a person looking at the character
+    can see; the owner and staff read every one.
     """
-    rows = (
+    from world.mechanics.services import visible_feature_modifiers  # noqa: PLC0415
+
+    rows = list(
         CharacterModifier.objects.filter(character=sheet)
         .filter(Q(source__feature_trait__isnull=False) | Q(source__feature_marking__isnull=False))
         .select_related("target", "source__feature_trait", "source__feature_marking")
     )
+    if visible_only:
+        rows = visible_feature_modifiers(sheet, rows)
     pairs: list[tuple[str, str]] = []
     for row in rows:
         quality = quality_for_target(row.target)
         if quality is None:
             continue
-        pairs.append((row.source.source_display, quality.value))
+        marking = row.source.feature_marking if row.source.feature_marking_id else None
+        label = (
+            marking_feature_label(marking.name, marking.get_body_region_display())
+            if marking is not None
+            else row.source.source_display
+        )
+        pairs.append((label, quality.value))
     return striking_feature_lines(pairs)

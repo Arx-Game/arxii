@@ -613,7 +613,9 @@ and there are no tiers.
 - The Appearance stage hands the block the features a row can sit on: a trait that has an
   option chosen (a feature with no value cannot be striking) and every marking. A feature
   that holds all three qualities is not offered, and a quality a feature holds is not
-  offered on it again. A new row prefers a feature no row names yet.
+  offered on it again. A new row prefers a feature no row names yet. In the row's list a
+  marking reads with its kind and region, "Seam (scar, face)" (`optionLabel`); the side
+  panel and the row's own name use the marking's name alone.
 - The description belongs to the feature, not the row. A trait's is
   `draft_data.form_trait_descriptors[trait]`, saved through the draft when the field is
   left; a marking's is the marking's own description, saved through `updateDraftMarking`.

@@ -780,7 +780,8 @@ def _build_striking_features(
     Read from the modifiers whose source names a feature (``striking_features``, one
     query). The features are the real body's, so the block is empty for a viewer who
     is shown a mask (``reveal_identity`` false) or a disguise overlay, the way the
-    free-text description and the real form's traits are withheld there.
+    free-text description and the real form's traits are withheld there. Anyone but
+    the owner and staff reads only what shows: a marking under clothing is left out.
     """
     form_state = sheet.form_state_or_none
     disguised = form_state is not None and form_state.active_fake_overlay_id is not None
@@ -788,7 +789,7 @@ def _build_striking_features(
         return []
     return [
         StrikingFeatureEntry(feature=line.feature, qualities=line.qualities)
-        for line in striking_features(sheet)
+        for line in striking_features(sheet, visible_only=not privileged)
     ]
 
 

@@ -174,7 +174,7 @@ class StrikingFeatureJourney(FinalizationTestMixin, JourneyCase):
         self.assertEqual(
             appearance["striking_features"],
             [
-                {"feature": "Burn scar", "qualities": ["Menacing"]},
+                {"feature": "Burn scar (face)", "qualities": ["Menacing"]},
                 {"feature": "Eye Color", "qualities": ["Alluring", "Menacing"]},
             ],
         )

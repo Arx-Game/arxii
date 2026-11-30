@@ -764,6 +764,7 @@ def _appearance(plan: _Plan) -> AppearanceSection:
     from world.forms.models import FormTrait, FormTraitOption  # noqa: PLC0415
     from world.forms.services import get_height_band  # noqa: PLC0415
     from world.forms.services.striking import (  # noqa: PLC0415
+        marking_feature_label,
         quality_targets,
         striking_feature_lines,
     )
@@ -808,7 +809,19 @@ def _appearance(plan: _Plan) -> AppearanceSection:
         striking_features=[
             StrikingFeatureEntry(feature=line.feature, qualities=line.qualities)
             for line in striking_feature_lines(
-                [(row.feature_name, row.quality) for row in striking_rows if row.quality in offered]
+                [
+                    (
+                        # A marking is named with its place, as the in-game sheet names it.
+                        marking_feature_label(
+                            row.marking.name, row.marking.get_body_region_display()
+                        )
+                        if row.marking_id is not None
+                        else row.feature_name,
+                        row.quality,
+                    )
+                    for row in striking_rows
+                    if row.quality in offered
+                ]
             )
         ],
     )

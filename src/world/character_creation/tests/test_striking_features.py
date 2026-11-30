@@ -456,7 +456,7 @@ class StrikingFeatureFinalizeTests(FinalizationTestMixin, TestCase):
             "Eye Color",
         ]
         assert [(line.feature, line.qualities) for line in striking_features(sheet)] == [
-            ("Burn scar", ["Menacing"]),
+            ("Burn scar (face)", ["Menacing"]),
             ("Eye Color", ["Alluring", "Menacing"]),
         ]
 

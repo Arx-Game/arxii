@@ -39,6 +39,12 @@ queue.
    beats offered to that draft's beginning alone, a childhood one with a card that costs
    CG points and a card the world pays for, and a youth one with one card (#5160, so the
    life has two stages); its identifiers go to `/tmp/life-points-seed.json`.
+   The striking features spec (#5283) uses its own `e2e_striking_account` and
+   `seed_striking_features_spec`: that account's creation draft on the Appearance stage
+   with no feature chosen, the three modifier targets for the qualities and nothing else
+   authored for them, a finished character with striking features (one of them a marking
+   under a mask), and a second account, `e2e_striking_viewer`, who plays a stranger to
+   her; its identifiers go to `/tmp/striking-seed.json`.
 5. Runs the Playwright specs that need a live server, with one worker, using
    `frontend/e2e.backend.config.ts`: `e2e/account-settings.spec.ts`,
    `e2e/user-journey.spec.ts`, `e2e/motif-facets.spec.ts` (the Spellbook Facets
@@ -57,6 +63,10 @@ queue.
    open and no text box, and the Background written on Final Touches is sent on leaving
    the stage, held by the server, quoted on Review and shown again after a reload,
    #5160 and #5178).
+   `e2e/striking-features.spec.ts` (#5283) adds and removes striking features on the
+   Appearance stage and reads the draft from the server after each (the first row moves
+   no CG point, each one after moves one), reads the hover on the button, and opens the
+   finished character's Physical page as its player and as a stranger.
    Every other spec mocks the API and runs against `vite preview` under
    `frontend/playwright.config.ts`. A new spec that talks
    to :4001 must be added to the spec list in the workflow, and its rows to

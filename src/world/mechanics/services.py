@@ -338,7 +338,7 @@ def get_modifier_breakdown(
         # A warm (identity-mapped) effect already holds the list and is skipped.
         .prefetch_related(modifier_rank_sizes_prefetch())
     )
-    modifiers = _visible_feature_modifiers(character, modifiers)
+    modifiers = visible_feature_modifiers(character, modifiers)
 
     # Distinction-sourced rows carry the amplify/immunity semantics (they dereference
     # ``distinction_effect``); *recognized* non-distinction sources — residence comfort,
@@ -392,7 +392,7 @@ def get_modifier_breakdown(
     )
 
 
-def _visible_feature_modifiers(character, modifiers: list) -> list:
+def visible_feature_modifiers(character, modifiers: list) -> list:
     """Drop the rows a covered feature grants (#3739, #5283): a hidden feature gives no bonus.
 
     Called by ``get_modifier_breakdown`` on every read. A striking feature is paid for

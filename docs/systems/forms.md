@@ -409,11 +409,13 @@ of its own (ADR-5283): it is one `CharacterModifier` of `STRIKING_FEATURE_VALUE`
   (`StrikingFeatureHeldError`), a row naming both or neither kind of feature, and a quality
   with no target. Character creation calls it at finalize, once for each of the draft's rows.
   Nothing adds or removes one after creation yet.
-- **The sheet's lines** are `services.striking.striking_features(sheet)`: one
-  `StrikingFeatureLine` per feature (`feature`, `qualities`), the qualities in the page's
-  order. The sheet returns them as `appearance.striking_features`, empty for a viewer who is
-  shown a mask or a disguise.
-- **A covered marking gives nothing.** `mechanics.services._visible_feature_modifiers` drops
+- **The sheet's lines** are `services.striking.striking_features(sheet, *,
+  visible_only=False)`: one `StrikingFeatureLine` per feature (`feature`, `qualities`), the
+  qualities in the page's order. A marking is named with its place, "Burn scar (face)"
+  (`marking_feature_label`). The sheet returns them as `appearance.striking_features`. The
+  owner and staff read every one; anyone else reads only what shows (`visible_only`: a
+  marking under clothing is left out), and nothing at all when shown a mask or a disguise.
+- **A covered marking gives nothing.** `mechanics.services.visible_feature_modifiers` drops
   a modifier whose source names a marking while the worn layers cover that marking's region.
   A trait has no covering rule.
 - **The bonus is flat.** It is added as a recognized non-distinction source, like an

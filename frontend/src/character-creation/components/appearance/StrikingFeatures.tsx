@@ -37,6 +37,8 @@ export interface StrikingFeatureChoice {
   key: string;
   /** The feature's name as a player reads it: "Eye Color", or the marking's name. */
   label: string;
+  /** The feature in the row's list when the name alone is not enough: "Seam (scar, face)". */
+  optionLabel?: string;
   traitId?: number;
   traitName?: string;
   markingId?: number;
@@ -232,7 +234,7 @@ export function StrikingFeatures({
                 >
                   {featureOptions.map((f) => (
                     <option key={f.key} value={f.key}>
-                      {f.label}
+                      {f.optionLabel ?? f.label}
                     </option>
                   ))}
                 </select>

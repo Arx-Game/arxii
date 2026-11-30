@@ -38,7 +38,12 @@ import { formatHeight } from '../utils';
 import { useShownPicks } from '../useShownPicks';
 import { listDraftMarkings, updateDraftMarking } from '../api';
 import { ChapterOffers } from './offers/ChapterOffers';
-import { MarkingsEditor, MARKINGS_QUERY_KEY } from './MarkingsEditor';
+import {
+  MarkingsEditor,
+  MARKINGS_QUERY_KEY,
+  markingKindLabel,
+  markingRegionLabel,
+} from './MarkingsEditor';
 import {
   StrikingFeatures,
   strikingFeatureName,
@@ -353,6 +358,8 @@ export function AppearanceStage({
     strikingChoices.push({
       key: `m:${marking.id}`,
       label: marking.name,
+      // A marking's name alone does not say what or where it is.
+      optionLabel: `${marking.name} (${markingKindLabel(marking.kind).toLowerCase()}, ${markingRegionLabel(marking.body_region).toLowerCase()})`,
       markingId: marking.id,
       description: marking.description,
     });

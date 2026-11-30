@@ -216,9 +216,23 @@ class StrikingFeatureLineTests(TestCase):
     def test_a_feature_reads_its_qualities_in_the_pages_order(self):
         lines = striking_features(self.sheet)
         assert [(line.feature, line.qualities) for line in lines] == [
-            ("Burn scar", ["Majestic"]),
+            ("Burn scar (face)", ["Majestic"]),
             ("Eye Color", ["Alluring", "Menacing"]),
         ]
+
+    def test_a_covered_marking_is_left_out_of_what_a_person_can_see(self):
+        sheet = CharacterSheetFactory()
+        scar = grant_marking(
+            sheet, body_region=BodyRegion.FACE, kind=MarkingKind.SCAR, name="Burn scar"
+        )
+        eyes = FormTraitFactory(name="eye_color", display_name="Eye Color")
+        add_striking_feature(sheet, quality=StrikingQuality.MENACING, marking=scar)
+        add_striking_feature(sheet, quality=StrikingQuality.ALLURING, trait=eyes)
+        _wear(sheet, BodyRegion.FACE)
+        seen = [line.feature for line in striking_features(sheet, visible_only=True)]
+        own = [line.feature for line in striking_features(sheet)]
+        assert seen == ["Eye Color"]
+        assert own == ["Burn scar (face)", "Eye Color"]
 
     def test_a_character_with_none_reads_empty(self):
         assert striking_features(CharacterSheetFactory()) == []
