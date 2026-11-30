@@ -116,6 +116,7 @@ function sheetPayload(owner: boolean) {
       build: null,
       description: '',
       form_traits: [],
+      striking_features: [],
     },
     stats: {},
     skills: [],

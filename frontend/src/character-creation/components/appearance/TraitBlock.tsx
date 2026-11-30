@@ -1,6 +1,5 @@
 /**
- * One physical feature on the Appearance stage (#5241): its picker, its qualities
- * line, and its description once it is distinctive.
+ * One physical feature on the Appearance stage (#5241): its picker.
  *
  * The picker depends on what the feature is. A colour (`trait_type` "color") is a
  * strip of swatches with the chosen colour's name beside the feature's name; any
@@ -9,51 +8,39 @@
  * ruling 2026-11-21).
  *
  * `options` is what the feature offers now: the species' own list plus anything a
- * parent line passes down, or every option the trait carries once the feature is
- * distinctive. `ownIds` says which of those the ordinary list holds, so the rest
- * are drawn apart (a dashed swatch, a "Distinctive" group in the dropdown).
+ * parent line passes down, or every option the trait carries while the feature holds
+ * a striking feature (#5283). `ownIds` says which of those the ordinary list holds, so
+ * the rest are drawn apart (a dashed swatch, a "Striking" group in the dropdown). The
+ * feature's description is written on its striking feature's row, not here.
  */
 
 import { useState } from 'react';
 import { Field, SwatchRow } from '../../folio';
-import { FeatureDistinctions } from '../offers/FeatureDistinctions';
-import type { CharacterDraft, FormTrait, FormTraitOption } from '../../types';
+import type { FormTrait, FormTraitOption } from '../../types';
 
 interface TraitBlockProps {
-  draft: CharacterDraft;
   trait: FormTrait;
   /** Makes the block's element ids unique when one trait appears twice on the page. */
   idSuffix?: string;
   options: FormTraitOption[];
-  /** The ids of the options the feature offers without being distinctive. */
+  /** The ids of the options the feature offers without a striking feature on it. */
   ownIds: Set<number>;
-  /** The feature holds a tier of some quality: every option and the description are open. */
-  opened: boolean;
   required?: boolean;
   /** Where an inherited feature comes from, e.g. a parent's species. */
   source?: string;
   selectedId: number | null;
   onSelect: (optionId: number | null) => void;
-  descriptor: string;
-  onDescriptorCommit: (text: string) => void;
-  /** The last tier came off this feature. */
-  onClosed: () => void;
 }
 
 export function TraitBlock({
-  draft,
   trait,
   idSuffix = '',
   options,
   ownIds,
-  opened,
   required = false,
   source,
   selectedId,
   onSelect,
-  descriptor,
-  onDescriptorCommit,
-  onClosed,
 }: TraitBlockProps) {
   const [preview, setPreview] = useState<string | null>(null);
   const key = `${trait.id}${idSuffix}`;
@@ -110,7 +97,7 @@ export function TraitBlock({
               </option>
             ))}
             {beyond.length > 0 && (
-              <optgroup label="Distinctive">
+              <optgroup label="Striking">
                 {beyond.map((o) => (
                   <option key={o.id} value={o.id}>
                     {o.display_name}
@@ -119,23 +106,6 @@ export function TraitBlock({
               </optgroup>
             )}
           </select>
-        </Field>
-      )}
-      <FeatureDistinctions
-        draft={draft}
-        feature={{ feature_trait: trait.name }}
-        featureLabel={trait.display_name}
-        onClosed={onClosed}
-      />
-      {opened && (
-        <Field id={`desc-${key}`} label="Describe it" hint="Optional.">
-          <input
-            id={`desc-${key}`}
-            type="text"
-            maxLength={120}
-            defaultValue={descriptor}
-            onBlur={(e) => onDescriptorCommit(e.target.value)}
-          />
         </Field>
       )}
     </div>

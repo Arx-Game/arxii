@@ -17,7 +17,7 @@
 import type { CharacterVitalsData } from '@/vitals/vitalsQueries';
 import type { CharacterSheetPayload } from '@/character_sheets/api';
 import { NaturalWeapons } from './NaturalWeapons';
-import { Entries, Entry, Glance, Heading, Ledger, Prose, Stack, Tag } from './primitives';
+import { Entries, Entry, Glance, Heading, Ledger, Prose, Stack } from './primitives';
 import type { GlanceRow } from './primitives';
 
 /**
@@ -64,10 +64,13 @@ export function PhysicalPanel({
 }: PhysicalPanelProps) {
   const { appearance, identity } = sheet;
 
-  // The distinctions aimed at a visible feature — a burn, a scar, an unusual eye. They
-  // belong beside hair and build because that is where a reader looks for them, and they
-  // also stay in the full list under Distinctions.
-  const features = sheet.distinctions.filter((row) => row.feature !== '');
+  // The features that are alluring, menacing or majestic (#5283), one line each with
+  // its quality words. A feature's description is not repeated here: it follows the
+  // feature's value under Physique.
+  const strikingRows: GlanceRow[] = appearance.striking_features.map((row) => ({
+    label: row.feature,
+    value: row.qualities.join(', '),
+  }));
 
   // Height: the band is what anyone can tell by looking; the exact inches are the
   // owner's and staff's, and arrive null for everyone else (#1325).
@@ -96,19 +99,10 @@ export function PhysicalPanel({
             <Glance rows={physiqueRows} />
           </Stack>
 
-          {features.length > 0 && (
+          {strikingRows.length > 0 && (
             <Stack>
-              <Heading>Distinctive features</Heading>
-              <Entries>
-                {features.map((feature) => (
-                  <Entry
-                    key={feature.id}
-                    name={feature.name}
-                    tags={feature.feature ? <Tag>{feature.feature}</Tag> : undefined}
-                    gloss={feature.notes || undefined}
-                  />
-                ))}
-              </Entries>
+              <Heading>Striking features</Heading>
+              <Glance rows={strikingRows} />
             </Stack>
           )}
 

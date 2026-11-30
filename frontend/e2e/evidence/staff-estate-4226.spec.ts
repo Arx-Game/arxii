@@ -141,6 +141,7 @@ function sheetPayload(estate: EstateRows) {
       build: null,
       description: '',
       form_traits: [],
+      striking_features: [],
     },
     stats: {},
     skills: [],

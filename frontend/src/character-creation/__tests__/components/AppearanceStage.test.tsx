@@ -2,7 +2,7 @@
  * AppearanceStage Component Tests (folio, #3630; the controls as ruled in #5241)
  */
 
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 import { AppearanceStage } from '../../components/AppearanceStage';
@@ -19,8 +19,13 @@ import {
   mockSpeciesHuman,
 } from '../fixtures';
 import { renderWithCharacterCreationProviders } from '../testUtils';
-import type { OffersResponse } from '../../types';
-import type { DraftDistinctionEntry } from '@/types/distinctions';
+import type { DraftStrikingFeature, OffersResponse } from '../../types';
+import {
+  createStrikingFeature,
+  deleteStrikingFeature,
+  listDraftMarkings,
+  updateDraftMarking,
+} from '../../api';
 import { unreachableClasses } from './offers/classGuard';
 
 const mutate = vi.fn();
@@ -52,7 +57,8 @@ vi.mock('../../queries', async (importOriginal) => ({
           trait: { id: 1, name: 'hair_color', display_name: 'Hair color', trait_type: 'color' },
           is_required: true,
           options: [black, prismatic],
-          // Blue is not a colour this species lists: only a distinctive feature reaches it.
+          // Blue is not a colour this species lists: only a trait with a striking
+          // feature on it reaches it.
           all_options: [black, prismatic, blue],
         },
         {
@@ -69,20 +75,19 @@ vi.mock('../../queries', async (importOriginal) => ({
   useDraftOffers: () => ({ data: offersResponse, isLoading: false }),
 }));
 vi.mock('../../api', () => ({
-  listDraftMarkings: vi.fn().mockResolvedValue([]),
+  listDraftMarkings: vi.fn(),
   createDraftMarking: vi.fn(),
   deleteDraftMarking: vi.fn(),
+  updateDraftMarking: vi.fn(),
+  createStrikingFeature: vi.fn(),
+  updateStrikingFeature: vi.fn(),
+  deleteStrikingFeature: vi.fn(),
 }));
 vi.mock('@/hooks/useDistinctions', () => ({
-  useDraftDistinctions: () => ({ data: draftDistinctions }),
-  useSyncDistinctions: () => ({ mutate: syncMutate, pendingEntries: null }),
+  useDraftDistinctions: () => ({ data: [] }),
+  useSyncDistinctions: () => ({ mutate: vi.fn(), pendingEntries: null }),
   usePendingSync: () => null,
 }));
-
-const syncMutate = vi.fn();
-// The draft's distinction entries (#3739): a quality held on a trait is what opens
-// that trait's widened palette and its description field.
-let draftDistinctions: DraftDistinctionEntry[] = [];
 
 const giantsBlood = makeVisibleOffer({
   offer_id: 201,
@@ -106,34 +111,15 @@ const attractive = makeVisibleOffer({
   opener_key: 'section:1',
 });
 
-/** A quality (#3739, #5241), offered on every feature. */
-const alluring = makeVisibleOffer({
-  offer_id: 901,
-  distinction_id: 91,
-  name: 'Alluring',
-  distinction_name: 'Alluring',
-  opener_label: 'a feature',
-  opener_key: 'feature',
-  max_rank: 5,
-  cg_max_rank: 3,
-  taken_per_feature: true,
-});
-
-function held(rank: number, trait: string): DraftDistinctionEntry {
+/** A striking feature on a trait (#5283): hair is trait 1, ears trait 2. */
+function onTrait(id: number, trait: 'hair_color' | 'ear_type', quality: string) {
   return {
-    distinction_id: 91,
-    distinction_name: 'Alluring',
-    distinction_slug: 'alluring-feature',
-    category_slug: 'physical',
-    rank,
-    cost: rank,
-    notes: '',
-    offer_ids: [901],
-    sources: ['Hair color'],
-    arrivals: ['choice'],
-    feature_trait: trait,
-    feature_marking: 0,
-  };
+    id,
+    trait: trait === 'hair_color' ? 1 : 2,
+    trait_name: trait,
+    marking: null,
+    quality,
+  } satisfies DraftStrikingFeature;
 }
 
 let offersResponse: OffersResponse;
@@ -150,9 +136,11 @@ describe('AppearanceStage (folio)', () => {
     heightBands = [mockHeightBandAverage, mockHeightBandTall];
     copy = mockCGExplanations;
     offersResponse = { offers: [giantsBlood, attractive], terms: [], glimpse_cards: [] };
-    draftDistinctions = [];
-    syncMutate.mockClear();
     mutate.mockClear();
+    vi.mocked(listDraftMarkings).mockReset().mockResolvedValue([]);
+    vi.mocked(createStrikingFeature).mockReset();
+    vi.mocked(deleteStrikingFeature).mockReset();
+    vi.mocked(updateDraftMarking).mockReset();
   });
 
   it('asks age and the birthday as numbers and height band and build as dropdowns', () => {
@@ -313,91 +301,188 @@ describe('AppearanceStage (folio)', () => {
     ).toBeInTheDocument();
   });
 
-  it('shows the qualities on every feature with no step before them (#5241)', () => {
-    offersResponse = { offers: [giantsBlood, attractive, alluring], terms: [], glimpse_cards: [] };
+  it('shows the Striking features block as a heading and one button, with the price in its hover', () => {
     renderWithCharacterCreationProviders(<AppearanceStage {...props} />);
-    expect(screen.getByRole('group', { name: 'Alluring on Hair color' })).toBeInTheDocument();
-    expect(screen.getByRole('group', { name: 'Alluring on Ears' })).toBeInTheDocument();
-    expect(screen.queryByText(/make it distinctive/i)).toBeNull();
-    const heading = screen.getByRole('heading', { name: /Physical features/ });
-    expect(within(heading).getByText('0 of 10 feature points spent')).toBeInTheDocument();
-  });
-
-  it('says nothing of feature points when staff have authored no quality', () => {
-    renderWithCharacterCreationProviders(<AppearanceStage {...props} />);
+    expect(screen.getByRole('heading', { name: 'Striking features' })).toBeInTheDocument();
+    const add = screen.getByRole('button', { name: 'Add a striking feature' });
+    expect(add).toHaveAccessibleDescription(
+      'Each additional striking feature after the first costs 1 CG point'
+    );
+    expect(screen.getByRole('tooltip')).toHaveTextContent(
+      'Each additional striking feature after the first costs 1 CG point'
+    );
+    // No counter and no other word about the price or about feature points.
     expect(screen.queryByText(/feature points/i)).toBeNull();
-    expect(screen.queryByRole('list', { name: /Qualities of/ })).toBeNull();
+    expect(screen.queryByText(/free/i)).toBeNull();
+    expect(screen.queryByRole('combobox', { name: 'Quality' })).toBeNull();
   });
 
-  it('keeps the description shut and the palette narrow on a feature with no tier', () => {
-    offersResponse = { offers: [giantsBlood, attractive, alluring], terms: [], glimpse_cards: [] };
+  it('shows no block when the game offers no quality', () => {
+    const none = createMockDraft({ ...draft, striking_qualities: [] });
+    renderWithCharacterCreationProviders(<AppearanceStage {...props} draft={none} />);
+    expect(screen.queryByRole('heading', { name: 'Striking features' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add a striking feature' })).toBeNull();
+  });
+
+  it('keeps the palette narrow on a trait with no striking feature', () => {
     renderWithCharacterCreationProviders(<AppearanceStage {...props} />);
-    expect(screen.queryByLabelText('Describe it')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Blue' })).toBeNull();
+    expect(screen.queryByLabelText('Describe it')).toBeNull();
   });
 
-  it('opens the description and the whole palette on a feature that holds a tier', () => {
-    offersResponse = { offers: [giantsBlood, attractive, alluring], terms: [], glimpse_cards: [] };
-    draftDistinctions = [held(1, 'hair_color')];
-    renderWithCharacterCreationProviders(<AppearanceStage {...props} />);
-    // Only the feature that holds the tier opens.
-    expect(screen.getAllByLabelText('Describe it')).toHaveLength(1);
-    expect(screen.getByLabelText('Describe it')).toHaveAttribute('maxlength', '120');
+  it('opens the whole palette on a trait that holds a striking feature', () => {
+    const striking = createMockDraft({
+      ...draft,
+      draft_data: { form_traits: { hair_color: black.id } },
+      striking_features: [onTrait(1, 'hair_color', 'allure')],
+    });
+    renderWithCharacterCreationProviders(<AppearanceStage {...props} draft={striking} />);
     const unnatural = screen.getByRole('button', { name: 'Blue' });
     // Drawn apart from the species' own values.
     expect(unnatural).toHaveClass('beyond');
     expect(screen.getByRole('button', { name: 'Black' })).not.toHaveClass('beyond');
   });
 
-  it('counts the first ten points as free and says what comes from CG points', () => {
-    offersResponse = { offers: [alluring], terms: [], glimpse_cards: [] };
-    const spent = createMockDraft({ ...draft, feature_points_spent: 12, feature_points_free: 10 });
-    renderWithCharacterCreationProviders(<AppearanceStage {...props} draft={spent} />);
-    const heading = screen.getByRole('heading', { name: /Physical features/ });
-    expect(within(heading).getByText('10 of 10 feature points spent')).toBeInTheDocument();
-    expect(screen.getByText('10 of 10 spent, 2 from CG points')).toBeInTheDocument();
+  it('adds a row on a feature that has a value, and offers no feature without one', async () => {
+    const user = userEvent.setup();
+    vi.mocked(createStrikingFeature).mockResolvedValue(onTrait(1, 'hair_color', 'allure'));
+    const haired = createMockDraft({
+      ...draft,
+      draft_data: { form_traits: { hair_color: black.id } },
+    });
+    renderWithCharacterCreationProviders(<AppearanceStage {...props} draft={haired} />);
+    await user.click(screen.getByRole('button', { name: 'Add a striking feature' }));
+    // Ears have no option chosen, so hair is the only feature a row can sit on.
+    expect(createStrikingFeature).toHaveBeenCalledWith({ trait: 1, quality: 'allure' });
   });
 
-  it('lets go of a colour only a distinctive feature may hold when its last tier comes off', async () => {
+  it('offers no row while no feature has a value', () => {
+    renderWithCharacterCreationProviders(<AppearanceStage {...props} />);
+    expect(screen.getByRole('button', { name: 'Add a striking feature' })).toBeDisabled();
+  });
+
+  it('shows a second row on a feature with the first row’s description, greyed', async () => {
     const user = userEvent.setup();
-    offersResponse = { offers: [alluring], terms: [], glimpse_cards: [] };
-    draftDistinctions = [held(1, 'hair_color')];
-    const blueHaired = createMockDraft({
+    const twice = createMockDraft({
       ...draft,
-      draft_data: { form_traits: { hair_color: blue.id, ear_type: pointed.id } },
+      draft_data: {
+        form_traits: { hair_color: black.id },
+        form_trait_descriptors: { hair_color: 'black as a crow' },
+      },
+      striking_features: [onTrait(1, 'hair_color', 'allure'), onTrait(2, 'hair_color', 'menace')],
     });
-    renderWithCharacterCreationProviders(<AppearanceStage {...props} draft={blueHaired} />);
-    await user.click(screen.getByRole('button', { name: 'Alluring on Hair color, tier 1' }));
-    expect(syncMutate).toHaveBeenCalledWith([]);
+    renderWithCharacterCreationProviders(<AppearanceStage {...props} draft={twice} />);
+    const first = within(screen.getByRole('group', { name: 'Alluring hair color' }));
+    const second = within(screen.getByRole('group', { name: 'Menacing hair color' }));
+    const own = first.getByRole('textbox', { name: 'Describe hair color' });
+    const copy = second.getByRole('textbox', {
+      name: 'The description of hair color, written on the row above',
+    });
+    expect(own).toHaveValue('black as a crow');
+    expect(own).toHaveAttribute('placeholder', '<description>');
+    expect(copy).toBeDisabled();
+    expect(copy).toHaveValue('black as a crow');
+    // The copy follows the first row as it is typed.
+    await user.clear(own);
+    await user.type(own, 'ink');
+    expect(copy).toHaveValue('ink');
+    // The quality a feature already holds is not offered on it again.
+    const qualities = within(second.getByRole('combobox', { name: 'Quality' }));
+    expect(qualities.queryByRole('option', { name: 'Alluring' })).toBeNull();
+    expect(qualities.getByRole('option', { name: 'Majestic' })).toBeInTheDocument();
+  });
+
+  it('saves a trait’s description when its field is left', async () => {
+    const user = userEvent.setup();
+    const striking = createMockDraft({
+      ...draft,
+      draft_data: { form_traits: { hair_color: black.id } },
+      striking_features: [onTrait(1, 'hair_color', 'allure')],
+    });
+    renderWithCharacterCreationProviders(<AppearanceStage {...props} draft={striking} />);
+    await user.type(screen.getByRole('textbox', { name: 'Describe hair color' }), 'like ink');
+    await user.tab();
     expect(mutate).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: { draft_data: expect.objectContaining({ form_traits: { ear_type: pointed.id } }) },
+        data: {
+          draft_data: expect.objectContaining({
+            form_trait_descriptors: { hair_color: 'like ink' },
+          }),
+        },
       })
     );
   });
 
-  it('keeps a colour the species lists when the last tier comes off', async () => {
+  it('writes a marking’s description through the marking', async () => {
     const user = userEvent.setup();
-    offersResponse = { offers: [alluring], terms: [], glimpse_cards: [] };
-    draftDistinctions = [held(1, 'hair_color')];
-    const blackHaired = createMockDraft({
+    vi.mocked(listDraftMarkings).mockResolvedValue([
+      { id: 9, body_region: 'face', kind: 'scar', name: 'Seam', description: '' },
+    ]);
+    vi.mocked(updateDraftMarking).mockResolvedValue({
+      id: 9,
+      body_region: 'face',
+      kind: 'scar',
+      name: 'Seam',
+      description: 'a white seam',
+    });
+    const scarred = createMockDraft({
+      ...draft,
+      striking_features: [{ id: 3, trait: null, trait_name: '', marking: 9, quality: 'menace' }],
+    });
+    renderWithCharacterCreationProviders(<AppearanceStage {...props} draft={scarred} />);
+    const line = await screen.findByRole('textbox', { name: 'Describe seam' });
+    await user.type(line, 'a white seam');
+    await user.tab();
+    await waitFor(() =>
+      expect(updateDraftMarking).toHaveBeenCalledWith(9, { description: 'a white seam' })
+    );
+    await screen.findByRole('group', { name: 'Menacing seam' });
+  });
+
+  it('names each row in the side panel', () => {
+    const striking = createMockDraft({
       ...draft,
       draft_data: { form_traits: { hair_color: black.id } },
+      striking_features: [onTrait(1, 'hair_color', 'allure'), onTrait(2, 'hair_color', 'menace')],
     });
-    renderWithCharacterCreationProviders(<AppearanceStage {...props} draft={blackHaired} />);
-    await user.click(screen.getByRole('button', { name: 'Alluring on Hair color, tier 1' }));
-    expect(syncMutate).toHaveBeenCalledWith([]);
-    expect(mutate).not.toHaveBeenCalledWith(
-      expect.objectContaining({ data: expect.objectContaining({ draft_data: expect.anything() }) })
+    renderWithCharacterCreationProviders(<AppearanceStage {...props} draft={striking} />);
+    expect(screen.getByText('Alluring hair color, Menacing hair color')).toBeInTheDocument();
+  });
+
+  it('lets go of a colour only a striking trait may hold when its last row is removed', async () => {
+    const user = userEvent.setup();
+    vi.mocked(deleteStrikingFeature).mockResolvedValue(undefined);
+    const blueHaired = createMockDraft({
+      ...draft,
+      draft_data: { form_traits: { hair_color: blue.id, ear_type: pointed.id } },
+      striking_features: [onTrait(1, 'hair_color', 'allure')],
+    });
+    renderWithCharacterCreationProviders(<AppearanceStage {...props} draft={blueHaired} />);
+    await user.click(screen.getByRole('button', { name: 'Remove alluring hair color' }));
+    expect(deleteStrikingFeature).toHaveBeenCalledWith(1);
+    await waitFor(() =>
+      expect(mutate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: { draft_data: expect.objectContaining({ form_traits: { ear_type: pointed.id } }) },
+        })
+      )
     );
   });
 
-  it('does not mount a quality as a section of its own (#3739)', () => {
-    offersResponse = { offers: [alluring], terms: [], glimpse_cards: [] };
-    renderWithCharacterCreationProviders(<AppearanceStage {...props} />);
-    // "a feature" is the generic opener label; it must never head a section.
-    expect(screen.queryByRole('heading', { name: /a feature/i })).toBeNull();
-    expect(screen.queryByRole('heading', { name: /What people notice first/ })).toBeNull();
+  it('keeps a colour the species lists when the last row is removed', async () => {
+    const user = userEvent.setup();
+    vi.mocked(deleteStrikingFeature).mockResolvedValue(undefined);
+    const blackHaired = createMockDraft({
+      ...draft,
+      draft_data: { form_traits: { hair_color: black.id } },
+      striking_features: [onTrait(1, 'hair_color', 'allure')],
+    });
+    renderWithCharacterCreationProviders(<AppearanceStage {...props} draft={blackHaired} />);
+    await user.click(screen.getByRole('button', { name: 'Remove alluring hair color' }));
+    await waitFor(() => expect(deleteStrikingFeature).toHaveBeenCalledWith(1));
+    expect(mutate).not.toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ draft_data: expect.anything() }) })
+    );
   });
 
   it('asks a marking’s name, kind and region on one line, the last two as dropdowns', () => {
@@ -411,13 +496,17 @@ describe('AppearanceStage (folio)', () => {
 
   it('emits no class hook that cg.css has no rule for (#3667 shape)', () => {
     heightBands = [mockHeightBandAverage, mockHeightBandTall, mockHeightBandTowering];
-    offersResponse = { offers: [giantsBlood, attractive, alluring], terms: [], glimpse_cards: [] };
-    draftDistinctions = [held(2, 'hair_color')];
+    const striking = createMockDraft({
+      ...draft,
+      draft_data: { form_traits: { hair_color: black.id } },
+      striking_features: [onTrait(1, 'hair_color', 'allure'), onTrait(2, 'hair_color', 'menace')],
+    });
     const { container } = renderWithCharacterCreationProviders(
       <div className="interview">
-        <AppearanceStage {...props} />
+        <AppearanceStage {...props} draft={striking} />
       </div>
     );
+    expect(container.querySelectorAll('.striking-row')).toHaveLength(2);
     // Pre-existing folio-chassis classes with no rule reaching the bare
     // element (only a descendant selector, e.g. `.interview .leaf-body p`) -
     // ChapterLeaf/Marginalia primitives this stage mounts unchanged, not

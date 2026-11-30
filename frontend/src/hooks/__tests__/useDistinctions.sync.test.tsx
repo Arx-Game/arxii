@@ -21,9 +21,7 @@ import { distinctionKeys, usePendingSync, useSyncDistinctions } from '../useDist
 import type { DraftDistinctionEntry, SyncDistinctionEntry } from '@/types/distinctions';
 
 const DRAFT_ID = 7;
-const picks: SyncDistinctionEntry[] = [
-  { id: 1, rank: 1, offer_id: 101, feature_trait: '', feature_marking: 0 },
-];
+const picks: SyncDistinctionEntry[] = [{ id: 1, rank: 1, offer_id: 101 }];
 const saved: DraftDistinctionEntry[] = [
   {
     distinction_id: 1,

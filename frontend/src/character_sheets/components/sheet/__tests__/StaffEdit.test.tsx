@@ -343,9 +343,7 @@ describe('staff edit mode', () => {
         ...STORED,
         rows: {
           ...STORED.rows,
-          distinctions: [
-            { id: 77, distinction: 30, name: 'Keen Eyes', rank: 1, max_rank: 1, feature: '' },
-          ],
+          distinctions: [{ id: 77, distinction: 30, name: 'Keen Eyes', rank: 1, max_rank: 1 }],
         },
       },
     });

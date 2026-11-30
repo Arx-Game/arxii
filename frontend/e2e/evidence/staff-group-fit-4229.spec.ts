@@ -182,6 +182,7 @@ function sheetPayload(group: GroupRows) {
       build: null,
       description: '',
       form_traits: [],
+      striking_features: [],
     },
     stats: {},
     skills: [],

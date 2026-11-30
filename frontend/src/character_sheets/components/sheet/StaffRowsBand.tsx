@@ -238,10 +238,7 @@ function DistinctionsEditor({ rows, options, run }: EditorProps) {
       <ul className="flex flex-col gap-1 text-sm">
         {rows.distinctions.map((held) => (
           <li key={held.id} className="flex flex-wrap items-center gap-2">
-            <span>
-              {held.name}
-              {held.feature ? ` (${held.feature})` : ''}
-            </span>
+            <span>{held.name}</span>
             {held.max_rank > 1 && (
               <Select
                 label={`Rank of ${held.name}`}

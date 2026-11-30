@@ -1,12 +1,11 @@
 /**
- * MarkingsEditor (#2985, #5241).
+ * MarkingsEditor (#2985, #5241, #5283).
  *
- * Removing a marking is not only a change to the markings list. The server drops every
- * quality held on that marking in the same request and refunds its points, so the
- * draft's picks, its totals and its CG points all change with it. The page has to ask
- * for those again; left with the old list it keeps counting the removed marking's
- * points, and the next quality clicked is sent with a pick on a marking that no longer
- * exists, which the server refuses.
+ * Removing a marking is not only a change to the markings list. The server removes the
+ * striking features on that marking in the same request, and their points with them, so
+ * the draft's rows, its totals and its CG points all change. The page has to ask for
+ * those again; left with the old draft it would keep counting the removed marking's
+ * point.
  */
 
 import { screen, waitFor } from '@testing-library/react';
@@ -43,7 +42,7 @@ describe('MarkingsEditor', () => {
     deleteDraftMarking.mockResolvedValue(undefined);
   });
 
-  it('asks again for the picks and the points when a marking is removed', async () => {
+  it('asks again for the draft and the points when a marking is removed', async () => {
     const user = userEvent.setup();
     const draft = createMockDraft({ id: 7 });
     const queryClient = createTestQueryClient();
@@ -54,8 +53,10 @@ describe('MarkingsEditor', () => {
     await waitFor(() => expect(deleteDraftMarking).toHaveBeenCalledWith(12));
 
     const asked = () => invalidate.mock.calls.map(([filters]) => filters?.queryKey);
-    await waitFor(() => expect(asked()).toContainEqual(distinctionKeys.draftDistinctions(7)));
-    expect(asked()).toContainEqual(characterCreationKeys.draft());
+    // The marking's striking features go with it on the server (#5283), so the draft's
+    // rows and its points are asked for again. The picks are not: no pick names a marking.
+    await waitFor(() => expect(asked()).toContainEqual(characterCreationKeys.draft()));
     expect(asked()).toContainEqual(characterCreationKeys.draftCGPoints(7));
+    expect(asked()).not.toContainEqual(distinctionKeys.draftDistinctions(7));
   });
 });

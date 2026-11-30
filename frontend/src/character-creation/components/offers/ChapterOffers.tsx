@@ -30,7 +30,7 @@ import type { DraftDistinctionEntry } from '@/types/distinctions';
 import { useDraftOffers } from '../../queries';
 import type { CharacterDraft, OfferChapter, OfferTerm, VisibleOffer } from '../../types';
 import { RankControl } from './RankControl';
-import { choiceEntries, choiceOfferId, sameFeature } from './syncHelpers';
+import { choiceEntries, choiceOfferId } from './syncHelpers';
 
 interface ChapterOffersProps {
   draft: CharacterDraft;
@@ -658,29 +658,12 @@ export function ChapterOffers({
 
   const applyRank = useCallback(
     (offer: VisibleOffer, rank: number) => {
-      // Only the plain (featureless) row for this distinction is replaced (#3739):
-      // a per-feature holding of the same distinction is a different pick, and
-      // `FeatureDistinctions` owns it.
       const base = choiceEntries(draftDistinctions).filter(
         (e) =>
-          !(e.id === offer.distinction_id && sameFeature(e, {})) &&
-          !(exclusive && rank > 0 && blockOfferIds.has(e.offer_id))
+          e.id !== offer.distinction_id && !(exclusive && rank > 0 && blockOfferIds.has(e.offer_id))
       );
       const next =
-        rank > 0
-          ? [
-              ...base,
-              // Explicitly featureless (#3739): every row in the payload carries
-              // the same shape, so nothing here depends on a server-side default.
-              {
-                id: offer.distinction_id,
-                rank,
-                offer_id: offer.offer_id,
-                feature_trait: '',
-                feature_marking: 0,
-              },
-            ]
-          : base;
+        rank > 0 ? [...base, { id: offer.distinction_id, rank, offer_id: offer.offer_id }] : base;
       syncDistinctions.mutate(next);
     },
     [draftDistinctions, syncDistinctions, exclusive, blockOfferIds]

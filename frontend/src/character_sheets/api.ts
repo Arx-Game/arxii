@@ -157,12 +157,6 @@ export interface CharacterSheetDistinction {
   rank: number;
   notes: string;
   is_secret: boolean;
-  /**
-   * The distinctive feature this row is aimed at (#3739), by display name; blank for
-   * an ordinary distinction. Physical lists the non-blank ones — a feature is
-   * something a person can see.
-   */
-  feature: string;
   /** True when `CharacterDistinction.from_glimpse` points at this character's aura (#2427). */
   is_from_glimpse: boolean;
 }
@@ -370,6 +364,8 @@ export interface CharacterSheetFormTrait {
  * `height_inches` is owner/staff only (#1325) — everyone else reads `height_band`.
  * `description` is the real prose only when the presented identity is revealed; a mask
  * shows its own description (#4033) or nothing, so it never leaks identifying prose.
+ * A described trait's `value` is its value with the description after it in brackets
+ * (#5283). `striking_features` is empty for a viewer who is shown a mask or a disguise.
  */
 export interface CharacterSheetAppearance {
   height_inches: number | null;
@@ -377,6 +373,16 @@ export interface CharacterSheetAppearance {
   build: IdNameRef | null;
   description: string;
   form_traits: CharacterSheetFormTrait[];
+  striking_features: CharacterSheetStrikingFeature[];
+}
+
+/**
+ * Mirrors `world.character_sheets.types.StrikingFeatureEntry` (#5283): a feature that
+ * is alluring, menacing or majestic, with its quality words.
+ */
+export interface CharacterSheetStrikingFeature {
+  feature: string;
+  qualities: string[];
 }
 
 /** Mirrors `world.character_sheets.types.PathHistoryEntry`. */
@@ -446,7 +452,6 @@ export interface CharacterSheetStaffRows {
     name: string;
     rank: number;
     max_rank: number;
-    feature: string;
   }[];
   /** Option id by form trait id. */
   form: Record<string, number>;

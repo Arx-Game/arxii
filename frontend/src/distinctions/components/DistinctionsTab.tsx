@@ -64,7 +64,6 @@ export function DistinctionsTab({ characterId, payload: given }: Props) {
                   ) : (
                     <Tag>{`Rank ${distinction.rank}`}</Tag>
                   )}
-                  {distinction.feature !== '' && <Tag>Distinctive feature</Tag>}
                   {distinction.is_secret && <Tag accent>Secret</Tag>}
                 </>
               }

@@ -83,8 +83,6 @@ function offer(over: Partial<VisibleOffer>): VisibleOffer {
     first_look: false,
     held: false,
     effect_line: '',
-    taken_per_feature: false,
-    cg_max_rank: 0,
     group: '',
     asks_figure_name: false,
     effects: [],
@@ -293,9 +291,7 @@ describe('LifeGrids', () => {
     draftDistinctions = [picked(100, 10)];
     renderWithCharacterCreationProviders(<LifeGrids draft={createMockDraft()} copy={{}} />);
     await user.click(within(section('Early Upbringing')).getByRole('button', { name: /^Spoiled/ }));
-    expect(syncMutate).toHaveBeenCalledWith([
-      { id: 101, rank: 1, offer_id: 11, feature_trait: '', feature_marking: 0 },
-    ]);
+    expect(syncMutate).toHaveBeenCalledWith([{ id: 101, rank: 1, offer_id: 11 }]);
   });
 
   it('at its allowance an age-scaled beat lets the rest wait', async () => {
@@ -681,8 +677,8 @@ describe('LifeGrids', () => {
     });
     // The click: Patient (10) in place of Spoiled on the one-of row. No answer yet.
     pendingSync = [
-      { id: 300, rank: 1, offer_id: 30, feature_trait: '', feature_marking: 0 },
-      { id: 100, rank: 1, offer_id: 10, feature_trait: '', feature_marking: 0 },
+      { id: 300, rank: 1, offer_id: 30 },
+      { id: 100, rank: 1, offer_id: 10 },
     ];
     const queryClient = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
     queryClient.setQueryData(

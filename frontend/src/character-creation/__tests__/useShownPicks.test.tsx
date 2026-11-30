@@ -47,8 +47,6 @@ const row = (id: number, offerId: number): SyncDistinctionEntry => ({
   id,
   rank: 1,
   offer_id: offerId,
-  feature_trait: '',
-  feature_marking: 0,
 });
 
 // Held before the click: Spoiled, for which the world pays 10. The species costs 15
@@ -140,45 +138,21 @@ describe('useShownPicks', () => {
     expect(fetchDraft).not.toHaveBeenCalled();
   });
 
-  it('a feature quality inside the free allowance moves no CG points (#5241)', async () => {
+  it('the points of striking features stay in the total while a card moves (#5283)', async () => {
     vi.mocked(apiFetch).mockReturnValue(new Promise(() => {}));
     const { queryClient, view } = setUp();
-    queryClient.setQueryData(characterCreationKeys.draftOffers(DRAFT_ID, 'appearance'), {
-      offers: [{ offer_id: 90, cost_per_rank: 1 }],
-      terms: [],
-      glimpse_cards: [],
+    // Two striking features: the second costs a point, which the server's total holds.
+    act(() => {
+      queryClient.setQueryData<CharacterDraft>(characterCreationKeys.draft(), (draft) =>
+        draft ? { ...draft, cg_points_spent: 6, cg_points_remaining: 94 } : draft
+      );
     });
-    const tiers = (rank: number): SyncDistinctionEntry[] => [
-      row(1, 11),
-      { id: 9, rank, offer_id: 90, feature_trait: 'hair_color', feature_marking: 0 },
-    ];
+    await waitFor(() => expect(totals(view.result.current.shown)).toEqual([6, 94]));
 
-    act(() => view.result.current.sync.mutate(tiers(3)));
+    act(() => view.result.current.sync.mutate([row(1, 11), row(2, 10)]));
 
-    // Three tiers of the ten that are free: the feature points move, the CG points do not.
-    await waitFor(() => expect(view.result.current.shown.featureSpent).toBe(3));
-    expect(totals(view.result.current.shown)).toEqual([5, 95]);
-  });
-
-  it('feature qualities past the free allowance cost CG points (#5241)', async () => {
-    vi.mocked(apiFetch).mockReturnValue(new Promise(() => {}));
-    const { queryClient, view } = setUp();
-    queryClient.setQueryData(characterCreationKeys.draftOffers(DRAFT_ID, 'appearance'), {
-      offers: [{ offer_id: 90, cost_per_rank: 1 }],
-      terms: [],
-      glimpse_cards: [],
-    });
-
-    act(() =>
-      view.result.current.sync.mutate([
-        row(1, 11),
-        { id: 9, rank: 12, offer_id: 90, feature_trait: 'hair_color', feature_marking: 0 },
-      ])
-    );
-
-    // Twelve points of qualities, ten of them free: two CG points on top of the 5.
-    await waitFor(() => expect(view.result.current.shown.featureSpent).toBe(12));
-    expect(totals(view.result.current.shown)).toEqual([7, 93]);
+    // Patient's 10 is added to the 6; the striking feature's point is not counted twice.
+    await waitFor(() => expect(totals(view.result.current.shown)).toEqual([16, 84]));
   });
 
   it('when the save answers the totals stand, with the draft fetch still out', async () => {
