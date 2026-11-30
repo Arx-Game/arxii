@@ -490,7 +490,7 @@ def _treat_technique_target(*, row: Any, target: ObjectDB, context: _TreatmentCo
     if bond_thread is _BOND_NOT_FOUND:
         from world.conditions.exceptions import NoSupportingBondThread  # noqa: PLC0415
 
-        _tell_treatment_refusal(context.caster_sheet, NoSupportingBondThread.user_message)
+        tell_treatment_message(context.caster_sheet, NoSupportingBondThread.user_message)
         return None
     return _perform_treatment_for_target(
         treatment=treatment,
@@ -662,11 +662,11 @@ def _resolve_treatment_bond_thread(
     return bond_thread
 
 
-def _tell_treatment_refusal(caster_sheet: CharacterSheet, user_message: str) -> None:
-    """Tell the caster why a treatment their cast carried did nothing (#3771).
+def tell_treatment_message(caster_sheet: CharacterSheet, user_message: str) -> None:
+    """Tell the helper a line about a treatment they offered or their cast carried (#3771).
 
-    ``user_message`` is the refusal's own safe line (``TreatmentError.user_message``),
-    sent once the cast commits.
+    A refusal sends ``TreatmentError.user_message``; a request that lapsed (#5363) sends its
+    own line. Either goes out once the surrounding transaction commits.
     """
     transaction.on_commit(partial(caster_sheet.character.msg, user_message))
 
@@ -737,5 +737,5 @@ def _perform_treatment_for_target(  # noqa: PLR0913
             target,
             exc,
         )
-        _tell_treatment_refusal(caster_sheet, exc.user_message)
+        tell_treatment_message(caster_sheet, exc.user_message)
         return None

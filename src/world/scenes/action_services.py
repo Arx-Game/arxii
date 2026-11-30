@@ -116,6 +116,7 @@ def settle_treatment_requests_for_condition(instance: ConditionInstance) -> None
     still resolving (#3771).
     """
     open_statuses = (ActionRequestStatus.PENDING, ActionRequestStatus.ACCEPTED)
+    lapsed: list[SceneActionRequest] = []
     for request in SceneActionRequest.objects.filter(target_condition_instance=instance):
         fields: list[str] = []
         if not request.target_condition_name:
@@ -123,11 +124,25 @@ def settle_treatment_requests_for_condition(instance: ConditionInstance) -> None
             request.target_condition_name = instance.condition.name
             fields += ["target_condition_template", "target_condition_name"]
         if request.status in open_statuses:
+            if request.status == ActionRequestStatus.PENDING:
+                lapsed.append(request)
             request.status = ActionRequestStatus.EXPIRED
             fields.append("status")
         request.target_condition_instance = None
         if fields:
             request.save(update_fields=fields)
+    # A request still pending belongs to a healer who has not been answered: tell them it
+    # lapsed. One that was accepted is the very treatment now settling the wound (#5363).
+    from world.magic.services.condition_application import (  # noqa: PLC0415
+        tell_treatment_message,
+    )
+
+    for request in lapsed:
+        tell_treatment_message(
+            request.initiator_persona.character_sheet,
+            f"{request.target_persona.name}'s {request.target_condition_name} is gone, "
+            "so your offer to treat it has lapsed.",
+        )
 
 
 def _resolve_treatment_request(
@@ -158,6 +173,12 @@ def _resolve_treatment_request(
         if target_effect is None:
             msg = "Treatment request has no target effect."
             raise ValueError(msg)
+
+    # Accepted, and resolving now. A treatment that clears a place condition deletes it, which
+    # settles every request aimed at it: this one must not read as another healer's lapsed
+    # offer (#5363).
+    action_request.status = ActionRequestStatus.ACCEPTED
+    action_request.save(update_fields=["status"])
 
     outcome = perform_treatment(
         helper_sheet=action_request.initiator_persona.character_sheet,

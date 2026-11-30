@@ -25,6 +25,7 @@ from world.conditions.factories import (
     SoulfrayTemplateFactory,
     TreatmentTemplateFactory,
 )
+from world.conditions.services import remove_condition
 from world.magic.factories import (
     BinaryEffectTypeFactory,
     CharacterAnimaFactory,
@@ -34,7 +35,9 @@ from world.magic.factories import (
 )
 from world.magic.models import TechniqueTreatment
 from world.magic.models.techniques import ConditionTargetKind
+from world.scenes.action_constants import ActionRequestStatus
 from world.scenes.factories import SceneFactory
+from world.scenes.models import SceneActionRequest
 from world.scenes.tests.cast_test_helpers import grant_technique
 from world.traits.factories import CheckSystemSetupFactory, StatTraitFactory
 from world.traits.models import CheckOutcome
@@ -174,3 +177,55 @@ class ATreatmentThatFailsItsRollInACast(_AldoHealsIlseByCasting):
         self.assertTrue(result.detail.success, result.detail.message)
         self.assertTold(self.aldo, "Your treatment fails.")
         self.assertTold(self.ilse, "Aldo treats you with Field Mend. It does not take hold.")
+
+
+@tag("regression")
+class TwoHealersOfferToTreatOneWound(JourneyCase):
+    """Hollis and Orrin each offer to treat Sefa's wound by the telnet ``treat`` command.
+    Then the wound is gone, so both offers have nothing left to treat."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        CheckSystemSetupFactory.create()
+        self.room = self.make_room("The Field Hospital")
+        SceneFactory(room=self.room)
+        self.wound_condition = ConditionTemplateFactory(name="Torn Shoulder")
+        TreatmentTemplateFactory(
+            name="Binding the Wound",
+            target_kind=TreatmentTargetKind.PRIMARY,
+            target_condition=self.wound_condition,
+            check_type=CheckTypeFactory(),
+            target_difficulty_level=0,
+            scene_required=False,
+            once_per_scene_per_helper=False,
+        )
+        self.hollis = self.make_player("Hollis", room=self.room)
+        self.orrin = self.make_player("Orrin", room=self.room)
+        self.sefa = self.make_player("Sefa", room=self.room)
+        ConditionInstanceFactory(target=self.sefa, condition=self.wound_condition, severity=1)
+        self.watch(self.hollis, self.orrin, self.sefa)
+
+    def offer(self, healer) -> int:
+        self.telnet(healer, "treat Sefa 1")
+        request = SceneActionRequest.objects.get(
+            initiator_persona__character_sheet=healer.sheet_data
+        )
+        return request.pk
+
+    def test_each_healer_is_told_the_offer_lapsed_when_the_wound_goes(self) -> None:
+        """Regression for #5363. Sefa's wound went and the healers whose offers were still
+        open were never told they had lapsed."""
+        hollis_offer = self.offer(self.hollis)
+        orrin_offer = self.offer(self.orrin)
+
+        with self.captureOnCommitCallbacks(execute=True):
+            remove_condition(self.sefa, self.wound_condition)
+
+        for offer in (hollis_offer, orrin_offer):
+            self.assertEqual(
+                SceneActionRequest.objects.get(pk=offer).status, ActionRequestStatus.EXPIRED
+            )
+        line = "Sefa's Torn Shoulder is gone, so your offer to treat it has lapsed."
+        self.assertTold(self.hollis, line)
+        self.assertTold(self.orrin, line)
+        self.assertNotTold(self.sefa, "lapsed")
