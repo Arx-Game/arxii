@@ -72,7 +72,11 @@ export function NudgeConsentPrompt({ characterId }: NudgeConsentPromptProps) {
         >
           <p>{offerSentence(nudge)}</p>
           {nudge.description && <p>{nudge.description}</p>}
-          <p className="font-medium">Decline, and you keep the heal.</p>
+          <p className="font-medium">
+            {nudge.source_technique_is_mend
+              ? 'Decline, and you keep the heal.'
+              : 'Decline, and the rest of the cast stays.'}
+          </p>
           <div className="flex gap-2">
             <Button
               size="sm"

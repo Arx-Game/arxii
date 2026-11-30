@@ -52,6 +52,22 @@ describe('NudgeConsentPrompt', () => {
     expect(mutate.mock.calls[1][0].kwargs).toEqual({ condition_instance_id: 41, accept: true });
   });
 
+  it('tells a patient whose nudge came from a non-heal technique that the rest of the cast stays', async () => {
+    vi.mocked(useDispatchPlayerAction).mockReturnValue({
+      mutate: vi.fn(),
+      isPending: false,
+    } as unknown as ReturnType<typeof useDispatchPlayerAction>);
+    vi.mocked(fetchAwaitingConsentConditions).mockResolvedValue([
+      { ...NUDGE, source_technique_is_mend: false } as unknown as ConditionInstance,
+    ]);
+
+    renderWithProviders(<NudgeConsentPrompt characterId={7} />);
+
+    const card = await screen.findByTestId('nudge-consent-41');
+    expect(card).toHaveTextContent('Decline, and the rest of the cast stays.');
+    expect(card).not.toHaveTextContent('keep the heal');
+  });
+
   it('renders nothing when no nudge is waiting', async () => {
     vi.mocked(useDispatchPlayerAction).mockReturnValue({
       mutate: vi.fn(),
