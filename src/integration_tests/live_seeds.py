@@ -576,7 +576,7 @@ def seed_charged_rooms_spec() -> ChargedRoomsSeed:
 
     from evennia_extensions.models import PlayerData  # noqa: PLC0415
     from world.conditions.services import remove_condition  # noqa: PLC0415
-    from world.magic.models import ResonanceChargeStep, ScenePlaceStage  # noqa: PLC0415
+    from world.magic.models import ResonanceChargeStep, SceneConditionStage  # noqa: PLC0415
     from world.magic.services.place_conditions import (  # noqa: PLC0415
         reconcile_place_conditions,
     )
@@ -616,7 +616,7 @@ def seed_charged_rooms_spec() -> ChargedRoomsSeed:
         scene.date_finished = None
         scene.save(update_fields=["date_finished"])
         invalidate_active_scene_cache(room)
-        ScenePlaceStage.objects.filter(scene=scene).delete()
+        SceneConditionStage.objects.filter(scene=scene).delete()
         for sheet in (sefa, orrin):
             for instance in sheet.character.conditions.active():
                 if instance.place_room_id is not None:

@@ -4774,9 +4774,12 @@ def _resolve_break_free_outcome(
     its amount off severity, and at zero she is free; Holds changes nothing; Worsens adds
     its amount. The defaults reproduce the old fixed table.
     """
+    from world.magic.services.place_conditions import remember_shaken_off  # noqa: PLC0415
+
     result, amount = break_free_effect(instance, outcome, success_level)
     if result == BreakFreeOutcome.SHATTERED:
         severity = instance.severity
+        remember_shaken_off(instance)
         remove_condition(instance.target, instance.condition)
         return BreakFreeResult(
             attempted=True,
@@ -4788,6 +4791,7 @@ def _resolve_break_free_outcome(
     if result == BreakFreeOutcome.WEAKENED and amount > 0:
         decay_condition_severity(instance, amount)
         if instance.resolved_at is not None:
+            remember_shaken_off(instance)
             return BreakFreeResult(
                 attempted=True,
                 broke_free=True,

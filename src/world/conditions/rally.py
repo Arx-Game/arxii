@@ -86,6 +86,7 @@ def apply_rally_to_hold(
         decay_condition_severity,
         record_rally_landed,
     )
+    from world.magic.services.place_conditions import remember_shaken_off  # noqa: PLC0415
 
     if row.lands:
         # Kept for the instance's life: a talked-down self it holds may now change back
@@ -95,6 +96,7 @@ def apply_rally_to_hold(
     if ease > 0:
         decay_condition_severity(hold, ease)
         if hold.resolved_at is not None:
+            remember_shaken_off(hold)
             return f"Your voice cuts through, and {name} shakes {hold.condition.name} off!"
     if row.breaks_free_now:
         broke = attempt_break_free(hold, helper_bonus=row.break_free_bonus, in_combat_tick=True)

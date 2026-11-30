@@ -16,9 +16,7 @@ from typing import TYPE_CHECKING
 
 from django.db import transaction
 
-from world.magic.constants import ImpulseKind
 from world.magic.exceptions import ConversionMappingError
-from world.magic.models.impulse import ImpulseShown
 from world.magic.types.burn import BurnPartRequest
 
 if TYPE_CHECKING:
@@ -68,18 +66,12 @@ def _forcing_stage_reached(compulsion_names_resonance: bool, instance: Condition
 def compelled_resonance(
     compulsion_resonance: Resonance | None, sheet: CharacterSheet, scene: Scene | None
 ) -> Resonance | None:
-    """The resonance the Compulsion presses: its own, else the one laid in this scene."""
+    """The resonance the Compulsion presses: its own, else the one her corruption presses."""
+    from world.magic.services.impulses import pressing_resonance  # noqa: PLC0415
+
     if compulsion_resonance is not None:
         return compulsion_resonance
-    if scene is None:
-        return None
-    laid = (
-        ImpulseShown.objects.filter(character_sheet=sheet, scene=scene, kind=ImpulseKind.LAID)
-        .select_related("resonance__affinity")
-        .order_by("-created_at", "-pk")
-        .first()
-    )
-    return laid.resonance if laid is not None else None
+    return pressing_resonance(sheet, scene)
 
 
 def _can_be_priced(sheet: CharacterSheet, resonance: Resonance) -> bool:

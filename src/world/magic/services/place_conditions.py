@@ -3,7 +3,7 @@
 A pairing (``AffinityInteraction``) names a staged place condition and the Fortified condition
 earned against it. This module is the only writer of a character's stage against a place: it
 lays and clears the conditions, rolls the resist, and moves a character one level toward
-Fortified or one stage worse. A running scene remembers the stage (``ScenePlaceStage``). With
+Fortified or one stage worse. A running scene remembers the stage (``SceneConditionStage``). With
 no scene running, and in a large battle, the live condition alone holds it until the character
 leaves, and nobody can earn Fortified. No affinity or condition is named here.
 """
@@ -42,7 +42,7 @@ from world.magic.constants import (
     PlaceStage,
     ResistResult,
 )
-from world.magic.models import AffinityInteraction, KindledStrengthTier, ScenePlaceStage
+from world.magic.models import AffinityInteraction, KindledStrengthTier, SceneConditionStage
 from world.magic.services.acting_aura import acting_aura
 from world.magic.services.power_terms import kindled_cast_strength
 from world.magic.services.resonance_charge import (
@@ -160,10 +160,10 @@ def _wanted_stage(
     holds, else first."""
     if scene is not None:
         remembered = (
-            ScenePlaceStage.objects.filter(
+            SceneConditionStage.objects.filter(
                 scene=scene,
                 character_sheet=sheet,
-                place_condition_id=pairing.place_condition_id,
+                condition_id=pairing.place_condition_id,
             )
             .values_list("stage", flat=True)
             .first()
@@ -358,10 +358,10 @@ def _keep_attempts(sheet: CharacterSheet, instance: ConditionInstance) -> None:
     scene = instance.place_scene
     if scene is None or scene.is_finished:
         return
-    row, _created = ScenePlaceStage.objects.get_or_create(
+    row, _created = SceneConditionStage.objects.get_or_create(
         scene=scene,
         character_sheet=sheet,
-        place_condition=instance.condition,
+        condition=instance.condition,
         defaults={"stage": _stage_of(instance)},
     )
     row.last_resist_attempt_at = instance.last_resist_attempt_at
@@ -396,8 +396,8 @@ def _mark_laid(
         _keep_attempts(sheet, instance)
         row = None
         if scene is not None:
-            row = ScenePlaceStage.objects.filter(
-                scene=scene, character_sheet=sheet, place_condition_id=instance.condition_id
+            row = SceneConditionStage.objects.filter(
+                scene=scene, character_sheet=sheet, condition_id=instance.condition_id
             ).first()
         if row is not None:
             instance.last_resist_attempt_at = _later(
@@ -527,10 +527,10 @@ def _remember(
     """Keep ``stage`` for the rest of ``scene``; with no scene there is nothing to keep it."""
     if scene is None:
         return
-    ScenePlaceStage.objects.update_or_create(
+    SceneConditionStage.objects.update_or_create(
         scene=scene,
         character_sheet=sheet,
-        place_condition=pairing.place_condition,
+        condition=pairing.place_condition,
         defaults={"stage": stage},
     )
 
@@ -1062,7 +1062,44 @@ def end_scene_place_stages(scene: Scene) -> None:
     room = scene.room
     if room is not None:
         reset_place_stages_for_room(room)
-    ScenePlaceStage.objects.filter(scene=scene).delete()
+    SceneConditionStage.objects.filter(scene=scene).delete()
+
+
+def remember_shaken_off(instance: ConditionInstance) -> None:
+    """Record that the bearer shook a Compulsion off for the rest of the scene (#5347).
+
+    The one "shaken off for the rest of the scene" record is a Fortified
+    ``SceneConditionStage`` row, the same one a place condition reaches. Breaking free of a
+    Compulsion (Break Free, or a Rally that frees her) writes it, and corruption does not lay
+    that Compulsion again while the scene runs (``shaken_off_in_scene``). Nothing is written
+    for a condition with no Compulsion, a bearer with no sheet, or with no scene running.
+    """
+    from world.conditions.models import Compulsion  # noqa: PLC0415
+
+    if not Compulsion.objects.filter(condition_id=instance.condition_id).exists():
+        return
+    sheet = _sheet_of(instance.target)
+    if sheet is None:
+        return
+    scene = _running_scene(instance.target.location)
+    if scene is None:
+        return
+    SceneConditionStage.objects.update_or_create(
+        scene=scene,
+        character_sheet=sheet,
+        condition_id=instance.condition_id,
+        defaults={"stage": PlaceStage.FORTIFIED},
+    )
+
+
+def shaken_off_in_scene(sheet: CharacterSheet, condition_id: int, scene: Scene) -> bool:
+    """Whether ``sheet``'s character is Fortified against ``condition_id`` for ``scene``."""
+    return SceneConditionStage.objects.filter(
+        scene=scene,
+        character_sheet=sheet,
+        condition_id=condition_id,
+        stage=PlaceStage.FORTIFIED,
+    ).exists()
 
 
 def worst_place_instance(

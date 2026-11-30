@@ -930,15 +930,15 @@ class ResonanceSightingFactory(factory.django.DjangoModelFactory):
     substance = None
 
 
-class ScenePlaceStageFactory(factory.django.DjangoModelFactory):
-    """The stage a scene remembers for one character against one place condition."""
+class SceneConditionStageFactory(factory.django.DjangoModelFactory):
+    """The stage a scene remembers for one character against one condition."""
 
     class Meta:
-        model = "arxii.ScenePlaceStage"
+        model = "arxii.SceneConditionStage"
 
     scene = factory.SubFactory("world.scenes.factories.SceneFactory")
     character_sheet = factory.SubFactory(CharacterSheetFactory)
-    place_condition = factory.SubFactory("world.conditions.factories.ConditionTemplateFactory")
+    condition = factory.SubFactory("world.conditions.factories.ConditionTemplateFactory")
     stage = PlaceStage.FIRST
 
 

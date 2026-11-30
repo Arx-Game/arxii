@@ -1,4 +1,4 @@
-"""What a scene remembers about a character and a place condition (#3771)."""
+"""What a scene remembers about a character and a condition (#3771, #5347)."""
 
 from __future__ import annotations
 
@@ -8,31 +8,37 @@ from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from world.magic.constants import PlaceStage
 
 
-class ScenePlaceStage(SharedMemoryModel):
-    """The stage a character reached against one place condition during one scene.
+class SceneConditionStage(SharedMemoryModel):
+    """The stage a character reached against one condition during one scene.
 
-    A character who leaves the place and comes back in the same scene gets this stage again,
-    with the Break Free and Rally waits still running. The row is deleted when the scene
-    finishes, so a new scene starts at the first stage.
+    The one record that she shook an effect off for the rest of the scene (Fortified,
+    #5347). For a place condition it holds the stage she reached: a character who leaves the
+    place and comes back in the same scene gets this stage again, with the Break Free and
+    Rally waits still running. For a Compulsion she broke free of, it is a Fortified row, and
+    corruption does not lay that Compulsion again this scene. The row is deleted when the
+    scene finishes, so a new scene starts over.
     """
 
     scene = models.ForeignKey(
         "arxii.Scene",
         on_delete=models.CASCADE,
-        related_name="place_stages",
+        related_name="condition_stages",
         help_text="The scene that remembers the stage.",
     )
     character_sheet = models.ForeignKey(
         "arxii.CharacterSheet",
         on_delete=models.CASCADE,
-        related_name="scene_place_stages",
+        related_name="scene_condition_stages",
         help_text="The character the stage belongs to.",
     )
-    place_condition = models.ForeignKey(
+    condition = models.ForeignKey(
         "arxii.ConditionTemplate",
         on_delete=models.PROTECT,
         related_name="+",
-        help_text="The place condition the stage is measured against.",
+        help_text=(
+            "The condition the stage is measured against: a place condition, or a "
+            "Compulsion she shook off."
+        ),
     )
     stage = models.CharField(
         max_length=16,
@@ -60,13 +66,13 @@ class ScenePlaceStage(SharedMemoryModel):
         ordering = ["scene", "character_sheet"]
         constraints = [
             models.UniqueConstraint(
-                fields=["scene", "character_sheet", "place_condition"],
-                name="magic_sceneplacestage_unique",
+                fields=["scene", "character_sheet", "condition"],
+                name="magic_sceneconditionstage_unique",
             ),
         ]
 
     def __str__(self) -> str:
         return (
-            f"ScenePlaceStage(scene={self.scene_id}, sheet={self.character_sheet_id}, "
-            f"condition={self.place_condition_id}, stage={self.stage})"
+            f"SceneConditionStage(scene={self.scene_id}, sheet={self.character_sheet_id}, "
+            f"condition={self.condition_id}, stage={self.stage})"
         )

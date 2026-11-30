@@ -86,7 +86,7 @@ from world.magic.models.crossing import CrossingOption
 from world.magic.models.drift import DriftConfig
 from world.magic.models.fury import FuryConfig
 from world.magic.models.kindling import KindlingConfig, KindlingSituation
-from world.magic.models.place_conditions import ScenePlaceStage
+from world.magic.models.place_conditions import SceneConditionStage
 from world.magic.models.resonance_environment import (
     AffinityInteraction,
     ResonanceAlignmentBoonTier,
@@ -835,7 +835,7 @@ EXCLUDED_FIELDS: tuple[ExcludedField, ...] = (
     ExcludedField(ObjectProperty, "property", _PLAY_STATE),
     ExcludedField(CovenantRiteParticipant, "granted_condition", _PLAY_STATE),
     ExcludedField(DramaticSurgeRecord, "condition", _PLAY_STATE),
-    ExcludedField(ScenePlaceStage, "place_condition", _PLAY_STATE),
+    ExcludedField(SceneConditionStage, "condition", _PLAY_STATE),
     ExcludedField(StandoffReveal, "drive", _PLAY_STATE),
     ExcludedField(SceneActionRequest, "target_condition_template", _PLAY_STATE),
     ExcludedField(Trigger, "source_stage", "a live trigger installed for a condition instance"),

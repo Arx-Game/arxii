@@ -1196,8 +1196,6 @@ class ImpulseKind(models.TextChoices):
 
     INTRUSIVE = "intrusive", "Intrusive Thoughts"
     COMPULSION = "compulsion", "Compulsion"
-    # #5347: the Compulsion condition is laid once for the scene, so Break Free sticks.
-    LAID = "laid", "Laid"
 
 
 class MagicActivity(models.TextChoices):

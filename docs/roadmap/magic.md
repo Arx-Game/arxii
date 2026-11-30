@@ -1749,8 +1749,8 @@ can see. Built as one PR (the numbered steps of the spec were the build order; o
   `_second_resonance_boost` is replaced by `_kindled_share_boost`, and the cast takes the same power for free
   (`kindled_cast_parts`).
 - **A failed resist forces a burn.** `CompulsionWant.WORK_RESONANCE`, `Compulsion.resonance`,
-  `CompulsionResistBand.forced_burn_percent`; the Compulsion is laid once per resonance per scene, so Break Free
-  holds for the scene; the combat card names the resonance and offers Break Free.
+  `CompulsionResistBand.forced_burn_percent`; breaking free of the Compulsion writes the Fortified scene record
+  (`SceneConditionStage`), so Break Free holds for the scene; the combat card names the resonance and offers Break Free.
 - **Affinity edges.** Each affinity has an edge over the one it beats (Celestial over Abyssal, Abyssal over
   Primal, Primal over Celestial) on casts, heals (the wound's source affinity) and defence rolls; its size is
   `AuraPowerConfig.affinity_edge_percent`. `ClashConfig.affinity_tilt_coefficient` is removed (a deliberate

@@ -46,7 +46,7 @@ Submodules (see Scope 6 §4.4):
 - substance: Substance, SubstanceRelation, PrimumStep, SubstancePowerStep, HarvestOutcome
   (#5125)
 - primum: PlacePrimum, CreaturePrimum, PrimumCallUp, PrimumSighting (#5125)
-- place_conditions: ScenePlaceStage (#3771)
+- place_conditions: SceneConditionStage (#3771, #5347)
 - sanctum: SanctumDetails, SanctumOwnerMode, SanctumPendingPayout,
   SanctumHomecomingGainAward, SanctumPurgingRetentionAward,
   SanctumDissolutionRecoveryAward (#1207)
@@ -195,7 +195,7 @@ from world.magic.models.motifs import (
 )
 
 # a scene's memory of a character's stage against a place condition (#3771)
-from world.magic.models.place_conditions import ScenePlaceStage
+from world.magic.models.place_conditions import SceneConditionStage
 from world.magic.models.portals import PortalAnchor, PortalAnchorKind
 from world.magic.models.power_config import (
     AuraPowerConfig,
@@ -544,10 +544,10 @@ __all__ = [
     "SanctumOwnerMode",
     "SanctumPendingPayout",
     "SanctumPurgingRetentionAward",
+    # a scene's memory of a stage against a condition (#3771, #5347)
+    "SceneConditionStage",
     # endorsement (Spec C §2.3)
     "SceneEntryEndorsement",
-    # a scene's memory of a stage against a place condition (#3771)
-    "ScenePlaceStage",
     "SettlingRite",
     # signature motif bonuses (#1582)
     "SignatureMotifBonus",

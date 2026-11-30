@@ -2665,9 +2665,12 @@ band the roll lands in names the share of `burn_ceiling` that is forced. The sha
 marked `forced`: it rides the cast's one ceiling and one strain roll, corrupts like every other burn and counts
 toward the surplus. The caster is told "You fail to resist. {Resonance} floods into your cast." NPCs never roll. Combat's round lock reads only
 `ATTACK_OPPONENT` Compulsions (`active_compulsion`); `active_resonance_compulsion` reads only the new want, so a
-heal is never charged because a resonance Compulsion is the stronger one. The Compulsion is laid once per
-resonance per scene (`ImpulseKind.LAID`), so Break Free, which uses `attempt_break_free` and the condition's
-`break_free_*` fields (now in a "Break Free" fieldset on `ConditionTemplateAdmin`), keeps it off for the scene.
+heal is never charged because a resonance Compulsion is the stronger one. Breaking free of the
+Compulsion (Break Free, which uses `attempt_break_free` and the condition's `break_free_*` fields in the "Break
+Free" fieldset on `ConditionTemplateAdmin`, or a Rally that frees her) writes a Fortified `SceneConditionStage`
+row, the one "shaken off for the rest of the scene" record a place condition's Fortified also uses, and corruption
+does not lay that Compulsion again while the scene runs. Corruption's own Compulsion, which names no resonance,
+presses the resonance of her strongest Compulsion-stage impulse (`impulses.pressing_resonance`).
 The combat Compulsion card (`CompulsionBanner`) names the resonance and the check a cast needs, and offers Break
 Free with its check and difficulty (`resonance_name` and `break_free_*` on the Compulsion summary). It does not
 list the bands.

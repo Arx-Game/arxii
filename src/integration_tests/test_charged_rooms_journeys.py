@@ -159,7 +159,7 @@ from world.magic.models import (
     CharacterResonance,
     PrimumSighting,
     ResonanceChargeStep,
-    ScenePlaceStage,
+    SceneConditionStage,
     TechniqueTreatment,
 )
 from world.magic.models.resonance_environment import ResonanceAlignmentBoonTier
@@ -1610,7 +1610,7 @@ class TheSceneRemembers(_AbyssalPlace):
         self.arrive_and_start_a_scene(sefa)
         self.worsen(sefa)
         remembered = list(
-            ScenePlaceStage.objects.filter(character_sheet=sefa.sheet_data).values_list(
+            SceneConditionStage.objects.filter(character_sheet=sefa.sheet_data).values_list(
                 "scene_id", flat=True
             )
         )
@@ -1619,7 +1619,7 @@ class TheSceneRemembers(_AbyssalPlace):
         self.assertIn("The scene comes to a close.", self.telnet(sefa, "scene finish"))
         self.assertEqual(self.stage_of(sefa, self.pulled), 1)
         # The finished scene's rows go with it.
-        self.assertFalse(ScenePlaceStage.objects.filter(scene_id__in=remembered).exists())
+        self.assertFalse(SceneConditionStage.objects.filter(scene_id__in=remembered).exists())
         self.telnet(sefa, "scene start")
 
         self.assertEqual(self.stage_of(sefa, self.pulled), 1)
@@ -1663,7 +1663,7 @@ class TheSceneRemembers(_AbyssalPlace):
             self.assertIn(EASES, self.break_free_resisting(sefa, "Critical Success"))
         with self.minutes_later(6):
             self.worsen(sefa)
-        self.assertFalse(ScenePlaceStage.objects.exists())
+        self.assertFalse(SceneConditionStage.objects.exists())
 
         self.telnet(sefa, "yard")
         self.telnet(sefa, "reliquary")
@@ -1685,7 +1685,7 @@ class TheSceneRemembers(_AbyssalPlace):
         self.assertNotIn(FORTIFIED_LINE, self.heard(sefa, since))
         self.assertEqual(self.carried(sefa) & {"Fortified Instincts"}, set())
         self.assertEqual(self.stage_of(sefa, self.pulled), 1)
-        self.assertFalse(ScenePlaceStage.objects.exists())
+        self.assertFalse(SceneConditionStage.objects.exists())
 
 
 def _cast_in_a_battle(character, technique) -> None:

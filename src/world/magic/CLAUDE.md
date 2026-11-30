@@ -2829,8 +2829,10 @@ the tether.
   control-loss `Compulsion` model in `world/conditions/models.py`** (forbidden actions and resist bands on a
   condition template). The corruption Compulsion is a display name plus a penalty condition, and `refresh_impulses`
   never reads or writes that model. Staff may also author a `WORK_RESONANCE` `Compulsion` row on the same
-  condition (#5347): a cast then reads it to force a burn (`forced_burn.compelled_burn`), and the Compulsion is
-  laid once per resonance per scene (`ImpulseKind.LAID`). The way to tell them apart is the code path: `corruption_display_name` and
+  condition (#5347): a cast then reads it to force a burn (`forced_burn.compelled_burn`), and once she breaks
+  free of it (Break Free, or a Rally that frees her) it is not laid again this scene: the Fortified
+  `SceneConditionStage` row is the one "shaken off for the rest of the scene" record (`remember_shaken_off`,
+  `shaken_off_in_scene` in `services/place_conditions.py`). The way to tell them apart is the code path: `corruption_display_name` and
   `CorruptionConfig.compulsion_condition` here, `Compulsion` rows in the conditions app.
 - **Reading and applying.** `impulses_now(sheet)` returns an `Impulse` per resonance the character carries
   corruption in at the Intrusive Thoughts stage or above (`present` = `kindled_for(...).fed_tier` is set,

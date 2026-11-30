@@ -214,6 +214,24 @@ def impulses_now(sheet: CharacterSheet) -> list[Impulse]:
     return _impulses_from(sheet, corruption, cfg)
 
 
+def pressing_resonance(sheet: CharacterSheet, scene: Scene | None) -> Resonance | None:
+    """The resonance corruption's Compulsion presses into her magic now, or None (#5347).
+
+    The strongest of her corruption's Compulsion-stage impulses whose situation holds, as
+    ``refresh_impulses`` lays it; one she has earned by a deed in ``scene`` presses nothing.
+    """
+    compelling = [
+        impulse
+        for impulse in impulses_now(sheet)
+        if impulse.is_compulsion
+        and impulse.present
+        and (scene is None or not earned_in_scene(sheet, impulse.resonance, scene))
+    ]
+    if not compelling:
+        return None
+    return max(compelling, key=lambda impulse: impulse.stage_order).resonance
+
+
 def earned_in_scene(
     sheet: CharacterSheet,
     resonance: Resonance,
@@ -292,15 +310,16 @@ def _set_compulsion(
 ) -> tuple[bool, bool]:
     """Lay, raise or lift the Compulsion condition; return (applied, lifted).
 
-    The Compulsion is laid once per resonance per scene (``ImpulseKind.LAID``): once it has
-    been laid and is gone, because she broke free of it or it was lifted, it is not laid
-    again in that scene, so Break Free and a rally stick for the scene (#5347).
+    A Compulsion she broke free of this scene, by Break Free or a Rally, is not laid again
+    while the scene runs: the Fortified scene record says so (``shaken_off_in_scene``, the
+    one "shaken off for the rest of the scene" record, #5347).
     """
     from world.conditions.services import (  # noqa: PLC0415
         advance_condition_severity,
         apply_condition,
         remove_condition,
     )
+    from world.magic.services.place_conditions import shaken_off_in_scene  # noqa: PLC0415
 
     character = sheet.character
     template = cfg.compulsion_condition
@@ -313,12 +332,7 @@ def _set_compulsion(
     strongest = max(compelling, key=lambda impulse: impulse.stage_order)
     severity = strongest.stage_order - cfg.compulsion_stage + 1
     if existing is None:
-        if ImpulseShown.objects.filter(
-            character_sheet=sheet,
-            resonance=strongest.resonance,
-            scene=scene,
-            kind=ImpulseKind.LAID,
-        ).exists():
+        if shaken_off_in_scene(sheet, template.pk, scene):
             return False, False
         result = apply_condition(
             character,
@@ -326,13 +340,6 @@ def _set_compulsion(
             severity=severity,
             source_description=f"{_COMPULSION_PREFIX}: {strongest.resonance.name}",
         )
-        if result.success:
-            ImpulseShown.objects.get_or_create(
-                character_sheet=sheet,
-                resonance=strongest.resonance,
-                scene=scene,
-                kind=ImpulseKind.LAID,
-            )
         return result.success, False
     if existing.severity < severity:
         advance_condition_severity(existing, severity - existing.severity)
