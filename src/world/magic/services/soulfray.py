@@ -501,7 +501,6 @@ def roll_containment(
 def _stage_resilience_check(
     *,
     character: ObjectDB,
-    current_stage: ConditionStage,
     soulfray_config: SoulfrayConfig,
     technique_check_result: CheckResult | None,
 ) -> CheckResult:
@@ -512,21 +511,11 @@ def _stage_resilience_check(
         perform_check_with_modifiers,
     )
     from world.checks.types import ModifierContribution  # noqa: PLC0415
-    from world.conditions.models import ConditionCheckModifier  # noqa: PLC0415
     from world.magic.constants import MagicActivity  # noqa: PLC0415
     from world.magic.models import TechniqueOutcomeModifier  # noqa: PLC0415
     from world.magic.services.magic_skills import activity_skill_terms  # noqa: PLC0415
 
-    # 1. Stage penalty via ConditionCheckModifier
-    stage_modifier = 0
-    stage_check_mod = ConditionCheckModifier.objects.filter(
-        stage=current_stage,
-        check_type=soulfray_config.resilience_check_type,
-    ).first()
-    if stage_check_mod:
-        stage_modifier = stage_check_mod.modifier_value
-
-    # 2. Technique outcome modifier (botch = penalty, crit = bonus)
+    # 1. Technique outcome modifier (botch = penalty, crit = bonus)
     outcome_modifier = 0
     if technique_check_result and technique_check_result.outcome:
         outcome_mod = TechniqueOutcomeModifier.objects.filter(
@@ -537,17 +526,10 @@ def _stage_resilience_check(
 
     # Perform resilience check — route through the aggregator so condition,
     # rollmod, equipment, character, and capability modifiers reach this check
-    # (#2758). The stage/outcome modifiers are domain-specific to soulfray and
-    # pass as labeled SOULFRAY-kind contributions.
+    # (#2758). The stage's own ConditionCheckModifier is read there from her active Soulfray
+    # condition (scaled by the stage), so it is not added here a second time (#5347). The
+    # outcome modifier is domain-specific to soulfray and passes as a SOULFRAY-kind contribution.
     soulfray_contributions = []
-    if stage_modifier != 0:
-        soulfray_contributions.append(
-            ModifierContribution(
-                source_kind=ModifierSourceKind.SOULFRAY,
-                source_label="Soulfray stage penalty",
-                value=stage_modifier,
-            )
-        )
     if outcome_modifier != 0:
         soulfray_contributions.append(
             ModifierContribution(
@@ -610,7 +592,6 @@ def _fire_stage_consequence_pool(  # noqa: PLR0913 - the stage, its config, the 
         if surplus is not None and surplus.containment is not None
         else _stage_resilience_check(
             character=character,
-            current_stage=current_stage,
             soulfray_config=soulfray_config,
             technique_check_result=technique_check_result,
         )

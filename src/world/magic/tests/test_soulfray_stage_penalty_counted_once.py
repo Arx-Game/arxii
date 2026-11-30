@@ -42,7 +42,6 @@ class SoulfrayStagePenaltyCountedOnceTests(TestCase):
         with patch("world.checks.services.perform_check", return_value=MagicMock()) as roll:
             _stage_resilience_check(
                 character=sheet.character,
-                current_stage=stage,
                 soulfray_config=config,
                 technique_check_result=None,
             )
