@@ -13,6 +13,8 @@ from world.conditions.inspection import (
     inspect_condition_template,
 )
 from world.conditions.models import (
+    ApplicationResistAward,
+    BreakFreeOutcomeAward,
     BreathHoldConfig,
     BreathHoldDurationAward,
     CapabilityType,
@@ -39,6 +41,7 @@ from world.conditions.models import (
     DamageType,
     HazardResponseState,
     PenetrationOutcomeFactor,
+    RallyOutcomeAward,
     SettleConfig,
     TreatmentTemplate,
 )
@@ -286,10 +289,14 @@ class ConditionTemplateAdmin(admin.ModelAdmin):
                     "break_free_mode",
                     "break_free_check_type",
                     "break_free_difficulty_tenths",
+                    "break_free_tenths_per_severity",
                 ],
                 "description": (
                     "'No break-free' means it cannot be shaken off and no nudge is felt. "
-                    "The difficulty is authored in tenths of one level's width."
+                    "The difficulties are authored in tenths of one level's width; the "
+                    "second adds that much per point of severity, so a stronger hold is "
+                    "harder to break. What each result does to severity is set on the "
+                    "Break Free outcome rows, or on the Compulsion's bands."
                 ),
             },
         ),
@@ -677,6 +684,39 @@ class BreathHoldDurationAwardAdmin(admin.ModelAdmin):
     """Rounds of held breath per check outcome tier (#4741)."""
 
     list_display = ["outcome_tier", "rounds"]
+    list_select_related = ["outcome_tier"]
+
+
+@admin.register(BreakFreeOutcomeAward)
+class BreakFreeOutcomeAwardAdmin(admin.ModelAdmin):
+    """What each Break Free outcome does to the condition's severity (#5353)."""
+
+    list_display = ["outcome_tier", "result", "severity_amount"]
+    list_select_related = ["outcome_tier"]
+
+
+@admin.register(RallyOutcomeAward)
+class RallyOutcomeAwardAdmin(admin.ModelAdmin):
+    """What each Rally outcome does, in a scene or a fight (#5353, #5354)."""
+
+    list_display = [
+        "outcome_tier",
+        "lands",
+        "break_free_bonus",
+        "breaks_free_now",
+        "severity_ease",
+        "inspires",
+        "grants_free_dig_deeps",
+        "restores_summon_morale",
+    ]
+    list_select_related = ["outcome_tier"]
+
+
+@admin.register(ApplicationResistAward)
+class ApplicationResistAwardAdmin(admin.ModelAdmin):
+    """How much of a condition lands at each outcome of its resist roll (#5353)."""
+
+    list_display = ["outcome_tier", "lands_percent"]
     list_select_related = ["outcome_tier"]
 
 

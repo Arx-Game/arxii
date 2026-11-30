@@ -90,6 +90,7 @@ from world.magic.models.appetites import (
     AppetiteUpkeep,
     AppetiteUpkeepReceipt,
     FeedingRecord,
+    FeedingRestraintAward,
 )
 from world.magic.models.aura import (
     AuraAffinityThreshold,
@@ -415,6 +416,7 @@ __all__ = [
     "FallRedemptionConfig",
     "FallRedemptionRecord",
     "FeedingRecord",
+    "FeedingRestraintAward",
     # fury lever
     "FuryConfig",
     "FuryDegreeShare",

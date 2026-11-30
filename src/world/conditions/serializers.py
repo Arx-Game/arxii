@@ -235,6 +235,7 @@ class ConditionInstanceSerializer(serializers.ModelSerializer):
         source="current_stage.stage_order", read_only=True, allow_null=True
     )
     total_stages = serializers.SerializerMethodField()
+    severity_scale = serializers.SerializerMethodField()
 
     # Stacking info
     max_stacks = serializers.IntegerField(source="condition.max_stacks", read_only=True)
@@ -271,6 +272,7 @@ class ConditionInstanceSerializer(serializers.ModelSerializer):
             "max_stacks",
             "severity",
             "effective_severity",
+            "severity_scale",
             # Timing
             "duration_type",
             "rounds_remaining",
@@ -302,6 +304,17 @@ class ConditionInstanceSerializer(serializers.ModelSerializer):
         if obj.condition.has_progression:
             return obj.condition.stages.count()
         return None
+
+    def get_severity_scale(self, obj: ConditionInstance) -> int:
+        """The full length of the struggle meter the card draws severity against (#5353).
+
+        Severity is the struggle meter: Break Free, Rally and treatment move it down, and at
+        zero she is free. The bar's full length is the condition's highest stage threshold,
+        or its present severity when that is higher (a condition with no stages draws a full
+        bar until it moves).
+        """
+        top = max((stage.severity_threshold for stage in obj.condition.stages.all()), default=0)
+        return max(obj.severity, top, 1)
 
     def get_source_character_name(self, obj: ConditionInstance) -> str | None:
         """The name others know the source character by: her persona, never her key (#5347).

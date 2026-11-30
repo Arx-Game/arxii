@@ -31,7 +31,7 @@ class ApplyConditionResistCheckTest(SeededLevelLadderMixin, TestCase):
             resist_check_type=resist_check,
             resist_difficulty_level=1,
         )
-        fake_result = SimpleNamespace(success_level=1)
+        fake_result = SimpleNamespace(success_level=1, outcome=None)
         with patch(
             "world.conditions.services.perform_check_with_modifiers", return_value=fake_result
         ) as mock_check:
@@ -57,7 +57,7 @@ class ApplyConditionResistCheckTest(SeededLevelLadderMixin, TestCase):
             resist_check_type=resist_check,
             resist_difficulty_level=1,
         )
-        fake_result = SimpleNamespace(success_level=0)
+        fake_result = SimpleNamespace(success_level=0, outcome=None)
         with patch(
             "world.conditions.services.perform_check_with_modifiers", return_value=fake_result
         ):
@@ -98,7 +98,10 @@ class BulkApplyConditionsResistCheckTest(SeededLevelLadderMixin, TestCase):
         # returns results in call order: target_a is processed first (insertion order).
         with patch(
             "world.conditions.services.perform_check_with_modifiers",
-            side_effect=[SimpleNamespace(success_level=1), SimpleNamespace(success_level=0)],
+            side_effect=[
+                SimpleNamespace(success_level=1, outcome=None),
+                SimpleNamespace(success_level=0, outcome=None),
+            ],
         ):
             results = bulk_apply_conditions(
                 [

@@ -9,9 +9,11 @@ Somehow Always Broke purse drain (``currency.DistinctionPurseDrain`` +
 rows for idempotency, DRAIN-phased crons.
 """
 
+from django.core.validators import MaxValueValidator
 from django.db import models
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
+from world.checks.models import OutcomeTierAward
 
 _CHARACTER_SHEET_FK = "arxii.CharacterSheet"
 
@@ -94,6 +96,25 @@ class AppetiteUpkeepReceipt(SharedMemoryModel):
 
     def __str__(self) -> str:
         return f"{self.character_sheet} {self.upkeep} @ {self.period_start} (-{self.drained})"
+
+
+class FeedingRestraintAward(OutcomeTierAward):
+    """How far a ravenous feeder's restraint slips at one roll outcome (#5353).
+
+    One row per roll outcome. The default rows reproduce the old pass or fail: a success
+    or better holds her to the amount she chose, anything else takes everything.
+    """
+
+    overrun_percent = models.PositiveSmallIntegerField(
+        validators=[MaxValueValidator(100)],
+        help_text=(
+            "Percent of the way from the amount she chose to everything the victim has that "
+            "she takes at this outcome. 0 holds her to her choice; 100 is losing control."
+        ),
+    )
+
+    def __str__(self) -> str:
+        return f"{self.outcome_tier}: {self.overrun_percent}% overrun"
 
 
 class FeedingRecord(SharedMemoryModel):

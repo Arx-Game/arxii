@@ -195,6 +195,20 @@ class CompulsionForbidden(models.TextChoices):
     REVERT_FORM = "revert_form", "Revert form"
 
 
+class BreakFreeOutcome(models.TextChoices):
+    """What a Break Free result does to the condition's severity (#2706, #5353).
+
+    The outcome rows staff author (``BreakFreeOutcomeAward``, and a Compulsion's resist
+    bands) pick one per roll outcome; ``severity_amount`` says how far Weakened eases and
+    Strengthened worsens.
+    """
+
+    SHATTERED = "shattered", "Free: the condition ends"
+    WEAKENED = "weakened", "Eases: severity goes down"
+    HELD = "held", "Holds: no change"
+    STRENGTHENED = "strengthened", "Worsens: severity goes up"
+
+
 class CompulsionResult(models.TextChoices):
     """How a resist roll against a compulsion turns out (#4802), best to worst."""
 

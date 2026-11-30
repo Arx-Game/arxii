@@ -185,6 +185,7 @@ from world.magic.models.appetites import (
     AppetiteUpkeep,
     AppetiteUpkeepReceipt,
     FeedingRecord,
+    FeedingRestraintAward,
 )
 from world.magic.models.dramatic_moment import (
     DramaticMomentTag,
@@ -3158,6 +3159,14 @@ class AppetiteUpkeepReceiptAdmin(admin.ModelAdmin):
 
     def has_change_permission(self, request, obj=None) -> bool:  # noqa: ARG002
         return False
+
+
+@admin.register(FeedingRestraintAward)
+class FeedingRestraintAwardAdmin(admin.ModelAdmin):
+    """How far a ravenous feeder's restraint slips at each outcome (#5353)."""
+
+    list_display = ["outcome_tier", "overrun_percent"]
+    list_select_related = ["outcome_tier"]
 
 
 @admin.register(FeedingRecord)

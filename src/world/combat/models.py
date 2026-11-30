@@ -1560,15 +1560,6 @@ class CombatParticipant(EncounterPayloadRowMixin, SharedMemoryModel):
             "Reset to True each round."
         ),
     )
-    steady_enabled = models.BooleanField(
-        default=False,
-        help_text=(
-            "Steady an ally who fails a compulsion resist, when she can act and has the "
-            "steadying capability and the anima (#4802). The plan holds for the rest of "
-            "the fight until she turns it off. The player sets it with the reaction plan; "
-            "combat resolution reads it."
-        ),
-    )
     compulsion_attempt_round = models.PositiveIntegerField(
         null=True,
         blank=True,
@@ -3299,6 +3290,13 @@ class MovementConfig(SharedMemoryModel):
         help_text=(
             "Bonus to the steadied ally's reroll per point of bond depth with the steadier "
             "(#4802). Staff set it; compulsion resolution reads it."
+        ),
+    )
+    rally_ease_per_depth = models.PositiveIntegerField(
+        default=0,
+        help_text=(
+            "Severity a landed Rally takes off its condition per point of relationship "
+            "depth the rallier has with her, on top of the outcome row's ease (#5354)."
         ),
     )
     updated_at = models.DateTimeField(auto_now=True)

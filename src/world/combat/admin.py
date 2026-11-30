@@ -717,6 +717,7 @@ class MovementConfigAdmin(admin.ModelAdmin):
         "steadying_capability",
         "steady_anima_cost",
         "steady_bonus_per_depth",
+        "rally_ease_per_depth",
         "updated_at",
     ]
     autocomplete_fields = ["held_ground_challenge", "steadying_capability", "updated_by"]

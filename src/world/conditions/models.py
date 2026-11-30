@@ -29,6 +29,7 @@ from world.checks.models import OutcomeTierAward
 from world.conditions.constants import (
     Allegiance,
     BreakFreeMode,
+    BreakFreeOutcome,
     CompulsionForbidden,
     CompulsionResult,
     CompulsionWant,
@@ -415,6 +416,14 @@ class ConditionTemplate(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         help_text=(
             "Base difficulty for the break-free check (before caster level opposition). "
             "Authored in tenths of one level's width."
+        ),
+    )
+    break_free_tenths_per_severity = models.PositiveIntegerField(
+        default=0,
+        help_text=(
+            "How much harder Break Free and Rally get per point of the condition's "
+            "severity, in tenths of one level's width (#5353). 0 = severity does not "
+            "change the difficulty."
         ),
     )
     subtlety_tenths = models.PositiveIntegerField(
@@ -1873,6 +1882,15 @@ class ConditionInstance(SharedMemoryModel):
             "break-free attempt and consumed (reset to 0) on use."
         ),
     )
+    last_rallied_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text=(
+            "When a Rally outside a fight last reached this instance (#5353). Outside a "
+            "fight a hold may be rallied once a minute, the same limit as a struggle. Set "
+            "by the game, not by staff."
+        ),
+    )
     rallied = models.BooleanField(
         default=False,
         db_default=False,
@@ -2184,6 +2202,13 @@ class TreatmentTemplate(SharedMemoryModel):
         help_text="When null, perform_treatment falls back to target_condition.",
     )
 
+    bonus_per_bond_depth = models.PositiveSmallIntegerField(
+        default=0,
+        help_text=(
+            "Bonus to the treatment roll per point of relationship depth the helper has "
+            "with the patient (#5354). 0 = the bond adds nothing."
+        ),
+    )
     reduction_on_crit = models.PositiveIntegerField(default=0)
     reduction_on_success = models.PositiveIntegerField(default=0)
     reduction_on_partial = models.PositiveIntegerField(default=0)
@@ -2520,6 +2545,100 @@ class BreathHoldDurationAward(OutcomeTierAward):
         return f"{self.outcome_tier}: {self.rounds} rounds"
 
 
+class BreakFreeOutcomeAward(OutcomeTierAward):
+    """What one Break Free outcome does to the condition's severity (#5353).
+
+    One row per roll outcome. A condition carrying a Compulsion reads that Compulsion's
+    resist band for the outcome first, when the band names a Break Free result. The
+    default rows (``world.conditions.struggle_outcomes``) reproduce the old fixed table.
+    """
+
+    result = models.CharField(
+        max_length=20,
+        choices=BreakFreeOutcome.choices,
+        help_text="What this outcome does to the condition. Staff pick it.",
+    )
+    severity_amount = models.PositiveSmallIntegerField(
+        default=0,
+        help_text=(
+            "How many points of severity an Eases result takes off, or a Worsens result "
+            "adds. Ignored for Free and Holds."
+        ),
+    )
+
+    def __str__(self) -> str:
+        return f"{self.outcome_tier}: {self.get_result_display()}"
+
+
+class RallyOutcomeAward(OutcomeTierAward):
+    """What one Rally outcome does, in a scene or a fight (#5353, #5354).
+
+    One row per roll outcome, for the one Rally action. The hold columns act wherever she
+    is rallied; the last three act only in a fight. The default rows
+    (``world.conditions.struggle_outcomes``) reproduce the old scene and combat tables.
+    """
+
+    lands = models.BooleanField(
+        default=False,
+        help_text=(
+            "The rally reaches her. A talked-down alternate self held by the condition may "
+            "change back once a rally has landed on it."
+        ),
+    )
+    break_free_bonus = models.PositiveSmallIntegerField(
+        default=0,
+        help_text="Bonus to her next Break Free against the condition, used up on that roll.",
+    )
+    breaks_free_now = models.BooleanField(
+        default=False,
+        help_text="She rolls Break Free at once, with the bonus above.",
+    )
+    severity_ease = models.PositiveSmallIntegerField(
+        default=0,
+        help_text=(
+            "Points of the condition's severity this rally takes off, before the bond adds "
+            "its share (Movement config, Rally ease per bond depth)."
+        ),
+    )
+    inspires = models.BooleanField(
+        default=False,
+        help_text="In a fight: she gets the Rally success condition (Social maneuver config).",
+    )
+    grants_free_dig_deeps = models.BooleanField(
+        default=False,
+        help_text="In a fight: she gets the free dig deeps the Strain config names.",
+    )
+    restores_summon_morale = models.BooleanField(
+        default=False,
+        help_text=(
+            "In a fight: allied summons regain morale (the rallier's Rally morale per level)."
+        ),
+    )
+
+    def __str__(self) -> str:
+        return f"{self.outcome_tier}: rally"
+
+
+class ApplicationResistAward(OutcomeTierAward):
+    """How much of a condition lands when she resists it as it is laid on her (#5353).
+
+    One row per roll outcome. The default rows reproduce the old pass or fail: a success
+    or better blocks it, anything else lands it in full.
+    """
+
+    lands_percent = models.PositiveSmallIntegerField(
+        validators=[MaxValueValidator(100)],
+        help_text=(
+            "Percent of the condition's severity that lands at this outcome. 0 blocks it; "
+            "100 lands it in full. A partial share rounds up, so a condition that lands at "
+            "all lands at severity 1 or more."
+        ),
+    )
+
+    def __str__(self) -> str:
+        return f"{self.outcome_tier}: {self.lands_percent}%"
+
+
 class Compulsion(SharedMemoryModel):
     """What a condition drives its bearer to do, and the roll that resists it (#4802).
 
@@ -2688,6 +2807,19 @@ class CompulsionResistBand(SharedMemoryModel):
             "Control change at this outcome; negative loses control. Staff set it; combat "
             "resolution applies it."
         ),
+    )
+    break_free_result = models.CharField(
+        max_length=20,
+        choices=BreakFreeOutcome.choices,
+        blank=True,
+        help_text=(
+            "What Break Free at this outcome does to the condition (#5353). Blank uses the "
+            "general Break Free outcome rows."
+        ),
+    )
+    break_free_severity = models.PositiveSmallIntegerField(
+        default=0,
+        help_text="Severity an Eases result takes off, or a Worsens result adds.",
     )
     forced_burn_percent = models.PositiveSmallIntegerField(
         default=0,

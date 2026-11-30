@@ -9,6 +9,8 @@ from typing import TYPE_CHECKING
 
 from django.db import models
 
+from world.conditions.constants import BreakFreeOutcome
+
 if TYPE_CHECKING:
     from django.db.models import Q
     from evennia.objects.models import ObjectDB
@@ -33,15 +35,6 @@ class AdvancementOutcome(models.TextChoices):
     NO_CHANGE = "NO_CHANGE", "No stage change"
     HELD = "HELD", "Threshold crossed but resist check passed"
     ADVANCED = "ADVANCED", "Stage advanced"
-
-
-class BreakFreeOutcome(models.TextChoices):
-    """Outcome label for a break-free attempt (#2706)."""
-
-    SHATTERED = "shattered", "Condition removed entirely"
-    WEAKENED = "weakened", "Severity reduced"
-    HELD = "held", "No change"
-    STRENGTHENED = "strengthened", "Condition grew stronger"
 
 
 @dataclass(frozen=True)

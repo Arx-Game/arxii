@@ -20,6 +20,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import logging
+import math
 
 from django.db import transaction
 
@@ -36,6 +37,8 @@ DRINK_AMOUNT = 3
 SIP_SAFE_RESERVE = 1
 RESTRAINT_CHECK_NAME = "fatigue_willpower"
 RESTRAINT_DIFFICULTY = 0
+# A restraint overrun of 100 percent is losing control: she gorges.
+_FULL_OVERRUN = 100
 FEEDING_KILL_CRIME_SLUG = "murder"
 # 0 per #3463. This was a literal per-kill Legend award: draining a helpless
 # victim minted a deed worth 10. Nothing was at stake for the feeder, so under
@@ -95,18 +98,14 @@ def feed_anima(
         return FeedingResult(None, 0, 0, 0, False, False, "No anima to draw on.")
 
     mode = amount_mode
-    lost_control = False
-    if mode != FeedMode.GORGE and _is_ravenous(feeder_sheet) and not _restraint_holds(feeder_sheet):
+    overrun = 0
+    if mode != FeedMode.GORGE and _is_ravenous(feeder_sheet):
+        overrun = _restraint_overrun_percent(feeder_sheet)
+    lost_control = overrun > 0
+    if overrun >= _FULL_OVERRUN:
         mode = FeedMode.GORGE
-        lost_control = True
 
-    available = victim_anima.current
-    if mode == FeedMode.SIP:
-        take = min(SIP_AMOUNT, max(0, available - SIP_SAFE_RESERVE))
-    elif mode == FeedMode.DRINK:
-        take = min(DRINK_AMOUNT, available)
-    else:
-        take = available
+    take = _feed_take(mode, victim_anima.current, overrun)
 
     with transaction.atomic():
         victim_anima.current -= take
@@ -208,8 +207,28 @@ def _is_ravenous(sheet) -> bool:
     return anima is not None and hunger_severity(anima) > 0
 
 
-def _restraint_holds(feeder_sheet) -> bool:
-    """Roll the feeder's restraint. Fail-open when the check type isn't seeded.
+def _feed_take(mode: str, available: int, overrun: int) -> int:
+    """How much anima a feeding takes from ``available`` in ``mode`` with ``overrun`` (#5353).
+
+    A partial restraint slip takes that share of the way from her chosen amount to all.
+    """
+    if mode == FeedMode.SIP:
+        take = min(SIP_AMOUNT, max(0, available - SIP_SAFE_RESERVE))
+    elif mode == FeedMode.DRINK:
+        take = min(DRINK_AMOUNT, available)
+    else:
+        take = available
+    if 0 < overrun < _FULL_OVERRUN:
+        take += math.ceil((available - take) * overrun / _FULL_OVERRUN)
+    return take
+
+
+def _restraint_overrun_percent(feeder_sheet) -> int:
+    """Roll the feeder's restraint: how far past her choice she feeds, as a percent (#5353).
+
+    The ``FeedingRestraintAward`` row for the roll's outcome says it: 0 holds her to the
+    amount she chose, 100 takes everything (losing control, a gorge), a share between takes
+    that share of the way. Fail-open (0) when the check type isn't seeded.
 
     Reuses the fatigue willpower check type (the power-through-collapse roll) —
     a dedicated appetite-restraint check is a content follow-through on #2853.
@@ -217,6 +236,7 @@ def _restraint_holds(feeder_sheet) -> bool:
     from world.checks.models import CheckType  # noqa: PLC0415
     from world.checks.services import perform_check_with_modifiers  # noqa: PLC0415
     from world.conditions.services import struggle_situation  # noqa: PLC0415
+    from world.conditions.struggle_outcomes import feeding_restraint_for  # noqa: PLC0415
     from world.magic.constants import MagicActivity  # noqa: PLC0415
     from world.magic.services.magic_skills import activity_skill_terms  # noqa: PLC0415
 
@@ -224,7 +244,7 @@ def _restraint_holds(feeder_sheet) -> bool:
     character = feeder_sheet.character
     if check_type is None or character is None:
         logger.warning("Feeding restraint check unavailable; restraint holds by default.")
-        return True
+        return 0
     # Her conditions, gear and vow perks reach the restraint like any struggle roll (#5353).
     result = perform_check_with_modifiers(
         character,
@@ -233,7 +253,7 @@ def _restraint_holds(feeder_sheet) -> bool:
         extra_traits=activity_skill_terms(MagicActivity.FEEDING_RESTRAINT),
         situation_ctx=struggle_situation(character),
     )
-    return result.success_level > 0
+    return feeding_restraint_for(result.outcome, result.success_level).overrun_percent
 
 
 def _apply_victim_fatigue(victim_sheet, taken: int) -> int:
