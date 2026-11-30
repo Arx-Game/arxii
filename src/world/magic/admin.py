@@ -2149,10 +2149,11 @@ class MishapPoolTierAdmin(admin.ModelAdmin):
             {
                 "fields": ("min_deficit", "max_deficit", "consequence_pool"),
                 "description": (
-                    "Where a surplus spreads is authored as 'Infection from surplus' effects "
-                    "on the consequences of this tier's pool. Each effect moves "
-                    "floor(surplus x percent / 100) points, at least 1. The same effects sit "
-                    "on every Soulfray stage pool. A pool with none spreads nothing."
+                    "Where a surplus spreads is authored on the consequences of this tier's "
+                    "pool, not here: open the pool and add 'Infection from surplus' effects "
+                    "to its consequences. Each effect moves floor(surplus x percent / 100) "
+                    "points, at least 1. A consequence that carries none spreads nothing when "
+                    "it is drawn. Soulfray stage pools carry their own infection effects."
                 ),
             },
         ),

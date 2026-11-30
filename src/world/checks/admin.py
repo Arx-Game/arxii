@@ -211,9 +211,10 @@ class ConsequenceEffectAdmin(admin.ModelAdmin):
                     "fields": _INFECTION_FIELDS,
                     "description": (
                         "Each row moves floor(surplus x percent / 100) points, at least 1. "
-                        "Nothing moves for a pair of affinities that has no Fall rate. The "
-                        "same rows sit on every Soulfray stage pool. A blank list means this "
-                        "tier spreads nothing."
+                        "Nothing moves for a pair of affinities that has no Fall rate. A "
+                        "consequence with no row here spreads nothing when it is drawn; the "
+                        "other consequences in its pool may. Soulfray stage pools carry their "
+                        "own rows."
                     ),
                 },
             ),
