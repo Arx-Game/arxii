@@ -16,6 +16,7 @@ on:
       - infra/scripts/reload_recovery_check.py
       - .github/workflows/reload-recovery.yml
       - uv.lock
+      - src/server/service.py
       - src/typeclasses/accounts.py
   workflow_dispatch:
 

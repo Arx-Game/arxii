@@ -3,7 +3,9 @@
 from django.conf import settings
 from django.db import close_old_connections
 from evennia.server.service import EvenniaServerService
+from evennia.server.webserver import WSGIWebServer
 from twisted.application import internet
+from twisted.internet import reactor
 
 from server.amp_client import ArxAMPClientFactory
 
@@ -24,6 +26,18 @@ class ArxServerService(EvenniaServerService):
         self.amp_service = internet.TCPClient(settings.AMP_HOST, settings.AMP_PORT, factory)
         self.amp_service.setName("ServerAMPClient")
         self.amp_service.setServiceParent(self)
+
+    def register_webserver(self) -> None:
+        """Release HTTP listeners before reactor shutdown disconnects AMP."""
+        super().register_webserver()
+        for service in self:
+            if isinstance(service, WSGIWebServer):
+                # The Portal can launch the replacement as soon as AMP drops.
+                # Await the TCP listener close before that happens. Evennia's
+                # normal service teardown still stops the WSGI thread pool.
+                reactor.addSystemEventTrigger(
+                    "before", "shutdown", internet.TCPServer.stopService, service
+                )
 
     def server_maintenance(self) -> None:
         """Discard stale connections before maintenance performs any query."""
