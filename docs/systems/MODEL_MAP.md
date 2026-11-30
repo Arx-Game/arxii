@@ -3182,6 +3182,14 @@
 
 ## world.conditions
 
+### ApplicationResistAward
+**Foreign Keys:**
+  - outcome_tier -> traits.CheckOutcome [OneToOne]
+
+### BreakFreeOutcomeAward
+**Foreign Keys:**
+  - outcome_tier -> traits.CheckOutcome [OneToOne]
+
 ### BreathHoldConfig
 **Foreign Keys:**
   - check_type -> checks.CheckType [FK] (nullable)
@@ -3487,6 +3495,10 @@
 
 ### PenetrationOutcomeFactor
 
+### RallyOutcomeAward
+**Foreign Keys:**
+  - outcome_tier -> traits.CheckOutcome [OneToOne]
+
 ### SettleConfig
 
 ### TreatmentAttempt
@@ -3526,6 +3538,7 @@
 - `batch_chronic_effect_tick() -> world.conditions.types.ChronicTickSummary - Scheduler entry point. Advance long-term (chronic) DoT by one tick.`
 - `break_free_check_type(template: world.conditions.models.ConditionTemplate) -> world.checks.models.CheckType | None - The check a break-free attempt rolls: the template's own, else its resist check.`
 - `break_free_difficulty(instance: world.conditions.models.ConditionInstance, check_type: world.checks.models.CheckType) -> int - The difficulty, in points, of breaking free of (or rallying against) a condition.`
+- `break_free_effect(instance: world.conditions.models.ConditionInstance, outcome: 'CheckOutcome | None', success_level: int) -> tuple[str, int] - What a Break Free roll's outcome does to *instance*: ``(BreakFreeOutcome, amount)``.`
 - `breakable_condition_filter() -> django.db.models.query_utils.Q - Filter for condition instances a character may fight off or be rallied against.`
 - `breath_hold_rounds(target: 'ObjectDB') -> int | None - Roll *target*'s breath check and return how many rounds she can hold it (#4741).`
 - `bulk_apply_conditions(applications: list[world.conditions.types.BulkConditionApplication], *, source_character: 'ObjectDB | None' = None, source_technique: 'Technique | None' = None, source_description: str = '', soulfray_consented: bool = False) -> list[world.conditions.types.ApplyConditionResult] - Apply multiple conditions in a single transaction with batched queries.`
@@ -3614,6 +3627,7 @@
 - `spend_conditions_by_id(instance_ids: collections.abc.Iterable[int]) -> None - Spend the once-only conditions among ``instance_ids`` with one query (#4584).`
 - `spend_contributing_conditions(breakdown: world.checks.types.ModifierBreakdown) -> None - Spend every once-only condition whose nonzero term helped a real roll (#4584).`
 - `standing_guard_instance(ward: 'ObjectDB', guardian: 'ObjectDB') -> world.conditions.models.ConditionInstance | None - The ward's oldest active source_guards_bearer instance whose source is ``guardian``.`
+- `struggle_situation(character: 'ObjectDB', *, target: 'ObjectDB | None' = None) -> 'SituationContext | None' - The situation a struggle roll is made in, so covenant perks reach it (#5353, #5354).`
 - `suppress_condition(target: 'ObjectDB', condition: world.conditions.models.ConditionTemplate, *, duration_rounds: int | None = None) -> bool - Temporarily suppress a condition's effects.`
 - `take_breath(target: 'ObjectDB') -> list[world.conditions.models.ConditionTemplate] - She breathes: every held-breath condition on her ends (#4741).`
 - `thread_passive_capability_grants(character_sheet: 'CharacterSheet') -> dict[int, int] - Thread-passive capability grants (#751 B2), by capability pk.`
@@ -6497,6 +6511,10 @@
   - feeder_sheet -> character_sheets.CharacterSheet [FK]
   - victim_sheet -> character_sheets.CharacterSheet [FK]
   - scene -> scenes.Scene [FK] (nullable)
+
+### FeedingRestraintAward
+**Foreign Keys:**
+  - outcome_tier -> traits.CheckOutcome [OneToOne]
 
 ### FuryConfig
 **Foreign Keys:**
@@ -9390,6 +9408,8 @@
 - `bind_staff_seeded_labels(tenure: 'RosterTenure') -> 'int' - Bind the character's waiting staff-seeded labels to a tenure that just started.`
 - `bond_bonus(actor: 'ObjectDB', protected: 'ObjectDB') -> 'int'`
 - `bond_combat_bonus(sheet: 'CharacterSheet', encounter: 'CombatEncounter') -> 'list[ModifierContribution]' - One contribution per bonded ACTIVE co-combatant, valued by this side's tier (#2021).`
+- `bond_depth(helper: 'CharacterSheet | int', helped: 'CharacterSheet | int') -> 'int' - ``helper``'s relationship depth toward ``helped``; 0 with no active side (#5354).`
+- `bond_depths(helpers: 'Iterable[CharacterSheet | int]', helped: 'CharacterSheet | int', *, fuels_escalation_only: 'bool' = False) -> 'dict[int, int]' - Each helper's relationship depth toward ``helped``, by helper sheet pk (#5354).`
 - `clear_very_attracted(sheets) -> 'None' - Drop Very Attracted for the given characters -- the scene-end early clear (#1697).`
 - `companion_target_error(source: 'CharacterSheet', companion: 'Companion') -> 'str' - Why ``source`` may not hold a relationship toward ``companion``, else "" (#3575).`
 - `credit_scene_depth(scene: 'Scene') -> 'int' - First scene together in a game week credits each side ``scene_base_gain`` (#3957).`
@@ -9416,6 +9436,7 @@
 - `staff_set_tier(*, side: 'CharacterRelationship', tier_number: 'int') -> 'CharacterRelationship' - Set a side's claimed tier by staff fiat (#4229): no XP, no capstone entry.`
 - `standing_tie_ap(sheet_id: 'int', *, exclude_side_id: 'int | None' = None) -> 'int' - AP this character has standing across their tie allocations (#3957).`
 - `standing_weekly_ap(sheet_id: 'int', *, exclude_side_id: 'int | None' = None) -> 'int' - AP this character has already promised for the week: ties + training (#3957).`
+- `tier_reached_at_depth(depth: 'int') -> 'int' - The highest relationship tier whose depth threshold ``depth`` meets; 0 below every one.`
 
 
 ## world.room_features
@@ -12201,6 +12222,9 @@
   - consequences <- checks.Consequence
   - treatment_attempts <- conditions.TreatmentAttempt
   - arxii_breathholddurationaward <- conditions.BreathHoldDurationAward
+  - arxii_breakfreeoutcomeaward <- conditions.BreakFreeOutcomeAward
+  - arxii_rallyoutcomeaward <- conditions.RallyOutcomeAward
+  - arxii_applicationresistaward <- conditions.ApplicationResistAward
   - challenge_records <- mechanics.CharacterChallengeRecord
   - battle_outcome_mappings <- battles.BattleOutcomeMapping
   - city_defense_projects <- battles.CityDefenseDetails
@@ -12214,6 +12238,7 @@
   - arxii_gangturfreputationaward <- societies.GangTurfReputationAward
   - technique_warp_modifier <- magic.TechniqueOutcomeModifier
   - anima_ritual_performances <- magic.AnimaRitualPerformance
+  - arxii_feedingrestraintaward <- magic.FeedingRestraintAward
   - arxii_driftcorrectionoutcomeshare <- magic.DriftCorrectionOutcomeShare
   - arxii_furydegreeshare <- magic.FuryDegreeShare
   - arxii_kindleddeedaward <- magic.KindledDeedAward

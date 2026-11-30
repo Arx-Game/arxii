@@ -357,7 +357,7 @@ carries a reactive trigger on `TECHNIQUE_CAST` filtered `{"path": "caster", "op"
   pool (knockback) fires only when damage remains after thread damage reduction and resistance;
   armor soak and cover still allow it. Sent flying already needs `damage_dealt > 0`. Grapples
   and grips are resisted by degrees through the condition's own resist roll
-  (`_check_application_resist`) plus the form's check modifiers on that roll.
+  (`_application_lands_percent`) plus the form's check modifiers on that roll.
 - **Her own strikes.** `ConditionDamageDealtModifier` rows change the bearer's outgoing damage
   of one type by a percent, through one seam, `scaled_outgoing_damage(attacker, amount, type)`:
   PC technique profiles (end of `_profile_damage`), PC combo riders and joust strikes, and NPC
@@ -949,14 +949,61 @@ drives `in_control`, consent and form revert. `breakable_condition_filter()` in
 ## Struggle rolls reach vow perks (#5353, #5354)
 
 The struggle rolls are Break Free (`attempt_break_free`), a friend's Rally (`RallyAction`), the
-resist as a condition is laid (`_check_application_resist`), a pact's resist
-(`world.pacts.services._resist_rise`) and feeding restraint
-(`world.magic.services.feeding._restraint_holds`). Each rolls through
+resist as a condition is laid (`_application_lands_percent`), a pact's resist
+(`world.pacts.services._resist_rise`), feeding restraint
+(`world.magic.services.feeding._restraint_overrun_percent`) and a Compulsion's resist in a fight
+(`world.combat.compulsion`, and the second roll a steadying Rally gives). Each rolls through
 `perform_check_with_modifiers` with `struggle_situation(character, target=...)`, the roller's own
 sheet as holder and subject and her live round as the resolution, so a vow's check-bonus perk
 reaches them as it reaches an attack, and her conditions, gear and rollmods reach Rally and
 restraint, which used to roll bare `perform_check`. With no perk and no modifier every roll is
 unchanged. Proved by `src/integration_tests/test_struggle_roll_perk_journeys.py`.
+
+## Severity is the struggle meter (#5353, ADR-5347-E)
+
+A condition's own severity is how hard it grips her. Break Free results, a Rally and treatment
+move it down by amounts staff author; a worsening Break Free result or a worsening source moves
+it up; at zero she is free (`decay_condition_severity` resolves the instance). The web condition
+card draws it as a bar (`ConditionInstanceSerializer.severity_scale`: the condition's highest
+stage threshold, or its severity when higher; `SeverityMeter` in
+`frontend/src/combat/modals/ConditionDetailModal.tsx`), and telnet states it after each
+struggle ("Honeyed Words holds you at severity 2."). Existing severities and thresholds are not
+rescaled.
+
+- **Break Free difficulty climbs with severity.** `break_free_difficulty(instance, check_type)`
+  is `break_free_difficulty_tenths` plus `break_free_tenths_per_severity` x severity (default 0)
+  in tenths of a level, plus the caster's opposition. Rally reads the same difficulty.
+- **What a result does.** `break_free_effect(instance, outcome, level)` reads the Compulsion's
+  resist band for the outcome when the condition carries a Compulsion and the band names a
+  `break_free_result` (with `break_free_severity`); otherwise the `BreakFreeOutcomeAward` row
+  for the outcome (`result`: `BreakFreeOutcome` Free, Eases, Holds, Worsens; `severity_amount`).
+- **Graded resists.** The resist as a condition is laid reads `ApplicationResistAward`
+  (`lands_percent`: 0 blocks it, 100 lands it in full, a share between lands it at that share
+  of its severity, rounded up). Feeding restraint reads `FeedingRestraintAward`
+  (`overrun_percent`, in `docs/systems/magic.md`).
+- **Default rows.** `world.conditions.struggle_outcomes` holds the old tables as defaults keyed
+  by success level (`default_break_free`, `default_rally`, `default_application_resist`,
+  `default_feeding_restraint`). `ensure_struggle_outcome_rows` writes them for every outcome
+  (the `struggle_outcomes` config prerequisite), and a read that finds its outcome's row missing
+  writes that default first, so a fresh database plays as before.
+
+## One Rally, in a scene or a fight (#5353, #5354, ADR-5347-D)
+
+`rally` (`actions.definitions.conditions.RallyAction`) is the one Rally action, reached by
+telnet `rally <name>` and `combat rally <ally>[=<resonance>]` and by the fight's web client. Its
+one roll is `world.conditions.rally.rally_check(ally)`: against the worst hold on her
+(`rally_target_instance`), that hold's Break Free check at its Break Free difficulty; with no
+hold, in a fight only, the RALLIED surge tuning's check at `RALLY_BASE_DIFFICULTY`. Its outcome
+reads one `RallyOutcomeAward` row: `lands` (records `rallied`, #4887), `break_free_bonus` (her
+next Break Free, `pending_rally_bonus`), `breaks_free_now` (she rolls Break Free at once with the
+bonus), `severity_ease` (plus `MovementConfig.rally_ease_per_depth` per point of the rallier's
+relationship depth with her), and in a fight `inspires`, `grants_free_dig_deeps` and
+`restores_summon_morale`; the surge and the named resonance's kindling are unchanged. In a fight
+the Rally is the round's declared action, once a round, rolled at resolution
+(`world.combat.services.declarations.rally._resolve_rally`); outside a fight it rolls at once,
+once a minute per hold (`ConditionInstance.last_rallied_at`, refused with "They were rallied a
+moment ago. Give it a moment."). A Rally on a compelled ally steadies her too (combat docs,
+Steadying). `apply_rally_to_hold` is what both contexts do to the hold.
 
 ---
 

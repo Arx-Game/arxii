@@ -222,3 +222,23 @@ A **Nudge** that has been applied to another player character and is held suppre
 One row per check outcome saying what that outcome does. A better outcome may never be worse for
 the character. Same idea as the surge `DegreeBand` in the combat glossary. _Avoid_: tier,
 result table.
+
+**Struggle meter** (#5353, ADR-5347-E):
+A condition's own severity, read as how hard it grips her. Break Free, a Rally and treatment
+move it down by amounts staff author, a worsening result moves it up, and at zero she is free.
+The web card draws it as a bar against `severity_scale`; telnet states it after each struggle.
+_Avoid_: grip points, hold meter, a second meter beside severity.
+
+**Struggle roll** (#5353, #5354):
+A roll she makes against a condition, or a friend makes for her: Break Free, Rally, the resist
+as a condition is laid, a pact's resist, feeding restraint and a Compulsion's resist. Each
+passes `struggle_situation`, so vow perks reach it, and each turns its outcome into an effect
+through a row staff author per outcome (`BreakFreeOutcomeAward`, `RallyOutcomeAward`,
+`ApplicationResistAward`, `FeedingRestraintAward`, or a Compulsion's band). _Avoid_: resist roll
+(for the whole family), save.
+
+**Rally** (#2706, #2015, #5353, ADR-5347-D):
+The one action by which a friend helps her against what grips her, in a scene or a fight. One
+roll, one row per outcome; in a fight it is the round's action and also inspires, surges and
+steadies her; outside a fight it rolls at once, once a minute per hold. _Avoid_: combat rally,
+scene rally (as two things), steady plan.

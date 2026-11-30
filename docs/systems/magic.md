@@ -2878,7 +2878,8 @@ one situation among many: `docs/adr/adr-5124-furys-anchor-person-became-a-kindle
   covenants library, set on a `resonance` or, once, on an `affinity` for every resonance of that
   affinity, or, for a thread situation (`THREAD_KINDLING_SITUATIONS`, #5347), on neither (the check
   constraint `kindling_situation_one_source` demands exactly one of the three); `strength` is a rank (blank reads it from the
-  source: the bond tier or the condition severity; `clean` refuses blank on a situation with no
+  source: the bond tier (the tier the tie's relationship depth reaches, `tier_reached_at_depth`,
+  #5354) or the condition severity; `clean` refuses blank on a situation with no
   such source), `is_active`, `display_order`, `reason_text`. `KindledStrengthTier` (natural key
   `rank`; `name`, `min_bond_tier`, `min_severity`, `pull_levels`, `give_in_max_depth`,
   `give_in_bonus_percent`, `give_in_ease_tenths`, `dig_deep_scale_percent`, `earn_percent`, `cast_power` (#5231); 0 on a reach
@@ -7104,8 +7105,10 @@ execute_flow("cast_power", context={
   skip-set: appetite holders never regen naturally), `appetite_upkeep_tick`, `decay_glut_tick`,
   `hunger_severity`, `reconcile_ravenous`; crons `magic.appetite_daily` / `magic.appetite_weekly`
   (DRAIN phase). `services/feeding.py` — `feed_anima(feeder, victim, amount_mode=SIP|DRINK|GORGE)`
-  (sineating inverted; SIP non-fatal by construction; Ravenous restraint check may escalate to
-  GORGE; NPC gorged past empty dies via `vitals.mark_fed_to_death` + a concealed murder-tagged
+  (sineating inverted; SIP non-fatal by construction; a Ravenous feeder's restraint roll is
+  graded by `FeedingRestraintAward.overrun_percent` (#5353): 0 holds her to her choice, 100 is
+  a gorge, a share between takes that share of the way from her choice to everything and
+  counts as losing control; NPC gorged past empty dies via `vitals.mark_fed_to_death` + a concealed murder-tagged
   deed with scene evidence), consent resolvers for the `feed`/`drain` action keys (registered in
   `world.magic.apps.ready()`; NPC targets auto-resolve, PC targets need consent — `drain` category
   under the antagonism root).

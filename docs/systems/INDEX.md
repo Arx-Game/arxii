@@ -1590,6 +1590,11 @@ Persistent states that modify capabilities, checks, and resistances with stage p
   conditions; `reactive_anima_cost` int — anima paid per reactive-defense fire; ADR-0060),
   `ConditionStage`, `ConditionInstance` (`absorb_remaining` int nullable — Aegis Field
   absorption buffer seeded by `init_absorb_buffer`), `ConditionCapabilityEffect`,
+  the struggle outcome rows (#5353, ADR-5347-E: `BreakFreeOutcomeAward`, `RallyOutcomeAward`,
+  `ApplicationResistAward`, with defaults and readers in `conditions/struggle_outcomes.py`;
+  `ConditionTemplate.break_free_tenths_per_severity`, `CompulsionResistBand.break_free_result`
+  / `break_free_severity`, `ConditionInstance.last_rallied_at`, `struggle_situation`,
+  `break_free_effect`; the one Rally in `conditions/rally.py`, ADR-5347-D),
   `BreathHoldConfig` + `BreathHoldDurationAward` (held-breath rounds per outcome, #4741;
   `ConditionTemplate.holds_breath` / `breath_runs_out_condition` / `breaks_held_breath`,
   services `take_breath`, `breath_hold_rounds`, action `take_breath`, telnet `breathe`),
@@ -1752,7 +1757,8 @@ ADR-0214), and species-gift provisioning.
   `CharacterDraft.calculate_cg_points_breakdown()` (character_creation).
   Appetites (#2853, ADR-0182): `services/appetites.py` (upkeep/glut/Ravenous/regen-skip),
   `services/feeding.py` (`feed_anima` + feed/drain consent resolvers), models
-  `AppetiteUpkeep`/`AppetiteUpkeepReceipt`/`FeedingRecord`, `CharacterAnima.glut`;
+  `AppetiteUpkeep`/`AppetiteUpkeepReceipt`/`FeedingRecord`, `FeedingRestraintAward` (graded
+  restraint, #5353), `CharacterAnima.glut`;
   `vitals.mark_fed_to_death` is the NPC gorge-kill seam. See magic.md.
   Sunlight bane/allergy (#2846, ADR-0179): `sun_exposure.felt_sun_exposure` (graded
   breakdown), `sun_sensitivity.sun_sensitivity_for`/`sun_severity` (tag-anchored tier →
@@ -9467,22 +9473,20 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   next round in a fight (`CombatParticipant.compulsion_attempt_round`) or
   `Compulsion.retry_wait_minutes` outside one (`ConditionInstance.compulsion_retry_after`).
   Several compulsions: the most severe governs. The compulsion, forbidden and band rows are
-  read once per round (`active_compulsions_for`, `forbidden_rows_for`, `bands_by_outcome`). **Steadying:** on a failed first roll, `reactions.steadiers_for` lists
-  active allies in the encounter with `CombatParticipant.steady_enabled` (the plan holds for
-  the fight until turned off) who can act (`can_act`), no compulsion of their own, the `MovementConfig.steadying_capability` above its baseline and the anima; the biggest
-  bonus (capability + `steady_bonus_per_depth` x bond depth via `qualifying_bond_depths`, less
-  the reaction penalty) wins, ties to the lowest participant pk. `try_steady` pays
-  `steady_anima_cost`, records a reaction and rerolls, returning `SteadyResult` (with the
-  `bonus` the reroll carried and the `anima_paid` the pool actually lost, which the steady
-  round line names: "Tomas steadies Mira (+6). <check> vs 36: Success. Tomas spends 4
-  anima; their next reaction this round is harder."). A strained result tells its cost from
+  read once per round (`active_compulsions_for`, `forbidden_rows_for`, `bands_by_outcome`). **Steadying (part of Rally, #5354):** on a failed first roll, `reactions.steadiers_for` lists
+  the allies who declared a Rally on her this round, are active, can act (`can_act`), carry no
+  compulsion of their own, hold the `MovementConfig.steadying_capability` above its baseline and
+  have the anima; the biggest bonus (capability + `steady_bonus_per_depth` x relationship depth
+  via `world.relationships.services.bond_depths`) wins, ties to the lowest participant pk.
+  `try_steady` pays `steady_anima_cost` (no reaction: the Rally is her action) and rerolls,
+  returning `SteadyResult` (with the `bonus` the reroll carried and the `anima_paid` the pool
+  actually lost, which the round line names: "Tomas's rally steadies Mira (+6). <check> vs 36:
+  Success. Tomas spends 4 anima."). A strained result tells its cost from
   the band after the roll line ("Berserk drags at Mira: -4 to this action, Control -2."); the
   action penalty is named and applied only for declarations whose roll takes it
   (`COMPULSION_PENALISED_MANEUVERS` plus a declared technique; Cover and Use Item say only
-  "Control -2", and no line when control does not move). The plan is
-  `SteadyPlanAction` (key `combat_steady`; telnet `combat steady [on|off]`; web "Steady allies"
-  toggle). The encounter payload carries `compulsion` (what it wants, each action's difficulty)
-  and `steady_plan` for the viewer's own participant only; `YourTurn` shows
+  "Control -2", and no line when control does not move). The encounter payload carries `compulsion` (what it wants, each action's difficulty)
+  for the viewer's own participant only; `YourTurn` shows
   `CompulsionBanner`, an amber `CompulsionChosenLine` under the chosen action (the focused
   card, or the declared maneuver's badge), and telnet declares print an
   `Against <condition>: ...` line. `ParticipantSerializer.character_name` is the persona
@@ -11357,9 +11361,12 @@ history, one pooled depth, a tier claimed per side by capstone journal entry and
   `mirror_npc_regard_event`, `is_mutual(side, type, *, public_only=False)`,
   `mutual_hostile(a, b)` + `mutual_hostile_expression(...)`, `known_label_q(...)`,
   `bond_combat_bonus` / `bond_bonus`, `companion_target_error`;
+  `bond_depths(helpers, helped, *, fuels_escalation_only=False)` / `bond_depth(helper, helped)`
+  = the one bond measure every kind of help reads (#5354, ADR-5347-F: escalation, treatment,
+  Rally and its steadying, the kindling anchor read), `tier_reached_at_depth(depth)`;
   `helpers.get_relationship_tier(a, b)` = the lower claimed tier of a mutual TEACHING-family
-  tie, read only by training's mentor multiplier (kindled resonances read the side's own
-  `tier` directly, `thread_anchor_evidence` in `world/magic/services/kindling.py`, #5124)
+  tie, read only by training's mentor multiplier (kindled resonances read the tier the tie's
+  depth reaches, `thread_anchor_evidence` in `world/magic/services/kindling.py`, #5124, #5354)
 - **Reads (`reads.py`):** `build_tie_page(sides, *, viewer_sheet, is_staff,
   force_audience=None, include_allocation=True)` is the batched entry point the tie API and
   the sheet cast share (three extra queries regardless of page size — callers MUST pass the
