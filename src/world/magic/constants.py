@@ -748,6 +748,7 @@ class PowerLineKind(models.TextChoices):
     KINDLED = "kindled", "Kindled"
     BURN = "burn", "Burn"
     EDGE = "edge", "Edge"
+    PLACE = "place", "Place"
 
 
 class LedgerOp(models.TextChoices):
@@ -1387,3 +1388,6 @@ STARTER_POWER_CURVE: tuple[tuple[int, int], ...] = (
 #: "the place's resonance swells the working"; a gift's substance line (#5018) shares the
 #: ENVIRONMENT stage but is not the place's resonance, so narration must tell them apart.
 RESONANCE_ENVIRONMENT_LEDGER_LABEL = "resonance environment"
+#: What a cast's power row calls the place's resonance reaction (#5347). The Primum lines
+#: (#5125) on the same stage keep their own labels.
+PLACE_RESONANCE_POWER_LABEL = "The place's resonance"

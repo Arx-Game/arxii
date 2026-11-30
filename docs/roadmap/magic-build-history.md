@@ -1396,7 +1396,8 @@ Cross-references:
   "#639" entries above for ledger internals.
 - **#766 ledger panel data seam** — the cast-result API payload carries `power_ledger` so
   the full ledger panel has its data source.
-- **#859 immediate ledger surface (DONE)** — the cast dialog renders `PowerLedgerPanel`
+- **#859 immediate ledger surface (DONE; the cast dialog's card was replaced by the power rows,
+  `CastPowerRows`, in #5347)** — the cast dialog renders `PowerLedgerPanel`
   straight from the immediate-cast response (`CastResponse.result.power_ledger`), and
   standalone ACTION cards (`PoseUnit` State 3, scene *and* combat) carry a chip-expand
   affordance that lazily fetches the caster-gated `action-outcome-details` for that one

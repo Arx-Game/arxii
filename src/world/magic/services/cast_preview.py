@@ -36,6 +36,7 @@ if TYPE_CHECKING:
     from world.combat.models import CombatEncounter
     from world.conditions.models import ConditionInstance
     from world.magic.models import Affinity, Resonance, Technique, Thread
+    from world.magic.types.power_ledger import PowerLedger
     from world.magic.types.pull import CastPullDeclaration
 
 _PERCENT = 100
@@ -67,15 +68,22 @@ def cast_power_lines(  # noqa: PLR0913 - one cast's power, every piece named
     burn: BurnResult | None,
     strain_power_bonus: int,
     edges: Sequence[EdgeLine],
+    place: Sequence[tuple[str, int]] = (),
 ) -> tuple[PowerPreviewLine, ...]:
     """The lines of a cast's power, ending in the technique's own, which takes the rest.
 
     The technique line is ``total`` less every other line, so the lines always add up to the
-    total whatever else (a flat modifier, the room, a price) went into it.
+    total whatever else (a flat modifier, a price) went into it. ``place`` is what the place
+    added or took away, one ``(label, power)`` per line (``place_power_lines``).
     """
     named: list[PowerPreviewLine] = []
     if pull is not None and pull.value:
         named.append(pull)
+    named.extend(
+        PowerPreviewLine(kind=PowerLineKind.PLACE, label=label, value=value)
+        for label, value in place
+        if value
+    )
     named.extend(line for line in kindled if line.value)
     named.extend(
         PowerPreviewLine(
@@ -108,8 +116,8 @@ def power_parts(lines: Sequence[PowerPreviewLine]) -> tuple[PowerPart, ...]:
     """The rows of a finished cast's power: ``Technique 18``, ``Pull +4``, ``Stoked Cruelty +10``.
 
     One row for the technique, the pull and the kindled power (each summed over its lines),
-    then one for each resonance burned and one for each edge. A row with no power is left out
-    except the technique's.
+    then one for each line the place added or took away, one for each resonance burned and one
+    for each edge. A row with no power is left out except the technique's.
     """
     by_kind: dict[str, list[PowerPreviewLine]] = {}
     for line in lines:
@@ -123,6 +131,7 @@ def power_parts(lines: Sequence[PowerPreviewLine]) -> tuple[PowerPart, ...]:
         parts.append(PowerPart("Pull", total_of(PowerLineKind.PULL)))
     if total_of(PowerLineKind.KINDLED):
         parts.append(PowerPart("Kindled", total_of(PowerLineKind.KINDLED)))
+    parts.extend(PowerPart(line.label, line.value) for line in by_kind.get(PowerLineKind.PLACE, []))
     parts.extend(
         PowerPart(f"Stoked {line.name}", line.value) for line in by_kind.get(PowerLineKind.BURN, [])
     )
@@ -142,6 +151,32 @@ def power_part_texts(parts: Sequence[PowerPart], total: int) -> tuple[str, ...]:
     )
 
 
+def place_power_lines(ledger: PowerLedger) -> list[tuple[str, int]]:
+    """What the place added to or took from a cast's power, one ``(label, power)`` per line.
+
+    The ledger's ENVIRONMENT stage: the place's resonance reaction (#639), named
+    ``PLACE_RESONANCE_POWER_LABEL``, and one line per Primum source her gift draws on, with
+    the label its card shows (#5125).
+    """
+    from world.magic.constants import (  # noqa: PLC0415
+        PLACE_RESONANCE_POWER_LABEL,
+        RESONANCE_ENVIRONMENT_LEDGER_LABEL,
+        LedgerOp,
+        PowerStage,
+    )
+
+    return [
+        (
+            PLACE_RESONANCE_POWER_LABEL
+            if entry.source_label == RESONANCE_ENVIRONMENT_LEDGER_LABEL
+            else entry.source_label,
+            entry.amount,
+        )
+        for entry in ledger.entries
+        if entry.stage == PowerStage.ENVIRONMENT and entry.op == LedgerOp.ADD and entry.amount
+    ]
+
+
 def cast_power_parts(  # noqa: PLR0913 - one finished cast's power, every piece named
     *,
     total: int,
@@ -150,6 +185,7 @@ def cast_power_parts(  # noqa: PLR0913 - one finished cast's power, every piece 
     burn: BurnResult | None,
     strain_power_bonus: int,
     cast_edge: CastEdge | None,
+    place: Sequence[tuple[str, int]] = (),
 ) -> tuple[PowerPart, ...]:
     """The rows a cast result carries for its power (``power_parts`` of its lines)."""
     from world.magic.services.power_terms import get_aura_power_config  # noqa: PLC0415
@@ -175,6 +211,7 @@ def cast_power_parts(  # noqa: PLR0913 - one finished cast's power, every piece 
             burn=burn,
             strain_power_bonus=strain_power_bonus,
             edges=edges,
+            place=place,
         )
     )
 
@@ -357,6 +394,7 @@ def preview_cast_power(  # noqa: PLR0913 - one cast's whole derivation, keyword 
             burn=burn,
             strain_power_bonus=strain_bonus,
             edges=edges,
+            place=place_power_lines(ledger),
         )
         return lines, total, burn
 

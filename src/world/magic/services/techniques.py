@@ -1572,7 +1572,10 @@ class _CastPreparation:
 
 def _cast_power_parts(preparation: _CastPreparation) -> tuple[PowerPart, ...]:
     """The rows a finished cast reports its power in (#5347)."""
-    from world.magic.services.cast_preview import cast_power_parts  # noqa: PLC0415
+    from world.magic.services.cast_preview import (  # noqa: PLC0415
+        cast_power_parts,
+        place_power_lines,
+    )
     from world.magic.services.power_terms import kindled_cast_power_term  # noqa: PLC0415
 
     kindled_label = _power_term_label(kindled_cast_power_term)
@@ -1587,6 +1590,7 @@ def _cast_power_parts(preparation: _CastPreparation) -> tuple[PowerPart, ...]:
         burn=preparation.surplus_burn,
         strain_power_bonus=preparation.strain_power_bonus,
         cast_edge=preparation.cast_edge,
+        place=place_power_lines(preparation.effective_ledger),
     )
 
 

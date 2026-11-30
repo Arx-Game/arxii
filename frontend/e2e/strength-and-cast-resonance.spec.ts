@@ -661,10 +661,14 @@ test.describe('what gives a character strength', () => {
     await page.getByRole('button', { name: new RegExp(`^Cast ${seed.technique_name}`) }).click();
     const primalResult = page.getByTestId('cast-ledger-result');
     await expect(primalResult).toBeVisible({ timeout: 20000 });
-    await expect(page.getByTestId('power-ledger-panel')).toBeVisible();
-    await expect(primalResult).not.toContainText('kindled cast power');
+    await expect(page.getByTestId('cast-power')).toBeVisible();
+    await expect(
+      primalResult.getByTestId('cast-power-part').filter({ hasText: /^Kindled/ })
+    ).toHaveCount(0);
     await expect(primalResult).not.toContainText(/strengthened the cast/i);
-    const primalTotal = Number(await page.getByTestId('power-ledger-total').innerText());
+    const primalTotal = Number(
+      (await page.getByTestId('cast-power-total').innerText()).replace(/\D/g, '')
+    );
     const primalText = await primalResult.innerText();
     await shot(primalResult, 'built-screen4-result-primal.png');
     expect(await corruption(seed.kindled_row_id)).toBe(kindledBefore);
@@ -689,21 +693,23 @@ test.describe('what gives a character strength', () => {
     await page.getByRole('button', { name: new RegExp(`^Cast ${seed.technique_name}`) }).click();
     const abyssalResult = page.getByTestId('cast-ledger-result');
     await expect(abyssalResult).toBeVisible({ timeout: 20000 });
-    const kindledLine = abyssalResult.getByTestId('power-ledger-row-term').filter({
-      hasText: 'kindled cast power',
+    const kindledLine = abyssalResult.getByTestId('cast-power-part').filter({
+      hasText: /^Kindled/,
     });
     await expect(kindledLine).toBeVisible();
     await expect(kindledLine).toContainText('+9');
-    // The result says so in words, above the power ledger.
+    // The result says so in words, above the power rows.
     const strengthened = abyssalResult.getByText(
       `Your kindled ${seed.kindled_name} strengthened the cast.`,
       { exact: true }
     );
     await expect(strengthened).toBeVisible();
     const sentenceBox = await strengthened.boundingBox();
-    const ledgerBox = await page.getByTestId('power-ledger-panel').boundingBox();
+    const ledgerBox = await page.getByTestId('cast-power').boundingBox();
     expect(sentenceBox && ledgerBox && sentenceBox.y < ledgerBox.y).toBe(true);
-    const abyssalTotal = Number(await page.getByTestId('power-ledger-total').innerText());
+    const abyssalTotal = Number(
+      (await page.getByTestId('cast-power-total').innerText()).replace(/\D/g, '')
+    );
     const abyssalText = await abyssalResult.innerText();
     await shot(abyssalResult, 'built-screen4-result-abyssal.png');
     expect(await corruption(seed.kindled_row_id)).toBe(kindledBefore + 2);

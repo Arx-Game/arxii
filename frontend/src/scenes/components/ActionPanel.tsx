@@ -22,12 +22,11 @@ import {
   toastDispositionMessage,
 } from '../actionQueries';
 import { fetchScene, sceneKeys } from '../queries';
-import { PowerLedgerPanel } from '@/magic/components/PowerLedgerPanel';
 import { SurroundingsLines } from '@/magic/components/SurroundingsLines';
 import { surroundingsForPick } from '@/magic/surroundingsForPick';
 import { CastResonancePicker } from '@/magic/components/CastResonancePicker';
 import { GiftCallUpRow } from './GiftCallUpRow';
-import { ContainmentPanel } from './ContainmentPanel';
+import { CastPowerRows, ContainmentPanel } from './ContainmentPanel';
 import {
   CastFocusLines,
   CastKindledLine,
@@ -321,7 +320,7 @@ export function ActionPanel({ sceneId }: Props) {
         });
       }
       if (data.result?.power_ledger) {
-        // Immediate cast: keep the panel open showing the ledger (#859).
+        // Immediate cast: keep the panel open showing its result and power (#859).
         setCastLedgerResult(data);
       } else {
         setOpen(false);
@@ -851,8 +850,15 @@ export function ActionPanel({ sceneId }: Props) {
                         resonanceName={castKindledResonance}
                         ledger={castLedgerResult.result.power_ledger}
                       />
-                      <PowerLedgerPanel ledger={castLedgerResult.result.power_ledger} />
-                      <ContainmentPanel technique={castLedgerResult.result.technique_result} />
+                      <CastPowerRows
+                        parts={castLedgerResult.result.technique_result?.power_parts}
+                        total={castLedgerResult.result.technique_result?.power_total}
+                        testId="cast-power"
+                      />
+                      <ContainmentPanel
+                        technique={castLedgerResult.result.technique_result}
+                        showPower={false}
+                      />
                       <Button
                         size="sm"
                         className="w-full"

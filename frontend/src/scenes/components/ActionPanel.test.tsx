@@ -1254,10 +1254,20 @@ describe('ActionPanel', () => {
     action_interaction: 42,
   });
 
-  it('says the kindled resonance strengthened the cast above the ledger (#5231)', async () => {
-    vi.mocked(castTechnique).mockResolvedValue(
-      resolvedCast(ledgerWith({ label: 'kindled cast power', amount: 9 }))
-    );
+  it('says the kindled resonance strengthened the cast above its power rows (#5231)', async () => {
+    const cast = resolvedCast(ledgerWith({ label: 'kindled cast power', amount: 9 }));
+    cast.result.technique_result = {
+      confirmed: true,
+      anima_spent: 5,
+      soulfray_stage: null,
+      mishap_label: null,
+      power_parts: [
+        { label: 'Technique', value: 20 },
+        { label: 'Kindled', value: 9 },
+      ],
+      power_total: 29,
+    } as unknown as typeof cast.result.technique_result;
+    vi.mocked(castTechnique).mockResolvedValue(cast);
     const user = userEvent.setup();
     await openCastDialogWithResonanceOptions(user);
     await user.click(await screen.findByTestId('cast-resonance-9'));
@@ -1266,12 +1276,12 @@ describe('ActionPanel', () => {
     const line = await screen.findByTestId('cast-kindled-line');
     expect(line).toHaveTextContent('Your kindled Praedari strengthened the cast.');
     expect(
-      line.compareDocumentPosition(screen.getByTestId('power-ledger-panel')) &
+      line.compareDocumentPosition(screen.getByTestId('cast-power')) &
         Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
   });
 
-  it('shows the containment panel under the ledger when the cast pushed the Abyss past safe (#5347)', async () => {
+  it('shows the containment panel under the power rows when the cast pushed the Abyss past safe (#5347)', async () => {
     const cast = resolvedCast(ledgerWith({ label: 'level power', amount: 4 }));
     cast.result.technique_result = {
       confirmed: true,
@@ -1300,7 +1310,10 @@ describe('ActionPanel', () => {
       'You pushed the Abyss past the safe margin. You roll to contain it.'
     );
     expect(screen.getByTestId('containment-outcome')).toHaveTextContent('Partial Success');
-    expect(screen.getByTestId('containment-power-total')).toHaveTextContent('Power22');
+    // The power rows show once, above the panel, not again inside it.
+    expect(screen.getByTestId('cast-power-total')).toHaveTextContent('Power22');
+    expect(screen.queryByTestId('containment-power')).toBeNull();
+    expect(screen.queryByTestId('power-ledger-panel')).toBeNull();
     expect(screen.getByTestId('containment-landed')).toHaveTextContent(
       'The Abyss adds to your corruption.'
     );

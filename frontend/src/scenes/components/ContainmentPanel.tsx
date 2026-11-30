@@ -8,23 +8,64 @@ function signedPart(part: PowerPartData, index: number): string {
 }
 
 /**
+ * A cast's power, one row per part (#5347), then the total. The cast panel shows it for every
+ * cast; the containment panel shows it inside its box. `testId` names the block, and its rows
+ * and total take it as a prefix. Shows nothing when there are no parts.
+ */
+export function CastPowerRows({
+  parts,
+  total,
+  testId,
+}: {
+  parts: PowerPartData[] | undefined;
+  total: number | undefined;
+  testId: string;
+}) {
+  if (!parts || parts.length === 0) return null;
+  return (
+    <div className="space-y-0.5" data-testid={testId}>
+      {parts.map((part, index) => (
+        <div
+          key={`${index}-${part.label}`}
+          className="flex justify-between gap-2"
+          data-testid={`${testId}-part`}
+        >
+          <span>{part.label}</span>
+          <span className="font-mono">{signedPart(part, index)}</span>
+        </div>
+      ))}
+      <div
+        className="flex justify-between gap-2 border-t pt-0.5 font-bold"
+        data-testid={`${testId}-total`}
+      >
+        <span>Power</span>
+        <span className="font-mono">{total}</span>
+      </div>
+    </div>
+  );
+}
+
+/**
  * What a cast's Abyss past the safe amount did (#5347): the cast's power one row per part with
  * the total, the sentence naming how far past safe she pushed, the containment roll's outcome, and a numbered
  * line for each place the surplus landed. The server writes every sentence. A cast with no
  * containment lines shows nothing. Both places a player reads a cast's result draw this one
- * component: the scene cast panel and a structured action result.
+ * component: the scene cast panel (which shows the power rows above it for every cast) and a
+ * structured action result.
  */
 export function ContainmentPanel({
   technique,
+  showPower = true,
 }: {
   technique: TechniqueResultData | null | undefined;
+  /** False where the cast's power rows are already shown above the panel (the cast panel). */
+  showPower?: boolean;
 }) {
   const lines = technique?.containment_lines ?? [];
   if (lines.length === 0) {
     return null;
   }
   const [pushed, ...landed] = lines;
-  const powerParts = technique?.power_parts ?? [];
   const outcome = technique?.containment_outcome;
   return (
     <div
@@ -34,26 +75,12 @@ export function ContainmentPanel({
       <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
         Containment
       </p>
-      {powerParts.length > 0 && (
-        <div className="space-y-0.5" data-testid="containment-power">
-          {powerParts.map((part, index) => (
-            <div
-              key={`${index}-${part.label}`}
-              className="flex justify-between gap-2"
-              data-testid="containment-power-part"
-            >
-              <span>{part.label}</span>
-              <span className="font-mono">{signedPart(part, index)}</span>
-            </div>
-          ))}
-          <div
-            className="flex justify-between gap-2 border-t pt-0.5 font-bold"
-            data-testid="containment-power-total"
-          >
-            <span>Power</span>
-            <span className="font-mono">{technique?.power_total}</span>
-          </div>
-        </div>
+      {showPower && (
+        <CastPowerRows
+          parts={technique?.power_parts}
+          total={technique?.power_total}
+          testId="containment-power"
+        />
       )}
       <p data-testid="containment-pushed">{pushed}</p>
       {outcome && (

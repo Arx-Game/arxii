@@ -2644,9 +2644,14 @@ A cast has a safe amount of the Abyss she may burn into it. The Abyss she burns 
   corruption." for corruption. `TechniqueUseResult` carries `safe`,
   `containment_lines`, `containment_outcome` (the outcome tier the containment roll landed in), `power_parts` and
   `power_total`; the web cast result (`ActionResult`) shows the same sentences and the tier. The power is one row
-  per part (`cast_power_parts`: "Technique 18", "Pull +4", "Kindled +7", "Stoked Cruelty +10", "Abyssal edge
-  +3") and a total row, drawn by `ContainmentPanel`; telnet prints one line per part then "Power 35"
-  (`power_part_texts`).
+  per part (`cast_power_parts`: "Technique 18", "Pull +4", "Kindled +7", one row per line the place added or
+  took away, "Stoked Cruelty +10", "Abyssal edge +3") and a total row, drawn by `CastPowerRows`
+  (`ContainmentPanel.tsx`); telnet prints one line per part then "Power 35" (`power_part_texts`). The place
+  rows are the ledger's ENVIRONMENT stage (`place_power_lines`): the place's resonance reaction reads "The
+  place's resonance" (`PLACE_RESONANCE_POWER_LABEL`) and each Primum line keeps its ledger label. The scene
+  cast panel shows these rows for every cast, above the containment box, and no longer draws the old
+  "Power ledger" card (owner ruling 2026-11-30); the persisted ledger and the `power_ledger` payload stay, for
+  narration, the combat log's `PoseUnitDetailPanel` and staff.
 
 #### The corruption part of a cast (#5347, ADR-5347-A) [BUILT & WIRED]
 
