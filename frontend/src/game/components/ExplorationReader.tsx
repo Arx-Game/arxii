@@ -64,7 +64,7 @@ export function ExplorationReader({
   return (
     <section
       ref={stick.containerRef}
-      className="min-h-0 shrink grow basis-40 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]"
+      className="play-feed-body min-h-0 shrink grow basis-40 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]"
       style={{
         fontFamily: 'var(--play-prose-family, ui-sans-serif)',
         fontSize: 'var(--play-prose-size, 14px)',

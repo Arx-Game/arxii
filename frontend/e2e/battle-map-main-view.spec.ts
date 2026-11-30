@@ -77,7 +77,11 @@ const EDGES = LINKS.map(([a, b]) => ({
 
 type Side = 'right' | 'left';
 
-async function openBattleMap(page: Page, side: Side): Promise<Connection[]> {
+async function openBattleMap(
+  page: Page,
+  side: Side,
+  { reflections = [] }: { reflections?: string[] } = {}
+): Promise<Connection[]> {
   // The fixture account is id 1; the stored layout picks the sidebar's side.
   await page.addInitScript((sidebarSide) => {
     window.localStorage.setItem(
@@ -122,6 +126,18 @@ async function openBattleMap(page: Page, side: Side): Promise<Connection[]> {
   for (const path of ['items/inventory/', 'items/equipped-items/', 'magic/threads/']) {
     await page.route(`**/api/${path}**`, (route) => route.fulfill({ json: emptyPage }));
   }
+  await page.route('**/api/magic/reflectables/**', (route) =>
+    route.fulfill({
+      json: {
+        results: reflections.map((label, index) => ({
+          kind: 'deed',
+          id: index + 1,
+          label,
+          replaces_waiting: false,
+        })),
+      },
+    })
+  );
   const connections = await reachReadySession(page);
   await expect(page.getByTestId('combat-main-map')).toBeVisible();
   await expect(page.getByTestId('combat-tactical-map')).toBeVisible();
@@ -159,6 +175,40 @@ test.describe('#3771 the feed beside the battle map', () => {
       }
     );
   }
+});
+
+test.describe('#3771 the feed in a fight on a phone', () => {
+  // Regression for #3771. With the composer's optional rows open, a 390px screen's column
+  // gave the whole height to the map and the composer, and the feed had none.
+  test(
+    'the feed stays readable and the map and composer stay reachable',
+    { tag: '@regression' },
+    async ({ page }) => {
+      const connections = await openBattleMap(page, 'right', {
+        reflections: ['Your Dread', 'Your Wonder', "Barred the overseers' door"],
+      });
+      await page.setViewportSize({ width: 390, height: 844 });
+      pushForeignPose(connections[0], { content: 'Nyx draws a blade.' });
+      await expect(page.getByTestId('reflecting-on-row')).toBeAttached();
+
+      const feed = page.getByTestId('feed-scroll-container');
+      await expect.poll(async () => (await feed.boundingBox())!.height).toBeGreaterThanOrEqual(150);
+      await feed.scrollIntoViewIfNeeded();
+      await expect(feed.getByText('Nyx draws a blade.')).toBeInViewport();
+      for (const control of [
+        page.getByTestId('combat-main-map'),
+        page.getByRole('button', { name: 'Send' }),
+        page.getByTestId('reflecting-on-row'),
+      ]) {
+        await control.scrollIntoViewIfNeeded();
+        await expect(control).toBeInViewport({ ratio: 0.9 });
+      }
+      // The panes, where the fight's turn controls are, stay on screen.
+      await expect(page.getByRole('navigation', { name: 'Play panes' })).toBeInViewport({
+        ratio: 1,
+      });
+    }
+  );
 });
 
 for (const side of ['right', 'left'] as const) {

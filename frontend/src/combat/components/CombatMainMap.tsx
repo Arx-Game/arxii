@@ -35,7 +35,7 @@ export function CombatMainMap({ sceneId, encounterId, yieldsHeight = false }: Co
     <div
       className={cn(
         'h-[clamp(320px,55vh,640px)] max-md:h-[40vh]',
-        yieldsHeight ? 'min-h-40 shrink-[999]' : 'shrink-0'
+        yieldsHeight ? 'play-fight-map min-h-40 shrink-[999]' : 'shrink-0'
       )}
       data-testid="combat-main-map"
     >

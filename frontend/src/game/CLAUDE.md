@@ -44,6 +44,8 @@ Core game interface for real-time RPG interaction with WebSocket communication a
   On the game page the map yields height (`yieldsHeight`, #3771): `GameWindow` keeps its auto
   basis and each feed body a 10rem basis, so in a short column the map shrinks, down to 10rem,
   before the feed does. A new feed body takes the same basis, never `flex-1`.
+  Below 768px the story column scrolls during a fight and the feed holds 10rem (`index.css`,
+  keyed on `play-fight-map`, `play-game-window` and `play-feed-body`).
   `e2e/battle-map-main-view.spec.ts` measures it.
 - **`GameWindow.tsx`**: Central communication hub with session tabs and
   command input. When the composition root passes a `sceneFeed` prop (an
