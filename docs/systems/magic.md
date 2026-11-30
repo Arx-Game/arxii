@@ -4906,7 +4906,12 @@ row passing the SL gate, finds the matching `ConditionInstance` (or
 `PendingAlteration`) on each resolved target via `_condition_matches_treatment`,
 resolves bond threads when `requires_bond`, and calls `perform_treatment` with
 `skip_engagement_gate=True`. Treatment exceptions are caught — a treatment no-op
-does not abort the cast.
+does not abort the cast. A scene refusal (`TreatmentScenePrerequisiteFailed`: the
+caster or the patient is not in the scene) is also told to the caster with the
+exception's `user_message`; the other treatment refusals are only logged. A standalone
+cast made in the scene's room joins its caster to the scene before the treatments run
+(`cast_services._take_part_by_casting`, #3771), so a caster who has only cast passes
+the gate, as does a patient who has posed, cast or fought.
 
 **Cast pipeline ordering:** `apply_technique_treatments` fires AFTER
 `apply_technique_conditions` + `apply_signature_bonus_conditions` and BEFORE
@@ -6170,7 +6175,9 @@ leaves, goes offline, or (for the GM mark) the scene ends.
 holds: `EffectType.REVEAL_PRIMUM` with a `primum_reveal` scope on `ConsequenceEffect`
 (`mechanics/effect_handlers.py` `_reveal_primum`, usually a perception technique of a minor
 gift). A plain success names the strongest substance (`PrimumRevealScope.STRONGEST`), a good
-success names every one (`ALL`), and she keeps sensing it until she leaves. `reveal` writes the
+success names every one (`ALL`), and she keeps sensing it until she leaves. The effect tells
+the acting character alone what she senses, or that she senses nothing, once the resolution
+commits (#3771). `reveal` writes the
 `PrimumSighting` rows; `perceived_substance_ids(character, room)` is her sightings plus the
 substance of each gift she holds; `sensed_primum` and `sense_line` build what the web "You
 sense" block lists ("<Name> Primum: <Step>" per substance, the `primum` block of the

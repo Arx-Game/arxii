@@ -4649,7 +4649,8 @@ without one stands at the threshold (marked in the Here panel, not addressable r
     PUBLIC if publicly listed, else PRIVATE.
   - `ensure_scene_participation(scene, character)` (`interaction_services.py`) — create a
     `SceneParticipation` for the character's account in the scene if one does not already exist.
-    Public API consumed by combat to record fighters as first-class scene participants.
+    Public API consumed by combat to record fighters as first-class scene participants, and by
+    a standalone cast made in the scene's room to record its caster (#3771).
   - `narrate_privately(character, text)` (`interaction_services.py`): Narrator whisper to ONE
     character on both channels (#3574); extracted from `announce_dormant_perks`, reused by
     combat/magic fizzle and lapse narration.
