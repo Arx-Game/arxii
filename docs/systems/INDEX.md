@@ -724,7 +724,7 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     one burn strains only the declared action
     (`use_technique(combat_burn_for=)`); `StrainConfig.engagement_share_percent` feeds a share of
     the strain bonus into `CharacterEngagement.intensity_modifier`. Telnet
-    `burn=<resonance>:<points>[,...]` on `cast` and `clash` (`resonance=` is refused); web `pull_burn`
+    `stoke=<resonance>:<points>[,...]` on `cast` and `clash` (`resonance=` is refused); web `pull_burn`
     (combat dispatch) and `pull.burn` (scene cast), each a list of `{resonance_id, points}`; the pull
     preview carries a `burn` block with one row per resonance, plus `safe` and `power`. See `docs/systems/magic.md` "Burning Resonance as a Strain
     Option". The web declaration's focused-cast pull is now committed by
@@ -11526,7 +11526,7 @@ Thin telnet compatibility layer that delegates to Actions.
   or, since #5066, declared on its own (`combat pull <tier>=<thread>[:<resonance>][,...]`).
   `cast … pull=<thread>[:<resonance>][,…] [tier=<1-3>]` (`:<resonance>` names
   the held resonance paying for that thread, #5123; `resonance=` is refused with the
-  `burn=<resonance>:<points>` usage, #5347) and
+  `stoke=<resonance>:<points>` usage, #5347) and
   `clash … pull=…` parsed by the shared `_CombatCommandMixin` pull parser. Both converge on
   `commit_combat_pull` / `request_technique_cast(cast_pull=…)` via
   `world/combat/pull_helpers.py`. Shared helpers: `build_cast_pull_declaration`,

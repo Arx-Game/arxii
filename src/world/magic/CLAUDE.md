@@ -44,7 +44,7 @@ The magic system for Arx II. Power flows from identity and connection.
   A tier with no authored `ThreadPullCost` row is refused with "That pull tier is not
   available yet." on preview, cast and commit: `get_pull_cost` raises `PullTierNotAvailable`
   (an `InvalidImbueAmount`) and `build_cast_pull_declaration` checks it up front.
-- **Burning resonance (#4736, #5347)**: a pull may also burn resonance as a Strain option. A burn is a
+- **Burning resonance (#4736, #5347)**: a pull may also burn resonance as a Strain option. Players see "stoke" everywhere (ruling 2026-11-30); code names keep "burn". A burn is a
   list of parts, one per resonance she holds, a payer of the pull or not (`services/burn.py`:
   `resolve_burn`, `value_burn`, `preview_burn`, `capped_burn`; types `BurnPartRequest`, `BurnPartResult`,
   `BurnResult` in `types/burn.py`). Each part is capped by its own balance after the pull is paid, the parts
@@ -56,7 +56,7 @@ The magic system for Arx II. Power flows from identity and connection.
   burned past the safe amount is the surplus: it widens the mishap range, is contained by one roll and spreads as
   an infection (`services/surplus.py`, `roll_containment` in `services/soulfray.py`); a failed resist against a
   `WORK_RESONANCE` Compulsion forces a part (`services/forced_burn.py`). Telnet writes
-  `burn=<resonance>:<points>[,...]` and refuses `resonance=`. `docs/systems/magic.md` "Burning Resonance as a
+  `stoke=<resonance>:<points>[,...]` and refuses `resonance=`. `docs/systems/magic.md` "Burning Resonance as a
   Strain Option" has the full flow, and ADR-5347-A the decision.
 - **Affinity edges, one affinity read and the held nudge (#5347)**: `services/entity_affinity.py`
   (`entity_affinity`, `beaten_affinity`) is the one read of an entity's affinity; `services/edges.py` carries

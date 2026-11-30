@@ -615,7 +615,7 @@ in the dialog reaches the declaration.
 
 ### `components/threads/PullBurnInput.tsx`, `SafeAbyssNotice.tsx` and `CastPowerPreview.tsx` (#5347)
 
-A burn is a list of parts, one per resonance she holds (`BurnPoints`: resonance id to points).
+A burn is a list of parts, one per resonance she holds (`BurnPoints`: resonance id to points). The word on screen is "stoke" ("Stoke with <Resonance>", "Stoked <Resonance> +N"); code names keep "burn".
 `PullBurnInput` shows a row per resonance with something left in balance after the pull is
 paid (`burnRows`), each with its own amount and cells to the one shared ceiling
 (`rowMaximum`), the corrupting row marked with the safe amount and its surplus hatched. The

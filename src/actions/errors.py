@@ -57,7 +57,7 @@ class ActionDispatchError(Exception):
         PARTICIPANT_MID_CROSSING: "A participant needs a moment; try again shortly.",
         BURN_NEEDS_PULL: ResonanceBurnNeedsPull.user_message,
         BURN_UNAVAILABLE: ResonanceBurnUnavailable.user_message,
-        BURN_NO_FALL_RATE: "No Fall rate is set up for burning that resonance.",
+        BURN_NO_FALL_RATE: "No Fall rate is set up for stoking that resonance.",
         BURN_INVALID: ResonanceBurnInvalid.user_message,
         PULL_NEEDS_SOULFRAY_CONSENT: (
             "Accept the Soulfray risk before pulling a thread on this cast."

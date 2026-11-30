@@ -172,7 +172,8 @@ class APullOnItsOwn(_PullsInTheCellar):
 
         self.assertFalse(told.detail.success)
         self.assertEqual(
-            told.detail.message, "A burn rides a cast or a clash; a pull on its own cannot burn."
+            told.detail.message,
+            "Stoking rides a cast or a clash; a pull on its own cannot be stoked.",
         )
         self.assertEqual(self.balance(), 10)
 

@@ -18,7 +18,7 @@ once, #5231):
 - a Celestial caster (no Abyssal share) burning 4 Abyssal raw beside a 1-point pull spends 5,
   and takes the light 10 percent of it: ceil(5 x 1.0 x 10 / 100) = 1.
 
-A burn names each resonance it burns, ``burn=<resonance>:<points>``, and may name several
+A burn names each resonance it burns, ``stoke=<resonance>:<points>``, and may name several
 (#5347): the parts share one ceiling and one strain roll. The journeys for the Abyss in a cast,
 what is past safe and a Compulsion's forced burn are in ``test_adding_the_abyss_journeys`` and
 ``test_the_abyss_wants_to_be_used_journeys``.
@@ -206,7 +206,7 @@ class _BurningResonance(JourneyCase):
         ).corruption_current
 
     def cast_line(self, thread, burn: int) -> str:
-        return f"cast {self.technique.name} pull={thread.name} burn={thread.resonance.name}:{burn}"
+        return f"cast {self.technique.name} pull={thread.name} stoke={thread.resonance.name}:{burn}"
 
     def cast_with_outcome(self, character, line: str, outcome_name: str) -> tuple[str, int]:
         """Type ``line`` with the strain check forced to ``outcome_name``.
@@ -246,7 +246,7 @@ class BurningResonanceOutOfCombat(_BurningResonance):
 
         told, channeled = self.cast_with_outcome(ysmay, self.cast_line(thread, 6), "Success")
 
-        self.assertIn(f"You burn 4 of 6 {resonance.name} resonance.", told)
+        self.assertIn(f"You stoke 4 of 6 {resonance.name} resonance.", told)
         self.assertEqual(self.balance(ysmay, resonance), 10 - 1 - 4)
         self.assertEqual(channeled, 20 + 40)
         self.assertFalse(CharacterEngagement.objects.filter(character=ysmay.sheet_data).exists())
@@ -260,7 +260,7 @@ class BurningResonanceOutOfCombat(_BurningResonance):
             ysmay, self.cast_line(thread, 50), "Critical Success"
         )
 
-        self.assertIn(f"You burn 10 of 50 {resonance.name} resonance.", told)
+        self.assertIn(f"You stoke 10 of 50 {resonance.name} resonance.", told)
         self.assertEqual(self.balance(ysmay, resonance), 30 - 1 - 10)
         self.assertEqual(channeled, 20 + 95)
 
@@ -271,7 +271,7 @@ class BurningResonanceOutOfCombat(_BurningResonance):
 
         told, _units = self.cast_with_outcome(ysmay, self.cast_line(thread, 50), "Critical Success")
 
-        self.assertIn(f"You burn 4 of 50 {resonance.name} resonance.", told)
+        self.assertIn(f"You stoke 4 of 50 {resonance.name} resonance.", told)
         self.assertEqual(self.balance(ysmay, resonance), 0)
 
     def test_a_worse_roll_never_reaches_more(self) -> None:
@@ -289,12 +289,12 @@ class BurningResonanceOutOfCombat(_BurningResonance):
 
         self.assertEqual(reached, {"Critical Failure": 0, "Failure": 2, "Success": 6})
         self.assertIn(
-            "You burn none of the 8 <resonance> resonance you asked for: "
+            "You stoke none of the 8 <resonance> resonance you asked for: "
             "your strain check reached none of it.",
             told["Critical Failure"],
         )
-        self.assertIn("You burn 2 of 8 <resonance> resonance.", told["Failure"])
-        self.assertIn("You burn 6 of 8 <resonance> resonance.", told["Success"])
+        self.assertIn("You stoke 2 of 8 <resonance> resonance.", told["Failure"])
+        self.assertIn("You stoke 6 of 8 <resonance> resonance.", told["Success"])
 
     def test_a_botch_burns_nothing_and_says_so(self) -> None:
         ysmay = self.caster("Ysmay")
@@ -306,7 +306,7 @@ class BurningResonanceOutOfCombat(_BurningResonance):
         )
 
         self.assertIn(
-            f"You burn none of the 6 {resonance.name} resonance you asked for: "
+            f"You stoke none of the 6 {resonance.name} resonance you asked for: "
             "your strain check reached none of it.",
             told,
         )
@@ -318,9 +318,9 @@ class BurningResonanceOutOfCombat(_BurningResonance):
         resonance = ResonanceFactory(affinity=self.primal)
         self.thread_for(ysmay, resonance)
 
-        told = self.telnet(ysmay, f"cast {self.technique.name} burn={resonance.name}:3")
+        told = self.telnet(ysmay, f"cast {self.technique.name} stoke={resonance.name}:3")
 
-        self.assertIn("Burning resonance needs a thread pull in the same action.", told)
+        self.assertIn("Stoking resonance needs a thread pull in the same action.", told)
         self.assertEqual(self.balance(ysmay, resonance), 10)
 
     def test_burn_with_no_strain_check_designated_is_refused(self) -> None:
@@ -344,7 +344,7 @@ class BurningResonanceOutOfCombat(_BurningResonance):
         told, channeled = self.cast_with_outcome(ysmay, self.cast_line(thread, 6), "Success")
 
         self.assertIn(
-            f"You burn 4 of 6 {resonance.name} resonance; it falls at the pair rate to 6.", told
+            f"You stoke 4 of 6 {resonance.name} resonance; it falls at the pair rate to 6.", told
         )
         self.assertEqual(channeled, 20 + 59)
         self.assertEqual(self.balance(ysmay, resonance), 5)
@@ -357,7 +357,7 @@ class BurningResonanceOutOfCombat(_BurningResonance):
 
         told, channeled = self.cast_with_outcome(ysmay, self.cast_line(thread, 6), "Success")
 
-        self.assertIn(f"You burn 4 of 6 {resonance.name} resonance.", told)
+        self.assertIn(f"You stoke 4 of 6 {resonance.name} resonance.", told)
         self.assertNotIn("pair rate", told)
         self.assertEqual(channeled, 20 + 40)
         self.assertEqual(self.corruption(ysmay, resonance), 1)
@@ -387,32 +387,32 @@ class BurningResonanceOutOfCombat(_BurningResonance):
         CharacterResonanceFactory(
             character_sheet=ysmay.sheet_data, resonance=cruelty, balance=10, lifetime_earned=10
         )
-        line = f"cast {self.technique.name} pull={thread.name} burn=Devotion:3,Cruelty:7"
+        line = f"cast {self.technique.name} pull={thread.name} stoke=Devotion:3,Cruelty:7"
 
         told, channeled = self.cast_with_outcome(ysmay, line, "Success")
 
-        self.assertIn("You burn 2 of 3 Devotion resonance.", told)
-        self.assertIn("You burn 5 of 7 Cruelty resonance.", told)
+        self.assertIn("You stoke 2 of 3 Devotion resonance.", told)
+        self.assertIn("You stoke 5 of 7 Cruelty resonance.", told)
         self.assertEqual(self.balance(ysmay, devotion), 10 - 1 - 2)
         self.assertEqual(self.balance(ysmay, cruelty), 10 - 5)
         self.assertEqual(channeled, 20 + 68)
 
     def test_a_bare_burn_number_and_resonance_keyword_are_refused_with_the_usage(self) -> None:
-        """burn=<resonance>:<points> is the one way to ask for a burn (#5347)."""
+        """stoke=<resonance>:<points> is the one way to ask for a burn (#5347)."""
         ysmay = self.caster("Ysmay")
         resonance = ResonanceFactory(affinity=self.primal)
         thread = self.thread_for(ysmay, resonance)
 
-        bare = self.telnet(ysmay, f"cast {self.technique.name} pull={thread.name} burn=5")
+        bare = self.telnet(ysmay, f"cast {self.technique.name} pull={thread.name} stoke=5")
         keyword = self.telnet(
             ysmay,
             f"cast {self.technique.name} pull={thread.name} "
-            f"resonance={resonance.name} burn={resonance.name}:3",
+            f"resonance={resonance.name} stoke={resonance.name}:3",
         )
 
-        self.assertIn("burn=<resonance>:<points>", bare)
+        self.assertIn("stoke=<resonance>:<points>", bare)
         self.assertIn(
-            "A cast does not take resonance=. Write burn=<resonance>:<points>, "
+            "A cast does not take resonance=. Write stoke=<resonance>:<points>, "
             "with a whole number of points, 0 or more.",
             keyword,
         )
@@ -451,7 +451,7 @@ class BurningResonanceOnTheWeb(_BurningResonance):
 
         self.assertEqual(response.status_code, 201, response.data)
         self.assertEqual(self.balance(ysmay, resonance), 5)
-        self.assertTold(ysmay, f"You burn 4 of 6 {resonance.name} resonance.")
+        self.assertTold(ysmay, f"You stoke 4 of 6 {resonance.name} resonance.")
 
     def test_pull_preview_shows_the_burn_ceiling_and_value(self) -> None:
         ysmay = self.caster("Ysmay", aura="abyssal")
@@ -679,14 +679,15 @@ class BurningResonanceInCombat(_BurningResonance):
             )
             self.assertEqual(response.status_code, 400, (bad, response.data))
             self.assertEqual(
-                response.data["detail"], "A burn must be a whole number of resonance, 0 or more."
+                response.data["detail"],
+                "What you stoke must be a whole number of resonance, 0 or more.",
             )
         lone = self.dispatch(
             ysmay, self.focused_ref(), self.focused_kwargs(pull_burn=self.burn_of(resonance, 3))
         )
         self.assertEqual(lone.status_code, 400, lone.data)
         self.assertEqual(
-            lone.data["detail"], "Burning resonance needs a thread pull in the same action."
+            lone.data["detail"], "Stoking resonance needs a thread pull in the same action."
         )
         self.assertEqual(self.balance(ysmay, resonance), 10)
         self.assertFalse(CombatPull.objects.exists())
@@ -709,7 +710,7 @@ class BurningResonanceInCombat(_BurningResonance):
         part = pull.burn_parts.get()
         self.assertEqual((part.resonance, part.reached, part.strain_units), (resonance, 4, 4))
         self.assertEqual(self.balance(ysmay, resonance), 5)
-        self.assertTold(ysmay, f"You burn 4 of 6 {resonance.name} resonance.")
+        self.assertTold(ysmay, f"You stoke 4 of 6 {resonance.name} resonance.")
 
         before = engagement.intensity_modifier
         self.assertEqual(self.resolve_watching_the_curve(), [4])
@@ -731,7 +732,7 @@ class BurningResonanceInCombat(_BurningResonance):
                 self.focused_kwargs(thread, pull_burn=self.burn_of(resonance, 6)),
             )
         self.assertEqual(cast.status_code, 200, cast.data)
-        self.assertTold(ysmay, f"You burn 4 of 6 {resonance.name} resonance.")
+        self.assertTold(ysmay, f"You stoke 4 of 6 {resonance.name} resonance.")
         clash = self.dispatch(
             ysmay,
             {
@@ -760,7 +761,7 @@ class BurningResonanceInCombat(_BurningResonance):
         thread = self.thread_for(ysmay, resonance)
         line = (
             f"clash {self.opponent.name} with {self.technique.name} pull={thread.name} "
-            f"burn={resonance.name}:6"
+            f"stoke={resonance.name}:6"
         )
 
         with (
@@ -769,7 +770,7 @@ class BurningResonanceInCombat(_BurningResonance):
         ):
             told = self.telnet(ysmay, line)
 
-        self.assertIn(f"You burn 4 of 6 {resonance.name} resonance.", self.said(ysmay))
+        self.assertIn(f"You stoke 4 of 6 {resonance.name} resonance.", self.said(ysmay))
         pull = CombatPull.objects.get(participant__character_sheet=sheet)
         self.assertEqual(pull.burn_parts.get().reached, 4)
         self.assertEqual(self.balance(ysmay, resonance), 5)
@@ -792,7 +793,7 @@ class BurningResonanceInCombat(_BurningResonance):
             f"pull={thread.name} resonance={resonance.name}",
         )
 
-        self.assertIn("A cast does not take resonance=. Write burn=<resonance>:<points>", told)
+        self.assertIn("A cast does not take resonance=. Write stoke=<resonance>:<points>", told)
         self.assertEqual(self.balance(ysmay, resonance), 10)
         self.assertFalse(CombatPull.objects.filter(participant__character_sheet=ysmay.sheet_data))
 
@@ -837,7 +838,7 @@ class BurningResonanceInCombat(_BurningResonance):
             (pull.burned_for, pull.burn_parts.get().reached), (PullBurnAction.CLASH, 4)
         )
         self.assertEqual(self.balance(ysmay, resonance), 10 - 1 - 4)
-        self.assertTold(ysmay, f"You burn 4 of 6 {resonance.name} resonance.")
+        self.assertTold(ysmay, f"You stoke 4 of 6 {resonance.name} resonance.")
 
         before = engagement.intensity_modifier
         # Two actions resolve through the cast pipeline; only one of them was strained.
@@ -877,7 +878,7 @@ class BurningResonanceInCombat(_BurningResonance):
         self.assertEqual(again.status_code, 200, again.data)
         self.assertEqual(CombatPull.objects.filter(threads__resonance=resonance).count(), 1)
         self.assertEqual(self.balance(ysmay, resonance), 10 - 1 - 4)
-        self.assertEqual(self.said(ysmay).count("You burn 4 of 6"), 1)
+        self.assertEqual(self.said(ysmay).count("You stoke 4 of 6"), 1)
 
         # A different pull this round is still refused, and charges nothing.
         different = self.dispatch(ysmay, self.focused_ref(), self.focused_kwargs(other_thread))

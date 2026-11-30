@@ -209,7 +209,7 @@ async function powerNumbers(power: Locator): Promise<{ lines: number[]; total: n
 test.use({ viewport: VIEWPORT });
 
 test.describe('A mage adds the Abyss to a cast (#5347)', () => {
-  test('screen 1: the scene cast panel burns Devotion and Cruelty with the safe amount and the power line by line', async ({
+  test('screen 1: the scene cast panel stokes Devotion and Cruelty with the safe amount and the power line by line', async ({
     browser,
   }, testInfo) => {
     test.setTimeout(120_000);
@@ -223,10 +223,10 @@ test.describe('A mage adds the Abyss to a cast (#5347)', () => {
     const devotionRow = page.getByTestId(`pull-burn-row-${seed.devotion_id}`);
     const crueltyRow = page.getByTestId(`pull-burn-row-${seed.cruelty_id}`);
     await expect(devotionRow.getByTestId(`pull-burn-label-${seed.devotion_id}`)).toContainText(
-      `${seed.devotion_name} (Primal)`
+      `Stoke with ${seed.devotion_name} (Primal)`
     );
     await expect(crueltyRow.getByTestId(`pull-burn-label-${seed.cruelty_id}`)).toContainText(
-      `${seed.cruelty_name} (Abyssal)`
+      `Stoke with ${seed.cruelty_name} (Abyssal)`
     );
     await expect(page.getByTestId(`pull-burn-balance-${seed.devotion_id}`)).toHaveText(
       `of ${seed.devotion_balance - 1} in balance`
@@ -253,7 +253,7 @@ test.describe('A mage adds the Abyss to a cast (#5347)', () => {
     await expect(surplus).toContainText('This can cause mishaps and corruption.');
     await expect(page.getByTestId('pull-burn-corruption')).toHaveCount(0);
     await expect(page.getByTestId('pull-burn-check')).toContainText(
-      'A strain roll decides how much of this burn takes hold.'
+      'A strain roll decides how much of what you stoke takes hold.'
     );
 
     // The power preview: the pull, the kindled Devotion (free), a burn line per resonance and
@@ -266,10 +266,10 @@ test.describe('A mage adds the Abyss to a cast (#5347)', () => {
     await expect(kindled).toContainText(`Kindled ${seed.devotion_name}`);
     await expect(kindled).toContainText('+6');
     await expect(power.getByTestId('cast-power-line-burn')).toHaveCount(2);
-    await expect(power).toContainText(`Burn: ${seed.devotion_name} 3`);
-    await expect(power).toContainText(`Burn: ${seed.cruelty_name} 7`);
+    await expect(power).toContainText(`Stoke: ${seed.devotion_name} 3`);
+    await expect(power).toContainText(`Stoke: ${seed.cruelty_name} 7`);
     const alone = power.getByTestId('cast-power-alone');
-    await expect(alone).toHaveText(/^Primal alone, burning the same 10 points: \d+\.$/);
+    await expect(alone).toHaveText(/^Primal alone, stoking the same 10 points: \d+\.$/);
     const { lines, total } = await powerNumbers(power);
     expect(
       lines.reduce((sum, value) => sum + value, 0),
@@ -326,8 +326,8 @@ test.describe('A mage adds the Abyss to a cast (#5347)', () => {
     expect(parts.map((part) => part.label)).toEqual([
       'Technique',
       'Kindled',
-      `Burned ${seed.devotion_name}`,
-      `Burned ${seed.cruelty_name}`,
+      `Stoked ${seed.devotion_name}`,
+      `Stoked ${seed.cruelty_name}`,
     ]);
     expect(parts[1].value).toBe(6);
     expect(parts.reduce((sum, part) => sum + part.value, 0)).toBe(technique?.power_total);
@@ -346,7 +346,7 @@ test.describe('A mage adds the Abyss to a cast (#5347)', () => {
     await shot(testInfo, '02b-containment-panel.png', panel);
   });
 
-  test('screen 3: the Compulsion card names its resonance, what a missed resist burns, and Break Free', async ({
+  test('screen 3: the Compulsion card names its resonance, what a missed resist stokes, and Break Free', async ({
     browser,
   }, testInfo) => {
     test.setTimeout(120_000);

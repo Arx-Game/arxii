@@ -79,8 +79,8 @@ function Cells({ row, points, safe }: CellsProps) {
   }
   const label =
     safe === null
-      ? `${points} of ${row.part.ceiling} points burned`
-      : `${row.name} burn: ${points - pastSafe} safe points, ${pastSafe} past safe`;
+      ? `${points} of ${row.part.ceiling} points stoked`
+      : `${row.name} stoked: ${points - pastSafe} safe points and ${pastSafe} past safe`;
   return (
     <div
       className={`flex flex-wrap items-end gap-0.5 ${safe === null ? '' : 'pb-4'}`}
@@ -115,7 +115,7 @@ export function PullBurnInput({
     <div className="space-y-2" data-testid="pull-burn">
       <div className="space-y-1.5 rounded-md border border-border/50 p-2">
         <div className="flex items-baseline justify-between">
-          <span className="text-xs font-semibold">Burn resonance</span>
+          <span className="text-xs font-semibold">Stoke resonance</span>
           <span
             className="font-mono text-[10px] text-muted-foreground"
             data-testid="pull-burn-ceiling"
@@ -135,7 +135,7 @@ export function PullBurnInput({
                   className="text-xs"
                   data-testid={`pull-burn-label-${row.id}`}
                 >
-                  {row.name}{' '}
+                  Stoke with {row.name}{' '}
                   {row.affinityName && (
                     <span className="text-muted-foreground">({row.affinityName})</span>
                   )}
@@ -192,7 +192,7 @@ export function PullBurnInput({
         })}
         {total > 0 && (
           <p className="text-[10px] text-muted-foreground" data-testid="pull-burn-check">
-            A strain roll decides how much of this burn takes hold.
+            A strain roll decides how much of what you stoke takes hold.
           </p>
         )}
         {showsSafe && <SafeAbyssNotice safe={safe} />}

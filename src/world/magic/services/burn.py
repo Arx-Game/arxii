@@ -297,13 +297,13 @@ def burn_message(result: BurnResult, part: BurnPartResult) -> str:
     name = part.resonance.name
     if part.reached == 0 and part.requested > 0:
         if result.ceiling == 0:
-            reason = "your burn ceiling is 0 at this intensity"
+            reason = "you can stoke none of it at this intensity"
         elif part.capped == 0:
             reason = f"you have no {name} resonance left once the pull is paid"
         else:
             reason = "your strain check reached none of it"
-        return f"You burn none of the {part.requested} {name} resonance you asked for: {reason}."
-    line = f"You burn {part.reached} of {part.requested} {name} resonance"
+        return f"You stoke none of the {part.requested} {name} resonance you asked for: {reason}."
+    line = f"You stoke {part.reached} of {part.requested} {name} resonance"
     if part.hasty_fall and part.reached > 0:
         return f"{line}; it falls at the pair rate to {part.valuation.valued_points}."
     return f"{line}."

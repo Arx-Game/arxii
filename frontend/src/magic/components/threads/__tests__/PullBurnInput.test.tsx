@@ -53,7 +53,7 @@ const POWER: CastPowerPreview = {
   lines: [
     { kind: 'technique', label: 'Ember Lash', value: 18, detail: '', name: '' },
     { kind: 'kindled', label: 'Kindled Devotion', value: 6, detail: '', name: 'Devotion' },
-    { kind: 'burn', label: 'Burn: Cruelty 7', value: 10, detail: '', name: 'Cruelty' },
+    { kind: 'burn', label: 'Stoke: Cruelty 7', value: 10, detail: '', name: 'Cruelty' },
     {
       kind: 'edge',
       label: 'Edge against a Primal target, Abyss part',
@@ -118,7 +118,7 @@ describe('PullBurnInput', () => {
     );
     expect(screen.getByTestId('pull-burn-cells-2')).toHaveAttribute(
       'aria-label',
-      'Cruelty burn: 4 safe points, 3 past safe'
+      'Cruelty stoked: 4 safe points and 3 past safe'
     );
     expect(screen.getByTestId('pull-burn-safe-tick-2')).toHaveTextContent('safe 4');
     rerender(
@@ -142,20 +142,20 @@ describe('PullBurnInput', () => {
     expect(screen.queryByTestId('pull-burn-corruption')).not.toBeInTheDocument();
     expect(screen.getByTestId('pull-burn')).not.toHaveTextContent('Sineater');
     expect(screen.getByTestId('pull-burn-check')).toHaveTextContent(
-      'A strain roll decides how much of this burn takes hold.'
+      'A strain roll decides how much of what you stoke takes hold.'
     );
   });
 
   it('lists the power lines, the total and the comparison with the cast alone', () => {
     render(<PullBurnInput {...props()} />);
     expect(screen.getByTestId('cast-power-line-technique')).toHaveTextContent('Ember Lash18');
-    expect(screen.getByTestId('cast-power-line-burn')).toHaveTextContent('Burn: Cruelty 7+10');
+    expect(screen.getByTestId('cast-power-line-burn')).toHaveTextContent('Stoke: Cruelty 7+10');
     expect(screen.getByTestId('cast-power-detail')).toHaveTextContent(
       '25% edge x Villainy worth 120%'
     );
     expect(screen.getByTestId('cast-power-total')).toHaveTextContent('Power45');
     expect(screen.getByTestId('cast-power-alone')).toHaveTextContent(
-      'Primal alone, burning the same 10 points: 39.'
+      'Primal alone, stoking the same 10 points: 39.'
     );
   });
 

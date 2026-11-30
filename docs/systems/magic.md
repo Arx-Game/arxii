@@ -2297,7 +2297,7 @@ pull and anima was `anima_per_thread x (n - 1)`.
 parsed by the shared `_CombatCommandMixin` pull parser (a thread answers to its own name, its anchor's
 name, so a Gift thread to its Gift's name, or its number; `imbue thread=` resolves the same way); `:<resonance>` names the held resonance
 that pays for that thread (a bare thread is paid by its leading resonance; an unheld one is
-refused in words, nothing charged); `resonance=` is refused with the `burn=<resonance>:<points>`
+refused in words, nothing charged); `resonance=` is refused with the `stoke=<resonance>:<points>`
 usage, since a burn names its own resonances (#5347). A pull on its own is `combat pull <tier>=<thread>[:<resonance>][,…]`. The pull rides the declaration;
 one pull per combat round (cap → `PULL_ALREADY_COMMITTED`).
 
@@ -2328,7 +2328,7 @@ cast's own overspend path. Pull effects key on the payer, not the thread's own r
 resonance-scoped POWER bonus applies once per distinct paying resonance, and an unscoped POWER target once per pull
 (`_fold_distinction_pull_bonus`, one folded entry for the pull as a whole). A burn
 (#4736) is a list of parts, each naming any resonance she holds, a payer of the pull or not
-(`CastPullDeclaration.burn_parts`, `burn=<resonance>:<points>[,...]` on telnet, `pull_burn` and
+(`CastPullDeclaration.burn_parts`, `stoke=<resonance>:<points>[,...]` on telnet, `pull_burn` and
 `pull.burn` on the web, #5347). `CombatPull` stores no resonance of its own: what each resonance paid is
 derived from the pull's threads and their payers (`techniques._add_thread_spends`, for corruption per
 resonance), and a burn's parts are `PullBurnPart` rows on `CombatPull.burn_parts` (and
@@ -2460,7 +2460,10 @@ technique can end the surge early via the existing `remove_condition` path.
 
 ### Burning Resonance as a Strain Option (#4736, slice 7 of #4672; several resonances and the safe amount, #5347, ADR-5347-A) [BUILT & WIRED]
 
-A character who pulls a thread may also **burn** resonance to push the cast harder. A burn is a list of
+A character who pulls a thread may also **burn** resonance to push the cast harder. Players read and type
+"stoke" for this (owner ruling 2026-11-30: the web says "Stoke with <Resonance>" and "Stoked <Resonance> +N", the
+server lines say "You stoke", telnet writes `stoke=`); every code name (`burn`, `burn_parts`, `pull_burn`,
+`PullBurnPart`, `BurnPartRequest`) keeps "burn". A burn is a list of
 parts, one per resonance she holds, a payer of the pull or not. The burn rides the pull: no pull, no burn
 (`ResonanceBurnNeedsPull`, `ActionDispatchError.BURN_NEEDS_PULL`). Code: `world/magic/services/burn.py`
 (`resolve_burn`), the safe amount and the surplus in `world/magic/services/surplus.py`, types in
@@ -2486,7 +2489,7 @@ The decision record is `docs/adr/adr-5347-a-a-burn-may-name-several-resonances-a
   other affinity falls hastily on that part: the points are first converted at the Fall pair rate
   (`conversion_pair(source, abyssal).conversion_multiplier`) and valued at the Abyssal `burn_value`. A part with
   no Fall pair authored refuses the whole burn before anything is rolled (`BURN_NO_FALL_RATE`, "No Fall rate is
-  set up for burning that resonance."). Corruption for the fallen points accrues on the burned resonance at the
+  set up for stoking that resonance."). Corruption for the fallen points accrues on the burned resonance at the
   Abyssal coefficient times `CorruptionConfig.hasty_fall_multiplier` (integer tenths, default 20 = 2.0x), even
   when the burned resonance's own affinity (Celestial) has coefficient 0. It does not move to a mapped Abyssal
   resonance. Every other pairing burns raw.
@@ -2534,18 +2537,18 @@ The decision record is `docs/adr/adr-5347-a-a-burn-may-name-several-resonances-a
 - **Refusals.** No strain check type designated: `ResonanceBurnUnavailable` / `BURN_UNAVAILABLE` (a pending cast
   refused at accept time degrades to the pull-fizzle path). Bad web value (not a list of `{resonance_id, points}`
   whole numbers, a negative number of points, a resonance named twice, points adding up above
-  `MAX_RESONANCE_BURN` = 2**31-1): `BURN_INVALID` / `ResonanceBurnInvalid`, "A burn must be a whole number of
+  `MAX_RESONANCE_BURN` = 2**31-1): `BURN_INVALID` / `ResonanceBurnInvalid`, "What you stoke must be a whole number of
   resonance, 0 or more." Balance below cost plus burn: `spend_resonance_for_pull(burn=)` refuses under the same
   lock and debits nothing. A web focused pull with a Soulfray warning and no `confirm_soulfray_risk` is refused
   (`PULL_NEEDS_SOULFRAY_CONSENT`) before anything is charged; telnet instead holds the declaration for
   `accept soulfray`.
-- **Telling her.** `announce_burn` sends, on commit, one line per part: "You burn {reached} of {requested}
+- **Telling her.** `announce_burn` sends, on commit, one line per part: "You stoke {reached} of {requested}
   {Resonance} resonance." (a hasty fall adds "; it falls at the pair rate to {valued}."). A part that reached
-  nothing says why: "You burn none of the {requested} {Resonance} resonance you asked for: " then "your burn
-  ceiling is 0 at this intensity", "you have no {Resonance} resonance left once the pull is paid", or "your strain
+  nothing says why: "You stoke none of the {requested} {Resonance} resonance you asked for: " then "you can stoke
+  none of it at this intensity", "you have no {Resonance} resonance left once the pull is paid", or "your strain
   check reached none of it".
-- **Surfaces.** Telnet `cast` and `clash` take `burn=<resonance>:<points>[,<resonance>:<points>]`, valid only
-  beside `pull=` (`_extract_burn_keyword` in `commands/pull_parsing.py`; the bare `burn=<n>` form and `resonance=`
+- **Surfaces.** Telnet `cast` and `clash` take `stoke=<resonance>:<points>[,<resonance>:<points>]`, valid only
+  beside `pull=` (`_extract_burn_keyword` in `commands/pull_parsing.py`; the bare `stoke=<n>` form and `resonance=`
   are refused with the burn usage text, a resonance named twice and a burn with no `pull=` are refused too).
   Web combat dispatch takes `pull_burn` (a list of `{resonance_id, points}`) beside `pull_tier` / `pull_thread_ids`
   (`_parse_pull_burn` in `world/combat/pull_helpers.py`). Web scene cast `POST /api/action-requests/cast/` takes
@@ -2635,7 +2638,7 @@ A cast has a safe amount of the Abyss she may burn into it. The Abyss she burns 
   corruption." for corruption. `TechniqueUseResult` carries `safe`,
   `containment_lines`, `containment_outcome` (the outcome tier the containment roll landed in), `power_parts` and
   `power_total`; the web cast result (`ActionResult`) shows the same sentences and the tier. The power is one row
-  per part (`cast_power_parts`: "Technique 18", "Pull +4", "Kindled +7", "Burned Cruelty +10", "Abyssal edge
+  per part (`cast_power_parts`: "Technique 18", "Pull +4", "Kindled +7", "Stoked Cruelty +10", "Abyssal edge
   +3") and a total row, drawn by `ContainmentPanel`; telnet prints one line per part then "Power 35"
   (`power_part_texts`).
 

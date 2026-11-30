@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
 NO_PULL = "Say which resonance, tier and threads to pull."
-NO_BURN_ALONE = "A burn rides a cast or a clash; a pull on its own cannot burn."
+NO_BURN_ALONE = "Stoking rides a cast or a clash; a pull on its own cannot be stoked."
 PULLED = "You pull {count} thread{s} for the round."
 
 

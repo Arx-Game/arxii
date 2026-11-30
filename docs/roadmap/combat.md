@@ -180,7 +180,7 @@ outcome** (a closed issue or a "SHIPPED" line is not proof). See the ledger's go
   (the scene ActionPanel already had one for standalone casts). No migration — the
   column already existed.
 - **Burning resonance on a pull (#4736).** A focused cast or a clash contribution that declares
-  a thread pull may add `burn=<resonance>:<points>[,...]` (telnet) or `pull_burn` (web dispatch, a list of
+  a thread pull may add `stoke=<resonance>:<points>[,...]` (telnet) or `pull_burn` (web dispatch, a list of
   `{resonance_id, points}`; one part per resonance she holds since #5347). The burn is rolled,
   debited and valued when the action is declared, stored as `PullBurnPart` rows on `CombatPull`, and strains only that
   action at resolution (`use_technique(combat_burn_for=)`; clash passes `CLASH`, the round's cast
