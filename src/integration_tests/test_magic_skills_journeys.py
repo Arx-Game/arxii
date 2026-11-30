@@ -59,7 +59,7 @@ from world.conditions.services import apply_condition
 from world.dreams.conditions import ensure_dream_conditions
 from world.dreams.peril import get_dream_peril_config, resolve_dream_peril_collapse
 from world.fatigue.constants import EffortLevel
-from world.magic.constants import EffectKind, MagicActivity, TargetKind
+from world.magic.constants import EffectKind, InapplicabilityReason, MagicActivity, TargetKind
 from world.magic.factories import (
     BinaryEffectTypeFactory,
     CharacterAnimaFactory,
@@ -319,7 +319,7 @@ class FlirtingWithATechniqueSkill(JourneyCase):
 
         result = self.flirt_with_a_pull_on(thread)
 
-        self.assertEqual(result["fizzle_note"], "Thread anchor is not involved in this action.")
+        self.assertEqual(result["fizzle_note"], InapplicabilityReason.ANCHORED_ON_OTHER_TRAIT.label)
         self.assertEqual(self.balance(), 10)
 
 

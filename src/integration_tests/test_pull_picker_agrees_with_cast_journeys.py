@@ -1,0 +1,148 @@
+"""Journeys for #5363: the pull picker and the cast answer one question one way.
+
+Ysmay opens her cast panel on a technique. The panel's pull picker lists each thread as
+usable or not (``/api/magic/applicable-pulls/``), and the cast then charges the pull. Both
+used to decide separately whether a skill or stat thread belongs to the cast's roll.
+"""
+
+from __future__ import annotations
+
+from django.test import tag
+
+from actions.factories import ActionTemplateFactory
+from integration_tests.harness import JourneyCase
+from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
+from world.checks.test_helpers import force_check_outcome
+from world.magic.constants import InapplicabilityReason, TargetKind
+from world.magic.factories import (
+    BinaryEffectTypeFactory,
+    CharacterAnimaFactory,
+    CharacterResonanceFactory,
+    GiftFactory,
+    ResonanceFactory,
+    TechniqueFactory,
+    ThreadFactory,
+    ThreadPullCostFactory,
+    ThreadPullEffectFactory,
+)
+from world.magic.models import CharacterResonance
+from world.scenes.factories import SceneFactory
+from world.scenes.tests.cast_test_helpers import grant_technique
+from world.skills.factories import SkillFactory
+from world.traits.factories import CheckSystemSetupFactory, StatTraitFactory
+from world.traits.models import CheckOutcome
+from world.vitals.models import CharacterVitals
+
+CAST_URL = "/api/action-requests/cast/"
+APPLICABLE_URL = "/api/magic/applicable-pulls/"
+
+
+class ChoosingAPullForACast(JourneyCase):
+    """Ysmay's cast rolls one stat; she holds a thread on that stat and one on a skill it
+    does not roll."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        CheckSystemSetupFactory.create()
+        self.room = self.make_room("The Lantern")
+        self.scene = SceneFactory(room=self.room)
+        self.rolled_stat = StatTraitFactory()
+        self.unrelated_skill = SkillFactory()
+        check_type = CheckTypeFactory()
+        CheckTypeTraitFactory(check_type=check_type, trait=self.rolled_stat, weight=1)
+        self.technique = TechniqueFactory(
+            gift=GiftFactory(),
+            anima_cost=1,
+            effect_type=BinaryEffectTypeFactory(),
+            damage_profile=False,
+            action_template=ActionTemplateFactory(check_type=check_type),
+        )
+        self.resonance = ResonanceFactory()
+        ThreadPullCostFactory(tier=1, resonance_cost=1, anima_per_thread=0)
+        ThreadPullEffectFactory(
+            target_kind=TargetKind.TRAIT, resonance=self.resonance, tier=1, flat_bonus_amount=3
+        )
+        self.ysmay = self.make_player("Ysmay", room=self.room)
+        sheet = self.ysmay.sheet_data
+        CharacterAnimaFactory(character=sheet, current=20, maximum=30)
+        CharacterVitals.objects.create(
+            character_sheet=sheet, health=50, max_health=50, base_max_health=50
+        )
+        CharacterResonanceFactory(
+            character_sheet=sheet, resonance=self.resonance, balance=10, lifetime_earned=10
+        )
+        grant_technique(sheet.primary_persona, self.technique)
+        self.stat_thread = self.weave_on(self.rolled_stat, "Rolled")
+        self.skill_thread = self.weave_on(self.unrelated_skill, "Unrelated")
+
+    def weave_on(self, trait, name: str):
+        return ThreadFactory(
+            owner=self.ysmay.sheet_data,
+            resonance=self.resonance,
+            target_kind=TargetKind.TRAIT,
+            target_trait=trait,
+            level=10,
+            name=name,
+        )
+
+    def picker_rows(self) -> dict[int, dict]:
+        """What the pull picker is told for each thread on this technique."""
+        response = self.api(self.account_of(self.ysmay)).post(
+            APPLICABLE_URL,
+            {
+                "character_sheet_id": self.ysmay.sheet_data.pk,
+                "technique_id": self.technique.pk,
+                "scene_id": self.scene.pk,
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        return {row["thread_id"]: row for row in response.json()}
+
+    def cast_with_pull_on(self, thread):
+        with (
+            force_check_outcome(CheckOutcome.objects.get(name="Success")),
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            return self.api(self.account_of(self.ysmay)).post(
+                CAST_URL,
+                {
+                    "scene": self.scene.pk,
+                    "initiator_persona": self.ysmay.sheet_data.primary_persona.pk,
+                    "technique_id": self.technique.pk,
+                    "pull": {"tier": 1, "thread_ids": [thread.pk]},
+                },
+                format="json",
+            )
+
+    @tag("regression")
+    def test_the_picker_marks_a_thread_the_roll_does_not_use_and_the_cast_refuses_it(
+        self,
+    ) -> None:
+        """Regression for #5363. The picker listed the skill thread as usable and the cast
+        refused it with the general "Invalid imbue amount." line."""
+        rows = self.picker_rows()
+        self.assertTrue(rows[self.stat_thread.pk]["applicable"])
+        self.assertFalse(rows[self.skill_thread.pk]["applicable"])
+        reason = rows[self.skill_thread.pk]["inapplicable_reason"]
+        self.assertEqual(reason, InapplicabilityReason.ANCHORED_ON_OTHER_TRAIT.value)
+
+        response = self.cast_with_pull_on(self.skill_thread)
+
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertEqual(response.data["detail"], InapplicabilityReason(reason).label)
+        balance = CharacterResonance.objects.get(
+            character_sheet=self.ysmay.sheet_data, resonance=self.resonance
+        )
+        self.assertEqual(balance.balance, 10)
+
+    def test_a_thread_the_picker_offers_is_charged_by_the_cast(self) -> None:
+        self.assertTrue(self.picker_rows()[self.stat_thread.pk]["applicable"])
+
+        response = self.cast_with_pull_on(self.stat_thread)
+
+        self.assertEqual(response.status_code, 201, response.data)
+        balance = CharacterResonance.objects.get(
+            character_sheet=self.ysmay.sheet_data, resonance=self.resonance
+        )
+        self.assertEqual(balance.balance, 9)

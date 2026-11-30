@@ -740,6 +740,11 @@ class InapplicabilityReason(models.TextChoices):
         "anchored_on_other_technique",
         "Anchored on a different technique not used this round",
     )
+    ANCHORED_ON_OTHER_TRAIT = (
+        "anchored_on_other_trait",
+        "Woven into a skill or stat this roll does not use",
+    )
+    ANCHOR_NOT_INVOLVED = "anchor_not_involved", "This thread has no part in this action"
     PREREQUISITE_UNMET = "prerequisite_unmet", "Prerequisite condition unmet"
     LOCATION_MISMATCH = "location_mismatch", "Location/property mismatch"
     THREAD_RETIRED = "thread_retired", "Thread is retired"

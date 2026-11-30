@@ -892,6 +892,14 @@ thread on any of them joins the cast's applicable threads, both as a passive tie
 a declared pull. A social action passes its template check plus the technique term, because that
 is what it rolls; its declared pull is charged by `_charge_social_pull` against the same traits.
 
+**The picker and the charge share one anchor rule (#5363).** `compute_thread_applicability`
+(the `POST /api/magic/applicable-pulls/` picker) asks `_anchor_in_action` over the context the
+charge builds: `pull_action_context` while the caster is in a live fight, `_cast_pull_context`
+otherwise. With no technique in the request the roll is unknown, so a TRAIT thread is not judged.
+`anchor_refusal_reason` names why a thread is out: the picker returns its value as the row's
+reason, and the charge refuses the pull with its label (`PullValidationError`), so a player reads
+one cause in both places.
+
 **Character creation.** The Anima Check skill pick excludes skills whose trait category is MAGIC
 (`compute_magic_errors` through `magic_category_skills()`, and the `AnimaCheckStep` options), so a
 magic skill is never counted twice on a cast. Existing characters keep the skill they picked. Since
