@@ -45,7 +45,6 @@ import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
 import { CallOnFavor } from '@/worship/components/CallOnFavor';
 import type { InvocationChoice } from '@/worship/types';
-import { magicKeys } from '@/magic/queries';
 import {
   BOON_ACTION_KEYS,
   type PlayerAction,
@@ -60,9 +59,8 @@ import { SoulfrayWarning } from './SoulfrayWarning';
 import { StrainSlider } from './StrainSlider';
 import { TargetPicker, type TargetCandidate } from './TargetPicker';
 import { BoonAskForm } from './BoonAskForm';
-import { sceneFeedSceneKey } from '@/scenes/sceneFeedCache';
+import { refreshActionOutcome } from '@/scenes/actionOutcome';
 import { useDispatchPlayerAction } from '@/combat/queries';
-import { refreshPlaceState } from '@/conditions/queries';
 import { isDispatchFailure } from '@/combat/types';
 
 interface Props {
@@ -221,19 +219,10 @@ export function ActionPanel({ sceneId }: Props) {
 
   const queryClient = useQueryClient();
 
-  // Shared by performCast and performAction's onSuccess — a cast or dispatched
-  // action may have spent anima/resonance, so both invalidate the same set
-  // of caches (#2158).
+  // Shared by performCast, performAction and resolveChallenge: every action outcome path
+  // re-reads the same set of caches (#2158, #5363).
   function invalidateActionOutcomeQueries() {
-    queryClient.invalidateQueries({
-      queryKey: sceneFeedSceneKey(sceneId),
-    });
-    queryClient.invalidateQueries({ queryKey: ['pending-requests', sceneId] });
-    refreshPlaceState(queryClient);
-    if (characterId !== null) {
-      queryClient.invalidateQueries({ queryKey: magicKeys.characterAnima(characterId) });
-      queryClient.invalidateQueries({ queryKey: magicKeys.characterResonanceList() });
-    }
+    refreshActionOutcome(queryClient, sceneId, characterId);
   }
 
   // Resolve the active character name to its numeric ObjectDB pk and primary persona.
