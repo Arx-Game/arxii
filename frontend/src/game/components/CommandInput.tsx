@@ -26,6 +26,7 @@ import {
   EntranceTechniqueAttachment,
   type EntranceTechniqueSelection,
 } from '@/scenes/components/EntranceTechniqueAttachment';
+import { useRefreshPendingUnlinkedActions } from '@/scenes/hooks/usePendingUnlinkedActions';
 import type { TargetCandidate } from '@/scenes/components/TargetPicker';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { addFeedNote } from '@/store/gameSlice';
@@ -344,6 +345,7 @@ export function CommandInput({
   // makes it a mark). Cleared once the pose lands.
   const [reach, setReach] = useState<ReachDraft>(NO_REACH);
   const refreshRecordedActs = useRefreshRecordedActs(characterSheetId ?? null);
+  const refreshPendingActions = useRefreshPendingUnlinkedActions();
   const changeReflection = useCallback((next: ReflectionDraft) => {
     setReflection(next);
     if (next.option !== null || next.choice !== null) setSineating(NO_SINEATING);
@@ -1140,6 +1142,7 @@ export function CommandInput({
         ...reachRequest,
       })
         .then((response) => {
+          refreshPendingActions();
           settleReach(response);
           settleSineating(response);
           settleReflection(response);
@@ -1274,6 +1277,7 @@ export function CommandInput({
     reach,
     showMarkLine,
     refreshRecordedActs,
+    refreshPendingActions,
   ]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {

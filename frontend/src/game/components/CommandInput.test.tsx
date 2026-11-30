@@ -5,6 +5,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactElement, ReactNode } from 'react';
 import { CommandInput } from './CommandInput';
+import { PendingActionAttachments } from '@/scenes/components/PendingActionAttachments';
 import type { ComposerMode } from './CommandInput';
 import { emitActionResult } from '@/hooks/actionResultBus';
 import { draftStorageKey } from '@/game/useDraftStore';
@@ -45,6 +46,8 @@ const toastSuccessMock = vi.fn();
 // #3760 Task 11 — the Task 6 writer-only lookup endpoint the "Check status"
 // button queries.
 const fetchPoseSubmissionMock = vi.fn();
+// #2156 — the scene's ACTION rows no pose carries yet, which the "Attaching" chips list.
+const fetchPendingActionsMock = vi.fn((): Promise<unknown[]> => Promise.resolve([]));
 
 vi.mock('@/hooks/useGameSocket', () => ({
   useGameSocket: () => ({
@@ -65,6 +68,7 @@ vi.mock('@/scenes/queries', () => ({
   submitPose: (...args: unknown[]) => submitPoseMock(...(args as [])),
   fetchScene: (...args: unknown[]) => fetchSceneMock(...(args as [])),
   fetchPoseSubmission: (...args: unknown[]) => fetchPoseSubmissionMock(...(args as [])),
+  fetchPendingUnlinkedActions: () => fetchPendingActionsMock(),
   sceneKeys: {
     detail: (id: string) => ['scene', String(id)] as const,
   },
@@ -888,6 +892,43 @@ describe('CommandInput', () => {
       target_names: ['Bob'],
     });
     await poseLands();
+  });
+
+  // Regression for #3771: the pose carried the casts, and their "Attaching" chips stayed,
+  // so each later cast added to the pile.
+  it('drops the Attaching chips once a pose carries their actions', async () => {
+    let linked = false;
+    fetchPendingActionsMock.mockImplementation(() =>
+      Promise.resolve(
+        linked ? [] : [{ id: 10, content: 'Briar Snare', mode: 'action', timestamp: '' }]
+      )
+    );
+    submitPoseMock.mockImplementation(() => {
+      linked = true;
+      return Promise.resolve();
+    });
+    render(
+      <>
+        <PendingActionAttachments
+          sceneId="5"
+          personaId={9}
+          detachedIds={[]}
+          onDetach={vi.fn()}
+          onUndoDetach={vi.fn()}
+        />
+        <CommandInput character="Alice" sceneId="5" personaId={9} pendingActionIds={[10]} />
+      </>
+    );
+    expect(await screen.findByText('Attaching: Briar Snare')).toBeInTheDocument();
+
+    const textarea = screen.getByRole('textbox');
+    fireEvent.change(textarea, { target: { value: 'the briars close' } });
+    fireEvent.keyDown(textarea, { key: 'Enter' });
+    await poseLands();
+
+    await waitFor(() =>
+      expect(screen.queryByText('Attaching: Briar Snare')).not.toBeInTheDocument()
+    );
   });
 
   it('keeps the draft and surfaces an error toast when submitPose rejects (#2156)', async () => {

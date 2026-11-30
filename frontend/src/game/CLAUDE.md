@@ -444,7 +444,8 @@ chips, dismissed?)` counts unread per waking chip for the strip's "new" pills,
   the fallback center feed when there's no active scene to structure into
   prose lines.
 - **`CommandInput.tsx`**: Textarea input with Enter to submit, Shift+Enter for
-  newline, command history. **The label is the truth (#3857):** `GamePage`'s
+  newline, command history. An accepted scene pose reads the "Attaching" chips again
+  (`useRefreshPendingUnlinkedActions`, #3771), since the Server linked the actions it carried. **The label is the truth (#3857):** `GamePage`'s
   `effectiveComposerMode` derives Pose for the room anchor whenever no mode is
   chosen (a fresh connection, the reset on every character or scene change), so a
   typed line is `pose <line>` and never a raw command by accident; picking a mode
