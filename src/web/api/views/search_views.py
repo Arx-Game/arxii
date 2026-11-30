@@ -22,9 +22,11 @@ class OnlineCharacterSearchAPIView(APIView):
         connected = AccountDB.objects.get_connected_accounts()
         qs = RosterEntry.objects.filter(tenures__player_data__account__in=connected)
         if term:
-            qs = qs.filter(character__db_key__icontains=term)
+            qs = qs.filter(character_sheet__character__db_key__icontains=term)
         names = (
-            qs.values_list("character__db_key", flat=True).distinct().order_by("character__db_key")
+            qs.values_list("character_sheet__character__db_key", flat=True)
+            .distinct()
+            .order_by("character_sheet__character__db_key")
         )
         data = [{"value": name, "label": name} for name in names]
         return Response(data)
