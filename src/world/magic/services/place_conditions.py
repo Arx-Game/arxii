@@ -286,18 +286,15 @@ def _what_eased(
     return f"{ally_name}'s {eased}.", f"{eased}."
 
 
-def rally_eased_lines(
-    rallier_name: str,
+def eased_lines(
     ally_name: str,
     ally: ObjectDB,  # noqa: OBJECTDB_PARAM - a character
     place_condition: ConditionTemplate,
     reached: PlaceStage,
 ) -> tuple[str, str]:
-    """What a Rally that moved ``ally`` one level tells ``(the rallier, the ally)``
-    (``_what_eased``); ``rallier_name`` is the name the ally reads. The rallier's line names
-    only what eased: the caller says first that the Rally succeeded."""
-    to_rallier, to_ally = _what_eased(ally_name, ally, place_condition, reached)
-    return to_rallier, f"{rallier_name} rallies you. {to_ally}"
+    """What a one-level move reads as ``(to the helper, to the one helped)``, for a Rally
+    (``world.conditions.rally``) that lists it beside the other holds it eased."""
+    return _what_eased(ally_name, ally, place_condition, reached)
 
 
 def tell_treatment_eased(

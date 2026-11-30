@@ -326,11 +326,12 @@ def _resolve_rally(
     the ally, its Break Free check at its Break Free difficulty; with no hold, the RALLIED
     surge tuning's check at the base rally difficulty. With neither nothing is rolled and
     nothing happens; the Required content dashboard lists a missing tuning. Against a place
-    condition (#3771) the roll is the place's resist check at the place's difficulty, and a
-    Rally that lands moves it one level and tells both of them (``apply_rally_to_hold``), the
-    same as outside a fight.
+    condition (#3771) the roll is the place's resist check at the place's difficulty. One
+    Rally eases every hold on her (``apply_rally_to_holds``, owner ruling 2026-11-30): a
+    place condition one level when it lands, any other by the row, the same as outside a
+    fight.
 
-    The outcome's ``RallyOutcomeAward`` row says what lands: on the hold, the same ease and
+    The outcome's ``RallyOutcomeAward`` row says what lands: on each hold, the same ease and
     Break Free bonus a Rally outside a fight gives; in the fight, the Rally success condition
     (Inspired), free dig deeps, and allied summons' morale. Whatever the roll, the ally then
     gets a rolled surge (#4737): the outcome picks the band, so a better rally never surges
@@ -350,7 +351,7 @@ def _resolve_rolled_rally(
     from world.combat.services.encounter.config import (  # noqa: PLC0415
         get_social_maneuver_config,
     )
-    from world.conditions.rally import apply_rally_to_hold, rally_check  # noqa: PLC0415
+    from world.conditions.rally import apply_rally_to_holds, rally_check  # noqa: PLC0415
     from world.conditions.services import apply_condition  # noqa: PLC0415
     from world.conditions.struggle_outcomes import rally_outcome_for  # noqa: PLC0415
     from world.magic.services.place_conditions import (  # noqa: PLC0415
@@ -363,7 +364,6 @@ def _resolve_rolled_rally(
     check = rally_check(ally_character)
     if check is None:
         return
-    hold = check.hold
     difficulty = check.difficulty
     rally_result = roll_social_check(
         participant,
@@ -388,9 +388,9 @@ def _resolve_rolled_rally(
     kindled_tier = _kindled_tier_of(ally, named) if named else None
     row = rally_outcome_for(rally_result.outcome, success_level)
     rallier_character = participant.character_sheet.character
-    if hold is not None:
+    if check.holds:
         rallier_character.msg(
-            apply_rally_to_hold(rallier_character, hold, row, name=persona_name_of(ally))
+            apply_rally_to_holds(rallier_character, check.holds, row, name=persona_name_of(ally))
         )
     if row.inspires:
         inspired = get_social_maneuver_config().rally_success_condition

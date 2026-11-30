@@ -11,6 +11,8 @@ from actions.errors import ActionDispatchError
 from actions.types import ActionContext, ActionResult, TargetFilters, TargetType
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from evennia.objects.models import ObjectDB
 
     from actions.round_context import RoundContext
@@ -381,13 +383,14 @@ def _rally_in_a_fight(actor: ObjectDB, target: ObjectDB) -> ActionResult | None:
     return ActionResult(success=True, message=f"{JOINED_FIGHT_MESSAGE} {RALLY_DECLARED_MESSAGE}")
 
 
-def _spend_rally_try(actor: ObjectDB, instance: ConditionInstance) -> str:
+def _spend_rally_try(actor: ObjectDB, holds: Sequence[ConditionInstance]) -> str:
     """Take the helper's one Rally try, returning the refusal when there is none (#3771).
 
     A scene round gives each helper one Rally a round, kept as an ``is_rally`` declaration
-    that costs no action. Otherwise the condition's own Rally limit applies, counted apart
-    from the bearer's Break Free: once a minute. A fight never reaches here; the combat
-    Rally takes the helper's social action instead.
+    that costs no action. Otherwise each condition's own Rally limit applies, counted apart
+    from the bearer's Break Free: once a minute. One Rally reaches every hold (#5347), so it
+    is refused only when every hold has had its try, and it stamps them all. A fight never
+    reaches here; the combat Rally takes the helper's social action instead.
     """
     from actions.round_context import get_active_round_context  # noqa: PLC0415
     from world.conditions.services import (  # noqa: PLC0415
@@ -400,9 +403,10 @@ def _spend_rally_try(actor: ObjectDB, instance: ConditionInstance) -> str:
     context: RoundContext | None = None if sheet is None else get_active_round_context(sheet)
     if isinstance(context, SceneRoundContext):
         return _record_scene_rally(context, actor)
-    if rally_attempt_spent(instance, context):
+    if all(rally_attempt_spent(hold, context) for hold in holds):
         return _RALLY_SPENT_MESSAGE
-    stamp_rally_attempt(instance)
+    for hold in holds:
+        stamp_rally_attempt(hold)
     return ""
 
 
@@ -559,14 +563,15 @@ def _declare_rally_in_fight(participant: Any, kwargs: dict[str, Any]) -> ActionR
 def _rally_out_of_fight(
     actor: ObjectDB, target: ObjectDB, name: str, aimed: ConditionInstance | None = None
 ) -> ActionResult:
-    """A Rally outside a fight rolls now against the hold it names, else the worst on her.
+    """A Rally outside a fight rolls now and eases every hold on her (#5347).
 
-    The one limit is the turn-aware try (``_spend_rally_try``): one a scene round, else
-    once a minute per condition on ``ConditionInstance.last_rally_attempt_at``.
+    It rolls against the hold it names, else the worst. The one limit is the turn-aware try
+    (``_spend_rally_try``): one a scene round, else once a minute per condition on
+    ``ConditionInstance.last_rally_attempt_at``.
     """
     from world.checks.services import perform_check_with_modifiers  # noqa: PLC0415
     from world.conditions.rally import (  # noqa: PLC0415
-        apply_rally_to_hold,
+        apply_rally_to_holds,
         rally_check,
     )
     from world.conditions.services import struggle_situation  # noqa: PLC0415
@@ -575,8 +580,7 @@ def _rally_out_of_fight(
     check = rally_check(target, aimed=aimed)
     if check is None or check.hold is None:
         return ActionResult(success=False, message="They don't seem to be fighting anything.")
-    hold = check.hold
-    refusal = _spend_rally_try(actor, hold)
+    refusal = _spend_rally_try(actor, check.holds)
     if refusal:
         return ActionResult(success=False, message=refusal)
     # Her conditions, gear and vow perks reach the rally like any struggle roll (#5353).
@@ -587,7 +591,7 @@ def _rally_out_of_fight(
         situation_ctx=struggle_situation(actor, target=target),
     )
     row = rally_outcome_for(result.outcome, result.success_level)
-    message = apply_rally_to_hold(actor, hold, row, name=name)
+    message = apply_rally_to_holds(actor, check.holds, row, name=name)
     return ActionResult(success=row.lands, message=message)
 
 

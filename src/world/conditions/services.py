@@ -5149,6 +5149,31 @@ def rally_target_instance(
     )
 
 
+def rally_target_instances(
+    target: "ObjectDB",  # noqa: OBJECTDB_PARAM - a rally may reach any afflicted body
+) -> list[ConditionInstance]:
+    """Every condition instance one Rally on *target* eases, the worst first (#5347).
+
+    The breakable conditions the target knows they carry, by the same rules as
+    ``rally_target_instance``: highest severity, then the hardest to break, first. The owner
+    ruled on 2026-11-30 that one Rally reaches all of them.
+    """
+    instances = (
+        ConditionInstance.objects.select_related("condition", "condition__category")
+        .filter(
+            breakable_condition_filter(),
+            target=target,
+            resolved_at__isnull=True,
+            is_aware=True,
+        )
+        .exclude(condition__break_free_mode=BreakFreeMode.NONE)
+    )
+    return sorted(
+        instances,
+        key=lambda inst: (-inst.severity, -inst.condition.break_free_difficulty_tenths),
+    )
+
+
 def record_rally_landed(instance: ConditionInstance) -> None:
     """An ally's rally landed on *instance* (#4887): the one writer of ``rallied``.
 

@@ -1849,8 +1849,11 @@ class RallyingOutOfAFight(_GettingClearCase):
 
         result = self.rally(sefa, "Success")
 
+        # One Rally eases every hold (owner ruling 2026-11-30): the conflict by its row too.
         self.assertEqual(
-            result.detail.message, "Your Rally succeeds. Sefa's Pulled Instincts eases to Uneasy."
+            result.detail.message,
+            "Your Rally succeeds. Sefa has +5 to break free of Resonance Conflict. "
+            "Sefa's Pulled Instincts eases to Uneasy.",
         )
         self.assertTold(sefa, "Orrin rallies you. Pulled Instincts eases to Uneasy.")
         self.assertEqual(self.stage_of(sefa, self.pulled), 1)
@@ -1867,8 +1870,8 @@ class RallyingOutOfAFight(_GettingClearCase):
             result = self.rally(sefa, "Success")
         self.assertEqual(
             result.detail.message,
-            "Your Rally succeeds. Sefa is Fortified against Pulled Instincts "
-            "for the rest of the scene.",
+            "Your Rally succeeds. Sefa has +5 to break free of Resonance Conflict. "
+            "Sefa is Fortified against Pulled Instincts for the rest of the scene.",
         )
         self.assertTold(
             sefa,
@@ -1971,11 +1974,12 @@ class RallyingInAFight(_PlaceFightCase):
     def test_a_landed_rally_moves_the_worse_condition_and_the_main_action_still_resolves(
         self,
     ) -> None:
-        """Review Focus 1: with both conditions, the worse stage moves first. The one Rally
-        reaches one hold, the worst, and moves a place condition one level (#5347)."""
+        """One Rally eases every hold on her (owner ruling 2026-11-30): each place condition
+        one level, and the conflict by the Rally row (a bonus to her next Break Free)."""
         sefa = self.caster("Sefa", celestial=40, primal=40, abyssal=20)
         self.enter(sefa)
         self.cast_resisting(sefa, self.rebuke, "Critical Failure")
+        self.in_conflict(sefa)
         self.fight(sefa, self.helper)
 
         action = self.declare_main_action_and_rally("Success")
@@ -1984,9 +1988,19 @@ class RallyingInAFight(_PlaceFightCase):
         self.resolve()
 
         self.assertEqual(self.stage_of(sefa, self.beset), 1)
-        self.assertEqual(self.stage_of(sefa, self.pulled), 1)
-        self.assertTold(sefa, "Hollis rallies you. Beset Grace eases to Uneasy.")
-        self.assertTold(self.helper, "Your Rally succeeds. Sefa's Beset Grace eases to Uneasy.")
+        self.assertIsNotNone(self.instance(sefa, self.fortified_instincts))
+        self.assertConflictUntouched(sefa)
+        self.assertTold(
+            sefa,
+            "Hollis rallies you. Beset Grace eases to Uneasy. You are Fortified against "
+            "Pulled Instincts for the rest of the scene.",
+        )
+        self.assertTold(
+            self.helper,
+            "Your Rally succeeds. Sefa has +5 to break free of Resonance Conflict. Sefa's "
+            "Beset Grace eases to Uneasy. Sefa is Fortified against Pulled Instincts for the "
+            "rest of the scene.",
+        )
         self.assertLess(self.gristle_health(), 5000)
 
     def test_a_failed_rally_moves_nothing_and_the_main_action_still_resolves(self) -> None:
