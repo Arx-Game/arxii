@@ -372,7 +372,7 @@ test.describe('A mage adds the Abyss to a cast (#5347)', () => {
     const breakFree = banner.getByTestId('compulsion-break-free');
     await expect(breakFree).toContainText(
       new RegExp(
-        `Break Free: a ${seed.compelled_check_name} check, difficulty \\d+\\. ` +
+        `Break Free: a ${seed.compelled_check_name} check\\. ` +
           'Pass, and it stays off until this scene ends\\.'
       )
     );

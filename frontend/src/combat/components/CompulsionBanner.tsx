@@ -72,8 +72,8 @@ function ResonanceCompulsionBanner({
           data-testid="compulsion-break-free"
         >
           <span>
-            Break Free: a {compulsion.break_free_check_name} check, difficulty{' '}
-            {compulsion.break_free_difficulty}. Pass, and it stays off until this scene ends.
+            Break Free: a {compulsion.break_free_check_name} check. Pass, and it stays off until
+            this scene ends.
           </span>
           {onBreakFree && (
             <Button
