@@ -1,4 +1,5 @@
 from functools import partial
+from typing import cast
 
 from django import forms
 from django.conf import settings
@@ -214,6 +215,7 @@ from world.magic.models.dramatic_moment import (
     DramaticMomentTag,
     DramaticMomentType,
 )
+from world.magic.models.kindling import THREAD_KINDLING_SITUATIONS
 from world.magic.models.resonance_environment import ResonanceAlignmentBoonTier
 from world.magic.services.facets import merge_facets
 from world.magic.services.glimpse import refresh_glimpse_state
@@ -4156,6 +4158,70 @@ class KindledDeedAwardInline(ConfigRowsInline):
         return field
 
 
+class ThreadKindlingSituationForm(forms.ModelForm):
+    """A kindling row that names no resonance and no affinity (#5347).
+
+    Only the situations that kindle the resonances of a thread she holds can be picked; the
+    row's resonance and affinity are never on the form, so they stay empty.
+    """
+
+    class Meta:
+        model = KindlingSituation
+        fields = [
+            "situation",
+            "threshold_percent",
+            "strength",
+            "is_active",
+            "display_order",
+            "reason_text",
+        ]
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        situation = cast(forms.ChoiceField, self.fields["situation"])
+        situation.choices = [
+            ("", "---------"),
+            *(
+                (value, label)
+                for value, label in Situation.choices
+                if value in THREAD_KINDLING_SITUATIONS
+            ),
+        ]
+
+
+class ThreadKindlingSituationInline(StrengthByNameMixin, ConfigRowsInline):
+    """The kindling rows that name no resonance and no affinity (#5347).
+
+    "Someone she has a thread to is in danger here" and "Covenant members present are in bad
+    shape together" kindle the resonances of a thread she holds, so their rows can hang off no
+    Resonance or Affinity page. They are listed and authored here instead.
+    """
+
+    model = KindlingSituation
+    form = ThreadKindlingSituationForm
+    extra = 1
+    blank_strength_label = "From the source"
+    verbose_name = "situation that kindles her threads"
+    verbose_name_plural = "What kindles the resonances of her threads"
+    fields = [
+        "situation",
+        "threshold_percent",
+        "strength",
+        "is_active",
+        "display_order",
+        "reason_text",
+    ]
+    note = (
+        "These rows name no resonance: each kindles the resonances of the thread the "
+        "situation finds. A covenant row needs its threshold and a strength."
+    )
+
+    def get_queryset(self, request: HttpRequest):
+        return (
+            super().get_queryset(request).filter(resonance__isnull=True, for_affinity__isnull=True)
+        )
+
+
 class AnimaRitualResonanceAwardInline(ConfigRowsInline):
     """What an Anima ritual with a partner earns per roll result (#5181)."""
 
@@ -4194,6 +4260,7 @@ class KindlingConfigAdmin(admin.ModelAdmin):
         RallyKindlingStrengthInline,
         KindledDeedAwardInline,
         AnimaRitualResonanceAwardInline,
+        ThreadKindlingSituationInline,
     ]
 
     def changelist_view(

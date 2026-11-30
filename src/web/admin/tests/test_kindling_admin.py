@@ -147,13 +147,13 @@ class KindlingAdminPagesTests(TestCase):
         # on the page itself.
         self.assertIn(".kindling-config-inline td.original p { display: none; }", page)
         self.assertIn("table-layout: fixed", page)
-        self.assertEqual(page.count('class="kindling-config-inline"'), 4)
+        self.assertEqual(page.count('class="kindling-config-inline"'), 5)
 
     def test_the_config_page_saves_all_its_tables_in_one_submit(self) -> None:
         self.client.force_login(self.staff)
         url = reverse("admin:arxii_kindlingconfig_change", args=[self.config.pk])
         response = self.client.get(url)
-        self.assertEqual(len(response.context["inline_admin_formsets"]), 4)
+        self.assertEqual(len(response.context["inline_admin_formsets"]), 5)
         tiers = response.context["inline_admin_formsets"][0].formset
         self.assertNotIn("rank", tiers.forms[0].fields)
         self.assertEqual(len(tiers.forms), 3)
@@ -197,6 +197,10 @@ class KindlingAdminPagesTests(TestCase):
         self.assertEqual(RallyKindlingStrength.objects.get(outcome_tier=success).strength, 2)
         self.assertEqual(KindledDeedAward.objects.get(outcome_tier=good).amount, 5)
         self.assertEqual(AnimaRitualResonanceAward.objects.get(outcome_tier=success).amount, 7)
+        # The blank thread-kindling row posted back as shown adds nothing.
+        self.assertFalse(
+            KindlingSituation.objects.filter(resonance=None, for_affinity=None).exists()
+        )
 
     @tag("regression")
     def test_staff_author_a_situation_that_kindles_her_threads_on_the_config_page(self) -> None:

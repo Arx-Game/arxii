@@ -2916,7 +2916,9 @@ one situation among many: `docs/adr/adr-5124-furys-anchor-person-became-a-kindle
   (so it reads the same param columns a vow perk situation does) and names a `Situation` from the
   covenants library, set on a `resonance` or, once, on an `affinity` for every resonance of that
   affinity, or, for a thread situation (`THREAD_KINDLING_SITUATIONS`, #5347), on neither (the check
-  constraint `kindling_situation_one_source` demands exactly one of the three); `strength` is a rank (blank reads it from the
+  constraint `kindling_situation_one_source` demands exactly one of the three; staff author the
+  thread rows in the Kindling config page's "What kindles the resonances of her threads" table,
+  `ThreadKindlingSituationInline`, since no Resonance or Affinity page can hold them); `strength` is a rank (blank reads it from the
   source: the bond tier (the tier the tie's relationship depth reaches, `tier_reached_at_depth`,
   #5354), the condition severity or the place's charge step (#3771); `clean` refuses blank on a situation with no
   such source), `is_active`, `display_order`, `reason_text`. `KindledStrengthTier` (natural key
