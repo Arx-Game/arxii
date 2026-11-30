@@ -146,8 +146,8 @@ describe('DeepLinkModalHost', () => {
     });
     expect(screen.getByTestId('condition-modal-severity')).toHaveTextContent('3 / 6');
     const meter = screen.getByRole('meter', { name: 'Severity' });
-    expect(meter).toHaveAttribute('aria-valuenow', '3');
-    expect(meter).toHaveAttribute('aria-valuemax', '6');
+    expect(meter).toHaveAttribute('value', '3');
+    expect(meter).toHaveAttribute('max', '6');
   });
 
   it('shows the condition source line when source_description is set', () => {

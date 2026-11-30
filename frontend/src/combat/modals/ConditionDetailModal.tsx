@@ -84,7 +84,6 @@ interface SeverityMeterProps {
  */
 function SeverityMeter({ severity, scale }: SeverityMeterProps) {
   const full = Math.max(scale, severity, 1);
-  const percent = Math.round((severity / full) * 100);
   return (
     <div className="space-y-1 text-xs" data-testid="condition-modal-severity">
       <div className="flex justify-between">
@@ -93,16 +92,13 @@ function SeverityMeter({ severity, scale }: SeverityMeterProps) {
           {severity} / {full}
         </span>
       </div>
-      <div
-        role="meter"
+      <meter
         aria-label="Severity"
-        aria-valuemin={0}
-        aria-valuemax={full}
-        aria-valuenow={severity}
-        className="h-2 w-full overflow-hidden rounded bg-muted"
-      >
-        <div className="h-full rounded bg-destructive" style={{ width: `${percent}%` }} />
-      </div>
+        min={0}
+        max={full}
+        value={severity}
+        className="block h-2 w-full appearance-none overflow-hidden rounded bg-muted [&::-moz-meter-bar]:rounded [&::-moz-meter-bar]:bg-destructive [&::-webkit-meter-bar]:h-2 [&::-webkit-meter-bar]:rounded [&::-webkit-meter-bar]:border-0 [&::-webkit-meter-bar]:bg-muted [&::-webkit-meter-even-less-good-value]:rounded [&::-webkit-meter-even-less-good-value]:bg-destructive [&::-webkit-meter-optimum-value]:rounded [&::-webkit-meter-optimum-value]:bg-destructive [&::-webkit-meter-suboptimum-value]:rounded [&::-webkit-meter-suboptimum-value]:bg-destructive"
+      />
     </div>
   );
 }

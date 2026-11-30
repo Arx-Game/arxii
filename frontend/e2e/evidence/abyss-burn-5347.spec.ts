@@ -397,8 +397,8 @@ test.describe('A mage adds the Abyss to a cast (#5347)', () => {
       .click();
     const meter = page.getByRole('meter', { name: 'Severity' });
     await expect(meter).toBeVisible({ timeout: 15000 });
-    const now = Number(await meter.getAttribute('aria-valuenow'));
-    const max = Number(await meter.getAttribute('aria-valuemax'));
+    const now = Number(await meter.getAttribute('value'));
+    const max = Number(await meter.getAttribute('max'));
     expect(now).toBeGreaterThan(0);
     expect(max).toBeGreaterThanOrEqual(now);
     await expect(page.getByTestId('condition-modal-severity')).toContainText(`${now} / ${max}`);
