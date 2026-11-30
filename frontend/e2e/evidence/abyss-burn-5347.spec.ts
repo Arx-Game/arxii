@@ -376,7 +376,11 @@ test.describe('A mage adds the Abyss to a cast (#5347)', () => {
           'Pass, and it stays off until this scene ends\\.'
       )
     );
-    await expect(banner.getByTestId('compulsion-break-free-button')).toBeVisible();
+    // One Break Free button per condition: it sits on the condition's own row, not the card.
+    await expect(banner.getByTestId('compulsion-break-free-button')).toHaveCount(0);
+    await expect(
+      page.getByTestId('your-turn-section').locator('[data-testid^="break-free-"]')
+    ).toHaveCount(1);
     // The note about attacking belongs to a Compulsion that wants an attack, not this one.
     await expect(page.getByTestId('compulsion-declare-note')).toHaveCount(0);
 
