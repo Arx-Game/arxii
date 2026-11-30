@@ -334,6 +334,27 @@ name and so reported four false divergences (#3544, red for six consecutive nigh
 `tools/compare_schemas.py` now keys sequence rows on the owning `(table, column)` via `pg_depend`,
 so a rename produces no diff while an int-vs-bigint PK-width divergence still does. See ADR-0200.
 
+### Evennia sends to the Portal from whatever thread calls `msg()` (#3771)
+
+`SessionHandler.data_out` reaches AMP `callRemote` and `transport.write` on the calling
+thread. A web request runs in the web thread pool, and Twisted's write buffer is not
+thread safe, so the end of a message could stay unsent until the next write.
+`server/amp_client.py` hands such sends to the reactor (see `src/server/CLAUDE.md`).
+`AMP_CLIENT_PROTOCOL_CLASS` cannot be used to swap the protocol: `AMPClientFactory`
+reads it and then builds `AMPServerClientProtocol` regardless, so
+`ArxServerService.register_amp` replaces the factory. Compare both methods and
+`data_to_portal` when upgrading Evennia.
+
+### A web read that joins a character's location can move the character (#3771)
+
+`select_related("...db_location")` writes the joined row onto the identity-mapped
+character, which the Server's reactor thread is using at the same time. A web request that
+read the row before a move committed puts the old value back, so `character.location` reads
+`None` while `db_location_id` is set. Entering the world then raises `'NoneType' object has
+no attribute 'at_object_receive'` in `at_pre_puppet`, or answers "Your location could not be
+confirmed". Use `prefetch_related(Prefetch("...db_location"))`: it loads only a location
+that is not loaded yet, by the id the shared instance holds now.
+
 ### Fuzzy/partial object search is broken on PostgreSQL
 
 Evennia's `ObjectDB.objects.get_objs_with_key_or_alias(exact=False)` (the path `caller.search(name)` takes when there's no exact match) builds a `\b`-anchored regex (`r"\bBo.*"` for "Bo") and queries `db_key__iregex`. **On PostgreSQL, `\b` is a literal backspace character (POSIX BRE/ERE), not a word boundary** — word boundaries are a PCRE/Python-`re` extension. So the regex never matches a real key like "Bob" on Postgres. On the SQLite tier, Evennia registers a Python `re`-based `REGEXP` function where `\b` IS a word boundary, so partial matching works there and the divergence is invisible until CI's Postgres shard runs.

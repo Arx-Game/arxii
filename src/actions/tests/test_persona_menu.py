@@ -7,6 +7,7 @@ never offers what ``run()`` then refuses (see ``actions/persona_menu.py``).
 from __future__ import annotations
 
 import django.test
+from django.test import tag
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APIClient
@@ -20,7 +21,8 @@ from actions.persona_menu import (
 )
 from evennia_extensions.factories import AccountFactory, RoomProfileFactory
 from world.checks.factories import CheckTypeFactory
-from world.conditions.constants import Allegiance
+from world.combat.factories import CombatEncounterFactory, CombatParticipantFactory
+from world.conditions.constants import Allegiance, BreakFreeMode
 from world.conditions.factories import (
     ConditionCategoryFactory,
     ConditionInstanceFactory,
@@ -229,6 +231,34 @@ class PersonaMenuServiceTests(django.test.TestCase):
         assert "will of their own" in send_away_item.reason
         assert not charm_asset_item.available
         assert "will of their own" in charm_asset_item.reason
+
+    @tag("regression")
+    def test_rally_offers_no_condition_choice_where_it_is_the_fight_rally(self) -> None:
+        """Regression for #3771.
+
+        The fight Rally takes no condition, so the menu offers none to choose, whether the
+        target or the helper is the one fighting.
+        """
+        scene = SceneFactory(room=self.room, is_active=True)
+        hold = ConditionTemplateFactory(
+            category=ConditionCategoryFactory(alters_behavior=True),
+            is_visible_to_others=True,
+            break_free_mode=BreakFreeMode.SELF_INITIATED,
+            break_free_check_type=CheckTypeFactory(name="Persona Menu Rally Break"),
+        )
+        ConditionInstanceFactory(target=self.target, condition=hold)
+        assert [c.id for c in self._item("rally").conditions] == [hold.pk]
+
+        for fighter in (self.target_sheet, self.viewer_sheet):
+            with self.subTest(fighter=fighter.pk):
+                participant = CombatParticipantFactory(
+                    encounter=CombatEncounterFactory(room=self.room, scene=scene),
+                    character_sheet=fighter,
+                )
+
+                assert self._item("rally").conditions == ()
+
+                participant.delete()
 
 
 class PersonaMenuViewTests(django.test.TestCase):

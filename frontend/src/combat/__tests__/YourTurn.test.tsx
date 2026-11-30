@@ -331,6 +331,7 @@ function makeParticipant(
     dig_deep: null,
     call_up: null,
     strike_weapons: null,
+    rally_eases: null,
   };
 }
 
@@ -1889,6 +1890,7 @@ describe('YourTurn — combat pull dispatch kwargs (issue-1455, #4736)', () => {
 
     render(<YourTurn {...defaultProps()} />, { wrapper: createWrapper() });
 
+    await userEvent.click(screen.getByTestId('card-select-technique-focused'));
     await userEvent.click(screen.getByTestId('open-pull-dialog-btn'));
     await userEvent.click(screen.getByTestId('simulate-pull-select'));
 
@@ -2183,6 +2185,8 @@ describe('YourTurn — soulfray and fury declaration wiring (issue-1543)', () =>
           reasons: [],
           stronger: false,
           adds_corruption: false,
+          place_hints: [],
+          place_hint_stage: null,
         },
         {
           resonance_id: 9,
@@ -2193,6 +2197,8 @@ describe('YourTurn — soulfray and fury declaration wiring (issue-1543)', () =>
           reasons: ['Someone is at your mercy.'],
           stronger: true,
           adds_corruption: true,
+          place_hints: [],
+          place_hint_stage: null,
         },
       ],
     });
@@ -2245,6 +2251,8 @@ describe('YourTurn — soulfray and fury declaration wiring (issue-1543)', () =>
         reasons: [],
         stronger: false,
         adds_corruption: false,
+        place_hints: [],
+        place_hint_stage: null,
       },
       {
         resonance_id: 9,
@@ -2255,6 +2263,8 @@ describe('YourTurn — soulfray and fury declaration wiring (issue-1543)', () =>
         reasons: [],
         stronger: true,
         adds_corruption: true,
+        place_hints: [],
+        place_hint_stage: null,
       },
     ];
     const castA = makeCastPlayerAction(9, 'Ember Touch', { cast_resonance_options: options });
@@ -2413,10 +2423,23 @@ describe('YourTurn — first-timer wayfinding tooltips (#2157)', () => {
     );
   });
 
-  it('labels the Thread Pull row for a first-timer', () => {
+  it('labels the Thread Pull row for a first-timer', async () => {
     setupMocks();
+    // The row shows once a focused technique is chosen (#3771).
+    mockActionDeclarationCard.mockImplementation(
+      ({ actionContext, onContextChange }: CardProps) => (
+        <button
+          type="button"
+          data-testid={`pick-technique-${actionContext.slot}`}
+          onClick={() => onContextChange({ ...actionContext, effort: 'MEDIUM', techniqueId: 7 })}
+        >
+          pick
+        </button>
+      )
+    );
 
     render(<YourTurn {...defaultProps()} />, { wrapper: createWrapper() });
+    await userEvent.click(screen.getByTestId('pick-technique-focused'));
 
     expect(screen.getByText('✦ Thread Pull')).toHaveAttribute(
       'title',
@@ -3105,6 +3128,30 @@ describe('YourTurn — revert combo (#3381)', () => {
     await userEvent.click(screen.getByTestId('revert-combo-btn'));
 
     expect(mockManeuverMutateAsync).toHaveBeenCalledWith({ registryKey: 'combat_revert' });
+  });
+});
+
+describe('YourTurn: her condition chips (#3771)', () => {
+  // Regression for #3771. The turn listed only conditions Break Free could roll against,
+  // so Fortified showed nowhere on it by name.
+  it('names a condition that offers no Break Free', () => {
+    setupMocks();
+    const encounter = makeEncounter({
+      status: 'declaring',
+      participants: [
+        {
+          ...makeSelfParticipant(5),
+          active_conditions: [
+            { id: 8, name: 'Fortified Instincts', is_negative: false, can_break_free: false },
+          ],
+        },
+      ],
+    });
+
+    render(<YourTurn {...defaultProps({ encounter })} />, { wrapper: createWrapper() });
+
+    expect(screen.getByTestId('condition-8')).toHaveTextContent('Fortified Instincts');
+    expect(screen.queryByTestId('break-free-8')).not.toBeInTheDocument();
   });
 });
 

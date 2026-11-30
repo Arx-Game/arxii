@@ -20,7 +20,11 @@ FAILURE_TIER_MAX_LEVEL = -1
 
 
 class PrimumRevealScope(models.TextChoices):
-    """How much of the Primum in a place a consequence lets the character perceive (#5125)."""
+    """How much of a place's Primum and charge a consequence lets the character perceive.
+
+    The same choice names the strongest substance or every substance (#5125), and the room's
+    strongest resonance or every resonance it holds (#3771).
+    """
 
     STRONGEST = "strongest", "The strongest substance"
     ALL = "all", "Every substance"
@@ -72,7 +76,7 @@ class EffectType(models.TextChoices):
     RESTORE_ANIMA = "restore_anima", "Restore Anima"
     INTOXICATE = "intoxicate", "Intoxicate"
     TECHNIQUE_TRAINING = "technique_training", "Technique Training"
-    REVEAL_PRIMUM = "reveal_primum", "Reveal Primum"
+    REVEAL_PRIMUM = "reveal_primum", "Reveal Primum and place charge"
 
 
 class PositionDestination(models.TextChoices):

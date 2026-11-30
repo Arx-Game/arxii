@@ -24,9 +24,16 @@ import {
 import { fetchScene, sceneKeys } from '../queries';
 import { PowerLedgerPanel } from '@/magic/components/PowerLedgerPanel';
 import { SurroundingsLines } from '@/magic/components/SurroundingsLines';
+import { surroundingsForPick } from '@/magic/surroundingsForPick';
 import { CastResonancePicker } from '@/magic/components/CastResonancePicker';
 import { GiftCallUpRow } from './GiftCallUpRow';
-import { CastFocusLines, CastKindledLine, CastSpendLine, CastWorthLine } from './CastSpendLine';
+import {
+  CastFocusLines,
+  CastKindledLine,
+  CastPlaceLines,
+  CastSpendLine,
+  CastWorthLine,
+} from './CastSpendLine';
 import { TechniqueEffectSummaryDisplay } from '@/magic/components/TechniqueEffectSummary';
 import { ThreadPullPicker } from '@/magic/components/threads/ThreadPullPicker';
 import { PullBurnInput } from '@/magic/components/threads/PullBurnInput';
@@ -55,6 +62,7 @@ import { TargetPicker, type TargetCandidate } from './TargetPicker';
 import { BoonAskForm } from './BoonAskForm';
 import { sceneFeedSceneKey } from '@/scenes/sceneFeedCache';
 import { useDispatchPlayerAction } from '@/combat/queries';
+import { refreshPlaceState } from '@/conditions/queries';
 import { isDispatchFailure } from '@/combat/types';
 
 interface Props {
@@ -188,7 +196,7 @@ export function ActionPanel({ sceneId }: Props) {
 
   // Cast section state
   const [castOpen, setCastOpen] = useState(false);
-  const [selectedTechnique, setSelectedTechnique] = useState<CastableTechnique | null>(null);
+  const [pickedTechnique, setSelectedTechnique] = useState<CastableTechnique | null>(null);
   const [castTargetPersonaId, setCastTargetPersonaId] = useState<number | null>(null);
   /** Selected persona ids for FILTERED_GROUP multi-cast. */
   const [castTargetPersonaIds, setCastTargetPersonaIds] = useState<number[]>([]);
@@ -201,6 +209,8 @@ export function ActionPanel({ sceneId }: Props) {
   // afterwards wins over the form's.
   const [selectedResonanceId, setSelectedResonanceId] = useState<number | null>(null);
   const [castLedgerResult, setCastLedgerResult] = useState<CastResponse | null>(null);
+  // The technique the shown cast worked, by name; the pick is cleared once it is cast.
+  const [castTechniqueName, setCastTechniqueName] = useState('');
   // The kindled resonance the shown cast was worked in, by name; null when it was not kindled.
   const [castKindledResonance, setCastKindledResonance] = useState<string | null>(null);
   // The caster's consent (#3573) to hold the selected ward-bearing technique's
@@ -219,6 +229,7 @@ export function ActionPanel({ sceneId }: Props) {
       queryKey: sceneFeedSceneKey(sceneId),
     });
     queryClient.invalidateQueries({ queryKey: ['pending-requests', sceneId] });
+    refreshPlaceState(queryClient);
     if (characterId !== null) {
       queryClient.invalidateQueries({ queryKey: magicKeys.characterAnima(characterId) });
       queryClient.invalidateQueries({ queryKey: magicKeys.characterResonanceList() });
@@ -253,6 +264,12 @@ export function ActionPanel({ sceneId }: Props) {
   const { data: castableTechniques = [], isLoading: isCastLoading } = useCastableTechniques(
     open ? initiatorPersonaId : null
   );
+  // The card shows the freshest reading of the picked technique, so a re-read of the list
+  // updates its warnings.
+  const selectedTechnique =
+    pickedTechnique === null
+      ? null
+      : (castableTechniques.find((t) => t.id === pickedTechnique.id) ?? pickedTechnique);
 
   // Thread-pull selection hook — manages selectedPulls, pullNotice, pullsContext,
   // balanceByResonanceId, and payload assembly for the cast flow (#895).
@@ -284,6 +301,7 @@ export function ActionPanel({ sceneId }: Props) {
           ? resonanceOptions.find((o) => o.is_default)
           : resonanceOptions.find((o) => o.resonance_id === chosenResonanceId);
       setCastKindledResonance(castIn?.kindled_strength ? castIn.name : null);
+      setCastTechniqueName(selectedTechnique?.name ?? '');
       setSelectedTechnique(null);
       setSelectedForm(null);
       setSelectedResonanceId(null);
@@ -521,6 +539,8 @@ export function ActionPanel({ sceneId }: Props) {
 
   function handleTechniqueSelect(technique: CastableTechnique) {
     setSelectedTechnique(technique);
+    // Opening a card reads the list again: her standing against the place may have changed.
+    queryClient.invalidateQueries({ queryKey: ['castable-techniques'] })?.catch(() => {});
     setSelectedResonanceId(null);
     setCastTargetPersonaId(null);
     setCastTargetPersonaIds([]);
@@ -822,6 +842,10 @@ export function ActionPanel({ sceneId }: Props) {
                     <div className="space-y-2" data-testid="cast-ledger-result">
                       <CastSpendLine result={castLedgerResult.result} />
                       <CastFocusLines result={castLedgerResult.result} />
+                      <CastPlaceLines
+                        result={castLedgerResult.result}
+                        techniqueName={castTechniqueName}
+                      />
                       <CastWorthLine result={castLedgerResult.result} />
                       <CastKindledLine
                         resonanceName={castKindledResonance}
@@ -915,7 +939,11 @@ export function ActionPanel({ sceneId }: Props) {
                             Cost: {selectedTechnique.cast_preview.effective_anima_cost} anima
                           </p>
                           <SurroundingsLines
-                            lines={selectedTechnique.cast_preview.surroundings ?? []}
+                            lines={surroundingsForPick(
+                              selectedTechnique.cast_preview.surroundings ?? [],
+                              resonanceOptions,
+                              chosenResonanceId
+                            )}
                           />
                         </div>
                       )}

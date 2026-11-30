@@ -12,6 +12,8 @@ const ARDERI: CastResonanceOption = {
   reasons: [],
   stronger: false,
   adds_corruption: false,
+  place_hints: [],
+  place_hint_stage: null,
 };
 
 const PRAEDARI: CastResonanceOption = {
@@ -23,6 +25,8 @@ const PRAEDARI: CastResonanceOption = {
   reasons: ['Someone is at your mercy.'],
   stronger: true,
   adds_corruption: true,
+  place_hints: [],
+  place_hint_stage: null,
 };
 
 describe('CastResonancePicker', () => {

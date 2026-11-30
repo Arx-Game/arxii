@@ -11,6 +11,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
+import { placeHintTone } from '@/magic/placeHintTone';
 import {
   defaultPayerId,
   effectLabel,
@@ -111,6 +112,19 @@ function costLine(option: PayerOption): string {
   return `${option.cost} ${option.resonance_name} · you have ${option.balance}`;
 }
 
+/** The server's warning about a place that tests this payer's affinity (#3771), if any. */
+function PlaceHint({ option, threadId }: { option: PayerOption; threadId: number }) {
+  if (!option.place_hint) return null;
+  return (
+    <p
+      className={cn('text-xs', placeHintTone(option.place_hint_stage))}
+      data-testid={`payer-place-hint-${threadId}`}
+    >
+      {option.place_hint}
+    </p>
+  );
+}
+
 /** The one-line "Level 3 · mostly Fury, some Domination" a thread's makeup reads as. */
 export function ThreadMakeup({ thread }: { thread: Thread }) {
   // A thread of one resonance is named by its anchor line; the mix is for several.
@@ -166,6 +180,7 @@ export function PayerOptions({
           <span className="tabular-nums">{costLine(payer)}</span>
         </div>
         <PerkRows thread={thread} option={payer} />
+        <PlaceHint option={payer} threadId={thread.id} />
       </div>
     );
   }
@@ -224,6 +239,7 @@ export function PayerOptions({
                   Inspect perks
                 </button>
               )}
+              {selected && <PlaceHint option={option} threadId={thread.id} />}
             </div>
           );
         })}

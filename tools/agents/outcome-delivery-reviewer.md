@@ -1,6 +1,6 @@
 ---
 name: outcome-delivery-reviewer
-description: Checks that a diff writing a player-facing outcome row (an Interaction, a resolution-theater payload) actually delivers it live to the audience its own scoping names. Use when a diff writes to Interaction or a similar outcome model, and when reviewing one. Also checks that the REST feed and the live push carry the same fields for the same row. Catches a persisted row nobody ever sees, and a live frame that lacks what the refetch has.
+description: Checks that a diff writing a player-facing outcome row (an Interaction, a resolution-theater payload) actually delivers it live to the audience its own scoping names. Use when a diff writes to Interaction or a similar outcome model, and when reviewing one. Also checks that the REST feed and the live push carry the same fields for the same row, and that a sentence or refusal a service composes for the actor reaches them. Use too when a diff adds or changes an effect handler, a result field holding player text, or an except block that catches a refusal carrying a `user_message`. Catches a persisted row nobody ever sees, a live frame that lacks what the refetch has, and an action that does nothing and says nothing.
 tools: Bash, Read, Grep, Glob
 model: sonnet
 ---
@@ -142,6 +142,22 @@ different model entirely) repeats the same mistake outside the linter's reach.
    hook) flags a bare `.msg(...)` in a function that also calls a push seam; a branch
    that really has no row carries `# noqa: MSG_BESIDE_PUSH`. It is per function, not per
    branch, so it errs toward flagging.
+
+10. **A sentence composed for the actor that nobody sends.** A returned value is not
+    delivery. Worked example (#3771): the Magesight effect wrote what the character
+    senses into `AppliedEffect.description`, and `_build_step_result`
+    (`actions/services.py`) keeps only the ids of what effects created, so web showed
+    nothing and telnet read "Your technique resolves." For each new or changed player
+    sentence on a result object, follow it to the `msg` or the serializer field a
+    client renders, on every pipeline that can produce it.
+11. **A refusal that is only logged.** Worked example (#3771):
+    `_perform_treatment_for_target` caught `TreatmentError`, logged a warning and
+    returned `None`, so a healing cast on the scene gate did nothing and said nothing.
+    An except block that swallows an exception with a `user_message` on a path a
+    player started must tell that player, privately, or state why silence is right.
+    Check too that a journey does not seed by hand the state the gate reads (the
+    healing journeys wrote `SceneParticipation` rows themselves, so no test met the
+    refusal).
 
 ## What to report
 

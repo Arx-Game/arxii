@@ -451,7 +451,9 @@ class CombatTechniqueResolver:
             extra_traits=offense_traits,
         )
         # A strained compulsion resist (#4802) lands its penalty on this roll.
-        extra_modifiers = breakdown.extra_modifiers_total - self.action.compulsion_penalty
+        from world.combat.compulsion import attack_compulsion_penalty  # noqa: PLC0415
+
+        extra_modifiers = breakdown.extra_modifiers_total - attack_compulsion_penalty(self.action)
 
         # #2536 Task 5: thread the live round context so CHECK_BONUS situational
         # perks can fire on the technique's own offense check — the check-side

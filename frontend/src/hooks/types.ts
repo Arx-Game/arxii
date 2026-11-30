@@ -119,6 +119,11 @@ export interface FeedNote {
   /** ISO-8601, client clock at receipt; sorts as a string against interaction timestamps. */
   timestamp: string;
   /**
+   * A `warning` that is good news (drawn green) or bad news (drawn red) (#3771). A warning
+   * without one is amber; absent on every other kind.
+   */
+  tone?: 'good' | 'bad';
+  /**
    * The correspondent of a page (#4129): the server tags both the line a
    * character receives and the echo the sender gets with the other party, so
    * the rail groups them under one row. Absent on every other kind.
@@ -296,6 +301,24 @@ export interface PrimumBlock {
   harvestable: HarvestOffer[];
 }
 
+/** One resonance the viewer senses a charge in here, and the band it reads at (#3771). */
+export interface ChargeSense {
+  resonance_id: number;
+  resonance_name: string;
+  affinity_name: string;
+  /** The staff-written band word; never a number. */
+  step_name: string;
+  /** Sensed through a sighting here, not a resonance she holds: gone when she leaves. */
+  from_sighting?: boolean;
+}
+
+/** The `charge` block of a `room_state` frame, written for one viewer (#3771). */
+export interface ChargeBlock {
+  sensed: ChargeSense[];
+  /** The look sentence; empty when nothing is sensed. */
+  line: string;
+}
+
 export interface RoomStatePayload {
   room: RoomStateObject;
   /** Server revision used to reject stale same-socket snapshots. */
@@ -324,6 +347,8 @@ export interface RoomStatePayload {
   has_unseen_presence?: boolean;
   /** What the viewer senses here and can extract (#5125). */
   primum?: PrimumBlock;
+  /** The charge the viewer senses here, as band words (#3771). */
+  charge?: ChargeBlock;
 }
 
 export interface SceneSummary {

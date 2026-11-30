@@ -252,6 +252,10 @@ React Query hooks with a `magicKeys` query key factory.
 - `useThreads()`
 - `useThread(id)` — disabled when id ≤ 0
 - `useCharacterResonances()` — replaces the inline hook in ResonancePickerField (TODO follow-up)
+  A thread pull in a fight spends a balance (#3771): `useDispatchPlayerAction` reads this list again
+  after any dispatch carrying `pull_thread_ids`, and so does a `combat_encounter_state` frame
+  (an automatic defensive pull). `ThreadPullPicker` re-asks its payer previews when a balance
+  changes.
 - `useThreadHubSummary(characterSheetId?)` — optional alt-guard param
 - `useTeachingOffers()`
 - `usePathIntent(characterId)` — GET `/api/progression/path-intent/`; disabled when `characterId ≤ 0`
@@ -441,7 +445,17 @@ The resonances a cast may be worked in, one row each, on the scene cast panel (`
 `CastableTechnique.resonance_options`) and the combat cast declaration (`YourTurn`, from the
 descriptor's `cast_resonance_options`). A row shows the resonance's colour and name, "your usual" on
 the default, the kindled word and its reason, "Stronger here than <the usual one>." on the single option
-the server marked `stronger`, and "Adds corruption." where `adds_corruption` is set. Nothing is drawn
+the server marked `stronger`, and "Adds corruption." where `adds_corruption` is set. The cast card's warnings
+about a place that tests a cast (`hint` lines, #3771) are written for the usual resonance, so
+`surroundingsForPick` (`surroundingsForPick.ts`) drops the lines found in the usual option's `place_hints`
+and shows the picked option's (`ActionPanel`, and `ActionDeclarationCard` via `castResonanceId`). A hint
+line takes its stage's colour (`placeHintTone`: `first` amber, `second` red, `fortified` green), from the
+line's `stage`, the picked option's `place_hint_stage` and a pull payer's `place_hint_stage`. The cast
+result's `place_lines` (`{text, card_style}`) print above the power ledger (`CastPlaceLines`) in the
+server's order, each in its `card_style` (`plain`, `strong` bold, `muted` grey, `gain` bold green,
+`harm` bold red); each
+"Resist: <result>" line heads its roll beside the technique's name (`PlaceResultHeader`, which also
+heads a place Break Free toast from the dispatch's `data.result_name` and `data.lines`). Nothing is drawn
 with fewer than two options. Picking the default sends nothing (a worn alternate self's resonance is
 its own default entry and is not on the Gift's thread, so the server would refuse its id); picking
 any other sends `preferred_resonance_id`. It is separate from `TechniqueFormPicker`, which keeps choosing
@@ -454,7 +468,8 @@ server marks `stronger` in the pull preview.
 "Your resonances" (demo Screen 1): each resonance she holds with its affinity, "Kindled,
 <strength word>" or "Not kindled" (dimmed), and the reasons in player words; no numbers. Reads
 `useKindledResonances(characterSheetId)` (`GET /api/magic/kindled-resonances/`, refetched every
-30 s), whose data is a `KindledReading` `{ results: KindledResonance[], impulses: Impulse[] }`
+30 s and marked stale by `useGameSocket` on a move to another room), whose data is a
+`KindledReading` `{ results: KindledResonance[], impulses: Impulse[] }`
 (`YourTurn` reads `data?.results`). Under the resonances, "Impulses" lists what the corruption the
 character carries stirs: an `Impulse` is `{ resonance_id, resonance_name, label ("Intrusive Thoughts:
 Ruin" / "Compulsion: Ruin"), present, is_compulsion, text, reasons }`. The row shows the `label`, the
@@ -579,7 +594,8 @@ The pull's "Pay with" choice, for one pulled thread, drawn from `per_thread` in 
 preview. `PayerOptions` lists each payer with `cost` Name `· you have` balance and its own
 perk rows (label, value, flavor snippet), starting on the thread's leading resonance (or
 the first that can pay when the leader cannot); a payer that cannot afford the cost cannot be picked, and one the thread never took in
-reads "No perks on this thread". A thread holding one resonance shows "Pays with X" and its
+reads "No perks on this thread". The picked (or only) payer shows its `place_hint` (#3771), the server's
+warning about a place that tests its affinity, when it has one. A thread holding one resonance shows "Pays with X" and its
 perks with no radio, unless its own resonance cannot pay: `showsPayerChoice` (`burn.ts`) is
 true for several rows or an unaffordable own resonance, and the picker's tier strip uses the
 same rule. `ThreadMakeup` is the "Level 3 · mostly Fury,
@@ -611,7 +627,16 @@ resonance has a balance, and its cost line reads "3 Fury, 3 Domination" from the
 payers, not a flat total.
 In combat, `combat/dodging.ts` (`roundPullRequest`) and `combat/sections/YourTurn.tsx` forward
 `selection.payers` as the `pull_payers` kwarg (and `payers` on the burn preview), so a pick made
-in the dialog reaches the declaration.
+in the dialog reaches the declaration. The focused card's picker writes that same
+`PullSelection` (`ActionDeclarationCard`'s `threadPull` prop, #3771), so a tier or payer picked
+on the card shows in the dialog's summary row and goes out with the same `pull_tier`,
+`pull_thread_ids`, `pull_payers` and burn kwargs. `pullSelection.ts` holds the conversion
+between per-thread tier picks and the one pull (`keepOneTier`, shared with
+`useCastPullSelection`; `picksOf`, `pullFromPicks`, `pullWithPayer`). The server reads a pull
+only on the focused declaration and a clash contribution, so the passive cards get no
+`threadPull` and offer no picker, and neither the focused card's picker nor the "Pull Threads"
+row shows until a focused technique is chosen. A pull already picked stays hidden while Strike
+is the focused pick and shows again with the next technique.
 
 ### `components/threads/XPLockBoundaryPanel.tsx`
 

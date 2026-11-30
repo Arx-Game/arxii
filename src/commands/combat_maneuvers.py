@@ -825,6 +825,22 @@ class CmdCombat(_CombatCommandMixin, DispatchCommand):
             for mark in marks
         ]
 
+    @staticmethod
+    def _render_declared_line(action: Any) -> str:
+        """This round's declared action and whether it is ready, or that there is none."""
+        if action is None:
+            return "You have not declared an action this round."
+        from world.combat.services.declarations.rally import (  # noqa: PLC0415
+            rally_survives,
+        )
+
+        ready = "ready" if action.is_ready else "not ready"
+        maneuver = action.maneuver or "action"
+        if rally_survives(action):
+            alone = action.maneuver is None and action.focused_action_id is None
+            maneuver = "rally" if alone else f"{maneuver} + rally"
+        return f"Declared: {maneuver} ({ready})."
+
     def _show_status_hub(self) -> None:
         """Print resource/risk state + the declared action + available subverbs."""
         lines = [
@@ -855,12 +871,7 @@ class CmdCombat(_CombatCommandMixin, DispatchCommand):
                 .first()
             )
             lines.extend(self._render_resource_state(participant, action))
-            if action is None:
-                lines.append("You have not declared an action this round.")
-            else:
-                ready = "ready" if action.is_ready else "not ready"
-                maneuver = action.maneuver or "action"
-                lines.append(f"Declared: {maneuver} ({ready}).")
+            lines.append(self._render_declared_line(action))
             lines.extend(
                 self._render_windup_lines(participant, self._pending_windups(participant.encounter))
             )

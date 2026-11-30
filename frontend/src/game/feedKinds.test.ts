@@ -18,6 +18,8 @@ describe('classifyText (#3856)', () => {
     ['page', 'page'],
     // `ooc <message>`, a player talking out of character to the room (#4337).
     ['ooc', 'ooc'],
+    // A place that tests casts (#3771).
+    ['warning', 'warning'],
     ['system', 'system'],
     ['weather', 'system'],
     [undefined, 'system'],
@@ -69,6 +71,7 @@ describe('FEED_KINDS', () => {
       'page',
       'ooc',
       'channel',
+      'warning',
       'system',
     ]);
   });

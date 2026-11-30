@@ -10,7 +10,7 @@ from rest_framework import serializers
 from actions.serializers import CastPreviewSerializer, CastResonanceOptionSerializer
 from world.combat.cast_seed import encounter_requiring_risk_acknowledgement
 from world.fatigue.constants import EffortLevel
-from world.magic.constants import MAX_RESONANCE_BURN
+from world.magic.constants import MAX_RESONANCE_BURN, PlaceCardStyle
 from world.magic.models.techniques import Technique
 from world.magic.serializers import (
     TechniqueEffectSummarySerializer,
@@ -23,7 +23,7 @@ from world.magic.services.technique_forms import (
     base_technique_form,
 )
 from world.magic.services.technique_personalization import hold_display_name
-from world.magic.specialization.services import ALT_RESONANCE_UNSET
+from world.magic.specialization.services import ALT_RESONANCE_UNSET, SHEET_UNSET
 from world.roster.services.npc_lending import current_player_of
 from world.scenes.action_constants import (
     ActionDelivery,
@@ -361,7 +361,13 @@ class CastableTechniqueSerializer(serializers.Serializer):
         # A standalone scene cast is never lethal (cast_services: lethal=False), so the
         # card prices it the same way: capped at her anima, as the charge is.
         preview = _cast_preview(
-            character, obj, lethal=False, lines_cache=self.context.get("substance_lines")
+            character,
+            obj,
+            lethal=False,
+            lines_cache=self.context.get("substance_lines"),
+            # The sheet and worn alternate self the view read once for every technique.
+            sheet=self.context.get("character_sheet", SHEET_UNSET),
+            alt_resonance=self.context.get("cast_alt_resonance", ALT_RESONANCE_UNSET),
         )
         return CastPreviewSerializer(preview).data
 
@@ -423,6 +429,7 @@ class CastableTechniqueSerializer(serializers.Serializer):
             kindling=self.context.get("cast_kindling"),
             # Her worn alternate self's resonance, when the view read it once for every technique.
             alt_resonance=self.context.get("cast_alt_resonance", ALT_RESONANCE_UNSET),
+            lines_cache=self.context.get("substance_lines"),
         )
         return list(CastResonanceOptionSerializer(options, many=True).data)
 
@@ -845,18 +852,31 @@ class SubstanceCallUpSerializer(serializers.Serializer):
     blocked = serializers.CharField(help_text="Why nothing was called up: no_place, or blank.")
 
 
+class PlaceLineSerializer(serializers.Serializer):
+    """One line a caster reads about a place, and how the cast card draws it (#3771)."""
+
+    text = serializers.CharField()
+    card_style = serializers.ChoiceField(choices=PlaceCardStyle.choices)
+
+
 class TechniqueResultSerializer(serializers.Serializer):
     confirmed = serializers.BooleanField()
     anima_spent = serializers.SerializerMethodField()
     soulfray_stage = serializers.SerializerMethodField()
     mishap_label = serializers.SerializerMethodField()
-    # #5018: what calling up her gift's substance took on this cast, if anything.
+    # #5018: what calling up her gift's substance took on this cast, if anything (null for
+    # anyone but the caster's player).
     substance_call_up = serializers.SerializerMethodField()
     # #5123: the sentences an unsettled caster is told about her focus on this cast, the
-    # same ones telnet prints (empty when she was settled).
+    # same ones telnet prints (empty when she was settled, and for anyone but her player).
     focus_lines = serializers.SerializerMethodField()
+    # #3771: the sentences the caster is told about her resist of a place that tests this
+    # cast, the same ones telnet prints, each with its card style (empty when nothing tested
+    # it, and for anyone but the caster's player).
+    place_lines = serializers.SerializerMethodField()
     # #5308: the sentence telling the caster what their affinity check made the cast worth, the
-    # same one telnet prints (empty when every worth is 100).
+    # same one telnet prints (empty when every worth is 100, and for anyone but the caster's
+    # player).
     worth_line = serializers.SerializerMethodField()
 
     @extend_schema_field(serializers.CharField())
@@ -864,7 +884,7 @@ class TechniqueResultSerializer(serializers.Serializer):
         from world.magic.services.resonance_checks import worth_clause  # noqa: PLC0415
         from world.magic.types import TechniqueUseResult  # noqa: PLC0415
 
-        if not isinstance(obj, TechniqueUseResult):
+        if not isinstance(obj, TechniqueUseResult) or not self._reads_as_caster():
             return ""
         return worth_clause(obj.worth_by_affinity)
 
@@ -874,13 +894,42 @@ class TechniqueResultSerializer(serializers.Serializer):
 
         if not isinstance(obj, TechniqueUseResult) or obj.focus is None:
             return []
+        if not self._reads_as_caster():
+            return []
         return list(obj.focus.lines)
+
+    @extend_schema_field(PlaceLineSerializer(many=True))
+    def get_place_lines(self, obj: object) -> list[dict]:
+        from world.magic.types import TechniqueUseResult  # noqa: PLC0415
+
+        if not isinstance(obj, TechniqueUseResult) or not self._reads_as_caster():
+            return []
+        lines = [line for resisted in obj.place_resists for line in resisted.toned_lines]
+        return [PlaceLineSerializer(line).data for line in lines]
+
+    def _reads_as_caster(self) -> bool:
+        """Whether this payload goes to the caster's own player (#3771).
+
+        A cast another character accepts resolves on their request, and what the caster is
+        told about their own cast is not theirs to read. With no ``action_request`` in the
+        context the payload answers the caster's own cast.
+        """
+        action_request = self.context.get("action_request")
+        if action_request is None:
+            return True
+        request = self.context.get("request")
+        if request is None:
+            return False
+        player = current_player_of(action_request.initiator_persona.character_sheet)
+        return player is not None and request.user == player
 
     @extend_schema_field(SubstanceCallUpSerializer(allow_null=True))
     def get_substance_call_up(self, obj: object) -> dict | None:
         from world.magic.types import TechniqueUseResult  # noqa: PLC0415
 
         if not isinstance(obj, TechniqueUseResult) or obj.substance_call_up is None:
+            return None
+        if not self._reads_as_caster():
             return None
         return SubstanceCallUpSerializer(obj.substance_call_up).data
 

@@ -132,8 +132,11 @@ class OutcomeDetailSerializer(serializers.Serializer):
 class _RoundActionEffects:
     """Per-action lazy collector — derives effect rows from existing models."""
 
-    def __init__(self, action: CombatRoundAction) -> None:
+    def __init__(self, action: CombatRoundAction, bearer_ids: frozenset[int] = frozenset()) -> None:
         self.action = action
+        #: Characters the viewer reads as the bearer of: a condition one of them does not
+        #: know of is named in no row.
+        self.bearer_ids = bearer_ids
 
     @cached_property
     def rows(self) -> list[EffectRow]:
@@ -211,12 +214,16 @@ class _RoundActionEffects:
         from world.conditions.models import ConditionInstance  # noqa: PLC0415
 
         source_character = self.action.participant.character_sheet.character
-        condition_instances = ConditionInstance.objects.filter(
-            source_character=source_character,
-            source_technique_id=self.action.focused_action_id,
-            applied_at__gte=lower,
-            applied_at__lte=upper,
-        ).select_related("condition", "target")
+        condition_instances = (
+            ConditionInstance.objects.filter(
+                source_character=source_character,
+                source_technique_id=self.action.focused_action_id,
+                applied_at__gte=lower,
+                applied_at__lte=upper,
+            )
+            .exclude(target_id__in=self.bearer_ids, is_aware=False)
+            .select_related("condition", "target")
+        )
 
         for ci in condition_instances:
             target_name = ci.target.db_key if ci.target_id else "target"
@@ -245,11 +252,15 @@ class _RoundActionEffects:
 
         from world.conditions.models import ConditionInstance  # noqa: PLC0415
 
-        interaction_conditions = ConditionInstance.objects.filter(
-            applied_at__gte=lower,
-            applied_at__lte=upper,
-            source_description__startswith="Triggered by",
-        ).select_related("condition")
+        interaction_conditions = (
+            ConditionInstance.objects.filter(
+                applied_at__gte=lower,
+                applied_at__lte=upper,
+                source_description__startswith="Triggered by",
+            )
+            .exclude(target_id__in=self.bearer_ids, is_aware=False)
+            .select_related("condition")
+        )
 
         for ci in interaction_conditions:
             target_name = ci.target.db_key if ci.target_id else "target"
@@ -281,11 +292,12 @@ def _build_round_action_detail(
     action_interaction_id: int,
     ledger: PowerLedger | None,
     interaction: Interaction | None,
+    bearer_ids: frozenset[int],
 ) -> ActionOutcomeDetail:
     """Build the detail for a regular combat-round action."""
     return ActionOutcomeDetail(
         action_interaction_id=action_interaction_id,
-        effects=_RoundActionEffects(action).rows,
+        effects=_RoundActionEffects(action, bearer_ids).rows,
         power_ledger=ledger,
         strain_committed=interaction.strain_committed if interaction else None,
         strain_effective=interaction.strain_effective if interaction else None,
@@ -344,7 +356,13 @@ def _build_outcome_detail(
     if action is not None:
         if not can_view_encounter_effects(user, action.participant.encounter):
             return _empty_outcome_detail(action_interaction_id, ledger)
-        return _build_round_action_detail(action, action_interaction_id, ledger, interaction)
+        encounter = action.participant.encounter
+        # Staff and the encounter's GM read every row; a player reads as the bearer.
+        runs_it = user.is_staff or encounter.scene.is_gm(user)
+        bearer_ids = frozenset() if runs_it else frozenset(user.played_character_sheet_ids)
+        return _build_round_action_detail(
+            action, action_interaction_id, ledger, interaction, bearer_ids
+        )
     contribution = (
         ClashContribution.objects.filter(interaction_id=action_interaction_id)
         .select_related(

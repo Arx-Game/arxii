@@ -11396,7 +11396,8 @@ paths:
       description: |-
         Get character's active conditions.
 
-        Returns all conditions on the character, sorted by display priority.
+        Returns the conditions on the character that they know of (``is_aware``),
+        sorted by display priority.
       tags:
       - conditions
       security:
@@ -11411,7 +11412,8 @@ paths:
         Get conditions visible to observers.
 
         Used when viewing another character's visible conditions.
-        Only returns conditions with is_visible_to_others=True.
+        Only returns conditions with is_visible_to_others=True. A player observing
+        their own character is not shown one the character does not know of.
 
         Query params:
             target_id: ID of the character being observed (via filterset)
@@ -11494,9 +11496,9 @@ paths:
 
         Scoping mirrors ``CharacterConditionsViewSet``: a requester may only
         see condition instances whose target is one of the characters they
-        actively play (``request.user.get_available_characters()``). Instances
-        on characters the requester doesn't own are excluded from the queryset,
-        so retrieving them yields 404 (queryset-scoped, like the list view).
+        actively play (``request.user.get_available_characters()``) and that the
+        character knows of (``is_aware``). Any other instance is excluded from the
+        queryset, so retrieving it yields 404 (queryset-scoped, like the list view).
       parameters:
       - in: path
         name: id
@@ -52513,12 +52515,25 @@ components:
         adds_corruption:
           type: boolean
           readOnly: true
+        place_hints:
+          type: array
+          items:
+            type: string
+          readOnly: true
+        place_hint_stage:
+          readOnly: true
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/PlaceStageEnum'
+          - $ref: '#/components/schemas/NullEnum'
       required:
       - adds_corruption
       - color_hex
       - is_default
       - kindled_strength
       - name
+      - place_hint_stage
+      - place_hints
       - reasons
       - resonance_id
       - stronger
@@ -56244,10 +56259,18 @@ components:
             staff): ``show_gear_source`` in the serializer context. An onlooker never learns
             from it that a ring is enchanted.
           readOnly: true
+        can_break_free:
+          type: boolean
+          readOnly: true
+        condition_name:
+          type: string
+          readOnly: true
       required:
       - applied_at
+      - can_break_free
       - category_name
       - color_hex
+      - condition_name
       - description
       - display_priority
       - duration_type
@@ -82982,7 +83005,8 @@ components:
             Public conditions (``is_visible_to_others=True``) are shown to
             everyone; hidden conditions only to the character's owner, GMs, or
             staff — reusing the same ownership gate as vitals
-            (``_can_view_vitals``). Ordered by ``display_priority`` (highest
+            (``_can_view_vitals``). The owner is not shown one the character does not
+            know of (``_reads_as_bearer``). Ordered by ``display_priority`` (highest
             first). No conditions → ``[]``.
           readOnly: true
         audere_state:
@@ -83085,6 +83109,12 @@ components:
             $ref: '#/components/schemas/StrikeWeaponOption'
           nullable: true
           readOnly: true
+        rally_eases:
+          type: string
+          nullable: true
+          readOnly: true
+          description: The name of the place condition a Rally that lands on this
+            fighter would ease by one level, when others can see it; else null.
       required:
       - active_conditions
       - aftermath
@@ -83108,6 +83138,7 @@ components:
       - intensity_modifier
       - max_health
       - persona_id
+      - rally_eases
       - reactions_used
       - steady_plan
       - strike_weapons
@@ -86804,12 +86835,21 @@ components:
           nullable: true
         stronger:
           type: boolean
+        place_hint:
+          type: string
+        place_hint_stage:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/PlaceStageEnum'
+          - $ref: '#/components/schemas/NullEnum'
       required:
       - affordable
       - balance
       - cost
       - effects
       - level_read
+      - place_hint
+      - place_hint_stage
       - resonance_id
       - resonance_name
       - stronger
@@ -87723,6 +87763,21 @@ components:
       - scene_actions
       - scene_id
       - viewer_persona_id
+    PersonaMenuCondition:
+      type: object
+      description: One condition a Rally may name, as an observer sees it (#3771).
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        stage_name:
+          type: string
+          nullable: true
+      required:
+      - id
+      - name
+      - stage_name
     PersonaMenuGroup:
       type: object
       properties:
@@ -87746,8 +87801,13 @@ components:
           type: boolean
         reason:
           type: string
+        conditions:
+          type: array
+          items:
+            $ref: '#/components/schemas/PersonaMenuCondition'
       required:
       - available
+      - conditions
       - group
       - key
       - label
@@ -88024,6 +88084,16 @@ components:
           $ref: '#/components/schemas/PlaceStatusEnum'
       required:
       - name
+    PlaceStageEnum:
+      enum:
+      - first
+      - second
+      - fortified
+      type: string
+      description: |-
+        * `first` - First stage
+        * `second` - Second stage
+        * `fortified` - Fortified
     PlaceStatusEnum:
       enum:
       - active
@@ -99675,11 +99745,24 @@ components:
           type: string
           readOnly: true
           description: A call-up line's right-hand cost; blank otherwise.
+        stage:
+          readOnly: true
+          nullable: true
+          description: |-
+            A hint line about a place that tests casts: the stage it speaks about.
+
+            * `first` - First stage
+            * `second` - Second stage
+            * `fortified` - Fortified
+          oneOf:
+          - $ref: '#/components/schemas/PlaceStageEnum'
+          - $ref: '#/components/schemas/NullEnum'
       required:
       - amount
       - anima
       - detail
       - kind
+      - stage
       - text
     SustainedAction:
       type: object

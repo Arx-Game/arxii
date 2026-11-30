@@ -301,6 +301,10 @@ vi.mock('@/magic/components/KindledResonancesPanel', () => ({
   ),
 }));
 
+vi.mock('@/conditions/components/OwnConditionsPanel', () => ({
+  OwnConditionsPanel: () => <div data-testid="own-conditions-panel" />,
+}));
+
 vi.mock('@/combat/components/CombatTacticalMap', () => ({
   CombatTacticalMap: ({ encounterId, sceneId }: { encounterId: number; sceneId: number }) => (
     <div

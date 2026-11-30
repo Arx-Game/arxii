@@ -300,8 +300,9 @@ class RegistryTest(CombatRoleFlagsCase):
 #: list: the two condition probes read each setter source once, so a new SetterSource in
 #: web/admin/combo_map/sources.py adds 2 (the pact offer, #4341), and so does a new
 #: ReaderSource (the three kindling fields added 6, #5124), and the corruption config's
-#: compulsion condition adds 2 (#5177), and so does the worn-item setter (#5074).
-FLAG_QUERIES = 129
+#: compulsion condition adds 2 (#5177), and so does the worn-item setter (#5074), and the
+#: place condition, Fortified condition and harm condition fields of a pairing add 6 (#3771).
+FLAG_QUERIES = 135
 
 
 class QueryCountTest(CombatRoleFlagsCase):

@@ -193,16 +193,20 @@ def settle_wound_triggers(participant: CombatParticipant, result: ParticipantDam
     if crossing is None:
         return
     from world.conditions.control_loss import fire_wound_triggers  # noqa: PLC0415
+    from world.conditions.services import place_cast_scope  # noqa: PLC0415
 
     character = participant.character_sheet.character
     if character is None:
         return
-    fire_wound_triggers(
-        character,
-        health_before=crossing.health_before,
-        health_after=crossing.health_after,
-        max_health=crossing.max_health,
-    )
+    # A hit reflected back during her own cast lands inside that cast's scope; a wound
+    # roll is no cast, so it takes no casting penalty from a place condition (#3771).
+    with place_cast_scope(character.pk, None, frozenset()):
+        fire_wound_triggers(
+            character,
+            health_before=crossing.health_before,
+            health_after=crossing.health_after,
+            max_health=crossing.max_health,
+        )
 
 
 def _run_pre_apply_interceptors(

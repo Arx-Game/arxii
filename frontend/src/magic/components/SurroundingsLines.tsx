@@ -5,6 +5,7 @@
  * lacks. Server-written text; this only colours it.
  */
 import { cn } from '@/lib/utils';
+import { placeHintTone } from '@/magic/placeHintTone';
 import type { SurroundingsLine } from '@/scenes/actionTypes';
 
 function amountText(line: SurroundingsLine): string {
@@ -37,7 +38,8 @@ function toneFor(line: SurroundingsLine): string {
   if (line.kind === 'blocked') {
     return 'text-amber-700 dark:text-amber-400';
   }
-  return 'text-muted-foreground';
+  // A place hint takes its stage's colour; every other line left is muted.
+  return placeHintTone(line.stage);
 }
 
 /**

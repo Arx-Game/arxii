@@ -193,7 +193,7 @@ item back on).
 
 | Model | Purpose | Key Fields |
 |-------|---------|------------|
-| `ConditionInstance` | Active condition on a target | `target` (FK to ObjectDB), `condition`, `current_stage`, `stacks`, `severity`, `applied_at`, `expires_at`, `rounds_remaining`, `stage_rounds_remaining`, `source_character` (FK to ObjectDB, a keeper per #4217: the body that applied it, and an ephemeral combat mook has no sheet yet is a real, death-permitting source), `source_technique`, `source_item` (#5074: nullable FK → `items.ItemInstance`, `SET_NULL`: the worn item that gave this condition; set only by `reconcile_worn_conditions`, which touches only conditions gear owns; the serializer shows the item's name to the bearer only), `source_vow` (#2643: nullable FK → `covenants.CovenantRole`, `SET_NULL`: the applier's engaged-vow anchor at apply time; drives vow-keyed diminishing returns on the bounded team-damage-percent lane, see `docs/systems/magic.md`), `source_description` (#3554: rendered to the bearer in `ConditionDetailModal` and to every viewer of a visible condition in the `ConditionBadge` tooltip; `gm_apply_condition` broadcasts a GM's note as a Narrator OUTCOME line, target-only when the template is not `is_visible_to_others`; the WebSocket payload goes to the room, or to the target alone when hidden or when the GM has no location, and the text send is the telnet companion; a sheetless target is named by its key and a hidden condition on one records nothing), `is_suppressed`, `suppressed_until`, `resolved_at`, `abandoned_since_round` (#1479: round at which a downed bearer's acute peril was held/abandoned; cleared when a hostile party drives again), `last_settled_tick_at` (#4120: set when a ROUNDS row is settled, advanced by `settled_effects_tick`), `lapse_warned_at` (#4120: once-only fading warning stamp), `pending_rally_bonus` (a rally's bonus to the next break-free, consumed on use), `rallied` (#4887: an ally's rally landed on this instance; kept for its life, and an Audere talked-down self held by this condition may change back once it is set. Its one writer is `world.conditions.services.record_rally_landed(instance)`, called by both the conditions `rally` action and the combat Rally maneuver (`world.combat.services.declarations.rally`) on success; both aim through `rally_target_instance(target)`, the worst breakable condition the target is aware of), `modifier_level` / `modifier_size` (#4594: nullable; stamped by a cast from a sized `TechniqueAppliedCondition` through `BulkConditionApplication`; with both set, the instance's check modifiers read the value table, see "Sized check modifiers" below), `modifier_vow_level` / `modifier_vow_tenths` (#4747: nullable; the caster's vow thread rung (`thread_rung`, whole steps of 10 thread levels, #5091) and her matching specialty's share in tenths, stamped at cast when her engaged vow specializes in the technique's function; each sized modifier adds one size step at that level times tenths / 10, untapered; null or 0 tenths means no step) |
+| `ConditionInstance` | Active condition on a target | `target` (FK to ObjectDB), `condition`, `current_stage`, `stacks`, `severity`, `applied_at`, `expires_at`, `rounds_remaining`, `stage_rounds_remaining`, `source_character` (FK to ObjectDB, a keeper per #4217: the body that applied it, and an ephemeral combat mook has no sheet yet is a real, death-permitting source), `source_technique`, `source_item` (#5074: nullable FK → `items.ItemInstance`, `SET_NULL`: the worn item that gave this condition; set only by `reconcile_worn_conditions`, which touches only conditions gear owns; the serializer shows the item's name to the bearer only), `source_vow` (#2643: nullable FK → `covenants.CovenantRole`, `SET_NULL`: the applier's engaged-vow anchor at apply time; drives vow-keyed diminishing returns on the bounded team-damage-percent lane, see `docs/systems/magic.md`), `place_room` / `place_scene` (#3771: nullable FKs to the room that laid a place condition or Fortified condition and the scene running then; set only by `magic.services.place_conditions`, which removes such a condition when its bearer leaves; never shown to players), `source_description` (#3554: rendered to the bearer in `ConditionDetailModal` and to every viewer of a visible condition in the `ConditionBadge` tooltip; `gm_apply_condition` broadcasts a GM's note as a Narrator OUTCOME line, target-only when the template is not `is_visible_to_others`; the WebSocket payload goes to the room, or to the target alone when hidden or when the GM has no location, and the text send is the telnet companion; a sheetless target is named by its key and a hidden condition on one records nothing), `is_suppressed`, `suppressed_until`, `resolved_at`, `abandoned_since_round` (#1479: round at which a downed bearer's acute peril was held/abandoned; cleared when a hostile party drives again), `last_settled_tick_at` (#4120: set when a ROUNDS row is settled, advanced by `settled_effects_tick`), `lapse_warned_at` (#4120: once-only fading warning stamp), `pending_rally_bonus` (a rally's bonus to the next break-free, consumed on use), `rallied` (#4887: an ally's rally landed on this instance; kept for its life, and an Audere talked-down self held by this condition may change back once it is set. Its one writer is `world.conditions.services.record_rally_landed(instance)`, called by both the conditions `rally` action and the combat Rally maneuver (`world.combat.services.declarations.rally`) on success; both aim through `rally_target_instance(target)`, the worst breakable condition the target is aware of), `modifier_level` / `modifier_size` (#4594: nullable; stamped by a cast from a sized `TechniqueAppliedCondition` through `BulkConditionApplication`; with both set, the instance's check modifiers read the value table, see "Sized check modifiers" below), `modifier_vow_level` / `modifier_vow_tenths` (#4747: nullable; the caster's vow thread rung (`thread_rung`, whole steps of 10 thread levels, #5091) and her matching specialty's share in tenths, stamped at cast when her engaged vow specializes in the technique's function; each sized modifier adds one size step at that level times tenths / 10, untapered; null or 0 tenths means no step) |
 | `HazardResponseState` | Player-response tracking for an environmental-hazard condition (#2846, ADR-0179) | `condition_instance` (O2O, CASCADE — lifecycle rides the instance), `prompted_at`, `last_health_snapshot`, `damage_observations`, `responded_at`, `endured_until`. Service layer: `world.conditions.hazard_prompt` — `ensure_hazard_prompt` (prompt once: `hazard_prompt` websocket message + telnet text), `observe_hazard` (count sweep-observed health drops; fire the per-hazard `flee` callback after the configured unanswered count — never the first), `mark_endured`/`mark_responded`. Hazard-generic: sunlight supplies its refuge logic from `world.species.sun_refuge`; player answers are the `hazard_endure`/`hazard_retreat` actions. |
 
 ---
@@ -724,6 +724,9 @@ instance.effective_severity # severity * stage.severity_multiplier
 - `GET /api/conditions/character/summary/` - Conditions with aggregated effects (capabilities, checks, resistances, turn order, aggro)
 - `GET /api/conditions/character/observed/?target_id=X` - Conditions visible to observers
 
+The character reads leave out a condition the bearer does not know of (see "Unaware conditions are
+hidden from their bearer").
+
 Note: Conditions are applied through game logic, not directly through the API.
 
 **GM fiat apply/remove (#2118, #3431)** rides the REGISTRY action dispatch seam instead
@@ -772,6 +775,13 @@ Treatment targets another PC and therefore flows through
 behavior-altering, so it uses the default-allow consent model: the helper sees
 the target among candidates, the request is sent, and the target player chooses
 ACCEPT or DENY.
+
+### Costs
+
+A treatment may cost resonance, anima or both. A helper short of resonance is refused. A helper
+short of anima is never refused or left out of the candidates (#5023): the anima is charged after
+the roll and the overspend goes through Soulfray (`charge_anima_with_soulfray`, see
+`docs/systems/magic.md`, "A treatment's anima cost").
 
 ### Resolution seam
 
@@ -938,6 +948,58 @@ drives `in_control`, consent and form revert. `breakable_condition_filter()` in
 `world/conditions/services.py` is `alters_behavior OR self_shakeable` and is used by
 `BreakFreeAction`, `RallyAction` and `process_break_free_tick`; `RevealConditionAction` stays on
 `alters_behavior`. Conditions still need a `break_free_mode` other than NONE.
+
+## Break Free and Rally (#2706, #3771) [BUILT & WIRED]
+
+- **Break Free.** `attempt_break_free` refuses a second try with the action engine's cooldown
+  message (`ActionDispatchError.ANTI_SPAM_COOLDOWN`): one try a turn inside a fight or scene round, else one every
+  `FREEFORM_RESIST_COOLDOWN_SECONDS` (`resist_attempt_spent`, `stamp_resist_attempt`,
+  `last_resist_attempt_at`). The combat tick (`in_combat_tick=True`) has no limit.
+- **Rally is limited apart.** `rally_attempt_spent` and `stamp_rally_attempt` use
+  `ConditionInstance.last_rally_attempt_at`, so a Rally and the bearer's Break Free never block each
+  other. In a scene round the limit is one Rally a round for each helper, kept as an `is_rally`
+  declaration that costs no action. A refused second Rally reads the same cooldown message.
+- **A fight takes the Rally over.** When a fight is on for the helper or the target, `RallyAction`
+  declares the combat Rally instead, whatever the target carries, and ignores `condition_id`. A
+  helper outside the fight joins it first (`join_and_declare_rally`); a refused join or declaration
+  changes nothing. The persona menu's `rally` item then lists no condition (`rally_fight_contexts` is
+  the one test both read), and the web sends the Rally without asking.
+- **Aiming a Rally.** `RallyAction` (key `rally`) takes the character (telnet) or a persona id (web),
+  and an optional `condition_id`; `rally_target_instance(target, condition_id=)` otherwise picks the
+  worst breakable condition the target knows of. The persona menu offers a `rally` item listing the
+  target's visible, breakable, known conditions (`PersonaMenuCondition`).
+- **Place conditions** (`is_place_condition`, `place_test_for`; `docs/systems/magic.md` "Abyssal places
+  and room charge"). Break Free rolls the place's resist, a landed Rally moves the bearer one level
+  toward Fortified, and any treatment that would reduce severity moves one level at no less than the
+  place's difficulty and tells helper and patient what eased. The Break Free and Rally times survive
+  the bearer leaving and returning within a scene (`ScenePlaceStage`).
+- **Web.** `ConditionInstanceSerializer` carries `can_break_free` and `condition_name`;
+  `OwnConditionsPanel` ("Your conditions") and the combat turn show a Break Free button through
+  `ConditionRow`, and `RallyDialog` opens from the persona menu.
+- **Casting penalties.** `place_cast_scope(caster_id, affinity_id, exempt_condition_ids)` is the only
+  context in which a place condition's `ConditionCheckModifier` rows count: on the bearer's own cast
+  of the pairing's source affinity. Every other condition counts on every roll.
+- **Condition sums outside the aggregator.** `tapered_condition_total(contributions)` sums condition
+  lines through the check lane's taper, as `collect_check_modifiers(...).extra_modifiers_total`
+  does; `place_condition_penalty` uses it.
+
+## A condition that deals damage when applied (#3771) [BUILT & WIRED]
+
+`deal_condition_harm(*, payload, damage_type)` is a flow service function (registered in
+`world/apps.py`). Staff give an Until Used `ConditionTemplate` a `CONDITION_APPLIED` trigger,
+filtered to `target == self` and `instance.condition.name`, whose flow calls it with
+`{"payload": "@payload", "damage_type": "<damage type name>"}`. It reads the applied instance's
+severity, spends the instance first, then deals that much damage through
+`mechanics.effect_handlers.apply_resolved_damage(..., lethal=False)`: health stops at 1 and nobody
+dies. An unknown damage type name deals nothing and is logged. Charged places harm this way
+(`docs/systems/magic.md` "Abyssal places and room charge").
+
+## Unaware conditions are hidden from their bearer (#3771) [BUILT & WIRED]
+
+A `ConditionInstance` with `is_aware=False` is left out of these reads when its bearer is the one reading: the
+`CharacterConditionsViewSet` list, summary and own `observed` read, `ConditionInstanceViewSet`, the
+bearer's `look` at themselves, their own combat participant row and round summary, the combat outcome
+detail rows, and the persona menu's Rally list. Staff and the encounter's GM still see it in combat.
 
 ---
 

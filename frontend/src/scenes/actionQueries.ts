@@ -499,6 +499,8 @@ export function useCastableTechniques(initiatorPersonaId: number | null) {
     queryKey: ['castable-techniques', initiatorPersonaId],
     queryFn: () => fetchCastableTechniques(initiatorPersonaId!),
     enabled: initiatorPersonaId !== null,
+    // The card's warnings follow where she stands, so an opened card always reads again.
+    staleTime: 0,
   });
 }
 

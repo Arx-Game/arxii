@@ -92,6 +92,27 @@ text line it used to send, and the inputfunc reaches the same idempotent
 
 `@ic` stays the telnet spelling and is unchanged.
 
+## Sends from a web request go through the reactor thread (#3771)
+
+Django views run in Evennia's web thread pool, and Twisted's transport and AMP
+objects are not thread safe. `amp_client.py:ArxAMPServerClientProtocol.data_to_portal`
+is the one method every Server send to the Portal passes through (`msg()` and admin
+operations such as disconnect and session sync). Off the reactor thread it pickles the
+payload on the caller's thread, queues the send with `reactor.callFromThread` and
+returns None. On the reactor thread, or with no running reactor (tests, management
+commands), it sends at once, as Evennia does. `ArxServerService.register_amp` installs
+the protocol, because Evennia's factory ignores `AMP_CLIENT_PROTOCOL_CLASS`. Only the
+Server loads this code, so the deploy's normal `evennia reload` picks it up.
+Tests: `server/tests/test_amp_reactor_thread.py`.
+
+Timers follow the same rule. The reactor's timer list is not thread safe, and a REST
+action dispatch (travel, a servant fetch, a meal or bath) runs on a web thread, so that
+code imports `delay` and `cancel` from `server/reactor_timers.py`. Off the reactor
+thread both are queued with `reactor.callFromThread`, and `delay` returns None, so a
+callback that may be stopped also checks a token. `commands/evennia_overrides/
+cmdset_handler.py` calls `reactor.callLater` directly and no typeclass installs it.
+Tests: `server/tests/test_web_timers_reactor_thread.py`.
+
 ## Telnet framing at the Portal boundary
 
 `TELNET_PROTOCOL_CLASS` selects `server.portal.telnet.ValidatedTelnetProtocol`.

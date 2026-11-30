@@ -42,6 +42,24 @@ from world.covenants.models import (
     VowStatScaling,
     WeaknessPoolEntry,
 )
+from world.covenants.perks.constants import KINDLING_ONLY_SITUATIONS
+
+
+class _VowSituationChoices:
+    """Offer a vow's situation pickers only the situations that can hold for a vow (#3771).
+
+    Filtered on the form, not on the model field, so a kindling row keeps the full list.
+    """
+
+    def formfield_for_choice_field(self, db_field, request, **kwargs):
+        if db_field.name in ("situation", "extra_situation"):
+            blank = db_field.blank or not db_field.has_default()
+            kwargs["choices"] = [
+                choice
+                for choice in db_field.get_choices(include_blank=blank)
+                if choice[0] not in KINDLING_ONLY_SITUATIONS
+            ]
+        return super().formfield_for_choice_field(db_field, request, **kwargs)
 
 
 class CovenantRoleTechniqueSpecialtyInline(admin.TabularInline):
@@ -249,7 +267,7 @@ class PerkSituationFormSet(OneRowPerFormSet):
             raise ValidationError(ALLY_NEEDS_A_SITUATION)
 
 
-class VowSituationalPerkSituationInline(admin.TabularInline):
+class VowSituationalPerkSituationInline(_VowSituationChoices, admin.TabularInline):
     """Inline AND-composed situations on the perk admin (#2536)."""
 
     model = VowSituationalPerkSituation
@@ -258,7 +276,7 @@ class VowSituationalPerkSituationInline(admin.TabularInline):
     autocomplete_fields = ("condition_property", "mission_theme")
 
 
-class VowSituationalPerkRungInline(admin.TabularInline):
+class VowSituationalPerkRungInline(_VowSituationChoices, admin.TabularInline):
     """Inline escalation rungs on the perk admin (#2536)."""
 
     model = VowSituationalPerkRung
@@ -454,7 +472,7 @@ class VowAddedEffectDamageProfileInline(admin.TabularInline):
 
 
 @admin.register(VowAddedEffect)
-class VowAddedEffectAdmin(admin.ModelAdmin):
+class VowAddedEffectAdmin(_VowSituationChoices, admin.ModelAdmin):
     """What a covenant vow adds to a technique cast (#4581).
 
     The summary line is built only from the row's fields and payload rows, so it

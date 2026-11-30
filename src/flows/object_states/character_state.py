@@ -217,7 +217,8 @@ class CharacterState(BaseState):
         template then omits the section, matching ``get_display_worn``.
 
         All reads go through the character's identity-mapped ``CharacterSheet``
-        and its cached relations; no rows are created on look.
+        and its cached relations; no rows are created on look. A character looking
+        at themselves is not told of a condition they do not know of.
         """
         from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415
 
@@ -267,8 +268,13 @@ class CharacterState(BaseState):
         # Visible conditions, most prominent first. Ravenous folds into the
         # depletion pick instead of listing separately: deep hunger (severity
         # 3+, PLACEHOLDER) outranks any tiredness wording.
+        looking_at_self = looker is not None and hasattr(looker, "obj") and looker.obj == self.obj
         visible = sorted(
-            (c for c in get_active_conditions(self.obj) if c.condition.is_visible_to_others),
+            (
+                c
+                for c in get_active_conditions(self.obj)
+                if c.condition.is_visible_to_others and (c.is_aware or not looking_at_self)
+            ),
             key=lambda c: c.condition.display_priority,
             reverse=True,
         )
@@ -320,6 +326,8 @@ class CharacterState(BaseState):
         looker_obj = looker.obj if looker is not None and hasattr(looker, "obj") else None
         is_source = looker_obj is not None and instance.source_character_id == looker_obj.pk
         if not instance.condition.is_visible_to_others and not is_source:
+            return ""
+        if looker_obj == self.obj and not instance.is_aware:
             return ""
 
         line = _allegiance_hold_line(instance)

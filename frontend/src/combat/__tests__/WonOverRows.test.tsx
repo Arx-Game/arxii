@@ -192,6 +192,8 @@ describe('WonOverRows', () => {
         source_technique_name: 'Velvet Bond',
         source_vow_name: null,
         source_description: '',
+        can_break_free: false,
+        condition_name: 'Enthralled',
       },
     };
 

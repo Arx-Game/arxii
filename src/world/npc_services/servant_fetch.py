@@ -22,8 +22,8 @@ from typing import TYPE_CHECKING
 import uuid
 
 from django.db import transaction
-from evennia.utils import delay
 
+from server.reactor_timers import cancel, delay
 from world.areas.services import get_room_profile
 from world.npc_services.models import AssignmentRole, NPCAssignment
 
@@ -140,7 +140,7 @@ def servant_fetch_item(
     """Queue a delayed item fetch with room echoes.
 
     Emits a departure echo to the actor's room, schedules a delayed
-    callback via ``evennia.utils.delay()``, and stores the cancellation
+    callback via ``server.reactor_timers.delay()``, and stores the cancellation
     token on ``actor.ndb``. The callback is ``@transaction.atomic`` and:
 
     1. Checks the token (stale → no-op, actor moved).
@@ -380,6 +380,6 @@ def cancel_servant_fetch(actor: ObjectDB) -> None:
         return
     task = actor.ndb.active_fetch_task
     if task is not None:
-        task.cancel()
+        cancel(task)
     actor.ndb.active_fetch_token = None
     actor.ndb.active_fetch_task = None

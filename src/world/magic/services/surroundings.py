@@ -7,7 +7,10 @@ technique whose own gift's substance is that reading it does nothing, since ever
 that gift already needs its substance (``world.magic.services.substance``).
 
 ``cast_surroundings_lines`` is what the cast card shows under its cost: the substance
-plan's lines plus any unmet restriction.
+plan's lines, any unmet restriction, and a warning when the place tests casts of the
+default resonance's affinity (#3771). ``place_hint_texts`` is that warning's wording, shared
+with the cast options and the pull picker. It names the affinity and the stage, never a
+resonance or a difficulty.
 """
 
 from __future__ import annotations
@@ -19,14 +22,29 @@ from world.checks.constants import ModifierSourceKind
 from world.checks.types import ModifierContribution
 from world.locations.constants import StatKey
 from world.locations.services import felt_exposure
-from world.magic.constants import RestrictionKind
+from world.magic.constants import PlaceStage, RestrictionKind
+from world.magic.specialization.services import (
+    ALT_RESONANCE_UNSET,
+    SHEET_UNSET,
+    cast_resonance_for,
+)
 from world.magic.types.substance import SurroundingsKind, SurroundingsLine
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from evennia.objects.models import ObjectDB
 
-    from world.magic.models import Restriction, Technique
+    from world.character_sheets.models import CharacterSheet
+    from world.magic.models import Resonance, Restriction, Technique
+    from world.magic.types.place_conditions import PlaceTest
     from world.magic.types.substance import SubstancePlan
+
+_PLACE_DANGEROUS_LINE = "This place is dangerous to {affinity} casting."
+_PLACE_SECOND_LINE = "{affinity} casting has grown even more dangerous here."
+_PLACE_ADDS_LINE = "You may be touched by the Abyss if you persist."
+_PLACE_HARMS_LINE = "You may be devoured by the Abyss if you persist."
+_PLACE_FORTIFIED_LINE = "You are Fortified: this place does not test this cast."
 
 
 @dataclass(frozen=True)
@@ -117,12 +135,101 @@ def surroundings_contributions(
     ]
 
 
-def cast_surroundings_lines(
+def card_place_tests(
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - a caster
+    lines_cache: dict | None = None,
+) -> list[PlaceTest]:
+    """``place_tests`` for the cards and pickers, read once per ``lines_cache``."""
+    from world.magic.services.place_conditions import place_tests  # noqa: PLC0415
+
+    if lines_cache is None:
+        return place_tests(character)
+    key = ("place_tests", character.pk)
+    if key not in lines_cache:
+        lines_cache[key] = place_tests(character)
+    return lines_cache[key]
+
+
+def _hint_texts_for(test: PlaceTest, *, own_cast: bool) -> list[str]:
+    """The lines one place test of the resonance's affinity reads, in order."""
+    affinity = test.pairing.source_affinity.name
+    if test.stage == PlaceStage.FORTIFIED:
+        return [_PLACE_FORTIFIED_LINE]
+    if test.stage == PlaceStage.FIRST:
+        return [_PLACE_DANGEROUS_LINE.format(affinity=affinity)]
+    texts = [_PLACE_SECOND_LINE.format(affinity=affinity)]
+    if own_cast and test.adds_on_failure:
+        texts.append(_PLACE_ADDS_LINE)
+    if test.harms_on_failure:
+        texts.append(_PLACE_HARMS_LINE)
+    return texts
+
+
+def place_hint_lines(
+    tests: Sequence[PlaceTest],
+    resonance: Resonance | None,
+    *,
+    own_cast: bool = True,
+) -> tuple[tuple[str, PlaceStage], ...]:
+    """What a player reads before working ``resonance`` where ``tests`` apply (#3771), each
+    line with the stage it speaks about, which the web colours it by.
+
+    Empty with no resonance or no test of its affinity. A test at the second stage also says
+    what a failed resist does, unless that effect is switched off on the charge step.
+
+    Args:
+        tests: The places that test the character now.
+        resonance: The resonance the cast or pull would use.
+        own_cast: False for a pull picker. A pull's own roll never adds to a cast, so that
+            line is left to the cast card; harm is said either way.
+    """
+    if resonance is None:
+        return ()
+    lines: dict[str, PlaceStage] = {}
+    for test in tests:
+        if test.pairing.source_affinity_id != resonance.affinity_id:
+            continue
+        for text in _hint_texts_for(test, own_cast=own_cast):
+            lines.setdefault(text, PlaceStage(test.stage))
+    return tuple(lines.items())
+
+
+def place_hint_texts(
+    tests: Sequence[PlaceTest],
+    resonance: Resonance | None,
+    *,
+    own_cast: bool = True,
+) -> tuple[str, ...]:
+    """The words of ``place_hint_lines``."""
+    return tuple(text for text, _stage in place_hint_lines(tests, resonance, own_cast=own_cast))
+
+
+def place_hint_stage(
+    tests: Sequence[PlaceTest],
+    resonance: Resonance | None,
+) -> PlaceStage | None:
+    """The stage the hints for ``resonance`` speak about, the worst first; None with none."""
+    stages = {stage for _text, stage in place_hint_lines(tests, resonance)}
+    order = (PlaceStage.SECOND, PlaceStage.FIRST, PlaceStage.FORTIFIED)
+    return next((stage for stage in order if stage in stages), None)
+
+
+def cast_surroundings_lines(  # noqa: PLR0913 - the caller hands in what it reads once per list
     character: ObjectDB,  # noqa: OBJECTDB_PARAM - a caster
     technique: Technique,
     plan: SubstancePlan,
+    *,
+    lines_cache: dict | None = None,
+    sheet: CharacterSheet | None | object = SHEET_UNSET,
+    alt_resonance: Resonance | None | object = ALT_RESONANCE_UNSET,
 ) -> list[SurroundingsLine]:
-    """Everything the cast card shows under its cost about where she stands (#5018)."""
+    """Everything the cast card shows under its cost about where she stands (#5018, #3771).
+
+    The Primum lines, then any unmet surroundings restriction, then the place's warning for
+    the resonance the cast uses when none is named. ``lines_cache`` is the dict a caller
+    pricing a whole list keeps. Such a caller also passes the ``sheet`` and worn alternate
+    self's resonance (``alt_resonance``, None for none worn) it read once.
+    """
     from world.magic.services.substance import surroundings_lines  # noqa: PLC0415
 
     lines = surroundings_lines(plan)
@@ -133,5 +240,12 @@ def cast_surroundings_lines(
                 text=f"{item.restriction.name}: very heavy penalty here",
                 amount=_penalty(character),
             )
+        )
+    tests = card_place_tests(character, lines_cache)
+    if tests:
+        default = cast_resonance_for(character, technique, sheet=sheet, alt_resonance=alt_resonance)
+        lines.extend(
+            SurroundingsLine(kind=SurroundingsKind.HINT, text=text, stage=stage)
+            for text, stage in place_hint_lines(tests, default)
         )
     return lines

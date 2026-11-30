@@ -1,6 +1,6 @@
 ---
 name: fixed-overlay-reviewer
-description: Checks that a fixed or floating control a diff adds or moves leaves the content under it reachable. Use when a diff adds or changes an element positioned `fixed` (a floating action button, a docked bar, a corner portal) or changes a scrolling pane one can sit over, and when reviewing one. Catches the last control of a pane that no amount of scrolling brings out from under a button.
+description: Checks that a fixed or floating control a diff adds or moves leaves the content under it reachable. Use when a diff adds or changes an element positioned `fixed` (a floating action button, a docked bar, a corner portal) changes a scrolling pane one can sit over, or adds a block or composer row to a fixed-height column that holds a scrolling feed, and when reviewing one. Catches the last control of a pane that no amount of scrolling brings out from under a button.
 tools: Bash, Read, Grep, Glob
 model: sonnet
 ---
@@ -16,6 +16,18 @@ so on `/game` it sits over the lower right corner of the sidebar, a different
 column with its own scroll container. At the end of that scroll the button still
 covered part of the Actions grid. Component tests render in jsdom, which has no
 layout, so every one passed.
+
+## The second shape: a fixed-height column that starves its scroller
+
+The game's story column has the window's height and clips what overflows. In a
+fight on a 390px screen the battle map, the chip strip and a composer that never
+shrinks took all of it, so the feed was 0 to 73px tall (#3771). The first fix was
+measured with an empty composer and passed.
+
+When a diff adds a block to such a column, or a row to the composer, measure the
+feed at 390px with every optional row of the composer showing, in a fight. The
+feed keeps a readable height and every other control can be scrolled into view
+(`frontend/e2e/battle-map-main-view.spec.ts`).
 
 ## What to do
 

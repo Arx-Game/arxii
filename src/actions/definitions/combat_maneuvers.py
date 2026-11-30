@@ -44,6 +44,8 @@ NO_ACTION_DECLARED_MESSAGE = "You have not declared an action yet."
 _NO_SUCH_OPPONENT_MSG = "No such opponent in this encounter."
 _NO_SUCH_ALLY_MSG = "No such ally in this encounter."
 _TAUNT_ONE_TARGET_MSG = "Name one target to taunt: an opponent or an ally."
+JOINED_FIGHT_MESSAGE = "You join the fight."
+RALLY_DECLARED_MESSAGE = "You rally your ally."
 
 
 def _sheet(actor: ObjectDB) -> CharacterSheet | None:
@@ -811,7 +813,7 @@ class JoinEncounterAction(Action):
             join_encounter(encounter, sheet)
         except ValueError as err:
             return ActionResult(success=False, message=str(err))
-        return ActionResult(success=True, message="You join the fight.")
+        return ActionResult(success=True, message=JOINED_FIGHT_MESSAGE)
 
 
 @dataclass
@@ -950,7 +952,7 @@ def _resolve_resonance(resonance_id: int | None) -> Resonance | None:
 
 @dataclass
 class RallyAction(Action):
-    """Rally an ally — inspire them for the round (wraps ``declare_rally``)."""
+    """Rally an ally with the social action of this round (wraps ``declare_rally``)."""
 
     key: str = "combat_rally"
     name: str = "Rally"
@@ -985,7 +987,7 @@ class RallyAction(Action):
             declare_rally(participant, ally, resonance)
         except ValueError as err:
             return ActionResult(success=False, message=str(err))
-        return ActionResult(success=True, message="You rally your ally.")
+        return ActionResult(success=True, message=RALLY_DECLARED_MESSAGE)
 
 
 @dataclass

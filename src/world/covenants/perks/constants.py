@@ -206,6 +206,8 @@ class Situation(models.TextChoices):
       aids (cover, interpose, succor, a heal, freeing them) feeds it.
     - ``MISSION_THEME`` - the current mission carries the row's ``mission_theme``. Taking a
       mission option that carries the theme feeds it.
+    - ``PLACE_CHARGED`` - the place the holder stands in is charged with the row's affinity
+      (#3771).
     """
 
     AT_RANGE = "at_range", "At Range"
@@ -249,6 +251,7 @@ class Situation(models.TextChoices):
     )
     SOMEONE_IN_TROUBLE = "someone_in_trouble", "Someone in trouble they help"
     MISSION_THEME = "mission_theme", "What the scene is about"
+    PLACE_CHARGED = "place_charged", "A place charged with it"
 
 
 class PerkEffectKind(models.TextChoices):
@@ -397,7 +400,15 @@ SITUATION_PARAM_SPECS: dict[str, SituationParamSpec] = {
     Situation.MISSION_THEME: SituationParamSpec(
         allowed=frozenset({"mission_theme"}), required=frozenset({"mission_theme"})
     ),
+    # The affinity comes from the resonance being kindled, so no row authors one (#3771).
+    Situation.PLACE_CHARGED: SituationParamSpec(allowed=frozenset()),
 }
+
+
+#: Situations only a kindling row can use (#3771). ``PLACE_CHARGED`` takes its affinity from
+#: the resonance being kindled, so on a vow perk, rung or added effect it never holds, and
+#: those admin forms do not offer it.
+KINDLING_ONLY_SITUATIONS: frozenset[str] = frozenset({Situation.PLACE_CHARGED})
 
 
 #: Which ``TechniqueFunction`` casts can CREATE each DB-state ``Situation`` (#2640,

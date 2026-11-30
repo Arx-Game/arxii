@@ -59,11 +59,11 @@ class DeclareSocialVerbTests(TestCase):
         pool = ThreatPoolFactory()
         self.opponent = CombatOpponentFactory(encounter=self.encounter, threat_pool=pool)
 
-    def test_declare_rally_sets_maneuver(self) -> None:
+    def test_declare_rally_sets_the_rally_target(self) -> None:
         action = declare_rally(self.participant, self.ally)
-        self.assertEqual(action.maneuver, CombatManeuver.RALLY)
-        self.assertEqual(action.focused_ally_target, self.ally)
-        self.assertTrue(action.is_ready)
+        self.assertIsNone(action.maneuver)
+        self.assertEqual(action.rally_target, self.ally)
+        self.assertFalse(action.is_ready)
 
     def test_declare_demoralize_sets_maneuver(self) -> None:
         action = declare_demoralize(self.participant, self.opponent)

@@ -5,12 +5,14 @@ One entry per resonance on the caster's thread on the Gift, leading first, and t
 default as the first entry when it is not on that thread (a worn alternate self's resonance).
 The default is read from ``cast_resonance_for`` and the kindled strength from the one kindling
 read the caller hands in, so the picker can never disagree with the cast that follows it. The
-strength an entry is ranked by is ``kindled_cast_strength``, the number the kindled cast power
-term adds for it, whether or not the cast pulls. A caster with no thread on the Gift gets only
-the default entry.
+strength an entry is ranked by is ``kindled_cast_strength_here``, the number the kindled cast
+power term adds for it where she stands, whether or not the cast pulls. A caster with no
+thread on the Gift gets only the default entry. Each entry also carries the lines about a
+place that tests casts of its affinity (``place_hint_texts``, #3771).
 
 A caller listing several techniques reads the kindling once with ``kindling_by_resonance`` and
-passes it to each call, so the list costs no kindling queries per technique.
+passes it to each call, with one ``lines_cache`` dict, so the list costs no kindling or place
+queries per technique.
 """
 
 from __future__ import annotations
@@ -24,7 +26,12 @@ from world.magic.services.kindling import (
     kindled_resonances,
     kindling_context_for,
 )
-from world.magic.services.power_terms import kindled_cast_strength
+from world.magic.services.power_terms import kindled_cast_strength_here
+from world.magic.services.surroundings import (
+    card_place_tests,
+    place_hint_stage,
+    place_hint_texts,
+)
 from world.magic.specialization.services import (
     ALT_RESONANCE_UNSET,
     cast_resonance_for,
@@ -39,6 +46,7 @@ if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.magic.models import Resonance, Technique
     from world.magic.types.kindling import KindledResonance
+    from world.magic.types.place_conditions import PlaceTest
 
 
 def kindling_by_resonance(
@@ -61,7 +69,7 @@ def kindling_by_resonance(
     }
 
 
-def cast_resonance_options(
+def cast_resonance_options(  # noqa: PLR0913 - the caller hands in what it reads once per list
     # the thread handler and sheet lookups take the character
     character: ObjectDB,  # noqa: OBJECTDB_PARAM
     technique: Technique,
@@ -69,6 +77,7 @@ def cast_resonance_options(
     sheet: CharacterSheet | None = None,
     kindling: Mapping[int, KindledResonance] | None = None,
     alt_resonance: Resonance | None | object = ALT_RESONANCE_UNSET,
+    lines_cache: dict | None = None,
 ) -> list[CastResonanceOption]:
     """Every resonance a cast of ``technique`` may be worked in, the default first if off-thread.
 
@@ -80,8 +89,9 @@ def cast_resonance_options(
     highest marks none.
 
     A caller that lists several techniques passes the ``sheet`` it holds, the ``kindling``
-    it read once (``kindling_by_resonance``) and the worn alternate self's resonance
-    (``alt_resonance``, None for none worn); left out, they are read for this call alone.
+    it read once (``kindling_by_resonance``), the worn alternate self's resonance
+    (``alt_resonance``, None for none worn) and one ``lines_cache`` dict; left out, they are
+    read for this call alone.
     """
     from world.magic.services.techniques import _get_character_sheet  # noqa: PLC0415
 
@@ -106,20 +116,40 @@ def cast_resonance_options(
         return []
     if kindling is None:
         kindling = kindling_by_resonance(sheet)
-    return _options_for(resonances, default, kindling)
+    if lines_cache is None:
+        lines_cache = {}
+    strengths = [
+        _strength_here(sheet, resonance, kindling.get(resonance.pk), lines_cache)
+        for resonance in resonances
+    ]
+    tests = card_place_tests(character, lines_cache)
+    return _options_for(resonances, default, kindling, strengths, tests)
+
+
+def _strength_here(
+    sheet: CharacterSheet,
+    resonance: Resonance,
+    answer: KindledResonance | None,
+    lines_cache: dict,
+) -> int:
+    """The cast power ``resonance`` adds where she stands, read once per ``lines_cache``."""
+    if answer is None:
+        return 0
+    key = ("kindled_cast_strength", sheet.pk, resonance.pk)
+    if key not in lines_cache:
+        lines_cache[key] = kindled_cast_strength_here(sheet, answer)
+    return lines_cache[key]
 
 
 def _options_for(
     resonances: list[Resonance],
     default: Resonance | None,
     kindling: Mapping[int, KindledResonance],
+    strengths: list[int],
+    tests: list[PlaceTest],
 ) -> list[CastResonanceOption]:
     answers = [kindling.get(resonance.pk) for resonance in resonances]
     tiers = [answer.tier if answer is not None else None for answer in answers]
-    strengths = [
-        kindled_cast_strength(resonance, tier)
-        for resonance, tier in zip(resonances, tiers, strict=True)
-    ]
     default_index = next(
         (i for i, resonance in enumerate(resonances) if default and resonance.pk == default.pk),
         None,
@@ -134,6 +164,8 @@ def _options_for(
             reasons=answers[i].reasons if answers[i] is not None and tiers[i] is not None else (),
             stronger=stronger[i],
             adds_corruption=resonance.affinity.corruption_coefficient > 0,
+            place_hints=place_hint_texts(tests, resonance),
+            place_hint_stage=place_hint_stage(tests, resonance),
         )
         for i, resonance in enumerate(resonances)
     ]

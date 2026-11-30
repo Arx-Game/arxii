@@ -19,6 +19,7 @@ from world.combat.constants import (
 from world.combat.models import CombatParticipant, CombatRoundAction
 from world.combat.services.combos.combo_outcome import _apply_combo_rider
 from world.combat.services.declarations.charge import _resolve_charge_movement
+from world.combat.services.declarations.rally import _resolve_rally, rally_survives
 from world.combat.services.npc.windup import _apply_windup_interception_rider
 from world.combat.services.rounds.maneuvers import _STANDALONE_MANEUVER_RESOLVERS
 from world.combat.services.techniques.allegiance_break import _attempt_allegiance_breaks_for_action
@@ -186,6 +187,24 @@ def _resolve_pc_action(
     action: CombatRoundAction,
     offense_check_fn: PerformCheckFn | None = None,
 ) -> ActionOutcome:
+    """A PC's turn: the main action, then the Rally that takes their social action (#3771).
+
+    The Rally resolves whatever became of the main action (a fizzle or a stopped cast), unless
+    that action left the rallier unable to act. The outcome returned is the main action's.
+    """
+    from world.vitals.services import can_act  # noqa: PLC0415
+
+    outcome = _resolve_pc_main_action(participant, action, offense_check_fn)
+    if rally_survives(action) and can_act(participant.character_sheet):
+        _resolve_rally(participant, action)
+    return outcome
+
+
+def _resolve_pc_main_action(
+    participant: CombatParticipant,
+    action: CombatRoundAction,
+    offense_check_fn: PerformCheckFn | None = None,
+) -> ActionOutcome:
     """Resolve a single PC's focused action during round resolution.
 
     For non-combo actions, derives the offense_check_type from the declared
@@ -238,7 +257,7 @@ def resolve_pc_technique(
 ) -> ActionOutcome:
     """Resolve a PC's declared technique at its declared target (the attack half).
 
-    ``_resolve_pc_action`` reaches it after the maneuver dispatch; a waiting strike
+    ``_resolve_pc_main_action`` reaches it after the maneuver dispatch; a waiting strike
     (#4608) calls it directly when it fires, so defenses, ramparts, fatigue, anima and
     the log line behave exactly as for any attack. Reach is re-checked live first: a
     target out of reach fizzles for free.

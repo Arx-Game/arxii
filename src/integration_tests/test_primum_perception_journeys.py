@@ -9,6 +9,7 @@ without a Magesight check. Names are invented.
 
 from __future__ import annotations
 
+from django.test import tag
 from django.urls import reverse
 from rest_framework import status
 
@@ -42,7 +43,7 @@ from world.magic.factories import (
     ensure_canonical_affinities,
     seed_primum_tuning,
 )
-from world.magic.models import Affinity, PrimumSighting
+from world.magic.models import Affinity, PlacePrimum, PrimumSighting
 from world.magic.services.primum_perception import perceived_substance_ids
 from world.magic.tests._cache_isolation import ResonanceCacheIsolationMixin
 from world.scenes.factories import SceneFactory
@@ -184,9 +185,9 @@ class _Magesight(ResonanceCacheIsolationMixin, JourneyCase):
         sheet = sheet or self.sheet
         return {
             s.substance.name
-            for s in PrimumSighting.objects.filter(character_sheet=sheet).select_related(
-                "substance"
-            )
+            for s in PrimumSighting.objects.filter(
+                character_sheet=sheet, substance__isnull=False
+            ).select_related("substance")
         }
 
 
@@ -220,6 +221,45 @@ class SensingPrimumThroughACheck(_Magesight):
         self.cast_magesight("Success")
 
         self.assertEqual(self.sensed(), {"embers"})
+
+
+class BeingToldWhatSheSenses(_Magesight):
+    def assertOnlyMiraReads(self, line: str, told: str) -> None:  # noqa: N802
+        self.assertIn(line, told)
+        self.assertNotIn(line, self.said(self.tomas))
+        self.assertFalse(any(line in row for row in self.mailbox(self.tomas).rows))
+
+    @tag("regression")
+    def test_a_web_cast_tells_the_caster_alone_what_she_senses(self) -> None:
+        """Regression for #3771. The check's sentence reaches the caster and nobody else."""
+        with self.captureOnCommitCallbacks(execute=True):
+            self.cast_magesight("Success")
+
+        self.assertOnlyMiraReads("You sense stone Primum.", self.said(self.mira))
+
+    @tag("regression")
+    def test_a_typed_cast_tells_the_caster_what_she_senses(self) -> None:
+        """Regression for #3771. Telnet reads the sentence with the cast's own answer."""
+        outcome = CheckOutcomeFactory(name="Success")
+        with force_check_outcome(outcome), self.captureOnCommitCallbacks(execute=True):
+            told = self.telnet(self.mira, "cast Magesight")
+        # Lines sent on commit land after the command returns.
+        told = f"{told}\n{self.said(self.mira)}"
+
+        self.assertOnlyMiraReads("You sense stone Primum.", told)
+
+    @tag("regression")
+    def test_a_place_holding_nothing_says_so_to_the_caster(self) -> None:
+        """Regression for #3771. A check that names nothing still answers."""
+        for row in PlacePrimum.objects.filter(room_profile=self.profile):
+            row.delete()
+
+        with self.captureOnCommitCallbacks(execute=True):
+            self.cast_magesight("Success")
+
+        self.assertOnlyMiraReads(
+            "You sense nothing here: there is no Primum and no resonance.", self.said(self.mira)
+        )
 
 
 class WhatSheSensesLastsWhileSheStays(_Magesight):

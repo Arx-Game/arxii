@@ -30,6 +30,7 @@ if TYPE_CHECKING:
         Technique,
         Thread,
     )
+    from world.magic.types.kindling import KindledResonance
     from world.magic.types.personalization import PricePayment
 
 
@@ -735,26 +736,57 @@ def kindled_cast_strength(resonance: Resonance, tier: KindledStrengthTier | None
     return scale_by_kindled_boost(resonance, tier.cast_power)
 
 
+def kindled_cast_strength_here(sheet: CharacterSheet, answer: KindledResonance) -> int:
+    """``kindled_cast_strength`` of one kindling answer, where the character stands (#3771).
+
+    The part a charged place adds (``tier`` over ``unplaced_tier``) counts at her share of the
+    resonance's affinity there (``place_share_percent``). The rest counts in full, and so
+    does the whole strength where the place adds no share.
+    """
+    from world.magic.services.resonance_charge import (  # noqa: PLC0415
+        place_share_percent,
+        scale_place_part,
+    )
+
+    resonance = answer.resonance
+    strength = kindled_cast_strength(resonance, answer.tier)
+    if answer.tier == answer.unplaced_tier:
+        return strength
+    share = place_share_percent(sheet, resonance.affinity)
+    if share is None:
+        return strength
+    unplaced = kindled_cast_strength(resonance, answer.unplaced_tier)
+    return scale_place_part(unplaced, strength, share)
+
+
 def kindled_cast_power_term(ctx: PowerTermContext) -> int:
     """A cast worked in a kindled resonance is stronger, and more for an Abyssal one (#5231).
 
     Adds ``kindled_cast_strength`` of the cast's resonance, whether or not the cast pulls a
     thread: kindling's other benefits (giving in, Dig deep) stack with a pull the same way, so
-    stacking is the rule and staff tune ``cast_power``. 0 for a cast with no resonance or one
-    that is not kindled. The strength is scaled by the worth the cast's affinity check gave it
-    (#5308).
+    stacking is the rule and staff tune ``cast_power``. 0 for a cast with no resonance, one
+    she does not hold or one that is not kindled. In a charged place the part the place adds
+    counts at her share there (``kindled_cast_strength_here``, #3771). The strength is scaled
+    by the worth the cast's affinity check gave it (#5308).
     """
     from world.combat.round_context import CombatRoundContext  # noqa: PLC0415
-    from world.magic.services.kindling import kindled_strength_now  # noqa: PLC0415
+    from world.magic.services.kindling import (  # noqa: PLC0415
+        active_mission_for,
+        holds_resonance,
+        kindled_for,
+        kindling_context_for,
+    )
 
-    if ctx.cast_resonance is None:
+    if ctx.cast_resonance is None or not holds_resonance(ctx.sheet, ctx.cast_resonance):
         return 0
     # In a fight the cast's own round context is the resolution: no second lookup of it.
-    resolution = ctx.situation_ctx if isinstance(ctx.situation_ctx, CombatRoundContext) else None
-    strength = kindled_cast_strength(
-        ctx.cast_resonance,
-        kindled_strength_now(ctx.sheet, ctx.cast_resonance, resolution=resolution),
-    )
+    if isinstance(ctx.situation_ctx, CombatRoundContext):
+        resolution, mission = ctx.situation_ctx, active_mission_for(ctx.sheet)
+    else:
+        context = kindling_context_for(ctx.sheet)
+        resolution, mission = context.resolution, context.mission
+    answer = kindled_for(ctx.sheet, ctx.cast_resonance, resolution=resolution, mission=mission)
+    strength = kindled_cast_strength_here(ctx.sheet, answer)
     return strength * ctx.resonance_worth_percent // FULL_WORTH_PERCENT
 
 

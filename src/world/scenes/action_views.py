@@ -6,7 +6,7 @@ from http import HTTPMethod
 from typing import TYPE_CHECKING, Any
 
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db.models import Exists, OuterRef, QuerySet
+from django.db.models import Exists, OuterRef, Q, QuerySet
 from django.shortcuts import get_object_or_404
 from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.utils import OpenApiParameter, extend_schema, inline_serializer
@@ -120,6 +120,21 @@ def _respond_error_detail(exc: ValueError) -> str:
 
 class SceneActionRequestPagination(PageNumberPagination):
     page_size = 20
+
+
+def _running_scenes(initiator_persona: Persona) -> QuerySet[Scene]:
+    """The running scenes a client may name for this persona's action or cast.
+
+    Only the scene in the character's room, or one with no room to stand in, as posing
+    treats it (#3771).
+    """
+    room_id = initiator_persona.character_sheet.character.db_location_id
+    return Scene.objects.filter(Q(location__isnull=True) | Q(location_id=room_id), is_active=True)
+
+
+def _scene_not_found() -> Response:
+    """The answer for a scene the caller cannot act in, the same as for one that is not running."""
+    return Response({"detail": "Active scene not found."}, status=status.HTTP_404_NOT_FOUND)
 
 
 class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
@@ -453,14 +468,6 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
         self._validate_cardinality(action_key, target_ids)
         self._reject_treatment_fields_for_non_treat(action_key, serializer)
 
-        try:
-            scene = Scene.objects.get(pk=scene_id, is_active=True)
-        except Scene.DoesNotExist:
-            return Response(
-                {"detail": "Active scene not found."},
-                status=status.HTTP_404_NOT_FOUND,
-            )
-
         # Caller must explicitly specify which persona initiates the action.
         if initiator_persona_id not in persona_ids:
             return Response(
@@ -473,6 +480,10 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
         # worn alt/mask (mirrors the hostile-dispatch path below and telnet).
         selected_initiator = get_object_or_404(Persona, pk=initiator_persona_id)
         initiator_persona = active_persona_for_sheet(selected_initiator.character_sheet)
+        try:
+            scene = _running_scenes(initiator_persona).get(pk=scene_id)
+        except Scene.DoesNotExist:
+            return _scene_not_found()
 
         primary_id = target_ids[0] if target_ids else None
         target_persona = (
@@ -816,14 +827,6 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
                 payers=pull_data.get("payer_map", {}),
             )
 
-        try:
-            scene = Scene.objects.get(pk=scene_id, is_active=True)
-        except Scene.DoesNotExist:
-            return Response(
-                {"detail": "Active scene not found."},
-                status=status.HTTP_404_NOT_FOUND,
-            )
-
         if initiator_persona_id not in persona_ids:
             return Response(
                 {"detail": _INITIATOR_NOT_FOUND_DETAIL},
@@ -832,6 +835,10 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
         # Same worn-face derivation as the action-request create path (#981).
         selected_initiator = get_object_or_404(Persona, pk=initiator_persona_id)
         initiator_persona = active_persona_for_sheet(selected_initiator.character_sheet)
+        try:
+            scene = _running_scenes(initiator_persona).get(pk=scene_id)
+        except Scene.DoesNotExist:
+            return _scene_not_found()
 
         target_persona: Persona | None = None
         if target_persona_id is not None:

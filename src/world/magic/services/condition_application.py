@@ -10,8 +10,11 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from functools import partial
 import logging
 from typing import TYPE_CHECKING, Any
+
+from django.db import transaction
 
 from world.checks.services import difficulty_points, perform_check_with_modifiers
 from world.conditions.services import (
@@ -40,6 +43,7 @@ if TYPE_CHECKING:
 
     from evennia.objects.models import ObjectDB
 
+    from world.character_sheets.models import CharacterSheet
     from world.checks.types import ExtraTraitTerm
     from world.magic.models.techniques import Technique
     from world.scenes.models import Scene
@@ -465,6 +469,8 @@ class _TreatmentContext:
     scene: Scene
     candidate_threads: list
     eff_intensity: int
+    #: The cast technique's name, which a patient reads (#3771).
+    technique_name: str
 
 
 def _treat_technique_target(*, row: Any, target: ObjectDB, context: _TreatmentContext) -> Any:
@@ -482,6 +488,9 @@ def _treat_technique_target(*, row: Any, target: ObjectDB, context: _TreatmentCo
         treatment, target, target_sheet, context.candidate_threads
     )
     if bond_thread is _BOND_NOT_FOUND:
+        from world.conditions.exceptions import NoSupportingBondThread  # noqa: PLC0415
+
+        _tell_treatment_refusal(context.caster_sheet, NoSupportingBondThread.user_message)
         return None
     return _perform_treatment_for_target(
         treatment=treatment,
@@ -493,6 +502,7 @@ def _treat_technique_target(*, row: Any, target: ObjectDB, context: _TreatmentCo
         bond_thread=bond_thread,
         power_intensity=context.eff_intensity,
         mend_cap_fraction=row.mend_cap_fraction,
+        treated_with=context.technique_name,
     )
 
 
@@ -562,7 +572,9 @@ def apply_technique_treatments(  # noqa: PLR0913 - cohesive condition-applicatio
     # get_treatment_candidates' candidate_threads pattern).
     candidate_threads = list(Thread.objects.filter(owner=caster_sheet, retired_at__isnull=True))
 
-    treatment_context = _TreatmentContext(caster_sheet, scene, candidate_threads, eff_intensity)
+    treatment_context = _TreatmentContext(
+        caster_sheet, scene, candidate_threads, eff_intensity, technique.name
+    )
     results: list = []
     for row in rows:
         if success_level < row.minimum_success_level:
@@ -650,6 +662,15 @@ def _resolve_treatment_bond_thread(
     return bond_thread
 
 
+def _tell_treatment_refusal(caster_sheet: CharacterSheet, user_message: str) -> None:
+    """Tell the caster why a treatment their cast carried did nothing (#3771).
+
+    ``user_message`` is the refusal's own safe line (``TreatmentError.user_message``),
+    sent once the cast commits.
+    """
+    transaction.on_commit(partial(caster_sheet.character.msg, user_message))
+
+
 def _perform_treatment_for_target(  # noqa: PLR0913
     *,
     treatment: Any,
@@ -661,6 +682,7 @@ def _perform_treatment_for_target(  # noqa: PLR0913
     bond_thread: Any,
     power_intensity: int = 0,
     mend_cap_fraction: Decimal | None = None,
+    treated_with: str = "",
 ) -> Any:
     """Perform a single treatment on a target, catching ``TreatmentError``.
 
@@ -678,10 +700,12 @@ def _perform_treatment_for_target(  # noqa: PLR0913
         mend_cap_fraction: The payload row's share of a wound's damage this
             treatment may heal it to (#4600), forwarded to ``perform_treatment``.
             ``None`` means the never-to-full ceiling.
+        treated_with: The technique name a patient reads when a place condition moves.
 
     Returns:
         The ``TreatmentOutcome`` on success, or ``None`` if the treatment
-        raised a ``TreatmentError`` (logged as a warning, no re-raise).
+        raised a ``TreatmentError``: logged as a warning and told to the caster
+        (#3771), no re-raise.
     """
     from world.conditions.exceptions import TreatmentError  # noqa: PLC0415
     from world.conditions.services import perform_treatment  # noqa: PLC0415
@@ -698,6 +722,7 @@ def _perform_treatment_for_target(  # noqa: PLR0913
             power_intensity=power_intensity,
             technique_driven=True,
             mend_cap_fraction=mend_cap_fraction,
+            treated_with=treated_with,
         )
     except TreatmentError as exc:
         logger.warning(
@@ -706,4 +731,5 @@ def _perform_treatment_for_target(  # noqa: PLR0913
             target,
             exc,
         )
+        _tell_treatment_refusal(caster_sheet, exc.user_message)
         return None

@@ -13,7 +13,6 @@
  *                      CombatTurnPanel knows both.
  *
  * Deferred (not in this phase):
- * - `onCommitPulls` — wired by the combat panel in Phase 7 (CombatTurnPanel).
  * - `onSubmit` — wired by the combat panel in Phase 7.
  * - Real target picker with combatants list — deferred to Phase 7.
  */
@@ -23,12 +22,22 @@ import { Flame } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAvailableActionsQuery } from '@/scenes/actionQueries';
 import { SurroundingsLines } from '@/magic/components/SurroundingsLines';
+import { surroundingsForPick } from '@/magic/surroundingsForPick';
 import type { CastPreview, PlayerAction } from '@/scenes/actionTypes';
-import { useCharacterResonances } from '@/magic/queries';
+import { useCharacterResonances, useThreads } from '@/magic/queries';
 import { ThreadPullPicker } from '@/magic/components/threads/ThreadPullPicker';
 import { PullBurnInput } from '@/magic/components/threads/PullBurnInput';
 import { burnStrainUnits, effectiveBurn, type StrainBurn } from '@/magic/burn';
-import type { ApplicablePullsRequest } from '@/magic/types';
+import {
+  keepOneTier,
+  picksOf,
+  pullFromPicks,
+  pullWithPayer,
+  type PullLookup,
+  type TierPicks,
+} from '@/magic/pullSelection';
+import type { PullSelection } from '@/magic/components/threads/ThreadPullDialog';
+import type { ApplicablePullsRequest, CastResonanceOption } from '@/magic/types';
 import type {
   ActionContext,
   CastPosition,
@@ -85,6 +94,11 @@ export interface ActionDeclarationCardProps {
   /** Setter for the lifted position selection state. */
   onCastPositionChange?: (next: CastPosition) => void;
   /**
+   * The resonance the player picked to work the cast in (#5231), or null for her usual one.
+   * The cost preview shows the place's warnings for that pick (#3771).
+   */
+  castResonanceId?: number | null;
+  /**
    * Strain slider max (#3446) — ParticipantSerializer.available_strain,
    * threaded by YourTurn. Omitted = no strain control rendered (the scene
    * ActionPanel carries its own slider; passive slots never overcommit).
@@ -98,11 +112,22 @@ export interface ActionDeclarationCardProps {
    */
   strainBurn?: StrainBurn;
   /**
+   * The round's thread pull, owned by the caller that sends it (#3771): the Thread Pulls
+   * list shows it and writes it, once a technique is chosen. Omitted (a passive card, whose
+   * declaration carries no pull), the card offers none.
+   */
+  threadPull?: ThreadPullBinding;
+  /**
    * A pick shown first in the action pick row, ahead of the techniques (combat's Strike,
    * #4858). Picked, its panel sits directly under the row and the technique-only sections
    * (effort, cost, thread pulls) step aside; the target selection stays shared.
    */
   leadingPick?: LeadingPick;
+}
+
+export interface ThreadPullBinding {
+  selection: PullSelection | null;
+  onChange: (update: (current: PullSelection | null) => PullSelection | null) => void;
 }
 
 export interface LeadingPick {
@@ -660,7 +685,15 @@ function ICChip({ intensity, control }: ICChipProps) {
 // modifiers (Dig deep, Fury) included, so the card never estimates them.
 // ---------------------------------------------------------------------------
 
-function CostPreview({ preview }: { preview: CastPreview }) {
+function CostPreview({
+  preview,
+  resonanceOptions,
+  castResonanceId,
+}: {
+  preview: CastPreview;
+  resonanceOptions: CastResonanceOption[];
+  castResonanceId: number | null;
+}) {
   return (
     <div className="space-y-0.5">
       <p
@@ -673,7 +706,9 @@ function CostPreview({ preview }: { preview: CastPreview }) {
       >
         Cost: {preview.effective_anima_cost} anima
       </p>
-      <SurroundingsLines lines={preview.surroundings ?? []} />
+      <SurroundingsLines
+        lines={surroundingsForPick(preview.surroundings ?? [], resonanceOptions, castResonanceId)}
+      />
     </div>
   );
 }
@@ -712,7 +747,9 @@ export function ActionDeclarationCard({
   strainMax,
   strainPreview,
   strainBurn,
+  threadPull,
   leadingPick,
+  castResonanceId = null,
 }: ActionDeclarationCardProps) {
   // Fetch available techniques for this character.
   const { data, isLoading } = useAvailableActionsQuery(characterId);
@@ -723,11 +760,17 @@ export function ActionDeclarationCard({
     (a) => a.ref.technique_id !== null && !a.enchants_strike
   );
   // What the chosen cast would run at, from the server (#4799).
-  const castPreview =
-    techniques.find((a) => a.ref.technique_id === actionContext.techniqueId)?.cast_preview ?? null;
+  const chosenCast = techniques.find((a) => a.ref.technique_id === actionContext.techniqueId);
+  const castPreview = chosenCast?.cast_preview ?? null;
+  const castResonanceOptions = chosenCast?.cast_resonance_options ?? [];
 
-  // Thread pull state (local — Phase 7 can lift or add onPullsChange prop)
-  const [selectedPulls, setSelectedPulls] = useState<Record<number, 0 | 1 | 2 | 3>>({});
+  // Thread pull picks: the paid ones are the caller's pull; only the tier-0 rows she has
+  // clicked are the card's own.
+  const [passivePulls, setPassivePulls] = useState<TierPicks>({});
+  const selectedPulls: TierPicks = {
+    ...passivePulls,
+    ...picksOf(threadPull?.selection ?? null),
+  };
   const [showInapplicable, setShowInapplicable] = useState(false);
   const [revertNotice, setRevertNotice] = useState<string | null>(null);
 
@@ -739,6 +782,30 @@ export function ActionDeclarationCard({
     if (!resonances) return {};
     return Object.fromEntries(resonances.map((cr) => [cr.resonance, cr.balance ?? 0]));
   }, [resonances]);
+
+  // The threads and payer names a pull is described with.
+  const { data: threadsData } = useThreads({ enabled: characterSheetId > 0 });
+  const pullLookup = useMemo<PullLookup>(
+    () => ({
+      threadById: new Map((threadsData?.results ?? []).map((thread) => [thread.id, thread])),
+      nameOf: (id) => resonances?.find((cr) => cr.resonance === id)?.resonance_name,
+    }),
+    [threadsData, resonances]
+  );
+
+  function handlePullsChange(next: TierPicks) {
+    // A locked declaration keeps its pull, as the pull dialog's buttons do.
+    if (readOnly) return;
+    const { picks, notice } = keepOneTier(selectedPulls, next);
+    if (notice) setRevertNotice(notice);
+    setPassivePulls(Object.fromEntries(Object.entries(picks).filter(([, tier]) => tier === 0)));
+    threadPull?.onChange((current) => pullFromPicks(current, picks, pullLookup));
+  }
+
+  function handlePayer(threadId: number, resonanceId: number | null) {
+    if (readOnly) return;
+    threadPull?.onChange((current) => pullWithPayer(current, threadId, resonanceId, pullLookup));
+  }
 
   // Build applicable-pulls context from current card state.
   //
@@ -814,7 +881,13 @@ export function ActionDeclarationCard({
 
   const renderTechniqueDetail = () => {
     if (castPreview) {
-      return <CostPreview preview={castPreview} />;
+      return (
+        <CostPreview
+          preview={castPreview}
+          resonanceOptions={castResonanceOptions}
+          castResonanceId={castResonanceId}
+        />
+      );
     }
     if (hasTechnique) {
       return <p className="text-xs text-muted-foreground">Cost unavailable</p>;
@@ -983,7 +1056,7 @@ export function ActionDeclarationCard({
       {!leadingPicked && <Section label="Cost">{renderTechniqueDetail()}</Section>}
 
       {/* Thread pulls section — Phase 6.4 */}
-      {!leadingPicked && (
+      {!leadingPicked && threadPull && hasTechnique && (
         <Section label="Thread Pulls">
           {/* Auto-revert notice */}
           {revertNotice && (
@@ -996,7 +1069,10 @@ export function ActionDeclarationCard({
               characterSheetId={characterSheetId}
               actionContext={pullsContext}
               selectedPulls={selectedPulls}
-              onPullsChange={setSelectedPulls}
+              onPullsChange={handlePullsChange}
+              payers={threadPull.selection?.payers}
+              onPayerChange={handlePayer}
+              onPayerResolve={handlePayer}
               showInapplicable={showInapplicable}
               onToggleInapplicable={setShowInapplicable}
               onAutoRevertNotice={setRevertNotice}

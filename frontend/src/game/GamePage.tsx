@@ -29,6 +29,7 @@ import { EventsSidebarPanel } from '@/events/components/EventsSidebarPanel';
 import { useEncounterForScene, combatKeys } from '@/combat/queries';
 import { CombatRail } from '@/combat/components/CombatRail';
 import { KindledResonancesPanel } from '@/magic/components/KindledResonancesPanel';
+import { OwnConditionsPanel } from '@/conditions/components/OwnConditionsPanel';
 import { CombatMainMap } from '@/combat/components/CombatMainMap';
 import { CombatPickProvider } from '@/combat/CombatPickContext';
 import { useBattleForSceneQuery } from '@/battles/queries';
@@ -250,7 +251,20 @@ function GameRightSidebar({
             {/* #5124 Your resonances: in a scene with no fight rail (the rail carries its own). */}
             {sceneData && !showCombatRail && activeCharacterId && (
               <div className="mt-2">
-                <KindledResonancesPanel characterSheetId={activeCharacterId} />
+                <KindledResonancesPanel
+                  characterSheetId={activeCharacterId}
+                  refreshKey={roomData?.id ?? null}
+                />
+              </div>
+            )}
+            {/* #3771 Your conditions, with or without a scene: a place lays them on arrival.
+                The combat rail's turn lists them itself. */}
+            {!showCombatRail && activeCharacterId && (
+              <div className="mt-2">
+                <OwnConditionsPanel
+                  characterId={activeCharacterId}
+                  refreshKey={roomData?.id ?? null}
+                />
               </div>
             )}
             {sceneData && showCombatRail && (
@@ -434,7 +448,7 @@ function GameCenter({ sceneId, accountId, gameWindow, mapEncounterId }: GameCent
       {sceneId && <ConsentPrompt sceneId={sceneId} />}
       {sceneId && <AnimaRitualEndorsementCard sceneId={sceneId} />}
       {sceneId && mapEncounterId ? (
-        <CombatMainMap sceneId={Number(sceneId)} encounterId={mapEncounterId} />
+        <CombatMainMap sceneId={Number(sceneId)} encounterId={mapEncounterId} yieldsHeight />
       ) : null}
       <GameWindow {...gameWindow} draftScopePrefix={`account:${accountId}`} />
       {sceneId && <ActionPanel sceneId={sceneId} />}

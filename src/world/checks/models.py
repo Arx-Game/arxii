@@ -659,15 +659,15 @@ class ConsequenceEffect(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         ),
     )
 
-    # REVEAL_PRIMUM (#5125): how much of the Primum in the room the character perceives.
+    # REVEAL_PRIMUM (#5125, #3771): how much of the Primum and charge in the room she perceives.
     primum_reveal = models.CharField(
         max_length=12,
         choices=PrimumRevealScope.choices,
         blank=True,
         default="",
         help_text=(
-            "REVEAL_PRIMUM: how much of the Primum in the place the character perceives. "
-            "The strongest substance only, or every substance."
+            "REVEAL_PRIMUM: how much of the Primum and charge in the place the character "
+            "perceives. The strongest substance and resonance only, or every one."
         ),
     )
 

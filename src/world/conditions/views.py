@@ -330,7 +330,8 @@ class CharacterConditionsViewSet(CharacterContextMixin, viewsets.ViewSet):
         """
         Get character's active conditions.
 
-        Returns all conditions on the character, sorted by display priority.
+        Returns the conditions on the character that they know of (``is_aware``),
+        sorted by display priority.
         """
         character = self._get_character(request)
         if not character:
@@ -339,10 +340,14 @@ class CharacterConditionsViewSet(CharacterContextMixin, viewsets.ViewSet):
                 status=status.HTTP_404_NOT_FOUND,
             )
 
-        conditions = get_active_conditions(character).order_by(
-            "-condition__display_priority",
-            "condition__category__display_order",
-            "condition__name",
+        conditions = (
+            get_active_conditions(character)
+            .filter(is_aware=True)
+            .order_by(
+                "-condition__display_priority",
+                "condition__category__display_order",
+                "condition__name",
+            )
         )
 
         return Response(
@@ -368,7 +373,9 @@ class CharacterConditionsViewSet(CharacterContextMixin, viewsets.ViewSet):
             )
 
         conditions = list(
-            get_active_conditions(character).order_by(
+            get_active_conditions(character)
+            .filter(is_aware=True)
+            .order_by(
                 "-condition__display_priority",
                 "condition__category__display_order",
                 "condition__name",
@@ -409,7 +416,8 @@ class CharacterConditionsViewSet(CharacterContextMixin, viewsets.ViewSet):
         Get conditions visible to observers.
 
         Used when viewing another character's visible conditions.
-        Only returns conditions with is_visible_to_others=True.
+        Only returns conditions with is_visible_to_others=True. A player observing
+        their own character is not shown one the character does not know of.
 
         Query params:
             target_id: ID of the character being observed (via filterset)
@@ -449,6 +457,8 @@ class CharacterConditionsViewSet(CharacterContextMixin, viewsets.ViewSet):
                 "condition__name",
             )
         )
+        if target.pk in {owned.pk for owned in request.user.get_available_characters()}:
+            conditions = conditions.filter(is_aware=True)
 
         return Response(ConditionInstanceObserverSerializer(conditions, many=True).data)
 
@@ -467,9 +477,9 @@ class ConditionInstanceViewSet(mixins.RetrieveModelMixin, viewsets.GenericViewSe
 
     Scoping mirrors ``CharacterConditionsViewSet``: a requester may only
     see condition instances whose target is one of the characters they
-    actively play (``request.user.get_available_characters()``). Instances
-    on characters the requester doesn't own are excluded from the queryset,
-    so retrieving them yields 404 (queryset-scoped, like the list view).
+    actively play (``request.user.get_available_characters()``) and that the
+    character knows of (``is_aware``). Any other instance is excluded from the
+    queryset, so retrieving it yields 404 (queryset-scoped, like the list view).
     """
 
     pagination_class = None  # 2026-07 audit: opt out of default paginator (ADR-0138)
@@ -483,11 +493,13 @@ class ConditionInstanceViewSet(mixins.RetrieveModelMixin, viewsets.GenericViewSe
         return {**super().get_serializer_context(), GEAR_SOURCE_CONTEXT_KEY: True}
 
     def get_queryset(self) -> QuerySet[ConditionInstance]:
-        """Scope to instances on characters the requester actively plays."""
+        """Scope to known instances on characters the requester actively plays."""
         owned_character_ids = [
             character.id for character in self.request.user.get_available_characters()
         ]
-        return ConditionInstance.objects.filter(target_id__in=owned_character_ids).select_related(
+        return ConditionInstance.objects.filter(
+            target_id__in=owned_character_ids, is_aware=True
+        ).select_related(
             "condition",
             "condition__category",
             "current_stage",

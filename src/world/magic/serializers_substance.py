@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from rest_framework import serializers
 
+from world.magic.constants import PlaceStage
+
 
 class SurroundingsLineSerializer(serializers.Serializer):
     """One line the cast card shows under its cost about where she stands (#5018)."""
@@ -20,6 +22,12 @@ class SurroundingsLineSerializer(serializers.Serializer):
     anima = serializers.IntegerField(read_only=True)
     detail = serializers.CharField(
         read_only=True, help_text="A call-up line's right-hand cost; blank otherwise."
+    )
+    stage = serializers.ChoiceField(
+        choices=PlaceStage.choices,
+        allow_null=True,
+        read_only=True,
+        help_text="A hint line about a place that tests casts: the stage it speaks about.",
     )
 
 

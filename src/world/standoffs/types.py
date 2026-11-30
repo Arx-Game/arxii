@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from world.checks.types import CheckResult
+    from world.magic.types.place_conditions import PlaceResist
     from world.magic.types.techniques import SoulfrayWarning
     from world.standoffs.models import StandoffReveal
 
@@ -31,6 +32,8 @@ class StandoffActionResult:
     # Set when a display stopped at the Soulfray checkpoint; the press may be re-sent
     # with ``confirm_soulfray_risk`` to accept it.
     soulfray_warning: SoulfrayWarning | None = None
+    # What a place did to a display's cast (#3771): sent to the caster after the room line.
+    place_resists: tuple[PlaceResist, ...] = ()
 
 
 @dataclass(frozen=True)

@@ -37,6 +37,7 @@ from world.magic.constants import (
     ALTERATION_TIER_CAPS,
     AnimaContributionKind,
     GlimpseTagAxis,
+    PlaceStage,
     PreparedByRole,
     RestrictionKind,
     TargetKind,
@@ -1935,6 +1936,10 @@ class PayerOptionSerializer(serializers.Serializer):
     )
     # True for the one option a kindled boost makes the strongest read on this thread.
     stronger = serializers.BooleanField()
+    # The warning when a place tests this resonance's affinity here; blank otherwise (#3771).
+    place_hint = serializers.CharField(allow_blank=True)
+    # The stage that warning speaks about, which the web colours it by.
+    place_hint_stage = serializers.ChoiceField(choices=PlaceStage.choices, allow_null=True)
 
 
 class ThreadPayerPreviewSerializer(serializers.Serializer):

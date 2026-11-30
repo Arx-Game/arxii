@@ -68,6 +68,19 @@ Scene management interface for RP (roleplay) scenes with filtering, viewing, and
   include the position and feature so two stunts never share a key. `fetchAvailableActions` asks for
   `page_size=100`. The battle map's feature layer and `GMFeatureControls` are described in
   `docs/systems/areas.md`, "Features and stunts".
+- **Place state refresh** (#3771): `refreshPlaceState` (`frontend/src/conditions/queries.ts`)
+  re-reads her own conditions, the castable techniques and the available actions. It runs on a
+  move to another room (`useGameSocket`), on a text frame tagged `conditions_changed`, and after
+  a cast, a Break Free or a Rally. `ActionPanel` also re-reads the castable list when a technique's
+  card opens, and the card draws the freshest copy of the picked technique. A move to another
+  room also marks the kindled resonances stale (`refreshKindledResonances`), mounted or not.
+  Both refreshes go through `readAgain` (`frontend/src/lib/readAgain.ts`), which cancels a read
+  that is still running before it invalidates: an invalidate alone reuses a first read that has
+  no data yet and keeps its answer from before the change.
+  "Your conditions" (`OwnConditionsPanel`) is mounted by `GamePage` and `SceneDetailPage` while no
+  combat rail shows, and by `CombatTurnPanel` for a watcher, a standoff and a concluded fight.
+  The combat turn (`YourTurn`) names every condition on her own participant row, with Break Free
+  where it allows one.
 - **`ActionResult.tsx`**: Action result display
 - **`ConsentPrompt.tsx`**: Consent prompt for scene actions. An `anima_ritual` request reads "<Name> asks you to take part in their ritual." followed by the request's `ritual_partner_effect` (#5181). The persona menu's scene group offers "Anima ritual" against the chosen persona only when the menu payload's `anima_ritual_available` is true (the viewer has a ritual set up and has not performed it in the scene); a race still shows the server's own refusal sentence.
 - **`PersonaMenu.tsx`** (#4030): The one action menu for a persona — right-click
@@ -80,6 +93,9 @@ Scene management interface for RP (roleplay) scenes with filtering, viewing, and
   (`frontend/src/game/persona-menu/personaMenuApi.ts`) — no client-side `canX`
   gating and no scene cache read for availability. Replaces the scene-bound
   `PersonaContextMenu` and the never-wired `EntityContextMenu`.
+  The `rally` item (#3771) carries the target's visible conditions and opens `RallyDialog`, which
+  dispatches the registry action `rally` with `{target: <persona id>, condition_id}`. An item that
+  lists no condition (the combat Rally) is sent straight away with `{target}` and opens no dialog.
 - **`PlaceBar.tsx`**: Place bar for sub-location display
 
 ### `pages/`

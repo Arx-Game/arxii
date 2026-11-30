@@ -220,6 +220,7 @@ class StandoffPressAction(Action):
         **kwargs: Any,
     ) -> ActionResult:
         from world.magic.models import Technique  # noqa: PLC0415
+        from world.magic.services.place_conditions import tell_place_resists  # noqa: PLC0415
         from world.standoffs.models import StandoffApproach  # noqa: PLC0415
         from world.standoffs.services.verbs import standoff_press  # noqa: PLC0415
 
@@ -247,6 +248,8 @@ class StandoffPressAction(Action):
         _announce(
             participant, _reaction_or_plain(participant, group, approach, outcome, plain), outcome
         )
+        # #3771: what a place did to a display's cast reads after the room line.
+        tell_place_resists(actor, outcome.place_resists)
         return _to_result(outcome)
 
 

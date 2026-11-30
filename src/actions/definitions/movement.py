@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING, Any, ClassVar
 import uuid
 
 from evennia.objects.models import ObjectDB
-from evennia.utils import delay
 
 from actions.base import Action
 from actions.constants import ActionCategory
@@ -48,6 +47,7 @@ from flows.service_functions.inventory import (
     validate_pick_up,
 )
 from flows.service_functions.movement import check_exit_traversal, move_object, traverse_exit
+from server.reactor_timers import cancel, delay
 from world.areas.positioning.travel import find_route
 from world.conditions.services import can_perceive
 from world.items.exceptions import InventoryError, NotReachable
@@ -613,7 +613,7 @@ class TraverseExitAction(Action):
 class TravelAction(Action):
     """Walk a computed route to a destination room, one hop per tick.
 
-    Server-paced via evennia.utils.delay() — each scheduled hop reuses the
+    Server-paced via server.reactor_timers.delay() — each scheduled hop reuses the
     same check_exit_traversal/traverse_exit primitives TraverseExitAction
     uses, so room-state broadcasts happen exactly as they do for a manual
     walk. A per-caller `.ndb.active_travel_token` makes cancellation and
@@ -781,7 +781,7 @@ class StopTravelAction(Action):
 
         task = actor.ndb.active_travel_task
         if task is not None:
-            task.cancel()
+            cancel(task)
 
         actor.ndb.active_travel_token = None
         actor.ndb.active_travel_task = None

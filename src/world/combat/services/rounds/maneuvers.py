@@ -11,7 +11,6 @@ from world.combat.services.declarations.demoralize import _resolve_demoralize
 from world.combat.services.declarations.flee import _resolve_flee
 from world.combat.services.declarations.joust import _resolve_joust
 from world.combat.services.declarations.parley import _resolve_parley
-from world.combat.services.declarations.rally import _resolve_rally
 from world.combat.services.declarations.strike import _resolve_strike
 from world.combat.services.declarations.taunt import _resolve_taunt
 from world.combat.services.declarations.use_item import _resolve_use_item
@@ -20,13 +19,14 @@ from world.combat.types import ActionOutcome
 #: Maneuvers that resolve wholly on their own, short-circuiting the technique
 #: pipeline in :func:`_resolve_pc_action`. COVER is deliberately absent — it
 #: falls through to the passives-only return, since its effect is the
-#: Cover escape bonus it contributes to the sheltered ally's flee check.
+#: Cover escape bonus it contributes to the sheltered ally's flee check. A Rally
+#: is absent too: it takes only the social action (``rally_survives``). The declaration of
+#: every maneuver listed here clears ``rally_target`` (#3771); a new entry must do the same.
 _STANDALONE_MANEUVER_RESOLVERS: dict[
     str, Callable[[CombatParticipant, CombatRoundAction], ActionOutcome]
 ] = {
     CombatManeuver.FLEE: _resolve_flee,
     # Social/mental combat verbs (#2015): resolve as checks at round-tick.
-    CombatManeuver.RALLY: _resolve_rally,
     CombatManeuver.DEMORALIZE: _resolve_demoralize,
     CombatManeuver.TAUNT: _resolve_taunt,
     CombatManeuver.PARLEY: _resolve_parley,

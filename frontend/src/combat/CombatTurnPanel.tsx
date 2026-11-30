@@ -12,6 +12,7 @@
  */
 
 import { CompulsionMark } from '@/combat/components/CompulsionBanner';
+import { OwnConditionsPanel } from '@/conditions/components/OwnConditionsPanel';
 import { useState } from 'react';
 import { cn } from '@/lib/utils';
 import { AudereOfferGate } from '@/magic/components/AudereOfferGate';
@@ -354,6 +355,11 @@ export function CombatTurnPanel({
           {isJoining ? 'Joining…' : 'Join Encounter'}
         </button>
       )}
+      {/* #3771 Your Turn lists a fighter's conditions; a watcher, or anyone during a
+          standoff, reaches them here. */}
+      {(!isParticipant || encounter.standoff || encounter.standoff_summary) && (
+        <OwnConditionsPanel characterId={characterId} />
+      )}
       {/* Standoff (#4145): the pre-round card, present only before round 1. */}
       <StandoffCards encounter={encounter} encounterId={encounterId} characterId={characterId} />
 
@@ -552,6 +558,8 @@ function CompletedEncounter({
           Encounter Concluded: Round {encounter.round_number ?? 0}
         </h2>
       </div>
+      {/* #3771 No turn is left to list Break Free, and the rail covers the room panel. */}
+      <OwnConditionsPanel characterId={characterId} />
       <EncounterOutcomeBanner
         outcome={outcome}
         digests={digests}

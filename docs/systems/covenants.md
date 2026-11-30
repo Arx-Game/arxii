@@ -208,7 +208,7 @@ modules import combat/checks contexts at function level, never the reverse):
 
 - **`constants.py`** — `Situation`/`PerkEffectKind`/`PerkBeneficiary`/`SituationOriginSide`
   `TextChoices`, plus the `SituationParamSpec`/`SITUATION_PARAM_SPECS` contract (#2623,
-  ADR-0154). `Situation` ships 32 values as of #5124 (22 as of #2664, 26 before #5124): slice 1's 9 plus
+  ADR-0154). `Situation` ships 33 values as of #3771 (22 as of #2664, 26 before #5124): slice 1's 9 plus
   `CHAMPION_DUEL` (Battle wiring, Task 3), `COMBAT_OPENED_FROM_PARLEY`/`AMBUSH_UNDERWAY`
   (origin-marker addition, Task 4), `ALLY_INTERCEPTED_FOR_ME` (declared-guard, Task 5), and
   `ATTACKER_AFFINITY` (defense-side seam, Task 6; originally Abyssal-only, renamed and
@@ -225,7 +225,9 @@ modules import combat/checks contexts at function level, never the reverse):
   `TARGET_IN_STATE_THEY_CAUSED` (each allows `condition_property` and `count_threshold`),
   `SOMEONE_IN_TROUBLE` (no params) and `MISSION_THEME` (requires `mission_theme`). The
   `SituationRequirementMixin` therefore has seven param columns (`mission_theme` and
-  `enemies_only` are the new ones).
+  `enemies_only` are the new ones). #3771 added `PLACE_CHARGED` (no params), which only a kindling
+  row can use: it takes its affinity from the resonance being kindled, so it never holds on a vow
+  perk, rung or added effect, and those admin pickers leave it out (`KINDLING_ONLY_SITUATIONS`).
   `SITUATION_PARAM_SPECS` (#2623) names, per situation, which of the seven `SituationRequirementMixin`
   columns are ALLOWED and which are REQUIRED — `ATTACKER_AFFINITY` requires `affinity`;
   `ALLY_LOW_HEALTH`/`SURROUNDED`/`TARGET_FAVORABLY_DISPOSED` allow (but don't require) their

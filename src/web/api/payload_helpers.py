@@ -37,8 +37,8 @@ def build_account_payload_context(account: AccountDB) -> AccountPayloadContext:
 
     Returns a context dict for `AccountPlayerSerializer`:
         - active_entries: ACTIVE-roster RosterEntries with prefetched
-          personas (PRIMARY+ESTABLISHED) and select_related on roster,
-          character_sheet.character, profile_picture.media.
+          personas (PRIMARY+ESTABLISHED) and location, and select_related on
+          roster, character_sheet.character, profile_picture.media.
         - pending_applications: pending RosterApplication rows with
           select_related on character__character. The serializer reads the
           character's id/key off the ObjectDB behind the CharacterSheet
@@ -58,18 +58,22 @@ def build_account_payload_context(account: AccountDB) -> AccountPayloadContext:
         .distinct()
         .select_related(
             "roster",
-            "character_sheet__character__db_location",
+            "character_sheet__character",
             "profile_picture__media",
             "profile_picture__tenure",
         )
         .prefetch_related(
+            # Never joined: a join writes the row it read onto the shared character,
+            # undoing a move made meanwhile (#3771). A prefetch skips a loaded location.
+            # No to_attr: it must fill the relation itself, a forward FK with no list.
+            Prefetch("character_sheet__character__db_location"),  # noqa: PREFETCH_STRING
             Prefetch(
                 "character_sheet__personas",
                 queryset=Persona.objects.filter(
                     persona_type__in=[PersonaType.PRIMARY, PersonaType.ESTABLISHED]
                 ).order_by("-persona_type", "created_at", "id"),
                 to_attr="cached_payload_personas",
-            )
+            ),
         )
     )
     # PlayerData is created by ArxAccountAdapter on signup, but accounts

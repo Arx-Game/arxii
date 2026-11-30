@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal, NotRequired, TypedDict
 
 from actions.types import PendingActionResolution
@@ -12,9 +12,20 @@ if TYPE_CHECKING:
     from world.combat.models import CombatEncounter
     from world.magic.models import FuryTier
     from world.magic.types import SoulfrayWarning
+    from world.magic.types.place_conditions import PlaceResist
     from world.magic.types.power_ledger import PowerLedger
     from world.scenes.action_models import SceneActionRequest
-    from world.scenes.models import Interaction
+    from world.scenes.models import Interaction, Persona
+
+
+@dataclass
+class SceneLog:
+    """What a scene's list or detail payload reads from its poses and moment tags."""
+
+    # One face per writer, in the order of each one's first pose.
+    personas: list[Persona] = field(default_factory=list)
+    # Dramatic moment tags in the scene, counted by character sheet id.
+    dramatic_moment_counts: dict[int, int] = field(default_factory=dict)
 
 
 class PersonaPayload(TypedDict):
@@ -148,6 +159,19 @@ class ReactionAggregation(TypedDict):
     emoji: str
     count: int
     reacted: bool
+
+
+@dataclass
+class SocialPullRolls:
+    """What a social thread pull rolled as it was paid (#3771); empty when nothing was paid.
+
+    The action the pull rides hands both to its cast, so the cast rolls neither again.
+    """
+
+    #: Its resists of a place that tests a paying affinity.
+    place_resists: list[PlaceResist] = field(default_factory=list)
+    #: Affinity id -> the worth in percent its affinity check rolled (#5308).
+    worth_by_affinity: dict[int, int] = field(default_factory=dict)
 
 
 @dataclass

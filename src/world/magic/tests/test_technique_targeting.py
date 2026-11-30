@@ -316,7 +316,7 @@ class ResolveTargetsTests(TestCase):
         return tech
 
     def _add_persona_to_scene(self, scene, persona):
-        """Create an Interaction linking persona to scene so _collect_personas sees them."""
+        """Create an Interaction linking persona to scene so _collect_scene_personas sees them."""
         InteractionFactory(scene=scene, persona=persona)
 
     # --- SELF target_type ---

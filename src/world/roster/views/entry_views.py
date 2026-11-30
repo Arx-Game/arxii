@@ -154,11 +154,15 @@ class RosterEntryViewSet(viewsets.ReadOnlyModelViewSet):
             .select_related(
                 "roster",
                 "character_sheet__character",
-                # #4321 -- ``room_name`` reads the character's location; one join,
-                # not a query per row.
-                "character_sheet__character__db_location",
                 "profile_picture__media",
                 "profile_picture__tenure",
+            )
+            # #4321 -- ``room_name`` reads the character's location; one query, not one
+            # per row. Never joined: a join writes the row it read onto the shared
+            # character, undoing a move made meanwhile (#3771). No to_attr: it must fill
+            # the relation itself, a forward FK with no list.
+            .prefetch_related(
+                Prefetch("character_sheet__character__db_location")  # noqa: PREFETCH_STRING
             )
             .annotate(
                 is_crowd_voice=Exists(

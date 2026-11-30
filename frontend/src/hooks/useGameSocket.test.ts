@@ -42,7 +42,10 @@ vi.mock('@/evennia_replacements/api', () => ({
 }));
 
 vi.mock('@/queryClient', () => ({
-  queryClient: { invalidateQueries: vi.fn(() => Promise.resolve()) },
+  queryClient: {
+    cancelQueries: vi.fn(() => Promise.resolve()),
+    invalidateQueries: vi.fn(() => Promise.resolve()),
+  },
 }));
 
 const { mockFetchPoseSubmission } = vi.hoisted(() => ({
@@ -894,6 +897,32 @@ describe('useGameSocket text frames become feed notes (#3856)', () => {
     await deliver(['text', ['Rain begins.'], { type: 'narrative' }]);
 
     expect(queryClient.invalidateQueries).not.toHaveBeenCalled();
+  });
+
+  // Regression for #3771. A walk through a room with no scene unmounts "Your resonances",
+  // so only the socket can mark the last charged room's reading stale.
+  it('marks what is kindled stale when she walks into another room', async () => {
+    const room = (dbref: string) => [
+      'room_state',
+      [],
+      { room: { dbref, name: 'Room' }, characters: [], objects: [], exits: [] },
+    ];
+    await deliver(room('#1'));
+    (queryClient.invalidateQueries as ReturnType<typeof vi.fn>).mockClear();
+
+    act(() => {
+      MockWebSocket.instances[0].dispatch('message', { data: JSON.stringify(room('#2')) });
+    });
+
+    expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
+      queryKey: ['magic', 'kindled-resonances'],
+    });
+  });
+
+  it.each(['good', 'bad'])('keeps the %s tone of a place warning (#3771)', async (tone) => {
+    await deliver(['text', ['The place presses on you.'], { type: 'warning', tone }]);
+
+    expect(noteDispatches()[0]).toMatchObject({ note: { kind: 'warning', tone } });
   });
 
   it('files an untyped text frame as a system note', async () => {

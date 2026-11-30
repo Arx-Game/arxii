@@ -1,6 +1,6 @@
 ---
 name: two-store-writer-reviewer
-description: Checks a diff that writes, or adds a writer for, a value this codebase keeps in two places (any pair where one copy is shown and the other is read by the engine, or two counters for one fact). Use when a diff adds a writer for a denormalised or mirrored value, adds a second model that mirrors an existing one, or adds a screen that shows a value the client holds in two caches, and when reviewing one. Catches the writer that updates one copy while the other goes stale, and the screen that reads the stale one.
+description: Checks a diff that writes, or adds a writer for, a value this codebase keeps in two places (any pair where one copy is shown and the other is read by the engine, or two counters for one fact). Use when a diff adds a writer for a denormalised or mirrored value, adds a second model that mirrors an existing one, adds a screen that shows a value the client holds in two caches, or sends a request from the web client that changes a value a cached query shows, and when reviewing one. Catches the writer that updates one copy while the other goes stale, and the screen that reads the stale one.
 tools: Bash, Read, Grep, Glob
 model: sonnet
 ---
@@ -55,6 +55,23 @@ When a diff reads a field that a hook or selector also derives from a fresher
 source (`room_name`, `session_count`), it calls that hook or selector. Grep for
 the field's name, read the hook that owns it, and ask what updates the copy the
 screen reads when the thing it describes changes.
+
+## The writer side on the client: a request nobody reads again
+
+A cached query is a second copy of a server value. A request that changes the
+value leaves that copy old unless the page reads it again. In a fight, a thread
+pull spent resonance through `useDispatchPlayerAction`, which refreshed neither
+the balance list nor the picker's payer previews (held in component state, not in
+React Query), so both showed 20 while the database held 19 until a reload. A
+scene pose linked the casts it carried, and nothing re-read the pending actions,
+so their "Attaching" chips stayed (both #3771). The scene cast panel already
+refreshed the balances; the fight path was a second door.
+
+When a diff sends a request that spends, grants, links or removes something, name
+every query and every component-state fetch that reads it, and check the request
+reads each again on every path that sends it, a server push included
+(`frontend/src/lib/readAgain.ts`). The test asserts the new value on screen after
+the request, not that the request was sent.
 
 ## What to do
 

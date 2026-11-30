@@ -16,7 +16,10 @@ class TreatmentTargetMismatch(TreatmentError):
 
 
 class TreatmentParentMismatch(TreatmentError):
-    user_message = "The targeted aftermath isn't linked to this treatment's parent condition."
+    user_message = (
+        "You can't use this treatment on that effect, because the effect does not come from "
+        "the condition this treatment belongs to."
+    )
 
 
 class NoSupportingBondThread(TreatmentError):
@@ -33,10 +36,6 @@ class TreatmentScenePrerequisiteFailed(TreatmentError):
 
 class TreatmentResonanceInsufficient(TreatmentError):
     user_message = "You don't have enough resonance to attempt this."
-
-
-class TreatmentAnimaInsufficient(TreatmentError):
-    user_message = "You don't have enough anima to attempt this."
 
 
 class HelperEngagedForTreatment(TreatmentError):

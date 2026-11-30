@@ -21,6 +21,7 @@ from world.checks.services import difficulty_points
 from world.checks.theater import check_outcome_faces, maybe_emit_resolution_theater
 from world.checks.types import ResolutionContext
 from world.fatigue.constants import EffortLevel
+from world.magic.services.place_conditions import tell_deferred_place_resists
 from world.progression.models import KudosSourceCategory
 from world.progression.models.kudos import KudosDifficultyWeight
 from world.progression.services.engagement import accrue
@@ -48,7 +49,7 @@ from world.scenes.interaction_services import (
     write_target_personas,
 )
 from world.scenes.models import Interaction, Persona, Scene
-from world.scenes.types import EnhancedSceneActionResult
+from world.scenes.types import EnhancedSceneActionResult, SocialPullRolls
 
 CustomActionResolver = Callable[["SceneActionRequest"], "EnhancedSceneActionResult | None"]
 CUSTOM_ACTION_RESOLVERS: dict[str, CustomActionResolver] = {}
@@ -109,7 +110,10 @@ def settle_treatment_requests_for_condition(instance: ConditionInstance) -> None
     to treat is gone and there is nothing left to resolve it against. Every request, open
     or resolved, gets its template and name snapshot filled in if the save-time snapshot
     missed it (rows the previous release wrote carry none), so the history still says
-    what was treated once the instance row is gone.
+    what was treated once the instance row is gone. Each request also drops its link
+    here: the database nulls the column, and the cached request must match it, because
+    a treatment that makes someone Fortified deletes the condition its own request is
+    still resolving (#3771).
     """
     open_statuses = (ActionRequestStatus.PENDING, ActionRequestStatus.ACCEPTED)
     for request in SceneActionRequest.objects.filter(target_condition_instance=instance):
@@ -121,6 +125,7 @@ def settle_treatment_requests_for_condition(instance: ConditionInstance) -> None
         if request.status in open_statuses:
             request.status = ActionRequestStatus.EXPIRED
             fields.append("status")
+        request.target_condition_instance = None
         if fields:
             request.save(update_fields=fields)
 
@@ -244,13 +249,15 @@ if TYPE_CHECKING:
     from world.checks.types import (
         CheckResult,
         ExtraTraitTerm,
+        ModifierBreakdown,
         ModifierContribution,
     )
     from world.conditions.models import ConditionInstance, TreatmentTemplate
     from world.conditions.types import TreatmentOutcome
     from world.magic.models import FuryTier, PendingAlteration, Resonance, Technique, Thread
     from world.magic.types import SoulfrayReveal
-    from world.magic.types.pull import CastPullDeclaration
+    from world.magic.types.power_ledger import PowerLedger
+    from world.magic.types.pull import CastPullDeclaration, ResolvedPullEffect
     from world.roster.models import RosterTenure
     from world.scenes.boon_services import BoonAsk
     from world.scenes.place_models import Place
@@ -962,10 +969,20 @@ def _deny_action_request(action_request: SceneActionRequest, blacklist_actor: bo
         _blacklist_initiator_for_denier(action_request, action_request.target_persona)
 
 
+def _cast_follows_pull(action_request: SceneActionRequest, target_persona: Persona | None) -> bool:
+    """Whether resolving against ``target_persona`` casts a technique the pull rides (#3771)."""
+    if action_request.technique is None:
+        return False
+    return target_persona is None or not _pc_resists(action_request, target_persona)
+
+
 def _charge_primary_pull_flat_bonus(
     action_request: SceneActionRequest,
-) -> tuple[int, str | None]:
-    """Charge the primary target's social pull, returning (flat_bonus, fizzle_note).
+) -> tuple[int, str | None, SocialPullRolls]:
+    """Charge the primary target's social pull.
+
+    Returns (flat_bonus, fizzle_note, rolls), the last being what the pull rolled as it was
+    paid (#3771).
 
     #1919: Charges a persisted social pull declaration exactly once before
     per-target resolution. The resolved FLAT_BONUS is threaded into
@@ -975,6 +992,7 @@ def _charge_primary_pull_flat_bonus(
     """
     pull_flat_bonus = 0
     fizzle_note: str | None = None
+    rolls = SocialPullRolls()
     action_template = action_request.action_template
     if action_template is not None and action_template.check_type_id is not None:
         from world.magic.exceptions import (  # noqa: PLC0415
@@ -986,10 +1004,12 @@ def _charge_primary_pull_flat_bonus(
             pull_flat_bonus = _charge_social_pull(
                 action_request=action_request,
                 check_type=action_template.check_type,
+                rolls=rolls,
+                cast_follows=_cast_follows_pull(action_request, action_request.target_persona),
             )
         except (MagicError, ProtagonismLockedError) as exc:
             fizzle_note = str(exc) or "The thread pull fizzled."
-    return pull_flat_bonus, fizzle_note
+    return pull_flat_bonus, fizzle_note, rolls
 
 
 def _resolve_accepted_action_request(
@@ -1013,13 +1033,14 @@ def _resolve_accepted_action_request(
         from world.scenes.cast_services import resolve_accepted_cast  # noqa: PLC0415
 
         return resolve_accepted_cast(action_request)
-    pull_flat_bonus, fizzle_note = _charge_primary_pull_flat_bonus(action_request)
+    pull_flat_bonus, fizzle_note, pull_rolls = _charge_primary_pull_flat_bonus(action_request)
     difficulty_override = _compute_difficulty_override_for_primary(action_request, resist_effort)
     return _resolve_standard_action(
         action_request,
         difficulty_override=difficulty_override,
         pull_flat_bonus=pull_flat_bonus,
         fizzle_note=fizzle_note,
+        pull_rolls=pull_rolls,
     )
 
 
@@ -1175,10 +1196,25 @@ def _scene_is_high_stakes(action_request: SceneActionRequest) -> bool:
     ).exists()
 
 
+def _flat_bonus_of(resolved_effects: Sequence[ResolvedPullEffect]) -> int:
+    """The summed FLAT_BONUS of a pull's effects, the inactive ones left out."""
+    from world.magic.constants import EffectKind  # noqa: PLC0415
+
+    total = 0
+    for eff in resolved_effects:
+        if eff.inactive:
+            continue
+        if eff.kind == EffectKind.FLAT_BONUS:
+            total += eff.scaled_value or 0
+    return total
+
+
 def _charge_social_pull(
     *,
     action_request: SceneActionRequest,
     check_type: CheckType,
+    rolls: SocialPullRolls | None = None,
+    cast_follows: bool = False,
 ) -> int:
     """Charge a persisted social pull declaration and return the FLAT_BONUS total.
 
@@ -1195,12 +1231,19 @@ def _charge_social_pull(
     set — e.g. multi-target resolutions or the NPC auto-resolve path), returns
     the cached bonus without re-charging.
 
+    A pull is deliberate, so the call that charges it also rolls the resist of a place that
+    tests a paying affinity (#3771). ``rolls`` collects those and the worth the pull rolled
+    for each paying affinity. The caller passes them to the cast the pull rides, which
+    tells them, or settles them with ``finish_place_resists`` when there is none.
+    ``cast_follows`` false marks the rolls of a pull with no cast. A pull that is refused,
+    and a repeat call, roll nothing.
+
     Raises:
         MagicError / ProtagonismLockedError: when the pull cannot be charged
             (balance drained, anchor not in action, lock acquired, …). The caller
             (``respond_to_action_request``) catches these to degrade to a fizzle.
     """
-    from world.magic.constants import EffectKind, TargetKind  # noqa: PLC0415
+    from world.magic.constants import TargetKind  # noqa: PLC0415
     from world.magic.services.magic_skills import (  # noqa: PLC0415
         involved_trait_ids,
         technique_skill_term,
@@ -1255,18 +1298,25 @@ def _charge_social_pull(
         payers=declaration.payers(),
     )
 
-    pull_flat_bonus = 0
-    for eff in pull_result.resolved_effects:
-        if eff.inactive:
-            continue
-        if eff.kind == EffectKind.FLAT_BONUS:
-            pull_flat_bonus += eff.scaled_value or 0
+    pull_flat_bonus = _flat_bonus_of(pull_result.resolved_effects)
 
     # Stamp the charge guard + cached bonus so subsequent calls (multi-target)
     # return the same bonus without re-charging.
     declaration.charged_at = timezone.now()
     declaration.charged_flat_bonus = pull_flat_bonus
     declaration.save(update_fields=["charged_at", "charged_flat_bonus"])
+    from world.magic.services.techniques import resist_place_for_affinities  # noqa: PLC0415
+    from world.magic.types.pull import pull_payer  # noqa: PLC0415
+
+    payers = declaration.payers()
+    rolled = resist_place_for_affinities(
+        sheet.character,
+        {pull_payer(thread, payers).affinity_id for thread in threads},
+        pull_only=not cast_follows,
+    )
+    if rolls is not None:
+        rolls.place_resists.extend(rolled)
+        rolls.worth_by_affinity.update(pull_result.worth_by_affinity)
     return pull_flat_bonus
 
 
@@ -1354,13 +1404,64 @@ def _scene_action_favor(
     return None if pc_resists else declared_invocation_contribution(action_request)
 
 
-def _resolve_action_against_persona(
+def _technique_modifier_collector(
+    action_request: SceneActionRequest,
+    check_type: CheckType,
+    technique_terms: Sequence[ExtraTraitTerm],
+) -> Callable[[], ModifierBreakdown]:
+    """What a technique-enhanced action's roll folds in, gathered when the cast resolves.
+
+    Gathered then and not now (#3771), so the roll sees a place condition's new stage and the
+    conditions the cast itself lays. ``_resolve_enhanced_action`` calls it and spends the
+    once-only terms it returns.
+    """
+    from world.checks.services import collect_check_modifiers  # noqa: PLC0415
+    from world.magic.services.surroundings import surroundings_contributions  # noqa: PLC0415
+
+    sheet = action_request.initiator_persona.character_sheet
+
+    def _collect() -> ModifierBreakdown:
+        return collect_check_modifiers(
+            sheet,
+            check_type,
+            scene=action_request.scene,
+            extra_traits=technique_terms,
+            # #5018: a surroundings restriction the room fails is a named penalty.
+            extra_contributions=surroundings_contributions(
+                sheet.character, action_request.technique
+            ),
+        )
+
+    return _collect
+
+
+def _finish_uncast_pull(
+    action_request: SceneActionRequest,
+    pull_rolls: SocialPullRolls,
+    *,
+    pc_resists: bool,
+) -> None:
+    """Settle a pull's place resists when no cast follows it (#3771): a place's harm lands
+    now and the rolls are told."""
+    if not pull_rolls.place_resists:
+        return
+    if not (pc_resists or action_request.technique is None):
+        return
+    from world.magic.services.place_conditions import finish_place_resists  # noqa: PLC0415
+
+    finish_place_resists(
+        action_request.initiator_persona.character_sheet.character, pull_rolls.place_resists
+    )
+
+
+def _resolve_action_against_persona(  # noqa: PLR0913 - one target's inputs, keyword after two
     action_request: SceneActionRequest,
     target_persona: Persona,
     *,
     difficulty_override: int | None = None,
     pull_flat_bonus: int = 0,
     resist_effort: str = "",
+    pull_rolls: SocialPullRolls | None = None,
 ) -> tuple[EnhancedSceneActionResult, Interaction | None, int]:
     """Resolve ``action_request`` against ONE persona.
 
@@ -1380,6 +1481,9 @@ def _resolve_action_against_persona(
             fizzled.
         resist_effort: The target's declared resist effort. Read only when the target
             is a PC resisting an NPC (#4418), where it is the PC's roll effort.
+        pull_rolls: What the pull charged for this resolution rolled (#3771). A technique
+            cast shares it; with no cast, a harmful resist of a place harms the initiator
+            here.
 
     Returns:
         (result, result_interaction, difficulty) — difficulty is returned so
@@ -1440,6 +1544,8 @@ def _resolve_action_against_persona(
     # labelled bonus joins this check.
     pc_resists = _pc_resists(action_request, target_persona)
     favor = _scene_action_favor(action_request, pc_resists)
+    pull_rolls = pull_rolls or SocialPullRolls()
+    _finish_uncast_pull(action_request, pull_rolls, pc_resists=pc_resists)
     if pc_resists:
         result = _resolve_pc_resisting(
             action_request,
@@ -1459,22 +1565,12 @@ def _resolve_action_against_persona(
         skill_term = technique_skill_term(character, action_request.technique)
         technique_terms = (skill_term,) if skill_term is not None else ()
         tech_check_type = action_template.check_type
-        technique_check_modifiers = 0
-        technique_breakdown = None
-        if tech_check_type is not None:
-            from world.magic.services.surroundings import (  # noqa: PLC0415
-                surroundings_contributions,
-            )
+        collect_modifiers = (
+            None
+            if tech_check_type is None
+            else _technique_modifier_collector(action_request, tech_check_type, technique_terms)
+        )
 
-            technique_breakdown = collect_check_modifiers(
-                action_request.initiator_persona.character_sheet,
-                tech_check_type,
-                scene=action_request.scene,
-                extra_traits=technique_terms,
-                # #5018: a surroundings restriction the room fails is a named penalty.
-                extra_contributions=surroundings_contributions(character, action_request.technique),
-            )
-            technique_check_modifiers = technique_breakdown.extra_modifiers_total
         result = _resolve_enhanced_action(
             character=character,
             technique=action_request.technique,
@@ -1482,22 +1578,15 @@ def _resolve_action_against_persona(
             action_key=action_request.action_key,
             difficulty=difficulty,
             context=context,
-            effort_modifier=(
-                fatigue_penalty
-                + technique_check_modifiers
-                + (favor.value if favor else 0)
-                + pull_flat_bonus
-            ),
+            effort_modifier=(fatigue_penalty + (favor.value if favor else 0) + pull_flat_bonus),
             effort_level=effort_level,
             strain_commitment=action_request.strain_commitment,
             fury_commitment=action_request.fury_commitment,
             fury_resonance=action_request.fury_resonance,
             extra_traits=technique_terms,
+            collect_modifiers=collect_modifiers,
+            pull_rolls=pull_rolls,
         )
-        # Spend when the main check rolled; a resolution that paused before it carries
-        # the ids and its resume spends them, one a failed gate aborted spends nothing (#4584).
-        if technique_breakdown is not None:
-            spend_or_defer_condition_uses(result.action_resolution, technique_breakdown)
     else:
         # Plain (non-technique) actions do not use the fury lever; fury is a
         # technique-cast-only mechanic (its trade lands on the engagement before
@@ -1586,6 +1675,8 @@ def _resolve_action_against_persona(
         target_persona=target_persona,
         fury_committed=result.fury_committed,
     )
+    # #3771: after the result line, which was registered to go out on commit first.
+    tell_deferred_place_resists(character, result.technique_result)
     return result, result_interaction, difficulty
 
 
@@ -1622,6 +1713,7 @@ def _resolve_standard_action(
     difficulty_override: int | None = None,
     pull_flat_bonus: int = 0,
     fizzle_note: str | None = None,
+    pull_rolls: SocialPullRolls | None = None,
 ) -> EnhancedSceneActionResult:
     """Resolve the request against its primary target inside a transaction."""
     with transaction.atomic():
@@ -1631,6 +1723,7 @@ def _resolve_standard_action(
             difficulty_override=difficulty_override,
             pull_flat_bonus=pull_flat_bonus,
             resist_effort=action_request.resist_effort_level,
+            pull_rolls=pull_rolls,
         )
         _award_kindled_deeds_for_action(action_request, result)
         action_request.status = ActionRequestStatus.RESOLVED
@@ -1765,14 +1858,21 @@ def _compute_target_difficulty_override(
     )
 
 
-def _charge_target_pull_flat_bonus(action_request: SceneActionRequest) -> int:
+def _charge_target_pull_flat_bonus(
+    action_request: SceneActionRequest,
+    target_persona: Persona,
+) -> tuple[int, SocialPullRolls]:
     """Retrieve the pull flat bonus for an additional target (idempotent).
+
+    Returns the bonus and what the pull rolled, which is empty unless this call is the one
+    that charged it (#3771).
 
     #1919: The primary resolution or an earlier NPC auto-resolve may have
     already charged it. Returns 0 when no declaration exists or it already
     fizzled (the primary charge's fizzle note already covers the request).
     """
     pull_flat_bonus = 0
+    rolls = SocialPullRolls()
     action_template = action_request.action_template
     if action_template is not None and action_template.check_type_id is not None:
         from world.magic.exceptions import (  # noqa: PLC0415
@@ -1784,11 +1884,13 @@ def _charge_target_pull_flat_bonus(action_request: SceneActionRequest) -> int:
             pull_flat_bonus = _charge_social_pull(
                 action_request=action_request,
                 check_type=action_template.check_type,
+                rolls=rolls,
+                cast_follows=_cast_follows_pull(action_request, target_persona),
             )
         except (MagicError, ProtagonismLockedError):
             # Already fizzled on the primary charge; no bonus for this target.
             pull_flat_bonus = 0
-    return pull_flat_bonus
+    return pull_flat_bonus, rolls
 
 
 def respond_to_action_target(
@@ -1832,13 +1934,16 @@ def respond_to_action_target(
             difficulty_override = _compute_target_difficulty_override(
                 action_request, action_target, resist_effort
             )
-            pull_flat_bonus = _charge_target_pull_flat_bonus(action_request)
+            pull_flat_bonus, pull_rolls = _charge_target_pull_flat_bonus(
+                action_request, action_target.target_persona
+            )
             result, result_interaction, resolved_difficulty = _resolve_action_against_persona(
                 action_request,
                 action_target.target_persona,
                 difficulty_override=difficulty_override,
                 pull_flat_bonus=pull_flat_bonus,
                 resist_effort=resist_effort,
+                pull_rolls=pull_rolls,
             )
             action_target.status = ActionRequestStatus.RESOLVED
             action_target.resolved_at = timezone.now()
@@ -1936,6 +2041,8 @@ def _resolve_enhanced_action(  # noqa: PLR0913
     fury_resonance: Resonance | None = None,
     cast_pull: CastPullDeclaration | None = None,
     extra_traits: Sequence[ExtraTraitTerm] = (),
+    collect_modifiers: Callable[[], ModifierBreakdown] | None = None,
+    pull_rolls: SocialPullRolls | None = None,
 ) -> EnhancedSceneActionResult:
     """Resolve a technique-enhanced social action via use_technique().
 
@@ -1950,9 +2057,8 @@ def _resolve_enhanced_action(  # noqa: PLR0913
         action_key: The action key (e.g. "flirt").
         difficulty: The resolved numeric difficulty.
         context: Resolution context carrying character data.
-        effort_modifier: Non-effort check-roll modifier (fatigue penalty +
-            technique-branch condition/rollmod/scene/equipment modifiers),
-            applied as extra_modifiers on the inner start_action_resolution —
+        effort_modifier: Non-effort check-roll modifier (fatigue penalty, favor and
+            pull bonus), applied as extra_modifiers on the inner start_action_resolution —
             parity with the plain/area branches (#1293). Effort itself is NOT
             folded in here (#3066) — see effort_level.
         effort_level: The caller's EffortLevel string value, threaded straight
@@ -1965,7 +2071,12 @@ def _resolve_enhanced_action(  # noqa: PLR0913
         fury_commitment: Optional FuryTier the player declared.
         fury_resonance: the kindled Resonance she gives in to (its strength caps the tier).
         extra_traits: Skill terms the action's main check adds (#4450), passed to
-            start_action_resolution. The caller collects the matching modifiers.
+            start_action_resolution. The caller's ``collect_modifiers`` matches them.
+        collect_modifiers: Gathers the check's condition/rollmod/scene/equipment
+            modifiers. Called when the cast resolves (#3771), so a cast stopped before
+            its roll collects and spends nothing.
+        pull_rolls: What the action's pull rolled as it was paid (#3771): its resists of a
+            place and its affinity checks, which the cast shares.
 
     Returns:
         EnhancedSceneActionResult with both action_resolution and technique_result.
@@ -1992,19 +2103,36 @@ def _resolve_enhanced_action(  # noqa: PLR0913
         source_technique=technique,
     )
 
-    technique_result = use_technique(
-        character=character,
-        technique=technique,
-        fury=fury,
-        resolve_fn=lambda *, power, ledger, extra_modifiers=0: start_action_resolution(  # noqa: ARG005
+    pull_rolls = pull_rolls or SocialPullRolls()
+
+    def _resolve_fn(
+        *,
+        power: int,  # noqa: ARG001 - use_technique's resolve_fn contract
+        ledger: PowerLedger,  # noqa: ARG001
+        extra_modifiers: int = 0,
+    ) -> PendingActionResolution:
+        breakdown = collect_modifiers() if collect_modifiers is not None else None
+        collected = breakdown.extra_modifiers_total if breakdown is not None else 0
+        resolution = start_action_resolution(
             character=character,
             template=action_template,
             target_difficulty=difficulty,
             context=context,
-            extra_modifiers=effort_modifier + extra_modifiers,
+            extra_modifiers=effort_modifier + collected + extra_modifiers,
             effort_level=effort_level,
             extra_traits=extra_traits,
-        ),
+        )
+        # Spend when the main check rolled; a resolution that paused before it carries
+        # the ids and its resume spends them, one a failed gate aborted spends nothing (#4584).
+        if breakdown is not None:
+            spend_or_defer_condition_uses(resolution, breakdown)
+        return resolution
+
+    technique_result = use_technique(
+        character=character,
+        technique=technique,
+        fury=fury,
+        resolve_fn=_resolve_fn,
         confirm_soulfray_risk=True,
         strain_commitment=strain_commitment,
         applicable_threads=applicable_threads,
@@ -2016,10 +2144,14 @@ def _resolve_enhanced_action(  # noqa: PLR0913
         # #4089: the Soulfray wheel is played by _create_result_interaction, after
         # this action's own wheels. Its only caller always reaches it.
         defer_soulfray_reveal=True,
+        prior_place_resists=pull_rolls.place_resists,
+        prior_worth_by_affinity=pull_rolls.worth_by_affinity,
         # Soulfray kills only in combat encounters (#4098 fix round 2) — a
         # technique-enhanced social action is never a CombatEncounter, so a
         # character_loss Soulfray consequence can never be selected here.
         lethal=False,
+        # #3771: sent by _resolve_action_against_persona, after the result line.
+        defer_place_lines=True,
     )
 
     resolution_result: PendingActionResolution = technique_result.resolution_result  # type: ignore[assignment]

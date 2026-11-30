@@ -93,7 +93,7 @@ class ShakingOffACharm(JourneyCase):
         with ROLL_WELL:
             self.telnet(self.ysmay, "breakfree")
         told = self.telnet(self.ysmay, "breakfree")
-        self.assertIn("You are still fighting the grip of the effect.", told)
+        self.assertIn("You must wait before acting again.", told)
         self.assertEqual(severity_of(self.charm), 2)
 
     def test_with_nothing_to_fight_he_is_told_so(self) -> None:
@@ -106,6 +106,9 @@ class ShakingOffACharm(JourneyCase):
             "You rally Ysmay, granting them +5 to their next attempt to break free.", told
         )
         self.assertEqual(severity_of(self.charm), 3)
+        # A second rally waits a minute; her own try is counted apart and goes at once.
+        told = self.telnet(self.hobb, "rally Ysmay")
+        self.assertIn("You must wait before acting again.", told)
         with ROLL_WELL:
             told = self.telnet(self.ysmay, "breakfree")
         self.assertIn("You push back against the effect, weakening its hold.", told)
@@ -157,6 +160,9 @@ class ShakingOffAResonanceConflict(JourneyCase):
         )
         self.assertEqual(severity_of(self.held), 3)
         self.assertTrue(self.ysmay.sheet_data.in_control)
+        # A second rally waits a minute; her own try is counted apart and goes at once.
+        told = self.telnet(self.hobb, "rally Ysmay")
+        self.assertIn("You must wait before acting again.", told)
         with ROLL_WELL:
             told = self.telnet(self.ysmay, "breakfree")
         self.assertIn("You push back against the effect, weakening its hold.", told)

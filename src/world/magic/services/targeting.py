@@ -467,7 +467,7 @@ def cast_requires_consent(technique: Technique, *, caster=None) -> bool:
 def _collect_scene_personas(scene: Scene) -> list[Persona]:
     """Return the deduplicated list of personas present in the scene.
 
-    Mirrors SceneListSerializer._collect_personas but called from a service layer
+    Mirrors the scene serializers' persona list but called from a service layer
     context where importing a serializer would introduce a circular dependency and
     would be architecturally inappropriate. The logic is simple enough (one query +
     in-Python dedup) that inlining it is cleaner than calling a serializer staticmethod.

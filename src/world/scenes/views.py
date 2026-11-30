@@ -2,7 +2,7 @@ from datetime import timedelta
 from http import HTTPMethod
 from typing import TYPE_CHECKING, cast
 
-from django.db.models import Count, Prefetch, QuerySet
+from django.db.models import Count, QuerySet
 from django.utils import timezone
 from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.utils import OpenApiParameter, extend_schema
@@ -89,33 +89,6 @@ if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
 
 
-def _build_scene_prefetches() -> list[Prefetch]:
-    """Return the standard Prefetch objects for scene querysets.
-
-    Both ``SceneViewSet.get_queryset`` and the ``spotlight`` action need the
-    same two prefetches so that serializers can read ``cached_interactions``
-    and ``cached_scene_drama_tags`` without issuing per-scene queries.
-    """
-    from world.magic.models.dramatic_moment import DramaticMomentTag  # noqa: PLC0415
-
-    return [
-        Prefetch(
-            "interactions",
-            queryset=Interaction.objects.select_related(
-                "persona__character_sheet__character",
-                "persona__character_sheet__roster_entry",
-                "persona__thumbnail",
-            ),
-            to_attr="cached_interactions",
-        ),
-        Prefetch(
-            "dramatic_moment_tags",
-            queryset=DramaticMomentTag.objects.all(),
-            to_attr="cached_scene_drama_tags",
-        ),
-    ]
-
-
 class SceneViewSet(viewsets.ModelViewSet):
     """
     ViewSet for managing scenes
@@ -128,23 +101,7 @@ class SceneViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAuthenticatedOrReadOnly]
 
     def get_queryset(self) -> QuerySet[Scene]:
-        # Prefetch interactions and their personas so list/detail serializers
-        # can derive participants/personas from the cached list rather than
-        # firing a fresh per-scene Persona query inside SerializerMethodField.
-        # The persona/participant serializers walk
-        # persona.character_sheet.roster_entry, then read
-        # entry.character_sheet.character.db_key — the second character_sheet
-        # hop hits the SharedMemoryModel identity map for free, so we only
-        # need to chain as far as roster_entry plus the character ObjectDB.
-        if self.action == "cast_list":
-            # The cast list reads no interactions or drama tags (#4418).
-            return super().get_queryset()
-        queryset = (
-            super()
-            .get_queryset()
-            .order_by("-date_started")
-            .prefetch_related(*_build_scene_prefetches())
-        )
+        queryset = super().get_queryset().order_by("-date_started")
         if self.action == "list":
             return queryset.viewable_by(self.request.user)
         return queryset
@@ -289,27 +246,19 @@ class SceneViewSet(viewsets.ModelViewSet):
         Endpoint that matches frontend expectations: /api/scenes/spotlight/
         Returns in_progress and recent scenes
         """
-        # Spotlight reuses SceneListSerializer, so the same prefetches are
-        # required to keep get_participants from firing per-scene queries.
-        scene_prefetches = _build_scene_prefetches()
-
         # Get active scenes
         active_scenes = Scene.objects.filter(
             is_active=True,
             privacy_mode=ScenePrivacyMode.PUBLIC,
-        ).prefetch_related(*scene_prefetches)[:10]
+        )[:10]
 
         # Get recently finished scenes (last 7 days)
         seven_days_ago = timezone.now() - timedelta(days=7)
-        recent_scenes = (
-            Scene.objects.filter(
-                is_active=False,
-                privacy_mode=ScenePrivacyMode.PUBLIC,
-                date_finished__gte=seven_days_ago,
-            )
-            .order_by("-date_finished")
-            .prefetch_related(*scene_prefetches)[:10]
-        )
+        recent_scenes = Scene.objects.filter(
+            is_active=False,
+            privacy_mode=ScenePrivacyMode.PUBLIC,
+            date_finished__gte=seven_days_ago,
+        ).order_by("-date_finished")[:10]
 
         # Prepare data for serializer
         data = {"active_scenes": active_scenes, "recent_scenes": recent_scenes}

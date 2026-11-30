@@ -93,6 +93,7 @@ from actions.types import (
 )
 from world.areas.positioning.constants import CreatureTraversal
 from world.magic.models import CharacterTechnique, FuryTier
+from world.magic.specialization.services import ALT_RESONANCE_UNSET, SHEET_UNSET
 from world.mechanics.services import get_available_actions
 
 if TYPE_CHECKING:
@@ -104,7 +105,7 @@ if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.combat.types import PassOption
     from world.consent.models import SocialConsentCategory
-    from world.magic.models import CharacterAnima, Technique
+    from world.magic.models import CharacterAnima, Resonance, Technique
     from world.mechanics.types import AvailableAction
     from world.scenes.action_availability import AvailableEnhancement
 
@@ -830,12 +831,18 @@ def _combat_actions(
                             sheet=sheet,
                             kindling=kindling,
                             alt_resonance=alt_resonance,
+                            lines_cache=lines_cache,
                         )
                     )
                 ),
                 is_ultimate=technique.is_ultimate,
                 cast_preview=_cast_preview(
-                    character, technique, lethal=lethal, lines_cache=lines_cache
+                    character,
+                    technique,
+                    lethal=lethal,
+                    lines_cache=lines_cache,
+                    sheet=sheet,
+                    alt_resonance=alt_resonance,
                 ),
                 enchants_strike=technique.enchants_strike,
                 enchant_damage_types=_enchant_damage_types(technique),
@@ -857,19 +864,23 @@ def _enchant_damage_types(technique: Technique) -> tuple[str, ...]:
     return tuple(words)
 
 
-def _cast_preview(
+def _cast_preview(  # noqa: PLR0913 - the caller hands in what it reads once per list
     character: ObjectDB,
     technique: Technique,
     *,
     lethal: bool,
     lines_cache: dict | None = None,
+    sheet: CharacterSheet | None | object = SHEET_UNSET,
+    alt_resonance: Resonance | None | object = ALT_RESONANCE_UNSET,
 ) -> CastPreview:
     """The intensity, control and anima cost this cast would run at now (#4799).
 
     Priced by the cast's own cost function, so the card agrees with the charge: the
     cheaper of the variant and base form, and capped at current anima in a non-lethal
     fight. Declared strain is added at declaration, not here. ``lines_cache`` is one dict a
-    caller pricing a whole list keeps, so the Primum lines are read once per gift (#5125).
+    caller pricing a whole list keeps, so the Primum lines are read once per gift (#5125). Such
+    a caller also passes the ``sheet`` and worn alternate self's resonance it read once, so no
+    technique costs a sheet or alternate-self query (#3771).
     """
     from world.magic.services.surroundings import cast_surroundings_lines  # noqa: PLC0415
     from world.magic.services.techniques import _calculate_technique_cost  # noqa: PLC0415
@@ -887,7 +898,16 @@ def _cast_preview(
         intensity=stats.intensity,
         control=stats.control,
         effective_anima_cost=cost.effective_cost,
-        surroundings=tuple(cast_surroundings_lines(character, technique, plan)),
+        surroundings=tuple(
+            cast_surroundings_lines(
+                character,
+                technique,
+                plan,
+                lines_cache=lines_cache,
+                sheet=sheet,
+                alt_resonance=alt_resonance,
+            )
+        ),
     )
 
 
@@ -1029,6 +1049,9 @@ def _dispatch_clash_contribution(
     within ruff's C901 limit.  Called only when ``ref.clash_id is not None`` and
     ``ctx.is_declaration_open`` is ``True`` (both guaranteed by the caller).
 
+    A paid pull is tested by a place that tests casts only once the contribution is
+    written (#3771).
+
     When ``cast_pull`` is present in *kwargs*, commits the pull immediately via
     ``world.combat.pull_helpers.commit_combat_pull`` so the clash read-path
     (``_sum_active_flat_bonuses`` / ``compute_intensity_for_clash``) reflects the
@@ -1083,6 +1106,7 @@ def _dispatch_clash_contribution(
     from world.combat.constants import PullBurnAction  # noqa: PLC0415
     from world.combat.pull_helpers import (  # noqa: PLC0415
         commit_combat_pull,
+        resist_declared_pull,
         resolve_pull_from_kwargs,
     )
 
@@ -1099,6 +1123,7 @@ def _dispatch_clash_contribution(
             burned_for=PullBurnAction.CLASH,
             target=clash.npc_opponent.objectdb,
             cast_check=resolve_cast_check(sheet.character, technique),
+            resist_now=False,
         )
 
     declare_clash_contribution(
@@ -1108,6 +1133,9 @@ def _dispatch_clash_contribution(
         technique=technique,
         strain_commitment=kwargs.get("strain_commitment", 0),
     )
+    if cast_pull is not None:
+        # #3771: only an accepted declaration is tested by the place.
+        resist_declared_pull(cast_pull, sheet)
     return DispatchResult(backend=ActionBackend.COMBAT, deferred=True)
 
 

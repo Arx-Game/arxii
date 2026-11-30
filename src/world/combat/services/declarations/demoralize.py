@@ -53,6 +53,8 @@ def declare_demoralize(
             "focused_opponent_target": opponent,
             "focused_ally_target": None,
             "maneuver": CombatManeuver.DEMORALIZE,
+            "rally_target": None,  # a whole-round maneuver drops the Rally (#3771)
+            "rally_resonance": None,
             "physical_passive": None,
             "social_passive": None,
             "mental_passive": None,

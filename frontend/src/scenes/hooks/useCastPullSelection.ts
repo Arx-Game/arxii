@@ -22,6 +22,7 @@ import type {
 } from '@/magic/types';
 import type { CastableTechnique, CastPullRequestBody } from '@/scenes/actionTypes';
 import { burnResonanceFor, effectiveBurn, pulledResonances } from '@/magic/burn';
+import { keepOneTier } from '@/magic/pullSelection';
 
 // ---------------------------------------------------------------------------
 // Public interface
@@ -163,37 +164,11 @@ export function useCastPullSelection(params: UseCastPullSelectionParams): CastPu
   const { data: burnPreviewData } = usePullBurnPreview(previewRequest);
   const burnPreview = previewRequest ? (burnPreviewData?.burn ?? null) : null;
 
-  /**
-   * Constrain pull selection to a single tier — the cast payload's pull declaration is
-   * singular, so any newly raised pull reverts every other paid pull at another tier.
-   * The threads may mix resonances; each is paid from its own (#5066).
-   */
+  /** Keep the picks to the one tier the cast payload's pull declaration carries. */
   function handlePullsChange(next: Record<number, 0 | 1 | 2 | 3>): void {
-    const changed = Object.entries(next).find(
-      ([id, tier]) => (selectedPulls[Number(id)] ?? 0) !== tier && tier > 0
-    );
-    if (changed) {
-      const changedId = Number(changed[0]);
-      const changedTier = changed[1];
-      let reverted = 0;
-      const constrained = { ...next };
-      for (const [idStr, tier] of Object.entries(next)) {
-        const id = Number(idStr);
-        if (id === changedId || tier === 0) continue;
-        if (tier !== changedTier) {
-          constrained[id] = 0;
-          reverted++;
-        }
-      }
-      setPullNotice(reverted > 0 ? 'Pulls in one cast share a single tier.' : null);
-      setSelectedPulls(constrained);
-      return;
-    }
-    // Deselects pass through; a conflict notice is stale once no paid pull remains.
-    if (!Object.values(next).some((tier) => tier > 0)) {
-      setPullNotice(null);
-    }
-    setSelectedPulls(next);
+    const { picks, notice } = keepOneTier(selectedPulls, next);
+    if (notice !== undefined) setPullNotice(notice);
+    setSelectedPulls(picks);
   }
 
   /**

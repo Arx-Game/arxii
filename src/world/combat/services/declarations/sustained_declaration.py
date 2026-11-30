@@ -72,6 +72,18 @@ def _sync_sustained_technique_declaration(
     return sustained
 
 
+def _drop_declared_rally(participant: CombatParticipant, round_number: int) -> None:
+    """Clear this round's declared Rally: a sustained ritual holds the whole turn (#3771)."""
+    action = CombatRoundAction.objects.filter(
+        participant=participant, round_number=round_number, rally_target__isnull=False
+    ).first()
+    if action is None:
+        return
+    action.rally_target = None
+    action.rally_resonance = None
+    action.save(update_fields=["rally_target", "rally_resonance"])
+
+
 def try_declare_sustained_ritual(
     *,
     sheet: CharacterSheet,
@@ -159,6 +171,7 @@ def try_declare_sustained_ritual(
     SustainedAction.objects.filter(
         participant=participant, declared_round=encounter.round_number
     ).delete()
+    _drop_declared_rally(participant, encounter.round_number)
 
     budget, outcome = roll_sustained_absorption_budget(participant)
     sustained = SustainedAction.objects.create(

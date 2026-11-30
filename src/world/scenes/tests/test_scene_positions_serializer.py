@@ -45,7 +45,7 @@ class SceneDetailSerializerPositionsTestCase(TestCase):
         character.save()
         place_in_position(character, self.pos_a)
 
-        # An interaction in the scene by that persona (populates cached_interactions)
+        # An interaction in the scene by that persona (so the persona is listed)
         InteractionFactory(scene=self.scene, persona=self.persona)
 
     def test_positions_has_two_entries(self) -> None:

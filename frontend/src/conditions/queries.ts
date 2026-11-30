@@ -4,8 +4,41 @@
  * Backs the condition-detail modal deep link (#551).
  */
 
-import { useQuery } from '@tanstack/react-query';
-import { fetchConditionInstance, fetchDamageTypes, fetchTreatmentCandidates } from './api';
+import { useQuery, type QueryClient } from '@tanstack/react-query';
+import { readAgain } from '@/lib/readAgain';
+import {
+  fetchConditionInstance,
+  fetchDamageTypes,
+  fetchOwnConditions,
+  fetchTreatmentCandidates,
+} from './api';
+
+export const ownConditionsKey = (characterId: number) =>
+  ['conditions', 'own', characterId] as const;
+
+/** How often the own-conditions list is read again: others (a Rally, a treatment) change it. */
+const OWN_CONDITIONS_REFETCH_MS = 15_000;
+
+/**
+ * Re-read what a place's hold on her shows (#3771): her own conditions, the scene's cast
+ * cards and the combat cards' surroundings. Call it after a room change, a cast, a Break
+ * Free or a Rally.
+ */
+export function refreshPlaceState(queryClient: QueryClient): void {
+  for (const queryKey of [['conditions', 'own'], ['castable-techniques'], ['available-actions']]) {
+    readAgain(queryClient, queryKey);
+  }
+}
+
+/** The acting character's own conditions; disabled until a character is known. */
+export function useOwnConditions(characterId: number) {
+  return useQuery({
+    queryKey: ownConditionsKey(characterId),
+    queryFn: () => fetchOwnConditions(characterId),
+    enabled: characterId > 0,
+    refetchInterval: OWN_CONDITIONS_REFETCH_MS,
+  });
+}
 
 /**
  * Fetch a single condition instance by pk.
