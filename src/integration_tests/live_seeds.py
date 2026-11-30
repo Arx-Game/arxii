@@ -4526,7 +4526,7 @@ def _abyss_corruption_template(resonance: Resonance) -> None:
 
 
 def _abyss_mishap_tiers() -> None:
-    """The two mishap tiers: a deficit of 6 or more spills into her threads, a smaller one
+    """The two mishap tiers: a deficit of 1 to 5 spills into her threads, a larger one
     seeps into her aura. Each pool holds one infection row for every result (made once)."""
     from actions.factories import (  # noqa: PLC0415
         ConsequencePoolEntryFactory,
@@ -4544,8 +4544,8 @@ def _abyss_mishap_tiers() -> None:
 
     if not MishapPoolTier.objects.exists():
         for pool_name, label, target, percent, low, high in (
-            ("Where the Abyss spills", "Spill", InfectionTarget.THREADS, 70, 6, None),
-            ("Where the Abyss seeps", "Seep", InfectionTarget.AURA, 50, 1, 5),
+            ("Where the Abyss spills", "Spill", InfectionTarget.THREADS, 70, 1, 5),
+            ("Where the Abyss seeps", "Seep", InfectionTarget.AURA, 50, 6, None),
         ):
             pool = ConsequencePoolFactory(name=pool_name)
             for name in CANONICAL_OUTCOME_LEVELS:
@@ -4569,8 +4569,8 @@ def _abyss_world() -> dict[str, Resonance]:
     and leaves corruption (coefficient 10, light 10 percent below half Abyssal); the strain
     check reaches all of a burn at every result (so the cast is the preview, whatever the dice
     say); a pull costs 1 resonance and no anima; a past-safe cast draws one mishap row for every
-    result that spreads 70 percent of the surplus into the pulled threads (a deficit of 6 or
-    more; a smaller one draws a second tier whose rows spread it into her aura); Soulfray's
+    result that spreads 70 percent of the surplus into the pulled threads (a deficit of 1 to
+    5; a larger one draws a second tier whose rows spread it into her aura); Soulfray's
     resilience check is staff-set, so the cast makes its one containment roll and the result
     names the outcome tier it landed in; Primal falls into the
     Abyss at the 1.20 rate and Devotion falls into Cruelty; strengths 1 to 3 are Faint, Strong
