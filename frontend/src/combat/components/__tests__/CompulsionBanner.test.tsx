@@ -66,7 +66,7 @@ describe('CompulsionBanner under a resonance nudge', () => {
     );
     expect(screen.getByTestId('compulsion-forced-burn')).toHaveTextContent(
       'Each cast with a pulled thread needs a Resolve check. ' +
-        'Fail it and part of your burn reach goes in anyway: ' +
+        'A missed resist burns part of your reach into the cast: ' +
         'Failure burns 25%, Critical Failure burns 100%.'
     );
     expect(banner).not.toHaveTextContent('Attacking is free');

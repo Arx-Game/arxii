@@ -73,7 +73,7 @@ function ResonanceCompulsionBanner({
       </span>
       <span className="block text-red-900 dark:text-red-200" data-testid="compulsion-forced-burn">
         Each cast with a pulled thread needs a {compulsion.check_name} check.
-        {bands && ` Fail it and part of your burn reach goes in anyway: ${bands}.`}
+        {bands && ` A missed resist burns part of your reach into the cast: ${bands}.`}
       </span>
       {canBreakFree && (
         <span
