@@ -8,6 +8,7 @@ reveal a short-of-anima cast spins, and what a treatment that fails its roll say
 from __future__ import annotations
 
 from django.test import tag
+from django.urls import reverse
 
 from actions.factories import (
     ActionTemplateFactory,
@@ -262,3 +263,58 @@ class OfferingToTreatACharacterWithATwoWordName(JourneyCase):
 
         self.assertIn("You offer to treat Sefa Marrow for Torn Shoulder", offered)
         self.assertEqual(SceneActionRequest.objects.count(), 1)
+
+
+@tag("regression")
+class AnAcceptedOfferTheTreatmentRefuses(JourneyCase):
+    """Hollis offers twice to bind Sefa's wound, the same treatment, limited to once a scene.
+    Sefa accepts the first, and then the second."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        CheckSystemSetupFactory.create()
+        self.room = self.make_room("The Field Hospital")
+        SceneFactory(room=self.room)
+        wound_condition = ConditionTemplateFactory(name="Torn Shoulder")
+        TreatmentTemplateFactory(
+            name="Binding the Wound",
+            target_kind=TreatmentTargetKind.PRIMARY,
+            target_condition=wound_condition,
+            check_type=CheckTypeFactory(),
+            scene_required=False,
+            once_per_scene_per_helper=True,
+        )
+        self.hollis = self.make_player("Hollis", room=self.room)
+        self.sefa = self.make_player("Sefa", room=self.room)
+        ConditionInstanceFactory(target=self.sefa, condition=wound_condition, severity=5)
+        self.seed_social_engagement()
+
+    def accept(self, offer: SceneActionRequest):
+        return self.api(self.account_of(self.sefa)).post(
+            reverse("sceneactionrequest-respond", args=[offer.pk]),
+            {"decision": "accept"},
+            format="json",
+            headers={"X-Character-ID": str(self.sefa.pk)},
+        )
+
+    def test_the_refusal_reaches_her_and_the_offer_stays_open(self) -> None:
+        """Regression for #5363. The refused acceptance answered 500, and the offer was left
+        marked accepted in memory, so a retry did nothing."""
+        self.telnet(self.hollis, "treat Sefa 1")
+        first = SceneActionRequest.objects.get()
+        self.telnet(self.hollis, "treat Sefa 1")
+        second = SceneActionRequest.objects.exclude(pk=first.pk).get()
+        with force_every_check_outcome(CheckOutcome.objects.get(name="Failure")):
+            self.assertEqual(self.accept(first).status_code, 200)
+
+        refused = self.accept(second)
+
+        self.assertEqual(refused.status_code, 400, refused.content)
+        self.assertEqual(
+            refused.json()["detail"],
+            "You've already attempted this treatment on the target this scene.",
+        )
+        self.assertEqual(
+            SceneActionRequest.objects.get(pk=second.pk).status, ActionRequestStatus.PENDING
+        )
+        self.assertEqual(self.accept(second).status_code, 400)

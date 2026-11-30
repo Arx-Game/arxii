@@ -21,6 +21,7 @@ from rest_framework.response import Response
 from actions.registry import get_action
 from actions.types import TargetType
 from world.conditions.constants import TARGET_EFFECT_ALTERATION, TARGET_EFFECT_CONDITION
+from world.conditions.exceptions import TreatmentError
 from world.magic.exceptions import MagicError
 from world.magic.serializers_substance import CallUpOfferSerializer
 from world.magic.types.pull import CastPullDeclaration
@@ -396,7 +397,7 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
             )
             raise DRFValidationError(
                 {
-                    "treatment": refusal.user_message
+                    "detail": refusal.user_message
                     if refusal is not None
                     else "That treatment is not available for this target in this scene."
                 }
@@ -774,6 +775,10 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
                 {"detail": _respond_error_detail(exc)},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        except TreatmentError as exc:
+            # A treatment the gates refuse at acceptance names its own reason, and the offer
+            # stays open (#5363).
+            return Response({"detail": exc.user_message}, status=status.HTTP_400_BAD_REQUEST)
 
         action_request.refresh_from_db()
         response_data = SceneActionRequestSerializer(action_request).data

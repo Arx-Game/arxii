@@ -14,18 +14,19 @@ from unittest.mock import MagicMock, patch
 
 from django.test import TestCase, tag
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APIClient
 
 from evennia_extensions.factories import AccountFactory, CharacterFactory, ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.conditions.constants import TreatmentTargetKind
-from world.conditions.exceptions import TreatmentParentMismatch
 from world.conditions.factories import (
     ConditionInstanceFactory,
     ConditionTemplateFactory,
     TreatmentTemplateFactory,
 )
+from world.conditions.models import TreatmentAttempt
 from world.magic.factories import PendingAlterationFactory, ThreadFactory
 from world.roster.factories import (
     PlayerDataFactory,
@@ -35,6 +36,7 @@ from world.roster.factories import (
 from world.scenes.action_constants import ActionRequestStatus
 from world.scenes.action_models import SceneActionRequest
 from world.scenes.factories import SceneFactory
+from world.traits.factories import CheckOutcomeFactory
 
 
 def _field_messages(value) -> list[str]:
@@ -171,9 +173,40 @@ class TreatConditionActionViewTests(TestCase):
         payload = self._treat_payload(treatment_id=other_treatment.pk)
         response = self.client.post(self.url, payload, format="json")
         assert response.status_code == status.HTTP_400_BAD_REQUEST
-        assert "treatment" in response.data
-        treatment_msg = _field_messages(response.data["treatment"])
-        assert treatment_msg == [TreatmentParentMismatch.user_message], treatment_msg
+        treatment_msg = _field_messages(response.data["detail"])
+        assert treatment_msg == [
+            "You can't use this treatment on that effect, because the effect does not come "
+            "from the condition this treatment belongs to."
+        ], treatment_msg
+
+    @patch("world.conditions.services._scene_participant", return_value=True)
+    @patch(
+        "world.mechanics.engagement.CharacterEngagement.objects.filter",
+        return_value=MagicMock(exists=MagicMock(return_value=False)),
+    )
+    @tag("regression")
+    def test_an_offer_the_accept_step_would_refuse_is_not_made(
+        self,
+        mock_engagement_filter: MagicMock,
+        mock_scene_participant: MagicMock,
+    ) -> None:
+        """Regression for #5363. A treatment the helper already attempted on this target this
+        scene was still offered, and the patient's acceptance then refused it."""
+        TreatmentAttempt.objects.create(
+            helper=self.helper_sheet,
+            target=self.target_sheet,
+            scene=self.scene,
+            treatment=self.treatment,
+            outcome=CheckOutcomeFactory(),
+            once_per_scene_guard=True,
+            created_at=timezone.now(),
+        )
+        response = self.client.post(self.url, self._treat_payload(), format="json")
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert _field_messages(response.data["detail"]) == [
+            "You've already attempted this treatment on the target this scene."
+        ]
+        assert not SceneActionRequest.objects.filter(treatment=self.treatment).exists()
 
     @patch("world.conditions.services._scene_participant", return_value=True)
     @patch(

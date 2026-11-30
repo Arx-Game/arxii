@@ -29,6 +29,7 @@ from commands.exceptions import CommandError
 from commands.offer_registry import find_handler, format_pending_listing, get_all_pending
 from commands.pull_parsing import PullParsingMixin
 from commands.utils.invocation import invocation_choice_for, split_invocation
+from world.conditions.exceptions import TreatmentError
 from world.scenes.action_constants import ActionRequestStatus, ConsentDecision
 from world.scenes.action_models import SceneActionRequest
 from world.scenes.action_services import (
@@ -287,7 +288,7 @@ class _RespondCommand(ArxCommand):
                 difficulty=difficulty,
                 blacklist_actor=blacklist_actor,
             )
-        except ResistOnlyError as err:
+        except (ResistOnlyError, TreatmentError) as err:
             raise CommandError(err.user_message) from err
         verb = "accept" if self.decision == ConsentDecision.ACCEPT else "deny"
         message = f"You {verb} the action against you."

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from contextvars import ContextVar
 from decimal import Decimal
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
@@ -103,6 +104,12 @@ def _describe_treatment_outcome(
     return " ".join(lines)
 
 
+#: The pk of the treat request being resolved right now; None outside its resolution.
+_RESOLVING_TREATMENT_REQUEST: ContextVar[int | None] = ContextVar(
+    "resolving_treatment_request", default=None
+)
+
+
 def settle_treatment_requests_for_condition(instance: ConditionInstance) -> None:
     """Settle every treat request aimed at ``instance`` before play deletes it (#4475).
 
@@ -117,13 +124,15 @@ def settle_treatment_requests_for_condition(instance: ConditionInstance) -> None
     """
     open_statuses = (ActionRequestStatus.PENDING, ActionRequestStatus.ACCEPTED)
     lapsed: list[SceneActionRequest] = []
+    resolving = _RESOLVING_TREATMENT_REQUEST.get()
     for request in SceneActionRequest.objects.filter(target_condition_instance=instance):
         fields: list[str] = []
         if not request.target_condition_name:
             request.target_condition_template = instance.condition
             request.target_condition_name = instance.condition.name
             fields += ["target_condition_template", "target_condition_name"]
-        if request.status in open_statuses:
+        # The request being resolved keeps its status for its own resolution to set.
+        if request.pk != resolving and request.status in open_statuses:
             if request.status == ActionRequestStatus.PENDING:
                 lapsed.append(request)
             request.status = ActionRequestStatus.EXPIRED
@@ -132,7 +141,7 @@ def settle_treatment_requests_for_condition(instance: ConditionInstance) -> None
         if fields:
             request.save(update_fields=fields)
     # A request still pending belongs to a healer who has not been answered: tell them it
-    # lapsed. One that was accepted is the very treatment now settling the wound (#5363).
+    # lapsed. The request being resolved is the very treatment now settling the wound (#5363).
     from world.magic.services.condition_application import (  # noqa: PLC0415
         tell_treatment_message,
     )
@@ -174,21 +183,21 @@ def _resolve_treatment_request(
             msg = "Treatment request has no target effect."
             raise ValueError(msg)
 
-    # Accepted, and resolving now. A treatment that clears a place condition deletes it, which
-    # settles every request aimed at it: this one must not read as another healer's lapsed
-    # offer (#5363).
-    action_request.status = ActionRequestStatus.ACCEPTED
-    action_request.save(update_fields=["status"])
-
-    outcome = perform_treatment(
-        helper_sheet=action_request.initiator_persona.character_sheet,
-        target_sheet=action_request.target_persona.character_sheet,
-        scene=action_request.scene,
-        treatment=treatment,
-        target_effect=target_effect,
-        bond_thread=action_request.thread_used,
-        mend_cap_fraction=None if is_magical_treatment(treatment) else FIRST_AID_MEND_FRACTION,
-    )
+    # A treatment that clears a place condition deletes it, which settles every request aimed
+    # at it: this one is named so it is not read as another healer's lapsed offer (#5363).
+    token = _RESOLVING_TREATMENT_REQUEST.set(action_request.pk)
+    try:
+        outcome = perform_treatment(
+            helper_sheet=action_request.initiator_persona.character_sheet,
+            target_sheet=action_request.target_persona.character_sheet,
+            scene=action_request.scene,
+            treatment=treatment,
+            target_effect=target_effect,
+            bond_thread=action_request.thread_used,
+            mend_cap_fraction=None if is_magical_treatment(treatment) else FIRST_AID_MEND_FRACTION,
+        )
+    finally:
+        _RESOLVING_TREATMENT_REQUEST.reset(token)
 
     # #5124: treating someone is an aid, scaled by the treatment's own roll.
     from world.magic.constants import KindlingActKind  # noqa: PLC0415
