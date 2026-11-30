@@ -95,11 +95,11 @@ def make_benign_castable_technique() -> Technique:
 
 
 def attach_behavior_altering_condition(technique: Technique) -> None:
-    """Attach a behavior-altering ALLY condition to *technique*, making it consent-required.
+    """Attach a behavior-altering ALLY condition to *technique*.
 
-    After calling this, ``cast_requires_consent(technique)`` returns True so a
-    benign cast at another PC routes to PENDING (consent path) rather than resolving
-    immediately.
+    The technique can then target another PC (its relationship is ALLY). A cast of it at
+    another PC still resolves at once; the condition lands held on her until she answers
+    (#5347, ``world.conditions.consent``).
     """
     behavior_cat = ConditionCategoryFactory(alters_behavior=True)
     behavior_cond = ConditionTemplateFactory(category=behavior_cat)
@@ -191,8 +191,7 @@ def make_cast_pull_fixture(
     """
     technique = make_hostile_castable_technique() if hostile else make_benign_castable_technique()
     if not hostile:
-        # Behavior-altering condition makes the technique consent-required so a benign
-        # cast at another PC routes to PENDING (persist pull) rather than resolving immediately.
+        # An ALLY condition lets a benign cast target another PC.
         attach_behavior_altering_condition(technique)
     resonance = ResonanceFactory()
     thread = ThreadFactory(

@@ -26,7 +26,6 @@ from world.magic.factories import (
 from world.roster.factories import PlayerDataFactory, RosterEntryFactory, RosterTenureFactory
 from world.scenes.action_constants import ActionRequestStatus, ConsentDecision
 from world.scenes.action_models import (
-    SceneActionPullDeclaration,
     SceneActionRequest,
     SceneActionTarget,
 )
@@ -887,8 +886,11 @@ class CastEndpointTestCase(APITestCase):
         assert response.status_code == status.HTTP_201_CREATED
         assert mock_resolve.call_args.kwargs["soulfray_consented"] is True
 
-    def test_benign_cast_at_other_pc_is_pending(self) -> None:
-        """Benign behavior-altering cast at another PC returns PENDING request (consent flow)."""
+    def test_a_charm_cast_at_another_pc_resolves_at_once(self) -> None:
+        """A cast carrying a behaviour-changing condition at another PC resolves now (#5347).
+
+        Only the condition waits for her answer; the cast itself never does.
+        """
         technique = make_castable_technique(hostile=False)
         attach_behavior_altering_condition(technique)
         CharacterTechniqueFactory(character=self.identity, technique=technique)
@@ -900,8 +902,8 @@ class CastEndpointTestCase(APITestCase):
         }
         response = self.client.post(self._cast_url(), data, format="json")
         assert response.status_code == status.HTTP_201_CREATED
-        assert response.data["status"] == ActionRequestStatus.PENDING
-        assert "result" not in response.data
+        assert response.data["status"] == ActionRequestStatus.RESOLVED
+        assert "result" in response.data
 
     def test_cast_unknown_technique_returns_400(self) -> None:
         """Casting a technique the initiator does not know → 400."""
@@ -981,43 +983,6 @@ class CastEndpointTestCase(APITestCase):
         }
         response = self.client.post(self._cast_url(), data, format="json")
         assert response.status_code == status.HTTP_400_BAD_REQUEST
-
-    def test_accept_path_result_carries_power_ledger_key(self) -> None:
-        """On consent accept, the respond endpoint surfaces power_ledger in the result.
-
-        We test this at the API layer: a benign cast at another PC creates a PENDING
-        request; the target accepts via the respond endpoint; the result dict in the
-        response contains a power_ledger key (may be None if no env modifiers, but
-        the key must be present, proving the accept path now reads from the result
-        object rather than being silently absent).
-        """
-        technique = make_castable_technique(hostile=False)
-        attach_behavior_altering_condition(technique)
-        CharacterTechniqueFactory(character=self.identity, technique=technique)
-
-        # Create a pending cast request via the cast endpoint
-        cast_data = {
-            "scene": self.scene.pk,
-            "initiator_persona": self.persona.pk,
-            "technique_id": technique.pk,
-            "target_persona": self.target_persona.pk,
-        }
-        cast_response = self.client.post(self._cast_url(), cast_data, format="json")
-        assert cast_response.status_code == status.HTTP_201_CREATED
-        assert cast_response.data["status"] == ActionRequestStatus.PENDING
-        request_pk = cast_response.data["id"]
-
-        # Target accepts
-        self.client.force_authenticate(user=self.target_account)
-        respond_url = reverse("sceneactionrequest-respond", kwargs={"pk": request_pk})
-        respond_response = self.client.post(
-            respond_url, {"decision": ConsentDecision.ACCEPT}, format="json"
-        )
-        assert respond_response.status_code == status.HTTP_200_OK
-        assert "result" in respond_response.data
-        # power_ledger key must be present (value may be None for benign casts
-        # without environment modifiers, but the field must not be silently absent)
-        assert "power_ledger" in respond_response.data["result"]
 
     # ------------------------------------------------------------------
     # Pull-declaration tests (#854)
@@ -1103,8 +1068,8 @@ class CastEndpointTestCase(APITestCase):
         assert response.status_code == status.HTTP_400_BAD_REQUEST
         assert "pull" in response.data
 
-    def test_benign_cast_with_pull_creates_declaration(self) -> None:
-        """Benign cast at another PC with pull returns PENDING; pull declaration row created."""
+    def test_benign_cast_at_another_pc_charges_its_pull_at_once(self) -> None:
+        """A benign cast at another PC resolves now, so its pull is charged now (#5347)."""
         technique, character_resonance, resonance, thread = self._make_pull_fixture()
         data = {
             "scene": self.scene.pk,
@@ -1119,11 +1084,9 @@ class CastEndpointTestCase(APITestCase):
         }
         response = self.client.post(self._cast_url(), data, format="json")
         assert response.status_code == status.HTTP_201_CREATED
-        assert response.data["status"] == ActionRequestStatus.PENDING
-        request_id = response.data["id"]
-        assert SceneActionPullDeclaration.objects.filter(request_id=request_id).exists()
+        assert response.data["status"] == ActionRequestStatus.RESOLVED
         character_resonance.refresh_from_db()
-        assert character_resonance.balance == self._STARTING_BALANCE
+        assert character_resonance.balance == self._STARTING_BALANCE - self._PULL_RESONANCE_COST
 
     def test_pull_validation_does_not_fetch_character_sheet(self) -> None:
         """Serializer pull validation uses persona.character_sheet_id (free cached FK).

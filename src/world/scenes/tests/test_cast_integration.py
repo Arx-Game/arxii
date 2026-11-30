@@ -4,9 +4,8 @@ Exercises the full service-layer pipeline for all three routing branches:
 
   1. Self-cast (target_persona=None, benign technique) → immediate RESOLVED +
      Narrator OUTCOME pose in scene.
-  2. Benign cast at another PC → PENDING; then:
-       - ACCEPT → RESOLVED + OUTCOME pose (EnhancedSceneActionResult returned).
-       - DENY  → DENIED + no OUTCOME pose (None returned).
+  2. Benign cast at another PC, even one carrying a behaviour-changing condition →
+     immediate RESOLVED + OUTCOME pose; the cast never waits for the target (#5347).
   3. Hostile cast at another PC → CombatEncounter seeded in DECLARING status;
      caster is an active participant; a CombatRoundAction with the technique
      as focused_action exists.
@@ -29,10 +28,8 @@ from __future__ import annotations
 
 from world.combat.constants import ParticipantStatus
 from world.combat.models import CombatParticipant, CombatRoundAction
-from world.magic.models import Technique
-from world.scenes.action_constants import ActionRequestStatus, ConsentDecision
+from world.scenes.action_constants import ActionRequestStatus
 from world.scenes.action_models import SceneActionRequest
-from world.scenes.action_services import respond_to_action_request
 from world.scenes.cast_services import request_technique_cast
 from world.scenes.constants import InteractionMode, RoundStatus
 from world.scenes.models import Interaction
@@ -121,94 +118,14 @@ class TestSelfCastImmediate(_BaseCastIntegrationTest):
 
 
 # ---------------------------------------------------------------------------
-# Branch 2a — benign cast at another PC: PENDING then ACCEPT → RESOLVED
+# Branch 2 — benign cast at another PC: immediate RESOLVED, even carrying a charm
 # ---------------------------------------------------------------------------
 
 
-class TestBenignCastAccept(_BaseCastIntegrationTest):
-    """Benign cast at another PC → PENDING; ACCEPT → RESOLVED + OUTCOME pose."""
+class TestBenignCharmCastAtAnotherPC(_BaseCastIntegrationTest):
+    """A benign cast carrying a behaviour-changing condition resolves at once (#5347)."""
 
-    def _make_pending(self) -> tuple[Technique, CastResult]:
-        technique = make_benign_castable_technique()
-        attach_behavior_altering_condition(technique)
-        grant_technique(self.caster, technique)
-        cast = request_technique_cast(
-            scene=self.scene,
-            initiator_persona=self.caster,
-            target_persona=self.target,
-            technique=technique,
-        )
-        return technique, cast
-
-    def test_benign_cast_at_other_pc_is_pending(self) -> None:
-        """Benign cast at a distinct target must be PENDING."""
-        _, cast = self._make_pending()
-        self.assertEqual(cast.request.status, ActionRequestStatus.PENDING)
-
-    def test_benign_cast_no_result_while_pending(self) -> None:
-        """PENDING cast must carry no result or encounter yet."""
-        _, cast = self._make_pending()
-        self.assertIsNone(cast.result)
-        self.assertIsNone(cast.encounter)
-
-    def test_accept_returns_enhanced_result(self) -> None:
-        """ACCEPT returns an EnhancedSceneActionResult (non-None)."""
-        _, cast = self._make_pending()
-        result = respond_to_action_request(
-            action_request=cast.request,
-            decision=ConsentDecision.ACCEPT,
-        )
-        self.assertIsNotNone(result)
-        self.assertIsInstance(result, EnhancedSceneActionResult)
-
-    def test_accept_sets_request_resolved(self) -> None:
-        """ACCEPT must set the request to RESOLVED with resolved_at populated."""
-        _, cast = self._make_pending()
-        req = cast.request
-
-        respond_to_action_request(
-            action_request=req,
-            decision=ConsentDecision.ACCEPT,
-        )
-
-        req.refresh_from_db()
-        self.assertEqual(req.status, ActionRequestStatus.RESOLVED)
-        self.assertIsNotNone(req.resolved_at)
-
-    def test_accept_creates_outcome_pose(self) -> None:
-        """ACCEPT must create a Narrator OUTCOME pose and link it on result_interaction."""
-        _, cast = self._make_pending()
-        req = cast.request
-
-        respond_to_action_request(
-            action_request=req,
-            decision=ConsentDecision.ACCEPT,
-        )
-
-        req.refresh_from_db()
-        self.assertIsNotNone(req.result_interaction)
-        pose = req.result_interaction
-        self.assertEqual(pose.mode, InteractionMode.OUTCOME)
-        self.assertTrue(pose.persona.is_system)
-
-        # The OUTCOME pose must also be discoverable through the scene.
-        outcome_poses = Interaction.objects.filter(
-            scene=self.scene,
-            mode=InteractionMode.OUTCOME,
-            persona__is_system=True,
-        )
-        self.assertTrue(outcome_poses.exists())
-
-
-# ---------------------------------------------------------------------------
-# Branch 2b — benign cast at another PC: DENY → DENIED + no OUTCOME pose
-# ---------------------------------------------------------------------------
-
-
-class TestBenignCastDeny(_BaseCastIntegrationTest):
-    """Benign cast at another PC → PENDING; DENY → DENIED + no pose created."""
-
-    def _make_pending(self) -> CastResult:
+    def _cast(self) -> CastResult:
         technique = make_benign_castable_technique()
         attach_behavior_altering_condition(technique)
         grant_technique(self.caster, technique)
@@ -219,42 +136,20 @@ class TestBenignCastDeny(_BaseCastIntegrationTest):
             technique=technique,
         )
 
-    def test_deny_returns_none(self) -> None:
-        """DENY must return None."""
-        cast = self._make_pending()
-        result = respond_to_action_request(
-            action_request=cast.request,
-            decision=ConsentDecision.DENY,
-        )
-        self.assertIsNone(result)
+    def test_the_cast_resolves_without_waiting(self) -> None:
+        """The request is RESOLVED with a result, and no encounter."""
+        cast = self._cast()
+        self.assertEqual(cast.request.status, ActionRequestStatus.RESOLVED)
+        self.assertIsInstance(cast.result, EnhancedSceneActionResult)
+        self.assertIsNone(cast.encounter)
 
-    def test_deny_sets_request_denied(self) -> None:
-        """DENY must set the request to DENIED."""
-        cast = self._make_pending()
-        req = cast.request
-
-        respond_to_action_request(
-            action_request=req,
-            decision=ConsentDecision.DENY,
-        )
-
-        req.refresh_from_db()
-        self.assertEqual(req.status, ActionRequestStatus.DENIED)
-
-    def test_deny_creates_no_outcome_pose(self) -> None:
-        """DENY must not create any OUTCOME Interaction in the scene."""
-        cast = self._make_pending()
-
-        respond_to_action_request(
-            action_request=cast.request,
-            decision=ConsentDecision.DENY,
-        )
-
-        outcome_poses = Interaction.objects.filter(
-            scene=self.scene,
-            mode=InteractionMode.OUTCOME,
-        )
-        self.assertFalse(outcome_poses.exists())
+    def test_the_cast_creates_its_outcome_pose_now(self) -> None:
+        """A Narrator OUTCOME pose is linked on result_interaction at cast time."""
+        cast = self._cast()
+        pose = cast.request.result_interaction
+        self.assertIsNotNone(pose)
+        self.assertEqual(pose.mode, InteractionMode.OUTCOME)
+        self.assertTrue(pose.persona.is_system)
 
 
 # ---------------------------------------------------------------------------
