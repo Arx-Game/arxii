@@ -113,7 +113,8 @@ export interface ActionDeclarationCardProps {
   strainBurn?: StrainBurn;
   /**
    * The round's thread pull, owned by the caller that sends it (#3771): the Thread Pulls
-   * list shows it and writes it. Omitted, the list keeps its picks to itself.
+   * list shows it and writes it, once a technique is chosen. Omitted (a passive card, whose
+   * declaration carries no pull), the card offers none.
    */
   threadPull?: ThreadPullBinding;
   /**
@@ -763,12 +764,13 @@ export function ActionDeclarationCard({
   const castPreview = chosenCast?.cast_preview ?? null;
   const castResonanceOptions = chosenCast?.cast_resonance_options ?? [];
 
-  // Thread pull picks. With `threadPull` the paid picks are the caller's pull; only the
-  // tier-0 rows she has clicked are the card's own.
-  const [localPulls, setLocalPulls] = useState<TierPicks>({});
-  const selectedPulls: TierPicks = threadPull
-    ? { ...localPulls, ...picksOf(threadPull.selection) }
-    : localPulls;
+  // Thread pull picks: the paid ones are the caller's pull; only the tier-0 rows she has
+  // clicked are the card's own.
+  const [passivePulls, setPassivePulls] = useState<TierPicks>({});
+  const selectedPulls: TierPicks = {
+    ...passivePulls,
+    ...picksOf(threadPull?.selection ?? null),
+  };
   const [showInapplicable, setShowInapplicable] = useState(false);
   const [revertNotice, setRevertNotice] = useState<string | null>(null);
 
@@ -792,16 +794,12 @@ export function ActionDeclarationCard({
   );
 
   function handlePullsChange(next: TierPicks) {
-    if (!threadPull) {
-      setLocalPulls(next);
-      return;
-    }
     // A locked declaration keeps its pull, as the pull dialog's buttons do.
     if (readOnly) return;
     const { picks, notice } = keepOneTier(selectedPulls, next);
     if (notice) setRevertNotice(notice);
-    setLocalPulls(Object.fromEntries(Object.entries(picks).filter(([, tier]) => tier === 0)));
-    threadPull.onChange((current) => pullFromPicks(current, picks, pullLookup));
+    setPassivePulls(Object.fromEntries(Object.entries(picks).filter(([, tier]) => tier === 0)));
+    threadPull?.onChange((current) => pullFromPicks(current, picks, pullLookup));
   }
 
   function handlePayer(threadId: number, resonanceId: number | null) {
@@ -1058,7 +1056,7 @@ export function ActionDeclarationCard({
       {!leadingPicked && <Section label="Cost">{renderTechniqueDetail()}</Section>}
 
       {/* Thread pulls section — Phase 6.4 */}
-      {!leadingPicked && (
+      {!leadingPicked && threadPull && hasTechnique && (
         <Section label="Thread Pulls">
           {/* Auto-revert notice */}
           {revertNotice && (
@@ -1072,7 +1070,7 @@ export function ActionDeclarationCard({
               actionContext={pullsContext}
               selectedPulls={selectedPulls}
               onPullsChange={handlePullsChange}
-              payers={threadPull?.selection?.payers}
+              payers={threadPull.selection?.payers}
               onPayerChange={handlePayer}
               onPayerResolve={handlePayer}
               showInapplicable={showInapplicable}

@@ -628,9 +628,11 @@ in the dialog reaches the declaration. The focused card's picker writes that sam
 on the card shows in the dialog's summary row and goes out with the same `pull_tier`,
 `pull_thread_ids`, `pull_payers` and burn kwargs. `pullSelection.ts` holds the conversion
 between per-thread tier picks and the one pull (`keepOneTier`, shared with
-`useCastPullSelection`; `picksOf`, `pullFromPicks`, `pullWithPayer`). The passive cards get no
-`threadPull`: the server reads a pull only on the focused declaration and a clash contribution,
-so a pick on a passive card is sent nowhere.
+`useCastPullSelection`; `picksOf`, `pullFromPicks`, `pullWithPayer`). The server reads a pull
+only on the focused declaration and a clash contribution, so the passive cards get no
+`threadPull` and offer no picker, and neither the focused card's picker nor the "Pull Threads"
+row shows until a focused technique is chosen. A pull already picked stays hidden while Strike
+is the focused pick and shows again with the next technique.
 
 ### `components/threads/XPLockBoundaryPanel.tsx`
 

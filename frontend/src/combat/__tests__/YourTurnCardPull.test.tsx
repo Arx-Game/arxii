@@ -132,7 +132,7 @@ function sentDispatches(): { kwargs: Record<string, unknown> }[] {
     .map(([, init]) => JSON.parse(String(init?.body)));
 }
 
-async function renderAndPickTierTwo() {
+function renderTurn() {
   renderWithProviders(
     <YourTurn
       encounterId={1}
@@ -144,9 +144,17 @@ async function renderAndPickTierTwo() {
       readOnly={false}
     />
   );
-  // The first card is the focused one.
+}
+
+/** Picks the technique on the focused card, which is the first one. */
+async function pickFocusedTechnique() {
   const [technique] = await screen.findAllByRole('button', { name: 'Tidal Fury' });
   await userEvent.click(technique);
+}
+
+async function renderAndPickTierTwo() {
+  renderTurn();
+  await pickFocusedTechnique();
   const [tierTwo] = await screen.findAllByTestId(`tier-btn-${THREAD.id}-2`);
   await userEvent.click(tierTwo);
 }
@@ -191,5 +199,20 @@ describe('YourTurn: a pull picked on the focused card', () => {
       pull_thread_ids: [THREAD.id],
       pull_payers: { [THREAD.id]: 6 },
     });
+  });
+
+  // Regression for #3771: passive cards, and a turn with no focused technique, offered a
+  // pull that no declaration carried.
+  it('is offered only once the focused technique is chosen, and only there', async () => {
+    renderTurn();
+    await screen.findAllByRole('button', { name: 'Tidal Fury' });
+
+    expect(screen.queryByTestId('thread-pull-picker')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('open-pull-dialog-btn')).not.toBeInTheDocument();
+
+    await pickFocusedTechnique();
+
+    expect(await screen.findAllByTestId('thread-pull-picker')).toHaveLength(1);
+    expect(screen.getByTestId('open-pull-dialog-btn')).toBeInTheDocument();
   });
 });

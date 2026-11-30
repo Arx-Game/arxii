@@ -1890,6 +1890,7 @@ describe('YourTurn — combat pull dispatch kwargs (issue-1455, #4736)', () => {
 
     render(<YourTurn {...defaultProps()} />, { wrapper: createWrapper() });
 
+    await userEvent.click(screen.getByTestId('card-select-technique-focused'));
     await userEvent.click(screen.getByTestId('open-pull-dialog-btn'));
     await userEvent.click(screen.getByTestId('simulate-pull-select'));
 
@@ -2422,10 +2423,23 @@ describe('YourTurn — first-timer wayfinding tooltips (#2157)', () => {
     );
   });
 
-  it('labels the Thread Pull row for a first-timer', () => {
+  it('labels the Thread Pull row for a first-timer', async () => {
     setupMocks();
+    // The row shows once a focused technique is chosen (#3771).
+    mockActionDeclarationCard.mockImplementation(
+      ({ actionContext, onContextChange }: CardProps) => (
+        <button
+          type="button"
+          data-testid={`pick-technique-${actionContext.slot}`}
+          onClick={() => onContextChange({ ...actionContext, effort: 'MEDIUM', techniqueId: 7 })}
+        >
+          pick
+        </button>
+      )
+    );
 
     render(<YourTurn {...defaultProps()} />, { wrapper: createWrapper() });
+    await userEvent.click(screen.getByTestId('pick-technique-focused'));
 
     expect(screen.getByText('✦ Thread Pull')).toHaveAttribute(
       'title',

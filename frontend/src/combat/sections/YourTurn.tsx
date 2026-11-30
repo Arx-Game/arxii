@@ -3358,24 +3358,28 @@ export function YourTurn({
         }}
       />
 
-      <ThreadPullSection
-        characterSheetId={characterSheetId}
-        combat={
-          myParticipantId !== null
-            ? {
-                encounterId,
-                participantId: myParticipantId,
-                involvedTraitIds: [],
-                involvedTechniqueIds: castPullTechniqueIds,
-              }
-            : undefined
-        }
-        pullDialogOpen={pullDialogOpen}
-        selectedPull={selectedPull}
-        isLocked={isLocked}
-        setPullDialogOpen={setPullDialogOpen}
-        setSelectedPull={setSelectedPull}
-      />
+      {/* A cast pull rides the focused technique's declaration (or its clash), so with no
+          technique chosen Submit would drop it (#3771). */}
+      {focusedContext.techniqueId !== undefined && (
+        <ThreadPullSection
+          characterSheetId={characterSheetId}
+          combat={
+            myParticipantId !== null
+              ? {
+                  encounterId,
+                  participantId: myParticipantId,
+                  involvedTraitIds: [],
+                  involvedTechniqueIds: castPullTechniqueIds,
+                }
+              : undefined
+          }
+          pullDialogOpen={pullDialogOpen}
+          selectedPull={selectedPull}
+          isLocked={isLocked}
+          setPullDialogOpen={setPullDialogOpen}
+          setSelectedPull={setSelectedPull}
+        />
+      )}
 
       {encounter != null && (
         <ManeuverDeclarationSection
