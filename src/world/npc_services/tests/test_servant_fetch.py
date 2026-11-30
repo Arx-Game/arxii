@@ -8,7 +8,7 @@ at the service boundary rather than relying on real closure data.
 from unittest.mock import patch
 import uuid
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from evennia_extensions.factories import (
     CharacterFactory,
@@ -299,6 +299,27 @@ class ServantFetchItemTests(TestCase):
         self.assertTrue(result)
         self.item_instance.refresh_from_db()
         self.assertEqual(self.item_instance.game_object.location, self.char)
+
+    @tag("regression")
+    def test_fetch_lines_use_the_servants_name_and_a_lowercase_you(self):
+        """Regression for #5363. The arrival line read "<name> @ room N returns with ... hands
+        it to You" with a capital in the middle of the sentence."""
+        with (
+            patch("world.npc_services.servant_fetch.delay") as mock_delay,
+            patch(
+                "world.npc_services.servant_fetch.find_servant",
+                return_value=self.servant,
+            ),
+            patch.object(self.char, "msg") as mock_msg,
+        ):
+            mock_delay.side_effect = lambda _seconds, callback, *args: callback(*args)
+            servant_fetch_item(actor=self.char, item_instance=self.item_instance, delay_seconds=0)
+        lines = [str(call) for call in mock_msg.call_args_list]
+        self.assertEqual(len(lines), 2, lines)
+        for line in lines:
+            self.assertIn(self.servant.functionary.display_name, line)
+            self.assertNotIn("@ room", line)
+        self.assertIn("hands it to you.", lines[1])
 
     def test_fetch_sets_holder_character_sheet(self):
         """Unowned item gets holder set to the actor's sheet."""
