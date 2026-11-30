@@ -920,7 +920,7 @@ class TechniqueResultSerializer(serializers.Serializer):
 
         if not isinstance(obj, TechniqueUseResult) or not self._viewer_is_caster():
             return []
-        return PowerPartSerializer(obj.power_parts, many=True).data
+        return [PowerPartSerializer(part).data for part in obj.power_parts]
 
     @extend_schema_field(serializers.IntegerField())
     def get_power_total(self, obj: object) -> int:
