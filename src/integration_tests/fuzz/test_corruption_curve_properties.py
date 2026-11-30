@@ -18,6 +18,7 @@ affinity and no sheet has no affinity, so no edge or defence edge applies to it.
 from __future__ import annotations
 
 from decimal import Decimal
+from unittest.mock import patch
 
 from hypothesis import example, given, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
@@ -94,6 +95,20 @@ class CorruptionCurveProperties(HypothesisTestCase):
             full_corruption_from_share=switch,
         )
         self.assertEqual(cast_corruption_part(CharacterSheetFactory(), config), 100)
+
+    @given(share=st.integers(0, 100), added=st.integers(0, 100))
+    @example(share=60, added=60)
+    def test_a_place_raised_share_never_takes_more_than_all_of_it(
+        self, share: int, added: int
+    ) -> None:
+        """A charged place adds to her Abyssal share (#3771), and the part "never passes 100"
+        (``cast_corruption_part``'s docstring): she takes at most all of a cast's corruption."""
+        sheet = self._caster(share)
+        with patch("world.magic.services.resonance_charge.place_added_share", return_value=added):
+            part = cast_corruption_part(sheet, _config())
+        self.assertLessEqual(part, 100)
+        if share + added >= SWITCH:
+            self.assertEqual(part, min(100, share + added))
 
 
 class AffinityReadProperties(HypothesisTestCase):

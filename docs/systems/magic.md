@@ -2986,7 +2986,9 @@ one situation among many: `docs/adr/adr-5124-furys-anchor-person-became-a-kindle
   covenant is in bad shape when the sum is below the row's `threshold_percent` (required) of the maximum;
   the evidence carries the resonances of her thread to the role she holds there. Both rows are authored with
   neither a resonance nor an affinity, and `kindled_resonances` takes them through `from_thread`: they kindle
-  only a resonance she holds that the evidence names. Both are also vow perk situations.
+  only a resonance she holds that the evidence names. Both are also vow perk situations. Both count as the
+  people kind of kindling source (`_SITUATION_KINDS`), beside someone in trouble, so a loved one in danger and
+  someone in trouble share one kind instead of adding as story.
 - **Panel.** `GET /api/magic/kindled-resonances/?character_sheet=<id>` (owner or staff) lists each
   held resonance as `{id, name, affinity_name, kindled, strength_name, reasons}` plus, since
   #5308, `waiting_trickle` (what her days piled up there for the next anima ritual); telnet `resonances`. See the "Your resonances" row in the table below.
