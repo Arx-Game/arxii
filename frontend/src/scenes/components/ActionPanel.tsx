@@ -26,6 +26,7 @@ import { PowerLedgerPanel } from '@/magic/components/PowerLedgerPanel';
 import { SurroundingsLines } from '@/magic/components/SurroundingsLines';
 import { CastResonancePicker } from '@/magic/components/CastResonancePicker';
 import { GiftCallUpRow } from './GiftCallUpRow';
+import { ContainmentPanel } from './ContainmentPanel';
 import { CastFocusLines, CastKindledLine, CastSpendLine, CastWorthLine } from './CastSpendLine';
 import { TechniqueEffectSummaryDisplay } from '@/magic/components/TechniqueEffectSummary';
 import { ThreadPullPicker } from '@/magic/components/threads/ThreadPullPicker';
@@ -827,6 +828,7 @@ export function ActionPanel({ sceneId }: Props) {
                         ledger={castLedgerResult.result.power_ledger}
                       />
                       <PowerLedgerPanel ledger={castLedgerResult.result.power_ledger} />
+                      <ContainmentPanel technique={castLedgerResult.result.technique_result} />
                       <Button
                         size="sm"
                         className="w-full"

@@ -1267,6 +1267,32 @@ describe('ActionPanel', () => {
     ).toBeTruthy();
   });
 
+  it('shows the containment panel under the ledger when the cast pushed the Abyss past safe (#5347)', async () => {
+    const cast = resolvedCast(ledgerWith({ label: 'level power', amount: 4 }));
+    cast.result.technique_result = {
+      confirmed: true,
+      anima_spent: 5,
+      soulfray_stage: null,
+      mishap_label: null,
+      containment_lines: [
+        'You pushed 3 of the Abyss past safe. Rolling to contain it.',
+        'Corruption: Abyssal, 15% of a tick, for the Abyss you burned.',
+      ],
+      containment_outcome: 'Partial Success',
+      power_line: '18 technique, +4 pull.',
+    } as unknown as typeof cast.result.technique_result;
+    vi.mocked(castTechnique).mockResolvedValue(cast);
+    const user = userEvent.setup();
+    await openCastDialogWithResonanceOptions(user);
+    await screen.findByTestId('cast-resonance-picker');
+    await user.click(screen.getByRole('button', { name: /^cast ember touch$/i }));
+
+    const panel = await screen.findByTestId('containment-panel');
+    expect(panel).toHaveTextContent('You pushed 3 of the Abyss past safe. Rolling to contain it.');
+    expect(screen.getByTestId('containment-outcome')).toHaveTextContent('Partial Success');
+    expect(screen.getByTestId('containment-landed')).toHaveTextContent('Corruption: Abyssal');
+  });
+
   it('says nothing about kindling when the cast was worked in the usual, unkindled resonance (#5231)', async () => {
     vi.mocked(castTechnique).mockResolvedValue(
       resolvedCast(ledgerWith({ label: 'level power', amount: 4 }))
