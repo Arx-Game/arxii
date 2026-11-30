@@ -1,9 +1,15 @@
-import type { TechniqueResultData } from '../actionTypes';
+import type { PowerPartData, TechniqueResultData } from '../actionTypes';
 import { getOutcomeTextColor } from '../lib/outcomeColor';
 
+/** The technique's own row (the first) is a plain number; every part after it adds. */
+function signedPart(part: PowerPartData, index: number): string {
+  if (index === 0) return `${part.value}`;
+  return part.value >= 0 ? `+${part.value}` : `${part.value}`;
+}
+
 /**
- * What a cast's Abyss past the safe amount did (#5347): the cast's power in one line, the
- * sentence naming how far past safe she pushed, the containment roll's outcome, and a numbered
+ * What a cast's Abyss past the safe amount did (#5347): the cast's power one row per part with
+ * the total, the sentence naming how far past safe she pushed, the containment roll's outcome, and a numbered
  * line for each place the surplus landed. The server writes every sentence. A cast with no
  * containment lines shows nothing. Both places a player reads a cast's result draw this one
  * component: the scene cast panel and a structured action result.
@@ -18,7 +24,7 @@ export function ContainmentPanel({
     return null;
   }
   const [pushed, ...landed] = lines;
-  const powerLine = technique?.power_line;
+  const powerParts = technique?.power_parts ?? [];
   const outcome = technique?.containment_outcome;
   return (
     <div
@@ -28,7 +34,27 @@ export function ContainmentPanel({
       <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
         Containment
       </p>
-      {powerLine && <p data-testid="containment-power-line">{powerLine}</p>}
+      {powerParts.length > 0 && (
+        <div className="space-y-0.5" data-testid="containment-power">
+          {powerParts.map((part, index) => (
+            <div
+              key={`${index}-${part.label}`}
+              className="flex justify-between gap-2"
+              data-testid="containment-power-part"
+            >
+              <span>{part.label}</span>
+              <span className="font-mono">{signedPart(part, index)}</span>
+            </div>
+          ))}
+          <div
+            className="flex justify-between gap-2 border-t pt-0.5 font-bold"
+            data-testid="containment-power-total"
+          >
+            <span>Power</span>
+            <span className="font-mono">{technique?.power_total}</span>
+          </div>
+        </div>
+      )}
       <p data-testid="containment-pushed">{pushed}</p>
       {outcome && (
         <p data-testid="containment-outcome">

@@ -2633,8 +2633,11 @@ A cast has a safe amount of the Abyss she may burn into it. The Abyss she burns 
   it." then one sentence per infection that landed, on commit: "{n} {Resonance} in {Thread} turns to
   {Abyssal resonance}." for a thread, "The Abyss seeps into your aura." for the aura and "The Abyss adds to your
   corruption." for corruption. `TechniqueUseResult` carries `safe`,
-  `containment_lines`, `containment_outcome` (the outcome tier the containment roll landed in) and `power_line`;
-  the web cast result (`ActionResult`) shows the same sentences and the tier.
+  `containment_lines`, `containment_outcome` (the outcome tier the containment roll landed in), `power_parts` and
+  `power_total`; the web cast result (`ActionResult`) shows the same sentences and the tier. The power is one row
+  per part (`cast_power_parts`: "Technique 18", "Pull +4", "Kindled +7", "Burned Cruelty +10", "Abyssal edge
+  +3") and a total row, drawn by `ContainmentPanel`; telnet prints one line per part then "Power 35"
+  (`power_part_texts`).
 
 #### The corruption part of a cast (#5347, ADR-5347-A) [BUILT & WIRED]
 

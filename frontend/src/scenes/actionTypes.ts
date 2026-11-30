@@ -443,10 +443,17 @@ export interface TechniqueResultData {
    */
   containment_outcome?: string;
   /**
-   * The cast's power in one sentence (#5347), for example "18 technique, +4 pull, +7 kindled,
-   * +13 burned (3 Devotion, 10 Cruelty power), +3 Abyss edge."; empty when it has none.
+   * The cast's power as rows (#5347), one per part, for example Technique 18, Pull +4, Burned
+   * Cruelty +10, Abyssal edge +3; empty when it has none. Hand-typed like `containment_lines`.
    */
-  power_line?: string;
+  power_parts?: PowerPartData[];
+  /** The sum of `power_parts` (#5347). */
+  power_total?: number;
+}
+
+export interface PowerPartData {
+  label: string;
+  value: number;
 }
 
 export interface SubstanceCallUpData {

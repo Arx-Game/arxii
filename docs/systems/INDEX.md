@@ -741,7 +741,7 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     `beaten_affinity`), `edges.py` (`edge_lines`, `defence_edge_modifier`, `edge_target_for_cast`;
     `AuraPowerConfig.affinity_edge_percent` and `edge_mitigation_percent_per_skill_point`),
     `earn_scaling.py` (`scale_earned_gain`, `crowded_aura_percent`; `Affinity.other_affinity_gain_floor_percent`),
-    `cast_preview.py` (`preview_cast_power`, `cast_power_line`; `CastPowerPreview`), `WoundDetails.source_affinity`,
+    `cast_preview.py` (`preview_cast_power`, `cast_power_parts`; `CastPowerPreview`, `PowerPart`), `WoundDetails.source_affinity`,
     `ConditionResonanceEffect` and `ResonanceEffectAction`, `GainSource.SURPLUS_INFECTION` /
     `CONDITION_EFFECT` and the matching `CorruptionSource` members, `AlternateSelf.assumption_act` with
     `TransformationCause`, `Situation.THREAD_TIE_IN_DANGER` / `COVENANT_IN_BAD_SHAPE` / `TARGET_AFFINITY` /

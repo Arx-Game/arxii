@@ -14,6 +14,7 @@ if TYPE_CHECKING:
     from world.magic.models import KindledStrengthTier, Resonance, Restriction, Technique
     from world.magic.types.burn import SafeAmount
     from world.magic.types.drift import FocusOutcome
+    from world.magic.types.pull import PowerPart
     from world.magic.types.substance import SubstanceCallUp
     from world.mechanics.types import AppliedEffect
 
@@ -206,6 +207,8 @@ class TechniqueUseResult:
     #: #5347: the name of the outcome tier the cast's containment roll landed in ("Partial
     #: Success"), empty when the cast had no surplus or no containment roll was made.
     containment_outcome: str = ""
-    #: #5347: the cast's power in one sentence, "18 technique, +4 pull, +7 kindled, +13 burned
-    #: (3 Devotion, 10 Cruelty power), +3 Abyssal edge."; the web cast result carries it.
-    power_line: str = ""
+    #: #5347: the cast's power as rows, one per part ("Technique 18", "Pull +4", "Burned Cruelty
+    #: +10", "Abyssal edge +3") that add up to ``power_total``; the web cast result carries
+    #: them and telnet prints one line each.
+    power_parts: tuple[PowerPart, ...] = ()
+    power_total: int = 0

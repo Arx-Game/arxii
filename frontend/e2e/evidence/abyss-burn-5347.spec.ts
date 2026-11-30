@@ -246,9 +246,7 @@ test.describe('A mage adds the Abyss to a cast (#5347)', () => {
       timeout: 20000,
     });
     await expect(page.getByTestId('safe-abyss-number')).toHaveText('4', { timeout: 20000 });
-    await expect(page.getByTestId('safe-abyss-parts')).toContainText(
-      "2 is the Abyss's 20% share of what is in your pulled threads. 2 more come from spare control."
-    );
+    await expect(page.getByTestId('safe-abyss-parts')).toHaveCount(0);
     // 7 - 4 = 3 are past safe: one box says so, and no separate corruption box shows.
     const surplus = page.getByTestId('safe-abyss-surplus');
     await expect(surplus).toContainText('Past the safe margin.');
@@ -309,20 +307,30 @@ test.describe('A mage adds the Abyss to a cast (#5347)', () => {
     const technique = (
       (await response.json()) as {
         result: {
-          technique_result: { containment_lines?: string[]; power_line?: string } | null;
+          technique_result: {
+            containment_lines?: string[];
+            power_parts?: { label: string; value: number }[];
+            power_total?: number;
+          } | null;
         };
       }
     ).result.technique_result;
 
     // What the cast response carries: the sentence naming the 3 past safe first, then a line for
-    // each place the surplus landed (the thread, here), and the power in one sentence.
+    // each place the surplus landed (the thread, here), and the power as one row per part.
     const lines = technique?.containment_lines ?? [];
     expect(lines[0]).toBe(PUSHED);
     expect(lines.length, 'a line for what landed from the surplus').toBeGreaterThanOrEqual(2);
     expect(lines.slice(1).join(' ')).toContain(seed.devotion_name);
-    expect(technique?.power_line ?? '').toMatch(
-      /^\d+ technique, \+6 kindled, \+\d+ burned \(\d+ \w+, \d+ \w+ power\)\.$/
-    );
+    const parts = technique?.power_parts ?? [];
+    expect(parts.map((part) => part.label)).toEqual([
+      'Technique',
+      'Kindled',
+      `Burned ${seed.devotion_name}`,
+      `Burned ${seed.cruelty_name}`,
+    ]);
+    expect(parts[1].value).toBe(6);
+    expect(parts.reduce((sum, part) => sum + part.value, 0)).toBe(technique?.power_total);
 
     // What she reads on the page.
     const result = page.getByTestId('cast-ledger-result');

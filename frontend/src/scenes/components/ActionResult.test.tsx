@@ -185,7 +185,12 @@ describe('ActionResult', () => {
           soulfray_stage: null,
           mishap_label: null,
           containment_lines: containmentLines,
-          power_line: '18 technique, +4 pull, +13 burned.',
+          power_parts: [
+            { label: 'Technique', value: 18 },
+            { label: 'Pull', value: 4 },
+            { label: 'Burned Cruelty', value: 13 },
+          ],
+          power_total: 35,
         },
         technique_name: 'Ember Lash',
         check_result: null,
@@ -194,7 +199,7 @@ describe('ActionResult', () => {
       } as unknown as ActionResultData;
     }
 
-    it('numbers what landed from the surplus under the power line', () => {
+    it('numbers what landed from the surplus under the power rows', () => {
       render(
         <ActionResult
           content=""
@@ -205,9 +210,13 @@ describe('ActionResult', () => {
           ])}
         />
       );
-      expect(screen.getByTestId('containment-power-line')).toHaveTextContent(
-        '18 technique, +4 pull, +13 burned.'
-      );
+      const parts = screen.getAllByTestId('containment-power-part');
+      expect(parts.map((part) => part.textContent)).toEqual([
+        'Technique18',
+        'Pull+4',
+        'Burned Cruelty+13',
+      ]);
+      expect(screen.getByTestId('containment-power-total')).toHaveTextContent('Power35');
       expect(screen.getByTestId('containment-pushed')).toHaveTextContent('You pushed the Abyss');
       const items = screen.getByTestId('containment-landed').querySelectorAll('li');
       expect(items).toHaveLength(2);

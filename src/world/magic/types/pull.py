@@ -237,6 +237,19 @@ class PowerPreviewLine:
 
 
 @dataclass(frozen=True)
+class PowerPart:
+    """One row of a finished cast's power: what the part is called and the power it added.
+
+    ``label`` is a short name with no comma and no aside ("Technique", "Pull", "Burned
+    Cruelty", "Abyssal edge"); ``value`` is the power it adds (the technique's own is the
+    rest of the total).
+    """
+
+    label: str
+    value: int
+
+
+@dataclass(frozen=True)
 class CastPowerPreview:
     """What the cast would be worth, line by line, with every roll taken at its middle (#5347).
 

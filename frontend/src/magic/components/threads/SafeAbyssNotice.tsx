@@ -12,7 +12,6 @@ export interface SafeAbyssNoticeProps {
 }
 
 export function SafeAbyssNotice({ safe }: SafeAbyssNoticeProps) {
-  const fromThreads = Math.max(safe.safe - safe.spare_control, 0);
   const pastSafe = safe.surplus > 0;
   const waiverApplies = safe.waived && safe.abyss_reached > safe.safe;
   return (
@@ -23,10 +22,6 @@ export function SafeAbyssNotice({ safe }: SafeAbyssNoticeProps) {
           {safe.safe}
         </span>
       </div>
-      <p className="text-[10px] text-muted-foreground" data-testid="safe-abyss-parts">
-        {fromThreads} is the Abyss&apos;s {safe.thread_share_percent}% share of what is in your
-        pulled threads. {safe.spare_control} more come from spare control.
-      </p>
       {pastSafe && (
         <p
           className="rounded-md border border-amber-500/50 bg-amber-500/10 px-2.5 py-1.5 text-xs text-amber-900 dark:text-amber-200"

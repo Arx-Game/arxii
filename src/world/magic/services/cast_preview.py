@@ -1,4 +1,4 @@
-"""The cast panel's power preview and the one-sentence power line of a cast result (#5347).
+"""The cast panel's power preview and the power rows of a cast result (#5347).
 
 A caster sets her burn on the cast panel and reads, before she casts, what the cast is worth
 line by line, how much of the Abyss is safe, and what going past it risks. The preview runs
@@ -7,8 +7,8 @@ worth roll, no strain roll, so a burn is valued at the most the balances and the
 let her reach. It writes nothing and tells nobody (a vow perk that fires is counted, not
 announced).
 
-After the cast, the result carries one sentence made of the same pieces
-(``cast_power_line``), so the preview and the result name a cast's power the same way.
+After the cast, the result carries one row per part made of the same pieces
+(``cast_power_parts``), so the preview and the result name a cast's power the same way.
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ from world.magic.services.edges import (
     wound_source_affinity,
 )
 from world.magic.types.burn import BurnPartRequest, BurnPartResult, BurnResult
-from world.magic.types.pull import CastPowerPreview, PowerPreviewLine
+from world.magic.types.pull import CastPowerPreview, PowerPart, PowerPreviewLine
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -104,8 +104,13 @@ def cast_power_lines(  # noqa: PLR0913 - one cast's power, every piece named
     return (technique, *named)
 
 
-def power_line_text(lines: Sequence[PowerPreviewLine]) -> str:
-    """One sentence for a cast's power: ``18 technique, +4 pull, +13 burned (...), +3 edge.``"""
+def power_parts(lines: Sequence[PowerPreviewLine]) -> tuple[PowerPart, ...]:
+    """The rows of a finished cast's power: ``Technique 18``, ``Pull +4``, ``Burned Cruelty +10``.
+
+    One row for the technique, the pull and the kindled power (each summed over its lines),
+    then one for each resonance burned and one for each edge. A row with no power is left out
+    except the technique's.
+    """
     by_kind: dict[str, list[PowerPreviewLine]] = {}
     for line in lines:
         by_kind.setdefault(line.kind, []).append(line)
@@ -113,20 +118,31 @@ def power_line_text(lines: Sequence[PowerPreviewLine]) -> str:
     def total_of(kind: PowerLineKind) -> int:
         return sum(line.value for line in by_kind.get(kind, ()))
 
-    pieces = [f"{total_of(PowerLineKind.TECHNIQUE)} technique"]
+    parts = [PowerPart("Technique", total_of(PowerLineKind.TECHNIQUE))]
     if total_of(PowerLineKind.PULL):
-        pieces.append(f"+{total_of(PowerLineKind.PULL)} pull")
+        parts.append(PowerPart("Pull", total_of(PowerLineKind.PULL)))
     if total_of(PowerLineKind.KINDLED):
-        pieces.append(f"+{total_of(PowerLineKind.KINDLED)} kindled")
-    burned = by_kind.get(PowerLineKind.BURN, [])
-    if burned:
-        parts = ", ".join(f"{line.value} {line.name}" for line in burned)
-        pieces.append(f"+{total_of(PowerLineKind.BURN)} burned ({parts} power)")
-    pieces.extend(f"+{line.value} {line.name} edge" for line in by_kind.get(PowerLineKind.EDGE, []))
-    return ", ".join(pieces) + "."
+        parts.append(PowerPart("Kindled", total_of(PowerLineKind.KINDLED)))
+    parts.extend(
+        PowerPart(f"Burned {line.name}", line.value) for line in by_kind.get(PowerLineKind.BURN, [])
+    )
+    parts.extend(
+        PowerPart(f"{line.name} edge", line.value) for line in by_kind.get(PowerLineKind.EDGE, [])
+    )
+    return tuple(parts)
 
 
-def cast_power_line(  # noqa: PLR0913 - one finished cast's power, every piece named
+def power_part_texts(parts: Sequence[PowerPart], total: int) -> tuple[str, ...]:
+    """Telnet's lines for a cast's power: one per part (the technique's first), then the total."""
+    technique, *rest = parts
+    return (
+        f"{technique.label} {technique.value}",
+        *(f"{part.label} {part.value:+d}" for part in rest),
+        f"Power {total}",
+    )
+
+
+def cast_power_parts(  # noqa: PLR0913 - one finished cast's power, every piece named
     *,
     total: int,
     pull_power: int,
@@ -134,8 +150,8 @@ def cast_power_line(  # noqa: PLR0913 - one finished cast's power, every piece n
     burn: BurnResult | None,
     strain_power_bonus: int,
     cast_edge: CastEdge | None,
-) -> str:
-    """The sentence a cast result carries for its power (``power_line_text`` of its lines)."""
+) -> tuple[PowerPart, ...]:
+    """The rows a cast result carries for its power (``power_parts`` of its lines)."""
     from world.magic.services.power_terms import get_aura_power_config  # noqa: PLC0415
 
     config = get_aura_power_config() if cast_edge is not None else None
@@ -150,7 +166,7 @@ def cast_power_line(  # noqa: PLR0913 - one finished cast's power, every piece n
         if kindled_power
         else []
     )
-    return power_line_text(
+    return power_parts(
         cast_power_lines(
             technique_label="Technique",
             total=total,

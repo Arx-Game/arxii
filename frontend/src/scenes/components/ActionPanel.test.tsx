@@ -1279,7 +1279,11 @@ describe('ActionPanel', () => {
         'The Abyss adds to your corruption.',
       ],
       containment_outcome: 'Partial Success',
-      power_line: '18 technique, +4 pull.',
+      power_parts: [
+        { label: 'Technique', value: 18 },
+        { label: 'Pull', value: 4 },
+      ],
+      power_total: 22,
     } as unknown as typeof cast.result.technique_result;
     vi.mocked(castTechnique).mockResolvedValue(cast);
     const user = userEvent.setup();
@@ -1292,6 +1296,7 @@ describe('ActionPanel', () => {
       'You pushed the Abyss past the safe margin. You roll to contain it.'
     );
     expect(screen.getByTestId('containment-outcome')).toHaveTextContent('Partial Success');
+    expect(screen.getByTestId('containment-power-total')).toHaveTextContent('Power22');
     expect(screen.getByTestId('containment-landed')).toHaveTextContent(
       'The Abyss adds to your corruption.'
     );

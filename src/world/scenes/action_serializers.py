@@ -844,6 +844,13 @@ class SubstanceCallUpSerializer(serializers.Serializer):
     blocked = serializers.CharField(help_text="Why nothing was called up: no_place, or blank.")
 
 
+class PowerPartSerializer(serializers.Serializer):
+    """One row of a finished cast's power: the part's name and the power it added (#5347)."""
+
+    label = serializers.CharField()
+    value = serializers.IntegerField()
+
+
 class TechniqueResultSerializer(serializers.Serializer):
     confirmed = serializers.BooleanField()
     anima_spent = serializers.SerializerMethodField()
@@ -864,10 +871,11 @@ class TechniqueResultSerializer(serializers.Serializer):
     # the cast made no containment roll and for anyone but the caster's own player; telnet
     # prints it as "Containment roll: <tier>."
     containment_outcome = serializers.SerializerMethodField()
-    # #5347: the cast's power in one sentence ("18 technique, +4 pull, +7 kindled, +13 burned
-    # (3 Devotion, 10 Cruelty power), +3 Abyssal edge."), empty for anyone but the caster's own
-    # player; telnet prints it with the containment sentences.
-    power_line = serializers.SerializerMethodField()
+    # #5347: the cast's power as rows ("Technique 18", "Pull +4", "Burned Cruelty +10",
+    # "Abyssal edge +3") and their total, empty for anyone but the caster's own player; telnet
+    # prints one line for each with the containment sentences.
+    power_parts = serializers.SerializerMethodField()
+    power_total = serializers.SerializerMethodField()
 
     def _viewer_is_caster(self) -> bool:
         """Whether the requesting user is the caster's own player (#5347).
@@ -886,13 +894,21 @@ class TechniqueResultSerializer(serializers.Serializer):
         initiator_account = current_player_of(action_request.initiator_persona.character_sheet)
         return initiator_account is not None and request.user == initiator_account
 
-    @extend_schema_field(serializers.CharField())
-    def get_power_line(self, obj: object) -> str:
+    @extend_schema_field(PowerPartSerializer(many=True))
+    def get_power_parts(self, obj: object) -> list[dict[str, Any]]:
         from world.magic.types import TechniqueUseResult  # noqa: PLC0415
 
         if not isinstance(obj, TechniqueUseResult) or not self._viewer_is_caster():
-            return ""
-        return obj.power_line
+            return []
+        return PowerPartSerializer(obj.power_parts, many=True).data
+
+    @extend_schema_field(serializers.IntegerField())
+    def get_power_total(self, obj: object) -> int:
+        from world.magic.types import TechniqueUseResult  # noqa: PLC0415
+
+        if not isinstance(obj, TechniqueUseResult) or not self._viewer_is_caster():
+            return 0
+        return obj.power_total
 
     @extend_schema_field(serializers.CharField())
     def get_containment_outcome(self, obj: object) -> str:

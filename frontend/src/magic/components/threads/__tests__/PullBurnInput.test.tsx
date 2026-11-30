@@ -112,6 +112,7 @@ describe('PullBurnInput', () => {
   it('marks the safe amount and warns of the surplus only past safe', () => {
     const { rerender } = render(<PullBurnInput {...props()} />);
     expect(screen.getByTestId('safe-abyss-number')).toHaveTextContent('4');
+    expect(screen.queryByTestId('safe-abyss-parts')).not.toBeInTheDocument();
     expect(screen.getByTestId('safe-abyss-surplus')).toHaveTextContent(
       'Past the safe margin. This can cause mishaps and corruption.'
     );

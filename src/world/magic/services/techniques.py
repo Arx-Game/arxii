@@ -77,7 +77,7 @@ if TYPE_CHECKING:
     from world.magic.types.burn import BurnResult, SafeAmount
     from world.magic.types.magic_skills import CastCheck
     from world.magic.types.personalization import PricePayment
-    from world.magic.types.pull import CastPullDeclaration
+    from world.magic.types.pull import CastPullDeclaration, PowerPart
     from world.magic.types.substance import SubstancePlan
     from world.mechanics.models import ModifierTarget
 
@@ -1340,18 +1340,18 @@ class _CastPreparation:
     surplus_burn: BurnResult | None = None
     surplus_threads: tuple[Thread, ...] = ()
     #: What the pull added to the cast's power (#5347), and the edge inputs the cast was
-    #: derived with, so the result can say where its power came from (``power_line``).
+    #: derived with, so the result can say where its power came from (``power_parts``).
     pull_power: int = 0
     cast_edge: CastEdge | None = None
 
 
-def _cast_power_line(preparation: _CastPreparation) -> str:
-    """The sentence a finished cast reports its power in (#5347)."""
-    from world.magic.services.cast_preview import cast_power_line  # noqa: PLC0415
+def _cast_power_parts(preparation: _CastPreparation) -> tuple[PowerPart, ...]:
+    """The rows a finished cast reports its power in (#5347)."""
+    from world.magic.services.cast_preview import cast_power_parts  # noqa: PLC0415
     from world.magic.services.power_terms import kindled_cast_power_term  # noqa: PLC0415
 
     kindled_label = _power_term_label(kindled_cast_power_term)
-    return cast_power_line(
+    return cast_power_parts(
         total=preparation.effective_power,
         pull_power=preparation.pull_power,
         kindled_power=sum(
@@ -1901,13 +1901,14 @@ def _tell_containment(
     character: ObjectDB,
     safe: SafeAmount | None,
     draw: SurplusDraw | None,
-    power_line: str,
+    power_texts: tuple[str, ...],
 ) -> tuple[str, ...]:
     """The sentences about this cast's surplus, and tell the caster them after the cast.
 
     The first says how far past safe she went; the rest say what landed from each infection.
-    The web cast result carries the same sentences. The caster is also told her cast's power
-    and the tier the containment roll landed in, which the web panel shows beside them.
+    The web cast result carries the same sentences. The caster is also told her cast's power,
+    one line for each part and then the total, and the tier the containment roll landed in,
+    which the web panel shows beside them.
     """
     if safe is None or draw is None:
         return ()
@@ -1915,7 +1916,7 @@ def _tell_containment(
     lines = (pushed, *draw.lines)
     outcome = _containment_outcome_name(draw)
     told = (
-        power_line,
+        *power_texts,
         pushed,
         *((f"Containment roll: {outcome}.",) if outcome else ()),
         *draw.lines,
@@ -1995,8 +1996,15 @@ def _complete_technique_cast(  # noqa: PLR0913
             surplus=surplus_draw,
         )
     )
-    power_line = _cast_power_line(preparation)
-    containment_lines = _tell_containment(character, preparation.safe, surplus_draw, power_line)
+    from world.magic.services.cast_preview import power_part_texts  # noqa: PLC0415
+
+    power_parts = _cast_power_parts(preparation)
+    containment_lines = _tell_containment(
+        character,
+        preparation.safe,
+        surplus_draw,
+        power_part_texts(power_parts, preparation.effective_power),
+    )
     sheet = _get_character_sheet(character)
     _apply_technique_fatigue_step(
         sheet=sheet,
@@ -2042,7 +2050,8 @@ def _complete_technique_cast(  # noqa: PLR0913
         safe=preparation.safe,
         containment_lines=containment_lines,
         containment_outcome=_containment_outcome_name(surplus_draw),
-        power_line=power_line,
+        power_parts=power_parts,
+        power_total=preparation.effective_power,
     )
     from world.magic.audere import maybe_create_audere_offer  # noqa: PLC0415
 
