@@ -142,7 +142,10 @@ take_breath = TakeBreathAction()
 
 @dataclass
 class AnswerConditionConsentAction(Action):
-    """Accept or decline a nudge a healer's vow perk offered you (#5347).
+    """Accept or decline a nudge a cast offered you (#5347).
+
+    A nudge is a behaviour-changing condition a cast landed held on you: the technique's own,
+    the caster's signature's, or a vow perk's.
 
     Only the bearer answers: an instance on anyone else's character is refused.
     """

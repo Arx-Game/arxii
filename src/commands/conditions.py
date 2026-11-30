@@ -138,16 +138,18 @@ class CmdBreakFree(ArxCommand):
 
 
 class CmdNudge(ArxCommand):
-    """Answer a nudge a healer's vow perk offered you.
+    """Answer a nudge another character's cast offered you.
 
     Usage:
         nudge
         nudge accept [<condition>]
         nudge decline [<condition>]
 
-    A bare nudge lists the ones waiting for your answer. Accepting lets it take hold;
-    declining removes it and the rest of the cast stays, the heal included. Name the condition
-    when more than one waits.
+    A cast that would change how you act, such as a charm, offers it as a nudge: the
+    technique itself, the caster's signature or one of their vow perks can carry it. A bare
+    nudge lists the ones waiting for your answer. Accepting lets it take hold; declining
+    removes it and the rest of the cast stays, a heal included. Name the condition when more
+    than one waits.
     """
 
     key = "nudge"

@@ -1,27 +1,29 @@
-"""One consent rule for a vow perk's behaviour-changing nudge (#5347).
+"""One consent rule for every behaviour-changing condition a cast lands (#5347).
 
-Maintainer, 2026-11-29: "Consent needed." A vow perk, a technique and a signature follow
-one consent rule, and the ban on behaviour-changing conditions in a vow's added effects
-goes. A heal mends at once. Only the nudge riding it waits for the patient's answer.
+Maintainer, 2026-11-29: "Consent needed." Maintainer, 2026-11-30: every behaviour-changing
+condition, whether a vow perk's added effect, the technique's own applied conditions or the
+caster's signature bonus carries it, lands held and waits for its bearer's answer, and the
+rest of the cast always resolves at once. No cast waits for consent because of one.
 
-The nudge is applied like any other condition, then held: ``is_suppressed`` keeps every
-reader of the condition off it and ``awaiting_consent`` marks it as a held nudge, so an
-accept lifts the hold and a decline removes the row. A decline removes only a held row,
-never a condition the patient already carries. An NPC, or the caster herself, gets the
-nudge at once, with no hold: NPCs are targets, and a caster who picked her own vow
-perk has already agreed to it.
-
-A technique's and a signature's own behaviour-changing conditions keep the whole-cast
-consent they have today (``world.magic.services.targeting``); only a vow row is held.
+The condition is applied like any other, then held: ``is_suppressed`` keeps every reader of
+the condition off it and ``awaiting_consent`` marks it as a held nudge, so an accept lifts
+the hold and a decline removes the row. A decline removes only a held row, never a
+condition the bearer already carries. An NPC, or the caster herself, gets it at once, with
+no hold: NPCs are targets, and a caster who cast it on herself has already agreed to it.
+``apply_technique_conditions`` holds every row it lands, so the scene cast, combat, the
+signature bonus and the vow rows all pass through the one rule here.
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from typing import TYPE_CHECKING
 
 from django.db import transaction
 
+from world.conditions.constants import NudgeSource
 from world.conditions.control_loss import display_name_of
 from world.conditions.serializers import condition_display_name
 
@@ -29,6 +31,7 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from world.conditions.models import ConditionInstance
+    from world.conditions.types import AppliedConditionResult
     from world.magic.models import Technique
 
 
@@ -36,6 +39,17 @@ class ConsentNotPending(Exception):
     """The condition is not a nudge held for its bearer's answer."""
 
     user_message = "That is not a nudge waiting for your answer."
+
+
+@dataclass(frozen=True)
+class NudgeOffer:
+    """Which part of the cast offers a held condition, and that part's name.
+
+    ``name`` is the signature's or the vow perk's name, and empty for the technique itself.
+    """
+
+    source: NudgeSource = NudgeSource.TECHNIQUE
+    name: str = ""
 
 
 @dataclass(frozen=True)
@@ -84,21 +98,74 @@ def held_nudges(
     )
 
 
+def offer_of(instance: ConditionInstance) -> NudgeOffer:
+    """Which part of the cast offered a held condition, read back from its provenance.
+
+    The condition is the technique's own when the source technique applies it, the
+    signature's when the caster's signature bonus on that technique applies it, and a vow
+    perk's otherwise (named by the caster's engaged vow, ``source_vow``). The web nudge card
+    reads this, so it names the same part the telnet offer line named.
+    """
+    technique = instance.source_technique
+    if technique is not None:
+        if any(
+            row.condition_id == instance.condition_id
+            for row in technique.cached_condition_applications
+        ):
+            return NudgeOffer(source=NudgeSource.TECHNIQUE)
+        caster = instance.source_character
+        if caster is not None:
+            from world.magic.services.signature import signature_bonus_for  # noqa: PLC0415
+
+            bonus = signature_bonus_for(caster, technique)
+            if bonus is not None and any(
+                row.condition_id == instance.condition_id
+                for row in bonus.cached_condition_applications
+            ):
+                return NudgeOffer(source=NudgeSource.SIGNATURE, name=bonus.name)
+    vow = instance.source_vow
+    return NudgeOffer(source=NudgeSource.VOW, name=vow.name if vow is not None else "")
+
+
+def offer_sentence(
+    *,
+    caster_name: str,
+    technique_name: str,
+    mend: bool,
+    condition_name: str,
+    offer: NudgeOffer,
+) -> str:
+    """The sentence that tells a bearer what offers her a held condition.
+
+    "Aldric's Mending Light mended you. Their vow perk Hands That Lift also offers Calm." A
+    technique that is not a heal "reached you"; a technique's own condition is offered by the
+    technique ("Aldric's Honeyed Words reached you and offers Charmed."), a signature's by the
+    signature ("Their signature Wolf's Hunger also offers Charmed.").
+    """
+    lead = f"{caster_name}'s {technique_name} {'mended you' if mend else 'reached you'}"
+    if offer.source == NudgeSource.TECHNIQUE:
+        return f"{lead} and offers {condition_name}."
+    if offer.source == NudgeSource.SIGNATURE:
+        part = f"Their signature {offer.name}" if offer.name else "Their signature"
+    else:
+        part = f"Their vow perk {offer.name}" if offer.name else "Their vow perk"
+    return f"{lead}. {part} also offers {condition_name}."
+
+
 def hold_for_consent(
     instance: ConditionInstance,
     *,
     offered_by: ObjectDB,  # noqa: OBJECTDB_PARAM - the caster, a character
     technique: Technique,
-    perk_name: str = "",
+    offer: NudgeOffer,
 ) -> None:
-    """Hold a just-applied nudge until its bearer answers, and tell the bearer.
+    """Hold a just-applied behaviour-changing condition until its bearer answers, and tell her.
 
     Sets ``is_suppressed=True, suppressed_until=None, awaiting_consent=True`` and tells
     the bearer once the enclosing transaction commits, so a cast that rolls back tells
-    nobody. ``perk_name`` names the vow that offers it.
+    nobody. ``offer`` names the part of the cast that offers it.
     """
     from world.conditions.services import _invalidate_condition_handler  # noqa: PLC0415
-    from world.magic.services.edges import is_mend_technique  # noqa: PLC0415
 
     instance.is_suppressed = True
     instance.suppressed_until = None
@@ -107,20 +174,50 @@ def hold_for_consent(
     bearer = instance.target
     _invalidate_condition_handler(bearer)
 
-    healer = display_name_of(offered_by)
-    mend = is_mend_technique(technique)
-    reached = "mended you" if mend else "reached you"
+    mend = _is_a_mend(technique)
+    name = condition_display_name(instance)
     decline_note = (
         "Decline, and you keep the heal." if mend else "Decline, and the rest of the cast stays."
     )
-    offer = f"{perk_name} also offers" if perk_name else "also offers"
-    name = condition_display_name(instance)
+    offered = offer_sentence(
+        caster_name=display_name_of(offered_by),
+        technique_name=technique.name,
+        mend=mend,
+        condition_name=name,
+        offer=offer,
+    )
     line = (
-        f"{healer}'s {technique.name} {reached}. Their vow perk {offer} {name}. "
+        f"{offered} "
         f"Type 'nudge accept {name}' to accept it or 'nudge decline {name}' to decline it. "
         f"{decline_note}"
     )
     transaction.on_commit(lambda: bearer.msg(line))
+
+
+def hold_behaviour_changes(
+    results: Sequence[AppliedConditionResult],
+    *,
+    since: datetime,
+    offered_by: ObjectDB,  # noqa: OBJECTDB_PARAM - the caster, a character
+    technique: Technique,
+    offer: NudgeOffer,
+) -> None:
+    """Hold each newly landed behaviour-changing condition on another player character.
+
+    A row created before ``since`` is one she already carried, which the apply only refreshed
+    or stacked, so it is never held and a decline never removes it.
+    """
+    for result in results:
+        if (
+            result.success
+            and result.instance is not None
+            and result.instance.applied_at >= since
+            and result.condition.category.alters_behavior
+            and needs_consent_hold(result.target, source_character=offered_by)
+        ):
+            hold_for_consent(
+                result.instance, offered_by=offered_by, technique=technique, offer=offer
+            )
 
 
 @transaction.atomic

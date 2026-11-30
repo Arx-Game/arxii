@@ -249,6 +249,8 @@ class ConditionInstanceSerializer(serializers.ModelSerializer):
     source_technique_is_mend = serializers.SerializerMethodField()
     source_vow_name = serializers.SerializerMethodField()
     source_description = serializers.SerializerMethodField()
+    nudge_source = serializers.SerializerMethodField()
+    nudge_source_name = serializers.SerializerMethodField()
 
     # Computed fields
     effective_severity = serializers.IntegerField(read_only=True)
@@ -293,6 +295,8 @@ class ConditionInstanceSerializer(serializers.ModelSerializer):
             "source_technique_is_mend",
             "source_vow_name",
             "source_description",
+            "nudge_source",
+            "nudge_source_name",
         ]
         read_only_fields = fields
 
@@ -347,6 +351,24 @@ class ConditionInstanceSerializer(serializers.ModelSerializer):
         if not self.context.get(GEAR_SOURCE_CONTEXT_KEY):
             return ""
         return obj.source_item.display_name
+
+    def get_nudge_source(self, obj: ConditionInstance) -> str | None:
+        """For a held nudge, which part of the cast offers it: technique, signature or vow
+        (``NudgeSource``, #5347). None for a condition that is not waiting for an answer."""
+        if not obj.awaiting_consent:
+            return None
+        from world.conditions.consent import offer_of  # noqa: PLC0415
+
+        return offer_of(obj).source
+
+    def get_nudge_source_name(self, obj: ConditionInstance) -> str | None:
+        """For a held nudge, the signature's or vow perk's name ("" for the technique itself).
+        None for a condition that is not waiting for an answer (#5347)."""
+        if not obj.awaiting_consent:
+            return None
+        from world.conditions.consent import offer_of  # noqa: PLC0415
+
+        return offer_of(obj).name
 
     def get_source_vow_name(self, obj: ConditionInstance) -> str | None:
         """Get the name of the applier's engaged vow (covenant role) at apply time (#2643).

@@ -32,6 +32,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from world.conditions.consent import NudgeOffer
+from world.conditions.constants import NudgeSource
 from world.magic.services.condition_application import apply_technique_conditions
 from world.magic.services.signature import signature_bonus_for
 
@@ -132,7 +134,9 @@ def apply_signature_bonus_conditions(  # noqa: PLR0913 - cohesive condition-appl
     no condition rows. Otherwise the bonus's ``SignatureMotifBonusAppliedCondition``
     rows are applied through the shared ``apply_technique_conditions`` seam — the
     same target map, success level, and effective intensity the technique's own
-    conditions used — with provenance pointing at the cast *technique*.
+    conditions used — with provenance pointing at the cast *technique*. A behaviour-changing
+    condition among them that lands on another player character is held for her answer and
+    offered as the signature's (#5347); the rest of the cast does not wait for it.
 
     Args:
         character: The casting game Character (used to resolve the signed thread).
@@ -163,4 +167,5 @@ def apply_signature_bonus_conditions(  # noqa: PLR0913 - cohesive condition-appl
         source_character=source_character,
         applied_condition_rows=rows,
         soulfray_consented=soulfray_consented,
+        offer=NudgeOffer(source=NudgeSource.SIGNATURE, name=bonus.name),
     )
