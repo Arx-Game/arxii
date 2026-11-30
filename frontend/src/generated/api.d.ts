@@ -33377,7 +33377,8 @@ export interface components {
        *     Severity is the struggle meter: Break Free, Rally and treatment move it down, and at
        *     zero she is free. The bar's full length is the condition's highest stage threshold,
        *     or its present severity when that is higher (a condition with no stages draws a full
-       *     bar until it moves).
+       *     bar until it moves). A stage with no threshold (one advanced by time, not severity)
+       *     does not set the length.
        */
       readonly severity_scale: number;
       readonly duration_type: string;
@@ -50526,9 +50527,10 @@ export interface components {
      *     * `kindled` - Kindled
      *     * `burn` - Burn
      *     * `edge` - Edge
+     *     * `place` - Place
      * @enum {string}
      */
-    PowerPreviewLineKindEnum: 'technique' | 'pull' | 'kindled' | 'burn' | 'edge';
+    PowerPreviewLineKindEnum: 'technique' | 'pull' | 'kindled' | 'burn' | 'edge' | 'place';
     /**
      * @description * `quiescent` - Quiescent
      *     * `prospect` - Prospect
