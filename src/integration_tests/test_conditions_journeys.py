@@ -9,11 +9,15 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
-from django.test import tag
+from django.test import override_settings, tag
 
 from integration_tests.harness import JourneyCase
 from world.checks.factories import CheckTypeFactory
 from world.checks.models import ConsequenceEffect
+from world.checks.test_helpers import SeededLevelLadderMixin, force_check_outcome
+from world.combat.factories import LethalDuelFactory, ThreatPoolEntryFactory, ThreatPoolFactory
+from world.combat.models import CombatOpponentAction, CombatRoundAction
+from world.combat.services import acknowledge_encounter_risk, resolve_round
 from world.conditions.constants import BreakFreeMode, TreatmentTargetKind
 from world.conditions.factories import (
     ConditionCategoryFactory,
@@ -29,6 +33,7 @@ from world.magic.factories import (
     BerserkConditionTemplateFactory,
     CharacterAnimaFactory,
     RestoreToSenseActionTemplateFactory,
+    ensure_conversion_pairs,
 )
 from world.scenes.action_constants import ActionRequestStatus
 from world.scenes.action_models import SceneActionRequest
@@ -36,8 +41,10 @@ from world.scenes.factories import SceneFactory, SceneParticipationFactory
 from world.scenes.models import Interaction, Scene
 from world.seeds.game_content.social import SocialContent
 from world.traits.factories import CheckSystemSetupFactory
-from world.vitals.constants import SLEEPING_CONDITION_NAME
+from world.traits.models import CheckOutcome
+from world.vitals.constants import SLEEPING_CONDITION_NAME, WOUND_CRIPPLING_NAME
 from world.vitals.models import CharacterVitals, WoundDetails
+from world.vitals.seeds import seed_survivability_content
 
 # A roll of 95 lands in the top band of every chart CheckSystemSetupFactory builds.
 ROLL_WELL = patch("world.checks.services.random.randint", return_value=95)
@@ -311,6 +318,10 @@ class FirstAidOnAWound(JourneyCase):
     bond) has its own share of a wound it may heal, 0.50 of the damage: it stops at
     10 of the 20 however much the bandage offers. A magical treatment offered the
     same way costs anima and keeps the never-to-full ceiling, 0.75: it stops at 15.
+
+    First aid is a treatment, not a cast, so it carries no affinity edge: a wound that remembers
+    an Abyssal source is tended for the same half (#5347, rule 30: only a healer's cast reads the
+    wound's source, as power).
     """
 
     def setUp(self) -> None:
@@ -373,6 +384,91 @@ class FirstAidOnAWound(JourneyCase):
         self.offer_and_accept("Lifeward Laying On")
         self.assertEqual(self.mended(), 15)
         self.assertEqual(self.ysmays_health(), 45)
+
+    def test_a_wound_that_remembers_its_source_is_tended_for_the_same_half(self) -> None:
+        _celestial, _primal, abyssal = ensure_conversion_pairs()
+        details = WoundDetails.objects.get(condition_instance=self.wound)
+        details.source_affinity = abyssal
+        details.save(update_fields=["source_affinity"])
+        self.tending("Linen Bandage", anima_cost=0)
+        self.offer_and_accept("Linen Bandage")
+        self.assertEqual(self.mended(), 10)
+        self.assertEqual(self.ysmays_health(), 40)
+
+
+@override_settings(SEED_SAMPLE_CONTENT=True)
+class AWoundRemembersWhatDealtIt(SeededLevelLadderMixin, JourneyCase):
+    """A creature's strike wounds Ysmay in a real round, and the wound is stamped with its source.
+
+    "What I tend to think for healers is that their bonus comes from the affinity of the -wound-"
+    (rule 30), so the wound must carry what caused it, stamped when it is dealt (demo Screen 4:
+    "The wound's source is stamped when it is dealt"). A Hollow Stalker authored Abyssal leaves an
+    Abyssal wound; a creature authored with no affinity is steel with no magical source, and
+    leaves none ("A wound from steel carries no source and no edge"). A hit of 60 on 100 health is
+    past half, so the wound tier fires, and every roll lands at Failure, which the seeded wound
+    pool answers with a Crippling Wound. What she is shown of it is that she carries it.
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+        seed_survivability_content()
+        _celestial, _primal, self.abyssal = ensure_conversion_pairs()
+        self.room = self.make_room("The Low Gate")
+        self.ysmay = self.make_player("Ysmay", room=self.room)
+        self.sheet = self.ysmay.sheet_data
+        CharacterVitals.objects.create(
+            character_sheet=self.sheet, health=100, max_health=100, base_max_health=100
+        )
+        CharacterAnimaFactory(character=self.sheet, current=20, maximum=20)
+
+    def struck_by(self, name: str, *, affinity) -> None:
+        """A significant creature, authored with ``affinity``, lands one 60-damage blow."""
+        pool = ThreatPoolFactory(name=f"{name} moves")
+        entry = ThreatPoolEntryFactory(pool=pool, name="Rend", base_damage=60)
+        encounter = LethalDuelFactory.create(
+            pc_sheet=self.sheet,
+            room=self.room,
+            opponent_kwargs={"name": name, "max_health": 200, "threat_pool": pool},
+        )
+        participant = encounter.participants.get()
+        opponent = encounter.opponents.get()
+        opponent.affinity = affinity
+        opponent.save(update_fields=["affinity"])
+        action = CombatOpponentAction.objects.create(
+            opponent=opponent, round_number=1, threat_entry=entry
+        )
+        action.targets.add(participant)
+        CombatRoundAction.objects.create(
+            participant=participant, round_number=1, focused_action=None, focused_category=None
+        )
+        acknowledge_encounter_risk(encounter, self.sheet)
+        with force_check_outcome(CheckOutcome.objects.get(name="Failure")):
+            resolve_round(encounter)
+
+    def the_wounds_she_carries(self) -> list[str]:
+        """The conditions her player is shown, as the web client lists them."""
+        response = self.api(self.account_of(self.ysmay)).get(
+            "/api/conditions/character/", HTTP_X_CHARACTER_ID=str(self.ysmay.pk)
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        return [row["name"] for row in response.json() if row["name"] == WOUND_CRIPPLING_NAME]
+
+    def stamped_sources(self) -> list[str | None]:
+        """What each of her wounds remembers of its source, as the database holds it."""
+        rows = WoundDetails.objects.filter(condition_instance__target=self.ysmay)
+        return list(rows.values_list("source_affinity__name", flat=True))
+
+    def test_an_abyssal_creatures_wound_remembers_the_abyss(self) -> None:
+        self.struck_by("Hollow Stalker", affinity=self.abyssal)
+
+        self.assertEqual(self.the_wounds_she_carries(), [WOUND_CRIPPLING_NAME])
+        self.assertEqual(self.stamped_sources(), ["Abyssal"])
+
+    def test_a_wound_from_steel_remembers_no_source(self) -> None:
+        self.struck_by("Gate Warden", affinity=None)
+
+        self.assertEqual(self.the_wounds_she_carries(), [WOUND_CRIPPLING_NAME])
+        self.assertEqual(self.stamped_sources(), [None])
 
 
 class TalkingABerserkerDown(JourneyCase):
