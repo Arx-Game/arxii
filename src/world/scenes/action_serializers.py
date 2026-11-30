@@ -858,20 +858,39 @@ class TechniqueResultSerializer(serializers.Serializer):
     # same one telnet prints (empty when every worth is 100).
     worth_line = serializers.SerializerMethodField()
     # #5347: the sentences about the Abyss past the safe amount, the same ones telnet prints
-    # (empty when the cast had no surplus).
+    # (empty when the cast had no surplus, and for anyone but the caster's own player).
     containment_lines = serializers.SerializerMethodField()
     # #5347: the outcome tier the containment roll landed in ("Partial Success"), empty when
-    # the cast made no containment roll.
+    # the cast made no containment roll and for anyone but the caster's own player; telnet
+    # prints it as "Containment roll: <tier>."
     containment_outcome = serializers.SerializerMethodField()
     # #5347: the cast's power in one sentence ("18 technique, +4 pull, +7 kindled, +13 burned
-    # (3 Devotion, 10 Cruelty power), +3 Abyssal edge."), empty when the cast has none.
+    # (3 Devotion, 10 Cruelty power), +3 Abyssal edge."), empty when the cast has none and for
+    # anyone but the caster's own player.
     power_line = serializers.SerializerMethodField()
+
+    def _viewer_is_caster(self) -> bool:
+        """Whether the requesting user is the caster's own player (#5347).
+
+        The cast endpoint passes no ``action_request``: its caller is the caster. A request
+        resolved by someone else (a target accepting) carries the ``action_request``, and
+        only the initiator's player, read through the roster tenure, sees what the Abyss
+        and the burn cost her.
+        """
+        request = self.context.get("request")
+        if request is None:
+            return False
+        action_request = self.context.get("action_request")
+        if action_request is None:
+            return True
+        initiator_account = current_player_of(action_request.initiator_persona.character_sheet)
+        return initiator_account is not None and request.user == initiator_account
 
     @extend_schema_field(serializers.CharField())
     def get_power_line(self, obj: object) -> str:
         from world.magic.types import TechniqueUseResult  # noqa: PLC0415
 
-        if not isinstance(obj, TechniqueUseResult):
+        if not isinstance(obj, TechniqueUseResult) or not self._viewer_is_caster():
             return ""
         return obj.power_line
 
@@ -879,7 +898,7 @@ class TechniqueResultSerializer(serializers.Serializer):
     def get_containment_outcome(self, obj: object) -> str:
         from world.magic.types import TechniqueUseResult  # noqa: PLC0415
 
-        if not isinstance(obj, TechniqueUseResult):
+        if not isinstance(obj, TechniqueUseResult) or not self._viewer_is_caster():
             return ""
         return obj.containment_outcome
 
@@ -887,7 +906,7 @@ class TechniqueResultSerializer(serializers.Serializer):
     def get_containment_lines(self, obj: object) -> list[str]:
         from world.magic.types import TechniqueUseResult  # noqa: PLC0415
 
-        if not isinstance(obj, TechniqueUseResult):
+        if not isinstance(obj, TechniqueUseResult) or not self._viewer_is_caster():
             return []
         return list(obj.containment_lines)
 
