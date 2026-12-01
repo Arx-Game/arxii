@@ -836,8 +836,13 @@ The card and the roll share these reads, so a repeat read of an unchanged row co
 | A character's class levels (`get_character_path_level`) | `CharacterSheet.cached_character_class_levels` | `CharacterClassLevel.related_cache_fields`; pruned after a delete; `invalidate_class_level_cache` |
 
 An empty table read is never kept, so a database with no tiers or no taper rows reads that table
-again each time. None of these caches sees a write made by another process, raw SQL, Django's
-`loaddata` into a populated table, or a transaction that rolls back after a read inside it.
+again each time. A write inside a transaction clears its caches again on commit, so rows another
+connection read before the commit are not kept (`forget_table_reads`,
+`RelatedCacheClearingMixin.clear_related_caches`). The combat simulator and a failed admin data
+import roll rows back on purpose, so they drop the table reads and the chart cache afterwards, and
+the import also drops every owner's row list. None of these caches sees a write made by another
+process, raw SQL, Django's `loaddata` into a populated table, or any other transaction that rolls
+back after a read inside it.
 
 `collect_check_modifiers`, `describe_check` and `describe_checks` take `active_conditions`: a
 caller that already holds the character's active instances (the encounter read) passes them, and

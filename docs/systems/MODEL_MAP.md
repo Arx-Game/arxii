@@ -320,6 +320,7 @@
 - `analyze_fixture(fixture_data: 'str') -> 'FixtureAnalysis' - Dry-run analysis comparing fixture JSON against the current database.`
 - `count_natural_key_args(model: 'type', _seen: 'set[type] | None' = None) -> 'int' - Recursively count how many args a model's natural key consumes.`
 - `execute_import(fixture_data: 'str', model_actions: 'dict[str, str]') -> 'ImportResult' - Execute an atomic import of fixture data.`
+- `forget_all_table_reads() -> 'None' - Drop every cached read, for work that rolled rows back after they may have been read.`
 - `forget_table_reads(model: 'type') -> 'None' - Drop every cached read of *model*'s table, now and again when a transaction commits.`
 - `resolve_model_by_name(model_key: 'str') -> 'type[models.Model]' - Resolve ``"<label>.<model_name>"`` (or a bare ``"<model_name>"``), mostly ignoring the label.`
 - `save_deserialized(obj: 'Any') -> 'None' - Save a deserialized record, then clear the caches its model's ``save()`` clears.`
