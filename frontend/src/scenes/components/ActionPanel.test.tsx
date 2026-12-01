@@ -678,6 +678,24 @@ describe('ActionPanel', () => {
     expect(screen.getByText('Intimidate')).toBeInTheDocument();
   });
 
+  it('keeps the panel inside the viewport and scrolls inside itself (#5373)', async () => {
+    vi.mocked(fetchAvailableActions).mockResolvedValue(MOCK_ACTIONS);
+    const user = userEvent.setup();
+
+    render(<ActionPanel sceneId="42" />, { wrapper: createWrapper() });
+    await user.click(screen.getByRole('button'));
+    await screen.findByText('Perform');
+
+    // jsdom does no layout, so the box check lives in the live e2e spec
+    // (e2e/evidence/action-panel-fits-5373.spec.ts); here the panel must carry the rules
+    // that bound it: Radix's own available-height variable and a scroll of its own.
+    const content = document.querySelector('[data-radix-popper-content-wrapper] > *');
+    expect(content).not.toBeNull();
+    expect(content?.className).toContain('max-h-[var(--radix-popover-content-available-height)]');
+    expect(content?.className).toContain('overflow-y-auto');
+    expect(content?.className).toContain('max-w-[calc(100vw-1rem)]');
+  });
+
   it("shows an action's difficulty as the word pill and no bracketed text", async () => {
     vi.mocked(fetchAvailableActions).mockResolvedValue({
       results: [

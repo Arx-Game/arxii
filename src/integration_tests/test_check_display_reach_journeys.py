@@ -322,6 +322,22 @@ class AnItemUsedInARoomIsSeenByEveryoneThere(_ARollThatCanKill):
         self.drink()
         self.assert_onlooker_saw_it()
 
+    def test_with_no_scene_the_web_answer_carries_the_roll_as_a_check_line(self) -> None:
+        """Regression for #5373. The web answer held the roll's text, which the page cannot
+        draw as a check line."""
+        from world.items.models import ItemInstance
+
+        item = ItemInstance.objects.get(template__name="Doubtful Draught")
+        with self.captureOnCommitCallbacks(execute=True), force_check_outcome(self.failure):
+            response = self.api(self.account_of(self.kell)).post(
+                f"/api/items/inventory/{item.pk}/use/"
+            )
+
+        self.assertEqual(response.status_code, 200, response.content)
+        line = response.json()["check_line"]
+        self.assertEqual(line["check_name"], "<Nerve>")
+        self.assertEqual(line["success_level_name"], "Failure")
+
     def test_with_no_scene_the_roller_is_told_the_line(self) -> None:
         """Regression for #5373. A draught drunk outside any scene told the roller no line."""
         self.assertRegex(self.drink(), ROLL_LINE)
