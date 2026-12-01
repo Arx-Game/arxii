@@ -92,6 +92,7 @@ from actions.types import (
     TargetType,
 )
 from world.areas.positioning.constants import CreatureTraversal
+from world.checks.text import card_text
 from world.magic.models import CharacterTechnique, FuryTier
 from world.magic.specialization.services import ALT_RESONANCE_UNSET, SHEET_UNSET
 from world.mechanics.services import get_available_actions
@@ -120,11 +121,15 @@ _UNSET = object()
 # Action kwargs only server code may set (see ``dispatch_player_action``).
 SERVER_SUPPLIED_KWARGS = frozenset({"account"})
 
+_TELNET_CONFIRM_LINE = "Send the command again to go ahead."
+
 
 def dispatch_player_action(
     character: ObjectDB,
     ref: ActionRef,
     kwargs: dict[str, Any],
+    *,
+    from_telnet: bool = False,
 ) -> DispatchResult:
     """Route a chosen action to the correct backend, declaration-gated when a round is active.
 
@@ -137,6 +142,10 @@ def dispatch_player_action(
         character: The character's ``ObjectDB`` instance performing the action.
         ref: The typed dispatch reference echoed from the client.
         kwargs: Backend-specific dispatch parameters (e.g. ``effort_level`` for COMBAT).
+        from_telnet: True when a telnet command (``DispatchCommand``) made the call. A
+            CHALLENGE approach whose check card can kill is then shown first and rolls on
+            the second send (see ``_telnet_challenge_confirmation``); the web does not
+            pass it and rolls at once.
 
     Returns:
         A ``DispatchResult`` indicating whether the action was deferred (round
@@ -177,6 +186,10 @@ def dispatch_player_action(
     # Step 2: recover authoritative resolution inputs (validates ref against current availability).
     if ref.backend == ActionBackend.CHALLENGE:
         avail = _find_available_action_for_ref(character, ref)
+        if from_telnet:
+            confirmation = _telnet_challenge_confirmation(sheet, avail)
+            if confirmation is not None:
+                return confirmation
         player_action = _avail_to_player_action(avail)
 
     else:
@@ -206,6 +219,41 @@ def dispatch_player_action(
         return DispatchResult(backend=ref.backend, deferred=True)
 
     return _dispatch_immediate_challenge(character, avail, ctx)
+
+
+def _telnet_challenge_confirmation(
+    sheet: CharacterSheet | None,
+    avail: AvailableAction,
+) -> DispatchResult | None:
+    """The first telnet send of a challenge approach that can kill: show the card, roll nothing.
+
+    Returns None when the send goes ahead: the card has no can-kill mark, or this approach on
+    this challenge was already shown to the character and is now sent again (the waiting
+    confirmation is removed). Otherwise registers the confirmation, replacing whatever the
+    character had waiting, and returns the card line with the instruction to send again.
+    """
+    from commands.pending_actions import (  # noqa: PLC0415
+        PendingChallenge,
+        pop_pending_challenge,
+        register_pending,
+    )
+
+    card = avail.check_card
+    instance_id = avail.challenge_instance_id
+    approach_id = avail.approach_id
+    if sheet is None or card is None or not card.can_kill:
+        return None
+    if instance_id is None or approach_id is None:
+        return None
+    if pop_pending_challenge(sheet.pk, instance_id, approach_id):
+        return None
+    register_pending(sheet.pk, PendingChallenge(instance_id, approach_id))
+    message = f"{card_text(card, title=avail.challenge_name)}\n{_TELNET_CONFIRM_LINE}"
+    return DispatchResult(
+        backend=ActionBackend.CHALLENGE,
+        deferred=False,
+        detail=ActionResult(success=False, message=message),
+    )
 
 
 def _dispatch_registry(
