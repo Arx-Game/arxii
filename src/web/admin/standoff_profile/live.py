@@ -12,6 +12,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from django.db import models
+
 from world.checks.display import difficulty_word
 from world.checks.services import level_opposition, level_strength
 from world.checks.social_target import DriveHit, social_target_difficulty
@@ -94,9 +96,41 @@ def drive_context(template: CreatureTemplate) -> dict[int, DriveContext]:
     }
 
 
-def _grade(check_type: CheckType | None, level: int, hits: list[DriveHit], bands: int) -> str:
+#: The rank gap at or above which a preview row reads as easy, and at or below which as hard.
+_EASY_FROM_GAP = 1
+_HARD_FROM_GAP = -2
+
+
+class GradeClass(models.TextChoices):
+    """The colour classes of a preview row; each has a rule in ``_css.html``."""
+
+    EASY = "easy"
+    MODERATE = "moderate"
+    HARD = "hard"
+    NONE = "none"
+
+
+def grade_class(rank_gap: int | None) -> str:
+    """The colour class of a preview row from its rank gap, whatever the charts are named.
+
+    The gap is the example character's rank minus the creature's. ``none`` when the row has
+    no grade.
+    """
+    if rank_gap is None:
+        return GradeClass.NONE
+    if rank_gap >= _EASY_FROM_GAP:
+        return GradeClass.EASY
+    if rank_gap <= _HARD_FROM_GAP:
+        return GradeClass.HARD
+    return GradeClass.MODERATE
+
+
+def _grade(
+    check_type: CheckType | None, level: int, hits: list[DriveHit], bands: int
+) -> tuple[str, int | None]:
+    """The word of the chart read at the preview's rank gap, and that gap; blank, None for none."""
     if check_type is None:
-        return ""
+        return "", None
     difficulty = social_target_difficulty(
         actor_sheet=None,
         target_character=None,
@@ -110,9 +144,10 @@ def _grade(check_type: CheckType | None, level: int, hits: list[DriveHit], bands
     # level_opposition gives an opponent of that level (#5093).
     example_total = level_strength(level)
     if example_total == 0:
-        return ""
+        return "", None
     rank_difference = CheckRank.get_rank_difference(example_total, difficulty)
-    return difficulty_word(rank_difference) or ""
+    word = difficulty_word(rank_difference)
+    return (word, rank_difference) if word else ("", None)
 
 
 def _hits(drives: list[CreatureDrive], targeted: set[int]) -> list[DriveHit]:
@@ -136,7 +171,7 @@ def grade_preview(template: CreatureTemplate, level: int) -> list[PreviewLine]:
     lines: list[PreviewLine] = []
     for approach in approaches:
         hits = _hits(drives, targeted.get(approach.capability_id, set()))
-        grade = _grade(approach.check_type, level, hits, 0)
+        grade, gap = _grade(approach.check_type, level, hits, 0)
         note = ", ".join(f"hits {hit.label}, {hit.strength} band(s)" for hit in hits)
         if approach.is_verbal:
             # The language gate (#4373): spoken, so it needs a language the actor shares.
@@ -150,7 +185,7 @@ def grade_preview(template: CreatureTemplate, level: int) -> list[PreviewLine]:
                 )
                 if part
             )
-        lines.append(PreviewLine(approach.name, grade, grade.lower(), note))
+        lines.append(PreviewLine(approach.name, grade, grade_class(gap), note))
     config = StandoffConfig.load()
     drive_property_ids = {d.property_id for d in drives}
     for terms in StandoffTerms.objects.all():
@@ -158,12 +193,12 @@ def grade_preview(template: CreatureTemplate, level: int) -> list[PreviewLine]:
             drive_property_ids
         ):
             continue
-        grade = _grade(config.terms_check_type, level, [], terms.difficulty_shift_bands)
+        grade, gap = _grade(config.terms_check_type, level, [], terms.difficulty_shift_bands)
         lines.append(
             PreviewLine(
                 f"Terms: {terms.name}",
                 grade or "no terms check set",
-                grade.lower(),
+                grade_class(gap),
                 "listed once its drive is read" if terms.required_drive_id else "",
             )
         )
