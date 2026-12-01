@@ -9,7 +9,6 @@ from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.viewsets import ReadOnlyModelViewSet
 
-from actions.models.consequence_pools import ConsequencePoolEntry
 from world.checks.catalog_invocation import catalog_queryset
 from world.checks.constants import CheckCallTargetStatus
 from world.checks.filters import CheckTypeFilter, ConsequenceOutcomeFilter
@@ -21,36 +20,16 @@ from world.checks.serializers import (
     ConsequenceOutcomeSerializer,
 )
 from world.gm.permissions import IsGMOrStaff
-from world.mechanics.models import ApproachConsequence, ChallengeTemplateConsequence
+from world.scenes.interaction_permissions import get_account_personas
+from world.scenes.models import Interaction
 from world.stories.pagination import StandardResultsSetPagination
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
 
-# Prefetch pool entries including each consequence's outcome_tier so the
-# serializer can read entry.consequence.outcome_tier.name from the cache
-# without issuing additional queries.
-_POOL_ENTRIES_PREFETCH = Prefetch(
-    "pool__entries",
-    queryset=ConsequencePoolEntry.objects.select_related("consequence__outcome_tier"),
-)
-_PARENT_ENTRIES_PREFETCH = Prefetch(
-    "pool__parent__entries",
-    queryset=ConsequencePoolEntry.objects.select_related("consequence__outcome_tier"),
-)
 _MODIFIERS_PREFETCH = Prefetch(
     "modifiers",
     queryset=ConsequenceOutcomeModifier.objects.all(),
-)
-# Prefetches for pool=None (challenge-based) outcomes: reconstruct roulette
-# from authored ApproachConsequence and ChallengeTemplateConsequence links.
-_APPROACH_CONSEQUENCES_PREFETCH = Prefetch(
-    "challenge_record__approach__consequences",
-    queryset=ApproachConsequence.objects.select_related("consequence__outcome_tier"),
-)
-_TEMPLATE_CONSEQUENCES_PREFETCH = Prefetch(
-    "challenge_record__challenge_instance__template__challenge_consequences",
-    queryset=ChallengeTemplateConsequence.objects.select_related("consequence__outcome_tier"),
 )
 
 
@@ -172,17 +151,18 @@ class CheckCallTargetViewSet(ReadOnlyModelViewSet):
 class ConsequenceOutcomeViewSet(ReadOnlyModelViewSet):
     """Read-only endpoint for ConsequenceOutcome records.
 
-    Returns the roulette display recomputed on every read — from the persisted
-    pool + selected_consequence, or, when pool is None (#865), reconstructed from
-    the authored approach/template consequence links.
+    Each row carries the check line (check, difficulty word, rank gap and result) and,
+    for the roller and staff, the roll's modifiers as size words.
 
     Queryset scoping:
     - Staff users see all outcomes.
     - Non-staff users see outcomes for characters they own
       (chain: ConsequenceOutcome.character → CharacterSheet.character →
       ObjectDB.db_account == request.user), AND outcomes whose scene they
-      participate in (#866) — reached via combat_interaction.scene or
-      challenge_record.challenge_instance.situation_instance.scene.
+      participate in (#866) — reached via combat_interaction.scene,
+      challenge_record.challenge_instance.situation_instance.scene, or an
+      action_interaction in a scene they participate in that they can read in the
+      Interaction feed (``Interaction.objects.readable_by``).
 
     Write operations are intentionally absent — outcomes are append-only and
     written by the resolution pipeline.
@@ -212,22 +192,13 @@ class ConsequenceOutcomeViewSet(ReadOnlyModelViewSet):
         user = self.request.user
         qs = (
             ConsequenceOutcome.objects.select_related(
-                "pool",
-                "pool__parent",
-                "selected_consequence__outcome_tier",
-                "character",
+                "character__character",
+                "selected_consequence",
+                "outcome",
                 "check_type",
-                "challenge_record__approach",
-                "challenge_record__challenge_instance__template",
                 "action_interaction",
             )
-            .prefetch_related(
-                _MODIFIERS_PREFETCH,
-                _POOL_ENTRIES_PREFETCH,
-                _PARENT_ENTRIES_PREFETCH,
-                _APPROACH_CONSEQUENCES_PREFETCH,
-                _TEMPLATE_CONSEQUENCES_PREFETCH,
-            )
+            .prefetch_related(_MODIFIERS_PREFETCH)
             .order_by("-created_at")
         )
         if user.is_staff:
@@ -239,10 +210,18 @@ class ConsequenceOutcomeViewSet(ReadOnlyModelViewSet):
         #    participated in (combat_interaction.scene.participations.account == user).
         # 3. Any outcome anchored to a challenge record whose situation instance
         #    is linked to a scene the user participated in.
+        # 4. Any outcome anchored to an action interaction in a scene the user
+        #    participated in, when the Interaction is one the feed shows the user.
+        readable_interaction_ids = Interaction.objects.readable_by(
+            user, persona_ids=get_account_personas(self.request)
+        ).values("pk")
         return qs.filter(
             Q(character__character__db_account=user)
             | Q(combat_interaction__scene__participations__account=user)
-            | Q(action_interaction__scene__participations__account=user)
+            | Q(
+                action_interaction__scene__participations__account=user,
+                action_interaction_id__in=readable_interaction_ids,
+            )
             | Q(
                 challenge_record__challenge_instance__situation_instance__scene__participations__account=user
             )

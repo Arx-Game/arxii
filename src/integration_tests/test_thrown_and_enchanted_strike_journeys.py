@@ -322,15 +322,7 @@ class EnchantingTheStrike(_ThrowingField):
             damage_row["roll_breakdown"]["lines"],
         )
         self.assertEqual(hit_row["roll_breakdown"]["lines"][0]["label"], "Thrown Combat")
-        self.assertIn(
-            {
-                "label": "Wreathe the blade",
-                "value": "+2",
-                "detail": "from the technique roll",
-                "lapsed": False,
-            },
-            hit_row["roll_breakdown"]["lines"],
-        )
+        self.assertIn("Wreathe the blade", [line["label"] for line in hit_row["modifiers"]])
         self.assertEqual(
             damage_row["roll_breakdown"]["result"],
             f"{lost} damage: {THROWN_DAMAGE - ARCHER_SOAK} physical, "
@@ -442,9 +434,7 @@ class APullReachesTheEnchantmentThroughItsThread(_ThrowingField):
             technique_row["roll_breakdown"]["heading"], "Technique roll: Wreathe the blade"
         )
         return [
-            line["value"]
-            for line in technique_row["roll_breakdown"]["lines"]
-            if line["label"] == "Combat pull"
+            line["label"] for line in technique_row["modifiers"] if line["label"] == "Combat pull"
         ]
 
     def test_a_pull_on_the_enchanting_technique_adds_to_its_roll(self) -> None:
@@ -453,7 +443,7 @@ class APullReachesTheEnchantmentThroughItsThread(_ThrowingField):
 
         self.throw_at(self.archer, "Success", "Success", "Success", technique_id=technique.pk)
 
-        self.assertEqual(self.pull_lines(), [f"+{PULL_BONUS}"])
+        self.assertEqual(self.pull_lines(), ["Combat pull"])
 
     def test_a_pull_on_another_technique_adds_nothing(self) -> None:
         technique = self.wreathe_the_blade()

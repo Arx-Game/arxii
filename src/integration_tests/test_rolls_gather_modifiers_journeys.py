@@ -30,6 +30,7 @@ from integration_tests.harness import JourneyCase
 from world.checks import services as check_services
 from world.checks.factories import CheckTypeCapabilityModifierFactory, CheckTypeFactory
 from world.checks.models import CheckCall
+from world.checks.outcome_models import ConsequenceOutcome
 from world.checks.test_helpers import force_check_outcome
 from world.checks.types import CheckResult
 from world.classes.factories import CharacterClassFactory, CharacterClassLevelFactory
@@ -293,19 +294,14 @@ class AChallengeCountsHerGear(_TheOldQuarry):
         )
         return result.detail.check_result
 
-    def stored(self) -> dict:
-        """Her challenge's stored outcome, read back from the REST endpoint."""
-        response = self.api(self.account_of(self.ysmay)).get("/api/checks/consequence-outcomes/")
-        self.assertEqual(response.status_code, 200, response.content)
-        (outcome,) = response.json()["results"]
-        return outcome
+    def stored(self) -> ConsequenceOutcome:
+        """Her challenge's stored outcome."""
+        return ConsequenceOutcome.objects.get(character=self.ysmay.sheet_data)
 
     @staticmethod
-    def rows(outcome: dict) -> list[tuple[str, str, int]]:
+    def rows(outcome: ConsequenceOutcome) -> list[tuple[str, str, int]]:
         """Every stored row, sorted; a row stored twice shows up twice."""
-        return sorted(
-            (m["source_kind"], m["source_label"], m["value"]) for m in outcome["modifiers"]
-        )
+        return sorted(outcome.modifiers.values_list("source_kind", "source_label", "value"))
 
     def test_the_roll_and_the_stored_breakdown_count_the_gloves_and_the_buff(self) -> None:
         self.gear_up()
@@ -324,7 +320,7 @@ class AChallengeCountsHerGear(_TheOldQuarry):
             self.rows(outcome),
             sorted([GLOVES, BUFF, ("capability", "Scaling: Spider Step", CAPABILITY)]),
         )
-        self.assertEqual(outcome["modifier_total"], 15)
+        self.assertEqual(outcome.modifier_total, 15)
 
     def test_without_gear_the_stored_breakdown_holds_only_her_capability(self) -> None:
         roll = self.climb()
@@ -332,7 +328,7 @@ class AChallengeCountsHerGear(_TheOldQuarry):
         self.assertEqual(roll.total_points, OWN + CAPABILITY)
         outcome = self.stored()
         self.assertEqual(self.rows(outcome), [("capability", "Scaling: Spider Step", CAPABILITY)])
-        self.assertEqual(outcome["modifier_total"], CAPABILITY)
+        self.assertEqual(outcome.modifier_total, CAPABILITY)
 
     def test_a_capability_staff_linked_to_the_check_counts_once(self) -> None:
         # Staff linked Scaling to Climbing: her 5 Scaling adds 5 through that link, on
@@ -355,7 +351,7 @@ class AChallengeCountsHerGear(_TheOldQuarry):
                 ]
             ),
         )
-        self.assertEqual(outcome["modifier_total"], 20)
+        self.assertEqual(outcome.modifier_total, 20)
 
     def test_an_approach_with_an_action_template_counts_them_too(self) -> None:
         self.approach.action_template = ActionTemplateFactory(
@@ -372,7 +368,7 @@ class AChallengeCountsHerGear(_TheOldQuarry):
             self.rows(outcome),
             sorted([GLOVES, BUFF, ("capability", "Scaling: Spider Step", CAPABILITY)]),
         )
-        self.assertEqual(outcome["modifier_total"], 15)
+        self.assertEqual(outcome.modifier_total, 15)
 
     def test_a_once_only_blessing_helps_one_climb_and_is_spent(self) -> None:
         word = ConditionTemplateFactory(

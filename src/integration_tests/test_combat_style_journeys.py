@@ -564,7 +564,6 @@ class ReadingTheDefenseRoll(_DefenseYard):
         self.assertIsNone(rows[0]["roll_breakdown"])
         # Nor the numbers behind it, nor how much damage she took.
         self.assertEqual(rows[0]["modifiers"], [])
-        self.assertEqual(rows[0]["modifier_total"], 0)
         self.assertEqual(rows[0]["summary"], "")
         self.assertEqual(self.defense_row(mira)["summary"], "Partial Success, 8 damage")
         self.assertIsNotNone(self.defense_row(mira)["roll_breakdown"])
@@ -579,7 +578,7 @@ class ReadingTheDefenseRoll(_DefenseYard):
 
         (seen,) = self.rows_for(wren, mira)
         self.assertIsNone(seen["roll_breakdown"])
-        self.assertEqual((seen["modifiers"], seen["modifier_total"]), ([], 0))
+        self.assertEqual(seen["modifiers"], [])
         self.assertEqual(seen["summary"], "")
         own = self.defense_row(mira)["roll_breakdown"]
         self.assertEqual(own["heading"], "Defense roll")

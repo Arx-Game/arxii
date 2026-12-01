@@ -295,18 +295,11 @@ class DodgingAutomatically(_TheCellar):
         )
         self.assertEqual(response.status_code, 200, response.content)
         (row,) = response.json()["results"]
-        self.assertEqual(row["modifier_total"], 4)
         self.assertEqual(
-            row["roll_breakdown"]["lines"],
-            [
-                {
-                    "label": "Dodge (Blink Step: roll +1, strength 4, 2 anima)",
-                    "value": "+4",
-                    "detail": "Character",
-                    "lapsed": False,
-                }
-            ],
+            [(line["label"], line["direction"]) for line in row["modifiers"]],
+            [("Dodge (Blink Step: roll +1, strength 4, 2 anima)", "bonus")],
         )
+        self.assertEqual(row["roll_breakdown"]["lines"], [])
 
     def test_a_failed_technique_roll_still_pays_and_dodges_in_place(self) -> None:
         self.web(self.ondrelle, "combat_dodge", position_id=self.gallery.pk)
