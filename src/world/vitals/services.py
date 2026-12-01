@@ -124,8 +124,10 @@ def can_act(character_sheet: CharacterSheet | None) -> bool:
         return False
     if character_sheet is None:
         return True
-    awareness = CapabilityType.objects.filter(name=FoundationalCapability.AWARENESS).first()
-    if awareness is None:
+    # The natural-key index serves a repeat lookup from memory; a save of the row evicts it.
+    try:
+        awareness = CapabilityType.objects.get_by_natural_key(FoundationalCapability.AWARENESS)
+    except CapabilityType.DoesNotExist:
         return True
     return get_effective_capability_value(character_sheet, awareness) > 0
 

@@ -380,14 +380,19 @@ def compulsion_summary(
         return compulsion_summary_for(
             character,
             [],
+            active_instances,
             found=found,
             resonance_name=_pressed_resonance_name(participant, character, found[0]),
         )
-    opponent = _first_active_opponent(participant)
+    opponent = _first_active_opponent(participant, participant.encounter.opponents_cached)
     technique = compulsion_technique_for(participant.character_sheet)
     target = opponent.name if opponent is not None and technique is not None else None
     return compulsion_summary_for(
-        character, _summary_options(), found=found, attack_target_name=target
+        character,
+        _summary_options(),
+        active_instances,
+        found=found,
+        attack_target_name=target,
     )
 
 
@@ -702,11 +707,29 @@ def _tell_room(
         character.msg(line)
 
 
-def _first_active_opponent(participant: CombatParticipant) -> CombatOpponent | None:
-    """The first active opponent in the participant's encounter, never the character."""
+def _first_active_opponent(
+    participant: CombatParticipant,
+    loaded: Sequence[CombatOpponent] | None = None,
+) -> CombatOpponent | None:
+    """The first active opponent in the participant's encounter, never the character.
+
+    A caller that already holds every opponent row of the encounter passes them as
+    ``loaded`` and no query is made.
+    """
     from world.combat.constants import OpponentStatus  # noqa: PLC0415
     from world.combat.models import CombatOpponent  # noqa: PLC0415
 
+    if loaded is not None:
+        own_pk = participant.character_sheet.character.pk
+        return min(
+            (
+                row
+                for row in loaded
+                if row.status == OpponentStatus.ACTIVE and row.objectdb_id != own_pk
+            ),
+            key=lambda row: row.pk,
+            default=None,
+        )
     return (
         CombatOpponent.objects.filter(
             encounter_id=participant.encounter_id,

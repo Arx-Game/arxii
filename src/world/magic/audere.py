@@ -443,11 +443,14 @@ def audere_check_level_bonus(character: ObjectDB) -> int:
     from world.conditions.models import ConditionInstance
     from world.magic.audere_majora import AudereMajoraThreshold
 
-    majora_id = audere_majora_condition_id()
+    threshold = AudereThreshold.objects.cached_singleton()
+    if threshold is None:
+        return 0
+    majora_id = threshold.audere_majora_condition_id
     held = set(
         ConditionInstance.objects.filter(
             target=character,
-            condition_id__in=[audere_condition_id(), majora_id],
+            condition_id__in=[threshold.audere_condition_id, majora_id],
         ).values_list("condition_id", flat=True)
     )
     if not held:
@@ -466,8 +469,7 @@ def audere_check_level_bonus(character: ObjectDB) -> int:
         )
         if majora is not None:
             return majora.check_level_bonus
-    threshold = AudereThreshold.objects.cached_singleton()
-    return threshold.check_level_bonus if threshold is not None else 0
+    return threshold.check_level_bonus
 
 
 def offer_audere(character: ObjectDB, *, accept: bool) -> AudereOfferResult:
