@@ -695,12 +695,18 @@ anything below -8 resolves to chart -8 (there is no clamp).
   Success boundary on charts -4 and -2, so Partial Success or better is 55% on every
   chart from -5 to -1.
 - **Chip charts.** -6 keeps 1% Success and -5 keeps 5% (#2707).
-- **Impossible zone.** Chart -7 (placeholder name "Failure -7"; Critical Failure, Failure
-  and a small Partial Success) and chart -8 ("Impossible"; failures only) have no Success
-  (1). The odds are example rows for the owner to tune. `chart_has_success_outcomes` is
-  False there, `difficulty_indicator_for_rank_difference` returns `IMPOSSIBLE`, and the
-  approach is listed to the player labelled Impossible, not dropped from the
-  available-actions lists (`world/mechanics/services.py`).
+- **Impossible zone.** Charts -7 and -8 (both named "Impossible"; -7 holds Critical Failure,
+  Failure and a small Partial Success, -8 failures only) have no Success (1). The odds are
+  example rows for the owner to tune. `chart_has_success_outcomes` is False there, and the
+  approach is listed to the player with the difficulty word Impossible on its check card, not
+  dropped from the available-actions lists (`world/mechanics/services.py`).
+- **Difficulty words (#5373).** Each seeded chart carries the difficulty word players read:
+  Trivial (+6, +5), Easy (+4, +3), Normal (+2, +1), Hard (0, -1), Daunting (-2 to -4),
+  Harrowing (-5, -6) and Impossible (-7, -8), from `_CHART_NAMES` in `world/seeds/checks.py`.
+  Previously the seed named a chart "Difficulty +2" and chart -7 "Failure -7". Data migration
+  `0498` renames a chart only while it still carries that exact placeholder name, so a chart
+  staff renamed is left alone. A screen shows a chart's name and the whole rank gap, never a
+  number of points.
 - **Guard.** `world/checks/tests/test_chart_direction.py` (`ImpossibleChartTests`) fails
   if any "at least X" chance falls between neighbouring charts, if an impossible chart sits
   above a winnable one, or if a difference below -8 stops resolving to chart -8.
@@ -744,9 +750,10 @@ anything below -8 resolves to chart -8 (there is no clamp).
 - **Guarantees capped.** `_lowest_outcome_at_or_above` returns the chart's best outcome when
   the chart has nothing at the floor (a Success floor on chart -7 gives Partial Success);
   the global outcome table is only the fallback when there is no chart.
-- **Result text.** `CheckResult.rank_text` / `standing_text`. The roller's scene check
-  message ends "Your standing: ... against ..."; the mission invocation breakdown shows
-  both ranks the same way. The room's narration stays number-free.
+- **Result text.** `CheckResult.rank_text` / `standing_text` hold the two ranks as text; no
+  screen or command prints them today. A roll in a scene prints its
+  check line, `[Check name · Hard (-1)] <who>: <result>.`, from `world/checks/text.py`
+  (see "The text form of a check" below), with no points and no ranks.
 - **Guard.** `world/checks/tests/test_slide.py` checks that, across every chart in quarter
   steps, no "at least X" chance falls, and that a slide at 0% reproduces the authored chart.
   The journey is `integration_tests/test_every_point_counts_journeys.py`.
@@ -754,51 +761,176 @@ anything below -8 resolves to chart -8 (there is no clamp).
 Slices (c) and (d) of #4551 (unified modifiers with a taper, the vow size shift) build on
 this.
 
+## One check display (#5373, ADR-5373-A)
+
+Every check a player makes or watches is described by one service before the roll and one
+stored line after it, and is drawn by one set of components. Previously each feature wrote
+its own difficulty text, modifier list and wheel; one screen showed "difficulty 8". Now a
+feature calls `describe_check` (before the roll), records the roll so its line travels with the
+Interaction (after), and draws both with the components in `frontend/src/checks/`. A difficulty
+is the result chart's name plus the whole rank gap, never a number of points.
+
+### The describe service and the check card (`world/checks/display.py`)
+
+`describe_check(character, check_type, target_difficulty, consequences=(), *, ...)` returns a
+`CheckCard`. It takes the inputs a roll takes (extra modifiers, effort, fatigue, specialization,
+level and stat overrides, scene, extra contributions, extra traits) and reads the same modifier
+seam as the roll: `collect_check_modifiers` when the caller passes no `breakdown`, or the
+caller's own `ModifierBreakdown` when it gathers its own (challenges and standoffs do; a caller
+whose roll is a bare `perform_check` passes an empty one). It rolls nothing, spends nothing and
+announces nothing. A caller building several cards passes `value_table` and `hidden_ids` once.
+
+| Part of the card | What it holds |
+|---|---|
+| `check_name` | The check type's name. |
+| `difficulty_word`, `rank_gap` | The name of the chart the roll is read on, and `chart_difference` from `resolve_standing`. Both are `None` for a contest (`target_difficulty=None`) or when no chart is found. |
+| `results` | One `CardResult` per success level, best first: the level's name, `chance_percent`, `can_kill` and its `outcomes`. The levels are the union of the slid chart's bands and the success levels of the consequence rows; a level only the rows have shows a chance of 0. |
+| `outcomes` | One `CardOutcome` per consequence row at that level: its label (`None` while hidden), `hidden`, `can_kill` and `weight_percent`, its share inside the level. |
+| `can_kill` | True when any row is ticked `character_loss`, read from the rows as authored. |
+| `modifiers` | The modifier lines left after `visible_modifier_rows`, each a label, a size word and a direction. The card carries no total. |
+
+Chances come from the slid chart's bands, rounded to whole percents by largest remainder so they
+sum to 100 (`chance_percents`); a band with any chance shows at least 1, and the point is taken
+from the largest band. `CheckCardSerializer` is the wire shape (`CheckCardData` on the frontend).
+`describe_challenge_check` (`world/mechanics/services.py`) builds the card of a challenge
+approach from the same inputs `resolve_challenge` takes; `AvailableAction.check_card` and
+`PlayerAction.check_card` carry it to the screen.
+
+**Modifier lines.** `modifier_size(value, own_size, roller_level, table)` turns a modifier's
+counted value into a `ModifierSize` word (Minor, Moderate, Large, Exceptional, Paramount): a
+modifier with its own size reads as that size; otherwise each size's worth at the roller's level
+(at least 1) is read from the value table, and the nearest worth to the value wins, the smaller
+size on a tie. A value above the largest worth reads as the largest size, and a value of 0 leaves
+the line off, except the "Cannot botch" row, which is kept as a note with no size. The direction
+is `bonus`, `penalty` or `note`. `modifier_lines` applies this to every row, reading each
+contribution at the value it counted for after the taper (`ModifierBreakdown.counted_values`), so
+the card and the after-roll list read a modifier alike. `visible_modifier_rows` is the one
+visibility rule for modifier rows, used by the card and by the stored outcome's serializer;
+`STAFF_ONLY_SOURCE_KINDS` and `ROLLER_ONLY_SOURCE_KINDS` list the kinds it limits.
+
+### The after-roll line and the stored roll
+
+A roll is recorded with `record_consequence_outcome(..., check_result=result)`, normally through
+an `on_created` callback handed to `record_interaction`: `roll_recorder`
+(`actions/definitions/scene_checks.py`) links the row through `action_interaction`, and
+`combat_roll_recorder` (`world/combat/interaction_services.py`) links it through
+`combat_interaction`. `ConsequenceOutcome` took two fields (migration `0497`): `rank_gap`, the
+whole rank gap the roll was read on (null for a contest or a roll with no chart), and `outcome`,
+the success level the roll resolved to. `ConsequenceOutcomeModifier.size` holds a modifier's own
+size when it has one. Saving or deleting an outcome drops the linked Interaction's cached list of
+recorded rolls, so the next read reloads it.
+
+- **`CheckLineSerializer`** is the public part of a stored roll: `outcome_id`, `roller_sheet_id`,
+  `check_name`, `difficulty_word` (the chart's name at `rank_gap`), `rank_gap`, `success_level`,
+  `success_level_name`, `outcome_label` (the selected consequence's label), `can_kill` (the
+  selected consequence is ticked) and `is_critical` (the level is at or above
+  `CRITICAL_SUCCESS_TIER_MIN_LEVEL` or at or below `BOTCH_SUCCESS_LEVEL_MAX`). It carries no
+  modifier field, so it is the same for everyone who receives it.
+- **`check_lines`** is that serializer applied to the rolls recorded against an Interaction
+  (`InteractionListSerializer.get_check_lines`), on the REST feed and on every live
+  Interaction payload, sent to everyone the row reaches.
+- **`ConsequenceOutcomeSerializer`** extends the line with the roller's detail. `modifiers` is
+  the roll's modifier lines, empty for everyone except the account playing the roll's character
+  and staff; `roll_breakdown` follows the same rule. `modifier_total` and `outcome_display` are
+  gone from the serializer.
+- **Who may read a stored roll** (`ConsequenceOutcomeViewSet`, `GET /api/checks/consequence-outcomes/`):
+  staff read every row. Anyone else reads the rolls of characters they play, the combat rolls and
+  challenge rolls of scenes they take part in, and the rolls recorded against an Interaction in a
+  scene they take part in that the feed shows them (`Interaction.objects.readable_by`).
+- **Endpoints for the card** (`world/checks/views.py`): `GET /api/checks/difficulty-words/` (any
+  signed-in player) lists the GM's six words; `GET /api/checks/call-preview/` (GM or staff) returns
+  a called check as each named roller will see it; `GET /api/checks/card/` (any signed-in player)
+  returns the card of a catalog check at a GM word for one of the requester's own characters.
+  None of them writes or rolls.
+
+### The one selection function
+
+`select_consequence_from_result(character, check_result, consequences)`
+(`world/checks/consequence_resolution.py`) is the one place that groups consequence rows by
+outcome tier and draws among them by weight. A plain `Consequence` is wrapped as a
+`WeightedConsequence`. It returns a `PendingResolution` holding the check result carrying the
+resolved success level (the selected row's tier), the selected row, `rows` (every row as passed
+in) and `hidden_ids` (the rows whose condition nobody has discovered yet). A level with no rows
+keeps a synthetic unsaved `Consequence`. When no row of the landed level is eligible, selection
+falls back to the nearest level with an eligible row, the better level on a tie.
+`select_consequence` rolls first, then calls it and delivers the wheel; Soulfray stage draws,
+mishap draws and the scene action path all call it with their own pool.
+
+### The wheel (`world/checks/theater.py`)
+
+The module builds the `roulette_result` payload for a resolved check from the check's chart and
+the outcomes authored for it, decides whether the wheel spins, and delivers it to everyone who
+can see the roll's Interaction. A failure to deliver never breaks resolution.
+
+- **`build_wheel_payload`** returns a two-level payload (`RoulettePayload` on the frontend):
+  `title`, `roller_name`, `roller_sheet_id`, `check_name`, `difficulty_word`, `rank_gap`, `levels`,
+  `landed_level`, `landed_outcome_index`, `revealed_label` and `discovery`. The upper wheel is one
+  entry of `levels` per success level of the roll's chart, best first, weighted in thousandths of
+  the wheel from the chart's bands (the slid chart's bands when the roll slid). Each level's lower
+  wheel is its `outcomes`: the rows at that level as passed in, each with a label (`None` while
+  hidden), `hidden`, `can_kill` and `weight`. The wheel lands on the resolved success level and on
+  the selected outcome's index. When no band holds the resolved level, it is appended as a level
+  of weight 1. With no check result (a mission's random candidates) `levels` holds one level of
+  weight 1000. The client spins the lower wheel only when the landed level has more than one outcome.
+- **`should_spin`** is the one rule for when the wheel spins. It spins when any row can kill, when
+  a row at the landed outcome is ticked `theater`, or when a social action is rolled by someone who
+  is not in a fight. A fight that has not reached round one, such as a standoff, does not count as
+  a fight.
+- **`deliver_wheel`** takes the title, the check result, the rows, the selected row, the landed
+  outcome, `hidden_ids`, the roller, the Interaction and the location. On commit, as a robust
+  callback, it applies `should_spin` and sends the payload to `outcome_recipients(interaction,
+  location=...)` (the audience the Interaction itself reaches), or to the roller alone when there is
+  no Interaction. Every caller goes through it: `select_consequence`, challenge resolution, the
+  scene action path (one wheel per rolled step, then a held Soulfray wheel), standoff verbs, vitals
+  control loss, missions, worship interventions and Soulfray stage draws.
+- **A hidden outcome.** A row whose consequence applies a condition nobody has discovered is sent
+  with `label: None` and `hidden: True`; no other field carries its name. When the wheel lands on
+  it, `revealed_label` carries the label and `discovery` carries the condition's name and who found
+  it, once the condition has a discovery.
+
+### The GM's words (`world/checks/gm_words.py`)
+
+A GM picks one of six stored words (`DifficultyChoice`: trivial, easy, normal, hard, daunting,
+harrowing). Previously each word was a fixed point total, the same for a level 3 and a level 20
+character. Now each word stands for one rank gap (`GM_WORD_RANK_GAPS` in
+`world/scenes/action_constants.py`: 5, 3, 1, -1, -3, -5), measured from `measuring_level(scene,
+roller)`: the running story beat's `target_level` when the scene runs a beat that has one,
+otherwise the roller's own level. `gm_word_difficulty(word, level)` is the points of the level
+that sits that many ranks from the measuring level, held between 0 and the highest authored level.
+Each roller therefore reads the word that is true for their own total. `gm_words()` lists the six
+words with the chart name read at each gap, and `preview_check_call` returns a called check as each
+named roller will see it. The self-check, an answered call and `InvokeCatalogCheckAction` roll
+with it. Edge and Setback still move one word through `resolve_band_shift`. `DIFFICULTY_VALUES`
+(`world/scenes/action_constants.py`), the old fixed point total of each word, remains and is still
+read as a bar by ten other places: agriculture collection, currency, forms identification,
+locations, the missions report, tasking, the worship intervention, invocation and sacrifice
+services, and the social difficulty helper. They are unchanged by this work and are left for a
+later decision.
+
+### The text form of a check (`world/checks/text.py`)
+
+Telnet prints a check as one bracketed head and a short sentence. `check_head` gives
+`[Athletics · Hard (-1)]`, or `[Athletics]` when there is no word. `card_text` adds a title and one
+"A <level name> can kill." sentence per level that can kill, worst level first. `result_text` prints
+a rolled check, `[Athletics · Hard (-1)] <who>: Partial Success. <label>`. `call_text` prints a
+called check. A telnet challenge whose card can kill prints `card_text` and asks the player to
+send the command again; the second send rolls (`_telnet_challenge_confirmation` in
+`actions/player_interface.py`, with `PendingChallenge` in `commands/pending_actions.py`).
+
+### Discoverable conditions (#5373, ADR-5373-C)
+
+`ConditionTemplate` takes the `DiscoverableContent` mixin, so it can name a
+`discovery_achievement`. An outcome that applies a condition whose discovery achievement has no
+discovery yet is shown as hidden on the card and on the wheel (`hidden_consequence_ids`). When a
+character first gains the condition, `_fire_condition_discovery` (`world/conditions/services.py`)
+fires the discovery ceremony for that character, or for the fallback character (the roller) when
+the target cannot earn achievements. The condition then reads as discovered everywhere.
+
 ## Resolution theater
 
-`world/checks/theater.py` (#924, extended #3807 Part B) is the dramatic-reveal seam: a
-roulette-style wheel pushed to a player's client, sized to feel more dangerous than the
-resolved outcome necessarily was. It fires only when the pool is wheel-worthy, and it
-never breaks resolution: `maybe_emit_resolution_theater` catches every exception around
-delivery and returns `False` rather than raise, since the wheel is garnish and the
-outcome underneath it is the meal.
-
-**Existing triggers (pre-#3807):** consequence selection whose tier pool carries a
-`character_loss` or an authored `theater`-flagged `Consequence` (`should_emit_theater`),
-and mission draws. Both build their faces from the resolved tier's own consequence pool
-via `build_roulette_payload` and fire only for the roller.
-
-**Social-check trigger (#3807 Part B):** `_schedule_check_outcome_theater`
-(`world/scenes/action_services.py`) schedules a success-level wheel for every resolved
-social check, inside `_create_result_interaction`'s `transaction.on_commit` callback so a
-rolled-back resolution never spins one. It emits to the roller always, and to the
-effective target when the action has one; bystanders never receive it. For action-template
-steps with at least two effective consequences, it queues a second wheel immediately after
-the chart wheel using authored effective weights; the backend-selected consequence is the
-landed face and no client-side selection occurs.
-
-**`check_outcome_faces(check_result)`** (`world/checks/theater.py`) builds the wheel's
-faces straight off the check's own `ResultChart` bands, one unsaved `Consequence` per
-`ResultChartOutcome` row, weighted by that row's roll-range width, selecting whichever
-face matches the check's actual resolved outcome.
-
-**The slide (#4601):** when the roll used a slid chart (`check_result.standing.share >
-0`), the faces are the slid chart's bands, weighted in tenths of a face. The slid chart is
-built only from the two authored charts and the band positions, so it is the chart the dice
-actually faced; the rule below still holds.
-
-**HARD RULE:** faces are read only from the chart's authored bands (or the slid chart built
-from them). `check_outcome_faces`
-never reads `get_rollmod()`, `effective_roll`, or any outcome-guarantee logic
-(`perform_check` step 7 above, ADR-0152): the wheel always shows the raw chart and lands
-on whatever actually resolved, never a rollmod-shaped or guarantee-shaped view of the
-odds. When the resolved outcome isn't one of the chart's own bands (an outcome guarantee
-lifted it off-chart), a weight-1 face for that outcome is appended and selected, so the
-wheel still has a face to land on without silently reshaping the real bands. See
-ADR-0297.
-
-**Frontend:** the wheel renders as a flat proportional disc (Part C), replacing the
-earlier equal-slice prism wheel; slice angles are proportional to each face's `weight`.
+The wheel is described under "One check display" above (`world/checks/theater.py`: `build_wheel_payload`,
+`should_spin`, `deliver_wheel`). The frontend draws it as a flat proportional disc whose slice angles
+follow each level's and outcome's `weight`.
 
 **Action-template persistence (#3823):** selected template consequences are recorded in
 `ConsequenceOutcome` with `action_interaction` provenance and its partition timestamp. The
@@ -993,6 +1125,12 @@ Three loops, all thin `action.run()` dispatchers over the shared
   not rolling, no mechanical force." Both refuse if the row isn't `PENDING`
   (already answered/declined, or not this actor's call to answer).
 
+**The band's difficulty and the roll's line (#5373).** The band a player or GM picks is a GM word,
+so its difficulty is a rank gap from the scene's measuring level (see "The GM's words" above), not
+a fixed point total. Both the self-check and an answered call print `result_text` and record
+the roll with `roll_recorder`, so the line reaches the feed as a check line. A pending call's
+`CheckCallTargetSerializer.check_card` is the called check as the target's own character will roll it.
+
 **Models** (`world/checks/models.py`): `CheckCall` (scene FK, `caller_persona`,
 `check_type`, `band`) and `CheckCallTarget` (`call` FK, `target_sheet`, `status`
 — `CheckCallTargetStatus.PENDING`/`ANSWERED`/`DECLINED`, `unique_together =
@@ -1022,8 +1160,9 @@ GMs. Reads go through `PlayerCheckTypeViewSet`
 (`GET /api/checks/player-check-types/`, any authenticated player — unlike the
 GM-only `CheckTypeViewSet`) and `CheckCallTargetViewSet`
 (`GET /api/checks/check-call-targets/`, the requesting player's own pending
-prompts). All mutations dispatch through the generic REGISTRY action-dispatch
-seam (`useDispatchPlayerAction`), never a bespoke POST endpoint.
+prompts). `CheckCallPicker` (`frontend/src/checks/`) shows a GM, before the call is sent,
+the word and gap each named roller will see (`GET /api/checks/call-preview/`). All mutations dispatch through the generic REGISTRY
+action-dispatch seam (`useDispatchPlayerAction`), never a bespoke POST endpoint.
 
 ---
 
