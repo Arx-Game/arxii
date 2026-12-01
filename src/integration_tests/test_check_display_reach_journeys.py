@@ -22,6 +22,7 @@ from world.checks.consequence_resolution import (
     select_consequence_from_result,
 )
 from world.checks.factories import CheckTypeFactory, ConsequenceFactory
+from world.checks.outcome_models import ConsequenceOutcome
 from world.checks.test_helpers import force_check_outcome, make_check_result
 from world.combat.constants import SurgeTriggerKind
 from world.combat.surge_rolls import roll_line
@@ -40,6 +41,7 @@ from world.room_features.trap_services import check_room_traps_on_entry
 from world.scenes.action_constants import DifficultyChoice
 from world.scenes.constants import ScenePrivacyMode
 from world.scenes.factories import InteractionFactory, SceneFactory, SceneParticipationFactory
+from world.scenes.models import Interaction
 from world.seeds.checks import seed_check_resolution_tables
 from world.traits.factories import CheckSystemSetupFactory
 from world.traits.models import CheckOutcome, ResultChart
@@ -69,6 +71,24 @@ class AStandoffTermsWheelReachesTheRoom(standoff_base.StandoffEndingBase, _Wheel
         onlooker = self.wheels_sent_to(self.corin)
         self.assertEqual(len(onlooker), 1)
         self.assertEqual(onlooker[0]["roller_name"], "Ysmay")
+
+
+@tag("regression")
+class StandoffTermsThatWinReadBeforeTheEnding(standoff_base.StandoffEndingBase):
+    """Ysmay's terms settle the last group: her roll's row comes first, then the ending."""
+
+    def test_the_terms_row_comes_before_the_ending_rows(self) -> None:
+        """Regression for #5373. The ending rows were written before the terms roll's row."""
+        self.say(self.success)
+
+        rows = list(Interaction.objects.filter(scene=self.encounter.scene).order_by("pk"))
+        contents = [row.content for row in rows]
+        terms = next(i for i, text in enumerate(contents) if "names Spare Them" in text)
+        silent = next(i for i, text in enumerate(contents) if "The field falls silent" in text)
+        aftermath = next(i for i, text in enumerate(contents) if text.startswith("Aftermath"))
+        self.assertLess(terms, silent, contents)
+        self.assertLess(terms, aftermath, contents)
+        self.assertEqual(len(ConsequenceOutcome.objects.filter(combat_interaction=rows[terms])), 1)
 
 
 @tag("regression")
