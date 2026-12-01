@@ -540,7 +540,7 @@ export interface Interaction {
    */
   line?: string;
   /** The check lines of a roll this row carries, one per roller (#5373). */
-  check_lines?: CheckLineData[];
+  check_lines: CheckLineData[];
   mode: string;
   visibility: string;
   timestamp: string;

@@ -9,6 +9,9 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { Provider } from 'react-redux';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { store } from '@/store/store';
+import { startSession } from '@/store/gameSlice';
+import type { CheckLineData } from '@/checks/types';
+import type { MyRosterEntry } from '@/roster/types';
 import { PoseUnit } from './PoseUnit';
 import type { Interaction } from '../types';
 
@@ -142,6 +145,7 @@ function makeInteraction(overrides: Partial<Interaction> = {}): Interaction {
     receiver_persona_ids: [],
     target_persona_ids: [],
     action_links: [],
+    check_lines: [],
     pose_kind: 'standard',
     endorsee_sheet_id: 20,
     endorsable_resonances: [{ id: 5, name: 'Courage' }],
@@ -1005,5 +1009,75 @@ describe('narration rows (#4101, demo Screen 3, F1)', () => {
     expect(block).toContainElement(tag);
     expect(tag.className).toContain('uppercase');
     expect(tag.className).not.toContain('italic');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Check lines (#5373)
+// ---------------------------------------------------------------------------
+
+describe('PoseUnit check lines', () => {
+  const rolled = (overrides: Partial<CheckLineData> = {}): CheckLineData => ({
+    outcome_id: 31,
+    roller_sheet_id: 7,
+    check_name: 'Persuasion',
+    difficulty_word: 'Hard',
+    rank_gap: -1,
+    success_level: 1,
+    success_level_name: 'Success',
+    outcome_label: 'Quiet nod',
+    can_kill: false,
+    is_critical: false,
+    ...overrides,
+  });
+
+  function renderAs(sheetId: number | null, interaction: Interaction) {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    if (sheetId !== null) {
+      queryClient.setQueryData(
+        ['my-roster-entries'],
+        [{ id: 1, name: 'Viewer', character_id: sheetId } as MyRosterEntry]
+      );
+      store.dispatch(startSession('Viewer'));
+    }
+    return render(
+      <Provider store={store}>
+        <QueryClientProvider client={queryClient}>
+          <PoseUnit interaction={interaction} sceneId="1" />
+        </QueryClientProvider>
+      </Provider>
+    );
+  }
+
+  it('draws an outcome row as one check line and not its raw text', () => {
+    renderAs(
+      null,
+      makeInteraction({
+        mode: 'outcome',
+        content: '[Check · Hard (-1)] Persuasion: Success.',
+        check_lines: [rolled()],
+      })
+    );
+
+    expect(screen.getAllByTestId('check-line')).toHaveLength(1);
+    expect(screen.getByText('Persuasion')).toBeInTheDocument();
+    expect(screen.queryByText(/\[Check/)).not.toBeInTheDocument();
+  });
+
+  it("offers the modifier control only on the viewer's own roll", () => {
+    const interaction = makeInteraction({ mode: 'outcome', check_lines: [rolled()] });
+    const { unmount } = renderAs(8, interaction);
+    expect(screen.queryByRole('button', { name: 'Modifiers' })).not.toBeInTheDocument();
+    unmount();
+
+    renderAs(7, interaction);
+    expect(screen.getByRole('button', { name: 'Modifiers' })).toBeInTheDocument();
+  });
+
+  it('renders a pose with no lines as before', () => {
+    renderAs(null, makeInteraction({ content: 'A quiet pose.' }));
+
+    expect(screen.getByText('A quiet pose.')).toBeInTheDocument();
+    expect(screen.queryByTestId('check-lines')).not.toBeInTheDocument();
   });
 });
