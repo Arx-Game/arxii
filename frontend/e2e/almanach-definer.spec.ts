@@ -393,8 +393,8 @@ test('a definer claims the demo duchy and submits a house claim', async ({ page 
       await route.fulfill({
         json: {
           id: 1,
-          username: 'founder-e2e',
-          display_name: 'Founder E2E',
+          username: 'definer-e2e',
+          display_name: 'Definer E2E',
           email: '',
           email_verified: true,
           last_login: null,

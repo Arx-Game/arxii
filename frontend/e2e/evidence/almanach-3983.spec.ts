@@ -211,8 +211,8 @@ async function installDefinerRoutes(
       await route.fulfill({
         json: {
           id: 2,
-          username: 'founder-e2e',
-          display_name: 'Founder E2E',
+          username: 'definer-e2e',
+          display_name: 'Definer E2E',
           email: '',
           email_verified: true,
           last_login: null,
@@ -356,7 +356,8 @@ test.describe('Almanach de Catenys — staff', () => {
     await page.goto(`/staff/almanach/houses/${PIROPA_HOUSE_ID}`);
 
     await expect(page.locator('main.chapter h3').first()).toContainText('House Piropa');
-    await assertSavebarNote(page, DRAFT_NOTE);
+    // #4549 took the "draft kept as you type" note off these chapters' savebars.
+    await expect(page.getByText(DRAFT_NOTE)).toHaveCount(0);
     await assertRailHeadings(page, ['on record', 'doors']);
 
     await page.screenshot({ path: evidencePath('s3-built.png'), fullPage: true });
@@ -386,7 +387,8 @@ test.describe('Almanach de Catenys — staff', () => {
     await page.getByRole('button', { name: 'Realm', exact: true }).click();
     await expect(page.locator('main.chapter h3').first()).toContainText('Realm');
     await assertTableHeaders(page, ['vassal', 'held by', 'demesne', 'vassals']);
-    await assertSavebarNote(page, DRAFT_NOTE);
+    // #4549 took the "draft kept as you type" note off these chapters' savebars.
+    await expect(page.getByText(DRAFT_NOTE)).toHaveCount(0);
     await assertRailHeadings(page, ['on record', 'doors']);
 
     await page.screenshot({ path: evidencePath('s5-built.png'), fullPage: true });
@@ -403,7 +405,8 @@ test.describe('Almanach de Catenys — staff', () => {
     await assertTableHeaders(page, ['barony', 'in', 'hall', 'population']);
     await page.getByRole('button', { name: 'Expand Perdition' }).click();
     await expect(page.getByRole('heading', { name: /^Perdition/, level: 4 })).toBeVisible();
-    await assertSavebarNote(page, DRAFT_NOTE);
+    // #4549 took the "draft kept as you type" note off these chapters' savebars.
+    await expect(page.getByText(DRAFT_NOTE)).toHaveCount(0);
     await assertRailHeadings(page, ['on record', 'doors']);
 
     await page.screenshot({ path: evidencePath('s6-built.png'), fullPage: true });
@@ -566,7 +569,8 @@ test.describe('Almanach de Catenys — definer', () => {
     await fillHouseChapter(page);
 
     await expect(page.getByRole('heading', { name: /^House Candela/ })).toBeVisible();
-    await assertSavebarNote(page, DRAFT_NOTE);
+    // #4549 took the "draft kept as you type" note off these chapters' savebars.
+    await expect(page.getByText(DRAFT_NOTE)).toHaveCount(0);
     await assertRailHeadings(page, ['the record, so far', 'features']);
 
     await page.screenshot({ path: evidencePath('f2-built.png'), fullPage: true });
@@ -582,7 +586,8 @@ test.describe('Almanach de Catenys — definer', () => {
 
     await expect(page.getByRole('group', { name: 'Your place in the house' })).toBeVisible();
     await expect(page.getByText('born Solano')).toBeVisible();
-    await assertSavebarNote(page, DRAFT_NOTE);
+    // #4549 took the "draft kept as you type" note off these chapters' savebars.
+    await expect(page.getByText(DRAFT_NOTE)).toHaveCount(0);
     await assertRailHeadings(page, ['the record, so far', 'features', 'linked houses']);
 
     await page.screenshot({ path: evidencePath('f3-built.png'), fullPage: true });
@@ -596,7 +601,8 @@ test.describe('Almanach de Catenys — definer', () => {
 
     await expect(page.getByRole('heading', { name: /^Fervor/, level: 4 })).toBeVisible();
     await assertTableHeaders(page, ['barony', 'in', 'hall']);
-    await assertSavebarNote(page, DRAFT_NOTE);
+    // #4549 took the "draft kept as you type" note off these chapters' savebars.
+    await expect(page.getByText(DRAFT_NOTE)).toHaveCount(0);
     await assertRailHeadings(page, ['the record, so far', 'features', 'linked houses']);
 
     await page.screenshot({ path: evidencePath('f4-built.png'), fullPage: true });
@@ -608,7 +614,8 @@ test.describe('Almanach de Catenys — definer', () => {
     await installDefinerRoutes(page);
     await reachEstate(page);
 
-    await assertSavebarNote(page, DRAFT_NOTE);
+    // #4549 took the "draft kept as you type" note off these chapters' savebars.
+    await expect(page.getByText(DRAFT_NOTE)).toHaveCount(0);
     await assertRailHeadings(page, ['the record, so far', 'features', 'linked houses']);
 
     await page.screenshot({ path: evidencePath('f5-built.png'), fullPage: true });
