@@ -40,6 +40,7 @@ from world.scenes.constants import RoundStatus
 from world.scenes.services import persona_names_for_sheets
 
 if TYPE_CHECKING:
+    from world.combat.models import CombatEncounter
     from world.scenes.models import Interaction
 
 
@@ -115,6 +116,15 @@ def _create_flee_interaction(
     return interaction
 
 
+def _deliver_flee_interaction(interaction: Interaction, encounter: CombatEncounter) -> None:
+    """Push the flee row live; telnet reads the roll's line now, ahead of the narration."""
+    from world.mechanics.reactions import tell_recorded_rolls_to_non_web  # noqa: PLC0415
+    from world.scenes.interaction_services import push_interaction  # noqa: PLC0415
+
+    push_interaction(interaction)
+    tell_recorded_rolls_to_non_web(interaction, location=encounter.room, immediate=True)
+
+
 def _resolve_flee(
     participant: CombatParticipant,
     action: CombatRoundAction,
@@ -138,7 +148,6 @@ def _resolve_flee(
         select_consequence,
     )
     from world.checks.types import ResolutionContext  # noqa: PLC0415
-    from world.scenes.interaction_services import push_interaction  # noqa: PLC0415
 
     outcome = ActionOutcome(entity_type=ENTITY_TYPE_PC, entity_label=str(participant))
     config = get_flee_config()
@@ -295,7 +304,7 @@ def _resolve_flee(
             check_result=pending.check_result,
         )
     if interaction is not None:
-        push_interaction(interaction)
+        _deliver_flee_interaction(interaction, encounter)
 
     from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 

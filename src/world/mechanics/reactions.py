@@ -17,6 +17,8 @@ Public surface:
   response hands the roller's telnet sessions the roll's text.
 - :func:`tell_roll_lines_to_non_web` — a roll's text lines, sent on commit to the telnet
   sessions of everyone an Interaction reaches.
+- :func:`tell_recorded_rolls_to_non_web` — the same for every roll recorded on an Interaction,
+  each read back as its line.
 - :func:`ephemeral_scene_in` and :func:`tell_room_non_web` — a roll made in an ephemeral
   scene keeps no row, so its text goes straight to the telnet sessions in the room.
 """
@@ -68,12 +70,15 @@ def tell_roll_lines_to_non_web(
     location: ObjectDB | None,  # noqa: OBJECTDB_PARAM - any room may host the delivery
     lines: list[str],
     exclude: Iterable[ObjectDB] = (),  # noqa: OBJECTDB_PARAM - characters told in their own words
+    immediate: bool = False,
 ) -> None:
     """On commit, send each of ``lines`` as text to the telnet sessions ``interaction`` reaches.
 
     The web shows the same rolls as the row's ``check_lines``, so web sessions are skipped.
     Call it before the row's own text is delivered and the lines arrive ahead of it.
-    ``exclude`` leaves out characters who are sent the lines another way.
+    ``exclude`` leaves out characters who are sent the lines another way. ``immediate`` sends
+    them now instead of on commit, for a caller whose own text is sent now (a fight's round
+    narration is), so the lines still arrive first.
     """
     if not lines:
         return
@@ -90,7 +95,45 @@ def tell_roll_lines_to_non_web(
             for line in lines if sessions else ():
                 obj.msg(line, session=sessions)
 
-    transaction.on_commit(_send)
+    if immediate:
+        _send()
+    else:
+        transaction.on_commit(_send)
+
+
+def tell_recorded_rolls_to_non_web(
+    interaction: Interaction,
+    *,
+    location: ObjectDB | None,  # noqa: OBJECTDB_PARAM - any room may host the delivery
+    exclude: Iterable[ObjectDB] = (),  # noqa: OBJECTDB_PARAM - characters told in their own words
+    immediate: bool = False,
+) -> None:
+    """Send the line of every roll recorded on ``interaction`` to the telnet sessions it reaches.
+
+    The text form of the row's ``check_lines``: each roll is read back as the line it was
+    rolled with (``recorded_roll_text``), named by the face it was rolled under, and sent
+    through ``tell_roll_lines_to_non_web``. A caller records the rolls on the row first. A
+    roll with no stored outcome has no line.
+    """
+    from world.checks.serializers import roller_personas  # noqa: PLC0415
+    from world.checks.text import recorded_roll_text  # noqa: PLC0415
+
+    rows = sorted(
+        [*interaction.cached_combat_check_outcomes, *interaction.cached_action_check_outcomes],
+        key=lambda row: row.pk,
+    )
+    if not rows:
+        return
+    faces = roller_personas(rows, interaction)
+    lines = []
+    for row in rows:
+        face = faces.get(row.pk)
+        line = recorded_roll_text(row, who="" if face is None else str(face.name))
+        if line:
+            lines.append(line)
+    tell_roll_lines_to_non_web(
+        interaction, location=location, lines=lines, exclude=exclude, immediate=immediate
+    )
 
 
 def ephemeral_scene_in(

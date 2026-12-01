@@ -8,6 +8,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from world.checks.display import CheckCard
+    from world.checks.outcome_models import ConsequenceOutcome
     from world.checks.types import CheckResult
 
 _SENTENCE_END = (".", "!", "?")
@@ -52,6 +53,24 @@ def result_text(result: CheckResult, *, who: str, outcome_label: str = "") -> st
     head = check_head(str(result.check_type.name), word, gap)
     text = f"{head} {who}: {result.outcome_name}."
     return f"{text} {outcome_label}" if outcome_label else text
+
+
+def recorded_roll_text(row: ConsequenceOutcome, *, who: str = "") -> str:
+    """A recorded roll as one line, the same line ``result_text`` gave when it was rolled.
+
+    "[Athletics · Hard (-1)] <who>: Partial Success. <label>". The word is the name of the
+    chart for the stored rank gap, as the feed's check line reads it. An empty ``who`` leaves
+    the name out; a roll with no stored outcome has no line and gives an empty string.
+    """
+    from world.checks.display import difficulty_word  # noqa: PLC0415
+
+    if row.outcome is None:
+        return ""
+    word = None if row.rank_gap is None else difficulty_word(row.rank_gap)
+    head = check_head(str(row.check_type.name), word, row.rank_gap)
+    text = f"{head} {who}: {row.outcome.name}." if who else f"{head} {row.outcome.name}."
+    label = "" if row.selected_consequence is None else str(row.selected_consequence.label)
+    return f"{text} {label}" if label else text
 
 
 def call_text(

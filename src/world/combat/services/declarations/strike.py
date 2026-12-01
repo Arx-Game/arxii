@@ -624,6 +624,7 @@ def _broadcast_strike(  # noqa: PLR0913 - one narration, its parts
         link_round_action,
         render_action_declaration_label,
     )
+    from world.mechanics.reactions import tell_recorded_rolls_to_non_web  # noqa: PLC0415
     from world.scenes.interaction_services import (  # noqa: PLC0415
         non_web_sessions,
         push_interaction,
@@ -655,6 +656,10 @@ def _broadcast_strike(  # noqa: PLR0913 - one narration, its parts
                 check_result=result,
             )
         push_interaction(interaction)
+        # Telnet reads each roll's line now, ahead of the narration below.
+        tell_recorded_rolls_to_non_web(
+            interaction, location=participant.encounter.room, immediate=True
+        )
 
     narrate = partial(
         strike_narration,

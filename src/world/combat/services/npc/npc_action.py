@@ -492,9 +492,14 @@ def _resolve_npc_action(
         )
 
     if _npc_interaction_cache:
+        from world.mechanics.reactions import tell_recorded_rolls_to_non_web  # noqa: PLC0415
         from world.scenes.interaction_services import push_interaction  # noqa: PLC0415
 
         push_interaction(_npc_interaction_cache[0], location=opponent.encounter.room)
+        # Telnet reads each target's defence roll now, ahead of the round's narration.
+        tell_recorded_rolls_to_non_web(
+            _npc_interaction_cache[0], location=opponent.encounter.room, immediate=True
+        )
 
     # Opponent-target path (#1584, #4091): an ALLY summon or a charmed/turned NPC
     # attacking a hostile opponent. Damage, plus threat-entry conditions on a

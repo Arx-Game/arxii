@@ -29,7 +29,7 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from world.character_sheets.models import CharacterSheet
-    from world.checks.types import CheckResult
+    from world.checks.types import CheckResult, ModifierBreakdown
     from world.combat.models import (
         ClashContribution,
         CombatEncounter,
@@ -797,30 +797,42 @@ def _victory_outcome_clauses(
 
 
 def combat_roll_recorder(
-    character_sheet: CharacterSheet, result: CheckResult
+    character_sheet: CharacterSheet,
+    result: CheckResult,
+    *,
+    breakdown: ModifierBreakdown | None = None,
+    tell_in: ObjectDB | None = None,  # noqa: OBJECTDB_PARAM - the room the line is told in
 ) -> Callable[[Interaction], None]:
     """An ``on_created`` callback that records ``result`` against the round's Interaction.
 
     Wraps ``record_consequence_outcome``: one ``ConsequenceOutcome`` with no pool and no
-    selected consequence, carrying the roll's modifier breakdown and its result, linked
-    through ``combat_interaction`` to the outcome line the roll printed. The sibling of
-    ``actions.definitions.scene_checks.roll_recorder``, which links ``action_interaction``.
+    selected consequence, carrying the roll's modifier breakdown (``breakdown``, else the one
+    the result carries) and its result, linked through ``combat_interaction`` to the outcome
+    line the roll printed. The sibling of ``actions.definitions.scene_checks.roll_recorder``,
+    which links ``action_interaction``.
+
+    ``tell_in`` is the room to tell: once recorded, the roll's line goes to the telnet
+    sessions the row reaches there, now, so it arrives ahead of the row's own text. Leave it
+    out for a row whose text already carries the roll's line.
     """
 
     def record(interaction: Interaction) -> None:
         from world.checks.services import record_consequence_outcome  # noqa: PLC0415
-        from world.checks.types import ModifierBreakdown  # noqa: PLC0415
+        from world.checks.types import ModifierBreakdown as EmptyBreakdown  # noqa: PLC0415
+        from world.mechanics.reactions import tell_recorded_rolls_to_non_web  # noqa: PLC0415
 
         record_consequence_outcome(
             character_sheet,
             result.check_type,
             None,
             None,
-            result.breakdown or ModifierBreakdown(),
+            breakdown or result.breakdown or EmptyBreakdown(),
             combat_interaction=interaction,
             summary=interaction.content[:255],
             check_result=result,
         )
+        if tell_in is not None:
+            tell_recorded_rolls_to_non_web(interaction, location=tell_in, immediate=True)
 
     return record
 

@@ -84,11 +84,30 @@ def _announce(participant: CombatParticipant, line: str, outcome: StandoffAction
     verb learned or any hidden profile detail: reveals travel only in the reader's own
     message and the party payload.
     """
-    from world.combat.interaction_services import broadcast_action_outcome  # noqa: PLC0415
+    from world.combat.interaction_services import (  # noqa: PLC0415
+        broadcast_action_outcome,
+        combat_roll_recorder,
+    )
 
     if not outcome.success and outcome.success_level is None:
         return
-    broadcast_action_outcome(encounter=participant.encounter, narration=line)
+    # The verb's roll is recorded against the room's line, and telnet is told it ahead of
+    # the line.
+    roll = outcome.check_result
+    broadcast_action_outcome(
+        encounter=participant.encounter,
+        narration=line,
+        on_created=(
+            None
+            if roll is None
+            else combat_roll_recorder(
+                participant.character_sheet,
+                roll,
+                breakdown=outcome.check_breakdown,
+                tell_in=participant.encounter.room,
+            )
+        ),
+    )
     if outcome.morale_line:
         broadcast_action_outcome(
             encounter=participant.encounter,

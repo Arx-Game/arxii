@@ -204,7 +204,7 @@ class _TheYardCast(_TheFeed):
 
     def setUp(self) -> None:
         super().setUp()
-        CheckSystemSetupFactory.create()
+        seed_check_resolution_tables()
         ResultChart.clear_cache()
         self.addCleanup(ResultChart.clear_cache)
         DamageSuccessLevelMultiplierFactory(

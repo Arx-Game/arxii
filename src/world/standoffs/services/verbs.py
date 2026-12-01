@@ -8,7 +8,7 @@ group, matching ``end_standoff_into_fight``.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import random
 from typing import TYPE_CHECKING
 
@@ -95,7 +95,7 @@ from world.standoffs.types import DisplayCast, StandoffActionResult
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
-    from world.checks.types import CheckResult, ExtraTraitTerm
+    from world.checks.types import CheckResult, ExtraTraitTerm, ModifierBreakdown
     from world.classes.models import Path
     from world.combat.models import CombatEncounter, CombatOpponent, CombatParticipant
     from world.magic.models import Technique
@@ -301,6 +301,8 @@ def standoff_read(
             success_level=tier,
             fight_started=fight_started,
             cause_lines=cause_lines,
+            check_result=result,
+            check_breakdown=breakdown,
         )
     if tier >= 2:  # noqa: PLR2004 - critical: everything
         chosen = hidden
@@ -325,6 +327,8 @@ def standoff_read(
         revealed=revealed,
         fight_started=fight_started,
         cause_lines=cause_lines,
+        check_result=result,
+        check_breakdown=breakdown,
     )
 
 
@@ -566,11 +570,12 @@ def _press_check(
     technique: Technique | None,
     *,
     confirm_soulfray_risk: bool = False,
-) -> tuple[CheckResult | None, TechniqueUseResult | None]:
+) -> tuple[CheckResult | None, TechniqueUseResult | None, ModifierBreakdown | None]:
     """Roll the press. A casting approach casts ``technique`` as the check, harmless.
 
-    Returns ``(None, use)`` when the cast never resolved: the caster carries Soulfray and
-    has not accepted the risk (``use.soulfray_warning``), and nothing was spent.
+    Returns ``(None, use, None)`` when the cast never resolved: the caster carries Soulfray
+    and has not accepted the risk (``use.soulfray_warning``), and nothing was spent. The
+    third part is the modifiers the roll gathered.
     """
     if technique is None:
         plain_breakdown = collect_check_modifiers(
@@ -584,8 +589,9 @@ def _press_check(
             situation_ctx=standoff_situation(sheet),
         )
         spend_contributing_conditions(plain_breakdown)
-        return plain_check, None
+        return plain_check, None, plain_breakdown
     captured: dict[str, CheckResult] = {}
+    breakdowns: list[ModifierBreakdown] = []
     terms = display_cast_terms(sheet, technique)
 
     def _resolve_fn(*, power: int, ledger: object, extra_modifiers: int = 0) -> DisplayCast:  # noqa: ARG001
@@ -605,6 +611,7 @@ def _press_check(
         )
         # In the closure: a Soulfray gate can stop the cast before it runs (#4584).
         spend_contributing_conditions(cast_breakdown)
+        breakdowns.append(cast_breakdown)
         captured["check"] = floor_ultimate_check(check, technique)
         return DisplayCast(check_result=captured["check"])
 
@@ -617,7 +624,7 @@ def _press_check(
         # #3771: the action sends them after the room line (StandoffActionResult).
         defer_place_lines=True,
     )
-    return captured.get("check"), use
+    return captured.get("check"), use, breakdowns[0] if breakdowns else None
 
 
 def _display_morale_line(  # noqa: PLR0913 - the display's full context
@@ -734,7 +741,7 @@ def standoff_press(
     graded, hits, targeted = press_grade(
         group, sheet, approach, build_grading_context(group, sheet, members=members)
     )
-    result, use = _press_check(
+    result, use, press_breakdown = _press_check(
         sheet, approach, graded, technique, confirm_soulfray_risk=confirm_soulfray_risk
     )
     if result is None:
@@ -776,6 +783,8 @@ def standoff_press(
         morale_line=morale_line,
         cause_lines=cause_lines,
         place_resists=() if use is None else use.place_resists,
+        check_result=result,
+        check_breakdown=press_breakdown,
     )
 
 
@@ -892,9 +901,11 @@ def standoff_terms(
     )
     tier = result.success_level
     if tier < 0:
-        return _terms_refused(encounter, group, config, tier)
+        refused = _terms_refused(encounter, group, config, tier)
+        return replace(refused, check_result=result, check_breakdown=breakdown)
     _apply_terms(members, terms, config, sheet, tier)
-    return _terms_accepted(encounter, group, terms, result.outcome, tier, sheet)
+    accepted = _terms_accepted(encounter, group, terms, result.outcome, tier, sheet)
+    return replace(accepted, check_result=result, check_breakdown=breakdown)
 
 
 def _terms_refused(
