@@ -12,14 +12,29 @@ import type { components } from '@/generated/api';
 
 type StandoffView = components['schemas']['StandoffView'];
 
-/** A check card that says only its difficulty word and rank gap. */
+/** A check card with its difficulty word, rank gap and two results. */
 function checkCard(word: string, gap: number): CheckCardData {
   return {
     check_name: 'Test check',
     difficulty_word: word,
     rank_gap: gap,
     can_kill: false,
-    results: [],
+    results: [
+      {
+        success_level: 1,
+        name: 'Test success',
+        chance_percent: 60,
+        can_kill: false,
+        outcomes: [],
+      },
+      {
+        success_level: -1,
+        name: 'Test failure',
+        chance_percent: 40,
+        can_kill: false,
+        outcomes: [],
+      },
+    ],
     modifiers: [],
   };
 }
@@ -184,6 +199,28 @@ describe('StandoffCard', () => {
     });
     await waitFor(() => expect(spy).toHaveBeenCalledWith({ queryKey: combatKeys.encounter(5) }));
     expect(toastSuccess).toHaveBeenCalledWith('Done.', { className: 'whitespace-pre-line' });
+  });
+
+  it('shows the approach result card and presses only on the Roll click after it', async () => {
+    const user = userEvent.setup();
+    renderCard();
+    await user.click(screen.getByRole('button', { name: /Test approach/ }));
+    expect(mutateAsync).not.toHaveBeenCalled();
+    const card = screen.getByTestId('standoff-approach-card');
+    expect(within(card).getByText('Test success')).toBeInTheDocument();
+    await user.click(within(card).getByRole('button', { name: 'Roll' }));
+    expect(mutateAsync).toHaveBeenCalledWith({
+      ref: { backend: 'registry', registry_key: 'standoff_press' },
+      kwargs: { group_id: 11, approach_id: 21 },
+    });
+  });
+
+  it('shows the terms result card in the confirm step', async () => {
+    const user = userEvent.setup();
+    renderCard();
+    await user.click(screen.getByRole('button', { name: /Test terms/ }));
+    const confirm = screen.getByTestId('standoff-terms-confirm');
+    expect(within(confirm).getByText('Test failure')).toBeInTheDocument();
   });
 
   it('opens a confirm step for terms and spins only on the spin button', async () => {
