@@ -813,6 +813,7 @@ class TestPushInteraction(TestCase):
             "reactions": [],
             "reaction_windows": [],
             "dramatic_moment_tags": [],
+            "check_lines": [],
             "act_marks": [],
             "pending_picks": [],
         }

@@ -18,6 +18,7 @@ from rest_framework.serializers import BaseSerializer
 from actions.definitions.sineating import run_pose_sineating
 from flows.scene_data_manager import SceneDataManager
 from flows.service_functions.communication import message_location
+from world.checks.outcome_models import ConsequenceOutcome
 from world.magic.exceptions import MarkError, ReachError, ReflectionError, SoulTetherError
 from world.magic.models import (
     CharacterResonance,
@@ -211,6 +212,8 @@ def _seed_fresh_pose_caches(
         del interaction.cached_reaction_windows
         del interaction.cached_dramatic_moment_tags
         del interaction.cached_prompt_narrations
+        del interaction.cached_combat_check_outcomes
+        del interaction.cached_action_check_outcomes
     else:
         interaction.cached_receivers = []
         interaction.cached_favorites = []
@@ -230,6 +233,9 @@ def _seed_fresh_pose_caches(
         # plain pose submission -- so a brand-new interaction genuinely has none yet.
         interaction.cached_dramatic_moment_tags = []
         interaction.cached_prompt_narrations = []
+        # A pose records no roll against itself.
+        interaction.cached_combat_check_outcomes = []
+        interaction.cached_action_check_outcomes = []
     # The replay-matching `comparison_fields["target"]` check guarantees the
     # freshly-resolved `target_personas` here is identical to the stored row's
     # real set on a replay too, so this assignment is safe in both branches.
@@ -618,6 +624,22 @@ class InteractionViewSet(
                     )
                 ),
                 to_attr="cached_reaction_windows",
+            ),
+            # Recorded rolls linked to each row by either relation (combat outcome or scene
+            # action), with what the check line reads, so the field costs no query per row.
+            Prefetch(
+                "consequence_outcomes",
+                queryset=ConsequenceOutcome.objects.select_related(
+                    "check_type", "outcome", "selected_consequence"
+                ).order_by("pk"),
+                to_attr="cached_combat_check_outcomes",
+            ),
+            Prefetch(
+                "action_consequence_outcomes",
+                queryset=ConsequenceOutcome.objects.select_related(
+                    "check_type", "outcome", "selected_consequence"
+                ).order_by("pk"),
+                to_attr="cached_action_check_outcomes",
             ),
             Prefetch(
                 "dramatic_moment_tags",

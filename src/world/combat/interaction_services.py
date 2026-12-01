@@ -24,7 +24,7 @@ from world.scenes.constants import InteractionMode, InteractionVisibility
 from world.scenes.models import Interaction
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Callable, Iterable
 
     from evennia.objects.models import ObjectDB
 
@@ -786,8 +786,13 @@ def broadcast_action_outcome(  # noqa: PLR0913 - keyword-only delivery options
     unattributed_narration: str = "",
     target_personas: list[Persona] | None = None,
     telnet_exclude: Iterable[ObjectDB] = (),  # noqa: OBJECTDB_PARAM - room characters
+    on_created: Callable[[Interaction], None] | None = None,
 ) -> Interaction | None:
     """Persist a Narrator-authored OUTCOME interaction and broadcast it.
+
+    ``on_created``, if given, is called with the Interaction once it and its target rows
+    exist and before the first push, on the concealed branch too. It is the seam
+    ``record_interaction`` offers under the same name.
 
     ``telnet_exclude`` (#4858) names characters whose telnet sessions skip this line
     because the caller tells them the same event in their own words; the web row and the
@@ -872,6 +877,8 @@ def broadcast_action_outcome(  # noqa: PLR0913 - keyword-only delivery options
         # member of it and naming them here would be no more principled than
         # naming them on the lower tiers.
         write_target_personas(interaction, target_personas)
+    if on_created is not None:
+        on_created(interaction)
 
     room = encounter.room
     if room is None:

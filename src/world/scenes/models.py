@@ -43,6 +43,7 @@ if TYPE_CHECKING:
     from evennia.accounts.models import AccountDB
     from evennia.objects.models import ObjectDB
 
+    from world.checks.outcome_models import ConsequenceOutcome
     from world.combat.models import CombatRoundAction
     from world.gm.models import GMPromptNarration
     from world.magic.models import PoseEndorsement, PoseResonanceReach, RecordedAct
@@ -1351,6 +1352,32 @@ class Interaction(SharedMemoryModel):
 
         return list(
             DramaticMomentTag.objects.filter(interaction=self).select_related("moment_type")
+        )
+
+    @PrunedCachedProperty
+    def cached_combat_check_outcomes(self) -> list[ConsequenceOutcome]:
+        """Recorded rolls linked to this row as combat outcomes, by pk.
+
+        Fed by the interaction feed's ``Prefetch`` (``to_attr`` "cached_combat_check_outcomes");
+        a live query on first read otherwise. A recorded roll's save and delete clear it.
+        """
+        return list(
+            self.consequence_outcomes.select_related(
+                "check_type", "outcome", "selected_consequence"
+            ).order_by("pk")
+        )
+
+    @PrunedCachedProperty
+    def cached_action_check_outcomes(self) -> list[ConsequenceOutcome]:
+        """Recorded rolls linked to this row as scene action outcomes, by pk.
+
+        Fed by the interaction feed's ``Prefetch`` (``to_attr`` "cached_action_check_outcomes");
+        a live query on first read otherwise. A recorded roll's save and delete clear it.
+        """
+        return list(
+            self.action_consequence_outcomes.select_related(
+                "check_type", "outcome", "selected_consequence"
+            ).order_by("pk")
         )
 
     @PrunedCachedProperty

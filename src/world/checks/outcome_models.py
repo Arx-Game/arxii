@@ -23,6 +23,7 @@ from django.db import models
 from django.db.models import Q
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
+from evennia_extensions.cached_property import pop_cached_rows
 from world.checks.constants import (
     MODIFIER_SOURCE_LABEL_MAX_LENGTH,
     CombatRollKind,
@@ -307,6 +308,25 @@ class ConsequenceOutcome(SharedMemoryModel):
                 name="consequence_outcome_interaction_has_timestamp",
             ),
         ]
+
+    def save(self, *args: object, **kwargs: object) -> None:
+        super().save(*args, **kwargs)
+        self._clear_interaction_caches(self.combat_interaction_id, self.action_interaction_id)
+
+    def delete(self, *args: object, **kwargs: object) -> tuple[int, dict[str, int]]:
+        combat_id, action_id = self.combat_interaction_id, self.action_interaction_id
+        result = super().delete(*args, **kwargs)
+        self._clear_interaction_caches(combat_id, action_id)
+        return result
+
+    @staticmethod
+    def _clear_interaction_caches(combat_id: int | None, action_id: int | None) -> None:
+        """Drop the linked Interactions' cached lists of recorded rolls, so the next read
+        reloads them."""
+        from world.scenes.models import Interaction  # noqa: PLC0415
+
+        pop_cached_rows(Interaction, combat_id, "cached_combat_check_outcomes")
+        pop_cached_rows(Interaction, action_id, "cached_action_check_outcomes")
 
     def __str__(self) -> str:
         if self.combat_interaction_timestamp is not None:

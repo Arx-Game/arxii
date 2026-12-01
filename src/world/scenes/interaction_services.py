@@ -510,6 +510,9 @@ def create_interaction(  # noqa: PLR0913 - atomic creation requires all interact
         # below would re-query the DB (which would already include the rows
         # just inserted) and then append them again, doubling the list.
         interaction.cached_receivers = []
+        # A new row has no recorded rolls yet; saving one clears these two lists.
+        interaction.cached_combat_check_outcomes = []
+        interaction.cached_action_check_outcomes = []
         # #1826 — posing in a scene is IC action in its area: lie-low breaks.
         _break_lie_low_for_interaction(persona, scene)
 
@@ -892,6 +895,7 @@ def _feed_fields_payload(
             reactions=[],
             reaction_windows=[],
             dramatic_moment_tags=[],
+            check_lines=[],
             act_marks=[],
             pending_picks=[],
         )
@@ -911,6 +915,7 @@ def _feed_fields_payload(
         reactions=cast("list[dict[str, Any]]", serializer.get_reactions(interaction)),
         reaction_windows=serializer.get_reaction_windows(interaction),
         dramatic_moment_tags=serializer.get_dramatic_moment_tags(interaction),
+        check_lines=serializer.get_check_lines(interaction),
         act_marks=serializer.get_act_marks(interaction),
         pending_picks=serializer.get_pending_picks(interaction),
     )
