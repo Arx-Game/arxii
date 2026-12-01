@@ -297,6 +297,7 @@ def apply_dramatic_surge(  # noqa: PLR0913 - keyword-only surge fields, cohesive
     narrate: bool = True,
     cause: str = "",
     vow_scaling: int = 0,
+    rank_gap: int | None = None,
 ) -> DramaticSurgeBeat | None:
     """Write one dramatic-surge event (#2013): the shared seam every trigger leg uses.
 
@@ -329,7 +330,8 @@ def apply_dramatic_surge(  # noqa: PLR0913 - keyword-only surge fields, cohesive
     announce a power surge that added none). ``cause`` is stored on the record for the
     surged player, GMs and staff to read (#4737); it is never broadcast. ``vow_scaling``
     is the part of ``amount`` the giver's Rally surge intensity added above 100% (#4783),
-    written with the record.
+    written with the record. ``rank_gap`` is the whole rank gap of the roll's chart (#5373),
+    written with the record so the roll line can name the difficulty word.
     """
     from world.combat.models import (  # noqa: PLC0415
         CombatEncounter as _CombatEncounter,
@@ -365,6 +367,7 @@ def apply_dramatic_surge(  # noqa: PLR0913 - keyword-only surge fields, cohesive
             "control_change": control_change,
             "cause": cause,
             "vow_scaling": vow_scaling,
+            "rank_gap": rank_gap,
         },
     )
     if not created:
@@ -764,6 +767,7 @@ def apply_ally_hurt_surge(
                 intensity_scale=wound,
                 tuning=tuning,
                 cause=cause,
+                rank_gap=result.rank_difference if result.chart is not None else None,
             )
 
 

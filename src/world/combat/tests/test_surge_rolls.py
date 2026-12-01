@@ -341,13 +341,12 @@ class PotencyLabelTests(SurgeRollTestCase):
         line = roll_line(
             check_type=self.check_type,
             trigger_kind=SurgeTriggerKind.HIGH_STAKES,
-            potency=9,
             outcome=self.partial,
             amount=2,
             control_change=0,
             condition_name="",
         )
-        self.assertIn("vs difficulty 9", line)
+        self.assertEqual(line, "[Surge Composure] · Surge Partial · Intensity +2")
 
 
 class RollLineFormatTests(SurgeRollTestCase):
@@ -355,7 +354,6 @@ class RollLineFormatTests(SurgeRollTestCase):
         fields = {
             "check_type": self.check_type,
             "trigger_kind": SurgeTriggerKind.TAUNT_RECEIVED,
-            "potency": 60,
             "outcome": self.fail,
             "amount": 2,
             "control_change": 0,
@@ -367,26 +365,25 @@ class RollLineFormatTests(SurgeRollTestCase):
     def test_parts_are_joined_with_a_middle_dot_and_unchanged_control_is_left_out(self) -> None:
         self.assertEqual(
             self._line(outcome=self.partial, amount=3),
-            "Surge Composure check vs taunt potency 60 · Surge Partial · Intensity +3",
+            "[Surge Composure] · Surge Partial · Intensity +3",
         )
 
     def test_changed_control_then_the_condition_come_last(self) -> None:
         self.assertEqual(
             self._line(control_change=-1, condition_name="Goaded"),
-            "Surge Composure check vs taunt potency 60 · Surge Failure · Intensity +2 "
-            "· control -1 · Goaded",
+            "[Surge Composure] · Surge Failure · Intensity +2 · control -1 · Goaded",
         )
 
     def test_a_hurt_ally_surge_names_the_bond_difficulty_and_the_wound_scaling(self) -> None:
         self.assertEqual(
-            self._line(trigger_kind=SurgeTriggerKind.ALLY_HURT, potency=15, outcome=self.success),
-            "Surge Composure check vs bond difficulty 15 · Surge Success "
-            "· Intensity +2 (scaled by the wound)",
+            self._line(trigger_kind=SurgeTriggerKind.ALLY_HURT, outcome=self.success),
+            "[Surge Composure] · Surge Success · Intensity +2 (scaled by the wound)",
         )
 
-    def test_a_rally_keeps_its_rally_difficulty_label(self) -> None:
-        self.assertIn(
-            "vs rally difficulty 10", self._line(trigger_kind=SurgeTriggerKind.RALLIED, potency=10)
+    def test_a_rally_roll_line_opens_with_the_check_head(self) -> None:
+        self.assertEqual(
+            self._line(trigger_kind=SurgeTriggerKind.RALLIED),
+            "[Surge Composure] · Surge Failure · Intensity +2",
         )
 
 
