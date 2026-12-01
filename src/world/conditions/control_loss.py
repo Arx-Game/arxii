@@ -254,30 +254,35 @@ def _forbidden_extra_points(
     return _step_points(row.extra_difficulty_tenths, compulsion, tables)
 
 
-def compulsion_check_card(
+def compulsion_check_cards(
     character: ObjectDB,  # noqa: OBJECTDB_PARAM - the roller's own character
     compulsion: Compulsion,
-    difficulty: int,
+    difficulties: Sequence[int],
     *,
     breakdown: ModifierBreakdown | None = None,
     situation: SituationContext | None = None,
-) -> CheckCard:
-    """The card for *character*'s resist roll against *compulsion* at *difficulty* points.
+) -> dict[int, CheckCard]:
+    """The card for *character*'s resist roll at each difficulty in points, the roller read
+    once however many difficulties there are.
 
-    A caller costing many actions passes the one ``breakdown`` it gathered for the roller
-    and the one ``situation`` (``struggle_situation``), so each is read once.
+    A caller that already gathered the roller's ``breakdown`` or read the ``situation``
+    (``struggle_situation``) passes it.
     """
-    from world.checks.display import describe_check  # noqa: PLC0415
+    from world.checks.display import describe_checks  # noqa: PLC0415
     from world.conditions.services import struggle_situation  # noqa: PLC0415
 
+    distinct = list(dict.fromkeys(difficulties))
+    if not distinct:
+        return {}
     # The resist roll (``world.combat.compulsion._resist``) passes this same situation.
-    return describe_check(
+    cards = describe_checks(
         character,
         compulsion.check_type,
-        difficulty,
+        distinct,
         breakdown=breakdown,
         situation_ctx=situation if situation is not None else struggle_situation(character),
     )
+    return dict(zip(distinct, cards, strict=True))
 
 
 def compulsion_summary_for(  # noqa: PLR0913 - the compulsion read and its card fields, keyword past options
@@ -311,24 +316,28 @@ def compulsion_summary_for(  # noqa: PLR0913 - the compulsion read and its card 
 
     # The resist cards and the Break Free card are all read in this one situation.
     situation = struggle_situation(character) if options else None
-    cards: dict[int, CheckCard] = {}
-    against = []
+    priced = []
     for option in options:
         row = rows.get(option.forbidden_key) if option.forbidden_key is not None else None
         difficulty = compulsion_difficulty(compulsion, instance, None, row=row, tables=tables)
-        if difficulty not in cards:
-            # One card per distinct difficulty: options that cost the same share it.
-            cards[difficulty] = compulsion_check_card(
-                character, compulsion, difficulty, breakdown=breakdown, situation=situation
-            )
-        against.append(
-            CompulsionActionCost(
-                action_key=option.action_key,
-                label=option.label,
-                check_card=cards[difficulty],
-                forbidden=row is not None,
-            )
+        priced.append((option, row is not None, difficulty))
+    # One card per distinct difficulty: options that cost the same share it.
+    cards = compulsion_check_cards(
+        character,
+        compulsion,
+        [difficulty for _option, _forbidden, difficulty in priced],
+        breakdown=breakdown,
+        situation=situation,
+    )
+    against = [
+        CompulsionActionCost(
+            action_key=option.action_key,
+            label=option.label,
+            check_card=cards[difficulty],
+            forbidden=forbidden,
         )
+        for option, forbidden, difficulty in priced
+    ]
     return CompulsionSummary(
         condition_name=compulsion.condition.name,
         wants_label=compulsion.get_wants_display(),

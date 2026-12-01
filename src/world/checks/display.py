@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 from world.checks.constants import (
     ModifierDirection,
@@ -19,6 +19,7 @@ from world.checks.constants import (
 from world.checks.models import ConsequenceEffect
 from world.checks.modifier_values import ValueTable, load_value_table
 from world.checks.services import _compute_check_breakdown, collect_check_modifiers
+from world.checks.slide import load_ranks, resolve_standing
 from world.checks.types import ModifierBreakdown
 from world.progression.services.skill_development import get_character_path_level
 from world.traits.models import ResultChart
@@ -31,7 +32,7 @@ if TYPE_CHECKING:
     from world.checks.models import CheckType
     from world.checks.outcome_models import ConsequenceOutcomeModifier
     from world.checks.slide import SlidBand
-    from world.checks.types import ExtraTraitTerm, ModifierContribution
+    from world.checks.types import CheckStanding, ExtraTraitTerm, ModifierContribution
     from world.covenants.perks.context import SituationContext
     from world.scenes.models import Scene
     from world.skills.models import Specialization
@@ -328,6 +329,57 @@ def describe_check(  # noqa: PLR0913 - the inputs a roll takes, so a card matche
     lines) and ``hidden_ids`` is ``hidden_consequence_ids`` over every card's consequence
     rows. Each is read here when not given.
     """
+    (card,) = describe_checks(
+        character,
+        check_type,
+        (target_difficulty,),
+        consequences,
+        extra_modifiers=extra_modifiers,
+        effort_level=effort_level,
+        fatigue_penalty=fatigue_penalty,
+        specialization=specialization,
+        level_override=level_override,
+        stat_override=stat_override,
+        scene=scene,
+        extra_contributions=extra_contributions,
+        skip_fashion=skip_fashion,
+        extra_traits=extra_traits,
+        situation_ctx=situation_ctx,
+        breakdown=breakdown,
+        viewer_is_staff=viewer_is_staff,
+        value_table=value_table,
+        hidden_ids=hidden_ids,
+    )
+    return card
+
+
+def describe_checks(  # noqa: PLR0913 - the inputs a roll takes, so a card matches its roll
+    character: ObjectDB,
+    check_type: CheckType,
+    difficulties: Sequence[int | None],
+    consequences: Sequence[WeightedConsequence] = (),
+    *,
+    extra_modifiers: int = 0,
+    effort_level: str | None = None,
+    fatigue_penalty: int = 0,
+    specialization: Specialization | None = None,
+    level_override: int | None = None,
+    stat_override: str | int | None = None,
+    scene: Scene | None = None,
+    extra_contributions: list[ModifierContribution] | None = None,
+    skip_fashion: bool = False,
+    extra_traits: Sequence[ExtraTraitTerm] = (),
+    situation_ctx: SituationContext | None = None,
+    breakdown: ModifierBreakdown | None = None,
+    viewer_is_staff: bool = False,
+    value_table: ValueTable | None = None,
+    hidden_ids: frozenset[int] | None = None,
+) -> list[CheckCard]:
+    """``describe_check`` at each of ``difficulties``, in order, the roller read once.
+
+    Only the difficulty differs between the cards, so the modifiers, the roller's points,
+    the modifier lines and the hidden outcomes are read once for all of them.
+    """
     if breakdown is not None and (
         scene is not None or extra_contributions is not None or skip_fashion
     ):
@@ -349,31 +401,22 @@ def describe_check(  # noqa: PLR0913 - the inputs a roll takes, so a card matche
                 skip_fashion=skip_fashion,
                 extra_traits=extra_traits,
             )
-    rank_gap: int | None = None
-    word: str | None = None
-    bands: Sequence[SlidBand] = ()
-    if target_difficulty is not None:
-        points = _compute_check_breakdown(
-            character,
-            check_type,
-            target_difficulty=target_difficulty,
-            extra_modifiers=extra_modifiers
-            + (breakdown.extra_modifiers_total if sheetless_points is None else sheetless_points),
-            effort_level=effort_level,
-            fatigue_penalty=fatigue_penalty,
-            specialization=specialization,
-            level_override=level_override,
-            stat_override=stat_override,
-            extra_traits=extra_traits,
-            situation_ctx=situation_ctx,
-            announce=False,
-        )
-        standing = points.standing
-        if standing.chart is not None:
-            rank_gap = standing.chart_difference
-            word = str(standing.chart.name)
-            bands = standing.slid.bands
-    results = _card_results(bands, consequences, hidden_ids)
+    if hidden_ids is None and len(difficulties) > 1:
+        hidden_ids = hidden_consequence_ids(consequences)
+    standings = _standings(
+        character,
+        check_type,
+        difficulties,
+        extra_modifiers=extra_modifiers
+        + (breakdown.extra_modifiers_total if sheetless_points is None else sheetless_points),
+        effort_level=effort_level,
+        fatigue_penalty=fatigue_penalty,
+        specialization=specialization,
+        level_override=level_override,
+        stat_override=stat_override,
+        extra_traits=extra_traits,
+        situation_ctx=situation_ctx,
+    )
     roller_level = (
         level_override if level_override is not None else get_character_path_level(character)
     )
@@ -386,11 +429,57 @@ def describe_check(  # noqa: PLR0913 - the inputs a roll takes, so a card matche
         )
     ]
     rows = visible_modifier_rows(counted_rows, is_staff=viewer_is_staff, is_roller=True)
-    return CheckCard(
-        check_name=str(check_type.name),
-        difficulty_word=word,
-        rank_gap=rank_gap,
-        can_kill=any(result.can_kill for result in results),
-        results=results,
-        modifiers=modifier_lines(rows, roller_level=roller_level, table=value_table),
-    )
+    lines = modifier_lines(rows, roller_level=roller_level, table=value_table)
+    cards: list[CheckCard] = []
+    for standing in standings:
+        rank_gap: int | None = None
+        word: str | None = None
+        bands: Sequence[SlidBand] = ()
+        if standing is not None and standing.chart is not None:
+            rank_gap = standing.chart_difference
+            word = str(standing.chart.name)
+            bands = standing.slid.bands
+        results = _card_results(bands, consequences, hidden_ids)
+        cards.append(
+            CheckCard(
+                check_name=str(check_type.name),
+                difficulty_word=word,
+                rank_gap=rank_gap,
+                can_kill=any(result.can_kill for result in results),
+                results=results,
+                modifiers=list(lines),
+            )
+        )
+    return cards
+
+
+def _standings(
+    character: ObjectDB,
+    check_type: CheckType,
+    difficulties: Sequence[int | None],
+    **roll_inputs: Any,
+) -> list[CheckStanding | None]:
+    """Where the roll stands against each difficulty; None for a contest.
+
+    ``roll_inputs`` are ``_compute_check_breakdown``'s. The roller's points are computed for
+    the first difficulty and read against the others.
+    """
+    points = None
+    ranks = None
+    standings: list[CheckStanding | None] = []
+    for difficulty in difficulties:
+        if difficulty is None:
+            standings.append(None)
+        elif points is None:
+            points = _compute_check_breakdown(
+                character,
+                check_type,
+                target_difficulty=difficulty,
+                announce=False,
+                **roll_inputs,
+            )
+            standings.append(points.standing)
+        else:
+            ranks = load_ranks() if ranks is None else ranks
+            standings.append(resolve_standing(points.total_points, difficulty, ranks=ranks))
+    return standings

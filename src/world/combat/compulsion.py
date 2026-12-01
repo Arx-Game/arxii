@@ -48,7 +48,7 @@ from world.conditions.control_loss import (
     active_compulsion,
     active_compulsions_for,
     active_resonance_compulsion,
-    compulsion_check_card,
+    compulsion_check_cards,
     compulsion_difficulty,
     compulsion_summary_for,
     display_name_of,
@@ -407,7 +407,7 @@ def compulsion_warning(participant: CombatParticipant, action: CombatRoundAction
     cost = _cost(compulsion, instance, action, forbidden_rows_for([compulsion])[compulsion.pk])
     if cost is None:
         return None
-    card = compulsion_check_card(character, compulsion, cost.difficulty)
+    card = compulsion_check_cards(character, compulsion, [cost.difficulty])[cost.difficulty]
     return (
         f"Against {compulsion.condition.name}: {card_text(card)} If it fails, you attack instead."
     )
