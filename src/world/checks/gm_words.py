@@ -1,9 +1,10 @@
 """A GM's difficulty word as a rank gap from the level a story is measured at (#5373).
 
 A GM picks one of six words. Each word stands for one rank gap
-(``GM_WORD_RANK_GAPS``). The difficulty rolled against is the points of the level that sits
-that many ranks from the measuring level: the running story beat's target level, or the
-roller's own level when the scene runs no beat or the beat has no target level.
+(``GM_WORD_RANK_GAPS``). The difficulty rolled against is where the rank that many ranks
+from the measuring level's own rank starts. The measuring level is the running story beat's
+target level, or the roller's own level when the scene runs no beat or the beat has no
+target level.
 """
 
 from __future__ import annotations
@@ -13,7 +14,13 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from world.checks.display import describe_check, difficulty_word
-from world.checks.services import DifficultyTables, difficulty_points, load_difficulty_tables
+from world.checks.services import (
+    DifficultyTables,
+    difficulty_points,
+    level_strength,
+    load_difficulty_tables,
+)
+from world.checks.slide import load_ranks
 from world.progression.services.skill_development import get_character_path_level
 from world.scenes.action_constants import GM_WORD_RANK_GAPS, DifficultyChoice
 from world.scenes.beat_selectors import running_beat_for_scene
@@ -75,13 +82,23 @@ def measuring_level(scene: Scene | None, roller: ObjectDB) -> int:
 def gm_word_difficulty(word: str, level: int, tables: DifficultyTables | None = None) -> int:
     """The points a GM's ``word`` asks of a roller measured from ``level``.
 
-    The level sits ``GM_WORD_RANK_GAPS[word]`` ranks from ``level``, held between 0 and the
-    highest authored level.
+    The gap is counted in ranks, not levels: a level that has reached a tier sits several
+    ranks above the level before it. The difficulty is where the rank
+    ``GM_WORD_RANK_GAPS[word]`` below the rank of ``level``'s own strength starts, held
+    inside the ladder, so a roller as strong as ``level`` reads the word that was picked.
+    With no ranks authored the gap is counted in levels.
     """
     tables = load_difficulty_tables() if tables is None else tables
-    top = max(tables.baselines.levels, default=0)
-    target_level = min(max(level - GM_WORD_RANK_GAPS[word], 0), top)
-    return difficulty_points(target_level, tables)
+    gap = GM_WORD_RANK_GAPS[word]
+    ranks = load_ranks(tables.baselines, tables.tiers)
+    if not ranks:
+        top = max(tables.baselines.levels, default=0)
+        return difficulty_points(min(max(level - gap, 0), top), tables)
+    strength = level_strength(level, tables)
+    reached = [step.rank for step in ranks if step.min_points <= strength]
+    measured_rank = reached[-1] if reached else ranks[0].rank
+    target_rank = min(max(measured_rank - gap, ranks[0].rank), ranks[-1].rank)
+    return next(step.min_points for step in ranks if step.rank == target_rank)
 
 
 def gm_words() -> list[GMWord]:
