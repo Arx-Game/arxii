@@ -142,6 +142,8 @@ def modifier_lines(
     ``rows`` carry the value each counted for (``ModifierBreakdown.counted_values``); a
     stored row already does. A "Cannot botch" row is kept as a note with no size.
     """
+    if not rows:
+        return []
     table = load_value_table() if table is None else table
     lines: list[ModifierLine] = []
     for row in rows:
@@ -252,8 +254,13 @@ def _card_outcomes(
 def _card_results(
     bands: Sequence[SlidBand],
     rows: Sequence[WeightedConsequence],
+    hidden_ids: frozenset[int] | None = None,
 ) -> list[CardResult]:
-    """The union of the chart's bands and the rows' success levels, best level first."""
+    """The union of the chart's bands and the rows' success levels, best level first.
+
+    ``hidden_ids`` is ``hidden_consequence_ids`` of ``rows`` (or of a superset of them) when
+    the caller already has it; without it the ids are read here.
+    """
     chances = chance_percents(bands)
     names: dict[int, str] = {int(band.outcome.success_level): band.outcome.name for band in bands}
     by_level: dict[int, list[WeightedConsequence]] = {}
@@ -261,7 +268,8 @@ def _card_results(
         level = int(row.outcome_tier.success_level)
         names.setdefault(level, row.outcome_tier.name)
         by_level.setdefault(level, []).append(row)
-    hidden_ids = hidden_consequence_ids(rows)
+    if hidden_ids is None:
+        hidden_ids = hidden_consequence_ids(rows)
     results: list[CardResult] = []
     for level in sorted(names, reverse=True):
         outcomes = _card_outcomes(by_level.get(level, []), hidden_ids)
@@ -295,6 +303,8 @@ def describe_check(  # noqa: PLR0913 - the inputs a roll takes, so a card matche
     extra_traits: Sequence[ExtraTraitTerm] = (),
     breakdown: ModifierBreakdown | None = None,
     viewer_is_staff: bool = False,
+    value_table: ValueTable | None = None,
+    hidden_ids: frozenset[int] | None = None,
 ) -> CheckCard:
     """The card for a check before it is rolled.
 
@@ -303,6 +313,11 @@ def describe_check(  # noqa: PLR0913 - the inputs a roll takes, so a card matche
     the caller's own gathered modifiers; without one they are gathered here. A character
     with no sheet carries only ``extra_contributions``. Nothing is rolled, spent or
     announced.
+
+    A caller building several cards loads the shared lookups once and passes them:
+    ``value_table`` is ``load_value_table()`` (what each size is worth, read for the modifier
+    lines) and ``hidden_ids`` is ``hidden_consequence_ids`` over every card's consequence
+    rows. Each is read here when not given.
     """
     sheet = character.character_sheet
     if breakdown is None:
@@ -338,7 +353,7 @@ def describe_check(  # noqa: PLR0913 - the inputs a roll takes, so a card matche
             rank_gap = standing.chart_difference
             word = str(standing.chart.name)
             bands = standing.slid.bands
-    results = _card_results(bands, consequences)
+    results = _card_results(bands, consequences, hidden_ids)
     roller_level = (
         level_override if level_override is not None else get_character_path_level(character)
     )
@@ -357,5 +372,5 @@ def describe_check(  # noqa: PLR0913 - the inputs a roll takes, so a card matche
         rank_gap=rank_gap,
         can_kill=any(result.can_kill for result in results),
         results=results,
-        modifiers=modifier_lines(rows, roller_level=roller_level),
+        modifiers=modifier_lines(rows, roller_level=roller_level, table=value_table),
     )
