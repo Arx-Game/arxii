@@ -2,8 +2,9 @@
  * SelfCheckPanel — the player-facing roll picker (#3295).
  *
  * Any player can roll an authored CheckType on themselves, publicly, in a
- * scene: search the catalog, pick a DifficultyChoice band (never a free
- * integer — the "self-picked difficulty is theater" ruling), and dispatch
+ * scene: search the catalog, pick one of the server's difficulty words (never a free
+ * integer — the "self-picked difficulty is theater" ruling), see the check card for
+ * that check at that word, and dispatch
  * `scene_self_check` (`actions/definitions/scene_checks.py`) over the generic
  * REST dispatch seam, mirroring `GMAdjudicationPanel.tsx`'s `CallCheckTab`.
  * The result broadcasts to the room via the scene interaction pipeline
@@ -31,9 +32,8 @@ import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
-import { usePlayerCheckTypeCatalog } from '@/checks/queries';
-import { DIFFICULTY_BANDS } from '@/checks/types';
-import type { DifficultyBand } from '@/checks/types';
+import { CheckCard } from '@/checks/CheckCard';
+import { useCheckCard, useDifficultyWords, usePlayerCheckTypeCatalog } from '@/checks/queries';
 import { CallOnFavor } from '@/worship/components/CallOnFavor';
 import type { InvocationChoice } from '@/worship/types';
 
@@ -133,9 +133,11 @@ function ProposeCheckForm({
 
 interface SelfCheckPanelProps {
   className?: string;
+  /** The scene the roll is made in; the card measures the roller from that scene's level. */
+  sceneId?: number;
 }
 
-export function SelfCheckPanel({ className }: SelfCheckPanelProps) {
+export function SelfCheckPanel({ className, sceneId }: SelfCheckPanelProps) {
   const activeCharacterName = useAppSelector((state) => state.game.active);
   const { data: myRosterEntries = [] } = useMyRosterEntriesQuery();
   const activeEntry = useMemo(
@@ -147,11 +149,16 @@ export function SelfCheckPanel({ className }: SelfCheckPanelProps) {
 
   const [search, setSearch] = useState('');
   const [checkTypeId, setCheckTypeId] = useState<number | null>(null);
-  const [difficulty, setDifficulty] = useState<DifficultyBand>('normal');
+  const [difficulty, setDifficulty] = useState('normal');
   const { data: checkTypes = [] } = usePlayerCheckTypeCatalog(
     search,
     characterId,
     characterId !== null
+  );
+  const { data: words = [] } = useDifficultyWords();
+  const { data: card } = useCheckCard(
+    { check_type: checkTypeId ?? 0, difficulty, character_id: characterId ?? 0, scene: sceneId },
+    checkTypeId !== null && characterId !== null
   );
   const dispatch = useDispatchPlayerAction(characterId ?? 0);
 
@@ -160,6 +167,11 @@ export function SelfCheckPanel({ className }: SelfCheckPanelProps) {
   }
 
   const canSubmit = checkTypeId !== null && !dispatch.isPending;
+  const rollButton = (
+    <Button disabled={!canSubmit} onClick={handleSubmit} data-testid="self-check-submit">
+      {dispatch.isPending ? 'Rolling…' : 'Roll Check'}
+    </Button>
+  );
 
   function handleSubmit() {
     if (!canSubmit) return;
@@ -216,19 +228,25 @@ export function SelfCheckPanel({ className }: SelfCheckPanelProps) {
             id="self-check-difficulty"
             className={SELECT_CLASS}
             value={difficulty}
-            onChange={(e) => setDifficulty(e.target.value as DifficultyBand)}
+            onChange={(e) => setDifficulty(e.target.value)}
           >
-            {DIFFICULTY_BANDS.map((band) => (
-              <option key={band.value} value={band.value}>
-                {band.label}
+            {words.map((entry) => (
+              <option key={entry.key} value={entry.key}>
+                {entry.word}
               </option>
             ))}
           </select>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <Button disabled={!canSubmit} onClick={handleSubmit} data-testid="self-check-submit">
-            {dispatch.isPending ? 'Rolling…' : 'Roll Check'}
-          </Button>
+          {card && checkTypeId !== null ? (
+            <div className="min-w-0 flex-1">
+              <CheckCard card={card}>
+                <div>{rollButton}</div>
+              </CheckCard>
+            </div>
+          ) : (
+            rollButton
+          )}
           <CallOnFavor
             value={invocation}
             onChange={setInvocation}

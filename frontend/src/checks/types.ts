@@ -1,18 +1,10 @@
 /**
  * Types for scene check invocation (#3295): the player self-check picker and
  * the GM call-for-check prompt inbox.
- *
- * `DIFFICULTY_BANDS`/`DifficultyBand` are NOT redefined here — reused from
- * `@/gm-adjudication/types`, the single source of truth mirroring
- * `world.scenes.action_constants.DifficultyChoice` (the only bands any check
- * invocation surface accepts — never a free integer).
  */
 
 import type { components } from '@/generated/api';
 import type { RollBreakdown } from './RollBreakdown';
-
-export { DIFFICULTY_BANDS } from '@/gm-adjudication/types';
-export type { DifficultyBand } from '@/gm-adjudication/types';
 
 /** Player-facing catalog browse row (GET /api/checks/player-check-types/). */
 export type PlayerCheckTypeEntry = components['schemas']['CheckType'];
@@ -30,8 +22,6 @@ export interface CheckCallTargetEntry {
   call_id: number;
   check_type_name: string;
   check_card: CheckCardData;
-  // Removed when the prompt card moves to the check card.
-  band_label?: string;
   caller_display_name: string;
   scene_id: number | null;
   created_at: string;

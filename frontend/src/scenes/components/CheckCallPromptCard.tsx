@@ -3,7 +3,7 @@
  *
  * Polls the requesting player's own pending check-call prompt(s)
  * (`useMyCheckCalls`, `GET /api/checks/check-call-targets/`) and renders each
- * as a card with Answer/Decline buttons dispatching `answer_check_call`/
+ * as a check card with Roll/Decline buttons dispatching `answer_check_call`/
  * `decline_check_call` (`actions/definitions/scene_checks.py`) — the SAME
  * bound catalog check + band the GM called, never a free pick. Answering
  * broadcasts the roll to the room via the scene pipeline; declining is quiet
@@ -21,6 +21,7 @@ import type { DispatchResult } from '@/combat/types';
 import { useQueryClient } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { CheckCard } from '@/checks/CheckCard';
 import { useMyCheckCalls, sceneCheckKeys } from '@/checks/queries';
 import type { CheckCallTargetEntry } from '@/checks/types';
 
@@ -50,30 +51,31 @@ function CheckCallRow({ call, characterId }: { call: CheckCallTargetEntry; chara
   }
 
   return (
-    <div className="space-y-2 rounded-md border p-3" data-testid="check-call-prompt-row">
+    <div className="space-y-2" data-testid="check-call-prompt-row">
       <p className="text-sm">
-        <span className="font-medium">{call.caller_display_name}</span> calls for a check:{' '}
-        <span className="font-medium">{call.check_type_name}</span> ({call.band_label})
+        <span className="font-medium">{call.caller_display_name}</span> calls for a check
       </p>
-      <div className="flex gap-2">
-        <Button
-          size="sm"
-          disabled={dispatch.isPending}
-          onClick={() => respond('answer_check_call', 'Check rolled.')}
-          data-testid="check-call-answer"
-        >
-          Answer
-        </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={dispatch.isPending}
-          onClick={() => respond('decline_check_call', 'Declined.')}
-          data-testid="check-call-decline"
-        >
-          Decline
-        </Button>
-      </div>
+      <CheckCard card={call.check_card}>
+        <div className="flex gap-2">
+          <Button
+            size="sm"
+            disabled={dispatch.isPending}
+            onClick={() => respond('answer_check_call', 'Check rolled.')}
+            data-testid="check-call-answer"
+          >
+            Roll
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={dispatch.isPending}
+            onClick={() => respond('decline_check_call', 'Declined.')}
+            data-testid="check-call-decline"
+          >
+            Decline
+          </Button>
+        </div>
+      </CheckCard>
     </div>
   );
 }
@@ -98,7 +100,7 @@ export function CheckCallPromptCard({ className }: CheckCallPromptCardProps) {
   return (
     <Card className={className} data-testid="check-call-prompt-card">
       <CardHeader>
-        <CardTitle className="text-base">Check Called</CardTitle>
+        <CardTitle className="text-base">Check called</CardTitle>
       </CardHeader>
       <CardContent className="space-y-2">
         {calls.map((call) => (
