@@ -64,7 +64,9 @@ if TYPE_CHECKING:
     from world.magic.models import Technique
     from world.mechanics.derived_amounts import DerivedInputs
 
-    StrikeRoll = tuple[CheckType, ModifierBreakdown, str, int | None, RollSnapshot, str]
+    StrikeRoll = tuple[
+        CheckType, ModifierBreakdown, str, int | None, RollSnapshot, str, CheckResult
+    ]
 
 BARE_HANDS_NAME = "bare hands"
 _RANGED_ARCHETYPES = frozenset({GearArchetype.RANGED, GearArchetype.THROWN})
@@ -637,8 +639,7 @@ def _broadcast_strike(  # noqa: PLR0913 - one narration, its parts
         action.interaction = interaction
         action.interaction_timestamp = interaction.timestamp
         action.save(update_fields=["interaction", "interaction_timestamp"])
-        push_interaction(interaction)
-        for check_type, breakdown, summary, skill_rating, snapshot, kind in landing.rolls:
+        for check_type, breakdown, summary, skill_rating, snapshot, kind, result in landing.rolls:
             record_consequence_outcome(
                 sheet,
                 check_type,
@@ -651,7 +652,9 @@ def _broadcast_strike(  # noqa: PLR0913 - one narration, its parts
                 snapshot=snapshot,
                 combat_round=action.round_number,
                 combat_roll_kind=kind,
+                check_result=result,
             )
+        push_interaction(interaction)
 
     narrate = partial(
         strike_narration,
@@ -726,6 +729,7 @@ def land_strike(  # noqa: PLR0913 - the Strike's parts and its enchantment
             rating,
             snapshot,
             CombatRollKind.HIT,
+            hit,
         )
     )
     if missed:
@@ -781,6 +785,7 @@ def land_strike(  # noqa: PLR0913 - the Strike's parts and its enchantment
             rating,
             snapshot,
             CombatRollKind.DAMAGE,
+            damage_roll,
         )
     )
     return landing

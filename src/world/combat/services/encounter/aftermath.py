@@ -74,6 +74,7 @@ def _apply_aftermath_rules(
             difficulty_points(rule.base_difficulty_level),
             consequences,
             extra_modifiers=breakdown.extra_modifiers_total,
+            interaction=interaction,
         )
         spend_contributing_conditions(breakdown)
         try:

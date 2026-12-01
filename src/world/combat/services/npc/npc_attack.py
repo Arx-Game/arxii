@@ -415,6 +415,7 @@ def resolve_npc_attack(
             summary=defense_result_line(result, damage_result.damage_dealt),
             interaction=interaction_factory(),
             combat_round=opponent_action.round_number,
+            check_result=result,
             dodge_modifier=dodge_modifier,
             dodge_line=dodge_label(dodge) if dodge is not None else "",
         )

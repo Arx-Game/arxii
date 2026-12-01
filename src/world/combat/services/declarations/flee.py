@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from world.checks.constants import ModifierSourceKind
 from world.checks.services import difficulty_points, difficulty_step_points
 from world.checks.types import ModifierContribution
@@ -32,6 +34,9 @@ from world.mechanics.constants import ManeuverEffectKey
 from world.mechanics.effect_targets import effect_values
 from world.scenes.constants import RoundStatus
 from world.scenes.services import persona_names_for_sheets
+
+if TYPE_CHECKING:
+    from world.scenes.models import Interaction
 
 
 def declare_flee(participant: CombatParticipant) -> CombatRoundAction:
@@ -86,6 +91,25 @@ def declare_flee(participant: CombatParticipant) -> CombatRoundAction:
     return action
 
 
+def _create_flee_interaction(
+    participant: CombatParticipant, action: CombatRoundAction
+) -> Interaction | None:
+    """The flee's ACTION-mode Interaction anchor, linked to ``action`` (mirrors the tail of
+    _resolve_pc_action). None when the sheet has no persona to sign it."""
+    from world.combat.interaction_services import create_action_interaction  # noqa: PLC0415
+
+    interaction = create_action_interaction(
+        participant=participant,
+        round_number=action.round_number,
+        summary_label="Flee",
+    )
+    if interaction is not None:
+        action.interaction = interaction
+        action.interaction_timestamp = interaction.timestamp
+        action.save(update_fields=["interaction", "interaction_timestamp"])
+    return interaction
+
+
 def _resolve_flee(
     participant: CombatParticipant,
     action: CombatRoundAction,
@@ -109,6 +133,7 @@ def _resolve_flee(
         select_consequence,
     )
     from world.checks.types import ResolutionContext  # noqa: PLC0415
+    from world.scenes.interaction_services import push_interaction  # noqa: PLC0415
 
     outcome = ActionOutcome(entity_type=ENTITY_TYPE_PC, entity_label=str(participant))
     config = get_flee_config()
@@ -181,11 +206,14 @@ def _resolve_flee(
         else []
     )
     character = participant.character_sheet.character
+    # Created before the draw so the wheel reaches everyone the Interaction reaches.
+    interaction = _create_flee_interaction(participant, action)
     pending = select_consequence(
         character,
         config.check_type,
         difficulty,
         consequences,
+        interaction=interaction,
         # A strained compulsion resist (#4802) lands its penalty on the flee roll.
         extra_modifiers=breakdown.extra_modifiers_total - action.compulsion_penalty,
     )
@@ -234,21 +262,8 @@ def _resolve_flee(
     # _resolve_pc_action).
     from world.combat.interaction_services import (  # noqa: PLC0415
         broadcast_action_outcome,
-        create_action_interaction,
         render_flee_outcome_narration,
     )
-    from world.scenes.interaction_services import push_interaction  # noqa: PLC0415
-
-    interaction = create_action_interaction(
-        participant=participant,
-        round_number=action.round_number,
-        summary_label="Flee",
-    )
-    if interaction is not None:
-        action.interaction = interaction
-        action.interaction_timestamp = interaction.timestamp
-        action.save(update_fields=["interaction", "interaction_timestamp"])
-        push_interaction(interaction)
 
     if consequence_applies and config.consequence_pool_id is not None:
         apply_resolution(pending, ResolutionContext(character=character))
@@ -261,6 +276,8 @@ def _resolve_flee(
             interaction=interaction,
             summary="flee attempt",
         )
+    if interaction is not None:
+        push_interaction(interaction)
 
     from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 

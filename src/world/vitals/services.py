@@ -456,6 +456,7 @@ def _record_combat_outcome(  # noqa: PLR0913 - mirrors record_consequence_outcom
         breakdown,
         combat_interaction=combat_interaction,
         summary=summary,
+        check_result=pending.check_result,
     )
 
 

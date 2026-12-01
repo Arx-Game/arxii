@@ -99,6 +99,7 @@ def record_defense_roll(  # noqa: PLR0913 - one record, its parts
     summary: str,
     interaction: Interaction,
     combat_round: int,
+    check_result: CheckResult,
     dodge_modifier: int = 0,
     dodge_line: str = "",
 ) -> ConsequenceOutcome:
@@ -152,6 +153,7 @@ def record_defense_roll(  # noqa: PLR0913 - one record, its parts
         snapshot=snapshot,
         combat_round=combat_round,
         combat_roll_kind=CombatRollKind.DEFENSE,
+        check_result=check_result,
     )
 
 
