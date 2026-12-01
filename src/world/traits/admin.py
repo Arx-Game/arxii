@@ -8,8 +8,11 @@ character values, and check resolution configuration.
 from django import forms
 from django.contrib import admin
 from django.core.exceptions import ValidationError
+from django.db.models import F, Q, QuerySet, Sum
+from django.http import HttpRequest
 
 from world.admin_utils import OneRowPerFormSet, describe_reverse_relations
+from world.checks.constants import SUCCESS_TIER_MIN_LEVEL
 from world.skills.admin_shared import ensure_skill_target_or_warn
 from world.skills.models import Skill
 from world.traits.models import (
@@ -127,9 +130,35 @@ class ResultChartOutcomeInline(admin.TabularInline):
 
 @admin.register(ResultChart)
 class ResultChartAdmin(admin.ModelAdmin):
-    list_display = ["name", "rank_difference"]
+    """The name of each chart is the difficulty word players read, so it is edited in the list."""
+
+    list_display = ["rank_difference", "name", "success_or_better"]
+    list_display_links = ["rank_difference"]
+    list_editable = ["name"]
     ordering = ["rank_difference"]
     inlines = [ResultChartOutcomeInline]
+
+    def get_queryset(self, request: HttpRequest) -> QuerySet[ResultChart]:
+        """Adds each chart's band weights, so the list reads them in the one query."""
+        weight = F("outcomes__max_roll") - F("outcomes__min_roll") + 1
+        return (
+            super()
+            .get_queryset(request)
+            .annotate(
+                total_weight=Sum(weight),
+                success_weight=Sum(
+                    weight, filter=Q(outcomes__outcome__success_level__gte=SUCCESS_TIER_MIN_LEVEL)
+                ),
+            )
+        )
+
+    @admin.display(description="Success or better", ordering="success_weight")
+    def success_or_better(self, obj: ResultChart) -> str:
+        """The share of the chart's weight that falls on Success or a better result."""
+        total = obj.total_weight or 0
+        success = obj.success_weight or 0
+        share = round(100 * success / total) if total else 0
+        return f"{share}%"
 
     def delete_queryset(self, request, queryset):
         """The list action's queryset delete calls no model ``delete()``: drop the cache."""
