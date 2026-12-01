@@ -147,6 +147,29 @@ export function DisplaySettings({ accountId }: DisplaySettingsProps) {
             <option value="chronological">Chronological</option>
           </select>
         </label>
+        <fieldset className="space-y-2">
+          <legend className="font-medium">Rolls</legend>
+          <label className="flex min-h-11 items-center justify-between gap-2">
+            Other people&apos;s rolls{' '}
+            <input
+              aria-label="Other people's rolls"
+              type="checkbox"
+              className="h-4 w-4"
+              checked={preferences.showOthersRolls}
+              onChange={(event) => update({ showOthersRolls: event.target.checked })}
+            />
+          </label>
+          <label className="flex min-h-11 items-center justify-between gap-2">
+            Wheel animation{' '}
+            <input
+              aria-label="Wheel animation"
+              type="checkbox"
+              className="h-4 w-4"
+              checked={preferences.wheelAnimation}
+              onChange={(event) => update({ wheelAnimation: event.target.checked })}
+            />
+          </label>
+        </fieldset>
       </div>
     </details>
   );

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import type { CheckLineData } from '@/checks/types';
 import type { FeedNote } from '@/hooks/types';
-import { interleaveNotes } from './feedRows';
+import { interleaveNotes, visibleRolls } from './feedRows';
 
 const note = (id: string, timestamp: string): FeedNote => ({
   id,
@@ -64,5 +65,32 @@ describe('interleaveNotes (#3856)', () => {
       'a',
       'odd',
     ]);
+  });
+});
+
+const roll = (rollerSheetId: number): CheckLineData => ({
+  outcome_id: 1,
+  roller_sheet_id: rollerSheetId,
+  check_name: '<Check>',
+  difficulty_word: null,
+  rank_gap: null,
+  success_level: 1,
+  success_level_name: '<Good>',
+  outcome_label: '<Fine>',
+  can_kill: false,
+  is_critical: false,
+});
+
+describe('visibleRolls (#5373)', () => {
+  it('drops a row that only another roller rolled when the switch is off', () => {
+    const rows = visibleRolls([{ key: 'theirs', check_lines: [roll(8)] }], false, 7);
+
+    expect(rows).toEqual([]);
+  });
+
+  it('keeps a row the viewer rolled when the switch is off', () => {
+    const rows = visibleRolls([{ key: 'mine', check_lines: [roll(7)] }], false, 7);
+
+    expect(rows.map((row) => row.key)).toEqual(['mine']);
   });
 });

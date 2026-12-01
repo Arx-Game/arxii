@@ -1,3 +1,4 @@
+import type { CheckLineData } from '@/checks/types';
 import type { FeedNote } from '@/hooks/types';
 
 /** One row of a reader's column: an interaction-bearing item, or a typed note. */
@@ -28,4 +29,23 @@ export function interleaveNotes<T extends { timestamp: string }>(
 function feedTime<T extends { timestamp: string }>(row: FeedRow<T>): number {
   const parsed = Date.parse(row.type === 'note' ? row.note.timestamp : row.item.timestamp);
   return Number.isFinite(parsed) ? parsed : Number.POSITIVE_INFINITY;
+}
+
+/**
+ * Drop other people's rolls when the viewer has switched them off (#5373). A row goes only
+ * when it carries check lines and every one of them was rolled by someone other than the
+ * viewer's character. A row with no check lines, or with any line the viewer rolled, stays.
+ * Returns the given list itself when nothing is dropped.
+ */
+export function visibleRolls<T extends { check_lines?: CheckLineData[] }>(
+  items: T[],
+  showOthersRolls: boolean,
+  viewerSheetId: number | null
+): T[] {
+  if (showOthersRolls) return items;
+  const kept = items.filter((item) => {
+    const lines = item.check_lines ?? [];
+    return lines.length === 0 || lines.some((line) => line.roller_sheet_id === viewerSheetId);
+  });
+  return kept.length === items.length ? items : kept;
 }

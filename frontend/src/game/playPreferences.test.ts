@@ -37,6 +37,23 @@ describe('playPreferences', () => {
     expect(prefs.feedAll).toBe(true);
   });
 
+  it('turns both roll switches on by default', () => {
+    const prefs = loadPlayPreferences();
+    expect(prefs.showOthersRolls).toBe(true);
+    expect(prefs.wheelAnimation).toBe(true);
+  });
+
+  it('reads a malformed roll switch as on', () => {
+    localStorage.setItem(
+      'arx:play-preferences:v2:account:7',
+      JSON.stringify({ ...DEFAULT_PLAY_PREFERENCES, showOthersRolls: 'no', wheelAnimation: 0 })
+    );
+
+    const prefs = loadPlayPreferences(7);
+    expect(prefs.showOthersRolls).toBe(true);
+    expect(prefs.wheelAnimation).toBe(true);
+  });
+
   it('round-trips an edited chip layout per account and repairs a broken one', () => {
     const edited = {
       ...DEFAULT_PLAY_PREFERENCES,

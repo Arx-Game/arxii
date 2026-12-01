@@ -1,3 +1,4 @@
+import type { CheckLineData } from '@/checks/types';
 import type { FeedKind } from '@/game/feedKinds';
 import type { Interaction, NarratedEvent } from '@/scenes/types';
 import type { components } from '@/generated/api';
@@ -450,6 +451,8 @@ export interface InteractionWsPayload {
   content: string;
   /** The whole sentence for this viewer (#3858), the actor in the line; see `Interaction.line`. */
   line?: string;
+  /** The check lines of a roll this row carries, one per roller (#5373). */
+  check_lines?: CheckLineData[];
   mode: string;
   timestamp: string;
   scene_id: number | null;
