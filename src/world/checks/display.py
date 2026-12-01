@@ -33,6 +33,7 @@ if TYPE_CHECKING:
     from world.checks.outcome_models import ConsequenceOutcomeModifier
     from world.checks.slide import SlidBand
     from world.checks.types import ExtraTraitTerm, ModifierContribution
+    from world.covenants.perks.context import SituationContext
     from world.scenes.models import Scene
     from world.skills.models import Specialization
 
@@ -301,6 +302,7 @@ def describe_check(  # noqa: PLR0913 - the inputs a roll takes, so a card matche
     extra_contributions: list[ModifierContribution] | None = None,
     skip_fashion: bool = False,
     extra_traits: Sequence[ExtraTraitTerm] = (),
+    situation_ctx: SituationContext | None = None,
     breakdown: ModifierBreakdown | None = None,
     viewer_is_staff: bool = False,
     value_table: ValueTable | None = None,
@@ -312,7 +314,8 @@ def describe_check(  # noqa: PLR0913 - the inputs a roll takes, so a card matche
     read from the same inputs the roll takes and the same modifier seam. ``breakdown`` is
     the caller's own gathered modifiers; without one they are gathered here. A character
     with no sheet carries only ``extra_contributions``. Nothing is rolled, spent or
-    announced.
+    announced. ``situation_ctx`` is the context the roll passes: the card counts the
+    situational perk points the roll counts, and announces none of them.
 
     A caller building several cards loads the shared lookups once and passes them:
     ``value_table`` is ``load_value_table()`` (what each size is worth, read for the modifier
@@ -347,6 +350,8 @@ def describe_check(  # noqa: PLR0913 - the inputs a roll takes, so a card matche
             level_override=level_override,
             stat_override=stat_override,
             extra_traits=extra_traits,
+            situation_ctx=situation_ctx,
+            announce=False,
         )
         standing = points.standing
         if standing.chart is not None:

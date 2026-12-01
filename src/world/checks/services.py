@@ -635,6 +635,7 @@ def _compute_check_breakdown(  # noqa: PLR0913 - keyword-only check params mirro
     level_override: int | None = None,
     stat_override: str | int | None = None,
     extra_traits: "Sequence[ExtraTraitTerm]" = (),
+    announce: bool = True,
 ) -> _CheckBreakdown:
     """Compute stat + skill + specialization + aspect + level points, ranks, and chart
 
@@ -661,6 +662,10 @@ def _compute_check_breakdown(  # noqa: PLR0913 - keyword-only check params mirro
     Ranks and the chart come from ``world.checks.slide.resolve_standing`` (#4601): both
     full totals' band positions and the fractional rank difference, modifiers included
     (#4723). ``rank_difference`` is the whole difference of the chart the roll uses.
+
+    ``announce=False`` (a check card, #5373) counts the situational perk points the roll
+    would count but announces nothing, live or dormant: a card is built before the roll
+    and the roll announces its own firings.
     """
     handler: TraitHandler = character.traits  # type: ignore[attr-defined] — ObjectDB typeclass extension
     if level_override is not None:
@@ -680,7 +685,9 @@ def _compute_check_breakdown(  # noqa: PLR0913 - keyword-only check params mirro
     capability_points = _calculate_capability_points(
         character, check_type, extra_traits=extra_traits
     )
-    perk_bonus = _situational_perk_check_bonus(character, check_type, situation_ctx)
+    perk_bonus = _situational_perk_check_bonus(
+        character, check_type, situation_ctx, announce=announce
+    )
     total_points = (
         trait_points
         + specialization_points
@@ -714,6 +721,8 @@ def _situational_perk_check_bonus(
     character: "ObjectDB",
     check_type: "CheckType",
     situation_ctx: "SituationContext | None",
+    *,
+    announce: bool = True,
 ) -> int:
     """Σ fired ``CHECK_BONUS`` situational perks, each a share of one level's width at the
     rung of its holder's vow thread (#2536, Task 5; #5093).
@@ -727,6 +736,8 @@ def _situational_perk_check_bonus(
     ``perks.services.perk_scope_matches`` (#2536 slice 3) — the shared
     mission/battle scope filter both this function and
     ``vow_situational_power_term`` run every fired perk through.
+
+    ``announce=False`` counts the same points and announces nothing (a check card, #5373).
 
     Returns 0 with no query beyond resolving the character's
     ``CharacterSheet`` when ``situation_ctx`` is ``None`` — the
@@ -788,7 +799,7 @@ def _situational_perk_check_bonus(
         roll_kind=situation_ctx.roll_kind,
         roll_kind_perks_only=situation_ctx.roll_kind_perks_only,
     )
-    if dormant:
+    if dormant and announce:
         dormant_scoped = [
             firing
             for firing in dormant
@@ -812,7 +823,8 @@ def _situational_perk_check_bonus(
     if not scoped:
         return 0
 
-    announce_fired_perks(scoped, subject=sheet, location=character.location)
+    if announce:
+        announce_fired_perks(scoped, subject=sheet, location=character.location)
 
     return sum_potency_scaled_magnitudes(scoped)
 

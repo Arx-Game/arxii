@@ -43,6 +43,7 @@ from world.missions.models import (
     MissionParticipant,
     MissionTrackProgress,
 )
+from world.missions.services._situation import mission_situation_ctx
 from world.missions.services.invocation import beat_invocation, option_rolls_check
 from world.missions.services.multiplayer import build_group_option_list, resolve_group_node
 from world.missions.services.resolution import (
@@ -389,6 +390,7 @@ def _option_check_card(presented: PresentedOption, instance: MissionInstance) ->
         presented.check_type,
         option_check_difficulty(presented.option, instance),
         breakdown=ModifierBreakdown(),
+        situation_ctx=mission_situation_ctx(presented.owner, instance),
     )
 
 

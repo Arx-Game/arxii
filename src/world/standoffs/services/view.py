@@ -18,6 +18,7 @@ from world.checks.services import collect_check_modifiers, level_opposition
 from world.checks.types import ModifierBreakdown
 from world.combat.constants import CauseKind, ParticipantStatus
 from world.combat.morale import OpponentMoraleState, morale_state_for
+from world.covenants.perks.context import SituationContext
 from world.progression.selectors import current_path_for_character
 from world.standoffs.constants import LIVE_GROUP_STATES, RevealKind
 from world.standoffs.models import (
@@ -209,9 +210,18 @@ class _Grader:
                     contributions=[*base.contributions, *contributions], tapers=base.tapers
                 ),
                 extra_traits=extra_traits,
+                situation_ctx=self.situation_ctx(),
                 value_table=self.value_table,
             )
         return self.graded[key]
+
+    def situation_ctx(self) -> SituationContext:
+        """The context every standoff roll passes (``verbs._situation``): the viewer's own.
+
+        A standoff is round zero, so ``resolution`` is None, and no target: a group is not
+        one sheet. The roll builds the same four fields; the two could share one function.
+        """
+        return SituationContext(holder=self.sheet, subject=self.sheet, target=None, resolution=None)
 
 
 @dataclass(frozen=True)

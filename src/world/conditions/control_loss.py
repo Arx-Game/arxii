@@ -266,8 +266,16 @@ def compulsion_check_card(
     so the modifiers are read once.
     """
     from world.checks.display import describe_check  # noqa: PLC0415
+    from world.conditions.services import struggle_situation  # noqa: PLC0415
 
-    return describe_check(character, compulsion.check_type, difficulty, breakdown=breakdown)
+    # The resist roll (``world.combat.compulsion._resist``) passes this same situation.
+    return describe_check(
+        character,
+        compulsion.check_type,
+        difficulty,
+        breakdown=breakdown,
+        situation_ctx=struggle_situation(character),
+    )
 
 
 def compulsion_summary_for(  # noqa: PLR0913 - the compulsion read and its card fields, keyword past options
@@ -361,6 +369,7 @@ def _break_free_fields(instance: ConditionInstance) -> dict[str, str | CheckCard
         break_free_check_type,
         break_free_difficulty,
         loss_of_self_terms,
+        struggle_situation,
     )
 
     template = instance.condition
@@ -376,6 +385,8 @@ def _break_free_fields(instance: ConditionInstance) -> dict[str, str | CheckCard
             check_type,
             break_free_difficulty(instance, check_type),
             extra_traits=loss_of_self_terms(template),
+            # Break Free (``attempt_break_free``) rolls in this same situation.
+            situation_ctx=struggle_situation(instance.target),
         ),
     }
 
