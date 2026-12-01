@@ -20,7 +20,7 @@ from actions.target_menu_types import (
 )
 from actions.target_resolution import resolve_menu_target
 from actions.types import ActionRef
-from world.mechanics.models import ApproachConsequence, ChallengeTemplateConsequence
+from world.mechanics.challenge_resolution import challenge_rows
 from world.mechanics.services import get_available_actions
 
 ACTION_GIVE = "give"
@@ -260,24 +260,7 @@ class _RiskProjectionCache:
     def fallback_for(self, approach: Any, template: Any) -> tuple[Any, ...]:
         key = (approach.pk, template.pk)
         if key not in self.fallback_consequences:
-            overrides = list(
-                ApproachConsequence.objects.filter(approach=approach)
-                .select_related("consequence__outcome_tier")
-                .order_by("pk")
-            )
-            overridden = {link.consequence.outcome_tier_id for link in overrides}
-            links = list(
-                ChallengeTemplateConsequence.objects.filter(challenge_template=template)
-                .select_related("consequence__outcome_tier")
-                .order_by("pk")
-            )
-            consequences = [link.consequence for link in overrides]
-            consequences.extend(
-                link.consequence
-                for link in links
-                if link.consequence.outcome_tier_id not in overridden
-            )
-            self.fallback_consequences[key] = tuple(consequences)
+            self.fallback_consequences[key] = tuple(challenge_rows(approach, template))
         return self.fallback_consequences[key]
 
 

@@ -168,6 +168,23 @@ class ResolveValidationTests(TestCase):
             resolve_challenge(self.character, self.challenge, other_approach, self.source)
 
 
+def _roll_landing_on(approach: object, outcome: object) -> object:
+    """A check result for ``approach`` that landed on ``outcome``."""
+    from world.checks.types import CheckResult
+
+    return CheckResult(
+        check_type=approach.check_type,  # type: ignore[attr-defined]
+        outcome=outcome,  # type: ignore[arg-type]
+        chart=None,
+        roller_rank=None,
+        target_rank=None,
+        rank_difference=0,
+        trait_points=0,
+        aspect_bonus=0,
+        total_points=0,
+    )
+
+
 class ConsequenceSelectionTests(TestCase):
     """Tests for consequence selection logic."""
 
@@ -213,10 +230,10 @@ class ConsequenceSelectionTests(TestCase):
         """Selects consequence matching the outcome tier."""
         from world.mechanics.challenge_resolution import _select_consequence
 
-        consequence, _ = _select_consequence(
+        _, consequence, _ = _select_consequence(
             self.approach,
             self.template,
-            self.outcome_success,
+            _roll_landing_on(self.approach, self.outcome_success),
             ObjectDBFactory(db_key="SelChar1"),
         )
         assert consequence.label == "Template success"
@@ -234,10 +251,10 @@ class ConsequenceSelectionTests(TestCase):
             approach=self.approach,
             consequence=override,
         )
-        consequence, _ = _select_consequence(
+        _, consequence, _ = _select_consequence(
             self.approach,
             self.template,
-            self.outcome_success,
+            _roll_landing_on(self.approach, self.outcome_success),
             ObjectDBFactory(db_key="SelChar2"),
         )
         assert consequence.label == "Approach success override"
@@ -247,10 +264,10 @@ class ConsequenceSelectionTests(TestCase):
         from world.mechanics.challenge_resolution import _select_consequence
 
         other_outcome = CheckOutcomeFactory(name="CritSuccess_sel", success_level=2)
-        consequence, _ = _select_consequence(
+        _, consequence, _ = _select_consequence(
             self.approach,
             self.template,
-            other_outcome,
+            _roll_landing_on(self.approach, other_outcome),
             ObjectDBFactory(db_key="SelChar3"),
         )
         assert consequence.label == "CritSuccess_sel"

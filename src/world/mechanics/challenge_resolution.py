@@ -6,19 +6,17 @@ from typing import TYPE_CHECKING
 
 from django.core.exceptions import ObjectDoesNotExist
 
-from world.checks.consequence_resolution import apply_resolution
+from world.checks.consequence_resolution import (
+    apply_resolution,
+    select_consequence_from_result,
+)
 from world.checks.constants import ModifierSourceKind
 from world.checks.models import Consequence
-from world.checks.outcome_utils import (
-    build_outcome_display,
-    filter_character_loss,
-    select_weighted,
-)
+from world.checks.outcome_utils import build_outcome_display
 from world.checks.services import collect_check_modifiers, perform_check
 from world.checks.types import (
     ModifierBreakdown,
     ModifierContribution,
-    PendingResolution,
     ResolutionContext,
 )
 from world.mechanics.constants import CapabilitySourceType, DiscoveryType, ResolutionType
@@ -37,16 +35,15 @@ from world.mechanics.types import (
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
-    from actions.types import PendingActionResolution
+    from actions.types import PendingActionResolution, WeightedConsequence
     from world.character_sheets.models import CharacterSheet
     from world.checks.models import CheckType
-    from world.checks.types import CheckResult, ExtraTraitTerm
+    from world.checks.types import CheckResult, ExtraTraitTerm, PendingResolution
     from world.mechanics.models import (
         ChallengeApproach,
         ChallengeTemplate,
     )
     from world.mechanics.types import CapabilitySource
-    from world.traits.models import CheckOutcome
 
 _ERR_NOT_ACTIVE = "Challenge is not active."
 _ERR_NOT_REVEALED = "Challenge has not been revealed."
@@ -148,9 +145,10 @@ def resolve_challenge(
         spend_contributing_conditions(breakdown)
 
     # 4. Select consequence and resolution metadata
-    consequence, resolution_type = _select_consequence(
-        approach, template, check_result.outcome, character
+    pending, consequence, resolution_type = _select_consequence(
+        approach, template, check_result, character
     )
+    check_result = pending.check_result
 
     # 5. Apply effects
     # target=challenge_instance.target_object (#2503): ChallengeInstance.target_object
@@ -162,10 +160,6 @@ def resolve_challenge(
         character=character,
         challenge_instance=challenge_instance,
         target=challenge_instance.target_object,
-    )
-    pending = PendingResolution(
-        check_result=check_result,
-        selected_consequence=consequence,
     )
     applied_effects = apply_resolution(pending, context)
 
@@ -385,59 +379,69 @@ def _validate(
         raise ChallengeResolutionError(_ERR_WRONG_APPROACH)
 
 
+def challenge_rows(
+    approach: ChallengeApproach, template: ChallengeTemplate
+) -> list[WeightedConsequence]:
+    """The rows a challenge roll can land on, as weighted rows.
+
+    Per success level, the approach's own rows when it has any at that level, else the
+    template's. A row's weight is its consequence's weight.
+    """
+    from actions.types import WeightedConsequence  # noqa: PLC0415
+
+    approach_rows = [
+        link.consequence
+        for link in ApproachConsequence.objects.filter(approach=approach)
+        .select_related("consequence__outcome_tier")
+        .order_by("pk")
+    ]
+    overridden = {consequence.outcome_tier_id for consequence in approach_rows}
+    consequences = approach_rows + [
+        link.consequence
+        for link in ChallengeTemplateConsequence.objects.filter(challenge_template=template)
+        .select_related("consequence__outcome_tier")
+        .order_by("pk")
+        if link.consequence.outcome_tier_id not in overridden
+    ]
+    return [
+        WeightedConsequence(
+            consequence=consequence,
+            weight=consequence.weight,
+            character_loss=consequence.character_loss,
+        )
+        for consequence in consequences
+    ]
+
+
 def _select_consequence(
     approach: ChallengeApproach,
     template: ChallengeTemplate,
-    outcome: CheckOutcome,
+    check_result: CheckResult,
     character: ObjectDB,
-) -> tuple[Consequence, str]:
+) -> tuple[PendingResolution, Consequence, str]:
     """
-    Select a consequence for the given outcome tier.
+    Select a consequence for the roll through the one selection function.
 
-    Priority: approach-level consequences override template-level for the same tier.
-    Falls back to a synthetic unsaved consequence if no tier matches.
-
-    Returns (consequence, resolution_type) tuple.
+    The rows are :func:`challenge_rows`. Returns the pending resolution (its check result
+    carries the resolved success level), the selected consequence (a synthetic unsaved one
+    when the level has no rows) and the selected row's resolution type.
     """
-    # Check approach-level consequences first
-    approach_consequences = list(
-        ApproachConsequence.objects.filter(
-            approach=approach,
-            consequence__outcome_tier=outcome,
-        ).select_related("consequence")
+    pending = select_consequence_from_result(
+        character, check_result, challenge_rows(approach, template)
     )
-    if approach_consequences:
-        consequences = [ac.consequence for ac in approach_consequences]
-        selected = select_weighted(consequences)
-        selected = filter_character_loss(character, selected, consequences)
-        # Get resolution_type from ApproachConsequence through model
-        ac = next(ac for ac in approach_consequences if ac.consequence_id == selected.pk)
-        resolution_type = ac.resolution_type or ResolutionType.PERSONAL
-        return selected, resolution_type
-
-    # Fall back to template-level consequences
-    template_links = list(
-        ChallengeTemplateConsequence.objects.filter(
-            challenge_template=template,
-            consequence__outcome_tier=outcome,
-        ).select_related("consequence")
+    selected = pending.selected_consequence
+    consequence = selected if isinstance(selected, Consequence) else selected.consequence
+    if consequence.pk is None:
+        return pending, consequence, ResolutionType.PERSONAL
+    approach_link = ApproachConsequence.objects.filter(
+        approach=approach, consequence_id=consequence.pk
+    ).first()
+    if approach_link is not None:
+        return pending, consequence, approach_link.resolution_type or ResolutionType.PERSONAL
+    template_link = ChallengeTemplateConsequence.objects.get(
+        challenge_template=template, consequence_id=consequence.pk
     )
-    if template_links:
-        consequences = [link.consequence for link in template_links]
-        selected = select_weighted(consequences)
-        selected = filter_character_loss(character, selected, consequences)
-        # Get resolution_type from through model
-        link = next(link for link in template_links if link.consequence_id == selected.pk)
-        return selected, link.resolution_type
-
-    # No consequences for this tier — synthetic fallback
-    fallback = Consequence(
-        outcome_tier=outcome,
-        label=str(outcome.name),
-        weight=1,
-        character_loss=False,
-    )
-    return fallback, ResolutionType.PERSONAL
+    return pending, consequence, template_link.resolution_type
 
 
 def _outcome_of_pending(
