@@ -722,7 +722,7 @@ export function ActionPanel({ sceneId }: Props) {
                           variant={action.prerequisite_met ? 'outline' : 'ghost'}
                           onClick={() => handleActionClick(action)}
                           disabled={performAction.isPending || !action.prerequisite_met}
-                          className="flex-1"
+                          className="h-auto min-h-8 min-w-0 flex-1 flex-wrap justify-start whitespace-normal py-1 text-left"
                           title={action.prerequisite_reasons.join('; ') || undefined}
                         >
                           <Zap className="mr-1 h-3.5 w-3.5" />

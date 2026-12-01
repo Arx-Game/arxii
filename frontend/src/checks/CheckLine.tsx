@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { CanKillMark } from './CanKillMark';
 import { CheckModifiers } from './CheckModifiers';
 import { DifficultyWord } from './DifficultyWord';
 import { levelColor } from './levelColors';
@@ -37,15 +38,15 @@ export function CheckLine({
   const border =
     mark !== null && line.success_level !== null
       ? levelColor(line.success_level).border
-      : 'border-zinc-800';
+      : 'border-border';
 
   return (
     <div
       data-testid="check-line"
       data-standout={mark ?? undefined}
       className={cn(
-        'flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-md border bg-zinc-900 px-2.5 py-1.5',
-        'text-[13.5px] text-zinc-100',
+        'flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-md border bg-card px-2.5 py-1.5',
+        'text-[13.5px] text-card-foreground',
         border,
         mark !== null && STANDOUT_CLASSES[mark]
       )}
@@ -59,8 +60,8 @@ export function CheckLine({
         <span
           className={cn(
             'font-semibold',
-            mark === 'gold' && 'text-yellow-300',
-            mark === 'red' && 'text-red-300'
+            mark === 'gold' && 'text-yellow-700 dark:text-yellow-300',
+            mark === 'red' && 'text-red-700 dark:text-red-300'
           )}
         >
           {line.success_level_name}
@@ -69,23 +70,19 @@ export function CheckLine({
       {line.outcome_label !== '' ? (
         <span
           data-testid="check-line-outcome"
-          className="rounded-[5px] border border-zinc-700 bg-zinc-800 px-1.5 text-[12.5px]"
+          className="rounded-[5px] border border-border bg-muted px-1.5 text-[12.5px]"
         >
           {line.outcome_label}
         </span>
       ) : null}
-      {line.can_kill ? (
-        <span className="whitespace-nowrap rounded border border-red-700 px-1.5 text-[11.5px] font-semibold text-red-300">
-          Can kill
-        </span>
-      ) : null}
+      {line.can_kill ? <CanKillMark /> : null}
       {isMine ? (
         <button
           type="button"
           aria-label="Modifiers"
           aria-expanded={open}
           onClick={() => setOpen((value) => !value)}
-          className="ml-auto rounded p-0.5 text-zinc-400 hover:text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-300"
+          className="ml-auto rounded p-0.5 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <ChevronDown className={cn('h-4 w-4 transition-transform', open && 'rotate-180')} />
         </button>

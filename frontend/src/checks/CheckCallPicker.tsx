@@ -40,12 +40,12 @@ export function CheckCallPicker({
 
   return (
     <div
-      className="flex min-w-0 flex-col gap-2.5 rounded-lg border border-zinc-800 bg-zinc-900 p-3.5 text-sm text-zinc-100"
+      className="flex min-w-0 flex-col gap-2.5 rounded-lg border border-border bg-card p-3.5 text-sm text-card-foreground"
       data-testid="check-call-picker"
     >
       {previewing && preview && preview.story_level !== null ? (
         <div className="flex gap-3.5">
-          <span className="text-zinc-400">Story level</span>
+          <span className="text-muted-foreground">Story level</span>
           <span>{preview.story_level}</span>
         </div>
       ) : null}
@@ -67,8 +67,8 @@ export function CheckCallPicker({
               tabIndex={selected ? 0 : -1}
               onClick={() => onChange(entry.key)}
               className={cn(
-                'rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-300',
-                selected ? 'opacity-100 ring-2 ring-zinc-300/40' : 'opacity-55'
+                'rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                selected ? 'opacity-100 ring-2 ring-ring/40' : 'opacity-55'
               )}
             >
               <DifficultyWord word={entry.word} gap={entry.rank_gap} />
@@ -78,7 +78,7 @@ export function CheckCallPicker({
       </div>
       {previewing && preview ? (
         <>
-          <div className="text-xs text-zinc-400">What each roller will see</div>
+          <div className="text-xs text-muted-foreground">What each roller will see</div>
           <div className="flex flex-col gap-1.5">
             {preview.rollers.map((roller) => (
               <div

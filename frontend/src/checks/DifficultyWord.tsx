@@ -12,11 +12,19 @@ function formatGap(gap: number): string {
 
 /** The pill's colour runs from teal for an easy gap to red for a hopeless one. */
 function wordClasses(gap: number | null): string {
-  if (gap === null || gap >= 2) return 'border-teal-700 bg-teal-700/20 text-teal-200';
-  if (gap >= 1) return 'border-sky-700 bg-sky-700/20 text-sky-200';
-  if (gap >= -2) return 'border-yellow-700 bg-yellow-700/20 text-yellow-200';
-  if (gap >= -4) return 'border-orange-700 bg-orange-700/20 text-orange-200';
-  return 'border-red-800 bg-red-800/20 text-red-200';
+  if (gap === null || gap >= 2) {
+    return 'border-teal-700 bg-teal-700/15 text-teal-900 dark:bg-teal-700/20 dark:text-teal-200';
+  }
+  if (gap >= 1) {
+    return 'border-sky-700 bg-sky-700/15 text-sky-900 dark:bg-sky-700/20 dark:text-sky-200';
+  }
+  if (gap >= -2) {
+    return 'border-yellow-700 bg-yellow-700/15 text-yellow-900 dark:bg-yellow-700/20 dark:text-yellow-200';
+  }
+  if (gap >= -4) {
+    return 'border-orange-700 bg-orange-700/15 text-orange-900 dark:bg-orange-700/20 dark:text-orange-200';
+  }
+  return 'border-red-800 bg-red-800/15 text-red-900 dark:bg-red-800/20 dark:text-red-200';
 }
 
 /** The pointer and focus handlers and the tab stop a caller may give a pill. */
@@ -40,7 +48,7 @@ export function DifficultyWord({
       className={cn(
         'inline-flex items-baseline gap-1.5 rounded-full border px-2.5 py-0.5 text-[13px] font-semibold',
         events.tabIndex !== undefined &&
-          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-300',
+          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
         wordClasses(gap)
       )}
       {...events}

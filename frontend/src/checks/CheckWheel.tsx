@@ -11,6 +11,7 @@ import { usePlayPreferences } from '@/game/playPreferences';
 import { cn } from '@/lib/utils';
 import { useAccount, useAppDispatch, useAppSelector } from '@/store/hooks';
 import { dismissRoulette, requestSkip, setRouletteLanded } from '@/store/rouletteSlice';
+import { CanKillMark } from './CanKillMark';
 import { DifficultyWord } from './DifficultyWord';
 import { levelColor } from './levelColors';
 import { isOwnRoll, useViewerPersonaIds } from './useViewerPersonaIds';
@@ -126,7 +127,7 @@ function WheelDisc({
   return (
     <div className="relative size-[190px] shrink-0" role="img" aria-label={label}>
       <div
-        className="absolute -top-1 left-1/2 z-10 h-0 w-0 -translate-x-1/2 border-x-[8px] border-t-[14px] border-x-transparent border-t-zinc-100"
+        className="absolute -top-1 left-1/2 z-10 h-0 w-0 -translate-x-1/2 border-x-[8px] border-t-[14px] border-x-transparent border-t-foreground"
         aria-hidden="true"
       />
       <motion.div
@@ -167,7 +168,7 @@ function WheelDisc({
                   y1={50}
                   x2={x}
                   y2={y}
-                  className="stroke-zinc-950"
+                  className="stroke-background"
                   strokeWidth={1.2}
                 />
               );
@@ -176,7 +177,7 @@ function WheelDisc({
         ) : null}
       </motion.div>
       <div
-        className="absolute left-1/2 top-1/2 size-[30%] -translate-x-1/2 -translate-y-1/2 rounded-full border border-zinc-700 bg-zinc-900"
+        className="absolute left-1/2 top-1/2 size-[30%] -translate-x-1/2 -translate-y-1/2 rounded-full border border-border bg-card"
         aria-hidden="true"
       />
     </div>
@@ -213,8 +214,8 @@ function OutcomeChip({ outcome, revealed }: OutcomeChipProps) {
 
 function CanKillTag() {
   return (
-    <span className="ml-1.5 whitespace-nowrap rounded border border-red-700 px-1.5 text-[11.5px] font-semibold text-red-300">
-      Can kill
+    <span className="ml-1.5">
+      <CanKillMark />
     </span>
   );
 }
@@ -487,7 +488,7 @@ function WheelBody({ payload, ownLethal, skipRequested, onStageChange }: WheelBo
           {payload.discovery ? (
             <div
               data-testid="check-wheel-discovery"
-              className="flex flex-col gap-0.5 rounded-lg border border-yellow-600 bg-yellow-950/40 px-3 py-2 text-[13px] text-yellow-200"
+              className="flex flex-col gap-0.5 rounded-lg border border-yellow-600 bg-yellow-100 px-3 py-2 text-[13px] text-yellow-950 dark:bg-yellow-950/40 dark:text-yellow-200"
             >
               <b>{`Discovery · ${payload.discovery.name}`}</b>
               <span>{`First found by ${payload.discovery.found_by}`}</span>

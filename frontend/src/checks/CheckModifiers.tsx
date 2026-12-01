@@ -21,7 +21,7 @@ export function CheckModifiers({ outcomeId }: { outcomeId: number }) {
   return (
     <div
       data-testid="check-modifiers"
-      className="flex basis-full flex-col gap-2 border-t border-zinc-800 pt-2 text-[13px]"
+      className="flex basis-full flex-col gap-2 border-t border-border pt-2 text-[13px]"
     >
       {breakdown ? <RollBreakdown breakdown={breakdown} /> : null}
       {modifiers.length > 0 ? (
@@ -37,7 +37,9 @@ export function CheckModifiers({ outcomeId }: { outcomeId: number }) {
                 <span
                   className={cn(
                     'font-semibold',
-                    modifier.direction === 'bonus' ? 'text-emerald-300' : 'text-rose-300'
+                    modifier.direction === 'bonus'
+                      ? 'text-emerald-700 dark:text-emerald-300'
+                      : 'text-rose-700 dark:text-rose-300'
                   )}
                 >
                   {modifier.size} {modifier.direction === 'bonus' ? 'bonus' : 'penalty'}

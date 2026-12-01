@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
+import { CanKillMark } from './CanKillMark';
 import { DifficultyWord } from './DifficultyWord';
 import { levelColor } from './levelColors';
 import type { CheckCardData } from './types';
@@ -22,7 +23,7 @@ export function CheckCard({
   const anyHidden = card.results.some((result) => result.outcomes.some((o) => o.hidden));
 
   return (
-    <div className="flex min-w-0 flex-col gap-2.5 rounded-lg border border-zinc-800 bg-zinc-900 p-3.5 text-zinc-100">
+    <div className="flex min-w-0 flex-col gap-2.5 rounded-lg border border-border bg-card p-3.5 text-card-foreground">
       {title ? <div className="font-serif text-[15px] tracking-wide">{title}</div> : null}
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <span>{card.check_name}</span>
@@ -38,7 +39,7 @@ export function CheckCard({
           />
         ) : null}
       </div>
-      <div className="text-xs text-zinc-400">Results</div>
+      <div className="text-xs text-muted-foreground">Results</div>
       <div className="flex flex-col gap-1.5">
         {card.results.map((result) => (
           <div
@@ -51,13 +52,13 @@ export function CheckCard({
             <span>
               {result.name}
               {showChances && result.chance_percent !== null ? (
-                <span className="ml-1.5 font-mono text-xs text-zinc-400">
+                <span className="ml-1.5 font-mono text-xs text-muted-foreground">
                   {result.chance_percent}%
                 </span>
               ) : null}
               {result.can_kill ? (
-                <span className="ml-1.5 whitespace-nowrap rounded border border-red-700 px-1.5 text-[11.5px] font-semibold text-red-300">
-                  Can kill
+                <span className="ml-1.5">
+                  <CanKillMark />
                 </span>
               ) : null}
             </span>
@@ -66,7 +67,7 @@ export function CheckCard({
                 outcome.hidden ? (
                   <span
                     key={index}
-                    className="rounded-[5px] border border-dashed border-zinc-700 bg-zinc-800 px-1.5 text-[12.5px] font-bold text-zinc-400"
+                    className="rounded-[5px] border border-dashed border-border bg-muted px-1.5 text-[12.5px] font-bold text-muted-foreground"
                   >
                     ?
                   </span>
@@ -74,10 +75,10 @@ export function CheckCard({
                   <span
                     key={index}
                     className={cn(
-                      'rounded-[5px] border bg-zinc-800 px-1.5 text-[12.5px]',
+                      'rounded-[5px] border bg-muted px-1.5 text-[12.5px]',
                       outcome.can_kill
-                        ? 'border-red-700 font-semibold text-red-300'
-                        : 'border-zinc-700'
+                        ? 'border-red-600 font-semibold text-red-700 dark:border-red-700 dark:text-red-300'
+                        : 'border-border'
                     )}
                   >
                     {outcome.label}
@@ -88,7 +89,7 @@ export function CheckCard({
           </div>
         ))}
       </div>
-      {anyHidden ? <div className="text-xs text-zinc-400">? Undiscovered</div> : null}
+      {anyHidden ? <div className="text-xs text-muted-foreground">? Undiscovered</div> : null}
       {children}
     </div>
   );
