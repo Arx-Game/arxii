@@ -158,6 +158,7 @@ def create_npc_action_interaction(
     opponent_action: CombatOpponentAction,
     target_label: str | None = None,
     target_personas: list[Persona] | None = None,
+    push: bool = True,
 ) -> Interaction:
     """Create one ACTION-mode Interaction for a resolving NPC action.
 
@@ -175,6 +176,11 @@ def create_npc_action_interaction(
     participants at once (see ``_resolve_npc_action``'s lazy, memoised factory).
     Written unvalidated via ``write_target_personas`` -- see that function's
     docstring for why combat's own targets skip the narrative reachability check.
+
+    ``push=False`` leaves the row unpushed: the caller records the rolls that belong on
+    it (each target's defense roll, each survivability save) and then pushes it once with
+    ``push_interaction(interaction, location=encounter.room)``, so the live payload carries
+    every check line.
     """
     from world.combat.narrator import get_or_create_narrator_persona  # noqa: PLC0415
     from world.scenes.interaction_services import write_target_personas  # noqa: PLC0415
@@ -196,9 +202,10 @@ def create_npc_action_interaction(
     # showed would appear in the log after the fact. Its content is the action's label
     # ("Blade strike at Mira"), the counterpart of a PC's "Strike at Bandit"; the round's
     # narration of what happened is a separate OUTCOME row.
-    from world.scenes.interaction_services import push_interaction  # noqa: PLC0415
+    if push:
+        from world.scenes.interaction_services import push_interaction  # noqa: PLC0415
 
-    push_interaction(interaction, location=opponent_action.opponent.encounter.room)
+        push_interaction(interaction, location=opponent_action.opponent.encounter.room)
     return interaction
 
 
