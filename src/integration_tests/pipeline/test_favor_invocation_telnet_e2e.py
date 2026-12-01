@@ -117,15 +117,13 @@ class FavorInvocationTelnetTests(TestCase):
     def test_invoke_lists_difficulty_uses_and_bonuses(self) -> None:
         _run(CmdInvoke, self.ysmay, "")
         out = _said(self.ysmay)
-        self.assertIn("Ombrin (favor 44): 30, Easy; 3 of 3 left this week", out)
+        self.assertRegex(out, r"Ombrin \(favor 44\): \[[^\]]+\]; 3 of 3 left this week")
         self.assertIn("Critical Success +15", out)
         self.assertIn("Failure: none", out)
 
         _run(CmdInvoke, self.ysmay, "omb")
         out = _said(self.ysmay)
-        self.assertIn("Base: 75, Daunting", out)
-        self.assertIn("You are Ombrin's Chosen: -30", out)
-        self.assertIn("Favor 44 (30 or more): -15", out)
+        self.assertIn("Eased by You are Ombrin's Chosen, Your favor with Ombrin.", out)
 
     def test_invoke_with_no_favor(self) -> None:
         _run(CmdInvoke, self.hobb, "")

@@ -32,7 +32,6 @@ from world.mechanics.constants import FAVOR_INVOCATION_CATEGORY_NAME
 from world.scenes.action_constants import (
     DIFFICULTY_VALUES,
     MIN_DIFFICULTY_POINTS,
-    DifficultyChoice,
 )
 from world.worship.constants import FavorAwardKind
 from world.worship.exceptions import FavorInvocationRefused
@@ -54,6 +53,7 @@ from world.worship.types import (
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
+    from world.checks.display import CheckCard
     from world.checks.models import CheckType
     from world.game_clock.models import GameWeek
     from world.missions.models import MissionInstance
@@ -68,7 +68,7 @@ MSG_NOT_CONFIGURED = "Calling on favor is not set up yet; tell staff."
 MSG_BEING_INACTIVE = "{being} cannot be called on."
 MSG_NO_SUCH_BEING = "There is no such being to call on."
 CHOSEN_EASE_LABEL = "You are {being}'s Chosen"
-FAVOR_EASE_LABEL = "Favor {favor} ({threshold} or more)"
+FAVOR_EASE_LABEL = "Your favor with {being}"
 MODIFIER_EASE_LABEL = "Favor invocation modifiers for {being}"
 WORN_EASE_LABEL = "What you wear: {pieces}"
 CARRIED_EASE_LABEL = "What you wear or carry: {pieces}"
@@ -118,14 +118,12 @@ def favor_ease_for(
     config = config or get_devotion_config()
     favor = favor_with(sheet, being)
     if favor >= config.favor_ease_high_threshold:
-        threshold, points = config.favor_ease_high_threshold, config.favor_ease_high_points
+        points = config.favor_ease_high_points
     elif favor >= config.favor_ease_low_threshold:
-        threshold, points = config.favor_ease_low_threshold, config.favor_ease_low_points
+        points = config.favor_ease_low_points
     else:
         return None
-    return InvocationEase(
-        label=FAVOR_EASE_LABEL.format(favor=favor, threshold=threshold), points=points
-    )
+    return InvocationEase(label=FAVOR_EASE_LABEL.format(being=being.name), points=points)
 
 
 def invocation_difficulty(
@@ -177,6 +175,37 @@ def invocation_difficulty(
         eases=tuple(eases),
         points=points,
         band=band_for_points(points),
+    )
+
+
+def eased_by_names(difficulty: InvocationDifficulty) -> tuple[str, ...]:
+    """The name of each ease that applied to ``difficulty``, in the order they were read."""
+    return tuple(ease.label for ease in difficulty.eases if ease.points > 0)
+
+
+def invocation_check_card(
+    sheet: CharacterSheet, being: WorshippedBeing, difficulty: InvocationDifficulty
+) -> CheckCard | None:
+    """The card for ``sheet``'s invocation check against ``being`` at ``difficulty``.
+
+    Read from the inputs ``invoke_favor`` rolls with: the being's (or the default) check
+    type, its tradition specialization, the invocation skill terms, and the modifiers
+    ``perform_check_with_modifiers`` gathers. The invocation has no consequence pool. None
+    when no check type is set up.
+    """
+    from world.checks.display import describe_check  # noqa: PLC0415
+    from world.magic.constants import MagicActivity  # noqa: PLC0415
+    from world.magic.services.magic_skills import activity_skill_terms  # noqa: PLC0415
+
+    check_type = invocation_check_type(being)
+    if check_type is None:
+        return None
+    return describe_check(
+        sheet.character,
+        check_type,
+        difficulty.points,
+        specialization=being.tradition.rites_specialization,
+        extra_traits=activity_skill_terms(MagicActivity.INVOCATION),
     )
 
 
@@ -334,13 +363,17 @@ def invocation_options(sheet: CharacterSheet) -> list[InvocationOption]:
         refusal = invocation_refusal(sheet, being, game_week=week)
         used = invocations_used(sheet, being, game_week=week)
         worn = worn_meaning(sheet, being) if standing.favor > 0 else None
+        difficulty = invocation_difficulty(sheet, being, worn=worn) if worn is not None else None
         options.append(
             InvocationOption(
                 being=being,
                 favor=standing.favor,
-                difficulty=(
-                    invocation_difficulty(sheet, being, worn=worn) if worn is not None else None
+                check_card=(
+                    invocation_check_card(sheet, being, difficulty)
+                    if difficulty is not None
+                    else None
                 ),
+                eased_by=eased_by_names(difficulty) if difficulty is not None else (),
                 uses_left=max(per_week - used, 0),
                 uses_per_week=per_week,
                 refusal=refusal,
@@ -462,8 +495,3 @@ def invocation_contribution(invocation: FavorInvocation) -> ModifierContribution
         source_label=f"{being}'s favor (invocation: {outcome})",
         value=invocation.bonus,
     )
-
-
-def difficulty_label(points: int) -> str:
-    """ "30, Easy": the points and the nearest band's label, for the picker and telnet."""
-    return f"{points}, {DifficultyChoice(band_for_points(points)).label}"

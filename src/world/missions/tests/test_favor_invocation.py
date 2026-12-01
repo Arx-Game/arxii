@@ -341,16 +341,9 @@ class FavorInvocationApiTests(MissionInvocationBase):
             (ombrin["being_name"], ombrin["favor"], ombrin["can_invoke"], ombrin["uses_left"]),
             ("Ombrin", 44, True, 3),
         )
-        difficulty = ombrin["difficulty"]
-        self.assertEqual((difficulty["points"], difficulty["band_label"]), (30, "Easy"))
-        self.assertEqual(
-            [(e["label"], e["points"]) for e in difficulty["eases"]],
-            [
-                ("You are Ombrin's Chosen", 30),
-                ("Favor 44 (30 or more)", 15),
-                ("Favor invocation modifiers for Ombrin", 0),
-            ],
-        )
+        self.assertIsNotNone(ombrin["check_card"])
+        self.assertNotIn("difficulty", ombrin)
+        self.assertEqual(ombrin["eased_by"], ["You are Ombrin's Chosen", "Your favor with Ombrin"])
         bonuses = {row["outcome_name"]: row["bonus"] for row in response.json()["bonuses"]}
         self.assertEqual(bonuses, {"Success": 10, "Partial Success": 5})
 

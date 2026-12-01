@@ -201,23 +201,21 @@ class CmdInvoke(ArxCommand):
 
 
 def _render_invocation_option(option: InvocationOption, *, detailed: bool) -> list[str]:
-    """One being's line for ``invoke``: difficulty, uses left, or why it is refused."""
-    from world.worship.invocation_services import difficulty_label  # noqa: PLC0415
+    """One being's line for ``invoke``: the check's head, uses left, or why it is refused."""
+    from world.checks.text import check_head  # noqa: PLC0415
 
     head = f"  {option.being.name} (favor {option.favor})"
-    if option.difficulty is None or not option.can_invoke:
+    card = option.check_card
+    if card is None or not option.can_invoke:
         return [f"{head}: {option.refusal}"]
     lines = [
-        f"{head}: {difficulty_label(option.difficulty.points)}; "
+        f"{head}: {check_head(card.check_name, card.difficulty_word, card.rank_gap)}; "
         f"{option.uses_left} of {option.uses_per_week} left this week"
     ]
     if detailed:
-        lines.append(f"    Base: {difficulty_label(option.difficulty.base_points)}")
-        lines.extend(
-            f"    {ease.label}: -{ease.points}" for ease in option.difficulty.eases if ease.points
-        )
+        if option.eased_by:
+            lines.append(f"    Eased by {', '.join(option.eased_by)}.")
         lines.extend(_render_worn(option))
-        lines.append("    Eases add; 15 points is one band; never below Trivial.")
     return lines
 
 

@@ -365,7 +365,8 @@ class _OddsLineSerializer(serializers.Serializer):
 
 
 class _OddsSerializer(serializers.Serializer):
-    difficulty_points = serializers.IntegerField()
+    difficulty_word = serializers.CharField()
+    rank_gap = serializers.IntegerField()
     reference_rank_name = serializers.CharField(allow_blank=True)
     lines = _OddsLineSerializer(many=True)
 
@@ -382,8 +383,6 @@ class _SacrificeDetailSerializer(serializers.Serializer):
     facet_name = serializers.CharField(allow_blank=True)
     counted = serializers.BooleanField()
     outcome_name = serializers.CharField(allow_blank=True)
-    ease_points = serializers.IntegerField()
-    difficulty_points = serializers.IntegerField(allow_null=True)
     odds = _OddsSerializer(allow_null=True)
 
 

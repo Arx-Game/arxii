@@ -349,7 +349,7 @@ class InvocationDifficultyTests(InvocationTestBase):
             [(e.label, e.points) for e in difficulty.eases],
             [
                 ("You are Ombrin's Chosen", 30),
-                ("Favor 44 (30 or more)", 15),
+                ("Your favor with Ombrin", 15),
                 ("Favor invocation modifiers for Ombrin", 0),
             ],
         )
@@ -511,9 +511,11 @@ class InvokeFavorTests(InvocationTestBase):
         self.assertEqual([o.being for o in options], [self.being, cold])
         self.assertTrue(options[0].can_invoke)
         self.assertEqual((options[0].uses_left, options[0].uses_per_week), (3, 3))
-        self.assertEqual(options[0].difficulty.points, 30)
+        self.assertIsNotNone(options[0].check_card)
+        self.assertEqual(options[0].eased_by, ("You are Ombrin's Chosen", "Your favor with Ombrin"))
         self.assertFalse(options[1].can_invoke)
-        self.assertIsNone(options[1].difficulty)
+        self.assertIsNone(options[1].check_card)
+        self.assertEqual(options[1].eased_by, ())
 
 
 class FavorTargetCleanTests(TestCase):

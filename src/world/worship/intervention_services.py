@@ -43,6 +43,7 @@ from world.worship.constants import (
 )
 from world.worship.invocation_services import (
     band_for_points,
+    eased_by_names,
     favor_with,
     get_devotion_config,
     invocation_check_type,
@@ -560,6 +561,7 @@ def _intervene(  # noqa: PLR0913 - the roll's whole context, keyword-only
         target,
         being=being,
         difficulty=difficulty,
+        check_result=check_result,
         outcome=outcome,
         performance=performance,
         drawn=drawn,
@@ -568,16 +570,19 @@ def _intervene(  # noqa: PLR0913 - the roll's whole context, keyword-only
     )
 
 
-def _difficulty_words(difficulty: InvocationDifficulty) -> str:
-    """ "Difficulty Trivial (15): base Daunting 75; Favor 65 (60 or more) -30; ...": each ease
-    that applied, so the player sees why the roll was as hard as it was."""
-    from world.scenes.action_constants import DifficultyChoice  # noqa: PLC0415
+def _difficulty_words(check_result: CheckResult, difficulty: InvocationDifficulty) -> str:
+    """ "[Faith · Hard (-1)] Eased by <names>.": the check's head as it rolled, then the name of
+    each ease that applied, so the player sees why the roll was as hard as it was."""
+    from world.checks.text import check_head  # noqa: PLC0415
 
-    base = f"base {DifficultyChoice(difficulty.base_band).label} {difficulty.base_points}"
-    eases = "; ".join(f"{ease.label} -{ease.points}" for ease in difficulty.eases if ease.points)
-    band = DifficultyChoice(difficulty.band).label
-    detail = f"{base}; {eases}" if eases else base
-    return f"Difficulty {band} ({difficulty.points}): {detail}."
+    chart = check_result.chart
+    head = check_head(
+        str(check_result.check_type.name),
+        str(chart.name) if chart is not None else None,
+        check_result.rank_difference if chart is not None else None,
+    )
+    names = eased_by_names(difficulty)
+    return f"{head} Eased by {', '.join(names)}." if names else head
 
 
 def _cost_words(cost: InterventionCost) -> str:
@@ -625,8 +630,8 @@ def intervention_lines(result: InterventionResult, *, mode: str = PRAYER_FOR_SEL
         )
         return lines
     lines.append(f"{_answer_head(result, mode)}; {_cost_words(result.cost)}.")
-    if result.difficulty is not None:
-        lines.append(_difficulty_words(result.difficulty))
+    if result.difficulty is not None and result.check_result is not None:
+        lines.append(_difficulty_words(result.check_result, result.difficulty))
     return lines
 
 

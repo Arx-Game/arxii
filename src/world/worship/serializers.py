@@ -8,6 +8,7 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from world.character_sheets.models import CharacterSheet
+from world.checks.serializers import CheckCardSerializer
 from world.clues.models import Clue
 from world.items.types import MeaningSignal
 from world.pacts.serializers import PactOfferSummarySerializer
@@ -21,7 +22,6 @@ from world.worship.models import (
     WorshippedBeing,
     WorshipRite,
 )
-from world.worship.types import InvocationDifficulty
 
 
 class WorshippedBeingRefSerializer(serializers.ModelSerializer):
@@ -196,35 +196,6 @@ class VisionCreateSerializer(serializers.Serializer):
     )
 
 
-class InvocationEaseSerializer(serializers.Serializer):
-    """One labelled ease on the invocation check (#4333)."""
-
-    label = serializers.CharField()
-    points = serializers.IntegerField()
-
-
-class InvocationDifficultySerializer(serializers.Serializer):
-    """How hard an invocation check is for the acting character, and why (#4333)."""
-
-    base_points = serializers.IntegerField()
-    base_band = serializers.CharField()
-    base_band_label = serializers.SerializerMethodField()
-    eases = InvocationEaseSerializer(many=True)
-    points = serializers.IntegerField()
-    band = serializers.CharField()
-    band_label = serializers.SerializerMethodField()
-
-    def get_base_band_label(self, obj: InvocationDifficulty) -> str:
-        from world.scenes.action_constants import DifficultyChoice  # noqa: PLC0415
-
-        return DifficultyChoice(obj.base_band).label
-
-    def get_band_label(self, obj: InvocationDifficulty) -> str:
-        from world.scenes.action_constants import DifficultyChoice  # noqa: PLC0415
-
-        return DifficultyChoice(obj.band).label
-
-
 class WornSignalSerializer(serializers.Serializer):
     """One reason a worn piece means something to its wearer (#4520)."""
 
@@ -277,7 +248,8 @@ class InvocationOptionSerializer(serializers.Serializer):
     refusal = serializers.CharField()
     uses_left = serializers.IntegerField()
     uses_per_week = serializers.IntegerField()
-    difficulty = InvocationDifficultySerializer(allow_null=True)
+    check_card = CheckCardSerializer(allow_null=True)
+    eased_by = serializers.ListField(child=serializers.CharField())
     worn = WornMeaningSerializer(allow_null=True)
 
 
