@@ -9,11 +9,13 @@
 # Run one:        just <recipe> [args...]
 #
 
-# On a Windows host `just` needs a POSIX shell to run a recipe and finds none on a
-# default PATH, so the host-side `dc-` recipes fail. Git for Windows ships one; this
-# names it. `just` reads the setting on Windows only: Linux, macOS, the devcontainer
-# and CI ignore it. A host with Git installed somewhere else edits the path (#5376).
-set windows-shell := ["C:\\Program Files\\Git\\bin\\sh.exe", "-c"]
+# A developer's own `just` settings, read if the file exists (#5376). `local.just` is
+# gitignored, so nothing in it reaches another checkout. Its one known use: on a Windows
+# host `just` finds no POSIX shell on a default PATH and the host-side `dc-` recipes
+# fail, so that developer names their shell there. The devcontainer reads the same
+# checkout, so the file may hold only settings Linux ignores. See
+# docs/devcontainer-setup.md, Prerequisites.
+import? "local.just"
 
 # Default recipe — print the list.
 default:
