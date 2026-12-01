@@ -40,6 +40,7 @@ from world.scenes.factories import SceneRoundFactory, SceneRoundParticipantFacto
 # Stand a card in for the built one so test characters (no traits) still get actions.
 _MODERATE_DIFFICULTY_PATCH = patch(
     "world.mechanics.services.describe_challenge_check",
+    autospec=True,
     return_value=fake_check_card(0),
 )
 

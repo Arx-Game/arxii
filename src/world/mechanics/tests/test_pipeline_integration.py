@@ -345,6 +345,7 @@ class ChallengePathTests(PipelineTestMixin, TestCase):
 
     @patch(
         "world.mechanics.services.describe_challenge_check",
+        autospec=True,
     )
     def test_available_actions_returns_both_approaches(
         self,
@@ -367,6 +368,7 @@ class ChallengePathTests(PipelineTestMixin, TestCase):
 
     @patch(
         "world.mechanics.services.describe_challenge_check",
+        autospec=True,
     )
     def test_effect_property_filtering_on_heat_manipulation(
         self,
@@ -381,6 +383,7 @@ class ChallengePathTests(PipelineTestMixin, TestCase):
 
     @patch(
         "world.mechanics.services.describe_challenge_check",
+        autospec=True,
     )
     def test_missing_effect_property_excludes_approach(
         self,
@@ -423,6 +426,7 @@ class ChallengePathTests(PipelineTestMixin, TestCase):
 
     @patch(
         "world.mechanics.services.describe_challenge_check",
+        autospec=True,
     )
     def test_prerequisite_met_when_property_present(
         self,
@@ -438,6 +442,7 @@ class ChallengePathTests(PipelineTestMixin, TestCase):
 
     @patch(
         "world.mechanics.services.describe_challenge_check",
+        autospec=True,
     )
     def test_prerequisite_not_met_when_property_absent(
         self,
@@ -454,6 +459,7 @@ class ChallengePathTests(PipelineTestMixin, TestCase):
 
     @patch(
         "world.mechanics.services.describe_challenge_check",
+        autospec=True,
     )
     def test_no_prerequisite_means_always_met(
         self,

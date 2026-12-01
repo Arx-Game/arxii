@@ -45,6 +45,7 @@ def _make_source(
 
 @patch(
     "world.mechanics.services.describe_challenge_check",
+    autospec=True,
     return_value=fake_check_card(1),
 )
 class BareObjectAffordanceTests(TestCase):
@@ -159,6 +160,7 @@ class BareObjectAffordanceTests(TestCase):
 
 @patch(
     "world.mechanics.services.describe_challenge_check",
+    autospec=True,
     return_value=fake_check_card(1),
 )
 class BareObjectRoomAffordanceTests(TestCase):
@@ -200,6 +202,7 @@ class BareObjectRoomAffordanceTests(TestCase):
 
 @patch(
     "world.mechanics.services.describe_challenge_check",
+    autospec=True,
     return_value=fake_check_card(1),
 )
 class GMStagedPropAffordanceTests(TestCase):

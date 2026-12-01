@@ -95,6 +95,7 @@ class ActionGenerationTests(TestCase):
 
     @patch(
         "world.mechanics.services.describe_challenge_check",
+        autospec=True,
         return_value=fake_check_card(1),
     )
     def test_matching_action(self, _mock: object) -> None:  # noqa: PT019
@@ -158,6 +159,7 @@ class ActionGenerationTests(TestCase):
 
     @patch(
         "world.mechanics.services.describe_challenge_check",
+        autospec=True,
         return_value=fake_check_card(-8),
     )
     def test_impossible_difficulty_listed_and_labelled(self, _mock_diff: object) -> None:  # noqa: PT019
@@ -173,6 +175,7 @@ class ActionGenerationTests(TestCase):
 
     @patch(
         "world.mechanics.services.describe_challenge_check",
+        autospec=True,
         return_value=fake_check_card(1),
     )
     def test_unrevealed_challenge_hidden(self, _mock: object) -> None:  # noqa: PT019
@@ -248,6 +251,7 @@ class EffectPropertyFilterTests(TestCase):
 
     @patch(
         "world.mechanics.services.describe_challenge_check",
+        autospec=True,
         return_value=fake_check_card(1),
     )
     def test_source_with_effect_property_included(self, _mock: object) -> None:  # noqa: PT019
@@ -297,6 +301,7 @@ class ChallengeCheckCardTests(TestCase):
 
     @patch(
         "world.mechanics.services.describe_challenge_check",
+        autospec=True,
         return_value=fake_check_card(-1),
     )
     def test_action_has_difficulty_from_check_pipeline(self, _mock: object) -> None:  # noqa: PT019
@@ -312,6 +317,7 @@ class ChallengeCheckCardTests(TestCase):
 
     @patch(
         "world.mechanics.services.describe_challenge_check",
+        autospec=True,
         return_value=fake_check_card(-8),
     )
     def test_impossible_listed(self, _mock: object) -> None:  # noqa: PT019
@@ -423,6 +429,7 @@ class TechniqueMarksReachApproachTests(TestCase):
 
     @patch(
         "world.mechanics.services.describe_challenge_check",
+        autospec=True,
         return_value=fake_check_card(1),
     )
     def test_resonance_mark_is_not_enough_and_own_mark_is(self, _mock: object) -> None:  # noqa: PT019

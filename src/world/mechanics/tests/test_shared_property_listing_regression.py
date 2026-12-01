@@ -60,7 +60,11 @@ class SharedPropertyListingTests(TestCase):
                 is_revealed=True,
             )
 
-    @patch("world.mechanics.services.describe_challenge_check", return_value=_CARD)
+    @patch(
+        "world.mechanics.services.describe_challenge_check",
+        autospec=True,
+        return_value=_CARD,
+    )
     def test_both_challenges_list_their_approach(self, _mock: object) -> None:  # noqa: PT019
         """Regression for #5373. Two challenges sharing one property both list their approach."""
         source = CapabilitySource(

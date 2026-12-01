@@ -112,6 +112,7 @@ def _make_challenge_setup(sheet: object, room: ObjectDB) -> tuple:
 
 _MODERATE_DIFFICULTY_PATCH = patch(
     "world.mechanics.services.describe_challenge_check",
+    autospec=True,
     return_value=fake_check_card(0),
 )
 

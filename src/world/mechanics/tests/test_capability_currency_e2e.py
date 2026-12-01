@@ -65,6 +65,7 @@ from world.traits.factories import CheckOutcomeFactory
 
 _MODERATE_DIFFICULTY_PATCH = patch(
     "world.mechanics.services.describe_challenge_check",
+    autospec=True,
     return_value=fake_check_card(0),
 )
 
