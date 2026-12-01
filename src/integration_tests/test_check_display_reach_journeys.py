@@ -8,8 +8,25 @@ from __future__ import annotations
 
 from django.test import tag
 
+from actions.factories import ConsequencePoolFactory
+from actions.types import WeightedConsequence
 from integration_tests import test_standoff_ending_journeys as standoff_base
 from integration_tests.harness import JourneyCase
+from world.checks.consequence_resolution import (
+    select_consequence,
+    select_consequence_from_result,
+)
+from world.checks.factories import CheckTypeFactory, ConsequenceFactory
+from world.checks.test_helpers import force_check_outcome, make_check_result
+from world.combat.constants import SurgeTriggerKind
+from world.combat.surge_rolls import roll_line
+from world.magic.factories import SoulfrayConfigFactory
+from world.magic.services.soulfray import _soulfray_reveal
+from world.scenes.constants import ScenePrivacyMode
+from world.scenes.factories import InteractionFactory, SceneFactory, SceneParticipationFactory
+from world.traits.factories import CheckSystemSetupFactory
+from world.traits.models import CheckOutcome, ResultChart
+from world.vitals.services import _announce_peril_roll
 
 
 class _Wheels(JourneyCase):
@@ -34,3 +51,74 @@ class AStandoffTermsWheelReachesTheRoom(standoff_base.StandoffEndingBase, _Wheel
         onlooker = self.wheels_sent_to(self.corin)
         self.assertEqual(len(onlooker), 1)
         self.assertEqual(onlooker[0]["roller_name"], "Ysmay")
+
+
+@tag("regression")
+class AnOwnedCheckIsNamedByItsCategory(_Wheels):
+    """Kell rolls a check made for her character; Hobb is in the room and reads its name."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        CheckSystemSetupFactory.create()
+        ResultChart.clear_cache()
+        self.addCleanup(ResultChart.clear_cache)
+        self.room = self.make_room("The Lantern")
+        self.kell = self.make_player("Kell", room=self.room)
+        self.hobb = self.make_player("Hobb", room=self.room)
+        self.watch(self.kell, self.hobb)
+        self.scene = SceneFactory(room=self.room, privacy_mode=ScenePrivacyMode.PUBLIC)
+        for player in (self.kell, self.hobb):
+            SceneParticipationFactory(scene=self.scene, account=self.account_of(player))
+        self.sheet = self.kell.sheet_data
+        self.owned = CheckTypeFactory(
+            name=f"Magic Check - sheet {self.sheet.pk}", owner_sheet=self.sheet
+        )
+        self.failure = CheckOutcome.objects.get(name="Failure")
+        self.deadly = ConsequenceFactory(
+            outcome_tier=self.failure, label="<Fall>", character_loss=True
+        )
+
+    def assert_named_by_category(self, text: str) -> None:
+        self.assertIn(self.owned.category.name, text)
+        self.assertNotIn(self.owned.name, text)
+
+    def test_a_drawn_consequence_wheel_is_titled_by_the_category(self) -> None:
+        """Regression for #5373. The wheel title named the check's own name, with the sheet id."""
+        pose = InteractionFactory(persona=self.sheet.primary_persona, scene=self.scene)
+        with self.captureOnCommitCallbacks(execute=True), force_check_outcome(self.failure):
+            select_consequence(self.kell, self.owned, 0, [self.deadly], interaction=pose)
+        (wheel,) = self.wheels_sent_to(self.hobb)
+        self.assert_named_by_category(wheel["title"])
+        self.assert_named_by_category(wheel["check_name"])
+
+    def test_a_soulfray_stage_wheel_is_titled_by_the_category(self) -> None:
+        """Regression for #5373. The Soulfray wheel named its check by its own name."""
+        config = SoulfrayConfigFactory(resilience_check_type=self.owned)
+        rows = [WeightedConsequence(self.deadly, 1, True)]
+        result = make_check_result(-1, check_type=self.owned)
+        reveal = _soulfray_reveal(
+            soulfray_config=config, check_result=result, consequences=rows, selected=rows[0]
+        )
+        self.assert_named_by_category(reveal.title)
+
+    def test_a_peril_roll_wheel_is_titled_by_the_category(self) -> None:
+        """Regression for #5373. An acute-peril roll's wheel named its check by its own name."""
+        result = make_check_result(-1, check_type=self.owned)
+        pool = ConsequencePoolFactory()
+        pending = select_consequence_from_result(self.kell, result, [self.deadly])
+        with self.captureOnCommitCallbacks(execute=True):
+            _announce_peril_roll(self.sheet, self.owned, pool, pending)
+        (wheel,) = self.wheels_sent_to(self.hobb)
+        self.assert_named_by_category(wheel["title"])
+
+    def test_a_surge_roll_line_names_the_category(self) -> None:
+        """Regression for #5373. The surge roll line named the check by its own name."""
+        line = roll_line(
+            check_type=self.owned,
+            trigger_kind=SurgeTriggerKind.TAUNT_RECEIVED,
+            outcome=self.failure,
+            amount=2,
+            control_change=0,
+            condition_name="",
+        )
+        self.assert_named_by_category(line)
