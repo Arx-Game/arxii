@@ -32513,6 +32513,7 @@ export interface components {
       defer_parents?: boolean;
       readonly second_parent_species: number;
       readonly height_band: components['schemas']['HeightBand'];
+      readonly height_bands: components['schemas']['HeightBand'][];
       height_inches?: number | null;
       readonly build: components['schemas']['Build'];
       readonly selected_path: components['schemas']['Path'];

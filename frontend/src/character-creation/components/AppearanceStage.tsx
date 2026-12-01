@@ -149,6 +149,9 @@ export function AppearanceStage({
     return Array.from(seen, ([key, label]) => ({ key, label }));
   }, [appearanceOffers]);
   const { data: heightBands, isLoading: heightBandsLoading } = useHeightBands();
+  // Staff see every band; a player sees the bands the draft is offered, which a taller
+  // height band card widens (#5315).
+  const bandOptions = (isStaff ? heightBands : draft.height_bands) ?? [];
   const { data: builds, isLoading: buildsLoading } = useBuilds();
   const { data: formOptions, isLoading: formOptionsLoading } = useFormOptions(
     draft.selected_species?.id,
@@ -563,7 +566,7 @@ export function AppearanceStage({
               id="height-band"
               value={draft.height_band?.id ?? ''}
               onChange={(e) => {
-                const band = (heightBands ?? []).find((b) => b.id === Number(e.target.value));
+                const band = bandOptions.find((b) => b.id === Number(e.target.value));
                 if (band) handleHeightBandSelect(band);
               }}
             >
@@ -572,7 +575,7 @@ export function AppearanceStage({
                   Select
                 </option>
               )}
-              {(heightBands ?? []).map((band) => (
+              {bandOptions.map((band) => (
                 <option key={band.id} value={band.id} title={band.cg_hint || undefined}>
                   {band.display_name}
                   {staffOnly(band.is_cg_selectable)}

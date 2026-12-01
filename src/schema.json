@@ -54330,6 +54330,11 @@ components:
           allOf:
           - $ref: '#/components/schemas/HeightBand'
           readOnly: true
+        height_bands:
+          type: array
+          items:
+            $ref: '#/components/schemas/HeightBand'
+          readOnly: true
         height_inches:
           type: integer
           nullable: true
@@ -54538,6 +54543,7 @@ components:
       - final_touches_prompts
       - has_existing_characters
       - height_band
+      - height_bands
       - ic_month_names
       - id
       - introductions_offered
