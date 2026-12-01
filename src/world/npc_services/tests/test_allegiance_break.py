@@ -18,7 +18,7 @@ path, which never rolls at all.
 from __future__ import annotations
 
 from decimal import Decimal
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from django.test import TestCase
 
@@ -29,7 +29,7 @@ from actions.factories import (
 )
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory, ConsequenceFactory
-from world.checks.test_helpers import force_check_outcome, make_player_character
+from world.checks.test_helpers import force_check_outcome, make_check_result, make_player_character
 from world.classes.factories import CharacterClassLevelFactory
 from world.combat.constants import ActionCategory
 from world.combat.factories import (
@@ -322,7 +322,7 @@ class PcActionAllegianceBreakAggregationTests(TestCase):
             patch("world.combat.services.perform_check") as mock_perform,
             patch("world.npc_services.allegiance_outcomes.attempt_allegiance_break") as mock_break,
         ):
-            mock_perform.return_value = MagicMock(success_level=2, outcome=None)
+            mock_perform.return_value = make_check_result(2)
             _resolve_pc_action(self.participant, action)
         mock_break.assert_called_once()
         kwargs = mock_break.call_args.kwargs
@@ -338,7 +338,7 @@ class PcActionAllegianceBreakAggregationTests(TestCase):
             patch("world.combat.services.perform_check") as mock_perform,
             patch("world.npc_services.allegiance_outcomes.attempt_allegiance_break") as mock_break,
         ):
-            mock_perform.return_value = MagicMock(success_level=2, outcome=None)
+            mock_perform.return_value = make_check_result(2)
             _resolve_pc_action(self.participant, action)
         mock_break.assert_called_once()
         kwargs = mock_break.call_args.kwargs
@@ -397,7 +397,7 @@ class MissingBreakCheckTypeTests(TestCase):
             patch("world.combat.services.perform_check") as mock_perform,
             self.assertLogs("world.npc_services.allegiance_outcomes", level="WARNING") as logs,
         ):
-            mock_perform.return_value = MagicMock(success_level=2, outcome=None)
+            mock_perform.return_value = make_check_result(2)
             resolve_round(self.encounter)
 
         self.assertEqual(len(logs.records), 1)
