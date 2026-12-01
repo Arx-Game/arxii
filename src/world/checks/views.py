@@ -38,7 +38,7 @@ from world.checks.serializers import (
 )
 from world.gm.permissions import IsGMOrStaff
 from world.scenes.interaction_permissions import get_account_personas
-from world.scenes.models import Interaction
+from world.scenes.models import Interaction, SceneParticipation
 from world.stories.pagination import StandardResultsSetPagination
 
 if TYPE_CHECKING:
@@ -312,8 +312,12 @@ class ConsequenceOutcomeViewSet(ReadOnlyModelViewSet):
         #    is linked to a scene the user participated in.
         # 4. Any outcome anchored to an action interaction in a scene the user
         #    participated in, when the Interaction is one the feed shows the user.
+        # Rule 4 only ever matches an Interaction of a scene the user takes part in, so the
+        # read of the partitioned table is narrowed to those scenes.
         readable_interaction_ids = Interaction.objects.readable_by(
-            user, persona_ids=get_account_personas(self.request)
+            user,
+            persona_ids=get_account_personas(self.request),
+            in_scenes=SceneParticipation.objects.filter(account=user).values("scene_id"),
         ).values("pk")
         return qs.filter(
             Q(character__character__db_account=user)
