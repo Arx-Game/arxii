@@ -55,13 +55,18 @@ class ItemCreateResult:
 
 @dataclass(frozen=True)
 class UseItemResult:
-    """Outcome of using an item: effects applied, charges left, destruction."""
+    """Outcome of using an item: effects applied, charges left, destruction.
+
+    ``check_line`` is the on-use roll's line when no row holds it (the user is in neither a
+    fight nor a scene); the use returns it to the user in its own response.
+    """
 
     applied_effects: list[AppliedEffect] = field(default_factory=list)
     charges_remaining: int = 0
     destroyed: bool = False
     soft_deleted: bool = False
     check_result: CheckResult | None = None
+    check_line: str = ""
     appearance_changes: list[tuple[FormTrait, FormTraitOption]] = field(default_factory=list)
 
 

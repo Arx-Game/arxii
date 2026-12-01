@@ -726,6 +726,7 @@ class ItemInstanceViewSet(viewsets.ViewSet):
                     "destroyed": result.destroyed,
                     "soft_deleted": result.soft_deleted,
                     "applied_effect_count": len(result.applied_effects),
+                    "check_line": result.check_line,
                 }
             ).data
         )

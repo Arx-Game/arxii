@@ -27,6 +27,11 @@ class DreamPerilResult:
     message: str
 
 
+def _with_line(line: str, message: str) -> str:
+    """``message`` after the roll's line, when the roll has one."""
+    return f"{line}\n{message}" if line else message
+
+
 def get_dream_peril_config():
     """Lazy-create and return the DreamPerilConfig singleton (pk=1)."""
     from world.dreams.models import DreamPerilConfig  # noqa: PLC0415
@@ -58,6 +63,7 @@ def resolve_dream_peril_collapse(
         select_consequence,
     )
     from world.checks.services import difficulty_points  # noqa: PLC0415
+    from world.checks.text import result_text  # noqa: PLC0415
     from world.checks.types import ResolutionContext  # noqa: PLC0415
     from world.magic.constants import MagicActivity  # noqa: PLC0415
     from world.magic.services.magic_skills import activity_skill_terms  # noqa: PLC0415
@@ -110,13 +116,20 @@ def resolve_dream_peril_collapse(
         ResolutionContext(character=character, source_character=source_character),
     )
 
+    # The dreamer is alone in the dream: the wheel is theirs alone, and the roll's line comes
+    # back to them in this message, since no row holds it.
+    line = (
+        result_text(pending.check_result, who="You")
+        if pending.check_result.outcome is not None
+        else ""
+    )
     selected = pending.selected_consequence
     if selected is not None and selected.character_loss:
         _mark_dead(character_sheet)
         return DreamPerilResult(
             died=True,
             outcome_label=selected.label,
-            message="Your body fails. The dream takes you forever.",
+            message=_with_line(line, "Your body fails. The dream takes you forever."),
         )
 
     label = selected.label if selected is not None else "wake_shaken"
@@ -128,5 +141,5 @@ def resolve_dream_peril_collapse(
     return DreamPerilResult(
         died=False,
         outcome_label=label,
-        message=messages.get(label, "You survive the dream, somehow."),
+        message=_with_line(line, messages.get(label, "You survive the dream, somehow.")),
     )

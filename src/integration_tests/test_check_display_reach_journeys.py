@@ -6,9 +6,10 @@ a check made for one character is named by its category, never by that character
 
 from __future__ import annotations
 
+import re
 from unittest.mock import patch
 
-from django.test import tag
+from django.test import override_settings, tag
 
 from actions.factories import ConsequencePoolEntryFactory, ConsequencePoolFactory
 from actions.types import WeightedConsequence
@@ -24,6 +25,8 @@ from world.checks.factories import CheckTypeFactory, ConsequenceFactory
 from world.checks.test_helpers import force_check_outcome, make_check_result
 from world.combat.constants import SurgeTriggerKind
 from world.combat.surge_rolls import roll_line
+from world.dreams.conditions import ensure_dream_conditions
+from world.dreams.peril import get_dream_peril_config, resolve_dream_peril_collapse
 from world.gm.constants import GMLevel
 from world.gm.factories import (
     GMProfileFactory,
@@ -40,6 +43,8 @@ from world.scenes.factories import InteractionFactory, SceneFactory, ScenePartic
 from world.seeds.checks import seed_check_resolution_tables
 from world.traits.factories import CheckSystemSetupFactory
 from world.traits.models import CheckOutcome, ResultChart
+from world.vitals.factories import create_dream_peril_pool
+from world.vitals.seeds import seed_survivability_content
 
 
 class _Wheels(JourneyCase):
@@ -175,6 +180,10 @@ class TheGmsWordsAreTheChartNames(JourneyCase):
         self.assertIn(" [edge -> Tough: a rope is rigged]", told)
 
 
+# The line of Kell's failed <Nerve> roll: the check, its word and gap, who rolled and the result.
+ROLL_LINE = re.compile(r"\[<Nerve>[^\]]*\] Kell: Failure\.")
+
+
 def check_lines_pushed_to(mailbox) -> list[dict]:
     """The check lines of every feed row pushed to a watched object."""
     lines: list[dict] = []
@@ -245,7 +254,7 @@ class ADisarmedTrapIsSeenByEveryoneInTheRoom(_ARollThatCanKill):
     def test_with_no_scene_the_roller_is_given_the_line_in_the_answer(self) -> None:
         """Regression for #5373. A disarm outside any scene told the roller no line."""
         told = self.disarm()
-        self.assertIn("[<Nerve>] Kell: Failure.", told.detail.message)
+        self.assertRegex(told.detail.message, ROLL_LINE)
         self.assertEqual(len(self.wheels_sent_to(self.kell)), 1)
 
 
@@ -295,4 +304,35 @@ class AnItemUsedInARoomIsSeenByEveryoneThere(_ARollThatCanKill):
 
     def test_with_no_scene_the_roller_is_told_the_line(self) -> None:
         """Regression for #5373. A draught drunk outside any scene told the roller no line."""
-        self.assertIn("[<Nerve>] Kell: Failure.", self.drink())
+        self.assertRegex(self.drink(), ROLL_LINE)
+
+
+@override_settings(SEED_SAMPLE_CONTENT=True)
+@tag("regression")
+class ADreamersPerilRollIsTheirsAlone(_Wheels):
+    """Ysmay collapses in a dream; the dream is hers alone and the roll's line comes back to her."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        CheckSystemSetupFactory.create()
+        ResultChart.clear_cache()
+        self.addCleanup(ResultChart.clear_cache)
+        seed_survivability_content()
+        ensure_dream_conditions()
+        create_dream_peril_pool()
+        config = get_dream_peril_config()
+        config.resist_check_type = CheckTypeFactory(name="<Stability>")
+        config.save(update_fields=["resist_check_type"])
+        self.room = self.make_room("The Dreamside")
+        self.ysmay = self.make_player("Ysmay", room=self.room)
+        self.hobb = self.make_player("Hobb", room=self.room)
+        self.watch(self.ysmay, self.hobb)
+
+    def test_the_message_carries_the_roll_line_and_the_wheel_is_hers_alone(self) -> None:
+        """Regression for #5373. The collapse message carried no line for the dream roll."""
+        success = CheckOutcome.objects.get(name="Success")
+        with self.captureOnCommitCallbacks(execute=True), force_check_outcome(success):
+            result = resolve_dream_peril_collapse(self.ysmay.sheet_data)
+
+        self.assertRegex(result.message, r"^\[<Stability>[^\]]*\] You: Success\.\n")
+        self.assertEqual(self.wheels_sent_to(self.hobb), [])

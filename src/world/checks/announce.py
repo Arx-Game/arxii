@@ -50,6 +50,17 @@ class AnnouncedRoll:
     interaction: Interaction | None
 
 
+def unread_roll_line(announced: AnnouncedRoll | None) -> str:
+    """The roll's line when no row holds it, else an empty string.
+
+    A roll made in a fight or a scene is read in that row. One made anywhere else has no
+    row, so its caller returns the line to the roller in its own response.
+    """
+    if announced is None or announced.interaction is not None:
+        return ""
+    return announced.line
+
+
 def announce_pool_roll(
     character_sheet: CharacterSheet,
     check_type: CheckType,

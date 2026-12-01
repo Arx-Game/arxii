@@ -57738,6 +57738,7 @@ export interface components {
       destroyed: boolean;
       soft_deleted: boolean;
       applied_effect_count: number;
+      check_line: string;
     };
     /** @description Full UserCategoryMute representation. */
     UserCategoryMute: {

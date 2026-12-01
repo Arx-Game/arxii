@@ -104668,9 +104668,12 @@ components:
           type: boolean
         applied_effect_count:
           type: integer
+        check_line:
+          type: string
       required:
       - applied_effect_count
       - charges_remaining
+      - check_line
       - destroyed
       - soft_deleted
     UserCategoryMute:

@@ -96,6 +96,7 @@ class UseItemResultSerializer(serializers.Serializer):
     destroyed = serializers.BooleanField()
     soft_deleted = serializers.BooleanField()
     applied_effect_count = serializers.IntegerField()
+    check_line = serializers.CharField(allow_blank=True)
 
 
 class TemplateSlotSerializer(serializers.ModelSerializer):

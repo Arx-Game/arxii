@@ -15,11 +15,11 @@ if TYPE_CHECKING:
     from world.items.models import ItemTemplate
     from world.roster.models import RosterTenure
 
+from world.checks.announce import roll_and_announce, unread_roll_line
 from world.checks.consequence_resolution import (
     apply_pool_deterministically,
     apply_resolution,
     resolve_pool_consequences,
-    select_consequence,
 )
 from world.checks.services import difficulty_points
 from world.checks.types import ResolutionContext
@@ -333,11 +333,13 @@ def forfeit_item_instance(*, item_instance: ItemInstance, note: str = "") -> Ite
 
 
 def _apply_on_use_pool(template: ItemTemplate, user: ObjectDB, context: ResolutionContext) -> tuple:
-    """Apply an item's on-use pool, returning ``(check_result, applied)``.
+    """Apply an item's on-use pool, returning ``(check_result, applied, check_line)``.
 
     Deterministic pools (no check type) apply directly; check-gated pools
-    roll a consequence selection first. When the template has no on-use pool,
-    both return values are ``None`` / ``[]``.
+    roll a consequence selection first, announced to whoever is there (its row and wheel
+    reach them). ``check_line`` is the roll's line when no row holds it (the user is in
+    neither a fight nor a scene) and an empty string otherwise. When the template has no
+    on-use pool, the return values are ``None`` / ``[]`` / ``""``.
 
     Args:
         template: The item template whose pool (if any) to apply.
@@ -348,18 +350,19 @@ def _apply_on_use_pool(template: ItemTemplate, user: ObjectDB, context: Resoluti
         A ``(check_result, applied_effects)`` tuple.
     """
     if template.on_use_pool_id is None:
-        return None, []
+        return None, [], ""
     if template.on_use_check_type_id is None:
         applied = apply_pool_deterministically(pool=template.on_use_pool, context=context)
-        return None, applied
-    pending = select_consequence(
+        return None, applied, ""
+    pending, announced = roll_and_announce(
         user,
         template.on_use_check_type,
         difficulty_points(template.on_use_difficulty_level or 0),
         resolve_pool_consequences(template.on_use_pool),
+        pool=template.on_use_pool,
     )
     applied = apply_resolution(pending, context)
-    return pending.check_result, applied
+    return pending.check_result, applied, unread_roll_line(announced)
 
 
 def validate_item_use_bound(*, item_instance: ItemInstance, user: ObjectDB) -> None:
@@ -484,7 +487,7 @@ def use_item(  # noqa: PLR0913
         raise MakeoverRequiresConsent
 
     context = ResolutionContext(character=user, target=target)
-    check_result, applied = _apply_on_use_pool(template, user, context)
+    check_result, applied, check_line = _apply_on_use_pool(template, user, context)
 
     if template.is_consumable:
         consumed = consume_item_charges(item_instance=locked, amount=1)
@@ -515,6 +518,7 @@ def use_item(  # noqa: PLR0913
         destroyed=destroyed,
         soft_deleted=soft_deleted,
         check_result=check_result,
+        check_line=check_line,
         appearance_changes=appearance_changes,
     )
 
