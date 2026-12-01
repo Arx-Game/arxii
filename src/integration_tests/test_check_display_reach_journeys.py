@@ -6,6 +6,8 @@ a check made for one character is named by its category, never by that character
 
 from __future__ import annotations
 
+from unittest.mock import patch
+
 from django.test import tag
 
 from actions.factories import ConsequencePoolFactory
@@ -20,10 +22,18 @@ from world.checks.factories import CheckTypeFactory, ConsequenceFactory
 from world.checks.test_helpers import force_check_outcome, make_check_result
 from world.combat.constants import SurgeTriggerKind
 from world.combat.surge_rolls import roll_line
+from world.gm.constants import GMLevel
+from world.gm.factories import (
+    GMProfileFactory,
+    SituationDifficultyGuideFactory,
+    SituationKindFactory,
+)
 from world.magic.factories import SoulfrayConfigFactory
 from world.magic.services.soulfray import _soulfray_reveal
+from world.scenes.action_constants import DifficultyChoice
 from world.scenes.constants import ScenePrivacyMode
 from world.scenes.factories import InteractionFactory, SceneFactory, SceneParticipationFactory
+from world.seeds.checks import seed_check_resolution_tables
 from world.traits.factories import CheckSystemSetupFactory
 from world.traits.models import CheckOutcome, ResultChart
 from world.vitals.services import _announce_peril_roll
@@ -122,3 +132,41 @@ class AnOwnedCheckIsNamedByItsCategory(_Wheels):
             condition_name="",
         )
         self.assert_named_by_category(line)
+
+
+@tag("regression")
+class TheGmsWordsAreTheChartNames(JourneyCase):
+    """Staff renamed the chart a GM's "Hard" stands for; every GM-facing line reads the name."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        seed_check_resolution_tables()
+        ResultChart.clear_cache()
+        self.addCleanup(ResultChart.clear_cache)
+        hard = ResultChart.objects.get(rank_difference=-1)
+        hard.name = "Tough"
+        hard.save(update_fields=["name"])
+        ResultChart.clear_cache()
+        self.room = self.make_room("The Long Table")
+        self.ravenna = self.make_player("Ravenna", room=self.room)
+        self.ysmay = self.make_player("Ysmay", room=self.room)
+        GMProfileFactory(account=self.account_of(self.ravenna), level=GMLevel.SENIOR)
+        self.check = CheckTypeFactory(name="Tracking")
+
+    def test_the_telnet_guide_names_the_recommended_difficulty_by_the_chart(self) -> None:
+        """Regression for #5373. The guide printed the picker's own label for the band."""
+        kind = SituationKindFactory(name="Chase", minimum_gm_level=GMLevel.STARTING)
+        SituationDifficultyGuideFactory(
+            situation_kind=kind, recommended_difficulty=DifficultyChoice.HARD
+        )
+        told = self.telnet(self.ravenna, "setsituation find Chase")
+        self.assertIn("-> Tough", told)
+        self.assertNotIn("-> Hard", told)
+
+    def test_an_edge_note_names_the_shifted_difficulty_by_the_chart(self) -> None:
+        """Regression for #5373. The edge note printed the picker's own label for the band."""
+        with patch("world.checks.services.random.randint", return_value=95):
+            told = self.telnet(
+                self.ravenna, "gm check Ysmay Tracking=daunting edge=a rope is rigged"
+            )
+        self.assertIn(" [edge -> Tough: a rope is rigged]", told)
