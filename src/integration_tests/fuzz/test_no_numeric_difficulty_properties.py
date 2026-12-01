@@ -36,8 +36,8 @@ from world.traits.models import ResultChart
 
 KINDS = tuple(ModifierSourceKind)
 
-#: A gap as the text form writes it: "0", "+3" or "−3", in parentheses.
-GAP = re.compile(r"\((?:0|[+−]\d+)\)")
+#: A gap as the text form writes it: "0", "+3" or "-3", in parentheses.
+GAP = re.compile(r"\((?:0|[+-]\d+)\)")
 
 #: Keys that would carry a difficulty as points, in any payload a player is sent.
 POINT_KEYS = frozenset(

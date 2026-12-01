@@ -91,7 +91,7 @@ SIZE_WORDS = frozenset(size.label for size in ModifierSize)
 DIRECTIONS = frozenset(direction.value for direction in ModifierDirection)
 
 # The bracketed head the warning and the room's line both open with, for the rage's check.
-HEAD = r"\[Resist compulsion · (?P<word>[A-Za-z]+) \((?P<gap>[+−]\d+)\)\]"
+HEAD = r"\[Resist compulsion · (?P<word>[A-Za-z]+) \((?P<gap>[+-]\d+)\)\]"
 
 
 def keys_in(value: object) -> set[str]:
@@ -367,7 +367,7 @@ class ResistingARageOnTelnet(_TheRoad):
             r"Against Berserk: " + HEAD + r"\. If it fails, you attack instead\.", told
         )
         self.assertIsNotNone(warning, told)
-        gap = int(warning["gap"].replace("−", "-"))
+        gap = int(warning["gap"])
         self.assertIn(warning["word"], set(ResultChart.objects.values_list("name", flat=True)))
         self.assertIn(gap, WORD_AT_GAP)
         self.assertEqual(warning["word"], WORD_AT_GAP[gap])
@@ -421,7 +421,7 @@ class ResistingARageOnTelnet(_TheRoad):
         self.assertNotIn("roller_sheet_id", line)
         self.assertEqual(
             (line["difficulty_word"], line["rank_gap"]),
-            (warning["word"], int(warning["gap"].replace("−", "-"))),
+            (warning["word"], int(warning["gap"])),
         )
         self.assert_no_points(interaction_payloads(box), "what Wren was pushed")
 

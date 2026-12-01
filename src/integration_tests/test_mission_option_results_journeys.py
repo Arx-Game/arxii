@@ -107,7 +107,7 @@ class AMissionOptionWhoseFailureCanKill(JourneyCase):
         (line,) = [row for row in beat.splitlines() if "Climb the face" in row]
         self.assertRegex(
             line.strip(),
-            r"^1\) \[<Climb> · [^()\]]+ \([+−]?\d+\)\] \[Climb the face\]\. "
+            r"^1\) \[<Climb> · [^()\]]+ \([+-]?\d+\)\] \[Climb the face\]\. "
             r"A Failure can kill\.$",
         )
 
@@ -145,4 +145,4 @@ class AMissionOptionWhoseFailureCanKill(JourneyCase):
         with patch("world.checks.services.random.randint", return_value=95):
             told = self.telnet(self.ysmay, f"mission resolve {self.instance.pk} 1")
 
-        self.assertRegex(told, re.compile(r"\[<Climb> · [^()\]]+ \([+−]?\d+\)\] You: [A-Za-z ]+\."))
+        self.assertRegex(told, re.compile(r"\[<Climb> · [^()\]]+ \([+-]?\d+\)\] You: [A-Za-z ]+\."))

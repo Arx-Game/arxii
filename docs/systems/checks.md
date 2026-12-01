@@ -1001,9 +1001,8 @@ later decision.
 ### The text form of a check (`world/checks/text.py`)
 
 Telnet prints a check as one bracketed head and a short sentence. `check_head` gives
-`[Athletics · Hard (-1)]`, or `[Athletics]` when there is no word; `format_gap` writes the gap the
-way the card does (`+1`, `0`, `−1` with the true minus sign the web card draws, never a
-hyphen and never `+0`) and the head names the check by `CheckType.public_name`
+`[Athletics · Hard (-1)]`, or `[Athletics]` when there is no word; `format_gap` writes the gap as
+`+1`, `0` or `-1` (a plain hyphen in text, never `+0`; the web card draws a true minus sign) and the head names the check by `CheckType.public_name`
 (`result_head_parts` and `result_head` build a rolled check's head; `head_label` is the head with
 no brackets; `check_line_text` prints a line payload). `card_text` adds a title and one
 "A <level name> can kill." sentence per level that can kill, worst level first. `result_text` prints

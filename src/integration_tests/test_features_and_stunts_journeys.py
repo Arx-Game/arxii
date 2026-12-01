@@ -214,7 +214,7 @@ CANT_FROM_HERE = "You can't do that from here."
 STOPPED_BY = "You are stopped by {name}."
 NO_GM = "Only staff or the scene's GM can do that."
 #: A stunt's difficulty text: the result chart's word and the signed rank gap, "Hard (-1)".
-WORD_AND_GAP = re.compile(r"^\S.* \([+−]\d+\)$")
+WORD_AND_GAP = re.compile(r"^\S.* \([+-]\d+\)$")
 
 
 class _TheHall(JourneyCase):

@@ -14,12 +14,12 @@ if TYPE_CHECKING:
 _SENTENCE_END = (".", "!", "?")
 
 
-#: The sign of a negative gap: the true minus the web card draws, never a hyphen.
-MINUS_SIGN = "\u2212"
+#: The sign of a negative gap in text: a plain hyphen (the web card draws a true minus).
+MINUS_SIGN = "-"
 
 
 def format_gap(rank_gap: int) -> str:
-    """A rank gap as a player reads it: "+1", "0" or "\u22121". Zero carries no sign."""
+    """A rank gap as a player reads it in text: "+1", "0" or "-1". Zero carries no sign."""
     if rank_gap == 0:
         return "0"
     return f"+{rank_gap}" if rank_gap > 0 else f"{MINUS_SIGN}{abs(rank_gap)}"

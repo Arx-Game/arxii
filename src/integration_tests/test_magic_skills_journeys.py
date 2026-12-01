@@ -615,7 +615,7 @@ class SizingUpAStandoffWithTechniques(JourneyCase):
         told = self.telnet(self.ysmay, "standoff")
 
         self.assertIn("Road Bandits", told)
-        head = r"\[\S+ · \w+ \((?:[+−]\d+|0)\)\]"
+        head = r"\[\S+ · \w+ \((?:[+-]\d+|0)\)\]"
         self.assertRegex(told, rf"press Show of Power with Thunderclap: {head}")
         self.assertRegex(told, rf"press Show of Power with Gale: {head}")
         self.assertNotRegex(told, r"press Show of Power: ")

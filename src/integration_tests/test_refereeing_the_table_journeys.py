@@ -220,7 +220,7 @@ class CallingAnImpromptuCheck(_TheLongTable):
         for band in DifficultyChoice.values:
             with ROLL_WELL:
                 told = self.telnet(self.ravenna, f"gm check Ysmay Tracking={band}")
-            self.assertRegex(told, r"\[Tracking( · [^\]]+ \((?:[+−]\d+|0)\))?\] Ysmay: ")
+            self.assertRegex(told, r"\[Tracking( · [^\]]+ \((?:[+-]\d+|0)\))?\] Ysmay: ")
 
     def test_an_edge_or_a_setback_moves_the_band_one_step_with_its_reason(self) -> None:
         with ROLL_WELL:

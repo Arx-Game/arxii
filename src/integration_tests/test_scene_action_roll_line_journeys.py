@@ -53,7 +53,7 @@ from world.vitals.factories import CharacterVitalsFactory, create_bleed_out_term
 from world.vitals.services import advance_bleed_out
 
 # The bracketed head of a roll's line: the check's name, a difficulty word and a signed gap.
-HEAD = r"\[(?P<check><[A-Za-z]+>) · (?P<word>[^()\]]+) \((?P<gap>[+−]?\d+)\)\]"
+HEAD = r"\[(?P<check><[A-Za-z]+>) · (?P<word>[^()\]]+) \((?P<gap>[+-]?\d+)\)\]"
 
 
 class ASceneActionReadOnTelnetAndInABrowser(_TheLantern):
@@ -120,7 +120,7 @@ class ASceneActionReadOnTelnetAndInABrowser(_TheLantern):
         heard = re.search(HEAD + r" " + persona_of(self.ysmay).name + r": ", told)
         self.assertIsNotNone(heard, told)
         self.assertEqual(
-            (heard["check"], heard["word"], int(heard["gap"].replace("−", "-"))),
+            (heard["check"], heard["word"], int(heard["gap"])),
             ("<Persuasion>", line["difficulty_word"], line["rank_gap"]),
         )
         self.assertLess(heard.start(), told.index("attempts to persuade"), told)
