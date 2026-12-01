@@ -303,14 +303,25 @@ class StandoffTermsAction(Action):
         terms = StandoffTerms.objects.filter(pk=terms_id).first()
         if terms is None:
             return ActionResult(success=False, message="No such terms.")
-        outcome = standoff_terms(participant, group, terms)
-        plain = (
-            f"{_actor_label(participant)} names {terms.name} to "
-            f"{group.referent}: {_outcome_word(outcome)}."
-        )
-        _announce(
-            participant, _reaction_or_plain(participant, group, terms, outcome, plain), outcome
-        )
+        announced: list[bool] = []
+
+        def announce(outcome: StandoffActionResult) -> None:
+            plain = (
+                f"{_actor_label(participant)} names {terms.name} to "
+                f"{group.referent}: {_outcome_word(outcome)}."
+            )
+            _announce(
+                participant,
+                _reaction_or_plain(participant, group, terms, outcome, plain),
+                outcome,
+            )
+            announced.append(True)
+
+        # Terms that settle the last group announce themselves before the standoff's ending
+        # writes its rows; every other result is announced here.
+        outcome = standoff_terms(participant, group, terms, announce=announce)
+        if not announced:
+            announce(outcome)
         return _to_result(outcome)
 
 

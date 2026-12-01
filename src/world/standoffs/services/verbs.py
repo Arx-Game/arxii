@@ -94,6 +94,8 @@ from world.standoffs.services.state import (
 from world.standoffs.types import DisplayCast, StandoffActionResult
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from world.character_sheets.models import CharacterSheet
     from world.checks.types import CheckResult, ExtraTraitTerm, ModifierBreakdown
     from world.classes.models import Path
@@ -855,9 +857,19 @@ def _apply_terms(
 @flush_cache_on_error(lambda participant, *_, **__: participant.encounter)
 @transaction.atomic
 def standoff_terms(
-    participant: CombatParticipant, group: StandoffGroup, terms: StandoffTerms
+    participant: CombatParticipant,
+    group: StandoffGroup,
+    terms: StandoffTerms,
+    *,
+    announce: Callable[[StandoffActionResult], None] | None = None,
 ) -> StandoffActionResult:
-    """Name terms to a group: a partial or better settles it; the last settle ends the standoff."""
+    """Name terms to a group: a partial or better settles it; the last settle ends the standoff.
+
+    ``announce`` tells the room what the terms were (the roll's line and its row). When the
+    terms settle the last group it is called with the result before the standoff completes,
+    so the terms' row is written ahead of the ending's rows. It is not called on any other
+    path; the caller announces those results itself.
+    """
     encounter, group = _lock(participant.encounter, group)
     refusal = _refusal(encounter, group, participant.character_sheet)
     if refusal:
@@ -906,8 +918,16 @@ def standoff_terms(
         refused = _terms_refused(encounter, group, config, tier)
         return replace(refused, check_result=result, check_breakdown=breakdown)
     _apply_terms(members, terms, config, sheet, tier)
-    accepted = _terms_accepted(encounter, group, terms, result.outcome, tier, sheet)
-    return replace(accepted, check_result=result, check_breakdown=breakdown)
+    return _terms_accepted(
+        encounter,
+        group,
+        terms,
+        result.outcome,
+        tier,
+        sheet,
+        roll=(result, breakdown),
+        announce=announce,
+    )
 
 
 def _terms_refused(
@@ -941,11 +961,16 @@ def _terms_accepted(  # noqa: PLR0913 - the verb's whole context, as the other v
     outcome: CheckOutcome,
     tier: int,
     sheet: CharacterSheet,
+    *,
+    roll: tuple[CheckResult, ModifierBreakdown],
+    announce: Callable[[StandoffActionResult], None] | None,
 ) -> StandoffActionResult:
     """Terms held: the group settles; the last settle completes the standoff.
 
     The terms that settle the last group are the act that ends the standoff, and the only
-    act that pays for it (#4323): they earn before the encounter completes.
+    act that pays for it (#4323): they earn before the encounter completes. The result,
+    carrying ``roll``, is announced before the completion writes its rows, so the room reads
+    the terms' roll first.
     """
     group.state = StandoffGroupState.SETTLED
     group.settled_outcome = outcome
@@ -955,14 +980,14 @@ def _terms_accepted(  # noqa: PLR0913 - the verb's whole context, as the other v
     cause_lines: list[str] = []
     fight_started = False
     credit_line = ""
-    if not encounter.standoff_groups.exclude(state=StandoffGroupState.SETTLED).exists():
+    last = not encounter.standoff_groups.exclude(state=StandoffGroupState.SETTLED).exists()
+    if last:
         credit_line = pay_standoff_ending(
             encounter=encounter, group=group, terms=terms, sheet=sheet, outcome=outcome
         )
-        complete_standoff(encounter)
     else:
         fight_started = evaluate_causes(encounter, cause_lines, after_action=True)
-    return StandoffActionResult(
+    accepted = StandoffActionResult(
         True,
         f"{_word(tier)}. {terms.description or 'They accept.'}",
         success_level=tier,
@@ -970,7 +995,14 @@ def _terms_accepted(  # noqa: PLR0913 - the verb's whole context, as the other v
         fight_started=fight_started,
         cause_lines=cause_lines,
         credit_line=credit_line,
+        check_result=roll[0],
+        check_breakdown=roll[1],
     )
+    if last:
+        if announce is not None:
+            announce(accepted)
+        complete_standoff(encounter)
+    return accepted
 
 
 def _fight_encounter(
