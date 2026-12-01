@@ -2008,6 +2008,7 @@ def _build_action_for_source(  # noqa: PLR0913
             approach.check_type,
             ci.severity_points(tables),
             source,
+            ci.location,
         )
         # An IMPOSSIBLE grade stays in the list, labelled, rather than being dropped
         # (#4593, #4551 decision 6): the player sees the approach and why it is hopeless.
@@ -2275,6 +2276,7 @@ def _build_bare_object_action(  # noqa: PLR0913
             approach.check_type,
             difficulty_points(template.severity_level, tables),
             source,
+            location,
         )
         # An IMPOSSIBLE grade stays in the list, labelled, rather than being dropped
         # (#4593, #4551 decision 6): the player sees the approach and why it is hopeless.
@@ -2438,20 +2440,40 @@ def _get_difficulty_indicator_for_check(
     check_type: CheckType,
     target_difficulty: int,
     capability_source: CapabilitySource,
+    location: ObjectDB | None = None,
 ) -> DifficultyIndicator:
     """Determine difficulty indicator using the real check pipeline.
 
     Previews with the skill terms the resolving roll will carry for ``capability_source``
-    (#4450), so a technique approach's label is graded the way its roll is.
+    (#4450). With a ``location`` it also adds what ``resolve_challenge`` adds: the
+    gathered modifiers (read at that location's active scene) and the source's value,
+    through the same ``_gather_challenge_modifiers`` and ``_roll_modifiers``. Gathering
+    reads only; no condition is spent and nothing is announced.
     """
-    from world.mechanics.challenge_resolution import capability_skill_terms  # noqa: PLC0415
+    from world.mechanics.challenge_resolution import (  # noqa: PLC0415
+        _gather_challenge_modifiers,
+        _roll_modifiers,
+        capability_skill_terms,
+    )
 
+    extra_traits = capability_skill_terms(character, capability_source)
+    extra_modifiers = 0
+    if location is not None:
+        breakdown = _gather_challenge_modifiers(
+            character,
+            check_type,
+            ChallengeInstance(location=location),  # unsaved: the gather reads only its location
+            capability_source,
+            extra_traits=extra_traits,
+        )
+        extra_modifiers = _roll_modifiers(capability_source, breakdown, 0)
     return difficulty_indicator_for_rank_difference(
         preview_check_difficulty(
             character,
             check_type,
             target_difficulty,
-            extra_traits=capability_skill_terms(character, capability_source),
+            extra_modifiers,
+            extra_traits=extra_traits,
         )
     )
 
