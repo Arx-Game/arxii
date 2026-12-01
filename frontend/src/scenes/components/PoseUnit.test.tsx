@@ -1083,6 +1083,19 @@ describe('PoseUnit check lines', () => {
     expect(screen.getByRole('button', { name: 'Modifiers' })).toBeInTheDocument();
   });
 
+  it('names the roller on a line, not the persona who wrote the row', () => {
+    // Regression for #5373. A target rolls on a row someone else's persona wrote.
+    const interaction = makeInteraction({
+      mode: 'outcome',
+      check_lines: [rolled({ roller_persona_id: 9, roller_name: '<Target who rolled>' })],
+    });
+    renderAs(null, interaction);
+
+    const line = screen.getByTestId('check-line');
+    expect(line).toHaveTextContent('<Target who rolled>');
+    expect(line).not.toHaveTextContent(interaction.persona.name);
+  });
+
   it('renders a pose with no lines as before', () => {
     renderAs(null, makeInteraction({ content: 'A quiet pose.' }));
 
