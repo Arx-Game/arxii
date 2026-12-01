@@ -53,6 +53,7 @@ if TYPE_CHECKING:
         ControlLossBand,
         ControlLossTrigger,
     )
+    from world.covenants.perks.context import SituationContext
     from world.scenes.models import Scene
 
 
@@ -259,11 +260,12 @@ def compulsion_check_card(
     difficulty: int,
     *,
     breakdown: ModifierBreakdown | None = None,
+    situation: SituationContext | None = None,
 ) -> CheckCard:
     """The card for *character*'s resist roll against *compulsion* at *difficulty* points.
 
-    A caller costing many actions passes the one ``breakdown`` it gathered for the roller,
-    so the modifiers are read once.
+    A caller costing many actions passes the one ``breakdown`` it gathered for the roller
+    and the one ``situation`` (``struggle_situation``), so each is read once.
     """
     from world.checks.display import describe_check  # noqa: PLC0415
     from world.conditions.services import struggle_situation  # noqa: PLC0415
@@ -274,7 +276,7 @@ def compulsion_check_card(
         compulsion.check_type,
         difficulty,
         breakdown=breakdown,
-        situation_ctx=struggle_situation(character),
+        situation_ctx=situation if situation is not None else struggle_situation(character),
     )
 
 
@@ -305,6 +307,10 @@ def compulsion_summary_for(  # noqa: PLR0913 - the compulsion read and its card 
     rows = {row.action: row for row in compulsion.forbidden.all()}
     tables = load_difficulty_tables() if options else None
     breakdown = _roller_breakdown(character, compulsion) if options else None
+    from world.conditions.services import struggle_situation  # noqa: PLC0415
+
+    # The resist cards and the Break Free card are all read in this one situation.
+    situation = struggle_situation(character) if options else None
     cards: dict[int, CheckCard] = {}
     against = []
     for option in options:
@@ -313,7 +319,7 @@ def compulsion_summary_for(  # noqa: PLR0913 - the compulsion read and its card 
         if difficulty not in cards:
             # One card per distinct difficulty: options that cost the same share it.
             cards[difficulty] = compulsion_check_card(
-                character, compulsion, difficulty, breakdown=breakdown
+                character, compulsion, difficulty, breakdown=breakdown, situation=situation
             )
         against.append(
             CompulsionActionCost(
@@ -332,7 +338,7 @@ def compulsion_summary_for(  # noqa: PLR0913 - the compulsion read and its card 
         wants=compulsion.wants,
         forced_burn_bands=_forced_burn_bands(compulsion),
         resonance_name=resonance_name,
-        **_break_free_fields(instance),
+        **_break_free_fields(instance, situation),
     )
 
 
@@ -362,8 +368,13 @@ def pressed_resonance_name(
     return resonance.name if resonance is not None else None
 
 
-def _break_free_fields(instance: ConditionInstance) -> dict[str, str | CheckCard | None]:
-    """How the bearer shakes the condition off, as the Break Free action rolls it."""
+def _break_free_fields(
+    instance: ConditionInstance, situation: SituationContext | None = None
+) -> dict[str, str | CheckCard | None]:
+    """How the bearer shakes the condition off, as the Break Free action rolls it.
+
+    ``situation`` is ``struggle_situation`` for the bearer when the caller already read it.
+    """
     from world.checks.display import describe_check  # noqa: PLC0415
     from world.conditions.services import (  # noqa: PLC0415
         break_free_check_type,
@@ -393,7 +404,9 @@ def _break_free_fields(instance: ConditionInstance) -> dict[str, str | CheckCard
             extra_traits=loss_of_self_terms(template),
             extra_contributions=rally_bonus_contributions(bonus),
             # Break Free (``attempt_break_free``) rolls in this same situation.
-            situation_ctx=struggle_situation(instance.target),
+            situation_ctx=(
+                situation if situation is not None else struggle_situation(instance.target)
+            ),
         ),
     }
 

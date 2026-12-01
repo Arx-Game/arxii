@@ -737,7 +737,8 @@ def _situational_perk_check_bonus(
     mission/battle scope filter both this function and
     ``vow_situational_power_term`` run every fired perk through.
 
-    ``announce=False`` counts the same points and announces nothing (a check card, #5373).
+    ``announce=False`` counts the same points and announces nothing (a check card, #5373);
+    it also skips the dormant pass, which only ever announces.
 
     Returns 0 with no query beyond resolving the character's
     ``CharacterSheet`` when ``situation_ctx`` is ``None`` — the
@@ -788,24 +789,25 @@ def _situational_perk_check_bonus(
         attacker=situation_ctx.attacker,
     )
 
-    dormant = dormant_perk_firings(
-        sheet,
-        effect_kind=PerkEffectKind.CHECK_BONUS,
-        resolution=situation_ctx.resolution,
-        target=situation_ctx.target,
-        mission=situation_ctx.mission,
-        battle_action_kind=situation_ctx.battle_action_kind,
-        attacker=situation_ctx.attacker,
-        roll_kind=situation_ctx.roll_kind,
-        roll_kind_perks_only=situation_ctx.roll_kind_perks_only,
-    )
-    if dormant and announce:
-        dormant_scoped = [
-            firing
-            for firing in dormant
-            if firing.perk.check_type_id is None or firing.perk.check_type_id == check_type.pk
-        ]
-        announce_dormant_perks(dormant_scoped, subject=sheet)
+    if announce:
+        dormant = dormant_perk_firings(
+            sheet,
+            effect_kind=PerkEffectKind.CHECK_BONUS,
+            resolution=situation_ctx.resolution,
+            target=situation_ctx.target,
+            mission=situation_ctx.mission,
+            battle_action_kind=situation_ctx.battle_action_kind,
+            attacker=situation_ctx.attacker,
+            roll_kind=situation_ctx.roll_kind,
+            roll_kind_perks_only=situation_ctx.roll_kind_perks_only,
+        )
+        if dormant:
+            dormant_scoped = [
+                firing
+                for firing in dormant
+                if firing.perk.check_type_id is None or firing.perk.check_type_id == check_type.pk
+            ]
+            announce_dormant_perks(dormant_scoped, subject=sheet)
 
     scoped = [
         firing

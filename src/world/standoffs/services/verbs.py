@@ -149,8 +149,8 @@ def _refusal(
     return None
 
 
-def _situation(sheet: CharacterSheet) -> SituationContext:
-    """The actor's own ``SituationContext`` for a standoff roll (#4808).
+def standoff_situation(sheet: CharacterSheet) -> SituationContext:
+    """The actor's own ``SituationContext`` for a standoff roll and its card (#4808).
 
     A standoff is round zero, not a combat round, so ``resolution`` is ``None``: that is
     what lets ``DURING_NEGOTIATION`` hold here (an active scene, no combat context) and
@@ -288,7 +288,7 @@ def standoff_read(
         config.read_check_type,
         target_difficulty=difficulty,
         extra_modifiers=breakdown.extra_modifiers_total,
-        situation_ctx=_situation(sheet),
+        situation_ctx=standoff_situation(sheet),
     )
     spend_contributing_conditions(breakdown)
     tier = result.success_level
@@ -581,7 +581,7 @@ def _press_check(
             approach.check_type,
             target_difficulty=graded.difficulty,
             extra_modifiers=plain_breakdown.extra_modifiers_total,
-            situation_ctx=_situation(sheet),
+            situation_ctx=standoff_situation(sheet),
         )
         spend_contributing_conditions(plain_breakdown)
         return plain_check, None
@@ -601,7 +601,7 @@ def _press_check(
             target_difficulty=graded.difficulty,
             extra_modifiers=extra_modifiers + cast_breakdown.extra_modifiers_total,
             extra_traits=terms,
-            situation_ctx=_situation(sheet),
+            situation_ctx=standoff_situation(sheet),
         )
         # In the closure: a Soulfray gate can stop the cast before it runs (#4584).
         spend_contributing_conditions(cast_breakdown)
@@ -874,7 +874,7 @@ def standoff_terms(
         config.terms_check_type,
         target_difficulty=graded.difficulty,
         extra_modifiers=breakdown.extra_modifiers_total,
-        situation_ctx=_situation(sheet),
+        situation_ctx=standoff_situation(sheet),
     )
     spend_contributing_conditions(breakdown)
     if result.outcome is None:
