@@ -57,7 +57,7 @@ if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.checks.models import CheckType as CheckTypeHint, Consequence, ConsequenceEffect
     from world.checks.types import ModifierBreakdown, PendingResolution
-    from world.combat.models import CombatOpponent
+    from world.combat.models import CombatEncounter, CombatOpponent
     from world.conditions.models import (
         ConditionInstance,
         ConditionStage,
@@ -67,7 +67,7 @@ if TYPE_CHECKING:
     from world.conditions.types import RoundTickResult
     from world.magic.models.affinity import Affinity
     from world.magic.types import ThreadSurvivabilitySaves
-    from world.scenes.models import Interaction, Scene
+    from world.scenes.models import Interaction, Persona, Scene
     from world.vitals.models import CharacterVitals, VitalsConsequenceConfig, WoundDetails
 
 logger = logging.getLogger(__name__)
@@ -420,31 +420,42 @@ def _unwrap_consequence(pending: PendingResolution) -> Consequence | None:
     return None if c.pk is None else c
 
 
+def _save_interaction(
+    combat_interaction_factory: Callable[[], Interaction] | None,
+) -> Interaction | None:
+    """The Interaction a survivability save is reported on, or None without a factory.
+
+    Called before the draw so the wheel reaches everyone the Interaction reaches, and the
+    roll is recorded against it by :func:`_record_combat_outcome` once the draw is made.
+    """
+    if combat_interaction_factory is None:
+        return None
+    return combat_interaction_factory()
+
+
 def _record_combat_outcome(  # noqa: PLR0913 - mirrors record_consequence_outcome's context fields
     character_sheet: CharacterSheet,
     check_type: CheckTypeHint,
     pool: ConsequencePool,
     pending: PendingResolution,
     breakdown: ModifierBreakdown,
-    combat_interaction_factory: Callable[[], Interaction] | None,
+    interaction: Interaction | None,
     summary: str,
 ) -> None:
     """Persist one survivability tier's resolution as a ConsequenceOutcome.
 
-    No-op when ``combat_interaction_factory`` is None (e.g. the mechanics
-    effect_handlers path) — the exactly-one-source constraint forbids a
-    sourceless record. Otherwise the factory is invoked here to obtain the
-    Interaction; because this function is only called from a firing tier, the
-    Interaction is minted only when a consequence actually records (#864).
+    No-op when ``interaction`` is None (e.g. the mechanics effect_handlers path): the
+    exactly-one-source constraint forbids a sourceless record. Otherwise the roll is
+    recorded against the Interaction the tier drew on, so it shows as a check line when
+    that Interaction is pushed.
 
     Side-effect only (the existing return values are untouched). The selected
     Consequence is unwrapped from the pending resolution; an unsaved fallback
     consequence persists as a null selected_consequence (the outcome still
     records the pool + modifier provenance).
     """
-    if combat_interaction_factory is None:
+    if interaction is None:
         return
-    combat_interaction = combat_interaction_factory()
 
     from world.checks.services import record_consequence_outcome  # noqa: PLC0415
 
@@ -454,7 +465,7 @@ def _record_combat_outcome(  # noqa: PLR0913 - mirrors record_consequence_outcom
         pool,
         _unwrap_consequence(pending),
         breakdown,
-        combat_interaction=combat_interaction,
+        combat_interaction=interaction,
         summary=summary,
         check_result=pending.check_result,
     )
@@ -604,12 +615,14 @@ def _apply_wound_tier(  # noqa: PLR0913 - one keyword arg per resolved tier inpu
 ) -> None:
     """Resolve the permanent-wound tier and record any wounds onto ``result``."""
     wound_breakdown = collect_check_modifiers(character_sheet, wound_check_type)
+    interaction = _save_interaction(combat_interaction_factory)
     pending = resolve_vitals_consequence(
         character_sheet,
         wound_check_type,
         wound_difficulty,
         wound_pool,
         extra_modifiers=extra_modifiers + wound_breakdown.extra_modifiers_total,
+        interaction=interaction,
     )
     spend_contributing_conditions(wound_breakdown)
     wounds = _wounds_from(pending)
@@ -622,15 +635,15 @@ def _apply_wound_tier(  # noqa: PLR0913 - one keyword arg per resolved tier inpu
             damage_dealt,
             source_affinity=_wound_source_affinity(damage_type, source_character),
         )
-        _record_combat_outcome(
-            character_sheet,
-            wound_check_type,
-            wound_pool,
-            pending,
-            wound_breakdown,
-            combat_interaction_factory,
-            "permanent wound",
-        )
+    _record_combat_outcome(
+        character_sheet,
+        wound_check_type,
+        wound_pool,
+        pending,
+        wound_breakdown,
+        interaction,
+        "permanent wound" if wounds else "wound check",
+    )
 
 
 def _rounds_since_wound(details: WoundDetails, target_sheet: CharacterSheet) -> int:
@@ -748,6 +761,7 @@ def _apply_death_tier(  # noqa: PLR0913 - one keyword arg per resolved tier inpu
 ) -> bool:
     """Resolve the death tier; return True if processing should stop (character dying)."""
     death_breakdown = collect_check_modifiers(character_sheet, death_check_type)
+    interaction = _save_interaction(combat_interaction_factory)
     pending = resolve_vitals_consequence(
         character_sheet,
         death_check_type,
@@ -755,21 +769,23 @@ def _apply_death_tier(  # noqa: PLR0913 - one keyword arg per resolved tier inpu
         death_pool,
         extra_modifiers=extra_modifiers + death_breakdown.extra_modifiers_total,
         source_character=source_character,
+        interaction=interaction,
     )
     spend_contributing_conditions(death_breakdown)
     result.modifier_breakdown = death_breakdown
-    if _applied_bleed_out(pending):
+    dying = _applied_bleed_out(pending)
+    _record_combat_outcome(
+        character_sheet,
+        death_check_type,
+        death_pool,
+        pending,
+        death_breakdown,
+        interaction,
+        "lethal hit" if dying else "death check",
+    )
+    if dying:
         result.dying = True
         result.message = "took a lethal hit and is dying"
-        _record_combat_outcome(
-            character_sheet,
-            death_check_type,
-            death_pool,
-            pending,
-            death_breakdown,
-            combat_interaction_factory,
-            "lethal hit",
-        )
         _maybe_danger_round_on_bleed_out(character_sheet)
         return True
     return False
@@ -787,28 +803,31 @@ def _apply_knockout_tier(  # noqa: PLR0913 - one keyword arg per resolved tier i
 ) -> None:
     """Resolve the knockout tier and record an unconscious outcome onto ``result``."""
     ko_breakdown = collect_check_modifiers(character_sheet, ko_check_type)
+    interaction = _save_interaction(combat_interaction_factory)
     pending = resolve_vitals_consequence(
         character_sheet,
         ko_check_type,
         knockout_difficulty,
         knockout_pool,
         extra_modifiers=extra_modifiers + ko_breakdown.extra_modifiers_total,
+        interaction=interaction,
     )
     spend_contributing_conditions(ko_breakdown)
     result.modifier_breakdown = ko_breakdown
-    if _applied_unconscious(pending):
+    knocked_out = _applied_unconscious(pending)
+    if knocked_out:
         result.knocked_out = True
         result.message = "was knocked unconscious"
         _stamp_unconscious_wake_deadline(character_sheet)
-        _record_combat_outcome(
-            character_sheet,
-            ko_check_type,
-            knockout_pool,
-            pending,
-            ko_breakdown,
-            combat_interaction_factory,
-            "knockout",
-        )
+    _record_combat_outcome(
+        character_sheet,
+        ko_check_type,
+        knockout_pool,
+        pending,
+        ko_breakdown,
+        interaction,
+        "knockout" if knocked_out else "knockout check",
+    )
 
 
 def _process_wound_tier(  # noqa: PLR0913
@@ -1415,6 +1434,132 @@ def retire_character(character_sheet: CharacterSheet, *, forced_by: object | Non
             logger.exception("unpuppet on retire failed for sheet %s", character_sheet.pk)
 
 
+def _announce_peril_roll(
+    character_sheet: CharacterSheet,
+    check_type: CheckTypeHint,
+    pool: ConsequencePool,
+    pending: PendingResolution,
+) -> Interaction | None:
+    """Tell everyone who sees an acute-peril roll its result, store it, and spin the wheel.
+
+    A character in a fight gets one Narrator outcome line in the fight's scene; one in a
+    room with an active scene gets one outcome line written for the character's persona.
+    Either line carries the roll's text, the roll is recorded against it before it is
+    pushed, and the wheel reaches whoever the line reaches. With neither a fight nor a
+    scene the wheel reaches the character alone and nothing is stored. Returns the line's
+    Interaction, or None.
+    """
+    from world.checks.text import result_text  # noqa: PLC0415
+    from world.checks.theater import deliver_wheel  # noqa: PLC0415
+    from world.combat.spectacle import encounter_for_character  # noqa: PLC0415
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+    character = character_sheet.character
+    check_result = pending.check_result
+    selected = pending.selected_consequence
+    persona = active_persona_for_sheet(character_sheet)
+    who = str(persona.name) if persona is not None else str(character.key)
+    consequence = _unwrap_consequence(pending)
+    label = consequence.label if consequence is not None else ""
+    if label == check_result.outcome_name:
+        label = ""
+    line = result_text(check_result, who=who, outcome_label=label)
+
+    encounter = encounter_for_character(character)
+    if encounter is not None:
+        interaction = _write_peril_fight_line(
+            encounter, character_sheet, check_type, pool, pending, line
+        )
+    else:
+        interaction = _write_peril_scene_line(
+            character_sheet, persona, check_type, pool, pending, line
+        )
+    deliver_wheel(
+        title=str(check_type.name),
+        check_result=check_result,
+        rows=pending.rows,
+        selected=selected,
+        landed_outcome=check_result.outcome,
+        hidden_ids=pending.hidden_ids,
+        roller=character,
+        interaction=interaction,
+        location=character.location,
+    )
+    return interaction
+
+
+def _write_peril_fight_line(  # noqa: PLR0913 - one argument per part of the stored roll
+    encounter: CombatEncounter,
+    character_sheet: CharacterSheet,
+    check_type: CheckTypeHint,
+    pool: ConsequencePool,
+    pending: PendingResolution,
+    line: str,
+) -> Interaction | None:
+    """The Narrator outcome line for a peril roll made in a fight, with the roll recorded."""
+    from actions.definitions.scene_checks import roll_recorder  # noqa: PLC0415
+    from world.combat.interaction_services import broadcast_action_outcome  # noqa: PLC0415
+
+    return broadcast_action_outcome(
+        encounter=encounter,
+        narration=line,
+        on_created=roll_recorder(
+            character_sheet,
+            pending.check_result,
+            pool=pool,
+            selected_consequence=_unwrap_consequence(pending),
+            check_type=check_type,
+        ),
+    )
+
+
+def _write_peril_scene_line(  # noqa: PLR0913 - one argument per part of the stored roll
+    character_sheet: CharacterSheet,
+    persona: Persona | None,
+    check_type: CheckTypeHint,
+    pool: ConsequencePool,
+    pending: PendingResolution,
+    line: str,
+) -> Interaction | None:
+    """The outcome line for a peril roll made in a room with an active scene.
+
+    Everyone in the room who is not on the web, the character included, is sent the line
+    on commit. None when there is no room, no active scene or no persona.
+    """
+    from actions.definitions.scene_checks import roll_recorder  # noqa: PLC0415
+    from world.scenes.constants import InteractionMode  # noqa: PLC0415
+    from world.scenes.interaction_services import (  # noqa: PLC0415
+        get_active_scene,
+        record_interaction,
+        send_outcome_text_to_non_web,
+    )
+
+    character = character_sheet.character
+    room = character.location
+    if room is None or persona is None:
+        return None
+    scene = get_active_scene(room)
+    if scene is None:
+        return None
+    interaction = record_interaction(
+        character=character,
+        content=line,
+        mode=InteractionMode.OUTCOME,
+        scene=scene,
+        persona=persona,
+        on_created=roll_recorder(
+            character_sheet,
+            pending.check_result,
+            pool=pool,
+            selected_consequence=_unwrap_consequence(pending),
+            check_type=check_type,
+        ),
+    )
+    if interaction is not None:
+        transaction.on_commit(lambda: send_outcome_text_to_non_web(interaction, location=room))
+    return interaction
+
+
 def _resolve_peril_via_pool(
     character_sheet: CharacterSheet,
     instance: ConditionInstance,
@@ -1457,8 +1602,9 @@ def _resolve_peril_via_pool(
     from world.checks.consequence_resolution import (  # noqa: PLC0415
         apply_resolution,
         resolve_pool_consequences,
-        select_consequence,
+        select_consequence_from_result,
     )
+    from world.checks.services import perform_check  # noqa: PLC0415
     from world.checks.types import ResolutionContext  # noqa: PLC0415
     from world.conditions.services import loss_of_self_terms, remove_condition  # noqa: PLC0415
 
@@ -1468,16 +1614,17 @@ def _resolve_peril_via_pool(
     if not death_permitted:
         candidates = [c for c in candidates if not c.character_loss]
 
-    # select_consequence + apply_resolution still operate on ObjectDB; walk
-    # back at the boundary (mirrors resolve_vitals_consequence).
+    # perform_check, select_consequence_from_result and apply_resolution still operate on
+    # ObjectDB; walk back at the boundary (mirrors resolve_vitals_consequence).
     character = character_sheet.character
-    pending = select_consequence(
+    check_result = perform_check(
         character,
         stage.resist_check_type,
         difficulty_points(stage.resist_difficulty_level),
-        candidates,
         extra_traits=loss_of_self_terms(instance.condition),
     )
+    pending = select_consequence_from_result(character, check_result, candidates)
+    _announce_peril_roll(character_sheet, stage.resist_check_type, pool, pending)
     apply_resolution(
         pending,
         ResolutionContext(character=character, source_character=source_character),
@@ -2141,11 +2288,14 @@ def resolve_vitals_consequence(  # noqa: PLR0913 - each param is a distinct cons
     *,
     extra_modifiers: int = 0,
     source_character: ObjectDB | None = None,  # noqa: OBJECTDB_PARAM
+    interaction: Interaction | None = None,
 ) -> PendingResolution:
     """Resolve one survivability consequence through the consequence-pool pipeline.
 
     Performs the check, selects a tier-matched + character-loss-filtered Consequence
-    from the pool, and applies its effects. Returns the PendingResolution.
+    from the pool, and applies its effects. Returns the PendingResolution. ``interaction``
+    is the row that reports the save: the wheel reaches everyone it reaches, and the
+    roller alone when it is None.
 
     This is the seam Task 5 uses to route knockout/wound/death through pools.
     """
@@ -2167,6 +2317,7 @@ def resolve_vitals_consequence(  # noqa: PLR0913 - each param is a distinct cons
         target_difficulty,
         consequences,
         extra_modifiers=extra_modifiers,
+        interaction=interaction,
     )
     apply_resolution(
         pending,
