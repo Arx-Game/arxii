@@ -72,11 +72,6 @@ from world.vitals.models import CharacterVitals
 # Her own total (her level term), and her total with the gloves and the buff (5 each).
 OWN = 9
 GEARED = 19
-OWN_STANDING = "Incompetent (rank 0), 50% toward Novice (rank 1)"
-# 19 is Novice (rank 1, starts at 18), 1 of its 8 points: 12.5%, shown as 12%.
-GEARED_STANDING = "Novice (rank 1), 12% toward Rank 2"
-# Trivial is 15 points: 15 of rank 0's 18 points.
-AGAINST_TRIVIAL = "against Incompetent (rank 0), 83% toward Novice (rank 1)"
 # The quarry face challenge is authored at level 1: its baseline, 18 points, where rank 1 starts.
 AGAINST_QUARRY_FACE = "against Novice (rank 1)"
 # Her capability from the approach's technique, and the gloves and the buff.
@@ -229,7 +224,7 @@ class HerOwnCheckCountsHerGear(_TheOldQuarry):
 
 
 class AGmCheckCountsHerGear(_TheOldQuarry):
-    """A Senior GM's ``gm check`` on her reads the same gear; the GM still sees no number."""
+    """A Senior GM's ``gm check`` on her reads the same gear and prints the shared text line."""
 
     def test_the_gm_check_rolls_her_geared_total(self) -> None:
         GMProfileFactory(account=self.account_of(self.ravenna), level=GMLevel.SENIOR)
@@ -238,10 +233,9 @@ class AGmCheckCountsHerGear(_TheOldQuarry):
         with rolls_seen() as rolls:
             told = self.telnet(self.ravenna, "gm check Ysmay Climbing=trivial")
 
-        self.assertIn("Ysmay: Climbing (Trivial) -> ", told)
         (roll,) = rolls
         self.assertEqual(roll.total_points, GEARED)
-        self.assertEqual(roll.standing_text, f"{GEARED_STANDING} {AGAINST_TRIVIAL}")
+        self.assertIn(result_text(roll, who="Ysmay"), told)
 
     def test_an_edge_still_moves_only_the_band(self) -> None:
         GMProfileFactory(account=self.account_of(self.ravenna), level=GMLevel.SENIOR)
@@ -252,9 +246,10 @@ class AGmCheckCountsHerGear(_TheOldQuarry):
                 self.ravenna, "gm check Ysmay Climbing=easy edge=a rope is already rigged"
             )
 
-        self.assertIn("Ysmay: Climbing (Easy) [edge -> Trivial: a rope is already rigged]", told)
         (roll,) = rolls
         self.assertEqual(roll.total_points, GEARED)
+        line = result_text(roll, who="Ysmay")
+        self.assertIn(f"{line} [edge -> Trivial: a rope is already rigged]", told)
 
 
 class AChallengeCountsHerGear(_TheOldQuarry):
