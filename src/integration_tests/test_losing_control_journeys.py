@@ -33,7 +33,7 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.constants import EffectType
 from world.checks.factories import CheckTypeFactory, ConsequenceEffectFactory, ConsequenceFactory
 from world.checks.services import perform_check
-from world.checks.test_helpers import force_check_outcome
+from world.checks.test_helpers import force_check_outcome, make_check_result
 from world.classes.factories import CharacterClassLevelFactory
 from world.combat.constants import (
     ActionCategory,
@@ -181,7 +181,7 @@ def knock_out(character) -> None:
 
 def _full_swing(*_args: object, **_kwargs: object) -> MagicMock:
     """A defence roll fixed at success level 0, which takes the swing at full strength."""
-    return MagicMock(success_level=0, outcome=None)
+    return make_check_result(0)
 
 
 @contextmanager
@@ -964,7 +964,7 @@ class MoonTrigger(_ControlLossCase):
 
 def _land_the_swing(*_args: object, **_kwargs: object):
     """The offence roll a declared or compelled attack makes, pinned to land."""
-    return MagicMock(success_level=2, outcome=None)
+    return make_check_result(2)
 
 
 class _CompelledMira(_ControlLossCase):

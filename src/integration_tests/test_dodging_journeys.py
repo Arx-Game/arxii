@@ -57,6 +57,7 @@ from world.areas.positioning.constants import CreatureTraversal
 from world.areas.positioning.factories import PositionFactory
 from world.areas.positioning.services import connect_positions, place_in_position, position_of
 from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import make_check_result
 from world.combat.constants import (
     OpponentTier,
     ParticipantStatus,
@@ -126,7 +127,7 @@ class RecordingRoll:
     def __call__(self, *_args: object, **kwargs: Any) -> MagicMock:
         self.calls.append(kwargs)
         level = self.levels.pop(0) if self.levels else 0
-        return MagicMock(success_level=level, outcome=None, chart=None)
+        return make_check_result(level)
 
     def extras(self) -> list[int]:
         return [call["extra_modifiers"] for call in self.calls]
@@ -150,7 +151,7 @@ class RollByCharacter(RecordingRoll):
 
 
 def _clean_hit(*args: object, **kwargs: object) -> MagicMock:
-    return MagicMock(success_level=2, outcome=None, chart=None)
+    return make_check_result(2)
 
 
 class _TheCellar(JourneyCase):
@@ -250,7 +251,7 @@ class _TheCellar(JourneyCase):
         return spawn_from_creature_template(self.encounter, template, position=at)
 
     def resolve(self, roll: RecordingRoll) -> None:
-        technique_roll = MagicMock(success_level=self.technique_level, outcome=None)
+        technique_roll = make_check_result(self.technique_level)
         with patch(
             "world.combat.services.movement_use.roll_technique", return_value=technique_roll
         ):

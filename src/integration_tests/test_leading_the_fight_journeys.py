@@ -19,7 +19,7 @@ from actions.types import ActionRef
 from integration_tests.harness import JourneyCase
 from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
 from world.checks.services import perform_check
-from world.checks.test_helpers import force_check_outcome
+from world.checks.test_helpers import force_check_outcome, make_check_result
 from world.combat.constants import ActionCategory, OpponentStatus, ParticipantStatus
 from world.combat.factories import (
     CombatEncounterFactory,
@@ -69,7 +69,7 @@ VOW_ANSWERS = "vow answers the mark!"
 
 def _flat_roll(*_args: object, **_kwargs: object) -> MagicMock:
     """A roll fixed at success level 0."""
-    return MagicMock(success_level=0)
+    return make_check_result(0)
 
 
 class MarkingATarget(JourneyCase):

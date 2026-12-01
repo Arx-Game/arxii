@@ -36,7 +36,7 @@ from integration_tests.test_defense_style_journeys import _TheYard
 from integration_tests.test_strike_journeys import _StrikeField
 from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
 from world.checks.services import perform_check
-from world.checks.test_helpers import force_check_outcome
+from world.checks.test_helpers import force_check_outcome, make_check_result
 from world.checks.types import CheckResult, ExtraTraitTerm
 from world.classes.factories import PathFactory
 from world.combat.constants import ActionCategory, ParticipantStatus
@@ -402,13 +402,13 @@ class _DefenseYard(_TheYard):
         def defence(character, *_args: object, **kwargs: object) -> MagicMock:
             if character.pk == fighter.pk:
                 rolled.append(dict(kwargs))
-            return MagicMock(success_level=0, outcome=None)
+            return make_check_result(0)
 
         self.blade()
         resolve_round(
             self.encounter,
             defense_check_fn=defence,
-            offense_check_fn=lambda *_a, **_k: MagicMock(success_level=2, outcome=None),
+            offense_check_fn=lambda *_a, **_k: make_check_result(2),
         )
         self.assertEqual(len(rolled), 1)
         return rolled[0]
@@ -481,7 +481,7 @@ class ReadingTheDefenseRoll(_DefenseYard):
         resolve_round(
             self.encounter,
             defense_check_fn=defence,
-            offense_check_fn=lambda *_a, **_k: MagicMock(success_level=2, outcome=None),
+            offense_check_fn=lambda *_a, **_k: make_check_result(2),
         )
         return {}
 
