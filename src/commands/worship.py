@@ -8,6 +8,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from commands.command import ArxCommand
+from world.items.constants import MeaningSignalKind
 from world.worship.constants import InvocationPieceSource
 
 if TYPE_CHECKING:
@@ -221,7 +222,8 @@ def _render_invocation_option(option: InvocationOption, *, detailed: bool) -> li
 
 def _render_worn(option: InvocationOption) -> list[str]:
     """The worn pieces carrying a facet the being favors, for ``invoke <being>`` (#4520):
-    what each means, whether it counts and the ease it gives."""
+    each by name, what it means and whether it counts. It prints no ease or difficulty
+    points (#5373)."""
     worn = option.worn
     if worn is None or not worn.pieces:
         return []
@@ -234,14 +236,12 @@ def _render_worn(option: InvocationOption) -> list[str]:
         else:
             head = f"    Worn: {piece.item_name} ({piece.facet_name}, favored)"
         if piece.counted:
-            reasons = ", ".join(
-                f"{signal.kind.replace('_', ' ')} {signal.points}"
+            reasons = "; ".join(
+                MeaningSignalKind(signal.kind).label.lower()
+                + (f", {signal.detail}" if signal.detail else "")
                 for signal in piece.meaning.signals
             )
-            lines.append(
-                f"{head}: {piece.points} points x {piece.ease_per_point} = eased {piece.ease}"
-                f"; {reasons}"
-            )
+            lines.append(f"{head}: counts; {reasons}" if reasons else f"{head}: counts")
         elif piece.points == 0 and piece.source != InvocationPieceSource.WORN:
             lines.append(f"{head}: not counting yet; a keepsake counts once its wait has passed")
         elif piece.points == 0:
@@ -250,11 +250,6 @@ def _render_worn(option: InvocationOption) -> list[str]:
             lines.append(
                 f"{head}: only the {worn.items_counted_max} pieces with the most meaning count"
             )
-    if worn.raw_ease > worn.ease:
-        lines.append(
-            f"    What you wear and carry eases at most {worn.ease_cap} "
-            f"(it would ease {worn.raw_ease})."
-        )
     if worn.earning_percent:
         lines.append(
             f"    Wearing these adds {worn.earning_percent}% to your earning rate with "
