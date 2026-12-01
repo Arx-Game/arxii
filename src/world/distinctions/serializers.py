@@ -96,15 +96,17 @@ def _generate_effect_text(effect: DistinctionEffect) -> str:
         return f"{sign}{effect.get_modifier_size_display()} {target_name}"
 
     scale = 10 if category_name == STAT_CATEGORY_NAME else 1
+    suffix = "%" if category_name in PERCENT_CATEGORY_NAMES else ""
+    return f"{_signed_values(effect, scale)}{suffix} {target_name}"
+
+
+def _signed_values(effect: DistinctionEffect, scale: int) -> str:
+    """The effect's number, or its per-rank numbers joined by "/", with a "+" when positive."""
     if effect.scaling_values:
         values = "/".join(str(int(value) // scale) for value in effect.scaling_values)
-        sign = "+" if effect.scaling_values[0] >= 0 else ""
-    else:
-        value = (effect.value_per_rank or 0) // scale
-        values = str(value)
-        sign = "+" if value >= 0 else ""
-    suffix = "%" if category_name in PERCENT_CATEGORY_NAMES else ""
-    return f"{sign}{values}{suffix} {target_name}"
+        return f"+{values}" if effect.scaling_values[0] >= 0 else values
+    value = (effect.value_per_rank or 0) // scale
+    return f"+{value}" if value >= 0 else str(value)
 
 
 class DistinctionListSerializer(serializers.ModelSerializer):
