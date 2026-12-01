@@ -58,6 +58,7 @@ import {
   restoreAllFeed,
   restoreDismissedFeed,
 } from '@/store/gameSlice';
+import { refreshActionOutcome } from '@/scenes/actionOutcome';
 import { useSceneInteractions, wsPayloadToInteraction } from '@/scenes/hooks/useSceneInteractions';
 import { useThreading, getThreadKey } from '@/scenes/hooks/useThreading';
 import type { Thread } from '@/scenes/hooks/useThreading';
@@ -1174,11 +1175,7 @@ export function GamePage() {
     onSuccess: (_result, variables) => {
       attachedActionGuard.current.succeed(variables.clientRequestId);
       setActionAttachment(null);
-      // No 'scene-messages' invalidation here (#2156 review fix): nothing in
-      // this codebase ever queries that key — the scene feed here is
-      // `useSceneInteractions`, which merges the WS-pushed interaction with no
-      // React Query cache to invalidate. The stale call was dead on arrival.
-      queryClient.invalidateQueries({ queryKey: ['pending-requests', sceneId] });
+      refreshActionOutcome(queryClient, sceneId ?? null, activeEntry?.character_id ?? null);
     },
     onError: (_error, variables) => {
       attachedActionGuard.current.fail(variables.clientRequestId);

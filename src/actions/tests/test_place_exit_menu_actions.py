@@ -8,7 +8,7 @@ from unittest.mock import DEFAULT, patch
 import uuid
 
 from django.db import connection
-from django.test import TestCase
+from django.test import TestCase, tag
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -338,6 +338,22 @@ class PlaceExitMenuActionTests(TestCase):
             assert self.post(self.go.key, values)["success"]
         moved.assert_called()
         assert self.actor.location == self.remote
+
+    @tag("regression")
+    def test_a_raw_exit_id_over_rest_is_refused_not_a_server_error(self):
+        """Regression for #5363. A REST traverse_exit with a bare exit id answered 500."""
+        response = self.client.post(
+            f"/api/actions/characters/{self.actor.pk}/dispatch/",
+            {
+                "ref": {"backend": "registry", "registry_key": self.go.key},
+                "kwargs": {"target": self.exit.pk},
+            },
+            format="json",
+        )
+        assert response.status_code == 200, response.data
+        assert not response.data["success"]
+        assert response.data["message"] == UNAVAILABLE
+        assert self.actor.location == self.room
 
     def test_active_persona_membership_and_stale_place_scope(self):
         values = self.wire("places", self.place)

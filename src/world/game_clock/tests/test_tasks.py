@@ -2,7 +2,7 @@
 
 from datetime import timedelta
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from django.utils import timezone
 
 from world.game_clock.tasks import (
@@ -370,6 +370,29 @@ class Scope6TaskRegistrationTests(TestCase):
         decay_summary = decay_all_conditions_tick()
         # Just assert it returned something truthy-typed without raising.
         self.assertIsNotNone(decay_summary)
+
+
+class AnimaRegenWithoutBlockingPropertyTests(TestCase):
+    """The daily regen task must not crash where the blocking property row is missing."""
+
+    @tag("regression")
+    def test_regen_treats_a_missing_blocking_property_as_nothing_blocked(self) -> None:
+        """Regression for #5363. The tick raised Property.DoesNotExist and the task failed."""
+        from world.magic.factories import CharacterAnimaFactory
+        from world.magic.models.anima import AnimaConfig
+        from world.magic.services.anima import anima_regen_tick
+
+        config = AnimaConfig.get_singleton()
+        config.daily_regen_amount = 3
+        config.save(update_fields=["daily_regen_amount"])
+        anima = CharacterAnimaFactory(current=0, maximum=10)
+
+        summary = anima_regen_tick()
+
+        anima.refresh_from_db()
+        self.assertEqual(summary.regenerated, 1)
+        self.assertEqual(summary.condition_blocked, 0)
+        self.assertEqual(anima.current, 3)
 
 
 class SpecCResonanceGainTaskRegistrationTests(TestCase):

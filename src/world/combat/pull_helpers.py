@@ -274,12 +274,16 @@ def pull_action_context(
     by one test at both ends.
     """
     from world.magic.services.magic_skills import cast_involved_trait_ids  # noqa: PLC0415
-    from world.magic.types.pull import PullActionContext as _PullActionContext  # noqa: PLC0415
+    from world.magic.types.pull import (  # noqa: PLC0415
+        PullActionContext as _PullActionContext,
+        involved_rooms,
+    )
 
     return _PullActionContext(
         combat_encounter=encounter,
         participant=participant,
         involved_techniques=(technique_id,),
+        involved_objects=involved_rooms(participant.character_sheet.character.db_location_id),
         involved_traits=_with_style_skill(
             participant.character_sheet, cast_involved_trait_ids(cast_check)
         ),
@@ -301,7 +305,10 @@ def pull_alone_context(participant: CombatParticipant) -> PullActionContext:
         cast_involved_trait_ids,
         resolve_cast_check,
     )
-    from world.magic.types.pull import PullActionContext as _PullActionContext  # noqa: PLC0415
+    from world.magic.types.pull import (  # noqa: PLC0415
+        PullActionContext as _PullActionContext,
+        involved_rooms,
+    )
 
     sheet = participant.character_sheet
     character = sheet.character
@@ -314,6 +321,7 @@ def pull_alone_context(participant: CombatParticipant) -> PullActionContext:
         combat_encounter=participant.encounter,
         participant=participant,
         involved_techniques=tuple(technique_ids),
+        involved_objects=involved_rooms(character.db_location_id),
         involved_traits=_with_style_skill(sheet, tuple(sorted(trait_ids))),
     )
 

@@ -171,36 +171,11 @@ class PullValidationError(InvalidImbueAmount):
             self.user_message = args[0]
 
 
-class ThreadNotInActionError(InvalidImbueAmount):
-    """A pulled thread whose anchor is not part of the action (#5347).
-
-    ``reason`` is the ``InapplicabilityReason`` value the pull panel shows for the same
-    thread, so the refusal and the panel name one cause.
-    """
-
-    user_message = "That thread is not part of this action."
-    _MESSAGES: ClassVar[dict[str, str]] = {
-        InapplicabilityReason.TRAIT_NOT_ROLLED: (
-            "This action does not roll the trait that thread is tied to."
-        ),
-        InapplicabilityReason.ANCHORED_ON_OTHER_TECHNIQUE: (
-            "That thread is tied to a different technique."
-        ),
-        InapplicabilityReason.LOCATION_MISMATCH: "You are not in that thread's sanctum.",
-    }
-
-    def __init__(self, reason: str) -> None:
-        message = self._MESSAGES.get(reason, type(self).user_message)
-        # The sentence is the exception's text too: a social pull's fizzle note reads it.
-        super().__init__(message)
-        self.reason = reason
-        self.user_message = message
-
-
 class CovenantRoleNotEngagedError(InvalidImbueAmount):
     """A COVENANT_ROLE Thread pull was attempted while no engaged membership matches."""
 
-    user_message = "You're not currently fulfilling this covenant role."
+    # The one sentence, shared with the pull picker's reason for the same thread.
+    user_message = InapplicabilityReason.COVENANT_ROLE_NOT_ENGAGED.label
 
 
 class WeavingUnlockMissing(MagicError):
@@ -312,6 +287,20 @@ class ProtagonismLockedError(CorruptionError):
     SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset(
         {"Character is currently locked from protagonism and cannot perform this action."},
     )
+
+
+#: What can refuse a declared pull when it is charged: a magic refusal (an anchor not in the
+#: action, a drained balance) or a character locked from protagonism.
+PULL_REFUSALS: tuple[type[MagicError] | type[ProtagonismLockedError], ...] = (
+    MagicError,
+    ProtagonismLockedError,
+)
+
+
+def pull_fizzle_note(refusal: MagicError | ProtagonismLockedError) -> str:
+    """The line a cast or action tells when its declared pull was refused at the charge: the
+    refusal's own player message, which every ``PULL_REFUSALS`` member carries (#5363)."""
+    return refusal.user_message or "The thread pull fizzled."
 
 
 # =============================================================================

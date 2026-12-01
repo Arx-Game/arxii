@@ -48,9 +48,13 @@ class CmdTreatCondition(ArxCommand):
 
     def _execute(self) -> None:
         caller = self.caller
-        args = (self.args or "").strip().split()
-        if not args:
-            raise CommandError(_NO_ARGS_MSG)
+        args = self.require_args(_NO_ARGS_MSG)
+        # The name is everything but a trailing number (#5363): a character's name may be
+        # more than one word. ``search_or_raise`` is then the one lookup, as for any command.
+        target_name, _, candidate_number = args.rpartition(" ")
+        if not candidate_number.isdigit() or not target_name.strip():
+            target_name, candidate_number = args, ""
+        target_name = target_name.strip()
 
         scene = get_active_scene(caller.location)
         if scene is None:
@@ -61,7 +65,6 @@ class CmdTreatCondition(ArxCommand):
             raise CommandError(_NO_IDENTITY_MSG)
         initiator_persona = active_persona_for_sheet(helper_sheet)
 
-        target_name = args[0]
         target = self.search_or_raise(target_name)
         target_sheet = target.sheet_data
         if target_sheet is None:
@@ -73,12 +76,12 @@ class CmdTreatCondition(ArxCommand):
             self.msg(_NO_CANDIDATES_MSG)
             return
 
-        if len(args) == 1:
+        if not candidate_number:
             self._list_candidates(candidates, target_persona)
             return
 
         try:
-            index = int(args[1]) - 1
+            index = int(candidate_number) - 1
             candidate = candidates[index]
         except (ValueError, IndexError):
             raise CommandError(_INVALID_CANDIDATE_MSG) from None

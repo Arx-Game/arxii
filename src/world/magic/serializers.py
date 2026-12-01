@@ -3909,6 +3909,8 @@ class ApplicablePullsRequestSerializer(serializers.Serializer):
     effect_type_id = serializers.IntegerField(required=False, allow_null=True)
     target_persona_id = serializers.IntegerField(required=False, allow_null=True)
     scene_id = serializers.IntegerField(required=False, allow_null=True)
+    # #5363: a social action's pull charges no Gift thread, so its picker does not offer one.
+    exclude_gift = serializers.BooleanField(required=False, default=False)
 
     def validate_character_sheet_id(self, value: int) -> CharacterSheet:
         """Resolve + ownership-check the caller-supplied character_sheet_id."""
@@ -3919,14 +3921,20 @@ class ApplicablePullsRequestSerializer(serializers.Serializer):
 class ThreadApplicabilitySerializer(serializers.Serializer):
     """One row in the applicable-pulls response.
 
-    Response shape: ``{thread_id, applicable, inapplicable_reason}``.
-    ``inapplicable_reason`` is null when ``applicable`` is true.
+    Response shape: ``{thread_id, applicable, inapplicable_reason, inapplicable_reason_label}``.
+    Both reason fields are null when ``applicable`` is true. The code is for logic; the label
+    is the sentence the picker shows, the same one a refused cast names.
     """
 
     thread_id = serializers.IntegerField(source="thread.pk")
     applicable = serializers.BooleanField()
     inapplicable_reason = serializers.CharField(
         source="reason",
+        allow_null=True,
+        required=False,
+    )
+    inapplicable_reason_label = serializers.CharField(
+        source="reason_label",
         allow_null=True,
         required=False,
     )

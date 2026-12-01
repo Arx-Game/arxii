@@ -72,6 +72,7 @@ from world.magic.factories import (
     ResonanceFactory,
     TechniqueFactory,
     TechniqueStyleFactory,
+    ThreadFactory,
     ThreadPullCostFactory,
     ThreadPullEffectFactory,
     ThreadWeavingUnlockFactory,
@@ -256,7 +257,7 @@ class CastingWithATechniqueSkill(JourneyCase):
         self.assertEqual(panel.status_code, status.HTTP_200_OK, panel.data)
         row = next(r for r in panel.data if r["thread_id"] == thread.pk)
         self.assertFalse(row["applicable"])
-        self.assertEqual(row["inapplicable_reason"], "trait_not_rolled")
+        self.assertEqual(row["inapplicable_reason"], "anchored_on_other_trait")
 
         cast = client.post(
             "/api/action-requests/cast/",
@@ -271,7 +272,7 @@ class CastingWithATechniqueSkill(JourneyCase):
 
         self.assertEqual(cast.status_code, status.HTTP_400_BAD_REQUEST, cast.data)
         self.assertEqual(
-            cast.data["detail"], "This action does not roll the trait that thread is tied to."
+            cast.data["detail"], "This thread is tied to a skill or stat this roll does not use."
         )
         balance = CharacterResonance.objects.get(character_sheet=sheet, resonance=resonance)
         self.assertEqual(balance.balance, 10)
@@ -383,13 +384,29 @@ class FlirtingWithATechniqueSkill(JourneyCase):
         self.assertIsNone(result["fizzle_note"])
         self.assertEqual(self.balance(), 9)
 
+    @tag("regression")
+    def test_a_covenant_thread_she_is_not_fulfilling_fizzles_with_its_own_line(self) -> None:
+        """Regression for #5363. The fizzle note read the exception's text, which this refusal
+        does not carry, so it said the general fizzle line."""
+        thread = ThreadFactory(
+            owner=self.ysmay.sheet_data, resonance=self.resonance, as_covenant_role_thread=True
+        )
+
+        result = self.flirt_with_a_pull_on(thread)
+
+        self.assertEqual(
+            result["fizzle_note"], "You're not currently fulfilling this covenant role."
+        )
+        self.assertEqual(self.balance(), 10)
+
     def test_thread_on_a_skill_the_flirt_does_not_roll_fizzles(self) -> None:
         thread = self.thread_on(SkillFactory())
 
         result = self.flirt_with_a_pull_on(thread)
 
         self.assertEqual(
-            result["fizzle_note"], "This action does not roll the trait that thread is tied to."
+            result["fizzle_note"],
+            "This thread is tied to a skill or stat this roll does not use.",
         )
         self.assertEqual(self.balance(), 10)
 

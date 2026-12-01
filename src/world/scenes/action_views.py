@@ -21,6 +21,7 @@ from rest_framework.response import Response
 from actions.registry import get_action
 from actions.types import TargetType
 from world.conditions.constants import TARGET_EFFECT_ALTERATION, TARGET_EFFECT_CONDITION
+from world.conditions.exceptions import TreatmentError
 from world.magic.exceptions import MagicError
 from world.magic.serializers_substance import CallUpOfferSerializer
 from world.magic.types.pull import CastPullDeclaration
@@ -365,7 +366,10 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
         target_effect, target_effect_type = self._resolve_treatment_target_effect(serializer)
 
         from world.conditions.models import TreatmentTemplate  # noqa: PLC0415
-        from world.conditions.services import get_treatment_candidates  # noqa: PLC0415
+        from world.conditions.services import (  # noqa: PLC0415
+            get_treatment_candidates,
+            treatment_refusal,
+        )
 
         treatment = get_object_or_404(TreatmentTemplate, pk=treatment_id)
         candidates = get_treatment_candidates(
@@ -382,8 +386,21 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
             None,
         )
         if matched_candidate is None:
+            # The real gate that refuses this pair names its own reason (#5363); the general
+            # line is only for a pair no gate refuses, such as an effect already settled.
+            refusal = treatment_refusal(
+                treatment,
+                target_effect,
+                initiator_persona.character_sheet,
+                target_persona.character_sheet,
+                scene,
+            )
             raise DRFValidationError(
-                {"treatment": "That treatment is not available for this target in this scene."}
+                {
+                    "detail": refusal.user_message
+                    if refusal is not None
+                    else "That treatment is not available for this target in this scene."
+                }
             )
         return treatment, target_effect, target_effect_type, matched_candidate
 
@@ -741,7 +758,7 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
             )
         except SceneActionRequest.DoesNotExist:
             return Response(
-                {"detail": "Pending action request not found."},
+                {"detail": "That offer has ended."},
                 status=status.HTTP_404_NOT_FOUND,
             )
 
@@ -758,6 +775,10 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
                 {"detail": _respond_error_detail(exc)},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        except TreatmentError as exc:
+            # A treatment the gates refuse at acceptance names its own reason, and the offer
+            # stays open (#5363).
+            return Response({"detail": exc.user_message}, status=status.HTTP_400_BAD_REQUEST)
 
         action_request.refresh_from_db()
         response_data = SceneActionRequestSerializer(action_request).data

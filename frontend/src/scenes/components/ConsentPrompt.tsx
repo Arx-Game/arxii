@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { ShieldAlert, Check, X } from 'lucide-react';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import {
   Select,
@@ -22,6 +23,7 @@ import type {
   PendingActionTarget,
   StakesSummary,
 } from '../actionTypes';
+import { extractErrorMessage } from '@/lib/errors';
 import { sceneFeedSceneKey } from '@/scenes/sceneFeedCache';
 
 interface Props {
@@ -49,6 +51,7 @@ const RESIST_EFFORT_OPTIONS = [
 interface ConsentCardProps {
   initiatorName: string;
   actionKey: string;
+  actionName: string;
   techniqueName?: string | null;
   /** What an Anima ritual will do to your fatigue; blank when it does nothing (#5181). */
   ritualPartnerEffect?: string;
@@ -71,6 +74,7 @@ interface ConsentCardProps {
 function ConsentCard({
   initiatorName,
   actionKey,
+  actionName,
   techniqueName,
   ritualPartnerEffect,
   strainCommitment,
@@ -148,7 +152,7 @@ function ConsentCard({
           <p className="text-sm font-medium">
             <span className="font-semibold">{initiatorName}</span> wants to use{' '}
             <span className="font-semibold">
-              {actionKey}
+              {actionName}
               {techniqueName ? ` (${techniqueName})` : ''}
             </span>{' '}
             on your character.
@@ -250,6 +254,14 @@ export function ConsentPrompt({ sceneId }: Props) {
   // Primary requests: key = `req-${id}`, targets: key = `target-${action_target_id}`
   const [resistEffort, setResistEffort] = useState<Record<string, string>>({});
 
+  // A refused answer (an offer that lapsed while this page was out of date) shows the server's
+  // own sentence, which `respondToRequest` carries on the error, and reads the list again so
+  // the offer drops (#5363). The one place both kinds of answer end up on a refusal.
+  function answerRefused(err: Error, listKey: readonly string[]) {
+    toast.error(extractErrorMessage(err));
+    queryClient.invalidateQueries({ queryKey: listKey });
+  }
+
   const { data } = useQuery({
     queryKey: ['pending-requests', sceneId],
     queryFn: () => fetchPendingRequests(sceneId),
@@ -278,6 +290,7 @@ export function ConsentPrompt({ sceneId }: Props) {
         queryKey: sceneFeedSceneKey(sceneId),
       });
     },
+    onError: (err: Error) => answerRefused(err, ['pending-requests', sceneId]),
   });
 
   const { data: targetData } = useQuery({
@@ -316,6 +329,7 @@ export function ConsentPrompt({ sceneId }: Props) {
         queryKey: sceneFeedSceneKey(sceneId),
       });
     },
+    onError: (err: Error) => answerRefused(err, ['pending-targets', sceneId]),
   });
 
   const requests = data?.results ?? [];
@@ -333,6 +347,7 @@ export function ConsentPrompt({ sceneId }: Props) {
             key={req.id}
             initiatorName={req.initiator_name}
             actionKey={req.action_key}
+            actionName={req.action_name}
             techniqueName={req.technique_name}
             ritualPartnerEffect={req.ritual_partner_effect}
             strainCommitment={req.strain_commitment}
@@ -368,6 +383,7 @@ export function ConsentPrompt({ sceneId }: Props) {
             key={`target-${t.action_target_id}`}
             initiatorName={t.initiator_name}
             actionKey={t.action_key}
+            actionName={t.action_name}
             techniqueName={t.technique_name}
             ritualPartnerEffect={t.ritual_partner_effect}
             strainCommitment={t.strain_commitment}

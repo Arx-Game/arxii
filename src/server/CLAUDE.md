@@ -110,8 +110,26 @@ action dispatch (travel, a servant fetch, a meal or bath) runs on a web thread, 
 code imports `delay` and `cancel` from `server/reactor_timers.py`. Off the reactor
 thread both are queued with `reactor.callFromThread`, and `delay` returns None, so a
 callback that may be stopped also checks a token. `commands/evennia_overrides/
-cmdset_handler.py` calls `reactor.callLater` directly and no typeclass installs it.
-Tests: `server/tests/test_web_timers_reactor_thread.py`.
+cmdset_handler.py` calls `reactor.callLater` directly and no typeclass installs it (it
+re-sends the commands frame on a cmdset change, #108; if it is ever installed, arm its timer
+through `reactor_timers.delay`). The Sentry log observer
+(`evennia_extensions/observability/sentry_twisted.py`) runs on whichever thread logged the
+error, so off the reactor thread it queues its flush timer with `reactor.callFromThread`
+(#5363). Tests: `server/tests/test_web_timers_reactor_thread.py`,
+`evennia_extensions/observability/tests/test_sentry_twisted.py`.
+
+## A browser close with no status code ends the session (#5363)
+
+The web client's "Disconnect Character" calls `WebSocket.close()` with no argument, which
+sends a close frame with an empty body. Evennia's `WebSocketClient.onClose` ends the session
+only for codes 1000 and 1001 and keeps any other code as a dropped link (so a reconnect can
+reuse the old session). An empty close reached that branch, so the Portal never told the
+Server: the character stayed logged in and left only when the Server next wrote to the dead
+socket, for example another player's pose in the room. `SecureWebSocketClient.onClose`
+(`portal/secure_websocket.py`) reports a clean close with no code as 1000. A 4000 wake-resume
+close and a 1006 drop still keep the session. This is Portal-loaded code: a full Portal
+restart is required, and the deploy fingerprint covers `src/server/portal`. Tests:
+`server/portal/tests/test_websocket_close.py`.
 
 ## The web port closes before a reloading Server's main loop ends (#5364)
 

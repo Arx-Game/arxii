@@ -8,7 +8,7 @@ synchronously so tests don't need a real reactor tick.
 
 from unittest.mock import patch
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from evennia_extensions.factories import CharacterFactory, ObjectDBFactory, RoomProfileFactory
 from world.areas.factories import AreaFactory
@@ -130,6 +130,28 @@ class PrepareMealBathTests(TestCase):
             result = prepare_meal(self.char)
             self.assertTrue(result)
             self.assertEqual(mock_echo.call_count, 2)
+
+    @tag("regression")
+    def test_servant_lines_use_the_servants_name_and_a_lowercase_you(self):
+        """Regression for #5363. The lines the actor reads named the servant "<name> @ room N"
+        and wrote "laid out for You" with a capital in the middle of the sentence."""
+        with (
+            patch("world.npc_services.servant_ambience.delay", side_effect=_immediate_delay),
+            patch(
+                "world.npc_services.servant_ambience.find_servant",
+                return_value=self.servant,
+            ),
+            patch.object(self.char, "msg") as mock_msg,
+        ):
+            prepare_meal(self.char)
+        lines = [str(call) for call in mock_msg.call_args_list]
+        self.assertEqual(len(lines), 2, lines)
+        servant_name = self.servant.functionary.display_name
+        for line in lines:
+            self.assertIn(servant_name, line)
+            self.assertNotIn("@ room", line)
+        self.assertIn("laid out for you.", lines[1])
+        self.assertIn("prepare a meal for you.", lines[0])
 
     def test_prepare_bath_recovers_fatigue(self):
         from actions.constants import ActionCategory

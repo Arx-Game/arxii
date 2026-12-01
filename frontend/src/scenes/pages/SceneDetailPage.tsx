@@ -60,7 +60,7 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from '@/components/ui/accordion';
-import { sceneFeedSceneKey } from '@/scenes/sceneFeedCache';
+import { refreshActionOutcome } from '@/scenes/actionOutcome';
 
 function EncounterChooser({
   encounters,
@@ -299,8 +299,7 @@ export function SceneDetailPage() {
     onSuccess: (_result, variables) => {
       attachedActionGuard.current.succeed(variables.clientRequestId);
       setActionAttachment(null);
-      queryClient.invalidateQueries({ queryKey: sceneFeedSceneKey(id) });
-      queryClient.invalidateQueries({ queryKey: ['pending-requests', id] });
+      refreshActionOutcome(queryClient, id, activeEntry?.character_id ?? null);
     },
     onError: (_error, variables) => {
       attachedActionGuard.current.fail(variables.clientRequestId);

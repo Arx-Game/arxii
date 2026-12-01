@@ -2136,8 +2136,9 @@ class TreatingAPlaceCondition(_GettingClearCase):
         # Neither is told that anything eased.
         self.assertNotIn("Your treatment succeeds.", told)
         self.assertNotIn(" eases", told)
+        # The patient is told the treatment failed (#5363), and nothing says it eased.
         theirs = "\n".join(self.heard(sefa, since))
-        self.assertNotIn("treats you with", theirs)
+        self.assertIn("Hollis treats you with Quiet Hearth. The treatment fails.", theirs)
         self.assertNotIn(" eases", theirs)
 
     def test_the_healing_tells_both_of_them_what_it_eased(self) -> None:
@@ -2260,6 +2261,8 @@ class TreatingAPlaceCondition(_GettingClearCase):
         self.assertEqual(offer.status, ActionRequestStatus.RESOLVED)
         self.assertIsNone(offer.target_condition_instance_id)
         self.assertEqual(offer.target_condition_name, self.pulled.name)
+        # The deletion settled this very offer; it is not another healer's lapsed one (#5363).
+        self.assertNotTold(self.healer, "has ended")
 
     def test_a_treat_offer_that_misses_tells_nobody_it_eased(self) -> None:
         self.seed_social_engagement()

@@ -29875,6 +29875,8 @@ export interface components {
       effect_type_id?: number | null;
       target_persona_id?: number | null;
       scene_id?: number | null;
+      /** @default false */
+      exclude_gift: boolean;
     };
     /**
      * @description * `any` - Any path
@@ -52615,6 +52617,8 @@ export interface components {
       readonly target_name: string;
       /** @description Key identifying the action type (e.g., 'intimidate', 'persuade') */
       action_key?: string;
+      /** @description Player-facing name of the action (the consent prompt's "wants to use X"). */
+      readonly action_name: string;
       /** @description Data-driven action template if applicable */
       action_template?: number | null;
       /** @description Technique used for this action, if any */
@@ -52731,6 +52735,8 @@ export interface components {
       readonly initiator_name: string;
       readonly scene: number;
       readonly action_key: string;
+      /** @description Player-facing name of the action (mirrors the request serializer). */
+      readonly action_name: string;
       readonly action_template: number | null;
       readonly technique: number | null;
       /** @description Human label for the enhancing technique (mirrors the request serializer). */
@@ -56361,13 +56367,15 @@ export interface components {
     /**
      * @description One row in the applicable-pulls response.
      *
-     *     Response shape: ``{thread_id, applicable, inapplicable_reason}``.
-     *     ``inapplicable_reason`` is null when ``applicable`` is true.
+     *     Response shape: ``{thread_id, applicable, inapplicable_reason, inapplicable_reason_label}``.
+     *     Both reason fields are null when ``applicable`` is true. The code is for logic; the label
+     *     is the sentence the picker shows, the same one a refused cast names.
      */
     ThreadApplicability: {
       thread_id: number;
       applicable: boolean;
       inapplicable_reason?: string | null;
+      inapplicable_reason_label?: string | null;
     };
     /** @description Response serializer for GET /api/magic/thread-hub-summary/. */
     ThreadHubSummary: {

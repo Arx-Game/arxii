@@ -892,6 +892,24 @@ thread on any of them joins the cast's applicable threads, both as a passive tie
 a declared pull. A social action passes its template check plus the technique term, because that
 is what it rolls; its declared pull is charged by `_charge_social_pull` against the same traits.
 
+**The picker and the charge share one anchor rule (#5363).** `compute_thread_applicability`
+(the `POST /api/magic/applicable-pulls/` picker) asks `_anchor_in_action` over the context the
+charge builds: `pull_action_context` while the caster is in a live fight, `cast_pull_context`
+(`techniques.py`) otherwise. `cast_pull_context` is the one builder of a cast's action for the
+charge, the cast's applicable threads and the picker: it carries the technique, the traits the
+cast rolls and the caster's room, so a SANCTUM thread in her own sanctum is in the action on all
+three. Every builder (the cast's, the fight's two, the social charge's and the picker's no-technique
+context) sets the caster's room through `involved_rooms` (`world/magic/types/pull.py`), so a
+SANCTUM thread in her own sanctum is in the action everywhere. With no technique in the request
+the roll is unknown, so a TRAIT thread is not judged. A social action's picker sends
+`exclude_gift`, and the picker then excludes `SOCIAL_PULL_EXCLUDED_KINDS` (a Gift thread), the
+same set the social charge and the pull preview read.
+`anchor_refusal_reason` names why a thread is out (technique, trait, an unfulfilled covenant
+role, a sanctum she is not in, or not part of the action): the picker returns its value as the row's reason and its label
+as `inapplicable_reason_label`, and the charge refuses the pull with the label
+(`PullValidationError`; `CovenantRoleNotEngagedError`'s message is the same label), so a player
+reads one cause in both places.
+
 **Character creation.** The Anima Check skill pick excludes skills whose trait category is MAGIC
 (`compute_magic_errors` through `magic_category_skills()`, and the `AnimaCheckStep` options), so a
 magic skill is never counted twice on a cast. Existing characters keep the skill they picked. Since
@@ -3358,20 +3376,6 @@ currently `1.0`) is a flagged tuning placeholder for playtest. No-op (returns
 `base_scaled` unchanged) when no Court leader is resolvable, the target has no
 `CharacterSheet`, regard is 0, or the polarity doesn't match.
 
-**The pull panel and the cast ask one question (#5347).** With a technique in context,
-`compute_thread_applicability` builds the cast's own `PullActionContext` with
-`cast_pull_action_context` (`world/magic/services/cast_threads.py`: the technique and its
-prerequisites, the traits its check rolls, the room she casts in), the same function the scene
-cast's charge (`_charge_cast_pull`) and its power threads use, and asks
-`pull_anchor_refusal` (`world/magic/services/resonance.py`), the test
-`_validate_pull_threads_for_commit` applies. A thread the cast would refuse is shown as not
-usable with the cast's reason (`TRAIT_NOT_ROLLED`, `ANCHORED_ON_OTHER_TECHNIQUE`,
-`ROLE_NOT_ENGAGED`, `LOCATION_MISMATCH`), and a pull that names one anyway is refused with
-`ThreadNotInActionError`, whose sentence names that reason ("This action does not roll the
-trait that thread is tied to.") instead of "Invalid imbue amount.". Before this the panel
-offered every TRAIT and SANCTUM thread, and the scene cast's charge left out the room, so a
-sanctum thread was refused even in its sanctum.
-
 **Picker signal** — `compute_thread_applicability` (`world/magic/services/pull_applicability.py`,
 the `POST /api/magic/applicable-pulls/` combat-UI picker; this module's own
 `PullActionContext` is a distinct, caller-supplied dataclass from
@@ -5181,7 +5185,10 @@ row passing the SL gate, finds the matching `ConditionInstance` (or
 `PendingAlteration`) on each resolved target via `_condition_matches_treatment`,
 resolves bond threads when `requires_bond`, and calls `perform_treatment` with
 `skip_engagement_gate=True`. Treatment exceptions are caught — a treatment no-op
-does not abort the cast. Every refusal is told to the caster with the exception's
+does not abort the cast. A treatment whose roll fails is told too (#5363): `tell_treatment_failed`
+(`world/magic/services/place_conditions.py`, beside `tell_treatment_eased`) sends the caster and
+the patient a line the same way, keyed on `TreatmentOutcome.failed`.
+Every refusal is told to the caster with the exception's
 `user_message` once the cast commits (#3771): a party who is not in the scene, a second
 attempt, a resonance cost the caster cannot pay, or a required bond the caster lacks. Anima is
 never one of those refusals (#5023, see "A treatment's anima cost" below). A target that
@@ -5200,9 +5207,12 @@ the gate, as does a patient who has posed, cast or fought.
 `accumulate_soulfray`). It is lethal only inside a lethal fight; elsewhere `deduct_anima` takes
 what the healer has and the empty pool alone drives the Soulfray gain. A combat cast performs its
 treatments inside `resolve_fn`, where `use_technique` holds `cast_shortfall_scope`: the charge only
-deducts, and the shortfall joins the cast's one Soulfray accrual. A standalone cast performs its
-treatments after `use_technique`, so each charge accrues on its own, as the scene `treat` path
-does. The scene `treat` path asks for no Soulfray confirmation.
+deducts, and the shortfall joins the cast's one Soulfray accrual. A standalone cast does the
+same (#5363): `cast_services._resolve_cast` runs what the cast does to its targets
+(`_apply_cast_effects`: conditions, treatments, vow payloads, removals) through its `after_roll`
+hook, inside `use_technique`'s resolution, so the cast and its treatments draw the Soulfray stage
+once and the caster reads one reveal. Only the scene `treat` path, which has no cast, accrues the
+charge on its own. The scene `treat` path asks for no Soulfray confirmation.
 
 **Cast pipeline ordering:** `apply_technique_treatments` fires AFTER
 `apply_technique_conditions` + `apply_signature_bonus_conditions` and BEFORE

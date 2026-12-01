@@ -11,10 +11,11 @@ in production").
 from typing import Any
 from unittest.mock import patch
 
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, tag
 import sentry_sdk
 from sentry_sdk.integrations.dedupe import DedupeIntegration
 from twisted.logger import Logger, LoggingFile, LogLevel, globalLogPublisher
+from twisted.python import threadable
 
 FAKE_DSN = "https://examplePublicKey@o0.ingest.sentry.invalid/0"
 
@@ -165,9 +166,13 @@ class MultiLineBurstTests(SimpleTestCase):
         # makes "the lines of one _log call" a well-defined group.
         self.clock = Clock()
         self.clock.running = True
-        patcher = patch("twisted.internet.reactor", self.clock)
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        # These tests run on the reactor's own thread.
+        for patcher in (
+            patch("twisted.internet.reactor", self.clock),
+            patch.object(threadable, "ioThread", threadable.getThreadID()),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
 
         self.observer = sentry_log_observer
         globalLogPublisher.addObserver(self.observer)
@@ -338,5 +343,62 @@ class BurstWithoutAReactorTests(SimpleTestCase):
 
         evennia_logger.log_err("portal lost its server connection")
 
+        self.assertEqual(len(self.events), 1)
+        self.assertIn("at_post_login", self.events[0]["extra"]["evennia_log_line"])
+
+
+class BurstFlushFromAWebThreadTests(SimpleTestCase):
+    """A log call on a web pool thread hands its flush to the reactor thread (#5363)."""
+
+    def setUp(self) -> None:
+        from twisted.internet.task import Clock
+
+        from evennia_extensions.observability.sentry_twisted import sentry_log_observer
+
+        self.events: list[dict[str, Any]] = []
+        sentry_sdk.init(
+            dsn=FAKE_DSN,
+            transport=self.events.append,
+            default_integrations=False,
+            integrations=[DedupeIntegration()],
+        )
+        self.clock = Clock()
+        self.clock.running = True
+        self.queued: list = []
+        self.clock.callFromThread = lambda call, *args: self.queued.append((call, args))
+        for patcher in (
+            patch("twisted.internet.reactor", self.clock),
+            patch.object(threadable, "ioThread", -1),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.observer = sentry_log_observer
+        globalLogPublisher.addObserver(self.observer)
+
+    def tearDown(self) -> None:
+        globalLogPublisher.removeObserver(self.observer)
+        sentry_sdk.get_global_scope().set_client(None)
+
+    @tag("regression")
+    def test_a_truncated_traceback_logged_on_a_web_thread_is_flushed_by_the_reactor(self) -> None:
+        """Regression for #5363. The web thread armed the flush timer on the reactor itself.
+
+        The reactor's timer list is not thread safe, and a timer armed off its thread does
+        not wake it, so the flush could fire late or race the reactor. The web thread now
+        queues the arming with ``callFromThread`` and the reactor thread arms it.
+        """
+        from evennia.utils import logger as evennia_logger
+
+        evennia_logger.log_err(
+            "Traceback (most recent call last):\n"
+            '  File "/opt/arxii/src/typeclasses/accounts.py", line 494, in at_post_login'
+        )
+
+        self.assertEqual(
+            len(self.clock.getDelayedCalls()), 0, "the web thread armed a timer on the reactor"
+        )
+        for call, args in self.queued:
+            call(*args)
+        self.clock.advance(0)
         self.assertEqual(len(self.events), 1)
         self.assertIn("at_post_login", self.events[0]["extra"]["evennia_log_line"])

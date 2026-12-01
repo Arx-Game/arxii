@@ -65,6 +65,16 @@ interface Token {
 // Pattern for color codes: |r, |[123], etc. and |n for reset
 const COLOR_START_RE = /\|(\[(\d{1,3})\]|([a-zA-Z]))/g;
 const COLOR_RESET_RE = /\|n/g;
+// Evennia's own xterm256 forms: |RGB (each digit 0-5) and |=a greyscale are foregrounds. The
+// background forms |[RGB, |[=a and |[r are not drawn, so they are removed before parsing; the
+// lookahead leaves the |[123] indexed form above alone.
+const EVENNIA_FG_RE = /\|([0-5])([0-5])([0-5])/g;
+const EVENNIA_GREY_RE = /\|=([a-z])/g;
+const EVENNIA_BG_RE = /\|\[(?:[0-5]{3}(?!\d*\])|=[a-z]|[a-zA-Z])/g;
+// Evennia's escape: || is one literal bar. It is held as a private-use character while the text
+// is read, so it cannot start a code, and put back as a bar in the segments.
+const ESCAPED_BAR_RE = /\|\|/g;
+const ESCAPED_BAR = '\uE000';
 const BOLD_RE = /\*\*/g;
 const STRIKE_RE = /~~/g;
 const URL_RE = /https?:\/\/[^\s<>"{}|\\^`[\]]+/g;
@@ -83,10 +93,38 @@ function collectColorTokens(text: string, tokens: Token[]): void {
     }
   }
 
+  for (const [re, toHex] of [
+    [EVENNIA_FG_RE, cubeHex],
+    [EVENNIA_GREY_RE, greyHex],
+  ] as const) {
+    re.lastIndex = 0;
+    while ((m = re.exec(text)) !== null) {
+      tokens.push({
+        kind: 'colorStart',
+        start: m.index,
+        end: m.index + m[0].length,
+        hex: toHex(m),
+      });
+    }
+  }
+
   COLOR_RESET_RE.lastIndex = 0;
   while ((m = COLOR_RESET_RE.exec(text)) !== null) {
     tokens.push({ kind: 'colorReset', start: m.index, end: m.index + m[0].length });
   }
+}
+
+/** The hex of an Evennia `|RGB` match: a cell of the 6x6x6 cube, xterm index 16 + 36r + 6g + b. */
+function cubeHex(m: RegExpExecArray): string | undefined {
+  return xtermToHex(16 + 36 * Number(m[1]) + 6 * Number(m[2]) + Number(m[3]));
+}
+
+/** The hex of an Evennia `|=a` match: a is black, z is white, b to y are xterm 232 to 255. */
+function greyHex(m: RegExpExecArray): string | undefined {
+  const letter = m[1];
+  if (letter === 'a') return xtermToHex(16);
+  if (letter === 'z') return xtermToHex(231);
+  return xtermToHex(134 + letter.charCodeAt(0));
 }
 
 /** The hex a `|[123]` or `|r` match resolves to, or undefined if it names no color. */
@@ -426,7 +464,8 @@ function buildSegments(text: string, ranges: Range[]): Segment[] {
  * inside it, italics take what bold and strikethrough left, colors and links
  * skip anything already claimed.
  */
-export function parseFormattedContent(text: string): Segment[] {
+export function parseFormattedContent(raw: string): Segment[] {
+  const text = removeSilentCodes(raw.replace(ESCAPED_BAR_RE, ESCAPED_BAR));
   if (!text) return [];
 
   const tokens = collectTokens(text);
@@ -439,7 +478,42 @@ export function parseFormattedContent(text: string): Segment[] {
   matchColorRanges(tokens, text, consumed, ranges);
   matchLinkRanges(tokens, consumed, ranges);
 
-  return buildSegments(text, ranges);
+  return buildSegments(text, ranges).map(restoreBars);
+}
+
+/**
+ * Remove the codes that draw nothing, wherever they sit, before any span is read.
+ *
+ * Those are the background codes, and a reset with no colour open before it. Taking them out
+ * first means a code inside bold, italic or a link label goes too, instead of showing as raw
+ * text because the span owns that stretch.
+ */
+function removeSilentCodes(text: string): string {
+  const withoutBackgrounds = text.replace(EVENNIA_BG_RE, '');
+  const colorTokens: Token[] = [];
+  collectColorTokens(withoutBackgrounds, colorTokens);
+  colorTokens.sort((a, b) => a.start - b.start);
+  let open = false;
+  let result = '';
+  let from = 0;
+  for (const token of colorTokens) {
+    if (token.kind === 'colorStart') {
+      open = true;
+    } else if (open) {
+      open = false;
+    } else {
+      result += withoutBackgrounds.slice(from, token.start);
+      from = token.end;
+    }
+  }
+  return result + withoutBackgrounds.slice(from);
+}
+
+function restoreBars(segment: Segment): Segment {
+  const content = segment.content.replaceAll(ESCAPED_BAR, '|');
+  return segment.type === 'link'
+    ? { ...segment, content, url: segment.url.replaceAll(ESCAPED_BAR, '||') }
+    : { ...segment, content };
 }
 
 /**

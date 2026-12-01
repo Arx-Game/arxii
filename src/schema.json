@@ -48688,6 +48688,9 @@ components:
         scene_id:
           type: integer
           nullable: true
+        exclude_gift:
+          type: boolean
+          default: false
       required:
       - character_sheet_id
     AppliesToEnum:
@@ -93897,6 +93900,11 @@ components:
           type: string
           description: Key identifying the action type (e.g., 'intimidate', 'persuade')
           maxLength: 100
+        action_name:
+          type: string
+          description: Player-facing name of the action (the consent prompt's "wants
+            to use X").
+          readOnly: true
         action_template:
           type: integer
           nullable: true
@@ -94019,6 +94027,7 @@ components:
           description: When this action was resolved
       required:
       - action_interaction
+      - action_name
       - boon
       - combat_risk_level
       - combat_stakes
@@ -94142,6 +94151,10 @@ components:
         action_key:
           type: string
           readOnly: true
+        action_name:
+          type: string
+          description: Player-facing name of the action (mirrors the request serializer).
+          readOnly: true
         action_template:
           type: integer
           readOnly: true
@@ -94202,6 +94215,7 @@ components:
           readOnly: true
       required:
       - action_key
+      - action_name
       - action_request_id
       - action_target_id
       - action_template
@@ -102025,14 +102039,18 @@ components:
       description: |-
         One row in the applicable-pulls response.
 
-        Response shape: ``{thread_id, applicable, inapplicable_reason}``.
-        ``inapplicable_reason`` is null when ``applicable`` is true.
+        Response shape: ``{thread_id, applicable, inapplicable_reason, inapplicable_reason_label}``.
+        Both reason fields are null when ``applicable`` is true. The code is for logic; the label
+        is the sentence the picker shows, the same one a refused cast names.
       properties:
         thread_id:
           type: integer
         applicable:
           type: boolean
         inapplicable_reason:
+          type: string
+          nullable: true
+        inapplicable_reason_label:
           type: string
           nullable: true
       required:

@@ -101,9 +101,14 @@ def colored_area_path(room: ObjectDB) -> str:
     current_color = ""
     for area in get_ancestry(profile.area):
         current_color = area.color or current_color
-        segments.append(f"{current_color}{area.name}|n")
-    segments.append(f"{current_color}{room_name}|n")
+        segments.append(_colored(current_color, area.name))
+    segments.append(_colored(current_color, room_name))
     return " - ".join(segments)
+
+
+def _colored(color: str, text: str) -> str:
+    """``text`` wrapped in ``color`` and a reset; plain when there is no colour to reset."""
+    return f"{color}{text}|n" if color else text
 
 
 def where_listing(viewer_account: object | None = None) -> list[WhereEntry]:

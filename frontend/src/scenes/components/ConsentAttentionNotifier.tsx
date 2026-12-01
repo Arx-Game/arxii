@@ -91,7 +91,7 @@ export function ConsentAttentionNotifier() {
 
       const targetEntry = resolveTargetCharacter(request, myRosterEntries);
       const characterName = targetEntry?.name ?? request.target_name;
-      const actionLabel = request.technique_name ?? request.action_key;
+      const actionLabel = request.technique_name ?? request.action_name;
 
       toast(`Consent request for ${characterName}: ${actionLabel} from ${request.initiator_name}`, {
         action: {

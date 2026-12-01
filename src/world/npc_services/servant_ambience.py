@@ -134,7 +134,7 @@ def _queue_pamper(
     origin_room = actor.location
     message_location(
         actor_state,
-        departure_text.format(servant=servant_name, actor="$You()"),
+        departure_text.format(servant=servant_name, actor="$you()"),
     )
 
     delay(
@@ -170,7 +170,7 @@ def _complete_pamper(
     actor_state = sdm.initialize_state_for_object(actor)
     message_location(
         actor_state,
-        arrival_text.format(servant=servant_name, actor="$You()"),
+        arrival_text.format(servant=servant_name, actor="$you()"),
     )
 
     if on_complete is not None:

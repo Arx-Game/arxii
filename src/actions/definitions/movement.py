@@ -556,6 +556,8 @@ class TraverseExitAction(Action):
             target = resolved.game_object
         else:
             target = kwargs.get("target")
+            if target is not None and not isinstance(target, ObjectDB):
+                return None, UNAVAILABLE
         return target, None
 
     # Repeat the full typed gate at each authored initialization/permission boundary.

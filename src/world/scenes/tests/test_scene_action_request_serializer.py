@@ -1,6 +1,6 @@
 """Tests that SceneActionRequestSerializer (consent prompt) exposes strain_commitment."""
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from django.utils import timezone
 
 from world.combat.constants import EncounterType, RiskLevel
@@ -38,6 +38,27 @@ class SceneActionRequestSerializerStrainTests(TestCase):
         request = SceneActionRequestFactory()
         data = SceneActionRequestSerializer(request).data
         self.assertEqual(data["strain_commitment"], 0)
+
+
+class ConsentPromptActionNameTests(TestCase):
+    """The consent prompt names the action the way its button does (#5363)."""
+
+    @tag("regression")
+    def test_a_request_carries_the_registry_name_of_its_action(self) -> None:
+        """Regression for #5363. The prompt read "wants to use treat_condition", the raw
+        key; the registry name is what the action's buttons already show."""
+        request = SceneActionRequestFactory(action_key="treat_condition")
+        data = SceneActionRequestSerializer(request).data
+        self.assertEqual(data["action_name"], "Treat Condition")
+
+    @tag("regression")
+    def test_an_additional_target_row_carries_the_same_name(self) -> None:
+        """Regression for #5363. The additional-target prompt had the same raw key."""
+        row = SceneActionTargetFactory(
+            action_request=SceneActionRequestFactory(action_key="treat_condition")
+        )
+        data = SceneActionTargetSerializer(row).data
+        self.assertEqual(data["action_name"], "Treat Condition")
 
 
 class SceneActionRequestSerializerRiskLevelTests(CastScenarioMixin):

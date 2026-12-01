@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from contextvars import ContextVar
 from decimal import Decimal
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
@@ -103,6 +104,12 @@ def _describe_treatment_outcome(
     return " ".join(lines)
 
 
+#: The pk of the treat request being resolved right now; None outside its resolution.
+_RESOLVING_TREATMENT_REQUEST: ContextVar[int | None] = ContextVar(
+    "resolving_treatment_request", default=None
+)
+
+
 def settle_treatment_requests_for_condition(instance: ConditionInstance) -> None:
     """Settle every treat request aimed at ``instance`` before play deletes it (#4475).
 
@@ -116,18 +123,35 @@ def settle_treatment_requests_for_condition(instance: ConditionInstance) -> None
     still resolving (#3771).
     """
     open_statuses = (ActionRequestStatus.PENDING, ActionRequestStatus.ACCEPTED)
+    lapsed: list[SceneActionRequest] = []
+    resolving = _RESOLVING_TREATMENT_REQUEST.get()
     for request in SceneActionRequest.objects.filter(target_condition_instance=instance):
         fields: list[str] = []
         if not request.target_condition_name:
             request.target_condition_template = instance.condition
             request.target_condition_name = instance.condition.name
             fields += ["target_condition_template", "target_condition_name"]
-        if request.status in open_statuses:
+        # The request being resolved keeps its status for its own resolution to set.
+        if request.pk != resolving and request.status in open_statuses:
+            if request.status == ActionRequestStatus.PENDING:
+                lapsed.append(request)
             request.status = ActionRequestStatus.EXPIRED
             fields.append("status")
         request.target_condition_instance = None
         if fields:
             request.save(update_fields=fields)
+    # A request still pending belongs to a healer who has not been answered: tell them it
+    # lapsed. The request being resolved is the very treatment now settling the wound (#5363).
+    from world.magic.services.condition_application import (  # noqa: PLC0415
+        tell_treatment_message,
+    )
+
+    for request in lapsed:
+        tell_treatment_message(
+            request.initiator_persona.character_sheet,
+            f"{request.target_persona.name}'s {request.target_condition_name} is gone, "
+            "so your offer to treat it has ended.",
+        )
 
 
 def _resolve_treatment_request(
@@ -159,15 +183,21 @@ def _resolve_treatment_request(
             msg = "Treatment request has no target effect."
             raise ValueError(msg)
 
-    outcome = perform_treatment(
-        helper_sheet=action_request.initiator_persona.character_sheet,
-        target_sheet=action_request.target_persona.character_sheet,
-        scene=action_request.scene,
-        treatment=treatment,
-        target_effect=target_effect,
-        bond_thread=action_request.thread_used,
-        mend_cap_fraction=None if is_magical_treatment(treatment) else FIRST_AID_MEND_FRACTION,
-    )
+    # A treatment that clears a place condition deletes it, which settles every request aimed
+    # at it: this one is named so it is not read as another healer's lapsed offer (#5363).
+    token = _RESOLVING_TREATMENT_REQUEST.set(action_request.pk)
+    try:
+        outcome = perform_treatment(
+            helper_sheet=action_request.initiator_persona.character_sheet,
+            target_sheet=action_request.target_persona.character_sheet,
+            scene=action_request.scene,
+            treatment=treatment,
+            target_effect=target_effect,
+            bond_thread=action_request.thread_used,
+            mend_cap_fraction=None if is_magical_treatment(treatment) else FIRST_AID_MEND_FRACTION,
+        )
+    finally:
+        _RESOLVING_TREATMENT_REQUEST.reset(token)
 
     # #5124: treating someone is an aid, scaled by the treatment's own roll.
     from world.magic.constants import KindlingActKind  # noqa: PLC0415
@@ -995,10 +1025,7 @@ def _charge_primary_pull_flat_bonus(
     rolls = SocialPullRolls()
     action_template = action_request.action_template
     if action_template is not None and action_template.check_type_id is not None:
-        from world.magic.exceptions import (  # noqa: PLC0415
-            MagicError,
-            ProtagonismLockedError,
-        )
+        from world.magic.exceptions import PULL_REFUSALS, pull_fizzle_note  # noqa: PLC0415
 
         try:
             pull_flat_bonus = _charge_social_pull(
@@ -1007,8 +1034,8 @@ def _charge_primary_pull_flat_bonus(
                 rolls=rolls,
                 cast_follows=_cast_follows_pull(action_request, action_request.target_persona),
             )
-        except (MagicError, ProtagonismLockedError) as exc:
-            fizzle_note = str(exc) or "The thread pull fizzled."
+        except PULL_REFUSALS as exc:
+            fizzle_note = pull_fizzle_note(exc)
     return pull_flat_bonus, fizzle_note, rolls
 
 
@@ -1243,13 +1270,13 @@ def _charge_social_pull(
             (balance drained, anchor not in action, lock acquired, …). The caller
             (``respond_to_action_request``) catches these to degrade to a fizzle.
     """
-    from world.magic.constants import TargetKind  # noqa: PLC0415
+    from world.magic.constants import SOCIAL_PULL_EXCLUDED_KINDS  # noqa: PLC0415
     from world.magic.services.magic_skills import (  # noqa: PLC0415
         involved_trait_ids,
         technique_skill_term,
     )
     from world.magic.services.resonance import spend_resonance_for_pull  # noqa: PLC0415
-    from world.magic.types.pull import PullActionContext  # noqa: PLC0415
+    from world.magic.types.pull import PullActionContext, involved_rooms  # noqa: PLC0415
 
     declaration = SceneActionPullDeclaration.objects.filter(request=action_request).first()
     if declaration is None:
@@ -1286,9 +1313,10 @@ def _charge_social_pull(
         threads,
         PullActionContext(
             combat_encounter=None,
+            involved_objects=involved_rooms(sheet.character.db_location_id),
             involved_traits=involved_traits,
             target=target,
-            excluded_kinds=frozenset({TargetKind.GIFT}),
+            excluded_kinds=SOCIAL_PULL_EXCLUDED_KINDS,
             check_type=check_type,
         ),
         # Defense-in-depth: beseech_bonus=0 ensures no emergency draw fires

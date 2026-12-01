@@ -658,6 +658,7 @@ class Character(ObjectParent, DefaultCharacter):
     def _run_first_session_entry(self, joining) -> None:
         """Run best-effort work that applies only to the first session."""
         self._run_entry_step("arrival", self._announce_arrival, joining)
+        self._run_entry_step("room_state_for_others", self._refresh_room_for_others, joining)
         # Logging out clears the tier condition, so logging back in lays it again. The same
         # call reconciles the place conditions, which keep their stage across a relog (#3771).
         self._run_entry_step("alignment", self._reconcile_alignment, joining)
@@ -711,6 +712,24 @@ class Character(ObjectParent, DefaultCharacter):
             from_obj=self,
             mapping={"name": self},
         )
+
+    def _refresh_room_for_others(self, room=None) -> None:
+        """Push the room's occupants a fresh ``room_state`` when this character comes or goes.
+
+        Coming online: Evennia moves a returning player back into the room before it
+        attaches their session, so the room state pushed by that move listed them under
+        objects (a character with no session is not yet a character to the serializer).
+        This push comes after the session is attached and corrects it.
+
+        Going offline: ``_leave_the_grid`` sets ``location = None``, which fires no
+        ``at_object_leave``, so nothing told the room she had gone. ``room`` is the room
+        she left; it is pushed after her last session is detached.
+
+        Logged-in players keep everyone's panel true without a page reload.
+        """
+        room = room if room is not None else self.location
+        if room is not None and hasattr(room, "_broadcast_room_state"):
+            room._broadcast_room_state(exclude=self)  # noqa: SLF001
 
     def _stays_when_unplayed(self) -> bool:
         """Whether this character keeps its place when its last session leaves (#4418).
@@ -1252,6 +1271,11 @@ class Character(ObjectParent, DefaultCharacter):
             from world.scenes.round_services import maybe_finish_empty_scene
 
             maybe_finish_empty_scene(origin)
+
+        if origin is not None:
+            from world.player_submissions.services import run_safely
+
+            run_safely("room_state_for_others", lambda: self._refresh_room_for_others(origin))
 
         # Clear presence-tied resonance buff on logout; character is no longer present.
         with contextlib.suppress(RosterEntry.DoesNotExist, ObjectDoesNotExist):
