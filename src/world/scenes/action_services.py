@@ -1351,6 +1351,7 @@ def _resolve_pc_resisting(
         context=context,
         effort_level=resist_effort or None,
         extra_modifiers=resist_breakdown.extra_modifiers_total,
+        breakdown=resist_breakdown,
     )
     # The resister's roll happened at once above, so their once-only terms are used (#4584).
     spend_contributing_conditions(resist_breakdown)
@@ -1628,6 +1629,7 @@ def _resolve_action_against_persona(  # noqa: PLR0913 - one target's inputs, key
             context=context,
             extra_modifiers=fatigue_penalty + breakdown.extra_modifiers_total + pull_flat_bonus,
             effort_level=effort_level,
+            breakdown=breakdown,
         )
         # Same rule as the technique branch.
         spend_or_defer_condition_uses(action_resolution, breakdown)
@@ -2121,6 +2123,7 @@ def _resolve_enhanced_action(  # noqa: PLR0913
             extra_modifiers=effort_modifier + collected + extra_modifiers,
             effort_level=effort_level,
             extra_traits=extra_traits,
+            breakdown=breakdown,
         )
         # Spend when the main check rolled; a resolution that paused before it carries
         # the ids and its resume spends them, one a failed gate aborted spends nothing (#4584).
@@ -2398,7 +2401,7 @@ def _record_template_consequence_outcomes(
     resolution: PendingActionResolution,
     interaction: Interaction,
 ) -> None:
-    """Persist selected pool consequences against the resolved action row."""
+    """Persist each rolled step of the resolved action against its row."""
     if action_request.action_template_id is None:
         return
 
@@ -2411,24 +2414,30 @@ def _record_template_consequence_outcomes(
     if resolution.main_result is not None:
         steps.append(resolution.main_result)
     for step in steps:
-        if step.consequence_pool_id is None or step.consequence_id is None:
-            continue
-        check_type = step.check_result.check_type
+        check_result = step.rolled_check_result or step.check_result
+        check_type = check_result.check_type
         if not isinstance(check_type, CheckType):
             # Mocked/test-only resolutions do not have a persistable FK.
             continue
-        pool = ConsequencePool.objects.filter(pk=step.consequence_pool_id).first()
-        consequence = Consequence.objects.filter(pk=step.consequence_id).first()
-        if pool is None or consequence is None:
-            continue
+        pool = (
+            ConsequencePool.objects.filter(pk=step.consequence_pool_id).first()
+            if step.consequence_pool_id is not None
+            else None
+        )
+        consequence = (
+            Consequence.objects.filter(pk=step.consequence_id).first()
+            if step.consequence_id is not None
+            else None
+        )
         record_consequence_outcome(
             character_sheet=action_request.initiator_persona.character_sheet,
             check_type=check_type,
             pool=pool,
             selected_consequence=consequence,
-            breakdown=ModifierBreakdown(),
+            breakdown=step.check_result.breakdown or ModifierBreakdown(),
             action_interaction=interaction,
             summary=interaction.content,
+            check_result=check_result,
         )
 
 
