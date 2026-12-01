@@ -31,7 +31,11 @@ from world.mechanics.models import (
     CharacterChallengeRecord,
     ObjectProperty,
 )
-from world.mechanics.reactions import tell_roll_lines_to_non_web
+from world.mechanics.reactions import (
+    ephemeral_scene_in,
+    tell_roll_lines_to_non_web,
+    tell_room_non_web,
+)
 from world.mechanics.types import (
     ChallengeResolutionError,
     ChallengeResolutionResult,
@@ -430,6 +434,7 @@ def _announce_roll(  # noqa: PLR0913 - keyword-only roll context
             roller=character,
             interaction=interaction,
             location=character.location,
+            to_room=interaction is None and ephemeral_scene_in(character.location) is not None,
         )
     return line
 
@@ -453,7 +458,8 @@ def _write_roll_interaction(  # noqa: PLR0913 - keyword-only roll context
 
     None when the character's room has no active scene, the character has no persona, or
     the scene keeps no rows. Everyone in the room who is not on the web is sent the line
-    on commit, except the roller, who reads it in the action's own response.
+    on commit, except the roller, who reads it in the action's own response. An ephemeral
+    scene keeps no rows, so the room's telnet sessions are sent the same text with no Interaction.
     """
     sheet = _sheet_or_none(character)
     if sheet is None or persona is None or check_type is None or breakdown is None:
@@ -472,9 +478,10 @@ def _write_roll_interaction(  # noqa: PLR0913 - keyword-only roll context
     scene = get_active_scene(room)
     if scene is None:
         return None
+    content = outcome_text(check_result) if outcome_text is not None else line
     interaction = record_interaction(
         character=character,
-        content=outcome_text(check_result) if outcome_text is not None else line,
+        content=content,
         mode=InteractionMode.OUTCOME,
         scene=scene,
         persona=persona,
@@ -487,15 +494,17 @@ def _write_roll_interaction(  # noqa: PLR0913 - keyword-only roll context
             check_type=check_type,
         ),
     )
-    if interaction is not None:
-        if outcome_text is not None:
-            # The row reads as narration, so telnet is sent the roll's own line ahead of it.
-            tell_roll_lines_to_non_web(
-                interaction, location=room, lines=[line], exclude=[character]
-            )
-        transaction.on_commit(
-            lambda: send_outcome_text_to_non_web(interaction, location=room, exclude=[character])
-        )
+    if interaction is None:
+        # An ephemeral scene: the text that would have been the row goes to the room's
+        # telnet sessions, the roll's own line first when the row would have read as narration.
+        tell_room_non_web(room, [line] if content == line else [line, content], exclude=[character])
+        return None
+    if outcome_text is not None:
+        # The row reads as narration, so telnet is sent the roll's own line ahead of it.
+        tell_roll_lines_to_non_web(interaction, location=room, lines=[line], exclude=[character])
+    transaction.on_commit(
+        lambda: send_outcome_text_to_non_web(interaction, location=room, exclude=[character])
+    )
     return interaction
 
 

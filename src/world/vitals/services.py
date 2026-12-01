@@ -1452,6 +1452,7 @@ def _announce_peril_roll(
     from world.checks.text import result_text  # noqa: PLC0415
     from world.checks.theater import deliver_wheel  # noqa: PLC0415
     from world.combat.spectacle import encounter_for_character  # noqa: PLC0415
+    from world.mechanics.reactions import ephemeral_scene_in  # noqa: PLC0415
     from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
     character = character_sheet.character
@@ -1484,6 +1485,7 @@ def _announce_peril_roll(
         roller=character,
         interaction=interaction,
         location=character.location,
+        to_room=interaction is None and ephemeral_scene_in(character.location) is not None,
     )
     return interaction
 
@@ -1524,9 +1526,11 @@ def _write_peril_scene_line(  # noqa: PLR0913 - one argument per part of the sto
     """The outcome line for a peril roll made in a room with an active scene.
 
     Everyone in the room who is not on the web, the character included, is sent the line
-    on commit. None when there is no room, no active scene or no persona.
+    on commit. An ephemeral scene keeps no row, so its room is sent the line the same way with
+    no Interaction. None when there is no room, no active scene, no persona or no row.
     """
     from actions.definitions.scene_checks import roll_recorder  # noqa: PLC0415
+    from world.mechanics.reactions import tell_room_non_web  # noqa: PLC0415
     from world.scenes.constants import InteractionMode  # noqa: PLC0415
     from world.scenes.interaction_services import (  # noqa: PLC0415
         get_active_scene,
@@ -1555,8 +1559,10 @@ def _write_peril_scene_line(  # noqa: PLR0913 - one argument per part of the sto
             check_type=check_type,
         ),
     )
-    if interaction is not None:
-        transaction.on_commit(lambda: send_outcome_text_to_non_web(interaction, location=room))
+    if interaction is None:
+        tell_room_non_web(room, [line])
+        return None
+    transaction.on_commit(lambda: send_outcome_text_to_non_web(interaction, location=room))
     return interaction
 
 

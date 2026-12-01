@@ -184,6 +184,10 @@ class InvokeCatalogCheckAction(Action):
         from world.checks.gm_words import gm_word_difficulty, measuring_level  # noqa: PLC0415
         from world.checks.services import perform_check_with_modifiers  # noqa: PLC0415
         from world.checks.text import result_text  # noqa: PLC0415
+        from world.mechanics.reactions import (  # noqa: PLC0415
+            ephemeral_scene_in,
+            tell_room_non_web,
+        )
         from world.scenes.interaction_services import (  # noqa: PLC0415
             get_active_scene,
             record_interaction,
@@ -235,6 +239,9 @@ class InvokeCatalogCheckAction(Action):
                         interaction, location=target.location, exclude=[actor]
                     )
                 )
+            elif ephemeral_scene_in(target.location) is not None:
+                # An ephemeral scene keeps no row, so the room is told with no Interaction.
+                tell_room_non_web(target.location, [line], exclude=[actor])
         return ActionResult(success=True, message=f"{line}{shift_note}")
 
 

@@ -17,6 +17,8 @@ Public surface:
   response hands the roller's telnet sessions the roll's text.
 - :func:`tell_roll_lines_to_non_web` — a roll's text lines, sent on commit to the telnet
   sessions of everyone an Interaction reaches.
+- :func:`ephemeral_scene_in` and :func:`tell_room_non_web` — a roll made in an ephemeral
+  scene keeps no row, so its text goes straight to the telnet sessions in the room.
 """
 
 from __future__ import annotations
@@ -33,7 +35,7 @@ if TYPE_CHECKING:
 
     from world.mechanics.models import ChallengeInstance
     from world.mechanics.types import AvailableAction, ChallengeResolutionResult
-    from world.scenes.models import Interaction
+    from world.scenes.models import Interaction, Scene
 
 
 def tell_roller_non_web(
@@ -84,6 +86,52 @@ def tell_roll_lines_to_non_web(
         )
 
         for obj in outcome_recipients(interaction, location=location):
+            sessions = [] if obj.pk in excluded else non_web_sessions(obj)
+            for line in lines if sessions else ():
+                obj.msg(line, session=sessions)
+
+    transaction.on_commit(_send)
+
+
+def ephemeral_scene_in(
+    room: ObjectDB | None,  # noqa: OBJECTDB_PARAM - any room may host a scene
+) -> Scene | None:
+    """The room's active scene when it is ephemeral, else None.
+
+    An ephemeral scene persists nothing, so ``record_interaction`` returns no row for a
+    roll made there and the roll's text and wheel have to reach the room another way.
+    """
+    if room is None:
+        return None
+    from world.scenes.constants import ScenePrivacyMode  # noqa: PLC0415
+    from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
+
+    scene = get_active_scene(room)
+    if scene is not None and scene.privacy_mode == ScenePrivacyMode.EPHEMERAL:
+        return scene
+    return None
+
+
+def tell_room_non_web(
+    room: ObjectDB,  # noqa: OBJECTDB_PARAM - any room may host the delivery
+    lines: list[str],
+    *,
+    exclude: Iterable[ObjectDB] = (),  # noqa: OBJECTDB_PARAM - characters told another way
+) -> None:
+    """On commit, send each of ``lines`` as text to the telnet sessions in ``room``.
+
+    The roll's text for an ephemeral scene, which has no Interaction to name its audience.
+    Web sessions read the room's ephemeral frame instead. ``exclude`` leaves out characters
+    who are sent the lines another way.
+    """
+    if not lines:
+        return
+    excluded = {obj.pk for obj in exclude}
+
+    def _send() -> None:
+        from world.scenes.interaction_services import non_web_sessions  # noqa: PLC0415
+
+        for obj in room.contents:
             sessions = [] if obj.pk in excluded else non_web_sessions(obj)
             for line in lines if sessions else ():
                 obj.msg(line, session=sessions)
