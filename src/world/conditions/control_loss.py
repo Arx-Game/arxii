@@ -368,7 +368,9 @@ def _break_free_fields(instance: ConditionInstance) -> dict[str, str | CheckCard
     from world.conditions.services import (  # noqa: PLC0415
         break_free_check_type,
         break_free_difficulty,
+        is_place_condition,
         loss_of_self_terms,
+        rally_bonus_contributions,
         struggle_situation,
     )
 
@@ -377,6 +379,10 @@ def _break_free_fields(instance: ConditionInstance) -> dict[str, str | CheckCard
     check_type = break_free_check_type(template)
     if mode == BreakFreeMode.NONE or check_type is None:
         return {"break_free_mode": mode}
+    # A place condition's Break Free rolls the place's resist check and spends no rally.
+    bonus = instance.pending_rally_bonus
+    if bonus > 0 and is_place_condition(template.pk):
+        bonus = 0
     return {
         "break_free_mode": mode,
         "break_free_check_name": check_type.name,
@@ -385,6 +391,7 @@ def _break_free_fields(instance: ConditionInstance) -> dict[str, str | CheckCard
             check_type,
             break_free_difficulty(instance, check_type),
             extra_traits=loss_of_self_terms(template),
+            extra_contributions=rally_bonus_contributions(bonus),
             # Break Free (``attempt_break_free``) rolls in this same situation.
             situation_ctx=struggle_situation(instance.target),
         ),

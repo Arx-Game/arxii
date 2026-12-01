@@ -5037,6 +5037,21 @@ def _place_break_free_result(instance: ConditionInstance) -> BreakFreeResult:
     )
 
 
+def rally_bonus_contributions(bonus: int) -> list[ModifierContribution]:
+    """The rows a pending rally bonus adds to a Break Free roll and to its card."""
+    from world.checks.constants import ModifierSourceKind  # noqa: PLC0415
+
+    if bonus <= 0:
+        return []
+    return [
+        ModifierContribution(
+            source_kind=ModifierSourceKind.EFFORT,
+            source_label="Rally bonus",
+            value=bonus,
+        )
+    ]
+
+
 def attempt_break_free(
     instance: ConditionInstance,
     *,
@@ -5115,14 +5130,7 @@ def attempt_break_free(
                 value=caller_total,
             )
         )
-    if rally_bonus > 0:
-        contributions.append(
-            ModifierContribution(
-                source_kind=ModifierSourceKind.EFFORT,
-                source_label="Rally bonus",
-                value=rally_bonus,
-            )
-        )
+    contributions.extend(rally_bonus_contributions(rally_bonus))
     result = perform_check_with_modifiers(
         instance.target,
         check_type,
