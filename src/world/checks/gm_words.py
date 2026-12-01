@@ -44,7 +44,11 @@ class GMWord:
 
 @dataclass(frozen=True)
 class RollerPreview:
-    """What one roller will see: the level they are measured from, and their word and gap."""
+    """What one roller will see: their own level, and their word and gap.
+
+    The word and gap are measured from the story's level (or the roller's own level when the
+    scene runs no beat), so ``level`` is the roller's, not the level the word is measured at.
+    """
 
     sheet_id: int
     name: str
@@ -125,18 +129,17 @@ def preview_check_call(
     rollers: list[RollerPreview] = []
     for sheet in sheets:
         character = sheet.character
-        level = measuring_level(scene, character)
         card = describe_check(
             character,
             check_type,
-            gm_word_difficulty(word, level, tables),
+            gm_word_difficulty(word, measuring_level(scene, character), tables),
             scene=scene,
         )
         rollers.append(
             RollerPreview(
                 sheet_id=sheet.pk,
                 name=str(active_persona_for_sheet(sheet).name),
-                level=level,
+                level=get_character_path_level(character),
                 difficulty_word=card.difficulty_word,
                 rank_gap=card.rank_gap,
             )
