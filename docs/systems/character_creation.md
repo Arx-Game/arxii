@@ -640,7 +640,11 @@ finalize. *Capable Mentor*: `classes.DistinctionPathAspectGrant` (`value`, non-z
 heaviest `PathAspect`, ties by aspect name); `_grant_path_aspect_bonuses` writes one
 `CharacterModifier` on that Aspect's target (`ensure_aspect_target`, #4827) sourced to a
 `ModifierSource(character_distinction=pick)` with no effect template, so `source_display`
-reads "Distinction: Capable Mentor" and losing the card cascades it. All three run from
+reads "Distinction: Capable Mentor" and losing the card cascades it. Rolls count that row
+because the card carries the grant (`ModifierSource.is_path_aspect_grant`, #5316): the same
+shape without a grant on the card is an orphaned card row and counts for nothing (#909). The
+Bonuses band and the waiting sheet (`sheet_preview._path_aspect_flats`) name it like a card,
+and a secret card's line reaches only the owner and staff. All three run from
 `_write_final_touches_doors` on both finalize paths. The paste's `+150 prestige` /
 `-300 prestige` effect token makes the prestige sidecar; the other two are authored in the
 plain admin. The card's `effects_summary` prices each in words ("Starts with -300

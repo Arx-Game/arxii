@@ -18,6 +18,7 @@ from world.distinctions.factories import CharacterDistinctionFactory, Distinctio
 from world.mechanics.bonuses import bonus_groups_for_sheet
 from world.mechanics.models import CharacterModifier, ModifierSource
 from world.mechanics.services import ensure_aspect_target, get_modifier_breakdown
+from world.secrets.factories import SecretFactory
 from world.societies.factories import (
     DistinctionOrganizationGrantFactory,
     DistinctionPrestigeGrantFactory,
@@ -95,6 +96,19 @@ class PathAspectGrantCountsTest(TestCase):
             for source in band_row.sources
         ]
         self.assertIn(("Counts Mentor", 5), band)
+
+    def test_a_secret_cards_line_reaches_only_the_owner_and_staff(self) -> None:
+        row = self._row_from(self.mentor)
+        pick = row.source.character_distinction
+        pick.secret = SecretFactory(subject_sheet=row.character)
+        pick.save()
+        (stranger_row,) = [
+            band_row
+            for group in bonus_groups_for_sheet(row.character, privileged=False)
+            for band_row in group.rows
+        ]
+        self.assertEqual(stranger_row.total, 5)
+        self.assertEqual(stranger_row.sources, ())
 
     def test_an_orphaned_card_row_still_counts_for_nothing(self) -> None:
         row = self._row_from(self.other_card)
