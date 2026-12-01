@@ -50,7 +50,7 @@ from world.progression.models import (
     XPTransaction,
 )
 from world.progression.types import ProgressionReason
-from world.scenes.action_constants import DifficultyChoice
+from world.scenes.action_constants import GM_WORD_RANK_GAPS, DifficultyChoice
 from world.scenes.constants import InteractionMode, InteractionVisibility
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
 from world.scenes.models import Interaction, Scene
@@ -65,6 +65,7 @@ from world.traits.models import (
     CharacterTraitChange,
     CharacterTraitValue,
     PointConversionRange,
+    ResultChart,
     TraitCategory,
     TraitChangeSource,
     TraitType,
@@ -85,6 +86,15 @@ def check_system_with_ranks() -> None:
     """Outcomes and charts for the roll, plus the point conversion and ranks a
     check weighted on a stat reads when it turns the stat into points."""
     CheckSystemSetupFactory.create()
+    # A GM's word is the name of the chart at its gap, so name those six charts for the words.
+    for key, gap in GM_WORD_RANK_GAPS.items():
+        chart = ResultChart.objects.filter(rank_difference=gap).first()
+        if chart is None:
+            ResultChart.objects.create(rank_difference=gap, name=DifficultyChoice(key).label)
+        else:
+            chart.name = DifficultyChoice(key).label
+            chart.save(update_fields=["name"])
+    ResultChart.clear_cache()
     PointConversionRange.objects.get_or_create(
         trait_type=TraitType.STAT,
         min_value=1,
@@ -210,7 +220,7 @@ class CallingAnImpromptuCheck(_TheLongTable):
         for band in DifficultyChoice.values:
             with ROLL_WELL:
                 told = self.telnet(self.ravenna, f"gm check Ysmay Tracking={band}")
-            self.assertRegex(told, r"\[Tracking( · [^\]]+ \([+−]\d+\))?\] Ysmay: ")
+            self.assertRegex(told, r"\[Tracking( · [^\]]+ \((?:[+−]\d+|0)\))?\] Ysmay: ")
 
     def test_an_edge_or_a_setback_moves_the_band_one_step_with_its_reason(self) -> None:
         with ROLL_WELL:
