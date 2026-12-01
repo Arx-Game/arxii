@@ -21,6 +21,8 @@ or no longer standing in the right room for.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
@@ -28,6 +30,7 @@ from django.db import transaction
 from django.db.models import Min
 from django.utils import timezone
 
+from actions.types import WeightedConsequence
 from world.checks.display import describe_check
 from world.checks.types import ModifierBreakdown
 from world.missions.constants import (
@@ -40,6 +43,7 @@ from world.missions.models import (
     MissionDeedRecord,
     MissionGroupBallot,
     MissionOptionRoute,
+    MissionOptionRouteCandidate,
     MissionParticipant,
     MissionTrackProgress,
 )
@@ -80,6 +84,7 @@ if TYPE_CHECKING:
         MissionParticipant,
         MissionRunTale,
     )
+    from world.traits.models import CheckOutcome
 
 
 class BeatActionError(ValueError):
@@ -314,10 +319,71 @@ def _beat_options(
 ) -> tuple[BeatOption, ...]:
     """The beat's options flattened for ``viewer``, their kindled feeds read in one pass."""
     feeds = _kindled_feeds(instance, presented, viewer)
+    route_rows = _route_rows_by_option(presented)
     return tuple(
-        _beat_option(option, instance, viewer, feed)
+        _beat_option(option, instance, viewer, feed, route_rows.get(option.option.pk, ()))
         for option, feed in zip(presented, feeds, strict=True)
     )
+
+
+@dataclass
+class _RouteRow(WeightedConsequence):
+    """A route's consequence, at the success level its route is picked for.
+
+    A route is picked by the tier rolled, whatever tier its consequence row names, so the
+    row sits at the route's tier. ``outcome_tier`` is the only property overridden.
+    """
+
+    tier: CheckOutcome
+
+    @property
+    def outcome_tier(self) -> CheckOutcome:
+        return self.tier
+
+
+def _route_rows_by_option(presented: Sequence[PresentedOption]) -> dict[int, list[_RouteRow]]:
+    """What each option's routes lead to, as rows of its check card, by option id.
+
+    A route holds one consequence, so a plain route is one row at its tier. A random-set
+    route draws a candidate by weight, so each candidate is a row at that tier, weighted by
+    its draw weight and carrying its own consequence or else the route's. A route or
+    candidate with no consequence has no row. Two queries for the whole beat.
+    """
+    option_ids = {
+        row.option.pk for row in presented if row.check_type is not None and option_rolls_check(row)
+    }
+    if not option_ids:
+        return {}
+    routes = list(
+        MissionOptionRoute.objects.filter(
+            option_id__in=option_ids, outcome_tier__isnull=False
+        ).select_related("outcome_tier", "consequence")
+    )
+    candidates: dict[int, list[MissionOptionRouteCandidate]] = {}
+    for candidate in MissionOptionRouteCandidate.objects.filter(
+        route_id__in=[route.pk for route in routes if route.is_random_set]
+    ).select_related("consequence"):
+        candidates.setdefault(candidate.route_id, []).append(candidate)
+    rows: dict[int, list[_RouteRow]] = {}
+    for route in routes:
+        if route.is_random_set:
+            drawn = [
+                (candidate.consequence or route.consequence, candidate.weight)
+                for candidate in candidates.get(route.pk, [])
+            ]
+        else:
+            drawn = [(route.consequence, 1)]
+        rows.setdefault(route.option_id, []).extend(
+            _RouteRow(
+                consequence=consequence,
+                weight=weight,
+                character_loss=consequence.character_loss,
+                tier=route.outcome_tier,
+            )
+            for consequence, weight in drawn
+            if consequence is not None
+        )
+    return rows
 
 
 def _kindled_feeds(
@@ -375,13 +441,16 @@ def _kindled_feeds(
     return feeds
 
 
-def _option_check_card(presented: PresentedOption, instance: MissionInstance) -> CheckCard | None:
+def _option_check_card(
+    presented: PresentedOption, instance: MissionInstance, rows: Sequence[WeightedConsequence] = ()
+) -> CheckCard | None:
     """The card for the check ``presented`` rolls, as its owner will roll it; None when it rolls
     nothing.
 
     The roll is a bare ``perform_check`` at ``option_check_difficulty``, so the card gathers no
-    modifiers (an empty breakdown). A route is picked by the rolled tier alone and holds one
-    consequence, never a weighted pool, so the card carries no consequence rows.
+    modifiers (an empty breakdown). ``rows`` are what the option's routes lead to
+    (``_route_rows_by_option``), so each level lists its outcome and a level that can kill
+    is marked.
     """
     if presented.check_type is None or not option_rolls_check(presented):
         return None
@@ -389,6 +458,7 @@ def _option_check_card(presented: PresentedOption, instance: MissionInstance) ->
         presented.owner,
         presented.check_type,
         option_check_difficulty(presented.option, instance),
+        rows,
         breakdown=ModifierBreakdown(),
         situation_ctx=mission_situation_ctx(presented.owner, instance),
     )
@@ -399,6 +469,7 @@ def _beat_option(
     instance: MissionInstance,
     viewer: ObjectDB | None = None,
     feeds: tuple[KindledFeed, ...] = (),
+    route_rows: Sequence[WeightedConsequence] = (),
 ) -> BeatOption:
     """Flatten ``presented`` for the player API.
 
@@ -418,7 +489,7 @@ def _beat_option(
         reasons=presented.reasons if own else (),
         rolls_check=option_rolls_check(presented),
         feeds=feeds if own else (),
-        check_card=_option_check_card(presented, instance),
+        check_card=_option_check_card(presented, instance, route_rows),
     )
 
 
