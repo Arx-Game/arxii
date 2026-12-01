@@ -52138,7 +52138,9 @@ export interface components {
     /**
      * @description Write serializer for the nested check_config on a PATCH.
      *
-     *     Only fields that players can meaningfully update are included.
+     *     Only fields that players can meaningfully update are included. ``check_type_id`` is
+     *     deliberately absent (#5222): the roll's check type is built from ``stat_id`` and
+     *     ``skill_id`` by ``change_anima_check``, and a client that sends it has it dropped.
      *     All are optional (partial update semantics). FK fields accept integer PKs
      *     and are resolved to model instances in validate().
      */
@@ -52146,13 +52148,14 @@ export interface components {
       stat_id?: number;
       skill_id?: number;
       specialization_id?: number | null;
-      check_type_id?: number | null;
       target_difficulty_level?: number;
     };
     /**
      * @description Write serializer for the nested check_config on a PATCH.
      *
-     *     Only fields that players can meaningfully update are included.
+     *     Only fields that players can meaningfully update are included. ``check_type_id`` is
+     *     deliberately absent (#5222): the roll's check type is built from ``stat_id`` and
+     *     ``skill_id`` by ``change_anima_check``, and a client that sends it has it dropped.
      *     All are optional (partial update semantics). FK fields accept integer PKs
      *     and are resolved to model instances in validate().
      */
@@ -52160,7 +52163,6 @@ export interface components {
       stat_id?: number;
       skill_id?: number;
       specialization_id?: number | null;
-      check_type_id?: number | null;
       target_difficulty_level?: number;
     };
     /**
