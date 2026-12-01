@@ -320,7 +320,9 @@
 - `analyze_fixture(fixture_data: 'str') -> 'FixtureAnalysis' - Dry-run analysis comparing fixture JSON against the current database.`
 - `count_natural_key_args(model: 'type', _seen: 'set[type] | None' = None) -> 'int' - Recursively count how many args a model's natural key consumes.`
 - `execute_import(fixture_data: 'str', model_actions: 'dict[str, str]') -> 'ImportResult' - Execute an atomic import of fixture data.`
+- `forget_table_reads(model: 'type') -> 'None' - Drop every cached read of *model*'s table, now and again when a transaction commits.`
 - `resolve_model_by_name(model_key: 'str') -> 'type[models.Model]' - Resolve ``"<label>.<model_name>"`` (or a bare ``"<model_name>"``), mostly ignoring the label.`
+- `save_deserialized(obj: 'Any') -> 'None' - Save a deserialized record, then clear the caches its model's ``save()`` clears.`
 
 
 ## world.achievements
@@ -2237,7 +2239,7 @@
 - `botch_floor_level(levels: 'Iterable[int]') -> int | None - The success level a botch rises to on a chart with ``levels`` (#4386).`
 - `botch_immunity_sources(character_sheet: 'CharacterSheet', check_type: 'CheckType') -> list[world.checks.types.ModifierContribution] - Every source the character holds on the botch_immunity targets for ``check_type``.`
 - `chart_has_success_outcomes(rank_difference: int) -> bool - Check if the ResultChart for this rank difference has any success outcomes.`
-- `collect_check_modifiers(character_sheet: 'CharacterSheet', check_type: 'CheckType', *, scene: 'Scene | None' = None, extra_contributions: list[world.checks.types.ModifierContribution] | None = None, skip_fashion: bool = False, extra_traits: 'Sequence[ExtraTraitTerm]' = ()) -> world.checks.types.ModifierBreakdown - Aggregate all modifier contributions for a check into a ModifierBreakdown.`
+- `collect_check_modifiers(character_sheet: 'CharacterSheet', check_type: 'CheckType', *, scene: 'Scene | None' = None, extra_contributions: list[world.checks.types.ModifierContribution] | None = None, skip_fashion: bool = False, extra_traits: 'Sequence[ExtraTraitTerm]' = (), active_conditions: 'Sequence[ConditionInstance] | None' = None) -> world.checks.types.ModifierBreakdown - Aggregate all modifier contributions for a check into a ModifierBreakdown.`
 - `compute_check_rating(character: 'ObjectDB', check_type: 'CheckType', extra_modifiers: int = 0, *, level_override: int | None = None, stat_override: str | int | None = None, extra_traits: 'Sequence[ExtraTraitTerm]' = ()) -> int - Return *character*'s pre-roll rating (total points) for *check_type* — no dice roll.`
 - `compute_obstacle_rating(character: 'ObjectDB', check_type: 'CheckType', *, extra_modifiers: int = 0, level_override: int | None = None, stat_override: str | int | None = None) -> int - What a character who is the obstacle counts for on *check_type*, her full total (#5093).`
 - `compute_resist_increment(defender_character: 'ObjectDB', resist_effort_level: str, *, level_override: int | None = None, stat_override: str | int | None = None, award_development: bool = False) -> int - Compute how much a defender's active resistance raises difficulty.`
@@ -2250,11 +2252,11 @@
 - `level_opposition(check_type: 'CheckType', *, level: int, character: 'ObjectDB | None' = None) -> int - Difficulty an opposing NPC of *level* adds to *check_type* (#2707, #5093).`
 - `level_points(level: int, tables: world.checks.services.DifficultyTables | None = None, level_share: decimal.Decimal | None = None) -> int - The level term of a roll at ``level``: ``level_share`` of its baseline plus its tier jump.`
 - `level_strength(level: int, tables: world.checks.services.DifficultyTables | None = None) -> int - A level's strength in points: its CHECK baseline plus its tier jump (#5093).`
-- `load_baselines(lane: 'str' = ModifierLane.CHECK) -> 'BaselineTable' - Load ``lane``'s ``ModifierLevelBaseline`` rows in one query.`
+- `load_baselines(lane: 'str' = ModifierLane.CHECK) -> 'BaselineTable' - ``lane``'s ``ModifierLevelBaseline`` rows, cached until written.`
 - `load_difficulty_tables() -> world.checks.services.DifficultyTables - Load the CHECK baselines and the level tiers, two queries.`
-- `load_taper_rules(lane: 'str' = ModifierLane.CHECK) -> 'dict[str, TaperRule]' - ``lane``'s taper rules by source kind, in one query. Empty means no taper.`
-- `load_tier_table() -> 'TierTable' - Load every ``LevelTier`` row in one query.`
-- `load_value_table(lane: 'str' = ModifierLane.CHECK) -> 'ValueTable' - Load ``lane``'s overrides, size fractions and level baselines in three queries.`
+- `load_taper_rules(lane: 'str' = ModifierLane.CHECK) -> 'dict[str, TaperRule]' - ``lane``'s taper rules by source kind, cached until written. Empty means no taper.`
+- `load_tier_table() -> 'TierTable' - Every ``LevelTier`` row, cached until written.`
+- `load_value_table(lane: 'str' = ModifierLane.CHECK) -> 'ValueTable' - ``lane``'s overrides, size fractions and level baselines (each cached until written).`
 - `mirrored_outcome(outcome: 'CheckOutcome') -> 'CheckOutcome | None' - The outcome on the other side of a resisted roll (#4418).`
 - `modifier_target_contributions(character_sheet: 'CharacterSheet', target: 'ModifierTarget', *, lane: str, inputs: 'DerivedInputs | None' = None) -> list[world.checks.types.ModifierContribution] - A ModifierTarget's CHARACTER and EQUIPMENT contributions, priced from ``lane``.`
 - `perform_check(character: 'ObjectDB', check_type: 'CheckType', target_difficulty: int = 0, extra_modifiers: int = 0, effort_level: str | None = None, fatigue_penalty: int = 0, specialization: 'Specialization | None' = None, *, situation_ctx: 'SituationContext | None' = None, level_override: int | None = None, stat_override: str | int | None = None, extra_traits: 'Sequence[ExtraTraitTerm]' = (), breakdown: 'ModifierBreakdown | None' = None) -> world.checks.types.CheckResult - Main check resolution function.`
@@ -3037,7 +3039,7 @@
 - `begin_declaration_phase(encounter: 'CombatEncounter') -> 'None' - Advance round_number by 1 and set status to DECLARING.`
 - `check_and_advance_boss_phase(opponent: 'CombatOpponent') -> 'BossPhase | None' - Check whether a boss should advance to the next phase and apply it.`
 - `cleanup_completed_encounter(encounter: 'CombatEncounter') -> 'None' - Delete encounter-ephemeral CombatNPC ObjectDBs. Persistent NPCs and PCs`
-- `collect_check_modifiers(character_sheet: 'CharacterSheet', check_type: 'CheckType', *, scene: 'Scene | None' = None, extra_contributions: list[world.checks.types.ModifierContribution] | None = None, skip_fashion: bool = False, extra_traits: 'Sequence[ExtraTraitTerm]' = ()) -> world.checks.types.ModifierBreakdown - Aggregate all modifier contributions for a check into a ModifierBreakdown.`
+- `collect_check_modifiers(character_sheet: 'CharacterSheet', check_type: 'CheckType', *, scene: 'Scene | None' = None, extra_contributions: list[world.checks.types.ModifierContribution] | None = None, skip_fashion: bool = False, extra_traits: 'Sequence[ExtraTraitTerm]' = (), active_conditions: 'Sequence[ConditionInstance] | None' = None) -> world.checks.types.ModifierBreakdown - Aggregate all modifier contributions for a check into a ModifierBreakdown.`
 - `combatants_hostile_to(actor: 'CombatParticipant | CombatOpponent', *, allegiances: 'dict[int, Allegiance] | None' = None, opponents: 'list[CombatOpponent] | None' = None) -> 'dict[str, list]' - Return the combatants *actor* may attack, grouped by kind (#1584, #4091).`
 - `complete_encounter(encounter: 'CombatEncounter', *, outcome: 'EncounterOutcome') -> 'None' - Single completion seam for round resolution and the GM end endpoint (#876).`
 - `compute_intensity_for_clash(participant: 'CombatParticipant', action: 'CombatRoundAction') -> 'int' - Return technique.intensity + related INTENSITY_BUMP pull bonuses for the clash floor gate.`
@@ -3573,7 +3575,7 @@
 - `compute_obstacle_rating(character: 'ObjectDB', check_type: 'CheckType', *, extra_modifiers: int = 0, level_override: int | None = None, stat_override: str | int | None = None) -> int - What a character who is the obstacle counts for on *check_type*, her full total (#5093).`
 - `concealed_from(actor_sheet: 'CharacterSheet', target_ids: collections.abc.Iterable[int]) -> frozenset[int] - The ids among ``target_ids`` that ``actor_sheet`` cannot perceive, in one query.`
 - `condition_capability_contributions(character_sheet: 'CharacterSheet') -> list[world.conditions.types.ConditionCapabilityContribution] - What each active condition adds to each capability, with its marks (#5066).`
-- `condition_contributions(character_sheet: 'CharacterSheet', check_type: world.checks.models.CheckType) -> list[world.checks.types.ModifierContribution] - Adapt get_check_modifier's breakdown into a list of ModifierContribution.`
+- `condition_contributions(character_sheet: 'CharacterSheet', check_type: world.checks.models.CheckType, active_instances: 'Sequence[ConditionInstance] | None' = None) -> list[world.checks.types.ModifierContribution] - Adapt get_check_modifier's breakdown into a list of ModifierContribution.`
 - `condition_modifier_totals_by_sheet(sheet_ids: collections.abc.Iterable[int], modifier_target: 'ModifierTarget') -> dict[int, int] - Batched ``get_condition_modifier_total`` across many sheets (#4090).`
 - `condition_target_contributions(character_sheet: 'CharacterSheet', modifier_target: 'ModifierTarget', *, lane: str, inputs: world.mechanics.derived_amounts.DerivedInputs | None = None) -> list[world.checks.types.ModifierContribution] - One CONDITION contribution per active ConditionModifierEffect on a target (#4726).`
 - `contributing_condition_ids(breakdown: world.checks.types.ModifierBreakdown) -> tuple[int, ...] - The condition instances whose nonzero term is in ``breakdown``, in pk order (#4584).`
@@ -3596,7 +3598,7 @@
 - `get_breath_hold_config() -> world.conditions.models.BreathHoldConfig - Return the BreathHoldConfig singleton (pk=1), creating it lazily (#4741).`
 - `get_capability_status(character_sheet: 'CharacterSheet', capability: world.conditions.models.CapabilityType) -> world.conditions.types.CapabilityStatus - Get the status of a capability for a target based on active conditions.`
 - `get_capability_value(character_sheet: 'CharacterSheet', capability: world.conditions.models.CapabilityType) -> int - Get the total value of a capability for a character.`
-- `get_check_modifier(character_sheet: 'CharacterSheet', check_type: world.checks.models.CheckType) -> world.conditions.types.CheckModifierResult - Get the total modifier for a check type from active conditions.`
+- `get_check_modifier(character_sheet: 'CharacterSheet', check_type: world.checks.models.CheckType, active_instances: 'Sequence[ConditionInstance] | None' = None) -> world.conditions.types.CheckModifierResult - Get the total modifier for a check type from active conditions.`
 - `get_condition_control_percent_modifier(character_sheet: 'CharacterSheet', condition_name: str) -> int - Get percentage modifier to control loss rate for a condition.`
 - `get_condition_instance(target: 'ObjectDB', condition: world.conditions.models.ConditionTemplate, *, include_suppressed: bool = False) -> world.conditions.models.ConditionInstance | None - Get a specific condition instance on a target.`
 - `get_condition_modifier_breakdown(character_sheet: 'CharacterSheet', modifier_target: 'ModifierTarget') -> list[tuple[str, int]] - Per-source sibling of get_condition_modifier_total (#639 power ledger).`
@@ -3622,8 +3624,8 @@
 - `is_place_condition(condition_id: int) -> bool - Whether a pairing names this condition template as its place condition (#3771).`
 - `knockout_preventing_instance(target: 'ObjectDB') -> world.conditions.models.ConditionInstance | None - The bearer's oldest active, unsuppressed ``prevents_knockout`` instance, or None (#4584).`
 - `level_opposition(check_type: 'CheckType', *, level: int, character: 'ObjectDB | None' = None) -> int - Difficulty an opposing NPC of *level* adds to *check_type* (#2707, #5093).`
-- `load_taper_rules(lane: 'str' = ModifierLane.CHECK) -> 'dict[str, TaperRule]' - ``lane``'s taper rules by source kind, in one query. Empty means no taper.`
-- `load_value_table(lane: 'str' = ModifierLane.CHECK) -> 'ValueTable' - Load ``lane``'s overrides, size fractions and level baselines in three queries.`
+- `load_taper_rules(lane: 'str' = ModifierLane.CHECK) -> 'dict[str, TaperRule]' - ``lane``'s taper rules by source kind, cached until written. Empty means no taper.`
+- `load_value_table(lane: 'str' = ModifierLane.CHECK) -> 'ValueTable' - ``lane``'s overrides, size fractions and level baselines (each cached until written).`
 - `loss_of_self_terms(template: world.conditions.models.ConditionTemplate) -> 'tuple[ExtraTraitTerm, ...]' - The skills a resist or break-free roll adds for ``template``, usually none.`
 - `opponent_condition_opposition(objectdb: 'ObjectDB', check_type: world.checks.models.CheckType) -> int - Difficulty delta an opposing entity's active conditions contribute (#3384).`
 - `passes_concealment_check(actor: 'ObjectDB', target: 'ObjectDB') -> bool - Check concealment after the caller has established readable spatial scope.`
@@ -4544,7 +4546,7 @@
 - `get_full_status(character_sheet: 'CharacterSheet', *, pool: 'FatiguePool | None') -> 'dict' - Get fatigue status for all three categories in one pass.`
 - `get_or_create_fatigue_pool(character_sheet: 'CharacterSheet') -> 'FatiguePool' - Get or create a FatiguePool for a character sheet.`
 - `lever_total(sheet: 'CharacterSheet', category_name: 'str', target_name: 'str') -> 'int' - The character's total on one lever target, 0 when the target is not authored.`
-- `load_baselines(lane: 'str' = ModifierLane.CHECK) -> 'BaselineTable' - Load ``lane``'s ``ModifierLevelBaseline`` rows in one query.`
+- `load_baselines(lane: 'str' = ModifierLane.CHECK) -> 'BaselineTable' - ``lane``'s ``ModifierLevelBaseline`` rows, cached until written.`
 - `perform_check_with_modifiers(character: 'ObjectDB', check_type: 'CheckType', target_difficulty: int = 0, extra_modifiers: int = 0, effort_level: str | None = None, fatigue_penalty: int = 0, specialization: 'Specialization | None' = None, *, situation_ctx: 'SituationContext | None' = None, level_override: int | None = None, scene: 'Scene | None' = None, extra_contributions: 'list[ModifierContribution] | None' = None, skip_fashion: bool = False, stat_override: str | int | None = None, extra_traits: 'Sequence[ExtraTraitTerm]' = ()) -> world.checks.types.CheckResult - Run a check with all character modifiers gathered automatically.`
 - `recover_fatigue(character_sheet: 'CharacterSheet', category: 'str', amount: 'int') -> 'int' - Reduce one fatigue pool by up to *amount*, floored at zero (#2852).`
 - `reset_fatigue(character_sheet: 'CharacterSheet') -> 'None' - Reset all fatigue pools to 0.`
@@ -8018,7 +8020,7 @@
 - `delete_distinction_modifiers(character_distinction: 'CharacterDistinction') -> 'int' - Delete all modifier records for a distinction.`
 - `derived_amount(sheet: 'CharacterSheet | None', row: 'DerivedAmountMixin', per_step: 'int', inputs: 'DerivedInputs | None' = None) -> 'int' - ``per_step`` times the input's whole steps for ``sheet``, held at the row's cap.`
 - `describe_challenge_check(character: 'ObjectDB', approach: 'ChallengeApproach', template: 'ChallengeTemplate', points: 'int', capability_source: 'CapabilitySource', instance: 'ChallengeInstance | None' = None, *, location: 'ObjectDB | None' = None, extra_modifiers: 'int' = 0, loads: 'ChallengeCardLoads | None' = None) -> 'CheckCard' - The check card for a challenge approach, read on the chart its roll will be read on.`
-- `describe_check(character: 'ObjectDB', check_type: 'CheckType', target_difficulty: 'int | None', consequences: 'Sequence[WeightedConsequence]' = (), *, extra_modifiers: 'int' = 0, effort_level: 'str | None' = None, fatigue_penalty: 'int' = 0, specialization: 'Specialization | None' = None, level_override: 'int | None' = None, stat_override: 'str | int | None' = None, scene: 'Scene | None' = None, extra_contributions: 'list[ModifierContribution] | None' = None, skip_fashion: 'bool' = False, extra_traits: 'Sequence[ExtraTraitTerm]' = (), situation_ctx: 'SituationContext | None' = None, breakdown: 'ModifierBreakdown | None' = None, viewer_is_staff: 'bool' = False, value_table: 'ValueTable | None' = None, hidden_ids: 'frozenset[int] | None' = None, earlier_rows: 'Sequence[WeightedConsequence]' = ()) -> 'CheckCard' - The card for a check before it is rolled.`
+- `describe_check(character: 'ObjectDB', check_type: 'CheckType', target_difficulty: 'int | None', consequences: 'Sequence[WeightedConsequence]' = (), *, extra_modifiers: 'int' = 0, effort_level: 'str | None' = None, fatigue_penalty: 'int' = 0, specialization: 'Specialization | None' = None, level_override: 'int | None' = None, stat_override: 'str | int | None' = None, scene: 'Scene | None' = None, extra_contributions: 'list[ModifierContribution] | None' = None, skip_fashion: 'bool' = False, extra_traits: 'Sequence[ExtraTraitTerm]' = (), situation_ctx: 'SituationContext | None' = None, breakdown: 'ModifierBreakdown | None' = None, viewer_is_staff: 'bool' = False, value_table: 'ValueTable | None' = None, hidden_ids: 'frozenset[int] | None' = None, earlier_rows: 'Sequence[WeightedConsequence]' = (), active_conditions: 'Sequence[ConditionInstance] | None' = None) -> 'CheckCard' - The card for a check before it is rolled.`
 - `difficulty_points(level: int, tables: world.checks.services.DifficultyTables | None = None) -> int - An authored standalone difficulty level as the points a check rolls against (#5093).`
 - `distinction_effect_value(effect: 'DistinctionEffect', *, rank: 'int', value: 'int', level: 'int | None', value_table: 'ValueTable | None', derived_reader: 'DerivedAmountReader') -> 'tuple[int, tuple[int, int] | None]' - One held effect's base value, and its table (value, size) when it was sized (#5206).`
 - `end_engagement(character: 'ObjectDB', engagement_type: 'str', *, source: 'object') -> 'None' - Delete the character's engagement iff it matches type AND source.`
@@ -8037,10 +8039,10 @@
 - `held_effect_for(mod: 'CharacterModifier') -> 'HeldEffect' - A distinction-sourced modifier row as the effect, held rank and stored value.`
 - `hidden_consequence_ids(rows: 'Sequence[WeightedConsequence]') -> 'frozenset[int]' - The ids of ``rows`` with an effect that carries a condition nobody has discovered yet.`
 - `item_mundane_stat_for_target(item: 'ItemInstance', target: 'ModifierTarget') -> 'int' - Mundane combat stat an equipped item contributes to ``target`` (#985, §5.6).`
-- `load_baselines(lane: 'str' = ModifierLane.CHECK) -> 'BaselineTable' - Load ``lane``'s ``ModifierLevelBaseline`` rows in one query.`
+- `load_baselines(lane: 'str' = ModifierLane.CHECK) -> 'BaselineTable' - ``lane``'s ``ModifierLevelBaseline`` rows, cached until written.`
 - `load_challenge_cards(pairs: 'Sequence[tuple[ChallengeApproach, ChallengeTemplate]]', *, extra_modifiers: 'int' = 0) -> 'ChallengeCardLoads' - The shared loads for the cards of ``pairs`` (each approach with its template).`
 - `load_difficulty_tables() -> world.checks.services.DifficultyTables - Load the CHECK baselines and the level tiers, two queries.`
-- `load_value_table(lane: 'str' = ModifierLane.CHECK) -> 'ValueTable' - Load ``lane``'s overrides, size fractions and level baselines in three queries.`
+- `load_value_table(lane: 'str' = ModifierLane.CHECK) -> 'ValueTable' - ``lane``'s overrides, size fractions and level baselines (each cached until written).`
 - `modifier_rank_sizes_prefetch() -> 'Prefetch' - The prefetch a read of ``CharacterModifier`` rows uses for their effects' rank sizes.`
 - `motif_coherence_bonus(sheet: 'object', resonance_id: 'int') -> 'int' - Per-resonance fashion-coherence bonus from worn styles bound to the character's Motif.`
 - `passive_facet_bonuses(sheet: 'object', target: 'ModifierTarget') -> 'int' - Sum tier-0 FLAT_BONUS contributions from equipped item facets (Spec D §5.2).`
@@ -12491,7 +12493,7 @@
 - `calculate_wound_difficulty(*, damage: 'int', max_health: 'int') -> 'int' - Scale wound check difficulty by how far damage exceeds 50% threshold.`
 - `can_act(character_sheet: 'CharacterSheet | None') -> 'bool' - Coarse 'can engage at all' gate: not dead AND has awareness.`
 - `clear_pending_certain_death(character_sheet: 'CharacterSheet') -> 'bool' - Cancel a pending certain death without applying it (#4098 owner ruling).`
-- `collect_check_modifiers(character_sheet: 'CharacterSheet', check_type: 'CheckType', *, scene: 'Scene | None' = None, extra_contributions: list[world.checks.types.ModifierContribution] | None = None, skip_fashion: bool = False, extra_traits: 'Sequence[ExtraTraitTerm]' = ()) -> world.checks.types.ModifierBreakdown - Aggregate all modifier contributions for a check into a ModifierBreakdown.`
+- `collect_check_modifiers(character_sheet: 'CharacterSheet', check_type: 'CheckType', *, scene: 'Scene | None' = None, extra_contributions: list[world.checks.types.ModifierContribution] | None = None, skip_fashion: bool = False, extra_traits: 'Sequence[ExtraTraitTerm]' = (), active_conditions: 'Sequence[ConditionInstance] | None' = None) -> world.checks.types.ModifierBreakdown - Aggregate all modifier contributions for a check into a ModifierBreakdown.`
 - `conscious_bystander_present(room: 'ObjectDB | None', *, subject_id: 'int', exclude_ids: 'frozenset[int]' = frozenset()) -> 'bool' - True if anyone but ``subject_id`` present in ``room`` is conscious (can_act).`
 - `covenant_role_health(character: 'object', level: 'int') -> 'int' - Level-scaled covenant-role 'armor': sum of level * bonus_per_level over engaged`
 - `defer_or_apply_certain_death(character_sheet: 'CharacterSheet') -> 'bool' - Soulfray made this death certain (#4098 decision 9). True when deferred.`

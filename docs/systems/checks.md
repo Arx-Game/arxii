@@ -822,6 +822,27 @@ the card and the after-roll list read a modifier alike. `visible_modifier_rows` 
 visibility rule for modifier rows, used by the card and by the stored outcome's serializer;
 `STAFF_ONLY_SOURCE_KINDS` and `ROLLER_ONLY_SOURCE_KINDS` list the kinds it limits.
 
+### What a card and a roll read from memory (ADR-5373-D)
+
+The card and the roll share these reads, so a repeat read of an unchanged row costs no query.
+
+| Rows | Where they are kept | What clears them |
+|---|---|---|
+| `CheckRank`, `ModifierLevelBaseline`, `LevelTier`, `ModifierTaper`, `ModifierSizeFraction`, `ModifierValue` | `core.table_cache.cached_table_rows`, as value tuples per lane (`load_ranks`, `load_baselines`, `load_tier_table`, `load_taper_rules`, `load_value_table`) | a model `save()`/`delete()` (`TableCachedModel`); `QuerySet.delete`, `update_with_reason`, `bulk_update_with_reason`, `bulk_create` (`ArxSharedMemoryQuerySet`); the admin data import |
+| A check type's trait, specialization, capability and aspect rows | `CheckType.cached_trait_rows`, `cached_specialization_rows`, `cached_capability_rows`, `cached_aspect_rows` | the row's `related_cache_fields` on save and delete; a queryset or cascade delete is pruned on read; the admin data import |
+| A result chart's bands | `ResultChart.cached_outcome_rows` | the same, and a band's save or delete also drops the chart cache |
+| A condition's and a stage's check modifiers and outgoing-damage rows | `cached_check_modifiers`, `cached_damage_dealt_modifiers` | the row's `related_cache_fields`; `OwnerCachedQuerySet` for queryset writes (these rows are not identity-mapped); the admin data import |
+| A condition's stages | `ConditionTemplate.cached_stages` | `ConditionStage.related_cache_fields`; pruned after a delete; the admin data import |
+| A character's class levels (`get_character_path_level`) | `CharacterSheet.cached_character_class_levels` | `CharacterClassLevel.related_cache_fields`; pruned after a delete; `invalidate_class_level_cache` |
+
+An empty table read is never kept, so a database with no tiers or no taper rows reads that table
+again each time. None of these caches sees a write made by another process, raw SQL, Django's
+`loaddata` into a populated table, or a transaction that rolls back after a read inside it.
+
+`collect_check_modifiers`, `describe_check` and `describe_checks` take `active_conditions`: a
+caller that already holds the character's active instances (the encounter read) passes them, and
+they are read again only when one has lapsed and must be removed.
+
 ### The after-roll line and the stored roll
 
 A roll is recorded with `record_consequence_outcome(..., check_result=result)`, normally through
