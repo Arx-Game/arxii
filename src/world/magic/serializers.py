@@ -1639,17 +1639,19 @@ class RitualPatchSerializer(serializers.ModelSerializer):
             config = instance.check_config_or_none
             if config_data and config is not None:
                 # The roll follows the statistic and skill, so they go through the service.
+                # It runs first: it refuses before writing anything, so a refusal leaves the
+                # identity-mapped config as stored, with no other field set on it.
                 stat = config_data.pop("stat", None)
                 skill = config_data.pop("skill", None)
-                for field, value in config_data.items():
-                    setattr(config, field, value)
-                config.save()
                 try:
                     change_anima_check(config, stat=stat, skill=skill)
                 except AnimaCheckChangeError as exc:
                     raise serializers.ValidationError(
                         {"check_config": {exc.field: exc.user_message}}
                     ) from exc
+                for field, value in config_data.items():
+                    setattr(config, field, value)
+                config.save()
         return ritual
 
 
