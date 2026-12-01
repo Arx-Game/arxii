@@ -13,21 +13,23 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from evennia.objects.models import ObjectDB
 
 from evennia_extensions.factories import ObjectDBFactory
-from world.combat.factories import CombatEncounterFactory
+from world.combat.factories import CombatEncounterFactory, CombatParticipantFactory
 from world.combat.interaction_services import (
     broadcast_action_outcome,
+    create_action_interaction,
     render_unattributed_action_narration,
 )
 from world.combat.types import OpponentDamageResult
 from world.magic.constants import TechniqueReach
 from world.magic.factories import TechniqueFactory
-from world.magic.services.cast_observation import CastAudience
-from world.scenes.constants import InteractionMode, InteractionVisibility
+from world.magic.services.cast_observation import CastAudience, conceal_action_interaction
+from world.scenes.constants import InteractionMode, InteractionVisibility, ScenePrivacyMode
 from world.scenes.factories import PersonaFactory, SceneFactory
+from world.scenes.interaction_services import narrate_privately, push_interaction
 from world.scenes.models import Interaction
 from world.scenes.place_models import InteractionReceiver
 
@@ -420,3 +422,136 @@ class BroadcastActionOutcomeAudienceTests(TestCase):
             )
         )
         self.assertEqual(self._outcomes().count(), 0)
+
+
+class EphemeralFightDeliveryTests(TestCase):
+    """A fight in an ephemeral scene stores no line and reaches the same readers (#5373)."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.room = ObjectDBFactory(db_key="The Pit", db_typeclass_path="typeclasses.rooms.Room")
+        self.scene = SceneFactory(privacy_mode=ScenePrivacyMode.EPHEMERAL)
+        self.encounter = CombatEncounterFactory(scene=self.scene, room=self.room)
+        self.detector = PersonaFactory()
+        self.marginal = PersonaFactory()
+        self.oblivious = PersonaFactory()
+        self.bystander = PersonaFactory()
+        self.told: dict[int, MagicMock] = {}
+        for persona in (self.detector, self.marginal, self.oblivious, self.bystander):
+            # The identity-map instance the delivery reads.
+            character = ObjectDB.objects.get(pk=persona.character_sheet_id)
+            character.location = self.room
+            character.save()
+            self.told[persona.pk] = MagicMock()
+            telnet = MagicMock(protocol_key="telnet")
+            for patcher in (
+                patch.object(character.sessions, "all", return_value=[telnet]),
+                patch.object(character, "msg", self.told[persona.pk]),
+            ):
+                patcher.start()
+                self.addCleanup(patcher.stop)
+
+    def _texts(self, persona) -> list[str]:
+        return [call.args[0] for call in self.told[persona.pk].call_args_list if call.args]
+
+    def _pushed(self, persona) -> list[dict]:
+        return [
+            call.kwargs["interaction"][1]
+            for call in self.told[persona.pk].call_args_list
+            if "interaction" in call.kwargs
+        ]
+
+    def _assert_nothing_stored(self) -> None:
+        self.assertEqual(list(Interaction.objects.values_list("content", flat=True)), [])
+        self.assertEqual(InteractionReceiver.objects.count(), 0)
+
+    @tag("regression")
+    def test_an_open_outcome_reaches_the_room_and_is_not_stored(self) -> None:
+        """Regression for #5373. The room reads the line; no row holds it."""
+        broadcast_action_outcome(encounter=self.encounter, narration="Corvin strikes.")
+
+        for persona in (self.detector, self.bystander):
+            self.assertEqual([p["content"] for p in self._pushed(persona)], ["Corvin strikes."])
+            self.assertEqual(self._texts(persona), ["Corvin strikes."])
+        self._assert_nothing_stored()
+
+    @tag("regression")
+    def test_a_concealed_outcome_reaches_each_tier_alone_and_is_not_stored(self) -> None:
+        """Regression for #5373. Each tier reads its own line; a bystander reads nothing."""
+        attributed = "Ilyra's Whisper of Binding strikes Corvin for 24 damage."
+        unattributed = "Corvin is struck for 24 damage."
+
+        broadcast_action_outcome(
+            encounter=self.encounter,
+            narration=attributed,
+            audience=CastAudience(
+                concealed=True,
+                full=[self.detector],
+                vague=[self.marginal],
+                effect_only=[self.oblivious],
+            ),
+            unattributed_narration=unattributed,
+        )
+
+        self.assertEqual([p["content"] for p in self._pushed(self.detector)], [attributed])
+        self.assertEqual(self._texts(self.detector), [attributed])
+        self.assertEqual([p["content"] for p in self._pushed(self.oblivious)], [unattributed])
+        self.assertEqual(self._texts(self.oblivious), [unattributed])
+        (vague,) = self._pushed(self.marginal)
+        self.assertNotIn("Ilyra", vague["content"])
+        self.assertEqual(self._texts(self.marginal), [vague["content"]])
+        self.assertEqual(self.told[self.bystander.pk].call_args_list, [])
+        self._assert_nothing_stored()
+
+    @tag("regression")
+    def test_a_concealed_action_row_reaches_its_receivers_alone_and_is_not_stored(self) -> None:
+        """Regression for #5373. The declaration card of a concealed cast stays with those who
+        perceived it."""
+        participant = CombatParticipantFactory(
+            encounter=self.encounter, character_sheet=self.detector.character_sheet
+        )
+        interaction = create_action_interaction(
+            participant=participant, round_number=1, summary_label="Whisper of Binding"
+        )
+        conceal_action_interaction(
+            interaction,
+            CastAudience(concealed=True, full=[self.detector], vague=[], effect_only=[]),
+        )
+
+        push_interaction(interaction)
+
+        self.assertEqual(
+            [p["content"] for p in self._pushed(self.detector)], ["Whisper of Binding"]
+        )
+        for persona in (self.marginal, self.oblivious, self.bystander):
+            self.assertEqual(self._pushed(persona), [])
+        self._assert_nothing_stored()
+
+    @tag("regression")
+    def test_a_private_line_reaches_one_character_and_is_not_stored(self) -> None:
+        """Regression for #5373. A line told to one character is not written down."""
+        character = ObjectDB.objects.get(pk=self.detector.character_sheet_id)
+
+        narrate_privately(character, "Your ward lapses.", scene=self.scene)
+
+        self.assertEqual([p["content"] for p in self._pushed(self.detector)], ["Your ward lapses."])
+        # The mark telnet adds for the one a line is about, then the line.
+        self.assertEqual(self._texts(self.detector), ["This happened to you.", "Your ward lapses."])
+        self.assertEqual(self.told[self.bystander.pk].call_args_list, [])
+        self._assert_nothing_stored()
+
+    @tag("regression")
+    def test_a_battle_fight_with_no_room_stores_nothing(self) -> None:
+        """Regression for #5373. A scene with no location has no room to tell and keeps no row."""
+        self.scene.location = None
+        self.scene.save(update_fields=["location"])
+        encounter = CombatEncounterFactory(scene=self.scene, room=None)
+
+        broadcast_action_outcome(encounter=encounter, narration="The line breaks.")
+        broadcast_action_outcome(
+            encounter=encounter,
+            narration="Ilyra breaks the line.",
+            audience=CastAudience(concealed=True, full=[self.detector], vague=[], effect_only=[]),
+        )
+
+        self._assert_nothing_stored()
