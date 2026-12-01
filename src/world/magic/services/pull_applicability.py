@@ -3,7 +3,7 @@
 See docs/superpowers/specs/2026-05-23-unified-combat-ui-design.md §5.
 """
 
-import dataclasses
+import copy
 from dataclasses import dataclass
 
 from world.character_sheets.models import CharacterSheet
@@ -127,8 +127,7 @@ def _anchor_context(
         )
     else:
         anchors = cast_pull_context(technique, cast_check, None, character.db_location_id)
-    updated: AnchorContext = dataclasses.replace(anchors, excluded_kinds=excluded_kinds)
-    return updated
+    return copy.replace(anchors, excluded_kinds=excluded_kinds)
 
 
 def _check_applicability(
