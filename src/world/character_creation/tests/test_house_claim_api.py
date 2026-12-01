@@ -402,6 +402,21 @@ class HouseClaimApiTests(TestCase):
         )
         self.assertEqual(spouse["born_into_id"], self.solano_family.pk)
 
+    def test_post_a_second_head_when_you_are_the_head_is_refused_in_your_words(self):
+        """#4982: the refusal speaks to the player who defines the house, never of a
+        'founder'."""
+        response = self.client.post(
+            f"/api/character-creation/drafts/{self.draft.pk}/house-claim/",
+            self._payload(
+                title=self.duchy.pk,
+                founder_relation=ClaimKinRelation.HEAD,
+                kin=[{"name": "Estuosa", "relation": ClaimKinRelation.HEAD}],
+            ),
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.data["detail"], "You are the head of house.")
+
     def test_post_land_outside_the_grant_is_refused(self):
         elsewhere = Title.objects.create(
             name="Barony Elsewhere",

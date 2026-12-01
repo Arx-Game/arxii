@@ -150,6 +150,18 @@ test('useDefinerDraft starts empty and renders even when localStorage throws', (
   vi.restoreAllMocks();
 });
 
+describe('a draft saved before the rename (#4982)', () => {
+  it('is read back from the same storage key', () => {
+    localStorage.clear();
+    // The key and the JSON the pre-rename build wrote: the rename changed neither.
+    localStorage.setItem('almanach-founder-41', JSON.stringify(baseDraft()));
+    const { result } = renderHook(() => useDefinerDraft(41));
+    expect(result.current.draft.house_name).toBe('Candela');
+    expect(result.current.draft.founder_relation).toBe('child');
+    expect(result.current.draft.kin.map((k) => k.name)).toEqual(baseDraft().kin.map((k) => k.name));
+  });
+});
+
 describe('useDefinerDraft composes writes made in one handler', () => {
   it('keeps every field when set is called three times back to back', () => {
     localStorage.clear();
