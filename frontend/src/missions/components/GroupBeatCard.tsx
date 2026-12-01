@@ -22,9 +22,9 @@ import type { InvocationChoice } from '@/worship/types';
 import { ApiValidationError, flattenErrorMessage } from '../api';
 import { useCastGroupVote, useGroupBeat, useSubmitGroupPick } from '../queries';
 import type { GroupBeatView, ResolvedBeat } from '../types';
-import { OptionLabel } from './BeatCard';
 import { BeatTrack } from './BeatTrack';
 import { InvitePicker } from './InvitePicker';
+import { OptionButtonLabel } from './OptionButtonLabel';
 
 interface GroupBeatCardProps {
   instanceId: number;
@@ -242,13 +242,7 @@ function GroupOptionButton({
       onClick={phase === 'vote' ? onVote : onPick}
       data-testid={`group-option-${option.option_id}`}
     >
-      <OptionLabel option={option} />
-      {option.check_type_name ? (
-        <span className="ml-2 shrink-0 text-xs text-muted-foreground">
-          {option.check_type_name}
-          {option.base_risk > 0 ? ` · risk ${option.base_risk}` : ''}
-        </span>
-      ) : null}
+      <OptionButtonLabel option={option} />
     </Button>
   );
 }

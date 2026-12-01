@@ -1,6 +1,6 @@
 /**
  * BeatCard Call on favor (#4333): a rolled option offers the picker; the chosen being and
- * line ride the resolve request; the result shows the invocation lines and the breakdown.
+ * line ride the resolve request; the result shows the invocation lines and a check line.
  */
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -9,6 +9,17 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BeatView, ResolvedBeat } from '../types';
 import type { InvocationOptions } from '@/worship/types';
+
+const CARD = {
+  check_name: 'Investigation',
+  difficulty_word: 'Hard',
+  rank_gap: -1,
+  can_kill: false,
+  results: [
+    { success_level: 1, name: 'Success', chance_percent: 60, can_kill: false, outcomes: [] },
+  ],
+  modifiers: [],
+};
 
 const BEAT: BeatView = {
   instance_id: 7,
@@ -22,10 +33,11 @@ const BEAT: BeatView = {
       label: '[option label]',
       kind: 'check',
       check_type_name: 'Investigation',
-      base_risk: 0,
+      base_risk: 3,
       reasons: [],
       rolls_check: true,
       feeds: [],
+      check_card: CARD,
     },
     {
       option_id: 32,
@@ -37,6 +49,7 @@ const BEAT: BeatView = {
       reasons: [],
       rolls_check: false,
       feeds: [],
+      check_card: null,
     },
   ],
   is_paused: false,
@@ -53,19 +66,13 @@ const OPTIONS: InvocationOptions = {
       refusal: '',
       uses_left: 3,
       uses_per_week: 3,
-      difficulty: {
-        base_points: 75,
-        base_band: 'daunting',
-        base_band_label: 'Daunting',
-        eases: [
-          { label: "You are Ombrin's Chosen", points: 30 },
-          { label: 'Favor 44 (30 or more)', points: 15 },
-          { label: 'Favor invocation modifiers for Ombrin', points: 0 },
-        ],
-        points: 30,
-        band: 'easy',
-        band_label: 'Easy',
+      check_card: {
+        ...CARD,
+        check_name: 'Invocation',
+        difficulty_word: 'Easy',
+        rank_gap: 1,
       },
+      eased_by: ["You are Ombrin's Chosen", 'Favor 44'],
       worn: null,
     },
     {
@@ -76,7 +83,8 @@ const OPTIONS: InvocationOptions = {
       refusal: 'You have no favor with River Spirit to call on.',
       uses_left: 3,
       uses_per_week: 3,
-      difficulty: null,
+      check_card: null,
+      eased_by: [],
       worn: null,
     },
   ],
@@ -101,13 +109,11 @@ const RESOLVED: ResolvedBeat = {
     outcome_line: "Ysmay Dunhollow's invocation: Success.",
     bonus: 10,
     bonus_label: "Ombrin's favor (invocation: Success)",
-    check_type_name: 'Investigation',
-    points_before_bonus: 48,
-    total_points: 58,
-    roller_rank: 'Expert (rank 3), 32% toward Master (rank 4)',
-    target_rank: 'Expert (rank 3)',
-    rank_difference: 0,
-    rank_difference_without_bonus: -1,
+    check_name: 'Investigation',
+    difficulty_word: 'Hard',
+    rank_gap: -1,
+    success_level: 1,
+    success_level_name: 'Success',
   },
 };
 
@@ -143,15 +149,23 @@ describe('BeatCard Call on favor', () => {
     expect(within(options[1]).queryByTestId('call-on-favor')).not.toBeInTheDocument();
   });
 
-  it('shows the difficulty, the bonuses and refusals, then sends the choice', async () => {
+  it('shows an option with the difficulty word beside its check and risk', () => {
+    render(withProviders(<BeatCard instanceId={7} roomKey="Gate" />));
+    const option = screen.getAllByTestId('beat-option')[0];
+    expect(within(option).getByText('Investigation · risk 3')).toBeInTheDocument();
+    expect(within(option).getByTestId('difficulty-word')).toHaveTextContent('Hard');
+  });
+
+  it('shows the difficulty word, what eased it, the bonuses and refusals, then sends the choice', async () => {
     const user = userEvent.setup();
     render(withProviders(<BeatCard instanceId={7} roomKey="Gate" />));
 
     await user.click(screen.getByTestId('call-on-favor'));
     const dialog = await screen.findByTestId('call-on-favor-dialog');
-    expect(within(dialog).getByTestId('invocation-result')).toHaveTextContent('30, Easy');
-    expect(within(dialog).getByText("You are Ombrin's Chosen")).toBeInTheDocument();
-    expect(within(dialog).getByText('-30')).toBeInTheDocument();
+    expect(within(dialog).getAllByTestId('difficulty-word')[0]).toHaveTextContent('Easy');
+    expect(within(dialog).getByTestId('invocation-eased-by')).toHaveTextContent(
+      "Eased by You are Ombrin's Chosen, Favor 44"
+    );
     expect(within(dialog).getByText('3 of 3 left this week')).toBeInTheDocument();
     expect(within(dialog).getByTestId('invocation-bonuses')).toHaveTextContent(
       'Critical Success +15 · Success +10 · Partial Success +5 · Failure and Critical Failure: none'
@@ -164,10 +178,11 @@ describe('BeatCard Call on favor', () => {
     await user.click(within(dialog).getByTestId('invocation-confirm'));
 
     await waitFor(() =>
-      expect(screen.getByTestId('invocation-chosen')).toHaveTextContent(
-        'Invoking Ombrin first (Easy)'
-      )
+      expect(screen.getByTestId('invocation-chosen')).toHaveTextContent('Invoking Ombrin first')
     );
+    expect(
+      within(screen.getByTestId('invocation-chosen')).getByTestId('difficulty-word')
+    ).toHaveTextContent('Easy');
 
     await user.click(screen.getByText('[option label]'));
     expect(resolveMutate).toHaveBeenCalledWith(
@@ -181,7 +196,7 @@ describe('BeatCard Call on favor', () => {
     );
   });
 
-  it('shows the invocation lines and the breakdown in the result', async () => {
+  it('shows the invocation lines and the favor roll as a check line', async () => {
     resolveMutate.mockImplementation(
       (_vars: unknown, opts?: { onSuccess?: (r: ResolvedBeat) => void }) =>
         opts?.onSuccess?.(RESOLVED)
@@ -197,13 +212,13 @@ describe('BeatCard Call on favor', () => {
     expect(screen.getByTestId('invocation-outcome-line')).toHaveTextContent(
       "Ysmay Dunhollow's invocation: Success."
     );
-    const breakdown = screen.getByTestId('invocation-breakdown');
-    expect(breakdown).toHaveTextContent("Ombrin's favor (invocation: Success)");
-    expect(breakdown).toHaveTextContent('+10');
-    expect(breakdown).toHaveTextContent('58, Expert (rank 3), 32% toward Master (rank 4)');
-    expect(breakdown).toHaveTextContent('Expert (rank 3)');
-    expect(screen.getByTestId('invocation-rank-difference')).toHaveTextContent(
-      '0 (would be -1 without the bonus)'
-    );
+    const line = within(screen.getByTestId('invocation-result-block')).getByTestId('check-line');
+    expect(line).toHaveTextContent('You');
+    expect(line).toHaveTextContent('Investigation');
+    expect(within(line).getByTestId('difficulty-word')).toHaveTextContent('Hard(\u22121)');
+    expect(line).toHaveTextContent('Success');
+    const block = screen.getByTestId('invocation-result-block');
+    expect(block).not.toHaveTextContent(/points|total|rank difference|\b58\b|\b48\b/i);
+    expect(screen.queryByTestId('invocation-breakdown')).not.toBeInTheDocument();
   });
 });

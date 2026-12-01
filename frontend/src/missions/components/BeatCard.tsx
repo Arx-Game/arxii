@@ -10,13 +10,15 @@
  *
  * A rolled option carries a Call on favor control (#4333): the chosen being's invocation
  * rolls first and its bonus joins the option's roll; the result shows the invocation's two
- * lines and the check's breakdown with the favor line.
+ * lines and the favor roll as a check line.
  */
 import { useState } from 'react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 
+import { CheckLine } from '@/checks/CheckLine';
+import type { CheckLineData } from '@/checks/types';
 import { CallOnFavor } from '@/worship/components/CallOnFavor';
 import type { InvocationChoice } from '@/worship/types';
 
@@ -24,7 +26,36 @@ import { ApiValidationError, flattenErrorMessage } from '../api';
 import { useBeat, useResolveBeat } from '../queries';
 import type { BeatOption, ResolvedBeat } from '../types';
 import { BeatTrack } from './BeatTrack';
-import { InvocationResult } from './InvocationResult';
+import { OptionButtonLabel } from './OptionButtonLabel';
+
+function FavorRoll({ invocation }: { invocation: NonNullable<ResolvedBeat['invocation']> }) {
+  const line: CheckLineData = {
+    outcome_id: 0,
+    roller_sheet_id: 0,
+    check_name: invocation.check_name,
+    difficulty_word: invocation.difficulty_word,
+    rank_gap: invocation.rank_gap,
+    success_level: invocation.success_level,
+    success_level_name: invocation.success_level_name,
+    outcome_label: '',
+    can_kill: false,
+    is_critical: false,
+  };
+  return (
+    <div className="space-y-1" data-testid="invocation-result-block">
+      <div
+        className="border-l-2 border-amber-600 pl-2 text-sm dark:border-amber-400"
+        data-testid="invocation-call-line"
+      >
+        {invocation.call_line}
+      </div>
+      <div className="text-sm italic text-muted-foreground" data-testid="invocation-outcome-line">
+        {invocation.outcome_line}
+      </div>
+      <CheckLine line={line} who="You" isMine={false} />
+    </div>
+  );
+}
 
 function optionKey(option: BeatOption): string {
   return `${option.option_id}-${option.approach_id ?? 'authored'}`;
@@ -45,7 +76,7 @@ export function BeatCard({ instanceId, roomKey }: BeatCardProps) {
   if (result) {
     return (
       <div className="space-y-2 rounded border bg-card p-3" data-testid="beat-result">
-        {result.invocation ? <InvocationResult invocation={result.invocation} /> : null}
+        {result.invocation ? <FavorRoll invocation={result.invocation} /> : null}
         {result.outcome_name ? <Badge variant="outline">{result.outcome_name}</Badge> : null}
         <p className="whitespace-pre-wrap text-sm">{result.story_text}</p>
         {result.is_terminal ? (
@@ -135,34 +166,6 @@ export function BeatCard({ instanceId, roomKey }: BeatCardProps) {
   );
 }
 
-/** The option's label with its "because ..." lines (why this character qualifies). */
-export function OptionLabel({ option }: { option: BeatOption }) {
-  return (
-    <span>
-      {option.label}
-      {option.reasons.map((reason) => (
-        <span
-          key={reason}
-          className="block text-xs italic text-muted-foreground"
-          data-testid="option-reason"
-        >
-          because {reason}
-        </span>
-      ))}
-      {option.feeds.map((feed) => (
-        <span
-          key={feed.resonance_name}
-          className="block text-xs text-muted-foreground"
-          data-testid="option-feeds"
-        >
-          Pays you {feed.resonance_name} at once
-          {feed.reason ? `: ${feed.reason}` : '.'}
-        </span>
-      ))}
-    </span>
-  );
-}
-
 function OptionButton({
   option,
   pending,
@@ -180,13 +183,7 @@ function OptionButton({
       disabled={pending}
       onClick={onPick}
     >
-      <OptionLabel option={option} />
-      {option.check_type_name ? (
-        <span className="ml-2 shrink-0 text-xs text-muted-foreground">
-          {option.check_type_name}
-          {option.base_risk > 0 ? ` · risk ${option.base_risk}` : ''}
-        </span>
-      ) : null}
+      <OptionButtonLabel option={option} />
     </Button>
   );
 }

@@ -62,6 +62,7 @@ const LIVE_BEAT: BeatView = {
       reasons: [],
       rolls_check: false,
       feeds: [],
+      check_card: null,
     },
   ],
   is_paused: false,
