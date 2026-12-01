@@ -1,9 +1,12 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+
+import { checkCardFixture } from '@/combat/__tests__/checkCardFixture';
 
 import {
   CompulsionBanner,
   CompulsionChosenLine,
+  CompulsionCostTag,
   CompulsionMark,
   compulsionCost,
 } from '../CompulsionBanner';
@@ -18,15 +21,19 @@ const COMPULSION = {
   resonance_name: null,
   break_free_mode: 'none',
   break_free_check_name: null,
-  break_free_difficulty: null,
+  break_free_card: null,
   against: [
-    { action_key: 'flee', label: 'Flee', difficulty: 36, forbidden: true, extra_difficulty: 5 },
+    {
+      action_key: 'flee',
+      label: 'Flee',
+      forbidden: true,
+      check_card: checkCardFixture({ difficulty_word: 'Daunting', rank_gap: -3 }),
+    },
     {
       action_key: 'technique_no_target',
       label: null,
-      difficulty: 31,
       forbidden: false,
-      extra_difficulty: 0,
+      check_card: checkCardFixture(),
     },
   ],
 };
@@ -73,7 +80,7 @@ describe('CompulsionBanner under a resonance nudge', () => {
 });
 
 describe('CompulsionMark', () => {
-  it('outlines an action against the compulsion and shows its difficulty', () => {
+  it('outlines an action against the compulsion and shows its difficulty word', () => {
     render(
       <CompulsionMark compulsion={COMPULSION} actionKey="flee">
         <button type="button">Flee</button>
@@ -81,8 +88,16 @@ describe('CompulsionMark', () => {
     );
     expect(screen.getByTestId('compulsion-mark-flee')).toBeInTheDocument();
     expect(screen.getByTestId('compulsion-difficulty-flee')).toHaveTextContent(
-      'Forbidden, difficulty 36'
+      'ForbiddenDaunting(−3)'
     );
+  });
+
+  it('shows a cost tag as the word pill with no digit other than the gap', () => {
+    const cost = compulsionCost(COMPULSION, 'technique_no_target');
+    render(cost ? <CompulsionCostTag cost={cost} /> : null);
+    const tag = screen.getByTestId('compulsion-cost-tag');
+    expect(within(tag).getByTestId('difficulty-word')).toHaveTextContent('Hard');
+    expect(tag.textContent?.replace('(−1)', '')).not.toMatch(/\d/);
   });
 
   it('leaves an action the compulsion does not cost, or no compulsion, unmarked', () => {
@@ -98,25 +113,25 @@ describe('CompulsionMark', () => {
       </CompulsionMark>
     );
     expect(screen.queryByTestId('compulsion-mark-flee')).not.toBeInTheDocument();
-    expect(compulsionCost(COMPULSION, 'technique_no_target')?.difficulty).toBe(31);
+    expect(compulsionCost(COMPULSION, 'technique_no_target')?.action_key).toBe(
+      'technique_no_target'
+    );
   });
 });
 
 describe('CompulsionChosenLine', () => {
-  it('says what a forbidden action adds to the difficulty', () => {
+  it('draws the check card with its results for a forbidden action', () => {
     render(<CompulsionChosenLine compulsion={COMPULSION} actionKey="flee" />);
-    expect(screen.getByTestId('compulsion-chosen-line')).toHaveTextContent(
-      'Against Berserk. Berserk forbids Flee: Resist compulsion check, difficulty 36 ' +
-        '(31 to resist, +5 because it is forbidden). ' +
-        'If the check fails, you strike Bandit Captain with your simplest attack, as things stand.'
+    const box = screen.getByTestId('compulsion-chosen-line');
+    expect(box).toHaveTextContent('Against Berserk. Berserk forbids Flee.');
+    expect(box).toHaveTextContent(
+      'If the check fails, you strike Bandit Captain with your simplest attack, as things stand.'
     );
-  });
-
-  it('gives the plain check for an action that is not forbidden', () => {
-    render(<CompulsionChosenLine compulsion={COMPULSION} actionKey="technique_no_target" />);
-    expect(screen.getByTestId('compulsion-chosen-line')).toHaveTextContent(
-      'Against Berserk. Resist compulsion check, difficulty 31.'
-    );
+    expect(within(box).getByTestId('difficulty-word')).toHaveTextContent('Daunting');
+    expect(box).toHaveTextContent('Results');
+    expect(box).toHaveTextContent('Success');
+    expect(box).toHaveTextContent('Failure');
+    expect(box).not.toHaveTextContent(/difficulty \d/i);
   });
 
   it('says you do not act when the rage has nobody to strike', () => {
