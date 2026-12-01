@@ -41,6 +41,7 @@ from typing import TYPE_CHECKING
 
 from world.checks.services import DifficultyTables, load_difficulty_tables
 from world.combat.constants import COMPULSION_PENALISED_MANEUVERS, CombatManeuver
+from world.combat.services.encounter.participant import fighting_seat
 from world.combat.types import CompulsionAttempt, CompulsionCost, CompulsionRoll, SteadyResult
 from world.conditions.constants import CompulsionForbidden, CompulsionResult
 from world.conditions.control_loss import (
@@ -168,7 +169,7 @@ def resist_compulsion_now(character: ObjectDB, forbidden: str) -> CompulsionAtte
     if found is None or sheet is None or not is_player_character(sheet):
         return CompulsionAttempt(allowed=True, line="", check_result=None)
     compulsion, instance = found
-    seat = _fighting_seat(sheet)
+    seat = fighting_seat(sheet)
     wait = _retry_wait_line(compulsion, instance, seat)
     if wait is not None:
         return CompulsionAttempt(allowed=False, line=wait, check_result=None, waiting=True)
@@ -192,23 +193,6 @@ def resist_compulsion_now(character: ObjectDB, forbidden: str) -> CompulsionAtte
     if allowed:
         character.msg(line)
     return CompulsionAttempt(allowed=allowed, line=line, check_result=result)
-
-
-def _fighting_seat(sheet: CharacterSheet) -> CombatParticipant | None:
-    """The sheet's active seat in an uncompleted encounter, if they are in a fight."""
-    from world.combat.constants import ParticipantStatus  # noqa: PLC0415
-    from world.combat.models import CombatParticipant  # noqa: PLC0415
-
-    return (
-        CombatParticipant.objects.filter(
-            character_sheet=sheet,
-            status=ParticipantStatus.ACTIVE,
-            encounter__completed_at__isnull=True,
-        )
-        .select_related("encounter")
-        .order_by("pk")
-        .first()
-    )
 
 
 def _retry_wait_line(

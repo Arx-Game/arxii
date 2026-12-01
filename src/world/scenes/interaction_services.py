@@ -1345,6 +1345,29 @@ def deliver_outcome_interaction(interaction: Interaction, *, location: ObjectDB 
     transaction.on_commit(_deliver)
 
 
+def outcome_recipients(
+    interaction: Interaction,
+    *,
+    location: ObjectDB | None,  # noqa: OBJECTDB_PARAM - any room may host it, see above
+) -> list[ObjectDB]:  # noqa: OBJECTDB_PARAM - the room's own characters
+    """The objects ``interaction`` reaches live, given the room it was heard in.
+
+    A receiver-scoped row (whisper, a mutter with receivers, place-scoped, or any
+    non-default visibility) reaches its writer's character and its receivers whatever
+    ``location`` is. Any other row reaches ``location.contents``, or nobody when
+    ``location`` is ``None``. This is the audience ``push_interaction`` delivers to.
+    """
+    r_ids, r_chars = _query_receivers(interaction)
+    _scoped, audience = _delivery_audience(
+        interaction, receiver_characters=r_chars, receiver_ids=r_ids
+    )
+    if audience is not None:
+        return audience
+    if location is not None:
+        return list(location.contents)
+    return []
+
+
 def send_outcome_text_to_non_web(
     interaction: Interaction,
     *,
@@ -1367,19 +1390,8 @@ def send_outcome_text_to_non_web(
     sessions are skipped (``non_web_sessions``), so nothing reaches a web session
     twice.
     """
-    r_ids, r_chars = _query_receivers(interaction)
-    _scoped, audience = _delivery_audience(
-        interaction, receiver_characters=r_chars, receiver_ids=r_ids
-    )
-    if audience is not None:
-        recipients: Iterable[ObjectDB] = audience
-    elif location is not None:
-        recipients = location.contents
-    else:
-        recipients = []
-
     excluded = {obj.pk for obj in exclude}
-    for obj in recipients:
+    for obj in outcome_recipients(interaction, location=location):
         if obj.pk in excluded:
             continue
         non_web = non_web_sessions(obj)

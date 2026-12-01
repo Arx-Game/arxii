@@ -1,19 +1,8 @@
-"""Resolution theater (#924): dramatic check outcomes feed the roulette wheel.
+"""The wheel for a resolved check.
 
-PR #271 built a complete frontend pipeline — RouletteModal/RouletteWheel,
-Redux slice, the ``roulette_result`` WebSocket message, all mounted and
-listening — and no backend ever emitted into it. This module is the missing
-emitter.
-
-Doctrine (economy umbrella #923, "perceived > actual"): wins should feel
-more dangerous than they were. The wheel shows the tier's REAL candidate
-faces — Death may scroll past even when character-loss filtering protected
-the roller — and lands on the selected outcome. Routine checks stay quiet:
-theater fires only when the tier pool contains a ``character_loss``
-candidate or an authored ``theater``-flagged consequence.
-
-Failure to deliver theater never breaks resolution — the wheel is garnish,
-the outcome is the meal.
+This module builds the ``roulette_result`` payload for a resolved check from the check's
+chart and the outcomes authored for it, decides whether the wheel spins, and delivers it.
+A failure to deliver never breaks resolution.
 """
 
 from __future__ import annotations
@@ -21,18 +10,30 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
-from world.checks.models import Consequence
+from django.db import transaction
+
+from world.checks.constants import EffectType
+from world.checks.display import difficulty_word
+from world.checks.models import Consequence, ConsequenceEffect
 
 logger = logging.getLogger(__name__)
 MIN_CONSEQUENCE_FACES = 2
 # A slid chart's faces are weighted in tenths of a d100 face (#4601).
 _SLID_FACE_SCALE = 1000
 
+# The wheel's level weights are thousandths of the whole wheel.
+_WHEEL_SCALE = 1000
+_D100_TO_WHEEL = _WHEEL_SCALE // 100
+
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from evennia.objects.models import ObjectDB
 
     from actions.types import WeightedConsequence
+    from world.character_sheets.models import CharacterSheet
     from world.checks.types import CheckResult
+    from world.scenes.models import Interaction
     from world.traits.models import CheckOutcome
 
 
@@ -227,3 +228,252 @@ def maybe_emit_resolution_theater(  # noqa: PLR0913 - payload controls are expli
         logger.debug("roulette payload delivery failed", exc_info=True)
         return False
     return True
+
+
+def should_spin(
+    *,
+    rows: Sequence[WeightedConsequence],
+    landed_outcome: CheckOutcome | None,
+    is_social_action: bool = False,
+    roller_sheet: CharacterSheet | None = None,
+) -> bool:
+    """Whether the wheel spins for a roll that landed on ``landed_outcome``.
+
+    It spins when any row can kill, when a row at the landed outcome is ticked
+    ``theater``, or when a social action is rolled by someone who is not in a fight.
+    """
+    from world.combat.services.encounter.participant import fighting_seat  # noqa: PLC0415
+
+    if any(row.character_loss for row in rows):
+        return True
+    if landed_outcome is not None and any(
+        row.consequence.theater for row in rows if row.outcome_tier == landed_outcome
+    ):
+        return True
+    return is_social_action and roller_sheet is not None and fighting_seat(roller_sheet) is None
+
+
+def _chart_bands(check_result: CheckResult | None) -> list[tuple[CheckOutcome, int]]:
+    """The roll's own bands as ``(outcome, weight)``, weights in thousandths of the wheel.
+
+    A roll that slid reads its slid chart; any other roll reads its chart's outcome ranges.
+    """
+    if check_result is None or check_result.chart is None:
+        return []
+    standing = check_result.standing
+    if standing is not None and standing.share > 0:
+        bands = [
+            (band.outcome, round(band.probability * _WHEEL_SCALE)) for band in standing.slid.bands
+        ]
+        return [(outcome, weight) for outcome, weight in bands if weight > 0]
+    return [
+        (row.outcome, (row.max_roll - row.min_roll + 1) * _D100_TO_WHEEL)
+        for row in check_result.chart.outcomes.select_related("outcome").order_by("min_roll")
+    ]
+
+
+def _discovery_payload(consequence_id: int | None) -> dict | None:
+    """The discovery a row's condition now has, as ``{name, found_by}``, or None."""
+    if consequence_id is None:
+        return None
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+    effect = (
+        ConsequenceEffect.objects.filter(
+            consequence_id=consequence_id,
+            effect_type=EffectType.APPLY_CONDITION,
+            condition_template__discovery_achievement__discovery__isnull=False,
+        )
+        .select_related(
+            "condition_template__discovery_achievement__discovery__discovered_by_tenure"
+            "__roster_entry__character_sheet"
+        )
+        .order_by("pk")
+        .first()
+    )
+    if effect is None:
+        return None
+    tenure = effect.condition_template.discovery_achievement.discovery.discovered_by_tenure
+    persona = active_persona_for_sheet(tenure.roster_entry.character_sheet)
+    return {"name": str(effect.condition_template.name), "found_by": str(persona.name)}
+
+
+def _wheel_levels(
+    check_result: CheckResult | None,
+    rows_by_level: dict[int, list[WeightedConsequence]],
+    landed_outcome: CheckOutcome,
+    hidden_ids: frozenset[int],
+) -> list[dict]:
+    """One entry per success level of the wheel, best first, each with its lower wheel."""
+    weights: dict[int, int] = {}
+    names: dict[int, str] = {}
+    for outcome, weight in _chart_bands(check_result):
+        level = int(outcome.success_level)
+        names.setdefault(level, str(outcome.name))
+        weights[level] = weights.get(level, 0) + weight
+    landed_level = int(landed_outcome.success_level)
+    names.setdefault(landed_level, str(landed_outcome.name))
+    if not weights:
+        weights[landed_level] = _WHEEL_SCALE
+    elif landed_level not in weights:
+        weights[landed_level] = 1
+
+    levels = []
+    for level in sorted(weights, reverse=True):
+        outcomes = [
+            {
+                "label": None if row.pk in hidden_ids else row.label,
+                "hidden": row.pk in hidden_ids,
+                "can_kill": bool(row.character_loss),
+                "weight": row.weight,
+            }
+            for row in rows_by_level.get(level, [])
+        ]
+        levels.append(
+            {
+                "success_level": level,
+                "name": names[level],
+                "weight": weights[level],
+                "can_kill": any(outcome["can_kill"] for outcome in outcomes),
+                "outcomes": outcomes,
+            }
+        )
+    return levels
+
+
+def _check_head(check_result: CheckResult | None) -> tuple[str, str | None, int | None]:
+    """The check's name, difficulty word and rank gap; empty when there is no roll."""
+    if check_result is None:
+        return "", None, None
+    name = str(check_result.check_type.name) if check_result.check_type is not None else ""
+    if check_result.chart is None:
+        return name, None, None
+    rank_gap = check_result.rank_difference
+    return name, difficulty_word(rank_gap), rank_gap
+
+
+def _landed_row(
+    rows: Sequence[WeightedConsequence], selected: WeightedConsequence | Consequence | None
+) -> tuple[WeightedConsequence | None, int | None]:
+    """The row of ``rows`` that ``selected`` is, with its index, or ``(None, None)``."""
+    if selected is None:
+        return None, None
+    for index, row in enumerate(rows):
+        if (
+            row is selected
+            or row.consequence is selected
+            or (selected.pk is not None and row.pk == selected.pk)
+        ):
+            return row, index
+    return None, None
+
+
+def build_wheel_payload(  # noqa: PLR0913 - the wheel's fields are explicit
+    *,
+    title: str,
+    check_result: CheckResult | None,
+    rows: Sequence[WeightedConsequence],
+    selected: WeightedConsequence | Consequence | None,
+    landed_outcome: CheckOutcome,
+    hidden_ids: frozenset[int],
+    roller_name: str,
+    roller_sheet_id: int | None,
+) -> dict:
+    """The two-level ``roulette_result`` payload for a resolved check.
+
+    The upper wheel is one level per success level of the roll's chart, weighted in
+    thousandths from the chart's bands. Each level's lower wheel is the outcomes in
+    ``rows`` at that level, as passed in; a row in ``hidden_ids`` has no label. The wheel
+    lands on ``landed_outcome``. When no band holds that level it is appended as a level of
+    weight 1. With no check result the payload holds one level of weight 1000.
+    """
+    rows_by_level: dict[int, list[WeightedConsequence]] = {}
+    for row in rows:
+        rows_by_level.setdefault(int(row.outcome_tier.success_level), []).append(row)
+    landed_level = int(landed_outcome.success_level)
+    landed_row, landed_index = _landed_row(rows_by_level.get(landed_level, []), selected)
+    landed_hidden = landed_row is not None and landed_row.pk in hidden_ids
+    check_name, word, rank_gap = _check_head(check_result)
+    return {
+        "title": title,
+        "roller_name": roller_name,
+        "roller_sheet_id": roller_sheet_id,
+        "check_name": check_name,
+        "difficulty_word": word,
+        "rank_gap": rank_gap,
+        "levels": _wheel_levels(check_result, rows_by_level, landed_outcome, hidden_ids),
+        "landed_level": landed_level,
+        "landed_outcome_index": landed_index,
+        "revealed_label": landed_row.label if landed_hidden and landed_row else None,
+        "discovery": _discovery_payload(landed_row.pk) if landed_hidden and landed_row else None,
+    }
+
+
+def _roller_name(
+    roller: ObjectDB,  # noqa: OBJECTDB_PARAM - whoever rolled, any puppet
+    interaction: Interaction | None,
+) -> str:
+    """The name the wheel shows for the roller: the persona on the Interaction when it is
+    the roller's, else the roller's own active persona, else empty."""
+    if interaction is not None and interaction.persona.character_sheet.character == roller:
+        return str(interaction.persona.name)
+    sheet = roller.character_sheet
+    if sheet is not None:
+        from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+        return str(active_persona_for_sheet(sheet).name)
+    return ""
+
+
+def deliver_wheel(  # noqa: PLR0913 - the wheel's sources are explicit keywords
+    *,
+    title: str,
+    check_result: CheckResult | None,
+    rows: Sequence[WeightedConsequence],
+    selected: WeightedConsequence | Consequence | None,
+    landed_outcome: CheckOutcome | None,
+    hidden_ids: frozenset[int] = frozenset(),
+    roller: ObjectDB,  # noqa: OBJECTDB_PARAM - whoever rolled, any puppet
+    interaction: Interaction | None = None,
+    location: ObjectDB | None = None,  # noqa: OBJECTDB_PARAM - any room may host it
+    is_social_action: bool = False,
+) -> None:
+    """Spin the wheel for a resolved check when ``should_spin`` says so, on commit.
+
+    The payload reaches whoever ``interaction`` reaches (``outcome_recipients`` in
+    ``location``), or the roller alone when there is no Interaction. The work runs as a
+    robust commit callback, so a failure is logged and never reaches the caller.
+    """
+
+    def _send() -> None:
+        from world.scenes.interaction_services import outcome_recipients  # noqa: PLC0415
+
+        if landed_outcome is None:
+            return
+        sheet = roller.character_sheet
+        if not should_spin(
+            rows=rows,
+            landed_outcome=landed_outcome,
+            is_social_action=is_social_action,
+            roller_sheet=sheet,
+        ):
+            return
+        payload = build_wheel_payload(
+            title=title,
+            check_result=check_result,
+            rows=rows,
+            selected=selected,
+            landed_outcome=landed_outcome,
+            hidden_ids=hidden_ids,
+            roller_name=_roller_name(roller, interaction),
+            roller_sheet_id=sheet.pk if sheet is not None else None,
+        )
+        recipients = (
+            outcome_recipients(interaction, location=location)
+            if interaction is not None
+            else [roller]
+        )
+        for recipient in recipients:
+            recipient.msg(roulette_result=((), payload))
+
+    transaction.on_commit(_send, robust=True)
