@@ -31,6 +31,7 @@ from world.areas.positioning.types import StuntOption
 from world.checks.services import difficulty_points
 from world.mechanics.challenge_resolution import instantiate_challenge, resolve_challenge
 from world.mechanics.models import ChallengeApproach
+from world.mechanics.reactions import tell_roller_non_web
 from world.mechanics.services import (
     describe_challenge_check,
     get_capability_sources_for_character,
@@ -268,6 +269,7 @@ def perform_stunt(
             instance.is_revealed = True
             instance.save(update_fields=["is_revealed"])
         resolution = resolve_challenge(character, instance, approach, source)
+        tell_roller_non_web(character, resolution.roll_line)
         instance.is_active = False
         instance.save(update_fields=["is_active"])
         outcome = _outcome_of(resolution)

@@ -13,6 +13,8 @@ catch and interpose resolution paths share one spine.  Converging
 Public surface:
 
 - :func:`dispatch_capability_reaction` — the shared spine.
+- :func:`tell_roller_non_web` — a caller that rolls a challenge outside an action
+  response hands the roller's telnet sessions the roll's text.
 """
 
 from __future__ import annotations
@@ -20,11 +22,37 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
+from django.db import transaction
+
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from world.mechanics.models import ChallengeInstance
     from world.mechanics.types import AvailableAction, ChallengeResolutionResult
+
+
+def tell_roller_non_web(
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - the rolling character, any typeclass
+    text: str,
+) -> None:
+    """Send ``text`` to the non-web sessions of ``character`` on commit.
+
+    The web roller reads a roll in the feed, and everyone else who is not on the web is
+    sent the feed line on commit with the roller left out, so this is how a telnet roller
+    of a challenge that no action response carries reads the roll's line. Nothing is sent
+    for an empty ``text``.
+    """
+    if not text:
+        return
+
+    def _send() -> None:
+        from world.scenes.interaction_services import non_web_sessions  # noqa: PLC0415
+
+        non_web = non_web_sessions(character)
+        if non_web:
+            character.msg(text, session=non_web)
+
+    transaction.on_commit(_send)
 
 
 def _select_reaction_action(
@@ -183,6 +211,7 @@ def dispatch_capability_reaction(  # noqa: PLR0913
         chosen.capability_source,
         extra_modifiers=extra_modifiers,
     )
+    tell_roller_non_web(actor, result.roll_line)
     outcome_fn(result)
     _award_reaction_deed(actor, target_object, result, challenge_name)
     return result

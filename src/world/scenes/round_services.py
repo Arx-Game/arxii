@@ -832,8 +832,8 @@ def resolve_challenge_declarations(
     Returns the list of non-None outcomes in resolution order.
     """
     from world.mechanics.challenge_resolution import resolve_challenge  # noqa: PLC0415
+    from world.mechanics.reactions import tell_roller_non_web  # noqa: PLC0415
     from world.mechanics.services import get_available_actions  # noqa: PLC0415
-    from world.scenes.interaction_services import non_web_sessions  # noqa: PLC0415
 
     outcomes: list[ChallengeResolutionResult] = []
     for req in requests:
@@ -871,9 +871,7 @@ def resolve_challenge_declarations(
             continue
         outcomes.append(outcome)
         if written:
-            non_web = non_web_sessions(req.character)
-            if non_web:
-                req.character.msg(written[0], session=non_web)
+            tell_roller_non_web(req.character, written[0])
         elif outcome.check_result is not None:
             broadcast(_challenge_narration(req, outcome.check_result))
     return outcomes
