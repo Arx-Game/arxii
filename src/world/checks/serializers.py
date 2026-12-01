@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING, Any, cast
 
 from django.db import models
@@ -35,6 +35,7 @@ from world.scenes.services import is_scene_gm_or_staff, sheet_is_in_scene
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.checks.types import CheckResult
+    from world.traits.models import CheckOutcome
 
 # The most characters one call preview can name.
 MAX_CALL_PREVIEW_TARGETS = 30
@@ -421,29 +422,46 @@ class CheckLineSerializer(serializers.ModelSerializer):
         return level >= CRITICAL_SUCCESS_TIER_MIN_LEVEL or level <= BOTCH_SUCCESS_LEVEL_MAX
 
 
+@dataclass(frozen=True)
+class RolledLineRow:
+    """The fields ``CheckLineSerializer`` reads, held by a roll that no stored row holds.
+
+    Not a model instance: a ``ConsequenceOutcome`` built with an id goes through the
+    identity map and returns the row cached under that id, so every line built from it
+    would repeat the first one.
+    """
+
+    check_type: CheckType
+    rank_gap: int | None
+    outcome: CheckOutcome | None
+    roller_persona_id: int | None
+    character_id: int
+    pk: int = 0
+    selected_consequence: None = None
+
+
 def rolled_check_line(result: CheckResult, roller: CharacterSheet) -> dict[str, Any]:
     """The check line of a roll that no stored row holds, as the feed would show it.
 
     A roll made outside a scene or a fight (a mission option's own roll, its favor roll)
     writes no Interaction, so it cannot be recorded. Its line goes back in the action's own
-    response, built here through ``CheckLineSerializer`` over an unsaved row (``outcome_id``
-    0), so it has the feed line's fields and the same critical mark. The roller is named by
-    the face they present now.
+    response, built here through ``CheckLineSerializer`` over a plain ``RolledLineRow``
+    (``outcome_id`` 0), so it has the feed line's fields and the same critical mark. The
+    roller is named by the face they present now.
     """
     from world.checks.services import recorded_rank_gap, roll_face  # noqa: PLC0415
 
     persona = roll_face(roller, None)
-    row = ConsequenceOutcome(
-        id=0,
-        character=roller,
-        roller_persona=persona,
+    row = RolledLineRow(
         check_type=result.check_type,
         rank_gap=recorded_rank_gap(result),
         outcome=result.outcome,
+        roller_persona_id=None if persona is None else persona.pk,
+        character_id=roller.pk,
     )
     return cast(
         "dict[str, Any]",
-        CheckLineSerializer(row, context={"roller_personas": {0: persona}}).data,
+        CheckLineSerializer(row, context={"roller_personas": {row.pk: persona}}).data,
     )
 
 
