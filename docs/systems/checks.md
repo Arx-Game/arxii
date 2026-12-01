@@ -917,8 +917,24 @@ resolved success level (the selected row's tier), the selected row, `rows` (ever
 in) and `hidden_ids` (the rows whose condition nobody has discovered yet). A level with no rows
 keeps a synthetic unsaved `Consequence`. When no row of the landed level is eligible, selection
 falls back to the nearest level with an eligible row, the better level on a tie.
-`select_consequence` rolls first, then calls it and delivers the wheel; Soulfray stage draws,
-mishap draws and the scene action path all call it with their own pool.
+`select_consequence` rolls first, then calls it and delivers the wheel to the roller alone (or
+to whoever an Interaction handed in reaches); Soulfray stage draws, mishap draws and the scene
+action path all call it with their own pool.
+
+**Announcing a pool roll (`world/checks/announce.py`).** A roll a character makes in front of
+others that draws from a pool goes through `roll_and_announce(character, check_type, difficulty,
+consequences, pool=...)`, which rolls, selects and then calls `announce_pool_roll`. In a fight the
+roll's line is one Narrator outcome row in the fight's scene; in a room with an active scene it is
+one outcome row written for the character's persona; either row carries the roll recorded against
+it, so its check line and its wheel reach whoever the row reaches. With neither, the wheel reaches
+the roller alone and nothing is stored, and `unread_roll_line` gives the line for the caller to
+return in its own response (a trap's disarm message, `UseItemResult.check_line`, the web item-use
+answer's `check_line`). The acute-peril roll, a trap's disarm and its detection on entry, and an
+item's on-use roll go through it. A roll made alone (a dream's peril roll, a battle's
+Surrounded entry roll) stays on `select_consequence` or `perform_check`: the wheel is the roller's
+and the line returns in the roller's own message. A roll with no stored row returns its line as
+`rolled_check_line(result, sheet)` (`world/checks/serializers.py`), the `CheckLineSerializer` over
+an unsaved row; a mission option's own roll and its favor roll use it.
 
 ### The wheel (`world/checks/theater.py`)
 
@@ -973,7 +989,9 @@ Each roller therefore reads the word that is true for their own total. `gm_words
 words with the chart name read at each gap, and `preview_check_call` returns a called check as each
 named roller will see it (each roller's row carries their own level, whatever level the word is
 measured from). The self-check, an answered call and `InvokeCatalogCheckAction` roll
-with it. Edge and Setback still move one word through `resolve_band_shift`. `DIFFICULTY_VALUES`
+with it. Edge and Setback still move one word through `resolve_band_shift`; the word printed in
+the edge and setback note, the telnet situation guide and the web finder is `gm_word(key)`, the
+chart name at that word's gap, never the stored label. `DIFFICULTY_VALUES`
 (`world/scenes/action_constants.py`), the old fixed point total of each word, remains and is still
 read as a bar by ten other places: agriculture collection, currency, forms identification,
 locations, the missions report, tasking, the worship intervention, invocation and sacrifice
@@ -984,8 +1002,10 @@ later decision.
 
 Telnet prints a check as one bracketed head and a short sentence. `check_head` gives
 `[Athletics · Hard (-1)]`, or `[Athletics]` when there is no word; `format_gap` writes the gap the
-way the card does (`+1`, `0`, `-1`, never `+0`) and the head names the check by
-`CheckType.public_name`. `card_text` adds a title and one
+way the card does (`+1`, `0`, `−1` with the true minus sign the web card draws, never a
+hyphen and never `+0`) and the head names the check by `CheckType.public_name`
+(`result_head_parts` and `result_head` build a rolled check's head; `head_label` is the head with
+no brackets; `check_line_text` prints a line payload). `card_text` adds a title and one
 "A <level name> can kill." sentence per level that can kill, worst level first. `result_text` prints
 a rolled check, `[Athletics · Hard (-1)] <who>: Partial Success. <label>`. `call_text` prints a
 called check: each target's prompt carries their own word, and the room's line,

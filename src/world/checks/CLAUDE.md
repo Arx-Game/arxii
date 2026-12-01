@@ -30,7 +30,8 @@ The checks app defines types of checks (Stealth, Diplomacy, Perception, etc.) an
 
 ### `display.py`, `text.py` and `gm_words.py` (#5373)
 - **`display.py`**: `describe_check(...)` returns a `CheckCard` (check name, difficulty word, rank gap, `can_kill`, one `CardResult` per success level with its chance and `CardOutcome` rows, and the modifier lines as size words). It reads the same inputs and modifier seam as the roll and rolls nothing. Also here: `visible_modifier_rows` (the one visibility rule for modifier rows), `modifier_size` and `modifier_lines` (a modifier's size word), `pool_rows`, `hidden_consequence_ids` (outcomes with an effect that carries an undiscovered condition), `chance_percents` and `difficulty_word(rank_gap)`.
-- **`text.py`**: the telnet form of a check: `check_head`, `card_text`, `result_text`, `call_text`.
+- **`text.py`**: the telnet form of a check: `check_head`, `head_label`, `result_head`, `card_text`, `result_text`, `check_line_text`, `call_text`. `format_gap` writes a negative gap with the true minus sign the card draws.
+- **`announce.py`**: `roll_and_announce` and `announce_pool_roll` store, tell and spin a pool roll for everyone who is there; `unread_roll_line` is the line a caller returns when no row holds it. A roll made in front of others goes through it, never a bare `select_consequence`.
 - **`gm_words.py`**: a GM's word as a rank gap from the level the story is measured at: `measuring_level`, `gm_word_difficulty`, `gm_words`, `preview_check_call`.
 
 ### `theater.py` (#924, #3807, rewritten by #5373)
