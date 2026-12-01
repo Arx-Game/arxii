@@ -233,7 +233,7 @@ export function StrikingFeatures({
               qualityOptions.unshift({ value: row.quality, label: qualityLabel(row.quality) });
             }
             return (
-              <div className="striking-row" role="group" aria-label={name} key={row.id}>
+              <fieldset className="striking-row" aria-label={name} key={row.id}>
                 <select
                   aria-label="Feature"
                   value={feature.key}
@@ -286,7 +286,7 @@ export function StrikingFeatures({
                 >
                   ✕
                 </button>
-              </div>
+              </fieldset>
             );
           })}
         </div>

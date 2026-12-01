@@ -36,7 +36,7 @@ import {
 } from '../queries';
 import { formatHeight } from '../utils';
 import { useShownPicks } from '../useShownPicks';
-import { listDraftMarkings, updateDraftMarking } from '../api';
+import { listDraftMarkings, updateDraftMarking, type DraftMarking } from '../api';
 import { ChapterOffers } from './offers/ChapterOffers';
 import {
   MarkingsEditor,
@@ -79,6 +79,54 @@ const DAYS_IN_MONTH = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 function clampedInt(text: string, min: number, max: number): number | null {
   const parsed = parseInt(text, 10);
   return Number.isNaN(parsed) ? null : Math.max(min, Math.min(max, parsed));
+}
+
+/**
+ * What a striking feature can sit on (#5283): a trait with an option chosen, since a
+ * feature with no value cannot be striking, and every marking.
+ */
+function strikingChoicesFor(
+  traits: { id: number; name: string; display_name: string }[],
+  markings: DraftMarking[],
+  selectedOptionId: (traitName: string) => number | null,
+  descriptorOf: (traitName: string) => string
+): StrikingFeatureChoice[] {
+  const choices: StrikingFeatureChoice[] = [];
+  const seenTraits = new Set<number>();
+  for (const trait of traits) {
+    if (seenTraits.has(trait.id) || selectedOptionId(trait.name) === null) continue;
+    seenTraits.add(trait.id);
+    choices.push({
+      key: `t:${trait.id}`,
+      label: trait.display_name,
+      traitId: trait.id,
+      traitName: trait.name,
+      description: descriptorOf(trait.name),
+    });
+  }
+  for (const marking of markings) {
+    choices.push({
+      key: `m:${marking.id}`,
+      label: marking.name,
+      // A marking's name alone does not say what or where it is.
+      optionLabel: `${marking.name} (${markingKindLabel(marking.kind).toLowerCase()}, ${markingRegionLabel(marking.body_region).toLowerCase()})`,
+      markingId: marking.id,
+      description: marking.description,
+    });
+  }
+  return choices;
+}
+
+/** The side panel's name for each of the draft's rows: "Alluring eye color". */
+function strikingRowNames(draft: CharacterDraft, choices: StrikingFeatureChoice[]): string[] {
+  return draft.striking_features.map((row) => {
+    const feature = choices.find((choice) => choice.key === rowKey(row));
+    const quality = draft.striking_qualities.find((q) => q.value === row.quality);
+    return strikingFeatureName(
+      quality?.label ?? row.quality,
+      feature?.label ?? row.trait_name.replace(/_/g, ' ')
+    );
+  });
 }
 
 export function AppearanceStage({
@@ -337,34 +385,15 @@ export function AppearanceStage({
     }
   };
 
-  // What a striking feature can sit on (#5283): a trait with an option chosen, since a
-  // feature with no value cannot be striking, and every marking.
-  const strikingChoices: StrikingFeatureChoice[] = [];
-  const seenTraits = new Set<number>();
-  for (const trait of [
-    ...(formOptions?.traits ?? []).map((t) => t.trait),
-    ...strayInherited.map((group) => group.trait),
-  ]) {
-    if (seenTraits.has(trait.id) || getSelectedOptionId(trait.name) === null) continue;
-    seenTraits.add(trait.id);
-    strikingChoices.push({
-      key: `t:${trait.id}`,
-      label: trait.display_name,
-      traitId: trait.id,
-      traitName: trait.name,
-      description: getTraitDescriptor(trait.name),
-    });
-  }
-  for (const marking of markings) {
-    strikingChoices.push({
-      key: `m:${marking.id}`,
-      label: marking.name,
-      // A marking's name alone does not say what or where it is.
-      optionLabel: `${marking.name} (${markingKindLabel(marking.kind).toLowerCase()}, ${markingRegionLabel(marking.body_region).toLowerCase()})`,
-      markingId: marking.id,
-      description: marking.description,
-    });
-  }
+  const strikingChoices = strikingChoicesFor(
+    [
+      ...(formOptions?.traits ?? []).map((t) => t.trait),
+      ...strayInherited.map((group) => group.trait),
+    ],
+    markings,
+    getSelectedOptionId,
+    getTraitDescriptor
+  );
   const describeFeature = (feature: StrikingFeatureChoice, text: string) => {
     if (feature.markingId !== undefined) {
       describeMarking.mutate({ id: feature.markingId, description: text });
@@ -372,15 +401,7 @@ export function AppearanceStage({
       handleTraitDescriptorCommit(feature.traitName, text);
     }
   };
-  // The side panel names each row: "Alluring eye color".
-  const strikingNames = draft.striking_features.map((row) => {
-    const feature = strikingChoices.find((choice) => choice.key === rowKey(row));
-    const quality = draft.striking_qualities.find((q) => q.value === row.quality);
-    return strikingFeatureName(
-      quality?.label ?? row.quality,
-      feature?.label ?? row.trait_name.replace(/_/g, ' ')
-    );
-  });
+  const strikingNames = strikingRowNames(draft, strikingChoices);
 
   // Staff see the bands and builds players are not normally offered, marked.
   const staffOnly = (selectable: boolean) =>

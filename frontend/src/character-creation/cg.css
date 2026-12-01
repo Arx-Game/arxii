@@ -2422,11 +2422,16 @@
 .interview .section-h + .tipwrap {
   margin-top: 0.75rem;
 }
+/* A row is a fieldset, so its three controls are named as one group; the fieldset's
+   own border, margin and minimum width are taken off. */
 .interview .striking-row {
   display: grid;
   grid-template-columns: 9.5rem 7.5rem minmax(0, 1fr) auto;
   gap: 0.9rem;
   align-items: baseline;
+  margin: 0;
+  min-width: 0;
+  border: 0;
   border-top: 1px solid var(--cg-hairline);
   padding: 0.6rem 0 0.55rem;
 }
