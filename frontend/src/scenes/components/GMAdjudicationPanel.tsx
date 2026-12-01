@@ -78,11 +78,12 @@ import {
   useChallengeTemplateCatalog,
   useItemTemplateCatalog,
 } from '@/gm-adjudication/queries';
-import { AWARD_KINDS, DIFFICULTY_BANDS } from '@/gm-adjudication/types';
+import { CheckCallPicker } from '@/checks/CheckCallPicker';
+import { useDifficultyWords } from '@/checks/queries';
+import { AWARD_KINDS } from '@/gm-adjudication/types';
 import type {
   ActiveConditionEntry,
   AwardKind,
-  DifficultyBand,
   RoomTrapEntry,
   RunnableBeatEntry,
 } from '@/gm-adjudication/types';
@@ -163,12 +164,15 @@ function CallCheckTab({
   characterId,
   targetCharacterId,
   runningRisk,
+  sceneId,
 }: TabProps & {
   runningRisk: string | null;
+  sceneId: number;
 }) {
   const [search, setSearch] = useState('');
   const [checkTypeId, setCheckTypeId] = useState<number | null>(null);
-  const [difficulty, setDifficulty] = useState<DifficultyBand>('normal');
+  const [difficulty, setDifficulty] = useState('normal');
+  const { data: words = [] } = useDifficultyWords();
   const [shiftKind, setShiftKind] = useState<'' | 'edge' | 'setback'>('');
   const [shiftReason, setShiftReason] = useState('');
   const [finderOpen, setFinderOpen] = useState(false);
@@ -205,8 +209,8 @@ function CallCheckTab({
               onSelect: (check, band) => {
                 setCheckTypeId(check.id);
                 setSearch(check.name);
-                if (band && DIFFICULTY_BANDS.some((b) => b.value === band)) {
-                  setDifficulty(band as DifficultyBand);
+                if (band && words.some((entry) => entry.key === band)) {
+                  setDifficulty(band);
                 }
               },
             },
@@ -236,21 +240,13 @@ function CallCheckTab({
           ))}
         </select>
       </div>
-      <div className="space-y-1">
-        <Label htmlFor="gm-check-difficulty">Difficulty</Label>
-        <select
-          id="gm-check-difficulty"
-          className={SELECT_CLASS}
-          value={difficulty}
-          onChange={(e) => setDifficulty(e.target.value as DifficultyBand)}
-        >
-          {DIFFICULTY_BANDS.map((band) => (
-            <option key={band.value} value={band.value}>
-              {band.label}
-            </option>
-          ))}
-        </select>
-      </div>
+      <CheckCallPicker
+        sceneId={sceneId}
+        checkTypeId={checkTypeId}
+        targetIds={targetCharacterId !== null ? [targetCharacterId] : []}
+        value={difficulty}
+        onChange={setDifficulty}
+      />
       <div className="space-y-1">
         <Label htmlFor="gm-check-shift">Shift</Label>
         <select
@@ -288,13 +284,15 @@ function CallCheckTab({
 function CallForCheckTab({
   characterId,
   personas,
+  sceneId,
 }: {
   characterId: number;
   personas: ScenePersona[];
+  sceneId: number;
 }) {
   const [search, setSearch] = useState('');
   const [checkTypeId, setCheckTypeId] = useState<number | null>(null);
-  const [difficulty, setDifficulty] = useState<DifficultyBand>('normal');
+  const [difficulty, setDifficulty] = useState('normal');
   const [targetIds, setTargetIds] = useState<number[]>([]);
   const { data: checkTypes = [] } = useCheckTypeCatalog(search, true);
   const dispatch = useDispatchPlayerAction(characterId);
@@ -343,22 +341,7 @@ function CallForCheckTab({
         </select>
       </div>
       <div className="space-y-1">
-        <Label htmlFor="gm-callforcheck-difficulty">Difficulty</Label>
-        <select
-          id="gm-callforcheck-difficulty"
-          className={SELECT_CLASS}
-          value={difficulty}
-          onChange={(e) => setDifficulty(e.target.value as DifficultyBand)}
-        >
-          {DIFFICULTY_BANDS.map((band) => (
-            <option key={band.value} value={band.value}>
-              {band.label}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div className="space-y-1">
-        <Label>Targets</Label>
+        <Label>Who</Label>
         <div className="space-y-1 rounded-md border p-2" data-testid="gm-callforcheck-targets">
           {withCharacter.map((p) => (
             <label key={p.id} className="flex items-center gap-2 text-sm">
@@ -372,8 +355,15 @@ function CallForCheckTab({
           ))}
         </div>
       </div>
+      <CheckCallPicker
+        sceneId={sceneId}
+        checkTypeId={checkTypeId}
+        targetIds={targetIds}
+        value={difficulty}
+        onChange={setDifficulty}
+      />
       <Button disabled={!canSubmit} onClick={handleSubmit} data-testid="gm-callforcheck-submit">
-        {dispatch.isPending ? 'Calling…' : 'Call For Check'}
+        {dispatch.isPending ? 'Calling…' : 'Call'}
       </Button>
     </div>
   );
@@ -1646,7 +1636,7 @@ export const NON_COMBAT_GM_TOOL_TABS: readonly GMToolTab[] = GM_TOOL_TABS.filter
 
 const TAB_LABELS: Record<GMToolTab, string> = {
   check: 'Call Check',
-  callforcheck: 'Call For Check',
+  callforcheck: 'Call for a check',
   award: 'Award',
   condition: 'Condition',
   situation: 'Situation',
@@ -1689,10 +1679,11 @@ export function GMAdjudicationPanel({
             characterId={characterId}
             targetCharacterId={targetCharacterId}
             runningRisk={runningRisk}
+            sceneId={scene.id}
           />
         );
       case 'callforcheck':
-        return <CallForCheckTab characterId={characterId} personas={personas} />;
+        return <CallForCheckTab characterId={characterId} personas={personas} sceneId={scene.id} />;
       case 'award':
         return <AwardTab characterId={characterId} targetCharacterId={targetCharacterId} />;
       case 'condition':
