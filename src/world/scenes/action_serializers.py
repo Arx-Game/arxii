@@ -44,6 +44,7 @@ from world.scenes.action_services import (
     _technique_modifier_collector,
     request_is_resist_only,
 )
+from world.scenes.interaction_permissions import get_account_roster_entries
 from world.worship.constants import FAVOR_INVOCATION_LINE_MAX_LENGTH
 
 if TYPE_CHECKING:
@@ -650,8 +651,12 @@ class SceneActionRequestSerializer(_CombatStakesCacheMixin, serializers.ModelSer
         request = self.context.get("request")
         if request is None or not request.user.is_authenticated:
             return None
-        sheet = obj.initiator_persona.character_sheet
-        if current_player_of(sheet) != request.user:
+        sheet_id = obj.initiator_persona.character_sheet_id
+        # The account's cached playable entries (the rule ``current_player_of`` applies),
+        # so a list of requests asks who plays whom without a query per row.
+        if all(
+            entry.character_sheet_id != sheet_id for entry in get_account_roster_entries(request)
+        ):
             return None
         card = _initiator_check_card(obj, viewer_is_staff=request.user.is_staff)
         return asdict(card) if card is not None else None

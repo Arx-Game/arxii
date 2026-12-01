@@ -285,6 +285,10 @@ _NOT_A_ROLL = {
     # the same, for a player character who is the obstacle (concealment, a held condition, a
     # resisted move): her full total is read for someone else's difficulty, nothing is rolled
     "world/checks/services.py::compute_obstacle_rating",
+    # the check card, built before the roll: previews never spend
+    "world/checks/display.py::describe_checks",
+    # gathers the same preview's modifiers once for the compulsion read's resist cards
+    "world/conditions/control_loss.py::_roller_breakdown",
 }
 # Calls that settle a breakdown's once-only terms (the second defers to the resume).
 _SPENDERS = {"spend_contributing_conditions", "spend_or_defer_condition_uses"}
