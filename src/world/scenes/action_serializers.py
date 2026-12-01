@@ -525,7 +525,7 @@ def _initiator_player_id(context: dict[str, Any], action_request: SceneActionReq
 class _ActionRequestListSerializer(serializers.ListSerializer):
     """Reads who plays every listed request's initiator at once, into the context."""
 
-    def to_representation(self, data: Any) -> list[Any]:
+    def to_representation(self, data: Any) -> list[Any]:  # type: ignore[invalid-method-override]
         rows = list(data.all() if isinstance(data, BaseManager) else data)
         self.context[INITIATOR_PLAYER_IDS_KEY] = current_player_ids(
             row.initiator_persona.character_sheet_id for row in rows
