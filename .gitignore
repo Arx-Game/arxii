@@ -84,6 +84,8 @@ nosetests.xml
 .env.*_backup
 .devcontainer/dev.env
 .devcontainer/docker-compose.local.yml
+# A developer's own `just` settings (#5376); `justfile` imports it if it exists.
+/local.just
 
 # pnpm content-addressable store. pnpm-workspace.yaml in frontend/ makes pnpm
 # default its store path one level above the workspace root — i.e. here — when

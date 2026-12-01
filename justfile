@@ -9,6 +9,14 @@
 # Run one:        just <recipe> [args...]
 #
 
+# A developer's own `just` settings, read if the file exists (#5376). `local.just` is
+# gitignored, so nothing in it reaches another checkout. Its one known use: on a Windows
+# host `just` finds no POSIX shell on a default PATH and the host-side `dc-` recipes
+# fail, so that developer names their shell there. The devcontainer reads the same
+# checkout, so the file may hold only settings Linux ignores. See
+# docs/devcontainer-setup.md, Prerequisites.
+import? "local.just"
+
 # Default recipe — print the list.
 default:
     @just --list --unsorted
