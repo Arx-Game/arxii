@@ -262,6 +262,7 @@ def start_resisted_action_resolution(  # noqa: PLR0913 - mirrors start_action_re
     )
     # The wheel spins the resister's own roll on their own chart, never the mirror.
     pending.main_result.rolled_check_result = resist_result
+    pending.main_result.roller_sheet_id = resister.pk
     pending.current_phase = ResolutionPhase.COMPLETE
     return pending
 

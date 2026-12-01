@@ -2377,11 +2377,16 @@ def _record_template_consequence_outcomes(
     resolution: PendingActionResolution,
     interaction: Interaction,
 ) -> None:
-    """Persist each rolled step of the resolved action against its row."""
+    """Persist each rolled step of the resolved action against its row.
+
+    A step is recorded under the sheet that rolled it: the initiator's, or for a resisted
+    step the resister's (``StepResult.roller_sheet_id``).
+    """
     if action_request.action_template_id is None:
         return
 
     from actions.models import ConsequencePool  # noqa: PLC0415
+    from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
     from world.checks.models import CheckType, Consequence  # noqa: PLC0415
     from world.checks.services import record_consequence_outcome  # noqa: PLC0415
     from world.checks.types import ModifierBreakdown  # noqa: PLC0415
@@ -2405,8 +2410,13 @@ def _record_template_consequence_outcomes(
             if step.consequence_id is not None
             else None
         )
+        roller_sheet = (
+            CharacterSheet.objects.get(pk=step.roller_sheet_id)
+            if step.roller_sheet_id is not None
+            else action_request.initiator_persona.character_sheet
+        )
         record_consequence_outcome(
-            character_sheet=action_request.initiator_persona.character_sheet,
+            character_sheet=roller_sheet,
             check_type=check_type,
             pool=pool,
             selected_consequence=consequence,
