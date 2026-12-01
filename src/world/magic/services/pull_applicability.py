@@ -127,7 +127,8 @@ def _anchor_context(
         )
     else:
         anchors = cast_pull_context(technique, cast_check, None, character.db_location_id)
-    return dataclasses.replace(anchors, excluded_kinds=excluded_kinds)
+    updated: AnchorContext = dataclasses.replace(anchors, excluded_kinds=excluded_kinds)
+    return updated
 
 
 def _check_applicability(
