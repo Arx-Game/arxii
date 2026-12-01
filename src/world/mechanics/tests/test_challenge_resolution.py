@@ -791,6 +791,8 @@ class ResolveFullTests(TestCase):
         self.assertEqual(outcome.check_type, self.approach.check_type)
         self.assertIsNotNone(outcome.challenge_record_id)
         self.assertIsNone(outcome.combat_interaction_id)
+        # No scene here, so no feed row: the stored roll still keeps its result (#5373).
+        self.assertEqual(outcome.outcome, self.outcome_success)
 
     @patch("world.mechanics.challenge_resolution.perform_check")
     def test_approach_consequence_override_in_full_flow(self, mock_check) -> None:

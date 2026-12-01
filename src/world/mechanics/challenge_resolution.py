@@ -422,6 +422,7 @@ def _announce_roll(  # noqa: PLR0913 - keyword-only roll context
             check_type=check_type,
             consequence=consequence,
             breakdown=breakdown,
+            check_result=check_result,
         )
     if spin:
         deliver_wheel(
@@ -516,6 +517,7 @@ def _record_challenge_outcome(  # noqa: PLR0913 - keyword-only record context
     check_type,  # checks.CheckType | None
     consequence: Consequence,
     breakdown: ModifierBreakdown | None,
+    check_result: CheckResult | None = None,
 ) -> None:
     """Persist a ConsequenceOutcome for a challenge resolution (#850).
 
@@ -533,6 +535,9 @@ def _record_challenge_outcome(  # noqa: PLR0913 - keyword-only record context
     applied or a once-only condition the roll just spent, and before #4629 it stored
     modifiers the roll had never counted. An empty breakdown means the roll used
     none (a gate-only template resolution).
+
+    ``check_result`` is the roll, so the stored row keeps its result and rank gap (#5373).
+    None only for a resolution that rolled nothing.
     """
     from world.checks.services import record_consequence_outcome  # noqa: PLC0415
 
@@ -549,6 +554,7 @@ def _record_challenge_outcome(  # noqa: PLR0913 - keyword-only record context
         consequence if consequence.pk else None,
         breakdown,
         challenge_record=record,
+        check_result=check_result,
     )
 
 
