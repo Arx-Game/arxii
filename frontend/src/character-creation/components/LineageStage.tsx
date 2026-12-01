@@ -42,6 +42,7 @@ import { Input } from '@/components/ui/input';
 import { ChapterLeaf, Paragraphs, RecordRail, stageEyebrow } from '../folio';
 import { useShownPicks } from '../useShownPicks';
 import { PARENT_FATES, resolveFamilyPath, Stage, STAGE_LABELS } from '../types';
+import { joinParticle } from '../utils';
 import type {
   CharacterDraft,
   Family,
@@ -59,15 +60,6 @@ import { cgRecord } from '../cgRecord';
 interface LineageStageProps {
   draft: CharacterDraft;
   onStageSelect: (stage: Stage) => void;
-}
-
-/**
- * A nobiliary particle joins its family name with a space unless it ends in an
- * apostrophe, which elides ("d'Ancien", not "d' Ancien").
- */
-function joinParticle(particle: string | null | undefined, familyName: string): string {
-  if (!particle) return familyName;
-  return particle.endsWith("'") ? `${particle}${familyName}` : `${particle} ${familyName}`;
 }
 
 /** A lineage card shows its reversed face only while selected and flipped. */

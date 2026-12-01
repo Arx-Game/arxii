@@ -7,8 +7,9 @@ store rooms and characters already read and the one staff ``desc`` writes.
 """
 
 from django.test import TestCase
+from django.utils import timezone
 
-from evennia_extensions.factories import ObjectDBFactory
+from evennia_extensions.factories import CharacterFactory, ObjectDBFactory, RoomProfileFactory
 from evennia_extensions.models import ObjectDisplayData
 from flows.factories import SceneDataManagerFactory
 from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
@@ -80,3 +81,44 @@ class ItemObjectDescriptionTests(TestCase):
         assert self._state(self.engraved_object).description == (
             "A copper cup engraved with a heron."
         )
+
+
+class RoomTextExitTests(TestCase):
+    """The room text lists an exit only when the room's panel would (#5369).
+
+    An exit to an unpublished room is hidden from a player and refuses the walk, and the
+    text still read "Exits: north".
+    """
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.room = ObjectDBFactory(db_key="square", db_typeclass_path="typeclasses.rooms.Room")
+        cls.open_room = ObjectDBFactory(db_key="lane", db_typeclass_path="typeclasses.rooms.Room")
+        cls.closed_room = ObjectDBFactory(db_key="walk", db_typeclass_path="typeclasses.rooms.Room")
+        open_profile = RoomProfileFactory(objectdb=cls.open_room)
+        open_profile.published_at = timezone.now()
+        open_profile.save(update_fields=["published_at"])
+        closed_profile = RoomProfileFactory(objectdb=cls.closed_room)
+        closed_profile.published_at = None
+        closed_profile.save(update_fields=["published_at"])
+        for key, destination in (("south", cls.open_room), ("north", cls.closed_room)):
+            ObjectDBFactory(
+                db_key=key,
+                db_typeclass_path="typeclasses.exits.Exit",
+                location=cls.room,
+                destination=destination,
+            )
+        cls.player = CharacterFactory(location=cls.room)
+
+    def test_unpublished_destination_is_left_out_for_a_player(self):
+        manager = SceneDataManagerFactory()
+        room_state = manager.initialize_state_for_object(self.room)
+        looker_state = manager.initialize_state_for_object(self.player)
+        exits = room_state.get_display_exits(looker=looker_state)
+        assert "south" in exits
+        assert "north" not in exits
+
+    def test_no_looker_lists_every_exit(self):
+        exits = SceneDataManagerFactory().initialize_state_for_object(self.room).get_display_exits()
+        assert "south" in exits
+        assert "north" in exits

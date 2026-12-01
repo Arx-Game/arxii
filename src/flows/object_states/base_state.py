@@ -1,6 +1,6 @@
 from collections import defaultdict
 from collections.abc import Collection, Mapping
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from django.utils.functional import cached_property
 from evennia.objects.models import ObjectDB
@@ -352,6 +352,19 @@ class BaseState:
 
     def get_display_exits(self, **kwargs: Kwargs) -> str:
         exits = self._get_contents("exit")
+        # The room text names the exits the room's panel lists and no others (#5369):
+        # an exit to an unpublished room read "Exits: north" here while the panel said
+        # "No obvious exits" and the walk was refused.
+        looker = kwargs.get("looker")
+        viewer = looker.obj if isinstance(looker, BaseState) else looker
+        # Only a character has a publication or instance gate to be read against.
+        if viewer is not None and hasattr(viewer, "is_story_runner"):
+            from flows.service_functions.serializers.room_state import (  # noqa: PLC0415
+                exit_hidden_from_viewer,
+            )
+
+            character = cast("ObjectDB", viewer)
+            exits = [ex for ex in exits if not exit_hidden_from_viewer(ex.obj, character)]
         names = iter_to_str(
             (ex.get_display_name(**kwargs) for ex in exits),
             endsep=", and",

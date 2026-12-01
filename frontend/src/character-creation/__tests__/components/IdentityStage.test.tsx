@@ -74,6 +74,7 @@ describe('IdentityStage', () => {
   describe('Character Name Section', () => {
     // The first name is asked on the Origin leaf (#4874, ruled 2026-10-19); this stage
     // shows how the name renders and asks for nothing.
+    // The name wears the family's particle, as Lineage prints it (#5369).
     it('shows the name as a line, never as a field', () => {
       const queryClient = createTestQueryClient();
 
@@ -82,7 +83,7 @@ describe('IdentityStage', () => {
       });
 
       expect(screen.queryByLabelText(/first name/i)).toBeNull();
-      expect(screen.getByTestId('identity-name')).toHaveTextContent('Testchar Valardin');
+      expect(screen.getByTestId('identity-name')).toHaveTextContent('Testchar du Valardin');
     });
 
     it('displays full name preview with family name', () => {
@@ -95,7 +96,7 @@ describe('IdentityStage', () => {
       // The preview moved from an inline "Full name:" paragraph to the record
       // rail's "Name" row (#3630); the rail lists chosen values only.
       expect(screen.getByText('Name', { selector: 'dt' })).toBeInTheDocument();
-      expect(screen.getAllByText('Testchar Valardin').length).toBeGreaterThan(0);
+      expect(screen.getAllByText('Testchar du Valardin').length).toBeGreaterThan(0);
     });
 
     it('shows only first name when no family', () => {
