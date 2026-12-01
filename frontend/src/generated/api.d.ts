@@ -58314,20 +58314,18 @@ export interface components {
       is_transit_stop: boolean;
     };
     /**
-     * @description What the worn pieces do for one being: the pieces, the capped ease and the earning
-     *     bonus (#4520).
+     * @description What the worn pieces do for one being: the pieces and the earning bonus (#4520). The
+     *     ease they give the check is not sent (#5373).
      */
     WornMeaning: {
       pieces: components['schemas']['WornPiece'][];
-      ease: number;
-      raw_ease: number;
-      ease_cap: number;
       items_counted_max: number;
       earning_percent: number;
     };
     /**
      * @description A worn piece carrying a facet the being favors, as the wearer sees it in the Call on
-     *     favor picker: what it means, whether it counts and the ease it gives (#4520).
+     *     favor picker: what it means and whether it counts (#4520). It carries no ease or
+     *     difficulty points (#5373).
      */
     WornPiece: {
       source: string;
@@ -58335,8 +58333,6 @@ export interface components {
       facet_name: string;
       signals: components['schemas']['WornSignal'][];
       points: number;
-      ease_per_point: number;
-      ease: number;
       earning_percent: number;
       counted: boolean;
     };
