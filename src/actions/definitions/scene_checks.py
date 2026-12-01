@@ -46,9 +46,10 @@ from world.scenes.constants import InteractionMode
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
+    from actions.models import ConsequencePool
     from world.character_sheets.models import CharacterSheet
-    from world.checks.models import CheckCall, CheckType
-    from world.checks.types import CheckResult
+    from world.checks.models import CheckCall, CheckType, Consequence
+    from world.checks.types import CheckResult, ModifierBreakdown
     from world.scenes.models import Interaction
     from world.worship.types import InvocationRequest
 
@@ -140,26 +141,37 @@ def _echo_to_telnet_bystanders(
             obj.msg(text, session=sessions)
 
 
-def roll_recorder(
-    character_sheet: CharacterSheet, result: CheckResult
+def roll_recorder(  # noqa: PLR0913 - one keyword per part of a stored roll
+    character_sheet: CharacterSheet,
+    result: CheckResult,
+    *,
+    breakdown: ModifierBreakdown | None = None,
+    pool: ConsequencePool | None = None,
+    selected_consequence: Consequence | None = None,
+    check_type: CheckType | None = None,
 ) -> Callable[[Interaction], None]:
     """An ``on_created`` callback that records ``result`` against the Interaction it is given.
 
-    Wraps ``record_consequence_outcome``: one ``ConsequenceOutcome`` with no pool and no
-    selected consequence, carrying the roll's modifier breakdown and its result, linked
-    through ``action_interaction`` to the outcome line the roll printed.
+    Wraps ``record_consequence_outcome``: one ``ConsequenceOutcome`` carrying the roll's
+    modifier breakdown and its result, linked through ``action_interaction`` to the outcome
+    line the roll printed. A self-check has no pool and no selected consequence; a
+    challenge roll passes its own pool, selected consequence, gathered ``breakdown`` and
+    ``check_type``. ``breakdown`` defaults to the one the result carries.
     """
 
     def record(interaction: Interaction) -> None:
         from world.checks.services import record_consequence_outcome  # noqa: PLC0415
-        from world.checks.types import ModifierBreakdown  # noqa: PLC0415
+        from world.checks.types import ModifierBreakdown as EmptyBreakdown  # noqa: PLC0415
 
+        used = breakdown
+        if used is None:
+            used = result.breakdown or EmptyBreakdown()
         record_consequence_outcome(
             character_sheet=character_sheet,
-            check_type=result.check_type,
-            pool=None,
-            selected_consequence=None,
-            breakdown=result.breakdown or ModifierBreakdown(),
+            check_type=check_type or result.check_type,
+            pool=pool,
+            selected_consequence=selected_consequence,
+            breakdown=used,
             action_interaction=interaction,
             summary=interaction.content,
             check_result=result,

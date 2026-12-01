@@ -267,6 +267,9 @@ class ChallengeResolutionResult:
     resolution_type: str
     challenge_deactivated: bool
     display_consequences: list[OutcomeDisplay]
+    # The roll as one line ("[Athletics · Hard (-1)] <who>: <success level>. <outcome>"): the
+    # text of the roll's feed line, or what the roller alone reads when no scene is running.
+    roll_line: str = ""
 
 
 @dataclass(frozen=True)

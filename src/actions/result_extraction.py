@@ -19,7 +19,7 @@ def extract_dispatch_message_data(
     Handles the three cases that can reach this function (deferred results
     never arrive here — both callers short-circuit before calling this):
 
-    - ``ChallengeResolutionResult`` → ``(challenge_name, {challenge_instance_id,
+    - ``ChallengeResolutionResult`` → ``(roll_line or challenge_name, {challenge_instance_id,
       resolution_type, challenge_deactivated})``.
     - ``ActionResult`` → ``(message, data or None)``.
     - ``None`` / unknown → ``(None, None)``.
@@ -32,7 +32,7 @@ def extract_dispatch_message_data(
     from world.mechanics.types import ChallengeResolutionResult  # noqa: PLC0415
 
     if isinstance(detail, ChallengeResolutionResult):
-        return detail.challenge_name, {
+        return detail.roll_line or detail.challenge_name, {
             "challenge_instance_id": detail.challenge_instance_id,
             "resolution_type": detail.resolution_type,
             "challenge_deactivated": detail.challenge_deactivated,
