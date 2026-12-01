@@ -320,7 +320,7 @@ class ConditionInstanceSerializer(serializers.ModelSerializer):
     def get_total_stages(self, obj: ConditionInstance) -> int | None:
         """Get total number of stages for progressive conditions."""
         if obj.condition.has_progression:
-            return obj.condition.stages.count()
+            return len(obj.condition.cached_stages)
         return None
 
     def get_severity_scale(self, obj: ConditionInstance) -> int:
@@ -335,7 +335,7 @@ class ConditionInstanceSerializer(serializers.ModelSerializer):
         top = max(
             (
                 stage.severity_threshold
-                for stage in obj.condition.stages.all()
+                for stage in obj.condition.cached_stages
                 if stage.severity_threshold is not None
             ),
             default=0,

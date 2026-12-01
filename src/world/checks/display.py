@@ -33,6 +33,7 @@ if TYPE_CHECKING:
     from world.checks.outcome_models import ConsequenceOutcomeModifier
     from world.checks.slide import SlidBand
     from world.checks.types import CheckStanding, ExtraTraitTerm, ModifierContribution
+    from world.conditions.models import ConditionInstance
     from world.covenants.perks.context import SituationContext
     from world.scenes.models import Scene
     from world.skills.models import Specialization
@@ -321,6 +322,7 @@ def describe_check(  # noqa: PLR0913 - the inputs a roll takes, so a card matche
     value_table: ValueTable | None = None,
     hidden_ids: frozenset[int] | None = None,
     earlier_rows: Sequence[WeightedConsequence] = (),
+    active_conditions: Sequence[ConditionInstance] | None = None,
 ) -> CheckCard:
     """The card for a check before it is rolled.
 
@@ -329,10 +331,10 @@ def describe_check(  # noqa: PLR0913 - the inputs a roll takes, so a card matche
     the caller's own gathered modifiers; without one they are gathered here. A character
     with no sheet carries only ``extra_contributions``. Nothing is rolled, spent or
     announced. A ``breakdown`` is the whole of the caller's modifiers, so passing one with
-    ``scene``, ``extra_contributions`` or ``skip_fashion`` (which only shape a gathered one)
-    is a programming error and raises ``ValueError``. ``situation_ctx`` is the context the
-    roll passes: the card counts the situational perk points the roll counts, and announces
-    none of them.
+    ``scene``, ``extra_contributions``, ``skip_fashion`` or ``active_conditions`` (which only
+    shape a gathered one) is a programming error and raises ``ValueError``.
+    ``situation_ctx`` is the context the roll passes: the card counts the situational perk
+    points the roll counts, and announces none of them.
 
     A caller building several cards loads the shared lookups once and passes them:
     ``value_table`` is ``load_value_table()`` (what each size is worth, read for the modifier
@@ -364,6 +366,7 @@ def describe_check(  # noqa: PLR0913 - the inputs a roll takes, so a card matche
         value_table=value_table,
         hidden_ids=hidden_ids,
         earlier_rows=earlier_rows,
+        active_conditions=active_conditions,
     )
     return card
 
@@ -390,16 +393,21 @@ def describe_checks(  # noqa: PLR0913 - the inputs a roll takes, so a card match
     value_table: ValueTable | None = None,
     hidden_ids: frozenset[int] | None = None,
     earlier_rows: Sequence[WeightedConsequence] = (),
+    active_conditions: Sequence[ConditionInstance] | None = None,
 ) -> list[CheckCard]:
     """``describe_check`` at each of ``difficulties``, in order, the roller read once.
 
     Only the difficulty differs between the cards, so the modifiers, the roller's points,
     the modifier lines and the hidden outcomes are read once for all of them.
     """
+    gathering_inputs = (scene, extra_contributions, active_conditions)
     if breakdown is not None and (
-        scene is not None or extra_contributions is not None or skip_fashion
+        skip_fashion or any(value is not None for value in gathering_inputs)
     ):
-        msg = "scene, extra_contributions and skip_fashion only shape a gathered breakdown"
+        msg = (
+            "scene, extra_contributions, skip_fashion and active_conditions only shape a "
+            "gathered breakdown"
+        )
         raise ValueError(msg)
     sheet = character.character_sheet
     # The roll of a character with no sheet adds every contribution's value as it stands.
@@ -416,6 +424,7 @@ def describe_checks(  # noqa: PLR0913 - the inputs a roll takes, so a card match
                 extra_contributions=extra_contributions,
                 skip_fashion=skip_fashion,
                 extra_traits=extra_traits,
+                active_conditions=active_conditions,
             )
     if hidden_ids is None and len(difficulties) > 1:
         hidden_ids = hidden_consequence_ids(consequences)

@@ -356,14 +356,13 @@ def _normalize(difference: float, lowest: int, highest: int) -> tuple[int, float
 
 
 def _chart_rows(*charts: ResultChart | None) -> list[ResultChartOutcome]:
-    ids = {chart.pk for chart in charts if chart is not None}
-    if not ids:
-        return []
-    return list(
-        ResultChartOutcome.objects.filter(chart_id__in=ids)
-        .select_related("outcome")
-        .order_by("chart_id", "min_roll")
-    )
+    """The bands of ``charts``, by chart then roll, from each chart's cached rows."""
+    by_pk = {chart.pk: chart for chart in charts if chart is not None}
+    return [
+        row
+        for pk in sorted(by_pk)
+        for row in sorted(by_pk[pk].cached_outcome_rows, key=lambda band: band.min_roll)
+    ]
 
 
 def resolve_standing(

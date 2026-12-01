@@ -58,6 +58,7 @@ if TYPE_CHECKING:
     from world.checks.models import CheckType, CheckTypeCapabilityModifier, Consequence
     from world.checks.slide import RankStep
     from world.checks.types import ExtraTraitTerm, RollSnapshot
+    from world.conditions.models import ConditionInstance
     from world.covenants.models import VowSituationalPerk
     from world.covenants.perks.context import SituationContext
     from world.covenants.perks.services import FiredPerk
@@ -1283,10 +1284,8 @@ def _aspect_match_weights(
     if not path_aspects:
         return []
 
-    check_type_aspects = check_type.aspects.select_related("aspect").all()  # type: ignore[attr-defined] — reverse FK manager from CheckTypeAspect
-
     weights: list[Decimal] = []
-    for check_aspect in check_type_aspects:
+    for check_aspect in check_type.cached_aspect_rows:
         path_weight = path_aspects.get(check_aspect.aspect_id, 0)
         if path_weight:
             weights.append(check_aspect.weight * path_weight)
@@ -1344,7 +1343,7 @@ def _calculate_trait_points(
     stat override, which only ever substitutes the check's STAT row). A trait that is
     both on the check type and a term is counted twice, by design.
     """
-    check_type_traits = check_type.traits.select_related("trait").all()  # type: ignore[attr-defined] — reverse FK manager from CheckTypeTrait
+    check_type_traits = check_type.cached_trait_rows
     extra_points = sum(_weighted_trait_points(handler, term) for term in extra_traits)
 
     if stat_override is not None:
@@ -1471,7 +1470,7 @@ def _calculate_specialization_points(
 
     total = 0
     seen: set[int] = set()
-    for ct_spec in check_type.specializations.select_related("specialization").all():  # type: ignore[attr-defined] — reverse FK from CheckTypeSpecialization
+    for ct_spec in check_type.cached_specialization_rows:
         spec = ct_spec.specialization
         seen.add(spec.pk)
         value = get_specialization_value(character, spec)
@@ -1525,7 +1524,7 @@ def _capability_point_allocation(
     TRAIT-kind thread whose trait backs THIS check demonstrate ambient activation
     (see ``get_effective_capability_value``'s docstring on the TRAIT-stays-dark
     default) instead of silently missing out just because this read has no explicit
-    action attached. One query for the whole allocation (never per capability row).
+    action attached. The trait rows are the check type's cached ones.
     Call-time ``extra_traits`` (#4450) are in scope for the roll too, so their trait ids
     are appended (once each) to ``involved_traits``.
 
@@ -1538,9 +1537,8 @@ def _capability_point_allocation(
     from world.conditions.services import get_effective_capability_value  # noqa: PLC0415
     from world.magic.types.pull import PullActionContext  # noqa: PLC0415
 
-    # check_type.traits is the reverse FK manager from CheckTypeTrait.
-    traits_qs = check_type.traits.values_list("trait_id", flat=True)  # type: ignore[attr-defined]
-    involved_traits = tuple(dict.fromkeys([*traits_qs, *(term.trait.pk for term in extra_traits)]))
+    trait_ids = [row.trait_id for row in check_type.cached_trait_rows]
+    involved_traits = tuple(dict.fromkeys([*trait_ids, *(term.trait.pk for term in extra_traits)]))
     action_ctx = PullActionContext(involved_traits=involved_traits)
 
     raw_products: list[Decimal] = [
@@ -1594,9 +1592,7 @@ def _calculate_capability_points(
     A character with no CharacterSheet (``sheet_data``) contributes 0 and never raises —
     mirrors the guard in ``get_rollmod``.
     """
-    capability_modifiers = list(
-        check_type.capability_modifiers.select_related("capability").all()  # type: ignore[attr-defined] — reverse FK manager from CheckTypeCapabilityModifier
-    )
+    capability_modifiers = list(check_type.cached_capability_rows)
     if not capability_modifiers:
         return 0
 
@@ -2148,6 +2144,7 @@ def collect_check_modifiers(  # noqa: PLR0913 - keyword-only check params mirror
     extra_contributions: list[ModifierContribution] | None = None,
     skip_fashion: bool = False,
     extra_traits: "Sequence[ExtraTraitTerm]" = (),
+    active_conditions: "Sequence[ConditionInstance] | None" = None,
 ) -> ModifierBreakdown:
     """Aggregate all modifier contributions for a check into a ModifierBreakdown.
 
@@ -2170,6 +2167,9 @@ def collect_check_modifiers(  # noqa: PLR0913 - keyword-only check params mirror
         extra_traits: (#4450) call-time skill terms; their trait ids join the
             capability rows' ``involved_traits`` so the CAPABILITY contributions
             match what the roll path scores.
+        active_conditions: The character's active condition instances when the caller
+            already holds them (the encounter read does), so they are not read again.
+            See ``world.conditions.services._check_modifier_for_target``.
 
     Never spends a condition: previews call this too (e.g. the standoff view). A once-only
     (UNTIL_USED) condition is spent by use, so a caller whose breakdown feeds a real roll
@@ -2189,7 +2189,7 @@ def collect_check_modifiers(  # noqa: PLR0913 - keyword-only check params mirror
     contributions: list[ModifierContribution] = []
 
     # --- CONDITION contributions ---
-    contributions.extend(condition_contributions(character_sheet, check_type))
+    contributions.extend(condition_contributions(character_sheet, check_type, active_conditions))
 
     # --- ROLLMOD contribution ---
     # get_rollmod sums sheet_data.rollmod + account.player_data.rollmod;
@@ -2542,7 +2542,7 @@ def _aspect_contributions(
     if not ModifierTarget.aspect_targets_exist():
         return []
     contributions: list[ModifierContribution] = []
-    for check_aspect in check_type.aspects.select_related("aspect").all():  # type: ignore[attr-defined] — reverse FK manager from CheckTypeAspect
+    for check_aspect in check_type.cached_aspect_rows:
         target = ModifierTarget.get_for_aspect(check_aspect.aspect_id)
         if target is None or not target.is_active:
             continue
@@ -2579,12 +2579,10 @@ def _capability_contributions(
     provenance) always sum EXACTLY to the same truncated total that moved ``total_points`` on
     the roll path. The truncated total is allocated back across rows by largest remainder
     (see ``_capability_point_allocation`` docstring); zero-value rows are dropped only AFTER
-    that allocation. No authored rows -> no queries beyond ``check_type.capability_modifiers``
-    itself (the curated gate).
+    that allocation. No authored rows -> nothing beyond the check type's cached capability
+    rows is read (the curated gate).
     """
-    capability_modifiers = list(
-        check_type.capability_modifiers.select_related("capability").all()  # type: ignore[attr-defined] — reverse FK manager from CheckTypeCapabilityModifier
-    )
+    capability_modifiers = list(check_type.cached_capability_rows)
     if not capability_modifiers:
         return []
 

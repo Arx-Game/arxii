@@ -311,7 +311,7 @@ def compulsion_summary_for(  # noqa: PLR0913 - the compulsion read and its card 
     compulsion, instance = found
     rows = {row.action: row for row in compulsion.forbidden.all()}
     tables = load_difficulty_tables() if options else None
-    breakdown = _roller_breakdown(character, compulsion) if options else None
+    breakdown = _roller_breakdown(character, compulsion, active_instances) if options else None
     from world.conditions.services import struggle_situation  # noqa: PLC0415
 
     # The resist cards and the Break Free card are all read in this one situation.
@@ -347,19 +347,20 @@ def compulsion_summary_for(  # noqa: PLR0913 - the compulsion read and its card 
         wants=compulsion.wants,
         forced_burn_bands=_forced_burn_bands(compulsion),
         resonance_name=resonance_name,
-        **_break_free_fields(instance, situation),
+        **_break_free_fields(instance, situation, active_instances),
     )
 
 
 def _roller_breakdown(
     character: ObjectDB,  # noqa: OBJECTDB_PARAM - the roller's own character
     compulsion: Compulsion,
+    active_instances: Sequence[ConditionInstance] | None = None,
 ) -> ModifierBreakdown:
     """The modifiers *character* brings to the compulsion's resist check, gathered once."""
     sheet = character.character_sheet
     if sheet is None:
         return ModifierBreakdown()
-    return collect_check_modifiers(sheet, compulsion.check_type)
+    return collect_check_modifiers(sheet, compulsion.check_type, active_conditions=active_instances)
 
 
 def pressed_resonance_name(
@@ -378,11 +379,14 @@ def pressed_resonance_name(
 
 
 def _break_free_fields(
-    instance: ConditionInstance, situation: SituationContext | None = None
+    instance: ConditionInstance,
+    situation: SituationContext | None = None,
+    active_instances: Sequence[ConditionInstance] | None = None,
 ) -> dict[str, str | CheckCard | None]:
     """How the bearer shakes the condition off, as the Break Free action rolls it.
 
-    ``situation`` is ``struggle_situation`` for the bearer when the caller already read it.
+    ``situation`` is ``struggle_situation`` for the bearer when the caller already read it,
+    and ``active_instances`` the bearer's active conditions.
     """
     from world.checks.display import describe_check  # noqa: PLC0415
     from world.conditions.services import (  # noqa: PLC0415
@@ -412,6 +416,7 @@ def _break_free_fields(
             break_free_difficulty(instance, check_type),
             extra_traits=loss_of_self_terms(template),
             extra_contributions=rally_bonus_contributions(bonus),
+            active_conditions=active_instances,
             # Break Free (``attempt_break_free``) rolls in this same situation.
             situation_ctx=(
                 situation if situation is not None else struggle_situation(instance.target)

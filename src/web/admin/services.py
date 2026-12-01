@@ -22,7 +22,10 @@ from django.db.models.fields.related import ForeignKey
 
 from core.app_domains import resolve_model_by_name
 from core.natural_keys import count_natural_key_args
+from core.table_cache import forget_table_reads
+from evennia_extensions.mixins import RelatedCacheClearingMixin
 from web.admin.constants import ImportAction
+from world.traits.models import ResultChart, ResultChartOutcome
 
 logger = logging.getLogger(__name__)
 
@@ -630,10 +633,25 @@ def _execute_replace(
 
     for obj in objects:
         try:
-            obj.save()
+            save_deserialized(obj)
             mr.created += 1
         except Exception as exc:  # noqa: BLE001
             mr.errors.append(f"Error saving record: {exc}")
+
+
+def save_deserialized(obj: Any) -> None:
+    """Save a deserialized record, then clear the caches its model's ``save()`` clears.
+
+    ``DeserializedObject.save()`` writes through ``Model.save_base`` and so runs no model
+    ``save()`` override.
+    """
+    obj.save()
+    instance = obj.object
+    forget_table_reads(type(instance))
+    if isinstance(instance, RelatedCacheClearingMixin):
+        instance.clear_related_caches()
+    if isinstance(instance, ResultChart | ResultChartOutcome):
+        ResultChart.clear_cache()
 
 
 def _execute_merge(
@@ -654,7 +672,7 @@ def _execute_merge(
 def _merge_without_nk(obj: Any, mr: ModelImportResult) -> None:
     """Merge a single record without natural key support (create only)."""
     try:
-        obj.save()
+        save_deserialized(obj)
         mr.created += 1
     except Exception as exc:  # noqa: BLE001
         mr.errors.append(f"Error saving record: {exc}")
@@ -689,7 +707,7 @@ def _merge_create_new(
     """Create a new record during merge (no existing match found)."""
     try:
         obj.object.pk = None
-        obj.save()
+        save_deserialized(obj)
         mr.created += 1
     except Exception as exc:  # noqa: BLE001
         mr.errors.append(f"Error creating {nk}: {exc}")

@@ -19,6 +19,8 @@ from django.utils.functional import cached_property
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
 from core.table_cache import TableCachedModel
+from evennia_extensions.cached_property import PrunedCachedProperty
+from evennia_extensions.mixins import RelatedCacheClearingMixin
 from world.contributors.models import CreditedContent
 from world.roster.models import RosterTenure
 
@@ -669,6 +671,15 @@ class ResultChart(NaturalKeyMixin, SharedMemoryModel):
         self.clear_cache()
         return result
 
+    @PrunedCachedProperty
+    def cached_outcome_rows(self) -> list["ResultChartOutcome"]:
+        """This chart's roll bands, loaded once and kept on the chart (ADR-0298).
+
+        A band's save or delete clears it (``ResultChartOutcome``), and a queryset or
+        cascade delete is pruned out on the next read.
+        """
+        return list(self.outcomes.select_related("outcome").order_by("min_roll"))
+
     @classmethod
     def get_chart_for_difference(cls, rank_difference: int) -> Optional["ResultChart"]:
         """
@@ -713,7 +724,7 @@ class ResultChart(NaturalKeyMixin, SharedMemoryModel):
         cls._chart_cache = {}
 
 
-class ResultChartOutcome(NaturalKeyMixin, SharedMemoryModel):
+class ResultChartOutcome(NaturalKeyMixin, RelatedCacheClearingMixin, SharedMemoryModel):
     """
     Individual outcome ranges within a result chart.
 
@@ -742,6 +753,9 @@ class ResultChartOutcome(NaturalKeyMixin, SharedMemoryModel):
 
     objects = NaturalKeyManager()
 
+    # Clears the chart's cached_outcome_rows on save and delete (ADR-0298).
+    related_cache_fields: ClassVar[list[str]] = ["chart"]
+
     class NaturalKeyConfig:
         fields = ["chart", "min_roll"]
         dependencies = ["arxii.ResultChart"]
@@ -755,6 +769,16 @@ class ResultChartOutcome(NaturalKeyMixin, SharedMemoryModel):
 
     def __str__(self) -> str:
         return f"{self.chart.name}: {self.outcome.name} ({self.min_roll}-{self.max_roll})"
+
+    def save(self, *args: object, **kwargs: object) -> None:
+        """Save the band and drop the chart cache, so the chart read next is reloaded."""
+        super().save(*args, **kwargs)
+        ResultChart.clear_cache()
+
+    def delete(self, *args: object, **kwargs: object) -> tuple[int, dict[str, int]]:
+        result = super().delete(*args, **kwargs)
+        ResultChart.clear_cache()
+        return result
 
     def clean(self) -> None:
         """Validate roll range is valid."""

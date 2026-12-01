@@ -1,6 +1,7 @@
 """Check system models."""
 
 from collections.abc import Sequence
+from typing import ClassVar
 
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator
@@ -8,6 +9,8 @@ from django.db import models
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
+from evennia_extensions.cached_property import PrunedCachedProperty
+from evennia_extensions.mixins import RelatedCacheClearingMixin
 from world.areas.positioning.constants import PositionKind
 from world.assets.constants import AssetStatus
 from world.checks.constants import (
@@ -127,8 +130,28 @@ class CheckType(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
     def __str__(self):
         return self.name
 
+    # The rows a check is composed of, each list loaded once and kept on the check type
+    # (ADR-0298). A row's save or delete clears them through its ``related_cache_fields``,
+    # and a queryset or cascade delete is pruned out on the next read.
 
-class CheckTypeTrait(NaturalKeyMixin, SharedMemoryModel):
+    @PrunedCachedProperty
+    def cached_trait_rows(self) -> list["CheckTypeTrait"]:
+        return list(self.traits.select_related("trait").all())
+
+    @PrunedCachedProperty
+    def cached_specialization_rows(self) -> list["CheckTypeSpecialization"]:
+        return list(self.specializations.select_related("specialization").all())
+
+    @PrunedCachedProperty
+    def cached_capability_rows(self) -> list["CheckTypeCapabilityModifier"]:
+        return list(self.capability_modifiers.select_related("capability").all())
+
+    @PrunedCachedProperty
+    def cached_aspect_rows(self) -> list["CheckTypeAspect"]:
+        return list(self.aspects.select_related("aspect").all())
+
+
+class CheckTypeTrait(NaturalKeyMixin, RelatedCacheClearingMixin, SharedMemoryModel):
     """Weighted trait contribution to a check type."""
 
     check_type = models.ForeignKey(
@@ -150,6 +173,9 @@ class CheckTypeTrait(NaturalKeyMixin, SharedMemoryModel):
 
     objects = NaturalKeyManager()
 
+    # Clears the check type's cached row lists on save and delete (ADR-0298).
+    related_cache_fields: ClassVar[list[str]] = ["check_type"]
+
     class NaturalKeyConfig:
         fields = ["check_type", "trait"]
         dependencies = [CHECK_TYPE_MODEL, "arxii.Trait"]
@@ -161,7 +187,7 @@ class CheckTypeTrait(NaturalKeyMixin, SharedMemoryModel):
         return f"{self.check_type.name}: {self.trait.name} ({self.weight}x)"
 
 
-class CheckTypeCapabilityModifier(NaturalKeyMixin, SharedMemoryModel):
+class CheckTypeCapabilityModifier(NaturalKeyMixin, RelatedCacheClearingMixin, SharedMemoryModel):
     """Weighted capability contribution to a check type."""
 
     check_type = models.ForeignKey(
@@ -187,6 +213,9 @@ class CheckTypeCapabilityModifier(NaturalKeyMixin, SharedMemoryModel):
 
     objects = NaturalKeyManager()
 
+    # Clears the check type's cached row lists on save and delete (ADR-0298).
+    related_cache_fields: ClassVar[list[str]] = ["check_type"]
+
     class NaturalKeyConfig:
         fields = ["check_type", "capability"]
         dependencies = [CHECK_TYPE_MODEL, "arxii.CapabilityType"]
@@ -198,7 +227,7 @@ class CheckTypeCapabilityModifier(NaturalKeyMixin, SharedMemoryModel):
         return f"{self.check_type.name}: {self.capability.name} ({self.weight}x)"
 
 
-class CheckTypeAspect(NaturalKeyMixin, SharedMemoryModel):
+class CheckTypeAspect(NaturalKeyMixin, RelatedCacheClearingMixin, SharedMemoryModel):
     """Weighted aspect relevance for a check type."""
 
     check_type = models.ForeignKey(
@@ -220,6 +249,9 @@ class CheckTypeAspect(NaturalKeyMixin, SharedMemoryModel):
 
     objects = NaturalKeyManager()
 
+    # Clears the check type's cached row lists on save and delete (ADR-0298).
+    related_cache_fields: ClassVar[list[str]] = ["check_type"]
+
     class NaturalKeyConfig:
         fields = ["check_type", "aspect"]
         dependencies = [CHECK_TYPE_MODEL, "arxii.Aspect"]
@@ -231,7 +263,7 @@ class CheckTypeAspect(NaturalKeyMixin, SharedMemoryModel):
         return f"{self.check_type.name}: {self.aspect.name} ({self.weight}x)"
 
 
-class CheckTypeSpecialization(NaturalKeyMixin, SharedMemoryModel):
+class CheckTypeSpecialization(NaturalKeyMixin, RelatedCacheClearingMixin, SharedMemoryModel):
     """Weighted specialization contribution to a check type (#1688).
 
     The third leg of the standing **stat + skill + specialization** check shape (see
@@ -260,6 +292,9 @@ class CheckTypeSpecialization(NaturalKeyMixin, SharedMemoryModel):
     )
 
     objects = NaturalKeyManager()
+
+    # Clears the check type's cached row lists on save and delete (ADR-0298).
+    related_cache_fields: ClassVar[list[str]] = ["check_type"]
 
     class NaturalKeyConfig:
         fields = ["check_type", "specialization"]

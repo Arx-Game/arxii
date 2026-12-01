@@ -19,6 +19,7 @@ from django.utils.functional import cached_property
 from actions.constants import ActionCategory
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
+from evennia_extensions.mixins import RelatedCacheClearingMixin
 from world.contributors.models import CreditedContent
 
 
@@ -222,7 +223,7 @@ class CharacterClass(NaturalKeyMixin, SharedMemoryModel):
         return list(self.core_traits.all())
 
 
-class CharacterClassLevel(SharedMemoryModel):
+class CharacterClassLevel(RelatedCacheClearingMixin, SharedMemoryModel):
     """
     Links characters to their classes with level tracking.
 
@@ -250,6 +251,10 @@ class CharacterClassLevel(SharedMemoryModel):
         default=False,
         help_text="Whether this is the character's primary class",
     )
+
+    # Clears the sheet's cached_character_class_levels (and current_level) on save and
+    # delete (ADR-0298), so a level change is read by the next check.
+    related_cache_fields: ClassVar[list[str]] = ["character"]
 
     class Meta:
         unique_together = ["character", "character_class"]

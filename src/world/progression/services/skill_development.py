@@ -16,6 +16,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, cast
 
+from django.core.exceptions import ObjectDoesNotExist
 from django.db import IntegrityError, models as db_models, transaction
 from django.db.models import F
 
@@ -50,18 +51,18 @@ logger = logging.getLogger("world.progression.skill_development")
 
 
 def get_character_path_level(character: ObjectDB) -> int:
-    """Return the character's primary class level (or highest, or 1)."""
-    primary = CharacterClassLevel.objects.filter(character_id=character.pk, is_primary=True).first()
-    if primary:
-        return cast(int, primary.level)
+    """Return the character's primary class level (or highest, or 1).
 
-    highest = (
-        CharacterClassLevel.objects.filter(character_id=character.pk).order_by("-level").first()
-    )
-    if highest:
-        return cast(int, highest.level)
-
-    return 1
+    Reads the sheet's ``cached_character_class_levels``, which a class level's save or
+    delete clears. 1 for an object with no sheet.
+    """
+    try:
+        sheet = character.sheet_data
+    except (ObjectDoesNotExist, AttributeError):
+        return 1
+    rows = sheet.cached_character_class_levels
+    primary = [row for row in rows if row.is_primary]
+    return max((row.level for row in primary or rows), default=1)
 
 
 def calculate_check_dev_points(effort_level: str, path_level: int) -> int:

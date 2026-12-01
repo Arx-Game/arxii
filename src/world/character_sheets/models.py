@@ -1240,7 +1240,7 @@ class CharacterSheet(SharedMemoryModel):
         (the ratified shared-interface cached_property pattern)."""
         return list(self.path_history.select_related("path").order_by("-selected_at"))
 
-    @cached_property
+    @PrunedCachedProperty
     def cached_character_class_levels(self) -> list[CharacterClassLevel]:
         """All CharacterClassLevel records for this character's ObjectDB.
 
@@ -1255,7 +1255,8 @@ class CharacterSheet(SharedMemoryModel):
         When prefetched, Django populates this directly. When accessed without
         prefetch, falls back to a fresh query.
 
-        To invalidate after mutating levels::
+        A ``CharacterClassLevel`` save or delete clears it (``related_cache_fields``). A
+        write that calls neither must call::
 
             sheet.invalidate_class_level_cache()
         """
