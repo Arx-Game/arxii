@@ -20,6 +20,10 @@ character's own command set and types it through the command handler.
 A third face has one result ticked "Spin the wheel" and nothing that can kill: the wheel
 spins when that result comes up and not when another does. When building the wheel fails,
 the climb still resolves, its line still reaches the room, and the failure is logged.
+
+A fourth face is climbed through a gated action template: its own pool holds nothing that
+can kill and its activation gate's pool does. The listed card marks it as able to kill, and
+the first telnet send rolls nothing.
 """
 
 from __future__ import annotations
@@ -31,8 +35,19 @@ from unittest.mock import patch
 from evennia.commands.cmdset import CmdSet
 from evennia.objects.models import ObjectDB
 
-from actions.constants import ActionBackend, ActionCategory, ActionTargetType
-from actions.factories import ActionTemplateFactory
+from actions.constants import (
+    ActionBackend,
+    ActionCategory,
+    ActionTargetType,
+    GateRole,
+    Pipeline,
+)
+from actions.factories import (
+    ActionTemplateFactory,
+    ActionTemplateGateFactory,
+    ConsequencePoolEntryFactory,
+    ConsequencePoolFactory,
+)
 from actions.types import ActionRef
 from commands import pending_actions
 from commands.command import DispatchCommand
@@ -296,6 +311,29 @@ class _TheQuarryFace(_TheLantern):
             approach_id=approach.pk,
         )
 
+    def add_take_approach(self, approach: ChallengeApproach, face: ChallengeInstance) -> None:
+        """Give Ysmay ``take_approach``, which dispatches ``approach`` on ``face``."""
+        ref = self.ref_of(approach, face)
+
+        class TakeApproach(DispatchCommand):
+            key = "take_approach"
+            locks = "cmd:all()"
+
+            def resolve_action_ref(self) -> ActionRef:
+                return ref
+
+            def resolve_action_args(self) -> dict:
+                return {}
+
+        class ApproachCmdSet(CmdSet):
+            key = "approach_probe"
+
+            def at_cmdset_creation(self) -> None:
+                self.add(TakeApproach())
+
+        self.ysmay.cmdset.add(ApproachCmdSet, persistent=False)
+        self.addCleanup(self.ysmay.cmdset.remove, ApproachCmdSet)
+
     def listed_card(self, approach: ChallengeApproach) -> dict:
         """The check card of ``approach`` in the action listing the web client reads."""
         response = self.api(self.account_of(self.ysmay)).get(
@@ -514,26 +552,7 @@ class ATelnetPlayerFacingAResultThatCanKill(_TheQuarryFace):
 
     def setUp(self) -> None:
         super().setUp()
-        ref = self.ref_of(self.sheer_approach, self.sheer_face)
-
-        class TakeApproach(DispatchCommand):
-            key = "take_approach"
-            locks = "cmd:all()"
-
-            def resolve_action_ref(self) -> ActionRef:
-                return ref
-
-            def resolve_action_args(self) -> dict:
-                return {}
-
-        class ApproachCmdSet(CmdSet):
-            key = "approach_probe"
-
-            def at_cmdset_creation(self) -> None:
-                self.add(TakeApproach())
-
-        self.ysmay.cmdset.add(ApproachCmdSet, persistent=False)
-        self.addCleanup(self.ysmay.cmdset.remove, ApproachCmdSet)
+        self.add_take_approach(self.sheer_approach, self.sheer_face)
 
     def test_the_first_send_shows_the_card_and_rolls_nothing(self) -> None:
         feed_before = Interaction.objects.count()
@@ -570,3 +589,56 @@ class ATelnetPlayerFacingAResultThatCanKill(_TheQuarryFace):
         self.assertNotIn("roulette_result", everything)
         self.assertNotIn(" vs ", everything)
         self.assertIsNone(re.search(r"\bvs\b\s*\d", everything))
+
+
+class AGatedApproachThatCanKillBeforeItsMainRoll(_TheQuarryFace):
+    """The crumbling face is climbed through a gated template.
+
+    Only the activation gate's pool holds a result that can kill.
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.approach, self.crumbling = self.face(
+            "<Crumbling Face>", "<Test the holds>", lethal=False
+        )
+        main_pool = ConsequencePoolFactory(name="<crumbling main>")
+        ConsequencePoolEntryFactory(
+            pool=main_pool,
+            consequence=ConsequenceFactory(outcome_tier=self.success, label="<Up>"),
+        )
+        gate_pool = ConsequencePoolFactory(name="<crumbling gate>")
+        ConsequencePoolEntryFactory(
+            pool=gate_pool,
+            consequence=ConsequenceFactory(
+                outcome_tier=self.botch, label="<Rockfall>", character_loss=True
+            ),
+        )
+        template = ActionTemplateFactory(
+            name="<Test the holds>",
+            check_type=self.climbing,
+            consequence_pool=main_pool,
+            pipeline=Pipeline.GATED,
+        )
+        ActionTemplateGateFactory(
+            action_template=template,
+            gate_role=GateRole.ACTIVATION,
+            check_type=self.climbing,
+            consequence_pool=gate_pool,
+        )
+        self.approach.action_template = template
+        self.approach.save(update_fields=["action_template"])
+
+    def test_the_listed_card_says_the_approach_can_kill(self) -> None:
+        self.assertTrue(self.listed_card(self.approach)["can_kill"])
+
+    def test_the_first_telnet_send_warns_and_rolls_nothing(self) -> None:
+        self.add_take_approach(self.approach, self.crumbling)
+
+        told = self.telnet(self.ysmay, "take_approach")
+
+        self.assertIn("can kill.", told)
+        self.assertIn("Send the command again to go ahead.", told)
+        self.assertFalse(
+            CharacterChallengeRecord.objects.filter(character=self.ysmay.sheet_data).exists()
+        )
