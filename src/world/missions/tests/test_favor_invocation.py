@@ -170,13 +170,16 @@ class SoloMissionInvocationTests(MissionInvocationBase):
         self.assertEqual(invocation.outcome_line, f"{self.character.key}'s invocation: Success.")
         self.assertEqual(invocation.bonus, 10)
         self.assertEqual(invocation.bonus_label, "Ombrin's favor (invocation: Success)")
-        self.assertEqual((invocation.points_before_bonus, invocation.total_points), (48, 58))
         self.assertEqual(
-            (invocation.roller_rank, invocation.target_rank),
-            ("Expert (rank 3)", "Expert (rank 3)"),
+            (
+                invocation.check_name,
+                invocation.difficulty_word,
+                invocation.rank_gap,
+                invocation.success_level,
+                invocation.success_level_name,
+            ),
+            ("Invocation", None, None, 1, "Success"),
         )
-        # 48 alone is Competent: the bonus moved the total across the Expert threshold.
-        self.assertEqual(invocation.rank_difference_without_bonus, -1)
 
         row = FavorInvocation.objects.get(character_sheet=self.sheet)
         self.assertEqual((row.mission_instance, row.bonus), (self.instance, 10))
@@ -189,9 +192,7 @@ class SoloMissionInvocationTests(MissionInvocationBase):
             ).values_list("message__body", flat=True)
         )
         self.assertIn(
-            f"{invocation.call_line}\n{invocation.outcome_line}\n"
-            "Perception + Investigation: 48 + 10 Ombrin's favor (invocation: Success) = 58, "
-            "Expert (rank 3) against Expert (rank 3) (rank difference 0, -1 without the bonus).",
+            f"{invocation.call_line}\n{invocation.outcome_line}\n[Invocation] You: Success.",
             bodies,
         )
 
@@ -415,16 +416,11 @@ class GroupInvokerBreakdownTests(MissionInvocationBase):
             ).values_list("message__body", flat=True)
         )
         self.assertTrue(
-            any(
-                "Perception + Investigation: 40 + 10 Ombrin's favor (invocation: Success) = 50."
-                in body
-                for body in holder_bodies
-            ),
-            holder_bodies,
+            any("[Invocation] You: Success." in body for body in holder_bodies), holder_bodies
         )
         partner_bodies = " ".join(
             NarrativeMessageDelivery.objects.filter(
                 recipient_character_sheet=partner.sheet_data
             ).values_list("message__body", flat=True)
         )
-        self.assertNotIn("+ 10", partner_bodies)
+        self.assertNotIn("You: Success", partner_bodies)

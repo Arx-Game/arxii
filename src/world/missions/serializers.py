@@ -14,6 +14,7 @@ from django.core.exceptions import ObjectDoesNotExist, ValidationError as Django
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+from world.checks.serializers import CheckCardSerializer
 from world.missions.constants import (
     DeedRewardSink,
     MissionStatus,
@@ -997,6 +998,8 @@ class BeatOptionSerializer(serializers.Serializer):
     rolls_check = serializers.BooleanField()
     # #5124: the kindled resonances taking this option would feed (the viewer's own options).
     feeds = KindledFeedSerializer(many=True, read_only=True)
+    # #5373: the option's check as its roller will roll it; null when nothing rolls.
+    check_card = CheckCardSerializer(allow_null=True)
 
 
 class TrackViewSerializer(serializers.Serializer):
@@ -1028,21 +1031,19 @@ class BeatViewSerializer(serializers.Serializer):
 class BeatInvocationSerializer(serializers.Serializer):
     """Read-only mirror of :class:`world.missions.types.BeatInvocation` (#4333).
 
-    The acting player's own view: their call line, the outcome line, the bonus
-    and the check's points and ranks before and after it. Never the d100 roll.
+    The acting player's own view: their call line, the outcome line, the bonus and the
+    favor roll's check line (the fields of ``CheckLineSerializer``). Never the d100 roll.
     """
 
     call_line = serializers.CharField()
     outcome_line = serializers.CharField()
     bonus = serializers.IntegerField()
     bonus_label = serializers.CharField(allow_blank=True)
-    check_type_name = serializers.CharField()
-    points_before_bonus = serializers.IntegerField()
-    total_points = serializers.IntegerField()
-    roller_rank = serializers.CharField(allow_null=True)
-    target_rank = serializers.CharField(allow_null=True)
-    rank_difference = serializers.IntegerField()
-    rank_difference_without_bonus = serializers.IntegerField(allow_null=True)
+    check_name = serializers.CharField()
+    difficulty_word = serializers.CharField(allow_null=True)
+    rank_gap = serializers.IntegerField(allow_null=True)
+    success_level = serializers.IntegerField()
+    success_level_name = serializers.CharField(allow_blank=True)
 
 
 class ResolvedBeatSerializer(serializers.Serializer):

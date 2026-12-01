@@ -165,7 +165,7 @@ class FavorInvocationTelnetTests(TestCase):
             _run(CmdMission, self.ysmay, f"resolve {instance.pk} 1/invoke Ombrin=[player line]")
 
         out = _said(self.ysmay)
-        self.assertIn("Investigation: 48 + 10 Ombrin's favor (invocation: Success) = 58.", out)
+        self.assertIn("[Invocation] You: Success.", out)
         row = FavorInvocation.objects.get()
         self.assertEqual((row.mission_instance, row.player_line), (instance, "[player line]"))
 

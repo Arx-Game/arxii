@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 
 from django.db import transaction
 
+from world.checks.text import check_head
 from world.missions.constants import OptionKind
 from world.missions.types import BeatInvocation
 from world.narrative.constants import NarrativeCategory
@@ -20,7 +21,6 @@ from world.worship.exceptions import FavorInvocationRefused
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
-    from world.checks.types import CheckResult
     from world.missions.models import MissionInstance, MissionParticipant
     from world.missions.types import PresentedOption
     from world.worship.types import InvocationOutcome, InvocationRequest
@@ -66,12 +66,11 @@ def deliver_invocation_to_mission_log(
     instance: MissionInstance,
     actor_sheet: CharacterSheet,
     outcome: InvocationOutcome,
-    check_result: CheckResult,
 ) -> None:
     """Post the invocation to every participant's feed, on commit (design 1 strings).
 
-    The acting player gets their own call line, the outcome line and the check's
-    breakdown with the bonus; the rest of the party gets the public call line and
+    The acting player gets their own call line, the outcome line and the favor roll's
+    line; the rest of the party gets the public call line and
     the outcome line, which for a secret faith name no being and omit the line.
     Deferred to commit so a group resolution that rolls back posts nothing.
     """
@@ -80,7 +79,7 @@ def deliver_invocation_to_mission_log(
         (
             outcome.private_call_line,
             outcome.outcome_line,
-            format_invocation_breakdown(beat_invocation(outcome, check_result)),
+            format_invocation_breakdown(beat_invocation(outcome)),
         )
     )
     public_body = f"{outcome.call_line}\n{outcome.outcome_line}"
@@ -109,57 +108,29 @@ def deliver_invocation_to_mission_log(
 
 
 def format_invocation_breakdown(invocation: BeatInvocation) -> str:
-    """The acting player's one-line check breakdown with the favor bonus.
+    """The acting player's one-line result of the favor roll, in the shared line shape.
 
-    "Perception + Investigation: 48 + 10 Ombrin's favor (invocation: Success) = 58,
-    Expert (rank 3), 32% toward Master (rank 4) against Expert (rank 3) (rank difference
-    0)." Ranks carry their number and band position (#4601). Never the d100 roll.
+    "[Faith · Hard (-1)] You: Success." The head is the check's name with the word and gap
+    of the chart the roll was read on, or the name alone when no chart was found. Never
+    the d100 roll.
     """
-    ranks = ""
-    if invocation.roller_rank and invocation.target_rank:
-        without = ""
-        if (
-            invocation.rank_difference_without_bonus is not None
-            and invocation.rank_difference_without_bonus != invocation.rank_difference
-        ):
-            without = f", {invocation.rank_difference_without_bonus} without the bonus"
-        ranks = (
-            f", {invocation.roller_rank} against {invocation.target_rank}"
-            f" (rank difference {invocation.rank_difference}{without})"
-        )
-    bonus = f" + {invocation.bonus} {invocation.bonus_label}" if invocation.bonus else " (no bonus)"
-    return (
-        f"{invocation.check_type_name}: {invocation.points_before_bonus}{bonus}"
-        f" = {invocation.total_points}{ranks}."
-    )
+    head = check_head(invocation.check_name, invocation.difficulty_word, invocation.rank_gap)
+    return f"{head} You: {invocation.success_level_name}."
 
 
-def beat_invocation(outcome: InvocationOutcome, check_result: CheckResult) -> BeatInvocation:
-    """The acting player's view of an invocation and the check it changed."""
+def beat_invocation(outcome: InvocationOutcome) -> BeatInvocation:
+    """The acting player's view of an invocation: its lines, its bonus and its roll."""
     contribution = outcome.contribution
+    result = outcome.check_result
+    chart = result.chart
     return BeatInvocation(
         call_line=outcome.private_call_line,
         outcome_line=outcome.outcome_line,
         bonus=outcome.bonus,
         bonus_label=contribution.source_label if contribution is not None else "",
-        check_type_name=check_result.check_type.name,
-        points_before_bonus=check_result.total_points - outcome.bonus,
-        total_points=check_result.total_points,
-        roller_rank=check_result.rank_text or None,
-        target_rank=check_result.target_rank_text or None,
-        rank_difference=check_result.rank_difference,
-        rank_difference_without_bonus=_rank_difference_without(outcome, check_result),
+        check_name=str(result.check_type.name),
+        difficulty_word=str(chart.name) if chart is not None else None,
+        rank_gap=result.rank_difference if chart is not None else None,
+        success_level=result.success_level,
+        success_level_name=result.outcome_name,
     )
-
-
-def _rank_difference_without(outcome: InvocationOutcome, check_result: CheckResult) -> int | None:
-    """The check's rank difference had the bonus not been added, or None when the
-    ranks are unknown (a forced or synthesized result)."""
-    from world.traits.models import CheckRank  # noqa: PLC0415
-
-    if check_result.roller_rank is None or check_result.target_rank is None:
-        return None
-    rank = CheckRank.get_rank_for_points(check_result.total_points - outcome.bonus)
-    if rank is None:
-        return None
-    return rank.rank - check_result.target_rank.rank

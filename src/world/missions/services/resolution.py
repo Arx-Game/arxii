@@ -422,15 +422,10 @@ def _resolve_challenge_check(
         raise ValueError(_ERR_CHALLENGE_NO_APPROACH.format(option_pk=option.pk))
     if chosen_approach.auto_succeeds:
         return _auto_success_result(chosen_approach.check_type)
-    challenge = option.challenge
-    if challenge is None:
-        # DESIGN: defense-in-depth — clean() forbids this state for CHALLENGE
-        # source. Unreachable in normal operation.
-        raise ValueError(_ERR_CHALLENGE_NO_CHALLENGE.format(option_pk=option.pk))
     return perform_check(
         character,
         chosen_approach.check_type,
-        target_difficulty=difficulty_points(challenge.severity_level),
+        target_difficulty=option_check_difficulty(option, instance),
         extra_modifiers=extra_modifiers,
         situation_ctx=mission_situation_ctx(character, instance),
     )
@@ -594,6 +589,25 @@ def _authored_check_difficulty(instance: MissionInstance) -> int:
     return instance.template.risk_tier
 
 
+def option_check_difficulty(option: MissionOption, instance: MissionInstance) -> int:
+    """The difficulty ``resolve_option`` rolls a CHECK or CONTEST ``option`` at.
+
+    A CHALLENGE option rolls at its challenge's severity. An AUTHORED option rolls at
+    ``_authored_check_difficulty``, plus the opposition a CONTEST adds. The one function
+    both the roll and the option's check card read.
+    """
+    if option.source_kind == OptionSource.CHALLENGE:
+        challenge = option.challenge
+        if challenge is None:
+            # DESIGN: defense-in-depth - clean() forbids this state for CHALLENGE source.
+            raise ValueError(_ERR_CHALLENGE_NO_CHALLENGE.format(option_pk=option.pk))
+        return difficulty_points(challenge.severity_level)
+    difficulty = _authored_check_difficulty(instance)
+    if option.option_kind == OptionKind.CONTEST:
+        difficulty += _contest_opposition(option)
+    return difficulty
+
+
 def _teardown_spawned_room(instance: MissionInstance) -> None:
     """Complete the run's instanced room, if one was spawned (#886)."""
     from world.instances.services import complete_instanced_room  # noqa: PLC0415
@@ -741,13 +755,10 @@ def resolve_option(  # noqa: PLR0913
         )
     else:
         check_type = _resolve_check_type(option)
-        target_difficulty = _authored_check_difficulty(instance)
-        if option.option_kind == OptionKind.CONTEST:
-            target_difficulty += _contest_opposition(option)
         result = perform_check(
             character,
             check_type,
-            target_difficulty=target_difficulty,
+            target_difficulty=option_check_difficulty(option, instance),
             extra_modifiers=extra_modifiers,
             situation_ctx=mission_situation_ctx(character, instance),
         )
@@ -756,7 +767,7 @@ def resolve_option(  # noqa: PLR0913
             deliver_invocation_to_mission_log,
         )
 
-        deliver_invocation_to_mission_log(instance, actor.character, invoked, result)
+        deliver_invocation_to_mission_log(instance, actor.character, invoked)
     if roll_report is not None:
         roll_report.invocation = invoked
         roll_report.check_result = result

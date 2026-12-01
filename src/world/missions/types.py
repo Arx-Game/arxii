@@ -19,6 +19,7 @@ if TYPE_CHECKING:
 
     from evennia.objects.models import ObjectDB
 
+    from world.checks.display import CheckCard
     from world.checks.models import CheckType
     from world.checks.types import CheckResult
     from world.mechanics.models import ChallengeApproach
@@ -216,6 +217,8 @@ class BeatOption:
     rolls_check: bool = False
     # #5124: the viewer's kindled resonances this option would feed; viewer-owned options only.
     feeds: tuple[KindledFeed, ...] = ()
+    # #5373: the option's check as its roller will roll it; None when nothing rolls.
+    check_card: CheckCard | None = None
 
 
 @dataclass(frozen=True)
@@ -242,28 +245,24 @@ class BeatView:
 @dataclass(frozen=True)
 class BeatInvocation:
     """An invocation of favor made on a resolved option's check (#4333), as the
-    acting player sees it: the mission log lines and the check's breakdown.
+    acting player sees it: the mission log lines and the favor roll's check line.
 
     ``call_line`` is the player's own version (with their line even for a secret
-    faith). ``points_before_bonus``/``total_points`` and the ranks show whether
-    the bonus moved the total across a rank threshold. Never the d100 roll.
+    faith). The check fields are those of ``world.checks.serializers.CheckLineSerializer``
+    for the favor roll: its check name, the difficulty word and rank gap of the chart it was
+    read on (None with no chart), and its success level with that level's name. Never the
+    d100 roll.
     """
 
     call_line: str
     outcome_line: str
     bonus: int
     bonus_label: str
-    check_type_name: str
-    points_before_bonus: int
-    total_points: int
-    #: Ranks with their number and band position, for example "Expert (rank 3), 32%
-    #: toward Master (rank 4)" (#4601).
-    roller_rank: str | None
-    target_rank: str | None
-    rank_difference: int
-    #: The rank difference the check would have had without the bonus, so the
-    #: player sees whether the bonus moved the total across a rank threshold.
-    rank_difference_without_bonus: int | None = None
+    check_name: str
+    difficulty_word: str | None
+    rank_gap: int | None
+    success_level: int
+    success_level_name: str
 
 
 @dataclass

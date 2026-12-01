@@ -28,6 +28,8 @@ from django.db import transaction
 from django.db.models import Min
 from django.utils import timezone
 
+from world.checks.display import describe_check
+from world.checks.types import ModifierBreakdown
 from world.missions.constants import (
     GROUP_VOTE_TIMEOUT_SECONDS,
     ConflictMode,
@@ -43,7 +45,11 @@ from world.missions.models import (
 )
 from world.missions.services.invocation import beat_invocation, option_rolls_check
 from world.missions.services.multiplayer import build_group_option_list, resolve_group_node
-from world.missions.services.resolution import build_option_list, resolve_option
+from world.missions.services.resolution import (
+    build_option_list,
+    option_check_difficulty,
+    resolve_option,
+)
 from world.missions.types import (
     BeatOption,
     BeatView,
@@ -66,6 +72,7 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from world.character_sheets.models import CharacterSheet
+    from world.checks.display import CheckCard
     from world.missions.models import (
         MissionInstance,
         MissionNode,
@@ -307,7 +314,8 @@ def _beat_options(
     """The beat's options flattened for ``viewer``, their kindled feeds read in one pass."""
     feeds = _kindled_feeds(instance, presented, viewer)
     return tuple(
-        _beat_option(option, viewer, feed) for option, feed in zip(presented, feeds, strict=True)
+        _beat_option(option, instance, viewer, feed)
+        for option, feed in zip(presented, feeds, strict=True)
     )
 
 
@@ -366,8 +374,27 @@ def _kindled_feeds(
     return feeds
 
 
+def _option_check_card(presented: PresentedOption, instance: MissionInstance) -> CheckCard | None:
+    """The card for the check ``presented`` rolls, as its owner will roll it; None when it rolls
+    nothing.
+
+    The roll is a bare ``perform_check`` at ``option_check_difficulty``, so the card gathers no
+    modifiers (an empty breakdown). A route is picked by the rolled tier alone and holds one
+    consequence, never a weighted pool, so the card carries no consequence rows.
+    """
+    if presented.check_type is None or not option_rolls_check(presented):
+        return None
+    return describe_check(
+        presented.owner,
+        presented.check_type,
+        option_check_difficulty(presented.option, instance),
+        breakdown=ModifierBreakdown(),
+    )
+
+
 def _beat_option(
     presented: PresentedOption,
+    instance: MissionInstance,
     viewer: ObjectDB | None = None,
     feeds: tuple[KindledFeed, ...] = (),
 ) -> BeatOption:
@@ -389,6 +416,7 @@ def _beat_option(
         reasons=presented.reasons if own else (),
         rolls_check=option_rolls_check(presented),
         feeds=feeds if own else (),
+        check_card=_option_check_card(presented, instance),
     )
 
 
@@ -505,11 +533,7 @@ def resolve_beat_option(
         is_terminal=is_terminal,
         next_beat=None if is_terminal else beat_for(instance, character),
         epilogue=instance.template.epilogue if is_terminal else "",
-        invocation=(
-            beat_invocation(report.invocation, report.check_result)
-            if report.invocation is not None and report.check_result is not None
-            else None
-        ),
+        invocation=(beat_invocation(report.invocation) if report.invocation is not None else None),
     )
 
 
