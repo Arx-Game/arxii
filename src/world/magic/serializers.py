@@ -1587,6 +1587,8 @@ class RitualCheckConfigPatchSerializer(serializers.Serializer):
 
     def validate(self, attrs: dict) -> dict:
         """Resolve integer PK fields to model instances."""
+        from world.magic.exceptions import AnimaCheckChangeError  # noqa: PLC0415
+        from world.magic.services.anima import validate_anima_check_picks  # noqa: PLC0415
         from world.skills.models import Skill, Specialization  # noqa: PLC0415
         from world.traits.models import Trait, TraitType  # noqa: PLC0415
 
@@ -1611,6 +1613,12 @@ class RitualCheckConfigPatchSerializer(serializers.Serializer):
 
         if "target_difficulty_level" in attrs:  # noqa: STRING_LITERAL
             resolved["target_difficulty_level"] = attrs["target_difficulty_level"]
+        # Refuse a Magic skill here, in validation (#5222): ``update`` then writes nothing
+        # onto the identity-mapped ritual or config for a PATCH that is going to be refused.
+        try:
+            validate_anima_check_picks(resolved.get("stat"), resolved.get("skill"))
+        except AnimaCheckChangeError as exc:
+            raise serializers.ValidationError({exc.field: exc.user_message}) from exc
         return resolved
 
 

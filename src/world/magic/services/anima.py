@@ -484,7 +484,7 @@ MAGIC_SKILL_REFUSAL = (
 NOT_A_STAT_REFUSAL = "Choose one of the statistics."
 
 
-def _validate_anima_check_picks(stat: Trait | None, skill: Skill | None) -> None:
+def validate_anima_check_picks(stat: Trait | None, skill: Skill | None) -> None:
     """Refuse a stat that is not a STAT trait and a Magic-category skill (#5222).
 
     A Magic skill is refused for the reason character creation refuses it (see
@@ -521,7 +521,7 @@ def change_anima_check(
     from world.magic.seeds_checks import ensure_character_magic_check_type  # noqa: PLC0415
     from world.traits.models import TraitType  # noqa: PLC0415
 
-    _validate_anima_check_picks(stat, skill)
+    validate_anima_check_picks(stat, skill)
     if stat is not None:
         config.stat = stat
     if skill is not None:

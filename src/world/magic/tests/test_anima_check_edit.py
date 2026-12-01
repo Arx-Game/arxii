@@ -108,6 +108,24 @@ class AnimaCheckEditApiTests(APITestCase):
         self.assertEqual(config.skill_id, self.old_skill.pk)
         self.assertEqual(_trait_names(self.check_type), {"willpower", "Ritualism"})
 
+    @tag("regression")
+    def test_a_refused_patch_leaves_the_cached_ritual_as_stored(self) -> None:
+        """A rename sent with a Magic skill is refused whole, and the identity-mapped
+        ritual keeps its stored name: nothing is written onto it before the refusal."""
+        from world.magic.models.rituals import Ritual
+
+        stored_name = self.ritual.name
+        self.client.force_authenticate(user=self.account)
+        resp = self.client.patch(
+            reverse("magic:ritual-detail", kwargs={"pk": self.ritual.pk}),
+            {"name": "A New Name", "check_config": {"skill_id": self.magic_skill.pk}},
+            format="json",
+        )
+
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(Ritual.objects.get(pk=self.ritual.pk).name, stored_name)
+        self.assertEqual(self.ritual.name, stored_name)
+
     def test_a_skill_in_the_stat_slot_is_refused(self) -> None:
         resp = self._patch({"stat_id": self.new_skill.pk})
 
