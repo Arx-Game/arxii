@@ -17,6 +17,7 @@ from world.distinctions.models import (
 )
 from world.mechanics.constants import PERCENT_CATEGORY_NAMES, STAT_CATEGORY_NAME
 from world.mechanics.levers import lever_line, lever_reading
+from world.mechanics.types import LeverReading
 
 # =============================================================================
 # Lookup Table Serializers (Read-Only)
@@ -66,6 +67,12 @@ class DistinctionEffectSerializer(serializers.ModelSerializer):
 # =============================================================================
 
 
+def _lever_effect_text(effect: DistinctionEffect, reading: LeverReading) -> str:
+    """A lever or botch immunity effect's line, in ``lever_reading``'s words and unit (#5337)."""
+    values = effect.scaling_values or [effect.value_per_rank]
+    return lever_line(reading, [int(value) for value in values])
+
+
 def _generate_effect_text(effect: DistinctionEffect) -> str:
     """Generate display text for a distinction effect.
 
@@ -79,14 +86,10 @@ def _generate_effect_text(effect: DistinctionEffect) -> str:
       because the code finds those targets by a code name a player should never read.
     """
     category_name = effect.target.category.name
-    target_name = effect.target.name
-
     reading = lever_reading(effect.target)
     if reading is not None and (effect.scaling_values or effect.value_per_rank is not None):
-        values = effect.scaling_values or [effect.value_per_rank]
-        return lever_line(reading, [int(value) for value in values])
-    if reading is not None:
-        target_name = reading.words
+        return _lever_effect_text(effect, reading)
+    target_name = effect.target.name if reading is None else reading.words
 
     if effect.modifier_size is not None and effect.target.target_check_type_id is not None:
         sign = "+" if effect.get_value_at_rank(1) >= 0 else "-"
