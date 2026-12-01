@@ -42,6 +42,7 @@ import { isMapOnlyAction } from '@/combat/roundActionHelpers';
 import { extractErrorMessage } from '@/lib/errors';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
+import { CheckCard } from '@/checks/CheckCard';
 import { DifficultyWord } from '@/checks/DifficultyWord';
 import { CallOnFavor } from '@/worship/components/CallOnFavor';
 import type { InvocationChoice } from '@/worship/types';
@@ -180,6 +181,8 @@ export function ActionPanel({ sceneId }: Props) {
   const [expandedAction, setExpandedAction] = useState<string | null>(null);
   const [pendingWarning, setPendingWarning] = useState<PendingWarning | null>(null);
   const [targetingAction, setTargetingAction] = useState<PlayerAction | null>(null);
+  // The action whose check card is showing; it rolls on the click after the card (#5373).
+  const [confirmingAction, setConfirmingAction] = useState<PlayerAction | null>(null);
   // #2540: a boon dispatch held open while the asker specifies the structured ask.
   const [boonAskState, setBoonAskState] = useState<{
     action: PlayerAction;
@@ -438,6 +441,17 @@ export function ActionPanel({ sceneId }: Props) {
   }
 
   function handleActionClick(action: PlayerAction) {
+    // An action that rolls shows its check card first and rolls on the next click (#5373).
+    // A targeted one shows it in the target picker.
+    if (action.check_card && action.target_spec === null) {
+      setConfirmingAction(action);
+      return;
+    }
+    rollAction(action);
+  }
+
+  function rollAction(action: PlayerAction) {
+    setConfirmingAction(null);
     if (action.ref.backend === 'challenge') {
       resolveChallenge(action);
       return;
@@ -739,6 +753,30 @@ export function ActionPanel({ sceneId }: Props) {
                           </Button>
                         )}
                       </div>
+                      {confirmingAction !== null &&
+                        stableId(confirmingAction) === stable &&
+                        confirmingAction.check_card && (
+                          <div className="mt-1.5">
+                            <CheckCard card={confirmingAction.check_card}>
+                              <div className="flex gap-2">
+                                <Button
+                                  size="sm"
+                                  disabled={performAction.isPending}
+                                  onClick={() => rollAction(confirmingAction)}
+                                >
+                                  Roll
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => setConfirmingAction(null)}
+                                >
+                                  Cancel
+                                </Button>
+                              </div>
+                            </CheckCard>
+                          </div>
+                        )}
                       {isExpanded && hasEnhancements && (
                         <div className="ml-2 mt-1 space-y-1 border-l border-muted pl-2">
                           {action.enhancements.map((enh) => {
@@ -1135,6 +1173,7 @@ export function ActionPanel({ sceneId }: Props) {
       {targetingAction && targetingAction.target_spec && (
         <TargetPicker
           spec={targetingAction.target_spec}
+          card={targetingAction.check_card}
           candidates={candidates}
           onConfirm={handleTargetConfirm}
           onCancel={handleTargetCancel}

@@ -1,6 +1,8 @@
 import { useState, useMemo } from 'react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Button } from '@/components/ui/button';
+import { CheckCard } from '@/checks/CheckCard';
+import type { CheckCardData } from '@/checks/types';
 import type { TargetSpec } from '../actionTypes';
 
 /**
@@ -22,6 +24,8 @@ export interface TargetCandidate {
 
 interface TargetPickerProps {
   spec: TargetSpec;
+  /** The check the action rolls, shown above the list before anyone is picked. */
+  card?: CheckCardData | null;
   candidates: TargetCandidate[];
   onConfirm: (ids: number[]) => void;
   onCancel: () => void;
@@ -40,7 +44,7 @@ interface TargetPickerProps {
  * skipped when the candidate lacks the relevant flag — once the backend
  * surfaces these, no caller-side changes will be needed.
  */
-export function TargetPicker({ spec, candidates, onConfirm, onCancel }: TargetPickerProps) {
+export function TargetPicker({ spec, card, candidates, onConfirm, onCancel }: TargetPickerProps) {
   const isMulti = spec.cardinality === 'area' || spec.cardinality === 'filtered_group';
   const [selected, setSelected] = useState<Set<number>>(new Set());
 
@@ -90,6 +94,7 @@ export function TargetPicker({ spec, candidates, onConfirm, onCancel }: TargetPi
       </PopoverTrigger>
       <PopoverContent align="end" className="w-72">
         <div className="space-y-3">
+          {card ? <CheckCard card={card} /> : null}
           <p className="text-sm font-medium">Select target{isMulti ? 's' : ''}</p>
 
           {filteredCandidates.length === 0 ? (
