@@ -2229,7 +2229,10 @@ def _route_delivery(
             return InteractionMode.ACTION, place, None
         # Place gone between create and resolution → stay a public pose.
         # Never silently narrows a whisper; only widens a missing table.
-    return InteractionMode.ACTION, None, receivers
+    # A row the room heard names its target as a target persona, never as a receiver: a
+    # receiver row makes the feed treat the row as directed, so a bystander the live push
+    # reached would find it gone on a refetch (and be refused marking it read).
+    return InteractionMode.ACTION, None, []
 
 
 def _area_outcome_content(

@@ -158,10 +158,12 @@ class TestRespondToActionRequest(TestCase):
         assert request.resolved_at is not None
         assert request.result_interaction is not None
 
-        # Result interaction should have the target as receiver
-        receivers = InteractionReceiver.objects.filter(interaction=request.result_interaction)
-        assert receivers.count() == 1
-        assert receivers.first().persona == self.target
+        # The room heard the row: the target is its target persona, not a receiver.
+        interaction = request.result_interaction
+        assert not InteractionReceiver.objects.filter(interaction=interaction).exists()
+        assert [
+            t.persona for t in InteractionTargetPersona.objects.filter(interaction=interaction)
+        ] == [self.target]
 
     def test_respond_to_non_pending_returns_none(self) -> None:
         request = create_action_request(
