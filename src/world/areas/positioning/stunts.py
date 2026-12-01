@@ -32,13 +32,14 @@ from world.checks.services import difficulty_points
 from world.mechanics.challenge_resolution import instantiate_challenge, resolve_challenge
 from world.mechanics.models import ChallengeApproach
 from world.mechanics.services import (
-    _get_difficulty_indicator_for_check,
+    describe_challenge_check,
     get_capability_sources_for_character,
 )
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
+    from world.checks.display import CheckCard
     from world.mechanics.types import CapabilitySource, ChallengeResolutionResult
 
 _Way = tuple[ChallengeApproach, "CapabilitySource"]
@@ -170,7 +171,7 @@ def stunt_options(character: ObjectDB) -> list[StuntOption]:  # noqa: OBJECTDB_P
         return []
     destinations = _Destinations(current)
     type_ids = {f.feature_type_id for f in features}
-    difficulty_by_approach = {}
+    card_by_approach: dict[int, CheckCard] = {}
     options: list[StuntOption] = []
     for feature in features:
         template = feature.feature_type.challenge_template
@@ -178,12 +179,14 @@ def stunt_options(character: ObjectDB) -> list[StuntOption]:  # noqa: OBJECTDB_P
         if not listed:
             continue
         approach, source = listed[0]
-        if approach.pk not in difficulty_by_approach:
-            difficulty_by_approach[approach.pk] = _get_difficulty_indicator_for_check(
+        if approach.pk not in card_by_approach:
+            card_by_approach[approach.pk] = describe_challenge_check(
                 character,
-                approach.check_type,
+                approach,
+                template,
                 difficulty_points(template.severity_level),
                 source,
+                location=character.location,
             )
         options.extend(
             StuntOption(
@@ -191,7 +194,7 @@ def stunt_options(character: ObjectDB) -> list[StuntOption]:  # noqa: OBJECTDB_P
                 destination=destination,
                 approach=approach,
                 capability_value=source.value,
-                difficulty=difficulty_by_approach[approach.pk],
+                check_card=card_by_approach[approach.pk],
                 capability_source=source,
             )
             for destination in destinations.for_feature(feature, type_ids)

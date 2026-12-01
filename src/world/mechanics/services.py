@@ -24,7 +24,6 @@ from world.checks.services import (
     chart_has_success_outcomes,
     difficulty_points,
     load_difficulty_tables,
-    preview_check_difficulty,
 )
 from world.conditions.services import (
     condition_capability_contributions,
@@ -89,7 +88,6 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from world.character_sheets.models import CharacterSheet
-    from world.checks.models import CheckType
     from world.checks.services import DifficultyTables
     from world.classes.models import Aspect
     from world.conditions.models import DamageType
@@ -2482,49 +2480,6 @@ def describe_challenge_check(  # noqa: PLR0913 - the roll's inputs, as the roll 
         extra_modifiers=capability_source.value,
         breakdown=breakdown,
         extra_traits=extra_traits,
-    )
-
-
-def _get_difficulty_indicator_for_check(
-    character: ObjectDB,
-    check_type: CheckType,
-    target_difficulty: int,
-    capability_source: CapabilitySource,
-    location: ObjectDB | None = None,
-) -> DifficultyIndicator:
-    """Determine difficulty indicator using the real check pipeline.
-
-    Previews with the skill terms the resolving roll will carry for ``capability_source``
-    (#4450). With a ``location`` it also adds what ``resolve_challenge`` adds: the
-    gathered modifiers (read at that location's active scene) and the source's value,
-    through the same ``_gather_challenge_modifiers`` and ``_roll_modifiers``. Gathering
-    reads only; no condition is spent and nothing is announced.
-    """
-    from world.mechanics.challenge_resolution import (  # noqa: PLC0415
-        _gather_challenge_modifiers,
-        _roll_modifiers,
-        capability_skill_terms,
-    )
-
-    extra_traits = capability_skill_terms(character, capability_source)
-    extra_modifiers = 0
-    if location is not None:
-        breakdown = _gather_challenge_modifiers(
-            character,
-            check_type,
-            ChallengeInstance(location=location),  # unsaved: the gather reads only its location
-            capability_source,
-            extra_traits=extra_traits,
-        )
-        extra_modifiers = _roll_modifiers(capability_source, breakdown, 0)
-    return difficulty_indicator_for_rank_difference(
-        preview_check_difficulty(
-            character,
-            check_type,
-            target_difficulty,
-            extra_modifiers,
-            extra_traits=extra_traits,
-        )
     )
 
 

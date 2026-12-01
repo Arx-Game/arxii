@@ -12,12 +12,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from world.checks.display import difficulty_word
 from world.checks.services import level_opposition, level_strength
 from world.checks.social_target import DriveHit, social_target_difficulty
 from world.combat.constants import CauseKind
 from world.combat.models import OpponentTierTemplate
 from world.mechanics.models import Application
-from world.mechanics.services import difficulty_indicator_for_rank_difference
 from world.missions.models import MissionOptionOpponentLine
 from world.standoffs.models import StandoffApproach, StandoffConfig, StandoffTerms
 from world.stories.models import BeatOpponentLine
@@ -112,7 +112,7 @@ def _grade(check_type: CheckType | None, level: int, hits: list[DriveHit], bands
     if example_total == 0:
         return ""
     rank_difference = CheckRank.get_rank_difference(example_total, difficulty)
-    return difficulty_indicator_for_rank_difference(rank_difference).value
+    return difficulty_word(rank_difference) or ""
 
 
 def _hits(drives: list[CreatureDrive], targeted: set[int]) -> list[DriveHit]:
@@ -125,8 +125,6 @@ def _hits(drives: list[CreatureDrive], targeted: set[int]) -> list[DriveHit]:
 
 def grade_preview(template: CreatureTemplate, level: int) -> list[PreviewLine]:
     """Each approach and terms, graded for an example character against this creature."""
-    from world.standoffs.services.view import grade_label  # noqa: PLC0415
-
     drives = list(template.drives.select_related("property"))
     approaches = list(StandoffApproach.objects.select_related("check_type"))
     targeted: dict[int, set[int]] = {}
@@ -152,7 +150,7 @@ def grade_preview(template: CreatureTemplate, level: int) -> list[PreviewLine]:
                 )
                 if part
             )
-        lines.append(PreviewLine(approach.name, grade_label(grade), grade, note))
+        lines.append(PreviewLine(approach.name, grade, grade.lower(), note))
     config = StandoffConfig.load()
     drive_property_ids = {d.property_id for d in drives}
     for terms in StandoffTerms.objects.all():
@@ -164,8 +162,8 @@ def grade_preview(template: CreatureTemplate, level: int) -> list[PreviewLine]:
         lines.append(
             PreviewLine(
                 f"Terms: {terms.name}",
-                grade_label(grade) if grade else "no terms check set",
-                grade,
+                grade or "no terms check set",
+                grade.lower(),
                 "listed once its drive is read" if terms.required_drive_id else "",
             )
         )
