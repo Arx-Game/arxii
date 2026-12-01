@@ -26,6 +26,7 @@ from rest_framework.viewsets import GenericViewSet
 
 from core_management.permissions import PlayerOrStaffPermission
 from world.character_sheets.models import CharacterSheet
+from world.checks.serializers import rolled_check_line
 from world.conditions.services import can_perceive
 from world.items.exceptions import (
     CraftingNotConfigured,
@@ -726,7 +727,11 @@ class ItemInstanceViewSet(viewsets.ViewSet):
                     "destroyed": result.destroyed,
                     "soft_deleted": result.soft_deleted,
                     "applied_effect_count": len(result.applied_effects),
-                    "check_line": result.check_line,
+                    "check_line": (
+                        rolled_check_line(result.check_result, actor.character_sheet)
+                        if result.check_line and actor.character_sheet is not None
+                        else None
+                    ),
                 }
             ).data
         )

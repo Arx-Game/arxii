@@ -104669,7 +104669,10 @@ components:
         applied_effect_count:
           type: integer
         check_line:
-          type: string
+          allOf:
+          - $ref: '#/components/schemas/CheckLine'
+          nullable: true
+          readOnly: true
       required:
       - applied_effect_count
       - charges_remaining

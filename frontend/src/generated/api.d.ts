@@ -57738,7 +57738,7 @@ export interface components {
       destroyed: boolean;
       soft_deleted: boolean;
       applied_effect_count: number;
-      check_line: string;
+      readonly check_line: components['schemas']['CheckLine'] | null;
     };
     /** @description Full UserCategoryMute representation. */
     UserCategoryMute: {
