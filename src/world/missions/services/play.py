@@ -119,6 +119,7 @@ _ERR_OPTION_NOT_LIVE = (
 )
 _ERR_NO_ROLL_TO_INVOKE = "That option rolls no check, so there is nothing to call on favor for."
 _ERR_PAUSED_FOR_ENCOUNTER = "A fight is in progress; the scenario continues when it ends."
+_ERR_PAUSED_FOR_DISCONNECT = "This mission is paused because someone in the party left the game."
 _ERR_RUN_NOT_TERMINAL = (
     "This mission hasn't ended yet — you can only tell the tale of a completed or abandoned run."
 )
@@ -288,6 +289,15 @@ def beat_for(instance: MissionInstance, character: ObjectDB) -> BeatView | None:
         is_paused=instance.is_paused,
         track=_track_view(instance, node),
     )
+
+
+def _paused_message(instance: MissionInstance) -> str:
+    """Why a paused run takes no pick: a scenario fight is on (an ENCOUNTER option's pick
+    left a deed with no result), or else a participant disconnected."""
+    fight_on = MissionDeedRecord.objects.filter(
+        instance=instance, outcome__isnull=True, option__option_kind=OptionKind.ENCOUNTER
+    ).exists()
+    return _ERR_PAUSED_FOR_ENCOUNTER if fight_on else _ERR_PAUSED_FOR_DISCONNECT
 
 
 def _track_view(instance: MissionInstance, node: MissionNode) -> TrackView | None:
@@ -543,7 +553,7 @@ def resolve_beat_option(
     unpauses it.
     """
     if instance.is_paused:
-        raise BeatActionError(_ERR_PAUSED_FOR_ENCOUNTER)
+        raise BeatActionError(_paused_message(instance))
     participant = participant_for(instance, character)
     node = instance.current_node
     if node is None or instance.status != MissionStatus.ACTIVE:
