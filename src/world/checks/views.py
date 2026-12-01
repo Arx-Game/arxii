@@ -17,7 +17,11 @@ from rest_framework.viewsets import ReadOnlyModelViewSet
 from world.checks.catalog_invocation import catalog_queryset
 from world.checks.constants import CheckCallTargetStatus
 from world.checks.display import describe_check
-from world.checks.filters import CheckTypeFilter, ConsequenceOutcomeFilter
+from world.checks.filters import (
+    CheckTypeFilter,
+    ConsequenceOutcomeFilter,
+    ephemeral_fight_rolls,
+)
 from world.checks.gm_words import (
     gm_word_difficulty,
     gm_words,
@@ -307,7 +311,9 @@ class ConsequenceOutcomeViewSet(ReadOnlyModelViewSet):
         # 1. The requesting user's own characters
         #    (chain: CharacterSheet.character (ObjectDB) → db_account == user).
         # 2. Any outcome anchored to a combat interaction in a scene the user
-        #    participated in (combat_interaction.scene.participations.account == user).
+        #    participated in (combat_interaction.scene.participations.account == user),
+        #    or of a fight in an ephemeral scene they participated in, whose rolls are
+        #    not linked to a line.
         # 3. Any outcome anchored to a challenge record whose situation instance
         #    is linked to a scene the user participated in.
         # 4. Any outcome anchored to an action interaction in a scene the user
@@ -322,6 +328,7 @@ class ConsequenceOutcomeViewSet(ReadOnlyModelViewSet):
         return qs.filter(
             Q(character__character__db_account=user)
             | Q(combat_interaction__scene__participations__account=user)
+            | ephemeral_fight_rolls(encounter__scene__participations__account=user)
             | Q(
                 action_interaction__scene__participations__account=user,
                 action_interaction_id__in=readable_interaction_ids,

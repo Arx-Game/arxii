@@ -42,6 +42,7 @@ def _record_and_broadcast_pc_action(  # noqa: PLR0913
     from world.combat.interaction_services import (  # noqa: PLC0415
         broadcast_action_outcome,
         create_action_interaction,
+        link_round_action,
         render_action_declaration_label,
         render_action_outcome_narration,
         render_unattributed_action_narration,
@@ -85,9 +86,7 @@ def _record_and_broadcast_pc_action(  # noqa: PLR0913
         target_personas=target_personas,
     )
     if interaction is not None:
-        action.interaction = interaction
-        action.interaction_timestamp = interaction.timestamp
-        action.save(update_fields=["interaction", "interaction_timestamp"])
+        link_round_action(action, interaction)
         if audience.concealed:
             # Before push_interaction, which reads .visibility to decide whether to
             # broadcast room-wide. Concealing after the push would leak the technique

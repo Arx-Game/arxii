@@ -831,7 +831,7 @@ def cross_threshold(
         threshold=threshold,
         chosen_path=chosen_path,
         scene=scene,
-        declaration_interaction=interaction,
+        declaration_interaction=interaction.stored if interaction is not None else None,
         level_before=level_before,
         level_after=level_after,
     )

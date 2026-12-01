@@ -84,40 +84,17 @@ def conceal_action_interaction(action_interaction: Interaction, audience: CastAu
     from the scene cast path to get it.
     """
     from world.scenes.constants import InteractionVisibility  # noqa: PLC0415
-    from world.scenes.interaction_services import accounts_for_personas  # noqa: PLC0415
-    from world.scenes.place_models import InteractionReceiver  # noqa: PLC0415
+    from world.scenes.interaction_services import add_interaction_receivers  # noqa: PLC0415
 
     action_interaction.visibility = InteractionVisibility.PERCEIVED_ONLY
     action_interaction.save(update_fields=["visibility"])
-    receiver_accounts = accounts_for_personas(audience.full)
     # audience.full always includes the caster (resolve_cast_audience appends them),
     # and unlike create_interaction's place-scoped auto-populate path (which excludes
     # the writer via .exclude(pk=persona.pk)), we deliberately do NOT exclude them
-    # here. create_action_interaction_core builds this row via Interaction.objects.
-    # create(...) directly rather than through create_interaction, so it never pins
-    # writer_account_id — receiver membership is the caster's only route back to
-    # their own concealed ACTION row.
-    # Peeked before the bulk_create (#3816 fix round 2): reading
-    # action_interaction.cached_receivers (rather than peeking) would force a
-    # query on a cold cache on this not-necessarily-just-created row, and
-    # reading it AFTER the write would re-query the DB (which now includes
-    # the rows just inserted below) and then append them again -- doubling
-    # the list, which sticks for every later read of this identity-mapped
-    # instance in this worker process. A cold cache is simply left alone.
-    existing_receivers = action_interaction.__dict__.get("cached_receivers")
-    created_receivers = InteractionReceiver.objects.bulk_create(
-        [
-            InteractionReceiver(
-                interaction=action_interaction,
-                timestamp=action_interaction.timestamp,
-                persona=p,
-                account_id=receiver_accounts.get(p.pk),
-            )
-            for p in audience.full
-        ]
-    )
-    if existing_receivers is not None:
-        action_interaction.cached_receivers = [*existing_receivers, *created_receivers]
+    # here. create_action_interaction_core builds this row without create_interaction,
+    # so it never pins writer_account_id: receiver membership is the caster's only
+    # route back to their own concealed ACTION row.
+    add_interaction_receivers(action_interaction, list(audience.full))
 
 
 def _concealment_for(

@@ -335,12 +335,37 @@ def _tier_prose(opponent: CombatOpponent) -> str:
 # --- Main service function ----------------------------------------------------
 
 
+def _reading_prose(
+    opponent: CombatOpponent, *, band_index: int, is_enhanced: bool, success_level: int
+) -> str:
+    """The sentence a reading tells: the reported band, the tier, and on a precise
+    enhanced reading the opponent's health."""
+    band_text = band_prose(band_index, fine=is_enhanced)
+    tier_text = _tier_prose(opponent)
+
+    # Enhanced extras: only on a precise reading (success_level >= 5).
+    extras = ""
+    if is_enhanced and success_level >= _SKEW_PRECISE_FLOOR + 4:
+        health_text = health_band(opponent.health, opponent.max_health)
+        extras = f", {health_text}"
+
+    parts = [f"The {opponent.name} is {band_text}"]
+    if tier_text:
+        parts.append(f" — {tier_text}")
+    if extras:
+        parts.append(extras)
+    parts.append(".")
+    return "".join(parts)
+
+
 def consider_opponent(participant: CombatParticipant, opponent: CombatOpponent) -> ConsiderReading:
     """Assess an opponent's threat level and cache the reading.
 
     Runs a PERCEPTION check opposed by the opponent's level. The success_level
     determines accuracy — failures produce confidently wrong bands. One
-    reading per (participant, opponent) is cached; re-calls return the cache.
+    reading per (participant, opponent) is cached; re-calls return the cache. In an
+    ephemeral scene the row stores no prose: the returned reading carries it in memory,
+    and a cached row without it is told again from the reported band.
 
     Args:
         participant: The assessing CombatParticipant.
@@ -363,6 +388,13 @@ def consider_opponent(participant: CombatParticipant, opponent: CombatOpponent) 
     # Return cached reading if it exists — no re-rolls.
     cached = ConsiderReading.objects.filter(participant=participant, opponent=opponent).first()
     if cached is not None:
+        if not cached.prose:
+            cached.prose = _reading_prose(
+                opponent,
+                band_index=cached.reported_band_index,
+                is_enhanced=cached.is_enhanced,
+                success_level=cached.success_level,
+            )
         return cached
 
     sheet = participant.character_sheet
@@ -403,30 +435,18 @@ def consider_opponent(participant: CombatParticipant, opponent: CombatOpponent) 
     skew = skew_for_success_level(success_level)
     reported_index = apply_skew(true_index, skew, sheet, max_index=max_index)
 
-    # Assemble prose.
-    band_text = band_prose(reported_index, fine=fine)
-    tier_text = _tier_prose(opponent)
-
-    # Enhanced extras: only on a precise reading (success_level >= 5).
-    extras = ""
-    if is_enhanced and success_level >= _SKEW_PRECISE_FLOOR + 4:
-        health_text = health_band(opponent.health, opponent.max_health)
-        extras = f", {health_text}"
-
-    parts = [f"The {opponent.name} is {band_text}"]
-    if tier_text:
-        parts.append(f" — {tier_text}")
-    if extras:
-        parts.append(extras)
-    parts.append(".")
-    prose = "".join(parts)
-
-    return ConsiderReading.objects.create(
+    prose = _reading_prose(
+        opponent, band_index=reported_index, is_enhanced=is_enhanced, success_level=success_level
+    )
+    reading = ConsiderReading.objects.create(
         participant=participant,
         opponent=opponent,
         success_level=success_level,
         true_band_index=true_index,
         reported_band_index=reported_index,
-        prose=prose,
+        # An ephemeral scene stores no line about the fight.
+        prose="" if participant.encounter.scene.is_ephemeral else prose,
         is_enhanced=is_enhanced,
     )
+    reading.prose = prose
+    return reading

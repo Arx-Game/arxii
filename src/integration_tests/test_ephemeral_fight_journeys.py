@@ -90,6 +90,14 @@ class AStrikeInAnEphemeralFight(_TheEphemeralSteading):
         self.assertEqual(hit_row["roll_breakdown"]["result_note"], "then the damage roll")
         self.assertEqual(damage_row["roll_breakdown"]["heading"], "Damage roll")
 
+        # Wren, who watched, opens a line as in any scene: the check, and no modifiers.
+        theirs = self.get_json(
+            self.account_of(self.wren),
+            f"/api/checks/consequence-outcomes/{hit_row['id']}/",
+        )
+        self.assertEqual(theirs["check_name"], "Unarmed Attack")
+        self.assertEqual(theirs["modifiers"], [])
+
     @tag("regression")
     def test_the_blow_that_ends_the_fight_stores_no_outcome_or_aftermath_text(self) -> None:
         """Regression for #5373. The closing line and the private summary are not stored."""

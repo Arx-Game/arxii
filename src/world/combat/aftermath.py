@@ -71,6 +71,7 @@ def build_aftermath_digest(
     from django.db.models import Q  # noqa: PLC0415
 
     from world.checks.outcome_models import ConsequenceOutcome  # noqa: PLC0415
+    from world.combat.models import EncounterAftermathRule  # noqa: PLC0415
     from world.combat.objective_branches import objective_snapshot  # noqa: PLC0415
     from world.combat.won_over import won_over_rows  # noqa: PLC0415
     from world.conditions.services import get_active_conditions  # noqa: PLC0415
@@ -83,11 +84,25 @@ def build_aftermath_digest(
     character = sheet.character
     start, end = aftermath_window(encounter)
 
+    anchored = Q(
+        combat_interaction__scene_id=encounter.scene_id,
+        combat_interaction__mode=InteractionMode.OUTCOME,
+    )
+    if encounter.scene.is_ephemeral:
+        # No line is stored to anchor the aftermath roll, so it is found by the pool the
+        # authored rule for this outcome drew from.
+        rule_pools = EncounterAftermathRule.objects.filter(
+            outcome=encounter.outcome, risk_level=encounter.risk_level
+        ).values("consequence_pool_id")
+        anchored = Q(
+            combat_interaction__isnull=True,
+            combat_interaction_timestamp__isnull=False,
+            pool_id__in=rule_pools,
+        )
     consequence = (
         ConsequenceOutcome.objects.filter(
+            anchored,
             character=sheet,
-            combat_interaction__scene_id=encounter.scene_id,
-            combat_interaction__mode=InteractionMode.OUTCOME,
             created_at__gte=start,
             created_at__lt=end,
         )

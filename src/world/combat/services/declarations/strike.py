@@ -44,6 +44,7 @@ from world.scenes.constants import RoundStatus
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+    from datetime import datetime
 
     from typeclasses.characters import Character
     from world.character_sheets.models import CharacterSheet
@@ -620,6 +621,7 @@ def _broadcast_strike(  # noqa: PLR0913 - one narration, its parts
     from world.combat.interaction_services import (  # noqa: PLC0415
         broadcast_action_outcome,
         create_action_interaction,
+        link_round_action,
         render_action_declaration_label,
     )
     from world.scenes.interaction_services import (  # noqa: PLC0415
@@ -636,9 +638,7 @@ def _broadcast_strike(  # noqa: PLR0913 - one narration, its parts
         summary_label=render_action_declaration_label(action),
     )
     if interaction is not None:
-        action.interaction = interaction
-        action.interaction_timestamp = interaction.timestamp
-        action.save(update_fields=["interaction", "interaction_timestamp"])
+        link_round_action(action, interaction)
         for check_type, breakdown, summary, skill_rating, snapshot, kind, result in landing.rolls:
             record_consequence_outcome(
                 sheet,
@@ -994,41 +994,43 @@ def strike_roll_breakdowns(outcomes: Sequence[ConsequenceOutcome]) -> dict[int, 
     strike_outcomes = [o for o in outcomes if o.combat_roll_kind in strike_kinds]
     if not strike_outcomes:
         return {}
-    hit_interactions = {
-        o.combat_interaction_id
+    # One Strike's rolls and its round action share their interaction's time. They are
+    # read together by it, since an ephemeral scene's row is never stored or linked.
+    hit_times = {
+        o.combat_interaction_timestamp
         for o in strike_outcomes
-        if o.combat_roll_kind == CombatRollKind.HIT and o.combat_interaction_id
+        if o.combat_roll_kind == CombatRollKind.HIT and o.combat_interaction_timestamp
     }
-    targets: dict[int, CombatOpponent | None] = {}
-    went_on: set[int] = set()
-    if hit_interactions:
+    targets: dict[datetime, CombatOpponent | None] = {}
+    went_on: set[datetime] = set()
+    if hit_times:
         targets = {
-            action.interaction_id: action.focused_opponent_target
+            action.interaction_timestamp: action.focused_opponent_target
             for action in CombatRoundAction.objects.filter(
-                interaction_id__in=hit_interactions
+                interaction_timestamp__in=hit_times
             ).select_related("focused_opponent_target")
         }
         went_on = set(
             ConsequenceOutcome.objects.filter(
-                combat_interaction_id__in=hit_interactions,
+                combat_interaction_timestamp__in=hit_times,
                 combat_roll_kind=CombatRollKind.DAMAGE,
-            ).values_list("combat_interaction_id", flat=True)
+            ).values_list("combat_interaction_timestamp", flat=True)
         )
     traits = strike_check_traits({o.check_type_id for o in strike_outcomes})
-    # The technique cast into each enchanted Strike (#5026), by interaction: what its
+    # The technique cast into each enchanted Strike (#5026), by that time: what its
     # damage row names the typed parts after. One query, only when a damage row is shown.
-    damage_interactions = {
-        o.combat_interaction_id
+    damage_times = {
+        o.combat_interaction_timestamp
         for o in strike_outcomes
-        if o.combat_roll_kind == CombatRollKind.DAMAGE and o.combat_interaction_id
+        if o.combat_roll_kind == CombatRollKind.DAMAGE and o.combat_interaction_timestamp
     }
-    enchantments: dict[int, str] = {}
-    if damage_interactions:
+    enchantments: dict[datetime, str] = {}
+    if damage_times:
         enchantments = dict(
             ConsequenceOutcome.objects.filter(
-                combat_interaction_id__in=damage_interactions,
+                combat_interaction_timestamp__in=damage_times,
                 combat_roll_kind=CombatRollKind.TECHNIQUE,
-            ).values_list("combat_interaction_id", "weapon_label")
+            ).values_list("combat_interaction_timestamp", "weapon_label")
         )
 
     breakdowns: dict[int, RollBreakdown] = {}
@@ -1040,12 +1042,12 @@ def strike_roll_breakdowns(outcomes: Sequence[ConsequenceOutcome]) -> dict[int, 
             breakdowns[o.pk] = _hit_roll_breakdown(
                 o,
                 skill,
-                targets.get(o.combat_interaction_id),
-                went_on_to_damage=o.combat_interaction_id in went_on,
+                targets.get(o.combat_interaction_timestamp),
+                went_on_to_damage=o.combat_interaction_timestamp in went_on,
             )
         else:
             breakdowns[o.pk] = _damage_roll_breakdown(
-                o, skill, enchantments.get(o.combat_interaction_id) or ""
+                o, skill, enchantments.get(o.combat_interaction_timestamp) or ""
             )
     return breakdowns
 

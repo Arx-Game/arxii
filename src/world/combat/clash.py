@@ -699,7 +699,10 @@ def aggregate_clash_round(
                 was_overburn=c.was_overburn,
                 was_audere=c.was_audere,
                 soulfray_severity_accrued=c.soulfray_severity_accrued,
-                interaction=c.clash_interaction,
+                # None for an ephemeral scene's row, which is never stored.
+                interaction=(
+                    c.clash_interaction.stored if c.clash_interaction is not None else None
+                ),
                 interaction_timestamp=(
                     c.clash_interaction.timestamp if c.clash_interaction is not None else None
                 ),

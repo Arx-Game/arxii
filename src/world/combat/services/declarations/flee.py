@@ -100,7 +100,10 @@ def _create_flee_interaction(
 ) -> Interaction | None:
     """The flee's ACTION-mode Interaction anchor, linked to ``action`` (mirrors the tail of
     _resolve_pc_action). None when the sheet has no persona to sign it."""
-    from world.combat.interaction_services import create_action_interaction  # noqa: PLC0415
+    from world.combat.interaction_services import (  # noqa: PLC0415
+        create_action_interaction,
+        link_round_action,
+    )
 
     interaction = create_action_interaction(
         participant=participant,
@@ -108,9 +111,7 @@ def _create_flee_interaction(
         summary_label="Flee",
     )
     if interaction is not None:
-        action.interaction = interaction
-        action.interaction_timestamp = interaction.timestamp
-        action.save(update_fields=["interaction", "interaction_timestamp"])
+        link_round_action(action, interaction)
     return interaction
 
 

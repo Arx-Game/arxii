@@ -153,6 +153,17 @@ def create_action_interaction(  # noqa: PLR0913 - one arg per resolved-action fi
     )
 
 
+def link_round_action(action: CombatRoundAction, interaction: Interaction) -> None:
+    """Record on ``action`` the ACTION row it resolved into.
+
+    A row that is never stored (an ephemeral scene's) leaves the link empty and keeps the
+    time, which is what the turn panel reads a fight's rolls together by.
+    """
+    action.interaction = interaction.stored
+    action.interaction_timestamp = interaction.timestamp
+    action.save(update_fields=["interaction", "interaction_timestamp"])
+
+
 def create_npc_action_interaction(
     *,
     opponent_action: CombatOpponentAction,
@@ -169,7 +180,8 @@ def create_npc_action_interaction(
     real pose-log row.
 
     The encounter's scene is always set since #1236; it is passed through to
-    Interaction.scene (which remains nullable for non-combat interactions).
+    Interaction.scene (which remains nullable for non-combat interactions). In an
+    ephemeral scene the row is held in memory and never stored (``create_interaction``).
 
     ``target_personas`` (#3787 Task 5) records which PC(s) this NPC action struck
     -- one shared row may need several, since an NPC action can hit multiple PC
@@ -183,20 +195,17 @@ def create_npc_action_interaction(
     every check line.
     """
     from world.combat.narrator import get_or_create_narrator_persona  # noqa: PLC0415
-    from world.scenes.interaction_services import write_target_personas  # noqa: PLC0415
+    from world.scenes.interaction_services import create_action_interaction_core  # noqa: PLC0415
 
     threat = opponent_action.threat_entry
     content = f"{threat.name} at {target_label}" if target_label else threat.name
     narrator = get_or_create_narrator_persona()
-    scene = opponent_action.opponent.encounter.scene
-    interaction = Interaction.objects.create(
+    interaction = create_action_interaction_core(
         persona=narrator,
-        scene=scene,
-        content=content,
-        mode=InteractionMode.ACTION,
+        scene=opponent_action.opponent.encounter.scene,
+        summary_label=content,
+        target_personas=target_personas,
     )
-    if target_personas:
-        write_target_personas(interaction, target_personas)
     # Delivered live like a PC's action row (#4884): since the defender's roll is
     # recorded on it, every defended blow mints this row, and a row only the refetch
     # showed would appear in the log after the fact. Its content is the action's label
@@ -842,6 +851,9 @@ def broadcast_action_outcome(  # noqa: PLR0913 - keyword-only delivery options
     broadcast goes to every object in the encounter room via the existing
     interaction WebSocket payload. When the encounter has no room, the
     interaction is still persisted (durable) but not broadcast.
+
+    In an ephemeral scene nothing is stored: the same readers are sent the same lines,
+    and the returned row exists only in memory (``Interaction.is_unstored``).
 
     Every row also goes to the non-web (telnet/ssh) sessions it reaches as plain
     text (``send_outcome_text_to_non_web``, #3807), synchronously, right after its

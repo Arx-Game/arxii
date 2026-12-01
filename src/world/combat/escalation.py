@@ -365,7 +365,8 @@ def apply_dramatic_surge(  # noqa: PLR0913 - keyword-only surge fields, cohesive
             "outcome": outcome,
             "potency": potency,
             "control_change": control_change,
-            "cause": cause,
+            # An ephemeral scene stores no line about the fight.
+            "cause": "" if encounter.scene.is_ephemeral else cause,
             "vow_scaling": vow_scaling,
             "rank_gap": rank_gap,
         },

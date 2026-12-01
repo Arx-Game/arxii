@@ -3,7 +3,6 @@ from __future__ import annotations
 import contextlib
 from dataclasses import dataclass
 from datetime import timedelta
-import itertools
 from typing import TYPE_CHECKING, Any, cast
 import uuid
 
@@ -29,6 +28,7 @@ from world.scenes.models import (
     Persona,
     PoseSubmission,
     Scene,
+    ephemeral_interaction_id,
 )
 from world.scenes.place_models import InteractionReceiver, Place, PlacePresence
 from world.scenes.reachability import UnreachableError, persona_can_receive
@@ -59,7 +59,6 @@ if TYPE_CHECKING:
     from world.species.models import Language
 
 DELETION_WINDOW_DAYS = 30
-_ephemeral_counter = itertools.count()
 
 # #3787 Task 4 - approved demo copy (Screen 3). Fixed regardless of WHY a target
 # is unreachable (place-scoped, receiver-scoped, or whisper): both routes it
@@ -345,6 +344,9 @@ def write_target_personas(interaction: Interaction, target_personas: Iterable[Pe
     need one run it before calling this.
     """
     personas = list(target_personas)
+    if interaction.is_unstored:
+        interaction.cached_target_personas = [*interaction.cached_target_personas, *personas]
+        return
     # Peeked before the bulk_create (#3816 fix round 2): reading
     # interaction.cached_target_personas (rather than peeking) would force a
     # query on a cold cache on a freshly-created interaction, and reading it
@@ -367,6 +369,44 @@ def write_target_personas(interaction: Interaction, target_personas: Iterable[Pe
         interaction.cached_target_personas = [*existing, *personas]
     # bulk_create calls no save(), so the rows list the feed reads is dropped here.
     interaction.__dict__.pop("cached_interaction_targets", None)
+
+
+def add_interaction_receivers(interaction: Interaction, personas: list[Persona]) -> None:
+    """Add ``personas`` to who ``interaction`` is told to: the one writer of receivers.
+
+    A stored row gets ``InteractionReceiver`` rows, each pinned to the account playing that
+    persona at the time (#1219, batched to one query). A row that is never stored
+    (``Interaction.is_unstored``) holds the personas in memory.
+    """
+    if interaction.is_unstored:
+        interaction.unstored_receivers = (*interaction.unstored_receivers, *personas)
+        return
+    accounts = accounts_for_personas(personas)
+    # Peeked before the bulk_create (#3816 fix round 2): reading
+    # interaction.cached_receivers on a cold cache would force a query, and reading it
+    # after the write would load the new rows and then append them again. A cold cache
+    # is left alone.
+    existing = interaction.__dict__.get("cached_receivers")
+    created = InteractionReceiver.objects.bulk_create(
+        [
+            InteractionReceiver(
+                interaction=interaction,
+                timestamp=interaction.timestamp,
+                persona=persona,
+                account_id=accounts.get(persona.pk),
+            )
+            for persona in personas
+        ]
+    )
+    if existing is not None:
+        interaction.cached_receivers = [*existing, *created]
+
+
+def _new_interaction(*, scene: Scene | None, **fields: Any) -> Interaction:
+    """The one place an Interaction is made: an ephemeral scene's row is never stored."""
+    if scene is not None and scene.is_ephemeral:
+        return Interaction.unstored(scene=scene, **fields)
+    return Interaction.objects.create(scene=scene, **fields)
 
 
 def _effective_interaction_receivers(
@@ -457,8 +497,11 @@ def create_interaction(  # noqa: PLR0913 - atomic creation requires all interact
     - If place is provided without receivers, auto-populate from PlacePresence.
     - If neither place nor receivers, the interaction is public (no receiver rows).
 
-    Callers must handle ephemeral scenes before calling this function -- ephemeral
-    interactions should never be persisted.
+    In an ephemeral scene nothing is written: the returned row is held in memory
+    (``Interaction.unstored``) with its receivers and targets, and the delivery seams
+    (``push_interaction``, ``deliver_outcome_interaction``, the telnet senders, the wheel)
+    reach the same readers they would for a stored row. Code that points a foreign key at
+    the row uses ``Interaction.stored``.
 
     Args:
         persona: The writer's identity (non-nullable).
@@ -478,7 +521,12 @@ def create_interaction(  # noqa: PLR0913 - atomic creation requires all interact
 
     Returns:
         The created Interaction.
+
+    Raises:
+        InteractionThreadError: ``reply_to`` in an ephemeral scene, which has no threads.
     """
+    if reply_to is not None and scene is not None and scene.is_ephemeral:
+        raise InteractionThreadError
     writer_account_id = _get_account_for_persona(persona)
     _raise_if_social_control_excluded(
         initiator_persona=persona,
@@ -487,7 +535,7 @@ def create_interaction(  # noqa: PLR0913 - atomic creation requires all interact
     with transaction.atomic():
         # Pin the writer's account at creation (#1219) — party identity for
         # private-content log visibility, stable across persona hand-offs.
-        interaction = Interaction.objects.create(
+        interaction = _new_interaction(
             persona=persona,
             writer_account_id=writer_account_id,
             content=content,
@@ -503,12 +551,8 @@ def create_interaction(  # noqa: PLR0913 - atomic creation requires all interact
             language=language,
             attributed_companion=attributed_companion,
         )
-        # Seed the cache instead of leaving it cold (#3816 fix round 2): this
-        # interaction's pk did not exist before the .create() above, so it is
-        # guaranteed to have zero receivers right now -- reading
-        # interaction.cached_receivers for the first time AFTER the bulk_create
-        # below would re-query the DB (which would already include the rows
-        # just inserted) and then append them again, doubling the list.
+        # Seed the cache instead of leaving it cold (#3816 fix round 2): a new row has
+        # no receivers, and add_interaction_receivers appends to a warm cache.
         interaction.cached_receivers = []
         # A new row has no recorded rolls yet; saving one clears these two lists.
         interaction.cached_combat_check_outcomes = []
@@ -522,20 +566,7 @@ def create_interaction(  # noqa: PLR0913 - atomic creation requires all interact
         )
 
         if effective_receivers:
-            # Pin each receiver's account too (#1219), batched to one query.
-            receiver_accounts = accounts_for_personas(effective_receivers)
-            created_receivers = InteractionReceiver.objects.bulk_create(
-                [
-                    InteractionReceiver(
-                        interaction=interaction,
-                        timestamp=interaction.timestamp,
-                        persona=recv_persona,
-                        account_id=receiver_accounts.get(recv_persona.pk),
-                    )
-                    for recv_persona in effective_receivers
-                ]
-            )
-            interaction.cached_receivers = [*interaction.cached_receivers, *created_receivers]
+            add_interaction_receivers(interaction, effective_receivers)
 
         if target_personas:
             _validate_interaction_targets(
@@ -580,9 +611,10 @@ def create_action_interaction_core(  # noqa: PLR0913 - one arg per resolved-acti
     lands on one records no target; that is correct, not a gap). Written via
     ``write_target_personas`` with no reachability check -- see that
     function's docstring for why combat's own targets skip
-    ``persona_can_receive``.
+    ``persona_can_receive``. In an ephemeral scene the row is never stored (see
+    ``create_interaction``).
     """
-    interaction = Interaction.objects.create(
+    interaction = _new_interaction(
         persona=persona,
         scene=scene,
         content=summary_label,
@@ -883,20 +915,23 @@ def _feed_fields_payload(
         conversation_for,
     )
 
-    if interaction is None:
+    if interaction is None or interaction.is_unstored:
+        # Nothing can be done to a row that is not stored, so it carries the defaults a
+        # bare row would get; the rolls it holds are still its check lines.
+        held = interaction
         return FeedFieldsPayload(
-            visibility=InteractionVisibility.DEFAULT,
-            pose_kind=PoseKind.STANDARD,
+            visibility=InteractionVisibility.DEFAULT if held is None else held.visibility,
+            pose_kind=PoseKind.STANDARD if held is None else held.pose_kind,
             endorsee_sheet_id=None,
             endorsable_resonances=[],
             conversation=conversation_for(scene_id),
-            availability=availability_for(scene),
+            availability=availability_for(scene if held is None else held.scene),
             pose_endorsers=[],
             entry_endorsers=[],
             reactions=[],
             reaction_windows=[],
             dramatic_moment_tags=[],
-            check_lines=[],
+            check_lines=[] if held is None else InteractionListSerializer().get_check_lines(held),
             act_marks=[],
             pending_picks=[],
         )
@@ -1129,8 +1164,12 @@ def _query_receivers(interaction: Interaction) -> tuple[list[int], list[ObjectDB
 
     The un-cached fallback ``push_interaction`` uses when its caller has no
     already-resolved receiver list to pass in, and what ``deliver_outcome_interaction``
-    (#3807) always uses -- it has no such precomputed list to reuse.
+    (#3807) always uses -- it has no such precomputed list to reuse. A row that is never
+    stored answers from the personas it holds.
     """
+    if interaction.is_unstored:
+        held = interaction.unstored_receivers
+        return [p.pk for p in held], [p.character_sheet.character for p in held]
     receivers = list(
         InteractionReceiver.objects.filter(
             interaction=interaction,
@@ -1180,7 +1219,7 @@ def notify_interaction_changed(interaction: Interaction) -> None:
     room of the scene the pose belongs to (the writer's own location when the scene
     holds no room, as a battle scene does). A pose in no scene has no feed to refresh.
     """
-    if interaction.scene_id is None:
+    if interaction.scene_id is None or interaction.is_unstored:
         return
 
     def _send() -> None:
@@ -1274,7 +1313,9 @@ def push_interaction(
     if not receiver_scoped and location is None:
         return
 
-    if target_persona_ids is None:
+    if target_persona_ids is None and interaction.is_unstored:
+        t_ids = [p.pk for p in interaction.cached_target_personas]
+    elif target_persona_ids is None:
         targets = list(
             InteractionTargetPersona.objects.filter(
                 interaction=interaction,
@@ -1448,11 +1489,9 @@ def push_ephemeral_interaction(  # noqa: PLR0913 - ephemeral payload mirrors per
         attributed_companion: Cosmetic pose attribution (#3294) — see ``record_interaction``.
     """
     now = timezone.now()
-    counter = next(_ephemeral_counter) % 1000
-    ephemeral_id = -(int(now.timestamp() * 1000) * 1000 + counter)
 
     payload = _build_interaction_payload(
-        interaction_id=ephemeral_id,
+        interaction_id=ephemeral_interaction_id(now),
         persona=persona,
         content=content,
         mode=mode,

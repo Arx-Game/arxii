@@ -2,11 +2,34 @@
 
 from __future__ import annotations
 
-from django.db.models import Q, QuerySet
+from django.db.models import Exists, OuterRef, Q, QuerySet
 import django_filters
 
 from world.checks.models import CheckType
 from world.checks.outcome_models import ConsequenceOutcome
+from world.scenes.constants import ScenePrivacyMode
+
+
+def ephemeral_fight_rolls(**encounter_lookup: object) -> Q:
+    """The rolls of fights fought in ephemeral scenes, which hang on no stored line.
+
+    A roll of an ephemeral scene's row keeps its time and no link, so it is found by its
+    roller having fought in the encounter and the roll falling inside the fight.
+    ``encounter_lookup`` narrows which participations count (``encounter_id=``, say).
+    """
+    from world.combat.constants import AFTERMATH_ATTRIBUTION_WINDOW  # noqa: PLC0415
+    from world.combat.models import CombatParticipant  # noqa: PLC0415
+
+    rolled_at = OuterRef("combat_interaction_timestamp")
+    fought = CombatParticipant.objects.filter(
+        Q(encounter__completed_at__isnull=True)
+        | Q(encounter__completed_at__gte=rolled_at - AFTERMATH_ATTRIBUTION_WINDOW),
+        character_sheet_id=OuterRef("character_id"),
+        encounter__scene__privacy_mode=ScenePrivacyMode.EPHEMERAL,
+        encounter__created_at__lte=rolled_at,
+        **encounter_lookup,
+    )
+    return Q(combat_interaction__isnull=True) & Q(Exists(fought))
 
 
 class ConsequenceOutcomeFilter(django_filters.FilterSet):
@@ -33,7 +56,9 @@ class ConsequenceOutcomeFilter(django_filters.FilterSet):
         if scene_id is None:
             return queryset.none()
         return queryset.filter(
-            Q(combat_interaction__scene_id=scene_id) | Q(action_interaction__scene_id=scene_id)
+            Q(combat_interaction__scene_id=scene_id)
+            | Q(action_interaction__scene_id=scene_id)
+            | ephemeral_fight_rolls(encounter_id=value)
         )
 
     class Meta:

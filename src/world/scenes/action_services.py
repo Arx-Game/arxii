@@ -258,7 +258,7 @@ def _resolve_treatment_request(
     action_request.status = ActionRequestStatus.RESOLVED
     action_request.resolved_at = timezone.now()
     action_request.resolved_difficulty = 0
-    action_request.result_interaction = interaction
+    action_request.result_interaction = interaction.stored
     action_request.save(
         update_fields=[
             "status",
@@ -1764,7 +1764,7 @@ def _resolve_standard_action(
         action_request.resolved_difficulty = difficulty
         action_request.save(update_fields=["status", "resolved_at", "resolved_difficulty"])
         if result_interaction is not None:
-            action_request.result_interaction = result_interaction
+            action_request.result_interaction = result_interaction.stored
             action_request.save(update_fields=["result_interaction"])
     if fizzle_note is not None:
         result.fizzle_note = fizzle_note
@@ -1981,7 +1981,9 @@ def respond_to_action_target(
             action_target.status = ActionRequestStatus.RESOLVED
             action_target.resolved_at = timezone.now()
             action_target.resolved_difficulty = resolved_difficulty
-            action_target.result_interaction = result_interaction
+            action_target.result_interaction = (
+                result_interaction.stored if result_interaction is not None else None
+            )
             _accrue_engagement_for_persona(
                 action_request, action_target.target_persona, band=action_target.difficulty_choice
             )
@@ -2664,7 +2666,7 @@ def create_and_resolve_area_action(  # noqa: PLR0913
 
         result_interaction = _create_result_interaction(action_request=request, result=result)
         if result_interaction is not None:
-            request.result_interaction = result_interaction
+            request.result_interaction = result_interaction.stored
             request.save(update_fields=["result_interaction"])
 
         resolver = get_resolver(action_key)
