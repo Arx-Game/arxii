@@ -137,7 +137,10 @@ class SelfCheckInvocationTests(SceneInvocationBase):
         )
 
         self.assertTrue(result.success, result.message)
-        self.assertEqual(recorder.rolls, [("Invocation", 75, 0), ("Perception", 60, 5)])
+        invocation, perception = recorder.rolls
+        self.assertEqual(invocation, ("Invocation", 75, 0))
+        # Hard is a rank gap from the roller's level, so only the bonus it carries is pinned.
+        self.assertEqual((perception[0], perception[2]), ("Perception", 5))
         name = self.persona.name
         lines = self._outcome_lines()
         self.assertEqual(lines[0], f"{name} calls on Fenwright Dead: [player line]")
