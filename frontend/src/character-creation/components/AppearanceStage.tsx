@@ -129,6 +129,16 @@ function strikingRowNames(draft: CharacterDraft, choices: StrikingFeatureChoice[
   });
 }
 
+/** Staff see every band; a player sees the bands the draft is offered, which a taller
+ *  height band card widens (#5315). */
+function bandsShown(
+  isStaff: boolean,
+  allBands: HeightBand[] | undefined,
+  draft: CharacterDraft
+): HeightBand[] {
+  return (isStaff ? allBands : draft.height_bands) ?? [];
+}
+
 export function AppearanceStage({
   draft,
   isStaff = false,
@@ -149,9 +159,7 @@ export function AppearanceStage({
     return Array.from(seen, ([key, label]) => ({ key, label }));
   }, [appearanceOffers]);
   const { data: heightBands, isLoading: heightBandsLoading } = useHeightBands();
-  // Staff see every band; a player sees the bands the draft is offered, which a taller
-  // height band card widens (#5315).
-  const bandOptions = (isStaff ? heightBands : draft.height_bands) ?? [];
+  const bandOptions = bandsShown(isStaff, heightBands, draft);
   const { data: builds, isLoading: buildsLoading } = useBuilds();
   const { data: formOptions, isLoading: formOptionsLoading } = useFormOptions(
     draft.selected_species?.id,
