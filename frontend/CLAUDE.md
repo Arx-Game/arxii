@@ -28,8 +28,9 @@ Modern React application with TypeScript, Vite, and Tailwind CSS powering the Ar
   context); "Go home" there is `window.location.assign('/')` (#4195)
 - **A screen that shows a check uses the components in `frontend/src/checks/`** (`CheckCard`
   before the roll, `CheckLine` and `CheckWheel` after it, `CheckModifiers` for the roller's own
-  list) and takes the viewer's sheet id from `useViewerSheetId`. It writes no difficulty text,
-  modifier list or wheel of its own (#5373, ADR-5373-A).
+  list). It knows a roll is the viewer's own by its `roller_persona_id`
+  (`useViewerPersonaIds` and `isOwnRoll`), never by a character sheet id. It writes no difficulty
+  text, modifier list or wheel of its own (#5373, ADR-5373-A).
 
 ### Copy
 

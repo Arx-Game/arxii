@@ -4,7 +4,8 @@
  * The play session's focused character (`state.game.active`, a name) matched against the
  * viewer's roster entries, the same way the game window finds `viewerSheetId`. It is not
  * `useActiveCharacterId`: that hook reads this tab's browsing identity, which can differ from
- * the character the session is playing. A roll is "mine" when its roller is the played one.
+ * the character the session is playing. Whether a roll is the viewer's own is decided by
+ * persona, in `useViewerPersonaIds`.
  */
 
 import { useMemo } from 'react';

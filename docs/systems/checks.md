@@ -820,26 +820,33 @@ the success level the roll resolved to. `ConsequenceOutcomeModifier.size` holds 
 size when it has one. Saving or deleting an outcome drops the linked Interaction's cached list of
 recorded rolls, so the next read reloads it.
 
-- **`CheckLineSerializer`** is the public part of a stored roll: `outcome_id`, `roller_sheet_id`,
-  `check_name`, `difficulty_word` (the chart's name at `rank_gap`), `rank_gap`, `success_level`,
+- **`CheckLineSerializer`** is the public part of a stored roll: `outcome_id`,
+  `roller_persona_id`, `roller_name`, `check_name`, `difficulty_word` (the chart's name at `rank_gap`), `rank_gap`, `success_level`,
   `success_level_name`, `outcome_label` (the selected consequence's label), `can_kill` (the
   selected consequence is ticked) and `is_critical` (the level is at or above
   `CRITICAL_SUCCESS_TIER_MIN_LEVEL` or at or below `BOTCH_SUCCESS_LEVEL_MAX`). It carries no
-  modifier field, so it is the same for everyone who receives it.
+  modifier field and no character sheet id, so it is the same for everyone who receives it. A
+  sheet id would tie a mask to the same character's other faces. `roller_personas` names the face
+  the roll was made under: the Interaction's writer persona when its sheet is the roller, else a
+  persona that Interaction targets whose sheet is the roller, else the roller's active persona.
+  The web client treats a roll as the viewer's own when `roller_persona_id` is one of the played
+  character's persona ids (`useViewerPersonaIds`).
 - **`check_lines`** is that serializer applied to the rolls recorded against an Interaction
   (`InteractionListSerializer.get_check_lines`), on the REST feed and on every live
   Interaction payload, sent to everyone the row reaches.
 - **`ConsequenceOutcomeSerializer`** extends the line with the roller's detail. `modifiers` is
   the roll's modifier lines, empty for everyone except the account playing the roll's character
-  and staff; `roll_breakdown` follows the same rule. `modifier_total` and `outcome_display` are
+  and staff; `roll_breakdown` follows the same rule, and `character` (the roller's sheet id) is
+  null for everyone else. `modifier_total` and `outcome_display` are
   gone from the serializer.
 - **Who may read a stored roll** (`ConsequenceOutcomeViewSet`, `GET /api/checks/consequence-outcomes/`):
   staff read every row. Anyone else reads the rolls of characters they play, the combat rolls and
   challenge rolls of scenes they take part in, and the rolls recorded against an Interaction in a
   scene they take part in that the feed shows them (`Interaction.objects.readable_by`).
 - **Endpoints for the card** (`world/checks/views.py`): `GET /api/checks/difficulty-words/` (any
-  signed-in player) lists the GM's six words; `GET /api/checks/call-preview/` (GM or staff) returns
-  a called check as each named roller will see it; `GET /api/checks/card/` (any signed-in player)
+  signed-in player) lists the GM's six words; `GET /api/checks/call-preview/` (whoever runs the
+  named scene, or staff; at most 30 targets) returns a called check as each named roller will see
+  it; `GET /api/checks/card/` (any signed-in player)
   returns the card of a catalog check at a GM word for one of the requester's own characters.
   None of them writes or rolls.
 
@@ -863,24 +870,24 @@ the outcomes authored for it, decides whether the wheel spins, and delivers it t
 can see the roll's Interaction. A failure to deliver never breaks resolution.
 
 - **`build_wheel_payload`** returns a two-level payload (`RoulettePayload` on the frontend):
-  `title`, `roller_name`, `roller_sheet_id`, `check_name`, `difficulty_word`, `rank_gap`, `levels`,
+  `title`, `roller_name`, `roller_persona_id`, `check_name`, `difficulty_word`, `rank_gap`, `levels`,
   `landed_level`, `landed_outcome_index`, `revealed_label` and `discovery`. The upper wheel is one
   entry of `levels` per success level of the roll's chart, best first, weighted in thousandths of
   the wheel from the chart's bands (the slid chart's bands when the roll slid). Each level's lower
   wheel is its `outcomes`: the rows at that level as passed in, each with a label (`None` while
   hidden), `hidden`, `can_kill` and `weight`. The wheel lands on the resolved success level and on
   the selected outcome's index. When no band holds the resolved level, it is appended as a level
-  of weight 1. With no check result (a mission's random candidates) `levels` holds one level of
-  weight 1000. The client spins the lower wheel only when the landed level has more than one outcome.
+  of weight 1. With no check result (a mission's random candidates) there is one level per success
+  level that has rows, weighted by the sum of those rows' weights. The client spins the lower wheel only when the landed level has more than one outcome.
 - **`should_spin`** is the one rule for when the wheel spins. It spins when any row can kill, when
   a row at the landed outcome is ticked `theater`, or when a social action is rolled by someone who
-  is not in a fight. A fight that has not reached round one, such as a standoff, does not count as
+  is not in a fight. A standoff (`is_in_standoff`: round zero with a live group) does not count as
   a fight.
 - **`deliver_wheel`** takes the title, the check result, the rows, the selected row, the landed
   outcome, `hidden_ids`, the roller, the Interaction and the location. On commit, as a robust
   callback, it applies `should_spin` and sends the payload to `outcome_recipients(interaction,
-  location=...)` (the audience the Interaction itself reaches), or to the roller alone when there is
-  no Interaction. Every caller goes through it: `select_consequence`, challenge resolution, the
+  location=...)` (the audience the Interaction itself reaches). With no Interaction it sends to the
+  roller alone, or to everyone in `location` when `to_room` is set. Every caller goes through it: `select_consequence`, challenge resolution, the
   scene action path (one wheel per rolled step, then a held Soulfray wheel), standoff verbs, vitals
   control loss, missions, worship interventions and Soulfray stage draws.
 - **A hidden outcome.** A row whose consequence applies a condition nobody has discovered is sent
