@@ -44,9 +44,10 @@ def should_spin(
 
     It spins when any row can kill, when a row at the landed outcome is ticked
     ``theater``, or when a social action is rolled by someone who is not in a fight. A
-    fight that has not reached round one, such as a standoff, does not count as one.
+    standoff (``is_in_standoff``: round zero with a live group) is not a fight.
     """
     from world.combat.services.encounter.participant import fighting_seat  # noqa: PLC0415
+    from world.standoffs.services.state import is_in_standoff  # noqa: PLC0415
 
     if any(row.character_loss for row in rows):
         return True
@@ -57,7 +58,7 @@ def should_spin(
     if not is_social_action or roller_sheet is None:
         return False
     seat = fighting_seat(roller_sheet)
-    return seat is None or seat.encounter.round_number == 0
+    return seat is None or is_in_standoff(seat.encounter)
 
 
 def _chart_bands(check_result: CheckResult | None) -> list[tuple[CheckOutcome, int]]:
