@@ -29,8 +29,8 @@ from world.traits.factories import CheckOutcomeFactory
 
 _PAYLOAD_KEYS = {
     "title",
+    "roller_persona_id",
     "roller_name",
-    "roller_sheet_id",
     "check_name",
     "difficulty_word",
     "rank_gap",

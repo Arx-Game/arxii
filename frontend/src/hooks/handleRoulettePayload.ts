@@ -63,7 +63,7 @@ export function isCheckWheelPayload(value: unknown): value is CheckWheelPayload 
   return (
     isString(value.title) &&
     isString(value.roller_name) &&
-    isNullable(value.roller_sheet_id, isNumber) &&
+    isNullable(value.roller_persona_id, isNumber) &&
     isString(value.check_name) &&
     isNullable(value.difficulty_word, isString) &&
     isNullable(value.rank_gap, isNumber) &&

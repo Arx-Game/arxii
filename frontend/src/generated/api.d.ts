@@ -1737,11 +1737,11 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * @description Read-only GM staging catalog of reusable unit stat blocks (#2010).
+     * @description List a page of templates, reading each one's properties from one query.
      *
-     *     JUNIOR-trust GMs (or staff) browse this catalog rather than authoring
-     *     strength/morale/property/capability values from scratch when staging a
-     *     Battle; see ``world.battles.models.BattleUnitTemplate``.
+     *     Properties are identity-mapped rows that templates share, so a ``Prefetch`` of
+     *     them would hand one row's prefetch bookkeeping to every template that lists it.
+     *     The through rows are read once for the page instead and handed to the serializer.
      */
     get: operations['battles_unit_templates_list'];
     put?: never;
@@ -32911,11 +32911,15 @@ export interface components {
     /**
      * @description The public part of a recorded roll: its check, word, gap and result; read-only.
      *
-     *     Carries no modifier field, so it is the same for everyone who receives it.
+     *     Carries no modifier field and no character sheet id, so it is the same for everyone who
+     *     receives it. The roller is named by the face the roll was made under. ``roller_personas``
+     *     in the serializer context, built once per page by ``roller_personas``, holds that face;
+     *     a line serialized alone builds it for its own row.
      */
     CheckLine: {
       readonly outcome_id: number;
-      readonly roller_sheet_id: number;
+      readonly roller_persona_id: number | null;
+      readonly roller_name: string;
       readonly check_name: string;
       readonly difficulty_word: string | null;
       /** @description The whole rank gap the roll was read on. Null for a contest or a roll with no chart. */
@@ -33815,7 +33819,8 @@ export interface components {
      */
     ConsequenceOutcome: {
       readonly outcome_id: number;
-      readonly roller_sheet_id: number;
+      readonly roller_persona_id: number | null;
+      readonly roller_name: string;
       readonly check_name: string;
       readonly difficulty_word: string | null;
       /** @description The whole rank gap the roll was read on. Null for a contest or a roll with no chart. */
@@ -33826,8 +33831,7 @@ export interface components {
       readonly can_kill: boolean;
       readonly is_critical: boolean;
       readonly id: number;
-      /** @description The character this sheet belongs to */
-      readonly character: number;
+      readonly character: number | null;
       readonly check_type: number;
       /** @description The ConsequencePool used for roulette selection. Null for plain (non-template) challenge resolutions whose roulette is reconstructed on read from the authored consequence links rather than persisted as a derived pool. */
       readonly pool: number | null;

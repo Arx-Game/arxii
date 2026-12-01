@@ -13,7 +13,7 @@ import { useAccount, useAppDispatch, useAppSelector } from '@/store/hooks';
 import { dismissRoulette, requestSkip } from '@/store/rouletteSlice';
 import { DifficultyWord } from './DifficultyWord';
 import { levelColor } from './levelColors';
-import { useViewerSheetId } from './useViewerSheetId';
+import { isOwnRoll, useViewerPersonaIds } from './useViewerPersonaIds';
 import type { CheckWheelLevel, CheckWheelOutcome, CheckWheelPayload } from './types';
 
 const LEVEL_SPIN_SECONDS = 6;
@@ -350,7 +350,7 @@ interface WheelBodyProps {
 function WheelBody({ payload, skipRequested, onStageChange }: WheelBodyProps) {
   const account = useAccount();
   const { preferences } = usePlayPreferences(account?.id);
-  const viewerSheetId = useViewerSheetId();
+  const viewerPersonaIds = useViewerPersonaIds();
 
   const levels = payload.levels;
   const levelTotal = levels.reduce((sum, level) => sum + level.weight, 0);
@@ -375,8 +375,7 @@ function WheelBody({ payload, skipRequested, onStageChange }: WheelBodyProps) {
     : (resultOutcome?.label ?? null);
 
   const ownKillWheel =
-    viewerSheetId !== null &&
-    payload.roller_sheet_id === viewerSheetId &&
+    isOwnRoll(payload.roller_persona_id, viewerPersonaIds) &&
     levels.some((level) => level.can_kill);
   const animate = preferences.wheelAnimation || ownKillWheel;
 
@@ -440,7 +439,7 @@ function WheelBody({ payload, skipRequested, onStageChange }: WheelBodyProps) {
           skipRequested={skipRequested}
           onDone={handleLevelsDone}
           testId="check-wheel-level-disc"
-          label="Wheel of success levels"
+          label="Wheel of results"
         />
         <LevelRows
           levels={levels}

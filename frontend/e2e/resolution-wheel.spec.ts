@@ -104,7 +104,7 @@ function pushRoulette(connection: Connection, frame: WheelFrame): void {
       {
         title: frame.title,
         roller_name: '<Mara>',
-        roller_sheet_id: 7,
+        roller_persona_id: 7,
         check_name: '<Control>',
         difficulty_word: 'Daunting',
         rank_gap: -3,

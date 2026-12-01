@@ -259,7 +259,8 @@ class AStrikeInAFight(_TheSteading):
         for line in live:
             self.assert_plain_line(line, check_name="Unarmed Attack", where="Wren's live push")
             self.assertEqual(line["success_level_name"], "Success")
-            self.assertEqual(line["roller_sheet_id"], self.sheet.pk)
+            self.assertEqual(line["roller_persona_id"], self.sheet.primary_persona.pk)
+            self.assertNotIn("roller_sheet_id", line)
             self.assertFalse(line["can_kill"])
             self.assertFalse(line["is_critical"])
             self.assertEqual(line["outcome_label"], "")
@@ -415,7 +416,8 @@ class ResistingARageOnTelnet(_TheRoad):
         line = live[0]
         self.assert_plain_line(line, check_name="Resist compulsion", where="Wren's live push")
         self.assertEqual(line["success_level_name"], "Success")
-        self.assertEqual(line["roller_sheet_id"], self.mira.sheet_data.pk)
+        self.assertEqual(line["roller_persona_id"], self.mira.sheet_data.primary_persona.pk)
+        self.assertNotIn("roller_sheet_id", line)
         self.assertEqual(
             (line["difficulty_word"], line["rank_gap"]), (warning["word"], int(warning["gap"]))
         )

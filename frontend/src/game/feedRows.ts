@@ -1,3 +1,4 @@
+import { isOwnRoll } from '@/checks/useViewerPersonaIds';
 import type { CheckLineData } from '@/checks/types';
 import type { FeedNote } from '@/hooks/types';
 
@@ -34,18 +35,21 @@ function feedTime<T extends { timestamp: string }>(row: FeedRow<T>): number {
 /**
  * Drop other people's rolls when the viewer has switched them off (#5373). A row goes only
  * when it carries check lines and every one of them was rolled by someone other than the
- * viewer's character. A row with no check lines, or with any line the viewer rolled, stays.
+ * viewer's own faces. A row with no check lines, or with any line the viewer rolled, stays.
  * Returns the given list itself when nothing is dropped.
  */
 export function visibleRolls<T extends { check_lines?: CheckLineData[] }>(
   items: T[],
   showOthersRolls: boolean,
-  viewerSheetId: number | null
+  viewerPersonaIds: ReadonlySet<number>
 ): T[] {
   if (showOthersRolls) return items;
   const kept = items.filter((item) => {
     const lines = item.check_lines ?? [];
-    return lines.length === 0 || lines.some((line) => line.roller_sheet_id === viewerSheetId);
+    return (
+      lines.length === 0 ||
+      lines.some((line) => isOwnRoll(line.roller_persona_id, viewerPersonaIds))
+    );
   });
   return kept.length === items.length ? items : kept;
 }

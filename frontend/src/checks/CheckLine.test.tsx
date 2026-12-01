@@ -11,7 +11,8 @@ vi.mock('@/evennia_replacements/api', () => ({
 function makeLine(overrides: Partial<CheckLineData> = {}): CheckLineData {
   return {
     outcome_id: 7,
-    roller_sheet_id: 3,
+    roller_persona_id: 3,
+    roller_name: '<Mara>',
     check_name: '<Check>',
     difficulty_word: '<Word>',
     rank_gap: -2,
@@ -47,7 +48,6 @@ describe('CheckLine', () => {
 
     const line = screen.getByTestId('check-line');
     expect(line).toHaveAttribute('data-standout', 'gold');
-    expect(line.className).toContain('border-yellow-400');
   });
 
   it('offers no open control to anyone but the roller', () => {

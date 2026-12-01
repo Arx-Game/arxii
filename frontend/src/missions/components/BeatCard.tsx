@@ -19,6 +19,7 @@ import { Button } from '@/components/ui/button';
 
 import { CheckLine } from '@/checks/CheckLine';
 import type { CheckLineData } from '@/checks/types';
+import { usePlayedRosterEntry } from '@/checks/useViewerSheetId';
 import { CallOnFavor } from '@/worship/components/CallOnFavor';
 import type { InvocationChoice } from '@/worship/types';
 
@@ -29,9 +30,11 @@ import { BeatTrack } from './BeatTrack';
 import { OptionButtonLabel } from './OptionButtonLabel';
 
 function FavorRoll({ invocation }: { invocation: NonNullable<ResolvedBeat['invocation']> }) {
+  const who = usePlayedRosterEntry()?.name ?? 'You';
   const line: CheckLineData = {
     outcome_id: 0,
-    roller_sheet_id: 0,
+    roller_persona_id: null,
+    roller_name: who,
     check_name: invocation.check_name,
     difficulty_word: invocation.difficulty_word,
     rank_gap: invocation.rank_gap,
@@ -52,7 +55,7 @@ function FavorRoll({ invocation }: { invocation: NonNullable<ResolvedBeat['invoc
       <div className="text-sm italic text-muted-foreground" data-testid="invocation-outcome-line">
         {invocation.outcome_line}
       </div>
-      <CheckLine line={line} who="You" isMine={false} />
+      <CheckLine line={line} who={who} isMine={false} />
     </div>
   );
 }

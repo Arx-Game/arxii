@@ -101,6 +101,12 @@ vi.mock('@/companions/queries', async () => {
 });
 
 // Stub PersonaAvatar to avoid color computation in section tests
+// The viewer's own faces: a stored roll is theirs when its roller_persona_id is one of these.
+vi.mock('@/checks/useViewerPersonaIds', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/checks/useViewerPersonaIds')>()),
+  useViewerPersonaIds: () => new Set([500]),
+}));
+
 vi.mock('@/components/PersonaAvatar', () => ({
   PersonaAvatar: ({ source }: { source: { name: string } }) => (
     <span data-testid="persona-avatar">{source.name[0]?.toUpperCase()}</span>
@@ -817,7 +823,8 @@ describe('CombatTurnPanel, aftermath digest (#3551)', () => {
       outcome: 'victory',
       consequence: {
         outcome_id: 9,
-        roller_sheet_id: 100,
+        roller_persona_id: 500,
+        roller_name: 'Aerande',
         check_name: '<Melee Combat>',
         difficulty_word: 'Normal',
         rank_gap: 1,
@@ -976,7 +983,8 @@ const storedRoll = (
   extra: Record<string, unknown> = {}
 ): Record<string, unknown> => ({
   outcome_id: id,
-  roller_sheet_id: 100,
+  roller_persona_id: 500,
+  roller_name: 'Aerande',
   check_name: checkName,
   difficulty_word: 'Hard',
   rank_gap: -1,
@@ -1036,7 +1044,7 @@ describe('CombatTurnPanel: the Last Outcome area draws check lines (#5373)', () 
   });
 
   it("shows no open control on another player's roll", () => {
-    showRolls([storedRoll(2, '<Melee Combat>', { roller_sheet_id: 200 })]);
+    showRolls([storedRoll(2, '<Melee Combat>', { roller_persona_id: 600, roller_name: 'Brant' })]);
 
     expect(screen.getByTestId('check-line')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Modifiers' })).not.toBeInTheDocument();

@@ -8,9 +8,10 @@ import { enqueueRoulette, rouletteSlice } from '@/store/rouletteSlice';
 import { CheckWheel } from './CheckWheel';
 import type { CheckWheelPayload } from './types';
 
-const mockViewerSheetId = vi.fn<() => number | null>();
-vi.mock('./useViewerSheetId', () => ({
-  useViewerSheetId: () => mockViewerSheetId(),
+const mockViewerPersonaIds = vi.fn<() => ReadonlySet<number>>();
+vi.mock('./useViewerPersonaIds', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./useViewerPersonaIds')>()),
+  useViewerPersonaIds: () => mockViewerPersonaIds(),
 }));
 
 const LEVEL_SPIN_MS = 6000;
@@ -20,7 +21,7 @@ function wheel(overrides: Partial<CheckWheelPayload> = {}): CheckWheelPayload {
   return {
     title: '<A cast gone wrong>',
     roller_name: '<Mara>',
-    roller_sheet_id: 7,
+    roller_persona_id: 7,
     check_name: '<Control>',
     difficulty_word: 'Daunting',
     rank_gap: -3,
@@ -74,7 +75,7 @@ describe('CheckWheel', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     localStorage.clear();
-    mockViewerSheetId.mockReturnValue(99);
+    mockViewerPersonaIds.mockReturnValue(new Set([99]));
   });
 
   afterEach(() => {
@@ -149,7 +150,7 @@ describe('CheckWheel', () => {
 
   it('still spins the viewer own wheel when a level can kill', () => {
     savePlayPreferences({ ...DEFAULT_PLAY_PREFERENCES, wheelAnimation: false });
-    mockViewerSheetId.mockReturnValue(7);
+    mockViewerPersonaIds.mockReturnValue(new Set([7]));
     const base = wheel();
     renderWheels(
       wheel({

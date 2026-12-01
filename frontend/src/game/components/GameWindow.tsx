@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { isNearBottom, useStickToBottom } from '../hooks/useStickToBottom';
+import { useViewerPersonaIds } from '@/checks/useViewerPersonaIds';
 import { ExplorationReader } from './ExplorationReader';
 import type { GameLifecycleState, Session } from '@/store/gameSlice';
 import type { FeedNote, InteractionWsPayload } from '@/hooks/types';
@@ -649,6 +650,7 @@ export function GameWindow({
     () => characters.find((c) => c.name === active)?.character_id ?? null,
     [characters, active]
   );
+  const viewerPersonaIds = useViewerPersonaIds();
   const waking = useMemo(() => wakingKinds(chipState.chips), [chipState.chips]);
   const activeSessionForFeed = active ? sessions[active] : undefined;
   const dismissedKeys = useMemo(
@@ -673,12 +675,12 @@ export function GameWindow({
       visibleRolls(
         visibleInteractions(sceneFeed.interactions, chipState, hiddenKeys),
         showOthersRolls,
-        viewerSheetId
+        viewerPersonaIds
       ),
       find
     );
     return interactions === sceneFeed.interactions ? sceneFeed : { ...sceneFeed, interactions };
-  }, [sceneFeed, reference, chipState, hiddenKeys, find, showOthersRolls, viewerSheetId]);
+  }, [sceneFeed, reference, chipState, hiddenKeys, find, showOthersRolls, viewerPersonaIds]);
   const visibleAmbient = useMemo(() => {
     const items = ambientInteractions ?? activeSessionForFeed?.ambientInteractions ?? [];
     const hydrated = items.map((item) => ({
@@ -689,7 +691,7 @@ export function GameWindow({
     const rolls = visibleRolls(
       visibleInteractions(hydrated, chipState, hiddenKeys),
       showOthersRolls,
-      viewerSheetId
+      viewerPersonaIds
     );
     return findInteractions(rolls, find);
   }, [
@@ -699,7 +701,7 @@ export function GameWindow({
     hiddenKeys,
     find,
     showOthersRolls,
-    viewerSheetId,
+    viewerPersonaIds,
   ]);
   const visibleNoteList = useMemo(() => {
     const items = notes ?? activeSessionForFeed?.notes ?? [];

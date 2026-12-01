@@ -1019,7 +1019,8 @@ describe('narration rows (#4101, demo Screen 3, F1)', () => {
 describe('PoseUnit check lines', () => {
   const rolled = (overrides: Partial<CheckLineData> = {}): CheckLineData => ({
     outcome_id: 31,
-    roller_sheet_id: 7,
+    roller_persona_id: 7,
+    roller_name: 'Mara',
     check_name: 'Persuasion',
     difficulty_word: 'Hard',
     rank_gap: -1,
@@ -1031,13 +1032,21 @@ describe('PoseUnit check lines', () => {
     ...overrides,
   });
 
-  function renderAs(sheetId: number | null, interaction: Interaction) {
+  function renderAs(personaId: number | null, interaction: Interaction) {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    if (sheetId !== null) {
+    if (personaId !== null) {
       queryClient.setQueryData(
         ['my-roster-entries'],
-        [{ id: 1, name: 'Viewer', character_id: sheetId } as MyRosterEntry]
+        [
+          {
+            id: 1,
+            name: 'Viewer',
+            character_id: 70,
+            active_persona_id: personaId,
+          } as MyRosterEntry,
+        ]
       );
+      queryClient.setQueryData(['character-personas', 70], [{ id: personaId }]);
       store.dispatch(startSession('Viewer'));
     }
     return render(

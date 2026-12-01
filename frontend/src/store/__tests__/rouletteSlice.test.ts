@@ -7,7 +7,7 @@ const reducer = rouletteSlice.reducer;
 const createPayload = (name: string = 'Test Attack'): RoulettePayload => ({
   title: name,
   roller_name: '<Roller>',
-  roller_sheet_id: 1,
+  roller_persona_id: 1,
   check_name: '<Check>',
   difficulty_word: null,
   rank_gap: null,

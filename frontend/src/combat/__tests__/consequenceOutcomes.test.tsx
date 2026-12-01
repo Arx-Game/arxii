@@ -29,7 +29,8 @@ import { combatKeys, useConsequenceOutcomes } from '../queries';
 
 const SAMPLE_OUTCOME: ConsequenceOutcome = {
   outcome_id: 1,
-  roller_sheet_id: 42,
+  roller_persona_id: 42,
+  roller_name: '<Roller>',
   check_name: '<Melee Combat>',
   difficulty_word: 'Hard',
   rank_gap: -1,

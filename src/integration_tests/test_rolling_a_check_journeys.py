@@ -241,7 +241,8 @@ class APlayerRollsACheckInAScene(_TheTable):
         self.assertEqual(len(live), 1, live)
         pushed = {key: live[0][key] for key in expected_line}
         self.assertEqual(pushed, expected_line)
-        self.assertEqual(live[0]["roller_sheet_id"], self.ysmay.sheet_data.pk)
+        self.assertEqual(live[0]["roller_persona_id"], self.ysmay.sheet_data.primary_persona.pk)
+        self.assertNotIn("roller_sheet_id", live[0])
 
         read = self.feed_lines(self.hobb_account, self.scene)
         self.assertEqual(read, live)
@@ -383,10 +384,10 @@ class AGmCallsForACheckInAStoryScene(_TheTable):
             self.assertTrue(rolled.detail.success, rolled.detail.message)
 
         lines = {
-            line["roller_sheet_id"]: line for line in self.feed_lines(self.gm_account, self.scene)
+            line["roller_persona_id"]: line for line in self.feed_lines(self.gm_account, self.scene)
         }
         for name, roller in self.rollers.items():
-            line = lines[roller.sheet_data.pk]
+            line = lines[roller.sheet_data.primary_persona.pk]
             self.assertEqual(line["check_name"], "<Test check>", name)
             self.assertEqual((line["difficulty_word"], line["rank_gap"]), expected[name], name)
             self.assertNotIn("modifiers", line)

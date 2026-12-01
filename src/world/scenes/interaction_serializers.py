@@ -6,7 +6,7 @@ from django.utils import timezone
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
-from world.checks.serializers import CheckLineSerializer
+from world.checks.serializers import CheckLineSerializer, roller_personas
 from world.conditions.thumbnail_services import persona_face_url
 from world.magic.serializers_reflection import (
     ReachFieldsMixin,
@@ -891,13 +891,17 @@ class InteractionListSerializer(serializers.ModelSerializer):
         """The rolls recorded against this row, as their public check lines.
 
         Built with no viewer and sent to everyone the row reaches, so it holds the check line
-        fields only.
+        fields only. A roller is named by a face on this row, its writer or a persona it
+        targets, never by a character sheet id (#2378).
         """
         rows = sorted(
             [*obj.cached_combat_check_outcomes, *obj.cached_action_check_outcomes],
             key=lambda row: row.pk,
         )
-        return cast("list[dict[str, Any]]", CheckLineSerializer(rows, many=True).data)
+        context = {"roller_personas": roller_personas(rows, obj)}
+        return cast(
+            "list[dict[str, Any]]", CheckLineSerializer(rows, many=True, context=context).data
+        )
 
     def get_dramatic_moment_tags(self, obj: Interaction) -> list[dict]:
         """Dramatic-moment badges: label always public, ``character_sheet_id`` gated (#2378).

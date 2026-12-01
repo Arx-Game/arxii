@@ -11,6 +11,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { AftermathDigest } from '../AftermathDigest';
 import type { AftermathDigest as AftermathDigestData } from '../AftermathDigest';
 
+vi.mock('@/checks/useViewerPersonaIds', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/checks/useViewerPersonaIds')>()),
+  useViewerPersonaIds: () => new Set<number>(),
+}));
+
 vi.mock('../WonOverRows', () => ({
   WonOverRows: ({ rows }: { rows: unknown[] }) => (
     <div data-testid="won-over-rows-stub">{rows.length} row(s)</div>

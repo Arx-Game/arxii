@@ -2518,11 +2518,11 @@ paths:
     get:
       operationId: battles_unit_templates_list
       description: |-
-        Read-only GM staging catalog of reusable unit stat blocks (#2010).
+        List a page of templates, reading each one's properties from one query.
 
-        JUNIOR-trust GMs (or staff) browse this catalog rather than authoring
-        strength/morale/property/capability values from scratch when staging a
-        Battle; see ``world.battles.models.BattleUnitTemplate``.
+        Properties are identity-mapped rows that templates share, so a ``Prefetch`` of
+        them would hand one row's prefetch bookkeeping to every template that lists it.
+        The through rows are read once for the page instead and handed to the serializer.
       parameters:
       - in: query
         name: is_active
@@ -55286,13 +55286,20 @@ components:
       description: |-
         The public part of a recorded roll: its check, word, gap and result; read-only.
 
-        Carries no modifier field, so it is the same for everyone who receives it.
+        Carries no modifier field and no character sheet id, so it is the same for everyone who
+        receives it. The roller is named by the face the roll was made under. ``roller_personas``
+        in the serializer context, built once per page by ``roller_personas``, holds that face;
+        a line serialized alone builds it for its own row.
       properties:
         outcome_id:
           type: integer
           readOnly: true
-        roller_sheet_id:
+        roller_persona_id:
           type: integer
+          nullable: true
+          readOnly: true
+        roller_name:
+          type: string
           readOnly: true
         check_name:
           type: string
@@ -55331,7 +55338,8 @@ components:
       - outcome_id
       - outcome_label
       - rank_gap
-      - roller_sheet_id
+      - roller_name
+      - roller_persona_id
       - success_level
       - success_level_name
     CheckProposalCreate:
@@ -57284,8 +57292,12 @@ components:
         outcome_id:
           type: integer
           readOnly: true
-        roller_sheet_id:
+        roller_persona_id:
           type: integer
+          nullable: true
+          readOnly: true
+        roller_name:
+          type: string
           readOnly: true
         check_name:
           type: string
@@ -57321,7 +57333,7 @@ components:
           readOnly: true
         character:
           type: integer
-          description: The character this sheet belongs to
+          nullable: true
           readOnly: true
         check_type:
           type: integer
@@ -57390,7 +57402,8 @@ components:
       - pool
       - rank_gap
       - roll_breakdown
-      - roller_sheet_id
+      - roller_name
+      - roller_persona_id
       - selected_consequence
       - success_level
       - success_level_name

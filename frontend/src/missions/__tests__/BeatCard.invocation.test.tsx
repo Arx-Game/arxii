@@ -6,9 +6,13 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { Provider } from 'react-redux';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BeatView, ResolvedBeat } from '../types';
 import type { InvocationOptions } from '@/worship/types';
+import type { MyRosterEntry } from '@/roster/types';
+import { startSession } from '@/store/gameSlice';
+import { store } from '@/store/store';
 
 const CARD = {
   check_name: 'Investigation',
@@ -135,8 +139,17 @@ vi.mock('@/worship/queries', () => ({
 import { BeatCard } from '../components/BeatCard';
 
 function withProviders(children: ReactNode) {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-  return <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  qc.setQueryData(
+    ['my-roster-entries'],
+    [{ id: 1, name: 'Ysmay', character_id: 70 } as MyRosterEntry]
+  );
+  store.dispatch(startSession('Ysmay'));
+  return (
+    <Provider store={store}>
+      <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+    </Provider>
+  );
 }
 
 describe('BeatCard Call on favor', () => {
@@ -213,7 +226,7 @@ describe('BeatCard Call on favor', () => {
       "Ysmay Dunhollow's invocation: Success."
     );
     const line = within(screen.getByTestId('invocation-result-block')).getByTestId('check-line');
-    expect(line).toHaveTextContent('You');
+    expect(line).toHaveTextContent('Ysmay');
     expect(line).toHaveTextContent('Investigation');
     expect(within(line).getByTestId('difficulty-word')).toHaveTextContent('Hard(\u22121)');
     expect(line).toHaveTextContent('Success');

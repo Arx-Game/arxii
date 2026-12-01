@@ -139,8 +139,7 @@ class AnUndiscoveredOutcomeStaysNameless(HypothesisTestCase):
             selected=landed,
             landed_outcome=landed.outcome_tier,
             hidden_ids=hidden_consequence_ids(rows),
-            roller_name="<roller>",
-            roller_sheet_id=self.sheet.pk,
+            roller=self.sheet.primary_persona,
         )
         wheel_text = json.dumps(wheel, sort_keys=True)
 

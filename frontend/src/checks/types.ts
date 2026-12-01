@@ -12,70 +12,25 @@ export type PlayerCheckTypeEntry = components['schemas']['CheckType'];
 /**
  * One of the requesting player's pending `CheckCall` prompts
  * (GET /api/checks/check-call-targets/ — bare array, `pagination_class = None`).
- *
- * Hand-authored (not `components['schemas']`) — `CheckCallTargetSerializer` is a
- * plain `serializers.Serializer`, not exposed through drf-spectacular's model
- * introspection the way `components['schemas']['CheckType']` is.
  */
-export interface CheckCallTargetEntry {
-  id: number;
-  call_id: number;
-  check_type_name: string;
-  check_card: CheckCardData;
-  caller_display_name: string;
-  scene_id: number | null;
-  created_at: string;
-}
+export type CheckCallTargetEntry = components['schemas']['CheckCallTarget'];
 
-/** One chance-bearing result of a check card (`CardResult` in `world/checks/display.py`). */
-export interface CheckCardOutcome {
-  /** `null` while the outcome is hidden; no other field carries its name. */
-  label: string | null;
-  hidden: boolean;
-  can_kill: boolean;
-  weight_percent: number;
-}
+/** One chance-bearing outcome of a check card (`CardOutcomeSerializer`). */
+export type CheckCardOutcome = components['schemas']['CardOutcome'];
 
-export interface CheckCardResult {
-  success_level: number;
-  name: string;
-  chance_percent: number | null;
-  can_kill: boolean;
-  outcomes: CheckCardOutcome[];
-}
+/** One success level of a check card (`CardResultSerializer`). */
+export type CheckCardResult = components['schemas']['CardResult'];
 
-export interface CheckCardModifier {
-  label: string;
-  size: string;
-  direction: 'bonus' | 'penalty' | 'note';
-}
+export type CheckCardModifier = components['schemas']['ModifierLine'];
 
 /** The check card (`CheckCardSerializer`): what a roll can do before it is made. */
-export interface CheckCardData {
-  check_name: string;
-  difficulty_word: string | null;
-  rank_gap: number | null;
-  can_kill: boolean;
-  /** Best success level first. */
-  results: CheckCardResult[];
-  modifiers: CheckCardModifier[];
-}
+export type CheckCardData = components['schemas']['CheckCard'];
 
-/** The public line sent as `check_lines` on every Interaction payload (`CheckLineSerializer`). */
-export interface CheckLineData {
-  outcome_id: number;
-  roller_sheet_id: number;
-  check_name: string;
-  difficulty_word: string | null;
-  rank_gap: number | null;
-  success_level: number | null;
-  /** Empty when the row stored none. */
-  success_level_name: string;
-  /** The selected consequence's label, empty when none. */
-  outcome_label: string;
-  can_kill: boolean;
-  is_critical: boolean;
-}
+/**
+ * The public line sent as `check_lines` on every Interaction payload (`CheckLineSerializer`).
+ * It names the roller by the face the roll was made under, never by character sheet.
+ */
+export type CheckLineData = components['schemas']['CheckLine'];
 
 export interface CheckWheelOutcome {
   label: string | null;
@@ -97,7 +52,8 @@ export interface CheckWheelLevel {
 export interface CheckWheelPayload {
   title: string;
   roller_name: string;
-  roller_sheet_id: number | null;
+  /** The face the roll was made under, or null when the roller has none. */
+  roller_persona_id: number | null;
   check_name: string;
   difficulty_word: string | null;
   rank_gap: number | null;
@@ -112,24 +68,10 @@ export interface CheckWheelPayload {
 export type RoulettePayload = CheckWheelPayload;
 
 /** GET /api/checks/difficulty-words/ */
-export interface GMWord {
-  key: string;
-  word: string;
-  rank_gap: number;
-}
+export type GMWord = components['schemas']['GMWord'];
 
 /** GET /api/checks/call-preview/ */
-export interface CheckCallPreview {
-  /** `null` when each roller is measured from their own level. */
-  story_level: number | null;
-  rollers: {
-    sheet_id: number;
-    name: string;
-    level: number;
-    difficulty_word: string | null;
-    rank_gap: number | null;
-  }[];
-}
+export type CheckCallPreview = components['schemas']['CheckCallPreview'];
 
 /** GET /api/checks/consequence-outcomes/<id>/: one roll as its roller reads it. */
 export interface CheckOutcomeDetail {

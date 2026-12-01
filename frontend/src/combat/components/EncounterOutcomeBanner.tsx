@@ -42,8 +42,6 @@ export interface EncounterOutcomeBannerProps {
   onDismiss?: () => void;
   /** Threaded down to each digest's WonOverRows (#4091). */
   characterId?: number | null;
-  /** The viewer's sheet: a roll by it shows the viewer an open control (#5373). */
-  characterSheetId?: number | null;
   sceneId?: string | null;
 }
 
@@ -52,7 +50,6 @@ export function EncounterOutcomeBanner({
   digests,
   onDismiss,
   characterId = null,
-  characterSheetId = null,
   sceneId = null,
 }: EncounterOutcomeBannerProps) {
   const style = OUTCOME_STYLES[outcome] ?? OUTCOME_STYLES.abandoned;
@@ -78,7 +75,6 @@ export function EncounterOutcomeBanner({
               title={showTitles ? entry.characterName : undefined}
               characterName={entry.characterName}
               characterId={characterId}
-              characterSheetId={characterSheetId}
               sceneId={sceneId}
             />
           ))}

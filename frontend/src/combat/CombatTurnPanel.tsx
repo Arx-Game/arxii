@@ -12,6 +12,7 @@
  */
 
 import { CheckLine } from '@/checks/CheckLine';
+import { isOwnRoll, useViewerPersonaIds } from '@/checks/useViewerPersonaIds';
 import { CompulsionMark } from '@/combat/components/CompulsionBanner';
 import { OwnConditionsPanel } from '@/conditions/components/OwnConditionsPanel';
 import { useState } from 'react';
@@ -187,6 +188,7 @@ export function CombatTurnPanel({
   });
   const latestOutcome = consequenceOutcomes?.[0] ?? null;
   const latestOutcomes = lastRoundOutcomes(consequenceOutcomes);
+  const viewerPersonaIds = useViewerPersonaIds();
 
   // Collapse state — all sections start expanded.
   const [collapsed, setCollapsed] = useState<Record<SectionName, boolean>>(DEFAULT_COLLAPSE_STATE);
@@ -228,7 +230,6 @@ export function CombatTurnPanel({
       <CompletedEncounter
         encounter={encounter}
         characterId={characterId}
-        characterSheetId={characterSheetId}
         onDismissOutcome={onDismissOutcome}
       />
     );
@@ -508,12 +509,8 @@ export function CombatTurnPanel({
                 <CheckLine
                   key={row.id}
                   line={row}
-                  who={
-                    encounter.participants.find(
-                      (participant) => participant.character_sheet_id === row.roller_sheet_id
-                    )?.character_name ?? ''
-                  }
-                  isMine={row.roller_sheet_id === characterSheetId}
+                  who={row.roller_name}
+                  isMine={isOwnRoll(row.roller_persona_id, viewerPersonaIds)}
                 />
               ))}
             </div>
@@ -527,12 +524,10 @@ export function CombatTurnPanel({
 function CompletedEncounter({
   encounter,
   characterId,
-  characterSheetId,
   onDismissOutcome,
 }: {
   encounter: EncounterDetail;
   characterId: number;
-  characterSheetId: number;
   onDismissOutcome?: () => void;
 }) {
   // Pre-#876 rows completed without a recorded outcome send a blank string.
@@ -562,7 +557,6 @@ function CompletedEncounter({
         digests={digests}
         onDismiss={onDismissOutcome}
         characterId={characterId}
-        characterSheetId={characterSheetId}
         // No scene id, no Settle: WonOverRows hides it rather than post to ''.
         sceneId={encounter.scene ? String(encounter.scene) : null}
       />

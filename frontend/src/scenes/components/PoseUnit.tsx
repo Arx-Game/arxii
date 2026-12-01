@@ -16,7 +16,7 @@ import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { useViewerPersonaId } from '@/roster/persona';
 import { CheckLine } from '@/checks/CheckLine';
-import { useViewerSheetId } from '@/checks/useViewerSheetId';
+import { isOwnRoll, useViewerPersonaIds } from '@/checks/useViewerPersonaIds';
 import { excerptOf } from '@/lib/formatParser';
 import { PersonaAvatar } from '@/components/PersonaAvatar';
 import { FormattedContent } from '@/components/FormattedContent';
@@ -153,14 +153,14 @@ function CompanionTell({ interaction }: { interaction: Interaction }) {
 
 /**
  * One `CheckLine` per roll recorded against the interaction, named the way the feed names
- * the actor. Only the roller (`viewerSheetId`) gets the modifier control.
+ * the actor. Only the roller (one of the viewer's own faces) gets the modifier control.
  */
 function CheckLines({
   interaction,
-  viewerSheetId,
+  viewerPersonaIds,
 }: {
   interaction: Interaction;
-  viewerSheetId: number | null;
+  viewerPersonaIds: ReadonlySet<number>;
 }) {
   if (interaction.check_lines.length === 0) return null;
   const who = interaction.attributed_companion?.name ?? interaction.persona.name;
@@ -171,7 +171,7 @@ function CheckLines({
           key={line.outcome_id}
           line={line}
           who={who}
-          isMine={viewerSheetId !== null && line.roller_sheet_id === viewerSheetId}
+          isMine={isOwnRoll(line.roller_persona_id, viewerPersonaIds)}
         />
       ))}
     </div>
@@ -404,7 +404,7 @@ export function PoseUnit({
   const isSelfPose = viewerPersonaId != null && interaction.persona.id === viewerPersonaId;
   const canNominate = Boolean(sceneId) && !isSelfPose;
   // A check line offers its modifier list only to its roller.
-  const viewerSheetId = useViewerSheetId();
+  const viewerPersonaIds = useViewerPersonaIds();
   // The play menu's Kudos (#4128); the strip's standalone chip moved here.
   const kudos = useKudos(sceneId, interaction.id);
 
@@ -438,7 +438,7 @@ export function PoseUnit({
           </span>
         </div>
         {interaction.check_lines.length > 0 ? (
-          <CheckLines interaction={interaction} viewerSheetId={viewerSheetId} />
+          <CheckLines interaction={interaction} viewerPersonaIds={viewerPersonaIds} />
         ) : (
           <div className="mt-1 text-sm">
             <FormattedContent content={interaction.content} />
@@ -490,7 +490,7 @@ export function PoseUnit({
     if (interaction.check_lines.length > 0) {
       return (
         <div className="my-1 pl-2" data-testid="pose-unit-outcome">
-          <CheckLines interaction={interaction} viewerSheetId={viewerSheetId} />
+          <CheckLines interaction={interaction} viewerPersonaIds={viewerPersonaIds} />
         </div>
       );
     }
@@ -517,7 +517,7 @@ export function PoseUnit({
     return (
       <>
         <NarrationUnit interaction={interaction} />
-        <CheckLines interaction={interaction} viewerSheetId={viewerSheetId} />
+        <CheckLines interaction={interaction} viewerPersonaIds={viewerPersonaIds} />
       </>
     );
   }
@@ -618,7 +618,7 @@ export function PoseUnit({
 
       <CompanionTell interaction={interaction} />
 
-      <CheckLines interaction={interaction} viewerSheetId={viewerSheetId} />
+      <CheckLines interaction={interaction} viewerPersonaIds={viewerPersonaIds} />
 
       {/* The resonances this pose marked, with the act each points at (#5327) */}
       <ActMarkChips interaction={interaction} sceneId={sceneId} interactive={!readOnly} />

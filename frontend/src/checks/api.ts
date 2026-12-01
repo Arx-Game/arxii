@@ -58,7 +58,8 @@ export interface CheckCardParams {
 export interface CheckCallPreviewParams {
   check_type: number;
   difficulty: string;
-  scene?: number;
+  /** The server requires the scene: a call preview is for one scene's GM. */
+  scene: number;
   targets: number[];
 }
 
@@ -89,8 +90,8 @@ export async function fetchCheckCallPreview(
   const query = new URLSearchParams({
     check_type: String(params.check_type),
     difficulty: params.difficulty,
+    scene: String(params.scene),
   });
-  if (params.scene !== undefined) query.set('scene', String(params.scene));
   params.targets.forEach((target) => query.append('targets', String(target)));
   const res = await apiFetch(`/api/checks/call-preview/?${query.toString()}`);
   await throwOnBadResponse(res, 'Failed to load the call preview');

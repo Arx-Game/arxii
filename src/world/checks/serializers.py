@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict
+from typing import TYPE_CHECKING
 
 from django.db import models
 from drf_spectacular.utils import extend_schema_field
@@ -27,8 +28,12 @@ from world.checks.modifier_values import ValueTable, load_value_table
 from world.checks.outcome_models import ConsequenceOutcome
 from world.progression.services.skill_development import get_character_path_level
 from world.scenes.action_constants import DifficultyChoice
-from world.scenes.models import Scene
+from world.scenes.constants import PersonaType
+from world.scenes.models import Persona, Scene
 from world.scenes.services import is_scene_gm_or_staff, sheet_is_in_scene
+
+if TYPE_CHECKING:
+    from world.scenes.models import Interaction
 
 
 class CheckTypeSerializer(serializers.ModelSerializer):
@@ -264,14 +269,58 @@ def combat_roll_breakdowns(rows: list[ConsequenceOutcome]) -> dict[int, object]:
     return {**strike_roll_breakdowns(rows), **defense_roll_breakdowns(rows)}
 
 
+def roller_personas(
+    rows: list[ConsequenceOutcome], interaction: Interaction | None = None
+) -> dict[int, Persona | None]:
+    """The face each roll was made under, by roll id, the same for everyone who reads it.
+
+    A roll's character sheet is never sent to a reader: it would tie a mask to the same
+    character's other faces. The face is the Interaction's writer persona when its sheet is the
+    roller, else a persona that Interaction targets whose sheet is the roller, else the
+    roller's own active persona. The Interaction and its target personas are already loaded
+    when the feed reads them; only a roller on neither face costs one query for the page.
+    """
+    found: dict[int, Persona | None] = {}
+    faces: list[Persona] = []
+    if interaction is not None:
+        faces = [interaction.persona, *interaction.cached_target_personas]
+    unresolved: list[ConsequenceOutcome] = []
+    for row in rows:
+        found[row.pk] = next(
+            (face for face in faces if face.character_sheet_id == row.character_id), None
+        )
+        if found[row.pk] is None:
+            unresolved.append(row)
+    if unresolved:
+        active_ids = {row.character.active_persona_id for row in unresolved} - {None}
+        sheet_ids = {row.character_id for row in unresolved}
+        candidates = list(
+            Persona.objects.filter(
+                models.Q(pk__in=active_ids)
+                | models.Q(character_sheet_id__in=sheet_ids, persona_type=PersonaType.PRIMARY)
+            )
+        )
+        for row in unresolved:
+            own = [face for face in candidates if face.character_sheet_id == row.character_id]
+            active_id = row.character.active_persona_id
+            found[row.pk] = next((face for face in own if face.pk == active_id), None) or next(
+                (face for face in own if face.persona_type == PersonaType.PRIMARY), None
+            )
+    return found
+
+
 class CheckLineSerializer(serializers.ModelSerializer):
     """The public part of a recorded roll: its check, word, gap and result; read-only.
 
-    Carries no modifier field, so it is the same for everyone who receives it.
+    Carries no modifier field and no character sheet id, so it is the same for everyone who
+    receives it. The roller is named by the face the roll was made under. ``roller_personas``
+    in the serializer context, built once per page by ``roller_personas``, holds that face;
+    a line serialized alone builds it for its own row.
     """
 
     outcome_id = serializers.IntegerField(source="pk", read_only=True)
-    roller_sheet_id = serializers.IntegerField(source="character_id", read_only=True)
+    roller_persona_id = serializers.SerializerMethodField()
+    roller_name = serializers.SerializerMethodField()
     check_name = serializers.CharField(source="check_type.name", read_only=True)
     difficulty_word = serializers.SerializerMethodField()
     success_level = serializers.SerializerMethodField()
@@ -284,7 +333,8 @@ class CheckLineSerializer(serializers.ModelSerializer):
         model = ConsequenceOutcome
         fields = [
             "outcome_id",
-            "roller_sheet_id",
+            "roller_persona_id",
+            "roller_name",
             "check_name",
             "difficulty_word",
             "rank_gap",
@@ -295,6 +345,22 @@ class CheckLineSerializer(serializers.ModelSerializer):
             "is_critical",
         ]
         read_only_fields = fields
+
+    def _roller_persona(self, obj: ConsequenceOutcome) -> Persona | None:
+        faces: dict[int, Persona | None] | None = self.context.get("roller_personas")
+        if faces is None:
+            faces = roller_personas([obj])
+        return faces.get(obj.pk)
+
+    @extend_schema_field(serializers.IntegerField(allow_null=True))
+    def get_roller_persona_id(self, obj: ConsequenceOutcome) -> int | None:
+        persona = self._roller_persona(obj)
+        return None if persona is None else persona.pk
+
+    @extend_schema_field(serializers.CharField())
+    def get_roller_name(self, obj: ConsequenceOutcome) -> str:
+        persona = self._roller_persona(obj)
+        return "" if persona is None else str(persona.name)
 
     @extend_schema_field(serializers.CharField(allow_null=True))
     def get_difficulty_word(self, obj: ConsequenceOutcome) -> str | None:
@@ -338,6 +404,7 @@ class ConsequenceOutcomeListSerializer(serializers.ListSerializer):
         child = self.child
         context = child.context
         context["roll_breakdowns"] = combat_roll_breakdowns(rows)
+        context["roller_personas"] = roller_personas(rows)
         detailed = [row for row in rows if child.sees_roll_detail(row) and row.modifiers.all()]
         if detailed:
             context["modifier_table"] = load_value_table()
@@ -356,6 +423,7 @@ class ConsequenceOutcomeSerializer(CheckLineSerializer):
     touching the range-partitioned arxii_interaction table at serialization time.
     """
 
+    character = serializers.SerializerMethodField()
     modifiers = serializers.SerializerMethodField()
     combat_interaction_id = serializers.IntegerField(read_only=True)
     challenge_record_id = serializers.IntegerField(read_only=True)
@@ -382,6 +450,11 @@ class ConsequenceOutcomeSerializer(CheckLineSerializer):
         ]
         read_only_fields = fields
         list_serializer_class = ConsequenceOutcomeListSerializer
+
+    @extend_schema_field(serializers.IntegerField(allow_null=True))
+    def get_character(self, obj: ConsequenceOutcome) -> int | None:
+        """The roller's character sheet id, for the roller and staff; null for anyone else."""
+        return obj.character_id if self.sees_roll_detail(obj) else None
 
     @extend_schema_field(ModifierLineSerializer(many=True))
     def get_modifiers(self, obj: ConsequenceOutcome) -> list[dict[str, str]]:

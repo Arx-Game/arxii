@@ -68,9 +68,10 @@ describe('interleaveNotes (#3856)', () => {
   });
 });
 
-const roll = (rollerSheetId: number): CheckLineData => ({
+const roll = (rollerPersonaId: number): CheckLineData => ({
   outcome_id: 1,
-  roller_sheet_id: rollerSheetId,
+  roller_persona_id: rollerPersonaId,
+  roller_name: '<Roller>',
   check_name: '<Check>',
   difficulty_word: null,
   rank_gap: null,
@@ -83,13 +84,13 @@ const roll = (rollerSheetId: number): CheckLineData => ({
 
 describe('visibleRolls (#5373)', () => {
   it('drops a row that only another roller rolled when the switch is off', () => {
-    const rows = visibleRolls([{ key: 'theirs', check_lines: [roll(8)] }], false, 7);
+    const rows = visibleRolls([{ key: 'theirs', check_lines: [roll(8)] }], false, new Set([7]));
 
     expect(rows).toEqual([]);
   });
 
   it('keeps a row the viewer rolled when the switch is off', () => {
-    const rows = visibleRolls([{ key: 'mine', check_lines: [roll(7)] }], false, 7);
+    const rows = visibleRolls([{ key: 'mine', check_lines: [roll(7)] }], false, new Set([7]));
 
     expect(rows.map((row) => row.key)).toEqual(['mine']);
   });

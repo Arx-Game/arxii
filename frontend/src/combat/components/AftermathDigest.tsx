@@ -14,6 +14,7 @@
  */
 
 import { CheckLine } from '@/checks/CheckLine';
+import { isOwnRoll, useViewerPersonaIds } from '@/checks/useViewerPersonaIds';
 import { ConditionBadge } from './ConditionBadge';
 import { WonOverRows } from './WonOverRows';
 import type { components } from '@/generated/api';
@@ -29,8 +30,6 @@ export interface AftermathDigestProps {
   /** Threaded down to WonOverRows for the Bind/Settle/Take into service/Send
    * away dispatches (#4091). */
   characterId: number | null;
-  /** The viewer's sheet: a roll by it shows the viewer an open control (#5373). */
-  characterSheetId?: number | null;
   sceneId: string | null;
 }
 
@@ -47,7 +46,6 @@ export function AftermathDigest({
   title,
   characterName,
   characterId,
-  characterSheetId = null,
   sceneId,
 }: AftermathDigestProps) {
   const {
@@ -59,6 +57,7 @@ export function AftermathDigest({
     peril_round_active: perilRoundActive,
     won_over: wonOverRows,
   } = digest;
+  const viewerPersonaIds = useViewerPersonaIds();
   const beatText = beat
     ? `${beat.resolution_text || 'The beat is resolved'} (${beat.tier_name ?? 'ungraded'}, ${capitalizeFirst(beat.outcome)})`
     : null;
@@ -72,7 +71,7 @@ export function AftermathDigest({
           <CheckLine
             line={consequence}
             who={characterName}
-            isMine={consequence.roller_sheet_id === characterSheetId}
+            isMine={isOwnRoll(consequence.roller_persona_id, viewerPersonaIds)}
           />
         </div>
       )}
