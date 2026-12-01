@@ -130,3 +130,8 @@ class ResultChartAdmin(admin.ModelAdmin):
     list_display = ["name", "rank_difference"]
     ordering = ["rank_difference"]
     inlines = [ResultChartOutcomeInline]
+
+    def delete_queryset(self, request, queryset):
+        """The list action's queryset delete calls no model ``delete()``: drop the cache."""
+        super().delete_queryset(request, queryset)
+        ResultChart.clear_cache()
