@@ -318,10 +318,12 @@ class SoulfrayRevealDeliveryTests(TestCase):
     def test_scene_theater_plays_the_soulfray_reveal_after_the_action_wheel(self) -> None:
         roller = CharacterFactory()
         target = CharacterFactory()
+        check_type = CheckTypeFactory(name="<Flirt check>")
         action_wheel, soulfray_wheel = self._schedule(
-            roller=roller, target=target, check_result=_check_result(self.botch)
+            roller=roller, target=target, check_result=_check_result(self.botch, check_type)
         )
-        self.assertEqual(_titles_of(action_wheel.call_args_list), ["flirt"])
+        # The request has no action template, so the wheel is titled by its check.
+        self.assertEqual(_titles_of(action_wheel.call_args_list), ["<Flirt check>"])
         self.assertEqual(_titles_of(soulfray_wheel.call_args_list), ["Soulfray Tearing"])
         reveal_call = soulfray_wheel.call_args
         self.assertEqual(reveal_call.kwargs["roller"], roller)
