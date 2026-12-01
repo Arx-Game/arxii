@@ -857,12 +857,12 @@ crossing and it changes no hop cost or held-ground rule.
   insert; `replace=True` removes the old places and their features.
 - `attach_feature(position, feature_type, *, square=None)` runs `full_clean`, saves and
   invalidates the room's graph caches. `detach_feature(feature)` deletes and invalidates.
-- `stunt_options(character) -> list[StuntOption]` (`positioning/stunts.py`,
+- `stunt_options(character, *, with_cards=False) -> list[StuntOption]` (`positioning/stunts.py`,
   `StuntOption` in `positioning/types.py`): one option per feature in her own place and per
   destination its reach allows. The approach is the strongest one on the feature's challenge
   template that she holds a capability for (value above 0, ties by approach pk). She sees no
-  stunt when she has no capability for any approach. The difficulty is previewed against the
-  template's severity.
+  stunt when she has no capability for any approach. With `with_cards`, each option carries a
+  check card previewed against the template's severity; without it `check_card` is `None`.
 - `perform_stunt(character, feature, destination, approach=None) -> StuntOutcome`: re-checks
   the stunt (the feature is in her place, the destination is within reach, the approach is one
   she qualifies for; otherwise `PositionError("You can't do that from here.")`), mints a

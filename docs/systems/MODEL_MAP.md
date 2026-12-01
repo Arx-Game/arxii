@@ -93,6 +93,7 @@
 - `advance_resolution(pending: 'PendingActionResolution', context: 'ResolutionContext', player_decision: 'str | None' = None) -> 'PendingActionResolution' - Resume a paused pipeline after player decision.`
 - `apply_resolution(pending: 'PendingResolution', context: 'ResolutionContext') -> 'list[AppliedEffect]' - Apply all effects from the selected consequence.`
 - `contributing_condition_ids(breakdown: world.checks.types.ModifierBreakdown) -> tuple[int, ...] - The condition instances whose nonzero term is in ``breakdown``, in pk order (#4584).`
+- `gate_consequences(template: 'ActionTemplate') -> 'list[WeightedConsequence]' - The consequences of a GATED template's gate pools; none for any other pipeline.`
 - `get_effective_consequences(pool: 'ConsequencePool') -> 'list[WeightedConsequence]' - Resolve pool inheritance into a flat list of weighted consequences.`
 - `merge_pool_entries(own_entries: 'list[ConsequencePoolEntry]', parent_entries: 'list[ConsequencePoolEntry] | None') -> 'list[WeightedConsequence]' - Single-depth pool inheritance over already-fetched entries; runs no query.`
 - `mirrored_outcome(outcome: 'CheckOutcome') -> 'CheckOutcome | None' - The outcome on the other side of a resisted roll (#4418).`
@@ -2206,6 +2207,7 @@
 ### ConsequenceOutcome
 **Foreign Keys:**
   - character -> character_sheets.CharacterSheet [FK]
+  - roller_persona -> scenes.Persona [FK] (nullable)
   - check_type -> checks.CheckType [FK]
   - pool -> actions.ConsequencePool [FK] (nullable)
   - selected_consequence -> checks.Consequence [FK] (nullable)
@@ -2260,6 +2262,7 @@
 - `preview_check_difficulty(character: 'ObjectDB', check_type: 'CheckType', target_difficulty: int = 0, extra_modifiers: int = 0, *, stat_override: str | int | None = None, extra_traits: 'Sequence[ExtraTraitTerm]' = ()) -> int - Preview the rank difference for a check without rolling.`
 - `record_consequence_outcome(character_sheet: 'CharacterSheet', check_type: 'CheckType', pool, selected_consequence: 'Consequence | None', breakdown: world.checks.types.ModifierBreakdown, *, combat_interaction: 'Interaction | None' = None, challenge_record: 'CharacterChallengeRecord | None' = None, action_interaction: 'Interaction | None' = None, summary: str = '', skill_rating: int | None = None, snapshot: 'RollSnapshot | None' = None, combat_round: int | None = None, combat_roll_kind: str | None = None, check_result: world.checks.types.CheckResult | None = None) -> world.checks.outcome_models.ConsequenceOutcome - Persist one consequence-resolution event as a ConsequenceOutcome + modifier rows.`
 - `resolve_standing(roller_points: 'int', target_points: 'int', *, ranks: 'Sequence[RankStep] | None' = None) -> 'CheckStanding' - Band positions, the slide and the chart for one check, without rolling.`
+- `roll_face(character_sheet: 'CharacterSheet', interaction: 'Interaction | None') -> 'Persona | None' - The face ``character_sheet`` rolls under on ``interaction``, read at the time of asking.`
 - `round_half_up(value: 'Decimal') -> 'int' - ``value`` to a whole number, halves away from zero (so -1.5 is -2, signed alike).`
 
 
@@ -3636,6 +3639,7 @@
 - `process_round_start(target: 'ObjectDB') -> world.conditions.types.RoundTickResult - Process start-of-round effects for all conditions on a target.`
 - `provoking_instances_by_target(targets: collections.abc.Iterable['ObjectDB']) -> dict[int, world.conditions.models.ConditionInstance] - Each target's provoking instance from active forces_attack_on_source conditions.`
 - `rally_attempt_spent(instance: world.conditions.models.ConditionInstance, context: 'RoundContext | None') -> bool - Whether ``instance`` has had its Rally try for now. Break Free is counted apart.`
+- `rally_bonus_contributions(bonus: int) -> list[world.checks.types.ModifierContribution] - The rows a pending rally bonus adds to a Break Free roll and to its card.`
 - `rally_target_instance(target: 'ObjectDB', *, condition_id: int | None = None) -> world.conditions.models.ConditionInstance | None - The condition instance a rally on *target* reaches, or None when nothing holds them.`
 - `rally_target_instances(target: 'ObjectDB') -> list[world.conditions.models.ConditionInstance] - Every condition instance one Rally on *target* eases, the worst first (#5347).`
 - `record_rally_landed(instance: world.conditions.models.ConditionInstance) -> None - An ally's rally landed on *instance* (#4887): the one writer of ``rallied``.`
@@ -8001,6 +8005,7 @@
   - capability -> conditions.CapabilityType [FK]
 
 ### Service Functions
+- `attach_check_cards(character: 'ObjectDB', actions: 'Sequence[AvailableAction]', location: 'ObjectDB', *, extra_modifiers: 'int' = 0) -> 'None' - Fill ``check_card`` on each of ``actions`` whose prerequisite is met.`
 - `begin_engagement(character: 'ObjectDB', engagement_type: 'str', *, source: 'object') -> 'CharacterEngagement' - Ensure the character has an engagement; create one if none exists.`
 - `coherence_cache_scope() - Context manager that memoizes ``motif_coherence_bonus`` per (sheet, resonance).`
 - `condition_capability_contributions(character_sheet: 'CharacterSheet') -> list[world.conditions.types.ConditionCapabilityContribution] - What each active condition adds to each capability, with its marks (#5066).`
@@ -8010,8 +8015,8 @@
 - `create_distinction_modifiers(character_distinction: 'CharacterDistinction') -> 'list[CharacterModifier]' - Create ModifierSource + CharacterModifier records for all effects of a distinction.`
 - `delete_distinction_modifiers(character_distinction: 'CharacterDistinction') -> 'int' - Delete all modifier records for a distinction.`
 - `derived_amount(sheet: 'CharacterSheet | None', row: 'DerivedAmountMixin', per_step: 'int', inputs: 'DerivedInputs | None' = None) -> 'int' - ``per_step`` times the input's whole steps for ``sheet``, held at the row's cap.`
-- `describe_challenge_check(character: 'ObjectDB', approach: 'ChallengeApproach', template: 'ChallengeTemplate', points: 'int', capability_source: 'CapabilitySource', instance: 'ChallengeInstance | None' = None, *, location: 'ObjectDB | None' = None) -> 'CheckCard' - The check card for a challenge approach, read on the chart its roll will be read on.`
-- `describe_check(character: 'ObjectDB', check_type: 'CheckType', target_difficulty: 'int | None', consequences: 'Sequence[WeightedConsequence]' = (), *, extra_modifiers: 'int' = 0, effort_level: 'str | None' = None, fatigue_penalty: 'int' = 0, specialization: 'Specialization | None' = None, level_override: 'int | None' = None, stat_override: 'str | int | None' = None, scene: 'Scene | None' = None, extra_contributions: 'list[ModifierContribution] | None' = None, skip_fashion: 'bool' = False, extra_traits: 'Sequence[ExtraTraitTerm]' = (), breakdown: 'ModifierBreakdown | None' = None, viewer_is_staff: 'bool' = False, value_table: 'ValueTable | None' = None, hidden_ids: 'frozenset[int] | None' = None) -> 'CheckCard' - The card for a check before it is rolled.`
+- `describe_challenge_check(character: 'ObjectDB', approach: 'ChallengeApproach', template: 'ChallengeTemplate', points: 'int', capability_source: 'CapabilitySource', instance: 'ChallengeInstance | None' = None, *, location: 'ObjectDB | None' = None, extra_modifiers: 'int' = 0, loads: 'ChallengeCardLoads | None' = None) -> 'CheckCard' - The check card for a challenge approach, read on the chart its roll will be read on.`
+- `describe_check(character: 'ObjectDB', check_type: 'CheckType', target_difficulty: 'int | None', consequences: 'Sequence[WeightedConsequence]' = (), *, extra_modifiers: 'int' = 0, effort_level: 'str | None' = None, fatigue_penalty: 'int' = 0, specialization: 'Specialization | None' = None, level_override: 'int | None' = None, stat_override: 'str | int | None' = None, scene: 'Scene | None' = None, extra_contributions: 'list[ModifierContribution] | None' = None, skip_fashion: 'bool' = False, extra_traits: 'Sequence[ExtraTraitTerm]' = (), situation_ctx: 'SituationContext | None' = None, breakdown: 'ModifierBreakdown | None' = None, viewer_is_staff: 'bool' = False, value_table: 'ValueTable | None' = None, hidden_ids: 'frozenset[int] | None' = None, earlier_rows: 'Sequence[WeightedConsequence]' = ()) -> 'CheckCard' - The card for a check before it is rolled.`
 - `difficulty_points(level: int, tables: world.checks.services.DifficultyTables | None = None) -> int - An authored standalone difficulty level as the points a check rolls against (#5093).`
 - `distinction_effect_value(effect: 'DistinctionEffect', *, rank: 'int', value: 'int', level: 'int | None', value_table: 'ValueTable | None', derived_reader: 'DerivedAmountReader') -> 'tuple[int, tuple[int, int] | None]' - One held effect's base value, and its table (value, size) when it was sized (#5206).`
 - `end_engagement(character: 'ObjectDB', engagement_type: 'str', *, source: 'object') -> 'None' - Delete the character's engagement iff it matches type AND source.`
@@ -8023,13 +8028,15 @@
 - `equipment_walk_total_unblended(sheet: 'object', target: 'ModifierTarget') -> 'int' - ``equipment_walk_total`` with the covenant-role component as its raw base (#1174).`
 - `fashion_outfit_bonus(sheet: 'object', target: 'ModifierTarget', society: 'object') -> 'int' - Perception-relative outfit bonus vs. a society's current fashion (#513).`
 - `get_aesthetic_config() -> 'AestheticAxisConfig' - Lazy-create and return the singleton aesthetic-axis config (pk=1).`
-- `get_available_actions(character: 'ObjectDB', location: 'ObjectDB', capability_sources: 'list[CapabilitySource] | None' = None) -> 'list[AvailableAction]' - Generate available Actions for a character at a location.`
+- `get_available_actions(character: 'ObjectDB', location: 'ObjectDB', capability_sources: 'list[CapabilitySource] | None' = None, *, extra_modifiers: 'int' = 0, with_cards: 'bool' = False) -> 'list[AvailableAction]' - Generate available Actions for a character at a location.`
 - `get_capability_sources_for_character(character: 'ObjectDB') -> 'list[CapabilitySource]' - Collect all Capability sources for a character (per-source, not aggregated).`
 - `get_modifier_breakdown(character, modifier_target: 'ModifierTarget', *, value_lane: 'str | None' = None, inputs: 'DerivedInputs | None' = None) -> 'ModifierBreakdown' - Get detailed breakdown of all modifiers for a target.`
 - `get_modifier_total(character, modifier_target: 'ModifierTarget', *, perceiving_society: 'object | None' = None, level_override: 'int | None' = None) -> 'int' - Get total modifier value for a target.`
 - `held_effect_for(mod: 'CharacterModifier') -> 'HeldEffect' - A distinction-sourced modifier row as the effect, held rank and stored value.`
+- `hidden_consequence_ids(rows: 'Sequence[WeightedConsequence]') -> 'frozenset[int]' - The ids of ``rows`` with an effect that carries a condition nobody has discovered yet.`
 - `item_mundane_stat_for_target(item: 'ItemInstance', target: 'ModifierTarget') -> 'int' - Mundane combat stat an equipped item contributes to ``target`` (#985, §5.6).`
 - `load_baselines(lane: 'str' = ModifierLane.CHECK) -> 'BaselineTable' - Load ``lane``'s ``ModifierLevelBaseline`` rows in one query.`
+- `load_challenge_cards(pairs: 'Sequence[tuple[ChallengeApproach, ChallengeTemplate]]', *, extra_modifiers: 'int' = 0) -> 'ChallengeCardLoads' - The shared loads for the cards of ``pairs`` (each approach with its template).`
 - `load_difficulty_tables() -> world.checks.services.DifficultyTables - Load the CHECK baselines and the level tiers, two queries.`
 - `load_value_table(lane: 'str' = ModifierLane.CHECK) -> 'ValueTable' - Load ``lane``'s overrides, size fractions and level baselines in three queries.`
 - `modifier_rank_sizes_prefetch() -> 'Prefetch' - The prefetch a read of ``CharacterModifier`` rows uses for their effects' rank sizes.`
@@ -10012,6 +10019,7 @@
   - food_transfers_initiated <- agriculture.FoodTransfer
   - promoted_assets <- assets.NPCAsset
   - asset_ownerships <- assets.NPCAsset
+  - rolls_made <- checks.ConsequenceOutcome
   - check_calls_issued <- checks.CheckCall
   - board_posts <- boards.BoardPost
   - board_posts_removed <- boards.BoardPost

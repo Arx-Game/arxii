@@ -779,6 +779,12 @@ seam as the roll: `collect_check_modifiers` when the caller passes no `breakdown
 caller's own `ModifierBreakdown` when it gathers its own (challenges and standoffs do; a caller
 whose roll is a bare `perform_check` passes an empty one). It rolls nothing, spends nothing and
 announces nothing. A caller building several cards passes `value_table` and `hidden_ids` once.
+`describe_checks(character, check_type, difficulties, ...)` returns the card at each of several
+difficulties, reading the roller's side once (a compulsion's priced actions use it through
+`compulsion_check_cards`). `earlier_rows` are the consequences of rolls made before this one in
+the same action (a gated template's gate pools, `actions.services.gate_consequences`): the card
+lists none of their outcomes, but a level at which one of them can kill is marked `can_kill`,
+with no chance when only a gate reaches it.
 
 | Part of the card | What it holds |
 |---|---|
@@ -786,7 +792,7 @@ announces nothing. A caller building several cards passes `value_table` and `hid
 | `difficulty_word`, `rank_gap` | The name of the chart the roll is read on, and `chart_difference` from `resolve_standing`. Both are `None` for a contest (`target_difficulty=None`) or when no chart is found. |
 | `results` | One `CardResult` per success level, best first: the level's name, `chance_percent`, `can_kill` and its `outcomes`. The levels are the union of the slid chart's bands and the success levels of the consequence rows; a level only the rows have shows a chance of 0. |
 | `outcomes` | One `CardOutcome` per consequence row at that level: its label (`None` while hidden), `hidden`, `can_kill` and `weight_percent`, its share inside the level. |
-| `can_kill` | True when any row is ticked `character_loss`, read from the rows as authored. |
+| `can_kill` | True when any row is ticked `character_loss`, read from the rows as authored, or a gate row in `earlier_rows` is. |
 | `modifiers` | The modifier lines left after `visible_modifier_rows`, each a label, a size word and a direction. The card carries no total. |
 
 Chances come from the slid chart's bands, rounded to whole percents by largest remainder so they
@@ -794,7 +800,15 @@ sum to 100 (`chance_percents`); a band with any chance shows at least 1, and the
 from the largest band. `CheckCardSerializer` is the wire shape (`CheckCardData` on the frontend).
 `describe_challenge_check` (`world/mechanics/services.py`) builds the card of a challenge
 approach from the same inputs `resolve_challenge` takes; `AvailableAction.check_card` and
-`PlayerAction.check_card` carry it to the screen.
+`PlayerAction.check_card` carry it to the screen. The listing builds cards only on request:
+`get_available_actions(..., with_cards=True)` calls `attach_check_cards`, which reads the
+difficulty tables, value table, consequence rows (one query per row table however many approaches
+share a template), consequence pools, skill terms and gathered modifiers once per listing
+(`ChallengeCardLoads`, `load_challenge_cards`) and reads nothing for an action whose prerequisite
+failed. The default is `False`: a caller that only matches an action (dispatch re-validation,
+deferred round resolution, reactions, plummet) builds none. `get_player_actions` and
+`stunt_options` take the same keyword (`get_player_actions` defaults to `True`, since it is the
+list a screen shows), and the target menu builds cards only for the entries on its target.
 
 **Modifier lines.** `modifier_size(value, own_size, roller_level, table)` turns a modifier's
 counted value into a `ModifierSize` word (Minor, Moderate, Large, Exceptional, Paramount): a
@@ -826,9 +840,13 @@ recorded rolls, so the next read reloads it.
   selected consequence is ticked) and `is_critical` (the level is at or above
   `CRITICAL_SUCCESS_TIER_MIN_LEVEL` or at or below `BOTCH_SUCCESS_LEVEL_MAX`). It carries no
   modifier field and no character sheet id, so it is the same for everyone who receives it. A
-  sheet id would tie a mask to the same character's other faces. `roller_personas` names the face
-  the roll was made under: the Interaction's writer persona when its sheet is the roller, else a
-  persona that Interaction targets whose sheet is the roller, else the roller's active persona.
+  sheet id would tie a mask to the same character's other faces. The face is stored on the roll
+  when it is recorded (`ConsequenceOutcome.roller_persona`, migration `0499`, set from
+  `roll_face`: the Interaction's writer persona when its sheet is the roller, else a persona that
+  Interaction targets that is the roller's, else the face the roller presents at that moment,
+  since a narrator's combat row names neither). `roller_personas` reads the stored face; a row
+  with none is named from its Interaction's faces and otherwise has no name. The face worn today
+  never names an old roll.
   The web client treats a roll as the viewer's own when `roller_persona_id` is one of the played
   character's persona ids (`useViewerPersonaIds`).
 - **`check_lines`** is that serializer applied to the rolls recorded against an Interaction
@@ -842,7 +860,9 @@ recorded rolls, so the next read reloads it.
 - **Who may read a stored roll** (`ConsequenceOutcomeViewSet`, `GET /api/checks/consequence-outcomes/`):
   staff read every row. Anyone else reads the rolls of characters they play, the combat rolls and
   challenge rolls of scenes they take part in, and the rolls recorded against an Interaction in a
-  scene they take part in that the feed shows them (`Interaction.objects.readable_by`).
+  scene they take part in that the feed shows them
+  (`Interaction.objects.readable_by(..., in_scenes=<their scenes>)`, which narrows every read of
+  the partitioned table to those scenes).
 - **Endpoints for the card** (`world/checks/views.py`): `GET /api/checks/difficulty-words/` (any
   signed-in player) lists the GM's six words; `GET /api/checks/call-preview/` (a GM or staff, who
   must also run the named scene unless staff; at most 30 targets) returns a called check as each named roller will see
@@ -887,7 +907,10 @@ can see the roll's Interaction. A failure to deliver never breaks resolution.
   outcome, `hidden_ids`, the roller, the Interaction and the location. On commit, as a robust
   callback, it applies `should_spin` and sends the payload to `outcome_recipients(interaction,
   location=...)` (the audience the Interaction itself reaches). With no Interaction it sends to the
-  roller alone, or to everyone in `location` when `to_room` is set. Every caller goes through it: `select_consequence`, challenge resolution, the
+  roller alone, or to everyone in `location` when `to_room` is set. In an ephemeral scene no row
+  carries a roll's line, so a declared challenge pushes the line to the room ahead of its
+  narration, and a scene round's fallback outcome line (`broadcast_scene_outcome`) is pushed and
+  stored nowhere. Every caller goes through it: `select_consequence`, challenge resolution, the
   scene action path (one wheel per rolled step, then a held Soulfray wheel), standoff verbs, vitals
   control loss, missions, worship interventions and Soulfray stage draws.
 - **A hidden outcome.** A row whose consequence applies a condition nobody has discovered is sent
