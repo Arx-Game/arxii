@@ -21,7 +21,6 @@ from evennia.objects.models import ObjectDB
 
 from actions.constants import ActionBackend
 from world.character_sheets.factories import CharacterSheetFactory
-from world.mechanics.constants import DifficultyIndicator
 from world.mechanics.factories import (
     ApplicationFactory,
     ChallengeApproachFactory,
@@ -29,6 +28,7 @@ from world.mechanics.factories import (
     PropertyFactory,
 )
 from world.mechanics.models import ChallengeInstance
+from world.mechanics.tests.test_action_generation import fake_check_card
 from world.scenes.constants import (
     RoundStatus,
     SceneRoundMode,
@@ -37,10 +37,10 @@ from world.scenes.constants import (
 )
 from world.scenes.factories import SceneRoundFactory, SceneRoundParticipantFactory
 
-# Patch away difficulty computation so test characters (no traits) still get actions.
+# Stand a card in for the built one so test characters (no traits) still get actions.
 _MODERATE_DIFFICULTY_PATCH = patch(
-    "world.mechanics.services._get_difficulty_indicator_for_check",
-    return_value=DifficultyIndicator.MODERATE,
+    "world.mechanics.services.describe_challenge_check",
+    return_value=fake_check_card(0),
 )
 
 # Patch resolve_challenge to avoid needing a full ResultChart setup. We are only

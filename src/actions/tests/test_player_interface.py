@@ -28,7 +28,6 @@ from world.combat.constants import ParticipantStatus
 from world.combat.factories import CombatEncounterFactory, CombatParticipantFactory
 from world.conditions.factories import CapabilityTypeFactory
 from world.fatigue.constants import EffortLevel
-from world.mechanics.constants import DifficultyIndicator
 from world.mechanics.factories import (
     ApplicationFactory,
     ChallengeApproachFactory,
@@ -38,6 +37,7 @@ from world.mechanics.factories import (
     PropertyFactory,
 )
 from world.mechanics.models import ChallengeInstance
+from world.mechanics.tests.test_action_generation import fake_check_card
 from world.scenes.constants import RoundStatus
 
 # ---------------------------------------------------------------------------
@@ -111,16 +111,16 @@ def _make_challenge_setup(sheet: object, room: ObjectDB) -> tuple:
 
 
 _MODERATE_DIFFICULTY_PATCH = patch(
-    "world.mechanics.services._get_difficulty_indicator_for_check",
-    return_value=DifficultyIndicator.MODERATE,
+    "world.mechanics.services.describe_challenge_check",
+    return_value=fake_check_card(0),
 )
 
 
 class TestGetPlayerActionsChallengeBackend(django.test.TestCase):
     """Character with matching capability in a room with an active challenge.
 
-    Patches _get_difficulty_indicator_for_check to return MODERATE (not IMPOSSIBLE)
-    so test characters without full trait setup still produce actions.
+    Patches describe_challenge_check to return a card so test characters without full
+    trait setup still produce actions.
     """
 
     @classmethod
@@ -135,7 +135,7 @@ class TestGetPlayerActionsChallengeBackend(django.test.TestCase):
         )
 
     def setUp(self) -> None:
-        # Test characters have no traits → difficulty is IMPOSSIBLE without the patch.
+        # Test characters have no traits, so the real card cannot be built without the patch.
         self._difficulty_patch = _MODERATE_DIFFICULTY_PATCH
         self._difficulty_patch.start()
 
@@ -537,7 +537,7 @@ class TestGetPlayerActionsRecomputedEachCall(django.test.TestCase):
         CharacterTechniqueFactory(character=cls.sheet, technique=technique)
 
     def setUp(self) -> None:
-        # Test characters have no traits → difficulty is IMPOSSIBLE without the patch.
+        # Test characters have no traits, so the real card cannot be built without the patch.
         self._difficulty_patch = _MODERATE_DIFFICULTY_PATCH
         self._difficulty_patch.start()
 

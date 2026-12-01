@@ -1213,7 +1213,7 @@ def _avail_to_player_action(avail: AvailableAction) -> PlayerAction:
             ref=ref,
             action_template=avail.resolved_action_template,
             description=avail.custom_description,
-            difficulty=avail.difficulty_indicator,
+            check_card=avail.check_card,
             prerequisite_met=avail.prerequisite_met,
             prerequisite_reasons=avail.prerequisite_reasons,
         )
@@ -1230,7 +1230,7 @@ def _avail_to_player_action(avail: AvailableAction) -> PlayerAction:
         ref=ref,
         action_template=avail.resolved_action_template,
         description=avail.custom_description,
-        difficulty=avail.difficulty_indicator,
+        check_card=avail.check_card,
         prerequisite_met=avail.prerequisite_met,
         prerequisite_reasons=avail.prerequisite_reasons,
     )

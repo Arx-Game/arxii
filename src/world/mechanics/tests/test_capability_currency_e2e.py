@@ -51,7 +51,6 @@ from world.magic.factories import (
     TechniqueCapabilityGrantFactory,
     TechniqueFactory,
 )
-from world.mechanics.constants import DifficultyIndicator
 from world.mechanics.factories import (
     ApplicationFactory,
     ChallengeApproachFactory,
@@ -60,12 +59,13 @@ from world.mechanics.factories import (
     PropertyFactory,
 )
 from world.mechanics.models import ChallengeInstance, ObjectProperty
+from world.mechanics.tests.test_action_generation import fake_check_card
 from world.mechanics.types import ChallengeResolutionResult
 from world.traits.factories import CheckOutcomeFactory
 
 _MODERATE_DIFFICULTY_PATCH = patch(
-    "world.mechanics.services._get_difficulty_indicator_for_check",
-    return_value=DifficultyIndicator.MODERATE,
+    "world.mechanics.services.describe_challenge_check",
+    return_value=fake_check_card(0),
 )
 
 

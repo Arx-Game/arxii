@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from world.mechanics.models import ChallengeApproach, ChallengeInstance, ChallengeTemplate
 
 from world.checks.types import OutcomeDisplay
-from world.mechanics.constants import CapabilitySourceType, DifficultyIndicator
+from world.mechanics.constants import CapabilitySourceType
 from world.mechanics.models import Prerequisite
 
 # Re-export for backwards compatibility within mechanics app
@@ -228,17 +228,6 @@ class AvailableAction:
     # ObjectProperty match rather than an authored ChallengeInstance.
     target_object: ObjectDB | None = field(default=None)  # noqa: OBJECTDB_PARAM
     resolved_default_template: ChallengeTemplate | None = field(default=None)
-
-    @property
-    def difficulty_indicator(self) -> DifficultyIndicator | None:
-        """The old grade for the card's gap; the next commit in this series removes it."""
-        if self.check_card is None or self.check_card.rank_gap is None:
-            return None
-        from world.mechanics.services import (  # noqa: PLC0415
-            difficulty_indicator_for_rank_difference,
-        )
-
-        return difficulty_indicator_for_rank_difference(self.check_card.rank_gap)
 
 
 @dataclass

@@ -9,7 +9,6 @@ from typing import TYPE_CHECKING, Any
 
 from actions.constants import ActionBackend, ActionCategory, CombatActionSlot, TargetKind
 from world.magic.types.techniques import CastResonanceOption, SoulfrayWarning
-from world.mechanics.constants import DifficultyIndicator
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -19,6 +18,7 @@ if TYPE_CHECKING:
     from actions.models.action_templates import ActionTemplate
     from actions.models.consequence_pools import ConsequencePoolEntry
     from flows.scene_data_manager import SceneDataManager
+    from world.checks.display import CheckCard
     from world.checks.models import CheckType, Consequence
     from world.checks.types import CheckResult, ExtraTraitTerm, ModifierBreakdown
     from world.magic.types.substance import SurroundingsLine
@@ -313,7 +313,7 @@ class PlayerAction:
     check_type: CheckType | None = None
     action_template: ActionTemplate | None = None
     description: str = ""
-    difficulty: DifficultyIndicator | None = None
+    check_card: CheckCard | None = None
     prerequisite_met: bool = True
     prerequisite_reasons: list[str] = field(default_factory=list)
 
