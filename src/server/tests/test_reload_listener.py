@@ -1,4 +1,4 @@
-"""Regression coverage for the Server's listener handoff."""
+"""Regression coverage for the Server's web port during a reload."""
 
 from unittest.mock import patch
 
@@ -13,49 +13,51 @@ from twisted.python.threadpool import ThreadPool
 from server.service import ArxServerService
 
 
-class PortalDisconnectReactor(SelectReactor):
-    """Model AMP disconnecting before reactor cleanup reaches HTTP."""
+class MainLoopEndReactor(SelectReactor):
+    """A reactor that reports the moment its main loop is about to end.
 
-    def disconnectAll(self):  # noqa: N802 - Twisted lifecycle override
-        self.on_portal_disconnect()
+    Twisted sweeps every remaining reader during the shutdown phase that ends the
+    main loop. By then the Portal link is gone and the Portal is starting the
+    replacement Server, so this is the last moment the old Server can free its port.
+    """
+
+    def disconnectAll(self) -> None:  # noqa: N802 - Twisted's method name
+        self.on_main_loop_end()
+        super().disconnectAll()
 
 
 class ReloadListenerTests(SimpleTestCase):
     @tag("regression")
-    def test_replacement_can_bind_when_reactor_disconnects_amp(self):
-        """Regression for #5364. The listener closes before the Portal can launch."""
-        reactor = PortalDisconnectReactor()
+    def test_web_port_is_free_when_the_old_server_main_loop_ends(self) -> None:
+        """Regression for #5364. Shutdown closes the web port before the main loop ends."""
+        reactor = MainLoopEndReactor()
         with patch.object(EvenniaServerService, "sqlite3_prep"):
             server = ArxServerService()
         listener = WSGIWebServer(
             ThreadPool(minthreads=0), 0, Factory(), interface="127.0.0.1", reactor=reactor
         )
         listener.setName("EvenniaWebServer0")
+        listener.setServiceParent(server)
         listener.startService()
-        self.addCleanup(reactor.iterate, 0)
         self.addCleanup(listener.stopService)
-        old_port = listener._port.getHost().port
-        replacement_ports = []
+        port = listener._port.getHost().port
+        # twistd registers exactly this hook in production (app.startApplication).
+        reactor.addSystemEventTrigger("before", "shutdown", server.stopService)
+        bound = []
 
-        def register_listener(service):
-            listener.setServiceParent(service)
-
-        def launch_replacement():
+        def start_replacement() -> None:
             try:
-                replacement = reactor.listenTCP(old_port, Factory(), interface="127.0.0.1")
+                replacement = reactor.listenTCP(port, Factory(), interface="127.0.0.1")
             except CannotListenError:
+                bound.append(False)
                 return
-            replacement_ports.append(replacement)
             self.addCleanup(replacement.stopListening)
+            bound.append(True)
 
-        with (
-            patch.object(EvenniaServerService, "register_webserver", register_listener),
-            patch("server.service.reactor", reactor, create=True),
-        ):
-            server.register_webserver()
-        # During shutdown the AMP connection can be lost before reactor cleanup
-        # reaches the HTTP listener. The Portal can start the replacement then.
-        reactor.on_portal_disconnect = launch_replacement
+        reactor.on_main_loop_end = start_replacement
         reactor.fireSystemEvent("shutdown")
-        reactor.iterate(0)
-        self.assertEqual(len(replacement_ports), 1, "Old Server still owns the web listener")
+        for _ in range(5):
+            if bound:
+                break
+            reactor.iterate(0)
+        self.assertEqual(bound, [True], "The old Server still held its web port")
