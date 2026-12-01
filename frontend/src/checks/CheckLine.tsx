@@ -6,6 +6,7 @@ import { CheckModifiers } from './CheckModifiers';
 import { DifficultyWord } from './DifficultyWord';
 import { levelColor } from './levelColors';
 import type { CheckLineData } from './types';
+import { useHeldLine } from './wheelHold';
 
 type Standout = 'gold' | 'red' | null;
 
@@ -22,10 +23,11 @@ const STANDOUT_CLASSES: Record<'gold' | 'red', string> = {
 /**
  * One roll in the feed: who rolled, the check, its difficulty word, the success level and
  * what it led to. The roller can open their own modifier list under it; nobody else gets
- * the control, and nothing for the list is fetched for them.
+ * the control, and nothing for the list is fetched for them. While the wheel that decides
+ * the roll is still to land the line carries no result.
  */
 export function CheckLine({
-  line,
+  line: rolled,
   who,
   isMine,
 }: {
@@ -34,6 +36,7 @@ export function CheckLine({
   isMine: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const line = useHeldLine(rolled);
   const mark = standout(line);
   const border =
     mark !== null && line.success_level !== null

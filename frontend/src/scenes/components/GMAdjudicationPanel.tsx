@@ -59,6 +59,7 @@
 
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
+import { toastAfterWheel } from '@/checks/toastAfterWheel';
 import { useNavigate } from 'react-router-dom';
 import { useActiveCharacterId } from '@/gm-adjudication/useActiveCharacterId';
 import { useDispatchPlayerAction } from '@/combat/queries';
@@ -96,7 +97,7 @@ function reportResult(result: DispatchResult, fallbackSuccess: string): void {
     toast.error(result.message ?? 'The action was refused.');
     return;
   }
-  toast.success(result.message ?? fallbackSuccess);
+  toastAfterWheel(() => toast.success(result.message ?? fallbackSuccess));
 }
 
 // ---------------------------------------------------------------------------

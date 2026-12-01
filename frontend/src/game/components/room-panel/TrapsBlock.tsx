@@ -19,6 +19,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { toastAfterWheel } from '@/checks/toastAfterWheel';
 import { useDispatchPlayerAction } from '@/combat/queries';
 import { isDispatchFailure } from '@/combat/types';
 import { roomTrapKeys, useRoomTrapsQuery } from '@/room_features/queries';
@@ -45,12 +46,15 @@ export function TrapsBlock({ characterId }: TrapsBlockProps) {
       },
       {
         onSuccess: (result) => {
-          if (result.message) {
-            if (isDispatchFailure(result)) {
-              toast.error(result.message);
-            } else {
-              toast.success(result.message);
-            }
+          const { message } = result;
+          if (message) {
+            toastAfterWheel(() => {
+              if (isDispatchFailure(result)) {
+                toast.error(message);
+              } else {
+                toast.success(message);
+              }
+            });
           }
           if (characterId != null) {
             queryClient.invalidateQueries({ queryKey: roomTrapKeys.forCharacter(characterId) });

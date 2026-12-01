@@ -17,6 +17,7 @@ import { cn } from '@/lib/utils';
 import { useViewerPersonaId } from '@/roster/persona';
 import { CheckLine } from '@/checks/CheckLine';
 import { isOwnRoll, useViewerPersonaIds } from '@/checks/useViewerPersonaIds';
+import { useResultHeld } from '@/checks/wheelHold';
 import { excerptOf } from '@/lib/formatParser';
 import { PersonaAvatar } from '@/components/PersonaAvatar';
 import { FormattedContent } from '@/components/FormattedContent';
@@ -405,6 +406,8 @@ export function PoseUnit({
   const canNominate = Boolean(sceneId) && !isSelfPose;
   // A check line offers its modifier list only to its roller.
   const viewerPersonaIds = useViewerPersonaIds();
+  // A fresh narrator result waits for the wheel that decides it.
+  const resultHeld = useResultHeld(interaction.timestamp);
   // The play menu's Kudos (#4128); the strip's standalone chip moved here.
   const kudos = useKudos(sceneId, interaction.id);
 
@@ -487,6 +490,7 @@ export function PoseUnit({
   // targetable character, so no avatar / context menu / target affordance.
   // -------------------------------------------------------------------------
   if (interaction.mode === 'outcome') {
+    if (interaction.check_lines.length === 0 && resultHeld) return null;
     if (interaction.check_lines.length > 0) {
       return (
         <div className="my-1 pl-2" data-testid="pose-unit-outcome">

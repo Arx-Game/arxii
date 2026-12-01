@@ -12,6 +12,7 @@
  * the very page it renders on; removed as dead/self-referential.
  */
 
+import { useResultHeld } from '@/checks/wheelHold';
 import { cn } from '@/lib/utils';
 import { AftermathDigest } from './AftermathDigest';
 
@@ -54,17 +55,20 @@ export function EncounterOutcomeBanner({
 }: EncounterOutcomeBannerProps) {
   const style = OUTCOME_STYLES[outcome] ?? OUTCOME_STYLES.abandoned;
   const showTitles = (digests?.length ?? 0) > 1;
+  const held = useResultHeld();
   return (
     <div className="flex flex-col items-center gap-3">
-      <output
-        className={cn(
-          'block',
-          'w-full rounded-md border px-4 py-3 text-center text-lg font-semibold tracking-wide',
-          style.className
-        )}
-      >
-        {style.label}
-      </output>
+      {held ? null : (
+        <output
+          className={cn(
+            'block',
+            'w-full rounded-md border px-4 py-3 text-center text-lg font-semibold tracking-wide',
+            style.className
+          )}
+        >
+          {style.label}
+        </output>
+      )}
 
       {digests && digests.length > 0 && (
         <div className="w-full space-y-3">

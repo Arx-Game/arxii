@@ -22,6 +22,7 @@
 
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { toastAfterWheel } from '@/checks/toastAfterWheel';
 import { useDispatchPlayerAction } from '@/combat/queries';
 import { isDispatchFailure } from '@/combat/types';
 import type { DispatchResult } from '@/combat/types';
@@ -44,7 +45,7 @@ function reportResult(result: DispatchResult, fallbackSuccess: string): void {
     toast.error(result.message ?? 'The check was refused.');
     return;
   }
-  toast.success(result.message ?? fallbackSuccess);
+  toastAfterWheel(() => toast.success(result.message ?? fallbackSuccess));
 }
 
 function ProposeCheckForm({

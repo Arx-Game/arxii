@@ -76,6 +76,7 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { useCreateBlock, useCreateMute } from '@/social/queries';
 import { toast } from 'sonner';
+import { toastAfterWheel } from '@/checks/toastAfterWheel';
 import { actingPersonaId } from '@/roster/persona';
 import { PersonaAvatar } from '@/components/PersonaAvatar';
 import {
@@ -375,11 +376,14 @@ export function PersonaMenu({
     })
       .then((result) => {
         if (!result.message) return;
-        if (result.success) {
-          toast.success(result.message);
-        } else {
-          toast.error(result.message);
-        }
+        const { message } = result;
+        toastAfterWheel(() => {
+          if (result.success) {
+            toast.success(message);
+          } else {
+            toast.error(message);
+          }
+        });
       })
       .catch(() => {});
   }
@@ -408,11 +412,14 @@ export function PersonaMenu({
     })
       .then((result) => {
         if (!result.message) return;
-        if (result.success) {
-          toast.success(result.message);
-        } else {
-          toast.error(result.message);
-        }
+        const { message } = result;
+        toastAfterWheel(() => {
+          if (result.success) {
+            toast.success(message);
+          } else {
+            toast.error(message);
+          }
+        });
       })
       .catch(() => {});
   }
