@@ -29781,6 +29781,8 @@ export interface components {
       effect_type_id?: number | null;
       target_persona_id?: number | null;
       scene_id?: number | null;
+      /** @default false */
+      exclude_gift: boolean;
     };
     /**
      * @description * `any` - Any path

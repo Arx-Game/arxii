@@ -757,6 +757,12 @@ class LedgerOp(models.TextChoices):
     SET = "set", "Set"
 
 
+# #1919: the kinds a social action's pull cannot use. A Gift thread is always in a cast, where
+# its technique is the anchor, but no technique anchors a social action. The social charge, the
+# pull preview and the pull picker all read this one set.
+SOCIAL_PULL_EXCLUDED_KINDS: frozenset[str] = frozenset({TargetKind.GIFT})
+
+
 class InapplicabilityReason(models.TextChoices):
     """Stable enum of reasons a thread pull cannot apply to an action context.
 

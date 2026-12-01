@@ -1270,13 +1270,13 @@ def _charge_social_pull(
             (balance drained, anchor not in action, lock acquired, …). The caller
             (``respond_to_action_request``) catches these to degrade to a fizzle.
     """
-    from world.magic.constants import TargetKind  # noqa: PLC0415
+    from world.magic.constants import SOCIAL_PULL_EXCLUDED_KINDS  # noqa: PLC0415
     from world.magic.services.magic_skills import (  # noqa: PLC0415
         involved_trait_ids,
         technique_skill_term,
     )
     from world.magic.services.resonance import spend_resonance_for_pull  # noqa: PLC0415
-    from world.magic.types.pull import PullActionContext  # noqa: PLC0415
+    from world.magic.types.pull import PullActionContext, involved_rooms  # noqa: PLC0415
 
     declaration = SceneActionPullDeclaration.objects.filter(request=action_request).first()
     if declaration is None:
@@ -1313,9 +1313,10 @@ def _charge_social_pull(
         threads,
         PullActionContext(
             combat_encounter=None,
+            involved_objects=involved_rooms(sheet.character.db_location_id),
             involved_traits=involved_traits,
             target=target,
-            excluded_kinds=frozenset({TargetKind.GIFT}),
+            excluded_kinds=SOCIAL_PULL_EXCLUDED_KINDS,
             check_type=check_type,
         ),
         # Defense-in-depth: beseech_bonus=0 ensures no emergency draw fires

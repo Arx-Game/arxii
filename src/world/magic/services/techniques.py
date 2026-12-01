@@ -1213,11 +1213,6 @@ def _emit_cast_events(  # noqa: PLR0913 - frozen event payload fields
         )
 
 
-def _location_id_of(character: ObjectDB) -> int | None:  # noqa: OBJECTDB_PARAM - the caster
-    """The pk of the room ``character`` stands in, or None."""
-    return character.location.pk if character.location is not None else None
-
-
 def cast_pull_context(
     technique: Technique | None,
     cast_check: CastCheck | None,
@@ -1232,12 +1227,12 @@ def cast_pull_context(
     (``location_id``), which a SANCTUM thread anchors to.
     """
     from world.magic.services.magic_skills import cast_involved_trait_ids  # noqa: PLC0415
-    from world.magic.types.pull import PullActionContext  # noqa: PLC0415
+    from world.magic.types.pull import PullActionContext, involved_rooms  # noqa: PLC0415
 
     return PullActionContext(
         combat_encounter=None,
         involved_techniques=(technique.pk,) if technique is not None else (),
-        involved_objects=(location_id,) if location_id is not None else (),
+        involved_objects=involved_rooms(location_id),
         involved_traits=cast_involved_trait_ids(cast_check),
         target=target,
         check_type=cast_check.check_type if cast_check is not None else None,
@@ -1316,7 +1311,7 @@ def _charge_cast_pull(  # noqa: PLR0913 - one pull charge, each argument is a di
         pull_sheet,
         cast_pull.tier,
         list(cast_pull.threads),
-        cast_pull_context(technique, cast_check, target, _location_id_of(character)),
+        cast_pull_context(technique, cast_check, target, character.db_location_id),
         beseech_bonus_thread_id=beseech_bonus_thread_id,
         beseech_bonus=applied_bonus,
         burn=burn_result,
@@ -1457,7 +1452,7 @@ def _ensure_cast_pull_chargeable(  # noqa: PLR0913 - what _charge_cast_pull is g
         sheet,
         cast_pull.tier,
         list(cast_pull.threads),
-        cast_pull_context(technique, cast_check, target, _location_id_of(character)),
+        cast_pull_context(technique, cast_check, target, character.db_location_id),
         burn=burn_result,
         payers=cast_pull.payers,
     )

@@ -230,3 +230,39 @@ class ChoosingAPullForACast(JourneyCase):
             character_sheet=self.ysmay.sheet_data, resonance=self.resonance
         )
         self.assertEqual(balance.balance, 9)
+
+
+class ChoosingAPullForASocialAction(JourneyCase):
+    """Ysmay picks a pull for a social action, which charges no Gift thread."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.room = self.make_room("The Parlor")
+        self.ysmay = self.make_player("Ysmay", room=self.room)
+        self.gift_thread = ThreadFactory(
+            owner=self.ysmay.sheet_data,
+            resonance=ResonanceFactory(),
+            target_kind=TargetKind.GIFT,
+            target_trait=None,
+            target_gift=GiftFactory(),
+        )
+
+    def picker_row(self, **extra) -> dict:
+        response = self.api(self.account_of(self.ysmay)).post(
+            APPLICABLE_URL,
+            {"character_sheet_id": self.ysmay.sheet_data.pk, **extra},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        return next(r for r in response.json() if r["thread_id"] == self.gift_thread.pk)
+
+    @tag("regression")
+    def test_a_social_picker_does_not_offer_a_gift_thread_the_charge_refuses(self) -> None:
+        """Regression for #5363. A social action charges no Gift thread, but its picker
+        offered one: it read no social rule."""
+        row = self.picker_row(exclude_gift=True)
+
+        self.assertFalse(row["applicable"])
+
+    def test_a_picker_not_for_a_social_action_offers_the_gift_thread(self) -> None:
+        self.assertTrue(self.picker_row()["applicable"])

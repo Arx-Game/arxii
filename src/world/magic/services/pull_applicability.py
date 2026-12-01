@@ -3,6 +3,7 @@
 See docs/superpowers/specs/2026-05-23-unified-combat-ui-design.md §5.
 """
 
+import dataclasses
 from dataclasses import dataclass
 
 from world.character_sheets.models import CharacterSheet
@@ -21,6 +22,8 @@ class PullActionContext:
     effect_type_id: int | None
     target_persona_id: int | None
     scene_id: int | None
+    # The kinds the action's own charge refuses (a social action's, #5363); None for any other.
+    excluded_kinds: frozenset[str] | None = None
 
 
 @dataclass(frozen=True)
@@ -82,7 +85,7 @@ def compute_thread_applicability(
         .select_related("resonance", "target_technique")
         .order_by("pk")
     )
-    anchors = _anchor_context(sheet, context.technique)
+    anchors = _anchor_context(sheet, context.technique, context.excluded_kinds)
     out: list[ThreadApplicability] = []
     for thread in threads:
         applicable, reason = _check_applicability(thread, context, anchors)
@@ -90,32 +93,41 @@ def compute_thread_applicability(
     return out
 
 
-def _anchor_context(sheet: CharacterSheet, technique: Technique | None) -> AnchorContext:
+def _anchor_context(
+    sheet: CharacterSheet, technique: Technique | None, excluded_kinds: frozenset[str] | None
+) -> AnchorContext:
     """The action the picker's threads are matched against: the one the charge builds.
 
     A fight turn is matched as the combat charge matches it, any other cast as the cast
-    charge does; both builders are the charge's own, so this adds no rule of its own.
+    charge does; both builders are the charge's own, so this adds no rule of its own. With
+    no technique the action is the character's room alone, plus the kinds its charge
+    excludes (``excluded_kinds``, a social action's).
     """
+    from world.magic.types.pull import involved_rooms  # noqa: PLC0415
+
+    character = sheet.character
     if technique is None:
-        return AnchorContext()
+        return AnchorContext(
+            involved_objects=involved_rooms(character.db_location_id),
+            excluded_kinds=excluded_kinds,
+        )
     from world.combat.pull_helpers import pull_action_context  # noqa: PLC0415
     from world.combat.services.movement_budget import active_combat_participant  # noqa: PLC0415
     from world.magic.services.magic_skills import resolve_cast_check  # noqa: PLC0415
     from world.magic.services.techniques import cast_pull_context  # noqa: PLC0415
 
-    cast_check = resolve_cast_check(sheet.character, technique)
-    participant = active_combat_participant(sheet.character)
+    cast_check = resolve_cast_check(character, technique)
+    participant = active_combat_participant(character)
     if participant is not None:
-        return pull_action_context(
+        anchors = pull_action_context(
             participant,
             encounter=participant.encounter,
             technique_id=technique.pk,
             cast_check=cast_check,
         )
-    location = sheet.character.location
-    return cast_pull_context(
-        technique, cast_check, None, location.pk if location is not None else None
-    )
+    else:
+        anchors = cast_pull_context(technique, cast_check, None, character.db_location_id)
+    return dataclasses.replace(anchors, excluded_kinds=excluded_kinds)
 
 
 def _check_applicability(

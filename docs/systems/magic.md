@@ -898,7 +898,12 @@ charge builds: `pull_action_context` while the caster is in a live fight, `cast_
 (`techniques.py`) otherwise. `cast_pull_context` is the one builder of a cast's action for the
 charge, the cast's applicable threads and the picker: it carries the technique, the traits the
 cast rolls and the caster's room, so a SANCTUM thread in her own sanctum is in the action on all
-three. With no technique in the request the roll is unknown, so a TRAIT thread is not judged.
+three. Every builder (the cast's, the fight's two, the social charge's and the picker's no-technique
+context) sets the caster's room through `involved_rooms` (`world/magic/types/pull.py`), so a
+SANCTUM thread in her own sanctum is in the action everywhere. With no technique in the request
+the roll is unknown, so a TRAIT thread is not judged. A social action's picker sends
+`exclude_gift`, and the picker then excludes `SOCIAL_PULL_EXCLUDED_KINDS` (a Gift thread), the
+same set the social charge and the pull preview read.
 `anchor_refusal_reason` names why a thread is out (technique, trait, an unfulfilled covenant
 role, a sanctum she is not in, or not part of the action): the picker returns its value as the row's reason and its label
 as `inapplicable_reason_label`, and the charge refuses the pull with the label

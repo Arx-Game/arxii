@@ -4,7 +4,7 @@ See world/magic/services/pull_applicability.py and
 world/magic/views.py:ApplicablePullsView.
 """
 
-from django.test import TestCase, tag
+from django.test import TestCase
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
@@ -191,10 +191,8 @@ class AnchoredOnOtherTechniqueRuleTests(TestCase):
         self.assertFalse(rows[0].applicable)
         self.assertEqual(rows[0].reason, InapplicabilityReason.ANCHORED_ON_OTHER_TECHNIQUE.value)
 
-    @tag("regression")
     def test_trait_thread_the_techniques_roll_does_not_use_is_inapplicable(self) -> None:
-        """Regression for #5363. A TRAIT thread is judged by the roll of the technique in
-        context; it used to count as applicable whatever the roll."""
+        """A TRAIT thread is judged by the roll of the technique in context."""
         sheet = CharacterSheetFactory()
         technique = TechniqueFactory()
         ThreadFactory(owner=sheet)  # TRAIT kind, on a trait the technique's roll lacks
@@ -204,9 +202,8 @@ class AnchoredOnOtherTechniqueRuleTests(TestCase):
         self.assertFalse(rows[0].applicable)
         self.assertEqual(rows[0].reason, InapplicabilityReason.ANCHORED_ON_OTHER_TRAIT.value)
 
-    @tag("regression")
     def test_mixed_threads_correct_applicability(self) -> None:
-        """Regression for #5363. The TECHNIQUE thread for the right technique is applicable;
+        """The TECHNIQUE thread for the right technique is applicable;
         the unrelated TRAIT thread is not."""
         sheet = CharacterSheetFactory()
         resonance = ResonanceFactory()
@@ -225,9 +222,8 @@ class AnchoredOnOtherTechniqueRuleTests(TestCase):
         self.assertEqual(len(rows), 2)
         self.assertEqual([r.applicable for r in rows], [True, False])
 
-    @tag("regression")
     def test_wrong_technique_and_trait_thread_mixed(self) -> None:
-        """Regression for #5363. A TECHNIQUE thread for the wrong technique is inapplicable,
+        """A TECHNIQUE thread for the wrong technique is inapplicable,
         and so is a TRAIT thread the roll does not use; the rows are told apart by their
         reasons."""
         sheet = CharacterSheetFactory()

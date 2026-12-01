@@ -3909,6 +3909,8 @@ class ApplicablePullsRequestSerializer(serializers.Serializer):
     effect_type_id = serializers.IntegerField(required=False, allow_null=True)
     target_persona_id = serializers.IntegerField(required=False, allow_null=True)
     scene_id = serializers.IntegerField(required=False, allow_null=True)
+    # #5363: a social action's pull charges no Gift thread, so its picker does not offer one.
+    exclude_gift = serializers.BooleanField(required=False, default=False)
 
     def validate_character_sheet_id(self, value: int) -> CharacterSheet:
         """Resolve + ownership-check the caller-supplied character_sheet_id."""

@@ -48514,6 +48514,9 @@ components:
         scene_id:
           type: integer
           nullable: true
+        exclude_gift:
+          type: boolean
+          default: false
       required:
       - character_sheet_id
     AppliesToEnum:

@@ -19,6 +19,16 @@ if TYPE_CHECKING:
     from world.magic.types.burn import BurnPartRequest, BurnPreview, SafeAmount
 
 
+def involved_rooms(location_id: int | None) -> tuple[int, ...]:
+    """The ``involved_objects`` of an action done from the room ``location_id``.
+
+    The caster's room is part of every action she takes, because a SANCTUM thread anchors
+    to it. Every builder of a ``PullActionContext`` (a cast, a fight turn, a social action,
+    a pull picked in the panel) sets ``involved_objects`` here, so the rule lives once.
+    """
+    return (location_id,) if location_id is not None else ()
+
+
 @dataclass(frozen=True)
 class PullActionContext:
     """Context describing the action the pull would attach to (Spec A §5.4).
