@@ -8,6 +8,9 @@ level that can kill.
 
 from __future__ import annotations
 
+import re
+from unittest.mock import patch
+
 from integration_tests.harness import JourneyCase
 from world.checks.factories import CheckTypeFactory, ConsequenceFactory
 from world.missions.constants import OptionKind, OptionSource
@@ -38,7 +41,7 @@ class AMissionOptionWhoseFailureCanKill(JourneyCase):
         template = MissionTemplateFactory(name="The Quarry Climb")
         entry = MissionNodeFactory(template=template, key="entry", is_entry=True)
         dest = MissionNodeFactory(template=template, key="dest")
-        option = MissionOptionFactory(
+        self.option = option = MissionOptionFactory(
             node=entry,
             order=0,
             option_kind=OptionKind.CHECK,
@@ -52,6 +55,15 @@ class AMissionOptionWhoseFailureCanKill(JourneyCase):
             target_node=dest,
             consequence=ConsequenceFactory(
                 outcome_tier=success, label="<Safe landing>", character_loss=False
+            ),
+        )
+        critical = CheckOutcome.objects.get(name="Critical Success")
+        MissionOptionRouteFactory(
+            option=option,
+            outcome_tier=critical,
+            target_node=dest,
+            consequence=ConsequenceFactory(
+                outcome_tier=critical, label="<Clean summit>", character_loss=False
             ),
         )
         MissionOptionRouteFactory(
@@ -107,3 +119,30 @@ class AMissionOptionWhoseFailureCanKill(JourneyCase):
 
         self.assertNotIn("fight", told.lower())
         self.assertIn("paused", told.lower())
+
+    def test_resolving_the_option_returns_the_check_line_of_its_roll(self) -> None:
+        """Regression for #5373. The result carried an outcome name and no line for the roll."""
+        with patch("world.checks.services.random.randint", return_value=95):
+            response = self.api(self.account_of(self.ysmay)).post(
+                f"/api/missions/journal/{self.instance.pk}/resolve/",
+                {"option_id": self.option.pk},
+                format="json",
+            )
+
+        self.assertEqual(response.status_code, 200, response.content)
+        line = response.json()["check_line"]
+        self.assertEqual(line["check_name"], "<Climb>")
+        self.assertIsInstance(line["difficulty_word"], str)
+        self.assertIsInstance(line["rank_gap"], int)
+        self.assertEqual(line["roller_name"], "Ysmay")
+        self.assertEqual(
+            line["is_critical"],
+            line["success_level_name"] in ("Critical Success", "Critical Failure"),
+        )
+
+    def test_telnet_prints_the_check_line_of_the_roll_before_the_story(self) -> None:
+        """Regression for #5373. Telnet printed an outcome name and no line for the roll."""
+        with patch("world.checks.services.random.randint", return_value=95):
+            told = self.telnet(self.ysmay, f"mission resolve {self.instance.pk} 1")
+
+        self.assertRegex(told, re.compile(r"\[<Climb> · [^()\]]+ \([+-]?\d+\)\] You: [A-Za-z ]+\."))
