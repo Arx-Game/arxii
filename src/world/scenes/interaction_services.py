@@ -2353,7 +2353,11 @@ def broadcast_scene_outcome(
     Uses the scene_round's scene FK (nullable) for the scene log link and broadcasts
     to the room via the existing WebSocket delivery path.
 
-    Returns the created Interaction, or None when narration is empty.
+    When the round's scene, or the room's active scene for a round that names none, is
+    ephemeral, nothing is stored: the line is pushed to the room and sent to its telnet
+    sessions.
+
+    Returns the created Interaction, or None when narration is empty or nothing is stored.
     """
     if not narration:
         return None
@@ -2361,6 +2365,21 @@ def broadcast_scene_outcome(
     from world.scenes.narrator import get_or_create_narrator_persona  # noqa: PLC0415
 
     narrator = get_or_create_narrator_persona()
+    room = scene_round.room.objectdb
+    scene = scene_round.scene or get_active_scene(room)
+    if scene is not None and scene.privacy_mode == ScenePrivacyMode.EPHEMERAL:
+        from world.mechanics.reactions import tell_room_non_web  # noqa: PLC0415
+
+        # The narrator stands in no room, so the room's contents are named.
+        push_ephemeral_interaction(
+            persona=narrator,
+            content=narration,
+            mode=InteractionMode.OUTCOME,
+            scene=scene,
+            recipients=list(room.contents),
+        )
+        tell_room_non_web(room, [narration])
+        return None
     interaction = create_interaction(
         persona=narrator,
         content=narration,
@@ -2368,7 +2387,6 @@ def broadcast_scene_outcome(
         scene=scene_round.scene,
     )
 
-    room = scene_round.room.objectdb
     payload = _build_interaction_payload(
         interaction_id=interaction.pk,
         persona=narrator,

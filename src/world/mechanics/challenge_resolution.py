@@ -484,7 +484,9 @@ def _write_roll_interaction(  # noqa: PLR0913 - keyword-only roll context
     None when the character's room has no active scene, the character has no persona, or
     the scene keeps no rows. Everyone in the room who is not on the web is sent the line
     on commit, except the roller, who reads it in the action's own response. An ephemeral
-    scene keeps no rows, so the room's telnet sessions are sent the same text with no Interaction.
+    scene keeps no rows, so the room's telnet sessions are sent the same text with no
+    Interaction. When ``outcome_text`` replaces the line there, the room is pushed the
+    roll's own line ahead of it, since no row carries the line.
     """
     sheet = _sheet_or_none(character)
     if sheet is None or persona is None or check_type is None or breakdown is None:
@@ -493,7 +495,7 @@ def _write_roll_interaction(  # noqa: PLR0913 - keyword-only roll context
     if room is None:
         return None
     from actions.definitions.scene_checks import roll_recorder  # noqa: PLC0415
-    from world.scenes.constants import InteractionMode  # noqa: PLC0415
+    from world.scenes.constants import InteractionMode, ScenePrivacyMode  # noqa: PLC0415
     from world.scenes.interaction_services import (  # noqa: PLC0415
         get_active_scene,
         record_interaction,
@@ -504,6 +506,15 @@ def _write_roll_interaction(  # noqa: PLR0913 - keyword-only roll context
     if scene is None:
         return None
     content = outcome_text(check_result) if outcome_text is not None else line
+    if scene.privacy_mode == ScenePrivacyMode.EPHEMERAL and content != line:
+        # Pushed and not stored, as every ephemeral interaction is.
+        record_interaction(
+            character=character,
+            content=line,
+            mode=InteractionMode.OUTCOME,
+            scene=scene,
+            persona=persona,
+        )
     interaction = record_interaction(
         character=character,
         content=content,
