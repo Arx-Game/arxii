@@ -823,6 +823,7 @@ def _build_interaction_payload(  # noqa: PLR0913 - payload needs all interaction
         dramatic_moment_tags=feed["dramatic_moment_tags"],
         act_marks=feed["act_marks"],
         pending_picks=feed["pending_picks"],
+        check_lines=feed["check_lines"],
     )
     payload["line"] = _line_for(payload, content)
     return payload
