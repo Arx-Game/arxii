@@ -898,6 +898,8 @@ def standoff_terms(
         roller=sheet.character,
         location=sheet.character.location,
         is_social_action=True,
+        # The roll's line goes to the whole room (``_announce``), so its wheel does too.
+        to_room=True,
     )
     tier = result.success_level
     if tier < 0:
