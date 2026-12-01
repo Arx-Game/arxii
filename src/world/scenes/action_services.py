@@ -2331,11 +2331,6 @@ def _schedule_check_outcome_theater(  # noqa: PLR0913 - one keyword per wheel so
     if not steps and soulfray_reveal is None:
         return
 
-    title = (
-        action_request.action_template.name
-        if action_request.action_template_id is not None
-        else action_request.action_key
-    )
     is_social_action = (
         action_request.action_template_id is not None
         and action_request.action_template.category == ActionCategory.SOCIAL
@@ -2346,7 +2341,12 @@ def _schedule_check_outcome_theater(  # noqa: PLR0913 - one keyword per wheel so
         roller = (target_character or initiator_character) if resisted else initiator_character
         rolled, rows, selected = _step_wheel_inputs(step)
         deliver_wheel(
-            title=title,
+            # An action with no template is titled by its check, never by its action key.
+            title=(
+                action_request.action_template.name
+                if action_request.action_template_id is not None
+                else rolled.check_type.name
+            ),
             check_result=rolled,
             rows=rows,
             selected=selected,
