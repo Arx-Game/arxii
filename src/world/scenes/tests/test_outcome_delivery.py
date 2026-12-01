@@ -21,6 +21,7 @@ from actions.types import PendingActionResolution, StepResult
 from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
 from world.action_points.models import ActionPointPool
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.factories import CheckTypeFactory
 from world.checks.types import CheckResult as RealCheckResult
 from world.conditions.factories import ConditionInstanceFactory, TreatmentTemplateFactory
 from world.conditions.types import TreatmentOutcome
@@ -39,14 +40,14 @@ from world.scenes.factories import SceneActionRequestFactory, SceneFactory
 from world.scenes.interaction_services import create_interaction, deliver_outcome_interaction
 from world.scenes.models import Persona
 from world.scenes.types import EnhancedSceneActionResult
-from world.traits.factories import CheckSystemSetupFactory
+from world.traits.factories import CheckOutcomeFactory, CheckSystemSetupFactory
 
 
 def _pending_resolution_with_chart(chart: object, outcome: object) -> PendingActionResolution:
     """A PendingActionResolution whose check_result is a REAL CheckResult, so the wheel
     can read its chart's bands (not a MagicMock)."""
     check_result = RealCheckResult(
-        check_type=None,
+        check_type=CheckTypeFactory(),
         outcome=outcome,
         chart=chart,
         roller_rank=None,
@@ -68,13 +69,19 @@ def _pending_resolution_with_chart(chart: object, outcome: object) -> PendingAct
 
 
 def _pending_resolution_partial_success() -> PendingActionResolution:
-    """A mocked (chart-less) resolution whose outcome is a Partial Success --
-    success_level 0, so the old wording rendered it as "Failure (Partial Success)"."""
-    check_result = MagicMock()
-    check_result.success_level = 0
-    check_result.outcome = None
-    check_result.outcome_name = "Partial Success"
-    check_result.chart = None
+    """A chart-less resolution whose outcome is a Partial Success -- success_level 0, so
+    the old wording rendered it as "Failure (Partial Success)"."""
+    check_result = RealCheckResult(
+        check_type=CheckTypeFactory(),
+        outcome=CheckOutcomeFactory(name="Partial Success", success_level=0),
+        chart=None,
+        roller_rank=None,
+        target_rank=None,
+        rank_difference=0,
+        trait_points=0,
+        aspect_bonus=0,
+        total_points=0,
+    )
     main_result = StepResult(step_label="main", check_result=check_result, consequence_id=None)
     return PendingActionResolution(
         template_id=1,
@@ -141,8 +148,6 @@ class _ScenePipelineTestCase(TestCase):
         from world.scenes.tests.test_action_services import _make_pending_resolution
 
         pending = _make_pending_resolution(success=True)
-        # A mocked check has no roll chart, so the resolution wheel has nothing to spin.
-        pending.main_result.check_result.chart = None
         mock_resolve.return_value = pending
         template = ActionTemplateFactory()
         request = create_action_request(
@@ -230,8 +235,10 @@ class TelnetSessionDeliveryTests(_ScenePipelineTestCase):
         text_calls = [
             c for c in bystander_char.msg.call_args_list if c.args and "interaction" not in c.kwargs
         ]
-        assert len(text_calls) == 1, bystander_char.msg.call_args_list
-        assert text_calls[0].kwargs.get("session") == [telnet_session]
+        # The roll's line (#5373), then the row's narration; both to telnet only.
+        assert len(text_calls) == 2, bystander_char.msg.call_args_list
+        assert text_calls[0].args[0].startswith("["), text_calls[0].args[0]
+        assert all(call.kwargs.get("session") == [telnet_session] for call in text_calls)
 
     @patch("world.scenes.action_services.start_action_resolution")
     def test_web_session_gets_no_text_line(self, mock_resolve: MagicMock) -> None:

@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+    from unittest.mock import MagicMock
 
     from world.character_sheets.models import CharacterSheet
     from world.checks.models import CheckType
@@ -28,6 +29,19 @@ if TYPE_CHECKING:
 
 
 _local = threading.local()
+
+
+def make_check_double_recordable(check_result: MagicMock) -> None:
+    """Give a hand-built check result the fields a stored roll reads.
+
+    A resolved action records every rolled step, so a double needs a real ``CheckType``,
+    no chart (no difficulty word or rank gap, no wheel bands) and no modifier breakdown.
+    """
+    from world.checks.factories import CheckTypeFactory
+
+    check_result.check_type = CheckTypeFactory()
+    check_result.chart = None
+    check_result.breakdown = None
 
 
 def make_player_character(sheet: CharacterSheet) -> CharacterSheet:

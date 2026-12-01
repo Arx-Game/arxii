@@ -11,7 +11,7 @@ from actions.factories import ActionTemplateFactory
 from actions.types import PendingActionResolution, StepResult
 from evennia_extensions.factories import AccountFactory, CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
-from world.checks.test_helpers import SeededLevelLadderMixin
+from world.checks.test_helpers import SeededLevelLadderMixin, make_check_double_recordable
 from world.consent.factories import SocialConsentCategoryFactory
 from world.consent.models import SocialConsentBlacklist
 from world.progression.factories import seed_kudos_difficulty_weights
@@ -51,6 +51,7 @@ def _make_pending_resolution(success: bool = True) -> PendingActionResolution:
     check_result.outcome = None
     check_result.outcome = None  # a hand-built double rolls no outcome tier
     check_result.outcome_name = "Success" if success else "Failure"
+    make_check_double_recordable(check_result)
     main_result = StepResult(
         step_label="main",
         check_result=check_result,

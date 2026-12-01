@@ -2391,7 +2391,7 @@ def _record_template_consequence_outcomes(
 
     from actions.models import ConsequencePool  # noqa: PLC0415
     from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
-    from world.checks.models import CheckType, Consequence  # noqa: PLC0415
+    from world.checks.models import Consequence  # noqa: PLC0415
     from world.checks.services import record_consequence_outcome  # noqa: PLC0415
     from world.checks.types import ModifierBreakdown  # noqa: PLC0415
     from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
@@ -2401,10 +2401,6 @@ def _record_template_consequence_outcomes(
         steps.append(resolution.main_result)
     for step in steps:
         check_result = step.rolled_check_result or step.check_result
-        check_type = check_result.check_type
-        if not isinstance(check_type, CheckType):
-            # Mocked/test-only resolutions do not have a persistable FK.
-            continue
         pool = (
             ConsequencePool.objects.filter(pk=step.consequence_pool_id).first()
             if step.consequence_pool_id is not None
@@ -2422,7 +2418,7 @@ def _record_template_consequence_outcomes(
         )
         record_consequence_outcome(
             character_sheet=roller_sheet,
-            check_type=check_type,
+            check_type=check_result.check_type,
             pool=pool,
             selected_consequence=consequence,
             breakdown=step.check_result.breakdown or ModifierBreakdown(),

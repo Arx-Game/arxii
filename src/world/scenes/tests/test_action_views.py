@@ -19,6 +19,7 @@ from evennia_extensions.factories import (
 )
 from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.models import CharacterSheet
+from world.checks.test_helpers import make_check_double_recordable
 from world.magic.factories import (
     BinaryEffectTypeFactory,
     CharacterAnimaFactory,
@@ -56,6 +57,7 @@ def _make_pending_resolution(success: bool = True) -> PendingActionResolution:
     check_result.outcome = None
     check_result.outcome = None  # a hand-built double rolls no outcome tier
     check_result.outcome_name = "Success" if success else "Failure"
+    make_check_double_recordable(check_result)
     main_result = StepResult(
         step_label="main",
         check_result=check_result,

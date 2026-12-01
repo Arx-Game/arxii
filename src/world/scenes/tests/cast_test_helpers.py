@@ -50,13 +50,13 @@ def make_enhanced_result(action_key: str = "persuade") -> EnhancedSceneActionRes
 
     from actions.constants import ResolutionPhase  # noqa: PLC0415
     from actions.types import PendingActionResolution, StepResult  # noqa: PLC0415
+    from world.checks.test_helpers import make_check_double_recordable  # noqa: PLC0415
 
     check_result = MagicMock()
     check_result.outcome_name = "Success"
     check_result.success_level = 1
     check_result.outcome = None
-    # No roll chart: the resolution wheel has nothing to spin for a mocked check.
-    check_result.chart = None
+    make_check_double_recordable(check_result)
     main_result = StepResult(
         step_label="main",
         check_result=check_result,
