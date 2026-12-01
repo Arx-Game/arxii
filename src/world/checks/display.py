@@ -28,7 +28,7 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from actions.models import ConsequencePool
-    from actions.types import WeightedConsequence
+    from actions.types import PlayerAction, WeightedConsequence
     from world.checks.models import CheckType
     from world.checks.outcome_models import ConsequenceOutcomeModifier
     from world.checks.slide import SlidBand
@@ -369,6 +369,51 @@ def describe_check(  # noqa: PLR0913 - the inputs a roll takes, so a card matche
         active_conditions=active_conditions,
     )
     return card
+
+
+def attach_template_cards(character: ObjectDB, actions: Sequence[PlayerAction]) -> None:
+    """Fill ``check_card`` on each listed social action that carries an action template.
+
+    The card is the template's check with the outcomes of its consequence pool (and its
+    gates'), with no difficulty: what the target will do is not known before the action is
+    sent, so the card shows no word and no chances. An action that already has a card, or
+    that is not a social action backed by a template with a check, is left alone. The value
+    table and the hidden-outcome read are shared by every card.
+    """
+    from actions.constants import ActionCategory  # noqa: PLC0415
+    from actions.services import gate_consequences  # noqa: PLC0415
+    from actions.types import ActionBackend  # noqa: PLC0415
+
+    carded = [
+        action
+        for action in actions
+        if action.check_card is None
+        and action.backend == ActionBackend.REGISTRY
+        and action.action_template is not None
+        and action.action_template.category == ActionCategory.SOCIAL
+        and action.action_template.check_type_id is not None
+    ]
+    if not carded:
+        return
+    rows = {
+        action.action_template.pk: pool_rows(action.action_template.consequence_pool)
+        for action in carded
+    }
+    hidden_ids = hidden_consequence_ids(
+        [row for template_rows in rows.values() for row in template_rows]
+    )
+    value_table = load_value_table()
+    for action in carded:
+        template = action.action_template
+        action.check_card = describe_check(
+            character,
+            template.check_type,
+            None,
+            rows[template.pk],
+            earlier_rows=gate_consequences(template),
+            value_table=value_table,
+            hidden_ids=hidden_ids,
+        )
 
 
 def describe_checks(  # noqa: PLR0913 - the inputs a roll takes, so a card matches its roll
