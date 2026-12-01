@@ -617,6 +617,9 @@ only in memory (`Interaction.unstored`): it has a negative id, it holds its rece
   and for readers who took part in the scene.
 - **Other fight text is left out.** A dramatic surge stores no `cause`, and a consider
   reading stores no `prose` (it is told again from the reported band).
+- **A resolved cast is listed to its initiator alone.** With no result row there is no
+  record of who perceived a cast, so the action request list shows another player a resolved,
+  undeclared technique cast from an ephemeral scene to nobody but its initiator.
 - **What a stored row would also have held is gone.** Such a line has no scene log entry,
   reactions, power ledger, action-outcome details or witness window.
 

@@ -46,7 +46,7 @@ from world.scenes.action_services import (
     respond_to_action_target,
 )
 from world.scenes.cast_services import request_technique_cast
-from world.scenes.constants import InteractionVisibility
+from world.scenes.constants import InteractionVisibility, ScenePrivacyMode
 from world.scenes.interaction_permissions import get_account_personas
 from world.scenes.models import Persona, Scene
 from world.scenes.place_models import InteractionReceiver
@@ -174,6 +174,17 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
         # Exists() collapses "did any receiver row match persona_ids" to a single
         # per-request boolean, sidestepping the multi-valued-relation trap and the
         # duplicate-row risk that would otherwise require a trailing .distinct().
+        # An ephemeral scene stores no result pose (#5373), so nothing records who
+        # perceived a resolved cast that was not declared open: it is listed to its
+        # initiator alone.
+        unrecorded_cast = Q(
+            scene__privacy_mode=ScenePrivacyMode.EPHEMERAL,
+            status=ActionRequestStatus.RESOLVED,
+            technique__isnull=False,
+            action_template__isnull=True,
+            cast_openly=False,
+            result_interaction__isnull=True,
+        )
         viewer_perceived_result = InteractionReceiver.objects.filter(
             interaction_id=OuterRef("result_interaction_id"),
             persona_id__in=persona_ids,
@@ -188,6 +199,7 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
                 & Q(viewer_perceived_result=False)
                 & ~Q(initiator_persona_id__in=persona_ids)
             )
+            .exclude(unrecorded_cast & ~Q(initiator_persona_id__in=persona_ids))
             # perf: technique, technique__effect_type, and
             # target_persona__character_sheet must stay in select_related —
             # SceneActionRequestSerializer.get_combat_risk_level walks them per row.
