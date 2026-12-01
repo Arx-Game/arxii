@@ -170,7 +170,7 @@ function makeAction(
     backend: 'registry',
     display_name: 'Test Action',
     description: '',
-    difficulty: null,
+    check_card: null,
     prerequisite_met: true,
     prerequisite_reasons: [],
     check_type: { id: 1, name: 'Standard' },
@@ -676,6 +676,32 @@ describe('ActionPanel', () => {
     });
     expect(screen.getByText('Entrance')).toBeInTheDocument();
     expect(screen.getByText('Intimidate')).toBeInTheDocument();
+  });
+
+  it("shows an action's difficulty as the word pill and no bracketed text", async () => {
+    vi.mocked(fetchAvailableActions).mockResolvedValue({
+      results: [
+        makeAction({
+          display_name: 'Persuade',
+          check_card: {
+            check_name: 'Persuasion',
+            difficulty_word: 'Hard',
+            rank_gap: -1,
+            can_kill: false,
+            results: [],
+            modifiers: [],
+          },
+        }),
+      ],
+    } as PlayerActionsResponse);
+    const user = userEvent.setup();
+
+    render(<ActionPanel sceneId="42" />, { wrapper: createWrapper() });
+    await user.click(screen.getByRole('button'));
+
+    expect(await screen.findByTestId('difficulty-word')).toHaveTextContent('Hard');
+    expect(screen.getByRole('button', { name: /Persuade/ })).not.toHaveTextContent('(hard)');
+    expect(screen.queryByText('(hard)')).not.toBeInTheDocument();
   });
 
   it('leaves out moves, stunts and the GM Add feature entry (#4675)', async () => {

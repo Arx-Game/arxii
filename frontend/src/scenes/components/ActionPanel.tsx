@@ -42,6 +42,7 @@ import { isMapOnlyAction } from '@/combat/roundActionHelpers';
 import { extractErrorMessage } from '@/lib/errors';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
+import { DifficultyWord } from '@/checks/DifficultyWord';
 import { CallOnFavor } from '@/worship/components/CallOnFavor';
 import type { InvocationChoice } from '@/worship/types';
 import { magicKeys } from '@/magic/queries';
@@ -723,11 +724,14 @@ export function ActionPanel({ sceneId }: Props) {
                         >
                           <Zap className="mr-1 h-3.5 w-3.5" />
                           {action.display_name}
-                          {action.difficulty && (
-                            <span className="ml-1 text-xs text-muted-foreground">
-                              ({action.difficulty})
+                          {action.check_card?.difficulty_word ? (
+                            <span className="ml-1.5">
+                              <DifficultyWord
+                                word={action.check_card.difficulty_word}
+                                gap={action.check_card.rank_gap}
+                              />
                             </span>
-                          )}
+                          ) : null}
                         </Button>
                         {hasEnhancements && (
                           <Button
