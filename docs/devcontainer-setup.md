@@ -116,9 +116,8 @@ you interact with the container entirely from PowerShell.
   checkout, and a Windows path in `set shell` breaks every `just` command inside it.
   `just` 1.56.0 and later call `set windows-shell` deprecated; there the same thing is
   `[windows]` on the line above `set shell := [...]`. Both forms were checked on
-  `just` 1.59.0 in the container, where Linux ignores them. Adding
-  `C:\Program Files\Git\bin` to the Windows PATH works too and needs no file.
-  The import needs `just` 1.21.0 or later on the host (`just --version`).
+  `just` 1.59.0 in the container, where Linux ignores them. The import needs `just`
+  1.21.0 or later on the host (`just --version`): 1.20.0 stops at the `import?` line.
 
 ### Daily workflow
 
