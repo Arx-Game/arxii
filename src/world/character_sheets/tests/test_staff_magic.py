@@ -34,7 +34,7 @@ from world.magic.models.ritual_check_config import RitualCheckConfig
 from world.magic.services.glimpse import set_glimpse_prose
 from world.progression.factories import CharacterPathHistoryFactory
 from world.roster.factories import PlayerDataFactory, RosterEntryFactory, RosterTenureFactory
-from world.skills.factories import SkillFactory
+from world.skills.factories import MagicSkillFactory, SkillFactory
 from world.traits.factories import StatTraitFactory
 
 
@@ -147,6 +147,21 @@ class GrantMagicTests(TestCase):
         offered = {row["id"] for row in picked.data["techniques"]}
         assert offered == {self.finished.pk, self.second.pk}
         assert [row["id"] for row in picked.data["resonances"]] == [self.resonance.pk]
+
+    def test_the_skill_choices_leave_out_a_magic_skill(self) -> None:
+        """#5222: a magical roll adds a Magic skill itself, so it is never the anima check."""
+        magic_skill = MagicSkillFactory(name="Staff Grant Weft")
+        options = self.client.get(f"{self.base}/staff-magic-options/")
+        offered = {row["id"] for row in options.data["skills"]}
+        assert self.skill.pk in offered
+        assert magic_skill.pk not in offered
+        grant = self.client.post(
+            f"{self.base}/staff-magic/",
+            self._payload(anima_skill=magic_skill.pk),
+            format="json",
+        )
+        assert grant.status_code == 400, grant.content[:400]
+        assert not CharacterGift.objects.filter(character=self.sheet).exists()
 
     def test_structural_rules_refuse_and_write_nothing(self) -> None:
         refusals = [
