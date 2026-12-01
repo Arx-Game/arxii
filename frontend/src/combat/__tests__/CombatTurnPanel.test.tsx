@@ -135,6 +135,7 @@ vi.mock('../components/ConditionBadge', () => ({
 }));
 
 import * as combatQueries from '@/combat/queries';
+import { DEFAULT_PLAY_PREFERENCES, savePlayPreferences } from '@/game/playPreferences';
 import { store } from '@/store/store';
 import { CombatTurnPanel } from '../CombatTurnPanel';
 import type { EncounterDetail, Participant } from '../types';
@@ -149,9 +150,11 @@ function createWrapper() {
   });
   return function Wrapper({ children }: { children: ReactNode }) {
     return (
-      <QueryClientProvider client={queryClient}>
-        <MemoryRouter>{children}</MemoryRouter>
-      </QueryClientProvider>
+      <Provider store={store}>
+        <QueryClientProvider client={queryClient}>
+          <MemoryRouter>{children}</MemoryRouter>
+        </QueryClientProvider>
+      </Provider>
     );
   };
 }
@@ -1041,6 +1044,35 @@ describe('CombatTurnPanel: the Last Outcome area draws check lines (#5373)', () 
     expect(line).toHaveTextContent('Bruised');
     expect(line).not.toHaveTextContent('%');
     expect(within(line).getByRole('button', { name: 'Modifiers' })).toBeInTheDocument();
+  });
+
+  it("hides other people's lines and keeps her own when she turns their rolls off", () => {
+    savePlayPreferences({ ...DEFAULT_PLAY_PREFERENCES, showOthersRolls: false });
+    try {
+      showRolls([
+        storedRoll(3, '<Their strike>', { roller_persona_id: 600, roller_name: 'Brant' }),
+        storedRoll(2, '<Her strike>'),
+      ]);
+
+      const lines = screen.getAllByTestId('check-line');
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toHaveTextContent('<Her strike>');
+    } finally {
+      savePlayPreferences(DEFAULT_PLAY_PREFERENCES);
+    }
+  });
+
+  it("shows no Last Outcome area when every line in it is another person's and they are off", () => {
+    savePlayPreferences({ ...DEFAULT_PLAY_PREFERENCES, showOthersRolls: false });
+    try {
+      showRolls([
+        storedRoll(3, '<Their strike>', { roller_persona_id: 600, roller_name: 'Brant' }),
+      ]);
+
+      expect(screen.queryByTestId('outcome-roulette-section')).not.toBeInTheDocument();
+    } finally {
+      savePlayPreferences(DEFAULT_PLAY_PREFERENCES);
+    }
   });
 
   it("shows no open control on another player's roll", () => {

@@ -15,8 +15,10 @@ import { CheckLine } from '@/checks/CheckLine';
 import { isOwnRoll, useViewerPersonaIds } from '@/checks/useViewerPersonaIds';
 import { CompulsionMark } from '@/combat/components/CompulsionBanner';
 import { OwnConditionsPanel } from '@/conditions/components/OwnConditionsPanel';
+import { usePlayPreferences } from '@/game/playPreferences';
 import { useState } from 'react';
 import { cn } from '@/lib/utils';
+import { useAccount } from '@/store/hooks';
 import { AudereOfferGate } from '@/magic/components/AudereOfferGate';
 import { AudereMajoraOfferGate } from '@/magic/components/AudereMajoraOfferGate';
 import { UltimateRevealGate } from '@/magic/components/UltimateRevealGate';
@@ -186,9 +188,13 @@ export function CombatTurnPanel({
     encounter: encounterId,
     page_size: LAST_ROUND_PAGE_SIZE,
   });
-  const latestOutcome = consequenceOutcomes?.[0] ?? null;
-  const latestOutcomes = lastRoundOutcomes(consequenceOutcomes);
   const viewerPersonaIds = useViewerPersonaIds();
+  // The viewer's "Other people's rolls" switch hides other people's lines here as in the feed.
+  const account = useAccount();
+  const { preferences } = usePlayPreferences(account?.id);
+  const latestOutcomes = lastRoundOutcomes(consequenceOutcomes).filter(
+    (row) => preferences.showOthersRolls || isOwnRoll(row.roller_persona_id, viewerPersonaIds)
+  );
 
   // Collapse state — all sections start expanded.
   const [collapsed, setCollapsed] = useState<Record<SectionName, boolean>>(DEFAULT_COLLAPSE_STATE);
@@ -478,7 +484,7 @@ export function CombatTurnPanel({
       )}
 
       {/* 8. Last Outcome: every roll this character made in the most recent round */}
-      {latestOutcome !== null && (
+      {latestOutcomes.length > 0 && (
         <div
           className="rounded-md border border-border bg-card"
           data-testid="outcome-roulette-section"
