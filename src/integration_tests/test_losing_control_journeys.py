@@ -315,6 +315,7 @@ class WoundTriggers(_ControlLossCase):
         )
 
     def test_wound_below_threshold_rolls_and_failure_applies_berserk(self) -> None:
+        self.connect_telnet(self.garrick)
         self.watch(self.garrick)
         with force_check_outcome(self.failure) as capture:
             self.hit(60)
@@ -333,6 +334,7 @@ class WoundTriggers(_ControlLossCase):
 
     def test_the_room_sees_the_loss_of_control(self) -> None:
         witness = self.make_player("Witness", room=self.field)
+        self.connect_telnet(witness)
         self.watch(witness)
         with force_check_outcome(self.failure):
             self.hit(60)
@@ -350,6 +352,7 @@ class WoundTriggers(_ControlLossCase):
         band.control_change = -6
         band.intensity = 4
         band.save(update_fields=["control_change", "intensity"])
+        self.connect_telnet(self.garrick)
         self.watch(self.garrick)
         with force_check_outcome(self.failure):
             self.hit(60)
@@ -363,6 +366,7 @@ class WoundTriggers(_ControlLossCase):
         """Ruling 35: with no condition applied, only the shifts the band holds are told."""
         partial = ensure_canonical_check_outcome("Partial Success")
         ControlLossBandFactory(trigger=self.trigger, outcome=partial, control_change=-2)
+        self.connect_telnet(self.garrick)
         self.watch(self.garrick)
         with force_check_outcome(partial):
             self.hit(60)
@@ -393,6 +397,7 @@ class WoundTriggers(_ControlLossCase):
         """Ruling 21: 60 to 15 is in the knockout band, but Garrick can still act."""
         self.vitals.health = 60
         self.vitals.save(update_fields=["health"])
+        self.connect_telnet(self.garrick)
         self.watch(self.garrick)
 
         with force_check_outcome(self.failure) as capture:
@@ -449,6 +454,7 @@ class WoundTriggers(_ControlLossCase):
         self.sheet.active_persona = hood
         self.sheet.save(update_fields=["active_persona"])
         witness = self.make_player("Witness", room=self.field)
+        self.connect_telnet(witness)
         self.watch(witness)
         with force_check_outcome(self.failure):
             self.hit(60)
@@ -651,11 +657,12 @@ class StageTriggers(_ControlLossCase):
         )  # fmt: skip
         self.band(trigger, self.failure, applies=self.berserk)
         instance = apply_condition(maren, curse).instance
+        self.connect_telnet(maren)
         self.watch(maren)
 
-        with patch("world.checks.services.perform_check", wraps=perform_check) as rolled:
+        with patch("world.checks.services.perform_check", wraps=perform_check) as spy:
             advance_condition_severity(instance, 5)
-            self.assertEqual(rolled.call_count, 0)
+            self.assertEqual(spy.call_count, 0)
             self.assertIsNone(_berserk_of(maren))
             self.assertToldNothingOfControl(maren)
             with (
@@ -1166,9 +1173,12 @@ class ACompelledFighterWhoFlees(_CompelledMira):
         result = self.web(self.mira, "combat_flee")
         self.assertTrue(result.detail.success, result.detail.message)
 
-        with self.resist_rolls() as spy, force_check_outcome(self.partial):
+        with self.resist_rolls() as spy, force_check_outcome(self.partial) as capture:
             self.resolve()
 
+        # 36, plus 8 because Berserk forbids fleeing. The resist roll is the first one.
+        self.assertEqual(capture.calls[0].check_type, self.berserk.compulsion.check_type)
+        self.assertEqual(capture.calls[0].target_difficulty, 44)
         roll = "Mira tries to flee against Berserk. [Resist compulsion"
         strain = "Berserk drags at Mira: -4 to this action, Control -2."
         rows = self.room_rows()
@@ -1186,9 +1196,10 @@ class ACompelledFighterWhoFlees(_CompelledMira):
     def test_compelled_flee_failure_attacks_instead(self) -> None:
         self.telnet(self.mira, "combat flee")
 
-        with self.resist_rolls() as spy, force_check_outcome(self.failure):
+        with self.resist_rolls() as spy, force_check_outcome(self.failure) as capture:
             self.resolve()
 
+        self.assertEqual(capture.target_difficulty, 44)
         self.assertRoomRow("] Mira: Failure.")
         self.assertRoomRow("Berserk wins out: Mira attacks Bandit Captain.")
         self.assertEqual(self.rolled_on(spy, self.flee_check), [])
@@ -1273,9 +1284,10 @@ class ACompelledFighterWhoHeals(_CompelledMira):
         self.telnet(self.mira, "cast Mend")
         offense = MagicMock(wraps=_land_the_swing)
 
-        with force_check_outcome(self.partial):
+        with force_check_outcome(self.partial) as capture:
             self.resolve(offense)
 
+        self.assertEqual(capture.calls[0].target_difficulty, 36)
         self.assertRoomRow("] Mira: Partial Success.")
         self.assertRoomRow("Berserk drags at Mira: -4 to this action, Control -2.")
         # Kept as a modifier assertion: the strain penalty moves only the Mend roll's points,
@@ -1295,10 +1307,12 @@ class ACompelledFighterWhoParleys(_CompelledMira):
         told = self.telnet(self.mira, "combat parley Bandit Captain")
         self.assertEqual(self.declared().maneuver, CombatManeuver.PARLEY, told)
 
-        with self.resist_rolls() as spy, force_check_outcome(self.partial):
+        with self.resist_rolls() as spy, force_check_outcome(self.partial) as capture:
             self.resolve()
 
-        # 31 + 5: parley is forbidden.
+        # 36, plus 8 because Berserk forbids a parley.
+        self.assertEqual(capture.calls[0].check_type, self.berserk.compulsion.check_type)
+        self.assertEqual(capture.calls[0].target_difficulty, 44)
         self.assertRoomRow("Mira tries to parley against Berserk. [Resist compulsion")
         parley_rolls = self.rolled_on(spy, self.parley_check)
         self.assertEqual(len(parley_rolls), 1)
@@ -1319,9 +1333,11 @@ class TwoCompulsionsAtOnce(_CompelledMira):
         apply_condition(self.mira, fever, severity=5, duration_rounds=3)
         self.telnet(self.mira, "combat flee")
 
-        with force_check_outcome(self.success):
+        with force_check_outcome(self.success) as capture:
             self.resolve()
 
+        # Battle fever is level 1 (18 points) and adds nothing per severity.
+        self.assertEqual(capture.calls[0].target_difficulty, 18)
         self.assertRoomRow("Mira tries to flee against Battle fever. [Resist compulsion")
         self.assertRoomRow("] Mira: Success.")
         self.assertNoRoomRow("against Berserk")
@@ -1329,6 +1345,12 @@ class TwoCompulsionsAtOnce(_CompelledMira):
 
 STEADY_ANIMA = 3
 STEADY_PER_DEPTH = 2
+
+
+def _difficulty_of(call: tuple) -> int:
+    """The target difficulty of one recorded ``perform_check`` call."""
+    args, kwargs = call
+    return kwargs["target_difficulty"] if "target_difficulty" in kwargs else args[2]
 
 
 class _SteadyingAllies(_CompelledMira):
@@ -1437,6 +1459,8 @@ class AnAllyWhoSteadies(_SteadyingAllies):
         first, second = calls[0][1]["extra_modifiers"], calls[1][1]["extra_modifiers"]
         self.assertEqual(len(calls), 2)
         self.assertEqual(second - first, 4)
+        # A Rally adds to her second roll; the flee stays at 44 on both.
+        self.assertEqual([_difficulty_of(call) for call in calls], [44, 44])
         # L2 and ruling 34: the steady line names the bonus the second roll carried, its
         # check and outcome, and the anima Brann's pool actually lost. The Rally is Brann's
         # action for the round, so no reaction is spent (#5354).
@@ -1473,6 +1497,7 @@ class AnAllyWhoSteadies(_SteadyingAllies):
 
         bonus = calls[1][1]["extra_modifiers"] - calls[0][1]["extra_modifiers"]
         self.assertEqual(bonus, 4 + STEADY_PER_DEPTH * 10)
+        self.assertEqual([_difficulty_of(call) for call in calls], [44, 44])
         self.assertRoomRow("Brann's rally steadies Mira (+24). [Resist compulsion")
         self.assertRoomRow("] Mira: Success.")
         self.assertEqual(self.anima(brann), 20 - STEADY_ANIMA)
@@ -1557,9 +1582,10 @@ class ACompelledFighterWhoWalksAway(_CompelledMira):
         self.encounter.save()
 
     def test_compelled_leave_rolls_and_success_leaves(self) -> None:
-        with force_check_outcome(self.success):
+        with force_check_outcome(self.success) as capture:
             result = self.web(self.mira, "combat_leave")
 
+        self.assertEqual(capture.target_difficulty, 52)
         self.assertTrue(result.detail.success, result.detail.message)
         self.assertShownRow(
             self.mira, "Mira tries to leave the encounter against Berserk. [Resist compulsion"
@@ -1569,9 +1595,10 @@ class ACompelledFighterWhoWalksAway(_CompelledMira):
         self.assertEqual(self.seat.status, ParticipantStatus.REMOVED)
 
     def test_compelled_leave_failure_stays_and_is_told_why(self) -> None:
-        with force_check_outcome(self.failure):
+        with force_check_outcome(self.failure) as capture:
             told = self.telnet(self.mira, "combat leave")
 
+        self.assertEqual(capture.target_difficulty, 52)
         self.assertIn("] Mira: Failure.", told)
         self.assertIn("You cannot break away.", told)
         self.seat.refresh_from_db()
@@ -1644,9 +1671,10 @@ class ACompelledFighterWhoChangesBack(_AltSelfMira):
     def test_compelled_revert_out_of_combat_rolls(self) -> None:
         apply_condition(self.mira, self.berserk, severity=3, duration_rounds=3)
 
-        with force_check_outcome(self.failure):
+        with force_check_outcome(self.failure) as capture:
             told = self.telnet(self.mira, "form revert")
 
+        self.assertEqual(capture.target_difficulty, 52)
         self.assertIn("the Beast tries to change back against Berserk. [Resist compulsion", told)
         self.assertIn("] the Beast: Failure.", told)
         self.assertIn("You cannot change back.", told)
@@ -1798,9 +1826,11 @@ class TomasTalksTheBeastDown(_ATalkedDownBeast):
 
     def test_still_raging_she_rolls_to_change_back(self) -> None:
         """Beast Fury holds the talked-down self, but Berserk's compulsion still rolls."""
-        with force_check_outcome(self.success):
+        self.connect_telnet(self.mira)
+        with force_check_outcome(self.success) as capture:
             told = self.telnet(self.mira, "form revert")
 
+        self.assertEqual(capture.target_difficulty, 52)
         self.assertIn("the Beast tries to change back against Berserk.", told)
         self.assertFalse(self.wearing_the_beast())
 
@@ -1872,6 +1902,19 @@ class TheDeclarePanelPayload(_SteadyingAllies):
         self.assertFalse(against["technique_no_target"]["forbidden"])
         self.assertNotIn("charge", against)
         self.assertIsNone(self.payload(brann, self.ally_seats["Brann"])["compulsion"])
+
+    def test_the_flee_the_panel_marks_forbidden_rolls_at_its_surcharged_difficulty(
+        self,
+    ) -> None:
+        self.telnet(self.mira, "combat flee")
+
+        with force_check_outcome(self.success) as capture:
+            self.resolve()
+
+        # Level 2's baseline (26) + 0.4 of a level's width (8) per severity x 3 makes 36, and
+        # fleeing is forbidden, which adds 1.0 of a width (8).
+        self.assertEqual(capture.calls[0].check_type, self.berserk.compulsion.check_type)
+        self.assertEqual(capture.calls[0].target_difficulty, 36 + 8)
 
     def test_telnet_declare_against_compulsion_warns(self) -> None:
         told = self.telnet(self.mira, "combat flee")
