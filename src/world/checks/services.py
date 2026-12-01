@@ -2031,6 +2031,10 @@ def record_consequence_outcome(  # noqa: PLR0913 - consequence resolution needs 
 
     Modifier rows are bulk-created in a single query (no per-row saves).
 
+    An Interaction that is never stored (``Interaction.is_unstored``, an ephemeral scene's)
+    is not linked: the row keeps the timestamp and the roll, stores no ``summary``, and is
+    added to the Interaction's cached rolls so its check line is pushed with it.
+
     Args:
         character_sheet: The CharacterSheet of the resolving character.
         check_type: The CheckType that was resolved.
@@ -2072,11 +2076,15 @@ def record_consequence_outcome(  # noqa: PLR0913 - consequence resolution needs 
         challenge_record=challenge_record,
         action_interaction=action_interaction,
     )
+    source = combat_interaction or action_interaction
+    # An ephemeral scene's row is never stored: the roll keeps its numbers, no text, and no
+    # link, and rides the row in memory so its check line is pushed with it.
+    unstored = source is not None and source.is_unstored
     if combat_round is None and combat_interaction is not None:
         combat_round = _current_combat_round(combat_interaction)
     outcome = ConsequenceOutcome(
         character=character_sheet,
-        roller_persona=roll_face(character_sheet, combat_interaction or action_interaction),
+        roller_persona=roll_face(character_sheet, source),
         combat_round=combat_round,
         combat_roll_kind=combat_roll_kind,
         check_type=check_type,
@@ -2085,14 +2093,14 @@ def record_consequence_outcome(  # noqa: PLR0913 - consequence resolution needs 
         modifier_total=breakdown.total,
         rank_gap=_recorded_rank_gap(check_result),
         outcome=check_result.outcome if check_result is not None else None,
-        summary=summary,
+        summary="" if unstored else summary,
         skill_rating=skill_rating,
-        combat_interaction=combat_interaction,
+        combat_interaction=None if unstored else combat_interaction,
         combat_interaction_timestamp=(
             combat_interaction.timestamp if combat_interaction is not None else None
         ),
         challenge_record=challenge_record,
-        action_interaction=action_interaction,
+        action_interaction=None if unstored else action_interaction,
         action_interaction_timestamp=(
             action_interaction.timestamp if action_interaction is not None else None
         ),
@@ -2117,6 +2125,17 @@ def record_consequence_outcome(  # noqa: PLR0913 - consequence resolution needs 
                 )
             ]
         )
+
+    if unstored and combat_interaction is not None:
+        combat_interaction.cached_combat_check_outcomes = [
+            *combat_interaction.cached_combat_check_outcomes,
+            outcome,
+        ]
+    elif unstored:
+        action_interaction.cached_action_check_outcomes = [
+            *action_interaction.cached_action_check_outcomes,
+            outcome,
+        ]
 
     return outcome
 
