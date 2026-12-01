@@ -19,11 +19,38 @@ def format_gap(rank_gap: int) -> str:
     return "0" if rank_gap == 0 else f"{rank_gap:+d}"
 
 
+def head_label(check_name: str, difficulty_word: str | None, rank_gap: int | None) -> str:
+    """The head with no brackets: "Athletics · Hard (-1)", or "Athletics" with no word."""
+    if difficulty_word is None or rank_gap is None:
+        return check_name
+    return f"{check_name} · {difficulty_word} ({format_gap(rank_gap)})"
+
+
 def check_head(check_name: str, difficulty_word: str | None, rank_gap: int | None) -> str:
     """The bracketed head: "[Athletics · Hard (-1)]", or "[Athletics]" with no word."""
-    if difficulty_word is None or rank_gap is None:
-        return f"[{check_name}]"
-    return f"[{check_name} · {difficulty_word} ({format_gap(rank_gap)})]"
+    return f"[{head_label(check_name, difficulty_word, rank_gap)}]"
+
+
+def result_head_parts(result: CheckResult | None) -> tuple[str, str | None, int | None]:
+    """The check's public name, difficulty word and rank gap for a rolled check.
+
+    The word is the name of the chart for the roll's rank gap (``difficulty_word``), the same
+    word the stored line reads. A roll that was read on no chart has no word and no gap; no
+    roll at all gives an empty name.
+    """
+    from world.checks.display import difficulty_word  # noqa: PLC0415
+
+    if result is None:
+        return "", None, None
+    name = result.check_type.public_name if result.check_type is not None else ""
+    if result.chart is None:
+        return name, None, None
+    return name, difficulty_word(result.rank_difference), result.rank_difference
+
+
+def result_head(result: CheckResult) -> str:
+    """The bracketed head of a rolled check: "[Athletics · Hard (-1)]"."""
+    return check_head(*result_head_parts(result))
 
 
 def card_text(card: CheckCard, *, title: str = "") -> str:
@@ -46,12 +73,9 @@ def card_text(card: CheckCard, *, title: str = "") -> str:
 def result_text(result: CheckResult, *, who: str, outcome_label: str = "") -> str:
     """A rolled check as one line: "[Athletics · Hard (-1)] <who>: Partial Success. <label>".
 
-    The word is the name of the chart the roll was read on; with no chart there is no word.
+    The word is the name of the chart for the roll's rank gap; with no chart there is no word.
     """
-    word = str(result.chart.name) if result.chart is not None else None
-    gap = result.rank_difference if result.chart is not None else None
-    head = check_head(result.check_type.public_name, word, gap)
-    text = f"{head} {who}: {result.outcome_name}."
+    text = f"{result_head(result)} {who}: {result.outcome_name}."
     return f"{text} {outcome_label}" if outcome_label else text
 
 

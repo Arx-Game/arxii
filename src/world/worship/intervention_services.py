@@ -573,14 +573,9 @@ def _intervene(  # noqa: PLR0913 - the roll's whole context, keyword-only
 def _difficulty_words(check_result: CheckResult, difficulty: InvocationDifficulty) -> str:
     """ "[Faith · Hard (-1)] Eased by <names>.": the check's head as it rolled, then the name of
     each ease that applied, so the player sees why the roll was as hard as it was."""
-    from world.checks.text import check_head  # noqa: PLC0415
+    from world.checks.text import result_head  # noqa: PLC0415
 
-    chart = check_result.chart
-    head = check_head(
-        check_result.check_type.public_name,
-        str(chart.name) if chart is not None else None,
-        check_result.rank_difference if chart is not None else None,
-    )
+    head = result_head(check_result)
     names = eased_by_names(difficulty)
     return f"{head} Eased by {', '.join(names)}." if names else head
 

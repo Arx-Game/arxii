@@ -12,8 +12,9 @@ from typing import TYPE_CHECKING
 
 from django.db import transaction
 
-from world.checks.display import chance_percents, difficulty_word, whole_percents
+from world.checks.display import chance_percents, whole_percents
 from world.checks.models import Consequence, ConsequenceEffect
+from world.checks.text import result_head_parts
 
 logger = logging.getLogger(__name__)
 
@@ -215,17 +216,6 @@ def _wheel_levels(
     return levels
 
 
-def _check_head(check_result: CheckResult | None) -> tuple[str, str | None, int | None]:
-    """The check's name, difficulty word and rank gap; empty when there is no roll."""
-    if check_result is None:
-        return "", None, None
-    name = check_result.check_type.public_name if check_result.check_type is not None else ""
-    if check_result.chart is None:
-        return name, None, None
-    rank_gap = check_result.rank_difference
-    return name, difficulty_word(rank_gap), rank_gap
-
-
 def _landed_row(
     rows: Sequence[WeightedConsequence], selected: WeightedConsequence | Consequence | None
 ) -> tuple[WeightedConsequence | None, int | None]:
@@ -271,7 +261,7 @@ def build_wheel_payload(  # noqa: PLR0913 - the wheel's fields are explicit
     landed_level = int(landed_outcome.success_level)
     landed_row, landed_index = _landed_row(rows_by_level.get(landed_level, []), selected)
     landed_hidden = landed_row is not None and landed_row.pk in hidden_ids
-    check_name, word, rank_gap = _check_head(check_result)
+    check_name, word, rank_gap = result_head_parts(check_result)
     return {
         "title": title,
         "roller_persona_id": None if roller is None else roller.pk,

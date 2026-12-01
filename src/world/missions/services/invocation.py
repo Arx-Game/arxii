@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 
 from django.db import transaction
 
-from world.checks.text import check_head
+from world.checks.text import check_head, result_head_parts
 from world.missions.constants import OptionKind
 from world.missions.types import BeatInvocation
 from world.narrative.constants import NarrativeCategory
@@ -122,15 +122,15 @@ def beat_invocation(outcome: InvocationOutcome) -> BeatInvocation:
     """The acting player's view of an invocation: its lines, its bonus and its roll."""
     contribution = outcome.contribution
     result = outcome.check_result
-    chart = result.chart
+    check_name, word, rank_gap = result_head_parts(result)
     return BeatInvocation(
         call_line=outcome.private_call_line,
         outcome_line=outcome.outcome_line,
         bonus=outcome.bonus,
         bonus_label=contribution.source_label if contribution is not None else "",
-        check_name=result.check_type.public_name,
-        difficulty_word=str(chart.name) if chart is not None else None,
-        rank_gap=result.rank_difference if chart is not None else None,
+        check_name=check_name,
+        difficulty_word=word,
+        rank_gap=rank_gap,
         success_level=result.success_level,
         success_level_name=result.outcome_name,
     )

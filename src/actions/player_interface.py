@@ -92,7 +92,7 @@ from actions.types import (
     TargetType,
 )
 from world.areas.positioning.constants import CreatureTraversal
-from world.checks.text import card_text, format_gap
+from world.checks.text import card_text, head_label
 from world.magic.models import CharacterTechnique, FuryTier
 from world.magic.specialization.services import ALT_RESONANCE_UNSET, SHEET_UNSET
 from world.mechanics.services import attach_check_cards, get_available_actions
@@ -1511,10 +1511,8 @@ def _stunt_entries(
         capability_name = approach.application.capability.name
         card = option.check_card
         description = capability_name
-        if card is not None and card.difficulty_word is not None and card.rank_gap is not None:
-            description = (
-                f"{capability_name} · {card.difficulty_word} ({format_gap(card.rank_gap)})"
-            )
+        if card is not None:
+            description = head_label(capability_name, card.difficulty_word, card.rank_gap)
         entries.append(
             PlayerAction(
                 backend=ActionBackend.REGISTRY,
