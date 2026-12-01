@@ -21,6 +21,7 @@ import {
 } from '@/components/ui/select';
 import { CheckCard } from '@/checks/CheckCard';
 import { DifficultyWord } from '@/checks/DifficultyWord';
+import { toastAfterWheel } from '@/checks/toastAfterWheel';
 import { combatKeys, useDispatchPlayerAction } from '@/combat/queries';
 import { registryRef } from '@/combat/duels/DuelChallengeControls';
 import { isDispatchFailure } from '@/combat/types';
@@ -95,7 +96,7 @@ export function StandoffCard({ standoff, encounterId, characterId }: StandoffCar
       if (isDispatchFailure(result)) {
         if (!warned) toast.error(message || 'That did not work.', TOAST_OPTIONS);
       } else if (message) {
-        toast.success(message, TOAST_OPTIONS);
+        toastAfterWheel(() => toast.success(message, TOAST_OPTIONS));
       }
       return result;
     } catch (err) {

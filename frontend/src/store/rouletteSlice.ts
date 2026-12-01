@@ -5,12 +5,15 @@ interface RouletteState {
   current: RoulettePayload | null;
   queue: RoulettePayload[];
   skipRequested: boolean;
+  /** Whether the open wheel has landed on its result. */
+  landed: boolean;
 }
 
 const initialState: RouletteState = {
   current: null,
   queue: [],
   skipRequested: false,
+  landed: false,
 };
 
 export const rouletteSlice = createSlice({
@@ -31,6 +34,10 @@ export const rouletteSlice = createSlice({
         state.current = null;
       }
       state.skipRequested = false;
+      state.landed = false;
+    },
+    setRouletteLanded: (state, action: PayloadAction<boolean>) => {
+      state.landed = action.payload;
     },
     requestSkip: (state) => {
       state.skipRequested = true;
@@ -38,4 +45,5 @@ export const rouletteSlice = createSlice({
   },
 });
 
-export const { enqueueRoulette, dismissRoulette, requestSkip } = rouletteSlice.actions;
+export const { enqueueRoulette, dismissRoulette, requestSkip, setRouletteLanded } =
+  rouletteSlice.actions;

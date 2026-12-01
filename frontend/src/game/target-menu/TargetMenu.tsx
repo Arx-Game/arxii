@@ -20,6 +20,7 @@ import {
 } from '@/components/ui/context-menu';
 import { useDispatchPlayerAction } from '@/combat/queries';
 import { CheckCard } from '@/checks/CheckCard';
+import { toastAfterWheel } from '@/checks/toastAfterWheel';
 import { useAppSelector } from '@/store/hooks';
 import { TargetMenuInputs } from './TargetMenuInputs';
 import { isDispatchFailure, type ActionRef } from '@/combat/types';
@@ -96,7 +97,9 @@ function MenuEntries({
                 if (isDispatchFailure(result)) {
                   toast.error(result.message ?? `Couldn't ${entry.label.toLowerCase()}.`);
                 } else if (!result.deferred) {
-                  toast.success(result.message ?? `${entry.label} complete.`);
+                  toastAfterWheel(() =>
+                    toast.success(result.message ?? `${entry.label} complete.`)
+                  );
                 }
               })
               .catch(() => toast.error(`Couldn't ${entry.label.toLowerCase()}.`));
@@ -222,7 +225,9 @@ export function TargetMenu({ partition, actorId, target, children }: TargetMenuP
                 if (isDispatchFailure(result))
                   toast.error(result.message ?? `Couldn't ${authoredEntry.label.toLowerCase()}.`);
                 else if (!result.deferred)
-                  toast.success(result.message ?? `${authoredEntry.label} complete.`);
+                  toastAfterWheel(() =>
+                    toast.success(result.message ?? `${authoredEntry.label} complete.`)
+                  );
               })
               .catch(() => toast.error(`Couldn't ${authoredEntry.label.toLowerCase()}.`))
               .finally(() => {
@@ -262,7 +267,9 @@ export function TargetMenu({ partition, actorId, target, children }: TargetMenuP
                 if (isDispatchFailure(result))
                   toast.error(result.message ?? `Couldn't ${inputEntry.label.toLowerCase()}.`);
                 else if (!result.deferred)
-                  toast.success(result.message ?? `${inputEntry.label} complete.`);
+                  toastAfterWheel(() =>
+                    toast.success(result.message ?? `${inputEntry.label} complete.`)
+                  );
               })
               .catch(() => toast.error(`Couldn't ${inputEntry.label.toLowerCase()}.`))
               .finally(() => {

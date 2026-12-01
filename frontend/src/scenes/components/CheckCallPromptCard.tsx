@@ -22,6 +22,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { CheckCard } from '@/checks/CheckCard';
+import { toastAfterWheel } from '@/checks/toastAfterWheel';
 import { useMyCheckCalls, sceneCheckKeys } from '@/checks/queries';
 import type { CheckCallTargetEntry } from '@/checks/types';
 
@@ -30,7 +31,7 @@ function reportResult(result: DispatchResult, fallbackSuccess: string): void {
     toast.error(result.message ?? 'That call could not be answered.');
     return;
   }
-  toast.success(result.message ?? fallbackSuccess);
+  toastAfterWheel(() => toast.success(result.message ?? fallbackSuccess));
 }
 
 function CheckCallRow({ call, characterId }: { call: CheckCallTargetEntry; characterId: number }) {

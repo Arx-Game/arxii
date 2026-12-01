@@ -10,7 +10,7 @@ import {
 import { usePlayPreferences } from '@/game/playPreferences';
 import { cn } from '@/lib/utils';
 import { useAccount, useAppDispatch, useAppSelector } from '@/store/hooks';
-import { dismissRoulette, requestSkip } from '@/store/rouletteSlice';
+import { dismissRoulette, requestSkip, setRouletteLanded } from '@/store/rouletteSlice';
 import { DifficultyWord } from './DifficultyWord';
 import { levelColor } from './levelColors';
 import { isOwnRoll, useViewerPersonaIds } from './useViewerPersonaIds';
@@ -525,6 +525,10 @@ export function CheckWheel() {
   useEffect(() => {
     if (hidden) dispatch(dismissRoulette());
   }, [hidden, current, dispatch]);
+
+  useEffect(() => {
+    dispatch(setRouletteLanded(done));
+  }, [done, dispatch]);
 
   const handleDismiss = useCallback(() => {
     setDone(false);
