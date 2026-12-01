@@ -9,7 +9,7 @@
 
 import { HelpWord } from '@/help/HelpWord';
 import { useEffect, useState } from 'react';
-import { FounderAlmanach } from '@/almanach/founder/FounderAlmanach';
+import { DefinerAlmanach } from '@/almanach/definer/DefinerAlmanach';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -324,9 +324,9 @@ function ClaimedFamilyPath({
   const offered = families?.filter((f) => f.has_open_seat || f.id === draft.family?.id) ?? [];
   const houseFamilies = offered.filter((f) => f.kind.styles_as_house);
   const otherFamilies = offered.filter((f) => !f.kind.styles_as_house);
-  // Founding asks whether this beginning claims houses at all, seats or no seats.
+  // Defining asks whether this beginning claims houses at all, seats or no seats.
   const claimsHouses = families?.some((f) => f.kind.styles_as_house) ?? false;
-  const showHouseFounding =
+  const showHouseDefining =
     !draft.family && (template.claimable_kind_ids.length === 0 || claimsHouses);
   const selectedFamily = families?.find((f) => f.id === draft.family?.id);
 
@@ -397,7 +397,7 @@ function ClaimedFamilyPath({
         <ClaimVacancies draft={draft} organizationFamilyId={draft.family.id} copy={copy} />
       )}
 
-      {showHouseFounding && <FounderAlmanach draft={draft} />}
+      {showHouseDefining && <DefinerAlmanach draft={draft} />}
     </div>
   );
 }

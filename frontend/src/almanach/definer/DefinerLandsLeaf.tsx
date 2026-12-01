@@ -1,5 +1,5 @@
 /**
- * FounderLandsLeaf (#3983 Plan B Task 6, plate F-IV "The Land") — the
+ * DefinerLandsLeaf (#3983 Plan B Task 6, plate F-IV "The Land") — the
  * baronies a claim on `draft.title_id` grants (`grantsOf`, `./steps`):
  * folded house line (seat/produces/sworn-to), the granted baronies as a
  * `.lad` table reusing `BaronyPage` for the disclosed row, then the claimed
@@ -7,7 +7,7 @@
  * realm root).
  *
  * `BaronyPage` (`../document/BaronyPage`) keys its own `useDraft` prose
- * scratchpad by `barony.id` — a founder title id could collide with a
+ * scratchpad by `barony.id` — a definer title id could collide with a
  * staff-mode Domain id (both are plain positive integers from the same
  * numeric space), so every `barony` this leaf builds negates the title id
  * (`id: -row.title_id`) before handing it to `BaronyPage`. `onSave` closes
@@ -16,7 +16,7 @@
  *
  * The plate's contents-rail "The Land" entry carries a nested `<ol>`
  * sub-list (Fervor/Arsura/Ascua/Undefined, `founder.html:f4`) — built in
- * `FounderAlmanach.tsx` (#3983 Plan B Task 6 fix round 1), not here: it
+ * `DefinerAlmanach.tsx` (#3983 Plan B Task 6 fix round 1), not here: it
  * reuses the same `grantsOf` rows and needs `step`/navigation state this
  * leaf doesn't own. `openTitleId`/`onOpenTitleId` below are controlled by
  * that same parent so a rail click can open a barony's page from outside
@@ -24,7 +24,7 @@
  *
  * The plate's own "on the Atlas" field is a decorative isle/pin diagram
  * (`.pin` with `.isle`/`.dot`/`.lbl` divs, hand-placed percentages) with no
- * backing coordinate data anywhere in `LadderRow`/`FounderDraft` — per the
+ * backing coordinate data anywhere in `LadderRow`/`DefinerDraft` — per the
  * ruling, this renders as a labeled dash ("set on review") rather than
  * fabricating a placement.
  */
@@ -36,7 +36,7 @@ import { useLandShapes } from '../queries';
 import { BaronyPage } from '../document/BaronyPage';
 import type { AlmanachBarony, LadderRow } from '../types';
 
-import type { FounderDraft, UseFounderDraftResult } from './founderDraft';
+import type { DefinerDraft, UseDefinerDraftResult } from './definerDraft';
 import { grantsOf, landFactsOf } from './steps';
 
 /** A rung reference cell (the "seat" field, the table's "in" column): no
@@ -65,9 +65,9 @@ function chainToRoot(rows: LadderRow[], row: LadderRow): LadderRow[] {
   return chain;
 }
 
-export interface FounderLandsLeafProps {
-  draft: FounderDraft;
-  setLand: UseFounderDraftResult['setLand'];
+export interface DefinerLandsLeafProps {
+  draft: DefinerDraft;
+  setLand: UseDefinerDraftResult['setLand'];
   rows: LadderRow[];
   produces: string[];
   /** Which barony's own page is disclosed beneath the table — controlled by
@@ -79,7 +79,7 @@ export interface FounderLandsLeafProps {
   onNext: () => void;
 }
 
-export function FounderLandsLeaf({
+export function DefinerLandsLeaf({
   draft,
   setLand,
   rows,
@@ -87,7 +87,7 @@ export function FounderLandsLeaf({
   openTitleId,
   onOpenTitleId,
   onNext,
-}: FounderLandsLeafProps) {
+}: DefinerLandsLeafProps) {
   const { data: landShapesPayload } = useLandShapes();
   const landShapes = landShapesPayload?.results ?? [];
 
@@ -252,9 +252,9 @@ export function FounderLandsLeaf({
         ))}
       </div>
       <div className="field">
-        <label htmlFor="founder-land-prose">the land, in your words</label>
+        <label htmlFor="definer-land-prose">the land, in your words</label>
         <textarea
-          id="founder-land-prose"
+          id="definer-land-prose"
           className="prose"
           value={topLand?.description ?? ''}
           onChange={(event) => setLand(topRow.title_id, { description: event.target.value })}

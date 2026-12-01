@@ -1,19 +1,19 @@
 /**
- * FounderAlmanach (#3983 Plan B Task 4-6) — the founder's own Almanach de
+ * DefinerAlmanach (#3983 Plan B Task 4-6) — the definer's own Almanach de
  * Catenys, mounted inside character creation's Lineage stage
- * (`FamilyPathSection`) in place of the old `HouseFoundingPanel` (#1884
+ * (`FamilyPathSection`) in place of the old `HouseDefiningPanel` (#1884
  * Phase D, retired outright by Task 6). Shares the staff Almanach's
  * `.almanach` chassis (plates F-I onward mirror plates S-I/S-II's
- * three-column grid) but every read here is founder-scoped
- * (`useLadder(realmId, 'founder')`, the realms/charter/land-shapes routes
+ * three-column grid) but every read here is definer-scoped
+ * (`useLadder(realmId, DEFINER_LADDER_MODE)`, the realms/charter/land-shapes routes
  * Plan B Task 3 opens to any authenticated player) and every write stays in
- * the browser (`useFounderDraft`) until the Record step files the nested
+ * the browser (`useDefinerDraft`) until the Record step files the nested
  * claim (Task 3's `POST .../house-claim/`).
  *
- * `SeatPicker`, the `document/FamilyChapter` `FounderFamilyChapter` mounts,
- * and every Task 6 chapter (`FounderLandsLeaf`/`FounderEstateLeaf`/
- * `FounderRecord`) each render their own `<main className="chapter">` —
- * `FounderHouseChapter` set that precedent (Task 5); this shell's own
+ * `SeatPicker`, the `document/FamilyChapter` `DefinerFamilyChapter` mounts,
+ * and every Task 6 chapter (`DefinerLandsLeaf`/`DefinerEstateLeaf`/
+ * `DefinerRecord`) each render their own `<main className="chapter">` —
+ * `DefinerHouseChapter` set that precedent (Task 5); this shell's own
  * `<main>` wrapper is used ONLY for `SeatPicker` (which does not self-wrap)
  * and the "resolving the template" fallback, never doubled up around a
  * chapter that already provides one.
@@ -26,7 +26,7 @@ import type { CharacterDraft } from '@/character-creation/types';
 
 import { Crumbs } from '../shared/Crumbs';
 import '../almanach.css';
-import { FOUNDER_CRUMB, STATES, houseHeading } from '../copy';
+import { DEFINER_CRUMB, STATES, houseHeading } from '../copy';
 import {
   crownOrRootSwornTo,
   defaultPressedTier,
@@ -34,40 +34,40 @@ import {
   unclaimedForTier,
 } from '../ladder/tree';
 import { useCharter, useLadder, useRealms } from '../queries';
-import type { LadderRow } from '../types';
+import { DEFINER_LADDER_MODE, type LadderRow } from '../types';
 
-import { useFounderDraft } from './founderDraft';
-import { FounderEstateLeaf } from './FounderEstateLeaf';
-import { FounderFamilyChapter } from './FounderFamilyChapter';
-import { FounderHouseChapter } from './FounderHouseChapter';
-import { FounderLandsLeaf } from './FounderLandsLeaf';
-import { FounderRecord } from './FounderRecord';
+import { useDefinerDraft } from './definerDraft';
+import { DefinerEstateLeaf } from './DefinerEstateLeaf';
+import { DefinerFamilyChapter } from './DefinerFamilyChapter';
+import { DefinerHouseChapter } from './DefinerHouseChapter';
+import { DefinerLandsLeaf } from './DefinerLandsLeaf';
+import { DefinerRecord } from './DefinerRecord';
 import { RecordSoFar } from './RecordSoFar';
 import { SeatPicker } from './SeatPicker';
 import { SubmittedPlate } from './SubmittedPlate';
 import {
-  FOUNDER_CONTENTS,
+  DEFINER_CONTENTS,
   grantsOf,
   landBaseLine,
   landFactsOf,
   permittedRank,
-  type FounderStep,
+  type DefinerStep,
 } from './steps';
 import { urls } from '@/utils/urls';
 
-/** No name field reaches these founder components yet (`CharacterDraft`
- * carries none) — every chapter that needs the founder's own display name
- * uses this same literal, matching `FounderHouseChapter`'s own disclosed
+/** No name field reaches these definer components yet (`CharacterDraft`
+ * carries none) — every chapter that needs the definer's own display name
+ * uses this same literal, matching `DefinerHouseChapter`'s own disclosed
  * gap (see its doc comment and the Task 5 report). */
 const YOU_NAME = 'Given name';
 
-const STEP_ORDER: FounderStep[] = ['seat', 'house', 'family', 'land', 'estate', 'record'];
+const STEP_ORDER: DefinerStep[] = ['seat', 'house', 'family', 'land', 'estate', 'record'];
 
-/** Whether `step` is at or past `target` in the founder's fixed chapter
+/** Whether `step` is at or past `target` in the definer's fixed chapter
  * order — the record rail's own step-gated rows (quiddity/you/the land/the
  * estate only appear once their chapter is reached, plates F-II/F-III's
  * `.todo` rows becoming real entries chapter by chapter). */
-function atOrPast(step: FounderStep, target: FounderStep): boolean {
+function atOrPast(step: DefinerStep, target: DefinerStep): boolean {
   return STEP_ORDER.indexOf(step) >= STEP_ORDER.indexOf(target);
 }
 
@@ -102,7 +102,7 @@ function childSeatsUnclaimed(rows: LadderRow[], parentTitleId: number): string {
 }
 
 /** "the estate" record line (`<name> · <capital>`), or `''` before the
- * founder has named an estate — no capital name known yet reads as the
+ * definer has named an estate — no capital name known yet reads as the
  * bare estate name rather than a trailing " · ". */
 function estateLineOf(estateName: string, capitalName: string | undefined): string {
   if (estateName === '') return '';
@@ -110,7 +110,7 @@ function estateLineOf(estateName: string, capitalName: string | undefined): stri
   return estateName;
 }
 
-/** What the founder has answered on the template's charter questions, for the
+/** What the definer has answered on the template's charter questions, for the
  * record rail and the review page (plates F-II and F-VI): the chosen names across
  * every question, under the question's own name when there is one question and
  * "charter" when there are several (#5110: a realm's question is not always a
@@ -227,7 +227,7 @@ function LiegeRealmAside({
   );
 }
 
-export function FounderAlmanach({ draft }: { draft: CharacterDraft }) {
+export function DefinerAlmanach({ draft }: { draft: CharacterDraft }) {
   const { data: claim } = useHouseClaim(draft.id);
   const { data: realmsPayload } = useRealms();
   const realms = realmsPayload?.results ?? [];
@@ -240,18 +240,18 @@ export function FounderAlmanach({ draft }: { draft: CharacterDraft }) {
     removeKin,
     setLand,
     reset,
-  } = useFounderDraft(draft.id);
+  } = useDefinerDraft(draft.id);
 
   const effectiveRealmId = fd.realm_id ?? draft.selected_area?.realm_id ?? realms[0]?.id ?? null;
-  const [step, setStep] = useState<FounderStep>(fd.title_id != null ? 'house' : 'seat');
+  const [step, setStep] = useState<DefinerStep>(fd.title_id != null ? 'house' : 'seat');
   const [justSubmitted, setJustSubmitted] = useState<HouseClaimStatus | null>(null);
-  // Which barony's own page `FounderLandsLeaf` has disclosed — lifted up
+  // Which barony's own page `DefinerLandsLeaf` has disclosed — lifted up
   // here (rather than kept as that leaf's own internal state) so the
   // contents rail's nested chain sub-list (below) can open one from
   // outside the leaf, not just from the leaf's own table-row toggle.
   const [openBaronyId, setOpenBaronyId] = useState<number | null>(null);
 
-  const { data: ladderPayload } = useLadder(effectiveRealmId, 'founder');
+  const { data: ladderPayload } = useLadder(effectiveRealmId, DEFINER_LADDER_MODE);
   const rows = ladderPayload?.rows ?? [];
   const unclaimedByTier = ladderPayload?.unclaimed_by_tier ?? {};
   const { data: charter } = useCharter(effectiveRealmId);
@@ -304,7 +304,7 @@ export function FounderAlmanach({ draft }: { draft: CharacterDraft }) {
   // The Seat step's own row selection (fix round 1, Finding 2): defaults to
   // the shallowest root row (matches plate F-I's own `.sel` on Fervor, and
   // `AlmanachPage.tsx`'s `RealmLadderPage` fallback convention) until the
-  // founder picks or claims a different rung.
+  // definer picks or claims a different rung.
   const [selectedTitleId, setSelectedTitleId] = useState<number | null>(null);
   const selectedRow =
     (selectedTitleId != null ? rows.find((row) => row.title_id === selectedTitleId) : undefined) ??
@@ -371,7 +371,7 @@ export function FounderAlmanach({ draft }: { draft: CharacterDraft }) {
     switch (step) {
       case 'house':
         return (
-          <FounderHouseChapter
+          <DefinerHouseChapter
             draft={fd}
             set={set}
             template={template}
@@ -384,7 +384,7 @@ export function FounderAlmanach({ draft }: { draft: CharacterDraft }) {
         );
       case 'family':
         return (
-          <FounderFamilyChapter
+          <DefinerFamilyChapter
             draft={fd}
             set={set}
             addKin={addKin}
@@ -397,7 +397,7 @@ export function FounderAlmanach({ draft }: { draft: CharacterDraft }) {
         );
       case 'land':
         return (
-          <FounderLandsLeaf
+          <DefinerLandsLeaf
             draft={fd}
             setLand={setLand}
             rows={rows}
@@ -409,7 +409,7 @@ export function FounderAlmanach({ draft }: { draft: CharacterDraft }) {
         );
       case 'estate':
         return (
-          <FounderEstateLeaf
+          <DefinerEstateLeaf
             draft={fd}
             set={set}
             realmId={effectiveRealmId}
@@ -418,7 +418,7 @@ export function FounderAlmanach({ draft }: { draft: CharacterDraft }) {
         );
       case 'record':
         return (
-          <FounderRecord
+          <DefinerRecord
             draft={fd}
             characterDraftId={draft.id}
             template={template}
@@ -476,9 +476,9 @@ export function FounderAlmanach({ draft }: { draft: CharacterDraft }) {
   return (
     <div className="almanach">
       <div className="bar">
-        <Crumbs trail={FOUNDER_CRUMB.map((crumb) => ({ label: crumb }))} />
+        <Crumbs trail={DEFINER_CRUMB.map((crumb) => ({ label: crumb }))} />
         <span className="right">
-          <span className="mode">founder</span>
+          <span className="mode">defining</span>
         </span>
       </div>
       <div
@@ -486,7 +486,7 @@ export function FounderAlmanach({ draft }: { draft: CharacterDraft }) {
         style={step === 'record' ? { gridTemplateColumns: '13rem minmax(0,1fr)' } : undefined}
       >
         <aside className="contents">
-          {FOUNDER_CONTENTS.map((group, index) => (
+          {DEFINER_CONTENTS.map((group, index) => (
             // "Holdings" repeats as a group label (two distinct `.mv` blocks per
             // the plate); index disambiguates the key since the list is static.
             <div className="mv" key={`${group.label}-${index}`}>

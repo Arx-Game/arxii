@@ -1,24 +1,24 @@
 /**
- * FounderEstateLeaf (#3983 Plan B Task 6, plate F-V "The Estate") — the
+ * DefinerEstateLeaf (#3983 Plan B Task 6, plate F-V "The Estate") — the
  * house's residence in the realm's capital: a name input, district/rooms as
  * labeled dashes (both staff-set on review/the grid phase per the plate's
  * own caption — nothing here can author either), and a prose textarea.
- * Every field writes straight to the founder draft (`set`), same as
- * `FounderHouseChapter` — no per-field Save, only the savebar's Next.
+ * Every field writes straight to the definer draft (`set`), same as
+ * `DefinerHouseChapter` — no per-field Save, only the savebar's Next.
  */
 import { DISTRICT } from '../copy';
 import { useCharter } from '../queries';
 
-import type { FounderDraft, UseFounderDraftResult } from './founderDraft';
+import type { DefinerDraft, UseDefinerDraftResult } from './definerDraft';
 
-export interface FounderEstateLeafProps {
-  draft: FounderDraft;
-  set: UseFounderDraftResult['set'];
+export interface DefinerEstateLeafProps {
+  draft: DefinerDraft;
+  set: UseDefinerDraftResult['set'];
   realmId: number;
   onNext: () => void;
 }
 
-export function FounderEstateLeaf({ draft, set, realmId, onNext }: FounderEstateLeafProps) {
+export function DefinerEstateLeaf({ draft, set, realmId, onNext }: DefinerEstateLeafProps) {
   const { data: charter } = useCharter(realmId);
 
   return (
@@ -28,9 +28,9 @@ export function FounderEstateLeaf({ draft, set, realmId, onNext }: FounderEstate
       </h3>
       <div className="row3">
         <div className="field">
-          <label htmlFor="founder-estate-name">name</label>
+          <label htmlFor="definer-estate-name">name</label>
           <input
-            id="founder-estate-name"
+            id="definer-estate-name"
             type="text"
             value={draft.estate_name}
             onChange={(event) => set('estate_name', event.target.value)}
@@ -50,9 +50,9 @@ export function FounderEstateLeaf({ draft, set, realmId, onNext }: FounderEstate
         </div>
       </div>
       <div className="field">
-        <label htmlFor="founder-estate-prose">the estate, in your words</label>
+        <label htmlFor="definer-estate-prose">the estate, in your words</label>
         <textarea
-          id="founder-estate-prose"
+          id="definer-estate-prose"
           className="prose"
           value={draft.estate_description}
           onChange={(event) => set('estate_description', event.target.value)}

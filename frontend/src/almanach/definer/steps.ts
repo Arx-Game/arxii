@@ -1,9 +1,9 @@
 /**
- * Founder Almanach step/tier helpers (#3983 Plan B Task 4). `TIER_RANK`
+ * Definer Almanach step/tier helpers (#3983 Plan B Task 4). `TIER_RANK`
  * mirrors `ladder/tree.ts`'s `TIER_ORDER` (which itself mirrors
  * `world.societies.houses.constants.TitleTier`, #3091) as a numeric rank —
  * the Claim gate on `SeatPicker`'s trailing column compares a row's tier
- * rank against the founder's Upbringing ceiling
+ * rank against the definer's Upbringing ceiling
  * (`OriginTemplate.max_claim_tier`). Duplicated here rather than exported
  * from `ladder/tree.ts` (that file is Plan A Task 8's, outside this task's
  * file scope) — six literal entries, unlikely to drift since `TitleTier`
@@ -12,7 +12,7 @@
 import { STATES } from '../copy';
 import type { LadderRow } from '../types';
 
-export type FounderStep = 'seat' | 'house' | 'family' | 'land' | 'estate' | 'record';
+export type DefinerStep = 'seat' | 'house' | 'family' | 'land' | 'estate' | 'record';
 
 /** Shallowest (biggest) tier ranks highest, mirroring `TIER_ORDER`'s order. */
 export const TIER_RANK: Record<string, number> = {
@@ -25,7 +25,7 @@ export const TIER_RANK: Record<string, number> = {
 };
 
 /**
- * The founder's Claim ceiling as a rank number: a blank `max_claim_tier`
+ * The definer's Claim ceiling as a rank number: a blank `max_claim_tier`
  * (no Upbringing restriction, or a fixture built before Task 3 wires the
  * field up) permits every tier — 99 sits above every real `TIER_RANK` value.
  */
@@ -34,21 +34,21 @@ export function permittedRank(maxClaimTier: string | undefined): number {
   return TIER_RANK[maxClaimTier] ?? 99;
 }
 
-/** Whether `row`'s own tier is at or under the founder's Claim ceiling. */
+/** Whether `row`'s own tier is at or under the definer's Claim ceiling. */
 export function withinClaimGate(row: LadderRow, permitted: number): boolean {
   return (TIER_RANK[row.tier] ?? 0) <= permitted;
 }
 
-/** One chapter entry inside a Founder Almanach contents-rail group
- * (`FounderContentsGroup.entries`) — `step` the chapter it opens, `label`
+/** One chapter entry inside a Definer Almanach contents-rail group
+ * (`DefinerContentsGroup.entries`) — `step` the chapter it opens, `label`
  * the `<li>` text. */
-export interface FounderContentsEntry {
-  step: FounderStep;
+export interface DefinerContentsEntry {
+  step: DefinerStep;
   label: string;
 }
 
 /**
- * One `.mv` block of the Founder Almanach's contents rail (plates F-I
+ * One `.mv` block of the Definer Almanach's contents rail (plates F-I
  * onward `.contents`) — `label` is the block's own `.mv .label` heading.
  * The plate carries THREE `.mv` blocks, not two: "Holdings" appears twice,
  * split by the "House" block between them (Holdings›Seat, then
@@ -57,12 +57,12 @@ export interface FounderContentsEntry {
  * Land/Estate ahead of House/Family. A literal list of groups, one per
  * plate `.mv`, makes that bug structurally impossible to reintroduce.
  */
-export interface FounderContentsGroup {
+export interface DefinerContentsGroup {
   label: string;
-  entries: FounderContentsEntry[];
+  entries: DefinerContentsEntry[];
 }
 
-export const FOUNDER_CONTENTS: FounderContentsGroup[] = [
+export const DEFINER_CONTENTS: DefinerContentsGroup[] = [
   { label: 'Holdings', entries: [{ step: 'seat', label: 'The Seat' }] },
   {
     label: 'House',
@@ -129,13 +129,13 @@ export function grantsOf(rows: LadderRow[], titleId: number): LadderRow[] {
  * `comes_with` (or the claimed row itself, when the claim IS a barony: a
  * bare barony claim has no internal chain member below it and is its own
  * seat, `comes_with === ''` like any other top row). */
-export interface FounderLandFacts {
+export interface DefinerLandFacts {
   topRow: LadderRow;
   baronies: LadderRow[];
   seatBarony: LadderRow | null;
 }
 
-export function landFactsOf(rows: LadderRow[], titleId: number): FounderLandFacts | null {
+export function landFactsOf(rows: LadderRow[], titleId: number): DefinerLandFacts | null {
   const grants = grantsOf(rows, titleId);
   const topRow = grants[0];
   if (!topRow) return null;
@@ -152,15 +152,15 @@ export function landFactsOf(rows: LadderRow[], titleId: number): FounderLandFact
 /** "the land" record line's own base clause (#3983 Plan B Task 6, plates
  * F-IV/F-VI's `.sofar`/`.val` rows): `<top> · <n> baronies · seat <name>,
  * <hall>`. Shared between `RecordSoFar`'s abbreviated line and
- * `FounderRecord`'s own fuller one (which appends land shapes/produces) so
+ * `DefinerRecord`'s own fuller one (which appends land shapes/produces) so
  * the two never drift on the shared prefix. */
 export function landBaseLine(
-  facts: FounderLandFacts,
+  facts: DefinerLandFacts,
   lands: Record<number, { hall_name: string }>
 ): string {
   // A missing seat barony and a present-but-undefined one both print
   // "Undefined" — the two only diverge in the barony TABLE's own richer
-  // three-way rendering (`FounderLandsLeaf`'s `rungCell`), not in this
+  // three-way rendering (`DefinerLandsLeaf`'s `rungCell`), not in this
   // plain-string line.
   const seatName =
     facts.seatBarony && facts.seatBarony.is_defined ? facts.seatBarony.name : 'Undefined';

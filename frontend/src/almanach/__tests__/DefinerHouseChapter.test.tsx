@@ -1,7 +1,7 @@
 /**
- * FounderHouseChapter (#3983 Plan B Task 5, plate F-II) — name validated
+ * DefinerHouseChapter (#3983 Plan B Task 5, plate F-II) — name validated
  * live against the template's `name_pattern`, the styled-name gloss
- * updating as the founder types, the Quiddity's single-pick toggle
+ * updating as the definer types, the Quiddity's single-pick toggle
  * (`max_picks: 1` replaces rather than adds), and a principle axis's range
  * input windowed to the template's own min/max.
  */
@@ -12,8 +12,8 @@ import { vi } from 'vitest';
 
 import type { HouseTemplateOption } from '@/character-creation/api';
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
-import { FounderHouseChapter } from '../founder/FounderHouseChapter';
-import type { FounderDraft, UseFounderDraftResult } from '../founder/founderDraft';
+import { DefinerHouseChapter } from '../definer/DefinerHouseChapter';
+import type { DefinerDraft, UseDefinerDraftResult } from '../definer/definerDraft';
 
 vi.mock('../queries', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../queries')>();
@@ -30,7 +30,7 @@ vi.mock('../queries', async (importOriginal) => {
   };
 });
 
-function baseDraft(): FounderDraft {
+function baseDraft(): DefinerDraft {
   return {
     realm_id: 1,
     title_id: 12,
@@ -98,16 +98,16 @@ function template(overrides: Partial<HouseTemplateOption> = {}): HouseTemplateOp
   } as HouseTemplateOption;
 }
 
-/** A small stateful harness — `FounderHouseChapter` is fully controlled by
+/** A small stateful harness — `DefinerHouseChapter` is fully controlled by
  * `draft`/`set`, so the styled-name gloss only "updates as typed" when the
  * caller actually re-renders with the patched draft, exactly as the real
- * `useFounderDraft` hook would. */
-function Harness({ initial, tpl }: { initial: FounderDraft; tpl: HouseTemplateOption }) {
+ * `useDefinerDraft` hook would. */
+function Harness({ initial, tpl }: { initial: DefinerDraft; tpl: HouseTemplateOption }) {
   const [draft, setDraft] = useState(initial);
-  const set: UseFounderDraftResult['set'] = (key, value) =>
+  const set: UseDefinerDraftResult['set'] = (key, value) =>
     setDraft((prev) => ({ ...prev, [key]: value }));
   return (
-    <FounderHouseChapter
+    <DefinerHouseChapter
       draft={draft}
       set={set}
       template={tpl}
@@ -186,7 +186,7 @@ test('a day of remembrance is added, written and removed on the draft (#4206)', 
   renderWithProviders(<Harness initial={baseDraft()} tpl={template()} />);
 
   await userEvent.click(screen.getByRole('button', { name: 'Add a day of remembrance' }));
-  const name = screen.getByLabelText('name', { selector: '#founder-house-observance-0-name' });
+  const name = screen.getByLabelText('name', { selector: '#definer-house-observance-0-name' });
   await userEvent.type(name, 'Founding Night');
   const month = screen.getByLabelText('month');
   await userEvent.clear(month);

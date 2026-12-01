@@ -1,7 +1,7 @@
 /**
- * Founder Almanach browser draft (#3983 Plan B Task 4) — the founder's whole
+ * Definer Almanach browser draft (#3983 Plan B Task 4) — the definer's whole
  * house-claim journey (Seat, House, Family, Land, Estate) kept in
- * localStorage as the player fills it in across the founder chapters (Tasks
+ * localStorage as the player fills it in across the definer chapters (Tasks
  * 5-6 build the House/Family/Land/Estate forms on top of this state; this
  * shell just needs somewhere durable to put the picks). Mirrors
  * `world-builder/document/useDraft.ts`'s localStorage discipline: every
@@ -18,7 +18,7 @@ import type {
 } from '@/character-creation/api';
 import type { ClaimKinRelation } from '@/character-creation/types';
 
-export interface FounderKin {
+export interface DefinerKin {
   key: string;
   name: string;
   relation: ClaimKinRelation;
@@ -30,7 +30,7 @@ export interface FounderKin {
   is_household: boolean;
 }
 
-export interface FounderLand {
+export interface DefinerLand {
   title_id: number;
   land_name: string;
   description: string;
@@ -38,7 +38,7 @@ export interface FounderLand {
   land_shape_names: string[];
 }
 
-export interface FounderDraft {
+export interface DefinerDraft {
   realm_id: number | null;
   title_id: number | null;
   template_id: number | null;
@@ -51,15 +51,15 @@ export interface FounderDraft {
   principles: Record<string, number>;
   founder_relation: ClaimKinRelation;
   founder_is_heir: boolean;
-  kin: FounderKin[];
-  lands: Record<number, FounderLand>;
+  kin: DefinerKin[];
+  lands: Record<number, DefinerLand>;
   estate_name: string;
   estate_description: string;
   /** The house's days of remembrance (#4206), written on the House chapter. */
   observances: ClaimObservanceDraft[];
 }
 
-function emptyDraft(): FounderDraft {
+function emptyDraft(): DefinerDraft {
   return {
     realm_id: null,
     title_id: null,
@@ -81,21 +81,23 @@ function emptyDraft(): FounderDraft {
   };
 }
 
+// The key keeps its old `founder` spelling on purpose: renaming it would orphan every
+// in-progress browser draft a player has saved (ADR-0314).
 function draftKey(draftId: number): string {
   return `almanach-founder-${draftId}`;
 }
 
-function readFounderDraft(draftId: number): FounderDraft {
+function readDefinerDraft(draftId: number): DefinerDraft {
   try {
     const raw = window.localStorage.getItem(draftKey(draftId));
     if (!raw) return emptyDraft();
-    return { ...emptyDraft(), ...(JSON.parse(raw) as Partial<FounderDraft>) };
+    return { ...emptyDraft(), ...(JSON.parse(raw) as Partial<DefinerDraft>) };
   } catch {
     return emptyDraft();
   }
 }
 
-function writeFounderDraft(draftId: number, draft: FounderDraft): void {
+function writeDefinerDraft(draftId: number, draft: DefinerDraft): void {
   try {
     window.localStorage.setItem(draftKey(draftId), JSON.stringify(draft));
   } catch {
@@ -103,7 +105,7 @@ function writeFounderDraft(draftId: number, draft: FounderDraft): void {
   }
 }
 
-function removeFounderDraft(draftId: number): void {
+function removeDefinerDraft(draftId: number): void {
   try {
     window.localStorage.removeItem(draftKey(draftId));
   } catch {
@@ -119,13 +121,13 @@ function nextKinKey(): string {
   return `kin-${Date.now()}-${kinSeq}`;
 }
 
-export interface UseFounderDraftResult {
-  draft: FounderDraft;
-  set: <K extends keyof FounderDraft>(k: K, v: FounderDraft[K]) => void;
-  addKin: (k: Omit<FounderKin, 'key'>) => void;
-  updateKin: (key: string, patch: Partial<FounderKin>) => void;
+export interface UseDefinerDraftResult {
+  draft: DefinerDraft;
+  set: <K extends keyof DefinerDraft>(k: K, v: DefinerDraft[K]) => void;
+  addKin: (k: Omit<DefinerKin, 'key'>) => void;
+  updateKin: (key: string, patch: Partial<DefinerKin>) => void;
   removeKin: (key: string) => void;
-  setLand: (titleId: number, patch: Partial<FounderLand>) => void;
+  setLand: (titleId: number, patch: Partial<DefinerLand>) => void;
   reset: () => void;
 }
 
@@ -133,37 +135,37 @@ export interface UseFounderDraftResult {
  * useDraft.ts`) — there's no server value to fall back to; a fresh draft
  * starts empty and is built up entirely client-side until the review step
  * (Task 6) submits it. */
-export function useFounderDraft(draftId: number): UseFounderDraftResult {
-  const [draft, setDraftState] = useState<FounderDraft>(() => readFounderDraft(draftId));
+export function useDefinerDraft(draftId: number): UseDefinerDraftResult {
+  const [draft, setDraftState] = useState<DefinerDraft>(() => readDefinerDraft(draftId));
   // The latest draft, independent of React's render cycle: two mutators
   // called back to back in one handler (a claim writes title, realm and
   // template together) must each build on the other's result, not on the
   // `draft` value captured when the handler started.
-  const latest = useRef<FounderDraft>(draft);
+  const latest = useRef<DefinerDraft>(draft);
 
   useEffect(() => {
-    const fresh = readFounderDraft(draftId);
+    const fresh = readDefinerDraft(draftId);
     latest.current = fresh;
     setDraftState(fresh);
     // Only re-sync when the draft identity changes.
   }, [draftId]);
 
-  const persist = (build: (current: FounderDraft) => FounderDraft) => {
+  const persist = (build: (current: DefinerDraft) => DefinerDraft) => {
     const next = build(latest.current);
     latest.current = next;
     setDraftState(next);
-    writeFounderDraft(draftId, next);
+    writeDefinerDraft(draftId, next);
   };
 
-  const set = <K extends keyof FounderDraft>(k: K, v: FounderDraft[K]) => {
+  const set = <K extends keyof DefinerDraft>(k: K, v: DefinerDraft[K]) => {
     persist((current) => ({ ...current, [k]: v }));
   };
 
-  const addKin = (k: Omit<FounderKin, 'key'>) => {
+  const addKin = (k: Omit<DefinerKin, 'key'>) => {
     persist((current) => ({ ...current, kin: [...current.kin, { ...k, key: nextKinKey() }] }));
   };
 
-  const updateKin = (key: string, patch: Partial<FounderKin>) => {
+  const updateKin = (key: string, patch: Partial<DefinerKin>) => {
     persist((current) => ({
       ...current,
       kin: current.kin.map((kin) => (kin.key === key ? { ...kin, ...patch } : kin)),
@@ -174,9 +176,9 @@ export function useFounderDraft(draftId: number): UseFounderDraftResult {
     persist((current) => ({ ...current, kin: current.kin.filter((kin) => kin.key !== key) }));
   };
 
-  const setLand = (titleId: number, patch: Partial<FounderLand>) => {
+  const setLand = (titleId: number, patch: Partial<DefinerLand>) => {
     persist((current) => {
-      const existing: FounderLand = current.lands[titleId] ?? {
+      const existing: DefinerLand = current.lands[titleId] ?? {
         title_id: titleId,
         land_name: '',
         description: '',
@@ -188,7 +190,7 @@ export function useFounderDraft(draftId: number): UseFounderDraftResult {
   };
 
   const reset = () => {
-    removeFounderDraft(draftId);
+    removeDefinerDraft(draftId);
     const empty = emptyDraft();
     latest.current = empty;
     setDraftState(empty);
@@ -198,13 +200,13 @@ export function useFounderDraft(draftId: number): UseFounderDraftResult {
 }
 
 /**
- * The founder's whole draft as the nested claim-submission payload (Plan B
+ * The definer's whole draft as the nested claim-submission payload (Plan B
  * Task 3's `POST /api/character-creation/drafts/{id}/house-claim/` body,
- * Task 6's review step calls this). `FounderKin` carries no `basis` field
+ * Task 6's review step calls this). `DefinerKin` carries no `basis` field
  * yet — Task 4's shell has no UI for a household position's basis text —
  * so every kin row submits `basis: ''` until a later task adds one.
  */
-export function toClaimPayload(d: FounderDraft, template: HouseTemplateOption): HouseClaimPayload {
+export function toClaimPayload(d: DefinerDraft, template: HouseTemplateOption): HouseClaimPayload {
   const patronQuestion = template.charter_questions.find((question) => question.sets_patron);
   return {
     title: d.title_id ?? 0,

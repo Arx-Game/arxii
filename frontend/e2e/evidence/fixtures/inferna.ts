@@ -15,7 +15,7 @@ import type { components } from '@/generated/api';
  *
  * `buildLadderRows(fervorHeld)` produces both the S-I/F-I ladder (Fervor
  * still unclaimed) and the F-I b ladder (Fervor+Arsura held by the
- * founder's own newly named house, `CANDELA_HOUSE_NAME`) from one shared
+ * definer's own newly named house, `CANDELA_HOUSE_NAME`) from one shared
  * shape, since the two payloads differ only in Fervor's own chain — see the
  * module doc on `buildLadderRows` below.
  */
@@ -24,10 +24,10 @@ export const REALM_ID = 40;
 
 export const PIROPA_HOUSE_ID = 500;
 export const SOLANO_HOUSE_ID = 501;
-/** The house name the founder journey (F-II onward) claims — matches
- * `founder.html`'s own worked example so the founder screenshots read as
+/** The house name the definer journey (F-II onward) claims — matches
+ * `founder.html`'s own worked example so the definer screenshots read as
  * the same story as the staff ones. Not pre-seeded as a house row; it only
- * exists once the founder names it in `FounderHouseChapter`. */
+ * exists once the definer names it in `DefinerHouseChapter`. */
 export const CANDELA_HOUSE_NAME = 'Candela';
 
 // Vampa's own chain (held outright by Piropa).
@@ -43,7 +43,7 @@ const ESTIO = 311;
 const SEAWATCH = 312;
 const CANICULA = 313;
 
-// Fervor's own unclaimed chain (claimed by the founder as "Candela").
+// Fervor's own unclaimed chain (claimed by the definer as "Candela").
 export const FERVOR = 320;
 const ARSURA = 321;
 const ASCUA = 322;
@@ -66,7 +66,7 @@ export const REALM: components['schemas']['AlmanachRealm'] = {
 
 /** `/api/almanach/realms/{id}/charter/` (`RealmCharter`, `almanach/types.ts`)
  * — the realm's blank-floor particle/succession/quiddity-prompt trio the
- * staff record rail (S-I) and every founder chapter (F-I's aside, F-II's
+ * staff record rail (S-I) and every definer chapter (F-I's aside, F-II's
  * name preview, F-V's capital) read. Matches `staff.html`'s own realm
  * charter box and `founder.html:f2`'s quiddity prompt paragraph verbatim. */
 export const CHARTER = {
@@ -111,7 +111,7 @@ export const ALL_HOUSES: components['schemas']['AlmanachHouseSummary'][] = [
 
 /**
  * The realm ladder (#3983 evidence harness), shared by the staff `?for=staff`
- * read (S-I/S-II) and the founder `?for=founder` read (F-I/F-I b) — the two
+ * read (S-I/S-II) and the definer `?for=founder` read (F-I/F-I b) — the two
  * modes differ only in server-side permission, never in row shape. Pass
  * `fervorHeld: true` for the F-I b screen (plate `f1b`): Fervor and its
  * bundled seat county Arsura flip to `state: 'Held'`, `house_name:

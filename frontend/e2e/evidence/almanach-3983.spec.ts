@@ -14,7 +14,7 @@ import {
   buildLadderRows,
   buildPiropaDocument,
 } from './fixtures/inferna';
-import { CLAIMABLE_TITLES, DRAFT_ID, buildDraft } from './fixtures/founder';
+import { CLAIMABLE_TITLES, DRAFT_ID, buildDraft } from './fixtures/definer';
 
 /**
  * Review evidence for the Almanach de Catenys (#3983): renders every
@@ -26,9 +26,9 @@ import { CLAIMABLE_TITLES, DRAFT_ID, buildDraft } from './fixtures/founder';
  * and the fixture-vs-live boundary.
  *
  * Everything behind `/api/` is a fixture (`./fixtures/inferna`,
- * `./fixtures/founder`, hand-copied rather than imported at runtime from
+ * `./fixtures/definer`, hand-copied rather than imported at runtime from
  * `@/almanach/...` — standalone Playwright spec convention, matches
- * `game-entry.spec.ts`/`almanach-founder.spec.ts`); the pages, routes,
+ * `game-entry.spec.ts`/`almanach-definer.spec.ts`); the pages, routes,
  * components, CSS and production build are the real app. Names/counts are
  * lifted from `staff.html`/`founder.html`'s own worked example (House
  * Piropa crowns Inferna; House Solano holds Ardor; the duchy Fervor sits
@@ -93,7 +93,7 @@ async function assertSavebarNote(page: Page, note: string): Promise<void> {
 }
 
 /**
- * Every interaction in the founder journey is a real pointer click with
+ * Every interaction in the definer journey is a real pointer click with
  * Playwright's actionability checks. The first evidence run found two app
  * defects here (the spread overflowing into the record rail, and a claim that
  * lost its title and realm); both were fixed in 0b43bf647, and this harness
@@ -188,14 +188,14 @@ async function installStaffRoutes(
 }
 
 /**
- * Founder Almanach routes (F-I to F-VI): a CG draft already at Lineage
- * stage 3 with a house-founding Upbringing, the founder-scoped realm/
+ * Definer Almanach routes (F-I to F-VI): a CG draft already at Lineage
+ * stage 3 with a house-defining Upbringing, the definer-scoped realm/
  * ladder/charter/land-shapes reads, the claimable Fervor title + template,
  * and the nested house-claim GET/POST. `fervorHeld` swaps in the F-I b
  * ladder (Fervor+Arsura already held by "Candela"). Mirrors
- * `almanach-founder.spec.ts`'s own fixture/mock shape (Task 7).
+ * `almanach-definer.spec.ts`'s own fixture/mock shape (Task 7).
  */
-async function installFounderRoutes(
+async function installDefinerRoutes(
   page: Page,
   options: { fervorHeld?: boolean } = {}
 ): Promise<void> {
@@ -442,7 +442,7 @@ test.describe('Almanach de Catenys — staff', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Founder journey (plates F-I to F-VI)
+// Definer journey (plates F-I to F-VI)
 // ---------------------------------------------------------------------------
 
 async function gotoDefineHouse(page: Page): Promise<void> {
@@ -456,16 +456,16 @@ async function claimFervor(page: Page): Promise<void> {
   // fields together).
   await gotoDefineHouse(page);
   await page.getByRole('button', { name: 'Claim Fervor' }).click();
-  await expect(page.locator('#founder-house-name')).toBeVisible();
+  await expect(page.locator('#definer-house-name')).toBeVisible();
 }
 
 async function fillHouseChapter(page: Page): Promise<void> {
-  await page.locator('#founder-house-name').fill('Candela');
-  await page.locator('#founder-house-words').fill('Iron and Ash');
-  await page.locator('#founder-house-colors').fill('Jet and gold');
-  await page.locator('#founder-house-sigil').fill('A black tower wreathed in flame.');
+  await page.locator('#definer-house-name').fill('Candela');
+  await page.locator('#definer-house-words').fill('Iron and Ash');
+  await page.locator('#definer-house-colors').fill('Jet and gold');
+  await page.locator('#definer-house-sigil').fill('A black tower wreathed in flame.');
   await page
-    .locator('#founder-house-backstory')
+    .locator('#definer-house-backstory')
     .fill('A frontier duchy carved from ash and ambition.');
   await safeClick(page.locator('ul.entries li', { hasText: 'The Veiled' }).getByRole('button'));
 }
@@ -500,7 +500,7 @@ async function reachLand(page: Page): Promise<void> {
 async function reachEstate(page: Page): Promise<void> {
   await reachLand(page);
   await page
-    .locator('#founder-land-prose')
+    .locator('#definer-land-prose')
     .fill('Hill country and blackened stone, hard-won and harder held.');
   await safeClick(page.getByRole('button', { name: 'Next', exact: true }));
   await expect(page.getByRole('heading', { name: 'Estate' })).toBeVisible();
@@ -508,20 +508,20 @@ async function reachEstate(page: Page): Promise<void> {
 
 async function reachRecord(page: Page): Promise<void> {
   await reachEstate(page);
-  await page.locator('#founder-estate-name').fill('Casa Candela');
+  await page.locator('#definer-estate-name').fill('Casa Candela');
   await page
-    .locator('#founder-estate-prose')
+    .locator('#definer-estate-prose')
     .fill('A narrow house on a quiet street of Perdition.');
   await safeClick(page.getByRole('button', { name: 'Next', exact: true }));
   await expect(page.getByText('Submit for review')).toBeVisible();
 }
 
-test.describe('Almanach de Catenys — founder', () => {
+test.describe('Almanach de Catenys — definer', () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
   test('F-I the Seat', async ({ page }) => {
     const errors = trackErrors(page);
-    await installFounderRoutes(page);
+    await installDefinerRoutes(page);
     await gotoDefineHouse(page);
 
     await page.getByRole('button', { name: 'Select Fervor' }).click();
@@ -538,7 +538,7 @@ test.describe('Almanach de Catenys — founder', () => {
   test('F-I the Seat (phone)', async ({ page }) => {
     await page.setViewportSize({ width: 400, height: 900 });
     const errors = trackErrors(page);
-    await installFounderRoutes(page);
+    await installDefinerRoutes(page);
     await gotoDefineHouse(page);
 
     await page.screenshot({ path: evidencePath('f1-built-phone.png'), fullPage: true });
@@ -547,7 +547,7 @@ test.describe('Almanach de Catenys — founder', () => {
 
   test('F-I b after Fervor is held', async ({ page }) => {
     const errors = trackErrors(page);
-    await installFounderRoutes(page, { fervorHeld: true });
+    await installDefinerRoutes(page, { fervorHeld: true });
     await gotoDefineHouse(page);
 
     await page.getByRole('button', { name: 'Expand Solfatara' }).click();
@@ -561,7 +561,7 @@ test.describe('Almanach de Catenys — founder', () => {
 
   test('F-II the House', async ({ page }) => {
     const errors = trackErrors(page);
-    await installFounderRoutes(page);
+    await installDefinerRoutes(page);
     await claimFervor(page);
     await fillHouseChapter(page);
 
@@ -575,7 +575,7 @@ test.describe('Almanach de Catenys — founder', () => {
 
   test('F-III the Family', async ({ page }) => {
     const errors = trackErrors(page);
-    await installFounderRoutes(page);
+    await installDefinerRoutes(page);
     await reachFamily(page);
     await addConsortBornIntoSolano(page);
     await safeClick(page.getByRole('button', { name: 'Given name', exact: true }));
@@ -591,7 +591,7 @@ test.describe('Almanach de Catenys — founder', () => {
 
   test('F-IV the Land', async ({ page }) => {
     const errors = trackErrors(page);
-    await installFounderRoutes(page);
+    await installDefinerRoutes(page);
     await reachLand(page);
 
     await expect(page.getByRole('heading', { name: /^Fervor/, level: 4 })).toBeVisible();
@@ -605,7 +605,7 @@ test.describe('Almanach de Catenys — founder', () => {
 
   test('F-V the Estate', async ({ page }) => {
     const errors = trackErrors(page);
-    await installFounderRoutes(page);
+    await installDefinerRoutes(page);
     await reachEstate(page);
 
     await assertSavebarNote(page, DRAFT_NOTE);
@@ -617,7 +617,7 @@ test.describe('Almanach de Catenys — founder', () => {
 
   test('F-VI the Record', async ({ page }) => {
     const errors = trackErrors(page);
-    await installFounderRoutes(page);
+    await installDefinerRoutes(page);
     await reachRecord(page);
 
     await expect(page.getByRole('heading', { name: /^House Candela/ })).toBeVisible();
@@ -657,7 +657,7 @@ test.describe('Almanach de Catenys — plates (reference)', () => {
     }
   });
 
-  test('founder plates f1-f6', async ({ page }) => {
+  test('definer plates f1-f6', async ({ page }) => {
     await page.goto(`file://${path.join(PLATES_DIR, 'founder.html')}`);
     for (const id of ['f1', 'f1b', 'f2', 'f3', 'f4', 'f5', 'f6']) {
       await page.locator(`#${id} .mock`).screenshot({ path: evidencePath(`${id}-plate.png`) });

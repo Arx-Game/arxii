@@ -116,7 +116,7 @@
 }
 /* Character creation's own chapter layout (`.interview .chapter`, cg.css) is a
    two-column grid; inside the interview the Almanach's `main.chapter` matches
-   that selector too. Reset it so the founder's chapter is a plain column. */
+   that selector too. Reset it so the definer's chapter is a plain column. */
 .interview .almanach .chapter {
   display: block;
   grid-template-columns: none;
@@ -124,7 +124,7 @@
 }
 
 /* The Almanach also mounts inside character creation's reading column (the
-   founder's "Define a house"), where three railed columns do not fit: size the
+   definer's "Define a house"), where three railed columns do not fit: size the
    spread by its own container, not the viewport. Below 64rem the contents rail
    becomes a strip above a two-column chapter | record; below 44rem one column. */
 .almanach {
@@ -196,7 +196,7 @@
   font-size: 0.8rem;
   color: hsl(var(--muted-foreground));
 }
-/* The Founder Almanach's "The Land" entry nests the claimed chain (#3983
+/* The Definer Almanach's "The Land" entry nests the claimed chain (#3983
    Plan B Task 6 fix round 1, plate F-IV's own `.contents li ol`). */
 .almanach .contents li ol {
   margin-top: 0.15rem;
@@ -246,7 +246,7 @@
   font-size: 0.6em;
   color: hsl(var(--muted-foreground));
 }
-/* The Founder Almanach's tier-switch control (#3983 Plan B Task 4, plate
+/* The Definer Almanach's tier-switch control (#3983 Plan B Task 4, plate
    F-I's "Duchies" button) shares `.lnk`'s underline/font but drops the
    dropdown arrow the realm switcher keeps — matches the plate's own
    `.chapter h3 button.lnk.plain::after{content:none}` rule. */
@@ -558,8 +558,8 @@
 .almanach .record dd {
   margin: 0;
 }
-/* The founder Almanach's "record, so far" rail (#3983 Plan B Task 4, plates
-   F-II onward `.sofar`) — a running quote of the founder's own choices, a
+/* The definer Almanach's "record, so far" rail (#3983 Plan B Task 4, plates
+   F-II onward `.sofar`) — a running quote of the definer's own choices, a
    `.todo` entry for anything not reached yet. */
 .almanach .record .sofar {
   list-style: none;
@@ -680,7 +680,7 @@
   flex-wrap: wrap;
 }
 
-/* The founder House chapter's own Quiddity prompt (#3983 Plan B Task 5 fix
+/* The definer House chapter's own Quiddity prompt (#3983 Plan B Task 5 fix
    round 1, Finding I2, plate F-II's `.sub` line, `founder.html:75`) — the
    template's authored `charter_questions[0].prompt`, not chrome, so it gets
    its own italic/muted treatment rather than default paragraph styling. */
@@ -939,9 +939,9 @@
   height: 8px;
   background: hsl(var(--primary) / 0.42);
 }
-/* The founder House chapter's own principle sliders (#3983 Plan B Task 5,
+/* The definer House chapter's own principle sliders (#3983 Plan B Task 5,
    plate F-II) — a real `<input type="range">` sits over `.win`'s decorative
-   window so the founder can drag a value the template's own min/max
+   window so the definer can drag a value the template's own min/max
    constrains; the browser's default thumb stands in for the plate's static
    `.k` dot (a styling pass, not a mechanics gap — see the task report). */
 .almanach .range .track input[type='range'] {

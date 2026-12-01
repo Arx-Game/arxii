@@ -1,17 +1,17 @@
 /**
- * FounderFamilyChapter (#3983 Plan B Task 5, plate F-III "The Family") — the
- * founder's own kin tree, built from `founderFamilyShape` and rendered
+ * DefinerFamilyChapter (#3983 Plan B Task 5, plate F-III "The Family") — the
+ * definer's own kin tree, built from `definerFamilyShape` and rendered
  * through the shared `document/FamilyChapter` (its tree/household-band
  * markup, `AddKinDialog` wiring, and `PersonPanel` slot swapped for
- * `FounderPersonPanel` via `renderPanel`). Head-relative relation words
- * ("head of house"/"mother"/"consort"/…) and the founder's own status
+ * `DefinerPersonPanel` via `renderPanel`). Head-relative relation words
+ * ("head of house"/"mother"/"consort"/…) and the definer's own status
  * ("your character") don't fall out of `FamilyChapter`'s own structural,
  * depth-based vocabulary, so this chapter supplies `relationOverrides`/
- * `statusOverrides` keyed by `founderFamilyShape`'s synthetic node ids
+ * `statusOverrides` keyed by `definerFamilyShape`'s synthetic node ids
  * rather than re-deriving a second tree renderer.
  *
  * `AddKinDialog`'s relation picker is narrowed to the head-relative set the
- * founder dialog actually offers (never `grandparent` — the backend cannot
+ * definer dialog actually offers (never `grandparent` — the backend cannot
  * tell which side of the family an unattached grandparent belongs to; see
  * `familyShape.ts`'s own docstring and #3983 Plan B's ruling), and further
  * recomputed every render (`offeredRelations`, below) to drop `'head'` once
@@ -27,30 +27,30 @@ import { useAllHouses } from '../queries';
 import type { HouseTemplateOption } from '@/character-creation/api';
 
 import {
-  founderFamilyShape,
-  FOUNDER_KIN_RELATIONS,
-  FOUNDER_NODE_ID,
+  definerFamilyShape,
+  DEFINER_KIN_RELATIONS,
+  DEFINER_NODE_ID,
   RELATION_WORDS,
 } from './familyShape';
-import { FounderPersonPanel } from './FounderPersonPanel';
-import type { FounderDraft, UseFounderDraftResult } from './founderDraft';
+import { DefinerPersonPanel } from './DefinerPersonPanel';
+import type { DefinerDraft, UseDefinerDraftResult } from './definerDraft';
 
 function Dash() {
   return <abbr title="none">—</abbr>;
 }
 
-export interface FounderFamilyChapterProps {
-  draft: FounderDraft;
-  set: UseFounderDraftResult['set'];
-  addKin: UseFounderDraftResult['addKin'];
-  updateKin: UseFounderDraftResult['updateKin'];
-  removeKin: UseFounderDraftResult['removeKin'];
+export interface DefinerFamilyChapterProps {
+  draft: DefinerDraft;
+  set: UseDefinerDraftResult['set'];
+  addKin: UseDefinerDraftResult['addKin'];
+  updateKin: UseDefinerDraftResult['updateKin'];
+  removeKin: UseDefinerDraftResult['removeKin'];
   template: HouseTemplateOption;
   youName: string;
   onNext: () => void;
 }
 
-export function FounderFamilyChapter({
+export function DefinerFamilyChapter({
   draft,
   set,
   addKin,
@@ -59,38 +59,38 @@ export function FounderFamilyChapter({
   template,
   youName,
   onNext,
-}: FounderFamilyChapterProps) {
+}: DefinerFamilyChapterProps) {
   const { data: houses } = useAllHouses();
-  const shape = useMemo(() => founderFamilyShape(draft, youName), [draft, youName]);
+  const shape = useMemo(() => definerFamilyShape(draft, youName), [draft, youName]);
 
   // "At most one head" (#3983 Plan B's ruling, fix round 1 Finding C1) —
   // `AddKinDialog` narrows its own picker to whatever `relations` it's
   // given (`document/AddKinDialog.tsx`'s static `.filter`), so the caller
   // (here) has to recompute the offered set every render from live draft
-  // state: `'head'` drops out once the founder already occupies it herself
+  // state: `'head'` drops out once the definer already occupies it herself
   // or a separate head kin row already exists — either way a second head
-  // would orphan the founder's own placement (`founderFamilyShape` has no
+  // would orphan the definer's own placement (`definerFamilyShape` has no
   // edges to give her when `effectiveHeadId` can't be determined).
   const hasHeadRow = draft.kin.some((kin) => kin.relation === 'head');
   const offeredRelations =
     hasHeadRow || draft.founder_relation === 'head'
-      ? FOUNDER_KIN_RELATIONS.filter((relation) => relation !== 'head')
-      : FOUNDER_KIN_RELATIONS;
+      ? DEFINER_KIN_RELATIONS.filter((relation) => relation !== 'head')
+      : DEFINER_KIN_RELATIONS;
 
-  // The plate's own founder row reads "daughter · heir" (relation word +
+  // The plate's own definer row reads "daughter · heir" (relation word +
   // place in the line, `founder.html` line ~404); `RELATION_WORDS` has no
   // gendered variant to draw "daughter"/"son" from (no gender field reaches
   // these components — see the task report's disclosed omission on
-  // `FounderPersonPanel`'s "child of X" chips), so this reads "child ·
-  // heir" for the common case. A founder who IS the head
+  // `DefinerPersonPanel`'s "child of X" chips), so this reads "child ·
+  // heir" for the common case. A definer who IS the head
   // (`founder_relation === 'head'`) has no "place in the line" relative to
   // herself, so that one case reads the bare relation word alone.
-  const founderRelationWord = RELATION_WORDS[draft.founder_relation];
+  const definerRelationWord = RELATION_WORDS[draft.founder_relation];
   const relationOverrides: Record<number, string> = {
-    [FOUNDER_NODE_ID]:
+    [DEFINER_NODE_ID]:
       draft.founder_relation === 'head'
-        ? founderRelationWord
-        : `${founderRelationWord} · ${draft.founder_is_heir ? 'heir' : 'younger'}`,
+        ? definerRelationWord
+        : `${definerRelationWord} · ${draft.founder_is_heir ? 'heir' : 'younger'}`,
   };
   for (const [idText, key] of Object.entries(shape.keyByNodeId)) {
     const kin = draft.kin.find((row) => row.key === key);
@@ -103,7 +103,7 @@ export function FounderFamilyChapter({
   }
 
   const statusOverrides = {
-    [FOUNDER_NODE_ID]: { text: 'your character', className: 'st you' },
+    [DEFINER_NODE_ID]: { text: 'your character', className: 'st you' },
   };
 
   const handleCreate = (fields: CreateKinFields) => {
@@ -150,9 +150,9 @@ export function FounderFamilyChapter({
 
   return (
     <FamilyChapter
-      // The founder has no real house org yet — `AddKinDialog` (through
+      // The definer has no real house org yet — `AddKinDialog` (through
       // `FamilyChapter`) sends `org_id: 0` for this placeholder;
-      // `handleCreate` above maps its payload into a `FounderKin` before it
+      // `handleCreate` above maps its payload into a `DefinerKin` before it
       // ever reaches the draft, so the placeholder id never leaves the
       // browser (see `AddKinDialog`'s own `houseId?` doc comment).
       houseId={0}
@@ -165,7 +165,7 @@ export function FounderFamilyChapter({
       onEdit={() => {}}
       onCreate={handleCreate}
       renderPanel={(node) => (
-        <FounderPersonPanel
+        <DefinerPersonPanel
           node={node}
           draft={draft}
           keyByNodeId={shape.keyByNodeId}

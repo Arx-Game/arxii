@@ -1,8 +1,8 @@
 /**
- * FounderRecord (#3983 Plan B Task 6, plate F-VI) — "the family" line quotes
+ * DefinerRecord (#3983 Plan B Task 6, plate F-VI) — "the family" line quotes
  * every named kin styled with the charter particle (`taken_in` for a
  * spouse, `born` for everyone else) plus a trailing descriptor, the
- * founder's own placement inserted at her `founder_relation`'s slot, and a
+ * definer's own placement inserted at her `founder_relation`'s slot, and a
  * nameless kin reading "a <relation>, to be defined". Submit posts the
  * nested `toClaimPayload` shape through `submitHouseClaim`.
  */
@@ -12,8 +12,8 @@ import { vi } from 'vitest';
 
 import type { HouseClaimStatus, HouseTemplateOption } from '@/character-creation/api';
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
-import { FounderRecord } from '../founder/FounderRecord';
-import type { FounderDraft } from '../founder/founderDraft';
+import { DefinerRecord } from '../definer/DefinerRecord';
+import type { DefinerDraft } from '../definer/definerDraft';
 
 vi.mock('@/character-creation/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/character-creation/api')>();
@@ -37,7 +37,7 @@ vi.mock('../queries', async (importOriginal) => {
 
 import { submitHouseClaim } from '@/character-creation/api';
 
-function draft(): FounderDraft {
+function draft(): DefinerDraft {
   return {
     realm_id: 1,
     title_id: 1,
@@ -132,7 +132,7 @@ function claimStatus(): HouseClaimStatus {
 
 test('the family line quotes every kin, styled and descriptored, a nameless kin reading "to be defined"', () => {
   renderWithProviders(
-    <FounderRecord
+    <DefinerRecord
       draft={draft()}
       characterDraftId={42}
       template={template()}
@@ -164,7 +164,7 @@ test('Submit for review posts the nested claim payload and reports success up', 
   vi.mocked(submitHouseClaim).mockResolvedValue(claimStatus());
 
   renderWithProviders(
-    <FounderRecord
+    <DefinerRecord
       draft={draft()}
       characterDraftId={42}
       template={template()}

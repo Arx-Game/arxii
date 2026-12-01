@@ -1,5 +1,5 @@
 /**
- * FounderLandsLeaf (#3983 Plan B Task 6, plate F-IV) — `grantsOf` (`steps.ts`)
+ * DefinerLandsLeaf (#3983 Plan B Task 6, plate F-IV) — `grantsOf` (`steps.ts`)
  * mirrors the backend's `claim_grants`: a claim on Fervor (a duchy) grants
  * its own internal chain (Fervor itself, its seat county Arsura, its seat
  * barony Ascua) plus any houseless, unclaimed barony sworn directly to a
@@ -12,8 +12,8 @@ import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
-import { FounderLandsLeaf } from '../founder/FounderLandsLeaf';
-import type { FounderDraft, FounderLand, UseFounderDraftResult } from '../founder/founderDraft';
+import { DefinerLandsLeaf } from '../definer/DefinerLandsLeaf';
+import type { DefinerDraft, DefinerLand, UseDefinerDraftResult } from '../definer/definerDraft';
 import type { LadderRow } from '../types';
 
 vi.mock('../queries', async (importOriginal) => {
@@ -162,7 +162,7 @@ const rows = [
   },
 ] satisfies LadderRow[];
 
-function baseDraft(): FounderDraft {
+function baseDraft(): DefinerDraft {
   return {
     realm_id: 1,
     title_id: 1,
@@ -184,16 +184,16 @@ function baseDraft(): FounderDraft {
   };
 }
 
-/** A small stateful harness (mirrors `FounderHouseChapter.test.tsx`'s own):
+/** A small stateful harness (mirrors `DefinerHouseChapter.test.tsx`'s own):
  * a real `setLand` so multi-keystroke typing accumulates into `draft.lands`
- * exactly as `useFounderDraft`'s own `setLand` would. `onDraftChange`
+ * exactly as `useDefinerDraft`'s own `setLand` would. `onDraftChange`
  * exposes the latest draft to the test without a second render pass. */
 function Harness({
   initial,
   onDraftChange,
 }: {
-  initial: FounderDraft;
-  onDraftChange: (draft: FounderDraft) => void;
+  initial: DefinerDraft;
+  onDraftChange: (draft: DefinerDraft) => void;
 }) {
   const [draft, setDraft] = useState(initial);
 
@@ -201,9 +201,9 @@ function Harness({
     onDraftChange(draft);
   }, [draft, onDraftChange]);
 
-  const setLand: UseFounderDraftResult['setLand'] = (titleId, patch) => {
+  const setLand: UseDefinerDraftResult['setLand'] = (titleId, patch) => {
     setDraft((prev) => {
-      const existing: FounderLand = prev.lands[titleId] ?? {
+      const existing: DefinerLand = prev.lands[titleId] ?? {
         title_id: titleId,
         land_name: '',
         description: '',
@@ -217,7 +217,7 @@ function Harness({
   const [openTitleId, setOpenTitleId] = useState<number | null>(null);
 
   return (
-    <FounderLandsLeaf
+    <DefinerLandsLeaf
       draft={draft}
       setLand={setLand}
       rows={rows}
