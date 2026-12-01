@@ -15,6 +15,8 @@ Public surface:
 - :func:`dispatch_capability_reaction` — the shared spine.
 - :func:`tell_roller_non_web` — a caller that rolls a challenge outside an action
   response hands the roller's telnet sessions the roll's text.
+- :func:`tell_roll_lines_to_non_web` — a roll's text lines, sent on commit to the telnet
+  sessions of everyone an Interaction reaches.
 """
 
 from __future__ import annotations
@@ -25,10 +27,13 @@ from typing import TYPE_CHECKING
 from django.db import transaction
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from evennia.objects.models import ObjectDB
 
     from world.mechanics.models import ChallengeInstance
     from world.mechanics.types import AvailableAction, ChallengeResolutionResult
+    from world.scenes.models import Interaction
 
 
 def tell_roller_non_web(
@@ -51,6 +56,37 @@ def tell_roller_non_web(
         non_web = non_web_sessions(character)
         if non_web:
             character.msg(text, session=non_web)
+
+    transaction.on_commit(_send)
+
+
+def tell_roll_lines_to_non_web(
+    interaction: Interaction,
+    *,
+    location: ObjectDB | None,  # noqa: OBJECTDB_PARAM - any room may host the delivery
+    lines: list[str],
+    exclude: Iterable[ObjectDB] = (),  # noqa: OBJECTDB_PARAM - characters told in their own words
+) -> None:
+    """On commit, send each of ``lines`` as text to the telnet sessions ``interaction`` reaches.
+
+    The web shows the same rolls as the row's ``check_lines``, so web sessions are skipped.
+    Call it before the row's own text is delivered and the lines arrive ahead of it.
+    ``exclude`` leaves out characters who are sent the lines another way.
+    """
+    if not lines:
+        return
+    excluded = {obj.pk for obj in exclude}
+
+    def _send() -> None:
+        from world.scenes.interaction_services import (  # noqa: PLC0415
+            non_web_sessions,
+            outcome_recipients,
+        )
+
+        for obj in outcome_recipients(interaction, location=location):
+            sessions = [] if obj.pk in excluded else non_web_sessions(obj)
+            for line in lines if sessions else ():
+                obj.msg(line, session=sessions)
 
     transaction.on_commit(_send)
 

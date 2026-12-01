@@ -871,6 +871,8 @@ def resolve_challenge_declarations(
             continue
         outcomes.append(outcome)
         if written:
+            # The roller reads the roll's line, then the narration the row carries.
+            tell_roller_non_web(req.character, outcome.roll_line)
             tell_roller_non_web(req.character, written[0])
         elif outcome.check_result is not None:
             broadcast(_challenge_narration(req, outcome.check_result))

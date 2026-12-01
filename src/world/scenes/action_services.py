@@ -19,10 +19,12 @@ from actions.services import (
 )
 from world.checks.display import pool_rows
 from world.checks.services import difficulty_points
+from world.checks.text import result_text
 from world.checks.theater import deliver_wheel
 from world.checks.types import ResolutionContext
 from world.fatigue.constants import EffortLevel
 from world.magic.services.place_conditions import tell_deferred_place_resists
+from world.mechanics.reactions import tell_roll_lines_to_non_web
 from world.progression.models import KudosSourceCategory
 from world.progression.models.kudos import KudosDifficultyWeight
 from world.progression.services.engagement import accrue
@@ -2376,20 +2378,23 @@ def _record_template_consequence_outcomes(
     action_request: SceneActionRequest,
     resolution: PendingActionResolution,
     interaction: Interaction,
-) -> None:
+) -> list[str]:
     """Persist each rolled step of the resolved action against its row.
 
     A step is recorded under the sheet that rolled it: the initiator's, or for a resisted
-    step the resister's (``StepResult.roller_sheet_id``).
+    step the resister's (``StepResult.roller_sheet_id``). Returns one ``result_text`` line
+    per recorded roll, in the order rolled, for the telnet readers of the row.
     """
+    lines: list[str] = []
     if action_request.action_template_id is None:
-        return
+        return lines
 
     from actions.models import ConsequencePool  # noqa: PLC0415
     from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
     from world.checks.models import CheckType, Consequence  # noqa: PLC0415
     from world.checks.services import record_consequence_outcome  # noqa: PLC0415
     from world.checks.types import ModifierBreakdown  # noqa: PLC0415
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
     steps = [*resolution.gate_results]
     if resolution.main_result is not None:
@@ -2425,6 +2430,13 @@ def _record_template_consequence_outcomes(
             summary=interaction.content,
             check_result=check_result,
         )
+        who = (
+            action_request.initiator_persona.name
+            if step.roller_sheet_id is None
+            else active_persona_for_sheet(roller_sheet).name
+        )
+        lines.append(result_text(check_result, who=who))
+    return lines
 
 
 def _create_result_interaction(
@@ -2497,7 +2509,7 @@ def _create_result_interaction(
         # for a target who simply stood up from the table mid-action.
         write_target_personas(interaction, target_personas)
 
-    _record_template_consequence_outcomes(
+    roll_lines = _record_template_consequence_outcomes(
         action_request=action_request,
         resolution=result.action_resolution,
         interaction=interaction,
@@ -2506,6 +2518,8 @@ def _create_result_interaction(
     # #3807: this row was persisted and delivered to nobody live. Deliver on commit,
     # after the target rows above so the involvement mark has target_persona_ids.
     initiator_location = action_request.initiator_persona.character_sheet.character.location
+    # #5373: telnet reads each roll's line ahead of the narration; the web gets check_lines.
+    tell_roll_lines_to_non_web(interaction, location=initiator_location, lines=roll_lines)
     deliver_outcome_interaction(interaction, location=initiator_location)
 
     # #3807 Part B: the roulette wheel for the roller (and the effective target,

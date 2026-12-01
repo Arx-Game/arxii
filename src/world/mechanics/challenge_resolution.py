@@ -31,6 +31,7 @@ from world.mechanics.models import (
     CharacterChallengeRecord,
     ObjectProperty,
 )
+from world.mechanics.reactions import tell_roll_lines_to_non_web
 from world.mechanics.types import (
     ChallengeResolutionError,
     ChallengeResolutionResult,
@@ -487,6 +488,11 @@ def _write_roll_interaction(  # noqa: PLR0913 - keyword-only roll context
         ),
     )
     if interaction is not None:
+        if outcome_text is not None:
+            # The row reads as narration, so telnet is sent the roll's own line ahead of it.
+            tell_roll_lines_to_non_web(
+                interaction, location=room, lines=[line], exclude=[character]
+            )
         transaction.on_commit(
             lambda: send_outcome_text_to_non_web(interaction, location=room, exclude=[character])
         )
