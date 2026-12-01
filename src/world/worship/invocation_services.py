@@ -215,7 +215,12 @@ def invocation_check_card(
 
 
 def invocation_bonus_table() -> tuple[InvocationBonusRow, ...]:
-    """Every outcome tier's invocation bonus, best tier first (0 where no row)."""
+    """Each result a roll can land on and its invocation bonus, best first (0 where no row).
+
+    Only the five canonical results are listed: other outcome rows (the ones a flee roll
+    uses) are never what an invoked check lands on.
+    """
+    from world.traits.constants import CANONICAL_OUTCOME_LEVELS  # noqa: PLC0415
     from world.traits.models import CheckOutcome  # noqa: PLC0415
     from world.worship.models import FavorOutcomeAward  # noqa: PLC0415
 
@@ -231,7 +236,9 @@ def invocation_bonus_table() -> tuple[InvocationBonusRow, ...]:
             success_level=outcome.success_level,
             bonus=amounts.get(outcome.pk, 0),
         )
-        for outcome in CheckOutcome.objects.order_by("-success_level", "name")
+        for outcome in CheckOutcome.objects.filter(name__in=CANONICAL_OUTCOME_LEVELS).order_by(
+            "-success_level", "name"
+        )
     )
 
 
