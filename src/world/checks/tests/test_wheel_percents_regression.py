@@ -99,3 +99,37 @@ class WheelPercentsRegressionTests(TestCase):
         )
 
         self.assertEqual([o["percent"] for o in success["outcomes"]], [50, 30, 20])
+
+
+@tag("regression")
+class OwnedCheckNameRegressionTests(TestCase):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        seed_check_resolution_tables()
+        ResultChart.clear_cache()
+        cls.character = CharacterFactory(db_key="<roller>")
+        cls.sheet = CharacterSheetFactory(character=cls.character)
+        cls.check_type = CheckTypeFactory(
+            name=f"<Own Check - sheet {cls.sheet.pk}>", owner_sheet=cls.sheet
+        )
+
+    def test_the_card_and_the_wheel_name_a_check_made_for_one_character_by_its_category(
+        self,
+    ) -> None:
+        """Regression for #5373."""
+        result = perform_check_with_modifiers(self.character, self.check_type, DIFFICULTY, 0)
+        card = describe_check(self.character, self.check_type, DIFFICULTY)
+        payload = build_wheel_payload(
+            title="<wheel>",
+            check_result=result,
+            rows=[],
+            selected=None,
+            landed_outcome=result.outcome,
+            hidden_ids=frozenset(),
+            roller=None,
+        )
+
+        self.assertNotIn(str(self.sheet.pk), card.check_name)
+        self.assertNotIn(str(self.sheet.pk), payload["check_name"])
+        self.assertEqual(card.check_name, self.check_type.category.name)
+        self.assertEqual(payload["check_name"], self.check_type.category.name)
