@@ -898,6 +898,8 @@ class InteractionListSerializer(serializers.ModelSerializer):
             [*obj.cached_combat_check_outcomes, *obj.cached_action_check_outcomes],
             key=lambda row: row.pk,
         )
+        if not rows:
+            return []
         context = {"roller_personas": roller_personas(rows, obj)}
         return cast(
             "list[dict[str, Any]]", CheckLineSerializer(rows, many=True, context=context).data

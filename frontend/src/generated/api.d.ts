@@ -33815,8 +33815,8 @@ export interface components {
      * @description Read serializer for ConsequenceOutcome: the check line plus the roller's detail.
      *
      *     ``modifiers`` lists the roll's modifiers as size words for the roller and staff, and is
-     *     empty for everyone else. Interaction sources are exposed as plain integer ids to avoid
-     *     touching the range-partitioned arxii_interaction table at serialization time.
+     *     empty for everyone else. Interaction sources are exposed as plain integer ids; the table
+     *     is read only to name the face each roll was made under (``roller_personas``).
      */
     ConsequenceOutcome: {
       readonly outcome_id: number;

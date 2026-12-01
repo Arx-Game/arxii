@@ -279,8 +279,10 @@ class ConsequenceOutcomeQueryCountTest(ConsequenceOutcomeAPISetupMixin, TestCase
         With 3 ConsequenceOutcome rows and properly prefetched relations,
         the total query count should be a small constant (auth + pagination +
         main queryset + prefetches), not 3 × N per-row queries.  We assert
-        fewer than 22 queries (the roller's modifier lines add the value table and the
-        roller's level once for the page) — far below the naive per-row ceiling.
+        fewer than 25 queries (the roller's modifier lines add the value table and the
+        roller's level once for the page, and naming each roller's face adds the rows'
+        Interactions, their targets and one persona read once for the page) — far below the
+        naive per-row ceiling.
         """
         client = APIClient()
         client.force_authenticate(user=self.owner_account)
@@ -293,12 +295,12 @@ class ConsequenceOutcomeQueryCountTest(ConsequenceOutcomeAPISetupMixin, TestCase
 
         query_count = len(ctx.captured_queries)
         # 3 rows × naive-3-queries-per-row = 9 queries minimum for the N+1 case.
-        # With prefetch the constant overhead is well under 22.
+        # With prefetch the constant overhead is under 25.
         self.assertLess(
             query_count,
-            22,
+            25,
             msg=(
-                f"Expected <22 queries for 3 outcomes (prefetch should be active), "
+                f"Expected <25 queries for 3 outcomes (prefetch should be active), "
                 f"got {query_count}. Prefetch cache may not be hit."
             ),
         )

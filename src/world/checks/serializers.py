@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import asdict
-from typing import TYPE_CHECKING
 
 from django.db import models
 from django.db.models import Prefetch
@@ -30,11 +29,8 @@ from world.checks.outcome_models import ConsequenceOutcome
 from world.progression.services.skill_development import get_character_path_level
 from world.scenes.action_constants import DifficultyChoice
 from world.scenes.constants import PersonaType
-from world.scenes.models import Persona, Scene
+from world.scenes.models import Interaction, InteractionTargetPersona, Persona, Scene
 from world.scenes.services import is_scene_gm_or_staff, sheet_is_in_scene
-
-if TYPE_CHECKING:
-    from world.scenes.models import Interaction
 
 # The most characters one call preview can name.
 MAX_CALL_PREVIEW_TARGETS = 30
@@ -278,25 +274,55 @@ def combat_roll_breakdowns(rows: list[ConsequenceOutcome]) -> dict[int, object]:
     return {**strike_roll_breakdowns(rows), **defense_roll_breakdowns(rows)}
 
 
+def _recorded_faces(rows: list[ConsequenceOutcome]) -> dict[int, list[Persona]]:
+    """The faces on each roll's own Interaction, by roll id: its writer, then its targets.
+
+    Two queries for the whole list (the Interactions with their writers, then their targets),
+    none when no roll is recorded against an Interaction.
+    """
+    recorded = {
+        row.pk: interaction_id
+        for row in rows
+        if (interaction_id := row.combat_interaction_id or row.action_interaction_id) is not None
+    }
+    if not recorded:
+        return {}
+    ids = set(recorded.values())
+    faces: dict[int, list[Persona]] = {
+        interaction.pk: [interaction.persona]
+        for interaction in Interaction.objects.filter(pk__in=ids).select_related("persona")
+    }
+    for target in InteractionTargetPersona.objects.filter(interaction_id__in=ids).select_related(
+        "persona"
+    ):
+        faces.setdefault(target.interaction_id, []).append(target.persona)
+    return {row_id: faces.get(interaction_id, []) for row_id, interaction_id in recorded.items()}
+
+
 def roller_personas(
     rows: list[ConsequenceOutcome], interaction: Interaction | None = None
 ) -> dict[int, Persona | None]:
     """The face each roll was made under, by roll id, the same for everyone who reads it.
 
     A roll's character sheet is never sent to a reader: it would tie a mask to the same
-    character's other faces. The face is the Interaction's writer persona when its sheet is the
-    roller, else a persona that Interaction targets whose sheet is the roller, else the
-    roller's own active persona. The Interaction and its target personas are already loaded
-    when the feed reads them; only a roller on neither face costs one query for the page.
+    character's other faces. The face is the writer persona of the Interaction the roll is
+    recorded against when its sheet is the roller, else a persona that Interaction targets
+    whose sheet is the roller, else the roller's own active persona. A caller that already
+    holds the Interaction passes it; otherwise the rows' own Interactions are read once for
+    the list, so a stored roll never takes the face its roller wears today in place of the
+    one it was rolled under.
     """
-    found: dict[int, Persona | None] = {}
-    faces: list[Persona] = []
     if interaction is not None:
-        faces = [interaction.persona, *interaction.cached_target_personas]
+        held = [interaction.persona, *interaction.cached_target_personas]
+        faces = {row.pk: held for row in rows}
+    else:
+        faces = _recorded_faces(rows)
+    found: dict[int, Persona | None] = {}
     unresolved: list[ConsequenceOutcome] = []
     for row in rows:
         found[row.pk] = next(
-            (face for face in faces if face.character_sheet_id == row.character_id), None
+            (face for face in faces.get(row.pk, []) if face.character_sheet_id == row.character_id),
+            None,
         )
         if found[row.pk] is None:
             unresolved.append(row)
@@ -428,8 +454,8 @@ class ConsequenceOutcomeSerializer(CheckLineSerializer):
     """Read serializer for ConsequenceOutcome: the check line plus the roller's detail.
 
     ``modifiers`` lists the roll's modifiers as size words for the roller and staff, and is
-    empty for everyone else. Interaction sources are exposed as plain integer ids to avoid
-    touching the range-partitioned arxii_interaction table at serialization time.
+    empty for everyone else. Interaction sources are exposed as plain integer ids; the table
+    is read only to name the face each roll was made under (``roller_personas``).
     """
 
     character = serializers.SerializerMethodField()
