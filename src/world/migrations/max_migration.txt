@@ -1,1 +1,1 @@
-0497_condition_discovery_and_roll_record_fields
+0498_result_chart_difficulty_words
