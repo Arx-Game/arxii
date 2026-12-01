@@ -18,6 +18,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import timedelta
+import re
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -150,6 +151,12 @@ def _berserk_of(character):
 # One reads the compulsion's struggle rows (#5347). The steady plan and its capability reads
 # are gone: steadying is part of the one Rally action (#5354).
 COMPELLED_READ_QUERIES = 31
+
+
+def rolled(check: str, who: str, outcome: str) -> str:
+    """A pattern for a roll line: the check's head with whatever word and gap it read, then
+    who rolled and the outcome (``[Hold the rage · Hard (-1)] Garrick: Failure.``)."""
+    return rf"\[{re.escape(check)}[^\]]*\] {re.escape(who)}: {re.escape(outcome)}\."
 
 
 def knock_out_condition():
@@ -317,10 +324,11 @@ class WoundTriggers(_ControlLossCase):
         self.assertEqual(berserk.severity, 3)
         self.assertEqual(capture.target_difficulty, 26)
         # Ruling 35: cause, roll with its difficulty, then the onset, all from rows.
-        self.assertTold(
-            self.garrick,
-            "You fall below 50% health. You fight to keep control. Hold the rage vs 26: "
-            "Failure. You lose control: Berserk, severity 3, for 3 rounds.",
+        self.assertRegex(
+            self.said(self.garrick),
+            r"You fall below 50% health\. You fight to keep control\. "
+            + rolled("Hold the rage", "You", "Failure")
+            + r" You lose control: Berserk, severity 3, for 3 rounds\.",
         )
 
     def test_the_room_sees_the_loss_of_control(self) -> None:
@@ -329,10 +337,11 @@ class WoundTriggers(_ControlLossCase):
         with force_check_outcome(self.failure):
             self.hit(60)
 
-        self.assertTold(
-            witness,
-            "Garrick falls below 50% health. Garrick fights to keep control. Hold the rage "
-            "vs 26: Failure. Garrick loses control: Berserk, severity 3, for 3 rounds.",
+        self.assertRegex(
+            self.said(witness),
+            r"Garrick falls below 50% health\. Garrick fights to keep control\. "
+            + rolled("Hold the rage", "Garrick", "Failure")
+            + r" Garrick loses control: Berserk, severity 3, for 3 rounds\.",
         )
 
     def test_the_onset_names_the_bands_control_and_intensity_shift(self) -> None:
@@ -358,10 +367,11 @@ class WoundTriggers(_ControlLossCase):
         with force_check_outcome(partial):
             self.hit(60)
 
-        self.assertTold(
-            self.garrick,
-            "You fall below 50% health. You fight to keep control. Hold the rage vs 26: "
-            "Partial Success. Control -2.",
+        self.assertRegex(
+            self.said(self.garrick),
+            r"You fall below 50% health\. You fight to keep control\. "
+            + rolled("Hold the rage", "You", "Partial Success")
+            + r" Control -2\.",
         )
         self.assertNotTold(self.garrick, "lose control")
         self.assertNotTold(self.garrick, "Intensity")
@@ -515,11 +525,11 @@ class WoundTriggers(_ControlLossCase):
             scene=self.seat.encounter.scene, content__contains=line
         )
         self.assertEqual(persisted.count(), 1)
-        self.assertEqual(
+        self.assertRegex(
             persisted.get().content,
-            "a hooded man falls below 50% health. a hooded man fights to keep control. Hold "
-            "the rage vs 26: Failure. a hooded man loses control: Berserk, severity 3, for 3 "
-            "rounds.",
+            r"^a hooded man falls below 50% health\. a hooded man fights to keep control\. "
+            + rolled("Hold the rage", "a hooded man", "Failure")
+            + r" a hooded man loses control: Berserk, severity 3, for 3 rounds\.$",
         )
         self.assertShownRow(witness, line)
         self.assertNotTold(witness, "Garrick")
@@ -656,10 +666,11 @@ class StageTriggers(_ControlLossCase):
 
         self.assertEqual(capture.target_difficulty, 26)
         self.assertEqual(_berserk_of(maren).severity, 3)
-        self.assertTold(
-            maren,
-            "Hollow curse reaches the Hollowing. You fight to keep control. Hold fast vs 26: "
-            "Failure. You lose control: Berserk, severity 3, for 3 rounds.",
+        self.assertRegex(
+            self.said(maren),
+            r"Hollow curse reaches the Hollowing\. You fight to keep control\. "
+            + rolled("Hold fast", "You", "Failure")
+            + r" You lose control: Berserk, severity 3, for 3 rounds\.",
         )
 
     def _timed_curse(self):
@@ -820,11 +831,11 @@ class MoonTrigger(_ControlLossCase):
         # 18 + 8 x 10 - 16 x level 1 - min(48, 8 x thread level 2) = 66
         self.assertEqual(capture.target_difficulty, 66)
         self.assertEqual(_berserk_of(self.wynn).severity, 3)
-        check = self.trigger.check_type.name
-        self.assertTold(
-            self.wynn,
-            f"The moon pulls at you. You fight to keep control. {check} vs 66: Failure. "
-            "You lose control: Berserk, severity 3, for 3 rounds.",
+        self.assertRegex(
+            self.said(self.wynn),
+            r"The moon pulls at you\. You fight to keep control\. "
+            + rolled(self.trigger.check_type.name, "You", "Failure")
+            + r" You lose control: Berserk, severity 3, for 3 rounds\.",
         )
 
     def test_a_held_roll_leaves_the_lycan_themself(self) -> None:

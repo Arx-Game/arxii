@@ -63,6 +63,7 @@ class _HeldRoundLine:
     encounter: CombatEncounter
     character: ObjectDB
     line: str
+    result: CheckResult
 
 
 #: The trigger lines a resolving action has set off, held until that action's own
@@ -91,7 +92,7 @@ def trigger_lines_after_action() -> Iterator[None]:
     finally:
         _HELD_ROUND_LINES.reset(token)
     for entry in held:
-        _send_round_line(entry.encounter, entry.character, entry.line)
+        _send_round_line(entry.encounter, entry.character, entry.line, entry.result)
 
 
 def active_compulsion(
@@ -553,7 +554,7 @@ def _fire(
     applied = _apply_band(character, sheet, band) if band is not None else None
     outcome = ControlLossOutcome(trigger=trigger, check_result=result, band=band, applied=applied)
     if band is not None and (applied is not None or band.control_change or band.intensity):
-        _announce(character, outcome, band, difficulty=difficulty)
+        _announce(character, outcome, band)
     return outcome
 
 
@@ -674,55 +675,54 @@ def _announce(
     character: ObjectDB,  # noqa: OBJECTDB_PARAM
     outcome: ControlLossOutcome,
     band: ControlLossBand,
-    *,
-    difficulty: int,
 ) -> None:
     """Tell the character and the room a roll moved their control or applied a condition.
 
     The line reads cause, roll, then onset, every part from rows: "Garrick falls below
-    50% health. Garrick fights to keep control. Hold the rage vs 30: Failure. Garrick
-    loses control: Berserk, severity 3, for 3 rounds · Control -6 · Intensity +4."
+    50% health. Garrick fights to keep control. [Hold the rage · Hard (-1)] Garrick:
+    Failure. Garrick loses control: Berserk, severity 3, for 3 rounds · Control -6 ·
+    Intensity +4." The roll part is ``result_text`` of the roll.
 
     The room hears the persona name the rest of combat uses, never the character key.
     Inside a combat round (the character's encounter is RESOLVING: a wound from a swing,
     a stage reached by the round tick) the line goes out as one of the round's narration
     rows, so it persists in the scene log and keeps its place among the round's lines;
-    the character reads the same row. Outside a round both lines go out once the
-    surrounding transaction commits (a hit that rolls back tells nobody about a roll
-    that never happened).
+    the character reads the same row, and the roll is recorded against it. Outside a round
+    the lines go out once the surrounding transaction commits (a hit that rolls back tells
+    nobody about a roll that never happened), through ``tell_roll_outside_round``.
     """
     from django.db import transaction  # noqa: PLC0415
 
-    trigger, applied = outcome.trigger, outcome.applied
-    roll = f"{trigger.check_type.name} vs {difficulty}: {outcome.check_result.outcome.name}."
+    from world.checks.text import result_text  # noqa: PLC0415
+
+    trigger, applied, result = outcome.trigger, outcome.applied, outcome.check_result
     onset = _onset_summary(band, applied)
     name = display_name_of(character)
     seen = " ".join(
         part
         for part in (
             _cause(trigger, name, own=False),
-            f"{name} fights to keep control. {roll}",
+            f"{name} fights to keep control. {result_text(result, who=name)}",
             f"{name} loses control: {onset}" if applied is not None else onset,
         )
         if part
     )
     encounter = _resolving_encounter_of(character)
     if encounter is not None:
-        _narrate_in_round(encounter, character, seen)
+        _narrate_in_round(encounter, character, seen, result)
         return
     own = " ".join(
         part
         for part in (
             _cause(trigger, name, own=True),
-            f"You fight to keep control. {roll}",
+            f"You fight to keep control. {result_text(result, who='You')}",
             f"You lose control: {onset}" if applied is not None else onset,
         )
         if part
     )
-    room = character.location
-    transaction.on_commit(lambda: character.msg("|r" + own + "|n"))
-    if room is not None:
-        transaction.on_commit(lambda: room.msg_contents("|r" + seen + "|n", exclude=[character]))
+    transaction.on_commit(
+        lambda: tell_roll_outside_round(character, result, seen=seen, own=own, color="|r")
+    )
 
 
 def tell_roll_outside_round(
@@ -843,29 +843,42 @@ def _narrate_in_round(
     encounter: CombatEncounter,
     character: ObjectDB,  # noqa: OBJECTDB_PARAM
     line: str,
+    result: CheckResult,
 ) -> None:
     """Send a trigger line as a round narration row, the seam the compulsion lines use.
 
     Inside an action's hold (``trigger_lines_after_action``) the row waits for the
     action's own narration. With no room the row is still kept in the scene log and the
-    character is told directly.
+    character is told directly. The roll in ``result`` is recorded against the row.
     """
     held = _HELD_ROUND_LINES.get()
     if held is not None:
-        held.append(_HeldRoundLine(encounter=encounter, character=character, line=line))
+        held.append(
+            _HeldRoundLine(encounter=encounter, character=character, line=line, result=result)
+        )
         return
-    _send_round_line(encounter, character, line)
+    _send_round_line(encounter, character, line, result)
 
 
 def _send_round_line(
     encounter: CombatEncounter,
     character: ObjectDB,  # noqa: OBJECTDB_PARAM
     line: str,
+    result: CheckResult,
 ) -> None:
-    """Persist and push one trigger round line now."""
-    from world.combat.interaction_services import broadcast_action_outcome  # noqa: PLC0415
+    """Persist and push one trigger round line now, recording its roll against the row."""
+    from world.combat.interaction_services import (  # noqa: PLC0415
+        broadcast_action_outcome,
+        combat_roll_recorder,
+    )
 
-    broadcast_action_outcome(encounter=encounter, narration=line, target_personas=[])
+    sheet = character.character_sheet
+    broadcast_action_outcome(
+        encounter=encounter,
+        narration=line,
+        target_personas=[],
+        on_created=combat_roll_recorder(sheet, result) if sheet is not None else None,
+    )
     if encounter.room is None:
         character.msg(line)
 
