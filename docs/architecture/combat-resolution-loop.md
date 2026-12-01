@@ -186,8 +186,8 @@ designer walks to validate new techniques.
   modal targets exist.
 - `Affinity`-based opposition layering on top of Property-opposition. The
   `AffinityInteraction` matrix (Primal > Celestial > Abyssal) stays
-  in its existing role — feeding `affinity_tilt` for clash progress
-  adjustments. Layering it on top of Property-opposition for finer
+  in its existing role for the resonance environment (the clash `affinity_tilt` it once fed was removed
+  by #5347, ADR-5347-B, in favour of the affinity edge). Layering it on top of Property-opposition for finer
   eligibility is a follow-up.
 - Removal of `ClashActionSlot.PASSIVE` from the data model and migration of
   existing `ClashContributionDeclaration` rows. The enum value stays but
@@ -1266,8 +1266,8 @@ happens that round.
   `INTENSITY_BUMP` pulls. The "combatant intensity that ramps over rounds"
   the design calls for is a future addition to that function's source set
   — when it lands, this PR's clash gating automatically picks it up.
-- **`Affinity` + `AffinityInteraction` stays in its existing role** (clash
-  `affinity_tilt` for progress adjustments). Layered onto Property-opposition
+- **`Affinity` + `AffinityInteraction` stays in its existing role** (the resonance environment; the
+  clash `affinity_tilt` was removed by #5347, ADR-5347-B). Layered onto Property-opposition
   for finer helper eligibility is a follow-up.
 
 ## Out of scope (re-statement for clarity)

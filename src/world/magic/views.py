@@ -35,6 +35,7 @@ from rest_framework.views import APIView
 from rest_framework.viewsets import GenericViewSet
 
 from world.character_sheets.models import CharacterSheet
+from world.conditions.models import ConditionInstance
 from world.distinctions.models import CharacterDistinction
 from world.items.models import ItemInstance
 from world.magic.constants import (
@@ -230,6 +231,7 @@ from world.magic.services.technique_builder import (
     enforce_policy,
 )
 from world.magic.services.undo import undo_resonance_grant, undoable_in_scenes
+from world.magic.types.burn import BurnPartRequest
 from world.roster.models import RosterEntry
 from world.scenes.models import Interaction, Scene, SceneParticipation
 from world.stories.pagination import StandardResultsSetPagination
@@ -1309,16 +1311,40 @@ def _pull_preview_target(sheet: CharacterSheet, action_ctx: dict) -> ObjectDB | 
     return target
 
 
+def _cast_preview_target(sheet: CharacterSheet, target_id: int) -> ObjectDB | None:  # noqa: OBJECTDB_PARAM - sheet is a CharacterSheet; the target is any game object
+    """The object a cast preview is aimed at, or None when she cannot perceive it (#5347).
+
+    A character, or the game object an NPC opponent stands on. Gated by ``can_perceive`` like
+    the persona target: a free, repeatable read must not tell her the affinity of something
+    she cannot see. An unknown or unseen target degrades to a preview with no edge.
+    """
+    from world.conditions.services import can_perceive  # noqa: PLC0415
+
+    target = ObjectDB.objects.filter(pk=target_id).first()
+    if target is None or not can_perceive(sheet.character, target):
+        return None
+    return target
+
+
+def _cast_preview_wound(wound_id: int | None, target: ObjectDB | None) -> ConditionInstance | None:  # noqa: OBJECTDB_PARAM - the previewed target
+    """The wound a heal preview mends, or None unless it is an active one on ``target`` (#5347)."""
+    if wound_id is None or target is None:
+        return None
+    return ConditionInstance.objects.filter(pk=wound_id, target=target).first()
+
+
 class ThreadPullPreviewView(APIView):
     """Read-only preview of a resonance pull (Spec A §5.6).
 
     POST /api/magic/thread-pull-preview/
 
-    Request body: ``{tier, thread_ids[], payers?, burn_resonance_id?, action_context?,
-    technique_id?}`` (``payers`` maps a thread id to the resonance id paying for it, else
-    its leading resonance, #5123).
+    Request body: ``{tier, thread_ids[], payers?, burn_parts?, action_context?, technique_id?,
+    target_id?, wound_id?}`` (``payers`` maps a thread id to the resonance id paying for it,
+    else its leading resonance, #5123; ``burn_parts`` is ``[{resonance_id, points}]``, #5347;
+    ``target_id`` is the object the cast is aimed at and ``wound_id`` the wound a heal mends).
     Response: ``{resonance_cost, anima_cost, affordable, resolved_effects[], per_thread[],
-    capped_intensity, burn}``; ``burn`` is null without ``technique_id`` (#4736).
+    capped_intensity, burn, safe, power}``; ``burn``, ``safe`` and ``power`` are null without
+    ``technique_id`` (#4736, #5347).
     Never mutates state.
     """
 
@@ -1338,9 +1364,17 @@ class ThreadPullPreviewView(APIView):
         data = serializer.validated_data
         sheet: CharacterSheet = data["character_sheet_id"]
 
-        burn_resonance = None
-        if data.get("burn_resonance_id") is not None:
-            burn_resonance = get_object_or_404(Resonance, pk=data["burn_resonance_id"])
+        burn_asked: list[dict] = data["burn_parts"]
+        burn_resonances = Resonance.objects.in_bulk([part["resonance_id"] for part in burn_asked])
+        if len(burn_resonances) != len(burn_asked):
+            return Response(
+                {"detail": "That resonance does not exist."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        burn_parts = [
+            BurnPartRequest(resonance=burn_resonances[part["resonance_id"]], points=part["points"])
+            for part in burn_asked
+        ]
 
         thread_ids: list[int] = data["thread_ids"]
         threads = list(
@@ -1367,9 +1401,16 @@ class ThreadPullPreviewView(APIView):
         if encounter_id:
             from world.combat.models import CombatEncounter  # noqa: PLC0415
 
-            combat_encounter = get_object_or_404(CombatEncounter, pk=encounter_id)
+            # Only a fight she is in: the preview reads the encounter's lethality, so an
+            # encounter she is not part of is treated as no encounter at all (#5347).
+            combat_encounter = CombatEncounter.objects.filter(
+                pk=encounter_id, participants__character_sheet=sheet
+            ).first()
 
         target = _pull_preview_target(sheet, action_ctx)
+        if data.get("target_id") is not None:
+            target = _cast_preview_target(sheet, data["target_id"]) or target
+        wound = _cast_preview_wound(data.get("wound_id"), target)
 
         technique = None
         technique_id = data.get("technique_id")
@@ -1389,7 +1430,8 @@ class ThreadPullPreviewView(APIView):
                 scene_id=data.get("scene_id"),
                 excluded_kinds=frozenset({TargetKind.GIFT}) if data.get("exclude_gift") else None,
                 target=target,
-                burn_resonance=burn_resonance,
+                burn_parts=burn_parts,
+                wound=wound,
                 payers=payers,
             )
         except InvalidImbueAmount as exc:

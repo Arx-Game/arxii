@@ -87,7 +87,7 @@ from world.conditions.services import (
     has_condition,
 )
 from world.fatigue.models import SINGLETON_PK as FATIGUE_SINGLETON_PK, FatigueConfig
-from world.forms.constants import AlternateSelfRevertKind
+from world.forms.constants import AlternateSelfRevertKind, TransformationCause
 from world.forms.factories import (
     AlternateSelfFactory,
     CharacterFormFactory,
@@ -147,7 +147,9 @@ def _berserk_of(character):
 # One reads the applications about moving, for the viewer's own dodge plan (#5066).
 # Three read the check ladder (#5093): the fatigue level-bonus lane's baselines for the
 # viewer's capacity, and the CHECK baselines and the level tiers once for every option's cost.
-COMPELLED_READ_QUERIES = 33
+# One reads the compulsion's struggle rows (#5347). The steady plan and its capability reads
+# are gone: steadying is part of the one Rally action (#5354).
+COMPELLED_READ_QUERIES = 31
 
 
 def knock_out_condition():
@@ -1319,7 +1321,8 @@ STEADY_PER_DEPTH = 2
 
 
 class _SteadyingAllies(_CompelledMira):
-    """Mira is in a rage and her allies may steady her: 3 anima a time, 2 per bond depth."""
+    """Mira is in a rage and an ally's Rally on her steadies her: 3 anima a time, 2 per bond
+    depth (#5354: steadying is part of the one Rally action)."""
 
     def setUp(self) -> None:
         super().setUp()
@@ -1377,16 +1380,23 @@ class _SteadyingAllies(_CompelledMira):
         return character
 
     def resolve_with_rolls(self, *outcomes):
-        """Resolve the round with the compulsion's rolls landing on ``outcomes`` in turn.
+        """Resolve the round with Mira's compulsion rolls landing on ``outcomes`` in turn.
 
-        Returns the real ``perform_check`` calls made on the compulsion's check type.
+        Returns the real ``perform_check`` calls made for Mira on the compulsion's check type.
+        A compelled ally resists her own compulsion against her declared Rally (#5354: the
+        Rally is her action for the round); that roll succeeds and is not returned.
         """
         remaining = list(outcomes)
         calls: list = []
 
         def sequenced(*args, **kwargs):
-            if args[1] == self.berserk.compulsion.check_type:
-                calls.append((args, kwargs))
+            # Only the compulsion's rolls take the outcomes; a Rally's own roll rolls as it may.
+            if args[1] != self.berserk.compulsion.check_type:
+                return perform_check(*args, **kwargs)
+            if args[0].pk != self.mira.pk:
+                with force_check_outcome(self.success):
+                    return perform_check(*args, **kwargs)
+            calls.append((args, kwargs))
             if not remaining:
                 return perform_check(*args, **kwargs)
             with force_check_outcome(remaining.pop(0)):
@@ -1399,11 +1409,16 @@ class _SteadyingAllies(_CompelledMira):
     def anima(self, character) -> int:
         return CharacterAnima.objects.get(character=character.sheet_data).current
 
+    def rally_mira(self, ally) -> None:
+        """``ally`` declares the one Rally action on Mira this round, as the web client does."""
+        rallied = self.web(ally, "rally", ally_participant_id=self.seat.pk)
+        self.assertTrue(rallied.detail.success, rallied.detail.message)
+
 
 class AnAllyWhoSteadies(_SteadyingAllies):
-    def test_steady_grants_second_roll_and_costs_anima_and_a_reaction(self) -> None:
+    def test_a_rally_on_her_grants_a_second_roll_and_costs_anima(self) -> None:
         brann = self.ally("Brann", capability=4)
-        self.assertTrue(self.web(brann, "combat_steady", steady=True).detail.success)
+        self.rally_mira(brann)
         self.telnet(self.mira, "combat flee")
 
         calls = self.resolve_with_rolls(self.failure, self.success)
@@ -1412,10 +1427,11 @@ class AnAllyWhoSteadies(_SteadyingAllies):
         self.assertEqual(len(calls), 2)
         self.assertEqual(second - first, 4)
         # L2 and ruling 34: the steady line names the bonus the second roll carried, its
-        # check and outcome, and the anima Brann's pool actually lost.
+        # check and outcome, and the anima Brann's pool actually lost. The Rally is Brann's
+        # action for the round, so no reaction is spent (#5354).
         self.assertRoomRow(
-            "Brann steadies Mira (+4). Resist compulsion vs 44: Success. "
-            "Brann spends 3 anima; their next reaction this round is harder."
+            "Brann's rally steadies Mira (+4). Resist compulsion vs 44: Success. "
+            "Brann spends 3 anima."
         )
         self.assertNoRoomRow("Berserk wins out")
         self.assertEqual(self.anima(brann), 20 - STEADY_ANIMA)
@@ -1423,11 +1439,11 @@ class AnAllyWhoSteadies(_SteadyingAllies):
             self.ally_seats["Brann"]
             .__class__.objects.get(pk=self.ally_seats["Brann"].pk)
             .reactions_used,
-            1,
+            0,
         )
         self.assertEqual(self.declared().maneuver, CombatManeuver.FLEE)
 
-    def test_without_the_plan_nobody_steadies(self) -> None:
+    def test_without_a_rally_nobody_steadies(self) -> None:
         brann = self.ally("Brann", capability=4)
         self.telnet(self.mira, "combat flee")
 
@@ -1441,14 +1457,14 @@ class AnAllyWhoSteadies(_SteadyingAllies):
         brann = self.ally("Brann", capability=4, bond_depth=10)
         cade = self.ally("Cade", capability=4)
         for ally in (brann, cade):
-            self.web(ally, "combat_steady", steady=True)
+            self.rally_mira(ally)
         self.telnet(self.mira, "combat flee")
 
         calls = self.resolve_with_rolls(self.failure, self.success)
 
         bonus = calls[1][1]["extra_modifiers"] - calls[0][1]["extra_modifiers"]
         self.assertEqual(bonus, 4 + STEADY_PER_DEPTH * 10)
-        self.assertRoomRow("Brann steadies Mira (+24). Resist compulsion vs 44: Success.")
+        self.assertRoomRow("Brann's rally steadies Mira (+24). Resist compulsion vs 44: Success.")
         self.assertEqual(self.anima(brann), 20 - STEADY_ANIMA)
         self.assertEqual(self.anima(cade), 20)
 
@@ -1456,17 +1472,17 @@ class AnAllyWhoSteadies(_SteadyingAllies):
         brann = self.ally("Brann", capability=4)
         cade = self.ally("Cade", capability=4)
         for ally in (cade, brann):
-            self.web(ally, "combat_steady", steady=True)
+            self.rally_mira(ally)
         self.telnet(self.mira, "combat flee")
 
         self.resolve_with_rolls(self.failure, self.success)
 
-        self.assertRoomRow("Brann steadies Mira (+4).")
+        self.assertRoomRow("Brann's rally steadies Mira (+4).")
         self.assertEqual(self.anima(cade), 20)
 
     def test_a_compelled_ally_cannot_steady(self) -> None:
         cade = self.ally("Cade", capability=4)
-        self.web(cade, "combat_steady", steady=True)
+        self.rally_mira(cade)
         apply_condition(cade, self.berserk, severity=3, duration_rounds=3)
         self.telnet(self.mira, "combat flee")
 
@@ -1477,9 +1493,9 @@ class AnAllyWhoSteadies(_SteadyingAllies):
         self.assertEqual(self.anima(cade), 20)
 
     def test_an_ally_who_cannot_act_does_not_steady(self) -> None:
-        """I4: Tomas turned the plan on, then was knocked out; he steadies nobody."""
+        """I4: Tomas rallied Mira, then was knocked out; he steadies nobody."""
         tomas = self.ally("Tomas", capability=4)
-        self.web(tomas, "combat_steady", steady=True)
+        self.rally_mira(tomas)
         knock_out(tomas)
         self.telnet(self.mira, "combat flee")
 
@@ -1491,7 +1507,7 @@ class AnAllyWhoSteadies(_SteadyingAllies):
 
     def test_an_ally_short_of_anima_cannot_steady(self) -> None:
         brann = self.ally("Brann", capability=4)
-        self.web(brann, "combat_steady", steady=True)
+        self.rally_mira(brann)
         CharacterAnima.objects.filter(character=brann.sheet_data).update_with_reason(
             reason="issue #4802: leave her short of the steady cost", current=STEADY_ANIMA - 1
         )
@@ -1500,49 +1516,6 @@ class AnAllyWhoSteadies(_SteadyingAllies):
         calls = self.resolve_with_rolls(self.failure, self.success)
 
         self.assertEqual(len(calls), 1)
-
-
-class TheSteadyPlan(_SteadyingAllies):
-    def test_steady_plan_toggles_by_telnet_and_web(self) -> None:
-        brann = self.ally("Brann", capability=4)
-        seat = self.ally_seats["Brann"]
-
-        self.assertTrue(self.web(brann, "combat_steady", steady=True).detail.success)
-        seat.refresh_from_db()
-        self.assertTrue(seat.steady_enabled)
-        self.assertTrue(self.web(brann, "combat_steady", steady=False).detail.success)
-        seat.refresh_from_db()
-        self.assertFalse(seat.steady_enabled)
-
-        self.assertIn("you'll steady them", self.telnet(brann, "combat steady"))
-        seat.refresh_from_db()
-        self.assertTrue(seat.steady_enabled)
-        self.assertIn("won't steady", self.telnet(brann, "combat steady off"))
-        seat.refresh_from_db()
-        self.assertFalse(seat.steady_enabled)
-
-    def test_steady_with_a_stray_word_prints_usage_and_changes_nothing(self) -> None:
-        brann = self.ally("Brann", capability=4)
-
-        told = self.telnet(brann, "combat steady maybe")
-
-        self.assertIn("Usage: combat steady [on|off].", told)
-        seat = self.ally_seats["Brann"]
-        seat.refresh_from_db()
-        self.assertFalse(seat.steady_enabled)
-
-    def test_nothing_to_steady_with_is_refused_plainly(self) -> None:
-        dara = self.ally("Dara", capability=0)
-
-        told = self.web(dara, "combat_steady", steady=True)
-
-        self.assertFalse(told.detail.success)
-        self.assertEqual(told.detail.message, "Nothing you have lets you steady an ally.")
-        self.assertFalse(
-            self.ally_seats["Dara"]
-            .__class__.objects.get(pk=self.ally_seats["Dara"].pk)
-            .steady_enabled
-        )
 
 
 class ACompelledStrikeThatFalters(_CompelledMira):
@@ -1650,7 +1623,7 @@ class _AltSelfMira(_ControlLossCase):
             character_sheet=self.sheet, persona_type=PersonaType.ALTERNATE, name="the Beast"
         )
         alt = AlternateSelfFactory(character=self.sheet, persona=persona, **self.alt_kwargs())
-        trigger_transformation(self.sheet, alt, cause="command")
+        trigger_transformation(self.sheet, alt, cause=TransformationCause.COMMAND)
         self.watch(self.mira)
 
     def wearing_the_beast(self) -> bool:
@@ -1848,7 +1821,7 @@ class TheDeclarePanelPayload(_SteadyingAllies):
     """What the participant payload tells each viewer about a compulsion and steadying."""
 
     def payload(self, viewer, seat) -> dict:
-        """The two fields under test, read through the serializer's own methods."""
+        """The field under test, read through the serializer's own method."""
         from rest_framework.test import APIRequestFactory
 
         from world.combat.serializers import ParticipantSerializer
@@ -1858,7 +1831,6 @@ class TheDeclarePanelPayload(_SteadyingAllies):
         serializer = ParticipantSerializer(seat, context={"request": request})
         return {
             "compulsion": serializer.get_compulsion(seat),
-            "steady_plan": serializer.get_steady_plan(seat),
         }
 
     def test_compulsion_payload_only_for_own_participant(self) -> None:
@@ -1897,23 +1869,6 @@ class TheDeclarePanelPayload(_SteadyingAllies):
         self.assertFalse(against["technique_no_target"]["forbidden"])
         self.assertNotIn("charge", against)
         self.assertIsNone(self.payload(brann, self.ally_seats["Brann"])["compulsion"])
-
-    def test_steady_plan_payload_only_for_a_holder_of_the_capability(self) -> None:
-        brann = self.ally("Brann", capability=4)
-
-        plan = self.payload(brann, self.ally_seats["Brann"])["steady_plan"]
-
-        self.assertEqual(
-            plan,
-            {
-                "enabled": False,
-                "cost_line": f"{STEADY_ANIMA} anima each",
-                "bonus_hint": "+4",
-                "capability_name": self.steadying.name,
-            },
-        )
-        self.assertIsNone(self.payload(self.mira, self.seat)["steady_plan"])
-        self.assertIsNone(self.payload(brann, self.seat)["steady_plan"])
 
     def test_telnet_declare_against_compulsion_warns(self) -> None:
         told = self.telnet(self.mira, "combat flee")

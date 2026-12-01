@@ -32,6 +32,7 @@ from world.magic.factories import (
     MotifResonanceAssociationFactory,
     MotifResonanceFactory,
     ResonanceFactory,
+    TechniqueAppliedConditionFactory,
 )
 from world.magic.models import (
     SignatureMotifBonus,
@@ -39,7 +40,7 @@ from world.magic.models import (
     Thread,
 )
 from world.magic.models.techniques import ConditionTargetKind
-from world.magic.services.targeting import cast_requires_consent, technique_alters_behavior
+from world.scenes.action_constants import ActionRequestStatus
 from world.scenes.cast_services import request_technique_cast
 from world.scenes.tests.cast_test_helpers import (
     CastScenarioMixin,
@@ -114,44 +115,40 @@ class SignatureCastMixin(CastScenarioMixin):
         return technique, bonus
 
 
-class SignatureConsentGateTests(SignatureCastMixin):
-    """The consent decision incorporates the signature bonus's conditions (#1582).
+@tag("postgres")
+class SignatureCharmDoesNotHoldTheCastTests(SignatureCastMixin):
+    """A signature bonus carrying a behaviour-changing condition never holds the cast (#5347).
 
-    ADR-0024: behavior-altering effects on another PC require consent. A benign
-    technique that the caster has *signed* with a bonus carrying a behavior-altering
-    condition must become consent-gated — otherwise the disguised compulsion would
-    land on another PC with no consent (the security gap this fix closes). A
-    non-behavior-altering signature condition (e.g. Entangled) must stay consent-free.
+    ADR-0024: a behaviour-changing effect on another PC needs her consent. That consent is
+    asked of the condition, which lands held on her, never of the whole cast: the signed
+    technique resolves at once on another PC.
     """
 
-    def test_behavior_altering_signature_condition_gates_consent(self):
-        """Benign technique + signature bonus carrying an alters_behavior condition → gated."""
-        behavior_cat = ConditionCategoryFactory(alters_behavior=True)
-        cond = ConditionTemplateFactory(category=behavior_cat)
+    @patch("world.scenes.cast_services.start_action_resolution")
+    def test_signed_charm_cast_at_another_pc_resolves(self, mock_resolve):
+        mock_resolve.return_value = _make_success_resolution()
+        charm = ConditionTemplateFactory(category=ConditionCategoryFactory(alters_behavior=True))
         technique, _bonus = self._sign_technique(
-            condition=cond, target_kind=ConditionTargetKind.ALLY
+            condition=charm, target_kind=ConditionTargetKind.ALLY
         )
-        caster = self.caster.character_sheet.character
-
-        # The technique on its own carries no behavior-altering condition.
-        self.assertFalse(technique_alters_behavior(technique))
-        self.assertFalse(cast_requires_consent(technique))
-
-        # With the caster's signed bonus in scope, the cast must be consent-gated.
-        self.assertTrue(technique_alters_behavior(technique, caster=caster))
-        self.assertTrue(cast_requires_consent(technique, caster=caster))
-
-    def test_non_behavior_altering_signature_condition_stays_consent_free(self):
-        """Benign technique + benign signature condition (Entangled) → not consent-gated."""
-        entangle_cat = ConditionCategoryFactory(alters_behavior=False)
-        cond = ConditionTemplateFactory(category=entangle_cat)
-        technique, _bonus = self._sign_technique(
-            condition=cond, target_kind=ConditionTargetKind.ENEMY
+        # An ALLY row of the technique's own lets it target another PC at all.
+        TechniqueAppliedConditionFactory(
+            technique=technique, target_kind=ConditionTargetKind.ALLY, minimum_success_level=0
         )
-        caster = self.caster.character_sheet.character
 
-        self.assertFalse(technique_alters_behavior(technique, caster=caster))
-        self.assertFalse(cast_requires_consent(technique, caster=caster))
+        cast = request_technique_cast(
+            scene=self.scene,
+            initiator_persona=self.caster,
+            target_persona=self.target,
+            technique=technique,
+        )
+
+        self.assertEqual(cast.request.status, ActionRequestStatus.RESOLVED)
+        self.assertTrue(
+            get_active_conditions(
+                self.target.character_sheet.character, condition=charm, include_suppressed=True
+            ).exists()
+        )
 
 
 @tag("postgres")

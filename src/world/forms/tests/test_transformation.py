@@ -1,6 +1,7 @@
 from django.test import TestCase
 
 from world.character_sheets.factories import CharacterSheetFactory
+from world.forms.constants import TransformationCause
 from world.forms.factories import (
     AlternateSelfFactory,
     CharacterFormFactory,
@@ -54,7 +55,7 @@ class TriggerTransformationVarianceTests(TestCase):
             tuning_value=2,
         )
 
-        trigger_transformation(self.sheet, alt, cause="test")
+        trigger_transformation(self.sheet, alt, cause=TransformationCause.COMMAND)
 
         # 30 * 2 * 1.0 / 10 == 6.0
         self.assertEqual(self._modifier_value(), 6)
@@ -72,7 +73,7 @@ class TriggerTransformationVarianceTests(TestCase):
             tuning_value=3,
         )
 
-        trigger_transformation(self.sheet, alt_a, cause="test")
+        trigger_transformation(self.sheet, alt_a, cause=TransformationCause.COMMAND)
         value_a = self._modifier_value()
 
         # Revert so the second assumption can run.
@@ -80,7 +81,7 @@ class TriggerTransformationVarianceTests(TestCase):
 
         revert_alternate_self(self.sheet)
 
-        trigger_transformation(self.sheet, alt_b, cause="test")
+        trigger_transformation(self.sheet, alt_b, cause=TransformationCause.COMMAND)
         value_b = self._modifier_value()
 
         self.assertEqual(value_a, 6)  # 30 * 2 * 1.0 / 10
@@ -95,14 +96,18 @@ class TriggerTransformationVarianceTests(TestCase):
             tuning_value=2,
         )
 
-        trigger_transformation(self.sheet, alt, cause="test", instance_value=1.0)
+        trigger_transformation(
+            self.sheet, alt, cause=TransformationCause.COMMAND, instance_value=1.0
+        )
         value_default = self._modifier_value()
 
         from world.forms.services import revert_alternate_self
 
         revert_alternate_self(self.sheet)
 
-        trigger_transformation(self.sheet, alt, cause="test", instance_value=1.5)
+        trigger_transformation(
+            self.sheet, alt, cause=TransformationCause.COMMAND, instance_value=1.5
+        )
         value_scaled = self._modifier_value()
 
         # 30 * 2 * 1.0 / 10 == 6.0
@@ -119,7 +124,9 @@ class TriggerTransformationVarianceTests(TestCase):
             tuning_value=None,
         )
 
-        trigger_transformation(self.sheet, alt, cause="test", instance_value=1.0)
+        trigger_transformation(
+            self.sheet, alt, cause=TransformationCause.COMMAND, instance_value=1.0
+        )
 
         self.assertEqual(self._modifier_value(), self.effect.value)
 

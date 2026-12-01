@@ -239,7 +239,7 @@ class NoncombatCastPullChangesCheckModifierE2ETests(TestCase):
 
         cmd_pull = _cast_cmd(
             self.character,
-            f"{self.technique.name} pull={self.thread.name} resonance={self.resonance.name}",
+            f"{self.technique.name} pull={self.thread.name}",
         )
         cmd_pull.func()
 
@@ -386,8 +386,7 @@ class CombatCastPullFlatBonusReadPathE2ETests(TestCase):
         # Drive the command with pull= at the mook opponent.
         cmd = _cast_cmd(
             self.character,
-            f"{self.technique.name} at {self.opponent_name} "
-            f"pull={self.thread.name} resonance={self.resonance.name}",
+            f"{self.technique.name} at {self.opponent_name} pull={self.thread.name}",
         )
         cmd.func()
 
@@ -543,8 +542,7 @@ class CombatClashPullIntensityReadPathE2ETests(TestCase):
         # Drive the clash command WITH pull.
         cmd = _clash_cmd(
             self.character,
-            f"{self.opponent_name} with {self.technique.name} "
-            f"pull={self.thread.name} resonance={self.resonance.name}",
+            f"{self.opponent_name} with {self.technique.name} pull={self.thread.name}",
         )
         cmd.func()
 
@@ -669,7 +667,7 @@ class RefuseWithoutChargeE2ETests(TestCase):
 
         cmd = _cast_cmd(
             self.character,
-            f"{self.technique.name} pull={self.thread.name} resonance={self.resonance.name}",
+            f"{self.technique.name} pull={self.thread.name}",
         )
         cmd.func()
 

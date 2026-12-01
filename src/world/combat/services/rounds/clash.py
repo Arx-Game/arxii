@@ -49,8 +49,7 @@ def _resolve_clashes(
     ``npc_attack_affinity`` is resolved at post-pass time from
     ``clash.triggering_threat_entry``.  ``ThreatPoolEntry`` has no affinity field
     (confirmed in Task 5.3 investigation) — ``npc_attack_affinity`` is always
-    ``None`` in v1, so ``affinity_tilt`` always returns 0.  When a future task
-    adds an affinity field to ``ThreatPoolEntry``, update this function to read it.
+    ``None`` in v1, and nothing reads it since the clash tilt was removed (#5347).
 
     Runs inside the outer ``@transaction.atomic`` on ``resolve_round`` — no
     separate ``@transaction.atomic`` decorator is needed here.

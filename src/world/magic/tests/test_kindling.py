@@ -40,6 +40,7 @@ from world.magic.services.kindling import kindled_for, kindled_resonances
 from world.magic.types.kindling import KindlingAct
 from world.mechanics.factories import PropertyFactory
 from world.missions.factories import MissionInstanceFactory, MissionThemeFactory
+from world.relationships.factories import deepen_side_to_tier
 from world.scenes.constants import PersonaType
 from world.scenes.factories import PersonaFactory
 from world.scenes.services import set_active_persona
@@ -245,8 +246,9 @@ class ThreadAnchorTests(TestCase):
         )
         side = self.thread.target_relationship
         side.target = self.anchor
-        side.tier = 2  # one-sided: the anchor never declared anything back
-        side.save()
+        side.save()  # one-sided: the anchor never declared anything back
+        # The bond is read by its depth (#5354): the depth that reaches tier 2.
+        deepen_side_to_tier(side, 2)
         self.row = KindlingSituationFactory(
             resonance=self.resonance,
             situation=Situation.THREAD_ANCHOR_PRESENT,
@@ -310,8 +312,9 @@ class ConcealedPresenceTests(TestCase):
         thread = ThreadFactory(owner=self.sheet, resonance=self.resonance, as_track_thread=True)
         side = thread.target_relationship
         side.target = self.rival
-        side.tier = 2
         side.save()
+        # The bond is read by its depth (#5354): the depth that reaches tier 2.
+        deepen_side_to_tier(side, 2)
         KindlingSituationFactory(
             resonance=self.resonance,
             situation=Situation.THREAD_ANCHOR_PRESENT,
@@ -547,8 +550,9 @@ class MaskedNameTests(_FightCase):
         thread = ThreadFactory(owner=self.sheet, resonance=self.resonance, as_track_thread=True)
         side = thread.target_relationship
         side.target = anchor
-        side.tier = 1
         side.save()
+        # The bond is read by its depth (#5354): the depth that reaches tier 1.
+        deepen_side_to_tier(side, 1)
         KindlingSituationFactory(
             resonance=self.resonance, situation=Situation.THREAD_ANCHOR_PRESENT, strength=None
         )

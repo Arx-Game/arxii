@@ -99,15 +99,18 @@ def _raw_tick(  # noqa: PLR0913
 
 
 def cast_corruption_part(caster_sheet: CharacterSheet, config: CorruptionConfig) -> int:
-    """The percent of a cast's ordinary corruption the caster takes (#5231).
+    """The percent of a cast's ordinary corruption the caster takes (#5231, #5347).
 
-    All of it (100) once the Abyssal share of her true aura, as her deeds have made it
-    (neither her settled shares nor a worn alternate self), plus what a charged place she
-    stands in adds to that share (``place_added_share``, #3771), reaches
-    ``full_corruption_from_share``; until then only ``light_corruption_percent``, so a
-    slightly Abyssal caster feels a warning. A caster with no aura counts as fully Abyssal, and
-    so does one on a game with no Abyssal affinity row: a missing configuration row never
-    raises out of a cast, so it takes the full part.
+    The Abyssal share of her true aura, as her deeds have made it (neither her settled shares
+    nor a worn alternate self), plus what a charged place she stands in adds to that share
+    (``place_added_share``, #3771), sets the part, which never passes 100. From
+    ``full_corruption_from_share`` she takes that share itself, so a caster who is 60 percent
+    Abyssal takes 60 percent of the corruption. Below it she takes the larger of
+    ``light_corruption_percent`` and ``light_corruption_ratio_percent`` of her share, so the
+    part grows as the aura darkens and a slightly Abyssal caster still feels a warning. A
+    caster with no aura counts as fully Abyssal, and so does one on a game with no Abyssal
+    affinity row: a missing configuration row never raises out of a cast, so it takes the
+    full part.
     """
     aura = caster_sheet.aura_or_none
     if aura is None:
@@ -120,8 +123,9 @@ def cast_corruption_part(caster_sheet: CharacterSheet, config: CorruptionConfig)
 
     share = aura.percent_for(abyssal) + (place_added_share(caster_sheet, abyssal) or 0)
     if share >= config.full_corruption_from_share:
-        return 100
-    return config.light_corruption_percent
+        return min(100, int(share))
+    scaled = int(share * config.light_corruption_ratio_percent / 100)
+    return min(100, max(config.light_corruption_percent, scaled))
 
 
 def _alternate_self_corruption_leak_percent(

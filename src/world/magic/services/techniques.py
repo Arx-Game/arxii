@@ -26,7 +26,7 @@ from world.magic.constants import (
     PowerStage,
     ResistResult,
 )
-from world.magic.models import CharacterAnima, IntensityTier
+from world.magic.models import CharacterAnima, IntensityTier, SoulfrayConfig
 from world.magic.services.anima import deduct_anima
 from world.magic.services.resonance_environment import (
     evaluate_resonance_environment,
@@ -38,16 +38,23 @@ from world.magic.services.soulfray import (
     accumulate_soulfray,
     cast_shortfall_scope,
     get_soulfray_warning,
+    roll_containment,
     select_mishap_pool,
 )
 from world.magic.services.strain import strain_to_intensity
+from world.magic.services.surplus import (
+    abyssal_affinity,
+    burned_abyss_resonance,
+    declared_combat_burn,
+    safe_amount,
+)
 from world.magic.types import (
     AnimaCostResult,
     ResonanceInvolvement,
     RuntimeTechniqueStats,
     TechniqueUseResult,
 )
-from world.magic.types.place_conditions import AbyssAdded
+from world.magic.types.burn import SurplusDraw
 from world.magic.types.power_ledger import PowerLedger, PowerLedgerBuilder
 from world.magic.types.pull import ResolvedPullEffect
 from world.mechanics.constants import (
@@ -66,17 +73,17 @@ if TYPE_CHECKING:
     from world.checks.types import CheckResult
     from world.combat.models import CombatPull
     from world.forms.models import FormCombatProfile
-    from world.magic.models import Resonance, Restriction, Technique
+    from world.magic.models import Resonance, Restriction, Technique, Thread
+    from world.magic.services.edges import CastEdge
     from world.magic.services.fury import FuryCast
     from world.magic.services.power_terms import ApplicableThread
     from world.magic.services.resonance_environment import ResonanceEnvironmentEffect
     from world.magic.types import MishapResult
-    from world.magic.types.burn import ResonanceBurnResult
-    from world.magic.types.corruption import CorruptionAccrualSummary
+    from world.magic.types.burn import BurnResult, SafeAmount
     from world.magic.types.magic_skills import CastCheck
     from world.magic.types.personalization import PricePayment
-    from world.magic.types.place_conditions import AbyssDraw, PlaceResist
-    from world.magic.types.pull import CastPullDeclaration, PullActionContext
+    from world.magic.types.place_conditions import PlaceResist
+    from world.magic.types.pull import CastPullDeclaration, PowerPart
     from world.magic.types.substance import SubstancePlan
     from world.mechanics.models import ModifierTarget
 
@@ -86,7 +93,6 @@ _STRAIN_INTEGER_ERROR = "Strain commitment must be an integer."
 _STRAIN_NEGATIVE_ERROR = "Strain commitment cannot be negative."
 #: The power ledger line for the resonance a failed resist adds to a cast (#3771). The
 #: resonance is never named: she may not sense it.
-_PLACE_ADDITION_LEDGER_LABEL = "The Abyss"
 
 
 def _get_technique_stat_targets() -> dict[str, ModifierTarget]:
@@ -200,21 +206,21 @@ class _PullSpend:
             self.raw += points
 
 
-def _pull_spends_for_cast(  # noqa: PLR0913 - the cast, its charged pull, the read gate
+def _pull_spends_for_cast(
     *,
     character: ObjectDB,
     cast_pull: CastPullDeclaration | None,
     cast_pull_spent: int,
-    burn_result: ResonanceBurnResult | None,
-    combat_burn_for: str = "",
+    burn_result: BurnResult | None,
     read_combat_pulls: bool = True,
 ) -> dict[int, tuple[Resonance, _PullSpend]]:
     """Resonance pk -> what the pulls of this cast spent, burns included.
 
     Reads the character's active combat pulls for the round (combat casts and clash
     contributions) and the non-combat cast pull charged with this cast, so a pull's
-    spend reaches corruption on both paths. A combat burn is paid once: it counts only
-    for the action it was declared with (``combat_burn_for``), valued as it was then.
+    spend reaches corruption on both paths. The cast's burn is ``burn_result`` in either
+    context: a fight's burn resolves with the cast it was declared for (#5347), so it is
+    counted once, from there.
 
     ``read_combat_pulls=False`` skips the combat-pull read (one query per caster) when
     the caller knows no combat pull can add an involvement.
@@ -235,33 +241,41 @@ def _pull_spends_for_cast(  # noqa: PLR0913 - the cast, its charged pull, the re
             pull.resonance_spent,
             [row.paying_resonance for row in pull.pull_threads.all()],
         )
-        if (
-            pull.resonance_burned > 0
-            and combat_burn_for
-            and pull.burned_for == combat_burn_for
-            and pull.burned_resonance is not None
-        ):
-            burned = pull.burned_resonance
-            spends.setdefault(burned.pk, (burned, _PullSpend()))[1].add_burn(
-                points=pull.resonance_burned,
-                valued_points=pull.burn_valued_points,
-                hasty_fall=pull.burn_hasty_fall,
-            )
     if cast_pull is not None:
         _add_payer_spends(
             spends,
             cast_pull_spent,
             [cast_pull.payer_for(thread) for thread in cast_pull.threads],
         )
-        if burn_result is not None:
-            valuation = burn_result.valuation
-            burned = burn_result.resonance
-            spends.setdefault(burned.pk, (burned, _PullSpend()))[1].add_burn(
-                points=valuation.points,
-                valued_points=valuation.valued_points,
-                hasty_fall=valuation.hasty_fall,
-            )
+    # The cast's own burn: a non-combat pull's, or a part a place forced into any cast
+    # (#3771, #5347), which a cast with no pull, and a combat cast, carry too.
+    if burn_result is not None:
+        _add_burn_spends(
+            spends,
+            [
+                (
+                    part.resonance,
+                    part.valuation.points,
+                    part.valuation.valued_points,
+                    part.valuation.hasty_fall,
+                )
+                for part in burn_result.parts
+            ],
+        )
     return spends
+
+
+def _add_burn_spends(
+    spends: dict[int, tuple[Resonance, _PullSpend]],
+    burns: list[tuple[Resonance, int, int, bool]],
+) -> None:
+    """Add each burn part, ``(resonance, points, valued points, hasty fall)``, to its own
+    resonance's spend (#5347). A part that burned nothing adds nothing."""
+    for resonance, points, valued_points, hasty_fall in burns:
+        if points > 0:
+            spends.setdefault(resonance.pk, (resonance, _PullSpend()))[1].add_burn(
+                points=points, valued_points=valued_points, hasty_fall=hasty_fall
+            )
 
 
 def _add_payer_spends(
@@ -282,36 +296,6 @@ def _add_payer_spends(
         entry[1].raw += share
 
 
-def _combat_burn_strain_units(character: ObjectDB, combat_burn_for: str) -> int:
-    """Strain units this round's combat pull burned for the action ``combat_burn_for``.
-
-    The burn was resolved, debited and valued at declaration (``commit_combat_pull``);
-    it strains only the action it was declared with, once.
-    """
-    if not combat_burn_for:
-        return 0
-    from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415
-
-    try:
-        active_pulls = character.combat_pulls.active()
-    except ObjectDoesNotExist:
-        return 0
-    return sum(
-        pull.burn_strain_units for pull in active_pulls if pull.burned_for == combat_burn_for
-    )
-
-
-def _cast_burn_units(
-    character: ObjectDB,
-    burn_result: ResonanceBurnResult | None,
-    combat_burn_for: str,
-) -> int:
-    """The strain units burning adds to a cast: its own pull's burn, else its combat pull's."""
-    if burn_result is not None:
-        return burn_result.strain_units
-    return _combat_burn_strain_units(character, combat_burn_for)
-
-
 def _build_resonance_involvements(  # noqa: PLR0913 - the cast plus its charged pull
     *,
     character: ObjectDB,
@@ -319,18 +303,14 @@ def _build_resonance_involvements(  # noqa: PLR0913 - the cast plus its charged 
     cast_resonance: Resonance | None,
     cast_pull: CastPullDeclaration | None = None,
     cast_pull_spent: int = 0,
-    burn_result: ResonanceBurnResult | None = None,
+    burn_result: BurnResult | None = None,
     combat_burn_for: str = "",
-    drawn_resonance: Resonance | None = None,
-    drawn_intensity: int = 0,
 ) -> tuple[ResonanceInvolvement, ...]:
     """Compute per-resonance involvement for one cast.
 
     A cast is worked in one resonance (#5231): the whole ``runtime_intensity`` goes to
-    ``cast_resonance`` as its ``stat_bonus_contribution``. The one other resonance that
-    gets any is ``drawn_resonance``, which a failed resist against a place added to the cast
-    (#3771): it takes ``drawn_intensity``, the whole intensity for a Failure, so it corrupts
-    as a cast in it would, and more for a Critical Failure (``AbyssDraw``).
+    ``cast_resonance`` as its ``stat_bonus_contribution``. What a place forced into the cast
+    is a burn part (#3771, #5347) and corrupts like every other burn.
 
     thread_pull_resonance_spent sums the resonance this cast's pulls spent: the
     character's active CombatPull rows and the non-combat ``cast_pull`` charged with
@@ -344,20 +324,17 @@ def _build_resonance_involvements(  # noqa: PLR0913 - the cast plus its charged 
         cast_pull=cast_pull,
         cast_pull_spent=cast_pull_spent,
         burn_result=burn_result,
-        combat_burn_for=combat_burn_for,
         # Combat pulls exist only in a combat encounter, whose casts and clash
         # contributions name ``combat_burn_for``. Any other cast reads them only to add
         # to its resonance, so with none it skips the per-caster query (#1846).
         read_combat_pulls=cast_resonance is not None or bool(combat_burn_for),
     )
-    if cast_resonance is None and drawn_resonance is None and not spends:
+    if cast_resonance is None and not spends:
         return ()
 
     worked_in: dict[int, tuple[Resonance, int]] = {}
     if cast_resonance is not None:
         worked_in[cast_resonance.pk] = (cast_resonance, runtime_intensity)
-    if drawn_resonance is not None:
-        worked_in.setdefault(drawn_resonance.pk, (drawn_resonance, drawn_intensity))
     involved = list(worked_in.values())
     involved.extend((res, 0) for pk, (res, _spend) in spends.items() if pk not in worked_in)
 
@@ -600,6 +577,25 @@ def _add_environment_stage(
             builder.add(PowerStage.ENVIRONMENT, label, amount)
 
 
+def _add_flat_stage(
+    builder: PowerLedgerBuilder,
+    *,
+    sheet: CharacterSheet,
+    flat_targets: Sequence[ModifierTarget],
+) -> None:
+    """Add one FLAT line per modifier source and condition on each flat power target."""
+    from world.conditions.services import get_condition_modifier_breakdown  # noqa: PLC0415
+    from world.mechanics.services import get_modifier_breakdown  # noqa: PLC0415
+
+    for target in flat_targets:
+        for source in get_modifier_breakdown(sheet, target).sources:
+            if source.blocked_by_immunity:
+                continue
+            builder.add(PowerStage.FLAT_MODIFIER, source.source_name, source.final_value)
+        for name, value in get_condition_modifier_breakdown(sheet, target):
+            builder.add(PowerStage.FLAT_MODIFIER, name, value)
+
+
 def _derive_power(  # noqa: PLR0913 — internal helper, one kwarg per orthogonal cast input
     *,
     channeled_intensity: int,
@@ -613,6 +609,9 @@ def _derive_power(  # noqa: PLR0913 — internal helper, one kwarg per orthogona
     substance_lines: Sequence[tuple[str, int]] = (),
     cast_resonance: Resonance | None = None,
     resonance_worth_percent: int = 100,
+    pulled_threads: Sequence[Thread] = (),
+    cast_edge: CastEdge | None = None,
+    announce: bool = True,
 ) -> PowerLedger:
     """Derive effective power as an ordered ledger. NEVER stored — recomputed each cast.
 
@@ -626,6 +625,16 @@ def _derive_power(  # noqa: PLR0913 — internal helper, one kwarg per orthogona
     ``resonance_worth_percent`` (#5308): what the cast resonance's affinity check made a
     kindled cast worth, forwarded into ``PowerTermContext`` for ``kindled_cast_power_term``.
     100 (the default, and every preview) scales nothing.
+
+    ``pulled_threads`` (#5347): the threads this cast pulls, forwarded into ``PowerTermContext``
+    so every other kindled resonance on them adds its power by its share of the thread.
+
+    ``cast_edge`` (#5347): the cast's power split by affinity and what it is measured against,
+    forwarded into ``PowerTermContext``. Each part whose affinity beats the target's gets its
+    own TERM line (``affinity_edge_lines``). ``None`` (the default, and every preview) adds none.
+
+    ``announce`` (#5347): False for a preview, so a vow perk that fires is counted but not
+    announced to the room and nothing is written. Every real cast announces.
 
     ``price_payment`` (#4099): the cast's one price decision, forwarded unchanged into
     ``PowerTermContext`` for ``price_power_term``. ``None`` (the default, and every
@@ -675,12 +684,11 @@ def _derive_power(  # noqa: PLR0913 — internal helper, one kwarg per orthogona
     Power-scoped contributions raise landed effect only; channeled intensity
     (anima/mishap/Soulfray) is untouched by construction.
     """
-    from world.conditions.services import get_condition_modifier_breakdown  # noqa: PLC0415
     from world.magic.services.power_terms import (  # noqa: PLC0415
         PowerTermContext,
+        affinity_edge_lines,
         get_power_term_providers,
     )
-    from world.mechanics.services import get_modifier_breakdown  # noqa: PLC0415
 
     if character is None:
         return PowerLedgerBuilder(base=max(0, channeled_intensity)).build()
@@ -704,13 +712,7 @@ def _derive_power(  # noqa: PLR0913 — internal helper, one kwarg per orthogona
         )
 
     # --- FLAT stage (per source; addition does not round) ---
-    for target in flat_targets:
-        for source in get_modifier_breakdown(sheet, target).sources:
-            if source.blocked_by_immunity:
-                continue
-            builder.add(PowerStage.FLAT_MODIFIER, source.source_name, source.final_value)
-        for name, value in get_condition_modifier_breakdown(sheet, target):
-            builder.add(PowerStage.FLAT_MODIFIER, name, value)
+    _add_flat_stage(builder, sheet=sheet, flat_targets=flat_targets)
 
     # --- TERM stage (per provider) ---
     ctx = PowerTermContext(
@@ -722,9 +724,20 @@ def _derive_power(  # noqa: PLR0913 — internal helper, one kwarg per orthogona
         price_payment=price_payment,
         cast_resonance=cast_resonance,
         resonance_worth_percent=resonance_worth_percent,
+        pulled_threads=tuple(pulled_threads),
+        edge_parts=cast_edge.parts if cast_edge is not None else (),
+        edge_target_affinity=cast_edge.target_affinity if cast_edge is not None else None,
+        edge_target_is_wound=cast_edge.target_is_wound if cast_edge is not None else False,
+        edge_worth_by_affinity=cast_edge.worth_by_affinity if cast_edge is not None else {},
+        edge_target_skill_rank=cast_edge.target_skill_rank if cast_edge is not None else 0,
+        announce=announce,
     )
     for provider in get_power_term_providers():
         builder.add(PowerStage.TERM, _power_term_label(provider), provider(ctx))
+    # An edge is an additive term too (ADR-0158), itemised per part so the caster reads which
+    # part earned it.
+    for line in affinity_edge_lines(ctx):
+        builder.add(PowerStage.TERM, line.label, line.amount)
 
     _add_environment_stage(
         builder,
@@ -969,15 +982,22 @@ def _resolve_control_mishap(
     character: ObjectDB,
     stats: RuntimeTechniqueStats,
     check_result: CheckResult | None,
+    surplus: SurplusDraw | None = None,
 ) -> MishapResult | None:
-    """Step 8: resolve a control-deficit mishap rider, or ``None`` when none applies."""
-    control_deficit = stats.intensity - stats.control
-    if control_deficit <= 0:
+    """Step 8: resolve a control-deficit mishap rider, or ``None`` when none applies.
+
+    The deficit is her intensity over her control plus the cast's surplus of the Abyss
+    (#5347), so a surplus draws a pool at any anima. With a surplus the draw is rolled on the
+    cast's one containment roll and not on the cast's own roll.
+    """
+    deficit = max(0, stats.intensity - stats.control) + (surplus.surplus if surplus else 0)
+    if deficit <= 0:
         return None
-    pool = select_mishap_pool(control_deficit)
-    if pool is None or check_result is None:
+    pool = select_mishap_pool(deficit)
+    roll = surplus.containment if surplus and surplus.containment is not None else check_result
+    if pool is None or roll is None:
         return None
-    return _resolve_mishap(character, pool, check_result)
+    return _resolve_mishap(character, pool, roll, surplus)
 
 
 def _apply_technique_fatigue_step(
@@ -1055,6 +1075,7 @@ def _apply_assume_alternate_self_effects(
     """
     if sheet is None:
         return
+    from world.forms.constants import TransformationCause  # noqa: PLC0415
     from world.forms.models import AlternateSelf, FormCombatProfile  # noqa: PLC0415
     from world.forms.services.transformation import trigger_transformation  # noqa: PLC0415
     from world.magic.constants import EffectKind  # noqa: PLC0415
@@ -1090,7 +1111,7 @@ def _apply_assume_alternate_self_effects(
         trigger_transformation(
             sheet,
             alt,
-            cause="technique",
+            cause=TransformationCause.TECHNIQUE,
             instance_value=instance_value,
         )
 
@@ -1192,26 +1213,6 @@ def _emit_cast_events(  # noqa: PLR0913 - frozen event payload fields
         )
 
 
-def _cast_pull_context(
-    technique: Technique,
-    cast_check: CastCheck | None,
-    target: ObjectDB | None,
-) -> PullActionContext:
-    """The action a non-combat cast pull is matched against."""
-    from world.magic.services.magic_skills import cast_involved_trait_ids  # noqa: PLC0415
-    from world.magic.types.pull import PullActionContext  # noqa: PLC0415
-
-    return PullActionContext(
-        combat_encounter=None,
-        involved_techniques=(technique.pk,),
-        # The traits the cast rolls (#4450): a TRAIT thread on the caster's stat or
-        # skills, or on the technique skill, is in this action.
-        involved_traits=cast_involved_trait_ids(cast_check),
-        target=target,
-        check_type=cast_check.check_type if cast_check is not None else None,
-    )
-
-
 def _charge_cast_pull(  # noqa: PLR0913 - one pull charge, each argument is a distinct input
     *,
     character: ObjectDB,
@@ -1220,7 +1221,7 @@ def _charge_cast_pull(  # noqa: PLR0913 - one pull charge, each argument is a di
     effective_power: int,
     target: ObjectDB | None = None,
     cast_check: CastCheck | None = None,
-    burn_result: ResonanceBurnResult | None = None,
+    burn_result: BurnResult | None = None,
     worth_by_affinity: Mapping[int, int] | None = None,
 ) -> tuple[int, int, list[ResolvedPullEffect], int, Mapping[int, int]]:
     """Charge a non-combat cast pull and return resolved effects.
@@ -1262,6 +1263,7 @@ def _charge_cast_pull(  # noqa: PLR0913 - one pull charge, each argument is a di
     """
     from world.combat.pull_helpers import _resolve_emergency_draw  # noqa: PLC0415
     from world.magic.constants import EffectKind  # noqa: PLC0415
+    from world.magic.services.cast_threads import cast_pull_action_context  # noqa: PLC0415
     from world.magic.services.magic_skills import resolve_cast_check  # noqa: PLC0415
     from world.magic.services.resonance import spend_resonance_for_pull  # noqa: PLC0415
 
@@ -1284,11 +1286,17 @@ def _charge_cast_pull(  # noqa: PLR0913 - one pull charge, each argument is a di
         pull_sheet,
         cast_pull.tier,
         list(cast_pull.threads),
-        _cast_pull_context(technique, cast_check, target),
+        # The one cast context the pull panel offers threads against (#5347): the
+        # technique, the traits the cast rolls (#4450) and the room she casts in.
+        cast_pull_action_context(
+            technique,
+            cast_check,
+            location_id=character.location.pk if character.location is not None else None,
+            target=target,
+        ),
         beseech_bonus_thread_id=beseech_bonus_thread_id,
         beseech_bonus=applied_bonus,
-        burn=burn_result.reached if burn_result is not None else 0,
-        burn_resonance=burn_result.resonance if burn_result is not None else None,
+        burn=burn_result,
         payers=cast_pull.payers,
         worth_by_affinity=worth_by_affinity,
     )
@@ -1366,7 +1374,7 @@ def _resist_place_for_cast(  # noqa: PLR0913 - the cast, its pull and the rolls 
     cast_pull: CastPullDeclaration | None,
     pull_target: ObjectDB | None,
     cast_check: CastCheck | None,
-    burn_result: ResonanceBurnResult | None,
+    burn_result: BurnResult | None,
     already_rolled: Sequence[PlaceResist],
 ) -> tuple[PlaceResist, ...]:
     """The resist of one deliberate cast (#3771): one roll for each affinity it uses, the cast
@@ -1411,9 +1419,10 @@ def _ensure_cast_pull_chargeable(  # noqa: PLR0913 - what _charge_cast_pull is g
     cast_pull: CastPullDeclaration,
     target: ObjectDB | None,
     cast_check: CastCheck | None,
-    burn_result: ResonanceBurnResult | None,
+    burn_result: BurnResult | None,
 ) -> None:
     """Raise what ``_charge_cast_pull`` would refuse this pull with, spending nothing."""
+    from world.magic.services.cast_threads import cast_pull_action_context  # noqa: PLC0415
     from world.magic.services.magic_skills import resolve_cast_check  # noqa: PLC0415
     from world.magic.services.resonance import ensure_pull_can_be_charged  # noqa: PLC0415
 
@@ -1426,95 +1435,15 @@ def _ensure_cast_pull_chargeable(  # noqa: PLR0913 - what _charge_cast_pull is g
         sheet,
         cast_pull.tier,
         list(cast_pull.threads),
-        _cast_pull_context(technique, cast_check, target),
-        burn=burn_result.reached if burn_result is not None else 0,
-        burn_resonance=burn_result.resonance if burn_result is not None else None,
+        # The one pull-context builder, the same one the charge itself reads (#5347).
+        cast_pull_action_context(
+            technique,
+            cast_check,
+            location_id=character.location.pk if character.location is not None else None,
+            target=target,
+        ),
+        burn=burn_result,
         payers=cast_pull.payers,
-    )
-
-
-@dataclass(frozen=True)
-class _PlaceAddition:
-    """The resonance a failed resist adds to a cast (#3771)."""
-
-    #: The roll that added it.
-    resisted: PlaceResist
-    #: What it drew from the place, which sets the corruption.
-    draw: AbyssDraw
-    #: The cast power it adds, already scaled by the worth below.
-    power: int
-    #: What the affinity check of the added resonance made it worth, in percent.
-    worth_percent: int
-
-
-def _drawing_resist(
-    place_resists: Sequence[PlaceResist],
-    cast_affinity_id: int | None,
-) -> PlaceResist | None:
-    """The roll that adds the place's resonance to a cast (#3771): a failed second-stage
-    resist against a place that corrupts, by the cast resonance's affinity or else by a pull
-    that rides the cast. One cast takes one addition."""
-    drawing = [
-        row
-        for row in place_resists
-        if row.severe and row.test.pairing.kind == AffinityInteractionKind.CORRUPT
-    ]
-    return next(
-        (row for row in drawing if row.test.pairing.source_affinity_id == cast_affinity_id),
-        drawing[0] if drawing else None,
-    )
-
-
-def _place_addition_for_cast(  # noqa: PLR0913 - one cast's inputs, all keyword
-    *,
-    character: ObjectDB,
-    technique: Technique,
-    cast_resonance: Resonance | None,
-    cast_check: CastCheck | None,
-    place_resists: Sequence[PlaceResist],
-    rolled_worth: Mapping[int, int],
-) -> _PlaceAddition | None:
-    """What the place adds to this cast (``_drawing_resist``), or None.
-
-    Rolls the added affinity's worth check once, with the stat of the cast's own roll. An
-    affinity in ``rolled_worth`` (the action's pull rolled it) is not rolled again.
-    """
-    from world.magic.services.magic_skills import resolve_cast_check  # noqa: PLC0415
-    from world.magic.services.place_conditions import abyss_for_cast  # noqa: PLC0415
-    from world.magic.services.resonance_checks import (  # noqa: PLC0415
-        FULL_WORTH_PERCENT,
-        act_stat,
-        roll_spend_worth,
-    )
-
-    resisted = _drawing_resist(
-        place_resists, cast_resonance.affinity_id if cast_resonance is not None else None
-    )
-    if resisted is None:
-        return None
-    # Read only once a roll adds something: an ordinary cast pays no query for it.
-    sheet = _get_character_sheet(character)
-    if sheet is None:
-        return None
-    drawn = abyss_for_cast(sheet, resisted)
-    if drawn is None:
-        return None
-    resonance = drawn.resonance
-    worth = rolled_worth.get(resonance.affinity_id)
-    if worth is None:
-        if cast_check is None:
-            cast_check = resolve_cast_check(character, technique)
-        stat = act_stat(cast_check.check_type) if cast_check is not None else None
-        worth = roll_spend_worth(sheet, resonance.affinity, stat=stat)
-    return _PlaceAddition(resisted, drawn, drawn.power * worth // FULL_WORTH_PERCENT, worth)
-
-
-def _corruption_gained(summary: CorruptionAccrualSummary | None, resonance: Resonance) -> int:
-    """The corruption ``summary`` applied in ``resonance``."""
-    if summary is None:
-        return 0
-    return sum(
-        row.amount_applied for row in summary.per_resonance if row.resonance.pk == resonance.pk
     )
 
 
@@ -1529,48 +1458,52 @@ def apply_place_second_stage(  # noqa: PLR0913 - one cast's inputs
 ) -> tuple[PlaceResist, ...]:
     """Settle the place resists of a cast that never goes through ``use_technique`` (#3771).
 
-    Such a cast (a joust) has no power term, so a failed second-stage resist of a corrupting
-    place brings only the added resonance's corruption, charged on the technique's runtime
-    intensity (more for a Critical Failure, ``AbyssDraw.corruption_intensity``). A place that
-    does not corrupt harms the caster. Every roll's lines are sent.
+    Such a cast (a joust) has no burn of its own, so what a corrupting place forces into it
+    (``place_forced_burn``) is burned on its own: one strain roll, and the reached points
+    corrupt as a burn of that resonance does. The surplus's containment roll belongs to
+    ``use_technique`` and is not rolled here. A place that does not corrupt harms the caster.
+    Every roll's lines are sent.
 
     Args:
         character: The caster.
         technique: The technique being cast.
         cast_resonance: The resonance the cast is worked in, or None.
-        cast_check: The check the cast rolls, or None to resolve it here.
+        cast_check: The check the cast rolls; unused, kept for the joust's call.
         place_resists: The cast's rolls (``resist_place_for_affinities``).
         runtime_intensity: The cast's intensity; read from the technique when None.
 
     Returns:
         ``place_resists`` in order, as the caster read them.
     """
+    from world.magic.services.burn import announce_burn, resolve_burn  # noqa: PLC0415
     from world.magic.services.corruption import accrue_corruption_for_cast  # noqa: PLC0415
-    from world.magic.services.magic_skills import resolve_cast_check  # noqa: PLC0415
+    from world.magic.services.forced_burn import with_forced_part  # noqa: PLC0415
     from world.magic.services.place_conditions import (  # noqa: PLC0415
-        abyss_for_cast,
+        place_forced_burn,
         resists_for_cast,
         settle_cast_place_resists,
     )
 
+    del cast_check
     resists = resists_for_cast(
         place_resists, cast_resonance.affinity_id if cast_resonance is not None else None
     )
-    resisted = _drawing_resist(
-        resists, cast_resonance.affinity_id if cast_resonance is not None else None
-    )
     sheet = _get_character_sheet(character)
-    added = None
-    if resisted is not None and sheet is not None:
-        drawn = abyss_for_cast(sheet, resisted)
-        if drawn is not None:
-            resonance = drawn.resonance
-            if runtime_intensity is None:
-                runtime_intensity = get_runtime_technique_stats(technique, character).intensity
-            if cast_check is None:
-                cast_check = resolve_cast_check(character, technique)
+    if sheet is not None and resists:
+        if runtime_intensity is None:
+            runtime_intensity = get_runtime_technique_stats(technique, character).intensity
+        forced = place_forced_burn(sheet, resists, runtime_intensity)
+        if forced is not None:
+            burn = resolve_burn(
+                sheet=sheet,
+                parts=with_forced_part((), (forced,)),
+                runtime_intensity=runtime_intensity,
+                pull_costs={},
+                forced=(forced,),
+            )
+            announce_burn(character, burn)
             current = CharacterAnima.objects.filter(character_id=character.pk).first()
-            summary = accrue_corruption_for_cast(
+            accrue_corruption_for_cast(
                 caster_sheet=sheet,
                 technique_use_result=TechniqueUseResult(
                     anima_cost=AnimaCostResult(
@@ -1583,17 +1516,15 @@ def apply_place_second_stage(  # noqa: PLR0913 - one cast's inputs
                     technique=technique,
                     runtime_intensity=runtime_intensity,
                     was_audere=_character_is_in_audere(character),
-                    resonance_involvements=(
-                        ResonanceInvolvement(
-                            resonance=resonance,
-                            stat_bonus_contribution=drawn.corruption_intensity(runtime_intensity),
-                            thread_pull_resonance_spent=0,
-                        ),
+                    resonance_involvements=_build_resonance_involvements(
+                        character=character,
+                        runtime_intensity=0,
+                        cast_resonance=None,
+                        burn_result=burn,
                     ),
                 ),
             )
-            added = AbyssAdded(resisted=resisted, corruption=_corruption_gained(summary, resonance))
-    return settle_cast_place_resists(character, resists, added)
+    return settle_cast_place_resists(character, resists)
 
 
 def _unpenalised_place_ids(place_resists: tuple[PlaceResist, ...]) -> frozenset[int]:
@@ -1622,12 +1553,23 @@ class _CastPreparation:
     #: with it (#4736), so the cast's corruption counts what they spent.
     charged_pull: CastPullDeclaration | None = None
     charged_pull_spent: int = 0
-    burn_result: ResonanceBurnResult | None = None
+    burn_result: BurnResult | None = None
     #: The combat action whose declared burn this cast carries (``PullBurnAction``).
     combat_burn_for: str = ""
     #: What the cast resonance's affinity check made the cast worth (#5308), affinity id to
     #: percent; empty when nothing rolled.
     worth_by_affinity: Mapping[int, int] = field(default_factory=dict)
+    #: The safe amount of the Abyss for this cast and the surplus past it (#5347); None when
+    #: the cast burns nothing (or has no sheet). ``surplus_burn`` and ``surplus_threads`` are
+    #: what the surplus's draws read: the burn (non-combat, or rebuilt from the combat pull's
+    #: audit rows) and the threads the cast pulled.
+    safe: SafeAmount | None = None
+    surplus_burn: BurnResult | None = None
+    surplus_threads: tuple[Thread, ...] = ()
+    #: What the pull added to the cast's power (#5347), and the edge inputs the cast was
+    #: derived with, so the result can say where its power came from (``power_parts``).
+    pull_power: int = 0
+    cast_edge: CastEdge | None = None
     #: The cast resonance's affinity, which the roll's place condition modifiers match
     #: (#3771); None for a cast with no resonance.
     cast_affinity_id: int | None = None
@@ -1635,8 +1577,82 @@ class _CastPreparation:
     place_exempt_ids: frozenset[int] = frozenset()
     #: The resists this cast rolled against the place she is in (#3771).
     place_resists: tuple[PlaceResist, ...] = ()
-    #: What a failed resist added to this cast (#3771), for its corruption and its lines.
-    place_addition: _PlaceAddition | None = None
+    #: What the cast's power rows read to split a charged place's part out of its kindled
+    #: power (#5347): the cast's resonance, its worth and the round it resolves in.
+    cast_resonance: Resonance | None = None
+    resonance_worth_percent: int = 100
+    situation_ctx: object | None = None
+
+
+def _cast_power_parts(
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - the caster
+    preparation: _CastPreparation,
+) -> tuple[PowerPart, ...]:
+    """The rows a finished cast reports its power in (#5347).
+
+    The place rows name what the place holds, with "here": a charged place's part of the cast
+    resonance's kindling ("Praedari here"), split out of the Kindled row, the place's
+    resonance reaction, and each Primum source ("Fire here"). The split is read only for a
+    cast the ledger shows kindled.
+    """
+    from world.magic.services.cast_preview import (  # noqa: PLC0415
+        cast_power_parts,
+        here_label,
+        place_power_lines,
+        place_resonance_name,
+    )
+    from world.magic.services.power_terms import (  # noqa: PLC0415
+        PowerTermContext,
+        kindled_cast_power_term,
+        kindled_place_power,
+    )
+    from world.magic.services.resonance_environment import (  # noqa: PLC0415
+        ResonanceEnvironmentEffect,
+    )
+
+    environment = preparation.environment_effect
+    kindled_label = _power_term_label(kindled_cast_power_term)
+    kindled_power = sum(
+        entry.amount
+        for entry in preparation.effective_ledger.entries
+        if entry.source_label == kindled_label
+    )
+    resonance = preparation.cast_resonance
+    sheet = _get_character_sheet(character) if kindled_power > 0 and resonance else None
+    kindled_here = (
+        kindled_place_power(
+            PowerTermContext(
+                sheet=sheet,
+                technique=None,
+                applicable_threads=[],
+                situation_ctx=preparation.situation_ctx,
+                cast_resonance=resonance,
+                resonance_worth_percent=preparation.resonance_worth_percent,
+            )
+        )
+        if sheet is not None
+        else 0
+    )
+    kindled_here = min(kindled_here, kindled_power)
+    place = [
+        *([(here_label(resonance.name), kindled_here)] if kindled_here and resonance else []),
+        *place_power_lines(
+            preparation.effective_ledger,
+            place_resonance_name(
+                preparation.caster_room,
+                environment if isinstance(environment, ResonanceEnvironmentEffect) else None,
+            ),
+        ),
+    ]
+    return cast_power_parts(
+        total=preparation.effective_power,
+        pull_power=preparation.pull_power,
+        kindled_power=kindled_power - kindled_here,
+        burn=preparation.surplus_burn,
+        strain_power_bonus=preparation.strain_power_bonus,
+        cast_edge=preparation.cast_edge,
+        place=place,
+    )
 
 
 def _validate_strain_commitment(strain_commitment: int) -> None:
@@ -1780,51 +1796,221 @@ def _share_strain_with_engagement(*, sheet: CharacterSheet | None, strain_power_
         engagement.save(update_fields=["intensity_modifier"])
 
 
-def _resolve_cast_burn(
+def _resolve_cast_burn(  # noqa: PLR0913 - the cast's burn inputs, all keyword
     *,
     character: ObjectDB,
     cast_pull: CastPullDeclaration | None,
     runtime_intensity: int,
     situation_ctx: object | None = None,
-) -> ResonanceBurnResult | None:
-    """Resolve the burn a non-combat cast pull asks for, or None when it asks for none.
+    place_resists: Sequence[PlaceResist] = (),
+    cast_affinity_id: int | None = None,
+) -> BurnResult | None:
+    """Resolve the burn of a non-combat cast, or None when it burns nothing.
 
     The strain check reads situational perks like the combat burn does: the cast's own
     ``situation_ctx`` when the caller threaded one, else a context for the caster with
     no target and no live resolution (there is no combat round to read).
 
+    A failed resist forces a burn part (#5347, #3771). A corrupting place she stands at the
+    second stage of forces its own resonance into any deliberate cast, with or without a
+    pull (``place_forced_burn``); a Compulsion that wants a resonance worked into her magic
+    forces one of hers into a cast with a pulled thread. One resist roll per cast: the
+    place's roll, when a place tested the cast, also decides the Compulsion. The two shares
+    add (owner ruling 2026-11-30). They join her own parts under one ceiling and one strain
+    roll.
+
     Raises ``ResonanceBurnUnavailable`` when no strain check is designated, so the
     cast is refused before anything is spent.
     """
-    if cast_pull is None or cast_pull.burn <= 0:
+    if cast_pull is None and not place_resists:
+        # Nothing asks to burn and nothing can force a part: no place tested the cast, and a
+        # Compulsion forces only into a cast with a pulled thread. No query for the sheet.
         return None
     sheet = _get_character_sheet(character)
     if sheet is None:
         return None
     from world.covenants.perks.context import SituationContext  # noqa: PLC0415
-    from world.magic.exceptions import PullValidationError  # noqa: PLC0415
-    from world.magic.services.burn import resolve_resonance_burn  # noqa: PLC0415
+    from world.magic.services.burn import resolve_burn  # noqa: PLC0415
+    from world.magic.services.forced_burn import (  # noqa: PLC0415
+        compelled_burn,
+        forcing,
+        with_forced_part,
+    )
+    from world.magic.services.place_conditions import (  # noqa: PLC0415
+        place_forced_burn,
+        place_roll_for_cast,
+    )
     from world.magic.services.threads import pull_resonance_costs  # noqa: PLC0415
+    from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
 
-    burned = cast_pull.burned_resonance
-    if burned is None:
-        # A burn must name one of the resonances paying for the pull (#5066, #5123).
-        msg = "The burn must come from a resonance you are paying with."
-        raise PullValidationError(msg)
+    place_forced = (
+        place_forced_burn(sheet, place_resists, runtime_intensity) if place_resists else None
+    )
+    compulsion_forced = (
+        compelled_burn(
+            sheet,
+            runtime_intensity=runtime_intensity,
+            scene=get_active_scene(character.location),
+            place_roll=place_roll_for_cast(place_resists, cast_affinity_id),
+        )
+        if cast_pull is not None
+        else None
+    )
+    forced = forcing(place_forced, compulsion_forced)
+    parts = with_forced_part(cast_pull.burn_parts if cast_pull is not None else (), forced)
+    if not parts or sum(part.points for part in parts) <= 0:
+        return None
+
     burn_ctx = (
         situation_ctx
         if isinstance(situation_ctx, SituationContext)
         else SituationContext(holder=sheet, subject=sheet, target=None, resolution=None)
     )
-    return resolve_resonance_burn(
+    return resolve_burn(
         sheet=sheet,
-        resonance=burned,
-        requested=cast_pull.burn,
+        parts=parts,
         runtime_intensity=runtime_intensity,
-        pull_cost=pull_resonance_costs(cast_pull.tier, cast_pull.threads, cast_pull.payers)[
-            burned.pk
-        ],
+        pull_costs=(
+            pull_resonance_costs(cast_pull.tier, cast_pull.threads, cast_pull.payers)
+            if cast_pull is not None
+            else {}
+        ),
         situation_ctx=burn_ctx,
+        # The forced line is told with the debit (announce_burn), never before it.
+        forced=forced,
+    )
+
+
+def _fight_cast_burn(  # noqa: PLR0913 - the cast's burn inputs, all keyword
+    *,
+    character: ObjectDB,
+    combat_burn_for: str,
+    place_resists: Sequence[PlaceResist],
+    runtime_intensity: int,
+    situation_ctx: object | None,
+    cast_affinity_id: int | None,
+) -> tuple[BurnResult | None, tuple[Thread, ...]]:
+    """A fight cast's burn, resolved once as the cast resolves (#4736, #5347).
+
+    The declaration recorded what she asked to stoke (``PullBurnPart`` rows) and paid only
+    the pull. Here, as a scene cast does, the parts she asked for and every forced part are
+    resolved together: one ceiling, one strain roll. The forced parts come from the cast's
+    one resist roll: the place's share, supplied by the place, plus a resonance Compulsion's
+    share when she pulled a thread this round (they add, owner ruling 2026-11-30). The pull
+    was paid at declaration, so the balances read now are what is left to burn.
+    """
+    from world.covenants.perks.context import SituationContext  # noqa: PLC0415
+    from world.magic.services.burn import resolve_burn  # noqa: PLC0415
+    from world.magic.services.forced_burn import (  # noqa: PLC0415
+        compelled_burn,
+        forcing,
+        with_forced_part,
+    )
+    from world.magic.services.place_conditions import (  # noqa: PLC0415
+        place_forced_burn,
+        place_roll_for_cast,
+    )
+    from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
+
+    asked, threads = declared_combat_burn(character, combat_burn_for)
+    sheet = _get_character_sheet(character)
+    if sheet is None:
+        return None, threads
+    place = place_forced_burn(sheet, place_resists, runtime_intensity) if place_resists else None
+    compulsion = None
+    if _pulled_this_round(character):
+        compulsion = compelled_burn(
+            sheet,
+            runtime_intensity=runtime_intensity,
+            scene=get_active_scene(character.location),
+            place_roll=place_roll_for_cast(place_resists, cast_affinity_id),
+        )
+    forced = forcing(place, compulsion)
+    parts = with_forced_part(asked, forced)
+    if not parts or sum(part.points for part in parts) <= 0:
+        return None, threads
+    burn_ctx = (
+        situation_ctx
+        if isinstance(situation_ctx, SituationContext)
+        else SituationContext(holder=sheet, subject=sheet, target=None, resolution=None)
+    )
+    result = resolve_burn(
+        sheet=sheet,
+        parts=parts,
+        runtime_intensity=runtime_intensity,
+        pull_costs={},
+        situation_ctx=burn_ctx,
+        forced=forced,
+    )
+    return result, threads
+
+
+def _pulled_this_round(character: ObjectDB) -> bool:
+    """Whether she declared a thread pull in her fight this round (a Compulsion forces only a
+    cast she makes with a pulled thread)."""
+    from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415
+
+    try:
+        return bool(character.combat_pulls.active())
+    except ObjectDoesNotExist:
+        return False
+
+
+def _charge_unpulled_burn(
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - the caster's game object, as use_technique
+    burn: BurnResult,
+    combat_burn_for: str = "",
+) -> None:
+    """Debit and tell a burn no pull of this cast carries.
+
+    A fight cast's burn, resolved as the cast resolves, and a burn a place forced into a scene
+    cast with no pull. A place's part debits nothing. A fight's declaration rows are brought
+    up to what the burn reached (``record_combat_burn``).
+    """
+    from world.magic.services.burn import announce_burn, debit_burn_parts  # noqa: PLC0415
+    from world.magic.services.surplus import record_combat_burn  # noqa: PLC0415
+
+    sheet = _get_character_sheet(character)
+    if sheet is not None:
+        debit_burn_parts(sheet, burn)
+    if combat_burn_for:
+        record_combat_burn(character, combat_burn_for, burn)
+    announce_burn(character, burn)
+
+
+def _cast_burns(  # noqa: PLR0913 - the cast's burn inputs, all keyword
+    *,
+    character: ObjectDB,
+    cast_pull: CastPullDeclaration | None,
+    combat_burn_for: str,
+    runtime_intensity: int,
+    situation_ctx: object | None,
+    place_resists: Sequence[PlaceResist],
+    cast_affinity_id: int | None,
+) -> tuple[BurnResult | None, tuple[Thread, ...]]:
+    """``(the cast's burn, the threads a fight's pull pulled)``, resolved once, now.
+
+    Outside a fight the burn rides the cast's pull (``_resolve_cast_burn``). A fight's burn
+    was only recorded at declaration and resolves here the same way
+    (``_fight_cast_burn``): one ceiling and one strain roll in either context.
+    """
+    if not combat_burn_for:
+        burn = _resolve_cast_burn(
+            character=character,
+            cast_pull=cast_pull,
+            runtime_intensity=runtime_intensity,
+            situation_ctx=situation_ctx,
+            place_resists=place_resists,
+            cast_affinity_id=cast_affinity_id,
+        )
+        return burn, ()
+    return _fight_cast_burn(
+        character=character,
+        combat_burn_for=combat_burn_for,
+        place_resists=place_resists,
+        runtime_intensity=runtime_intensity,
+        situation_ctx=situation_ctx,
+        cast_affinity_id=cast_affinity_id,
     )
 
 
@@ -1878,22 +2064,75 @@ def _cast_resonance_worth(  # noqa: PLR0913 - one roll's inputs, all keyword
     return roll_spend_worth(sheet, cast_resonance.affinity, stat=stat)
 
 
-def _environment_lines(
-    substance_plan: SubstancePlan | None,
-    place_addition: _PlaceAddition | None,
-) -> list[tuple[str, int]]:
-    """The labelled ENVIRONMENT power lines of a cast: her Primum sources (#5125) and what a
-    place added to it (#3771)."""
+def _build_cast_edge(  # noqa: PLR0913 - one edge's inputs, all keyword
+    *,
+    character: ObjectDB,
+    technique: Technique,
+    target: ObjectDB | None,
+    cast_resonance: Resonance | None,
+    resonance_worth_percent: int,
+    channeled_power: int,
+    strain_power_bonus: int,
+    burn: BurnResult | None,
+    cast_check: CastCheck | None,
+) -> CastEdge | None:
+    """What this cast's affinity edge is made of, or None when it has none (#5347).
+
+    The power is split by the affinity each part was worked in, and measured against the
+    target's affinity (the wound's, for a Mend). Only an affinity whose edge applies is rolled,
+    once: the cast resonance's own worth is the one already rolled for it, and any other part's
+    affinity rolls its worth with the stat of the cast's own roll. A cast with no sheet, no
+    target affinity or no part that beats it returns None and rolls nothing.
+    """
+    from world.magic.services.edges import (  # noqa: PLC0415
+        CastEdge,
+        edge_parts_for_cast,
+        edge_target_for_cast,
+        roll_edge_worths,
+    )
+    from world.magic.services.magic_skills import resolve_cast_check  # noqa: PLC0415
+    from world.magic.services.resonance_checks import act_stat  # noqa: PLC0415
+
+    # The target is read first: most casts have none with an affinity, and those return here
+    # before the caster's sheet is looked up.
+    target_affinity, is_wound, skill_rank = edge_target_for_cast(technique, target)
+    if target_affinity is None:
+        return None
+    sheet = _get_character_sheet(character)
+    if sheet is None:
+        return None
+    parts = edge_parts_for_cast(
+        cast_resonance=cast_resonance,
+        channeled_power=channeled_power,
+        strain_power_bonus=strain_power_bonus,
+        burn=burn,
+    )
+    if not parts:
+        return None
+    known = {cast_resonance.affinity_id: resonance_worth_percent} if cast_resonance else {}
+    resolved_check = (
+        cast_check if cast_check is not None else resolve_cast_check(character, technique)
+    )
+    stat = act_stat(resolved_check.check_type) if resolved_check is not None else None
+    worth = roll_edge_worths(
+        sheet=sheet, parts=parts, target_affinity=target_affinity, known=known, stat=stat
+    )
+    return CastEdge(
+        parts=parts,
+        target_affinity=target_affinity,
+        target_is_wound=is_wound,
+        worth_by_affinity=worth,
+        target_skill_rank=skill_rank,
+    )
+
+
+def _environment_lines(substance_plan: SubstancePlan | None) -> list[tuple[str, int]]:
+    """The labelled ENVIRONMENT power lines of a cast: her Primum sources (#5125)."""
     from world.magic.services.substance import source_power_lines  # noqa: PLC0415
 
-    lines = (
-        [(source.label, power) for source, power in source_power_lines(substance_plan)]
-        if substance_plan is not None
-        else []
-    )
-    if place_addition is not None:
-        lines.append((_PLACE_ADDITION_LEDGER_LABEL, place_addition.power))
-    return lines
+    if substance_plan is None:
+        return []
+    return [(source.label, power) for source, power in source_power_lines(substance_plan)]
 
 
 def _prepare_technique_cast(  # noqa: PLR0913
@@ -1911,11 +2150,13 @@ def _prepare_technique_cast(  # noqa: PLR0913
     pull_target,
     price_payment=None,
     cast_check=None,
-    burn_result: ResonanceBurnResult | None = None,
+    burn_result: BurnResult | None = None,
     substance_plan: SubstancePlan | None = None,
     cast_resonance: Resonance | None = None,
     resonance_worth_percent: int = 100,
-    place_addition: _PlaceAddition | None = None,
+    pulled_threads: Sequence[Thread] = (),
+    cast_edge: CastEdge | None = None,
+    combat_burn_for: str = "",
 ) -> _CastPreparation | None:
     """Run the pre-cast event and prepare power and pull effects."""
     effective_targets = targets or []
@@ -1933,8 +2174,10 @@ def _prepare_technique_cast(  # noqa: PLR0913
         target_sheet=target_sheet,
         price_payment=price_payment,
         cast_resonance=cast_resonance,
-        substance_lines=_environment_lines(substance_plan, place_addition),
+        substance_lines=_environment_lines(substance_plan),
         resonance_worth_percent=resonance_worth_percent,
+        pulled_threads=pulled_threads,
+        cast_edge=cast_edge,
     )
     pre_payload = TechniquePreCastPayload(
         caster=character,
@@ -1953,14 +2196,15 @@ def _prepare_technique_cast(  # noqa: PLR0913
     pull_flat_bonus = 0
     pull_resolved_effects: list[ResolvedPullEffect] = []
     pull_spent = 0
+    pull_power = 0
     # What the cast's own resonance check made the cast worth, then, once a pull is charged, the
     # worth it rolled for each affinity paying it: the caster is told every one (#5308).
     worth_by_affinity: dict[int, int] = (
         {cast_resonance.affinity_id: resonance_worth_percent} if cast_resonance is not None else {}
     )
-    if place_addition is not None:
-        # Rolled already, so a pull of this cast paid in that affinity reuses it (#5308).
-        worth_by_affinity[place_addition.draw.resonance.affinity_id] = place_addition.worth_percent
+    if cast_edge is not None:
+        # The worth an edge already rolled for an affinity stands for the pull too (#5347).
+        worth_by_affinity = {**cast_edge.worth_by_affinity, **worth_by_affinity}
     if cast_pull is not None:
         from world.magic.services.power_terms import thread_power_term  # noqa: PLC0415
 
@@ -1982,6 +2226,7 @@ def _prepare_technique_cast(  # noqa: PLR0913
             worth_by_affinity=worth_by_affinity or None,
         )
         worth_by_affinity = {**worth_by_affinity, **pull_worth}
+        pull_power = effective_power - power_before_pull
         # The pull's intensity is counted here and only here (``thread_power_term`` skips
         # pulled threads); itemise it so the ledger's total is the cast's power.
         effective_ledger = (
@@ -1993,6 +2238,11 @@ def _prepare_technique_cast(  # noqa: PLR0913
             )
             .build()
         )
+    elif burn_result is not None:
+        # A burn no pull of this cast carries: a fight cast's, resolved now, or one a failed
+        # resist forced into a scene cast (#3771, #5347). Charged and told here, once the
+        # pre-cast event has let the cast through.
+        _charge_unpulled_burn(character, burn_result, combat_burn_for)
     return _CastPreparation(
         effective_targets,
         caster_room,
@@ -2005,9 +2255,9 @@ def _prepare_technique_cast(  # noqa: PLR0913
         strain_power_bonus=0,
         charged_pull=cast_pull,
         charged_pull_spent=pull_spent,
-        burn_result=burn_result if cast_pull is not None else None,
+        burn_result=burn_result,
         worth_by_affinity=worth_by_affinity,
-        place_addition=place_addition,
+        pull_power=pull_power,
     )
 
 
@@ -2070,6 +2320,79 @@ def _resolve_and_settle_price(
     return resolution_result, confirmed
 
 
+def _surplus_draw(
+    *,
+    character: ObjectDB,
+    preparation: _CastPreparation,
+    stats: RuntimeTechniqueStats,
+    config: SoulfrayConfig | None,
+) -> SurplusDraw | None:
+    """The surplus the mishap and Soulfray stage draws of this cast spread, or None.
+
+    None unless the cast burned Abyss past its safe amount. Rolls the one containment roll
+    here (None with no Soulfray configuration naming a resilience check, so each draw falls
+    back to the cast's own roll).
+    """
+    safe = preparation.safe
+    if safe is None or safe.surplus <= 0:
+        return None
+    abyss = abyssal_affinity()
+    if abyss is None:
+        return None
+    containment = (
+        roll_containment(
+            character,
+            abyss_affinity=abyss,
+            control=stats.control,
+            intensity=stats.intensity,
+            config=config,
+        )
+        if config is not None and config.resilience_check_type_id is not None
+        else None
+    )
+    return SurplusDraw(
+        surplus=safe.surplus,
+        containment=containment,
+        burned_resonance=burned_abyss_resonance(preparation.surplus_burn, abyss),
+        pulled_threads=preparation.surplus_threads,
+    )
+
+
+def _containment_outcome_name(draw: SurplusDraw | None) -> str:
+    """The outcome tier the cast's one containment roll landed in; empty when it made none."""
+    if draw is None or draw.containment is None or draw.containment.outcome is None:
+        return ""
+    return draw.containment.outcome.name
+
+
+def _tell_containment(
+    character: ObjectDB,
+    safe: SafeAmount | None,
+    draw: SurplusDraw | None,
+    power_texts: tuple[str, ...],
+) -> tuple[str, ...]:
+    """The sentences about this cast's surplus, and tell the caster them after the cast.
+
+    The first says how far past safe she went; the rest say what landed from each infection.
+    The web cast result carries the same sentences. The caster is also told her cast's power,
+    one line for each part and then the total, and the tier the containment roll landed in,
+    which the web panel shows beside them.
+    """
+    if safe is None or draw is None:
+        return ()
+    pushed = "You pushed the Abyss past the safe margin. You roll to contain it."
+    lines = (pushed, *draw.lines)
+    outcome = _containment_outcome_name(draw)
+    told = (
+        *power_texts,
+        pushed,
+        *((f"Containment roll: {outcome}.",) if outcome else ()),
+        *draw.lines,
+    )
+    transaction.on_commit(lambda: [character.msg(line) for line in told if line])
+    return lines
+
+
 def _complete_technique_cast(  # noqa: PLR0913
     *,
     character,
@@ -2120,24 +2443,39 @@ def _complete_technique_cast(  # noqa: PLR0913
             price_payment=price_payment,
         )
     effective_check_result = _resolve_check_result(check_result, resolution_result)
-    from world.magic.models import SoulfrayConfig  # noqa: PLC0415
-
+    soulfray_config = SoulfrayConfig.objects.cached_singleton()
+    surplus_draw = _surplus_draw(
+        character=character, preparation=preparation, stats=stats, config=soulfray_config
+    )
     soulfray_result = accumulate_soulfray(
         character=character,
         anima=anima,
         deficit=deficit + shortfall.deficit,
-        soulfray_config=SoulfrayConfig.objects.cached_singleton(),
+        soulfray_config=soulfray_config,
         check_result=effective_check_result,
         lethal=lethal,
         defer_reveal=defer_soulfray_reveal,
+        surplus=surplus_draw,
     )
     # An ultimate never mishaps (#4147): it may vary good to spectacular, never go wrong.
     mishap = (
         None
         if technique.is_ultimate
         else _resolve_control_mishap(
-            character=character, stats=stats, check_result=effective_check_result
+            character=character,
+            stats=stats,
+            check_result=effective_check_result,
+            surplus=surplus_draw,
         )
+    )
+    from world.magic.services.cast_preview import power_part_texts  # noqa: PLC0415
+
+    power_parts = _cast_power_parts(character, preparation)
+    containment_lines = _tell_containment(
+        character,
+        preparation.safe,
+        surplus_draw,
+        power_part_texts(power_parts, preparation.effective_power),
     )
     sheet = _get_character_sheet(character)
     _apply_technique_fatigue_step(
@@ -2160,16 +2498,6 @@ def _complete_technique_cast(  # noqa: PLR0913
         cast_pull_spent=preparation.charged_pull_spent,
         burn_result=preparation.burn_result,
         combat_burn_for=preparation.combat_burn_for,
-        drawn_resonance=(
-            preparation.place_addition.draw.resonance
-            if preparation.place_addition is not None
-            else None
-        ),
-        drawn_intensity=(
-            preparation.place_addition.draw.corruption_intensity(stats.intensity)
-            if preparation.place_addition is not None
-            else 0
-        ),
     )
     technique_result = TechniqueUseResult(
         anima_cost=cost,
@@ -2191,6 +2519,11 @@ def _complete_technique_cast(  # noqa: PLR0913
         substance_call_up=substance_call_up,
         focus=focus_outcome,
         worth_by_affinity=preparation.worth_by_affinity,
+        safe=preparation.safe,
+        containment_lines=containment_lines,
+        containment_outcome=_containment_outcome_name(surplus_draw),
+        power_parts=power_parts,
+        power_total=preparation.effective_power,
         place_resists=preparation.place_resists,
     )
     from world.magic.audere import maybe_create_audere_offer  # noqa: PLC0415
@@ -2227,36 +2560,84 @@ def _complete_technique_cast(  # noqa: PLR0913
         from world.missions.services.external_acts import notify_external_act  # noqa: PLC0415
 
         notify_external_act(sheet, ExternalAct.TECHNIQUE_CAST)
-    _settle_place_resists(
-        character, technique_result, preparation.place_addition, tell=not defer_place_lines
+    from world.magic.services.place_conditions import settle_cast_place_resists  # noqa: PLC0415
+
+    # A place's harm lands here, once the cast has happened, so the cast still happens.
+    technique_result.place_resists = settle_cast_place_resists(
+        character, technique_result.place_resists, tell=not defer_place_lines
     )
     return technique_result
 
 
-def _settle_place_resists(
-    character: ObjectDB,  # noqa: OBJECTDB_PARAM - the caster's game object, as use_technique
-    technique_result: TechniqueUseResult,
-    addition: _PlaceAddition | None,
+def _cast_place_resists(  # noqa: PLR0913 - the cast, its pull and the rolls already made
     *,
-    tell: bool,
-) -> None:
-    """Settle what the place did to a cast that happened (#3771), and tell the caster unless
-    ``tell`` is False. A place's harm lands here, once the cast has happened, so the cast
-    still happens."""
-    from world.magic.services.place_conditions import settle_cast_place_resists  # noqa: PLC0415
+    character: ObjectDB,
+    technique: Technique,
+    cast_resonance: Resonance | None,
+    cast_pull: CastPullDeclaration | None,
+    pull_target: ObjectDB | None,
+    cast_check: CastCheck | None,
+    prior_place_resists: Sequence[PlaceResist],
+    deliberate: bool,
+) -> tuple[PlaceResist, ...]:
+    """The place resists that test this cast (#3771): the rolls already made, plus a deliberate
+    cast's own, kept to those that test the cast's affinity."""
+    from world.magic.services.place_conditions import resists_for_cast  # noqa: PLC0415
 
-    added = None
-    if addition is not None:
-        added = AbyssAdded(
-            resisted=addition.resisted,
-            power=addition.power,
-            corruption=_corruption_gained(
-                technique_result.corruption_summary, addition.draw.resonance
-            ),
+    place_resists = tuple(prior_place_resists)
+    if deliberate:
+        place_resists = _resist_place_for_cast(
+            character=character,
+            technique=technique,
+            cast_resonance=cast_resonance,
+            cast_pull=cast_pull,
+            pull_target=pull_target,
+            cast_check=cast_check,
+            burn_result=None,
+            already_rolled=place_resists,
         )
-    technique_result.place_resists = settle_cast_place_resists(
-        character, technique_result.place_resists, added, tell=tell
+    cast_affinity_id = cast_resonance.affinity_id if cast_resonance is not None else None
+    return resists_for_cast(place_resists, cast_affinity_id)
+
+
+def _cast_safe_amount(
+    character: ObjectDB,
+    *,
+    burn: BurnResult | None,
+    threads: Sequence[Thread],
+    stats: RuntimeTechniqueStats,
+    waived: bool,
+) -> SafeAmount | None:
+    """The safe amount of the Abyss for a cast that burns (#5347); None when it burns nothing
+    or the caster has no sheet."""
+    sheet = _get_character_sheet(character) if burn is not None else None
+    if sheet is None:
+        return None
+    return safe_amount(
+        sheet=sheet,
+        threads=threads,
+        burn=burn,
+        control=stats.control,
+        intensity=stats.intensity,
+        waived=waived,
     )
+
+
+def _withdraw_cancelled_cast(
+    character: ObjectDB,
+    *,
+    fury: FuryCast | None,
+    place_resists: Sequence[PlaceResist],
+    result: TechniqueUseResult,
+) -> TechniqueUseResult:
+    """A cast cancelled before it resolved: withdraw its Fury, tell the place resists it
+    rolled, and return the unconfirmed *result*."""
+    from world.magic.services.place_conditions import tell_place_resists  # noqa: PLC0415
+
+    if fury is not None:
+        fury.withdraw()
+    tell_place_resists(character, place_resists)
+    return result
 
 
 def use_technique(  # noqa: PLR0913
@@ -2283,6 +2664,7 @@ def use_technique(  # noqa: PLR0913
     cast_check: CastCheck | None = None,
     combat_burn_for: str = "",
     fury: FuryCast | None = None,
+    surplus_waived: bool = False,
     deliberate: bool = True,
     prior_place_resists: Sequence[PlaceResist] = (),
     prior_worth_by_affinity: Mapping[int, int] | None = None,
@@ -2290,17 +2672,22 @@ def use_technique(  # noqa: PLR0913
 ) -> TechniqueUseResult:
     """Orchestrate technique use from cost validation through post-cast events.
 
+    ``surplus_waived`` (#5347) is True only for a cast in a non-lethal combat encounter, where
+    the Abyss burned past the safe amount costs only the resonance. A scene cast with no
+    encounter passes False even though it runs ``lethal=False``: that flag only guards death.
+
     ``fury`` (#4738) is the Fury declared with this cast. It surrenders (rolls and lands
     its trade on her engagement) only once the Soulfray gate has passed, and the runtime
     stats are re-read so this cast channels it; a ``TECHNIQUE_PRE_CAST`` cancel withdraws
     the trade; a cast that proceeds settles it (her message on commit, Berserk).
 
-    Burning resonance (#4736): a non-combat ``cast_pull`` with ``burn > 0`` is resolved
+    Burning resonance (#4736): a non-combat ``cast_pull`` with burn parts is resolved
     here (ceiling, strain check, reach) once the Soulfray gate passes, and its strain
-    units join the anima strain before the one curve. Combat burns were resolved, debited
-    and valued at declaration with the round's pull; a combat caller names the action
-    it resolves as ``combat_burn_for`` (``PullBurnAction``) and only a burn declared
-    for that action strains it, once.
+    units join the anima strain before the one curve. A combat burn is only recorded at
+    declaration with the round's pull; a combat caller names the action it resolves as
+    ``combat_burn_for`` (``PullBurnAction``), and the burn declared for that action
+    resolves here, once, with every forced part: one ceiling and one strain roll, as a
+    scene cast's does (#5347).
 
     ``cast_check`` is the check this cast rolls, when the caller already holds it (#4450);
     a paid cast pull builds its involved traits from it. ``None`` re-resolves the caster's
@@ -2316,16 +2703,19 @@ def use_technique(  # noqa: PLR0913
     resonance the Gift's thread does not hold refuses the cast with nothing spent.
 
     A place that tests casts (#3771) is resisted once the Soulfray gate has passed, one roll
-    for each affinity the cast and its pull use, before the worth roll and the power. A cast
-    pull that cannot be charged is refused before that roll. ``prior_place_resists`` are the
-    rolls the action's thread pull made when it was paid, before this call: the cast shares
-    them, so those affinities are not rolled again. A failed second-stage resist of a place
-    that corrupts, by the cast resonance's affinity or a pull that rides the cast, adds the
-    place's resonance to the cast; one of a place that does not corrupt harms the caster
-    after the cast, never killing. The rolls' lines are sent once the cast is over. A cast a
-    ``TECHNIQUE_PRE_CAST`` trigger then cancels keeps the change of stage and the fatigue, and
-    adds and harms nothing. ``prior_worth_by_affinity`` (#5308) is the worth that same pull
-    rolled, so the cast rolls none of those affinities again. ``deliberate=False`` marks a
+    for each affinity the cast and its pull use, before the burn, the worth roll and the
+    power. A cast pull that cannot be charged is refused before that roll. ``prior_place_resists``
+    are the rolls the action's thread pull made when it was paid, before this call: the cast
+    shares them, so those affinities are not rolled again. The place's roll is the cast's one
+    resist roll (#5347): against a corrupting place's second stage its outcome forces a burn
+    part of the place's own resonance (``place_forced_burn``), which joins the burn's one
+    ceiling and strain roll, is all past the safe amount and is settled by the containment
+    roll; a Compulsion on her reads its band from the same outcome. A failed second-stage
+    resist of a place that does not corrupt harms the caster after the cast, never killing.
+    The rolls' lines are sent once the cast is over. A cast a ``TECHNIQUE_PRE_CAST`` trigger
+    then cancels keeps the change of stage and the fatigue, and harms nothing.
+    ``prior_worth_by_affinity`` (#5308) is the worth that same pull rolled, so the cast rolls
+    none of those affinities again. ``deliberate=False`` marks a
     reflexive cast, which a place does not test. ``defer_place_lines=True`` leaves the lines of
     a cast that happened unsent on ``result.place_resists``. Only a caller that shows the cast
     in a line of its own passes it; that caller sends them after that line
@@ -2333,8 +2723,6 @@ def use_technique(  # noqa: PLR0913
     """
     from world.magic.services.place_conditions import (  # noqa: PLC0415
         finish_place_resists,
-        resists_for_cast,
-        tell_place_resists,
     )
     from world.magic.specialization.services import cast_resonance_for  # noqa: PLC0415
 
@@ -2383,32 +2771,35 @@ def use_technique(  # noqa: PLR0913
         price_paid_for_cast,
     )
 
-    burn_result = _resolve_cast_burn(
+    price_payment = price_paid_for_cast(character, technique)
+    # The place's resist comes first (#3771): its roll is the cast's one resist roll, and what
+    # it forces joins the burn (#5347). A pull that cannot be charged is refused before it.
+    place_resists = _cast_place_resists(
+        character=character,
+        technique=technique,
+        cast_resonance=cast_resonance,
+        cast_pull=cast_pull,
+        pull_target=pull_target or (targets[0] if targets else None),
+        cast_check=cast_check,
+        prior_place_resists=prior_place_resists,
+        deliberate=deliberate,
+    )
+    cast_affinity_id = cast_resonance.affinity_id if cast_resonance is not None else None
+    burn_result, combat_threads = _cast_burns(
         character=character,
         cast_pull=cast_pull,
+        combat_burn_for=combat_burn_for,
         runtime_intensity=stats.intensity,
         situation_ctx=situation_ctx,
+        place_resists=place_resists,
+        cast_affinity_id=cast_affinity_id,
     )
-    burn_units = _cast_burn_units(character, burn_result, combat_burn_for)
+    surplus_burn = burn_result
+    burn_units = surplus_burn.strain_units if surplus_burn is not None else 0
     if burn_units > 0:
         strain_power_bonus = _strain_power_bonus(
             effective_strain + burn_units, strain_config, strain_power_enabled
         )
-    price_payment = price_paid_for_cast(character, technique)
-    place_resists = tuple(prior_place_resists)
-    if deliberate:
-        place_resists = _resist_place_for_cast(
-            character=character,
-            technique=technique,
-            cast_resonance=cast_resonance,
-            cast_pull=cast_pull,
-            pull_target=pull_target or (targets[0] if targets else None),
-            cast_check=cast_check,
-            burn_result=burn_result,
-            already_rolled=place_resists,
-        )
-    cast_affinity_id = cast_resonance.affinity_id if cast_resonance is not None else None
-    place_resists = resists_for_cast(place_resists, cast_affinity_id)
     rolled_worth = prior_worth_by_affinity or {}
     resonance_worth_percent = _cast_resonance_worth(
         character=character,
@@ -2419,13 +2810,17 @@ def use_technique(  # noqa: PLR0913
         situation_ctx=situation_ctx,
         rolled_worth=rolled_worth,
     )
-    place_addition = _place_addition_for_cast(
+    surplus_threads = tuple(cast_pull.threads) if cast_pull is not None else combat_threads
+    cast_edge = _build_cast_edge(
         character=character,
         technique=technique,
+        target=targets[0] if targets else pull_target,
         cast_resonance=cast_resonance,
+        resonance_worth_percent=resonance_worth_percent,
+        channeled_power=stats.intensity + max(power_intensity_bonus, 0) + strain_power_bonus,
+        strain_power_bonus=strain_power_bonus,
+        burn=surplus_burn,
         cast_check=cast_check,
-        place_resists=place_resists,
-        rolled_worth=rolled_worth,
     )
     preparation = _prepare_technique_cast(
         character=character,
@@ -2445,27 +2840,40 @@ def use_technique(  # noqa: PLR0913
         substance_plan=substance_plan,
         cast_resonance=cast_resonance,
         resonance_worth_percent=resonance_worth_percent,
-        place_addition=place_addition,
+        pulled_threads=surplus_threads,
+        cast_edge=cast_edge,
+        combat_burn_for=combat_burn_for,
     )
     if preparation is None:
-        if fury is not None:
-            fury.withdraw()
-        tell_place_resists(character, place_resists)
-        return TechniqueUseResult(
-            anima_cost=cost,
-            confirmed=False,
-            technique=technique,
-            declared_strain_commitment=strain_commitment,
-            effective_strain_commitment=effective_strain,
-            strain_power_bonus=strain_power_bonus,
+        return _withdraw_cancelled_cast(
+            character,
+            fury=fury,
             place_resists=place_resists,
+            result=TechniqueUseResult(
+                anima_cost=cost,
+                confirmed=False,
+                technique=technique,
+                declared_strain_commitment=strain_commitment,
+                effective_strain_commitment=effective_strain,
+                strain_power_bonus=strain_power_bonus,
+                place_resists=place_resists,
+            ),
         )
     if fury is not None:
         fury.settle()
     preparation.strain_power_bonus = strain_power_bonus
     preparation.combat_burn_for = combat_burn_for
+    preparation.surplus_burn = surplus_burn
+    preparation.surplus_threads = surplus_threads
+    preparation.cast_edge = cast_edge
+    preparation.safe = _cast_safe_amount(
+        character, burn=surplus_burn, threads=surplus_threads, stats=stats, waived=surplus_waived
+    )
     preparation.cast_affinity_id = cast_affinity_id
     preparation.place_resists = place_resists
+    preparation.cast_resonance = cast_resonance
+    preparation.resonance_worth_percent = resonance_worth_percent
+    preparation.situation_ctx = situation_ctx
     preparation.place_exempt_ids = _unpenalised_place_ids(place_resists)
     # Resolution may supply an explicit check result; retain it over extraction.
     # The price settles with resolve_fn in one savepoint (_resolve_and_settle_price).

@@ -332,6 +332,8 @@ that drags grinds the whole party's pools down.
 
 ## §6 — Affinity-matrix integration
 
+> Superseded by #5347 (ADR-5347-B): the clash tilt was removed (`clash.affinity_tilt` and `ClashConfig.affinity_tilt_coefficient`; it never reached a roll). Each affinity's edge over the one it beats is now an additive power term on casts and heals and a modifier on defence rolls (`world/magic/services/edges.py`); `AffinityInteraction` still serves the resonance environment.
+
 The clash reuses the existing `AffinityInteraction` matrix (the shipped
 resonance-environment work) rather than authoring a parallel opposition table.
 
@@ -575,9 +577,8 @@ without `--keepdb` before pushing (integration tests create encounters →
 - Exact `Clash` schema — field types, nullability, the precise discriminator
   `CheckConstraint`s
 - Whether clash-commit is a `use_technique` parameter, a wrapper, or a decomposition
-- Location of the affinity-tilt coefficient (`ResonanceEnvironmentConfig` vs.
-  `ClashConfig`) — `ClashConfig` is built and houses `power_scale` and
-  `botch_backfire_fraction`; affinity-tilt coefficient location is still open
+- Location of the affinity-tilt coefficient: moot, the tilt was removed by #5347 (ADR-5347-B);
+  `ClashConfig` houses `power_scale` and `botch_backfire_fraction`
 - Final `resolution` enum membership across the flavors
 - The archetype `flavor` enum value (`CLASH` literal vs. a descriptive value)
 - The `ComboDefinition` clash-prerequisite field shape (active-clash vs.

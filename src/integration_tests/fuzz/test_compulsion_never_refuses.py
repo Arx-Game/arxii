@@ -42,7 +42,7 @@ TELNET_LINES = (
     "cast Claw at Bandit Captain",
     "cast Mend",
 )
-WEB_KEYS = ("combat_flee", "combat_parley", "combat_rally", "combat_use")
+WEB_KEYS = ("combat_flee", "combat_parley", "rally", "combat_use")
 REFUSALS = ("Could not", "Cannot", "cannot", "will not", "You can't")
 
 
@@ -81,7 +81,7 @@ class ACompulsionNeverRefuses(HypothesisTestCase, _CompelledMira):
             return
         kwargs = {
             "combat_parley": {"opponent_id": self.captain.pk},
-            "combat_rally": {"ally_participant_id": self.tomas_seat.pk},
+            "rally": {"ally_participant_id": self.tomas_seat.pk},
             "combat_use": {"item_instance_id": self.tonic.pk},
         }.get(choice, {})
         result = self.web(self.mira, choice, **kwargs)

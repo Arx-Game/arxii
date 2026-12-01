@@ -438,36 +438,43 @@ def steady_capability_value(participant: CombatParticipant) -> int:
 
 
 def steadiers_for(participant: CombatParticipant) -> list[Steadier]:
-    """The allies who could steady a compelled *participant* now, best first (#4802).
+    """The allies whose Rally this round steadies a compelled *participant*, best first.
 
-    An ally steadies when she is active in the same encounter, is not the steadied
-    fighter, has the steady plan on, can act (``can_act``: a knocked-out ally stays ACTIVE
-    but steadies nobody), carries no compulsion of her own, holds the steadying
-    capability above its baseline, and has the anima to pay. Her bonus is that capability
-    plus the steady bonus per point of her bond depth to the steadied fighter (0 with no
-    qualifying bond), less her reaction penalty. The biggest bonus comes first; ties go to
-    the lowest participant pk.
+    Steadying is part of Rally (#5354; #4802 made it a reaction plan). An ally steadies when
+    she declared a Rally on the compelled fighter this round, is active in the same
+    encounter, can act (``can_act``: a knocked-out ally steadies nobody), carries no
+    compulsion of her own, holds the steadying capability above its baseline, and has the
+    anima to pay. Her bonus is that capability plus the steady bonus per point of her
+    relationship depth with the steadied fighter (``world.relationships.services
+    .bond_depths``, the one bond measure every kind of help reads). The biggest bonus comes
+    first; ties go to the lowest participant pk.
     """
     from world.combat.constants import ParticipantStatus  # noqa: PLC0415
-    from world.combat.escalation import qualifying_bond_depths  # noqa: PLC0415
-    from world.combat.models import CombatParticipant as _Participant  # noqa: PLC0415
+    from world.combat.models import CombatRoundAction  # noqa: PLC0415
+    from world.combat.services.declarations.rally import rally_survives  # noqa: PLC0415
     from world.conditions.control_loss import active_compulsions_for  # noqa: PLC0415
     from world.magic.models.anima import CharacterAnima  # noqa: PLC0415
+    from world.relationships.services import bond_depths  # noqa: PLC0415
     from world.vitals.services import can_act  # noqa: PLC0415
 
     config = MovementConfig.objects.cached_singleton()
     if config is None or config.steadying_capability_id is None:
         return []
-    allies = list(
-        _Participant.objects.filter(
-            encounter_id=participant.encounter_id,
-            status=ParticipantStatus.ACTIVE,
-            steady_enabled=True,
+    encounter = participant.encounter
+    # A fight Rally is declared on the helper's social action as ``rally_target`` (#3771).
+    allies = [
+        rally.participant
+        for rally in CombatRoundAction.objects.filter(
+            participant__encounter_id=encounter.pk,
+            participant__status=ParticipantStatus.ACTIVE,
+            round_number=encounter.round_number,
+            rally_target=participant,
         )
-        .exclude(pk=participant.pk)
-        .select_related("character_sheet__character")
-        .order_by("pk")
-    )
+        .exclude(participant=participant)
+        .select_related("participant__character_sheet__character")
+        .order_by("participant_id")
+        if rally_survives(rally)
+    ]
     # The capability and can_act are per-character oracles with no batch form; the
     # compulsion rows are read once for every ally.
     allies = [ally for ally in allies if can_act(ally.character_sheet)]
@@ -487,17 +494,14 @@ def steadiers_for(participant: CombatParticipant) -> list[Steadier]:
             character_id__in=[ally.character_sheet_id for ally in allies]
         ).values_list("character_id", "current")
     )
-    depth_by_sheet = qualifying_bond_depths(
-        [ally.character_sheet for ally in allies],
-        participant.character_sheet,
-        participant.encounter,
+    depth_by_sheet = bond_depths(
+        [ally.character_sheet for ally in allies], participant.character_sheet
     )
     steadiers = [
         Steadier(
             participant=ally,
             bonus=capability_by_pk[ally.pk]
-            + config.steady_bonus_per_depth * depth_by_sheet.get(ally.character_sheet_id, 0)
-            - reaction_penalty(ally),
+            + config.steady_bonus_per_depth * depth_by_sheet.get(ally.character_sheet_id, 0),
         )
         for ally in allies
         if anima_by_character.get(ally.character_sheet_id, 0) >= config.steady_anima_cost
@@ -511,13 +515,16 @@ def try_steady(
     compulsion: Compulsion,
     difficulty: int,
 ) -> SteadyResult | None:
-    """An ally's steadying: a second resist roll for a compelled *participant* (#4802).
+    """An ally's Rally steadies a compelled *participant*: a second resist roll (#4802, #5354).
 
     Called by compulsion resolution when the first resist roll lets the compulsion act.
-    The best steadier pays the steady anima cost, spends a reaction, and the steadied
-    fighter rolls the compulsion's check again with her bonus. None when nobody steadies.
+    The best steadier among the allies who rallied her this round pays the steady anima
+    cost, and the steadied fighter rolls the compulsion's check again with her bonus. The
+    Rally is the steadier's action for the round, so no reaction is spent. None when
+    nobody steadies.
     """
     from world.checks.services import perform_check_with_modifiers  # noqa: PLC0415
+    from world.conditions.services import struggle_situation  # noqa: PLC0415
     from world.magic.services.anima import deduct_anima  # noqa: PLC0415
 
     steadiers = steadiers_for(participant)
@@ -532,12 +539,13 @@ def try_steady(
         before = _anima_held(steadier)
         deduct_anima(steadier, cost, lethal=False)
         paid = before - _anima_held(steadier)
-    record_reaction(best.participant)
+    character = participant.character_sheet.character
     result = perform_check_with_modifiers(
-        participant.character_sheet.character,
+        character,
         compulsion.check_type,
         target_difficulty=difficulty,
         extra_modifiers=best.bonus,
+        situation_ctx=struggle_situation(character),
     )
     return SteadyResult(
         steadier=best.participant, check_result=result, bonus=best.bonus, anima_paid=paid

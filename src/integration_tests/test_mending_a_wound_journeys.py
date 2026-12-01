@@ -12,6 +12,10 @@ no combination of casts heals past the highest fraction anyone cast.
 
 Staff author the fraction in the Technique admin's treatment inline: 0.40 saves, and a
 fraction above the 0.75 ceiling is refused with the field named.
+
+A Celestial healer's edge over an Abyssal wound adds power to her heal (#5347, rule 30), never
+mending: Aldo and Sera tend the same wound with the same two techniques and the shares above
+still hold, 8 then 6 more (see ``AnEdgedHealStopsAtTheSameShare``).
 """
 
 from __future__ import annotations
@@ -26,6 +30,7 @@ from django.urls import reverse
 from evennia.objects.models import ObjectDB
 
 from actions.factories import ActionTemplateFactory
+from commands import pending_actions
 from integration_tests.harness import JourneyCase
 from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
 from world.checks.test_helpers import force_check_outcome
@@ -36,11 +41,16 @@ from world.conditions.factories import (
     TreatmentTemplateFactory,
 )
 from world.conditions.models import TreatmentAttempt
+from world.magic.constants import TechniqueFunction
 from world.magic.factories import (
+    AuraPowerConfigFactory,
     BinaryEffectTypeFactory,
     CharacterAnimaFactory,
     GiftFactory,
+    ResonanceFactory,
     TechniqueFactory,
+    TechniqueFunctionTagFactory,
+    ensure_conversion_pairs,
 )
 from world.magic.models import Technique, TechniqueTreatment
 from world.magic.models.techniques import ConditionTargetKind
@@ -205,6 +215,136 @@ class TwoHealersTendOneWound(JourneyCase):
 
         self.assertEqual(self.mended_on_the_wound(), 14)
         self.assertEqual(self.ilses_health(), ILSE_HEALTH + 14)
+
+
+class AnEdgedHealStopsAtTheSameShare(JourneyCase):
+    """Aldo and Sera, both Celestial, tend Ilse's Abyssal-sourced wound; the edge never mends.
+
+    Each heal is worked in Mercy, a Celestial resonance, at an intensity of 20. Celestial beats
+    Abyssal, so each cast's ledger carries the edge against an Abyssal wound: 20 x 25 percent
+    edge x 100 percent worth = 5 (the demo's line is "Edge against an Abyssal wound"). The edge
+    is power. How much a heal mends is still the technique's share of the damage, 0.40 x 20 = 8
+    for Aldo's Field Mend, then 0.70 x 20 = 14 in all with Sera's Deep Restoration: 6 more.
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+        CheckSystemSetupFactory.create()
+        celestial, _primal, self.abyssal = ensure_conversion_pairs()
+        AuraPowerConfigFactory(affinity_edge_percent=25)
+        self.mercy = ResonanceFactory(name="Mercy", affinity=celestial)
+        self.room = self.make_room("The Field Hospital")
+        self.scene = SceneFactory(room=self.room)
+        check_type = CheckTypeFactory()
+        CheckTypeTraitFactory(check_type=check_type, trait=StatTraitFactory(), weight=1)
+        self.action_template = ActionTemplateFactory(check_type=check_type)
+        wound_condition = ConditionTemplateFactory(name="Torn Shoulder")
+        self.binding = TreatmentTemplateFactory(
+            name="Binding the Wound",
+            target_kind=TreatmentTargetKind.PRIMARY,
+            target_condition=wound_condition,
+            check_type=CheckTypeFactory(),
+            target_difficulty_level=0,
+            scene_required=False,
+            once_per_scene_per_helper=False,
+            reduction_on_crit=0,
+            reduction_on_success=0,
+            reduction_on_partial=0,
+            mend_on_crit=50,
+            mend_on_success=50,
+            mend_on_partial=50,
+        )
+        self.field_mend = self.celestial_mend("Field Mend", Decimal("0.40"))
+        self.deep_restoration = self.celestial_mend("Deep Restoration", Decimal("0.70"))
+        self.ilse = self.player("Ilse", knows=None)
+        self.aldo = self.player("Aldo", knows=self.field_mend)
+        self.sera = self.player("Sera", knows=self.deep_restoration)
+        self.wound = ConditionInstanceFactory(
+            target=self.ilse, condition=wound_condition, severity=1
+        )
+        WoundDetails.objects.create(
+            condition_instance=self.wound,
+            damage_taken=WOUND_DAMAGE,
+            source_affinity=self.abyssal,
+        )
+
+    def celestial_mend(self, name: str, fraction: Decimal) -> Technique:
+        """A castable Mend worked in Mercy that tends an ally's wound up to ``fraction``."""
+        gift = GiftFactory()
+        gift.resonances.add(self.mercy)
+        technique = TechniqueFactory(
+            name=name,
+            gift=gift,
+            intensity=20,
+            control=40,
+            anima_cost=1,
+            effect_type=BinaryEffectTypeFactory(),
+            damage_profile=False,
+            action_template=self.action_template,
+        )
+        TechniqueFunctionTagFactory(technique=technique, function=TechniqueFunction.MEND)
+        TechniqueTreatment.objects.create(
+            technique=technique,
+            treatment_template=self.binding,
+            target_kind=ConditionTargetKind.ALLY,
+            minimum_success_level=1,
+            mend_cap_fraction=fraction,
+        )
+        return technique
+
+    def player(self, name: str, *, knows: Technique | None) -> ObjectDB:
+        character = self.make_player(name, room=self.room)
+        sheet = character.sheet_data
+        if knows is not None:
+            grant_technique(sheet.primary_persona, knows)
+        CharacterAnimaFactory(character=sheet, current=20, maximum=30)
+        CharacterVitals.objects.create(
+            character_sheet=sheet, health=ILSE_HEALTH, max_health=100, base_max_health=100
+        )
+        return character
+
+    def cast(self, healer: ObjectDB, technique: Technique) -> dict:
+        """The healer casts at Ilse through the cast endpoint; the power ledger she is shown."""
+        pending_actions._LAST_ACTED.clear()
+        with casting_well(), self.captureOnCommitCallbacks(execute=True):
+            response = self.api(self.account_of(healer)).post(
+                "/api/action-requests/cast/",
+                {
+                    "scene": self.scene.pk,
+                    "initiator_persona": healer.sheet_data.primary_persona.pk,
+                    "technique_id": technique.pk,
+                    "target_persona": self.ilse.sheet_data.primary_persona.pk,
+                },
+                format="json",
+            )
+        self.assertEqual(response.status_code, 201, response.data)
+        return response.json()["result"]["power_ledger"]
+
+    def mended_by(self, healer: ObjectDB) -> int:
+        return TreatmentAttempt.objects.get(
+            helper=healer.sheet_data, target=self.ilse.sheet_data, treatment=self.binding
+        ).health_mended
+
+    @staticmethod
+    def edges(ledger: dict) -> list[tuple[str, int]]:
+        return [
+            (entry["source_label"], entry["amount"])
+            for entry in ledger["entries"]
+            if entry["source_label"].startswith("Edge against")
+        ]
+
+    def test_each_heal_carries_the_edge_and_mends_only_the_techniques_share(self) -> None:
+        first = self.cast(self.aldo, self.field_mend)
+        second = self.cast(self.sera, self.deep_restoration)
+
+        self.assertEqual(self.edges(first), [("Edge against an Abyssal wound", 5)])
+        self.assertEqual(self.edges(second), [("Edge against an Abyssal wound", 5)])
+        self.assertEqual(self.mended_by(self.aldo), 8)
+        self.assertEqual(self.mended_by(self.sera), 6)
+        total = WoundDetails.objects.filter(condition_instance=self.wound)
+        self.assertEqual(total.values_list("health_mended_total", flat=True).get(), 14)
+        vitals = CharacterVitals.objects.filter(character_sheet=self.ilse.sheet_data)
+        self.assertEqual(vitals.values_list("health", flat=True).get(), ILSE_HEALTH + 14)
 
 
 def _filled(bound_fields) -> dict[str, str]:

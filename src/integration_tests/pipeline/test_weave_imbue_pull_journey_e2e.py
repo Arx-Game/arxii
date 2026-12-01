@@ -397,13 +397,10 @@ class WeaveImbulePullJourneyE2ETests(TestCase):
         )
         balance_before_pull = cr.balance
 
-        # --- Pulled cast: CmdDeclareTechnique with pull= and resonance= ---
+        # --- Pulled cast: CmdDeclareTechnique with pull= ---
         cmd_pull = CmdDeclareTechnique()
         cmd_pull.caller = character
-        pull_args = (
-            f"{self.cast_technique.name} "
-            f"pull={self.cast_thread.name} resonance={self.resonance.name}"
-        )
+        pull_args = f"{self.cast_technique.name} pull={self.cast_thread.name}"
         cmd_pull.args = pull_args
         cmd_pull.raw_string = f"cast {pull_args}"
         cmd_pull.cmdname = "cast"

@@ -1254,10 +1254,20 @@ describe('ActionPanel', () => {
     action_interaction: 42,
   });
 
-  it('says the kindled resonance strengthened the cast above the ledger (#5231)', async () => {
-    vi.mocked(castTechnique).mockResolvedValue(
-      resolvedCast(ledgerWith({ label: 'kindled cast power', amount: 9 }))
-    );
+  it('says the kindled resonance strengthened the cast above its power rows (#5231)', async () => {
+    const cast = resolvedCast(ledgerWith({ label: 'kindled cast power', amount: 9 }));
+    cast.result.technique_result = {
+      confirmed: true,
+      anima_spent: 5,
+      soulfray_stage: null,
+      mishap_label: null,
+      power_parts: [
+        { label: 'Technique', value: 20 },
+        { label: 'Kindled', value: 9 },
+      ],
+      power_total: 29,
+    } as unknown as typeof cast.result.technique_result;
+    vi.mocked(castTechnique).mockResolvedValue(cast);
     const user = userEvent.setup();
     await openCastDialogWithResonanceOptions(user);
     await user.click(await screen.findByTestId('cast-resonance-9'));
@@ -1266,9 +1276,46 @@ describe('ActionPanel', () => {
     const line = await screen.findByTestId('cast-kindled-line');
     expect(line).toHaveTextContent('Your kindled Praedari strengthened the cast.');
     expect(
-      line.compareDocumentPosition(screen.getByTestId('power-ledger-panel')) &
+      line.compareDocumentPosition(screen.getByTestId('cast-power')) &
         Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
+  });
+
+  it('shows the containment panel under the power rows when the cast pushed the Abyss past safe (#5347)', async () => {
+    const cast = resolvedCast(ledgerWith({ label: 'level power', amount: 4 }));
+    cast.result.technique_result = {
+      confirmed: true,
+      anima_spent: 5,
+      soulfray_stage: null,
+      mishap_label: null,
+      containment_lines: [
+        'You pushed the Abyss past the safe margin. You roll to contain it.',
+        'The Abyss adds to your corruption.',
+      ],
+      containment_outcome: 'Partial Success',
+      power_parts: [
+        { label: 'Technique', value: 18 },
+        { label: 'Pull', value: 4 },
+      ],
+      power_total: 22,
+    } as unknown as typeof cast.result.technique_result;
+    vi.mocked(castTechnique).mockResolvedValue(cast);
+    const user = userEvent.setup();
+    await openCastDialogWithResonanceOptions(user);
+    await screen.findByTestId('cast-resonance-picker');
+    await user.click(screen.getByRole('button', { name: /^cast ember touch$/i }));
+
+    const panel = await screen.findByTestId('containment-panel');
+    expect(panel).toHaveTextContent(
+      'You pushed the Abyss past the safe margin. You roll to contain it.'
+    );
+    expect(screen.getByTestId('containment-outcome')).toHaveTextContent('Partial Success');
+    // The power rows show once, above the panel, not again inside it.
+    expect(screen.getByTestId('cast-power-total')).toHaveTextContent('Power22');
+    expect(screen.queryByTestId('containment-power')).toBeNull();
+    expect(screen.getByTestId('containment-landed')).toHaveTextContent(
+      'The Abyss adds to your corruption.'
+    );
   });
 
   it('says nothing about kindling when the cast was worked in the usual, unkindled resonance (#5231)', async () => {
@@ -1921,14 +1968,26 @@ describe('ActionPanel', () => {
         resolved_effects: [],
         burn: {
           ceiling: 4,
-          strain_units_per_point: '1',
-          hasty_fall: false,
+          capped: 0,
           available: true,
-          resonance_name: 'Ruin',
-          off_affinity: true,
-          corruption_affinity_name: 'Abyssal',
           ceiling_tier_name: 'Amplified',
+          parts: [
+            {
+              resonance_id: 4,
+              resonance_name: 'Ruin',
+              balance: 9,
+              requested: 0,
+              capped: 0,
+              ceiling: 4,
+              strain_units_per_point: '1',
+              hasty_fall: false,
+              off_affinity: true,
+              corruption_affinity_name: 'Abyssal',
+            },
+          ],
         },
+        safe: null,
+        power: null,
       },
     } as unknown as ReturnType<typeof usePullBurnPreview>);
     try {
@@ -1939,16 +1998,14 @@ describe('ActionPanel', () => {
       await user.click(screen.getByRole('button', { name: 'stub-pull-7-tier2' }));
 
       const strain = screen.getByTestId('cast-strain');
-      expect(strain).toHaveTextContent('Ruin (off-affinity)');
+      expect(strain).toHaveTextContent('Ruin');
       expect(screen.getByTestId('pull-burn-ceiling')).toHaveTextContent(
-        'Burn ceiling at Amplified: 4 resonance'
+        '0 of 4 at the Amplified ceiling'
       );
-      fireEvent.change(screen.getByTestId('pull-burn-input'), { target: { value: '9' } });
-      expect(screen.getByTestId('pull-burn-off-affinity')).toHaveTextContent(
-        'Burning Ruin raw. It leaves Abyssal corruption you will need cleansed.'
-      );
+      fireEvent.change(screen.getByTestId('pull-burn-input-4'), { target: { value: '9' } });
+      expect(screen.queryByTestId('pull-burn-corruption')).not.toBeInTheDocument();
       expect(screen.getByTestId('pull-burn-check')).toHaveTextContent(
-        'Strain check on submit. Degrees decide how much of the 4 you reach.'
+        'A strain roll decides how much of what you stoke takes hold.'
       );
       await user.click(screen.getByRole('button', { name: /cast ember touch/i }));
 
@@ -1956,7 +2013,7 @@ describe('ActionPanel', () => {
         expect(castTechnique).toHaveBeenCalledWith(
           '42',
           expect.objectContaining({
-            pull: { tier: 2, thread_ids: [7], burn: 4, burn_resonance_id: 4 },
+            pull: { tier: 2, thread_ids: [7], burn: [{ resonance_id: 4, points: 4 }] },
           })
         );
       });

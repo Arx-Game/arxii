@@ -542,8 +542,8 @@ class EntranceAction(_SocialTemplateAction):
         """Call ``request_technique_cast`` and route the outcome per the #2183 deferral matrix.
 
         - soulfray gate not confirmed → register a ``PendingCast`` (mirrors cast.py).
-        - PENDING (benign consent-gated, or hostile risk-gated) → no hooks now;
-          Task 5 wires them at accept-time resolution.
+        - PENDING (hostile, risk-gated, #777) → no hooks now; they fire at
+          accept-time resolution. A benign cast never waits (#5347).
         - hostile, seeded straight into combat → flourish only (the success level
           isn't known until the declared cast resolves — Task 5's combat hook fires
           the suggestion then).
@@ -587,8 +587,8 @@ class EntranceAction(_SocialTemplateAction):
             entry_interaction = Interaction.objects.filter(pk=entry_interaction_id).first()
 
         if cast.result is None and cast.encounter is None:
-            # PENDING — benign consent-gated, or hostile risk-gated (#777). Task 5
-            # fires the deferred hooks when the request resolves on accept.
+            # PENDING — a hostile cast risk-gated (#777). The deferred hooks fire
+            # when the request resolves on accept.
             return _ActionResult(success=True, message="Your entrance hangs on their consent.")
 
         if cast.encounter is not None:

@@ -61,6 +61,12 @@ summed (`pair_depth()`) and is what a tier threshold, the magic pull term and th
 `RelationshipDepthTransaction` audit row.
 _Avoid_: points, affection points, absolute value, capacity, temporary points (all retired).
 
+**Bond depth** (`bond_depths`, `bond_depth`, #5354, ADR-5347-F):
+The one measure of a helper's bond with the one she helps: her side's added depth toward her.
+Every kind of help reads it: fight escalation, treatment, Rally and its steadying, and the
+kindling read of a thread's anchor (which turns it into the tier it reaches). A Sineater's
+resistance reads lifetime helped instead. _Avoid_: bond weight, bond tier (for this), closeness.
+
 **Tier** (`CharacterRelationship.tier`, `RelationshipTier`):
 The rung this side has **claimed** on the one ladder every tie shares (`RelationshipTier`:
 `tier_number`, `depth_threshold`, `combat_bonus`; seeded 25 / 100 / 500 / 2000, names

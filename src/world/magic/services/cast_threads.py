@@ -140,10 +140,29 @@ def build_cast_applicable_threads(
     personal skill or the technique skill is in the cast's action. Without it no trait is
     involved, as before.
     """
-    ctx = PullActionContext(
+    ctx = cast_pull_action_context(technique, cast_check, location_id=location_id)
+    return build_applicable_threads(sheet, ctx, ambient=False, cast_pull=cast_pull)
+
+
+def cast_pull_action_context(
+    technique: Technique | None,
+    cast_check: CastCheck | None,
+    *,
+    location_id: int | None,
+    target: ObjectDB | None = None,
+) -> PullActionContext:
+    """The action an out-of-combat cast is, for matching pulled threads to it (#5347).
+
+    The technique (and its prerequisites, through ``involved_technique_closure``), the traits
+    its check rolls (#4450) and the room she casts in. The pull panel, the cast's power
+    threads and the cast's charge all build the context here, so a thread the panel offers is
+    one the cast accepts.
+    """
+    return PullActionContext(
         combat_encounter=None,
         involved_techniques=(technique.pk,) if technique is not None else (),
         involved_objects=(location_id,) if location_id is not None else (),
         involved_traits=cast_involved_trait_ids(cast_check),
+        target=target,
+        check_type=cast_check.check_type if cast_check is not None else None,
     )
-    return build_applicable_threads(sheet, ctx, ambient=False, cast_pull=cast_pull)

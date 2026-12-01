@@ -1,6 +1,6 @@
 """The kindled resonances admin pages (#5124, Screen 8) render and save for a staff user."""
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from django.urls import reverse
 from evennia.accounts.models import AccountDB
 
@@ -147,13 +147,13 @@ class KindlingAdminPagesTests(TestCase):
         # on the page itself.
         self.assertIn(".kindling-config-inline td.original p { display: none; }", page)
         self.assertIn("table-layout: fixed", page)
-        self.assertEqual(page.count('class="kindling-config-inline"'), 4)
+        self.assertEqual(page.count('class="kindling-config-inline"'), 5)
 
     def test_the_config_page_saves_all_its_tables_in_one_submit(self) -> None:
         self.client.force_login(self.staff)
         url = reverse("admin:arxii_kindlingconfig_change", args=[self.config.pk])
         response = self.client.get(url)
-        self.assertEqual(len(response.context["inline_admin_formsets"]), 4)
+        self.assertEqual(len(response.context["inline_admin_formsets"]), 5)
         tiers = response.context["inline_admin_formsets"][0].formset
         self.assertNotIn("rank", tiers.forms[0].fields)
         self.assertEqual(len(tiers.forms), 3)
@@ -197,3 +197,43 @@ class KindlingAdminPagesTests(TestCase):
         self.assertEqual(RallyKindlingStrength.objects.get(outcome_tier=success).strength, 2)
         self.assertEqual(KindledDeedAward.objects.get(outcome_tier=good).amount, 5)
         self.assertEqual(AnimaRitualResonanceAward.objects.get(outcome_tier=success).amount, 7)
+        # The blank thread-kindling row posted back as shown adds nothing.
+        self.assertFalse(
+            KindlingSituation.objects.filter(resonance=None, for_affinity=None).exists()
+        )
+
+    @tag("regression")
+    def test_staff_author_a_situation_that_kindles_her_threads_on_the_config_page(self) -> None:
+        """Regression for #5347. A row for "someone she has a thread to is in danger here" or
+        "covenant members present are in bad shape" names no resonance and no affinity, and
+        the only kindling tables filled one in, so staff could not save one anywhere."""
+        self.client.force_login(self.staff)
+        url = reverse("admin:arxii_kindlingconfig_change", args=[self.config.pk])
+        data = form_data(self.client.get(url))
+        prefix = "kindlingsituation"
+        self.assertIn(f"{prefix}-TOTAL_FORMS", data, "the config page has no table for these rows")
+        first = int(data[f"{prefix}-TOTAL_FORMS"]) - 1  # the blank extra form
+        data[f"{prefix}-TOTAL_FORMS"] = str(first + 2)
+        data[f"{prefix}-{first}-situation"] = Situation.THREAD_TIE_IN_DANGER
+        data[f"{prefix}-{first}-is_active"] = "on"
+        data[f"{prefix}-{first}-display_order"] = "0"
+        data[f"{prefix}-{first + 1}-situation"] = Situation.COVENANT_IN_BAD_SHAPE
+        data[f"{prefix}-{first + 1}-threshold_percent"] = "50"
+        data[f"{prefix}-{first + 1}-strength"] = "2"
+        data[f"{prefix}-{first + 1}-is_active"] = "on"
+        data[f"{prefix}-{first + 1}-display_order"] = "1"
+        data["_save"] = "Save"
+
+        response = self.client.post(url, data)
+
+        self.assertEqual(
+            response.status_code, 302, response.context and response.context.get("errors")
+        )
+        tie = KindlingSituation.objects.get(situation=Situation.THREAD_TIE_IN_DANGER)
+        covenant = KindlingSituation.objects.get(situation=Situation.COVENANT_IN_BAD_SHAPE)
+        self.assertEqual((tie.resonance, tie.for_affinity, tie.strength), (None, None, None))
+        self.assertEqual(
+            (covenant.resonance, covenant.for_affinity, covenant.threshold_percent),
+            (None, None, 50),
+        )
+        self.assertEqual(covenant.strength, 2)

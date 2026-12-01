@@ -7,6 +7,7 @@
 import { useQuery, type QueryClient } from '@tanstack/react-query';
 import { readAgain } from '@/lib/readAgain';
 import {
+  fetchAwaitingConsentConditions,
   fetchConditionInstance,
   fetchDamageTypes,
   fetchOwnConditions,
@@ -75,5 +76,23 @@ export function useTreatmentCandidates(targetPersonaId: number | null, character
     queryKey: ['conditions', 'treatment-candidates', targetPersonaId, characterId],
     queryFn: () => fetchTreatmentCandidates(targetPersonaId as number, characterId as number),
     enabled: targetPersonaId != null && characterId != null,
+  });
+}
+
+/** The key of the nudges held for a character's answer; an answer invalidates it. */
+export function awaitingConsentKey(characterId: number | null) {
+  return ['conditions', 'awaiting-consent', characterId] as const;
+}
+
+/**
+ * The nudges a vow perk offered the character that wait for her to accept or decline (#5347).
+ * Polled, because the offer arrives while another player casts. Disabled with no character.
+ */
+export function useAwaitingConsentConditions(characterId: number | null) {
+  return useQuery({
+    queryKey: awaitingConsentKey(characterId),
+    queryFn: () => fetchAwaitingConsentConditions(characterId as number),
+    enabled: characterId != null && characterId > 0,
+    refetchInterval: 5_000,
   });
 }

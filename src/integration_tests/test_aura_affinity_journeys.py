@@ -187,6 +187,8 @@ class AuraAffinityAtTheAcademy(_AcademyCourseCase):
                 "gain_fatigue": self.dawn.gain_fatigue,
                 # The spend floor (#5308) is a required percentage too; 0 sets no floor.
                 "spend_worth_floor_percent": self.dawn.spend_worth_floor_percent,
+                # How slow its gain can get in a crowded aura (#5347) is required too.
+                "other_affinity_gain_floor_percent": self.dawn.other_affinity_gain_floor_percent,
                 # The page carries the affinity's kindling situations inline (#5124); a
                 # browser posts the inline's management form with an empty set of rows.
                 "kindling_situations-TOTAL_FORMS": "0",

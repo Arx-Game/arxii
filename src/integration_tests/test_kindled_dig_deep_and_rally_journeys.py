@@ -206,7 +206,7 @@ class RallyingANamedResonance(_KindledField):
     def test_the_web_rally_names_the_resonance_by_id_and_kindles_it_the_same_way(self) -> None:
         result = self.web(
             self.tomas,
-            "combat_rally",
+            "rally",
             ally_participant_id=self.mira_seat.pk,
             resonance_id=self.mercy.pk,
         )

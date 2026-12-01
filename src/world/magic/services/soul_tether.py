@@ -39,10 +39,11 @@ from world.magic.exceptions import (
     SoulTetherFormationError,
     StageAdvanceBonusError,
 )
-from world.magic.models import CharacterThreadWeavingUnlock, Ritual
+from world.magic.models import CharacterResonance, CharacterThreadWeavingUnlock, Ritual
 from world.magic.models.affinity import Affinity, Resonance
 from world.magic.models.soul_tether_config import SoulTetherConfig
 from world.magic.services.aura import ensure_aura
+from world.magic.services.entity_affinity import entity_affinity
 from world.magic.services.threads import thread_rung, weave_tether_bond_thread, weave_thread
 from world.magic.types.corruption import CorruptionSource
 from world.magic.types.soul_tether import (
@@ -79,7 +80,7 @@ def get_soul_tether_config() -> SoulTetherConfig:
 # =============================================================================
 
 _MSG_SINEATER_GATE = "Sineater must be Celestial- or Primal-affinity primary."
-_MSG_SINNER_GATE = "Sinner cannot be Celestial-affinity primary."
+_MSG_SINNER_GATE = "A Sinner needs some Abyss in her aura or corruption on a resonance."
 _MSG_DUPLICATE_TETHER = "An active Soul Tether already exists between these characters."
 _MSG_NO_ACTIVE_TETHER = "No active Soul Tether exists between these characters."
 _MSG_ONE_PLAYER_TETHER = "You cannot form a Soul Tether between two characters you play."
@@ -89,39 +90,43 @@ _MSG_PER_SCENE_CAP_REACHED = "Per-scene Sineating cap reached for this bond."
 
 
 def _resolve_primary_affinity(sheet: CharacterSheet) -> Affinity | None:
-    """Return the sheet's dominant Affinity row.
+    """Return the sheet's dominant Affinity row, read from her true aura.
 
-    Reads CharacterAura.dominant_affinity via sheet.character (ObjectDB). An aura that
-    holds no shares yet has no primary affinity (None), which matches neither gate.
-
-    Raises AttributeError if the character has no CharacterAura row.
+    An aura that holds no shares yet, or a sheet with no aura, has no primary affinity (None),
+    which matches neither gate. A worn alternate self never counts (``acting=False``).
     """
-    aura = sheet.character.aura  # OneToOne: ObjectDB → CharacterAura
-    if not aura.cached_shares:
-        return None
-    return aura.dominant_affinity
+    return entity_affinity(sheet, acting=False)
 
 
 def _validate_affinity_gates(sinner_sheet: CharacterSheet, sineater_sheet: CharacterSheet) -> None:
-    """Enforce Spec B §3 affinity gates.
+    """Enforce Spec B §3 affinity gates (#5347).
 
     - Sineater must NOT be Abyssal-primary.
-    - Sinner must NOT be Celestial-primary.
+    - Sinner must have some Abyss in her: an Abyssal share above 0, or corruption on any of her
+      resonances. A Celestial-primary Sinner with a little Abyss passes.
 
     Raises:
         AffinityGateError: If either gate fails.
     """
-    sinner_primary = _resolve_primary_affinity(sinner_sheet)
     sineater_primary = _resolve_primary_affinity(sineater_sheet)
 
     if sineater_primary is not None and sineater_primary.pk == (
         Affinity.objects.get_abyssal_affinity().pk
     ):
         raise AffinityGateError(_MSG_SINEATER_GATE)
-    if sinner_primary is not None and sinner_primary.pk == (
-        Affinity.objects.get_celestial_affinity().pk
-    ):
+    if not _has_some_abyss(sinner_sheet):
         raise AffinityGateError(_MSG_SINNER_GATE)
+
+
+def _has_some_abyss(sheet: CharacterSheet) -> bool:
+    """True when her true aura holds an Abyssal share above 0 or any of her resonances is
+    corrupted."""
+    aura = sheet.aura_or_none
+    if aura is not None and aura.percent_for(Affinity.objects.get_abyssal_affinity()) > 0:
+        return True
+    return CharacterResonance.objects.filter(
+        character_sheet=sheet, corruption_current__gt=0
+    ).exists()
 
 
 def sineater_has_fallen(sineater_sheet: CharacterSheet) -> bool:

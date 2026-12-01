@@ -284,9 +284,9 @@ def _place_label(own: Substance, name: str, points: int, *, hidden: bool) -> str
         return f"Something here strengthens your {own.name}"
     if hidden:
         return f"Something here works against your {own.name}"
-    if points < 0:
-        return f"{_capitalised(name)} here works against your {own.name}"
-    return f"Surroundings: {name}"
+    # A perceived source names the thing, with "here": "Fire here", "Water here" (owner
+    # ruling 2026-11-30). Its sign says whether it helps or works against her.
+    return f"{_capitalised(name)} here"
 
 
 def _place_lines(  # noqa: PLR0913 - the cast's own values, read once by cast_points

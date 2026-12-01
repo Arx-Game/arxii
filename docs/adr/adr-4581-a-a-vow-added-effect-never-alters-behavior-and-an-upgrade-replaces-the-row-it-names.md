@@ -39,3 +39,5 @@ ambiguous, and by name is banned by the never-match-a-name rule. A new
 A boolean per row on `CombatParticipant` for the limits: it cannot scale with the number
 of authored rows or hold a per-round count, so the `VowAddedEffectFiring` ledger replaces
 it.
+
+> Partly superseded by ADR-5347-C: the ban on a behaviour-changing condition in a vow's added effects is gone. `VowAddedEffectAppliedCondition.clean` no longer refuses one, and `apply_vow_effect_payloads` applies it and holds it for the patient's answer (`ConditionInstance.awaiting_consent`) instead of skipping it. The rule about upgrades stands.

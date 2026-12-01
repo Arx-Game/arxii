@@ -72,8 +72,10 @@ records that choice.
   (self-cast is not intervention).
 - `_route_immediate_cast` calls `_maybe_seat_caster_after_benign_cast` after the
   cast resolves. `CastResult.combat_seated` signals whether seating occurred.
-- `resolve_accepted_cast` calls `_maybe_seat_after_consent_accept` after the
-  benign consent-accept resolution. Both paths guard on `success_level > 0`.
+- `resolve_accepted_cast` called `_maybe_seat_after_consent_accept` after the
+  benign consent-accept resolution. Both paths guarded on `success_level > 0`. Since
+  ADR-5347-C (2026-11-30) no benign cast waits for consent, so the immediate path is the
+  only one that seats, and the consent-accept helper is gone.
 - The entrance-path seating calls in `_run_entrance_benign_accept_hooks` and
   `EntranceAction._resolve_inline_entrance_result` are removed — the generalized
   calls supersede them.

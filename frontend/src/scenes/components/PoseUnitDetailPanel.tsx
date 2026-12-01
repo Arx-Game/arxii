@@ -9,7 +9,7 @@
  */
 
 import { useOutcomeDetails } from '@/combat/queries';
-import { PowerLedgerPanel } from '@/magic/components/PowerLedgerPanel';
+import { CastPowerRows } from './ContainmentPanel';
 import { cn } from '@/lib/utils';
 import { useAppDispatch } from '@/store/hooks';
 import { openDeepLink, type DeepLinkKind } from '@/store/deepLinkModalSlice';
@@ -119,15 +119,19 @@ export function PoseUnitDetailPanel({ actionInteractionIds }: PoseUnitDetailPane
               progressDelta={actionOutcome.progress_delta}
             />
           )}
-          {actionOutcome.power_ledger && <PowerLedgerPanel ledger={actionOutcome.power_ledger} />}
+          <CastPowerRows
+            parts={actionOutcome.power_parts}
+            total={actionOutcome.power_total ?? undefined}
+            testId="outcome-power"
+          />
         </div>
       ))}
     </div>
   );
 }
 
-// Clash contribution summary line: strain → power → progress. The power-ledger
-// card below it carries the intensity/multiplier breakdown; this is the one-line
+// Clash contribution summary line: strain → power → progress. The power rows
+// below it carry the breakdown, as a scene cast's do (#5347); this is the one-line
 // story. `power` is gated to null for viewers who can't see the ledger, so it is
 // omitted (strain + progress remain). Negative progress is a botch-backfire and
 // renders as a loss. (#977)

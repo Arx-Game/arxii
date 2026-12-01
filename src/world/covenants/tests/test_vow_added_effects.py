@@ -31,7 +31,6 @@ from world.combat.models import CombatEncounter, CombatParticipant, VowAddedEffe
 from world.combat.round_context import CombatRoundContext
 from world.conditions.constants import TreatmentTargetKind
 from world.conditions.factories import (
-    ConditionCategoryFactory,
     ConditionInstanceFactory,
     ConditionTemplateFactory,
     TreatmentTemplateFactory,
@@ -487,39 +486,6 @@ class PayloadTests(VowAddedEffectsTestBase):
         self.assertEqual(instance.severity, 7)
         self.assertFalse(
             ConditionInstance.objects.filter(target=self.hobb.character, condition=condition)
-        )
-
-    def test_a_condition_whose_category_came_to_alter_behavior_is_skipped(self) -> None:
-        # Authored while the category was ordinary; the category gains the flag later.
-        category = ConditionCategoryFactory(alters_behavior=False)
-        compelled = ConditionTemplateFactory(category=category)
-        steady = ConditionTemplateFactory()
-        effect = VowAddedEffectFactory(covenant_role=self.role)
-        for condition in (compelled, steady):
-            VowAddedEffectAppliedConditionFactory(
-                effect=effect, condition=condition, target_kind=ConditionTargetKind.ALLY
-            ).full_clean()
-        category.alters_behavior = True
-        category.save()
-
-        fired = self._cast(self.ysmay)
-        with self.assertLogs("world.covenants.added_effects", level="WARNING"):
-            applied, _ = apply_vow_effect_payloads(
-                fired,
-                technique=self.hold,
-                success_level=1,
-                eff_intensity=0,
-                targets_by_kind={ConditionTargetKind.ALLY: [self.hobb.character]},
-                source_character=self.ysmay.character,
-                scene=SceneFactory(),
-            )
-
-        self.assertEqual(len(applied), 1)
-        self.assertFalse(
-            ConditionInstance.objects.filter(target=self.hobb.character, condition=compelled)
-        )
-        self.assertTrue(
-            ConditionInstance.objects.filter(target=self.hobb.character, condition=steady)
         )
 
     def test_payloads_land_a_treatment_with_the_caster_as_helper(self) -> None:

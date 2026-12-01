@@ -44,6 +44,7 @@ from world.conditions.models import (
     ConditionModifierEffect,
     ConditionResistanceModifier,
     ConditionStage,
+    ConditionStruggleBand,
     ConditionTemplate,
     ControlLossBand,
     ControlLossTrigger,
@@ -816,6 +817,19 @@ class CompulsionResistBandFactory(DjangoModelFactory):
     result = CompulsionResult.ACTS_FREELY
     action_penalty = 0
     control_change = 0
+
+
+class ConditionStruggleBandFactory(DjangoModelFactory):
+    """One condition's own row for one struggle outcome (#5347)."""
+
+    class Meta:
+        model = ConditionStruggleBand
+
+    condition = factory.SubFactory(ConditionTemplateFactory)
+    outcome = factory.SubFactory("world.traits.factories.CheckOutcomeFactory")
+    break_free_result = ""
+    break_free_severity = 0
+    forced_burn_percent = 0
 
 
 class ControlLossTriggerFactory(DjangoModelFactory):

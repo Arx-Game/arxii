@@ -99,9 +99,14 @@ def _record_and_broadcast_pc_action(  # noqa: PLR0913
             conceal_action_interaction(interaction, audience)
         push_interaction(interaction)
         if combat_result is not None:
-            from world.scenes.power_ledger_services import persist_power_ledger  # noqa: PLC0415
+            from world.scenes.power_ledger_services import persist_cast_power  # noqa: PLC0415
 
-            persist_power_ledger(interaction=interaction, ledger=combat_result.power_ledger)
+            # The same rows a scene cast shows (#5347), with the round's own stages folded in.
+            persist_cast_power(
+                interaction=interaction,
+                ledger=combat_result.power_ledger,
+                parts=combat_result.technique_use_result.power_parts,
+            )
 
     from world.magic.services.signature_effects import resolve_signature_snippet  # noqa: PLC0415
     from world.magic.services.technique_personalization import (  # noqa: PLC0415

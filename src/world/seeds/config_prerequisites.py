@@ -304,6 +304,16 @@ def _ships_rows() -> None:
     CapabilityType.objects.get_or_create(name=SPEED_CAPABILITY_NAME)
 
 
+def _struggle_outcome_rows() -> None:
+    """The default outcome rows Break Free, Rally and the graded resists read (#5353).
+
+    Each row reproduces the old hard-coded table for its outcome; staff tune them in admin.
+    """
+    from world.conditions.struggle_outcomes import ensure_struggle_outcome_rows  # noqa: PLC0415
+
+    ensure_struggle_outcome_rows()
+
+
 CONFIG_PREREQUISITES: dict[str, Callable[[], None]] = {
     # Entries must not rely on each other's side effects — each entry ensures its own
     # dependencies (e.g. any STAT Trait it needs, via world.traits.services
@@ -327,4 +337,5 @@ CONFIG_PREREQUISITES: dict[str, Callable[[], None]] = {
     "ships": _ships_rows,
     "crafting": _crafting_rows,
     "provisioning": _provisioning_rows,
+    "struggle_outcomes": _struggle_outcome_rows,
 }

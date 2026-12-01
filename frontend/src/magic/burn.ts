@@ -1,27 +1,52 @@
 /**
- * Resonance burn helpers for the Strain area (#4736). Mirrors the server's rounding:
- * the burn is capped at the preview ceiling and its strain units are floored.
+ * Resonance burn helpers for the Strain area (#4736, #5347). A burn is a list of parts, one
+ * per resonance she holds; the preview ceiling is shared by all of them.
  */
 
 import { shareInWords } from './aura';
-import type { BurnPreview, PayerOption, PreviewedEffect, Thread } from './types';
+import type {
+  BurnPartPreview,
+  BurnPartRequest,
+  BurnPreview,
+  CastPowerPreview,
+  CharacterResonance,
+  PayerOption,
+  PreviewedEffect,
+  SafeAmount,
+  Thread,
+} from './types';
 
-/** The burn state a Strain area renders: the preview plus the chosen amount. */
+/** Points chosen to burn, by resonance id. A resonance left out burns nothing. */
+export type BurnPoints = Record<number, number>;
+
+/** A resonance she holds with something in balance, as the burn rows name it. */
+export interface HeldResonance {
+  id: number;
+  name: string;
+  affinityName: string;
+  balance: number;
+}
+
+/** The burn state a Strain area renders: the preview, its safe amount and power, and the picks. */
 export interface StrainBurn {
-  /** Burn numbers from the pull preview; null hides the input. */
+  /** Burn numbers from the pull preview; null hides the rows. */
   preview: BurnPreview | null;
-  value: number;
-  onChange: (next: number) => void;
+  /** The safe amount of the Abyss and the surplus past it; null without a technique. */
+  safe: SafeAmount | null;
+  /** The cast's power line by line; null without a technique. */
+  power: CastPowerPreview | null;
+  /** The resonances she holds, for the rows' names and affinities. */
+  held: HeldResonance[];
+  points: BurnPoints;
+  onChange: (resonanceId: number, points: number) => void;
   /** Tier of the pull, for the ceiling line when the preview names no intensity tier. */
   tier?: number;
   /**
-   * The pulled resonances, when the pull mixes several (#5066): the player picks which
-   * one burns. Omitted or a single entry: the pull's one resonance burns.
+   * Resonances whose part a Compulsion set (#5347). The preview does not carry this, so the
+   * caller that knows it (a stored burn part's `forced`) passes the ids; each shows the
+   * "Set by the Abyss" chip and cannot be edited.
    */
-  resonances?: { id: number; name: string }[];
-  /** The resonance chosen to burn, from ``resonances``; null until one is picked. */
-  resonanceId?: number | null;
-  onResonanceChange?: (id: number) => void;
+  forcedResonanceIds?: number[];
 }
 
 /** The part of a thread the pull helpers read: its leading resonance and its rows. */
@@ -127,28 +152,76 @@ export function defaultPayerId(
   return options.find((o) => o.affordable)?.resonance_id ?? thread.resonance;
 }
 
+/** The resonances she holds with something in balance, in the order given. */
+export function heldResonances(rows: CharacterResonance[]): HeldResonance[] {
+  return rows
+    .filter((row) => (row.balance ?? 0) > 0)
+    .map((row) => ({
+      id: row.resonance,
+      name: row.resonance_name,
+      affinityName: row.resonance_detail.affinity_name,
+      balance: row.balance ?? 0,
+    }));
+}
+
+/** The parts a preview asks about: one per held resonance, with the points chosen (or 0). */
+export function burnPartRequests(held: HeldResonance[], points: BurnPoints): BurnPartRequest[] {
+  return held.map((r) => ({ resonance_id: r.id, points: Math.max(points[r.id] ?? 0, 0) }));
+}
+
+/** One burn row: a resonance she can still burn after the pull is paid, with its preview part. */
+export interface BurnRow {
+  id: number;
+  name: string;
+  affinityName: string;
+  part: BurnPartPreview;
+}
+
+/** The rows to show: a part with something left in balance after the pull is paid. */
+export function burnRows(preview: BurnPreview | null, held: HeldResonance[]): BurnRow[] {
+  if (!preview || !preview.available) return [];
+  return preview.parts
+    .filter((part) => part.balance > 0)
+    .map((part) => {
+      const known = held.find((r) => r.id === part.resonance_id);
+      return {
+        id: part.resonance_id,
+        name: known?.name ?? part.resonance_name,
+        affinityName: known?.affinityName ?? '',
+        part,
+      };
+    });
+}
+
+/** The most one resonance may be set to: its balance, and what the shared ceiling leaves. */
+export function rowMaximum(preview: BurnPreview, points: BurnPoints, resonanceId: number): number {
+  const part = preview.parts.find((p) => p.resonance_id === resonanceId);
+  if (!part) return 0;
+  const others = preview.parts
+    .filter((p) => p.resonance_id !== resonanceId)
+    .reduce((sum, p) => sum + Math.min(points[p.resonance_id] ?? 0, p.balance), 0);
+  return Math.max(Math.min(part.balance, preview.ceiling - others), 0);
+}
+
 /**
- * The resonance a burn on a pull comes from: the chosen one while it is still pulled,
- * else the pull's only resonance, else null (a mixed pull must name one).
+ * The burn that will be sent: each chosen part held to its balance, and the whole held to
+ * the one ceiling, in preview order. Parts with nothing chosen are left out.
  */
-export function burnResonanceFor(
-  resonances: { id: number }[],
-  chosen: number | null
-): number | null {
-  if (chosen !== null && resonances.some((r) => r.id === chosen)) return chosen;
-  return resonances.length === 1 ? resonances[0].id : null;
+export function effectiveBurn(preview: BurnPreview | null, points: BurnPoints): BurnPartRequest[] {
+  if (!preview || !preview.available) return [];
+  let room = preview.ceiling;
+  const sent: BurnPartRequest[] = [];
+  for (const part of preview.parts) {
+    const take = Math.max(Math.min(points[part.resonance_id] ?? 0, part.balance, room), 0);
+    if (take > 0) sent.push({ resonance_id: part.resonance_id, points: take });
+    room -= take;
+  }
+  return sent;
 }
 
-/** Strain units ``value`` burned points add to the strain curve. */
-export function burnStrainUnits(preview: BurnPreview | null, value: number): number {
-  if (!preview || !preview.available || value <= 0) return 0;
-  return Math.floor(value * Number(preview.strain_units_per_point));
-}
-
-/** The burn that will be sent: the chosen amount, never past the ceiling. */
-export function effectiveBurn(preview: BurnPreview | null, value: number): number {
-  if (!preview || !preview.available) return 0;
-  return Math.max(Math.min(value, preview.ceiling), 0);
+/** The points a burn comes to across its parts. */
+export function burnTotal(burn: BurnPartRequest[]): number {
+  return burn.reduce((sum, part) => sum + part.points, 0);
 }
 
 // ---------------------------------------------------------------------------

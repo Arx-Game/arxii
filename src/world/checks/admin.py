@@ -152,6 +152,8 @@ _TRIAL_FIELDS = (
 
 _PRIMUM_FIELDS = ("primum_reveal",)
 
+_INFECTION_FIELDS = ("infection_target", "surplus_percent")
+
 
 @admin.register(ConsequenceEffect)
 class ConsequenceEffectAdmin(admin.ModelAdmin):
@@ -170,7 +172,13 @@ class ConsequenceEffectAdmin(admin.ModelAdmin):
 
     def get_fieldsets(self, request, obj=None):
         """The effect and its legend award first; every other effect's fields collapsed."""
-        named = {*_EFFECT_FIELDS, *_LEGEND_AWARD_FIELDS, *_TRIAL_FIELDS, *_PRIMUM_FIELDS}
+        named = {
+            *_EFFECT_FIELDS,
+            *_LEGEND_AWARD_FIELDS,
+            *_TRIAL_FIELDS,
+            *_PRIMUM_FIELDS,
+            *_INFECTION_FIELDS,
+        }
         others = [f for f in self.get_fields(request, obj) if f not in named]
         return (
             (None, {"fields": _EFFECT_FIELDS}),
@@ -195,6 +203,19 @@ class ConsequenceEffectAdmin(admin.ModelAdmin):
                         "charge where she stands: the strongest substance and resonance only "
                         "(a plain success) or every one (a good success). Put it on the "
                         "matching outcome's consequence."
+                    ),
+                },
+            ),
+            (
+                "Infection effects (#5347)",
+                {
+                    "fields": _INFECTION_FIELDS,
+                    "description": (
+                        "Each row moves floor(surplus x percent / 100) points, at least 1. "
+                        "Nothing moves for a pair of affinities that has no Fall rate. A "
+                        "consequence with no row here spreads nothing when it is drawn; the "
+                        "other consequences in its pool may. Soulfray stage pools carry their "
+                        "own rows."
                     ),
                 },
             ),

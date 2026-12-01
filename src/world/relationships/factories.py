@@ -100,3 +100,20 @@ class RelationshipBumpFactory(DjangoModelFactory):
     interaction = factory.SubFactory("world.scenes.factories.InteractionFactory")
     timestamp = factory.LazyAttribute(lambda o: o.interaction.timestamp)
     valence = BumpValence.POSITIVE
+
+
+def deepen_side_to_tier(side: CharacterRelationship, tier: int) -> CharacterRelationship:
+    """Give ``side`` the depth that reaches relationship ``tier``, and claim that tier (#5354).
+
+    Every kind of help reads a bond by its depth (``world.relationships.services
+    .bond_depths``); the kindling read turns that depth into the tier it reaches. The tier
+    rows up to ``tier`` exist at the factory's thresholds (100 per tier), and the side is
+    given exactly the depth ``tier`` needs.
+    """
+    for number in range(1, tier + 1):
+        RelationshipTierFactory(tier_number=number)
+    threshold = RelationshipTier.objects.get(tier_number=tier).depth_threshold if tier else 0
+    side.invested_depth = max(threshold - side.scene_depth, 0)
+    side.tier = tier
+    side.save()
+    return side

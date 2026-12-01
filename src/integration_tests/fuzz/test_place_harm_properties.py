@@ -64,7 +64,7 @@ from world.magic.models import (
     Affinity,
     AffinityInteraction,
     ResonanceAlignmentBoonTier,
-    ScenePlaceStage,
+    SceneConditionStage,
 )
 from world.magic.services.gain import tag_room_resonance
 from world.magic.services.place_conditions import (
@@ -438,9 +438,9 @@ class OneEventMovesAtMostOneLevel(HypothesisTestCase):
                 changed.add(which)
             for index, pairing in enumerate(pairings):
                 remembered = list(
-                    ScenePlaceStage.objects.filter(
+                    SceneConditionStage.objects.filter(
                         character_sheet=sheet,
-                        place_condition_id=pairing.place_condition_id,
+                        condition_id=pairing.place_condition_id,
                     ).values_list("stage", flat=True)
                 )
                 if index in changed:

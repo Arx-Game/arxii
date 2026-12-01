@@ -1,13 +1,10 @@
-"""Tests for npc_round_contribution, affinity_tilt, aggregate_clash_round, and
+"""Tests for npc_round_contribution, aggregate_clash_round, and
 check_clash_threshold."""
-
-from decimal import Decimal
 
 from django.test import TestCase
 
 from world.character_sheets.factories import CharacterSheetFactory
 from world.combat.clash import (
-    affinity_tilt,
     aggregate_clash_round,
     check_clash_threshold,
     npc_round_contribution,
@@ -24,20 +21,12 @@ from world.combat.factories import (
 from world.combat.models import ClashContribution, ClashRound
 from world.combat.types import ClashContributionResult
 from world.magic.constants import (
-    AffinityInteractionAggressor,
-    AffinityInteractionKind,
     LedgerOp,
     PowerStage,
-    ResonanceValence,
 )
 from world.magic.factories import (
-    AffinityFactory,
-    AffinityInteractionFactory,
-    GiftFactory,
-    ResonanceFactory,
     TechniqueFactory,
 )
-from world.magic.models.resonance_environment import AffinityInteraction
 from world.magic.types.power_ledger import PowerLedger, PowerLedgerEntry
 from world.scenes.constants import InteractionMode
 from world.scenes.factories import InteractionFactory
@@ -90,236 +79,6 @@ class NpcRoundContributionTests(TestCase):
         self.assertEqual(result, 6)
 
 
-class AffinityTiltTests(TestCase):
-    """Unit tests for affinity_tilt — one test per branch of the function."""
-
-    def setUp(self) -> None:
-        # Clear the AffinityInteraction manager cache so each test starts cold.
-        AffinityInteraction.objects.clear_cache()
-        self.config = ClashConfigFactory()
-
-    def _make_technique_with_affinity(self, affinity):  # type: ignore[no-untyped-def]
-        """Build a Gift+Resonance+Technique chain with the given affinity."""
-        resonance = ResonanceFactory(affinity=affinity)
-        gift = GiftFactory()
-        gift.resonances.add(resonance)
-        return TechniqueFactory(gift=gift)
-
-    def test_same_affinity_returns_zero(self) -> None:
-        """Technique affinity == NPC affinity (ALIGNED interaction) → 0."""
-        affinity = AffinityFactory()
-        technique = self._make_technique_with_affinity(affinity)
-        # Create an ALIGNED row for the same-vs-same pair.
-        AffinityInteractionFactory(
-            source_affinity=affinity,
-            environment_affinity=affinity,
-            valence=ResonanceValence.ALIGNED,
-            kind=AffinityInteractionKind.AMPLIFY,
-            aggressor=AffinityInteractionAggressor.ENVIRONMENT,
-            severity_multiplier=Decimal("2.00"),
-        )
-        # Cache is stale from the factory load; clear it again so the new row is visible.
-        AffinityInteraction.objects.clear_cache()
-        result = affinity_tilt(
-            contributor_technique=technique,
-            npc_attack_affinity=affinity,
-            config=self.config,
-        )
-        self.assertEqual(result, 0)
-        self.assertIsInstance(result, int)
-
-    def test_no_npc_affinity_returns_zero(self) -> None:
-        """npc_attack_affinity=None (non-magical NPC attack) → 0."""
-        affinity = AffinityFactory()
-        technique = self._make_technique_with_affinity(affinity)
-        result = affinity_tilt(
-            contributor_technique=technique,
-            npc_attack_affinity=None,
-            config=self.config,
-        )
-        self.assertEqual(result, 0)
-        self.assertIsInstance(result, int)
-
-    def test_no_matrix_row_returns_zero(self) -> None:
-        """No AffinityInteraction row for the (tech, npc) pair → 0."""
-        tech_affinity = AffinityFactory()
-        npc_affinity = AffinityFactory()
-        technique = self._make_technique_with_affinity(tech_affinity)
-        # No interaction row exists for this pair — clear cache so manager sees empty table.
-        AffinityInteraction.objects.clear_cache()
-        result = affinity_tilt(
-            contributor_technique=technique,
-            npc_attack_affinity=npc_affinity,
-            config=self.config,
-        )
-        self.assertEqual(result, 0)
-        self.assertIsInstance(result, int)
-
-    def test_opposed_contributor_dominates_positive_tilt(self) -> None:
-        """OPPOSED interaction with aggressor=CASTER → positive tilt (contributor dominates).
-
-        Uses severity_multiplier=4.00 so round(4.00 × 0.25) = 1 (non-zero).
-        """
-        tech_affinity = AffinityFactory()
-        npc_affinity = AffinityFactory()
-        technique = self._make_technique_with_affinity(tech_affinity)
-        AffinityInteractionFactory(
-            source_affinity=tech_affinity,
-            environment_affinity=npc_affinity,
-            valence=ResonanceValence.OPPOSED,
-            kind=AffinityInteractionKind.REJECT,
-            aggressor=AffinityInteractionAggressor.CASTER,
-            severity_multiplier=Decimal("4.00"),
-        )
-        AffinityInteraction.objects.clear_cache()
-        result = affinity_tilt(
-            contributor_technique=technique,
-            npc_attack_affinity=npc_affinity,
-            config=self.config,
-        )
-        self.assertGreater(result, 0)
-        self.assertIsInstance(result, int)
-
-    def test_opposed_npc_dominates_negative_tilt(self) -> None:
-        """OPPOSED interaction with aggressor=ENVIRONMENT → negative tilt (NPC dominates).
-
-        Uses severity_multiplier=4.00 so round(4.00 × 0.25) = 1 (non-zero), then negated.
-        """
-        tech_affinity = AffinityFactory()
-        npc_affinity = AffinityFactory()
-        technique = self._make_technique_with_affinity(tech_affinity)
-        AffinityInteractionFactory(
-            source_affinity=tech_affinity,
-            environment_affinity=npc_affinity,
-            valence=ResonanceValence.OPPOSED,
-            kind=AffinityInteractionKind.REPEL,
-            aggressor=AffinityInteractionAggressor.ENVIRONMENT,
-            severity_multiplier=Decimal("4.00"),
-        )
-        AffinityInteraction.objects.clear_cache()
-        result = affinity_tilt(
-            contributor_technique=technique,
-            npc_attack_affinity=npc_affinity,
-            config=self.config,
-        )
-        self.assertLess(result, 0)
-        self.assertIsInstance(result, int)
-
-    def test_tilt_magnitude_uses_severity_and_coefficient(self) -> None:
-        """Magnitude == round(severity_multiplier × config.affinity_tilt_coefficient).
-
-        With severity_multiplier=4.00 and affinity_tilt_coefficient=0.25 (default),
-        the expected magnitude is round(4.00 × 0.25) = round(1.00) = 1.
-        The CASTER aggressor means the tilt is positive: +1.
-        """
-        tech_affinity = AffinityFactory()
-        npc_affinity = AffinityFactory()
-        technique = self._make_technique_with_affinity(tech_affinity)
-        AffinityInteractionFactory(
-            source_affinity=tech_affinity,
-            environment_affinity=npc_affinity,
-            valence=ResonanceValence.OPPOSED,
-            kind=AffinityInteractionKind.REJECT,
-            aggressor=AffinityInteractionAggressor.CASTER,
-            severity_multiplier=Decimal("4.00"),
-        )
-        AffinityInteraction.objects.clear_cache()
-        # Default affinity_tilt_coefficient on ClashConfig is 0.25.
-        # round(Decimal("4.00") * Decimal("0.25")) == round(Decimal("1.00")) == 1
-        result = affinity_tilt(
-            contributor_technique=technique,
-            npc_attack_affinity=npc_affinity,
-            config=self.config,
-        )
-        self.assertEqual(result, 1)
-        self.assertIsInstance(result, int)
-
-    def test_no_technique_affinity_returns_zero(self) -> None:
-        """Technique gift has no resonances → tech_affinity=None → 0."""
-        npc_affinity = AffinityFactory()
-        gift = GiftFactory()  # no resonances added
-        technique = TechniqueFactory(gift=gift)
-        result = affinity_tilt(
-            contributor_technique=technique,
-            npc_attack_affinity=npc_affinity,
-            config=self.config,
-        )
-        self.assertEqual(result, 0)
-        self.assertIsInstance(result, int)
-
-
-class AffinityTiltGiftThreadTests(TestCase):
-    """ADR-0052: affinity_tilt reads the woven GIFT thread's resonance, not the
-    gift's authored supported set."""
-
-    def setUp(self) -> None:
-        AffinityInteraction.objects.clear_cache()
-        self.config = ClashConfigFactory()
-
-    def test_character_with_gift_thread_uses_thread_resonance(self) -> None:
-        """When a character has a woven GIFT thread, the thread's resonance
-        (and thus affinity) is used, not the gift's authored supported set."""
-        from world.magic.constants import TargetKind
-        from world.magic.factories import CharacterResonanceFactory
-        from world.magic.models import Thread
-        from world.magic.specialization.services import provision_latent_gift_thread
-
-        # Two affinities: the authored one (Celestial) and the woven one (Abyssal).
-        celestial = AffinityFactory(name="Celestial-thread-test")
-        abyssal = AffinityFactory(name="Abyssal-thread-test")
-        authored_resonance = ResonanceFactory(affinity=celestial)
-        thread_resonance = ResonanceFactory(affinity=abyssal)
-
-        # Gift's authored supported set is [celestial_resonance].
-        gift = GiftFactory()
-        gift.resonances.add(authored_resonance)
-        technique = TechniqueFactory(gift=gift)
-
-        # Character with a woven GIFT thread whose resonance is abyssal.
-        sheet = CharacterSheetFactory()
-        CharacterResonanceFactory(character_sheet=sheet, resonance=thread_resonance, balance=100)
-        provision_latent_gift_thread(sheet, gift, resonances=[thread_resonance])
-        # Elevate the thread to level 3 so it's a real woven thread.
-        thread = Thread.objects.get(owner=sheet, target_kind=TargetKind.GIFT, target_gift=gift)
-        thread.level = 3
-        thread.save(update_fields=["level"])
-        # Invalidate the cached threads handler so gift_resonances_for sees it.
-        sheet.character.threads.invalidate()
-
-        # NPC attack affinity = celestial (same as authored, opposed to abyssal).
-        npc_affinity = celestial
-
-        # Create an OPPOSED interaction for (abyssal, celestial) → CASTER_DOMINANT.
-        # severity_multiplier=4.00 × coefficient=0.25 = 1.0 → magnitude=1 (non-zero).
-        AffinityInteractionFactory(
-            source_affinity=abyssal,
-            environment_affinity=celestial,
-            valence=ResonanceValence.OPPOSED,
-            kind=AffinityInteractionKind.CORRUPT,
-            aggressor=AffinityInteractionAggressor.CASTER,
-            severity_multiplier=Decimal("4.00"),
-        )
-        # Clear cache AFTER creating the row so the new row is visible.
-        AffinityInteraction.objects.clear_cache()
-
-        # With character → uses the thread's abyssal resonance → non-zero tilt.
-        result_with_char = affinity_tilt(
-            contributor_technique=technique,
-            npc_attack_affinity=npc_affinity,
-            config=self.config,
-            character=sheet.character,
-        )
-        self.assertNotEqual(result_with_char, 0)
-
-        # Without character → falls back to authored celestial → ALIGNED → 0.
-        result_without_char = affinity_tilt(
-            contributor_technique=technique,
-            npc_attack_affinity=npc_affinity,
-            config=self.config,
-        )
-        self.assertEqual(result_without_char, 0)
-
-
 class AggregateClashRoundTests(TestCase):
     """Unit tests for aggregate_clash_round — one test per flavor branch and audit invariant."""
 
@@ -350,7 +109,7 @@ class AggregateClashRoundTests(TestCase):
             was_overburn=False,
             was_audere=False,
             soulfray_severity_accrued=0,
-            technique_use_result=MagicMock(),
+            technique_use_result=MagicMock(power_parts=()),
         )
 
     # -------------------------------------------------------------------------
@@ -517,7 +276,7 @@ class AggregateClashRoundTests(TestCase):
             was_overburn=False,
             was_audere=False,
             soulfray_severity_accrued=0,
-            technique_use_result=MagicMock(),
+            technique_use_result=MagicMock(power_parts=()),
             clash_interaction=interaction,
             power_ledger=None,
         )
@@ -562,7 +321,7 @@ class AggregateClashRoundTests(TestCase):
             was_overburn=False,
             was_audere=False,
             soulfray_severity_accrued=0,
-            technique_use_result=MagicMock(),
+            technique_use_result=MagicMock(power_parts=()),
             clash_interaction=interaction,
             power_ledger=ledger,
         )
@@ -591,7 +350,7 @@ class AggregateClashRoundTests(TestCase):
             was_overburn=False,
             was_audere=False,
             soulfray_severity_accrued=0,
-            technique_use_result=MagicMock(),
+            technique_use_result=MagicMock(power_parts=()),
             clash_interaction=None,
             power_ledger=None,
         )

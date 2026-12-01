@@ -10,6 +10,7 @@ on the names it writes, so a second run against the same database changes nothin
 from __future__ import annotations
 
 from dataclasses import dataclass
+from decimal import Decimal
 import secrets
 from typing import TYPE_CHECKING
 
@@ -20,7 +21,7 @@ if TYPE_CHECKING:
     from world.channels.models import Channel
     from world.character_sheets.models import CharacterSheet
     from world.checks.models import CheckOutcome, CheckType
-    from world.magic.models import KindledStrengthTier, RecordedAct, Resonance
+    from world.magic.models import KindledStrengthTier, RecordedAct, Resonance, Thread
     from world.missions.models import MissionInstance
     from world.roster.models import RosterTenure
     from world.scenes.models import Scene
@@ -575,7 +576,7 @@ def seed_charged_rooms_spec() -> ChargedRoomsSeed:
 
     from evennia_extensions.models import PlayerData  # noqa: PLC0415
     from world.conditions.services import remove_condition  # noqa: PLC0415
-    from world.magic.models import ResonanceChargeStep, ScenePlaceStage  # noqa: PLC0415
+    from world.magic.models import ResonanceChargeStep, SceneConditionStage  # noqa: PLC0415
     from world.magic.services.place_conditions import (  # noqa: PLC0415
         reconcile_place_conditions,
     )
@@ -615,7 +616,7 @@ def seed_charged_rooms_spec() -> ChargedRoomsSeed:
         scene.date_finished = None
         scene.save(update_fields=["date_finished"])
         invalidate_active_scene_cache(room)
-        ScenePlaceStage.objects.filter(scene=scene).delete()
+        SceneConditionStage.objects.filter(scene=scene).delete()
         for sheet in (sefa, orrin):
             for instance in sheet.character.conditions.active():
                 if instance.place_room_id is not None:
@@ -658,6 +659,7 @@ def _charged_rooms_world(  # noqa: PLR0915 - one place and everything staff writ
         ConditionCheckModifierFactory,
         ConditionConditionInteractionFactory,
         ConditionStageFactory,
+        ConditionStruggleBandFactory,
         ConditionTemplateFactory,
         DamageTypeFactory,
         HarmConditionFactory,
@@ -777,6 +779,15 @@ def _charged_rooms_world(  # noqa: PLR0915 - one place and everything staff writ
                 condition=fortified, other_condition=place, trigger=trigger, outcome=outcome
             )
         pairs[affinity] = (place, fortified)
+    # The corrupting place's condition owns its struggle rows (#5347): a failed resist at its
+    # second stage forces the place's resonance into the cast. No Break Free result, so the
+    # place condition's own rule moves its stage.
+    for outcome_name, percent in (("Failure", 50), ("Critical Failure", 100)):
+        ConditionStruggleBandFactory(
+            condition=pairs[primal][0],
+            outcome=ensure_canonical_check_outcome(outcome_name),
+            forced_burn_percent=percent,
+        )
     for affinity, kind in (
         (primal, AffinityInteractionKind.CORRUPT),
         (celestial, AffinityInteractionKind.REJECT),
@@ -4715,4 +4726,753 @@ def seed_help_entries_spec(*, username: str) -> HelpEntriesSeed:
         beginnings_text=HELP_BEGINNINGS_TEXT,
         heritage_paragraph=HELP_HERITAGE_PARAGRAPH,
         hostile_text=HELP_HOSTILE_TEXT,
+    )
+
+
+@dataclass(frozen=True)
+class AbyssBurnSeed:
+    """What `frontend/e2e/evidence/abyss-burn-5347.spec.ts` reads back (#5347).
+
+    The account passed to the seed plays the scene caster. The compelled fighter, the patient
+    and the kindled character each have an account of their own, all logging in with
+    ``player_password``.
+    """
+
+    player_password: str
+    #: The scene caster (Screens 1 and 2): her scene, technique, thread and two resonances.
+    scene_id: int
+    scene_name: str
+    caster_name: str
+    caster_id: int
+    technique_name: str
+    thread_id: int
+    devotion_id: int
+    devotion_name: str
+    cruelty_id: int
+    cruelty_name: str
+    #: What her balances read before the pull is paid, and after it (Devotion pays 1).
+    devotion_balance: int
+    cruelty_balance: int
+    #: The fighter a Compulsion presses (Screen 3).
+    compelled_username: str
+    compelled_name: str
+    compelled_encounter_id: int
+    compelled_condition_name: str
+    compelled_resonance_name: str
+    compelled_check_name: str
+    #: The patient and the two nudges held for her answer (Screen 4).
+    patient_username: str
+    patient_name: str
+    patient_id: int
+    patient_scene_id: int
+    nudge_accept_id: int
+    nudge_accept_name: str
+    nudge_accept_healer: str
+    nudge_accept_technique: str
+    nudge_accept_vow: str
+    nudge_decline_id: int
+    nudge_decline_name: str
+    nudge_decline_healer: str
+    nudge_decline_technique: str
+    nudge_decline_vow: str
+    #: The character whose resonances a loved one in danger and a covenant kindle (Screen 5).
+    kindled_username: str
+    kindled_name: str
+    kindled_scene_id: int
+    tie_resonance_name: str
+    covenant_resonance_name: str
+    untouched_resonance_name: str
+
+
+ABYSS_ROOM = "The Cinderwell Hall"
+ABYSS_SCENE = "Embers on the Cinderwell Road"
+ABYSS_CASTER = "Ysmay Cinderwell"
+ABYSS_TECHNIQUE = "Ember Lash"
+ABYSS_THREAD = "Ember Strand"
+ABYSS_DEVOTION_BALANCE = 14
+ABYSS_CRUELTY_BALANCE = 9
+ABYSS_FIGHTER_ACCOUNT = "abyss_burn_fighter"
+ABYSS_COMPULSION = "The Abyss wants to be used"
+ABYSS_RESIST_CHECK = "Resolve"
+ABYSS_PATIENT_ACCOUNT = "abyss_burn_patient"
+ABYSS_PATIENT = "Pell Marrow"
+ABYSS_PATIENT_ROOM = "The Cinderwell Infirmary"
+ABYSS_PATIENT_SCENE = "Fever in the Infirmary"
+ABYSS_KINDLED_ACCOUNT = "abyss_burn_linnet"
+ABYSS_KINDLED = "Linnet Ashgrove"
+ABYSS_FRIEND = "Brann Oake"
+ABYSS_COVENANT_MATE = "Corwen Tallis"
+ABYSS_KINDLED_ROOM = "The Ashgrove Cellar"
+ABYSS_KINDLED_SCENE = "Trouble in the Cellar"
+ABYSS_ENTRY_STAGES = (50, 200, 500, 1000, 1500)
+
+
+def _abyss_check_type(name: str) -> CheckType:
+    """The check *name* on the Magic category, weighing Willpower alone (made once)."""
+    from world.checks.factories import CheckTypeFactory  # noqa: PLC0415
+    from world.checks.models import CheckCategory, CheckType, CheckTypeTrait  # noqa: PLC0415
+    from world.traits.models import Trait, TraitType  # noqa: PLC0415
+
+    willpower, _ = Trait.objects.get_or_create(
+        name="willpower", defaults={"trait_type": TraitType.STAT}
+    )
+    category, _ = CheckCategory.objects.get_or_create(name="Magic")
+    check = CheckType.objects.filter(name=name, category=category).first() or CheckTypeFactory(
+        name=name, category=category
+    )
+    CheckTypeTrait.objects.get_or_create(check_type=check, trait=willpower)
+    return check
+
+
+def _abyss_resonance(name: str, affinity: object, description: str) -> Resonance:
+    """The resonance *name* under *affinity*, made once; refuses one under another affinity."""
+    from world.magic.models import Resonance  # noqa: PLC0415
+
+    resonance, _ = Resonance.objects.get_or_create(
+        name=name, defaults={"affinity": affinity, "description": description}
+    )
+    if resonance.affinity_id != affinity.pk:
+        msg = f"Resonance {name!r} exists under {resonance.affinity.name}."
+        raise ValueError(msg)
+    return resonance
+
+
+def _abyss_corruption_template(resonance: Resonance) -> None:
+    """The condition a resonance's corruption lives in, as the accrual service finds it."""
+    from world.conditions.factories import (  # noqa: PLC0415
+        ConditionStageFactory,
+        ConditionTemplateFactory,
+    )
+
+    template = ConditionTemplateFactory(
+        name=f"Corruption ({resonance.name})",
+        has_progression=True,
+        corruption_resonance=resonance,
+    )
+    for order, threshold in enumerate(ABYSS_ENTRY_STAGES, start=1):
+        ConditionStageFactory(condition=template, stage_order=order, severity_threshold=threshold)
+
+
+def _abyss_mishap_tiers() -> None:
+    """The two mishap tiers: a deficit of 1 to 5 spills into her threads, a larger one
+    seeps into her aura. Each pool holds one infection row for every result (made once)."""
+    from actions.factories import (  # noqa: PLC0415
+        ConsequencePoolEntryFactory,
+        ConsequencePoolFactory,
+    )
+    from world.checks.constants import EffectType, InfectionTarget  # noqa: PLC0415
+    from world.checks.factories import (  # noqa: PLC0415
+        ConsequenceEffectFactory,
+        ConsequenceFactory,
+    )
+    from world.magic.factories import MishapPoolTierFactory  # noqa: PLC0415
+    from world.magic.models import MishapPoolTier  # noqa: PLC0415
+    from world.traits.constants import CANONICAL_OUTCOME_LEVELS  # noqa: PLC0415
+    from world.traits.services import ensure_canonical_check_outcome  # noqa: PLC0415
+
+    if not MishapPoolTier.objects.exists():
+        for pool_name, label, target, percent, low, high in (
+            ("Where the Abyss spills", "Spill", InfectionTarget.THREADS, 70, 1, 5),
+            ("Where the Abyss seeps", "Seep", InfectionTarget.AURA, 50, 6, None),
+        ):
+            pool = ConsequencePoolFactory(name=pool_name)
+            for name in CANONICAL_OUTCOME_LEVELS:
+                spill = ConsequenceFactory(
+                    outcome_tier=ensure_canonical_check_outcome(name), label=f"{label} {name}"
+                )
+                ConsequenceEffectFactory(
+                    consequence=spill,
+                    effect_type=EffectType.INFECT_FROM_SURPLUS,
+                    infection_target=target,
+                    surplus_percent=percent,
+                )
+                ConsequencePoolEntryFactory(pool=pool, consequence=spill)
+            MishapPoolTierFactory(min_deficit=low, max_deficit=high, consequence_pool=pool)
+
+
+def _abyss_world() -> dict[str, Resonance]:
+    """The staff-set numbers every frame stands on; the resonances by name.
+
+    Written from explicit values: Abyssal values a burned point at 1.50 against Primal's 1
+    and leaves corruption (coefficient 10, light 10 percent below half Abyssal); the strain
+    check reaches all of a burn at every result (so the cast is the preview, whatever the dice
+    say); a pull costs 1 resonance and no anima; a past-safe cast draws one mishap row for every
+    result that spreads 70 percent of the surplus into the pulled threads (a deficit of 1 to
+    5; a larger one draws a second tier whose rows spread it into her aura); Soulfray's
+    resilience check is staff-set, so the cast makes its one containment roll and the result
+    names the outcome tier it landed in; Primal falls into the
+    Abyss at the 1.20 rate and Devotion falls into Cruelty; strengths 1 to 3 are Faint, Strong
+    and Blazing, Blazing adding 6 power; Devotion adds nothing to a cast but is kindled by one
+    thread-tie situation and Fellowship by the covenant one (rows written with the characters).
+    """
+    from world.combat.models import StrainBurnReach  # noqa: PLC0415
+    from world.combat.services.encounter.config import get_strain_config  # noqa: PLC0415
+    from world.magic.factories import (  # noqa: PLC0415
+        ThreadPullCostFactory,
+        ensure_conversion_pairs,
+        ensure_soulfray_config,
+    )
+    from world.magic.models import (  # noqa: PLC0415
+        Affinity,
+        KindledStrengthTier,
+        KindlingConfig,
+        ResonanceConversion,
+    )
+    from world.magic.services.corruption import get_corruption_config  # noqa: PLC0415
+    from world.traits.constants import CANONICAL_OUTCOME_LEVELS  # noqa: PLC0415
+    from world.traits.factories import CheckSystemSetupFactory  # noqa: PLC0415
+    from world.traits.models import ResultChart  # noqa: PLC0415
+    from world.traits.services import ensure_canonical_check_outcome  # noqa: PLC0415
+
+    if not ResultChart.objects.exists():
+        CheckSystemSetupFactory.create()
+    celestial, primal, abyssal = ensure_conversion_pairs()
+    abyssal.burn_value = Decimal("1.50")
+    abyssal.corruption_coefficient = 10
+    abyssal.save()
+    primal.corruption_coefficient = 0
+    primal.save()
+    Affinity.objects.clear_cache()
+    corruption = get_corruption_config()
+    corruption.tier_1_coefficient = 10
+    corruption.light_corruption_percent = 10
+    corruption.full_corruption_from_share = 50
+    corruption.save()
+
+    resonances = {
+        "Devotion": _abyss_resonance("Devotion", primal, "Loyalty that holds when it costs."),
+        "Wonder": _abyss_resonance("Wonder", primal, "Standing still before something vast."),
+        "Cruelty": _abyss_resonance("Cruelty", abyssal, "Pleasure taken from another's pain."),
+        "Mercy": _abyss_resonance("Mercy", celestial, "Help given to one who cannot repay it."),
+        "Fellowship": _abyss_resonance("Fellowship", celestial, "Strength drawn from company."),
+    }
+    ResonanceConversion.objects.get_or_create(
+        source_resonance=resonances["Devotion"],
+        target_affinity=abyssal,
+        defaults={"target_resonance": resonances["Cruelty"]},
+    )
+
+    for rank, name in ((1, "Faint"), (2, "Strong"), (3, "Blazing")):
+        KindledStrengthTier.objects.get_or_create(rank=rank, defaults={"name": name})
+    blazing = KindledStrengthTier.objects.get(rank=3)
+    blazing.cast_power = 6
+    blazing.earn_percent = 100
+    blazing.save()
+    if not KindlingConfig.objects.exists():
+        from world.magic.factories import KindlingConfigFactory  # noqa: PLC0415
+
+        KindlingConfigFactory()
+
+    strain = get_strain_config()
+    strain.strain_check_type = _abyss_check_type("Ember strain")
+    strain.strain_check_difficulty_level = 0
+    strain.save()
+    for name in CANONICAL_OUTCOME_LEVELS:
+        StrainBurnReach.objects.update_or_create(
+            outcome_tier=ensure_canonical_check_outcome(name), defaults={"reach_percent": 100}
+        )
+    ThreadPullCostFactory(tier=1, resonance_cost=1, anima_per_thread=0)
+    # Her one containment roll is made once Soulfray has its resilience check (the config row).
+    soulfray = ensure_soulfray_config()
+    soulfray.resilience_check_type = _abyss_check_type("Ember resilience")
+    soulfray.base_check_difficulty_level = 0
+    soulfray.save()
+
+    _abyss_mishap_tiers()
+    return resonances
+
+
+def _abyss_caster_thread(sheet: CharacterSheet, resonances: dict[str, Resonance]) -> Thread:
+    """Her thread on Ember Craft: 8 Devotion and 2 Cruelty, Devotion leading (made once).
+
+    The pull effect at tier 1 adds 4 power for a Devotion pull, as the demo draws it.
+    """
+    from world.magic.constants import EffectKind, TargetKind  # noqa: PLC0415
+    from world.magic.factories import (  # noqa: PLC0415
+        ThreadPullEffectFactory,
+        ThreadResonanceFactory,
+    )
+    from world.magic.models import Gift, Thread  # noqa: PLC0415
+    from world.magic.services.thread_rows import refresh_leading_resonance  # noqa: PLC0415
+    from world.magic.services.threads import weave_thread  # noqa: PLC0415
+
+    gift = Gift.objects.get(name="Cinderheart")
+    thread = Thread.objects.filter(
+        owner=sheet, retired_at__isnull=True, target_kind=TargetKind.GIFT
+    ).first()
+    if thread is None:
+        # A Gift thread is always part of a cast of that Gift's techniques, so the pull counts.
+        ThreadPullEffectFactory(
+            target_kind=TargetKind.GIFT,
+            resonance=resonances["Devotion"],
+            tier=1,
+            flat_bonus_amount=4,
+            effect_kind=EffectKind.FLAT_BONUS,
+        )
+        thread = weave_thread(
+            sheet, TargetKind.GIFT, gift, resonances["Devotion"], name=ABYSS_THREAD
+        )
+    ThreadResonanceFactory(thread=thread, resonance=resonances["Devotion"], amount=8)
+    ThreadResonanceFactory(thread=thread, resonance=resonances["Cruelty"], amount=2)
+    refresh_leading_resonance(thread)
+    sheet.character.threads.invalidate()
+    return thread
+
+
+def _abyss_reset_caster(sheet: CharacterSheet, resonances: dict[str, Resonance]) -> Thread:
+    """Put her balances, corruption, anima and thread back to what the frames start from."""
+    from world.magic.models import CharacterAnima, CharacterResonance  # noqa: PLC0415
+
+    for name, balance, lifetime in (
+        ("Devotion", ABYSS_DEVOTION_BALANCE, 70),
+        ("Cruelty", ABYSS_CRUELTY_BALANCE, 30),
+    ):
+        row = CharacterResonance.objects.get(character_sheet=sheet, resonance=resonances[name])
+        row.balance = balance
+        row.lifetime_earned = lifetime
+        row.corruption_current = 0
+        row.save()
+    anima = CharacterAnima.objects.get(character=sheet)
+    anima.current = anima.maximum
+    anima.save()
+    return _abyss_caster_thread(sheet, resonances)
+
+
+def _abyss_build_caster(
+    account: AccountDB,
+    room: ObjectDB,  # noqa: OBJECTDB_PARAM - a factory character's location; no RoomProfile
+    resonances: dict[str, Resonance],
+) -> CharacterSheet:
+    """Ysmay Cinderwell, a 70 percent Primal and 30 percent Abyssal mage, played by *account*.
+
+    Her technique, Ember Lash, is benign (it can be cast at nobody), tier 1, at intensity 20
+    and control 22: the burn ceiling is half the intensity, 10, and spare control is 2. Devotion
+    is in her Gift and kindled at the third strength. She rolls at +100, so every check she
+    makes lands on the best result its chart has.
+    """
+    from actions.factories import ActionTemplateFactory  # noqa: PLC0415
+    from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
+    from world.magic.factories import (  # noqa: PLC0415
+        BinaryEffectTypeFactory,
+        CharacterAnimaFactory,
+        CharacterAuraFactory,
+        CharacterResonanceFactory,
+        CharacterTechniqueFactory,
+        GiftFactory,
+        TechniqueFactory,
+        kindle_resonance,
+    )
+    from world.magic.models import KindledStrengthTier  # noqa: PLC0415
+    from world.vitals.models import CharacterVitals  # noqa: PLC0415
+
+    sheet = CharacterSheet.objects.filter(character__db_key=ABYSS_CASTER).first()
+    if sheet is None:
+        sheet = _attested_player(ABYSS_CASTER, account, room)
+        CharacterVitals.objects.create(
+            character_sheet=sheet, health=50, max_health=50, base_max_health=50
+        )
+        CharacterAnimaFactory(character=sheet, current=50, maximum=50)
+        CharacterAuraFactory(character=sheet, celestial="0", primal="70", abyssal="30")
+        CharacterResonanceFactory(character_sheet=sheet, resonance=resonances["Devotion"])
+        CharacterResonanceFactory(character_sheet=sheet, resonance=resonances["Cruelty"])
+        _abyss_corruption_template(resonances["Cruelty"])
+        gift = GiftFactory(name="Cinderheart")
+        gift.resonances.add(resonances["Devotion"])
+        technique = TechniqueFactory(
+            name=ABYSS_TECHNIQUE,
+            gift=gift,
+            intensity=20,
+            # Runtime control adds the intensity tier's control on top, so control 12 runs as
+            # 2 more than her runtime intensity: 2 spare control.
+            control=12,
+            anima_cost=1,
+            effect_type=BinaryEffectTypeFactory(),
+            damage_profile=False,
+            action_template=ActionTemplateFactory(
+                name="Ember Lash cast", check_type=_abyss_check_type("Ember cast")
+            ),
+        )
+        if technique.tier != 1:
+            msg = f"The technique is tier {technique.tier}; the numbers here are tier 1."
+            raise ValueError(msg)
+        CharacterTechniqueFactory(character=sheet, technique=technique)
+        sheet.rollmod = 100
+        sheet.save(update_fields=["rollmod"])
+        kindle_resonance(sheet, resonances["Devotion"], KindledStrengthTier.objects.get(rank=3))
+    _abyss_reset_caster(sheet, resonances)
+    return sheet
+
+
+def _abyss_compulsion(fighter_id: int, resonance_name: str) -> tuple[str, str]:
+    """Put the Compulsion on the fighter once; returns its condition's name and resist check.
+
+    The condition wants a resonance worked into her magic, presses *resonance_name* itself (as
+    a place or a monster's would), and can be shaken off with a Resolve check at difficulty
+    one level. A Partial Success burns 25 percent of her reach, a Failure 40 and a Critical
+    Failure all of it.
+    """
+    from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
+    from world.conditions.constants import (  # noqa: PLC0415
+        BreakFreeMode,
+        CompulsionResult,
+        CompulsionWant,
+        DurationType,
+    )
+    from world.conditions.factories import (  # noqa: PLC0415
+        CompulsionFactory,
+        CompulsionResistBandFactory,
+        ConditionStruggleBandFactory,
+        ConditionTemplateFactory,
+    )
+    from world.conditions.models import (  # noqa: PLC0415
+        Compulsion,
+        ConditionCategory,
+        ConditionInstance,
+    )
+    from world.conditions.services import apply_condition  # noqa: PLC0415
+    from world.magic.models import Resonance  # noqa: PLC0415
+    from world.traits.services import ensure_canonical_check_outcome  # noqa: PLC0415
+
+    character = CharacterSheet.objects.get(pk=fighter_id).character
+    resist = _abyss_check_type(ABYSS_RESIST_CHECK)
+    category, _ = ConditionCategory.objects.update_or_create(
+        name="Compulsion",
+        defaults={
+            "description": "A pull on how a character acts.",
+            "alters_behavior": True,
+            "self_shakeable": True,
+        },
+    )
+    template = ConditionTemplateFactory(
+        name=ABYSS_COMPULSION,
+        category=category,
+        description="Praedari presses at your magic.",
+        default_duration_type=DurationType.UNTIL_CURED,
+    )
+    template.break_free_mode = BreakFreeMode.SELF_INITIATED
+    template.break_free_check_type = resist
+    template.break_free_difficulty_tenths = 10
+    template.save()
+    compulsion = Compulsion.objects.filter(condition=template).first()
+    if compulsion is None:
+        compulsion = CompulsionFactory(
+            condition=template,
+            wants=CompulsionWant.WORK_RESONANCE,
+            check_type=resist,
+            base_difficulty_level=1,
+            difficulty_per_severity_tenths=0,
+            resonance=Resonance.objects.get(name=resonance_name),
+        )
+        for outcome, percent in (
+            ("Partial Success", 25),
+            ("Failure", 40),
+            ("Critical Failure", 100),
+        ):
+            CompulsionResistBandFactory(
+                compulsion=compulsion,
+                outcome=ensure_canonical_check_outcome(outcome),
+                result=CompulsionResult.COMPULSION_ACTS,
+            )
+            ConditionStruggleBandFactory(
+                condition=template,
+                outcome=ensure_canonical_check_outcome(outcome),
+                forced_burn_percent=percent,
+            )
+    if not ConditionInstance.objects.filter(target=character, condition=template).exists():
+        apply_condition(character, template, severity=3)
+    return template.name, resist.name
+
+
+def _abyss_nudge(  # noqa: PLR0913 - one held nudge: its name, healer, technique, vow and text
+    patient: CharacterSheet,
+    room: ObjectDB,  # noqa: OBJECTDB_PARAM - a factory character's location; no RoomProfile
+    *,
+    nudge: str,
+    resonance: Resonance,
+    description: str,
+    healer: str,
+    healer_account: str,
+    technique: str,
+    gift: str,
+    vow: str,
+) -> int:
+    """One nudge a vow perk offered *patient*, held until she answers; its instance's id.
+
+    The healer is a played character in *room* who knows *technique* (a Mend), and the nudge
+    pushes 2 of *resonance* into the patient's aura each round once it takes hold. Cleared and
+    written again on every run, so a second run starts with it waiting.
+    """
+    from world.conditions.constants import DurationType, ResonanceEffectAction  # noqa: PLC0415
+    from world.conditions.factories import (  # noqa: PLC0415
+        ConditionInstanceFactory,
+        ConditionTemplateFactory,
+    )
+    from world.conditions.models import (  # noqa: PLC0415
+        ConditionCategory,
+        ConditionInstance,
+        ConditionResonanceEffect,
+    )
+    from world.covenants.constants import CovenantType  # noqa: PLC0415
+    from world.covenants.factories import CovenantRoleFactory  # noqa: PLC0415
+    from world.covenants.models import CovenantRole  # noqa: PLC0415
+    from world.magic.constants import TechniqueFunction  # noqa: PLC0415
+    from world.magic.factories import (  # noqa: PLC0415
+        BinaryEffectTypeFactory,
+        GiftFactory,
+        TechniqueFactory,
+        TechniqueFunctionTagFactory,
+    )
+    from world.magic.models import Technique  # noqa: PLC0415
+
+    healer_sheet = _played_character(
+        _account_named(healer_account), healer, room
+    ).roster_entry.character_sheet
+    role = CovenantRole.objects.filter(name=vow).first() or CovenantRoleFactory(
+        name=vow, slug=vow.lower().replace(" ", "-"), covenant_type=CovenantType.DURANCE
+    )
+    mend = Technique.objects.filter(name=technique).first()
+    if mend is None:
+        mend = TechniqueFactory(
+            name=technique,
+            gift=GiftFactory(name=gift),
+            intensity=20,
+            control=40,
+            anima_cost=1,
+            effect_type=BinaryEffectTypeFactory(),
+            damage_profile=False,
+        )
+        TechniqueFunctionTagFactory(technique=mend, function=TechniqueFunction.MEND)
+    category, _ = ConditionCategory.objects.update_or_create(
+        name="Pulls on her",
+        defaults={"description": "Changes how its bearer acts.", "alters_behavior": True},
+    )
+    template = ConditionTemplateFactory(
+        name=nudge,
+        category=category,
+        description=description,
+        player_description=description,
+        default_duration_type=DurationType.UNTIL_CURED,
+    )
+    ConditionResonanceEffect.objects.get_or_create(
+        condition=template,
+        resonance=resonance,
+        action=ResonanceEffectAction.PUSH_AURA,
+        defaults={"amount": 2, "rounds_to_take_hold": 2},
+    )
+    for old in ConditionInstance.objects.filter(target=patient.character, condition=template):
+        old.delete()
+    held = ConditionInstanceFactory(
+        target=patient.character,
+        condition=template,
+        severity=1,
+        rounds_remaining=None,
+        source_character=healer_sheet.character,
+        source_technique=mend,
+        source_vow=role,
+        is_suppressed=True,
+        awaiting_consent=True,
+    )
+    patient.character.conditions.invalidate()
+    return held.pk
+
+
+def _abyss_patient(
+    resonances: dict[str, Resonance],
+) -> tuple[CharacterSheet, Scene, int, int]:
+    """Pell Marrow in an infirmary scene, with two nudges waiting for her answer.
+
+    The first is Reaching for the Light, from Serafine Aldwyn's Lanternlight Mending and her
+    vow Hands That Lift (it pushes Mercy); the second is Hungry for More, from Vesper Quill's
+    Grasping Mend and her vow Hands That Take (it pushes Cruelty). Returns her sheet, her
+    scene and the two instances' ids, accept first.
+    """
+    account = _attested_player_account(ABYSS_PATIENT_ACCOUNT)
+    room = _attested_room(ABYSS_PATIENT_ROOM)
+    patient = _attested_player(ABYSS_PATIENT, account, room)
+    scene = _attested_scene(room, ((account, True, True),), name=ABYSS_PATIENT_SCENE)
+    accept_id = _abyss_nudge(
+        patient,
+        room,
+        nudge="Reaching for the Light",
+        resonance=resonances["Mercy"],
+        description="Mercy comes a little easier while this is on you.",
+        healer="Serafine Aldwyn",
+        healer_account="abyss_burn_healer_a",
+        technique="Lanternlight Mending",
+        gift="Dawn Mending",
+        vow="Hands That Lift",
+    )
+    decline_id = _abyss_nudge(
+        patient,
+        room,
+        nudge="Hungry for More",
+        resonance=resonances["Cruelty"],
+        description="Cruelty comes a little easier while this is on you.",
+        healer="Vesper Quill",
+        healer_account="abyss_burn_healer_b",
+        technique="Grasping Mend",
+        gift="Dusk Mending",
+        vow="Hands That Take",
+    )
+    return patient, scene, accept_id, decline_id
+
+
+def _abyss_kindled(resonances: dict[str, Resonance]) -> Scene:
+    """Linnet Ashgrove in a cellar scene where a friend in danger and her covenant kindle.
+
+    Brann Oake, whom her Devotion thread is tied to, stands there at 10 of 100 health, so
+    Devotion is kindled at the third strength. She and Corwen Tallis hold one covenant and
+    stand at 30 and 20 of 100, 25 percent together, below the 60 percent staff set, so her
+    covenant thread's resonance, Fellowship, is kindled at the second. Wonder is hers and on
+    neither thread. Made once; the vitals are written again on every run.
+    """
+    from world.covenants.factories import (  # noqa: PLC0415
+        CharacterCovenantRoleFactory,
+        CovenantFactory,
+        CovenantRoleFactory,
+    )
+    from world.covenants.perks.constants import Situation  # noqa: PLC0415
+    from world.magic.constants import TargetKind  # noqa: PLC0415
+    from world.magic.factories import (  # noqa: PLC0415
+        CharacterResonanceFactory,
+        KindlingSituationFactory,
+        ThreadFactory,
+    )
+    from world.magic.models import KindlingSituation, Thread  # noqa: PLC0415
+    from world.vitals.models import CharacterVitals  # noqa: PLC0415
+
+    room = _attested_room(ABYSS_KINDLED_ROOM)
+    account = _attested_player_account(ABYSS_KINDLED_ACCOUNT)
+    linnet = _attested_player(ABYSS_KINDLED, account, room)
+    brann = _attested_player(ABYSS_FRIEND, _attested_player_account("abyss_burn_brann"), room)
+    corwen = _attested_player(
+        ABYSS_COVENANT_MATE, _attested_player_account("abyss_burn_corwen"), room
+    )
+    scene = _attested_scene(room, ((account, True, True),), name=ABYSS_KINDLED_SCENE)
+    for sheet, health in ((linnet, 30), (brann, 10), (corwen, 20)):
+        CharacterVitals.objects.update_or_create(
+            character_sheet=sheet,
+            defaults={"health": health, "max_health": 100, "base_max_health": 100},
+        )
+    if not Thread.objects.filter(owner=linnet).exists():
+        for name in ("Devotion", "Fellowship", "Wonder"):
+            CharacterResonanceFactory(
+                character_sheet=linnet, resonance=resonances[name], balance=5, lifetime_earned=5
+            )
+        tie = ThreadFactory(owner=linnet, resonance=resonances["Devotion"], as_track_thread=True)
+        side = tie.target_relationship
+        side.target = brann
+        side.tier = 2
+        side.save()
+        covenant = CovenantFactory()
+        role = CovenantRoleFactory(covenant_type=covenant.covenant_type)
+        for member in (linnet, corwen):
+            CharacterCovenantRoleFactory(
+                character_sheet=member, covenant=covenant, covenant_role=role
+            )
+        ThreadFactory(
+            owner=linnet,
+            resonance=resonances["Fellowship"],
+            target_kind=TargetKind.COVENANT_ROLE,
+            target_trait=None,
+            target_covenant_role=role,
+            level=10,
+        )
+        linnet.character.threads.invalidate()
+    for situation, strength, extra in (
+        (Situation.THREAD_TIE_IN_DANGER, 3, {}),
+        (Situation.COVENANT_IN_BAD_SHAPE, 2, {"threshold_percent": 60}),
+    ):
+        if not KindlingSituation.objects.filter(resonance=None, situation=situation).exists():
+            KindlingSituationFactory(
+                resonance=None, situation=situation, strength=strength, **extra
+            )
+    return scene
+
+
+def seed_abyss_burn_spec(*, username: str) -> AbyssBurnSeed:
+    """The rows `abyss-burn-5347.spec.ts` photographs, in an `rt_` database only (#5347).
+
+    Run on a fresh `rt_5347` database (schema and *username*'s account already there); it
+    refuses any other. Written from explicit values in the shape the approved demo draws, and
+    run again before every run of the spec: a cast spends her balances and moves her thread,
+    and an answered nudge is gone, and the seed puts each back.
+
+    *username*'s account plays Ysmay Cinderwell, 70 percent Primal and 30 percent Abyssal, in
+    a running scene. Her thread holds 8 Devotion (Primal, leading) and 2 Cruelty (Abyssal); she
+    holds 14 Devotion and 9 Cruelty. Her technique channels 20 intensity at control 12, so a
+    burn's ceiling is 10 and spare control 2. No fight runs in her room, so a cast past safe
+    pays the surplus (a scene with no encounter pays).
+
+    Worked by hand (the demo's walkthrough):
+
+    * She pulls the thread at tier 1 (1 resonance, paid by Devotion, so 13 Devotion are left to
+      burn) and burns 3 Devotion and 7 Cruelty: 10 points reach, the ceiling.
+    * The thread is 2 of 10, 20 percent Abyssal: floor(20 percent of 10) = 2, plus the 2 spare
+      control, is 4 safe, and 7 - 4 = 3 are past safe.
+    * Burning 3 Devotion and 3 Cruelty reaches 6: floor(20 percent of 6) = 1, plus 2, is 3 safe,
+      and nothing is past it.
+    * The spread row moves floor(3 x 70 / 100) = 2 points of the thread's Devotion to Cruelty.
+
+    The rest of the cast, each with its own account: a fighter (Corin Vale, from the strength
+    fight spec's seed) carrying a Compulsion that wants Praedari worked into her magic; a patient
+    with two held nudges; and a character whose resonances a friend in danger and a covenant
+    kindle.
+    """
+    from django.db import transaction  # noqa: PLC0415
+    from evennia.accounts.models import AccountDB  # noqa: PLC0415
+
+    _require_throwaway_database()
+    caster_account = AccountDB.objects.get(username=username)
+    fighter_account = _attested_player_account(ABYSS_FIGHTER_ACCOUNT)
+    with transaction.atomic():
+        resonances = _abyss_world()
+        room = _attested_room(ABYSS_ROOM)
+        caster = _abyss_build_caster(caster_account, room, resonances)
+        scene = _attested_scene(room, ((caster_account, True, True),), name=ABYSS_SCENE)
+        thread = _abyss_caster_thread(caster, resonances)
+        patient, patient_scene, accept_id, decline_id = _abyss_patient(resonances)
+        kindled_scene = _abyss_kindled(resonances)
+    fight = seed_strength_fight_spec(username=fighter_account.username)
+    compulsion_name, resist_name = _abyss_compulsion(fight.character_id, fight.kindled_name)
+    return AbyssBurnSeed(
+        player_password=ATTESTED_PASSWORD,
+        scene_id=scene.pk,
+        scene_name=scene.name,
+        caster_name=ABYSS_CASTER,
+        caster_id=caster.pk,
+        technique_name=ABYSS_TECHNIQUE,
+        thread_id=thread.pk,
+        devotion_id=resonances["Devotion"].pk,
+        devotion_name="Devotion",
+        cruelty_id=resonances["Cruelty"].pk,
+        cruelty_name="Cruelty",
+        devotion_balance=ABYSS_DEVOTION_BALANCE,
+        cruelty_balance=ABYSS_CRUELTY_BALANCE,
+        compelled_username=fighter_account.username,
+        compelled_name=fight.character_name,
+        compelled_encounter_id=fight.encounter_id,
+        compelled_condition_name=compulsion_name,
+        compelled_resonance_name=fight.kindled_name,
+        compelled_check_name=resist_name,
+        patient_username=ABYSS_PATIENT_ACCOUNT,
+        patient_name=ABYSS_PATIENT,
+        patient_id=patient.pk,
+        patient_scene_id=patient_scene.pk,
+        nudge_accept_id=accept_id,
+        nudge_accept_name="Reaching for the Light",
+        nudge_accept_healer="Serafine Aldwyn",
+        nudge_accept_technique="Lanternlight Mending",
+        nudge_accept_vow="Hands That Lift",
+        nudge_decline_id=decline_id,
+        nudge_decline_name="Hungry for More",
+        nudge_decline_healer="Vesper Quill",
+        nudge_decline_technique="Grasping Mend",
+        nudge_decline_vow="Hands That Take",
+        kindled_username=ABYSS_KINDLED_ACCOUNT,
+        kindled_name=ABYSS_KINDLED,
+        kindled_scene_id=kindled_scene.pk,
+        tie_resonance_name="Devotion",
+        covenant_resonance_name="Fellowship",
+        untouched_resonance_name="Wonder",
     )

@@ -25,12 +25,13 @@ from world.checks.services import (
     difficulty_step_points,
     load_difficulty_tables,
 )
-from world.conditions.constants import ControlLossFiresOn
+from world.conditions.constants import BreakFreeMode, CompulsionWant, ControlLossFiresOn
 from world.conditions.types import (
     CompulsionActionCost,
     CompulsionOption,
     CompulsionSummary,
     ControlLossOutcome,
+    ForcedBurnBand,
 )
 
 if TYPE_CHECKING:
@@ -49,6 +50,7 @@ if TYPE_CHECKING:
         ControlLossBand,
         ControlLossTrigger,
     )
+    from world.scenes.models import Scene
 
 
 @dataclass(frozen=True)
@@ -93,17 +95,41 @@ def active_compulsion(
     character: ObjectDB,  # noqa: OBJECTDB_PARAM - the cron and combat hold characters
     active_instances: Sequence[ConditionInstance] | None = None,
 ) -> tuple[Compulsion, ConditionInstance] | None:
-    """The compulsion currently driving *character*: highest severity, ties by instance pk.
+    """The attack compulsion currently driving *character*: highest severity, ties by pk.
 
     Reads the condition handler's cached active list, then one query for the compulsion
     rows of those conditions. A caller that already holds the character's active
     instances (the encounter read preloads them) passes them as ``active_instances``.
+    Only a compulsion that wants her to attack counts: the round lock charges a declaration
+    against it, and a compulsion that wants a resonance worked into her magic is not one
+    (#5347), so a heal is never charged because that one is the stronger.
     """
+    return _active_of_want(character, active_instances, CompulsionWant.ATTACK_OPPONENT)
+
+
+def active_resonance_compulsion(
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - a cast holds the caster's character
+    active_instances: Sequence[ConditionInstance] | None = None,
+) -> tuple[Compulsion, ConditionInstance] | None:
+    """The compulsion that wants a resonance worked into her magic: highest severity first.
+
+    The twin of ``active_compulsion`` for ``CompulsionWant.WORK_RESONANCE`` rows (#5347).
+    The cast reads it to force part of her burn when she fails to resist.
+    """
+    return _active_of_want(character, active_instances, CompulsionWant.WORK_RESONANCE)
+
+
+def _active_of_want(
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - the cron and combat hold characters
+    active_instances: Sequence[ConditionInstance] | None,
+    wants: str,
+) -> tuple[Compulsion, ConditionInstance] | None:
+    """The strongest compulsion of one want that is active on *character*."""
     if active_instances is None:
         active_instances = character.conditions.active()
     if not active_instances:
         return None
-    return _strongest(active_instances, _compulsions_by_condition(active_instances))
+    return _strongest(active_instances, _compulsions_by_condition(active_instances, wants))
 
 
 def active_compulsions_for(
@@ -121,7 +147,7 @@ def active_compulsions_for(
     every = [inst for insts in instances_by_character.values() for inst in insts]
     if not every:
         return {}
-    by_condition = _compulsions_by_condition(every)
+    by_condition = _compulsions_by_condition(every, CompulsionWant.ATTACK_OPPONENT)
     found = {}
     for pk, instances in instances_by_character.items():
         best = _strongest(instances, by_condition)
@@ -132,14 +158,15 @@ def active_compulsions_for(
 
 def _compulsions_by_condition(
     instances: Sequence[ConditionInstance],
+    wants: str,
 ) -> dict[int, Compulsion]:
-    """The compulsion rows of the instances' conditions, keyed by condition id (one query)."""
+    """The ``wants`` compulsion rows of the instances' conditions, by condition id (one query)."""
     from world.conditions.models import Compulsion  # noqa: PLC0415
 
     return {
         compulsion.condition_id: compulsion
         for compulsion in Compulsion.objects.filter(
-            condition_id__in={inst.condition_id for inst in instances}
+            condition_id__in={inst.condition_id for inst in instances}, wants=wants
         ).select_related("condition", "check_type")
     }
 
@@ -222,19 +249,21 @@ def _forbidden_extra_points(
     return _step_points(row.extra_difficulty_tenths, compulsion, tables)
 
 
-def compulsion_summary_for(
+def compulsion_summary_for(  # noqa: PLR0913 - the compulsion read and its card fields, keyword past options
     character: ObjectDB | None,  # noqa: OBJECTDB_PARAM - the forms and combat reads hold characters
     options: Sequence[CompulsionOption],
     active_instances: Sequence[ConditionInstance] | None = None,
     attack_target_name: str | None = None,
     *,
     found: tuple[Compulsion, ConditionInstance] | None = None,
+    resonance_name: str | None = None,
 ) -> CompulsionSummary | None:
     """The character's compulsion and what each of *options* costs under it.
 
     The compulsion and its forbidden rows are read once; each option's cost is derived
     from them, so the number of options adds no queries. A caller that already found the
     compulsion (``active_compulsion``) passes it as ``found`` and it is not looked up again.
+    ``resonance_name`` is the resonance a resonance compulsion presses, when the caller knows it.
     """
     if character is None:
         return None
@@ -265,11 +294,67 @@ def compulsion_summary_for(
         check_name=compulsion.check_type.name,
         attack_target_name=attack_target_name,
         against=against,
+        wants=compulsion.wants,
+        forced_burn_bands=_forced_burn_bands(compulsion),
+        resonance_name=resonance_name,
+        **_break_free_fields(instance),
     )
 
 
+def pressed_resonance_name(
+    compulsion: Compulsion,
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - the forms and combat reads hold characters
+    scene: Scene | None,
+) -> str | None:
+    """The resonance a resonance compulsion presses: its own, else the one laid in the scene."""
+    if compulsion.wants != CompulsionWant.WORK_RESONANCE:
+        return None
+    from world.magic.services.forced_burn import compelled_resonance  # noqa: PLC0415
+
+    sheet = character.character_sheet
+    resonance = compelled_resonance(compulsion.resonance, sheet, scene)
+    return resonance.name if resonance is not None else None
+
+
+def _break_free_fields(instance: ConditionInstance) -> dict[str, str | int | None]:
+    """How the bearer shakes the condition off, as the Break Free action rolls it."""
+    from world.conditions.services import (  # noqa: PLC0415
+        break_free_check_type,
+        break_free_difficulty,
+    )
+
+    template = instance.condition
+    mode = str(template.break_free_mode)
+    check_type = break_free_check_type(template)
+    if mode == BreakFreeMode.NONE or check_type is None:
+        return {"break_free_mode": mode}
+    return {
+        "break_free_mode": mode,
+        "break_free_check_name": check_type.name,
+        "break_free_difficulty": break_free_difficulty(instance, check_type),
+    }
+
+
+def _forced_burn_bands(compulsion: Compulsion) -> list[ForcedBurnBand]:
+    """The outcomes that force part of her burn reach into a cast, the mildest miss first."""
+    from world.conditions.models import ConditionStruggleBand  # noqa: PLC0415
+
+    bands = ConditionStruggleBand.objects.filter(
+        condition_id=compulsion.condition_id, forced_burn_percent__gt=0
+    ).select_related("outcome")
+    return [
+        ForcedBurnBand(outcome_name=band.outcome.name, forced_burn_percent=band.forced_burn_percent)
+        for band in sorted(bands, key=lambda b: -b.outcome.success_level)
+    ]
+
+
 def has_compulsion(character: ObjectDB) -> bool:  # noqa: OBJECTDB_PARAM
-    """Whether *character* is currently compelled by any condition."""
+    """Whether *character* is currently compelled to attack by a condition.
+
+    Only an attack Compulsion counts (``active_compulsion``). A Compulsion that wants a
+    resonance worked into her magic is read by ``active_resonance_compulsion`` and does not
+    count here (#5347).
+    """
     return active_compulsion(character) is not None
 
 
@@ -698,6 +783,7 @@ def _force_battle_form_shift(character: ObjectDB, sheet: CharacterSheet) -> None
     forced one: the rage takes over the shape they already wear). A missing battle form is
     provisioned first.
     """
+    from world.forms.constants import TransformationCause  # noqa: PLC0415
     from world.forms.models import ActiveAlternateSelf, AlternateSelf  # noqa: PLC0415
     from world.forms.services.transformation import trigger_transformation  # noqa: PLC0415
     from world.species.moon_provisioning import ensure_lycan_battle_form  # noqa: PLC0415
@@ -713,4 +799,4 @@ def _force_battle_form_shift(character: ObjectDB, sheet: CharacterSheet) -> None
     if alt is None:
         alt = ensure_lycan_battle_form(sheet)
     clarity = moon_clarity_instance_value(character, character.location)
-    trigger_transformation(sheet, alt, cause="moon", instance_value=clarity)
+    trigger_transformation(sheet, alt, cause=TransformationCause.MOON, instance_value=clarity)

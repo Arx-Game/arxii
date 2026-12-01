@@ -14,9 +14,9 @@ if TYPE_CHECKING:
     from world.combat.models import CombatEncounter, CombatParticipant
     from world.conditions.models import CapabilityType, DamageType
     from world.forms.models import CharacterForm
-    from world.magic.constants import PlaceStage
+    from world.magic.constants import PlaceStage, PowerLineKind
     from world.magic.models import KindledStrengthTier, Resonance, Thread
-    from world.magic.types.burn import BurnPreview
+    from world.magic.types.burn import BurnPartRequest, BurnPreview, SafeAmount
 
 
 @dataclass(frozen=True)
@@ -163,12 +163,10 @@ class CastPullDeclaration:
     """Emergency thread-bond draw bonus (#1718): added to the single COVENANT_ROLE
     thread's effective level for this pull's multiplier only — never persisted to
     Thread.level. 0 (default) means no emergency draw was invoked."""
-    burn: int = 0
-    """Resonance points the caster asks to burn on top of the pull, for strain (#4736).
-    0 (default) means no burn. The reached amount is resolved at cast time."""
-    burn_resonance: Resonance | None = None
-    """The paying resonance the burn comes from, when the player named one (#5066). A pull
-    paid by one resonance burns that one without naming it; see ``burned_resonance``."""
+    burn_parts: tuple[BurnPartRequest, ...] = ()
+    """The resonances the caster asks to burn on top of the pull, for strain (#4736, #5347),
+    one part each with the points asked. Empty (default) means no burn. The reached amount
+    is resolved at cast time, under one ceiling and one strain roll."""
     payers: Mapping[int, Resonance] = field(default_factory=dict)
     """Thread id -> the resonance paying for that thread (#5123). A thread not named here
     is paid by its leading resonance."""
@@ -187,18 +185,9 @@ class CastPullDeclaration:
         return tuple(seen.values())
 
     @property
-    def burned_resonance(self) -> Resonance | None:
-        """The resonance a burn on this pull comes from, or None when it cannot say.
-
-        The named ``burn_resonance`` when it is one of the pulled resonances; the only
-        pulled resonance when there is one; otherwise None (a burn on a mixed pull must
-        name which resonance burns).
-        """
-        pulled = self.resonances
-        if self.burn_resonance is not None:
-            named = self.burn_resonance.pk
-            return next((r for r in pulled if r.pk == named), None)
-        return pulled[0] if len(pulled) == 1 else None
+    def burn_total(self) -> int:
+        """The points asked across every burn part."""
+        return sum(part.points for part in self.burn_parts)
 
 
 @dataclass(frozen=True)
@@ -236,6 +225,65 @@ class ThreadPayerPreview:
 
 
 @dataclass(frozen=True)
+class PowerPreviewLine:
+    """One line of the cast panel's power preview (#5347).
+
+    ``kind`` says what the line is for. ``label`` is the sentence the line reads as. ``value``
+    is the power it adds. ``detail`` is the formula behind it when it has one (an edge's), and
+    ``name`` is the resonance or affinity the line belongs to, blank for a line that has none.
+    """
+
+    kind: PowerLineKind
+    label: str
+    value: int
+    detail: str = ""
+    name: str = ""
+
+
+@dataclass(frozen=True)
+class PowerPart:
+    """One row of a finished cast's power: what the part is called and the power it added.
+
+    ``label`` is a short name with no comma and no aside ("Technique", "Pull", "Burned
+    Cruelty", "Abyssal edge"); ``value`` is the power it adds (the technique's own is the
+    rest of the total).
+    """
+
+    label: str
+    value: int
+
+
+@dataclass(frozen=True)
+class CastPowerPreview:
+    """What the cast would be worth, line by line, with every roll taken at its middle (#5347).
+
+    ``lines`` add up to ``total``. ``primal_alone_total`` is the total if every burned point
+    were moved to the cast's own resonance (``primal_alone_affinity_name`` names its affinity,
+    ``primal_alone_points`` is the points moved), or None when no burned part is of another
+    affinity. ``safe`` is the safe amount of the Abyss and the surplus past it, and
+    ``surplus_waived`` is True in a non-lethal fight where the surplus costs nothing.
+    ``corruption_percent`` is the part of an ordinary tick of corruption the cast leaves her.
+    ``place_lines`` are the warnings a place that tests the cast's affinity gives, the same
+    words the cast card and the pull picker read (#3771), and ``place_stage`` the stage they
+    speak about, which the web colours them by. ``place_forces_abyss`` is True where a failed
+    resist would force the place's Abyss into the cast, all of it past the safe margin
+    (#5347), so the preview warns of it as it warns of a surplus.
+    """
+
+    lines: tuple[PowerPreviewLine, ...]
+    total: int
+    primal_alone_total: int | None
+    safe: SafeAmount
+    surplus_waived: bool
+    corruption_percent: int
+    primal_alone_affinity_name: str | None = None
+    primal_alone_points: int = 0
+    place_lines: tuple[str, ...] = ()
+    place_stage: str | None = None
+    place_forces_abyss: bool = False
+
+
+@dataclass(frozen=True)
 class PullPreviewResult:
     """Read-only preview of a resonance pull (Spec A §5.6).
 
@@ -256,3 +304,6 @@ class PullPreviewResult:
     burn: BurnPreview | None = None
     #: Per pulled thread, every held resonance as a payer option (#5123).
     per_thread: list[ThreadPayerPreview] = field(default_factory=list)
+    #: The cast's power line by line, its safe amount of the Abyss and its corruption (#5347);
+    #: None when the preview names no technique.
+    power: CastPowerPreview | None = None

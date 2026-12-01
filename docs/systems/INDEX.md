@@ -21,10 +21,11 @@
   `place_condition` and `fortified_condition` makes a place test casts of its source affinity.
   `services/place_conditions.py` is the only writer of a character's stage (`place_tests`,
   `reconcile_place_conditions`, `reconcile_where_they_stand`, `resist`, `move_one_level`,
-  `worsen`, `abyss_for_cast`, `harm_from_place`, `resists_for_cast`, `settle_cast_place_resists`,
+  `worsen`, `place_forced_burn`, `place_roll_for_cast`, `remember_shaken_off`, `shaken_off_in_scene`,
+  `harm_from_place`, `resists_for_cast`, `settle_cast_place_resists`,
   `finish_place_resists`, `tell_place_resists`, `tell_condition_change`,
   `tell_treatment_eased`, `reset_place_stages_for_room`, `end_scene_place_stages`);
-  `techniques.apply_place_second_stage` settles a cast outside `use_technique`; `ScenePlaceStage`
+  `techniques.apply_place_second_stage` settles a cast outside `use_technique`; `SceneConditionStage`
   keeps the stage and the Break Free and Rally times for a scene, and
   `ConditionInstance.place_room` / `place_scene` mark what a place laid.
   `use_technique(deliberate=, prior_place_resists=, prior_worth_by_affinity=)` and
@@ -187,10 +188,10 @@
   and `missions.MissionTheme` (`themes` on `MissionTemplate` and `MissionOption`) feed the
   situations. Seven kindling `Situation` members (`THREAD_ANCHOR_PRESENT`, `OWN_FEELING`,
   `SHARED_FEELING`, `TARGET_IN_STATE_THEY_CAUSED`, `SOMEONE_IN_TROUBLE`, `MISSION_THEME` and, since
-  #3771, `PLACE_CHARGED`; `Situation` has 33 values). The first six also serve vow perks
-  (`PLACE_CHARGED` is in `KINDLING_ONLY_SITUATIONS`), and `SituationRequirementMixin` gained
+  #3771, `PLACE_CHARGED`; `Situation` had 32 values then and has 37 since #5347 and #3771). The first six also
+  serve vow perks (`PLACE_CHARGED` is in `KINDLING_ONLY_SITUATIONS`), and `SituationRequirementMixin` gained
   `mission_theme` and `enemies_only`. Reads (`services/kindling.py`): `kindled_resonances`, `kindled_for`,
-  `kindled_resonances_now`, `kindling_context_for`, `kindled_resonances_for_acts`;
+  `kindled_resonances_now`, `kindling_context_for`, `kindled_tiers`, `kindled_resonances_for_acts`;
   types `KindledResonance`, `KindlingAct`, `KindlingEvidence`, `KindlingActKind`. Uses: drawing
   strength (`resolve_pull_effects(kindled=)`, `pull_kindling` in `services/resonance.py`, returning `PullKindling`,
   `CombatPullThread.kindled_strength`),
@@ -312,10 +313,13 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
   (`services/cast_resonance_options.py`, with `kindling_by_resonance` and `stronger_marks`) lists the choices for the
   scene cast panel and the combat declaration; `CombatRoundAction.cast_resonance` and
   `SceneActionRequest.cast_resonance` hold the choice; `ResonanceNotOnGiftThread`; `_build_resonance_involvements`
-  gives the whole intensity to that resonance; `cast_corruption_part` with `CorruptionConfig.light_corruption_percent`
-  and `full_corruption_from_share` scales the corruption by how Abyssal the caster is; `kindled_cast_power_term`
-  (`KindledStrengthTier.cast_power`, `Affinity.kindled_boost_percent`) adds power; a pull adds a second kindled resonance
-  of the other kind (`_second_resonance_boost`) and marks the stronger payer (`PayerOption.stronger`); Sineating moves
+  gives the whole intensity to that resonance; `cast_corruption_part` with `CorruptionConfig.light_corruption_percent`,
+  `light_corruption_ratio_percent` and `full_corruption_from_share` scales the corruption by how Abyssal the caster is
+  (the share itself from the switch share, #5347); `kindled_cast_power_term` / `kindled_cast_parts`
+  (`KindledStrengthTier.cast_power`, `Affinity.kindled_boost_percent`) add power, the cast resonance's whole and every
+  other kindled resonance on a pulled thread by its share of the thread, free (#5347); a pull adds every other kindled
+  resonance on the thread by its share (`_kindled_share_boost`, which replaced `_second_resonance_boost`) and marks the
+  stronger payer (`PayerOption.stronger`); Sineating moves
   corruption in the resonance on the thread with the most of the Sinner's own (`_plea_resonance`) and pays her across
   the thread (`_earning_parts`); `Resonance.color_hex` and the React `AuraSwirl`, `CastResonancePicker` and
   `StrengthStep` (creation takes one Primal pick and at most one Celestial or Abyssal pick). See magic.md "A cast is
@@ -735,22 +739,46 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     `resolve_pull_from_kwargs`. Non-combat cast calls
     `request_technique_cast(cast_pull=…)` instead.
   - **Burning resonance as a Strain option (#4736, `world/magic/services/burn.py`):**
-    `resolve_resonance_burn` (ceiling = floor(runtime intensity x `StrainConfig.burn_per_intensity`),
-    strain check, `StrainBurnReach` reach per outcome tier), `value_burn` (`Affinity.burn_value`;
+    `resolve_burn` (a list of parts, one per resonance she holds: each part capped by its own balance, one
+    ceiling = floor(runtime intensity x `StrainConfig.burn_per_intensity`) shared in proportion, one strain
+    check, `StrainBurnReach` reach per outcome tier), `value_burn` (`Affinity.burn_value`;
     a hasty fall for an Abyssal acting aura burning another affinity converts at the Fall pair
-    rate, corruption x `CorruptionConfig.hasty_fall_multiplier`), `preview_burn`, `announce_burn`;
-    types `BurnValuation`, `ResonanceBurnResult`, `BurnPreview`. Rides the pull:
-    `spend_resonance_for_pull(burn=, burn_resonance=, burn_valuation=, burned_for=)`,
-    `CombatPull.resonance_burned` (+ `burned_resonance`, `burn_valued_points`,
-    `burn_strain_units`, `burn_hasty_fall`, `burned_for`), `SceneActionPullDeclaration.burn`
-    (+ `burn_resonance`); a pull may mix resonances, each thread paid from its own, and a
-    burn names which pulled resonance it comes from (#5066); one burn strains only the declared action
+    rate, corruption x `CorruptionConfig.hasty_fall_multiplier`), `preview_burn`, `capped_burn`,
+    `announce_burn`; types `BurnPartRequest`, `BurnPartResult`, `BurnResult`, `BurnValuation`, `BurnPreview`,
+    `SafeAmount`, `SurplusDraw`. Rides the pull:
+    `spend_resonance_for_pull(burn=<BurnResult>, burned_for=)`, `PullBurnPart` rows (`combat_pull` or
+    `scene_declaration`, `resonance`, `requested`, `reached`, `valued_points`, `strain_units`, `hasty_fall`,
+    `forced`) on `CombatPull.burn_parts` (+ `burned_for`) and `SceneActionPullDeclaration.burn_parts` (#5347);
+    a pull may mix resonances, each thread paid from its own, and a burn may name any resonance she holds;
+    one burn strains only the declared action
     (`use_technique(combat_burn_for=)`); `StrainConfig.engagement_share_percent` feeds a share of
-    the strain bonus into `CharacterEngagement.intensity_modifier`. Telnet `burn=<n>` on `cast`
-    and `clash`; web `pull_burn` (combat dispatch) and `pull.burn` (scene cast); the pull
-    preview carries a `burn` block. See `docs/systems/magic.md` "Burning Resonance as a Strain
+    the strain bonus into `CharacterEngagement.intensity_modifier`. Telnet
+    `stoke=<resonance>:<points>[,...]` on `cast` and `clash` (`resonance=` is refused); web `pull_burn`
+    (combat dispatch) and `pull.burn` (scene cast), each a list of `{resonance_id, points}`; the pull
+    preview carries a `burn` block with one row per resonance, plus `safe` and `power`. See `docs/systems/magic.md` "Burning Resonance as a Strain
     Option". The web declaration's focused-cast pull is now committed by
     `CombatRoundContext._commit_focused_pull` (it was dropped before).
+  - **The Abyss in a Primal cast, affinity edges and held nudges (#5347, ADR-5347-A, -B, -C) [BUILT & WIRED]:**
+    `world/magic/services/surplus.py` (`safe_amount`, `thread_abyss_amounts`, `spread_surplus`,
+    `without_infection_rows`, `declared_combat_burn`; the safe amount is the Abyss's share of the pulled threads
+    plus spare control at `StrainConfig.safe_burn_per_spare_control`, the surplus is the Abyssal points reached
+    past it), `roll_containment` and `surplus_context` in `services/soulfray.py` (one containment roll for the
+    mishap draw and every Soulfray stage draw), `EffectType.INFECT_FROM_SURPLUS` with
+    `ConsequenceEffect.infection_target` (`InfectionTarget`) and `surplus_percent`, `forced_burn.py`
+    (`compelled_burn`, `with_forced_part`; `CompulsionWant.WORK_RESONANCE`, `Compulsion.resonance`,
+    `ConditionStruggleBand.forced_burn_percent`, `impulses.pressing_resonance`), `entity_affinity.py` (`entity_affinity`,
+    `beaten_affinity`), `edges.py` (`edge_lines`, `defence_edge_modifier`, `edge_target_for_cast`;
+    `AuraPowerConfig.affinity_edge_percent` and `edge_mitigation_percent_per_skill_point`),
+    `earn_scaling.py` (`scale_earned_gain`, `crowded_aura_percent`; `Affinity.other_affinity_gain_floor_percent`),
+    `cast_preview.py` (`preview_cast_power`, `cast_power_parts`; `CastPowerPreview`, `PowerPart`), `WoundDetails.source_affinity`,
+    `ConditionResonanceEffect` and `ResonanceEffectAction`, `GainSource.SURPLUS_INFECTION` /
+    `CONDITION_EFFECT` and the matching `CorruptionSource` members, `AlternateSelf.assumption_act` with
+    `TransformationCause`, `Situation.THREAD_TIE_IN_DANGER` / `COVENANT_IN_BAD_SHAPE` / `TARGET_AFFINITY` /
+    `WOUND_SOURCE_AFFINITY`, and `world/conditions/consent.py` (`needs_consent_hold`, `hold_for_consent`,
+    `answer_condition_consent`, `held_nudges`; `ConditionInstance.awaiting_consent`; action
+    `answer_condition_consent`, telnet `nudge`). `ClashConfig.affinity_tilt_coefficient` and `clash.affinity_tilt`
+    were removed. See magic.md "Burning Resonance as a Strain Option" and "Affinity edges, one affinity read, a
+    crowded aura and held nudges".
   - Distinction → resonance (#1834, `world/magic/services/distinction_resonance.py`):
     `reconcile_distinction_resonance_grants(character_distinction)` (establish + idempotent
     seed top-off; called by `create_distinction_modifiers`/`update_distinction_rank`),
@@ -1039,10 +1067,6 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     Hostility itself reads the payload rows only — `EffectType.base_power` is a
     magnitude knob and is NOT consulted (ADR-0281, #3682): it used to be, which
     made all 54 authored Defense techniques classify as hostile.
-    `technique_alters_behavior(technique) -> bool` — True if any applied condition's
-    `category.alters_behavior` is True (compulsion, charm, fear).
-    `cast_requires_consent(technique) -> bool` — True iff `technique_alters_behavior`; **behavior
-    only**, not blanket benign (capability/stat buffs on other PCs are consent-free).
     `validate_cast_target(*, technique, initiator_persona, target_personas)` — raises
     `InvalidCastTarget` on cardinality or relationship violations.
     `resolve_targets(*, technique, initiator_persona, scene, supplied_personas) -> list[Persona]` —
@@ -1583,7 +1607,8 @@ Persistent states that modify capabilities, checks, and resistances with stage p
   Fired by the `INTOXICATE` consequence effect; drugs are future content on the same seam.
 
 - **Models:** `ConditionCategory` (`alters_behavior` bool — marks behavior-altering categories
-  such as compulsion, charm, fear; used by `technique_alters_behavior` to gate consent;
+  such as compulsion, charm, fear; a cast's condition in one lands held on another player
+  character until she answers, `world/conditions/consent.py`, ADR-5347-C;
   `self_shakeable` bool: the character may shake the category's conditions off with `breakfree`
   without them altering her behaviour (Resonance Conflict, #4732; `breakable_condition_filter()`),
   `grants_intangibility` bool — marks incorporeal categories; `is_intangible` queries this for held ground only, #4742),
@@ -1591,6 +1616,11 @@ Persistent states that modify capabilities, checks, and resistances with stage p
   conditions; `reactive_anima_cost` int — anima paid per reactive-defense fire; ADR-0060),
   `ConditionStage`, `ConditionInstance` (`absorb_remaining` int nullable — Aegis Field
   absorption buffer seeded by `init_absorb_buffer`), `ConditionCapabilityEffect`,
+  the struggle outcome rows (#5353, ADR-5347-E: `BreakFreeOutcomeAward`, `RallyOutcomeAward`,
+  `ApplicationResistAward`, with defaults and readers in `conditions/struggle_outcomes.py`;
+  `ConditionTemplate.break_free_tenths_per_severity`, `ConditionStruggleBand` (a condition's own `break_free_result`
+  / `break_free_severity` / `forced_burn_percent`, #5347), `struggle_situation`,
+  `break_free_effect`; the one Rally in `conditions/rally.py`, ADR-5347-D),
   `BreathHoldConfig` + `BreathHoldDurationAward` (held-breath rounds per outcome, #4741;
   `ConditionTemplate.holds_breath` / `breath_runs_out_condition` / `breaks_held_breath`,
   services `take_breath`, `breath_hold_rounds`, action `take_breath`, telnet `breathe`),
@@ -1759,7 +1789,8 @@ ADR-0214), and species-gift provisioning.
   `CharacterDraft.calculate_cg_points_breakdown()` (character_creation).
   Appetites (#2853, ADR-0182): `services/appetites.py` (upkeep/glut/Ravenous/regen-skip),
   `services/feeding.py` (`feed_anima` + feed/drain consent resolvers), models
-  `AppetiteUpkeep`/`AppetiteUpkeepReceipt`/`FeedingRecord`, `CharacterAnima.glut`;
+  `AppetiteUpkeep`/`AppetiteUpkeepReceipt`/`FeedingRecord`, `FeedingRestraintAward` (graded
+  restraint, #5353), `CharacterAnima.glut`;
   `vitals.mark_fed_to_death` is the NPC gorge-kill seam. See magic.md.
   Sunlight bane/allergy (#2846, ADR-0179): `sun_exposure.felt_sun_exposure` (graded
   breakdown), `sun_sensitivity.sun_sensitivity_for`/`sun_severity` (tag-anchored tier →
@@ -9478,22 +9509,20 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   next round in a fight (`CombatParticipant.compulsion_attempt_round`) or
   `Compulsion.retry_wait_minutes` outside one (`ConditionInstance.compulsion_retry_after`).
   Several compulsions: the most severe governs. The compulsion, forbidden and band rows are
-  read once per round (`active_compulsions_for`, `forbidden_rows_for`, `bands_by_outcome`). **Steadying:** on a failed first roll, `reactions.steadiers_for` lists
-  active allies in the encounter with `CombatParticipant.steady_enabled` (the plan holds for
-  the fight until turned off) who can act (`can_act`), no compulsion of their own, the `MovementConfig.steadying_capability` above its baseline and the anima; the biggest
-  bonus (capability + `steady_bonus_per_depth` x bond depth via `qualifying_bond_depths`, less
-  the reaction penalty) wins, ties to the lowest participant pk. `try_steady` pays
-  `steady_anima_cost`, records a reaction and rerolls, returning `SteadyResult` (with the
-  `bonus` the reroll carried and the `anima_paid` the pool actually lost, which the steady
-  round line names: "Tomas steadies Mira (+6). <check> vs 36: Success. Tomas spends 4
-  anima; their next reaction this round is harder."). A strained result tells its cost from
+  read once per round (`active_compulsions_for`, `forbidden_rows_for`, `bands_by_outcome`). **Steadying (part of Rally, #5354):** on a failed first roll, `reactions.steadiers_for` lists
+  the allies who declared a Rally on her this round, are active, can act (`can_act`), carry no
+  compulsion of their own, hold the `MovementConfig.steadying_capability` above its baseline and
+  have the anima; the biggest bonus (capability + `steady_bonus_per_depth` x relationship depth
+  via `world.relationships.services.bond_depths`) wins, ties to the lowest participant pk.
+  `try_steady` pays `steady_anima_cost` (no reaction: the Rally is her action) and rerolls,
+  returning `SteadyResult` (with the `bonus` the reroll carried and the `anima_paid` the pool
+  actually lost, which the round line names: "Tomas's rally steadies Mira (+6). <check> vs 36:
+  Success. Tomas spends 4 anima."). A strained result tells its cost from
   the band after the roll line ("Berserk drags at Mira: -4 to this action, Control -2."); the
   action penalty is named and applied only for declarations whose roll takes it
   (`COMPULSION_PENALISED_MANEUVERS` plus a declared technique; Cover and Use Item say only
-  "Control -2", and no line when control does not move). The plan is
-  `SteadyPlanAction` (key `combat_steady`; telnet `combat steady [on|off]`; web "Steady allies"
-  toggle). The encounter payload carries `compulsion` (what it wants, each action's difficulty)
-  and `steady_plan` for the viewer's own participant only; `YourTurn` shows
+  "Control -2", and no line when control does not move). The encounter payload carries `compulsion` (what it wants, each action's difficulty)
+  for the viewer's own participant only; `YourTurn` shows
   `CompulsionBanner`, an amber `CompulsionChosenLine` under the chosen action (the focused
   card, or the declared maneuver's badge), and telnet declares print an
   `Against <condition>: ...` line. `ParticipantSerializer.character_name` is the persona
@@ -11374,9 +11403,12 @@ history, one pooled depth, a tier claimed per side by capstone journal entry and
   `mirror_npc_regard_event`, `is_mutual(side, type, *, public_only=False)`,
   `mutual_hostile(a, b)` + `mutual_hostile_expression(...)`, `known_label_q(...)`,
   `bond_combat_bonus` / `bond_bonus`, `companion_target_error`;
+  `bond_depths(helpers, helped, *, fuels_escalation_only=False)` / `bond_depth(helper, helped)`
+  = the one bond measure every kind of help reads (#5354, ADR-5347-F: escalation, treatment,
+  Rally and its steadying, the kindling anchor read), `tier_reached_at_depth(depth)`;
   `helpers.get_relationship_tier(a, b)` = the lower claimed tier of a mutual TEACHING-family
-  tie, read only by training's mentor multiplier (kindled resonances read the side's own
-  `tier` directly, `thread_anchor_evidence` in `world/magic/services/kindling.py`, #5124)
+  tie, read only by training's mentor multiplier (kindled resonances read the tier the tie's
+  depth reaches, `thread_anchor_evidence` in `world/magic/services/kindling.py`, #5124, #5354)
 - **Reads (`reads.py`):** `build_tie_page(sides, *, viewer_sheet, is_staff,
   force_audience=None, include_allocation=True)` is the batched entry point the tie API and
   the sheet cast share (three extra queries regardless of page size — callers MUST pass the
@@ -11537,8 +11569,9 @@ Thin telnet compatibility layer that delegates to Actions.
   Imbuing; consumes pending effect, calls `spend_resonance_for_imbuing`).
 - **Combat declaration pull (#1455):** A thread pull is a **modifier on `cast`/`clash`**
   or, since #5066, declared on its own (`combat pull <tier>=<thread>[:<resonance>][,...]`).
-  `cast … pull=<thread>[:<resonance>][,…] resonance=<name> [tier=<1-3>]` (`:<resonance>` names
-  the held resonance paying for that thread, #5123; `resonance=` names the burn's) and
+  `cast … pull=<thread>[:<resonance>][,…] [tier=<1-3>]` (`:<resonance>` names
+  the held resonance paying for that thread, #5123; `resonance=` is refused with the
+  `stoke=<resonance>:<points>` usage, #5347) and
   `clash … pull=…` parsed by the shared `_CombatCommandMixin` pull parser. Both converge on
   `commit_combat_pull` / `request_technique_cast(cast_pull=…)` via
   `world/combat/pull_helpers.py`. Shared helpers: `build_cast_pull_declaration`,

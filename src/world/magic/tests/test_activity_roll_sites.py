@@ -359,15 +359,15 @@ class MagicServiceRollSiteTests(ActivityTermTestCase):
         )
 
     def test_feeding_restraint(self) -> None:
-        from world.magic.services.feeding import RESTRAINT_CHECK_NAME, _restraint_holds
+        from world.magic.services.feeding import RESTRAINT_CHECK_NAME, _restraint_overrun_percent
 
         CheckTypeFactory(name=RESTRAINT_CHECK_NAME)
         sheet = CharacterSheetFactory()
 
         self.assert_terms_reach(
-            "world.checks.services.perform_check",
+            "world.checks.services.perform_check_with_modifiers",
             MagicActivity.FEEDING_RESTRAINT,
-            lambda: _restraint_holds(sheet),
+            lambda: _restraint_overrun_percent(sheet),
         )
 
     def test_sensing_magic_cast_observation(self) -> None:
@@ -405,7 +405,7 @@ class ConditionRollSiteTests(ActivityTermTestCase):
         self.assertEqual(loss_of_self_terms(self.template(marked=False)), ())
 
     def test_application_resist_marked(self) -> None:
-        from world.conditions.services import _check_application_resist
+        from world.conditions.services import _application_lands_percent
 
         template = self.template(marked=True, resist_check_type=CheckTypeFactory())
         target = CharacterSheetFactory().character
@@ -413,11 +413,11 @@ class ConditionRollSiteTests(ActivityTermTestCase):
         self.assert_terms_reach(
             "world.conditions.services.perform_check_with_modifiers",
             MagicActivity.RESISTING_LOSS_OF_SELF,
-            lambda: _check_application_resist(target, template),
+            lambda: _application_lands_percent(target, template),
         )
 
     def test_application_resist_unmarked(self) -> None:
-        from world.conditions.services import _check_application_resist
+        from world.conditions.services import _application_lands_percent
 
         template = self.template(marked=False, resist_check_type=CheckTypeFactory())
         target = CharacterSheetFactory().character
@@ -425,7 +425,7 @@ class ConditionRollSiteTests(ActivityTermTestCase):
         self.assert_no_terms(
             "world.conditions.services.perform_check_with_modifiers",
             MagicActivity.RESISTING_LOSS_OF_SELF,
-            lambda: _check_application_resist(target, template),
+            lambda: _application_lands_percent(target, template),
         )
 
     def test_stage_advance_resist_marked(self) -> None:
@@ -539,7 +539,6 @@ class ConditionRollSiteTests(ActivityTermTestCase):
             "world.checks.services.perform_check",
             MagicActivity.RESISTING_LOSS_OF_SELF,
             lambda: RallyAction().execute(actor, target=target),
-            passes_terms=False,
         )
 
     def peril(self, *, marked: bool):

@@ -11,6 +11,8 @@ from actions.errors import ActionDispatchError
 from actions.types import ActionContext, ActionResult, TargetFilters, TargetType
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from evennia.objects.models import ObjectDB
 
     from actions.round_context import RoundContext
@@ -18,7 +20,6 @@ if TYPE_CHECKING:
     from world.conditions.models import ConditionInstance
 
 _RALLY_SPENT_MESSAGE = ActionDispatchError(ActionDispatchError.ANTI_SPAM_COOLDOWN).user_message
-_RALLY_MISSED_MESSAGE = "Your words don't seem to reach them."
 
 
 @dataclass
@@ -158,6 +159,48 @@ class TakeBreathAction(Action):
 
 
 take_breath = TakeBreathAction()
+
+
+@dataclass
+class AnswerConditionConsentAction(Action):
+    """Accept or decline a nudge a cast offered you (#5347).
+
+    A nudge is a behaviour-changing condition a cast landed held on you: the technique's own,
+    the caster's signature's, or a vow perk's.
+
+    Only the bearer answers: an instance on anyone else's character is refused.
+    """
+
+    key: str = "answer_condition_consent"
+    name: str = "Answer a Nudge"
+    icon: str = "hand-heart"
+    category: str = "condition"
+    target_type: TargetType = TargetType.SELF
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        from world.conditions.consent import (  # noqa: PLC0415
+            ConsentNotPending,
+            answer_condition_consent,
+        )
+        from world.conditions.models import ConditionInstance  # noqa: PLC0415
+
+        instance = (
+            ConditionInstance.objects.select_related("condition", "condition__category")
+            .filter(pk=kwargs.get("condition_instance_id"), target=actor, awaiting_consent=True)
+            .first()
+        )
+        if instance is None:
+            return ActionResult(success=False, message=ConsentNotPending.user_message)
+        answer = answer_condition_consent(instance, accept=bool(kwargs.get("accept")))
+        return ActionResult(success=True, message=answer.line, data={"accepted": answer.accepted})
+
+
+answer_condition_consent = AnswerConditionConsentAction()
 
 
 @dataclass
@@ -340,13 +383,14 @@ def _rally_in_a_fight(actor: ObjectDB, target: ObjectDB) -> ActionResult | None:
     return ActionResult(success=True, message=f"{JOINED_FIGHT_MESSAGE} {RALLY_DECLARED_MESSAGE}")
 
 
-def _spend_rally_try(actor: ObjectDB, instance: ConditionInstance) -> str:
+def _spend_rally_try(actor: ObjectDB, holds: Sequence[ConditionInstance]) -> str:
     """Take the helper's one Rally try, returning the refusal when there is none (#3771).
 
     A scene round gives each helper one Rally a round, kept as an ``is_rally`` declaration
-    that costs no action. Otherwise the condition's own Rally limit applies, counted apart
-    from the bearer's Break Free: once a minute. A fight never reaches here; the combat
-    Rally takes the helper's social action instead.
+    that costs no action. Otherwise each condition's own Rally limit applies, counted apart
+    from the bearer's Break Free: once a minute. One Rally reaches every hold (#5347), so it
+    is refused only when every hold has had its try, and it stamps them all. A fight never
+    reaches here; the combat Rally takes the helper's social action instead.
     """
     from actions.round_context import get_active_round_context  # noqa: PLC0415
     from world.conditions.services import (  # noqa: PLC0415
@@ -359,9 +403,10 @@ def _spend_rally_try(actor: ObjectDB, instance: ConditionInstance) -> str:
     context: RoundContext | None = None if sheet is None else get_active_round_context(sheet)
     if isinstance(context, SceneRoundContext):
         return _record_scene_rally(context, actor)
-    if rally_attempt_spent(instance, context):
+    if all(rally_attempt_spent(hold, context) for hold in holds):
         return _RALLY_SPENT_MESSAGE
-    stamp_rally_attempt(instance)
+    for hold in holds:
+        stamp_rally_attempt(hold)
     return ""
 
 
@@ -392,121 +437,24 @@ def _record_scene_rally(context: Any, actor: ObjectDB) -> str:
     return ""
 
 
-def _presented_name(character: ObjectDB) -> str:
-    """The name others know ``character`` by now: their active persona's, else their key."""
-    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
-
-    sheet = character.character_sheet
-    return character.key if sheet is None else active_persona_for_sheet(sheet).name
-
-
-def _rally_against_place(
-    actor: ObjectDB, target: ObjectDB, instance: ConditionInstance, name: str
-) -> ActionResult:
-    """Roll the resist check at the place's difficulty; landing moves one level (#3771).
-
-    The helper rolls with her own abilities alone: no affinity skill and no fatigue. A
-    failed rally never worsens anyone. A Rally that moves them tells both of them.
-    """
-    from world.checks.services import perform_check  # noqa: PLC0415
-    from world.conditions.services import record_rally_landed  # noqa: PLC0415
-    from world.magic.constants import PLACE_LINE_GOOD_TONE  # noqa: PLC0415
-    from world.magic.services.place_conditions import (  # noqa: PLC0415
-        move_one_level,
-        place_difficulty_floor,
-        rally_eased_lines,
-        tell_condition_change,
-    )
-    from world.magic.services.resonance_environment import (  # noqa: PLC0415
-        get_resonance_environment_config,
-    )
-
-    difficulty = place_difficulty_floor(target, instance.condition_id)
-    check_type = get_resonance_environment_config().resist_check_type
-    if difficulty is None or check_type is None:
-        return ActionResult(success=False, message="Cannot determine how to rally them.")
-    refusal = _spend_rally_try(actor, instance)
-    if refusal:
-        return ActionResult(success=False, message=refusal)
-
-    result = perform_check(actor, check_type, target_difficulty=difficulty)
-    if result.success_level <= 0:
-        return ActionResult(success=False, message=_RALLY_MISSED_MESSAGE)
-
-    # Read the template first: becoming Fortified deletes the instance.
-    template = instance.condition
-    record_rally_landed(instance)
-    reached = move_one_level(target.character_sheet, template)
-    if reached is None:
-        return ActionResult(
-            success=True, message=f"You rally {name}, but they cannot get further clear here."
-        )
-    rallier_line, ally_line = rally_eased_lines(
-        _presented_name(actor), name, target, template, reached
-    )
-    tell_condition_change(target, ally_line, tone=PLACE_LINE_GOOD_TONE)
-    return ActionResult(success=True, message=f"Your Rally succeeds. {rallier_line}")
-
-
-def _rally_against_hold(actor: ObjectDB, instance: ConditionInstance, name: str) -> ActionResult:
-    """Roll against a hold: a success lends a Break Free bonus, a critical one rolls it now."""
-    from world.checks.services import perform_check  # noqa: PLC0415
-    from world.conditions.services import (  # noqa: PLC0415
-        attempt_break_free,
-        caster_opposition,
-        held_step_points,
-        record_rally_landed,
-    )
-
-    check_type = instance.condition.break_free_check_type or instance.condition.resist_check_type
-    if check_type is None:
-        return ActionResult(success=False, message="Cannot determine how to rally them.")
-    refusal = _spend_rally_try(actor, instance)
-    if refusal:
-        return ActionResult(success=False, message=refusal)
-
-    difficulty = held_step_points(
-        instance, instance.condition.break_free_difficulty_tenths
-    ) + caster_opposition(instance, check_type)
-
-    result = perform_check(
-        actor,
-        check_type,
-        target_difficulty=difficulty,
-    )
-    sl = result.success_level
-    if sl <= 0:
-        return ActionResult(success=False, message=_RALLY_MISSED_MESSAGE)
-
-    # Kept for the instance's life: a talked-down self it holds may now change
-    # back (#4887). The bonus below is consumed; this is not.
-    record_rally_landed(instance)
-    crit_threshold = 2
-    if sl >= crit_threshold:
-        break_result = attempt_break_free(
-            instance,
-            helper_bonus=sl * 5,
-            in_combat_tick=True,
-        )
-        # The break result speaks to the one held, so only they read it.
-        instance.target.msg(break_result.message)
-        return ActionResult(success=True, message="Your Rally is a Critical Success!")
-    bonus = sl * 5
-    instance.pending_rally_bonus = bonus
-    instance.save(update_fields=["pending_rally_bonus"])
-    return ActionResult(
-        success=True,
-        message=f"You rally {name}, granting them +{bonus} to their next attempt to break free.",
-    )
-
-
 @dataclass
 class RallyAction(Action):
-    """Rally an afflicted character to fight off a condition (#2706).
+    """Rally a friend: one action in a scene or a fight (#2706, #2015, #3771, #5353, #5354).
 
-    Against a place condition a landed Rally moves them one level toward Fortified (#3771).
-    When a fight is on for the helper or the target, this is the combat Rally instead, and a
-    helper outside the fight joins it.
+    In a fight it is declared for the round and takes only the helper's social action
+    (#3771), rolled at resolution with the fight's extras
+    (``world.combat.services.declarations.rally``); a Rally on a compelled ally also steadies
+    her. When a fight is on for the target and not the helper, the helper joins it and
+    declares in one step (#3771). Outside a fight it rolls at once. Both read one roll
+    (``world.conditions.rally.rally_check``) and one set of outcome rows
+    (``RallyOutcomeAward``); a landed Rally moves a place condition one level toward
+    Fortified (#3771) and acts on any other hold by its row. A scene round allows one Rally a
+    round per helper, and outside turns a hold can be rallied once a minute.
+
+    Kwargs: ``target`` (the character from telnet, or a persona id from the web),
+    ``target_persona_id``, ``condition_id`` (the condition to aim at), or
+    ``ally_participant_id`` (the fight's web client), and ``resonance_id``, one of her
+    resonances to kindle (a fight only).
     """
 
     key: str = "rally"
@@ -526,39 +474,132 @@ class RallyAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        from world.conditions.services import (  # noqa: PLC0415
-            is_place_condition,
-            rally_target_instance,
+        from actions.definitions.combat_maneuvers import (  # noqa: PLC0415
+            NOT_IN_ACTIVE_ROUND_MESSAGE,
+            _active_combat_participant,
         )
-        from world.magic.services.place_conditions import (  # noqa: PLC0415
-            reconcile_where_they_stand,
+        from world.scenes.constants import RoundStatus  # noqa: PLC0415
+
+        fighting = _active_combat_participant(
+            actor, {RoundStatus.DECLARING, RoundStatus.RESOLVING, RoundStatus.BETWEEN_ROUNDS}
         )
+        if fighting is not None and fighting.encounter.status != RoundStatus.DECLARING:
+            return ActionResult(success=False, message=NOT_IN_ACTIVE_ROUND_MESSAGE)
+        if fighting is not None and kwargs.get("ally_participant_id") is not None:
+            return _declare_rally_in_fight(fighting, kwargs)
 
         target, name = _rally_target(actor, kwargs)
         if target is None:
             return ActionResult(success=False, message=name)
-
+        if fighting is not None:
+            return _declare_rally_in_fight(fighting, {**kwargs, "target": target})
+        # A helper outside the fight who rallies a fighter joins it (#3771).
         fight_result = _rally_in_a_fight(actor, target)
         if fight_result is not None:
             return fight_result
+        return _rally_with_no_fight(actor, target, name, kwargs)
 
-        sheet = target.character_sheet
-        if sheet is not None:
-            reconcile_where_they_stand(sheet)
 
-        condition_id = _rally_condition_id(kwargs.get("condition_id"))
+def _rally_with_no_fight(
+    actor: ObjectDB, target: ObjectDB, name: str, kwargs: dict[str, Any]
+) -> ActionResult:
+    """A Rally with no fight on: the condition it names, else the worst hold on her."""
+    from world.conditions.services import rally_target_instance  # noqa: PLC0415
+    from world.magic.services.place_conditions import (  # noqa: PLC0415
+        reconcile_where_they_stand,
+    )
+
+    sheet = target.character_sheet
+    if sheet is not None:
+        reconcile_where_they_stand(sheet)
+
+    condition_id = _rally_condition_id(kwargs.get("condition_id"))
+    instance = None
+    if condition_id is not None:
         instance = rally_target_instance(target, condition_id=condition_id)
         if instance is None:
-            return ActionResult(
-                success=False,
-                message="They don't seem to be fighting anything."
-                if condition_id is None
-                else "They don't seem to be fighting that.",
-            )
+            return ActionResult(success=False, message="They don't seem to be fighting that.")
+    return _rally_out_of_fight(actor, target, name, instance)
 
-        if is_place_condition(instance.condition_id):
-            return _rally_against_place(actor, target, instance, name)
-        return _rally_against_hold(actor, instance, name)
+
+def _declare_rally_in_fight(participant: Any, kwargs: dict[str, Any]) -> ActionResult:
+    """A Rally in a fight is declared now, on the helper's social action, rolled at resolution."""
+    from actions.definitions.combat_maneuvers import (  # noqa: PLC0415
+        _NO_SUCH_ALLY_MSG,
+        _NO_SUCH_RESONANCE_MSG,
+        RALLY_DECLARED_MESSAGE,
+        _resolve_ally,
+        _resolve_resonance,
+    )
+    from world.combat.models import CombatParticipant  # noqa: PLC0415
+    from world.combat.services import declare_rally  # noqa: PLC0415
+
+    ally_id = kwargs.get("ally_participant_id")
+    target = kwargs.get("target")
+    if ally_id is None and target is not None:
+        ally_id = (
+            CombatParticipant.objects.filter(
+                encounter=participant.encounter, character_sheet_id=target.pk
+            )
+            .values_list("pk", flat=True)
+            .first()
+        )
+    if ally_id is None and target is None:
+        return ActionResult(success=False, message="Rally requires an ally to inspire.")
+    ally = _resolve_ally(participant, ally_id)
+    if ally is None:
+        return ActionResult(success=False, message=_NO_SUCH_ALLY_MSG)
+    resonance_id = kwargs.get("resonance_id")
+    resonance = _resolve_resonance(resonance_id)
+    if resonance_id is not None and resonance is None:
+        return ActionResult(success=False, message=_NO_SUCH_RESONANCE_MSG)
+    try:
+        declare_rally(participant, ally, resonance)
+    except ValueError as err:
+        return ActionResult(success=False, message=str(err))
+    return ActionResult(success=True, message=RALLY_DECLARED_MESSAGE)
+
+
+def _rally_out_of_fight(
+    actor: ObjectDB, target: ObjectDB, name: str, aimed: ConditionInstance | None = None
+) -> ActionResult:
+    """A Rally outside a fight rolls now and eases every hold on her (#5347).
+
+    It rolls against the hold it names, else the worst. The one limit is the turn-aware try
+    (``_spend_rally_try``): one a scene round, else once a minute per condition on
+    ``ConditionInstance.last_rally_attempt_at``.
+    """
+    from world.checks.services import perform_check_with_modifiers  # noqa: PLC0415
+    from world.conditions.rally import (  # noqa: PLC0415
+        apply_rally_to_holds,
+        rally_check,
+        rally_outcome_name,
+    )
+    from world.conditions.services import struggle_situation  # noqa: PLC0415
+    from world.conditions.struggle_outcomes import rally_outcome_for  # noqa: PLC0415
+
+    check = rally_check(target, aimed=aimed)
+    if check is None or check.hold is None:
+        return ActionResult(success=False, message="They don't seem to be fighting anything.")
+    refusal = _spend_rally_try(actor, check.holds)
+    if refusal:
+        return ActionResult(success=False, message=refusal)
+    # Her conditions, gear and vow perks reach the rally like any struggle roll (#5353).
+    result = perform_check_with_modifiers(
+        actor,
+        check.check_type,
+        target_difficulty=check.difficulty,
+        situation_ctx=struggle_situation(actor, target=target),
+    )
+    row = rally_outcome_for(result.outcome, result.success_level)
+    message = apply_rally_to_holds(
+        actor,
+        check.holds,
+        row,
+        name=name,
+        outcome_name=rally_outcome_name(result.outcome, result.success_level),
+    )
+    return ActionResult(success=row.lands, message=message)
 
 
 rally = RallyAction()

@@ -6403,7 +6403,7 @@ def _declarations() -> tuple[ContentDependency, ...]:
             key="strain-check-type",
             label="Strain check type",
             tier=DependencyTier.REQUIRED,
-            consumer="world/magic/services/burn.py resolve_resonance_burn()",
+            consumer="world/magic/services/burn.py resolve_burn()",
             consequence=(
                 "A character who asks to burn resonance when she strains is refused with a "
                 "message: no check is designated for pushing hard."
@@ -6418,7 +6418,7 @@ def _declarations() -> tuple[ContentDependency, ...]:
             key="strain-burn-reach",
             label="Strain burn reach per outcome tier",
             tier=DependencyTier.REQUIRED,
-            consumer="world/magic/services/burn.py resolve_resonance_burn()",
+            consumer="world/magic/services/burn.py resolve_burn()",
             consequence=(
                 "A strain check that lands on a tier with no StrainBurnReach row reaches "
                 "none of the resonance the player asked to burn."

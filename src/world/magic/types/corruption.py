@@ -24,6 +24,8 @@ class CorruptionSource(models.TextChoices):
     DEFILEMENT = "DEFILEMENT", "World defilement (caster overpowers an opposed place)"
     SINEATING_CARRIED = "SINEATING_CARRIED", "Carried for a Sinner (Sineating)"
     INDULGED = "INDULGED", "Given in to a Compulsion"
+    SURPLUS_INFECTION = "SURPLUS_INFECTION", "Surplus spread into corruption"
+    CONDITION_EFFECT = "CONDITION_EFFECT", "A condition's corruption effect"
 
 
 class CorruptionRecoverySource(models.TextChoices):

@@ -2,7 +2,7 @@ from django.core.exceptions import ValidationError
 from django.test import TestCase
 
 from actions.constants import ActionTargetType
-from world.conditions.factories import ConditionCategoryFactory, ConditionTemplateFactory
+from world.conditions.factories import ConditionCategoryFactory
 from world.magic.factories import (
     BinaryEffectTypeFactory,
     TechniqueAppliedConditionFactory,
@@ -12,10 +12,8 @@ from world.magic.factories import (
 from world.magic.models.techniques import ConditionTargetKind
 from world.magic.services.targeting import (
     InvalidCastTarget,
-    cast_requires_consent,
     derive_target_relationship,
     resolve_targets,
-    technique_alters_behavior,
     validate_cast_target,
 )
 from world.mechanics.constants import PropertyHolder
@@ -113,51 +111,6 @@ class DeriveTargetRelationshipTests(TestCase):
             target_kind=ConditionTargetKind.SELF,
         )
         self.assertEqual(derive_target_relationship(tech), ConditionTargetKind.SELF)
-
-
-class TechniqueAltersBehaviorTests(TestCase):
-    """Tests for technique_alters_behavior."""
-
-    def test_behavior_category_condition_returns_true(self):
-        """A technique applying a condition in a behavior-altering category → True."""
-        behavior_cat = ConditionCategoryFactory(alters_behavior=True)
-        condition = ConditionTemplateFactory(category=behavior_cat)
-        tech = TechniqueFactory(effect_type=BinaryEffectTypeFactory(), damage_profile=False)
-        TechniqueAppliedConditionFactory(technique=tech, condition=condition)
-        self.assertTrue(technique_alters_behavior(tech))
-
-    def test_stat_category_condition_returns_false(self):
-        """A technique applying a condition in a normal (stat) category → False."""
-        stat_cat = ConditionCategoryFactory(alters_behavior=False)
-        condition = ConditionTemplateFactory(category=stat_cat)
-        tech = TechniqueFactory(effect_type=BinaryEffectTypeFactory(), damage_profile=False)
-        TechniqueAppliedConditionFactory(technique=tech, condition=condition)
-        self.assertFalse(technique_alters_behavior(tech))
-
-    def test_no_conditions_returns_false(self):
-        """A technique with no applied conditions → False."""
-        tech = TechniqueFactory(effect_type=BinaryEffectTypeFactory(), damage_profile=False)
-        self.assertFalse(technique_alters_behavior(tech))
-
-
-class CastRequiresConsentTests(TestCase):
-    """Tests for cast_requires_consent."""
-
-    def test_behavior_altering_technique_requires_consent(self):
-        """A technique with a behavior-altering condition → requires consent."""
-        behavior_cat = ConditionCategoryFactory(alters_behavior=True)
-        condition = ConditionTemplateFactory(category=behavior_cat)
-        tech = TechniqueFactory(effect_type=BinaryEffectTypeFactory(), damage_profile=False)
-        TechniqueAppliedConditionFactory(technique=tech, condition=condition)
-        self.assertTrue(cast_requires_consent(tech))
-
-    def test_non_behavior_altering_technique_no_consent(self):
-        """A technique without behavior-altering conditions → no consent required."""
-        stat_cat = ConditionCategoryFactory(alters_behavior=False)
-        condition = ConditionTemplateFactory(category=stat_cat)
-        tech = TechniqueFactory(effect_type=BinaryEffectTypeFactory(), damage_profile=False)
-        TechniqueAppliedConditionFactory(technique=tech, condition=condition)
-        self.assertFalse(cast_requires_consent(tech))
 
 
 class ValidateCastTargetTests(TestCase):

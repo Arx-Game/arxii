@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 import dataclasses
 from decimal import Decimal
 import logging
@@ -13,12 +13,12 @@ from django.db import transaction
 
 from world.magic.constants import (
     ACCELERATED_GAIN_SOURCES,
-    AFFINITY_PRIMAL,
     AFFINITY_RATE_EXEMPT_SOURCES,
     GAIN_BONUS_CALLER_ROLLED_SOURCES,
     GAIN_BONUS_EXEMPT_SOURCES,
     EffectKind,
     GainSource,
+    InapplicabilityReason,
     PlaceStage,
     TargetKind,
 )
@@ -27,8 +27,8 @@ from world.magic.exceptions import (
     InvalidImbueAmount,
     MagicError,
     NoMatchingWornFacetItemsError,
-    PullValidationError,
     ResonanceInsufficient,
+    ThreadNotInActionError,
 )
 from world.magic.models import (
     CharacterAnima,
@@ -39,6 +39,7 @@ from world.magic.models import (
     ThreadCrossingThreshold,
     ThreadLevelUnlock,
 )
+from world.magic.services.earn_scaling import scale_earned_gain
 from world.magic.services.kindled_math import scale_by_kindled_boost, stronger_marks
 from world.magic.services.pull_effects import get_pull_effects_for_thread
 from world.magic.services.resonance_checks import (
@@ -83,6 +84,7 @@ if TYPE_CHECKING:
     from world.action_points.models import ActionPointPool
     from world.character_sheets.models import CharacterSheet
     from world.combat.models import CombatEncounter, CombatParticipant
+    from world.conditions.models import ConditionInstance
     from world.distinctions.models import CharacterDistinction
     from world.items.models import ItemFacet, Mantle
     from world.magic.models import (
@@ -103,7 +105,7 @@ if TYPE_CHECKING:
     from world.magic.models.threads import ThreadPullEffect
     from world.magic.services.threads import PullCostTotals
     from world.magic.types import PullActionContext
-    from world.magic.types.burn import BurnValuation
+    from world.magic.types.burn import BurnPartRequest, BurnResult
     from world.magic.types.kindling import KindledResonance
     from world.missions.models import MissionDeedRewardLine
     from world.projects.models import Project
@@ -238,10 +240,10 @@ def grant_resonance(  # noqa: PLR0913
             amount = int(amount * (1 + earn_rate_bonus / Decimal(100)))
 
     if source not in AFFINITY_RATE_EXEMPT_SOURCES:
-        # The resonance earned sets how fast it grows (#5231). A deed worth at least 1 is never
-        # scaled down to nothing, so its ledger row always exists.
-        scaled = amount * resonance.affinity.earn_rate_percent // 100
-        amount = max(scaled, 1)
+        # The resonance earned sets how fast it grows (#5231), and a crowded aura slows it
+        # (#5347). A deed worth at least 1 is never scaled down to nothing, so its ledger row
+        # always exists.
+        amount = scale_earned_gain(character_sheet, resonance, amount)
 
     # The bonus resonance check grows the amount last, so the earn rates it multiplies are
     # already in (#5308). Resolved before any write, so a refused call leaves nothing behind.
@@ -507,6 +509,9 @@ def _validate_grant_source_shape(  # noqa: PLR0913
         GainSource.TRICKLE_HARVEST,
         # #5327: a mark names no typed row; the recorded act holds the link back to the grant.
         GainSource.MARKED_ACT,
+        # #5347: infection and a condition's push name no typed row either.
+        GainSource.SURPLUS_INFECTION,
+        GainSource.CONDITION_EFFECT,
     ):
         # No typed source FK — the grant is attributed by discriminator only.
         return
@@ -867,6 +872,29 @@ def _anchor_in_action(thread: Thread, ctx: PullActionContext) -> bool:
         room_obj_id = thread.target_sanctum_details.feature_instance.room_profile.objectdb_id
         return room_obj_id in ctx.involved_objects
     return False
+
+
+# Why a thread's anchor is not in an action, by its kind (#5347). A kind not listed here is
+# always in action unless the action excludes it.
+_NOT_IN_ACTION_REASONS = {
+    TargetKind.TRAIT: InapplicabilityReason.TRAIT_NOT_ROLLED,
+    TargetKind.TECHNIQUE: InapplicabilityReason.ANCHORED_ON_OTHER_TECHNIQUE,
+    TargetKind.COVENANT_ROLE: InapplicabilityReason.ROLE_NOT_ENGAGED,
+    TargetKind.SANCTUM: InapplicabilityReason.LOCATION_MISMATCH,
+}
+
+
+def pull_anchor_refusal(thread: Thread, ctx: PullActionContext) -> str | None:
+    """Why ``thread`` may not be pulled for the action ``ctx`` describes; None when it may.
+
+    The one rule the pull panel (``compute_thread_applicability``) and the commit
+    (``_validate_pull_threads_for_commit``) both apply (#5347), so the panel never offers a
+    thread the action will refuse, and a refusal names the same reason the panel shows. The
+    reason is an ``InapplicabilityReason`` value.
+    """
+    if _anchor_in_action(thread, ctx):
+        return None
+    return _NOT_IN_ACTION_REASONS.get(thread.target_kind, InapplicabilityReason.OTHER).value
 
 
 def _anchor_ambiently_active(
@@ -1232,15 +1260,15 @@ def kindled_boost_levels(resonance: ResonanceModel, kindled: PullKindling | None
     return kindled.boost_levels.get(resonance.pk, 0) if kindled is not None else 0
 
 
-def _second_resonance_boost(
+def _kindled_share_boost(
     payer: ResonanceModel, kindled: PullKindling | None, thread: Thread
 ) -> int:
-    """The largest boost a second kindled resonance on ``thread`` adds to ``payer``'s read.
+    """What every other kindled resonance on ``thread`` adds to ``payer``'s read, free (#5347).
 
-    A second resonance qualifies when the thread holds a row for it, it is kindled, and it is
-    Primal where the payer is not, or the reverse. It adds its own boost scaled by its share of
-    everything imbued into the thread (Decision 23: the largest addition counts, so two
-    qualifying resonances never stack). Nothing counts while nothing is imbued.
+    Each resonance the thread holds a row for, other than the payer, that is kindled adds its
+    own boost (``kindled_boost_levels``) scaled by its share of everything imbued into the
+    thread, and the shares add together. Kindled power costs no resonance, and the payer's own
+    boost stays whole elsewhere (``_kindled_level``). Nothing counts while nothing is imbued.
     """
     if kindled is None or not kindled.tiers:
         return 0
@@ -1248,15 +1276,11 @@ def _second_resonance_boost(
     total = sum(amount for _resonance, amount in rows)
     if total == 0:
         return 0
-    payer_is_primal = payer.affinity.name == AFFINITY_PRIMAL
-    best = 0
-    for resonance, amount in rows:
-        if resonance.pk == payer.pk or resonance.pk not in kindled.tiers:
-            continue
-        if (resonance.affinity.name == AFFINITY_PRIMAL) == payer_is_primal:
-            continue
-        best = max(best, kindled_boost_levels(resonance, kindled) * amount // total)
-    return best
+    return sum(
+        kindled_boost_levels(resonance, kindled) * amount // total
+        for resonance, amount in rows
+        if resonance.pk != payer.pk
+    )
 
 
 def _kindled_level(
@@ -1265,20 +1289,18 @@ def _kindled_level(
     kindled: PullKindling | None,
     thread: Thread,
 ) -> int:
-    """Return ``level``, plus what the payer's kindling and a second resonance's add (#5231).
+    """Return ``level``, plus what the payer's kindling and the thread's other kindling add.
 
-    The payer adds its own boost (``kindled_boost_levels``), and the largest boost of a second
-    kindled resonance of the other kind on the thread adds on top, scaled by its share of what
-    was imbued (``_second_resonance_boost``); the second applies whether or not the payer is
-    kindled. Boosts are in thread levels as a player reads them, so ten are one step of
+    The payer adds its own boost whole (``kindled_boost_levels``), and every other kindled
+    resonance on the thread adds on top in proportion to its share of what was imbued
+    (``_kindled_share_boost``, #5347); the shares apply whether or not the payer is kindled.
+    Boosts are in thread levels as a player reads them, so ten are one step of
     ``thread_level_multiplier``. That curve dips below level 10, so a sum that would read lower
     than ``level`` is not applied: a kindled payer never reads lower than an unkindled one
     (the guard ``payer_level_read`` has).
     """
     boosted = (
-        level
-        + kindled_boost_levels(payer, kindled)
-        + _second_resonance_boost(payer, kindled, thread)
+        level + kindled_boost_levels(payer, kindled) + _kindled_share_boost(payer, kindled, thread)
     )
     return boosted if thread_level_multiplier(boosted) >= thread_level_multiplier(level) else level
 
@@ -1628,16 +1650,21 @@ def preview_resonance_pull(  # noqa: PLR0913
     excluded_kinds: frozenset[str] | None = None,
     target: ObjectDB | None = None,
     technique: Technique | None = None,
-    burn_resonance: ResonanceModel | None = None,
+    burn_parts: Sequence[BurnPartRequest] = (),
+    wound: ConditionInstance | None = None,
     payers: Mapping[int, ResonanceModel] | None = None,
     with_options: bool = True,
 ) -> PullPreviewResult:
     """Read-only preview of a resonance pull (Spec A §5.6).
 
     ``technique`` (#4736): the technique the pull rides. When given, the result's
-    ``burn`` carries the burn ceiling (from the technique's runtime intensity, capped
-    by the balance left after the pull's cost) and what one burned point is worth, for
-    ``burn_resonance`` (the only paying resonance when the pull has one, #5066).
+    ``burn`` carries the burn ceiling (from the technique's runtime intensity) and, for
+    each of ``burn_parts``, the most of it she may burn, what one burned point is worth and
+    what the points asked come to (#5347: any resonance she holds may burn). With none named,
+    the pull's paying resonances are previewed. The result's ``power`` is then the cast's
+    power line by line, its safe amount of the Abyss and its corruption
+    (``cast_preview.preview_cast_power``), read against ``target`` (a heal reads ``wound``)
+    and ``combat_encounter`` (a fight nobody can die in waives the surplus).
 
     ``payers`` (#5123) names the resonance paying for each thread, keyed by thread id; a
     thread it leaves out is paid by its leading resonance. The result's ``per_thread``
@@ -1741,15 +1768,36 @@ def preview_resonance_pull(  # noqa: PLR0913
     highest_tier = IntensityTier.objects.order_by("-threshold").first()
     capped_intensity = highest_tier is not None and total_intensity_bump > highest_tier.threshold
 
-    if burn_resonance is None:
-        pulled = {payer.pk: payer for payer in (pull_payer(thread, payers) for thread in threads)}
-        burn_resonance = next(iter(pulled.values())) if len(pulled) == 1 else None
     burn = None
-    if technique is not None and burn_resonance is not None:
+    power = None
+    if technique is not None:
         from world.magic.services.burn import preview_burn  # noqa: PLC0415
+        from world.magic.services.cast_preview import preview_cast_power  # noqa: PLC0415
+        from world.magic.types.burn import BurnPartRequest  # noqa: PLC0415
+        from world.magic.types.pull import CastPullDeclaration  # noqa: PLC0415
 
-        burn = preview_burn(
-            character_sheet, burn_resonance, technique, costs.get(burn_resonance.pk, 0)
+        previewed = list(burn_parts) or [
+            BurnPartRequest(resonance=payer, points=0)
+            for payer in {pull_payer(t, payers).pk: pull_payer(t, payers) for t in threads}.values()
+        ]
+        burn = preview_burn(character_sheet, previewed, technique, costs)
+        power = preview_cast_power(
+            character_sheet,
+            technique,
+            cast_pull=CastPullDeclaration(
+                tier=tier,
+                threads=tuple(threads),
+                burn_parts=tuple(burn_parts),
+                payers=dict(payers or {}),
+            ),
+            target=target,
+            wound=wound,
+            encounter=combat_encounter,
+            pull_power=sum(
+                r.scaled_value or 0
+                for r in resolved
+                if r.kind == EffectKind.INTENSITY_BUMP and not r.inactive
+            ),
         )
 
     return PullPreviewResult(
@@ -1759,6 +1807,7 @@ def preview_resonance_pull(  # noqa: PLR0913
         resolved_effects=resolved,
         capped_intensity=capped_intensity,
         burn=burn,
+        power=power,
         per_thread=(
             _payer_options_per_thread(
                 character_sheet, tier, threads, in_combat=in_combat, target=target, kindled=kindled
@@ -1915,9 +1964,7 @@ def _persist_combat_pull(  # noqa: PLR0913
     resolved: list[ResolvedPullEffect],
     resonance_cost: int,
     anima_total: int,
-    resonance_burned: int = 0,
-    burned_resonance: ResonanceModel | None = None,
-    burn_valuation: BurnValuation | None = None,
+    burn: BurnResult | None = None,
     burned_for: str = "",
     payers: Mapping[int, ResonanceModel] | None = None,
     kindled: PullKindling | None = None,
@@ -1932,6 +1979,7 @@ def _persist_combat_pull(  # noqa: PLR0913
         CombatPullResolvedEffect,
         CombatPullThread,
     )
+    from world.magic.models import PullBurnPart  # noqa: PLC0415
 
     encounter = ctx.combat_encounter
     participant = ctx.participant
@@ -1944,13 +1992,22 @@ def _persist_combat_pull(  # noqa: PLR0913
         tier=tier,
         resonance_spent=resonance_cost,
         anima_spent=anima_total,
-        resonance_burned=resonance_burned,
-        burned_resonance=burned_resonance if resonance_burned > 0 else None,
-        burn_valued_points=burn_valuation.valued_points if burn_valuation else 0,
-        burn_strain_units=burn_valuation.strain_units if burn_valuation else 0,
-        burn_hasty_fall=burn_valuation.hasty_fall if burn_valuation else False,
         burned_for=burned_for,
     )
+    if burn is not None:
+        PullBurnPart.objects.bulk_create(
+            PullBurnPart(
+                combat_pull=pull,
+                resonance=part.resonance,
+                requested=part.requested,
+                reached=part.reached,
+                valued_points=part.valuation.valued_points,
+                strain_units=part.strain_units,
+                hasty_fall=part.hasty_fall,
+                forced=part.forced,
+            )
+            for part in burn.parts
+        )
     CombatPullThread.objects.bulk_create(
         CombatPullThread(
             pull=pull,
@@ -2004,11 +2061,11 @@ def _validate_pull_threads_for_commit(
         if t.owner_id != character_sheet.pk:
             msg = "Thread not owned by character."
             raise InvalidImbueAmount(msg)
-        if not _anchor_in_action(t, action_context):
+        refusal = pull_anchor_refusal(t, action_context)
+        if refusal is not None:
             if t.target_kind == TargetKind.COVENANT_ROLE:
                 raise CovenantRoleNotEngagedError
-            msg = "Thread anchor is not involved in this action."
-            raise InvalidImbueAmount(msg)
+            raise ThreadNotInActionError(refusal)
         if (
             t.target_kind == TargetKind.FACET
             and not character_sheet.character.equipped_items.item_facets_for(t.target_facet)
@@ -2016,38 +2073,34 @@ def _validate_pull_threads_for_commit(
             raise NoMatchingWornFacetItemsError
 
 
-def _lock_pull_resonances(  # noqa: PLR0913 - the pull's whole payer declaration
+def _lock_pull_resonances(
     character_sheet: CharacterSheet,
     tier: int,
     threads: list[Thread],
-    burn: int,
-    burn_resonance: ResonanceModel | None,
+    burn: BurnResult | None,
     payers: Mapping[int, ResonanceModel] | None = None,
 ) -> tuple[dict[int, int], dict[int, CharacterResonance]]:
     """Lock and check every resonance a pull spends; ``(cost by resonance id, rows)``.
 
     Each thread pays the tier's resonance cost from its payer (#5123: the resonance picked
-    for it, else its leading one); a burn comes from the one paying resonance it names
-    (#5066, maintainer ruling 2026-11-11). The rows are
+    for it, else its leading one); each burn part adds what it reached to its own
+    resonance, a payer or not (#5347). The rows are
     locked with ``select_for_update`` so concurrent ephemeral pulls cannot both pass the
     balance check against an unlocked read and double-spend, in resonance order so two
     pulls over the same resonances cannot deadlock. (The combat path is also gated by the
     (participant, round_number) unique key; ephemeral pulls have no such constraint.)
 
     Raises:
-        InvalidImbueAmount: A burn that names no resonance.
-        PullValidationError: A burn whose resonance is not one the pull pays with.
         ResonanceInsufficient: A resonance whose balance is below what it must pay.
     """
     costs = pull_resonance_costs(tier, threads, payers)
-    if burn > 0:
-        if burn_resonance is None:
-            msg = "Name which of the paying resonances to burn."
-            raise InvalidImbueAmount(msg)
-        if burn_resonance.pk not in costs:
-            msg = "The burn must come from a resonance you are paying with."
-            raise PullValidationError(msg)
-        costs[burn_resonance.pk] += burn
+    names = {pull_payer(t, payers).pk: pull_payer(t, payers).name for t in threads}
+    if burn is not None:
+        for part in burn.parts:
+            # A place's forced part is supplied by the place and debits nothing (#3771).
+            if part.reached > 0 and not part.from_place:
+                costs[part.resonance.pk] = costs.get(part.resonance.pk, 0) + part.reached
+                names.setdefault(part.resonance.pk, part.resonance.name)
     held = {
         cr.resonance_id: cr
         for cr in CharacterResonance.objects.select_for_update()
@@ -2058,12 +2111,7 @@ def _lock_pull_resonances(  # noqa: PLR0913 - the pull's whole payer declaration
         cr = held.get(resonance_id)
         balance = cr.balance if cr is not None else 0
         if balance < needed:
-            name = next(
-                payer.name
-                for payer in (pull_payer(t, payers) for t in threads)
-                if payer.pk == resonance_id
-            )
-            msg = f"Need {needed} {name} resonance, have {balance}."
+            msg = f"Need {needed} {names[resonance_id]} resonance, have {balance}."
             raise ResonanceInsufficient(msg)
     return costs, held
 
@@ -2140,8 +2188,7 @@ def ensure_pull_can_be_charged(  # noqa: PLR0913 - the pull's declaration, as th
     threads: list[Thread],
     action_context: PullActionContext,
     *,
-    burn: int = 0,
-    burn_resonance: ResonanceModel | None = None,
+    burn: BurnResult | None = None,
     payers: Mapping[int, ResonanceModel] | None = None,
 ) -> None:
     """Raise what ``spend_resonance_for_pull`` would refuse this pull with, spending nothing.
@@ -2156,7 +2203,7 @@ def ensure_pull_can_be_charged(  # noqa: PLR0913 - the pull's declaration, as th
         ResonanceInsufficient: As ``spend_resonance_for_pull``.
     """
     totals = _require_pull_declared(character_sheet, tier, threads, action_context)
-    _lock_pull_resonances(character_sheet, tier, threads, max(burn, 0), burn_resonance, payers)
+    _lock_pull_resonances(character_sheet, tier, threads, burn, payers)
     _lock_pull_anima(character_sheet, totals.anima)
     resolved = resolve_pull_effects(
         threads,
@@ -2185,9 +2232,7 @@ def spend_resonance_for_pull(  # noqa: PLR0913
     beseech_bonus_thread_id: int | None = None,
     beseech_bonus: int = 0,
     anima_cost_override: int | None = None,
-    burn: int = 0,
-    burn_resonance: ResonanceModel | None = None,
-    burn_valuation: BurnValuation | None = None,
+    burn: BurnResult | None = None,
     burned_for: str = "",
     payers: Mapping[int, ResonanceModel] | None = None,
     worth_by_affinity: Mapping[int, int] | None = None,
@@ -2216,13 +2261,11 @@ def spend_resonance_for_pull(  # noqa: PLR0913
             social context (#1919). The ``CharacterAnima`` lock query is skipped
             entirely and ``anima_spent`` reflects 0. When ``None`` (default), the
             existing per-spec formula applies.
-        burn: Resonance burned on top of the pull for strain (#4736): the REACHED
-            amount from ``resolve_resonance_burn``, debited with the pull under the
-            same lock and recorded on ``CombatPull.resonance_burned``. The burned
-            resonance's balance must cover its threads' cost plus the burn, or nothing
-            is debited.
-        burn_resonance: The paying resonance the burn comes from (#5066); required with
-            a burn, and it must be one of the pull's payers.
+        burn: The resolved burn from ``resolve_burn`` (#4736, #5347): each part's REACHED
+            amount is debited from its own resonance with the pull under the same lock,
+            and a combat pull records the parts as ``PullBurnPart`` rows. A resonance's
+            balance must cover its threads' cost plus its burn part, or nothing is
+            debited.
         payers: Thread id -> the resonance paying for that thread (#5123); a thread not
             named is paid by its leading resonance. A combat pull records each payer on
             its ``CombatPullThread`` row.
@@ -2230,8 +2273,6 @@ def spend_resonance_for_pull(  # noqa: PLR0913
             it (#5308), so one cast never rolls an affinity twice; every other paying
             affinity rolls its own check here. Every effect a thread bought is scaled by its
             payer affinity's worth before it is persisted or returned.
-        burn_valuation: What the burn is worth, valued at declaration; a combat pull
-            stores it so the action reads it at resolution without re-valuing.
         burned_for: The declared action a combat burn strains (``PullBurnAction``);
             the caller passes it whenever a burn was asked for, even one that reached
             nothing, and blank otherwise.
@@ -2240,18 +2281,14 @@ def spend_resonance_for_pull(  # noqa: PLR0913
         ResonancePullResult with resonance_spent, anima_spent, resolved_effects.
 
     Raises:
-        InvalidImbueAmount: empty threads, an ownership mismatch, an anchor that is not
-            in-action, or a burn that names no resonance.
-        PullValidationError: a burn whose resonance is not one of the pull's payers.
+        InvalidImbueAmount: empty threads, an ownership mismatch, or an anchor that is
+            not in-action.
         ResonanceInsufficient: a resonance's balance below its cost, or insufficient
             anima.
     """
     totals = _require_pull_declared(character_sheet, tier, threads, action_context)
 
-    burn = max(burn, 0)
-    costs, held = _lock_pull_resonances(
-        character_sheet, tier, threads, burn, burn_resonance, payers
-    )
+    costs, held = _lock_pull_resonances(character_sheet, tier, threads, burn, payers)
 
     # Anima cost: every pulled thread pays its tier's share, the first included (#5066:
     # a pull lasts until her next turn and boosts every use it relates to).
@@ -2301,9 +2338,7 @@ def spend_resonance_for_pull(  # noqa: PLR0913
             resolved=resolved,
             resonance_cost=totals.resonance,
             anima_total=anima_total,
-            resonance_burned=burn,
-            burned_resonance=burn_resonance,
-            burn_valuation=burn_valuation,
+            burn=burn,
             burned_for=burned_for,
             payers=payers,
             kindled=kindled,
@@ -2344,7 +2379,7 @@ def spend_resonance_for_pull(  # noqa: PLR0913
         resonance_spent=totals.resonance,
         anima_spent=anima_total,
         resolved_effects=resolved,
-        resonance_burned=burn,
+        resonance_burned=burn.reached if burn is not None else 0,
         worth_by_affinity=worth,
     )
 

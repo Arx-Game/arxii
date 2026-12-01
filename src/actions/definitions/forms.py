@@ -57,6 +57,7 @@ class ShiftFormAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
+        from world.forms.constants import TransformationCause  # noqa: PLC0415
         from world.forms.models import AlternateSelf  # noqa: PLC0415
         from world.forms.services import (  # noqa: PLC0415
             AlternateSelfActiveError,
@@ -88,7 +89,7 @@ class ShiftFormAction(Action):
         instance_value = self._moon_instance_value(actor, sheet)
         try:
             active = trigger_transformation(
-                sheet, alt, cause="command", instance_value=instance_value
+                sheet, alt, cause=TransformationCause.COMMAND, instance_value=instance_value
             )
         except AlternateSelfActiveError as exc:
             # A different alt-self is already active — revert it first.

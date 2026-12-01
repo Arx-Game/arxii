@@ -12,7 +12,7 @@
  * Phase 7 of the unified-combat-ui plan.
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { SetStateAction } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { cn } from '@/lib/utils';
@@ -31,6 +31,7 @@ import { AreaAttackWarning } from '@/combat/components/AreaAttackWarning';
 import { DodgePlanPanel } from '@/combat/components/DodgePlanPanel';
 import { RoundThreadPull } from '@/combat/components/RoundThreadPull';
 import {
+  ATTACK_OPPONENT_WANT,
   CompulsionBanner,
   CompulsionChosenLine,
   CompulsionDeclareNote,
@@ -62,9 +63,19 @@ import {
   type PullSelection,
   type ThreadPullDialogProps,
 } from '@/magic/components/threads/ThreadPullDialog';
-import { useCharacterAnima, useKindledResonances, usePullBurnPreview } from '@/magic/queries';
-import { burnResonanceFor, effectiveBurn } from '@/magic/burn';
-import type { KindledResonance, PullPreviewRequest } from '@/magic/types';
+import {
+  useCharacterAnima,
+  useCharacterResonances,
+  useKindledResonances,
+  usePullBurnPreview,
+} from '@/magic/queries';
+import {
+  burnPartRequests,
+  effectiveBurn,
+  heldResonances as burnableResonances,
+  type BurnPoints,
+} from '@/magic/burn';
+import type { BurnPartRequest, KindledResonance, PullPreviewRequest } from '@/magic/types';
 import {
   Select,
   SelectContent,
@@ -257,10 +268,8 @@ interface RoundScopedState {
   submitError: string | null;
   pullDialogOpen: boolean;
   selectedPull: PullSelection | null;
-  /** Resonance to burn with the pull (#4736); entered in the Strain area. */
-  pullBurn: number;
-  /** Which pulled resonance burns, when the pull mixes several (#5066). */
-  pullBurnResonanceId: number | null;
+  /** Points to burn with the pull, by resonance id (#4736, #5347); entered in the Strain area. */
+  pullBurn: BurnPoints;
   /**
    * True once the dispatch carrying the pull succeeded this round. A retried submit
    * (a later job failed) then leaves the pull off, so it is never sent twice.
@@ -317,8 +326,7 @@ function initialRoundState(): RoundScopedState {
     submitError: null,
     pullDialogOpen: false,
     selectedPull: null,
-    pullBurn: 0,
-    pullBurnResonanceId: null,
+    pullBurn: {},
     pullCommitted: false,
     soulfrayAccepted: false,
     furyTierId: null,
@@ -384,19 +392,19 @@ async function markReadyIfNeeded(
 /** The pull a submit sends: the selection plus the burn, or null for none (#4736). */
 interface PullDispatch {
   selection: PullSelection;
-  burn: number;
-  /** The pulled resonance the burn comes from; null with no burn. */
-  burnResonanceId: number | null;
+  /** The burn parts, one per resonance burned; empty for none. */
+  burn: BurnPartRequest[];
 }
 
 /**
- * pull_tier / pull_thread_ids (of any resonances, #5066), and pull_burn with
- * pull_burn_resonance_id, for one dispatch.
+ * pull_tier / pull_thread_ids (of any resonances, #5066), and pull_burn (a list of
+ * {resonance_id, points}, #5347), for one dispatch.
  */
 function pullKwargsFor(
   pull: PullDispatch | null
-): Record<string, number | number[] | Record<number, number>> {
-  const pullKwargs: Record<string, number | number[] | Record<number, number>> = {};
+): Record<string, number | number[] | Record<number, number> | BurnPartRequest[]> {
+  const pullKwargs: Record<string, number | number[] | Record<number, number> | BurnPartRequest[]> =
+    {};
   if (pull === null) return pullKwargs;
   pullKwargs.pull_tier = pull.selection.tier;
   pullKwargs.pull_thread_ids = pull.selection.thread_ids;
@@ -405,10 +413,7 @@ function pullKwargsFor(
   if (Object.keys(pull.selection.payers).length > 0) {
     pullKwargs.pull_payers = pull.selection.payers;
   }
-  if (pull.burn > 0) {
-    pullKwargs.pull_burn = pull.burn;
-    if (pull.burnResonanceId !== null) pullKwargs.pull_burn_resonance_id = pull.burnResonanceId;
-  }
+  if (pull.burn.length > 0) pullKwargs.pull_burn = pull.burn;
   return pullKwargs;
 }
 
@@ -2076,7 +2081,6 @@ export function YourTurn({
     pullDialogOpen,
     selectedPull,
     pullBurn,
-    pullBurnResonanceId,
     pullCommitted,
     soulfrayAccepted,
     furyTierId,
@@ -2132,7 +2136,6 @@ export function YourTurn({
   const setSubmitError = useMemo(() => makeFieldSetter('submitError'), []);
   const setPullDialogOpen = useMemo(() => makeFieldSetter('pullDialogOpen'), []);
   const setPullBurn = useMemo(() => makeFieldSetter('pullBurn'), []);
-  const setPullBurnResonanceId = useMemo(() => makeFieldSetter('pullBurnResonanceId'), []);
   const setPullCommitted = useMemo(() => makeFieldSetter('pullCommitted'), []);
   // The round's one pull, written by the pull dialog and by the focused card's thread list.
   // A new or cleared pull starts with no burn and has not been committed yet.
@@ -2144,8 +2147,7 @@ export function YourTurn({
         return {
           ...prev,
           selectedPull,
-          pullBurn: 0,
-          pullBurnResonanceId: null,
+          pullBurn: {},
           pullCommitted: false,
         };
       });
@@ -2549,8 +2551,14 @@ export function YourTurn({
   // gives the burn ceiling and labels the Strain area shows.
   // ---------------------------------------------------------------------------
 
-  const burnResonanceId =
-    selectedPull !== null ? burnResonanceFor(selectedPull.resonances, pullBurnResonanceId) : null;
+  const { data: characterResonances } = useCharacterResonances(characterSheetId);
+  const burnHeld = useMemo(
+    () => burnableResonances(characterResonances ?? []),
+    [characterResonances]
+  );
+  const focusedTarget = focusedTargets.find(
+    (t) => t.kind === focusedContext.targetKind && t.id === focusedContext.targetId
+  );
   const burnPreviewRequest = useMemo<PullPreviewRequest | null>(() => {
     if (selectedPull === null || focusedContext.techniqueId === undefined) return null;
     return {
@@ -2559,12 +2567,27 @@ export function YourTurn({
       thread_ids: selectedPull.thread_ids,
       ...(Object.keys(selectedPull.payers).length > 0 ? { payers: selectedPull.payers } : {}),
       technique_id: focusedContext.techniqueId,
-      burn_resonance_id: burnResonanceId,
+      burn_parts: burnPartRequests(burnHeld, pullBurn),
+      ...(focusedTarget?.objectId != null ? { target_id: focusedTarget.objectId } : {}),
     };
-  }, [characterSheetId, selectedPull, focusedContext.techniqueId, burnResonanceId]);
+  }, [
+    characterSheetId,
+    selectedPull,
+    focusedContext.techniqueId,
+    burnHeld,
+    pullBurn,
+    focusedTarget?.objectId,
+  ]);
   const { data: burnPreviewData } = usePullBurnPreview(burnPreviewRequest);
   const burnPreview = burnPreviewRequest !== null ? (burnPreviewData?.burn ?? null) : null;
+  const safeAmount = burnPreviewRequest !== null ? (burnPreviewData?.safe ?? null) : null;
+  const castPower = burnPreviewRequest !== null ? (burnPreviewData?.power ?? null) : null;
   const burnToSend = effectiveBurn(burnPreview, pullBurn);
+  const setPullBurnPoint = useCallback(
+    (resonanceId: number, points: number) =>
+      setPullBurn((prev) => ({ ...prev, [resonanceId]: points })),
+    [setPullBurn]
+  );
 
   // ---------------------------------------------------------------------------
   // Submit handler
@@ -2599,7 +2622,7 @@ export function YourTurn({
     // a retried submit leaves the pull off.
     const pull: PullDispatch | null =
       selectedPull !== null && !pullCommitted
-        ? { selection: selectedPull, burn: burnToSend, burnResonanceId }
+        ? { selection: selectedPull, burn: burnToSend }
         : null;
     const pullRidesClash = selectedClashRef !== null && selectedClashRef.clash_id != null;
     const focusedJob = buildFocusedJob(
@@ -2755,7 +2778,7 @@ export function YourTurn({
     setRallyError(null);
     try {
       const result = await dispatchManeuver({
-        registryKey: 'combat_rally',
+        registryKey: 'rally',
         kwargs: {
           ally_participant_id: allyId,
           ...(rallyResonanceId !== '' ? { resonance_id: parseInt(rallyResonanceId, 10) } : {}),
@@ -2935,8 +2958,10 @@ export function YourTurn({
         onStrike={readOnly ? undefined : handlePrefillStrike}
       />
 
+      {/* The card names the check; its one Break Free button is the condition's own row
+          below (#5347), so a compelled fighter sees one button per condition. */}
       {compulsion && <CompulsionBanner compulsion={compulsion} />}
-      {compulsion && <CompulsionDeclareNote />}
+      {compulsion?.wants === ATTACK_OPPONENT_WANT && <CompulsionDeclareNote />}
 
       {/* #3771 Each condition by name, with Break Free where it allows one; it costs no turn. */}
       {ownConditions.length > 0 && (
@@ -2972,7 +2997,7 @@ export function YourTurn({
             onContextChange={(next) => {
               setSubmitError(null);
               // A burn is sized against the technique's ceiling; a new technique starts over.
-              if (next.techniqueId !== focusedContext.techniqueId) setPullBurn(0);
+              if (next.techniqueId !== focusedContext.techniqueId) setPullBurn({});
               // Picking a technique un-picks Strike: one focused action a round.
               if (next.techniqueId !== undefined) setStrikePicked(false);
               setFocusedContext(next);
@@ -3019,12 +3044,12 @@ export function YourTurn({
               selectedPull !== null
                 ? {
                     preview: burnPreview,
-                    value: burnToSend,
-                    onChange: setPullBurn,
+                    safe: safeAmount,
+                    power: castPower,
+                    held: burnHeld,
+                    points: pullBurn,
+                    onChange: setPullBurnPoint,
                     tier: selectedPull.tier,
-                    resonances: selectedPull.resonances,
-                    resonanceId: burnResonanceId,
-                    onResonanceChange: setPullBurnResonanceId,
                   }
                 : undefined
             }
@@ -3181,10 +3206,9 @@ export function YourTurn({
         dispatchAction={dispatchAction}
         onDispatched={refreshEncounter}
       />
-      {(myParticipantSelf?.dodge_plan || myParticipantSelf?.steady_plan) && (
+      {myParticipantSelf?.dodge_plan && (
         <DodgePlanPanel
           plan={myParticipantSelf.dodge_plan}
-          steadyPlan={myParticipantSelf.steady_plan}
           currentPositionId={actorPositionId}
           isLocked={isLocked}
           dispatchAction={dispatchAction}

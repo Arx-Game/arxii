@@ -5,9 +5,12 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from world.magic.types.power_ledger import PowerLedger, PowerLedgerEntry
-from world.scenes.models import Interaction, InteractionPowerLedgerEntry
+from world.magic.types.pull import PowerPart
+from world.scenes.models import Interaction, InteractionPowerLedgerEntry, InteractionPowerPart
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from world.scenes.models import Scene
 
 
@@ -28,6 +31,47 @@ def persist_power_ledger(*, interaction: Interaction, ledger: PowerLedger | None
             )
             for i, entry in enumerate(ledger.entries)
         ]
+    )
+
+
+def persist_power_parts(*, interaction: Interaction, parts: Sequence[PowerPart]) -> None:
+    """Save a cast's power rows on the interaction, in order (#5347). No-op when empty."""
+    if not parts:
+        return
+    InteractionPowerPart.objects.bulk_create(
+        [
+            InteractionPowerPart(
+                interaction=interaction, ordering=i, label=part.label, value=part.value
+            )
+            for i, part in enumerate(parts)
+        ]
+    )
+
+
+def persist_cast_power(
+    *,
+    interaction: Interaction,
+    ledger: PowerLedger | None,
+    parts: Sequence[PowerPart],
+) -> None:
+    """Save a cast's ledger and its power rows on the interaction it resolved into (#5347).
+
+    ``parts`` are the cast's own rows; the rows saved fold in what the outcome's ledger added
+    after them (``outcome_power_parts``), so a fight cast saves the rows a scene cast shows.
+    """
+    from world.magic.services.cast_preview import outcome_power_parts  # noqa: PLC0415
+
+    persist_power_ledger(interaction=interaction, ledger=ledger)
+    persist_power_parts(interaction=interaction, parts=outcome_power_parts(parts, ledger))
+
+
+def load_power_parts(interaction_id: int) -> tuple[PowerPart, ...]:
+    """The power rows saved on an interaction, in order; empty when it has none."""
+    return tuple(
+        PowerPart(row.label, row.value)
+        for row in InteractionPowerPart.objects.filter(interaction_id=interaction_id).order_by(
+            "ordering"
+        )
     )
 
 
@@ -54,12 +98,13 @@ def load_persisted_ledger(interaction_id: int) -> PowerLedger | None:
 
 
 def purge_scene_power_ledger(scene: Scene) -> None:
-    """Delete all persisted power-ledger rows for a scene's interactions.
+    """Delete all persisted power-ledger rows and power rows for a scene's interactions.
 
     Called when a scene finishes — the ledger is scene-lifetime only, so it's
     chucked once the scene resolves. The Interaction records themselves remain.
     """
     InteractionPowerLedgerEntry.objects.filter(interaction__scene=scene).delete()
+    InteractionPowerPart.objects.filter(interaction__scene=scene).delete()
 
 
 def viewer_can_see_ledger(interaction: Interaction, user: object) -> bool:

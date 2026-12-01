@@ -3,12 +3,13 @@
 Covers:
 (a) Self-buff technique → condition applied to caster on RESOLVED cast.
 (b) Benign non-consent capability buff at another PC → RESOLVED immediately, condition applied.
-(c) Benign behavior-altering cast at another PC → PENDING (consent required).
+(c) Benign behavior-altering cast at another PC → RESOLVED immediately; the condition lands
+    held on a player character until she answers (#5347).
 (d) Self-only technique cast at another PC → InvalidCastTarget raised.
 (e) FILTERED_GROUP benign capability buff with picked subset → both targets get condition,
     third ally NOT in list does not (#1321).
 (f) FILTERED_GROUP hostile cast with supplied_personas → InvalidCastTarget (deferred).
-(g) FILTERED_GROUP behavior-altering cast with supplied_personas → InvalidCastTarget (deferred).
+(g) AREA and FILTERED_GROUP behavior-altering casts resolve like any other (#5347).
 """
 
 from __future__ import annotations
@@ -137,17 +138,18 @@ class TestBenignNonConsentBuffAtOtherPC(CastScenarioMixin):
         )
 
 
-class TestBenignBehaviorAlteringCastIsPending(CastScenarioMixin):
-    """A benign behavior-altering cast at another PC → PENDING (consent required)."""
+@tag("postgres")
+class TestBenignBehaviorAlteringCastResolvesAtOnce(CastScenarioMixin):
+    """A benign behavior-altering cast at another PC resolves now; it never waits (#5347)."""
 
-    def test_behavior_altering_cast_at_other_pc_is_pending(self) -> None:
-        """Technique with alters_behavior=True condition → PENDING, no result."""
+    def test_behavior_altering_cast_at_other_pc_resolves(self) -> None:
+        """Technique with an alters_behavior=True condition → RESOLVED, condition on target."""
         technique = TechniqueFactory(
             effect_type=BinaryEffectTypeFactory(),
             damage_profile=False,
             action_template=ActionTemplateFactory(),
         )
-        # Attach a behavior-altering ALLY condition — makes cast_requires_consent return True.
+        # A behavior-altering ALLY condition: it lands on the target, the cast does not wait.
         behavior_cat = ConditionCategoryFactory(alters_behavior=True)
         behavior_cond = ConditionTemplateFactory(category=behavior_cat)
         TechniqueAppliedConditionFactory(
@@ -158,19 +160,23 @@ class TestBenignBehaviorAlteringCastIsPending(CastScenarioMixin):
         )
         grant_technique(self.caster, technique)
 
-        cast = request_technique_cast(
-            scene=self.scene,
-            initiator_persona=self.caster,
-            target_persona=self.target,
-            technique=technique,
-        )
+        success = CheckOutcome.objects.get(name="Success")
+        with force_check_outcome(success):
+            cast = request_technique_cast(
+                scene=self.scene,
+                initiator_persona=self.caster,
+                target_persona=self.target,
+                technique=technique,
+            )
 
-        self.assertEqual(
-            cast.request.status,
-            ActionRequestStatus.PENDING,
-            "Behavior-altering cast at another PC must be PENDING (consent required).",
+        self.assertEqual(cast.request.status, ActionRequestStatus.RESOLVED)
+        self.assertIsNotNone(cast.result)
+        target_char = self.target.character_sheet.character
+        self.assertTrue(
+            get_active_conditions(
+                target_char, condition=behavior_cond, include_suppressed=True
+            ).exists()
         )
-        self.assertIsNone(cast.result)
 
 
 class TestSelfOnlyTechniqueCastAtOtherRaises(CastScenarioMixin):
@@ -287,15 +293,15 @@ class TestFilteredGroupBenignCast(CastScenarioMixin):
 
 
 # ---------------------------------------------------------------------------
-# AREA technique consent guard — #1321
+# AREA technique with a behavior-altering condition — #1321, #5347
 # ---------------------------------------------------------------------------
 
 
-class TestAreaBehaviorAlteringCastRaises(CastScenarioMixin):
-    """Behavior-altering AREA technique raises InvalidCastTarget (consent hole fix, #1321)."""
+class TestAreaBehaviorAlteringCastResolves(CastScenarioMixin):
+    """A behavior-altering AREA technique resolves; each player character holds it (#5347)."""
 
-    def test_behavior_altering_area_cast_raises(self) -> None:
-        """AREA technique with alters_behavior=True condition → InvalidCastTarget."""
+    def test_behavior_altering_area_cast_resolves(self) -> None:
+        """AREA technique with alters_behavior=True condition → RESOLVED, no refusal."""
         technique = TechniqueFactory(
             effect_type=BinaryEffectTypeFactory(),
             damage_profile=False,
@@ -305,12 +311,13 @@ class TestAreaBehaviorAlteringCastRaises(CastScenarioMixin):
         attach_behavior_altering_condition(technique)
         grant_technique(self.caster, technique)
 
-        with self.assertRaises(InvalidCastTarget):
-            request_technique_cast(
-                scene=self.scene,
-                initiator_persona=self.caster,
-                technique=technique,
-            )
+        cast = request_technique_cast(
+            scene=self.scene,
+            initiator_persona=self.caster,
+            technique=technique,
+        )
+
+        self.assertEqual(cast.request.status, ActionRequestStatus.RESOLVED)
 
     def test_capability_area_cast_does_not_raise(self) -> None:
         """Non-behavior-altering (capability/stat) AREA technique does NOT raise."""
@@ -342,7 +349,7 @@ class TestAreaBehaviorAlteringCastRaises(CastScenarioMixin):
 
 
 class TestFilteredGroupDeferredCases(CastScenarioMixin):
-    """FILTERED_GROUP hostile and behavior-altering paths raise InvalidCastTarget (#1321)."""
+    """A hostile FILTERED_GROUP raises InvalidCastTarget (#1321); a charm one resolves (#5347)."""
 
     def test_hostile_filtered_group_with_supplied_personas_raises(self) -> None:
         """Hostile FILTERED_GROUP cast with supplied_personas → InvalidCastTarget (deferred)."""
@@ -361,8 +368,8 @@ class TestFilteredGroupDeferredCases(CastScenarioMixin):
                 supplied_personas=[self.target],
             )
 
-    def test_behavior_altering_filtered_group_with_supplied_personas_raises(self) -> None:
-        """Behavior-altering FILTERED_GROUP + supplied_personas → InvalidCastTarget (deferred)."""
+    def test_behavior_altering_filtered_group_with_supplied_personas_resolves(self) -> None:
+        """Behavior-altering FILTERED_GROUP + supplied_personas → RESOLVED, no refusal."""
         technique = TechniqueFactory(
             effect_type=BinaryEffectTypeFactory(),
             damage_profile=False,
@@ -372,13 +379,14 @@ class TestFilteredGroupDeferredCases(CastScenarioMixin):
         attach_behavior_altering_condition(technique)
         grant_technique(self.caster, technique)
 
-        with self.assertRaises(InvalidCastTarget):
-            request_technique_cast(
-                scene=self.scene,
-                initiator_persona=self.caster,
-                technique=technique,
-                supplied_personas=[self.target],
-            )
+        cast = request_technique_cast(
+            scene=self.scene,
+            initiator_persona=self.caster,
+            technique=technique,
+            supplied_personas=[self.target],
+        )
+
+        self.assertEqual(cast.request.status, ActionRequestStatus.RESOLVED)
 
 
 @tag("postgres")

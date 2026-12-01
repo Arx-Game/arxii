@@ -461,9 +461,9 @@ class TechniqueCheckResultExtractorTest(TestCase):
 
         original_resolve_mishap = svc_mod._resolve_mishap
 
-        def capturing(character, pool, check_result):
+        def capturing(character, pool, check_result, surplus):
             captured.append(check_result)
-            return original_resolve_mishap(character, pool, check_result)
+            return original_resolve_mishap(character, pool, check_result, surplus)
 
         # select_mishap_pool returns a truthy pool so _resolve_mishap fires;
         # patch.object guarantees both are restored on exit.

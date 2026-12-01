@@ -105,7 +105,7 @@ describe('PayerOptions', () => {
         onSelect={vi.fn()}
       />
     );
-    expect(screen.getByTestId('payer-kindled-1-1')).toHaveTextContent('Kindled, blazing');
+    expect(screen.getByTestId('payer-kindled-1-1')).toHaveTextContent(/^Blazing$/);
     expect(screen.queryByTestId('payer-kindled-1-2')).not.toBeInTheDocument();
     expect(screen.queryByTestId('payer-kindled-1-3')).not.toBeInTheDocument();
   });

@@ -42,12 +42,14 @@ from typing import TYPE_CHECKING
 
 from world.covenants.perks.constants import Situation, SituationOriginSide
 from world.covenants.perks.context import SituationContext, SituationParams
+from world.magic.services.entity_affinity import entity_affinity
 
 if TYPE_CHECKING:
     from django.db.models import Q
     from evennia.objects.models import ObjectDB
 
     from typeclasses.characters import Character
+    from world.character_sheets.models import CharacterSheet
     from world.combat.models import (
         CombatEncounter,
         CombatOpponent,
@@ -1000,6 +1002,17 @@ def attacker_affinity(ctx: SituationContext, params: SituationParams) -> bool:
     if attacker is None:
         return False
 
+    if params.threshold_percent is None:
+        from evennia.objects.models import ObjectDB  # noqa: PLC0415
+
+        from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
+        from world.combat.models import CombatOpponent  # noqa: PLC0415
+
+        if not isinstance(attacker, CharacterSheet | CombatOpponent | ObjectDB):
+            return False
+        affinity = entity_affinity(attacker)
+        return affinity is not None and affinity.pk == wanted.pk
+
     try:
         authored_id = attacker.affinity_id
     except AttributeError:
@@ -1010,10 +1023,84 @@ def attacker_affinity(ctx: SituationContext, params: SituationParams) -> bool:
     aura = _attacker_aura(attacker)
     if aura is None or not aura.has_shares:
         return False
-    if params.threshold_percent is not None:
-        # A missing share reads as 0 and so misses; never raises.
-        return aura.percent_for(wanted) >= params.threshold_percent
-    return aura.dominant_affinity.pk == wanted.pk
+    # A missing share reads as 0 and so misses; never raises.
+    return aura.percent_for(wanted) >= params.threshold_percent
+
+
+def _target_affinity_entity(
+    ctx: SituationContext,
+) -> CharacterSheet | CombatOpponent | None:
+    """The thing a target situation reads an affinity off, or None.
+
+    A sheet-backed ``ctx.target`` wins. Otherwise, in combat, it is the opponent the subject
+    declared as this round's focused target: a plain NPC never populates ``ctx.target``, so
+    without this read the situation could never hold against one (#5347). At most one query.
+    """
+    if ctx.target is not None:
+        return ctx.target
+    participant = _resolution_participant(ctx.resolution)
+    if participant is None:
+        return None
+    return _subject_focused_opponent(participant)
+
+
+@register(Situation.TARGET_AFFINITY)
+def target_affinity(ctx: SituationContext, params: SituationParams) -> bool:
+    """True when the target is typed to ``params.affinity`` (#5347).
+
+    The target is ``ctx.target`` or, for a plain NPC, the opponent the subject declared as
+    this round's focused target. Its affinity is read through ``entity_affinity``: an
+    opponent's authored ``affinity`` outright, else the leading affinity of the aura it acts
+    with. With ``params.threshold_percent`` set it holds instead when the affinity's own share
+    of that aura is at or above the threshold; an opponent with an authored affinity counts as
+    100 percent of it, and a missing share reads as 0 and so misses. ``affinity`` is required:
+    without it, or without a target, or with a target whose aura holds no shares, it never
+    holds. Never raises on a missing relation.
+    """
+    wanted = params.affinity
+    if wanted is None:
+        return False
+    entity = _target_affinity_entity(ctx)
+    if entity is None:
+        return False
+    if params.threshold_percent is None:
+        affinity = entity_affinity(entity)
+        return affinity is not None and affinity.pk == wanted.pk
+
+    from world.combat.models import CombatOpponent  # noqa: PLC0415
+    from world.magic.services.acting_aura import acting_aura  # noqa: PLC0415
+
+    if isinstance(entity, CombatOpponent):
+        if entity.affinity_id is not None:
+            return entity.affinity_id == wanted.pk
+        aura = _attacker_aura(entity)
+    else:
+        aura = acting_aura(entity)
+    if aura is None or not aura.has_shares:
+        return False
+    return aura.percent_for(wanted) >= params.threshold_percent
+
+
+@register(Situation.WOUND_SOURCE_AFFINITY)
+def wound_source_affinity(ctx: SituationContext, params: SituationParams) -> bool:
+    """True when ``ctx.target`` carries a wound caused by ``params.affinity`` (#5347).
+
+    The wound's cause is the ``source_affinity`` stamped on its ``WoundDetails`` the moment
+    the wound was applied. This is what lets a healer's perk answer a wound by the affinity
+    that made it. ``affinity`` is required; without it or without a target it never holds.
+    One query.
+    """
+    wanted = params.affinity
+    if wanted is None or ctx.target is None:
+        return False
+
+    from world.vitals.models import WoundDetails  # noqa: PLC0415
+
+    return WoundDetails.objects.filter(
+        condition_instance__target_id=ctx.target.character_id,
+        condition_instance__is_suppressed=False,
+        source_affinity_id=wanted.pk,
+    ).exists()
 
 
 @register(Situation.ENEMY_WINDUP_UNDERWAY)
@@ -1759,6 +1846,18 @@ def someone_in_trouble(ctx: SituationContext, params: SituationParams) -> bool:
     """Someone present (not an opponent) is in peril, badly hurt or held. With an act: the
     act aids. Reads no params."""
     return _kindling_holds(Situation.SOMEONE_IN_TROUBLE, ctx, params)
+
+
+@register(Situation.THREAD_TIE_IN_DANGER)
+def thread_tie_in_danger(ctx: SituationContext, params: SituationParams) -> bool:
+    """Someone a thread of hers is tied to is here and in danger (#5347). Reads no params."""
+    return _kindling_holds(Situation.THREAD_TIE_IN_DANGER, ctx, params)
+
+
+@register(Situation.COVENANT_IN_BAD_SHAPE)
+def covenant_in_bad_shape(ctx: SituationContext, params: SituationParams) -> bool:
+    """Her covenant members here are below ``threshold_percent`` of their health (#5347)."""
+    return _kindling_holds(Situation.COVENANT_IN_BAD_SHAPE, ctx, params)
 
 
 @register(Situation.MISSION_THEME)
