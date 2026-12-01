@@ -654,6 +654,20 @@ class ResultChart(NaturalKeyMixin, SharedMemoryModel):
     def __str__(self) -> str:
         return f"{self.name} (rank diff {self.rank_difference:+d})"
 
+    def save(self, *args: object, **kwargs: object) -> None:
+        """Save the chart and drop the chart cache, so a running server reads the change.
+
+        The cache is a class-level dict that outlives the request, and a chart's name is the
+        difficulty word players read.
+        """
+        super().save(*args, **kwargs)
+        self.clear_cache()
+
+    def delete(self, *args: object, **kwargs: object) -> tuple[int, dict[str, int]]:
+        result = super().delete(*args, **kwargs)
+        self.clear_cache()
+        return result
+
     @classmethod
     def get_chart_for_difference(cls, rank_difference: int) -> Optional["ResultChart"]:
         """
