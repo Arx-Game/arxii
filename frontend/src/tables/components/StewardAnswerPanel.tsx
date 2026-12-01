@@ -153,6 +153,11 @@ export function StewardAnswerPanel({
                   </tbody>
                 </table>
               )}
+              {item.signals.length > 0 && item.counted && item.odds ? (
+                <div>
+                  <DifficultyWord word={item.odds.difficulty_word} gap={item.odds.rank_gap} />
+                </div>
+              ) : null}
               {item.signals.length > 0 && (
                 <p className="text-xs text-muted-foreground" data-testid="sacrifice-odds-note">
                   {item.points} points
@@ -160,15 +165,11 @@ export function StewardAnswerPanel({
                     ? `, ${item.facet_name} favored = ${item.effective_points} points`
                     : ''}
                   .
-                  {item.counted && item.odds ? (
-                    <>
-                      {' '}
-                      <DifficultyWord word={item.odds.difficulty_word} gap={item.odds.rank_gap} />
-                      {` For a ${item.odds.reference_rank_name} roller: ${item.odds.lines
+                  {item.counted && item.odds
+                    ? ` For a ${item.odds.reference_rank_name} roller: ${item.odds.lines
                         .map((line) => `${line.percent}% ${line.outcome_name}`)
-                        .join(', ')}.`}
-                    </>
-                  ) : null}
+                        .join(', ')}.`
+                    : null}
                   {item.counted
                     ? ` This roll: ${item.outcome_name || 'none'}.`
                     : " Past the week's limit: given up for nothing."}

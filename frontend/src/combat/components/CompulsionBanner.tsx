@@ -78,10 +78,7 @@ function ResonanceCompulsionBanner({
           className="space-y-1.5 text-red-900 dark:text-red-200"
           data-testid="compulsion-break-free"
         >
-          <span className="block">
-            Break Free: a {compulsion.break_free_check_name} check. Pass, and it stays off until
-            this scene ends.
-          </span>
+          <span className="block">Break Free</span>
           <CheckCard card={breakFreeCard}>
             {onBreakFree && (
               <Button

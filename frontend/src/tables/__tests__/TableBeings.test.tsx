@@ -189,9 +189,9 @@ describe('TableBeings', () => {
     expect(screen.getByText('[name] sacrifices [item].')).toBeInTheDocument();
     const note = screen.getByTestId('sacrifice-odds-note');
     expect(note).toHaveTextContent(
-      '2 points. Hard(\u22121) For a Competent roller: 40% Failure, 60% Success. This roll: Success.'
+      '2 points. For a Competent roller: 40% Failure, 60% Success. This roll: Success.'
     );
-    expect(within(note).getByTestId('difficulty-word')).toHaveTextContent('Hard');
+    expect(screen.getByTestId('difficulty-word')).toHaveTextContent('Hard(\u22121)');
     expect(note).not.toHaveTextContent(/difficulty|eased/i);
   });
 
