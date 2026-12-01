@@ -41,7 +41,9 @@ _GIVE_IN_PREFIX = "givein="
 # Separates a pulled thread from the resonance paying for it: ``pull=<thread>:<resonance>``.
 _PAYER_SEPARATOR = ":"
 # Keyword prefix for burning resonance with a pull when straining (#4736).
-_BURN_PREFIX = "burn="
+_BURN_PREFIX = "stoke="
+# How a burn is written; the usage text both a malformed burn and a stray ``resonance=`` get.
+_BURN_USAGE = "Write stoke=<resonance>:<points>, with a whole number of points, 0 or more."
 
 
 class PullParsingMixin:
@@ -122,28 +124,31 @@ class PullParsingMixin:
     def _extract_pull_keywords(
         cls,
         raw: str,
-    ) -> tuple[str, str | None, str | None, int, int]:
-        """Extract pull=, resonance=, tier=, and beseech= tokens from *raw*.
+    ) -> tuple[str, str | None, int, int]:
+        """Extract pull=, tier=, and beseech= tokens from *raw*, refusing resonance=.
 
         Each keyword's value is consumed greedily until the next known keyword
         prefix or end-of-string, so multi-word thread names (e.g. "Ember Strand")
         and comma-separated lists ("Strand A,Strand B") are captured intact.
 
+        ``resonance=`` no longer names a burn (#5347): the burn names its own resonances,
+        any she holds, so a command that types it is refused with the burn usage text
+        instead of being silently ignored. It stays in ``_PULL_KWARG_KEYS`` only so its
+        value is consumed greedily and the refusal reads cleanly.
+
         Raises:
-            CommandError: If ``tier=`` is present but not 1–3, if ``beseech=``
-                is present but not a non-negative integer, or if ``pull=`` is
-                given without ``resonance=``.
+            CommandError: If ``resonance=`` is present, if ``tier=`` is present but not
+                1–3, or if ``beseech=`` is present but not a non-negative integer.
 
         Returns:
-            ``(remainder, pull_val, resonance_val, pull_tier, beseech_bonus)``
-            where *remainder* is *raw* with all four keywords stripped out,
+            ``(remainder, pull_val, pull_tier, beseech_bonus)``
+            where *remainder* is *raw* with the three keywords stripped out,
             *pull_tier* defaults to 1 when ``tier=`` is absent, and
             *beseech_bonus* defaults to 0 when ``beseech=`` is absent (#1718).
         """
         pull_keys = cls._PULL_KWARG_KEYS
         tokens = raw.split()
         pull_val: str | None = None
-        resonance_val: str | None = None
         tier_val: str | None = None
         beseech_val: str | None = None
         skip_indices: set[int] = set()
@@ -164,7 +169,8 @@ class PullParsingMixin:
             if matched_key == "pull":  # noqa: STRING_LITERAL
                 pull_val = value or None
             elif matched_key == "resonance":  # noqa: STRING_LITERAL
-                resonance_val = value or None
+                msg = f"A cast does not take resonance=. {_BURN_USAGE}"
+                raise CommandError(msg)
             elif matched_key == "tier":  # noqa: STRING_LITERAL
                 tier_val = value or None
             else:
@@ -174,35 +180,52 @@ class PullParsingMixin:
 
         pull_tier = cls._validate_pull_tier(tier_val)
         beseech_bonus = cls._validate_pull_beseech(beseech_val)
-        return remainder, pull_val, resonance_val, pull_tier, beseech_bonus
+        return remainder, pull_val, pull_tier, beseech_bonus
 
     @staticmethod
-    def _extract_burn_keyword(raw: str, *, has_pull: bool) -> tuple[str, int]:
-        """Strip ``burn=<n>`` from *raw* (#4736). Order-independent, single token.
+    def _extract_burn_keyword(
+        raw: str, *, has_pull: bool
+    ) -> tuple[str, tuple[tuple[str, int], ...]]:
+        """Strip ``stoke=<resonance>:<points>[,<resonance>:<points>]`` from *raw* (#5347).
 
-        Returns ``(remainder, burn)``; ``burn`` is 0 when the keyword is absent.
+        Order-independent, single token, like ``givein=``. Each part names one resonance
+        she holds and how many points of it to burn.
+
+        Returns ``(remainder, parts)``; ``parts`` is ``(resonance name, points)`` pairs in
+        the order typed, empty when the keyword is absent. The names are resolved by
+        ``_resolve_cast_pull``.
 
         Raises:
-            CommandError: If the value is not a non-negative integer, or a burn is
-                asked for without ``pull=`` (no pull, no burn).
+            CommandError: If a part is not ``<resonance>:<points>`` with whole points, a
+                resonance is named twice, the points add up to more than the most a burn
+                may ask, or a burn is asked for without ``pull=`` (no pull, no burn).
         """
-        burn = 0
+        parts: list[tuple[str, int]] = []
         kept: list[str] = []
         for token in raw.split():
-            if token.lower().startswith(_BURN_PREFIX):
-                burn_str = token[len(_BURN_PREFIX) :]
-                # isdecimal, not isdigit: "²" is a digit that int() refuses.
-                if not burn_str.isdecimal() or int(burn_str) > MAX_RESONANCE_BURN:
-                    msg = f"Invalid burn value '{burn_str}' - must be a whole number, 0 or more."
-                    raise CommandError(msg)
-                burn = int(burn_str)
-            else:
+            if not token.lower().startswith(_BURN_PREFIX):
                 kept.append(token)
-        if burn > 0 and not has_pull:
+                continue
+            for entry in token[len(_BURN_PREFIX) :].split(","):
+                name, separator, points_str = entry.rpartition(":")
+                name = name.strip()
+                # isdecimal, not isdigit: "²" is a digit that int() refuses.
+                if not separator or not name or not points_str.isdecimal():
+                    msg = f"Invalid stoke '{entry}'. {_BURN_USAGE}"
+                    raise CommandError(msg)
+                parts.append((name, int(points_str)))
+        names = [name.lower() for name, _points in parts]
+        if len(set(names)) != len(names):
+            msg = "Name each resonance you stoke once: stoke=<resonance>:<points>."
+            raise CommandError(msg)
+        if sum(points for _name, points in parts) > MAX_RESONANCE_BURN:
+            msg = f"That is too much to stoke. {_BURN_USAGE}"
+            raise CommandError(msg)
+        if any(points > 0 for _name, points in parts) and not has_pull:
             from world.magic.exceptions import ResonanceBurnNeedsPull  # noqa: PLC0415
 
             raise CommandError(ResonanceBurnNeedsPull.user_message)
-        return " ".join(kept), burn
+        return " ".join(kept), tuple(parts)
 
     def _thread_and_payer(self, sheet: CharacterSheet, val: str) -> tuple[Thread, Resonance | None]:
         """Resolve one ``pull=`` entry, ``<thread>`` or ``<thread>:<resonance>`` (#5123).
@@ -241,43 +264,33 @@ class PullParsingMixin:
     def _resolve_cast_pull(
         self,
         pull_thread_str: str | None,
-        pull_resonance_str: str | None,
         pull_tier: int,
         beseech_bonus: int = 0,
-        burn: int = 0,
+        burn: tuple[tuple[str, int], ...] = (),
     ) -> CastPullDeclaration | None:
         """Return a ``CastPullDeclaration`` if *pull_thread_str* is set, else ``None``.
 
         Resolves threads by name/id owned by the caller's character sheet (active only).
         The threads may be of different resonances; each is paid from its own (#5066,
-        maintainer ruling 2026-11-11). ``resonance=`` is needed only to say which pulled
-        resonance a burn comes from when the pull mixes resonances.
+        maintainer ruling 2026-11-11). A burn names its own resonances, any she holds (#5347).
 
         Args:
             pull_thread_str: Comma-separated thread names/ids, or ``None``.
-            pull_resonance_str: The resonance a burn comes from, or ``None``.
             pull_tier: Integer tier (1–3).
             beseech_bonus: Emergency thread-bond draw bonus (#1718); 0 means
                 no emergency draw was invoked. Social commands always pass 0.
-            burn: Resonance to burn with the pull for strain (#4736); 0 for none.
+            burn: ``(resonance name, points)`` pairs to burn with the pull for strain
+                (#4736, #5347), from ``_extract_burn_keyword``; empty for none.
 
         Raises:
-            CommandError: If any thread is not found or is retired, ``resonance=`` names
-                no resonance, or a burn on a mixed pull names none of its resonances.
+            CommandError: If any thread is not found or is retired, or a burn names a
+                resonance she does not hold.
         """
         if pull_thread_str is None:
             return None
 
-        from world.magic.models import Resonance  # noqa: PLC0415
+        from world.magic.types.burn import BurnPartRequest  # noqa: PLC0415
         from world.magic.types.pull import CastPullDeclaration  # noqa: PLC0415
-
-        burn_resonance = None
-        resonance_val = (pull_resonance_str or "").strip()
-        if resonance_val:
-            burn_resonance = Resonance.objects.filter(name__iexact=resonance_val).first()
-            if burn_resonance is None:
-                msg = f"No resonance named '{resonance_val}' found."
-                raise CommandError(msg)
 
         sheet = self.caller.sheet_data
         thread_vals = [t.strip() for t in pull_thread_str.split(",") if t.strip()]
@@ -293,15 +306,13 @@ class PullParsingMixin:
             if payer is not None:
                 payers[thread.pk] = payer
 
-        declaration = CastPullDeclaration(
+        return CastPullDeclaration(
             tier=pull_tier,
             threads=tuple(threads),
             beseech_bonus=beseech_bonus,
-            burn=burn,
-            burn_resonance=burn_resonance,
+            burn_parts=tuple(
+                BurnPartRequest(resonance=held_resonance(sheet, name), points=points)
+                for name, points in burn
+            ),
             payers=payers,
         )
-        if burn > 0 and declaration.burned_resonance is None:
-            msg = "Name which of the pulled resonances to burn with resonance=<name>."
-            raise CommandError(msg)
-        return declaration

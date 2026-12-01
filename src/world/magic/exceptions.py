@@ -332,7 +332,7 @@ class AffinityGateError(SoulTetherError):
         {
             "Affinity gate failed for Soul Tether formation.",
             "Sineater must be Celestial- or Primal-affinity primary.",
-            "Sinner cannot be Celestial-affinity primary.",
+            "A Sinner needs some Abyss in her aura or corruption on a resonance.",
         },
     )
 
@@ -986,19 +986,19 @@ class ResonanceBurnUnavailable(MagicError):
     something, so the burn is refused with a message rather than silently dropped.
     """
 
-    user_message = "No check is set up for pushing hard yet, so you cannot burn resonance."
+    user_message = "No check is set up for pushing hard yet, so you cannot stoke resonance."
 
 
 class ResonanceBurnNeedsPull(MagicError):
     """A burn was asked for without a thread pull in the same action (#4736)."""
 
-    user_message = "Burning resonance needs a thread pull in the same action."
+    user_message = "Stoking resonance needs a thread pull in the same action."
 
 
 class ResonanceBurnInvalid(MagicError):
     """A burn amount that is not a whole number from 0 up (#4736)."""
 
-    user_message = "A burn must be a whole number of resonance, 0 or more."
+    user_message = "What you stoke must be a whole number of resonance, 0 or more."
 
 
 class DriftCorrectionError(MagicError):

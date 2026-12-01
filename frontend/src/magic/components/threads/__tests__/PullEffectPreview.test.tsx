@@ -63,6 +63,8 @@ const makePreviewResponse = (
   resolved_effects: [],
   per_thread: [],
   burn: null,
+  safe: null,
+  power: null,
   ...overrides,
 });
 

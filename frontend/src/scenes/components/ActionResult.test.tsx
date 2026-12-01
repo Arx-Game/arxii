@@ -173,4 +173,71 @@ describe('ActionResult', () => {
     expect(screen.getByText(/recovered 5 anima/i)).toBeInTheDocument();
     expect(screen.queryByText(/soulfray reduced/i)).not.toBeInTheDocument();
   });
+  describe('containment panel (#5347)', () => {
+    function resultWith(containmentLines: string[]): ActionResultData {
+      return {
+        interaction_id: 1,
+        action_key: 'cast',
+        action_resolution: { main_result: { check_outcome: 'Success' } },
+        technique_result: {
+          confirmed: true,
+          anima_spent: 3,
+          soulfray_stage: null,
+          mishap_label: null,
+          containment_lines: containmentLines,
+          power_parts: [
+            { label: 'Technique', value: 18 },
+            { label: 'Pull', value: 4 },
+            { label: 'Stoked Cruelty', value: 13 },
+          ],
+          power_total: 35,
+        },
+        technique_name: 'Ember Lash',
+        check_result: null,
+        selected_consequence: null,
+        applied_effects: [],
+      } as unknown as ActionResultData;
+    }
+
+    it('numbers what landed from the surplus under the power rows', () => {
+      render(
+        <ActionResult
+          content=""
+          result={resultWith([
+            'You pushed the Abyss past the safe margin. You roll to contain it.',
+            '2 Devotion in Iron ring turns to Cruelty.',
+            'The Abyss adds to your corruption.',
+          ])}
+        />
+      );
+      const parts = screen.getAllByTestId('containment-power-part');
+      expect(parts.map((part) => part.textContent)).toEqual([
+        'Technique18',
+        'Pull+4',
+        'Stoked Cruelty+13',
+      ]);
+      expect(screen.getByTestId('containment-power-total')).toHaveTextContent('Power35');
+      expect(screen.getByTestId('containment-pushed')).toHaveTextContent('You pushed the Abyss');
+      const items = screen.getByTestId('containment-landed').querySelectorAll('li');
+      expect(items).toHaveLength(2);
+      expect(items[1]).toHaveTextContent('The Abyss adds to your corruption.');
+    });
+
+    it('says nothing landed when only the pushed line came back', () => {
+      render(
+        <ActionResult
+          content=""
+          result={resultWith([
+            'You pushed the Abyss past the safe margin. You roll to contain it.',
+          ])}
+        />
+      );
+      expect(screen.getByTestId('containment-nothing-landed')).toBeInTheDocument();
+    });
+
+    it('shows no panel for a cast with no containment lines', () => {
+      render(<ActionResult content="" result={resultWith([])} />);
+      expect(screen.queryByTestId('containment-panel')).not.toBeInTheDocument();
+    });
+  });
 });

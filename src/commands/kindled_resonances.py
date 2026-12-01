@@ -33,7 +33,8 @@ def kindled_lines(
         if row.tier is None:
             lines.append(f"{head} - Not kindled")
         else:
-            lines.append(f"{head} - Kindled, {row.tier.name.lower()}")
+            strength = row.tier.name
+            lines.append(f"{head} - {strength[:1].upper()}{strength[1:]}")
             lines.extend(f"  {reason}" for reason in row.reasons)
         trickle = waiting.get(row.resonance.pk, 0) if waiting else 0
         if trickle > 0:

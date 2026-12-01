@@ -14,6 +14,7 @@ from world.conditions.constants import (
     TARGET_EFFECT_ALTERATION,
     TARGET_EFFECT_CONDITION,
 )
+from world.conditions.control_loss import display_name_of
 from world.conditions.models import (
     CapabilityType,
     ConditionCategory,
@@ -235,6 +236,7 @@ class ConditionInstanceSerializer(serializers.ModelSerializer):
         source="current_stage.stage_order", read_only=True, allow_null=True
     )
     total_stages = serializers.SerializerMethodField()
+    severity_scale = serializers.SerializerMethodField()
 
     # Stacking info
     max_stacks = serializers.IntegerField(source="condition.max_stacks", read_only=True)
@@ -245,8 +247,11 @@ class ConditionInstanceSerializer(serializers.ModelSerializer):
     # Source info (who/what caused this)
     source_character_name = serializers.SerializerMethodField()
     source_technique_name = serializers.SerializerMethodField()
+    source_technique_is_mend = serializers.SerializerMethodField()
     source_vow_name = serializers.SerializerMethodField()
     source_description = serializers.SerializerMethodField()
+    nudge_source = serializers.SerializerMethodField()
+    nudge_source_name = serializers.SerializerMethodField()
 
     # Computed fields
     effective_severity = serializers.IntegerField(read_only=True)
@@ -275,6 +280,7 @@ class ConditionInstanceSerializer(serializers.ModelSerializer):
             "max_stacks",
             "severity",
             "effective_severity",
+            "severity_scale",
             # Timing
             "duration_type",
             "rounds_remaining",
@@ -288,11 +294,15 @@ class ConditionInstanceSerializer(serializers.ModelSerializer):
             # Suppression
             "is_suppressed",
             "suppressed_until",
+            "awaiting_consent",
             # Source
             "source_character_name",
             "source_technique_name",
+            "source_technique_is_mend",
             "source_vow_name",
             "source_description",
+            "nudge_source",
+            "nudge_source_name",
             # Break Free
             "can_break_free",
             "condition_name",
@@ -311,10 +321,32 @@ class ConditionInstanceSerializer(serializers.ModelSerializer):
             return obj.condition.stages.count()
         return None
 
+    def get_severity_scale(self, obj: ConditionInstance) -> int:
+        """The full length of the struggle meter the card draws severity against (#5353).
+
+        Severity is the struggle meter: Break Free, Rally and treatment move it down, and at
+        zero she is free. The bar's full length is the condition's highest stage threshold,
+        or its present severity when that is higher (a condition with no stages draws a full
+        bar until it moves). A stage with no threshold (one advanced by time, not severity)
+        does not set the length.
+        """
+        top = max(
+            (
+                stage.severity_threshold
+                for stage in obj.condition.stages.all()
+                if stage.severity_threshold is not None
+            ),
+            default=0,
+        )
+        return max(obj.severity, top, 1)
+
     def get_source_character_name(self, obj: ConditionInstance) -> str | None:
-        """Get the name of the source character."""
+        """The name others know the source character by: her persona, never her key (#5347).
+
+        A disguised healer stays disguised on the nudge card, as in the telnet offer line.
+        """
         if obj.source_character:
-            return obj.source_character.key
+            return display_name_of(obj.source_character)
         return None
 
     def get_source_technique_name(self, obj: ConditionInstance) -> str | None:
@@ -322,6 +354,12 @@ class ConditionInstanceSerializer(serializers.ModelSerializer):
         if obj.source_technique:
             return obj.source_technique.name
         return None
+
+    def get_source_technique_is_mend(self, obj: ConditionInstance) -> bool:
+        """Whether the source technique carries the Mend function (it heals), #5347."""
+        from world.magic.services.edges import is_mend_technique  # noqa: PLC0415
+
+        return obj.source_technique is not None and is_mend_technique(obj.source_technique)
 
     def get_source_description(self, obj: ConditionInstance) -> str:
         """The source's free-text description. A condition a worn item gave (#5074) reads the
@@ -333,6 +371,24 @@ class ConditionInstanceSerializer(serializers.ModelSerializer):
         if not self.context.get(GEAR_SOURCE_CONTEXT_KEY):
             return ""
         return obj.source_item.display_name
+
+    def get_nudge_source(self, obj: ConditionInstance) -> str | None:
+        """For a held nudge, which part of the cast offers it: technique, signature or vow
+        (``NudgeSource``, #5347). None for a condition that is not waiting for an answer."""
+        if not obj.awaiting_consent:
+            return None
+        from world.conditions.consent import offer_of  # noqa: PLC0415
+
+        return offer_of(obj).source
+
+    def get_nudge_source_name(self, obj: ConditionInstance) -> str | None:
+        """For a held nudge, the signature's or vow perk's name ("" for the technique itself).
+        None for a condition that is not waiting for an answer (#5347)."""
+        if not obj.awaiting_consent:
+            return None
+        from world.conditions.consent import offer_of  # noqa: PLC0415
+
+        return offer_of(obj).name
 
     def get_source_vow_name(self, obj: ConditionInstance) -> str | None:
         """Get the name of the applier's engaged vow (covenant role) at apply time (#2643).
@@ -469,6 +525,13 @@ class CompulsionActionCostSerializer(serializers.Serializer):
     )
 
 
+class ForcedBurnBandSerializer(serializers.Serializer):
+    """One resist outcome and the share of her burn reach it forces into a cast (#5347)."""
+
+    outcome_name = serializers.CharField()
+    forced_burn_percent = serializers.IntegerField()
+
+
 class CompulsionSerializer(serializers.Serializer):
     """The viewer's own compulsion and what going against it costs (#4802). Schema-only."""
 
@@ -480,6 +543,25 @@ class CompulsionSerializer(serializers.Serializer):
         help_text="Who the compulsion would strike as things stand; null when nobody.",
     )
     against = CompulsionActionCostSerializer(many=True)
+    wants = serializers.CharField(help_text="The CompulsionWant value: what it drives her to do.")
+    forced_burn_bands = ForcedBurnBandSerializer(
+        many=True,
+        help_text="The resist outcomes that burn part of her reach into a cast; mildest first.",
+    )
+    resonance_name = serializers.CharField(
+        allow_null=True,
+        help_text="The resonance a resonance Compulsion presses; null for any other want.",
+    )
+    break_free_mode = serializers.CharField(
+        help_text="The BreakFreeMode value; none means the condition cannot be shaken off.",
+    )
+    break_free_check_name = serializers.CharField(
+        allow_null=True, help_text="The check Break Free rolls; null when it cannot be shaken off."
+    )
+    break_free_difficulty = serializers.IntegerField(
+        allow_null=True,
+        help_text="The Break Free check's difficulty in points; null when it cannot be shaken off.",
+    )
 
 
 def serialize_compulsion_summary(summary: CompulsionSummary | None) -> dict[str, Any] | None:
@@ -501,4 +583,13 @@ def serialize_compulsion_summary(summary: CompulsionSummary | None) -> dict[str,
             }
             for c in summary.against
         ],
+        "wants": summary.wants,
+        "forced_burn_bands": [
+            {"outcome_name": b.outcome_name, "forced_burn_percent": b.forced_burn_percent}
+            for b in summary.forced_burn_bands
+        ],
+        "resonance_name": summary.resonance_name,
+        "break_free_mode": summary.break_free_mode,
+        "break_free_check_name": summary.break_free_check_name,
+        "break_free_difficulty": summary.break_free_difficulty,
     }

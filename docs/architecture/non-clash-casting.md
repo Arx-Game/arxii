@@ -24,14 +24,30 @@ Labels follow the `verify-against-code` convention.
 `ref.technique_id` is set. `TargetPicker.tsx` (multi-select capable) is driven by the resulting
 `target_spec` on the technique's action row.
 
-### Behavior-gated consent routing (#1321) [BUILT & WIRED]
-The original spec described consent as a gate on "benign vs. hostile." The shipped implementation
-in `world/scenes/cast_services.py:request_technique_cast` uses a three-way split:
-- **Hostile** → `seed_or_feed_encounter_from_cast` (combat).
-- **Benign + behavior-altering** → PENDING `SceneActionRequest` (consent required). Driven by
-  `cast_requires_consent(technique)` which checks `ConditionCategory.alters_behavior` on any
-  applied condition. Behavior-altering categories are compulsion, charm, fear.
-- **Benign + capability/stat** → resolves immediately, including on other PCs. No consent step.
+### Behavior-gated consent (#1321, #5347) [BUILT & WIRED]
+The original spec described consent as a gate on "benign vs. hostile." Consent is about a
+behavior-altering condition (`ConditionCategory.alters_behavior`: compulsion, charm, fear), and
+since ADR-5347-C it is asked of that condition, never of the whole cast.
+`world/scenes/cast_services.py:request_technique_cast` routes two ways:
+- **Hostile** → `seed_or_feed_encounter_from_cast` (combat); PENDING only when it would pull an
+  unacknowledged target into a high-risk fight (#777).
+- **Benign** → resolves immediately, including on other PCs and for AREA and FILTERED_GROUP casts.
+
+Wherever a cast lands its conditions (the scene cast, a combat round, the signature bonus, a vow
+perk's added effect), the shared `apply_technique_conditions` seam holds each newly landed
+behavior-altering condition on another player character (`world/conditions/consent.py`
+`hold_behaviour_changes`) until she accepts or declines it; an NPC or the caster herself gets
+it at once.
+
+```mermaid
+flowchart LR
+    Cast[cast lands its conditions] --> Seam[apply_technique_conditions]
+    Seam --> Check{behaviour-changing, newly landed,<br/>on another player character?}
+    Check -- no --> Active[active at once]
+    Check -- yes --> Held[held: suppressed, awaiting_consent]
+    Held -- nudge accept --> Active
+    Held -- nudge decline --> Gone[row removed; rest of the cast stays]
+```
 
 ### AoE expansion (#1321) [BUILT & WIRED]
 - **Standalone AREA** — `resolve_targets` (`world/magic/services/targeting.py`) auto-expands to all

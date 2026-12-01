@@ -1,4 +1,5 @@
 from functools import partial
+from typing import cast
 
 from django import forms
 from django.conf import settings
@@ -20,7 +21,11 @@ from flows.models.triggers import TriggerDefinition
 from web.admin.authoring.identity_map import keep_for_this_admin_post
 from web.admin.authoring.offers import DistinctionOfferFormSetMixin
 from web.admin.help_text import LiteralHelpTextMixin
-from world.admin_utils import OneRowPerFormSet, describe_reverse_relations
+from world.admin_utils import (
+    OneRowPerFormSet,
+    describe_reverse_relations,
+    fieldsets_with_own_section,
+)
 from world.character_creation.constants import OfferArrival, OfferChapter
 from world.character_creation.models import DistinctionOffer
 from world.codex.admin import GrantReachOnSaveMixin
@@ -204,11 +209,13 @@ from world.magic.models.appetites import (
     AppetiteUpkeep,
     AppetiteUpkeepReceipt,
     FeedingRecord,
+    FeedingRestraintAward,
 )
 from world.magic.models.dramatic_moment import (
     DramaticMomentTag,
     DramaticMomentType,
 )
+from world.magic.models.kindling import THREAD_KINDLING_SITUATIONS
 from world.magic.models.resonance_environment import ResonanceAlignmentBoonTier
 from world.magic.services.facets import merge_facets
 from world.magic.services.glimpse import refresh_glimpse_state
@@ -338,6 +345,14 @@ class AffinityAdmin(admin.ModelAdmin):
     ]
     search_fields = ["name"]
     inlines = [AffinityKindlingSituationInline]
+
+    def get_fieldsets(self, request, obj=None):
+        """The default form, with the crowded-aura floor in its own section (#5347)."""
+        return fieldsets_with_own_section(
+            self.get_fields(request, obj),
+            "Gain in a crowded aura",
+            ("other_affinity_gain_floor_percent",),
+        )
 
     @admin.display(description="Description", ordering="description")
     def description_start(self, obj: Affinity) -> str:
@@ -2236,7 +2251,21 @@ class AuraPowerConfigAdmin(admin.ModelAdmin):
     not the same as the term being on.
     """
 
-    list_display = ("pk", "affinity_alignment_bonus", "resonance_standing_bonus")
+    list_display = (
+        "pk",
+        "affinity_alignment_bonus",
+        "resonance_standing_bonus",
+        "affinity_edge_percent",
+        "edge_mitigation_percent_per_skill_point",
+    )
+
+    def get_fieldsets(self, request, obj=None):
+        """The default form, with the two edge numbers in their own section (#5347)."""
+        return fieldsets_with_own_section(
+            self.get_fields(request, obj),
+            "Edges",
+            ("affinity_edge_percent", "edge_mitigation_percent_per_skill_point"),
+        )
 
     def has_add_permission(self, request) -> bool:  # noqa: ARG002
         return not AuraPowerConfig.objects.exists()
@@ -2329,6 +2358,21 @@ class ResonanceGainConfigAdmin(admin.ModelAdmin):
 @admin.register(MishapPoolTier)
 class MishapPoolTierAdmin(admin.ModelAdmin):
     list_display = ["min_deficit", "max_deficit", "consequence_pool"]
+    fieldsets = (
+        (
+            None,
+            {
+                "fields": ("min_deficit", "max_deficit", "consequence_pool"),
+                "description": (
+                    "Where a surplus spreads is authored on the consequences of this tier's "
+                    "pool, not here: open the pool and add 'Infection from surplus' effects "
+                    "to its consequences. Each effect moves floor(surplus x percent / 100) "
+                    "points, at least 1. A consequence that carries none spreads nothing when "
+                    "it is drawn. Soulfray stage pools carry their own infection effects."
+                ),
+            },
+        ),
+    )
 
 
 @admin.register(TechniqueOutcomeModifier)
@@ -3331,6 +3375,14 @@ class AppetiteUpkeepReceiptAdmin(admin.ModelAdmin):
         return False
 
 
+@admin.register(FeedingRestraintAward)
+class FeedingRestraintAwardAdmin(admin.ModelAdmin):
+    """How far a ravenous feeder's restraint slips at each outcome (#5353)."""
+
+    list_display = ["outcome_tier", "overrun_percent"]
+    list_select_related = ["outcome_tier"]
+
+
 @admin.register(FeedingRecord)
 class FeedingRecordAdmin(admin.ModelAdmin):
     """Read-only audit of feedings — who fed on whom, how deeply, and who died."""
@@ -3585,6 +3637,7 @@ class CorruptionConfigAdmin(LiteralHelpTextMixin, admin.ModelAdmin):
         "sineater_max_stage",
         "light_corruption_percent",
         "full_corruption_from_share",
+        "light_corruption_ratio_percent",
         "compulsion_condition",
         "updated_at",
     ]
@@ -3592,6 +3645,18 @@ class CorruptionConfigAdmin(LiteralHelpTextMixin, admin.ModelAdmin):
     readonly_fields = ["updated_at"]
     raw_id_fields = ["updated_by"]
     autocomplete_fields = ["compulsion_condition"]
+
+    def get_fieldsets(self, request, obj=None):
+        """The default form, with the light share's ratio beside its floor (#5347)."""
+        return fieldsets_with_own_section(
+            self.get_fields(request, obj),
+            "Abyssal corruption and safe amount",
+            (
+                "light_corruption_percent",
+                "full_corruption_from_share",
+                "light_corruption_ratio_percent",
+            ),
+        )
 
     def has_add_permission(self, request: object) -> bool:  # noqa: ARG002
         """Prevent adding a second row; this is a pk=1 singleton."""
@@ -4095,6 +4160,70 @@ class KindledDeedAwardInline(ConfigRowsInline):
         return field
 
 
+class ThreadKindlingSituationForm(forms.ModelForm):
+    """A kindling row that names no resonance and no affinity (#5347).
+
+    Only the situations that kindle the resonances of a thread she holds can be picked; the
+    row's resonance and affinity are never on the form, so they stay empty.
+    """
+
+    class Meta:
+        model = KindlingSituation
+        fields = [
+            "situation",
+            "threshold_percent",
+            "strength",
+            "is_active",
+            "display_order",
+            "reason_text",
+        ]
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        situation = cast(forms.ChoiceField, self.fields["situation"])
+        situation.choices = [
+            ("", "---------"),
+            *(
+                (value, label)
+                for value, label in Situation.choices
+                if value in THREAD_KINDLING_SITUATIONS
+            ),
+        ]
+
+
+class ThreadKindlingSituationInline(StrengthByNameMixin, ConfigRowsInline):
+    """The kindling rows that name no resonance and no affinity (#5347).
+
+    "Someone she has a thread to is in danger here" and "Covenant members present are in bad
+    shape together" kindle the resonances of a thread she holds, so their rows can hang off no
+    Resonance or Affinity page. They are listed and authored here instead.
+    """
+
+    model = KindlingSituation
+    form = ThreadKindlingSituationForm
+    extra = 1
+    blank_strength_label = "From the source"
+    verbose_name = "situation that kindles her threads"
+    verbose_name_plural = "What kindles the resonances of her threads"
+    fields = [
+        "situation",
+        "threshold_percent",
+        "strength",
+        "is_active",
+        "display_order",
+        "reason_text",
+    ]
+    note = (
+        "These rows name no resonance: each kindles the resonances of the thread the "
+        "situation finds. A covenant row needs its threshold and a strength."
+    )
+
+    def get_queryset(self, request: HttpRequest):
+        return (
+            super().get_queryset(request).filter(resonance__isnull=True, for_affinity__isnull=True)
+        )
+
+
 class AnimaRitualResonanceAwardInline(ConfigRowsInline):
     """What an Anima ritual with a partner earns per roll result (#5181)."""
 
@@ -4133,6 +4262,7 @@ class KindlingConfigAdmin(admin.ModelAdmin):
         RallyKindlingStrengthInline,
         KindledDeedAwardInline,
         AnimaRitualResonanceAwardInline,
+        ThreadKindlingSituationInline,
     ]
 
     def changelist_view(

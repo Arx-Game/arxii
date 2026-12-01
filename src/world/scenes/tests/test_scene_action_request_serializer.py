@@ -20,7 +20,6 @@ from world.scenes.factories import (
 from world.scenes.models import Scene
 from world.scenes.tests.cast_test_helpers import (
     CastScenarioMixin,
-    attach_behavior_altering_condition,
     grant_technique,
     make_benign_castable_technique,
     make_hostile_castable_technique,
@@ -86,10 +85,6 @@ class SceneActionRequestSerializerRiskLevelTests(CastScenarioMixin):
         technique = (
             make_hostile_castable_technique() if hostile else make_benign_castable_technique()
         )
-        if not hostile:
-            # Behavior-altering condition makes cast_requires_consent return True,
-            # so the benign cast routes to PENDING (consent) rather than immediate resolution.
-            attach_behavior_altering_condition(technique)
         grant_technique(self.caster, technique)
         return request_technique_cast(
             scene=self.scene,
@@ -109,13 +104,22 @@ class SceneActionRequestSerializerRiskLevelTests(CastScenarioMixin):
         self.assertEqual(data["combat_risk_level"], RiskLevel.LETHAL.value)
 
     def test_pending_benign_cast_serializes_none(self) -> None:
-        """A benign PENDING consent request carries no risk level, encounter or not."""
+        """A benign PENDING standalone cast carries no risk level, encounter or not.
+
+        No cast route makes a benign cast wait any more (#5347), so the row is built by hand:
+        the risk level reads the technique's hostility, not the route that wrote the row.
+        """
         self._make_encounter(RiskLevel.LETHAL)
+        request = SceneActionRequestFactory(
+            scene=self.scene,
+            initiator_persona=self.caster,
+            target_persona=self.target,
+            action_key="",
+            technique=make_benign_castable_technique(),
+        )
 
-        cast = self._cast(hostile=False)
-
-        self.assertEqual(cast.request.status, ActionRequestStatus.PENDING)
-        data = SceneActionRequestSerializer(instance=cast.request).data
+        self.assertTrue(request.is_standalone_cast)
+        data = SceneActionRequestSerializer(instance=request).data
         self.assertIsNone(data["combat_risk_level"])
 
     def test_pending_hostile_cast_with_no_gating_encounter_serializes_none(self) -> None:
@@ -257,19 +261,19 @@ class SceneActionTargetSerializerRiskLevelTests(CastScenarioMixin):
         self.assertEqual(data["combat_risk_level"], RiskLevel.LETHAL.value)
 
     def test_pending_benign_additional_target_serializes_none(self) -> None:
-        """A benign (non-hostile) cast's additional target carries no risk level."""
+        """A benign (non-hostile) cast's additional target carries no risk level.
+
+        Built by hand, as in the primary-request test above (#5347).
+        """
         self._make_encounter(RiskLevel.LETHAL)
-        technique = make_benign_castable_technique()
-        # Behavior-altering condition makes cast_requires_consent return True → PENDING.
-        attach_behavior_altering_condition(technique)
-        grant_technique(self.caster, technique)
-        cast = request_technique_cast(
+        request = SceneActionRequestFactory(
             scene=self.scene,
             initiator_persona=self.caster,
             target_persona=self.target,
-            technique=technique,
+            action_key="",
+            technique=make_benign_castable_technique(),
         )
-        row = SceneActionTargetFactory(action_request=cast.request, target_persona=PersonaFactory())
+        row = SceneActionTargetFactory(action_request=request, target_persona=PersonaFactory())
 
         data = SceneActionTargetSerializer(instance=row).data
         self.assertIsNone(data["combat_risk_level"])

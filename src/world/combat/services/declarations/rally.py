@@ -2,14 +2,11 @@
 
 from __future__ import annotations
 
-from functools import partial
 from typing import TYPE_CHECKING
 
 from actions.errors import ActionDispatchError
 from world.combat.constants import (
     ENTITY_TYPE_PC,
-    RALLY_MISSED_MESSAGE,
-    RALLY_RESULT_HEADING,
     ActionCategory,
     CombatAllegiance,
     OpponentStatus,
@@ -33,10 +30,7 @@ from world.scenes.constants import RoundStatus
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
-    from world.checks.types import CheckResult
     from world.combat.models import CombatEncounter, SurgeTuning
-    from world.conditions.models import ConditionTemplate
-    from world.magic.constants import PlaceStage
     from world.magic.models import KindledStrengthTier, Resonance
     from world.magic.types.kindling import KindledResonance
     from world.traits.models import CheckOutcome
@@ -325,42 +319,59 @@ def _resolve_rally(
     participant: CombatParticipant,
     action: CombatRoundAction,
 ) -> ActionOutcome:
-    """Resolve a declared Rally in the rallier's turn — inspire an ally (#2015).
+    """Resolve a declared Rally: the one Rally action's fight half (#2015, #3771, #5353, #5354).
 
-    Rolls the check the ``RALLIED`` ``SurgeTuning`` names (#4737, #4739). With no such
-    tuning nothing is rolled and nothing happens; the Required content dashboard lists the
-    missing tuning. On success, applies the condition ``SocialManeuverConfig``
-    designates as Rally's success condition (Inspired) to the ally. On a great success
-    (SL>=3), also restores morale to ally-side summon opponents: success level x the
-    rallier's Rally morale (the maneuver effect catalog, #4783).
+    The Rally was declared on the rallier's social action (``rally_target``, #3771). The roll
+    is the one Rally roll (``world.conditions.rally.rally_check``): against the worst hold on
+    the ally, its Break Free check at its Break Free difficulty; with no hold, the RALLIED
+    surge tuning's check at the base rally difficulty. With neither nothing is rolled and
+    nothing happens; the Required content dashboard lists a missing tuning. Against a place
+    condition (#3771) the roll is the place's resist check at the place's difficulty. One
+    Rally eases every hold on her (``apply_rally_to_holds``, owner ruling 2026-11-30): a
+    place condition one level when it lands, any other by the row, the same as outside a
+    fight.
 
-    Against an ally carrying a place condition (#3771) the roll meets at least the place's
-    difficulty, and a success also moves that condition (the worse stage first) one level and
-    tells both of them.
-
-    Whatever the roll, the ally then gets a rolled surge (#4737): the Rally check's outcome
-    picks the band, so a better rally never surges the ally less.
+    The outcome's ``RallyOutcomeAward`` row says what lands: on each hold, the same ease and
+    Break Free bonus a Rally outside a fight gives; in the fight, the Rally success condition
+    (Inspired), free dig deeps, and allied summons' morale. Whatever the roll, the ally then
+    gets a rolled surge (#4737): the outcome picks the band, so a better rally never surges
+    her less.
     """
     outcome = ActionOutcome(entity_type=ENTITY_TYPE_PC, entity_label=str(participant))
-    surge_tuning = surge_tuning_for(SurgeTriggerKind.RALLIED, warn=False)
-    # An inactive check type counts as unset, the same rule Taunt follows.
-    if surge_tuning is not None and surge_tuning.check_type.is_active:
-        _resolve_tuned_rally(participant, action, surge_tuning)
+    ally = action.rally_target
+    if ally is not None:
+        _resolve_rolled_rally(participant, action, ally)
     return outcome
 
 
-def _resolve_tuned_rally(
-    participant: CombatParticipant, action: CombatRoundAction, surge_tuning: SurgeTuning
+def _resolve_rolled_rally(
+    participant: CombatParticipant, action: CombatRoundAction, ally: CombatParticipant
 ) -> None:
-    """Apply the effects of a rally when its check is configured."""
-    from world.combat.constants import RALLY_BASE_DIFFICULTY  # noqa: PLC0415
+    """Roll the one Rally roll and apply its outcome row in the fight."""
+    from world.combat.services.encounter.config import (  # noqa: PLC0415
+        get_social_maneuver_config,
+    )
+    from world.conditions.rally import (  # noqa: PLC0415
+        apply_rally_to_holds,
+        rally_check,
+        rally_outcome_name,
+    )
+    from world.conditions.services import apply_condition  # noqa: PLC0415
+    from world.conditions.struggle_outcomes import rally_outcome_for  # noqa: PLC0415
+    from world.magic.services.place_conditions import (  # noqa: PLC0415
+        reconcile_where_they_stand,
+    )
 
-    ally = action.rally_target
-    place_condition, place_difficulty = _place_hold_on(ally) if ally is not None else (None, 0)
-    difficulty = max(RALLY_BASE_DIFFICULTY, place_difficulty)
+    ally_character = ally.character_sheet.character
+    # A scene that started after she arrived is honoured before the hold is read.
+    reconcile_where_they_stand(ally.character_sheet)
+    check = rally_check(ally_character)
+    if check is None:
+        return
+    difficulty = check.difficulty
     rally_result = roll_social_check(
         participant,
-        surge_tuning.check_type,
+        check.check_type,
         difficulty,
         # A strained compulsion resist (#4802) lands its penalty on the rally roll.
         extra_modifiers=-action.compulsion_penalty,
@@ -377,163 +388,43 @@ def _resolve_tuned_rally(
         target=ally.character_sheet if ally is not None else None,
     )
     # Read before this Rally writes anything: a resonance she kindles does not surge itself.
-    named = action.rally_resonance if ally is not None else None
-    kindled_tier = _kindled_tier_of(ally, named) if ally is not None and named else None
-    if success_level >= 1 and ally is not None:
-        _land_rally(participant, ally, place_condition, rally_result)
-    elif ally is not None:
-        _tell_of_miss(
-            participant, ally, rally_result.outcome, at_a_place=place_condition is not None
-        )
-
-    if ally is not None:
-        _surge_rallied_ally(
-            participant,
-            ally,
-            rally_result.outcome,
-            surge_tuning,
-            difficulty,
-            kindled_tier=kindled_tier,
-            resonance=named,
-        )
-        _kindle_rallied_resonance(participant, ally, named, rally_result.outcome)
-
-
-def _land_rally(
-    participant: CombatParticipant,
-    ally: CombatParticipant,
-    place_condition: ConditionTemplate | None,
-    rally_result: CheckResult,
-) -> None:
-    """What a successful Rally does for ``ally``, before the surge and the kindling."""
-    from world.combat.constants import RALLY_GREAT_SUCCESS_LEVEL  # noqa: PLC0415
-    from world.combat.services.encounter.config import (  # noqa: PLC0415
-        get_social_maneuver_config,
-    )
-    from world.conditions.services import (  # noqa: PLC0415
-        apply_condition,
-        rally_target_instance,
-        record_rally_landed,
-    )
-    from world.magic.services.place_conditions import move_one_level  # noqa: PLC0415
-
-    success_level = rally_result.success_level or 0
-    # The rally reaches whatever grips her, as the out-of-combat rally does (#4887):
-    # an Audere talked-down self it holds may change back once Audere ends.
-    reached = rally_target_instance(ally.character_sheet.character)
-    if reached is not None:
-        record_rally_landed(reached)
-    # Apply the designated success condition (Inspired) to the ally.
-    inspired = get_social_maneuver_config().rally_success_condition
-    if inspired is not None:
-        apply_condition(
-            ally.character_sheet.character,
-            inspired,
-            source_character=participant.character_sheet.character,
-            source_description="Rallied in combat.",
-        )
-
-    _grant_free_dig_deeps(participant, ally)
-
-    # Great success: restore morale to ally-side summon opponents.
-    if success_level >= RALLY_GREAT_SUCCESS_LEVEL:
-        _restore_ally_summon_morale(participant, success_level)
-
-    if place_condition is not None:
-        reached_stage = move_one_level(ally.character_sheet, place_condition)
-        if reached_stage is not None:
-            _tell_of_eased_hold(
-                participant, ally, place_condition, reached_stage, rally_result.outcome
+    named = action.rally_resonance
+    kindled_tier = _kindled_tier_of(ally, named) if named else None
+    row = rally_outcome_for(rally_result.outcome, success_level)
+    rallier_character = participant.character_sheet.character
+    if check.holds:
+        rallier_character.msg(
+            apply_rally_to_holds(
+                rallier_character,
+                check.holds,
+                row,
+                name=persona_name_of(ally),
+                outcome_name=rally_outcome_name(rally_result.outcome, success_level),
             )
-
-
-def _place_hold_on(ally: CombatParticipant) -> tuple[ConditionTemplate | None, int]:
-    """The place condition a Rally on ``ally`` moves, and the least difficulty it rolls.
-
-    Reconciles the ally first, so a scene that started after they arrived is honoured. Of two
-    place conditions the worse stage is the one moved. ``(None, 0)`` when they carry none.
-    """
-    from world.magic.services.place_conditions import (  # noqa: PLC0415
-        place_difficulty_floor,
-        reconcile_where_they_stand,
-        strongest_place_instance,
+        )
+    if row.inspires:
+        inspired = get_social_maneuver_config().rally_success_condition
+        if inspired is not None:
+            apply_condition(
+                ally_character,
+                inspired,
+                source_character=rallier_character,
+                source_description="Rallied in combat.",
+            )
+    if row.grants_free_dig_deeps:
+        _grant_free_dig_deeps(participant, ally)
+    if row.restores_summon_morale:
+        _restore_ally_summon_morale(participant, success_level)
+    _surge_rallied_ally(
+        participant,
+        ally,
+        rally_result.outcome,
+        surge_tuning_for(SurgeTriggerKind.RALLIED, warn=False),
+        difficulty,
+        kindled_tier=kindled_tier,
+        resonance=named,
     )
-
-    sheet = ally.character_sheet
-    character = sheet.character
-    reconcile_where_they_stand(sheet)
-    instance = strongest_place_instance(character)
-    if instance is None:
-        return None, 0
-    return instance.condition, place_difficulty_floor(character, instance.condition_id) or 0
-
-
-def _rally_heading(ally: CombatParticipant, outcome: CheckOutcome | None) -> str:
-    """The line that heads what a Rally on ``ally`` tells the rallier, with the result."""
-    heading = RALLY_RESULT_HEADING.format(name=persona_name_of(ally))
-    return heading if outcome is None else f"{heading}: {outcome.name}"
-
-
-def _tell_of_eased_hold(
-    rallier: CombatParticipant,
-    ally: CombatParticipant,
-    place_condition: ConditionTemplate,
-    reached: PlaceStage,
-    outcome: CheckOutcome | None,
-) -> None:
-    """Tell the rallier and the ally which level the Rally moved the ally to (#3771).
-
-    ``tell_condition_change`` sends them once the round's transaction commits, so a
-    rolled-back round says nothing.
-    """
-    from world.magic.constants import PLACE_LINE_GOOD_TONE  # noqa: PLC0415
-    from world.magic.services.place_conditions import (  # noqa: PLC0415
-        rally_eased_lines,
-        tell_condition_change,
-    )
-
-    ally_character = ally.character_sheet.character
-    rallier_character = rallier.character_sheet.character
-    rallier_line, ally_line = rally_eased_lines(
-        persona_name_of(rallier),
-        persona_name_of(ally),
-        ally_character,
-        place_condition,
-        reached,
-    )
-    for line in (_rally_heading(ally, outcome), rallier_line):
-        tell_condition_change(rallier_character, line, tone=PLACE_LINE_GOOD_TONE)
-    tell_condition_change(ally_character, ally_line, tone=PLACE_LINE_GOOD_TONE)
-
-
-def _tell_of_miss(
-    rallier: CombatParticipant,
-    ally: CombatParticipant,
-    outcome: CheckOutcome | None,
-    *,
-    at_a_place: bool,
-) -> None:
-    """Tell the rallier their Rally missed, once the round's transaction commits (#3771).
-
-    A miss against a place condition reads as a place warning, its heading as harm on a
-    Critical Failure.
-    """
-    from django.db import transaction  # noqa: PLC0415
-
-    from world.checks.constants import BOTCH_SUCCESS_LEVEL_MAX  # noqa: PLC0415
-    from world.magic.constants import PLACE_LINE_BAD_TONE, PLACE_LINE_FEED_KIND  # noqa: PLC0415
-
-    character = rallier.character_sheet.character
-    heading = _rally_heading(ally, outcome)
-    if not at_a_place:
-        lines = [heading, RALLY_MISSED_MESSAGE]
-    else:
-        warning = {"type": PLACE_LINE_FEED_KIND}
-        botched = outcome is not None and outcome.success_level <= BOTCH_SUCCESS_LEVEL_MAX
-        headed = {**warning, "tone": PLACE_LINE_BAD_TONE} if botched else warning
-        lines = [(heading, headed), (RALLY_MISSED_MESSAGE, warning)]
-    for line in lines:
-        transaction.on_commit(partial(character.msg, line))
+    _kindle_rallied_resonance(participant, ally, named, rally_result.outcome)
 
 
 def _restore_ally_summon_morale(participant: CombatParticipant, success_level: int) -> None:

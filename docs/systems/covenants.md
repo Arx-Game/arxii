@@ -208,7 +208,7 @@ modules import combat/checks contexts at function level, never the reverse):
 
 - **`constants.py`** — `Situation`/`PerkEffectKind`/`PerkBeneficiary`/`SituationOriginSide`
   `TextChoices`, plus the `SituationParamSpec`/`SITUATION_PARAM_SPECS` contract (#2623,
-  ADR-0154). `Situation` ships 33 values as of #3771 (22 as of #2664, 26 before #5124): slice 1's 9 plus
+  ADR-0154). `Situation` ships 37 values as of #5347 and #3771 (32 as of #5124, 22 as of #2664, 26 before #5124): slice 1's 9 plus
   `CHAMPION_DUEL` (Battle wiring, Task 3), `COMBAT_OPENED_FROM_PARLEY`/`AMBUSH_UNDERWAY`
   (origin-marker addition, Task 4), `ALLY_INTERCEPTED_FOR_ME` (declared-guard, Task 5), and
   `ATTACKER_AFFINITY` (defense-side seam, Task 6; originally Abyssal-only, renamed and
@@ -225,7 +225,13 @@ modules import combat/checks contexts at function level, never the reverse):
   `TARGET_IN_STATE_THEY_CAUSED` (each allows `condition_property` and `count_threshold`),
   `SOMEONE_IN_TROUBLE` (no params) and `MISSION_THEME` (requires `mission_theme`). The
   `SituationRequirementMixin` therefore has seven param columns (`mission_theme` and
-  `enemies_only` are the new ones). #3771 added `PLACE_CHARGED` (no params), which only a kindling
+  `enemies_only` are the new ones). #5347 added four more: `THREAD_TIE_IN_DANGER` (no params; someone she has a
+  thread to is in danger here, a kindling situation), `COVENANT_IN_BAD_SHAPE` (requires `threshold_percent`; the
+  covenant members present are below that percent of their health together, a kindling situation),
+  `TARGET_AFFINITY` (requires `affinity`, allows `threshold_percent`; the target's affinity, read through
+  `entity_affinity`) and `WOUND_SOURCE_AFFINITY` (requires `affinity`; the wound being healed was caused by that
+  affinity, read from `WoundDetails.source_affinity`). `ATTACKER_AFFINITY` reads through `entity_affinity` too, so
+  an NPC opponent's authored affinity counts. #3771 added `PLACE_CHARGED` (no params), which only a kindling
   row can use: it takes its affinity from the resonance being kindled, so it never holds on a vow
   perk, rung or added effect, and those admin pickers leave it out (`KINDLING_ONLY_SITUATIONS`).
   `SITUATION_PARAM_SPECS` (#2623) names, per situation, which of the seven `SituationRequirementMixin`
@@ -1111,7 +1117,6 @@ child lives on the child and reads `self.effect`.
 | an `upgrades` row more limited than its base (`EVERY_CAST` < `ONCE_PER_ROUND` < `ONCE_PER_FIGHT`), which would leave a holder worse off for qualifying | header | `frequency` |
 | context set away from `IN_COMBAT` while saved damage children exist | header | `cast_context` |
 | a damage child on an effect whose `cast_context` is not `IN_COMBAT` | damage child | non-field |
-| an applied condition whose category `alters_behavior` (consent, ADR-4581-A) | applied child | `condition` |
 | removal knobs that mean nothing on a removal row (severity, duration, stack count) off their defaults (`validate_inert_removal_knobs`, shared with `TechniqueRemovedCondition`) | removed child | the knob field |
 | situation parameters the situation does not read, or that it requires (`SituationRequirementMixin.clean`) | header | the parameter field |
 
@@ -1176,9 +1181,12 @@ The other seams in the module:
   before the technique's own removals, so every treatment in the cast runs before any
   removal. SELF is always mapped to the caster. `technique` stays the provenance on
   everything applied. A team-lane condition row ignores the severity and duration bonuses.
-  An applied condition whose category `alters_behavior` is skipped here (and logged), as well
-  as refused in authoring: a category can gain the flag, or a condition can move category,
-  after the row was saved, and consent folding never sees a vow row (ADR-4581-A).
+  An applied condition whose category `alters_behavior` is a nudge (#5347, ADR-5347-C, which
+  partly supersedes ADR-4581-A): it is applied with the rest, then held for the patient when she is
+  another player character (`_hold_nudges`: `ConditionInstance.awaiting_consent` with `is_suppressed`
+  set until she answers `nudge accept` or `nudge decline`, `world/conditions/consent.py`). The heal and every
+  other row land at once, and an NPC or the caster herself gets the nudge at once, for the caster's own vow
+  rows and an ally's alike. Authoring no longer refuses such a condition.
 - `vow_damage_profiles(fired)` pairs each fired row's damage profiles with its
   `damage_bonus`; combat's `_apply_damage` runs them through the same per-target loop as the
   technique's and signature's profiles, the bonus added to the budget right after the weapon
@@ -1259,8 +1267,9 @@ summary with a link to its own page.
   only one kind reads, ADR-4581-A).
 - The five `CovenantRole` switches (`grants_insight`, `reveals_weakness`, `prepares_ground`,
   `calls_out_windups`, `enhances_assessment`) stay code-owned riders and are untouched.
-- Consent folding in `world/magic/services/targeting.py` is untouched: a behavior-altering
-  condition is refused at authoring time (see the rule table), not at cast time.
+- Consent folding in `world/magic/services/targeting.py` is untouched, and it still reads only the caster's own
+  technique and signature rows. A vow row's behavior-altering condition is no longer refused at authoring (#5347,
+  ADR-5347-C); it is applied and held for the patient after the cast (`world/conditions/consent.py`).
 - The perk refactor behind this exposed `VowHolderCandidate`, `vow_holder_candidates`,
   `vow_holder_thread_levels` and `SituationCheck` in `world.covenants.perks.services`.
   `SituationCheck` owns the per-resolution situation-evaluation cache (keyed

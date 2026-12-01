@@ -714,6 +714,10 @@ export interface ActionOutcomeDetail {
   action_interaction_id: number;
   effects: OutcomeEffectRow[];
   power_ledger?: PowerLedger | null;
+  // The cast's power as rows (#5347), the same rows the scene cast panel shows, and their
+  // sum; empty and null when the viewer cannot see the cast's power.
+  power_parts?: { label: string; value: number }[];
+  power_total?: number | null;
   // Clash contributions only (null for non-clash outcomes). `power` mirrors the
   // power_ledger total and is gated to caster/staff; strain_committed and
   // progress_delta tell the strain→power→progress story and are not gated.

@@ -51,6 +51,7 @@ import {
   useDraft,
   useUpdateDraft,
 } from './queries';
+import type { BeforeLeave } from './types';
 import { Stage, STAGE_LABELS } from './types';
 import { getRealmTheme } from './utils';
 import './cg.css';
@@ -94,7 +95,33 @@ export function CharacterCreationPage() {
   }, [shownStage]);
 
   // Track beforeLeave callbacks from stages
-  const beforeLeaveRef = useRef<(() => Promise<boolean>) | null>(null);
+  const beforeLeaveRef = useRef<BeforeLeave | null>(null);
+  // The stage save in flight, so a save started by leaving a field and the save
+  // before Next never run at once.
+  const savingRef = useRef<Promise<boolean> | null>(null);
+
+  const runStageSave = useCallback(async (quiet: boolean) => {
+    if (savingRef.current) await savingRef.current;
+    // Read after the wait: the stage registers a new save when the last one answers.
+    const beforeLeave = beforeLeaveRef.current;
+    if (!beforeLeave) return true;
+    const pending = beforeLeave({ quiet });
+    savingRef.current = pending;
+    try {
+      return await pending;
+    } finally {
+      if (savingRef.current === pending) savingRef.current = null;
+    }
+  }, []);
+
+  // What is typed on a stage is saved when its field is left (#5369). It was saved
+  // only when the stage changed, so a reload before Next lost it.
+  const handleFieldBlur = useCallback(
+    (event: React.FocusEvent<HTMLDivElement>) => {
+      if (event.target.matches('input, textarea, select')) void runStageSave(true);
+    },
+    [runStageSave]
+  );
 
   const isStaff = account?.is_staff ?? false;
   const isLoading = canCreateLoading || draftLoading;
@@ -104,23 +131,16 @@ export function CharacterCreationPage() {
     async (stage: Stage) => {
       if (!draft) return;
 
-      // Check if current stage has unsaved changes
-      // Store callback in local variable to avoid race condition if ref changes during async call
-      const beforeLeave = beforeLeaveRef.current;
-      if (beforeLeave) {
-        const canLeave = await beforeLeave();
-        if (!canLeave) {
-          return;
-        }
-      }
+      // Save what the current stage holds; a refused save keeps the player on it.
+      if (!(await runStageSave(false))) return;
 
       updateDraft.mutate({ draftId: draft.id, data: { current_stage: stage } });
     },
-    [draft, updateDraft]
+    [draft, updateDraft, runStageSave]
   );
 
   // Register/unregister beforeLeave callback
-  const registerBeforeLeave = useCallback((check: () => Promise<boolean>) => {
+  const registerBeforeLeave = useCallback((check: BeforeLeave) => {
     beforeLeaveRef.current = check;
     return () => {
       beforeLeaveRef.current = null;
@@ -270,7 +290,11 @@ export function CharacterCreationPage() {
             onStageSelect={handleStageSelect}
             restartSlot={restartDoor}
           />
-          <div className="chapter-column" id={`chapter-${draft.current_stage}`}>
+          <div
+            className="chapter-column"
+            id={`chapter-${draft.current_stage}`}
+            onBlur={handleFieldBlur}
+          >
             <StageErrorBoundary
               currentStage={draft.current_stage}
               onNavigateToStage={handleStageSelect}

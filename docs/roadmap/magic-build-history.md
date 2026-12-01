@@ -1396,7 +1396,8 @@ Cross-references:
   "#639" entries above for ledger internals.
 - **#766 ledger panel data seam** — the cast-result API payload carries `power_ledger` so
   the full ledger panel has its data source.
-- **#859 immediate ledger surface (DONE)** — the cast dialog renders `PowerLedgerPanel`
+- **#859 immediate ledger surface (DONE; the cast dialog's card was replaced by the power rows,
+  `CastPowerRows`, in #5347)** — the cast dialog renders `PowerLedgerPanel`
   straight from the immediate-cast response (`CastResponse.result.power_ledger`), and
   standalone ACTION cards (`PoseUnit` State 3, scene *and* combat) carry a chip-expand
   affordance that lazily fetches the caster-gated `action-outcome-details` for that one
@@ -1754,7 +1755,7 @@ The deferred items above, ordered by recommended sequence with rationale and own
 The combat **Clash** mechanic (see `docs/roadmap/combat.md` → "Clash of Wills") is now
 **SHIPPED** on branch `clash-design`. As designed, it reuses the same `AffinityInteraction`
 rows and `ResonanceEnvironmentConfig` tuning from this section — `affinity_tilt` in
-`src/world/combat/clash.py` applies the directed RPS matrix to each round's PC progress
+`src/world/combat/clash.py` (removed by #5347, ADR-5347-B, in favour of the affinity edge) applied the directed RPS matrix to each round's PC progress
 delta without authoring any parallel opposition table.
 
 ### Strain mechanism (breadcrumb — Clash is the v1 consumer)

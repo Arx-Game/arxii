@@ -20,3 +20,16 @@ class ObservedConditionFilter(django_filters.FilterSet):
     class Meta:
         model = ConditionInstance
         fields = ["target_id"]
+
+
+class OwnConditionFilter(django_filters.FilterSet):
+    """Filter for a character's own conditions list.
+
+    ``awaiting_consent=true`` lists the nudges held for the bearer's answer (#5347).
+    """
+
+    awaiting_consent = django_filters.BooleanFilter(field_name="awaiting_consent")
+
+    class Meta:
+        model = ConditionInstance
+        fields = ["awaiting_consent"]

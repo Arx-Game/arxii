@@ -595,8 +595,8 @@ actions, backends, and service functions.
     leading resonance, and an unknown resonance or one the character does not hold is refused
     in words (`commands/utils/held_resonance.py`, the one lookup `imbue
     resonance=` share) with nothing charged. A standalone `combat pull <tier>=<thread>[:<resonance>][,...]`
-    reads the same way. `resonance=` names the resonance a burn comes from (it must be one of
-    the payers; formerly the resonance to spend from); `tier=` is 1, 2, or 3
+    reads the same way. `stoke=<resonance>:<points>[,...]` names each resonance the burn
+    takes from (players read "stoke"; `resonance=` is refused); `tier=` is 1, 2, or 3
     (default 1). Effects that don't apply to the current context are silently applied as
     far as they fit; the declaration is refused without charge only if none apply
     (inert-effect rule).
@@ -680,11 +680,10 @@ actions, backends, and service functions.
   with no `with` clause; `CmdStrike` (key `strike`) is the same subverb as a top-level verb,
   the one exception to the namespacing above, because the Strike is every character's basic
   attack (the demo's telnet screen types `strike bandit with rapier`).
-  `steady [on|off]` (#4802) sets the caller's steady plan beside `dodge`: it dispatches
-  `SteadyPlanAction` (key `combat_steady`). Turning it on needs the steadying capability
-  above its baseline and otherwise answers "Nothing you have lets you steady an ally.";
-  turning it off needs nothing. The plan holds for the rest of the fight until turned off. A stray word prints "Usage: combat steady [on|off]." and
-  changes nothing. **Compulsion warning (#4802):** when a declare command (`_CombatCommandMixin`
+  `rally <ally>[=<resonance>]` and the top-level `rally <name>` reach the one Rally action
+  (key `rally`, #5353): in a fight it declares the round's Rally, which also steadies a
+  compelled ally (there is no steady plan any more, ADR-5347-D); outside a fight it rolls at
+  once. **Compulsion warning (#4802):** when a declare command (`_CombatCommandMixin`
   in `commands/combat.py`) lands a round action that goes against the caller's compulsion, it
   prints one line before the usual confirmation: `Against <condition>: <check> check,
   difficulty <n>. If it fails, you attack instead.` (`world.combat.compulsion.compulsion_warning`).
@@ -904,8 +903,8 @@ actions, backends, and service functions.
   test_manageroom_command.py` keeps only the `room/aura` resonance parse checks (magic
   ground). A new `room` switch gets its lines in that journey module.
 - **`kindled_resonances.py`** (#5124): `CmdKindledResonances` (`resonances`, separate from the
-  bare `resonance` balances command) prints each held resonance with its affinity and "Kindled,
-  blazing" or "Not kindled", then the reasons, from `kindled_resonances_now`. Never a number. Since
+  bare `resonance` balances command) prints each held resonance with its affinity and the strength
+  word alone ("Blazing") or "Not kindled", then the reasons, from `kindled_resonances_now`. Never a number. Since
   #5177 it also refreshes the character's impulses (`refresh_impulses_for_character`) and lists them
   after a blank line ("Intrusive Thoughts: Ruin - here now", the reasons, the resonance's impulse words).
 - **`reflection.py`** (#5124, #5177): `CmdReflect` (`reflect`) lists what a character can reflect on, the

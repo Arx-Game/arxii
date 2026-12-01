@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Swords, ChevronDown, ChevronUp, Sparkles } from 'lucide-react';
 import type { ActionResultData, AnimaRecoveryData } from '../actionTypes';
+import { getOutcomeTextColor } from '../lib/outcomeColor';
+import { ContainmentPanel } from './ContainmentPanel';
 
 interface Props {
   content: string;
@@ -84,15 +86,6 @@ function getOutcomeColor(outcome: string | null | undefined): string {
   return 'border-l-blue-500';
 }
 
-function getOutcomeTextColor(outcome: string | null | undefined): string {
-  if (!outcome) return '';
-  const lower = outcome.toLowerCase();
-  if (lower.includes('success') || lower.includes('triumph')) return 'text-green-400';
-  if (lower.includes('fail') || lower.includes('disaster')) return 'text-red-400';
-  if (lower.includes('partial') || lower.includes('mixed')) return 'text-yellow-400';
-  return '';
-}
-
 // ---------------------------------------------------------------------------
 // Anima Recovery Panel
 // ---------------------------------------------------------------------------
@@ -165,6 +158,8 @@ export function ActionResult({ content, actionKey, techniqueName, outcome, resul
                 )}
               </div>
             )}
+
+            <ContainmentPanel technique={techniqueInfo} />
 
             {result.anima_recovery && <AnimaRecoveryPanel data={result.anima_recovery} />}
 

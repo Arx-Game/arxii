@@ -9,6 +9,8 @@ from typing import TYPE_CHECKING
 
 from django.db import models
 
+from world.conditions.constants import BreakFreeOutcome
+
 if TYPE_CHECKING:
     from django.db.models import Q
     from evennia.objects.models import ObjectDB
@@ -70,15 +72,6 @@ class AdvancementOutcome(models.TextChoices):
     NO_CHANGE = "NO_CHANGE", "No stage change"
     HELD = "HELD", "Threshold crossed but resist check passed"
     ADVANCED = "ADVANCED", "Stage advanced"
-
-
-class BreakFreeOutcome(models.TextChoices):
-    """Outcome label for a break-free attempt (#2706)."""
-
-    SHATTERED = "shattered", "Condition removed entirely"
-    WEAKENED = "weakened", "Severity reduced"
-    HELD = "held", "No change"
-    STRENGTHENED = "strengthened", "Condition grew stronger"
 
 
 @dataclass(frozen=True)
@@ -167,6 +160,9 @@ class AppliedConditionResult:
     severity_applied: int
     duration_rounds: int | None
     success: bool
+    # The row the apply wrote, None when it did not land. A vow nudge is held for its
+    # bearer's consent through this row (#5347).
+    instance: "ConditionInstance | None" = None
 
 
 @dataclass(frozen=True)
@@ -409,11 +405,25 @@ class CompulsionActionCost:
 
 
 @dataclass(frozen=True)
+class ForcedBurnBand:
+    """What one resist outcome forces into a cast under a resonance compulsion (#5347)."""
+
+    outcome_name: str
+    forced_burn_percent: int
+
+
+@dataclass(frozen=True)
 class CompulsionSummary:
     """A character's compulsion and what each costed action asks of them (#4802).
 
     ``attack_target_name`` is who the compulsion would strike as things stand, set by a
-    caller that knows the fight; None when it would strike nobody.
+    caller that knows the fight; None when it would strike nobody. ``wants`` is the
+    ``CompulsionWant`` value. ``forced_burn_bands`` lists the outcomes that force part of her
+    burn reach into a cast, worst outcome last (#5347); empty when none does.
+    ``resonance_name`` is the resonance a resonance compulsion presses (None for any other
+    want, or when none has been laid yet). The ``break_free_*`` fields say how the bearer can
+    shake the condition off: the mode value, the check's name and its difficulty in points
+    (both None when the condition cannot be shaken off).
     """
 
     condition_name: str
@@ -421,3 +431,9 @@ class CompulsionSummary:
     check_name: str
     attack_target_name: str | None
     against: list[CompulsionActionCost]
+    wants: str = ""
+    forced_burn_bands: list[ForcedBurnBand] = field(default_factory=list)
+    resonance_name: str | None = None
+    break_free_mode: str = ""
+    break_free_check_name: str | None = None
+    break_free_difficulty: int | None = None

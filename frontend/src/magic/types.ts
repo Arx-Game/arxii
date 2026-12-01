@@ -195,6 +195,21 @@ export type ThreadPayerPreview = components['schemas']['ThreadPayerPreview'];
 /** Burn numbers on a pull preview (#4736); null when the preview named no technique. */
 export type BurnPreview = components['schemas']['BurnPreview'];
 
+/** One resonance's row in the burn preview (#5347). */
+export type BurnPartPreview = components['schemas']['BurnPartPreview'];
+
+/** One resonance burned into a cast, and how many points of it (#5347). */
+export type BurnPartRequest = components['schemas']['BurnPartRequestRequest'];
+
+/** The safe amount of the Abyss and the surplus past it (#5347). */
+export type SafeAmount = components['schemas']['SafeAmount'];
+
+/** The cast's power line by line, with its total (#5347). */
+export type CastPowerPreview = components['schemas']['CastPowerPreview'];
+
+/** One line of the power preview (#5347). */
+export type PowerPreviewLine = components['schemas']['PowerPreviewLine'];
+
 // ---------------------------------------------------------------------------
 // Teaching Offer accept
 //

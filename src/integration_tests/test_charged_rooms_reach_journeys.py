@@ -12,7 +12,6 @@ from what the code returns.
 
 from __future__ import annotations
 
-import re
 from typing import ClassVar
 
 from django.test import override_settings, tag
@@ -23,12 +22,12 @@ from actions.models import ActionEnhancement
 from evennia_extensions.factories import RoomProfileFactory
 from integration_tests.test_cast_resonance_journeys import _author_a_tier_one_pull, _strand_on
 from integration_tests.test_charged_rooms_journeys import (
-    ADDED,
     BREAK_FREE_SPENT,
     CARD_ADDS,
     CARD_DANGEROUS,
     CARD_FORTIFIED,
     CARD_HARMS,
+    FORCED,
     HARMED,
     PRIMAL_WARNING,
     RALLY_MISSED,
@@ -306,7 +305,9 @@ class PayingASocialPullInAPlace(_AbyssalPlace):
         self.assertEqual(self.health(orrin), 40)
         self.assertEqual(self.fatigue(orrin) - before, 3)
 
-    def test_a_primal_pull_on_a_celestial_cast_adds_the_abyss_to_that_cast(self) -> None:
+    def test_a_primal_pull_on_a_celestial_cast_forces_the_abyss_into_that_cast(self) -> None:
+        """The pull's roll is the cast's roll for its affinity: its failed second stage forces
+        the place's Dread into the Celestial cast as a burn part (#5347)."""
         orrin = self.orrin_here
         self.cast_resisting(orrin, self.briar, "Critical Failure")
         thread = self.thread_paid_by(self.yearning)
@@ -316,26 +317,11 @@ class PayingASocialPullInAPlace(_AbyssalPlace):
 
         self.accepted(asked)
 
-        # A social action's answer shows no power ledger, and the amount is an example in
-        # the spec, so only that the line names one above nothing is held.
-        (power,) = [
-            int(match.group(1))
-            for line in self.heard(orrin, since)
-            if (match := re.fullmatch(r"Your cast is stronger: \+(\d+) power\.", line))
-        ]
-        gained = self.corruption(orrin) - corrupted
-        self.assertGreater(power, 0)
-        self.assertGreater(gained, 0)
-        # The pull's roll draws the Abyss; the Celestial cast rolls its own first stage.
-        expected = [
-            *resisted(
-                "Failure",
-                ADDED,
-                f"Your cast is stronger: +{power} power.",
-                f"You gain {gained} corruption.",
-            ),
-            *resisted("Failure", UNCHANGED_GRACE),
-        ]
+        told = self.heard(orrin, since)
+        self.assertIn(FORCED, told)
+        self.assertGreater(self.corruption(orrin) - corrupted, 0)
+        # The pull's roll forces the Abyss; the Celestial cast rolls its own first stage.
+        expected = [*resisted("Failure"), *resisted("Failure", UNCHANGED_GRACE)]
         self.assertPlaceLines(orrin, since, expected)
         self.assertEqual(self.health(orrin), 50)
 

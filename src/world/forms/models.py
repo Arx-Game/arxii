@@ -636,6 +636,18 @@ class AlternateSelf(SharedMemoryModel):
         ),
     )
 
+    assumption_act = models.ForeignKey(
+        "arxii.CompromiseActType",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+        help_text=(
+            "What choosing to become this self pays into her aura, through the normal gain. "
+            "Blank pays nothing. A change forced on her, such as a moon, never pays."
+        ),
+    )
+
     revert_kind = models.CharField(
         max_length=20,
         choices=AlternateSelfRevertKind.choices,

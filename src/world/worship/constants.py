@@ -206,6 +206,9 @@ PASSIVE_DEED_SOURCES: frozenset[str] = frozenset(
         # #5177: a Sinner is paid when their Sineater succumbs or falls, without acting.
         GainSource.SUCCUMB_BONUS,
         GainSource.SINEATER_FALL,
+        # #5347: a surplus's infection and a condition's push are not a character's action.
+        GainSource.SURPLUS_INFECTION,
+        GainSource.CONDITION_EFFECT,
     }
 )
 

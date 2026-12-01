@@ -77,6 +77,8 @@ function makePreviewResponse(overrides: Partial<PullPreviewResponse> = {}): Pull
     resolved_effects: [],
     per_thread: [],
     burn: null,
+    safe: null,
+    power: null,
     ...overrides,
   };
 }

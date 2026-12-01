@@ -170,9 +170,17 @@ class FoundationalCapability:
 
 
 class CompulsionWant(models.TextChoices):
-    """What a compulsion drives its bearer to do (#4802). Today only one want exists."""
+    """What a compulsion drives its bearer to do (#4802, #5347)."""
 
     ATTACK_OPPONENT = "attack_opponent", "Attack an opponent"
+    WORK_RESONANCE = "work_resonance", "Work a resonance into her magic"
+
+
+class ResonanceEffectAction(models.TextChoices):
+    """What a ``ConditionResonanceEffect`` does to its bearer once, when it takes hold (#5347)."""
+
+    PUSH_AURA = "push_aura", "Push into aura"
+    ACCRUE_CORRUPTION = "accrue_corruption", "Accrue corruption"
 
 
 class CompulsionForbidden(models.TextChoices):
@@ -185,6 +193,20 @@ class CompulsionForbidden(models.TextChoices):
     PARLEY = "parley", "Parley"
     LEAVE = "leave", "Leave the encounter"
     REVERT_FORM = "revert_form", "Revert form"
+
+
+class BreakFreeOutcome(models.TextChoices):
+    """What a Break Free result does to the condition's severity (#2706, #5353).
+
+    The outcome rows staff author (``BreakFreeOutcomeAward``, and a Compulsion's resist
+    bands) pick one per roll outcome; ``severity_amount`` says how far Weakened eases and
+    Strengthened worsens.
+    """
+
+    SHATTERED = "shattered", "Free: the condition ends"
+    WEAKENED = "weakened", "Eases: severity goes down"
+    HELD = "held", "Holds: no change"
+    STRENGTHENED = "strengthened", "Worsens: severity goes up"
 
 
 class CompulsionResult(models.TextChoices):
@@ -230,3 +252,17 @@ class SpendNarration(models.TextChoices):
     FULL = "full", "Authored line, else plain line"
     AUTHORED_ONLY = "authored_only", "Authored line only"
     NONE = "none", "Nothing"
+
+
+class NudgeSource(models.TextChoices):
+    """What in a cast offered a held behaviour-changing condition (#5347).
+
+    Every behaviour-changing condition a cast lands on another player character is held for
+    her answer, whichever part of the cast carried it: the technique's own applied
+    conditions, the caster's signature bonus, or a vow perk's added effect. The offer line
+    names which one, so a charm from a technique does not read as a vow perk's offer.
+    """
+
+    TECHNIQUE = "technique", "The technique itself"
+    SIGNATURE = "signature", "The caster's signature"
+    VOW = "vow", "A vow perk"

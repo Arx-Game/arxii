@@ -1,8 +1,8 @@
 """The share of a cast's corruption a caster takes, by how Abyssal she is (#5231).
 
-The step lookup is read at its boundary here, which no journey can probe: with the starting
-numbers (light part 10, full from an Abyssal share of 50) a caster at 49.99 takes a tenth and
-one at exactly 50 takes all of it.
+The curve is read at its boundary here, which no journey can probe: with the starting numbers
+(light part 10, ratio 50, switch at an Abyssal share of 50) a caster at 49.99 takes 24 percent
+and one at exactly 50 takes her share, 50 percent (#5347).
 """
 
 from decimal import Decimal
@@ -35,8 +35,8 @@ class TestCastCorruptionPart(TestCase):
         set_aura_split(aura, celestial="0", primal=primal, abyssal=abyssal)
         return sheet
 
-    def test_the_light_part_below_the_line_and_all_of_it_from_the_line(self) -> None:
-        for abyssal, expected in (("49.99", 10), ("50.00", 100), ("80", 100)):
+    def test_the_ratio_below_the_line_and_the_share_itself_from_the_line(self) -> None:
+        for abyssal, expected in (("49.99", 24), ("50.00", 50), ("80", 80)):
             with self.subTest(abyssal=abyssal):
                 sheet = self._caster_with_abyssal_share(abyssal)
                 self.assertEqual(cast_corruption_part(sheet, self.config), expected)

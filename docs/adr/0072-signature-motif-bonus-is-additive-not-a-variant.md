@@ -48,13 +48,12 @@ technique, not a new form of it.
 
 3. The bonus's conditions apply through the SAME `apply_technique_conditions` seam
    (via the optional `applied_condition_rows` param added in #1582) — no parallel
-   condition-apply path. Because those conditions land on the resolved target, the
-   consent decision (`technique_alters_behavior` / `cast_requires_consent`,
-   `services/targeting.py`) MUST include the caster's active signature bonus's
-   behavior-altering conditions (ADR-0024) — a benign technique signed with a
-   behavior-altering bonus is consent-gated exactly as if the technique carried that
-   condition; a non-behavior-altering signature condition (Entangled) stays
-   consent-free. The cast routes thread `caster=` into the predicate.
+   condition-apply path. Because those conditions land on the resolved target, a
+   behavior-altering one needs its bearer's consent (ADR-0024) exactly as if the
+   technique carried it. *Superseded in part by ADR-5347-C (2026-11-30):* the consent is
+   no longer a pre-cast gate on the whole cast (`technique_alters_behavior` /
+   `cast_requires_consent` are gone); the condition lands held on another player
+   character until she answers, offered as the signature's, and the cast resolves at once.
 
 4. The bonus's `flat_intensity_delta` folds into the resolved cast intensity via
    `signature_intensity_delta(character, technique)` added to `use_technique(power_intensity_bonus=…)`.

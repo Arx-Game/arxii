@@ -45,6 +45,25 @@ describe('cgRecord', () => {
     expect(value(draft, 'Family')).toBe('Thrax');
   });
 
+  it('writes the family particle into the name and leaves it off the Family row (#5369)', () => {
+    const family = {
+      id: 9,
+      name: 'Valeweep',
+      born_particle: 'arn',
+      taken_in_particle: '',
+    } as NonNullable<typeof mockEmptyDraft.family>;
+    const draft = {
+      ...mockEmptyDraft,
+      draft_data: { first_name: 'Ysolde' },
+      surname: 'Valeweep',
+      family,
+    };
+    expect(value(draft, 'Name')).toBe('Ysolde arn Valeweep');
+    expect(value(draft, 'Family')).toBe('Valeweep');
+    // A surname that is not the family's (a new family, a drawn card) wears no particle.
+    expect(value({ ...draft, surname: 'Thrax' }, 'Name')).toBe('Ysolde Thrax');
+  });
+
   it('calls the row "Surname" on a route with no family, and fills it from the drawn card', () => {
     const noFamily = {
       ...mockEmptyDraft,

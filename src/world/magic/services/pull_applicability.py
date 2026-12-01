@@ -75,7 +75,6 @@ def compute_thread_applicability(
     - WRONG_AFFINITY: requires an affinity on Technique (not yet modelled).
     - ANCHOR_TARGET_NOT_PRESENT: requires scene-presence query.
     - PREREQUISITE_UNMET: requires prerequisite evaluation infrastructure.
-    - LOCATION_MISMATCH: requires room-property query at action time.
     - THREAD_RETIRED: filtered out by the queryset below; never returned.
     """
     threads = (

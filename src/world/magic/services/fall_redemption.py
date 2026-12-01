@@ -32,6 +32,7 @@ from world.magic.services.conversion import (
     convert_resonance,
     get_fall_redemption_config,
 )
+from world.magic.services.earn_scaling import crowded_aura_percent
 from world.magic.services.resonance import grant_resonance
 
 if TYPE_CHECKING:
@@ -188,7 +189,11 @@ def _perform_fall(
         )
         raise FallEligibilityError(msg) from exc
     conversion_type = ConversionType(pair.conversion_type)
-    multiplier = pair.conversion_multiplier
+    # A crowded aura slows what the ceremony gives, by how much of the target affinity she
+    # holds (#5347, call 52). Nothing is taken from her (rule 32a).
+    multiplier = (
+        pair.conversion_multiplier * crowded_aura_percent(character_sheet, target_affinity) / 100
+    )
 
     # Perform the conversion
     result = convert_resonance(

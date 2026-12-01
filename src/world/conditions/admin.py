@@ -13,6 +13,8 @@ from world.conditions.inspection import (
     inspect_condition_template,
 )
 from world.conditions.models import (
+    ApplicationResistAward,
+    BreakFreeOutcomeAward,
     BreathHoldConfig,
     BreathHoldDurationAward,
     CapabilityType,
@@ -29,8 +31,10 @@ from world.conditions.models import (
     ConditionInstance,
     ConditionModifierEffect,
     ConditionResistanceModifier,
+    ConditionResonanceEffect,
     ConditionStage,
     ConditionStageOnEntry,
+    ConditionStruggleBand,
     ConditionTemplate,
     ControlLossBand,
     ControlLossTrigger,
@@ -38,6 +42,7 @@ from world.conditions.models import (
     DamageType,
     HazardResponseState,
     PenetrationOutcomeFactor,
+    RallyOutcomeAward,
     SettleConfig,
     TreatmentTemplate,
 )
@@ -147,6 +152,15 @@ class ConditionDamageOverTimeInline(admin.TabularInline):
     autocomplete_fields = ["damage_type", "stage"]
 
 
+class ConditionResonanceEffectInline(admin.TabularInline):
+    """Resonance a condition (or one stage) pays once, after it has held (#5347)."""
+
+    model = ConditionResonanceEffect
+    extra = 0
+    verbose_name_plural = "Resonance effects"
+    autocomplete_fields = ["resonance", "stage"]
+
+
 class ConditionDamageInteractionInline(admin.TabularInline):
     model = ConditionDamageInteraction
     formset = OneRowPerFormSet
@@ -169,7 +183,20 @@ class CompulsionInline(admin.StackedInline):
 
     model = Compulsion
     extra = 0
-    autocomplete_fields = ["check_type"]
+    autocomplete_fields = ["check_type", "resonance"]
+
+
+class ConditionStruggleBandInline(admin.TabularInline):
+    """What each struggle outcome does to this condition (#5347): its Break Free result and
+    the share of her reach a failed resist forces into a cast. A place condition's rows are
+    authored here; none falls back to the general rows, or for a place condition to its own
+    rule."""
+
+    model = ConditionStruggleBand
+    formset = OneRowPerFormSet
+    extra = 0
+    verbose_name_plural = "Struggle outcomes"
+    autocomplete_fields = ["outcome"]
 
 
 # =============================================================================
@@ -302,7 +329,15 @@ class ConditionTemplateAdmin(admin.ModelAdmin):
                     "break_free_mode",
                     "break_free_check_type",
                     "break_free_difficulty_tenths",
+                    "break_free_tenths_per_severity",
                 ],
+                "description": (
+                    "'No break-free' means it cannot be shaken off and no nudge is felt. "
+                    "The difficulties are authored in tenths of one level's width; the "
+                    "second adds that much per point of severity, so a stronger hold is "
+                    "harder to break. What each result does to severity is set on the "
+                    "Break Free outcome rows, or on the Compulsion's bands."
+                ),
             },
         ),
         (
@@ -419,6 +454,8 @@ class ConditionTemplateAdmin(admin.ModelAdmin):
         ConditionResistanceModifierInline,
         ConditionDamageDealtModifierInline,
         ConditionDamageOverTimeInline,
+        ConditionResonanceEffectInline,
+        ConditionStruggleBandInline,
         ConditionDamageInteractionInline,
         ConditionConditionInteractionInline,
     ]
@@ -460,6 +497,7 @@ class ConditionStageAdmin(admin.ModelAdmin):
     list_filter = ["condition"]
     search_fields = ["name", "condition__name"]
     autocomplete_fields = ["condition", "resist_check_type", "properties"]
+    inlines = [ConditionResonanceEffectInline]
 
     @admin.display(boolean=True, description="Has Thumbnail")
     def has_thumbnail(self, obj):
@@ -704,6 +742,39 @@ class BreathHoldDurationAwardAdmin(admin.ModelAdmin):
     list_select_related = ["outcome_tier"]
 
 
+@admin.register(BreakFreeOutcomeAward)
+class BreakFreeOutcomeAwardAdmin(admin.ModelAdmin):
+    """What each Break Free outcome does to the condition's severity (#5353)."""
+
+    list_display = ["outcome_tier", "result", "severity_amount"]
+    list_select_related = ["outcome_tier"]
+
+
+@admin.register(RallyOutcomeAward)
+class RallyOutcomeAwardAdmin(admin.ModelAdmin):
+    """What each Rally outcome does, in a scene or a fight (#5353, #5354)."""
+
+    list_display = [
+        "outcome_tier",
+        "lands",
+        "break_free_bonus",
+        "breaks_free_now",
+        "severity_ease",
+        "inspires",
+        "grants_free_dig_deeps",
+        "restores_summon_morale",
+    ]
+    list_select_related = ["outcome_tier"]
+
+
+@admin.register(ApplicationResistAward)
+class ApplicationResistAwardAdmin(admin.ModelAdmin):
+    """How much of a condition lands at each outcome of its resist roll (#5353)."""
+
+    list_display = ["outcome_tier", "lands_percent"]
+    list_select_related = ["outcome_tier"]
+
+
 @admin.register(SettleConfig)
 class SettleConfigAdmin(admin.ModelAdmin):
     """Singleton (pk=1): how out-of-combat time settles round-based effects (#4120)."""
@@ -791,8 +862,9 @@ class CompulsionResistBandInline(admin.TabularInline):
 
 @admin.register(Compulsion)
 class CompulsionAdmin(admin.ModelAdmin):
-    list_display = ["condition", "wants", "check_type", "base_difficulty_level"]
-    autocomplete_fields = ["condition", "check_type"]
+    list_display = ["condition", "wants", "resonance", "check_type", "base_difficulty_level"]
+    list_select_related = ["condition", "resonance", "check_type"]
+    autocomplete_fields = ["condition", "check_type", "resonance"]
     inlines = [CompulsionForbiddenActionInline, CompulsionResistBandInline]
 
 

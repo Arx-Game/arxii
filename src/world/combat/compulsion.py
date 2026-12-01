@@ -46,10 +46,12 @@ from world.conditions.constants import CompulsionForbidden, CompulsionResult
 from world.conditions.control_loss import (
     active_compulsion,
     active_compulsions_for,
+    active_resonance_compulsion,
     compulsion_difficulty,
     compulsion_summary_for,
     display_name_of,
     forbidden_rows_for,
+    pressed_resonance_name,
 )
 from world.conditions.types import CompulsionOption, CompulsionSummary
 
@@ -355,6 +357,22 @@ def _summary_options() -> list[CompulsionOption]:
     ]
 
 
+def _pressed_resonance_name(
+    participant: CombatParticipant,
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - the participant's own character
+    compulsion: Compulsion,
+) -> str | None:
+    """The resonance the participant's nudge presses, named for her card (#5347).
+
+    Corruption's Compulsion names none itself, so it reads the one laid in the room's live
+    scene, falling back to the encounter's own, as the cast's forced burn does.
+    """
+    from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
+
+    scene = get_active_scene(character.location) or participant.encounter.scene
+    return pressed_resonance_name(compulsion, character, scene)
+
+
 def compulsion_summary(
     participant: CombatParticipant,
     active_instances: Sequence[ConditionInstance] | None = None,
@@ -369,7 +387,17 @@ def compulsion_summary(
         return None
     found = active_compulsion(character, active_instances)
     if found is None:
-        return None
+        # A compulsion that wants a resonance worked into her magic costs no declared action:
+        # its card carries the want and the bands that force a burn (#5347).
+        found = active_resonance_compulsion(character, active_instances)
+        if found is None:
+            return None
+        return compulsion_summary_for(
+            character,
+            [],
+            found=found,
+            resonance_name=_pressed_resonance_name(participant, character, found[0]),
+        )
     opponent = _first_active_opponent(participant)
     technique = compulsion_technique_for(participant.character_sheet)
     target = opponent.name if opponent is not None and technique is not None else None
@@ -461,10 +489,14 @@ def _resist(
     """
     from world.checks.services import perform_check_with_modifiers  # noqa: PLC0415
     from world.combat.services.reactions import try_steady  # noqa: PLC0415
+    from world.conditions.services import struggle_situation  # noqa: PLC0415
 
     character = participant.character_sheet.character
     first = perform_check_with_modifiers(
-        character, compulsion.check_type, target_difficulty=difficulty
+        character,
+        compulsion.check_type,
+        target_difficulty=difficulty,
+        situation_ctx=struggle_situation(character),
     )
     name = _name(participant)
     _tell_room(
@@ -493,23 +525,20 @@ def _resist(
 
 
 def _steady_line(steady: SteadyResult, *, name: str, difficulty: int) -> str:
-    """The steady round line, from what the steadying did: its bonus, roll and anima paid.
+    """The steady round line, from what the rally's steadying did: bonus, roll, anima paid.
 
-    "Tomas steadies Mira (+6). Resist compulsion vs 36: Success. Tomas spends 4 anima;
-    their next reaction this round is harder." With nothing paid the spend is left out.
+    "Tomas's rally steadies Mira (+6). Resist compulsion vs 36: Success. Tomas spends 4
+    anima." With nothing paid the spend is left out.
     """
     steadier = _name(steady.steadier)
     roll = steady.check_result
     line = (
-        f"{steadier} steadies {name} ({steady.bonus:+d}). "
+        f"{steadier}'s rally steadies {name} ({steady.bonus:+d}). "
         f"{roll.check_type.name} vs {difficulty}: {_outcome_name(roll)}."
     )
     if steady.anima_paid:
-        return (
-            f"{line} {steadier} spends {steady.anima_paid} anima; "
-            "their next reaction this round is harder."
-        )
-    return f"{line} {steadier}'s next reaction this round is harder."
+        return f"{line} {steadier} spends {steady.anima_paid} anima."
+    return line
 
 
 def _apply_band(

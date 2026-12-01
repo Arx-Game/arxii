@@ -37,6 +37,8 @@ Character creation is a multi-stage process that guides players through creating
    budget is `STAT_CREATION_BUDGET`, 350, plus net bonuses (#5223, owner ruling 2026-11-20:
    "let's make the budget 350, so 110 starts unspent"): the default spread of twelve at 20
    uses 240, every point has to be placed, and a stat stays within 10 to 50 in steps of 10.
+   A card's bonus or penalty moves the budget in whole stat points, rounded toward zero
+   (#5369: +15 adds 10, -7 takes nothing; floor division had taken 10 for a -7).
    Until #5223 the budget was the default spread itself, with nothing to place
 8. **Appearance** - Age, birthday, height, build, form traits (hair/eye color, etc.); its
    offered distinctions in authored sections (`AppearanceSection`, #3709); and the feature

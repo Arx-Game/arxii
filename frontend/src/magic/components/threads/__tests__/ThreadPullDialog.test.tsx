@@ -302,6 +302,8 @@ describe('ThreadPullDialog', () => {
       capped_intensity: false,
       resolved_effects: [],
       burn: null,
+      safe: null,
+      power: null,
       per_thread: perThread,
     });
     const pyre = (flamevein: number) => ({

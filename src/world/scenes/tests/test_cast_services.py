@@ -5,8 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.core.exceptions import ValidationError
-from django.test import TestCase, tag
-from django.utils import timezone
+from django.test import TestCase
 from evennia import create_object
 
 from actions.factories import ActionTemplateFactory
@@ -72,11 +71,10 @@ from world.scenes.cast_services import (
     create_cast_outcome_pose,
     derive_cast_difficulty,
     request_technique_cast,
-    resolve_accepted_cast,
 )
 from world.scenes.constants import InteractionMode, RoundStatus
 from world.scenes.factories import PersonaFactory, SceneFactory
-from world.scenes.models import Interaction, Persona, Scene
+from world.scenes.models import Persona, Scene
 from world.scenes.services import active_persona_for_sheet
 from world.scenes.tests.cast_test_helpers import (
     CastScenarioMixin,
@@ -247,8 +245,11 @@ class TestRequestTechniqueCastRouting(CastScenarioMixin):
         self.assertEqual(cast.request.status, ActionRequestStatus.RESOLVED)
         self.assertEqual(cast.request.strain_commitment, 3)
 
-    def test_benign_cast_at_other_pc_is_pending(self) -> None:
-        """Benign behavior-altering technique aimed at another PC → PENDING consent request."""
+    def test_a_charm_cast_at_another_pc_resolves_at_once(self) -> None:
+        """A behaviour-changing technique aimed at another PC resolves now (#5347).
+
+        The cast never waits for her consent; only the condition is held on her.
+        """
         technique = make_benign_castable_technique()
         attach_behavior_altering_condition(technique)
         grant_technique(self.initiator, technique)
@@ -260,8 +261,8 @@ class TestRequestTechniqueCastRouting(CastScenarioMixin):
             technique=technique,
         )
 
-        self.assertEqual(cast.request.status, ActionRequestStatus.PENDING)
-        self.assertIsNone(cast.result)
+        self.assertEqual(cast.request.status, ActionRequestStatus.RESOLVED)
+        self.assertIsNotNone(cast.result)
         self.assertIsNone(cast.encounter)
 
     def test_hostile_cast_at_other_pc_seeds_encounter(self) -> None:
@@ -407,139 +408,6 @@ class TestCreateCastOutcomePoseLedgerClause(TestCase):
         )
 
 
-class TestRespondToActionRequestStandaloneCast(CastScenarioMixin):
-    """respond_to_action_request accept/deny paths for a PENDING standalone technique cast.
-
-    A benign technique aimed at another PC creates a PENDING SceneActionRequest
-    (no action_template, no action_key). Accepting it should resolve the cast
-    pipeline, set status=RESOLVED, and author a Narrator OUTCOME pose.
-    Denying it should set status=DENIED with no OUTCOME pose created.
-    """
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        cls.initiator = cls.caster
-
-    def _make_pending_standalone_request(self) -> SceneActionRequest:
-        """Create a PENDING standalone cast request via request_technique_cast.
-
-        Uses a behavior-altering condition so the technique requires consent, routing
-        to PENDING rather than immediate resolution.
-        """
-        technique = make_benign_castable_technique()
-        attach_behavior_altering_condition(technique)
-        grant_technique(self.initiator, technique)
-        cast = request_technique_cast(
-            scene=self.scene,
-            initiator_persona=self.initiator,
-            target_persona=self.target,
-            technique=technique,
-        )
-        return cast.request
-
-    def test_accept_standalone_cast_returns_result(self) -> None:
-        """ACCEPT on a pending standalone cast returns an EnhancedSceneActionResult."""
-        req = self._make_pending_standalone_request()
-
-        result = respond_to_action_request(
-            action_request=req,
-            decision=ConsentDecision.ACCEPT,
-        )
-
-        self.assertIsNotNone(result)
-        self.assertIsInstance(result, EnhancedSceneActionResult)
-
-    def test_accept_standalone_cast_sets_resolved(self) -> None:
-        """ACCEPT sets request status to RESOLVED and populates resolved fields."""
-        req = self._make_pending_standalone_request()
-
-        respond_to_action_request(
-            action_request=req,
-            decision=ConsentDecision.ACCEPT,
-        )
-
-        req.refresh_from_db()
-        self.assertEqual(req.status, ActionRequestStatus.RESOLVED)
-        self.assertIsNotNone(req.resolved_at)
-        self.assertIsNotNone(req.resolved_difficulty)
-
-    def test_accept_standalone_cast_creates_outcome_pose(self) -> None:
-        """ACCEPT creates a Narrator OUTCOME pose and links it on result_interaction."""
-        req = self._make_pending_standalone_request()
-
-        respond_to_action_request(
-            action_request=req,
-            decision=ConsentDecision.ACCEPT,
-        )
-
-        req.refresh_from_db()
-        self.assertIsNotNone(req.result_interaction)
-        pose = req.result_interaction
-        self.assertEqual(pose.mode, InteractionMode.OUTCOME)
-        self.assertTrue(pose.persona.is_system)
-
-        # An OUTCOME interaction by a system persona must exist in the scene.
-        outcome_poses = Interaction.objects.filter(
-            scene=self.scene,
-            mode=InteractionMode.OUTCOME,
-            persona__is_system=True,
-        )
-        self.assertTrue(outcome_poses.exists())
-
-    def test_deny_standalone_cast_returns_none(self) -> None:
-        """DENY returns None and sets status to DENIED."""
-        req = self._make_pending_standalone_request()
-
-        result = respond_to_action_request(
-            action_request=req,
-            decision=ConsentDecision.DENY,
-        )
-
-        self.assertIsNone(result)
-        req.refresh_from_db()
-        self.assertEqual(req.status, ActionRequestStatus.DENIED)
-
-    def test_deny_standalone_cast_creates_no_outcome_pose(self) -> None:
-        """DENY must not create any OUTCOME pose for the scene."""
-        req = self._make_pending_standalone_request()
-        scene = req.scene
-
-        respond_to_action_request(
-            action_request=req,
-            decision=ConsentDecision.DENY,
-        )
-
-        outcome_poses = Interaction.objects.filter(
-            scene=scene,
-            mode=InteractionMode.OUTCOME,
-        )
-        self.assertFalse(outcome_poses.exists())
-
-    def test_accept_standalone_cast_does_not_stamp_soulfray_consent(self) -> None:
-        """The consent-accept path's confirm_soulfray_risk=True only bypasses the
-        re-halt on a cast the caster already got past - it is not the caster's
-        Soulfray consent, which the pending request does not persist (#3573).
-
-        Focused unit test on the derivation: drives the real consent-accept
-        resolution but patches ``apply_technique_conditions`` at the point
-        ``_resolve_and_pose_cast`` calls it, to read the ``soulfray_consented``
-        it was actually handed without depending on a real check roll clearing
-        the condition row's ``minimum_success_level`` gate.
-        """
-        req = self._make_pending_standalone_request()
-
-        with patch("world.scenes.cast_services.apply_technique_conditions") as mock_apply:
-            mock_apply.return_value = []
-            respond_to_action_request(
-                action_request=req,
-                decision=ConsentDecision.ACCEPT,
-            )
-
-        mock_apply.assert_called_once()
-        self.assertFalse(mock_apply.call_args.kwargs["soulfray_consented"])
-
-
 class TestImmediateCastSoulfrayConsentDerivation(CastScenarioMixin):
     """The immediate (self-cast) path derives soulfray_consented from the caller's
     real confirm_soulfray_risk flag, unlike the consent-accept path (#3573).
@@ -652,13 +520,11 @@ class TestImmediateCastThreadRaisesPower(ResonanceCacheIsolationMixin, TestCase)
 
 
 class TestCastPullThroughCastServices(CastScenarioMixin):
-    """cast_pull threading (#854): immediate charge, benign persistence, consent fizzle.
+    """cast_pull threading (#854): an immediate cast charges, a hostile one refuses.
 
     A declared pull on an immediate cast charges resonance in-line through
-    ``use_technique``. On a benign (consent-gated) cast the declaration is
-    persisted as a ``SceneActionPullDeclaration`` and only charged when the
-    target accepts; if the committed resonance is no longer payable at accept
-    time, the cast still resolves but the pull fizzles with a narration note.
+    ``use_technique``. A benign cast at another PC is immediate too (#5347), so it
+    charges the same way.
     """
 
     PULL_TIER = 2
@@ -700,8 +566,8 @@ class TestCastPullThroughCastServices(CastScenarioMixin):
             self.STARTING_BALANCE - self.PULL_RESONANCE_COST,
         )
 
-    def test_benign_cast_with_pull_persists_declaration(self) -> None:
-        """A benign cast at another PC persists the declaration without charging."""
+    def test_benign_cast_at_another_pc_charges_its_pull_at_once(self) -> None:
+        """A benign cast at another PC resolves now, so its pull is charged now (#5347)."""
         technique, character_resonance, pull = self._make_pull_fixture()
 
         cast = request_technique_cast(
@@ -712,149 +578,12 @@ class TestCastPullThroughCastServices(CastScenarioMixin):
             cast_pull=pull,
         )
 
-        self.assertEqual(cast.request.status, ActionRequestStatus.PENDING)
-        declaration = cast.request.pull_declaration
-        self.assertEqual(declaration.tier, self.PULL_TIER)
-        self.assertEqual(list(declaration.threads.all()), list(pull.threads))
-        character_resonance.refresh_from_db()
-        self.assertEqual(character_resonance.balance, self.STARTING_BALANCE)
-
-    def test_consent_accept_honors_persisted_pull(self) -> None:
-        """Accepting a benign cast charges the persisted pull and resolves the request."""
-        technique, character_resonance, pull = self._make_pull_fixture()
-        cast = request_technique_cast(
-            scene=self.scene,
-            initiator_persona=self.caster,
-            target_persona=self.target,
-            technique=technique,
-            cast_pull=pull,
-        )
-
-        resolve_accepted_cast(cast.request)
-
-        cast.request.refresh_from_db()
         self.assertEqual(cast.request.status, ActionRequestStatus.RESOLVED)
         character_resonance.refresh_from_db()
         self.assertEqual(
             character_resonance.balance,
             self.STARTING_BALANCE - self.PULL_RESONANCE_COST,
         )
-
-    def test_consent_accept_charges_the_stored_non_leading_payer(self) -> None:
-        """A cast request stores the picked payer; accepting debits that resonance (#5123)."""
-        technique, character_resonance, pull = self._make_pull_fixture()
-        other = ResonanceFactory()
-        paying = CharacterResonanceFactory(
-            character_sheet=self.caster.character_sheet,
-            resonance=other,
-            balance=self.STARTING_BALANCE,
-            lifetime_earned=self.STARTING_BALANCE,
-        )
-        pull = CastPullDeclaration(
-            tier=pull.tier, threads=pull.threads, payers={pull.threads[0].pk: other}
-        )
-        cast = request_technique_cast(
-            scene=self.scene,
-            initiator_persona=self.caster,
-            target_persona=self.target,
-            technique=technique,
-            cast_pull=pull,
-        )
-
-        resolve_accepted_cast(cast.request)
-
-        character_resonance.refresh_from_db()
-        paying.refresh_from_db()
-        self.assertEqual(character_resonance.balance, self.STARTING_BALANCE)
-        self.assertEqual(paying.balance, self.STARTING_BALANCE - self.PULL_RESONANCE_COST)
-
-    def test_consent_accept_fizzles_unaffordable_pull(self) -> None:
-        """If the committed resonance is gone at accept time, the cast resolves pull-less."""
-        technique, character_resonance, pull = self._make_pull_fixture()
-        cast = request_technique_cast(
-            scene=self.scene,
-            initiator_persona=self.caster,
-            target_persona=self.target,
-            technique=technique,
-            cast_pull=pull,
-        )
-
-        character_resonance.balance = 0
-        character_resonance.save(update_fields=["balance"])
-
-        resolve_accepted_cast(cast.request)
-
-        cast.request.refresh_from_db()
-        self.assertEqual(cast.request.status, ActionRequestStatus.RESOLVED)
-        character_resonance.refresh_from_db()
-        self.assertEqual(character_resonance.balance, 0)
-        self.assertIn("fizzles", cast.request.result_interaction.content)
-
-    def test_consent_accept_fizzles_when_all_threads_retired(self) -> None:
-        """If the pulled thread is retired before accept, the cast resolves pull-less."""
-        technique, character_resonance, pull = self._make_pull_fixture()
-        cast = request_technique_cast(
-            scene=self.scene,
-            initiator_persona=self.caster,
-            target_persona=self.target,
-            technique=technique,
-            cast_pull=pull,
-        )
-
-        # Retire the thread so it is excluded from re-check at accept time.
-        thread = pull.threads[0]
-        thread.retired_at = timezone.now()
-        thread.save(update_fields=["retired_at"])
-
-        resolve_accepted_cast(cast.request)
-
-        cast.request.refresh_from_db()
-        self.assertEqual(cast.request.status, ActionRequestStatus.RESOLVED)
-        character_resonance.refresh_from_db()
-        self.assertEqual(character_resonance.balance, self.STARTING_BALANCE)
-        self.assertIn("fizzles", cast.request.result_interaction.content)
-
-    @tag("regression")
-    def test_consent_accept_fizzles_on_charge_time_magic_error(self) -> None:
-        """Regression for #5363. A pull that passes the preview but fails at charge time
-        fizzles, never errors, and the note names the refusal's own reason (it used to say
-        the pull's resonance was spent, which was false).
-
-        A TRAIT-anchored thread passes declaration-time validation (owned, active,
-        resonance-matched) and the affordability preview, but the cast's
-        PullActionContext carries only involved_techniques, so the anchor-in-action
-        check inside spend_resonance_for_pull raises a MagicError at charge time.
-        The consent accept must degrade to the fizzle path, not surface the error.
-        """
-        technique, character_resonance, pull = self._make_pull_fixture()
-        trait_thread = ThreadFactory(
-            owner=self.caster.character_sheet,
-            resonance=pull.resonances[0],
-            level=0,
-        )
-        trait_pull = CastPullDeclaration(
-            tier=self.PULL_TIER,
-            threads=(trait_thread,),
-        )
-        cast = request_technique_cast(
-            scene=self.scene,
-            initiator_persona=self.caster,
-            target_persona=self.target,
-            technique=technique,
-            cast_pull=trait_pull,
-        )
-
-        resolve_accepted_cast(cast.request)
-
-        cast.request.refresh_from_db()
-        self.assertEqual(cast.request.status, ActionRequestStatus.RESOLVED)
-        character_resonance.refresh_from_db()
-        self.assertEqual(character_resonance.balance, self.STARTING_BALANCE)
-        self.assertIn(
-            "This thread is tied to a skill or stat this roll does not use.",
-            cast.request.result_interaction.content,
-        )
-        self.assertNotIn("spent", cast.request.result_interaction.content)
 
     def test_hostile_cast_with_pull_raises(self) -> None:
         """Declaring a pull on a hostile cast is rejected before any row is written."""
@@ -1099,10 +828,8 @@ class TestCastPullCourtRegardModulationE2E(CastScenarioMixin):
             character_sheet=servant.character_sheet, resonance=self.resonance, balance=20
         )
         technique = make_benign_castable_technique()
-        # ALLY relationship (so it can target another PC at all — the SELF fallback
-        # would otherwise reject an other-PC target) without alters_behavior, so
-        # cast_requires_consent stays False and the cast resolves immediately
-        # instead of routing to the PENDING consent path.
+        # ALLY relationship, so it can target another PC at all (the SELF fallback
+        # would otherwise reject an other-PC target).
         TechniqueAppliedConditionFactory(
             technique=technique,
             target_kind=ConditionTargetKind.ALLY,

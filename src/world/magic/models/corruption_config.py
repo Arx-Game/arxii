@@ -67,6 +67,16 @@ class CorruptionConfig(SharedMemoryModel):
         ),
     )
 
+    light_corruption_ratio_percent = models.PositiveSmallIntegerField(
+        default=50,
+        validators=[MaxValueValidator(100)],
+        verbose_name="Light corruption ratio percent",
+        help_text=(
+            "Below the switch share, she takes this percent of her Abyssal share, or the "
+            "light floor, whichever is higher."
+        ),
+    )
+
     intrusive_thoughts_stage = models.PositiveSmallIntegerField(
         default=1,
         help_text=(

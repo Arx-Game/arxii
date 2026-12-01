@@ -337,7 +337,7 @@ class ApplyTechniqueConditionsResistCheckTest(TestCase):
             target_kind=ConditionTargetKind.ENEMY,
             minimum_success_level=1,
         )
-        fake_result = SimpleNamespace(success_level=1)
+        fake_result = SimpleNamespace(success_level=1, outcome=None)
         with patch(
             "world.conditions.services.perform_check_with_modifiers", return_value=fake_result
         ):
@@ -370,7 +370,7 @@ class ApplyTechniqueConditionsResistCheckTest(TestCase):
             target_kind=ConditionTargetKind.ENEMY,
             minimum_success_level=1,
         )
-        fake_result = SimpleNamespace(success_level=0)
+        fake_result = SimpleNamespace(success_level=0, outcome=None)
         with patch(
             "world.conditions.services.perform_check_with_modifiers", return_value=fake_result
         ):

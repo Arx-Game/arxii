@@ -467,8 +467,8 @@ server marks `stronger` in the pull preview.
 
 ### `components/KindledResonancesPanel.tsx` (#5124, #5177)
 
-"Your resonances" (demo Screen 1): each resonance she holds with its affinity, "Kindled,
-<strength word>" or "Not kindled" (dimmed), and the reasons in player words; no numbers. Reads
+"Your resonances" (demo Screen 1): each resonance she holds with its affinity, the
+strength word alone ("Blazing", capitalized by `kindledWord` in `magic/kindled.ts`, with the aria-label "Kindled Blazing"; the same chip on the cast resonance picker and the pull's payer list) or "Not kindled" (dimmed), and the reasons in player words; no numbers. Reads
 `useKindledResonances(characterSheetId)` (`GET /api/magic/kindled-resonances/`, refetched every
 30 s and marked stale by `useGameSocket` on a move to another room), whose data is a
 `KindledReading` `{ results: KindledResonance[], impulses: Impulse[] }`
@@ -624,7 +624,7 @@ tier is refused (a tier with no cost row), picking that tier shows the server's 
 (a thread without one is paid by its leading resonance). The tier strip stays open while ANY
 held resonance can pay. The dialog does the same with its own state, sends the named payers
 to the preview and returns them on `PullSelection.payers` beside `resonances` (the distinct
-payers, which a mixed pull's burn picks from). The dialog offers Gift threads (its always-in-action kinds mirror the server's; only a social pull excludes a Gift thread, via `exclude_gift`, #1919, which the dialog never sends) and a thread while any held
+payers). The dialog offers Gift threads (its always-in-action kinds mirror the server's; only a social pull excludes a Gift thread, via `exclude_gift`, #1919, which the dialog never sends) and a thread while any held
 resonance has a balance, and its cost line reads "3 Fury, 3 Domination" from the named
 payers, not a flat total.
 In combat, `combat/dodging.ts` (`roundPullRequest`) and `combat/sections/YourTurn.tsx` forward
@@ -639,6 +639,20 @@ only on the focused declaration and a clash contribution, so the passive cards g
 `threadPull` and offer no picker, and neither the focused card's picker nor the "Pull Threads"
 row shows until a focused technique is chosen. A pull already picked stays hidden while Strike
 is the focused pick and shows again with the next technique.
+
+### `components/threads/PullBurnInput.tsx`, `SafeAbyssNotice.tsx` and `CastPowerPreview.tsx` (#5347)
+
+A burn is a list of parts, one per resonance she holds (`BurnPoints`: resonance id to points). The word on screen is "stoke" (the heading "Stoke resonance" over rows named by resonance, and "Stoked <Resonance> +N"); code names keep "burn".
+`PullBurnInput` shows a row per resonance with something left in balance after the pull is
+paid (`burnRows`), each with its own amount and cells to the one shared ceiling
+(`rowMaximum`), the corrupting row marked with the safe amount and its surplus hatched. The
+callers ask the preview about every held resonance (`burnPartRequests`) so the rows, the
+safe amount (`SafeAbyssNotice`, one "Past the safe margin." box only past safe with no heading and no number, one
+waiver line in a non-lethal fight, nothing otherwise; there is no separate corruption box) and the power (`CastPowerPreview`: the server's lines and total, no
+comparison line though the API still sends `primal_alone_*`) answer together. `effectiveBurn` is the list sent: `pull.burn` on a
+scene cast and `pull_burn` on a combat declaration, each `{resonance_id, points}`. A part a
+Compulsion set takes `StrainBurn.forcedResonanceIds` (chip "Set by the Abyss", locked); the
+preview does not carry that, so no caller passes it yet.
 
 ### `components/threads/XPLockBoundaryPanel.tsx`
 

@@ -45,6 +45,7 @@ from world.magic.models import (
     Kindling,
     KindlingSituation,
 )
+from world.relationships.factories import deepen_side_to_tier
 
 PANEL = "/api/magic/kindled-resonances/"
 GIVE_IN_SURRENDERS = 8
@@ -55,8 +56,9 @@ def tie_a_thread_to(owner_sheet, resonance, other_sheet, *, tier: int):
     thread = ThreadFactory(owner=owner_sheet, resonance=resonance, level=0, as_track_thread=True)
     side = thread.target_relationship
     side.target = other_sheet
-    side.tier = tier
     side.save()
+    # The bond is read by its depth (#5354): the depth that reaches that tier.
+    deepen_side_to_tier(side, tier)
     return thread
 
 
@@ -106,7 +108,7 @@ class SeeingTheBondKindleItAndDrawingOnIt(_OpponentBonded):
         self.assertFalse(rows["Calm"]["kindled"])
         lines = self.telnet(self.brannoc, "resonances").splitlines()
         self.assertIn(f"  {self.reason}", lines)
-        self.assertTrue(any("Wrath" in line and "Kindled, blazing" in line for line in lines))
+        self.assertTrue(any("Wrath" in line and "Blazing" in line for line in lines))
 
     def test_the_pull_preview_reads_the_perk_at_the_larger_level(self) -> None:
         ThreadPullCostFactory(tier=1, resonance_cost=2, anima_per_thread=1)

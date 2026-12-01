@@ -16,8 +16,9 @@
  */
 
 import { HelpWord } from '@/help/HelpWord';
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useForm } from 'react-hook-form';
+import { useStageFormSave } from '../useStageFormSave';
 import type { ReactNode } from 'react';
 import { useDraftDistinctions } from '@/hooks/useDistinctions';
 import type { DraftDistinctionEntry } from '@/types/distinctions';
@@ -55,6 +56,7 @@ import type {
   Tradition,
 } from '../types';
 import { capitalize, countNoun } from '../utils';
+import type { BeforeLeave } from '../types';
 import { Stage } from '../types';
 import { AnimaCheckStep } from './gift/AnimaCheckStep';
 import { GiftFacetsField } from './gift/GiftFacetsField';
@@ -74,7 +76,7 @@ import { cgRecord } from '../cgRecord';
 
 interface GiftStageProps {
   draft: CharacterDraft;
-  onRegisterBeforeLeave?: (check: () => Promise<boolean>) => void;
+  onRegisterBeforeLeave?: (check: BeforeLeave) => (() => void) | void;
 }
 
 export interface GiftFormValues {
@@ -354,6 +356,9 @@ export function GiftStage({ draft, onRegisterBeforeLeave }: GiftStageProps) {
   // alone completes it: its second question, slider and aura are still in front of her. A draft
   // that arrives complete shows it folded, like every finished step.
   const [resonancePicked, setResonancePicked] = useState(false);
+  // The Anima Check does the same (#5369): its two lists complete it, and it folded
+  // on the second pick with the ritual name still to type under them.
+  const [animaPicked, setAnimaPicked] = useState(false);
 
   const handleResonanceWeights = (weights: ResonanceWeightPick[]) => {
     setResonancePicked(true);
@@ -363,36 +368,15 @@ export function GiftStage({ draft, onRegisterBeforeLeave }: GiftStageProps) {
     });
   };
 
-  const { register, getValues, formState } = useForm<GiftFormValues>({
+  const form = useForm<GiftFormValues>({
     defaultValues: {
       anima_ritual_name: draftData.anima_ritual_name ?? '',
       motif_description: draftData.motif_description ?? '',
       glimpse_story: draftData.glimpse_story ?? '',
     },
   });
-
-  const saveFormFields = useCallback(async () => {
-    if (!formState.isDirty) return true;
-    try {
-      await updateDraft.mutateAsync({
-        draftId: draft.id,
-        data: {
-          draft_data: {
-            ...getValues(),
-          },
-        },
-      });
-      return true;
-    } catch {
-      return window.confirm('Failed to save. Discard changes and continue?');
-    }
-  }, [draft.id, updateDraft, formState.isDirty, getValues]);
-
-  useEffect(() => {
-    if (onRegisterBeforeLeave) {
-      onRegisterBeforeLeave(saveFormFields);
-    }
-  }, [onRegisterBeforeLeave, saveFormFields]);
+  const { register } = form;
+  useStageFormSave<GiftFormValues>(draft.id, form, onRegisterBeforeLeave);
 
   const rail = (
     <>
@@ -532,9 +516,9 @@ export function GiftStage({ draft, onRegisterBeforeLeave }: GiftStageProps) {
           done={completion.anima}
           gated={!completion.resonance}
           gateReason={resonanceGate}
-          open={completion.resonance && !completion.anima}
+          open={completion.resonance && (!completion.anima || animaPicked)}
         >
-          <AnimaCheckStep draft={draft} register={register} />
+          <AnimaCheckStep draft={draft} register={register} onPick={() => setAnimaPicked(true)} />
         </FunnelStep>
       </EntryList>
 

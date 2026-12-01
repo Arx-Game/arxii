@@ -3,6 +3,7 @@
 from collections.abc import Sequence
 
 from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator
 from django.db import models
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
@@ -13,6 +14,7 @@ from world.checks.constants import (
     CheckCallTargetStatus,
     EffectTarget,
     EffectType,
+    InfectionTarget,
     PositionDestination,
     PrimumRevealScope,
 )
@@ -671,6 +673,28 @@ class ConsequenceEffect(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         ),
     )
 
+    # INFECT_FROM_SURPLUS (#5347): where a cast's surplus spreads, and how much of it.
+    infection_target = models.CharField(
+        max_length=16,
+        choices=InfectionTarget.choices,
+        blank=True,
+        default="",
+        verbose_name="Spreads into",
+        help_text=(
+            "INFECT_FROM_SURPLUS: where the surplus spreads. Nothing moves for a pair of "
+            "affinities that has no Fall rate."
+        ),
+    )
+    surplus_percent = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        validators=[MaxValueValidator(100)],
+        verbose_name="Percent of the surplus",
+        help_text=(
+            "INFECT_FROM_SURPLUS: each row moves floor(surplus x percent / 100) points, at least 1."
+        ),
+    )
+
     # Positioning / reshaping effects (#1018). Resolved contextually within the
     # actor's room at apply time; no FK to a per-room runtime Position.
     position_name = models.CharField(max_length=50, blank=True, default="")
@@ -743,6 +767,10 @@ class ConsequenceEffect(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         EffectType.INTOXICATE: [("intoxication_potency", "intoxication_potency")],
         EffectType.TECHNIQUE_TRAINING: [("technique", "technique_id")],
         EffectType.REVEAL_PRIMUM: [("primum_reveal", "primum_reveal")],
+        EffectType.INFECT_FROM_SURPLUS: [
+            ("infection_target", "infection_target"),
+            ("surplus_percent", "surplus_percent"),
+        ],
     }
 
     def clean(self) -> None:

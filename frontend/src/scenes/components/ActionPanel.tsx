@@ -22,11 +22,11 @@ import {
   toastDispositionMessage,
 } from '../actionQueries';
 import { fetchScene, sceneKeys } from '../queries';
-import { PowerLedgerPanel } from '@/magic/components/PowerLedgerPanel';
 import { SurroundingsLines } from '@/magic/components/SurroundingsLines';
 import { surroundingsForPick } from '@/magic/surroundingsForPick';
 import { CastResonancePicker } from '@/magic/components/CastResonancePicker';
 import { GiftCallUpRow } from './GiftCallUpRow';
+import { CastPowerRows, ContainmentPanel } from './ContainmentPanel';
 import {
   CastFocusLines,
   CastKindledLine,
@@ -37,7 +37,6 @@ import {
 import { TechniqueEffectSummaryDisplay } from '@/magic/components/TechniqueEffectSummary';
 import { ThreadPullPicker } from '@/magic/components/threads/ThreadPullPicker';
 import { PullBurnInput } from '@/magic/components/threads/PullBurnInput';
-import { effectiveBurn } from '@/magic/burn';
 import { useCastPullSelection } from '../hooks/useCastPullSelection';
 import { isMapOnlyAction } from '@/combat/roundActionHelpers';
 import { extractErrorMessage } from '@/lib/errors';
@@ -310,7 +309,7 @@ export function ActionPanel({ sceneId }: Props) {
         });
       }
       if (data.result?.power_ledger) {
-        // Immediate cast: keep the panel open showing the ledger (#859).
+        // Immediate cast: keep the panel open showing its result and power (#859).
         setCastLedgerResult(data);
       } else {
         setOpen(false);
@@ -840,7 +839,15 @@ export function ActionPanel({ sceneId }: Props) {
                         resonanceName={castKindledResonance}
                         ledger={castLedgerResult.result.power_ledger}
                       />
-                      <PowerLedgerPanel ledger={castLedgerResult.result.power_ledger} />
+                      <CastPowerRows
+                        parts={castLedgerResult.result.technique_result?.power_parts}
+                        total={castLedgerResult.result.technique_result?.power_total}
+                        testId="cast-power"
+                      />
+                      <ContainmentPanel
+                        technique={castLedgerResult.result.technique_result}
+                        showPower={false}
+                      />
                       <Button
                         size="sm"
                         className="w-full"
@@ -1075,7 +1082,7 @@ export function ActionPanel({ sceneId }: Props) {
                       {/* Strain (#4736): the scene cast has no anima strain control, so
                           the pull's resonance burn is its whole Strain area. */}
                       {pull.pullTier !== null &&
-                        (pull.burnPreview?.available || pull.pulledResonances.length > 1) && (
+                        (pull.burnPreview?.available || pull.castPower) && (
                           <div
                             className="space-y-1 border-t border-border/50 pt-2"
                             data-testid="cast-strain"
@@ -1083,12 +1090,12 @@ export function ActionPanel({ sceneId }: Props) {
                             <span className="text-xs font-medium">Strain</span>
                             <PullBurnInput
                               preview={pull.burnPreview}
-                              value={effectiveBurn(pull.burnPreview, pull.burn)}
-                              onChange={pull.setBurn}
+                              safe={pull.safeAmount}
+                              power={pull.castPower}
+                              held={pull.heldResonances}
+                              points={pull.burnPoints}
+                              onChange={pull.setBurnPoint}
                               tier={pull.pullTier}
-                              resonances={pull.pulledResonances}
-                              resonanceId={pull.burnResonanceId}
-                              onResonanceChange={pull.setBurnResonanceId}
                             />
                           </div>
                         )}

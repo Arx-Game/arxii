@@ -1560,15 +1560,6 @@ class CombatParticipant(EncounterPayloadRowMixin, SharedMemoryModel):
             "Reset to True each round."
         ),
     )
-    steady_enabled = models.BooleanField(
-        default=False,
-        help_text=(
-            "Steady an ally who fails a compulsion resist, when she can act and has the "
-            "steadying capability and the anima (#4802). The plan holds for the rest of "
-            "the fight until she turns it off. The player sets it with the reaction plan; "
-            "combat resolution reads it."
-        ),
-    )
     compulsion_attempt_round = models.PositiveIntegerField(
         null=True,
         blank=True,
@@ -2475,36 +2466,6 @@ class CombatPull(SharedMemoryModel):
     )
     resonance_spent = models.PositiveIntegerField()
     anima_spent = models.PositiveIntegerField()
-    resonance_burned = models.PositiveIntegerField(
-        default=0,
-        help_text="Resonance burned on top of the pull for strain; 0 when none was.",
-    )
-    burned_resonance = models.ForeignKey(
-        "arxii.Resonance",
-        on_delete=models.PROTECT,
-        null=True,
-        blank=True,
-        related_name="+",
-        help_text=(
-            "The pulled resonance the burn came from (#5066: a pull may mix resonances, "
-            "and the player names which one burns); null when nothing was burned."
-        ),
-    )
-    burn_valued_points = models.PositiveIntegerField(
-        default=0,
-        help_text=(
-            "The burned points as valued at declaration: equal to resonance_burned, or "
-            "converted at the Fall pair rate on a hasty fall."
-        ),
-    )
-    burn_strain_units = models.PositiveIntegerField(
-        default=0,
-        help_text="Strain units the burn adds to the action it was declared with.",
-    )
-    burn_hasty_fall = models.BooleanField(
-        default=False,
-        help_text="True when an Abyssal caster burned Celestial or Primal resonance.",
-    )
     burned_for = models.CharField(
         max_length=8,
         choices=PullBurnAction.choices,
@@ -2918,6 +2879,10 @@ class StrainConfig(SharedMemoryModel):
             "Higher lets stronger casts burn more."
         ),
     )
+    safe_burn_per_spare_control = models.PositiveSmallIntegerField(
+        default=1,
+        help_text="Burned points that become safe for each point of control above intensity.",
+    )
     engagement_share_percent = models.PositiveSmallIntegerField(
         default=50,
         validators=[MaxValueValidator(100)],
@@ -3041,8 +3006,7 @@ class StrainBurnReach(OutcomeTierAward):
 class ClashConfig(SharedMemoryModel):
     """Singleton tuning surface (pk=1) for clash contest math.
 
-    ``affinity_tilt_coefficient`` scales how much affinity alignment shifts the
-    final progress delta.  ``passive_anima_cap`` limits how much anima a passive
+    ``passive_anima_cap`` limits how much anima a passive
     contribution can commit.  ``break_abandon_idle_rounds`` controls how many
     consecutive zero-contribution rounds a BREAK clash tolerates before it
     auto-resolves as ABANDONED.  ``max_round_cap`` is the hard upper limit after
@@ -3058,12 +3022,6 @@ class ClashConfig(SharedMemoryModel):
 
     objects = ArxSharedMemoryManager()
 
-    affinity_tilt_coefficient = models.DecimalField(
-        max_digits=5,
-        decimal_places=2,
-        default=Decimal("0.25"),
-        help_text="Fraction by which affinity alignment tilts the progress delta.",
-    )
     passive_anima_cap = models.PositiveIntegerField(
         default=20,
         help_text="Maximum anima a passive contribution may commit per round.",
@@ -3340,6 +3298,13 @@ class MovementConfig(SharedMemoryModel):
         help_text=(
             "Bonus to the steadied ally's reroll per point of bond depth with the steadier "
             "(#4802). Staff set it; compulsion resolution reads it."
+        ),
+    )
+    rally_ease_per_depth = models.PositiveIntegerField(
+        default=0,
+        help_text=(
+            "Severity a landed Rally takes off its condition per point of relationship "
+            "depth the rallier has with her, on top of the outcome row's ease (#5354)."
         ),
     )
     updated_at = models.DateTimeField(auto_now=True)

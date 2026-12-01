@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from decimal import Decimal
 import logging
+import math
 from typing import TYPE_CHECKING, Any
 
 from django.core.exceptions import ObjectDoesNotExist
@@ -53,11 +54,13 @@ from world.conditions.constants import (
     TARGET_EFFECT_ALTERATION,
     TARGET_EFFECT_CONDITION,
     BreakFreeMode,
+    BreakFreeOutcome,
     ConditionInteractionOutcome,
     ConditionInteractionTrigger,
     DamageTickTiming,
     DurationType,
     ReactiveMoment,
+    ResonanceEffectAction,
     SpendNarration,
     StackBehavior,
     TreatmentTargetKind,
@@ -77,6 +80,7 @@ from world.conditions.models import (
     ConditionInstance,
     ConditionModifierEffect,
     ConditionResistanceModifier,
+    ConditionResonanceEffect,
     ConditionStage,
     ConditionTemplate,
     DamageSuccessLevelMultiplier,
@@ -90,7 +94,6 @@ from world.conditions.types import (
     AdvancementOutcome,
     AdvancementResistFailureKind,
     ApplyConditionResult,
-    BreakFreeOutcome,
     BreakFreeResult,
     BulkConditionApplication,
     CapabilityStatus,
@@ -121,6 +124,7 @@ if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.checks.types import ExtraTraitTerm
     from world.covenants.models import CovenantRole
+    from world.covenants.perks.context import SituationContext
     from world.items.models import ItemInstance
     from world.magic.models import PendingAlteration, Technique, Thread
     from world.magic.models.techniques import TechniqueCapabilityGrant
@@ -128,6 +132,7 @@ if TYPE_CHECKING:
     from world.magic.types.pull import PullActionContext
     from world.mechanics.models import ModifierTarget
     from world.scenes.models import Scene
+    from world.traits.models import CheckOutcome
 
 logger = logging.getLogger(__name__)
 
@@ -812,27 +817,63 @@ def loss_of_self_terms(template: ConditionTemplate) -> "tuple[ExtraTraitTerm, ..
     return activity_skill_terms(MagicActivity.RESISTING_LOSS_OF_SELF)
 
 
-def _check_application_resist(
+def struggle_situation(
+    character: "ObjectDB",  # noqa: OBJECTDB_PARAM - any body that rolls; resolved to a sheet
+    *,
+    target: "ObjectDB | None" = None,  # noqa: OBJECTDB_PARAM - the person the roll is for
+) -> "SituationContext | None":
+    """The situation a struggle roll is made in, so covenant perks reach it (#5353, #5354).
+
+    The struggle rolls are Break Free, Rally, the resist as a condition is applied, a pact's
+    resist and feeding restraint. Each passes this to ``perform_check_with_modifiers`` the way
+    an attack passes its own, so a vow perk that answers the roller's checks answers these
+    too. ``resolution`` is her live round when she is in one (combat or a danger round), so
+    a perk about the fight holds in a fight and never outside it. ``target`` is the person a
+    Rally is for. None for a body with no sheet, which takes no perks.
+    """
+    from actions.round_context import get_active_round_context  # noqa: PLC0415
+    from world.covenants.perks.context import SituationContext  # noqa: PLC0415
+
+    sheet = _resolve_character_sheet_for_target(character)
+    if sheet is None:
+        return None
+    target_sheet = _resolve_character_sheet_for_target(target) if target is not None else None
+    return SituationContext(
+        holder=sheet,
+        subject=sheet,
+        target=target_sheet,
+        resolution=get_active_round_context(sheet),
+    )
+
+
+def _application_lands_percent(
     target: "ObjectDB",  # noqa: OBJECTDB_PARAM
     template: ConditionTemplate,
-) -> bool:
-    """Return True if *target* resists having *template* applied.
+) -> int:
+    """How much of *template* lands on *target*, as a percent of its severity (#5353).
 
-    Rolls the target's own resist_check_type against resist_difficulty_level.
-    success_level > 0 means the target's roll beat the difficulty — resisted.
-    resist_check_type=None (the default) means unconditional application;
-    this always returns False in that case, matching every existing
-    ConditionTemplate's current behavior unchanged.
+    Rolls the target's own resist_check_type against resist_difficulty_level and reads the
+    ``ApplicationResistAward`` row for the outcome: 0 blocks it, 100 lands it in full, and
+    a share between lands it at lower severity. resist_check_type=None (the default) means
+    unconditional application: 100, with no roll.
     """
+    from world.conditions.struggle_outcomes import application_resist_for  # noqa: PLC0415
+
     if template.resist_check_type is None:
-        return False
+        return 100
     result = perform_check_with_modifiers(
         character=target,
         check_type=template.resist_check_type,
         target_difficulty=difficulty_points(template.resist_difficulty_level),
         extra_traits=loss_of_self_terms(template),
+        situation_ctx=struggle_situation(target),
     )
-    return int(result.success_level) > 0
+    return application_resist_for(result.outcome, int(result.success_level)).lands_percent
+
+
+def _landed_severity(severity: int, percent: int) -> int:
+    """The severity that lands at ``percent`` of ``severity``; a share at all lands at 1+."""
+    return math.ceil(severity * percent / 100)
 
 
 def _interaction_match_id(interaction, incoming_id: int, active_ids: set[int]) -> int | None:
@@ -1174,7 +1215,8 @@ def apply_condition(  # noqa: PLR0913
                 applied_conditions=[],
             )
 
-    if _check_application_resist(target, condition):
+    lands_percent = _application_lands_percent(target, condition)
+    if lands_percent <= 0:
         return ApplyConditionResult(
             success=False,
             instance=None,
@@ -1182,6 +1224,7 @@ def apply_condition(  # noqa: PLR0913
             removed_conditions=[],
             applied_conditions=[],
         )
+    severity = _landed_severity(severity, lands_percent)
 
     ctx = _build_bulk_context([target], [condition])
     params = _ApplyConditionParams(
@@ -1282,10 +1325,10 @@ def _bulk_apply_one(  # noqa: PLR0913
                 applied_conditions=[],
             )
 
-    resisted = _check_application_resist(app.target, app.template)
+    lands_percent = _application_lands_percent(app.target, app.template)
     # The resist roll may have spent a once-only ward the batch context still holds.
     ctx.forget_spent_instances(app.target.pk)
-    if resisted:
+    if lands_percent <= 0:
         return ApplyConditionResult(
             success=False,
             instance=None,
@@ -1296,7 +1339,7 @@ def _bulk_apply_one(  # noqa: PLR0913
 
     params = _ApplyConditionParams(
         target=app.target,
-        severity=app.severity,
+        severity=_landed_severity(app.severity, lands_percent),
         duration_rounds=app.duration_rounds,
         stack_count=app.stack_count,
         source_character=source_character,
@@ -3384,6 +3427,26 @@ def caster_opposition(instance: ConditionInstance, check_type: CheckType) -> int
     return compute_obstacle_rating(caster, check_type)
 
 
+def break_free_check_type(template: ConditionTemplate) -> CheckType | None:
+    """The check a break-free attempt rolls: the template's own, else its resist check."""
+    return template.break_free_check_type or template.resist_check_type
+
+
+def break_free_difficulty(instance: ConditionInstance, check_type: CheckType) -> int:
+    """The difficulty, in points, of breaking free of (or rallying against) a condition.
+
+    The condition's authored share of a level, plus its share per point of severity (#5353,
+    so a stronger hold is harder to break), on top of what its caster opposes with. The
+    break-free attempt, the Rally action and the Break Free line a player reads all use it.
+    """
+    template = instance.condition
+    tenths = (
+        template.break_free_difficulty_tenths
+        + template.break_free_tenths_per_severity * instance.severity
+    )
+    return held_step_points(instance, tenths) + caster_opposition(instance, check_type)
+
+
 def opponent_condition_opposition(
     objectdb: "ObjectDB",  # noqa: OBJECTDB_PARAM
     check_type: CheckType,
@@ -3584,6 +3647,7 @@ def process_round_end(target: "ObjectDB") -> RoundTickResult:  # noqa: OBJECTDB_
         RoundTickResult with damage, progressions, and expirations
     """
     result = _process_round_tick(target, DamageTickTiming.END_OF_ROUND)
+    _apply_resonance_effects(list(get_active_conditions(target)))
 
     # Process duration countdown and progression
     _process_duration_and_progression(target, result)
@@ -3630,6 +3694,101 @@ def _round_dot_damage(dot: ConditionDamageOverTime, instance: ConditionInstance)
         damage = damage * instance.stacks
 
     return int(damage)
+
+
+def _pay_resonance_row(
+    sheet: "CharacterSheet", row: ConditionResonanceEffect, condition_name: str
+) -> str:
+    """Pay one resonance row once and return the line its bearer is told.
+
+    The line is empty for an action this does not know.
+
+    A push goes through ``grant_resonance`` (the earn rate and bonus roll apply) and corruption
+    through ``accrue_corruption``, each for the row's ``amount`` as authored.
+    """
+    from world.magic.constants import GainSource  # noqa: PLC0415
+    from world.magic.models import ResonanceGrant  # noqa: PLC0415
+    from world.magic.services.corruption import accrue_corruption  # noqa: PLC0415
+    from world.magic.services.resonance import grant_resonance  # noqa: PLC0415
+    from world.magic.types.corruption import CorruptionSource  # noqa: PLC0415
+
+    if row.action == ResonanceEffectAction.PUSH_AURA:
+        grants: list[ResonanceGrant] = []
+        grant_resonance(
+            sheet,
+            row.resonance,
+            row.amount,
+            source=GainSource.CONDITION_EFFECT,
+            ledger_out=grants,
+        )
+        return (
+            f"{condition_name} takes hold. "
+            f"{grants[0].amount} {row.resonance.name} enters your aura."
+        )
+    if row.action == ResonanceEffectAction.ACCRUE_CORRUPTION:
+        accrue_corruption(
+            character_sheet=sheet,
+            resonance=row.resonance,
+            amount=row.amount,
+            source=CorruptionSource.CONDITION_EFFECT,
+        )
+        return f"{condition_name} takes hold. It adds to your corruption."
+    return ""
+
+
+def _apply_resonance_effects(instances: Sequence[ConditionInstance]) -> None:
+    """Count a round for each condition with a resonance row, and pay the ones that held.
+
+    Called once at each round end with the bearer's active, unsuppressed instances (so a
+    suppressed condition counts nothing). Each instance with a ``ConditionResonanceEffect`` row,
+    on its condition or its current stage, gains one in ``rounds_held``. A row pays once, through
+    ``_pay_resonance_row``, when that count reaches its ``rounds_to_take_hold``. The condition
+    then ends through ``remove_condition`` when the count has reached the largest
+    ``rounds_to_take_hold`` among its rows, so a condition with two rows pays each at its own
+    round and ends after the last. A bearer with no sheet is skipped. The bearer is told once per
+    row, on commit: "<Condition> takes hold. <N> <Resonance> enters your aura." (the amount the
+    grant wrote, after the earn rate), or "<Condition> takes hold. It adds to your corruption."
+    """
+    if not instances:
+        return
+    rows = list(
+        ConditionResonanceEffect.objects.filter(
+            Q(condition_id__in={i.condition_id for i in instances})
+            | Q(stage_id__in={i.current_stage_id for i in instances if i.current_stage_id})
+        ).select_related("resonance")
+    )
+    if not rows:
+        return
+    finished = [instance for instance in instances if _hold_resonance_round(instance, rows)]
+    for instance in finished:
+        remove_condition(instance.target, instance.condition)
+
+
+def _hold_resonance_round(
+    instance: ConditionInstance, rows: Sequence[ConditionResonanceEffect]
+) -> bool:
+    """Count one round for *instance* against its own rows among *rows* and pay the rows that
+    held this round. Returns whether the condition has held long enough to end."""
+    from world.conditions.serializers import condition_display_name  # noqa: PLC0415
+
+    mine = [
+        row
+        for row in rows
+        if row.condition_id == instance.condition_id
+        or (instance.current_stage_id and row.stage_id == instance.current_stage_id)
+    ]
+    sheet = _chronic_tick_sheet(instance) if mine else None
+    if sheet is None:
+        return False
+    instance.rounds_held += 1
+    instance.save(update_fields=["rounds_held"])
+    name = condition_display_name(instance)
+    for row in (r for r in mine if r.rounds_to_take_hold == instance.rounds_held):
+        line = _pay_resonance_row(sheet, row, name)
+        if line:
+            bearer = instance.target
+            transaction.on_commit(lambda bearer=bearer, line=line: bearer.msg(line))
+    return instance.rounds_held >= max(row.rounds_to_take_hold for row in mine)
 
 
 def _process_round_tick(
@@ -4580,53 +4739,95 @@ def decay_all_conditions_tick() -> DecayTickSummary:
     )
 
 
+def break_free_effect(
+    instance: ConditionInstance, outcome: "CheckOutcome | None", success_level: int
+) -> tuple[str, int]:
+    """What a Break Free roll's outcome does to *instance*: ``(BreakFreeOutcome, amount)``.
+
+    A condition reads its own struggle band for the outcome first, when the band names a
+    Break Free result (``ConditionStruggleBand``, #5353, #5347). A place condition with none
+    follows its own rule (#3771 rule 8: one level toward relief only on a Critical Success);
+    every other condition reads the general Break Free outcome rows staff author.
+    """
+    from world.conditions.struggle_outcomes import (  # noqa: PLC0415
+        break_free_outcome_for,
+        condition_band_for,
+        place_break_free_effect,
+    )
+
+    if is_place_condition(instance.condition_id):
+        return place_break_free_effect(instance.condition_id, outcome, success_level)
+    band = condition_band_for(instance.condition_id, outcome)
+    if band is not None and band.break_free_result:
+        return band.break_free_result, band.break_free_severity
+    row = break_free_outcome_for(outcome, success_level)
+    return row.result, row.severity_amount
+
+
+def _severity_line(instance: ConditionInstance) -> str:
+    """The struggle meter in words, for telnet and the action's message (#5353)."""
+    return f"{instance.condition.name} holds you at severity {instance.severity}."
+
+
 def _resolve_break_free_outcome(
     instance: ConditionInstance,
+    outcome: "CheckOutcome | None",
     success_level: int,
 ) -> BreakFreeResult:
-    """Map a break-free check's success_level to a tiered outcome.
+    """Apply what a Break Free roll's outcome does to the condition's severity (#5353).
 
-    Crit (SL>=2): remove entirely. Partial (SL==1): decay severity. Failure
-    (SL>=-1): hold. Botch (SL<=-2): advance severity.
+    The outcome row (or the Compulsion's band) says: Free ends the condition; Eases takes
+    its amount off severity, and at zero she is free; Holds changes nothing; Worsens adds
+    its amount. The defaults reproduce the old fixed table.
     """
-    # Break-free outcome thresholds (CheckOutcome.success_level values).
-    crit_threshold = 2
-    partial_threshold = 1
-    botch_threshold = -2
+    from world.magic.services.place_conditions import remember_shaken_off  # noqa: PLC0415
 
-    if success_level >= crit_threshold:
+    result, amount = break_free_effect(instance, outcome, success_level)
+    if result == BreakFreeOutcome.SHATTERED:
+        severity = instance.severity
+        remember_shaken_off(instance)
         remove_condition(instance.target, instance.condition)
         return BreakFreeResult(
             attempted=True,
             broke_free=True,
             outcome=BreakFreeOutcome.SHATTERED,
             message="You shatter the effect gripping your mind!",
-            severity_delta=-instance.severity,
+            severity_delta=-severity,
         )
-    if success_level == partial_threshold:
-        decay_amount = max(1, success_level)
-        decay_condition_severity(instance, decay_amount)
+    if result == BreakFreeOutcome.WEAKENED and amount > 0:
+        decay_condition_severity(instance, amount)
+        if instance.resolved_at is not None:
+            remember_shaken_off(instance)
+            return BreakFreeResult(
+                attempted=True,
+                broke_free=True,
+                outcome=BreakFreeOutcome.WEAKENED,
+                message="You push back until the effect lets go of you.",
+                severity_delta=-amount,
+            )
         return BreakFreeResult(
             attempted=True,
             broke_free=False,
             outcome=BreakFreeOutcome.WEAKENED,
-            message="You push back against the effect, weakening its hold.",
-            severity_delta=-decay_amount,
+            message=(
+                f"You push back against the effect, weakening its hold. {_severity_line(instance)}"
+            ),
+            severity_delta=-amount,
         )
-    if success_level > botch_threshold:
+    if result == BreakFreeOutcome.STRENGTHENED and amount > 0:
+        advance_condition_severity(instance, amount)
         return BreakFreeResult(
             attempted=True,
             broke_free=False,
-            outcome=BreakFreeOutcome.HELD,
-            message="The effect's grip holds firm.",
+            outcome=BreakFreeOutcome.STRENGTHENED,
+            message=(f"Your struggle only tightens the effect's grip! {_severity_line(instance)}"),
+            severity_delta=amount,
         )
-    advance_condition_severity(instance, 1)
     return BreakFreeResult(
         attempted=True,
         broke_free=False,
-        outcome=BreakFreeOutcome.STRENGTHENED,
-        message="Your struggle only tightens the effect's grip!",
-        severity_delta=1,
+        outcome=BreakFreeOutcome.HELD,
+        message=f"The effect's grip holds firm. {_severity_line(instance)}",
     )
 
 
@@ -4743,10 +4944,13 @@ def _bearer_round_context(instance: ConditionInstance) -> "RoundContext | None":
     return get_active_round_context(sheet)
 
 
-def _break_free_from_place(instance: ConditionInstance) -> BreakFreeResult:
-    """Break Free against a place condition: the place's own resist roll (#3771).
+def _place_break_free_result(instance: ConditionInstance) -> BreakFreeResult:
+    """Break Free against a place condition: the place's resist roll, read through the same
+    struggle rows as every condition (#3771, #5347).
 
-    ``resist`` applies the result table and moves the stage, so this only reports it.
+    The place sets the roll (its resist check at the room's difficulty), and the outcome
+    reads the place condition's ``ConditionStruggleBand`` row, else its own rule, through
+    ``resist``, which moves the stage one level. This only reports what it did.
     """
     from world.magic.constants import (  # noqa: PLC0415
         PlaceRollScope,
@@ -4803,7 +5007,7 @@ def attempt_break_free(
     perform_check, apply tiered outcome. Called by both BreakFreeAction (PC) and
     the periodic tick (NPC). The limit is one try a turn in a fight or scene round,
     else one a minute (``resist_attempt_spent``). A place condition rolls the
-    place's resist instead of the outcome map (#3771).
+    place's resist check and reads the same struggle rows (#3771, #5347).
 
     Args:
         extra_modifiers: Caller-provided modifiers (goals, magic, etc.).
@@ -4836,9 +5040,9 @@ def attempt_break_free(
         stamp_resist_attempt(instance)
 
     if is_place_condition(template.pk):
-        return _break_free_from_place(instance)
+        return _place_break_free_result(instance)
 
-    check_type = template.break_free_check_type or template.resist_check_type
+    check_type = break_free_check_type(template)
     if check_type is None:
         return BreakFreeResult(
             attempted=False,
@@ -4846,9 +5050,7 @@ def attempt_break_free(
             message="This effect has no break-free check defined.",
         )
 
-    difficulty = held_step_points(
-        instance, template.break_free_difficulty_tenths
-    ) + caster_opposition(instance, check_type)
+    difficulty = break_free_difficulty(instance, check_type)
 
     rally_bonus = instance.pending_rally_bonus
     if rally_bonus > 0:
@@ -4884,8 +5086,9 @@ def attempt_break_free(
         level_override=level_override,
         extra_contributions=contributions or None,
         extra_traits=loss_of_self_terms(template),
+        situation_ctx=struggle_situation(instance.target),
     )
-    return _resolve_break_free_outcome(instance, result.success_level)
+    return _resolve_break_free_outcome(instance, result.outcome, result.success_level)
 
 
 def breakable_condition_filter() -> Q:
@@ -4950,6 +5153,31 @@ def rally_target_instance(
         instances,
         key=lambda inst: (inst.severity, inst.condition.break_free_difficulty_tenths),
         default=None,
+    )
+
+
+def rally_target_instances(
+    target: "ObjectDB",  # noqa: OBJECTDB_PARAM - a rally may reach any afflicted body
+) -> list[ConditionInstance]:
+    """Every condition instance one Rally on *target* eases, the worst first (#5347).
+
+    The breakable conditions the target knows they carry, by the same rules as
+    ``rally_target_instance``: highest severity, then the hardest to break, first. The owner
+    ruled on 2026-11-30 that one Rally reaches all of them.
+    """
+    instances = (
+        ConditionInstance.objects.select_related("condition", "condition__category")
+        .filter(
+            breakable_condition_filter(),
+            target=target,
+            resolved_at__isnull=True,
+            is_aware=True,
+        )
+        .exclude(condition__break_free_mode=BreakFreeMode.NONE)
+    )
+    return sorted(
+        instances,
+        key=lambda inst: (-inst.severity, -inst.condition.break_free_difficulty_tenths),
     )
 
 
@@ -5827,6 +6055,23 @@ def _treatment_skill_terms(
 
 
 @transaction.atomic
+def _treatment_bond_bonus(
+    treatment: TreatmentTemplate,
+    helper_sheet: "CharacterSheet",
+    target_sheet: "CharacterSheet",
+) -> int:
+    """The treatment roll's bonus from the helper's bond with her patient (#5354).
+
+    The one bond measure (``world.relationships.services.bond_depth``) times the treatment's
+    ``bonus_per_bond_depth``; 0, with no query, when the treatment sets none.
+    """
+    if treatment.bonus_per_bond_depth <= 0:
+        return 0
+    from world.relationships.services import bond_depth  # noqa: PLC0415
+
+    return treatment.bonus_per_bond_depth * bond_depth(helper_sheet, target_sheet)
+
+
 def perform_treatment(  # noqa: PLR0913
     helper_sheet: "CharacterSheet",
     target_sheet: "CharacterSheet",
@@ -5904,6 +6149,7 @@ def perform_treatment(  # noqa: PLR0913
         helper,
         check_type=treatment.check_type,
         target_difficulty=_treatment_difficulty(treatment, target, target_effect),
+        extra_modifiers=_treatment_bond_bonus(treatment, helper_sheet, target_sheet),
         extra_traits=_treatment_skill_terms(treatment, technique_driven=technique_driven),
     )
 

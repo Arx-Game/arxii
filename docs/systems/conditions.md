@@ -148,6 +148,7 @@ Effects use mutually exclusive FKs: `condition` (all stages) OR `stage` (stage-s
 | `ConditionResistanceModifier` | How a condition modifies damage resistance | `damage_type` (null = ALL), `modifier_value`, `scales_with_severity` (#4728: multiplies by the instance's `effective_severity`; unset rows are flat, with no stage-multiplier fallback, because stage rows are authored per stage. One rule, `scaled_resistance_value`, read by the damage seam through `CharacterConditionHandler.resistance_modifier` and by `get_resistance_modifier`) |
 | `BreathHoldConfig` / `BreathHoldDurationAward` | The breath check, and held-breath rounds per check outcome tier (#4741) | singleton `check_type`, `target_difficulty`; award `outcome_tier` (one-to-one), `rounds`. Read by `breath_hold_rounds` |
 | `ConditionDamageDealtModifier` | How a condition changes its bearer's OUTGOING damage of one type (#4742) | `damage_type` (required; a type with no row is unchanged), `modifier_percent` (-75 = a quarter), `scales_with_severity` (same rule as resistance, `scaled_damage_dealt_percent`). Read by `scaled_outgoing_damage` (PC technique profiles, combo riders, joust, NPC attacks) through `ConditionHandler.damage_dealt_percent` |
+| `ConditionResonanceEffect` | Resonance a condition (or one stage) pushes into its bearer's aura, or corruption it accrues, paid once after the condition has held for a number of rounds, and then the condition ends (#5347) | `resonance`, `action` (`ResonanceEffectAction`: `PUSH_AURA`, `ACCRUE_CORRUPTION`), `amount` (at least 1), `rounds_to_take_hold` (at least 1; it has no `scales_with_severity`); `_apply_resonance_effects` counts `ConditionInstance.rounds_held` at each round end, pays through `grant_resonance(source=CONDITION_EFFECT)` or `accrue_corruption` when the count reaches `rounds_to_take_hold`, then calls `remove_condition`; Break Free before that pays nothing; nothing is paid outside a round |
 | `ConditionDamageOverTime` | Periodic damage from a condition | `damage_type`, `base_damage`, `scales_with_severity`, `scales_with_stacks`, `tick_timing` (after combat, a settled ROUNDS row ticks these through the non-lethal clamp, see "Settled round effects") |
 
 #### DoT tick timing (`DamageTickTiming`) — #1762
@@ -193,7 +194,7 @@ item back on).
 
 | Model | Purpose | Key Fields |
 |-------|---------|------------|
-| `ConditionInstance` | Active condition on a target | `target` (FK to ObjectDB), `condition`, `current_stage`, `stacks`, `severity`, `applied_at`, `expires_at`, `rounds_remaining`, `stage_rounds_remaining`, `source_character` (FK to ObjectDB, a keeper per #4217: the body that applied it, and an ephemeral combat mook has no sheet yet is a real, death-permitting source), `source_technique`, `source_item` (#5074: nullable FK → `items.ItemInstance`, `SET_NULL`: the worn item that gave this condition; set only by `reconcile_worn_conditions`, which touches only conditions gear owns; the serializer shows the item's name to the bearer only), `source_vow` (#2643: nullable FK → `covenants.CovenantRole`, `SET_NULL`: the applier's engaged-vow anchor at apply time; drives vow-keyed diminishing returns on the bounded team-damage-percent lane, see `docs/systems/magic.md`), `place_room` / `place_scene` (#3771: nullable FKs to the room that laid a place condition or Fortified condition and the scene running then; set only by `magic.services.place_conditions`, which removes such a condition when its bearer leaves; never shown to players), `source_description` (#3554: rendered to the bearer in `ConditionDetailModal` and to every viewer of a visible condition in the `ConditionBadge` tooltip; `gm_apply_condition` broadcasts a GM's note as a Narrator OUTCOME line, target-only when the template is not `is_visible_to_others`; the WebSocket payload goes to the room, or to the target alone when hidden or when the GM has no location, and the text send is the telnet companion; a sheetless target is named by its key and a hidden condition on one records nothing), `is_suppressed`, `suppressed_until`, `resolved_at`, `abandoned_since_round` (#1479: round at which a downed bearer's acute peril was held/abandoned; cleared when a hostile party drives again), `last_settled_tick_at` (#4120: set when a ROUNDS row is settled, advanced by `settled_effects_tick`), `lapse_warned_at` (#4120: once-only fading warning stamp), `pending_rally_bonus` (a rally's bonus to the next break-free, consumed on use), `rallied` (#4887: an ally's rally landed on this instance; kept for its life, and an Audere talked-down self held by this condition may change back once it is set. Its one writer is `world.conditions.services.record_rally_landed(instance)`, called by both the conditions `rally` action and the combat Rally maneuver (`world.combat.services.declarations.rally`) on success; both aim through `rally_target_instance(target)`, the worst breakable condition the target is aware of), `modifier_level` / `modifier_size` (#4594: nullable; stamped by a cast from a sized `TechniqueAppliedCondition` through `BulkConditionApplication`; with both set, the instance's check modifiers read the value table, see "Sized check modifiers" below), `modifier_vow_level` / `modifier_vow_tenths` (#4747: nullable; the caster's vow thread rung (`thread_rung`, whole steps of 10 thread levels, #5091) and her matching specialty's share in tenths, stamped at cast when her engaged vow specializes in the technique's function; each sized modifier adds one size step at that level times tenths / 10, untapered; null or 0 tenths means no step) |
+| `ConditionInstance` | Active condition on a target | `target` (FK to ObjectDB), `condition`, `current_stage`, `stacks`, `severity`, `applied_at`, `expires_at`, `rounds_remaining`, `stage_rounds_remaining`, `rounds_held` (rounds counted at a round end for a condition with a resonance effect row), `source_character` (FK to ObjectDB, a keeper per #4217: the body that applied it, and an ephemeral combat mook has no sheet yet is a real, death-permitting source), `source_technique`, `source_item` (#5074: nullable FK → `items.ItemInstance`, `SET_NULL`: the worn item that gave this condition; set only by `reconcile_worn_conditions`, which touches only conditions gear owns; the serializer shows the item's name to the bearer only), `source_vow` (#2643: nullable FK → `covenants.CovenantRole`, `SET_NULL`: the applier's engaged-vow anchor at apply time; drives vow-keyed diminishing returns on the bounded team-damage-percent lane, see `docs/systems/magic.md`), `place_room` / `place_scene` (#3771: nullable FKs to the room that laid a place condition or Fortified condition and the scene running then; set only by `magic.services.place_conditions`, which removes such a condition when its bearer leaves; never shown to players), `source_description` (#3554: rendered to the bearer in `ConditionDetailModal` and to every viewer of a visible condition in the `ConditionBadge` tooltip; `gm_apply_condition` broadcasts a GM's note as a Narrator OUTCOME line, target-only when the template is not `is_visible_to_others`; the WebSocket payload goes to the room, or to the target alone when hidden or when the GM has no location, and the text send is the telnet companion; a sheetless target is named by its key and a hidden condition on one records nothing), `is_suppressed`, `suppressed_until`, `awaiting_consent` (#5347: a behaviour-changing condition a cast landed on another player character, from the technique itself, the caster's signature or a vow perk, held, suppressed, until its bearer answers `nudge accept` or `nudge decline`; a decline removes only a held row; the cast never waits for it; `world/conditions/consent.py`, ADR-5347-C), `resolved_at`, `abandoned_since_round` (#1479: round at which a downed bearer's acute peril was held/abandoned; cleared when a hostile party drives again), `last_settled_tick_at` (#4120: set when a ROUNDS row is settled, advanced by `settled_effects_tick`), `lapse_warned_at` (#4120: once-only fading warning stamp), `pending_rally_bonus` (a rally's bonus to the next break-free, consumed on use), `rallied` (#4887: an ally's rally landed on this instance; kept for its life, and an Audere talked-down self held by this condition may change back once it is set. Its one writer is `world.conditions.services.record_rally_landed(instance)`, called by both the conditions `rally` action and the combat Rally maneuver (`world.combat.services.declarations.rally`) on success; both aim through `rally_target_instance(target)`, the worst breakable condition the target is aware of), `modifier_level` / `modifier_size` (#4594: nullable; stamped by a cast from a sized `TechniqueAppliedCondition` through `BulkConditionApplication`; with both set, the instance's check modifiers read the value table, see "Sized check modifiers" below), `modifier_vow_level` / `modifier_vow_tenths` (#4747: nullable; the caster's vow thread rung (`thread_rung`, whole steps of 10 thread levels, #5091) and her matching specialty's share in tenths, stamped at cast when her engaged vow specializes in the technique's function; each sized modifier adds one size step at that level times tenths / 10, untapered; null or 0 tenths means no step) |
 | `HazardResponseState` | Player-response tracking for an environmental-hazard condition (#2846, ADR-0179) | `condition_instance` (O2O, CASCADE — lifecycle rides the instance), `prompted_at`, `last_health_snapshot`, `damage_observations`, `responded_at`, `endured_until`. Service layer: `world.conditions.hazard_prompt` — `ensure_hazard_prompt` (prompt once: `hazard_prompt` websocket message + telnet text), `observe_hazard` (count sweep-observed health drops; fire the per-hazard `flee` callback after the configured unanswered count — never the first), `mark_endured`/`mark_responded`. Hazard-generic: sunlight supplies its refuge logic from `world.species.sun_refuge`; player answers are the `hazard_endure`/`hazard_retreat` actions. |
 
 ---
@@ -356,7 +357,7 @@ carries a reactive trigger on `TECHNIQUE_CAST` filtered `{"path": "caster", "op"
   pool (knockback) fires only when damage remains after thread damage reduction and resistance;
   armor soak and cover still allow it. Sent flying already needs `damage_dealt > 0`. Grapples
   and grips are resisted by degrees through the condition's own resist roll
-  (`_check_application_resist`) plus the form's check modifiers on that roll.
+  (`_application_lands_percent`) plus the form's check modifiers on that roll.
 - **Her own strikes.** `ConditionDamageDealtModifier` rows change the bearer's outgoing damage
   of one type by a percent, through one seam, `scaled_outgoing_damage(attacker, amount, type)`:
   PC technique profiles (end of `_profile_damage`), PC combo riders and joust strikes, and NPC
@@ -839,8 +840,9 @@ PROTECT.
 
 `ConditionCategory.alters_behavior` marks conditions that change how a character
 *behaves* (compulsion, charm, fear, rage) rather than only their capabilities or
-stats. It is the consent signal used by cast targeting and by
-`CharacterSheet.in_control`. The canonical seeded behavior-altering category is
+stats. It is the consent signal read by `CharacterSheet.in_control` and by the cast's
+condition hold: a cast that lands one on another player character holds it until she
+answers (`world/conditions/consent.py`, ADR-5347-C), and the cast itself never waits. The canonical seeded behavior-altering category is
 `Control` (`alters_behavior=True`), and the `Berserk` condition created by the fury
 system belongs to it.
 
@@ -909,21 +911,27 @@ Berserk of ADR-0183. Everything below is a `ConditionTemplate`-hung model in
   trigger follows the hit that caused it on every damage path. Outside a round it goes
   out as plain text once the transaction commits.
 - **`Compulsion`** (one-to-one with a `ConditionTemplate` whose category is
-  `alters_behavior`; `clean()` rejects any other): `wants` (`CompulsionWant`, today
-  `ATTACK_OPPONENT`), `check_type` (the roll to go against it; distinct from
+  `alters_behavior`; `clean()` rejects any other): `wants` (`CompulsionWant`: `ATTACK_OPPONENT`, and
+  `WORK_RESONANCE` since #5347), `check_type` (the roll to go against it; distinct from
   `ConditionTemplate.resist_check_type`, which resists the condition being applied),
-  `base_difficulty`, `difficulty_per_severity_tenths`.
+  `base_difficulty`, `difficulty_per_severity_tenths`, and, since #5347, `resonance` (nullable FK: the resonance a
+  `WORK_RESONANCE` Compulsion presses; blank reads it from her corruption, so a monster or Mage Scar sets it).
   - **`CompulsionForbiddenAction`**: FLEE, PARLEY, LEAVE or REVERT_FORM, each with an
     `extra_difficulty_tenths`. Unique per compulsion and action.
   - **`CompulsionResistBand`**: per `CheckOutcome`, a `result` (`CompulsionResult`:
     `ACTS_FREELY`, `ACTS_STRAINED`, `COMPULSION_ACTS`), an `action_penalty` and a
-    `control_change`, validated monotonic by `validate_compulsion_bands`. The penalty bites
+    `control_change`, validated monotonic by `validate_compulsion_bands`. What a struggle outcome does to
+    the condition itself (its Break Free result and the share of her burn reach a failed resist forces)
+    lives on the condition's own `ConditionStruggleBand` rows, below; #5347 moved those columns off this
+    band. The penalty bites
     only an action that rolls: taking cover and using an item have no roll, so a strained
     cover or item use costs nothing (ruled 2026-10-31).
   - `retry_wait_minutes`: how long a character who failed to change back outside a fight
     waits before trying again (`ConditionInstance.compulsion_retry_after` holds the time).
     In a fight the wait is the rest of the round (`CombatParticipant.compulsion_attempt_round`).
-  - Readers: `active_compulsion(character)` (the most severe when several apply),
+  - Readers: `active_compulsion(character)` (the most severe attack Compulsion when several apply; since #5347 it
+    reads only `ATTACK_OPPONENT` rows, so a resonance Compulsion never takes the round lock's charge),
+    `active_resonance_compulsion(character)` (the twin for `WORK_RESONANCE` rows, read by a cast),
     `active_compulsions_for(characters)` (the same for many, one compulsion query),
     `forbidden_rows_for(compulsions)`, `has_compulsion`, `compulsion_difficulty`,
     `compulsion_summary_for` (the payload the declare screen shows). Resolution lives in `world/combat/compulsion.py`
@@ -957,6 +965,77 @@ drives `in_control`, consent and form revert. `breakable_condition_filter()` in
 `BreakFreeAction`, `RallyAction` and `process_break_free_tick`; `RevealConditionAction` stays on
 `alters_behavior`. Conditions still need a `break_free_mode` other than NONE.
 
+## Struggle rolls reach vow perks (#5353, #5354)
+
+The struggle rolls are Break Free (`attempt_break_free`), a friend's Rally (`RallyAction`), the
+resist as a condition is laid (`_application_lands_percent`), a pact's resist
+(`world.pacts.services._resist_rise`), feeding restraint
+(`world.magic.services.feeding._restraint_overrun_percent`) and a Compulsion's resist in a fight
+(`world.combat.compulsion`, and the second roll a steadying Rally gives). Each rolls through
+`perform_check_with_modifiers` with `struggle_situation(character, target=...)`, the roller's own
+sheet as holder and subject and her live round as the resolution, so a vow's check-bonus perk
+reaches them as it reaches an attack, and her conditions, gear and rollmods reach Rally and
+restraint, which used to roll bare `perform_check`. With no perk and no modifier every roll is
+unchanged. Proved by `src/integration_tests/test_struggle_roll_perk_journeys.py`.
+
+## Severity is the struggle meter (#5353, ADR-5347-E)
+
+A condition's own severity is how hard it grips her. Break Free results, a Rally and treatment
+move it down by amounts staff author; a worsening Break Free result or a worsening source moves
+it up; at zero she is free (`decay_condition_severity` resolves the instance). The web condition
+card draws it as a bar (`ConditionInstanceSerializer.severity_scale`: the condition's highest
+stage threshold, or its severity when higher; `SeverityMeter` in
+`frontend/src/combat/modals/ConditionDetailModal.tsx`), and telnet states it after each
+struggle ("Honeyed Words holds you at severity 2."). Existing severities and thresholds are not
+rescaled.
+
+- **Break Free difficulty climbs with severity.** `break_free_difficulty(instance, check_type)`
+  is `break_free_difficulty_tenths` plus `break_free_tenths_per_severity` x severity (default 0)
+  in tenths of a level, plus the caster's opposition. Rally reads the same difficulty.
+- **What a result does.** `break_free_effect(instance, outcome, level)` reads the condition's own
+  struggle row for the outcome first (`ConditionStruggleBand`, one row per `(condition, outcome)`,
+  authored in the "Struggle outcomes" inline on the condition's admin page; #5347): a non-blank
+  `break_free_result` (with `break_free_severity`) decides. Its `forced_burn_percent` is the share of her
+  burn reach a failed resist forces into a cast, read for a resonance Compulsion on the condition and for
+  a corrupting place condition at its second stage (`docs/systems/magic.md`). A place condition with no
+  row follows its own rule (`struggle_outcomes.default_place_break_free`: one level toward relief only on
+  a Critical Success, an ordinary success holds, a Critical Failure worsens), never the general rows.
+  Every other condition falls back to the `BreakFreeOutcomeAward` row for the outcome (`result`:
+  `BreakFreeOutcome` Free, Eases, Holds, Worsens; `severity_amount`).
+- **Graded resists.** The resist as a condition is laid reads `ApplicationResistAward`
+  (`lands_percent`: 0 blocks it, 100 lands it in full, a share between lands it at that share
+  of its severity, rounded up). Feeding restraint reads `FeedingRestraintAward`
+  (`overrun_percent`, in `docs/systems/magic.md`).
+- **Default rows.** `world.conditions.struggle_outcomes` holds the old tables as defaults keyed
+  by success level (`default_break_free`, `default_rally`, `default_application_resist`,
+  `default_feeding_restraint`). `ensure_struggle_outcome_rows` writes them for every outcome
+  (the `struggle_outcomes` config prerequisite), and a read that finds its outcome's row missing
+  writes that default first, so a fresh database plays as before.
+
+## One Rally, in a scene or a fight (#5353, #5354, ADR-5347-D)
+
+`rally` (`actions.definitions.conditions.RallyAction`) is the one Rally action, reached by
+telnet `rally <name>` and `combat rally <ally>[=<resonance>]` and by the fight's web client. Its
+one roll is `world.conditions.rally.rally_check(ally)`: against the worst hold on her
+(`rally_target_instance`), that hold's Break Free check at its Break Free difficulty; with no
+hold, in a fight only, the RALLIED surge tuning's check at `RALLY_BASE_DIFFICULTY`. Its outcome
+reads one `RallyOutcomeAward` row: `lands` (records `rallied`, #4887), `break_free_bonus` (her
+next Break Free, `pending_rally_bonus`), `breaks_free_now` (she rolls Break Free at once with the
+bonus), `severity_ease` (plus `MovementConfig.rally_ease_per_depth` per point of the rallier's
+relationship depth with her), and in a fight `inspires`, `grants_free_dig_deeps` and
+`restores_summon_morale`; the surge and the named resonance's kindling are unchanged. In a fight
+the Rally is declared on the helper's social action (`CombatRoundAction.rally_target`, #3771),
+rolled at resolution (`world.combat.services.declarations.rally._resolve_rally`); outside a fight
+it rolls at once. Its one limit is the turn-aware Rally try below
+(`ConditionInstance.last_rally_attempt_at`): one a scene round, else once a minute per condition. Against a
+place condition the roll is the place's resist check at the place's difficulty. One Rally eases
+every hold on her (`rally_target_instances`, worst first; owner ruling 2026-11-30), each by its own
+rule: a place condition one level toward Fortified when the row lands (`rally._ease_place_hold`), any
+other by the Rally row (`rally._ease_hold`); the one roll is against the worst hold, never below the
+hardest place she carries. The helper reads one line (`apply_rally_to_holds`): the sentence a Rally
+always used when one hold changed, else "Your Rally succeeds." and one sentence per hold; the bearer
+is told once what eased among her place conditions. A Rally on a compelled ally steadies her too
+(combat docs, Steadying).
 ## Break Free and Rally (#2706, #3771) [BUILT & WIRED]
 
 - **Break Free.** `attempt_break_free` refuses a second try with the action engine's cooldown
@@ -973,17 +1052,24 @@ drives `in_control`, consent and form revert. `breakable_condition_filter()` in
   changes nothing. The persona menu's `rally` item then lists no condition (`rally_fight_contexts` is
   the one test both read), and the web sends the Rally without asking.
 - **Aiming a Rally.** `RallyAction` (key `rally`) takes the character (telnet) or a persona id (web),
-  and an optional `condition_id`; `rally_target_instance(target, condition_id=)` otherwise picks the
-  worst breakable condition the target knows of. The persona menu offers a `rally` item listing the
+  and an optional `condition_id`, which picks the hold whose check the Rally rolls; otherwise it rolls
+  against the worst. Either way it eases every hold (#5347). Outside a fight it is refused only when
+  every hold has had its try, and it stamps them all. The persona menu offers a `rally` item listing the
   target's visible, breakable, known conditions (`PersonaMenuCondition`).
 - **Place conditions** (`is_place_condition`, `place_test_for`; `docs/systems/magic.md` "Abyssal places
-  and room charge"). Break Free rolls the place's resist, a landed Rally moves the bearer one level
-  toward Fortified, and any treatment that would reduce severity moves one level at no less than the
-  place's difficulty and tells helper and patient what eased. The Break Free and Rally times survive
-  the bearer leaving and returning within a scene (`ScenePlaceStage`).
+  and room charge"). Break Free rolls the place's resist and reads the same struggle rows
+  (`_place_break_free_result`), a landed Rally moves the bearer one level toward Fortified, and any
+  treatment that would reduce severity moves one level at no less than the place's difficulty and tells
+  helper and patient what eased. The Break Free and Rally times survive the bearer leaving and returning
+  within a scene (`SceneConditionStage`).
+- **Shaken off for the scene (#5347).** Breaking free of a Compulsion (Break Free, or a Rally that frees
+  her) writes a Fortified `SceneConditionStage` row (`remember_shaken_off`), the same record a place
+  condition's Fortified uses; corruption does not lay that Compulsion again while the scene runs.
 - **Web.** `ConditionInstanceSerializer` carries `can_break_free` and `condition_name`;
   `OwnConditionsPanel` ("Your conditions") and the combat turn show a Break Free button through
-  `ConditionRow`, and `RallyDialog` opens from the persona menu.
+  `ConditionRow`, and `RallyDialog` opens from the persona menu (the out-of-fight Rally). A compelled
+  fighter's Compulsion card names the check and carries no button of its own, so she sees one Break Free
+  per condition (#5347).
 - **Casting penalties.** `place_cast_scope(caster_id, affinity_id, exempt_condition_ids)` is the only
   context in which a place condition's `ConditionCheckModifier` rows count: on the bearer's own cast
   of the pairing's source affinity. Every other condition counts on every roll.

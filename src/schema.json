@@ -24914,6 +24914,7 @@ paths:
           - CHARACTER_CREATION
           - COMBO_DISCOVERY
           - COMPROMISE
+          - CONDITION_EFFECT
           - CORRUPTION_CLEANSING
           - DISTINCTION
           - DRAMATIC_MOMENT
@@ -24941,6 +24942,7 @@ paths:
           - STYLE_PRESENTATION
           - SUCCUMBED
           - SUCCUMB_BONUS
+          - SURPLUS_INFECTION
           - TRICKLE_HARVEST
           - WORSHIP_RITE
         description: |-
@@ -24979,6 +24981,8 @@ paths:
           * `ANIMA_RITUAL` - Anima ritual
           * `TRICKLE_HARVEST` - Trickle harvest
           * `MARKED_ACT` - Marked act
+          * `SURPLUS_INFECTION` - Surplus infection
+          * `CONDITION_EFFECT` - Condition effect
       tags:
       - magic
       security:
@@ -51485,19 +51489,30 @@ components:
       - building
       - exits
       - rooms
-    BurnPreview:
+    BurnPartPreview:
       type: object
       description: |-
-        Wire shape for the burn numbers of a pull preview (#4736).
+        Wire shape for one resonance's row of the burn preview (#5347).
 
-        ``ceiling`` is the most she may burn now (intensity ceiling capped by the balance
-        left after the pull). ``strain_units_per_point`` is what one burned point adds to
-        her strain. ``hasty_fall`` is True when the burn falls at the pair rate.
-        ``available`` is False when no strain check is designated, so a burn is refused.
+        ``ceiling`` is the most of this resonance she may burn now (intensity ceiling capped
+        by the balance left after the pull). ``strain_units_per_point`` is what one burned
+        point adds to her strain. ``hasty_fall`` is True when the burn falls at the pair rate.
         ``off_affinity`` is True when the resonance is not of the caster's affinity;
         ``corruption_affinity_name`` names the affinity whose corruption the burn leaves
-        (null when none); ``ceiling_tier_name`` is the intensity tier the ceiling is read at.
+        (null when none). ``balance`` is what she holds of it once the pull is paid,
+        ``requested`` the points asked of it, and ``capped`` what they come to after that
+        balance and the one ceiling shared by every part.
       properties:
+        resonance_id:
+          type: integer
+        resonance_name:
+          type: string
+        balance:
+          type: integer
+        requested:
+          type: integer
+        capped:
+          type: integer
         ceiling:
           type: integer
         strain_units_per_point:
@@ -51506,27 +51521,66 @@ components:
           pattern: ^-?\d{0,4}(?:\.\d{0,4})?$
         hasty_fall:
           type: boolean
-        available:
-          type: boolean
-        resonance_name:
-          type: string
         off_affinity:
           type: boolean
         corruption_affinity_name:
           type: string
           nullable: true
-        ceiling_tier_name:
-          type: string
-          nullable: true
       required:
-      - available
+      - balance
+      - capped
       - ceiling
-      - ceiling_tier_name
       - corruption_affinity_name
       - hasty_fall
       - off_affinity
+      - requested
+      - resonance_id
       - resonance_name
       - strain_units_per_point
+    BurnPartRequestRequest:
+      type: object
+      description: One resonance she burns into a cast, and how many points of it
+        (#5347).
+      properties:
+        resonance_id:
+          type: integer
+        points:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+      required:
+      - points
+      - resonance_id
+    BurnPreview:
+      type: object
+      description: |-
+        Wire shape for the burn numbers of a pull preview (#4736, #5347).
+
+        ``ceiling`` is the one most she may burn now across every resonance (the intensity
+        ceiling). ``available`` is False when no strain check is designated, or a resonance
+        asked about has no Fall rate, so a burn is refused. ``ceiling_tier_name`` is the
+        intensity tier the ceiling is read at. ``parts`` has one row per resonance. ``capped``
+        is the points every part comes to after the balances and the one ceiling.
+      properties:
+        ceiling:
+          type: integer
+        capped:
+          type: integer
+        available:
+          type: boolean
+        ceiling_tier_name:
+          type: string
+          nullable: true
+        parts:
+          type: array
+          items:
+            $ref: '#/components/schemas/BurnPartPreview'
+      required:
+      - available
+      - capped
+      - ceiling
+      - ceiling_tier_name
+      - parts
     CGCombatStyleOption:
       type: object
       description: |-
@@ -52402,6 +52456,55 @@ components:
       description: |-
         * `npc` - npc
         * `crowd` - crowd
+    CastPowerPreview:
+      type: object
+      description: |-
+        What the cast would be worth, line by line, with every roll at its middle (#5347).
+
+        ``lines`` add up to ``total``. ``primal_alone_total`` is the total with every burned
+        point moved to the cast's own resonance (``primal_alone_affinity_name`` names its
+        affinity, ``primal_alone_points`` is the points moved), null when no burned part is of
+        another affinity. ``corruption_percent`` is the part of an ordinary tick of corruption the
+        cast leaves her, and ``surplus_waived`` is True in a fight nobody can die in.
+      properties:
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/PowerPreviewLine'
+        total:
+          type: integer
+        primal_alone_total:
+          type: integer
+          nullable: true
+        primal_alone_affinity_name:
+          type: string
+          nullable: true
+        primal_alone_points:
+          type: integer
+        surplus_waived:
+          type: boolean
+        corruption_percent:
+          type: integer
+        place_lines:
+          type: array
+          items:
+            type: string
+        place_stage:
+          type: string
+          nullable: true
+        place_forces_abyss:
+          type: boolean
+      required:
+      - corruption_percent
+      - lines
+      - place_forces_abyss
+      - place_lines
+      - place_stage
+      - primal_alone_affinity_name
+      - primal_alone_points
+      - primal_alone_total
+      - surplus_waived
+      - total
     CastPreview:
       type: object
       description: 'Read-only serializer for CastPreview: what a cast would run at
@@ -52451,9 +52554,10 @@ components:
     CastPullWithBurnRequestRequest:
       type: object
       description: |-
-        The cast endpoint's pull, which may also burn resonance for strain (#4736).
+        The cast endpoint's pull, which may also burn resonance for strain (#4736, #5347).
 
-        The burn lives inside the pull, so a burn without a pull cannot be sent.
+        The burn lives inside the pull, so a burn without a pull cannot be sent. It is a list
+        of parts, one per resonance, any resonance she holds, each named once.
       properties:
         tier:
           type: integer
@@ -52471,15 +52575,9 @@ components:
           description: Thread id -> the id of the resonance paying for that thread
             (#5123); a thread left out is paid by its leading resonance.
         burn:
-          type: integer
-          maximum: 2147483647
-          minimum: 0
-          default: 0
-        burn_resonance_id:
-          type: integer
-          nullable: true
-          description: Which pulled resonance the burn comes from (#5066); needed
-            only when the pull's threads mix resonances.
+          type: array
+          items:
+            $ref: '#/components/schemas/BurnPartRequestRequest'
       required:
       - thread_ids
       - tier
@@ -56057,11 +56155,44 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/CompulsionActionCost'
+        wants:
+          type: string
+          description: 'The CompulsionWant value: what it drives her to do.'
+        forced_burn_bands:
+          type: array
+          items:
+            $ref: '#/components/schemas/ForcedBurnBand'
+          description: The resist outcomes that burn part of her reach into a cast;
+            mildest first.
+        resonance_name:
+          type: string
+          nullable: true
+          description: The resonance a resonance Compulsion presses; null for any
+            other want.
+        break_free_mode:
+          type: string
+          description: The BreakFreeMode value; none means the condition cannot be
+            shaken off.
+        break_free_check_name:
+          type: string
+          nullable: true
+          description: The check Break Free rolls; null when it cannot be shaken off.
+        break_free_difficulty:
+          type: integer
+          nullable: true
+          description: The Break Free check's difficulty in points; null when it cannot
+            be shaken off.
       required:
       - against
       - attack_target_name
+      - break_free_check_name
+      - break_free_difficulty
+      - break_free_mode
       - check_name
       - condition_name
+      - forced_burn_bands
+      - resonance_name
+      - wants
       - wants_label
     CompulsionActionCost:
       type: object
@@ -56186,6 +56317,17 @@ components:
         effective_severity:
           type: integer
           readOnly: true
+        severity_scale:
+          type: integer
+          description: |-
+            The full length of the struggle meter the card draws severity against (#5353).
+
+            Severity is the struggle meter: Break Free, Rally and treatment move it down, and at
+            zero she is free. The bar's full length is the condition's highest stage threshold,
+            or its present severity when that is higher (a condition with no stages draws a full
+            bar until it moves). A stage with no threshold (one advanced by time, not severity)
+            does not set the length.
+          readOnly: true
         duration_type:
           type: string
           readOnly: true
@@ -56231,15 +56373,28 @@ components:
           format: date-time
           readOnly: true
           nullable: true
+        awaiting_consent:
+          type: boolean
+          readOnly: true
+          description: Held suppressed until the bearer accepts or declines a behaviour-changing
+            condition from a vow perk, a technique or a signature (#5347)
         source_character_name:
           type: string
           nullable: true
-          description: Get the name of the source character.
+          description: |-
+            The name others know the source character by: her persona, never her key (#5347).
+
+            A disguised healer stays disguised on the nudge card, as in the telnet offer line.
           readOnly: true
         source_technique_name:
           type: string
           nullable: true
           description: Get the name of the source technique.
+          readOnly: true
+        source_technique_is_mend:
+          type: boolean
+          description: 'Whether the source technique carries the Mend function (it
+            heals), #5347.'
           readOnly: true
         source_vow_name:
           type: string
@@ -56259,6 +56414,20 @@ components:
             staff): ``show_gear_source`` in the serializer context. An onlooker never learns
             from it that a ring is enchanted.
           readOnly: true
+        nudge_source:
+          type: string
+          nullable: true
+          description: |-
+            For a held nudge, which part of the cast offers it: technique, signature or vow
+            (``NudgeSource``, #5347). None for a condition that is not waiting for an answer.
+          readOnly: true
+        nudge_source_name:
+          type: string
+          nullable: true
+          description: |-
+            For a held nudge, the signature's or vow perk's name ("" for the technique itself).
+            None for a condition that is not waiting for an answer (#5347).
+          readOnly: true
         can_break_free:
           type: boolean
           readOnly: true
@@ -56267,6 +56436,7 @@ components:
           readOnly: true
       required:
       - applied_at
+      - awaiting_consent
       - can_break_free
       - category_name
       - color_hex
@@ -56283,10 +56453,14 @@ components:
       - is_visible_to_others
       - max_stacks
       - name
+      - nudge_source
+      - nudge_source_name
       - rounds_remaining
       - severity
+      - severity_scale
       - source_character_name
       - source_description
+      - source_technique_is_mend
       - source_technique_name
       - source_vow_name
       - stacks
@@ -62775,6 +62949,18 @@ components:
       - is_owner
       - is_primary_home_here
       - is_tenant
+    ForcedBurnBand:
+      type: object
+      description: One resist outcome and the share of her burn reach it forces into
+        a cast (#5347).
+      properties:
+        outcome_name:
+          type: string
+        forced_burn_percent:
+          type: integer
+      required:
+      - forced_burn_percent
+      - outcome_name
     FormTrait:
       type: object
       properties:
@@ -76459,6 +76645,13 @@ components:
           allOf:
           - $ref: '#/components/schemas/PowerLedger'
           nullable: true
+        power_parts:
+          type: array
+          items:
+            $ref: '#/components/schemas/PowerPart'
+        power_total:
+          type: integer
+          nullable: true
         strain_committed:
           type: integer
           nullable: true
@@ -76477,6 +76670,7 @@ components:
       required:
       - action_interaction_id
       - effects
+      - power_parts
     OutcomeDisplayRow:
       type: object
       description: |-
@@ -83088,11 +83282,6 @@ components:
           - $ref: '#/components/schemas/Compulsion'
           nullable: true
           readOnly: true
-        steady_plan:
-          allOf:
-          - $ref: '#/components/schemas/SteadyPlan'
-          nullable: true
-          readOnly: true
         dig_deep:
           allOf:
           - $ref: '#/components/schemas/DigDeepOffer'
@@ -83140,7 +83329,6 @@ components:
       - persona_id
       - rally_eases
       - reactions_used
-      - steady_plan
       - strike_weapons
       - thumbnail_media_url
       - thumbnail_url
@@ -89372,6 +89560,58 @@ components:
       - running_total
       - source_label
       - stage
+    PowerPart:
+      type: object
+      description: 'One row of a finished cast''s power: the part''s name and the
+        power it added (#5347).'
+      properties:
+        label:
+          type: string
+        value:
+          type: integer
+      required:
+      - label
+      - value
+    PowerPreviewLine:
+      type: object
+      description: |-
+        One line of the cast's power preview (#5347).
+
+        ``detail`` is the formula behind the line when it has one (an edge's); ``name`` is the
+        resonance or affinity the line belongs to, blank when it has none.
+      properties:
+        kind:
+          $ref: '#/components/schemas/PowerPreviewLineKindEnum'
+        label:
+          type: string
+        value:
+          type: integer
+        detail:
+          type: string
+        name:
+          type: string
+      required:
+      - detail
+      - kind
+      - label
+      - name
+      - value
+    PowerPreviewLineKindEnum:
+      enum:
+      - technique
+      - pull
+      - kindled
+      - burn
+      - edge
+      - place
+      type: string
+      description: |-
+        * `technique` - Technique
+        * `pull` - Pull
+        * `kindled` - Kindled
+        * `burn` - Burn
+        * `edge` - Edge
+        * `place` - Place
     PowerTierEnum:
       enum:
       - quiescent
@@ -91913,6 +92153,8 @@ components:
             * `ANIMA_RITUAL` - Anima ritual
             * `TRICKLE_HARVEST` - Trickle harvest
             * `MARKED_ACT` - Marked act
+            * `SURPLUS_INFECTION` - Surplus infection
+            * `CONDITION_EFFECT` - Condition effect
         granted_at:
           type: string
           format: date-time
@@ -91988,6 +92230,8 @@ components:
       - ANIMA_RITUAL
       - TRICKLE_HARVEST
       - MARKED_ACT
+      - SURPLUS_INFECTION
+      - CONDITION_EFFECT
       type: string
       description: |-
         * `POSE_ENDORSEMENT` - Pose endorsement
@@ -92023,6 +92267,8 @@ components:
         * `ANIMA_RITUAL` - Anima ritual
         * `TRICKLE_HARVEST` - Trickle harvest
         * `MARKED_ACT` - Marked act
+        * `SURPLUS_INFECTION` - Surplus infection
+        * `CONDITION_EFFECT` - Condition effect
     ResonanceLine:
       type: object
       properties:
@@ -93256,6 +93502,35 @@ components:
       - holdings
       - title
       - vassals
+    SafeAmount:
+      type: object
+      description: |-
+        How much of the Abyss a cast may burn safely, and what is past it (#5347).
+
+        ``thread_share_percent`` is the Abyss's share of everything imbued in the pulled threads
+        and ``spare_control`` is her control over her intensity; ``safe`` is the safe points from
+        both. ``abyss_reached`` is the Abyssal points the burn reaches and ``surplus`` is what is
+        past ``safe`` (0 when ``waived``, a fight nobody can die in).
+      properties:
+        thread_share_percent:
+          type: integer
+        spare_control:
+          type: integer
+        safe:
+          type: integer
+        abyss_reached:
+          type: integer
+        surplus:
+          type: integer
+        waived:
+          type: boolean
+      required:
+      - abyss_reached
+      - safe
+      - spare_control
+      - surplus
+      - thread_share_percent
+      - waived
     SanctumDetails:
       type: object
       description: |-
@@ -98059,23 +98334,6 @@ components:
         * `inactive` - Inactive
         * `completed` - Completed
         * `cancelled` - Cancelled
-    SteadyPlan:
-      type: object
-      description: The viewer's own steady plan (#4802). Schema-only.
-      properties:
-        enabled:
-          type: boolean
-        cost_line:
-          type: string
-        bonus_hint:
-          type: string
-        capability_name:
-          type: string
-      required:
-      - bonus_hint
-      - capability_name
-      - cost_line
-      - enabled
     StewardActionResult:
       type: object
       description: What the panel's send or dismiss reports back.
@@ -101619,7 +101877,14 @@ components:
           type: array
           items:
             type: integer
-        burn_resonance_id:
+        burn_parts:
+          type: array
+          items:
+            $ref: '#/components/schemas/BurnPartRequestRequest'
+        target_id:
+          type: integer
+          nullable: true
+        wound_id:
           type: integer
           nullable: true
         payers:
@@ -101643,7 +101908,10 @@ components:
       - tier
     ThreadPullPreviewResponse:
       type: object
-      description: Response serializer for POST /api/magic/thread-pull-preview/.
+      description: |-
+        Response serializer for POST /api/magic/thread-pull-preview/.
+
+        ``safe`` and ``power`` are null without ``technique_id``.
       properties:
         resonance_cost:
           type: integer
@@ -101661,6 +101929,14 @@ components:
           allOf:
           - $ref: '#/components/schemas/BurnPreview'
           nullable: true
+        safe:
+          allOf:
+          - $ref: '#/components/schemas/SafeAmount'
+          nullable: true
+        power:
+          allOf:
+          - $ref: '#/components/schemas/CastPowerPreview'
+          nullable: true
         per_thread:
           type: array
           items:
@@ -101671,8 +101947,10 @@ components:
       - burn
       - capped_intensity
       - per_thread
+      - power
       - resolved_effects
       - resonance_cost
+      - safe
     ThreadRequest:
       type: object
       description: |-

@@ -22,7 +22,7 @@ from world.magic.narration import render_vague_cast_narration
 from world.magic.services.cast_observation import CastAudience
 from world.roster.factories import PlayerDataFactory, RosterEntryFactory, RosterTenureFactory
 from world.scenes.action_constants import ActionRequestStatus
-from world.scenes.cast_services import request_technique_cast, resolve_accepted_cast
+from world.scenes.cast_services import request_technique_cast
 from world.scenes.constants import (
     InteractionMode,
     InteractionVisibility,
@@ -352,8 +352,8 @@ class ConcealedCastRequestLeakTests(APITestCase, ConcealedCastJourneyTests):
     ``validate_cast_target`` before a request row is ever created. Mirrors the
     exact pattern proven in ``TestBenignNonConsentBuffAtOtherPC``
     (test_cast_targeting.py): an ALLY-kind condition on a category with
-    ``alters_behavior=False`` (the factory default) makes the cast legal without
-    also routing it into the consent (PENDING) path.
+    ``alters_behavior=False`` (the factory default) makes the cast legal, and lands
+    nothing held on the target.
 
     Inherits ``ConcealedCastJourneyTests.setUpTestData``'s ``cls._persona_accounts = {}``
     reset (via ``super().setUpTestData()``) — this class's own fresh personas get their
@@ -512,11 +512,8 @@ class CastOpenlyTests(CastScenarioMixin):
         pose = cast.request.result_interaction
         self.assertEqual(pose.visibility, InteractionVisibility.PERCEIVED_ONLY)
 
-    def test_openly_survives_the_consent_path(self) -> None:
-        """The crux for the persisted column: a consent-gated cast poses at ACCEPT
-        time, so a flag held only in the calling frame would silently go subtle
-        when the target accepts.
-        """
+    def test_openly_holds_for_a_charm_cast_at_another_pc(self) -> None:
+        """A charm cast at another PC resolves at once (#5347), and poses openly at once."""
         attach_behavior_altering_condition(self.technique)
         cast = request_technique_cast(
             scene=self.scene,
@@ -525,10 +522,8 @@ class CastOpenlyTests(CastScenarioMixin):
             technique=self.technique,
             cast_openly=True,
         )
-        self.assertEqual(cast.request.status, ActionRequestStatus.PENDING)
+        self.assertEqual(cast.request.status, ActionRequestStatus.RESOLVED)
         self.assertTrue(cast.request.cast_openly)
-        resolve_accepted_cast(cast.request)
-        cast.request.refresh_from_db()
         pose = cast.request.result_interaction
         self.assertEqual(pose.visibility, InteractionVisibility.DEFAULT)
 
