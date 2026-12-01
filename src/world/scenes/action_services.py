@@ -2323,7 +2323,7 @@ def _schedule_check_outcome_theater(  # noqa: PLR0913 - one keyword per wheel so
     roller on that wheel.
 
     ``soulfray_reveal`` is the caster's held Soulfray stage wheel (#4089): it plays
-    last, to the roller only, and is sent even when the action itself has no wheel.
+    last, through ``interaction``, and is sent even when the action itself has no wheel.
     """
     steps = _resolution_steps(resolution=resolution, check_result=check_result)
     if not steps and soulfray_reveal is None:
@@ -2357,10 +2357,10 @@ def _schedule_check_outcome_theater(  # noqa: PLR0913 - one keyword per wheel so
         )
 
     if soulfray_reveal is not None:
-        # The caster's own backlash, after the action's wheels and to the roller only.
+        # The caster's own backlash, after the action's wheels, through the same Interaction.
         from world.magic.services.soulfray import deliver_soulfray_reveal  # noqa: PLC0415
 
-        transaction.on_commit(lambda: deliver_soulfray_reveal(initiator_character, soulfray_reveal))
+        deliver_soulfray_reveal(initiator_character, soulfray_reveal, interaction=interaction)
 
 
 def _soulfray_reveal_of(result: EnhancedSceneActionResult) -> SoulfrayReveal | None:

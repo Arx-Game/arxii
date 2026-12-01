@@ -213,7 +213,7 @@ class SoulfrayNonLethalTests(_SoulfrayCapTestBase):
 
 
 class SoulfrayRevealCastTests(_SoulfrayCapTestBase):
-    """A real cast's Soulfray stage draw spins the #924 wheel once, on commit (#4089).
+    """A real cast's Soulfray stage draw spins one wheel, on commit (#4089).
 
     The death-risk pool also holds a ticked (``theater``) row in the drawn tier, so the
     botched resilience roll lands on a tier that warrants a wheel either way.
@@ -230,12 +230,12 @@ class SoulfrayRevealCastTests(_SoulfrayCapTestBase):
         ConsequencePoolEntryFactory(pool=cls.death_pool, consequence=ticked)
 
     def _soulfray_wheels(self, msg) -> list[str]:
-        labels = []
+        titles = []
         for call in msg.call_args_list:
             payload = call.kwargs.get("roulette_result")
             if payload is not None:
-                labels.append(payload[1].get("stage_label") or "")
-        return labels
+                titles.append(payload[1]["title"])
+        return titles
 
     def test_a_cast_spins_one_soulfray_wheel_on_commit(self) -> None:
         with (
@@ -244,9 +244,7 @@ class SoulfrayRevealCastTests(_SoulfrayCapTestBase):
         ):
             result = self._run(lethal=True)
         self.assertIsNotNone(result.soulfray_result.reveal)
-        wheels = self._soulfray_wheels(msg)
-        self.assertEqual(len(wheels), 1)
-        self.assertTrue(wheels[0].startswith("Soulfray · "))
+        self.assertEqual(self._soulfray_wheels(msg), [self.resilience_check_type.name])
 
     def test_a_deferred_cast_holds_the_reveal_and_sends_nothing(self) -> None:
         with (
