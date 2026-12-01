@@ -86,3 +86,14 @@ class AMissionOptionWhoseFailureCanKill(JourneyCase):
         self.assertEqual(
             [row["label"] for row in by_level["Success"]["outcomes"]], ["<Safe landing>"]
         )
+
+    def test_telnet_lists_the_option_with_its_check_word_gap_and_what_can_kill(self) -> None:
+        """Regression for #5373."""
+        beat = self.telnet(self.ysmay, f"mission beat {self.instance.pk}")
+
+        (line,) = [row for row in beat.splitlines() if "Climb the face" in row]
+        self.assertRegex(
+            line.strip(),
+            r"^1\) \[<Climb> · [^()\]]+ \([+-]?\d+\)\] \[Climb the face\]\. "
+            r"A Failure can kill\.$",
+        )
