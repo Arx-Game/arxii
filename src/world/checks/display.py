@@ -12,7 +12,6 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Protocol
 
 from world.checks.constants import (
-    EffectType,
     ModifierDirection,
     ModifierSize,
     ModifierSourceKind,
@@ -216,9 +215,13 @@ def difficulty_word(rank_gap: int) -> str | None:
 
 
 def hidden_consequence_ids(rows: Sequence[WeightedConsequence]) -> frozenset[int]:
-    """The ids of ``rows`` whose consequence applies a condition nobody has discovered yet.
+    """The ids of ``rows`` with an effect that carries a condition nobody has discovered yet.
 
-    One query. No query when no row is saved.
+    Any effect counts, whatever its type, because several types (applying a condition,
+    intoxicating) carry a ``condition_template``. A condition is undiscovered while the
+    achievement that discovers it has no ``Discovery`` row and no character holds it:
+    ``grant_achievement`` makes the first holder the discoverer, so an achievement with a
+    holder is not a secret. One query. No query when no row is saved.
     """
     ids = [row.pk for row in rows if row.pk is not None]
     if not ids:
@@ -226,9 +229,9 @@ def hidden_consequence_ids(rows: Sequence[WeightedConsequence]) -> frozenset[int
     return frozenset(
         ConsequenceEffect.objects.filter(
             consequence_id__in=ids,
-            effect_type=EffectType.APPLY_CONDITION,
             condition_template__discovery_achievement__isnull=False,
             condition_template__discovery_achievement__discovery__isnull=True,
+            condition_template__discovery_achievement__character_achievements__isnull=True,
         ).values_list("consequence_id", flat=True)
     )
 

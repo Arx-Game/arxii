@@ -29,7 +29,7 @@ The checks app defines types of checks (Stealth, Diplomacy, Perception, etc.) an
 - **`apply_resolution(pending, context)`**: Apply effects from a selected consequence using `ResolutionContext` for target resolution. Returns list of `AppliedEffect`.
 
 ### `display.py`, `text.py` and `gm_words.py` (#5373)
-- **`display.py`**: `describe_check(...)` returns a `CheckCard` (check name, difficulty word, rank gap, `can_kill`, one `CardResult` per success level with its chance and `CardOutcome` rows, and the modifier lines as size words). It reads the same inputs and modifier seam as the roll and rolls nothing. Also here: `visible_modifier_rows` (the one visibility rule for modifier rows), `modifier_size` and `modifier_lines` (a modifier's size word), `pool_rows`, `hidden_consequence_ids` (outcomes that apply an undiscovered condition), `chance_percents` and `difficulty_word(rank_gap)`.
+- **`display.py`**: `describe_check(...)` returns a `CheckCard` (check name, difficulty word, rank gap, `can_kill`, one `CardResult` per success level with its chance and `CardOutcome` rows, and the modifier lines as size words). It reads the same inputs and modifier seam as the roll and rolls nothing. Also here: `visible_modifier_rows` (the one visibility rule for modifier rows), `modifier_size` and `modifier_lines` (a modifier's size word), `pool_rows`, `hidden_consequence_ids` (outcomes with an effect that carries an undiscovered condition), `chance_percents` and `difficulty_word(rank_gap)`.
 - **`text.py`**: the telnet form of a check: `check_head`, `card_text`, `result_text`, `call_text`.
 - **`gm_words.py`**: a GM's word as a rank gap from the level the story is measured at: `measuring_level`, `gm_word_difficulty`, `gm_words`, `preview_check_call`.
 
@@ -43,7 +43,7 @@ The checks app defines types of checks (Stealth, Diplomacy, Perception, etc.) an
 - **`PendingResolution`**: Intermediate result holding check_result and selected_consequence. Supports future reroll/negation by separating selection from application.
 
 ## Showing a check
-A feature that needs to show a check calls `describe_check` before the roll and records the roll (`record_consequence_outcome(..., check_result=result)`, through `roll_recorder` or `combat_roll_recorder` as the Interaction's `on_created`) so its line travels with the Interaction after it. It draws both with the components in `frontend/src/checks/` and writes no difficulty text, modifier list or wheel of its own. A difficulty is never shown as a bare number: it is the chart's name and the whole rank gap.
+A feature that needs to show a check calls `describe_check` before the roll and records the roll (`record_consequence_outcome(..., check_result=result)`, through `roll_recorder` or `combat_roll_recorder` as the Interaction's `on_created`) so its line travels with the Interaction after it. It draws both with the components in `frontend/src/checks/` and writes no difficulty text, modifier list or wheel of its own. A difficulty is never shown as a bare number: it is the chart's name and the whole rank gap. The card is built from what its roll is given: the same `situation_ctx` (counted, never announced), `scene`, extra points and skill terms. `describe_check` raises `ValueError` when a `breakdown` comes with `scene`, `extra_contributions` or `skip_fashion`.
 
 ## Resolution Pipeline
 

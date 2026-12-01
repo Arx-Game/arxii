@@ -920,8 +920,10 @@ send the command again; the second send rolls (`_telnet_challenge_confirmation` 
 ### Discoverable conditions (#5373, ADR-5373-C)
 
 `ConditionTemplate` takes the `DiscoverableContent` mixin, so it can name a
-`discovery_achievement`. An outcome that applies a condition whose discovery achievement has no
-discovery yet is shown as hidden on the card and on the wheel (`hidden_consequence_ids`). When a
+`discovery_achievement`. An outcome with an effect of any type that carries a condition whose
+discovery achievement has no `Discovery` row and no holder is shown as hidden on the card and on
+the wheel (`hidden_consequence_ids`; an achievement someone holds counts as discovered, because
+`grant_achievement` makes the first holder the discoverer). When a
 character first gains the condition, `_fire_condition_discovery` (`world/conditions/services.py`)
 fires the discovery ceremony for that character, or for the fallback character (the roller) when
 the target cannot earn achievements. The condition then reads as discovered everywhere.
