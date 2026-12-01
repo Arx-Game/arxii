@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react';
-import { RollBreakdownCard, type RollBreakdown } from './RollBreakdownCard';
+import { RollBreakdown } from './RollBreakdown';
 
 const lines = [
   {
@@ -10,7 +10,7 @@ const lines = [
   },
 ];
 
-describe('RollBreakdownCard', () => {
+describe('RollBreakdown', () => {
   it('notes "then the damage roll" beside a hit', () => {
     const hit: RollBreakdown = {
       heading: "Hit roll against Bandit's defense",
@@ -18,7 +18,7 @@ describe('RollBreakdownCard', () => {
       result: 'Hit, good',
       result_note: 'then the damage roll',
     };
-    render(<RollBreakdownCard breakdown={hit} />);
+    render(<RollBreakdown breakdown={hit} />);
     expect(screen.getByTestId('roll-result')).toHaveTextContent('Hit, good');
     expect(screen.getByTestId('roll-result-note')).toHaveTextContent('then the damage roll');
   });
@@ -30,7 +30,7 @@ describe('RollBreakdownCard', () => {
       result: 'Miss',
       result_note: '',
     };
-    render(<RollBreakdownCard breakdown={miss} />);
+    render(<RollBreakdown breakdown={miss} />);
     expect(screen.getByTestId('roll-result')).toHaveTextContent('Miss');
     expect(screen.queryByTestId('roll-result-note')).not.toBeInTheDocument();
   });
@@ -50,7 +50,7 @@ describe('RollBreakdownCard', () => {
       result: 'Hit, poor',
       result_note: '',
     };
-    render(<RollBreakdownCard breakdown={offStyle} />);
+    render(<RollBreakdown breakdown={offStyle} />);
     const [skill, style] = screen.getAllByTestId('roll-line-label');
     expect(skill).not.toHaveClass('line-through');
     expect(style).toHaveTextContent('The Daring Dance');
@@ -59,7 +59,7 @@ describe('RollBreakdownCard', () => {
   });
 });
 
-describe('RollBreakdownCard: a style off its way (#4884)', () => {
+describe('RollBreakdown: a style off its way (#4884)', () => {
   it('strikes the style through on a Strike and on a defense, never the armor share', () => {
     const strike: RollBreakdown = {
       heading: "Hit roll against Bandit's defense",
@@ -98,8 +98,8 @@ describe('RollBreakdownCard: a style off its way (#4884)', () => {
     };
     render(
       <>
-        <RollBreakdownCard breakdown={strike} />
-        <RollBreakdownCard breakdown={defense} />
+        <RollBreakdown breakdown={strike} />
+        <RollBreakdown breakdown={defense} />
       </>
     );
 

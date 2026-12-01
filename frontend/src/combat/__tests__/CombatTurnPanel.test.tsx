@@ -812,15 +812,21 @@ describe('CombatTurnPanel, aftermath digest (#3551)', () => {
     expect(screen.queryByTestId('aftermath-dismiss')).not.toBeInTheDocument();
   });
 
-  it('renders the consequence roulette and a character-name title for each of several digests', () => {
+  it('renders the roll as a check line and a character-name title for each of several digests', () => {
     const aftermathWithConsequence = {
       outcome: 'victory',
       consequence: {
-        outcome_display: [
-          { label: 'Solid Hit', tier_name: 'moderate', weight: 1, is_selected: true },
-        ],
+        outcome_id: 9,
+        roller_sheet_id: 100,
+        check_name: '<Melee Combat>',
+        difficulty_word: 'Normal',
+        rank_gap: 1,
+        success_level: 1,
+        success_level_name: 'Success',
+        outcome_label: 'Solid Hit',
+        can_kill: false,
+        is_critical: false,
         modifiers: [],
-        modifier_total: 0,
         summary: 'A clean strike.',
       },
       conditions: [],
@@ -865,10 +871,10 @@ describe('CombatTurnPanel, aftermath digest (#3551)', () => {
 
     expect(screen.getAllByTestId('aftermath-digest')).toHaveLength(2);
     expect(screen.getByTestId('aftermath-consequence')).toBeInTheDocument();
-    expect(screen.getByTestId('outcome-roulette')).toBeInTheDocument();
+    expect(screen.getByTestId('check-line')).toHaveTextContent('Solid Hit');
     // Titles only render once there's more than one digest to distinguish (#3551).
-    expect(screen.getByText('Aerande')).toBeInTheDocument();
-    expect(screen.getByText('Ravi')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Aerande' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Ravi' })).toBeInTheDocument();
   });
 });
 
@@ -963,209 +969,114 @@ describe('CombatTurnPanel — Open Encounter join/leave', () => {
   });
 });
 
-describe('CombatTurnPanel: a Strike shows its hit roll, then its damage roll (#4858)', () => {
-  // The two rows the consequence-outcomes API returns for one Strike, newest first, as
-  // the server writes them: no pool, no challenge, the roulette list empty.
-  const strikeRow = (id: number, rollBreakdown: Record<string, unknown>, summary: string) => ({
-    id,
-    character: 100,
-    check_type: 3,
-    pool: null,
-    selected_consequence: null,
-    modifier_total: 2,
-    summary,
-    outcome_display: [],
-    modifiers: [{ source_kind: 'character', source_label: 'Intensity', value: 2 }],
-    combat_interaction_id: 40,
-    challenge_record_id: null,
-    action_interaction_id: null,
-    roll_breakdown: rollBreakdown,
-    created_at: '2026-11-01T06:00:00Z',
+/** One stored roll as the consequence-outcomes API returns it, newest first in a list. */
+const storedRoll = (
+  id: number,
+  checkName: string,
+  extra: Record<string, unknown> = {}
+): Record<string, unknown> => ({
+  outcome_id: id,
+  roller_sheet_id: 100,
+  check_name: checkName,
+  difficulty_word: 'Hard',
+  rank_gap: -1,
+  success_level: 1,
+  success_level_name: 'Success',
+  outcome_label: '',
+  can_kill: false,
+  is_critical: false,
+  id,
+  character: 10,
+  check_type: 3,
+  pool: null,
+  selected_consequence: null,
+  summary: '',
+  modifiers: [],
+  combat_interaction_id: 40,
+  challenge_record_id: null,
+  action_interaction_id: null,
+  roll_breakdown: null,
+  combat_round: 1,
+  created_at: '2026-11-01T06:00:00Z',
+  ...extra,
+});
+
+function showRolls(data: unknown[]) {
+  mockEncounter({
+    is_participant: true,
+    participants: [makeParticipant({ character_sheet_id: 100, character_name: 'Aerande' })],
   });
-  const hit = strikeRow(
-    2,
-    {
-      heading: "Hit roll against Bandit's defense",
-      lines: [
-        {
-          label: 'Melee Combat',
-          value: '25',
-          detail: 'strike skill for one-handed melee',
-          lapsed: false,
-        },
-        { label: 'Agility', value: '', detail: 'stat for one-handed melee', lapsed: false },
-        { label: 'Intensity', value: '+2', detail: 'misses add to hit', lapsed: false },
-      ],
-      result: 'Hit, good',
-      result_note: 'then the damage roll',
-    },
-    'Hit, good'
-  );
-  const damage = strikeRow(
-    3,
-    {
-      heading: 'Damage roll',
-      lines: [
-        {
-          label: 'Rapier, fine quality',
-          value: '',
-          detail: 'weapon damage and quality',
-          lapsed: false,
-        },
-        { label: 'Melee Combat', value: '25', detail: 'strike skill', lapsed: false },
-      ],
-      result: '11 damage',
-      result_note: '',
-    },
-    '11 damage'
-  );
+  vi.mocked(combatQueries.useConsequenceOutcomes).mockReturnValueOnce({
+    data,
+    isLoading: false,
+    isError: false,
+  } as unknown as ReturnType<typeof combatQueries.useConsequenceOutcomes>);
+  render(<CombatTurnPanel encounterId={1} characterId={10} characterSheetId={100} />, {
+    wrapper: createWrapper(),
+  });
+}
 
-  it('lays out both rolls as rows, hit roll first, with no placeholder roulette', () => {
-    mockEncounter({ is_participant: true });
-    vi.mocked(combatQueries.useConsequenceOutcomes).mockReturnValueOnce({
-      data: [damage, hit],
-      isLoading: false,
-      isError: false,
-    } as unknown as ReturnType<typeof combatQueries.useConsequenceOutcomes>);
+describe('CombatTurnPanel: the Last Outcome area draws check lines (#5373)', () => {
+  it('draws a roll as a line with the difficulty word and the result, and no percent pool', () => {
+    showRolls([
+      storedRoll(2, '<Melee Combat>', {
+        success_level_name: 'Partial Success',
+        outcome_label: 'Bruised',
+      }),
+    ]);
 
-    render(<CombatTurnPanel encounterId={1} characterId={10} characterSheetId={100} />, {
-      wrapper: createWrapper(),
-    });
-
-    expect(screen.getAllByTestId('roll-heading').map((el) => el.textContent)).toEqual([
-      "Hit roll against Bandit's defense",
-      'Damage roll',
-    ]);
-    expect(screen.getAllByTestId('roll-result').map((el) => el.textContent)).toEqual([
-      'Hit, good',
-      '11 damage',
-    ]);
-    expect(screen.getByText('misses add to hit')).toBeInTheDocument();
-    expect(screen.getAllByTestId('roll-result-note').map((el) => el.textContent)).toEqual([
-      'then the damage roll',
-    ]);
-    expect(screen.getByText('Rapier, fine quality')).toBeInTheDocument();
-    const section = screen.getByTestId('outcome-roulette-section');
-    expect(section).not.toHaveTextContent('Unknown');
-    expect(section).not.toHaveTextContent('Outcome Pool');
+    const line = within(screen.getByTestId('outcome-roulette-section')).getByTestId('check-line');
+    expect(line).toHaveTextContent('Aerande');
+    expect(line).toHaveTextContent('<Melee Combat>');
+    expect(within(line).getByTestId('difficulty-word')).toHaveTextContent('Hard');
+    expect(line).toHaveTextContent('Partial Success');
+    expect(line).toHaveTextContent('Bruised');
+    expect(line).not.toHaveTextContent('%');
+    expect(within(line).getByRole('button', { name: 'Modifiers' })).toBeInTheDocument();
   });
 
-  it('never shows the placeholder roulette for a pool-less row without a breakdown', () => {
-    mockEncounter({ is_participant: true });
-    vi.mocked(combatQueries.useConsequenceOutcomes).mockReturnValueOnce({
-      data: [
-        {
-          ...strikeRow(4, {}, 'A roll.'),
-          roll_breakdown: null,
-          outcome_display: [
-            { label: 'Unknown', tier_name: 'Unknown', weight: 1, is_selected: true },
-          ],
-        },
-      ],
-      isLoading: false,
-      isError: false,
-    } as unknown as ReturnType<typeof combatQueries.useConsequenceOutcomes>);
+  it("shows no open control on another player's roll", () => {
+    showRolls([storedRoll(2, '<Melee Combat>', { roller_sheet_id: 200 })]);
 
-    render(<CombatTurnPanel encounterId={1} characterId={10} characterSheetId={100} />, {
-      wrapper: createWrapper(),
-    });
+    expect(screen.getByTestId('check-line')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Modifiers' })).not.toBeInTheDocument();
+  });
 
-    const section = screen.getByTestId('outcome-roulette-section');
-    expect(section).toHaveTextContent('A roll.');
-    expect(section).not.toHaveTextContent('Unknown');
-    expect(section).not.toHaveTextContent('Outcome Pool');
+  it('draws a Strike as two lines, hit roll first, with no breakdown rows until opened', () => {
+    showRolls([
+      storedRoll(3, '<Damage>', { roll_breakdown: { heading: 'Damage roll', lines: [] } }),
+      storedRoll(2, '<Hit>', { roll_breakdown: { heading: 'Hit roll', lines: [] } }),
+    ]);
+
+    const names = screen.getAllByTestId('check-line').map((el) => el.textContent ?? '');
+    expect(names[0]).toContain('<Hit>');
+    expect(names[1]).toContain('<Damage>');
+    expect(screen.queryByTestId('roll-heading')).not.toBeInTheDocument();
   });
 
   it('shows only the latest roll when the one before it came from another action', () => {
-    mockEncounter({ is_participant: true });
-    vi.mocked(combatQueries.useConsequenceOutcomes).mockReturnValueOnce({
-      data: [
-        { ...strikeRow(5, {}, 'Fled.'), roll_breakdown: null, combat_interaction_id: 41 },
-        { ...strikeRow(4, {}, 'Older.'), roll_breakdown: null },
-      ],
-      isLoading: false,
-      isError: false,
-    } as unknown as ReturnType<typeof combatQueries.useConsequenceOutcomes>);
+    showRolls([
+      storedRoll(5, '<Flee>', { combat_interaction_id: 41, combat_round: null }),
+      storedRoll(4, '<Hit>', { combat_round: null }),
+    ]);
 
-    render(<CombatTurnPanel encounterId={1} characterId={10} characterSheetId={100} />, {
-      wrapper: createWrapper(),
-    });
-
-    expect(screen.getAllByTestId('outcome-summary').map((el) => el.textContent)).toEqual(['Fled.']);
+    const lines = screen.getAllByTestId('check-line');
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toHaveTextContent('<Flee>');
   });
-});
-
-describe("CombatTurnPanel: the Last Outcome card shows the last round's rolls (#4884)", () => {
-  const row = (
-    id: number,
-    interaction: number,
-    round: number,
-    heading: string | null,
-    summary: string
-  ) => ({
-    id,
-    character: 100,
-    check_type: 3,
-    pool: heading === null ? 7 : null,
-    selected_consequence: null,
-    modifier_total: 0,
-    summary,
-    outcome_display:
-      heading === null
-        ? [{ label: summary, tier_name: 'Failure', weight: 1, is_selected: true }]
-        : [],
-    modifiers: [],
-    combat_interaction_id: interaction,
-    challenge_record_id: null,
-    action_interaction_id: null,
-    roll_breakdown:
-      heading === null ? null : { heading, lines: [], result: summary, result_note: '' },
-    combat_round: round,
-    created_at: '2026-11-01T06:00:00Z',
-  });
-
-  const show = (data: unknown[]) => {
-    mockEncounter({ is_participant: true });
-    vi.mocked(combatQueries.useConsequenceOutcomes).mockReturnValueOnce({
-      data,
-      isLoading: false,
-      isError: false,
-    } as unknown as ReturnType<typeof combatQueries.useConsequenceOutcomes>);
-    render(<CombatTurnPanel encounterId={1} characterId={10} characterSheetId={100} />, {
-      wrapper: createWrapper(),
-    });
-  };
 
   it('shows her Strike and the defense against the blow she took in the same round', () => {
-    show([
-      row(13, 51, 2, 'Defense against Blade', 'Hit, 8 damage'),
-      row(12, 50, 2, 'Damage roll', '6 damage'),
-      row(11, 50, 2, "Hit roll against Bandit's defense", 'Hit, fair'),
-      row(10, 49, 1, 'Defense against Blade', 'Defended, no damage'),
+    showRolls([
+      storedRoll(13, '<Defense>', { combat_interaction_id: 51, combat_round: 2 }),
+      storedRoll(12, '<Damage>', { combat_interaction_id: 50, combat_round: 2 }),
+      storedRoll(11, '<Hit>', { combat_interaction_id: 50, combat_round: 2 }),
+      storedRoll(10, '<Defense>', { combat_interaction_id: 49, combat_round: 1 }),
     ]);
 
-    expect(screen.getAllByTestId('roll-heading').map((el) => el.textContent)).toEqual([
-      "Hit roll against Bandit's defense",
-      'Damage roll',
-      'Defense against Blade',
-    ]);
-  });
-
-  it('keeps the defense card beside the knockout and wound rolls the blow caused', () => {
-    show([
-      row(23, 60, 3, null, 'Wounded'),
-      row(22, 60, 3, null, 'Stays standing'),
-      row(21, 60, 3, 'Defense against Brute', 'Hit, 14 damage'),
-      row(20, 58, 2, "Hit roll against Brute's defense", 'Miss'),
-    ]);
-
-    expect(screen.getAllByTestId('roll-heading').map((el) => el.textContent)).toEqual([
-      'Defense against Brute',
-    ]);
-    expect(screen.getAllByTestId('roll-result').map((el) => el.textContent)).toEqual([
-      'Hit, 14 damage',
-    ]);
-    expect(screen.queryByText("Hit roll against Brute's defense")).not.toBeInTheDocument();
-    expect(screen.getAllByTestId('outcome-roulette-section')[0]).toHaveTextContent('Wounded');
+    const lines = screen.getAllByTestId('check-line').map((el) => el.textContent ?? '');
+    expect(lines).toHaveLength(3);
+    expect(lines[0]).toContain('<Hit>');
+    expect(lines[1]).toContain('<Damage>');
+    expect(lines[2]).toContain('<Defense>');
   });
 });

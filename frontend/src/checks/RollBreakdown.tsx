@@ -1,5 +1,5 @@
 /**
- * RollBreakdownCard: a recorded roll laid out as rows (#4858).
+ * RollBreakdown: a recorded roll laid out as rows (#4858).
  *
  * A heading ("Hit roll against Bandit's defense", "Damage roll"), one row per source
  * (the strike skill and its rating, the stat, misses adding to hit, the weapon and its
@@ -11,7 +11,7 @@ import type { components } from '@/generated/api';
 
 export type RollBreakdown = components['schemas']['RollBreakdown'];
 
-export function RollBreakdownCard({ breakdown }: { breakdown: RollBreakdown }) {
+export function RollBreakdown({ breakdown }: { breakdown: RollBreakdown }) {
   return (
     <div className="space-y-1" data-testid="roll-breakdown">
       <p className="text-xs font-semibold text-foreground" data-testid="roll-heading">

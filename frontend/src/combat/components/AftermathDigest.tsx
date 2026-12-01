@@ -2,7 +2,7 @@
  * AftermathDigest, the per-participant post-encounter digest (#3551).
  *
  * Rendered under EncounterOutcomeBanner once an encounter concludes: the
- * consequence roulette, conditions carried out of the fight, legend earned,
+ * roll as a check line, conditions carried out of the fight, legend earned,
  * how the running beat resolved, and whether peril is still tracked in scene
  * rounds. A GM sees one digest per participant carrying a non-null
  * aftermath payload; a player sees only their own, and that split is driven
@@ -13,7 +13,7 @@
  * payout; it settles at the end, per the bards-make-songs test.
  */
 
-import { OutcomeRoulette } from '../OutcomeRoulette';
+import { CheckLine } from '@/checks/CheckLine';
 import { ConditionBadge } from './ConditionBadge';
 import { WonOverRows } from './WonOverRows';
 import type { components } from '@/generated/api';
@@ -24,9 +24,13 @@ export interface AftermathDigestProps {
   digest: AftermathDigest;
   /** Character name header, shown only when the viewer sees several digests at once. */
   title?: string;
+  /** Who the digest's roll belongs to, as the check line names them. */
+  characterName: string;
   /** Threaded down to WonOverRows for the Bind/Settle/Take into service/Send
    * away dispatches (#4091). */
   characterId: number | null;
+  /** The viewer's sheet: a roll by it shows the viewer an open control (#5373). */
+  characterSheetId?: number | null;
   sceneId: string | null;
 }
 
@@ -38,7 +42,14 @@ function capitalizeFirst(value: string): string {
   return value.length > 0 ? value[0].toUpperCase() + value.slice(1) : value;
 }
 
-export function AftermathDigest({ digest, title, characterId, sceneId }: AftermathDigestProps) {
+export function AftermathDigest({
+  digest,
+  title,
+  characterName,
+  characterId,
+  characterSheetId = null,
+  sceneId,
+}: AftermathDigestProps) {
   const {
     consequence,
     conditions,
@@ -58,11 +69,10 @@ export function AftermathDigest({ digest, title, characterId, sceneId }: Afterma
 
       {consequence && (
         <div data-testid="aftermath-consequence">
-          <OutcomeRoulette
-            outcomeDisplay={consequence.outcome_display}
-            modifiers={consequence.modifiers}
-            modifierTotal={consequence.modifier_total}
-            summary={consequence.summary}
+          <CheckLine
+            line={consequence}
+            who={characterName}
+            isMine={consequence.roller_sheet_id === characterSheetId}
           />
         </div>
       )}

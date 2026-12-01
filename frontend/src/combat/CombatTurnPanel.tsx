@@ -11,6 +11,7 @@
  * See: docs/superpowers/specs/2026-05-23-unified-combat-ui-design.md §2
  */
 
+import { CheckLine } from '@/checks/CheckLine';
 import { CompulsionMark } from '@/combat/components/CompulsionBanner';
 import { OwnConditionsPanel } from '@/conditions/components/OwnConditionsPanel';
 import { useState } from 'react';
@@ -40,8 +41,6 @@ import type { AftermathDigest } from './components/AftermathDigest';
 import { ForcedEscapeBanner } from './components/ForcedEscapeBanner';
 import { SpecialistChoicePanel } from './components/SpecialistChoicePanel';
 import { CommitmentPanel } from './components/CommitmentPanel';
-import { OutcomeRoulette } from './OutcomeRoulette';
-import { RollBreakdownCard } from './components/RollBreakdownCard';
 import { StandoffCard } from './standoff/StandoffCard';
 import { StandoffSummaryCard } from './standoff/StandoffSummaryCard';
 import type { EncounterDetail } from './types';
@@ -229,6 +228,7 @@ export function CombatTurnPanel({
       <CompletedEncounter
         encounter={encounter}
         characterId={characterId}
+        characterSheetId={characterSheetId}
         onDismissOutcome={onDismissOutcome}
       />
     );
@@ -476,7 +476,7 @@ export function CombatTurnPanel({
         </>
       )}
 
-      {/* 7. OutcomeRoulette — most recent consequence outcome for this character */}
+      {/* 8. Last Outcome: every roll this character made in the most recent round */}
       {latestOutcome !== null && (
         <div
           className="rounded-md border border-border bg-card"
@@ -504,23 +504,18 @@ export function CombatTurnPanel({
           </button>
           {!collapsed.outcomeRoulette && (
             <div className="space-y-3 border-t border-border px-3 py-2">
-              {latestOutcomes.map((row) =>
-                row.roll_breakdown ? (
-                  <RollBreakdownCard key={row.id} breakdown={row.roll_breakdown} />
-                ) : (
-                  <OutcomeRoulette
-                    key={row.id}
-                    // A roll with no pool and no challenge has no roulette: never show
-                    // the server's placeholder row as if it were a result.
-                    outcomeDisplay={
-                      !row.pool && !row.challenge_record_id ? [] : row.outcome_display
-                    }
-                    modifiers={row.modifiers}
-                    modifierTotal={row.modifier_total}
-                    summary={row.summary}
-                  />
-                )
-              )}
+              {latestOutcomes.map((row) => (
+                <CheckLine
+                  key={row.id}
+                  line={row}
+                  who={
+                    encounter.participants.find(
+                      (participant) => participant.character_sheet_id === row.roller_sheet_id
+                    )?.character_name ?? ''
+                  }
+                  isMine={row.roller_sheet_id === characterSheetId}
+                />
+              ))}
             </div>
           )}
         </div>
@@ -532,10 +527,12 @@ export function CombatTurnPanel({
 function CompletedEncounter({
   encounter,
   characterId,
+  characterSheetId,
   onDismissOutcome,
 }: {
   encounter: EncounterDetail;
   characterId: number;
+  characterSheetId: number;
   onDismissOutcome?: () => void;
 }) {
   // Pre-#876 rows completed without a recorded outcome send a blank string.
@@ -565,6 +562,7 @@ function CompletedEncounter({
         digests={digests}
         onDismiss={onDismissOutcome}
         characterId={characterId}
+        characterSheetId={characterSheetId}
         // No scene id, no Settle: WonOverRows hides it rather than post to ''.
         sceneId={encounter.scene ? String(encounter.scene) : null}
       />

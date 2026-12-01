@@ -1,6 +1,6 @@
-import { RollBreakdownCard } from '@/combat/components/RollBreakdownCard';
 import { cn } from '@/lib/utils';
 import { useCheckOutcome } from './queries';
+import { RollBreakdown } from './RollBreakdown';
 
 /** The roller's own list under a feed line: the roll's rows, then one row per modifier. */
 export function CheckModifiers({ outcomeId }: { outcomeId: number }) {
@@ -23,7 +23,7 @@ export function CheckModifiers({ outcomeId }: { outcomeId: number }) {
       data-testid="check-modifiers"
       className="flex basis-full flex-col gap-2 border-t border-zinc-800 pt-2 text-[13px]"
     >
-      {breakdown ? <RollBreakdownCard breakdown={breakdown} /> : null}
+      {breakdown ? <RollBreakdown breakdown={breakdown} /> : null}
       {modifiers.length > 0 ? (
         <div className="flex flex-col gap-1">
           {modifiers.map((modifier, index) => (

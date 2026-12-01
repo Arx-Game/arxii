@@ -9,7 +9,7 @@
  */
 
 import type { components } from '@/generated/api';
-import type { RollBreakdown } from '@/combat/components/RollBreakdownCard';
+import type { RollBreakdown } from './RollBreakdown';
 
 export { DIFFICULTY_BANDS } from '@/gm-adjudication/types';
 export type { DifficultyBand } from '@/gm-adjudication/types';
