@@ -132,7 +132,7 @@ class CheckCallTargetSerializer(serializers.Serializer):
 
     id = serializers.IntegerField(read_only=True)
     call_id = serializers.IntegerField(source="call.pk", read_only=True)
-    check_type_name = serializers.CharField(source="call.check_type.name", read_only=True)
+    check_type_name = serializers.CharField(source="call.check_type.public_name", read_only=True)
     check_card = serializers.SerializerMethodField()
     caller_display_name = serializers.CharField(source="call.caller_persona.name", read_only=True)
     scene_id = serializers.IntegerField(source="call.scene_id", read_only=True)

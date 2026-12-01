@@ -57,7 +57,7 @@ def select_consequence(  # noqa: PLR0913 - keyword-only extra_traits mirrors per
     pending = select_consequence_from_result(character, check_result, consequences)
     landed = pending.check_result.outcome
     if check_type is not None:
-        title = str(check_type.name)
+        title = check_type.public_name
     else:
         title = str(landed.name) if landed is not None else ""
     deliver_wheel(

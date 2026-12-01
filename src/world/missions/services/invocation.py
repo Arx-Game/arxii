@@ -128,7 +128,7 @@ def beat_invocation(outcome: InvocationOutcome) -> BeatInvocation:
         outcome_line=outcome.outcome_line,
         bonus=outcome.bonus,
         bonus_label=contribution.source_label if contribution is not None else "",
-        check_name=str(result.check_type.name),
+        check_name=result.check_type.public_name,
         difficulty_word=str(chart.name) if chart is not None else None,
         rank_gap=result.rank_difference if chart is not None else None,
         success_level=result.success_level,

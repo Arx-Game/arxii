@@ -2378,7 +2378,7 @@ def _schedule_check_outcome_theater(  # noqa: PLR0913 - one keyword per wheel so
             title=(
                 action_request.action_template.name
                 if action_request.action_template_id is not None
-                else rolled.check_type.name
+                else rolled.check_type.public_name
             ),
             check_result=rolled,
             rows=rows,

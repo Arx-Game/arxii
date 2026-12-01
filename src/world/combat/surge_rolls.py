@@ -199,7 +199,7 @@ def roll_line(  # noqa: PLR0913 - the line is built from each part of the roll
     intensity = f"Intensity +{amount}"
     if trigger_kind == SurgeTriggerKind.ALLY_HURT:
         intensity += " (scaled by the wound)"
-    parts = [check_head(check_type.name, word, rank_gap), outcome.name, intensity]
+    parts = [check_head(check_type.public_name, word, rank_gap), outcome.name, intensity]
     if vow_scaling > 0:
         parts.append(f"surge +{vow_scaling}")
     if control_change:

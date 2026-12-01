@@ -690,7 +690,7 @@ def _soulfray_reveal(
         return None
     rows = tuple(consequences)
     return SoulfrayReveal(
-        title=soulfray_config.resilience_check_type.name,
+        title=soulfray_config.resilience_check_type.public_name,
         check_result=check_result,
         rows=rows,
         selected=selected,

@@ -435,7 +435,7 @@ class CallForCheckAction(Action):
         }
         target_lines = {
             sheet.pk: call_text(
-                check_type.name,
+                check_type.public_name,
                 rollers[sheet.pk].difficulty_word,
                 rollers[sheet.pk].rank_gap,
                 caller=caller_persona.name,
@@ -445,7 +445,7 @@ class CallForCheckAction(Action):
         # The room's line names who was called and carries no word: the words differ by target.
         names = persona_names_for_sheets(sheet.pk for sheet in target_sheets)
         narration = call_text(
-            check_type.name,
+            check_type.public_name,
             None,
             None,
             caller=caller_persona.name,

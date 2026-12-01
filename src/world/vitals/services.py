@@ -1481,7 +1481,7 @@ def _announce_peril_roll(
             character_sheet, persona, check_type, pool, pending, line
         )
     deliver_wheel(
-        title=str(check_type.name),
+        title=check_type.public_name,
         check_result=check_result,
         rows=pending.rows,
         selected=selected,
