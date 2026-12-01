@@ -2127,7 +2127,7 @@ def record_consequence_outcome(  # noqa: PLR0913 - consequence resolution needs 
             *combat_interaction.cached_combat_check_outcomes,
             outcome,
         ]
-    elif unstored:
+    elif unstored and action_interaction is not None:
         action_interaction.cached_action_check_outcomes = [
             *action_interaction.cached_action_check_outcomes,
             outcome,
