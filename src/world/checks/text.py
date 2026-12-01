@@ -50,7 +50,7 @@ def result_text(result: CheckResult, *, who: str, outcome_label: str = "") -> st
     """
     word = str(result.chart.name) if result.chart is not None else None
     gap = result.rank_difference if result.chart is not None else None
-    head = check_head(str(result.check_type.name), word, gap)
+    head = check_head(result.check_type.public_name, word, gap)
     text = f"{head} {who}: {result.outcome_name}."
     return f"{text} {outcome_label}" if outcome_label else text
 
@@ -67,7 +67,7 @@ def recorded_roll_text(row: ConsequenceOutcome, *, who: str = "") -> str:
     if row.outcome is None:
         return ""
     word = None if row.rank_gap is None else difficulty_word(row.rank_gap)
-    head = check_head(str(row.check_type.name), word, row.rank_gap)
+    head = check_head(row.check_type.public_name, word, row.rank_gap)
     text = f"{head} {who}: {row.outcome.name}." if who else f"{head} {row.outcome.name}."
     label = "" if row.selected_consequence is None else str(row.selected_consequence.label)
     return f"{text} {label}" if label else text

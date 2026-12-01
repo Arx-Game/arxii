@@ -577,7 +577,7 @@ def _difficulty_words(check_result: CheckResult, difficulty: InvocationDifficult
 
     chart = check_result.chart
     head = check_head(
-        str(check_result.check_type.name),
+        check_result.check_type.public_name,
         str(chart.name) if chart is not None else None,
         check_result.rank_difference if chart is not None else None,
     )
