@@ -12,7 +12,7 @@ This file now only carries types specific to mission deeds / rewards.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -248,21 +248,17 @@ class BeatInvocation:
     acting player sees it: the mission log lines and the favor roll's check line.
 
     ``call_line`` is the player's own version (with their line even for a secret
-    faith). The check fields are those of ``world.checks.serializers.CheckLineSerializer``
-    for the favor roll: its check name, the difficulty word and rank gap of the chart it was
-    read on (None with no chart), and its success level with that level's name. Never the
-    d100 roll.
+    faith). ``check_line`` is the favor roll's check line, built by
+    ``world.checks.serializers.rolled_check_line``: its check name, the difficulty word and
+    rank gap of the chart it was read on (None with no chart), and its success level with
+    that level's name and critical mark. Never the d100 roll.
     """
 
     call_line: str
     outcome_line: str
     bonus: int
     bonus_label: str
-    check_name: str
-    difficulty_word: str | None
-    rank_gap: int | None
-    success_level: int
-    success_level_name: str
+    check_line: dict[str, Any]
 
 
 @dataclass
@@ -284,7 +280,9 @@ class ResolvedBeat:
 
     ``story_text`` is the actor-facing narrative (also delivered as a
     STORY NarrativeMessage); ``next_beat`` is None when the run completed
-    (``epilogue`` is then populated from the template bookend).
+    (``epilogue`` is then populated from the template bookend). ``check_line`` is the check
+    line of the option's own roll (None for an option that rolls nothing), the same fields
+    the feed's lines carry.
     """
 
     instance_id: int
@@ -294,6 +292,7 @@ class ResolvedBeat:
     next_beat: BeatView | None
     epilogue: str
     invocation: BeatInvocation | None = None
+    check_line: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)

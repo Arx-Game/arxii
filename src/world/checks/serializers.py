@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict
+from typing import TYPE_CHECKING, Any, cast
 
 from django.db import models
 from django.db.models import Prefetch
@@ -30,6 +31,10 @@ from world.progression.services.skill_development import get_character_path_leve
 from world.scenes.action_constants import DifficultyChoice
 from world.scenes.models import Interaction, InteractionTargetPersona, Persona, Scene
 from world.scenes.services import is_scene_gm_or_staff, sheet_is_in_scene
+
+if TYPE_CHECKING:
+    from world.character_sheets.models import CharacterSheet
+    from world.checks.types import CheckResult
 
 # The most characters one call preview can name.
 MAX_CALL_PREVIEW_TARGETS = 30
@@ -414,6 +419,32 @@ class CheckLineSerializer(serializers.ModelSerializer):
         if level is None:
             return False
         return level >= CRITICAL_SUCCESS_TIER_MIN_LEVEL or level <= BOTCH_SUCCESS_LEVEL_MAX
+
+
+def rolled_check_line(result: CheckResult, roller: CharacterSheet) -> dict[str, Any]:
+    """The check line of a roll that no stored row holds, as the feed would show it.
+
+    A roll made outside a scene or a fight (a mission option's own roll, its favor roll)
+    writes no Interaction, so it cannot be recorded. Its line goes back in the action's own
+    response, built here through ``CheckLineSerializer`` over an unsaved row (``outcome_id``
+    0), so it has the feed line's fields and the same critical mark. The roller is named by
+    the face they present now.
+    """
+    from world.checks.services import recorded_rank_gap, roll_face  # noqa: PLC0415
+
+    persona = roll_face(roller, None)
+    row = ConsequenceOutcome(
+        id=0,
+        character=roller,
+        roller_persona=persona,
+        check_type=result.check_type,
+        rank_gap=recorded_rank_gap(result),
+        outcome=result.outcome,
+    )
+    return cast(
+        "dict[str, Any]",
+        CheckLineSerializer(row, context={"roller_personas": {0: persona}}).data,
+    )
 
 
 class ConsequenceOutcomeListSerializer(serializers.ListSerializer):

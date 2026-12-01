@@ -14,7 +14,7 @@ from django.core.exceptions import ObjectDoesNotExist, ValidationError as Django
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
-from world.checks.serializers import CheckCardSerializer
+from world.checks.serializers import CheckCardSerializer, CheckLineSerializer
 from world.missions.constants import (
     DeedRewardSink,
     MissionStatus,
@@ -1039,11 +1039,11 @@ class BeatInvocationSerializer(serializers.Serializer):
     outcome_line = serializers.CharField()
     bonus = serializers.IntegerField()
     bonus_label = serializers.CharField(allow_blank=True)
-    check_name = serializers.CharField()
-    difficulty_word = serializers.CharField(allow_null=True)
-    rank_gap = serializers.IntegerField(allow_null=True)
-    success_level = serializers.IntegerField()
-    success_level_name = serializers.CharField(allow_blank=True)
+    check_line = serializers.SerializerMethodField()
+
+    @extend_schema_field(CheckLineSerializer())
+    def get_check_line(self, obj: object) -> dict:
+        return obj.check_line  # type: ignore[attr-defined]
 
 
 class ResolvedBeatSerializer(serializers.Serializer):
@@ -1058,6 +1058,11 @@ class ResolvedBeatSerializer(serializers.Serializer):
     next_beat = serializers.SerializerMethodField()
     epilogue = serializers.CharField(allow_blank=True)
     invocation = serializers.SerializerMethodField()
+    check_line = serializers.SerializerMethodField()
+
+    @extend_schema_field(CheckLineSerializer(allow_null=True))
+    def get_check_line(self, obj: object) -> dict | None:
+        return obj.check_line  # type: ignore[attr-defined]
 
     @extend_schema_field(BeatViewSerializer(allow_null=True))
     def get_next_beat(self, obj: object) -> dict | None:

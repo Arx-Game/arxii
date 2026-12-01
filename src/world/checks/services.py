@@ -1958,7 +1958,7 @@ def _apply_roll_snapshot(outcome: ConsequenceOutcome, snapshot: "RollSnapshot | 
     outcome.armor_share_tenths = snapshot.armor_share_tenths
 
 
-def _recorded_rank_gap(check_result: CheckResult | None) -> int | None:
+def recorded_rank_gap(check_result: CheckResult | None) -> int | None:
     """The rank gap a roll stores: the result's whole difference when it rolled on a chart."""
     if check_result is None or check_result.chart is None:
         return None
@@ -2087,7 +2087,7 @@ def record_consequence_outcome(  # noqa: PLR0913 - consequence resolution needs 
         pool=pool,
         selected_consequence=selected_consequence,
         modifier_total=breakdown.total,
-        rank_gap=_recorded_rank_gap(check_result),
+        rank_gap=recorded_rank_gap(check_result),
         outcome=check_result.outcome if check_result is not None else None,
         summary="" if unstored else summary,
         skill_rating=skill_rating,

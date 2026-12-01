@@ -30557,11 +30557,7 @@ export interface components {
       outcome_line: string;
       bonus: number;
       bonus_label: string;
-      check_name: string;
-      difficulty_word: string | null;
-      rank_gap: number | null;
-      success_level: number;
-      success_level_name: string;
+      readonly check_line: components['schemas']['CheckLine'];
     };
     /**
      * @description * `situation` - Situation
@@ -51846,6 +51842,7 @@ export interface components {
       readonly next_beat: components['schemas']['BeatView'] | null;
       epilogue: string;
       readonly invocation: components['schemas']['BeatInvocation'] | null;
+      readonly check_line: components['schemas']['CheckLine'] | null;
     };
     /** @description Wire shape for a single ResolvedPullEffect row. */
     ResolvedPullEffect: {

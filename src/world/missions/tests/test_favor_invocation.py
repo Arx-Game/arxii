@@ -170,15 +170,17 @@ class SoloMissionInvocationTests(MissionInvocationBase):
         self.assertEqual(invocation.outcome_line, f"{self.character.key}'s invocation: Success.")
         self.assertEqual(invocation.bonus, 10)
         self.assertEqual(invocation.bonus_label, "Ombrin's favor (invocation: Success)")
+        line = invocation.check_line
         self.assertEqual(
             (
-                invocation.check_name,
-                invocation.difficulty_word,
-                invocation.rank_gap,
-                invocation.success_level,
-                invocation.success_level_name,
+                line["check_name"],
+                line["difficulty_word"],
+                line["rank_gap"],
+                line["success_level"],
+                line["success_level_name"],
+                line["is_critical"],
             ),
-            ("Invocation", None, None, 1, "Success"),
+            ("Invocation", None, None, 1, "Success", False),
         )
 
         row = FavorInvocation.objects.get(character_sheet=self.sheet)

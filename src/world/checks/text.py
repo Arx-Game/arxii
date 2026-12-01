@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Mapping, Sequence
 
     from world.checks.display import CheckCard
     from world.checks.outcome_models import ConsequenceOutcome
@@ -94,6 +94,18 @@ def recorded_roll_text(row: ConsequenceOutcome, *, who: str = "") -> str:
     head = check_head(row.check_type.public_name, word, row.rank_gap)
     text = f"{head} {who}: {row.outcome.name}." if who else f"{head} {row.outcome.name}."
     label = "" if row.selected_consequence is None else str(row.selected_consequence.label)
+    return f"{text} {label}" if label else text
+
+
+def check_line_text(line: Mapping[str, Any], *, who: str) -> str:
+    """A check line payload as one line: "[Athletics · Hard (-1)] You: Partial Success. <label>".
+
+    The telnet form of a line the web draws from ``CheckLineSerializer``: the same head, the
+    result's name and, when the line has one, the outcome's label. ``who`` names the roller.
+    """
+    head = check_head(line["check_name"], line["difficulty_word"], line["rank_gap"])
+    text = f"{head} {who}: {line['success_level_name']}."
+    label = line["outcome_label"]
     return f"{text} {label}" if label else text
 
 

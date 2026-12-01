@@ -120,11 +120,32 @@ const RESOLVED: ResolvedBeat = {
     outcome_line: "Ysmay Dunhollow's invocation: Success.",
     bonus: 10,
     bonus_label: "Ombrin's favor (invocation: Success)",
-    check_name: 'Investigation',
-    difficulty_word: 'Hard',
-    rank_gap: -1,
-    success_level: 1,
-    success_level_name: 'Success',
+    check_line: {
+      outcome_id: 0,
+      roller_persona_id: 3,
+      roller_name: 'Ysmay',
+      check_name: 'Investigation',
+      difficulty_word: 'Hard',
+      rank_gap: -1,
+      success_level: 2,
+      success_level_name: 'Critical Success',
+      outcome_label: '',
+      can_kill: false,
+      is_critical: true,
+    },
+  },
+  check_line: {
+    outcome_id: 0,
+    roller_persona_id: 3,
+    roller_name: 'Ysmay',
+    check_name: 'Climb',
+    difficulty_word: 'Normal',
+    rank_gap: 1,
+    success_level: -2,
+    success_level_name: 'Critical Failure',
+    outcome_label: '',
+    can_kill: false,
+    is_critical: true,
   },
 };
 
@@ -243,9 +264,29 @@ describe('BeatCard Call on favor', () => {
     expect(line).toHaveTextContent('Ysmay');
     expect(line).toHaveTextContent('Investigation');
     expect(within(line).getByTestId('difficulty-word')).toHaveTextContent('Hard(\u22121)');
-    expect(line).toHaveTextContent('Success');
+    expect(line).toHaveTextContent('Critical Success');
+    // The recorded line says it was a critical, so it stands out as the feed's lines do.
+    expect(line).toHaveAttribute('data-standout', 'gold');
     const block = screen.getByTestId('invocation-result-block');
     expect(block).not.toHaveTextContent(/points|total|rank difference|\b58\b|\b48\b/i);
     expect(screen.queryByTestId('invocation-breakdown')).not.toBeInTheDocument();
+  });
+
+  it("shows the option's own roll as a check line, a critical standing out", async () => {
+    resolveMutate.mockImplementation(
+      (_vars: unknown, opts?: { onSuccess?: (r: ResolvedBeat) => void }) =>
+        opts?.onSuccess?.(RESOLVED)
+    );
+    const user = userEvent.setup();
+    render(withProviders(<BeatCard instanceId={7} roomKey="Gate" />));
+
+    await user.click(screen.getByText('[option label]'));
+
+    const own = within(screen.getByTestId('beat-result'))
+      .getAllByTestId('check-line')
+      .find((el) => el.textContent?.includes('Climb'));
+    expect(own).toBeDefined();
+    expect(own).toHaveTextContent('Critical Failure');
+    expect(own).toHaveAttribute('data-standout', 'red');
   });
 });

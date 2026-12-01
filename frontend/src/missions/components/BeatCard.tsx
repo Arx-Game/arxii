@@ -19,8 +19,6 @@ import { Button } from '@/components/ui/button';
 
 import { CheckCard } from '@/checks/CheckCard';
 import { CheckLine } from '@/checks/CheckLine';
-import type { CheckLineData } from '@/checks/types';
-import { usePlayedRosterEntry } from '@/checks/useViewerSheetId';
 import { CallOnFavor } from '@/worship/components/CallOnFavor';
 import type { InvocationChoice } from '@/worship/types';
 
@@ -31,20 +29,7 @@ import { BeatTrack } from './BeatTrack';
 import { OptionButtonLabel } from './OptionButtonLabel';
 
 function FavorRoll({ invocation }: { invocation: NonNullable<ResolvedBeat['invocation']> }) {
-  const who = usePlayedRosterEntry()?.name ?? 'You';
-  const line: CheckLineData = {
-    outcome_id: 0,
-    roller_persona_id: null,
-    roller_name: who,
-    check_name: invocation.check_name,
-    difficulty_word: invocation.difficulty_word,
-    rank_gap: invocation.rank_gap,
-    success_level: invocation.success_level,
-    success_level_name: invocation.success_level_name,
-    outcome_label: '',
-    can_kill: false,
-    is_critical: false,
-  };
+  const line = invocation.check_line;
   return (
     <div className="space-y-1" data-testid="invocation-result-block">
       <div
@@ -56,7 +41,7 @@ function FavorRoll({ invocation }: { invocation: NonNullable<ResolvedBeat['invoc
       <div className="text-sm italic text-muted-foreground" data-testid="invocation-outcome-line">
         {invocation.outcome_line}
       </div>
-      <CheckLine line={line} who={who} isMine={false} />
+      <CheckLine line={line} who={line.roller_name || 'You'} isMine={false} />
     </div>
   );
 }
@@ -81,6 +66,13 @@ export function BeatCard({ instanceId, roomKey }: BeatCardProps) {
     return (
       <div className="space-y-2 rounded border bg-card p-3" data-testid="beat-result">
         {result.invocation ? <FavorRoll invocation={result.invocation} /> : null}
+        {result.check_line ? (
+          <CheckLine
+            line={result.check_line}
+            who={result.check_line.roller_name || 'You'}
+            isMine={false}
+          />
+        ) : null}
         {result.outcome_name ? <Badge variant="outline">{result.outcome_name}</Badge> : null}
         <p className="whitespace-pre-wrap text-sm">{result.story_text}</p>
         {result.is_terminal ? (

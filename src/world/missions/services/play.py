@@ -24,7 +24,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from django.db import transaction
 from django.db.models import Min
@@ -617,7 +617,23 @@ def resolve_beat_option(
         next_beat=None if is_terminal else beat_for(instance, character),
         epilogue=instance.template.epilogue if is_terminal else "",
         invocation=(beat_invocation(report.invocation) if report.invocation is not None else None),
+        check_line=_option_check_line(presented, report, sheet),
     )
+
+
+def _option_check_line(
+    presented: PresentedOption, report: OptionRollReport, sheet: CharacterSheet | None
+) -> dict[str, Any] | None:
+    """The check line of the option's own roll, or None when it rolled nothing.
+
+    A mission option's roll writes no Interaction, so no stored row holds it; its line returns
+    in the action's own response, built by the shared line builder.
+    """
+    if sheet is None or report.check_result is None or not option_rolls_check(presented):
+        return None
+    from world.checks.serializers import rolled_check_line  # noqa: PLC0415
+
+    return rolled_check_line(report.check_result, sheet)
 
 
 def _story_text_for(presented: PresentedOption, deed: MissionDeedRecord, template_name: str) -> str:

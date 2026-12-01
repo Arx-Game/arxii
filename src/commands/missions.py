@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING, Any
 from commands.command import ArxCommand
 from commands.exceptions import CommandError
 from commands.utils.invocation import invocation_choice_for, split_invocation
-from world.checks.text import card_text
+from world.checks.text import card_text, check_line_text
 
 if TYPE_CHECKING:
     from world.missions.models import MissionInstance
@@ -563,6 +563,8 @@ class CmdMission(ArxCommand):
             )
 
             lines.append(format_invocation_breakdown(invocation))
+        if resolved.check_line is not None:
+            lines.append(check_line_text(resolved.check_line, who="You"))
         lines.append(resolved.story_text)
         if resolved.outcome_name:
             lines.append(f"Outcome: {resolved.outcome_name}.")

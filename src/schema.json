@@ -8867,7 +8867,7 @@ paths:
       - in: query
         name: character
         schema:
-          type: number
+          type: integer
       - in: query
         name: created_after
         schema:
@@ -50131,28 +50131,16 @@ components:
           type: integer
         bonus_label:
           type: string
-        check_name:
-          type: string
-        difficulty_word:
-          type: string
-          nullable: true
-        rank_gap:
-          type: integer
-          nullable: true
-        success_level:
-          type: integer
-        success_level_name:
-          type: string
+        check_line:
+          allOf:
+          - $ref: '#/components/schemas/CheckLine'
+          readOnly: true
       required:
       - bonus
       - bonus_label
       - call_line
-      - check_name
-      - difficulty_word
+      - check_line
       - outcome_line
-      - rank_gap
-      - success_level
-      - success_level_name
     BeatKindEnum:
       enum:
       - situation
@@ -92452,7 +92440,13 @@ components:
           - $ref: '#/components/schemas/BeatInvocation'
           nullable: true
           readOnly: true
+        check_line:
+          allOf:
+          - $ref: '#/components/schemas/CheckLine'
+          nullable: true
+          readOnly: true
       required:
+      - check_line
       - epilogue
       - instance_id
       - invocation

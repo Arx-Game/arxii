@@ -69,6 +69,7 @@ const RESOLVED: ResolvedBeat = {
   next_beat: null,
   epilogue: '',
   invocation: null,
+  check_line: null,
 };
 
 const useGroupBeatMock = vi.fn();
