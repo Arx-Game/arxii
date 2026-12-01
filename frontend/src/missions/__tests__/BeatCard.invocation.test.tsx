@@ -18,9 +18,16 @@ const CARD = {
   check_name: 'Investigation',
   difficulty_word: 'Hard',
   rank_gap: -1,
-  can_kill: false,
+  can_kill: true,
   results: [
     { success_level: 1, name: 'Success', chance_percent: 60, can_kill: false, outcomes: [] },
+    {
+      success_level: -1,
+      name: 'Failure',
+      chance_percent: 40,
+      can_kill: true,
+      outcomes: [{ label: 'The fall', hidden: false, can_kill: true, weight_percent: 100 }],
+    },
   ],
   modifiers: [],
 };
@@ -162,11 +169,18 @@ describe('BeatCard Call on favor', () => {
     expect(within(options[1]).queryByTestId('call-on-favor')).not.toBeInTheDocument();
   });
 
-  it('shows an option with the difficulty word beside its check and risk', () => {
+  it('shows an option with its check and risk, and its check card under it', () => {
     render(withProviders(<BeatCard instanceId={7} roomKey="Gate" />));
     const option = screen.getAllByTestId('beat-option')[0];
     expect(within(option).getByText('Investigation · risk 3')).toBeInTheDocument();
     expect(within(option).getByTestId('difficulty-word')).toHaveTextContent('Hard');
+  });
+
+  it('lists what each result leads to and marks the one that can kill', () => {
+    render(withProviders(<BeatCard instanceId={7} roomKey="Gate" />));
+    const option = screen.getAllByTestId('beat-option')[0];
+    expect(within(option).getByText('The fall')).toBeInTheDocument();
+    expect(within(option).getByText('Can kill')).toBeInTheDocument();
   });
 
   it('shows the difficulty word, what eased it, the bonuses and refusals, then sends the choice', async () => {

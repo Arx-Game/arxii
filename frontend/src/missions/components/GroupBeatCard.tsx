@@ -16,6 +16,7 @@ import { useEffect, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 
+import { CheckCard } from '@/checks/CheckCard';
 import { CallOnFavor } from '@/worship/components/CallOnFavor';
 import type { InvocationChoice } from '@/worship/types';
 
@@ -234,16 +235,19 @@ function GroupOptionButton({
 }) {
   const pending = phase === 'vote' ? votePending : pickPending;
   return (
-    <Button
-      size="sm"
-      variant="outline"
-      className="h-auto w-full justify-between whitespace-normal py-1.5 text-left"
-      disabled={pending}
-      onClick={phase === 'vote' ? onVote : onPick}
-      data-testid={`group-option-${option.option_id}`}
-    >
-      <OptionButtonLabel option={option} />
-    </Button>
+    <>
+      <Button
+        size="sm"
+        variant="outline"
+        className="h-auto w-full justify-between whitespace-normal py-1.5 text-left"
+        disabled={pending}
+        onClick={phase === 'vote' ? onVote : onPick}
+        data-testid={`group-option-${option.option_id}`}
+      >
+        <OptionButtonLabel option={option} />
+      </Button>
+      {option.check_card ? <CheckCard card={option.check_card} /> : null}
+    </>
   );
 }
 

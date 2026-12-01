@@ -17,6 +17,7 @@ import { useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 
+import { CheckCard } from '@/checks/CheckCard';
 import { CheckLine } from '@/checks/CheckLine';
 import type { CheckLineData } from '@/checks/types';
 import { usePlayedRosterEntry } from '@/checks/useViewerSheetId';
@@ -179,14 +180,17 @@ function OptionButton({
   onPick: () => void;
 }) {
   return (
-    <Button
-      size="sm"
-      variant="outline"
-      className="h-auto w-full justify-between whitespace-normal py-1.5 text-left"
-      disabled={pending}
-      onClick={onPick}
-    >
-      <OptionButtonLabel option={option} />
-    </Button>
+    <>
+      <Button
+        size="sm"
+        variant="outline"
+        className="h-auto w-full justify-between whitespace-normal py-1.5 text-left"
+        disabled={pending}
+        onClick={onPick}
+      >
+        <OptionButtonLabel option={option} />
+      </Button>
+      {option.check_card ? <CheckCard card={option.check_card} /> : null}
+    </>
   );
 }
