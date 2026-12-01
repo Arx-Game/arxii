@@ -8,7 +8,7 @@ from django.db import models
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
-from world.checks.constants import CombatRollKind, ModifierSourceKind
+from world.checks.constants import CombatRollKind, ModifierDirection, ModifierSourceKind
 from world.checks.display import visible_modifier_rows
 from world.checks.models import CheckCallTarget, CheckType
 from world.checks.outcome_models import ConsequenceOutcome, ConsequenceOutcomeModifier
@@ -103,6 +103,44 @@ class RollBreakdownSerializer(serializers.Serializer):
     lines = RollLineSerializer(many=True)
     result = serializers.CharField(allow_blank=True)
     result_note = serializers.CharField(allow_blank=True)
+
+
+class CardOutcomeSerializer(serializers.Serializer):
+    """One outcome inside a check card's result; read-only."""
+
+    label = serializers.CharField(allow_null=True)
+    hidden = serializers.BooleanField()
+    can_kill = serializers.BooleanField()
+    weight_percent = serializers.IntegerField()
+
+
+class CardResultSerializer(serializers.Serializer):
+    """One success level of a check card; read-only."""
+
+    success_level = serializers.IntegerField()
+    name = serializers.CharField()
+    chance_percent = serializers.IntegerField(allow_null=True)
+    can_kill = serializers.BooleanField()
+    outcomes = CardOutcomeSerializer(many=True)
+
+
+class ModifierLineSerializer(serializers.Serializer):
+    """One modifier line of a check card: its label, size word and direction; read-only."""
+
+    label = serializers.CharField()
+    size = serializers.CharField(allow_blank=True)
+    direction = serializers.ChoiceField(choices=ModifierDirection.choices)
+
+
+class CheckCardSerializer(serializers.Serializer):
+    """A check described before the roll (``world.checks.display.CheckCard``); read-only."""
+
+    check_name = serializers.CharField()
+    difficulty_word = serializers.CharField(allow_null=True)
+    rank_gap = serializers.IntegerField(allow_null=True)
+    can_kill = serializers.BooleanField()
+    results = CardResultSerializer(many=True)
+    modifiers = ModifierLineSerializer(many=True)
 
 
 def combat_roll_breakdowns(rows: list[ConsequenceOutcome]) -> dict[int, object]:

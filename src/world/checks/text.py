@@ -1,0 +1,54 @@
+"""The text form of a check, for telnet: one head, then a short sentence or two."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from world.checks.display import CheckCard
+    from world.checks.types import CheckResult
+
+_SENTENCE_END = (".", "!", "?")
+
+
+def check_head(check_name: str, difficulty_word: str | None, rank_gap: int | None) -> str:
+    """The bracketed head: "[Athletics · Hard (-1)]", or "[Athletics]" with no word."""
+    if difficulty_word is None or rank_gap is None:
+        return f"[{check_name}]"
+    return f"[{check_name} · {difficulty_word} ({rank_gap:+d})]"
+
+
+def card_text(card: CheckCard, *, title: str = "") -> str:
+    """A card as one line: "[Athletics · Hard (-1)] <title>. A Critical Failure can kill."
+
+    Adds one "A <level name> can kill." sentence per level that can kill, worst level first.
+    """
+    parts = [check_head(card.check_name, card.difficulty_word, card.rank_gap)]
+    title = title.strip()
+    if title:
+        parts.append(title if title.endswith(_SENTENCE_END) else f"{title}.")
+    parts.extend(
+        f"A {result.name} can kill."
+        for result in sorted(card.results, key=lambda result: result.success_level)
+        if result.can_kill
+    )
+    return " ".join(parts)
+
+
+def result_text(result: CheckResult, *, who: str, outcome_label: str = "") -> str:
+    """A rolled check as one line: "[Athletics · Hard (-1)] <who>: Partial Success. <label>".
+
+    The word is the name of the chart the roll was read on; with no chart there is no word.
+    """
+    word = str(result.chart.name) if result.chart is not None else None
+    gap = result.rank_difference if result.chart is not None else None
+    head = check_head(str(result.check_type.name), word, gap)
+    text = f"{head} {who}: {result.outcome_name}."
+    return f"{text} {outcome_label}" if outcome_label else text
+
+
+def call_text(
+    check_name: str, difficulty_word: str | None, rank_gap: int | None, *, caller: str
+) -> str:
+    """A called check as one line: "[Perception · Normal (+1)] <caller> calls for a check." """
+    return f"{check_head(check_name, difficulty_word, rank_gap)} {caller} calls for a check."
