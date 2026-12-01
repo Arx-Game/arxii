@@ -210,9 +210,8 @@ class ACompulsionThatWantsAResonanceDoesNotLockHerRound(_CompelledMira):
         with force_check_outcome(self.success):
             self.resolve()
 
-        self.assertRoomRow(
-            "Mira tries to use Mend against Berserk. Resist compulsion vs 36: Success."
-        )
+        self.assertRoomRow("Mira tries to use Mend against Berserk. [Resist compulsion")
+        self.assertRoomRow("] Mira: Success.")
         self.assertNoRoomRow("against Hungry for Ruin")
         self.assertEqual(self.declared().focused_action, self.mend)
 

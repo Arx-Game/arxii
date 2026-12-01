@@ -48,11 +48,13 @@ from world.conditions.control_loss import (
     active_compulsion,
     active_compulsions_for,
     active_resonance_compulsion,
+    compulsion_check_card,
     compulsion_difficulty,
     compulsion_summary_for,
     display_name_of,
     forbidden_rows_for,
     pressed_resonance_name,
+    tell_roll_outside_round,
 )
 from world.conditions.types import CompulsionOption, CompulsionSummary
 
@@ -159,9 +161,11 @@ def resist_compulsion_now(character: ObjectDB, forbidden: str) -> CompulsionAtte
     their own, so the band's action penalty has nothing to reduce.
 
     The room hears the line; the character hears it themself on success, and on failure
-    from the caller's refusal message, so it is never told twice.
+    from the caller's refusal message, so it is never told twice. In a room with an active
+    scene the line is an OUTCOME interaction there, recorded with the roll's result.
     """
     from world.checks.services import perform_check_with_modifiers  # noqa: PLC0415
+    from world.checks.text import result_text  # noqa: PLC0415
     from world.roster.services.activity import is_player_character  # noqa: PLC0415
 
     found = active_compulsion(character)
@@ -177,10 +181,10 @@ def resist_compulsion_now(character: ObjectDB, forbidden: str) -> CompulsionAtte
     result = perform_check_with_modifiers(
         character, compulsion.check_type, target_difficulty=difficulty
     )
+    name = display_name_of(character)
     line = (
-        f"{display_name_of(character)} tries to {_OUTSIDE_ROUND_LABEL[forbidden]} against "
-        f"{compulsion.condition.name}. {compulsion.check_type.name} vs {difficulty}: "
-        f"{_outcome_name(result)}."
+        f"{name} tries to {_OUTSIDE_ROUND_LABEL[forbidden]} against "
+        f"{compulsion.condition.name}. {result_text(result, who=name)}"
     )
     band = compulsion_band(compulsion, result.outcome)
     allowed = band is None or band.result != CompulsionResult.COMPULSION_ACTS
@@ -188,10 +192,7 @@ def resist_compulsion_now(character: ObjectDB, forbidden: str) -> CompulsionAtte
         _shift_character_control(character, band.control_change)
     if not allowed:
         _start_retry_wait(compulsion, instance, seat)
-    if character.location is not None:
-        character.location.msg_contents(line, exclude=[character])
-    if allowed:
-        character.msg(line)
+    tell_roll_outside_round(character, result, seen=line, own=line if allowed else None)
     return CompulsionAttempt(allowed=allowed, line=line, check_result=result)
 
 
@@ -391,7 +392,13 @@ def compulsion_summary(
 
 
 def compulsion_warning(participant: CombatParticipant, action: CombatRoundAction) -> str | None:
-    """The line a telnet declare prints when *action* goes against the compulsion."""
+    """The line a telnet declare prints when *action* goes against the compulsion.
+
+    It names the condition and carries the card for the resist roll at the difficulty the
+    roll will use.
+    """
+    from world.checks.text import card_text  # noqa: PLC0415
+
     character = participant.character_sheet.character
     found = active_compulsion(character) if character is not None else None
     if found is None:
@@ -400,9 +407,9 @@ def compulsion_warning(participant: CombatParticipant, action: CombatRoundAction
     cost = _cost(compulsion, instance, action, forbidden_rows_for([compulsion])[compulsion.pk])
     if cost is None:
         return None
+    card = compulsion_check_card(character, compulsion, cost.difficulty)
     return (
-        f"Against {compulsion.condition.name}: {compulsion.check_type.name} check, "
-        f"difficulty {cost.difficulty}. If it fails, you attack instead."
+        f"Against {compulsion.condition.name}: {card_text(card)} If it fails, you attack instead."
     )
 
 
@@ -472,6 +479,7 @@ def _resist(
     ``bands`` is the compulsion's bands by outcome id (``bands_by_outcome``).
     """
     from world.checks.services import perform_check_with_modifiers  # noqa: PLC0415
+    from world.checks.text import result_text  # noqa: PLC0415
     from world.combat.services.reactions import try_steady  # noqa: PLC0415
     from world.conditions.services import struggle_situation  # noqa: PLC0415
 
@@ -486,8 +494,8 @@ def _resist(
     _tell_room(
         participant,
         f"{name} tries to {_action_label(action)} against "
-        f"{compulsion.condition.name}. {compulsion.check_type.name} vs {difficulty}: "
-        f"{_outcome_name(first)}.",
+        f"{compulsion.condition.name}. {result_text(first, who=name)}",
+        result=first,
     )
     band = compulsion_band(compulsion, first.outcome, bands)
     steadied_by = None
@@ -495,7 +503,7 @@ def _resist(
         steady = try_steady(participant, compulsion, difficulty)
         if steady is not None:
             steadied_by = steady.steadier
-            _tell_room(participant, _steady_line(steady, name=name, difficulty=difficulty))
+            _tell_room(participant, _steady_line(steady, name=name), result=steady.check_result)
             band = compulsion_band(compulsion, steady.check_result.outcome, bands)
     _apply_band(participant, action, compulsion, band, name=name)
     return CompulsionRoll(
@@ -508,17 +516,18 @@ def _resist(
     )
 
 
-def _steady_line(steady: SteadyResult, *, name: str, difficulty: int) -> str:
+def _steady_line(steady: SteadyResult, *, name: str) -> str:
     """The steady round line, from what the rally's steadying did: bonus, roll, anima paid.
 
-    "Tomas's rally steadies Mira (+6). Resist compulsion vs 36: Success. Tomas spends 4
-    anima." With nothing paid the spend is left out.
+    "Tomas's rally steadies Mira (+6). [Resist compulsion · Hard (-1)] Mira: Success. Tomas
+    spends 4 anima." With nothing paid the spend is left out.
     """
+    from world.checks.text import result_text  # noqa: PLC0415
+
     steadier = _name(steady.steadier)
-    roll = steady.check_result
     line = (
         f"{steadier}'s rally steadies {name} ({steady.bonus:+d}). "
-        f"{roll.check_type.name} vs {difficulty}: {_outcome_name(roll)}."
+        f"{result_text(steady.check_result, who=name)}"
     )
     if steady.anima_paid:
         return f"{line} {steadier} spends {steady.anima_paid} anima."
@@ -652,10 +661,6 @@ def _action_label(action: CombatRoundAction) -> str:
     return "hold back"
 
 
-def _outcome_name(result: CheckResult) -> str:
-    return result.outcome.name if result.outcome is not None else "no result"
-
-
 def _name(participant: CombatParticipant) -> str:
     """The persona name others know the participant by."""
     from world.combat.surge_rolls import persona_name_of  # noqa: PLC0415
@@ -663,18 +668,35 @@ def _name(participant: CombatParticipant) -> str:
     return persona_name_of(participant)
 
 
-def _tell_room(participant: CombatParticipant, line: str) -> None:
+def _tell_room(
+    participant: CombatParticipant, line: str, *, result: CheckResult | None = None
+) -> None:
     """Send a round line through the round's own narration, in the round's order.
 
     The same delivery the rest of the round's narration uses (an OUTCOME interaction,
     pushed at once to web and telnet), so the roll line, its outcome and the action it
     led to reach the room before the resolution lines that follow them. With no room
     the row is still kept in the scene log and the character is told directly.
+
+    A line that reports a roll passes the participant's ``result``: it is recorded against
+    the line's interaction (``combat_roll_recorder``), so the feed reads it as a check.
     """
-    from world.combat.interaction_services import broadcast_action_outcome  # noqa: PLC0415
+    from world.combat.interaction_services import (  # noqa: PLC0415
+        broadcast_action_outcome,
+        combat_roll_recorder,
+    )
 
     encounter = participant.encounter
-    broadcast_action_outcome(encounter=encounter, narration=line, target_personas=[])
+    broadcast_action_outcome(
+        encounter=encounter,
+        narration=line,
+        target_personas=[],
+        on_created=(
+            combat_roll_recorder(participant.character_sheet, result)
+            if result is not None
+            else None
+        ),
+    )
     character = participant.character_sheet.character
     if encounter.room is None and character is not None:
         character.msg(line)

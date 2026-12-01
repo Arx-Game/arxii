@@ -156,6 +156,5 @@ class ARagingCharacterRollsToWalkAway(SeededLevelLadderMixin, _RagingMira):
             result = self.web(self.mira, "combat_leave")
 
         self.assertFalse(result.detail.success)
-        # Level 1 is 18 points, plus 4 tenths of an 8-point level for severity 1 (3.2, so 3).
-        self.assertIn("vs 21: Failure.", result.detail.message)
+        self.assertIn("] Mira: Failure.", result.detail.message)
         self.assertIn("You cannot break away.", result.detail.message)

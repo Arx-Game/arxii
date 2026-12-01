@@ -1158,10 +1158,11 @@ class ACompelledFighterWhoFlees(_CompelledMira):
         with self.resist_rolls() as spy, force_check_outcome(self.partial):
             self.resolve()
 
-        roll = "Mira tries to flee against Berserk. Resist compulsion vs 44: Partial Success."
+        roll = "Mira tries to flee against Berserk. [Resist compulsion"
         strain = "Berserk drags at Mira: -4 to this action, Control -2."
         rows = self.room_rows()
         at_roll = next(i for i, row in enumerate(rows) if roll in row)
+        self.assertIn("] Mira: Partial Success.", rows[at_roll])
         at_strain = next(i for i, row in enumerate(rows) if strain in row)
         # Ruling 36: the strained cost is told from the band, right after the roll line.
         self.assertEqual(at_strain, at_roll + 1, rows)
@@ -1177,7 +1178,7 @@ class ACompelledFighterWhoFlees(_CompelledMira):
         with self.resist_rolls() as spy, force_check_outcome(self.failure):
             self.resolve()
 
-        self.assertRoomRow("Resist compulsion vs 44: Failure.")
+        self.assertRoomRow("] Mira: Failure.")
         self.assertRoomRow("Berserk wins out: Mira attacks Bandit Captain.")
         self.assertEqual(self.rolled_on(spy, self.flee_check), [])
         action = self.declared()
@@ -1202,7 +1203,7 @@ class ACompelledFighterWhoFlees(_CompelledMira):
             self.assertTrue(found, f"no round line with {needle!r}. Rows:\n{rows}")
             return found[0]
 
-        roll = first("Mira tries to flee against Berserk. Resist compulsion vs 44: Failure.")
+        roll = first("Mira tries to flee against Berserk. [Resist compulsion")
         outcome = first("Berserk wins out: Mira attacks Bandit Captain.")
         attack = first("Claw")
         self.assertLess(roll, outcome, rows)
@@ -1248,13 +1249,13 @@ class ACompelledFighterWhoHeals(_CompelledMira):
         told = self.telnet(self.mira, "cast Mend")
         self.assertNotIn("Could not", told)
 
-        with force_check_outcome(self.success):
+        with force_check_outcome(self.success) as capture:
             self.resolve()
 
         # 26 base + 0.4 of a width x 3, and Mend is not a forbidden action.
-        self.assertRoomRow(
-            "Mira tries to use Mend against Berserk. Resist compulsion vs 36: Success."
-        )
+        self.assertEqual(capture.target_difficulty, 36)
+        self.assertRoomRow("Mira tries to use Mend against Berserk. [Resist compulsion")
+        self.assertRoomRow("] Mira: Success.")
         self.assertEqual(self.declared().focused_action, self.mend)
 
     def test_a_strained_mend_rolls_at_the_penalty(self) -> None:
@@ -1264,7 +1265,7 @@ class ACompelledFighterWhoHeals(_CompelledMira):
         with force_check_outcome(self.partial):
             self.resolve(offense)
 
-        self.assertRoomRow("Resist compulsion vs 36: Partial Success.")
+        self.assertRoomRow("] Mira: Partial Success.")
         self.assertRoomRow("Berserk drags at Mira: -4 to this action, Control -2.")
         # Kept as a modifier assertion: the strain penalty moves only the Mend roll's points,
         # not its difficulty or any line, so it has no visible effect on a pinned roll.
@@ -1287,7 +1288,7 @@ class ACompelledFighterWhoParleys(_CompelledMira):
             self.resolve()
 
         # 31 + 5: parley is forbidden.
-        self.assertRoomRow("Mira tries to parley against Berserk. Resist compulsion vs 44")
+        self.assertRoomRow("Mira tries to parley against Berserk. [Resist compulsion")
         parley_rolls = self.rolled_on(spy, self.parley_check)
         self.assertEqual(len(parley_rolls), 1)
         # Kept as a modifier assertion: the strain penalty moves only the parley roll's
@@ -1310,9 +1311,8 @@ class TwoCompulsionsAtOnce(_CompelledMira):
         with force_check_outcome(self.success):
             self.resolve()
 
-        self.assertRoomRow(
-            "Mira tries to flee against Battle fever. Resist compulsion vs 18: Success."
-        )
+        self.assertRoomRow("Mira tries to flee against Battle fever. [Resist compulsion")
+        self.assertRoomRow("] Mira: Success.")
         self.assertNoRoomRow("against Berserk")
 
 
@@ -1429,10 +1429,8 @@ class AnAllyWhoSteadies(_SteadyingAllies):
         # L2 and ruling 34: the steady line names the bonus the second roll carried, its
         # check and outcome, and the anima Brann's pool actually lost. The Rally is Brann's
         # action for the round, so no reaction is spent (#5354).
-        self.assertRoomRow(
-            "Brann's rally steadies Mira (+4). Resist compulsion vs 44: Success. "
-            "Brann spends 3 anima."
-        )
+        self.assertRoomRow("Brann's rally steadies Mira (+4). [Resist compulsion")
+        self.assertRoomRow("] Mira: Success. Brann spends 3 anima.")
         self.assertNoRoomRow("Berserk wins out")
         self.assertEqual(self.anima(brann), 20 - STEADY_ANIMA)
         self.assertEqual(
@@ -1464,7 +1462,8 @@ class AnAllyWhoSteadies(_SteadyingAllies):
 
         bonus = calls[1][1]["extra_modifiers"] - calls[0][1]["extra_modifiers"]
         self.assertEqual(bonus, 4 + STEADY_PER_DEPTH * 10)
-        self.assertRoomRow("Brann's rally steadies Mira (+24). Resist compulsion vs 44: Success.")
+        self.assertRoomRow("Brann's rally steadies Mira (+24). [Resist compulsion")
+        self.assertRoomRow("] Mira: Success.")
         self.assertEqual(self.anima(brann), 20 - STEADY_ANIMA)
         self.assertEqual(self.anima(cade), 20)
 
@@ -1551,10 +1550,10 @@ class ACompelledFighterWhoWalksAway(_CompelledMira):
             result = self.web(self.mira, "combat_leave")
 
         self.assertTrue(result.detail.success, result.detail.message)
-        self.assertTold(
-            self.mira,
-            "Mira tries to leave the encounter against Berserk. Resist compulsion vs 52: Success.",
+        self.assertShownRow(
+            self.mira, "Mira tries to leave the encounter against Berserk. [Resist compulsion"
         )
+        self.assertShownRow(self.mira, "] Mira: Success.")
         self.seat.refresh_from_db()
         self.assertEqual(self.seat.status, ParticipantStatus.REMOVED)
 
@@ -1562,7 +1561,7 @@ class ACompelledFighterWhoWalksAway(_CompelledMira):
         with force_check_outcome(self.failure):
             told = self.telnet(self.mira, "combat leave")
 
-        self.assertIn("Resist compulsion vs 52: Failure.", told)
+        self.assertIn("] Mira: Failure.", told)
         self.assertIn("You cannot break away.", told)
         self.seat.refresh_from_db()
         self.assertEqual(self.seat.status, ParticipantStatus.ACTIVE)
@@ -1637,10 +1636,8 @@ class ACompelledFighterWhoChangesBack(_AltSelfMira):
         with force_check_outcome(self.failure):
             told = self.telnet(self.mira, "form revert")
 
-        self.assertIn(
-            "the Beast tries to change back against Berserk. Resist compulsion vs 52", told
-        )
-        self.assertIn("Failure.", told)
+        self.assertIn("the Beast tries to change back against Berserk. [Resist compulsion", told)
+        self.assertIn("] the Beast: Failure.", told)
         self.assertIn("You cannot change back.", told)
         self.assertTrue(self.wearing_the_beast())
 
@@ -1698,7 +1695,8 @@ class ACompelledFighterWhoChangesBack(_AltSelfMira):
         self.assertEqual(response.status_code, 200, response.content[:400])
         worn = response.data["results"][0]["compulsion"]
         revert = next(c for c in worn["against"] if c["action_key"] == "revert_form")
-        self.assertEqual((revert["difficulty"], revert["forbidden"]), (52, True))
+        self.assertEqual(revert["check_card"]["check_name"], "Resist compulsion")
+        self.assertTrue(revert["forbidden"])
 
     def test_charmed_pc_reverts_freely(self) -> None:
         charm = ConditionTemplateFactory(
@@ -1844,28 +1842,22 @@ class TheDeclarePanelPayload(_SteadyingAllies):
         self.assertEqual(own["wants_label"], "Attack an opponent")
         self.assertEqual(own["check_name"], "Resist compulsion")
         against = {row["action_key"]: row for row in own["against"]}
-        # Level 2's baseline (26) + 0.4 of a level's width (8) per severity x 3, 10 points; flee
-        # also carries Berserk's 1.0 of a level's width (8) for being forbidden.
-        self.assertEqual(
-            against["flee"],
-            {
-                "action_key": "flee",
-                "label": "Flee",
-                "difficulty": 44,
-                "forbidden": True,
-                "extra_difficulty": 8,
-            },
-        )
+        # Each action carries the card for its own resist roll, and no raw difficulty points.
+        self.assertEqual(set(against["flee"]), {"action_key", "label", "check_card", "forbidden"})
+        self.assertEqual(against["flee"]["label"], "Flee")
+        self.assertTrue(against["flee"]["forbidden"])
+        self.assertEqual(against["flee"]["check_card"]["check_name"], "Resist compulsion")
         # Leaving and changing back roll too, though neither is declared in the round.
         self.assertIn("leave", against)
-        self.assertEqual(against["revert_form"]["difficulty"], 52)
         self.assertTrue(against["revert_form"]["forbidden"])
         self.assertNotIn("engage", against)
         self.assertNotIn("yield", against)
         self.assertEqual(own["attack_target_name"], "Bandit Captain")
         self.assertIsNone(against["technique_no_target"]["label"])
         self.assertEqual(against["revert_form"]["label"], "Revert form")
-        self.assertEqual(against["technique_no_target"]["difficulty"], 36)
+        self.assertEqual(
+            against["technique_no_target"]["check_card"]["check_name"], "Resist compulsion"
+        )
         self.assertFalse(against["technique_no_target"]["forbidden"])
         self.assertNotIn("charge", against)
         self.assertIsNone(self.payload(brann, self.ally_seats["Brann"])["compulsion"])
@@ -1873,10 +1865,9 @@ class TheDeclarePanelPayload(_SteadyingAllies):
     def test_telnet_declare_against_compulsion_warns(self) -> None:
         told = self.telnet(self.mira, "combat flee")
 
-        self.assertIn(
-            "Against Berserk: Resist compulsion check, difficulty 44. "
-            "If it fails, you attack instead.",
+        self.assertRegex(
             told,
+            r"Against Berserk: \[Resist compulsion[^\]]*\] If it fails, you attack instead\.",
         )
         self.assertIn("You declare a desperate flee.", told)
 

@@ -28,6 +28,8 @@ if TYPE_CHECKING:
 
     from evennia.objects.models import ObjectDB
 
+    from world.character_sheets.models import CharacterSheet
+    from world.checks.types import CheckResult
     from world.combat.models import (
         ClashContribution,
         CombatEncounter,
@@ -776,6 +778,35 @@ def _victory_outcome_clauses(
         verb = "stands" if len(active_labels) == 1 else "stand"
         clauses.append(f"{join_labels(active_labels)} {verb} victorious.")
     return clauses
+
+
+def combat_roll_recorder(
+    character_sheet: CharacterSheet, result: CheckResult
+) -> Callable[[Interaction], None]:
+    """An ``on_created`` callback that records ``result`` against the round's Interaction.
+
+    Wraps ``record_consequence_outcome``: one ``ConsequenceOutcome`` with no pool and no
+    selected consequence, carrying the roll's modifier breakdown and its result, linked
+    through ``combat_interaction`` to the outcome line the roll printed. The sibling of
+    ``actions.definitions.scene_checks.roll_recorder``, which links ``action_interaction``.
+    """
+
+    def record(interaction: Interaction) -> None:
+        from world.checks.services import record_consequence_outcome  # noqa: PLC0415
+        from world.checks.types import ModifierBreakdown  # noqa: PLC0415
+
+        record_consequence_outcome(
+            character_sheet,
+            result.check_type,
+            None,
+            None,
+            result.breakdown or ModifierBreakdown(),
+            combat_interaction=interaction,
+            summary=interaction.content[:255],
+            check_result=result,
+        )
+
+    return record
 
 
 def broadcast_action_outcome(  # noqa: PLR0913 - keyword-only delivery options

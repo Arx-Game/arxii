@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     from django.db.models import Q
     from evennia.objects.models import ObjectDB
 
+    from world.checks.display import CheckCard
     from world.checks.types import CheckResult
     from world.conditions.models import (
         ConditionDamageInteraction,
@@ -367,13 +368,15 @@ class CompulsionOption:
 
 @dataclass(frozen=True)
 class CompulsionActionCost:
-    """What one action costs under a compulsion: its resist difficulty and forbidden extra."""
+    """What one action costs under a compulsion: the card for its resist roll.
+
+    ``check_card`` is read at the difficulty the roll uses, the forbidden extra included.
+    """
 
     action_key: str
     label: str | None
-    difficulty: int
+    check_card: "CheckCard"
     forbidden: bool
-    extra_difficulty: int
 
 
 @dataclass(frozen=True)
@@ -394,8 +397,8 @@ class CompulsionSummary:
     burn reach into a cast, worst outcome last (#5347); empty when none does.
     ``resonance_name`` is the resonance a resonance compulsion presses (None for any other
     want, or when none has been laid yet). The ``break_free_*`` fields say how the bearer can
-    shake the condition off: the mode value, the check's name and its difficulty in points
-    (both None when the condition cannot be shaken off).
+    shake the condition off: the mode value, the check's name and its card (both None when
+    the condition cannot be shaken off).
     """
 
     condition_name: str
@@ -408,4 +411,4 @@ class CompulsionSummary:
     resonance_name: str | None = None
     break_free_mode: str = ""
     break_free_check_name: str | None = None
-    break_free_difficulty: int | None = None
+    break_free_card: "CheckCard | None" = None

@@ -5,11 +5,13 @@ Provides read-only serialization of condition data for the character sheet
 conditions tab and other UI components.
 """
 
+from dataclasses import asdict
 from typing import Any
 
 from drf_spectacular.utils import extend_schema_serializer
 from rest_framework import serializers
 
+from world.checks.serializers import CheckCardSerializer
 from world.conditions.constants import (
     TARGET_EFFECT_ALTERATION,
     TARGET_EFFECT_CONDITION,
@@ -518,11 +520,10 @@ class CompulsionActionCostSerializer(serializers.Serializer):
     label = serializers.CharField(
         allow_null=True, help_text="The action's display label; null when it has none."
     )
-    difficulty = serializers.IntegerField()
-    forbidden = serializers.BooleanField()
-    extra_difficulty = serializers.IntegerField(
-        help_text="What is added to the difficulty because the compulsion forbids the action."
+    check_card = CheckCardSerializer(
+        help_text="The resist roll for this action, at the difficulty it needs.",
     )
+    forbidden = serializers.BooleanField()
 
 
 class ForcedBurnBandSerializer(serializers.Serializer):
@@ -558,9 +559,9 @@ class CompulsionSerializer(serializers.Serializer):
     break_free_check_name = serializers.CharField(
         allow_null=True, help_text="The check Break Free rolls; null when it cannot be shaken off."
     )
-    break_free_difficulty = serializers.IntegerField(
+    break_free_card = CheckCardSerializer(
         allow_null=True,
-        help_text="The Break Free check's difficulty in points; null when it cannot be shaken off.",
+        help_text="The Break Free check as the bearer rolls it; null when it cannot be shaken off.",
     )
 
 
@@ -577,9 +578,8 @@ def serialize_compulsion_summary(summary: CompulsionSummary | None) -> dict[str,
             {
                 "action_key": c.action_key,
                 "label": c.label,
-                "difficulty": c.difficulty,
+                "check_card": asdict(c.check_card),
                 "forbidden": c.forbidden,
-                "extra_difficulty": c.extra_difficulty,
             }
             for c in summary.against
         ],
@@ -591,5 +591,7 @@ def serialize_compulsion_summary(summary: CompulsionSummary | None) -> dict[str,
         "resonance_name": summary.resonance_name,
         "break_free_mode": summary.break_free_mode,
         "break_free_check_name": summary.break_free_check_name,
-        "break_free_difficulty": summary.break_free_difficulty,
+        "break_free_card": (
+            asdict(summary.break_free_card) if summary.break_free_card is not None else None
+        ),
     }

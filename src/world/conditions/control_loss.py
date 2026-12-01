@@ -21,10 +21,12 @@ from typing import TYPE_CHECKING
 
 from world.checks.services import (
     DifficultyTables,
+    collect_check_modifiers,
     difficulty_points,
     difficulty_step_points,
     load_difficulty_tables,
 )
+from world.checks.types import ModifierBreakdown
 from world.conditions.constants import BreakFreeMode, CompulsionWant, ControlLossFiresOn
 from world.conditions.types import (
     CompulsionActionCost,
@@ -40,6 +42,7 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from world.character_sheets.models import CharacterSheet
+    from world.checks.display import CheckCard
     from world.checks.types import CheckResult
     from world.combat.models import CombatEncounter
     from world.conditions.models import (
@@ -249,6 +252,23 @@ def _forbidden_extra_points(
     return _step_points(row.extra_difficulty_tenths, compulsion, tables)
 
 
+def compulsion_check_card(
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - the roller's own character
+    compulsion: Compulsion,
+    difficulty: int,
+    *,
+    breakdown: ModifierBreakdown | None = None,
+) -> CheckCard:
+    """The card for *character*'s resist roll against *compulsion* at *difficulty* points.
+
+    A caller costing many actions passes the one ``breakdown`` it gathered for the roller,
+    so the modifiers are read once.
+    """
+    from world.checks.display import describe_check  # noqa: PLC0415
+
+    return describe_check(character, compulsion.check_type, difficulty, breakdown=breakdown)
+
+
 def compulsion_summary_for(  # noqa: PLR0913 - the compulsion read and its card fields, keyword past options
     character: ObjectDB | None,  # noqa: OBJECTDB_PARAM - the forms and combat reads hold characters
     options: Sequence[CompulsionOption],
@@ -261,8 +281,9 @@ def compulsion_summary_for(  # noqa: PLR0913 - the compulsion read and its card 
     """The character's compulsion and what each of *options* costs under it.
 
     The compulsion and its forbidden rows are read once; each option's cost is derived
-    from them, so the number of options adds no queries. A caller that already found the
-    compulsion (``active_compulsion``) passes it as ``found`` and it is not looked up again.
+    from them, and each carries the card for its resist roll, built from the one set of
+    modifiers gathered for the character. A caller that already found the compulsion
+    (``active_compulsion``) passes it as ``found`` and it is not looked up again.
     ``resonance_name`` is the resonance a resonance compulsion presses, when the caller knows it.
     """
     if character is None:
@@ -274,18 +295,23 @@ def compulsion_summary_for(  # noqa: PLR0913 - the compulsion read and its card 
     compulsion, instance = found
     rows = {row.action: row for row in compulsion.forbidden.all()}
     tables = load_difficulty_tables() if options else None
+    breakdown = _roller_breakdown(character, compulsion) if options else None
+    cards: dict[int, CheckCard] = {}
     against = []
     for option in options:
         row = rows.get(option.forbidden_key) if option.forbidden_key is not None else None
+        difficulty = compulsion_difficulty(compulsion, instance, None, row=row, tables=tables)
+        if difficulty not in cards:
+            # One card per distinct difficulty: options that cost the same share it.
+            cards[difficulty] = compulsion_check_card(
+                character, compulsion, difficulty, breakdown=breakdown
+            )
         against.append(
             CompulsionActionCost(
                 action_key=option.action_key,
                 label=option.label,
-                difficulty=compulsion_difficulty(
-                    compulsion, instance, None, row=row, tables=tables
-                ),
+                check_card=cards[difficulty],
                 forbidden=row is not None,
-                extra_difficulty=_forbidden_extra_points(compulsion, row, tables),
             )
         )
     return CompulsionSummary(
@@ -299,6 +325,17 @@ def compulsion_summary_for(  # noqa: PLR0913 - the compulsion read and its card 
         resonance_name=resonance_name,
         **_break_free_fields(instance),
     )
+
+
+def _roller_breakdown(
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - the roller's own character
+    compulsion: Compulsion,
+) -> ModifierBreakdown:
+    """The modifiers *character* brings to the compulsion's resist check, gathered once."""
+    sheet = character.character_sheet
+    if sheet is None:
+        return ModifierBreakdown()
+    return collect_check_modifiers(sheet, compulsion.check_type)
 
 
 def pressed_resonance_name(
@@ -316,11 +353,13 @@ def pressed_resonance_name(
     return resonance.name if resonance is not None else None
 
 
-def _break_free_fields(instance: ConditionInstance) -> dict[str, str | int | None]:
+def _break_free_fields(instance: ConditionInstance) -> dict[str, str | CheckCard | None]:
     """How the bearer shakes the condition off, as the Break Free action rolls it."""
+    from world.checks.display import describe_check  # noqa: PLC0415
     from world.conditions.services import (  # noqa: PLC0415
         break_free_check_type,
         break_free_difficulty,
+        loss_of_self_terms,
     )
 
     template = instance.condition
@@ -331,7 +370,12 @@ def _break_free_fields(instance: ConditionInstance) -> dict[str, str | int | Non
     return {
         "break_free_mode": mode,
         "break_free_check_name": check_type.name,
-        "break_free_difficulty": break_free_difficulty(instance, check_type),
+        "break_free_card": describe_check(
+            instance.target,
+            check_type,
+            break_free_difficulty(instance, check_type),
+            extra_traits=loss_of_self_terms(template),
+        ),
     }
 
 
@@ -679,6 +723,59 @@ def _announce(
     transaction.on_commit(lambda: character.msg("|r" + own + "|n"))
     if room is not None:
         transaction.on_commit(lambda: room.msg_contents("|r" + seen + "|n", exclude=[character]))
+
+
+def tell_roll_outside_round(
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - the roller's own character
+    result: CheckResult,
+    *,
+    seen: str,
+    own: str | None = None,
+    color: str = "",
+) -> None:
+    """Tell the room, and the roller, a roll made outside a combat round.
+
+    ``seen`` is the line the room reads (the persona name, never "you"); ``own`` is the
+    roller's own wording, or None when the roller is told nothing here. ``color`` is a
+    telnet colour code each text is wrapped in.
+
+    Where the room has an active scene the roll is one OUTCOME interaction in it (the web
+    feed), recorded with its result through ``roll_recorder``, and the non-web sessions of
+    everyone in the room are sent their text. With no scene the room hears ``seen`` as a
+    plain message and the roller hears ``own``.
+    """
+    from actions.definitions.scene_checks import roll_recorder  # noqa: PLC0415
+    from world.scenes.constants import InteractionMode  # noqa: PLC0415
+    from world.scenes.interaction_services import (  # noqa: PLC0415
+        get_active_scene,
+        non_web_sessions,
+        record_interaction,
+    )
+
+    def colored(text: str) -> str:
+        return f"{color}{text}|n" if color else text
+
+    room = character.location
+    sheet = character.character_sheet
+    scene = get_active_scene(room)
+    if room is None or sheet is None or scene is None:
+        if room is not None:
+            room.msg_contents(colored(seen), exclude=[character])
+        if own is not None:
+            character.msg(colored(own))
+        return
+    record_interaction(
+        character=character,
+        content=seen,
+        mode=InteractionMode.OUTCOME,
+        scene=scene,
+        on_created=roll_recorder(sheet, result),
+    )
+    for obj in room.contents:
+        text = own if obj.pk == character.pk else seen
+        sessions = non_web_sessions(obj)
+        if text is not None and sessions:
+            obj.msg(colored(text), session=sessions)
 
 
 def _cause(trigger: ControlLossTrigger, name: str, *, own: bool) -> str:
