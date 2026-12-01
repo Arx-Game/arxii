@@ -13,6 +13,7 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from actions.models.action_templates import ActionTemplate
+    from world.checks.display import CheckCard
     from world.checks.models import CheckType, Consequence
     from world.checks.types import CheckResult
     from world.distinctions.models import DistinctionEffect
@@ -211,7 +212,7 @@ class AvailableAction:
     check_type_name: str
     display_name: str
     custom_description: str
-    difficulty_indicator: DifficultyIndicator | None = None
+    check_card: CheckCard | None = None
     prerequisite_met: bool = True
     prerequisite_reasons: list[str] = field(default_factory=list)
     # Resolved model instances (populated from already-prefetched approach data).
@@ -227,6 +228,17 @@ class AvailableAction:
     # ObjectProperty match rather than an authored ChallengeInstance.
     target_object: ObjectDB | None = field(default=None)  # noqa: OBJECTDB_PARAM
     resolved_default_template: ChallengeTemplate | None = field(default=None)
+
+    @property
+    def difficulty_indicator(self) -> DifficultyIndicator | None:
+        """The old grade for the card's gap; the next commit in this series removes it."""
+        if self.check_card is None or self.check_card.rank_gap is None:
+            return None
+        from world.mechanics.services import (  # noqa: PLC0415
+            difficulty_indicator_for_rank_difference,
+        )
+
+        return difficulty_indicator_for_rank_difference(self.check_card.rank_gap)
 
 
 @dataclass

@@ -5,8 +5,9 @@ from unittest.mock import patch
 from django.test import TestCase
 
 from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
+from world.checks.display import CheckCard
 from world.conditions.factories import CapabilityTypeFactory
-from world.mechanics.constants import CapabilitySourceType, DifficultyIndicator
+from world.mechanics.constants import CapabilitySourceType
 from world.mechanics.factories import (
     ApplicationFactory,
     ChallengeApproachFactory,
@@ -19,6 +20,18 @@ from world.mechanics.types import CapabilitySource
 from world.scenes.action_constants import DIFFICULTY_BAND_SHIFT_TENTHS
 from world.seeds.checks import seed_check_resolution_tables
 from world.traits.factories import ensure_level_ladder
+
+
+def fake_check_card(rank_gap: int) -> CheckCard:
+    """A card with only a gap, for tests that stand a card in for the built one."""
+    return CheckCard(
+        check_name="<Test check>",
+        difficulty_word="<Test word>",
+        rank_gap=rank_gap,
+        can_kill=False,
+        results=[],
+        modifiers=[],
+    )
 
 
 def _make_source(  # noqa: PLR0913
@@ -81,8 +94,8 @@ class ActionGenerationTests(TestCase):
         )
 
     @patch(
-        "world.mechanics.services._get_difficulty_indicator_for_check",
-        return_value=DifficultyIndicator.MODERATE,
+        "world.mechanics.services.describe_challenge_check",
+        return_value=fake_check_card(1),
     )
     def test_matching_action(self, _mock: object) -> None:  # noqa: PT019
         """Character with matching capability sees an Action."""
@@ -126,8 +139,7 @@ class ActionGenerationTests(TestCase):
 
         # The template is level 0; the shift is three levels' width, so the indicator the
         # player reads before committing is harder than the unshifted one.
-        order = list(DifficultyIndicator)
-        assert order.index(shifted.difficulty_indicator) > order.index(plain.difficulty_indicator)
+        assert shifted.check_card.rank_gap < plain.check_card.rank_gap
 
     def _clear_adjustment(self) -> None:
         self.challenge_instance.severity_adjustment_tenths = 0
@@ -145,8 +157,8 @@ class ActionGenerationTests(TestCase):
         assert len(actions) == 0
 
     @patch(
-        "world.mechanics.services._get_difficulty_indicator_for_check",
-        return_value=DifficultyIndicator.IMPOSSIBLE,
+        "world.mechanics.services.describe_challenge_check",
+        return_value=fake_check_card(-8),
     )
     def test_impossible_difficulty_listed_and_labelled(self, _mock_diff: object) -> None:  # noqa: PT019
         """Actions at IMPOSSIBLE difficulty stay listed, labelled Impossible (#4593)."""
@@ -157,11 +169,11 @@ class ActionGenerationTests(TestCase):
         )
         actions = get_available_actions(self.character, self.location, capability_sources=[source])
         assert len(actions) == 1
-        assert actions[0].difficulty_indicator == DifficultyIndicator.IMPOSSIBLE
+        assert actions[0].check_card.rank_gap == -8
 
     @patch(
-        "world.mechanics.services._get_difficulty_indicator_for_check",
-        return_value=DifficultyIndicator.MODERATE,
+        "world.mechanics.services.describe_challenge_check",
+        return_value=fake_check_card(1),
     )
     def test_unrevealed_challenge_hidden(self, _mock: object) -> None:  # noqa: PT019
         """Unrevealed challenge produces no Actions."""
@@ -235,8 +247,8 @@ class EffectPropertyFilterTests(TestCase):
         assert len(actions) == 0
 
     @patch(
-        "world.mechanics.services._get_difficulty_indicator_for_check",
-        return_value=DifficultyIndicator.MODERATE,
+        "world.mechanics.services.describe_challenge_check",
+        return_value=fake_check_card(1),
     )
     def test_source_with_effect_property_included(self, _mock: object) -> None:  # noqa: PT019
         """Source with required_effect_property produces an action."""
@@ -284,8 +296,8 @@ class DifficultyIndicatorForCheckTests(TestCase):
         )
 
     @patch(
-        "world.mechanics.services._get_difficulty_indicator_for_check",
-        return_value=DifficultyIndicator.HARD,
+        "world.mechanics.services.describe_challenge_check",
+        return_value=fake_check_card(-1),
     )
     def test_action_has_difficulty_from_check_pipeline(self, _mock: object) -> None:  # noqa: PT019
         """Difficulty indicator on actions comes from the check pipeline."""
@@ -296,11 +308,11 @@ class DifficultyIndicatorForCheckTests(TestCase):
         )
         actions = get_available_actions(self.character, self.location, capability_sources=[source])
         assert len(actions) == 1
-        assert actions[0].difficulty_indicator == DifficultyIndicator.HARD
+        assert actions[0].check_card.rank_gap == -1
 
     @patch(
-        "world.mechanics.services._get_difficulty_indicator_for_check",
-        return_value=DifficultyIndicator.IMPOSSIBLE,
+        "world.mechanics.services.describe_challenge_check",
+        return_value=fake_check_card(-8),
     )
     def test_impossible_listed(self, _mock: object) -> None:  # noqa: PT019
         """IMPOSSIBLE difficulty keeps the action in the results, labelled (#4593)."""
@@ -311,7 +323,7 @@ class DifficultyIndicatorForCheckTests(TestCase):
         )
         actions = get_available_actions(self.character, self.location, capability_sources=[source])
         assert len(actions) == 1
-        assert actions[0].difficulty_indicator == DifficultyIndicator.IMPOSSIBLE
+        assert actions[0].check_card.rank_gap == -8
 
 
 class ImpossibleApproachListedTests(TestCase):
@@ -357,12 +369,8 @@ class ImpossibleApproachListedTests(TestCase):
         actions = get_available_actions(
             self.character, self.location, capability_sources=self.sources
         )
-        labels = {a.challenge_name: a.difficulty_indicator for a in actions}
-        assert labels == {
-            "Gap door 2": DifficultyIndicator.VERY_HARD,
-            "Gap door 24": DifficultyIndicator.IMPOSSIBLE,
-            "Gap door 30": DifficultyIndicator.IMPOSSIBLE,
-        }
+        gaps = {a.challenge_name: a.check_card.rank_gap for a in actions}
+        assert gaps == {"Gap door 2": -1, "Gap door 24": -8, "Gap door 30": -8}
 
 
 class TechniqueMarksReachApproachTests(TestCase):
@@ -414,8 +422,8 @@ class TechniqueMarksReachApproachTests(TestCase):
         CharacterTechniqueFactory(character=cls.sheet, technique=cls.technique)
 
     @patch(
-        "world.mechanics.services._get_difficulty_indicator_for_check",
-        return_value=DifficultyIndicator.MODERATE,
+        "world.mechanics.services.describe_challenge_check",
+        return_value=fake_check_card(1),
     )
     def test_resonance_mark_is_not_enough_and_own_mark_is(self, _mock: object) -> None:  # noqa: PT019
         character = self.sheet.character

@@ -18,6 +18,7 @@ from django.db.models import Prefetch, Q, Sum
 
 from typeclasses.characters import Character
 from world.checks.constants import ModifierLane
+from world.checks.display import CheckCard, describe_check
 from world.checks.modifier_values import ValueTable, load_baselines, load_value_table
 from world.checks.services import (
     chart_has_success_outcomes,
@@ -1997,18 +1998,19 @@ def _build_action_for_source(  # noqa: PLR0913
         reasons,
     )
 
-    difficulty = None
+    check_card = None
     if prereq_met:
         # ci.effective_severity, not template.severity (#2865): a GM who placed this
-        # instance may have shifted it one band. The indicator is what the player
+        # instance may have shifted it one band. The card is what the player
         # reads BEFORE committing, so it must be the number resolution will roll
         # against — showing the unshifted band would be a risk-transparency lie.
-        difficulty = _get_difficulty_indicator_for_check(
+        check_card = describe_challenge_check(
             character,
-            approach.check_type,
+            approach,
+            template,
             ci.severity_points(tables),
             source,
-            ci.location,
+            ci,
         )
         # An IMPOSSIBLE grade stays in the list, labelled, rather than being dropped
         # (#4593, #4551 decision 6): the player sees the approach and why it is hopeless.
@@ -2034,7 +2036,7 @@ def _build_action_for_source(  # noqa: PLR0913
         check_type_name=approach.check_type.name,
         display_name=approach.display_name or app.name,
         custom_description=approach.custom_description,
-        difficulty_indicator=difficulty,
+        check_card=check_card,
         prerequisite_met=prereq_met,
         prerequisite_reasons=reasons,
         resolved_check_type=resolved_check_type,
@@ -2269,14 +2271,15 @@ def _build_bare_object_action(  # noqa: PLR0913
         reasons,
     )
 
-    difficulty = None
+    check_card = None
     if prereq_met:
-        difficulty = _get_difficulty_indicator_for_check(
+        check_card = describe_challenge_check(
             character,
-            approach.check_type,
+            approach,
+            template,
             difficulty_points(template.severity_level, tables),
             source,
-            location,
+            location=location,
         )
         # An IMPOSSIBLE grade stays in the list, labelled, rather than being dropped
         # (#4593, #4551 decision 6): the player sees the approach and why it is hopeless.
@@ -2299,7 +2302,7 @@ def _build_bare_object_action(  # noqa: PLR0913
         check_type_name=approach.check_type.name,
         display_name=approach.display_name or app.name,
         custom_description=approach.custom_description,
-        difficulty_indicator=difficulty,
+        check_card=check_card,
         prerequisite_met=prereq_met,
         prerequisite_reasons=reasons,
         resolved_check_type=resolved_check_type,
@@ -2433,6 +2436,53 @@ def difficulty_indicator_for_rank_difference(rank_diff: int) -> DifficultyIndica
     if rank_diff >= _RANK_DIFF_HARD:
         return DifficultyIndicator.HARD
     return DifficultyIndicator.VERY_HARD
+
+
+def describe_challenge_check(  # noqa: PLR0913 - the roll's inputs, as the roll takes them
+    character: ObjectDB,
+    approach: ChallengeApproach,
+    template: ChallengeTemplate,
+    points: int,
+    capability_source: CapabilitySource,
+    instance: ChallengeInstance | None = None,
+    *,
+    location: ObjectDB | None = None,
+) -> CheckCard:
+    """The check card for a challenge approach, read on the chart its roll will be read on.
+
+    Takes the inputs ``resolve_challenge`` takes: the modifiers gathered by
+    ``_gather_challenge_modifiers`` (read at the active scene of ``instance``'s location,
+    else of ``location``, else of the character's own), the capability source's value added
+    once as ``_roll_modifiers`` adds it, and the source's skill terms. The rows are
+    ``challenge_rows(approach, template)``. Gathering reads only; no condition is spent and
+    nothing is announced.
+    """
+    from world.mechanics.challenge_resolution import (  # noqa: PLC0415
+        _gather_challenge_modifiers,
+        capability_skill_terms,
+        challenge_rows,
+    )
+
+    extra_traits = capability_skill_terms(character, capability_source)
+    if instance is None:
+        # Unsaved: the gather reads only the location a minted instance would hold.
+        instance = ChallengeInstance(location=location or character.location)
+    breakdown = _gather_challenge_modifiers(
+        character,
+        approach.check_type,
+        instance,
+        capability_source,
+        extra_traits=extra_traits,
+    )
+    return describe_check(
+        character,
+        approach.check_type,
+        points,
+        challenge_rows(approach, template),
+        extra_modifiers=capability_source.value,
+        breakdown=breakdown,
+        extra_traits=extra_traits,
+    )
 
 
 def _get_difficulty_indicator_for_check(

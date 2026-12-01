@@ -23,10 +23,7 @@ from world.mechanics.factories import (
     PropertyFactory,
 )
 from world.mechanics.models import ChallengeInstance
-from world.mechanics.services import (
-    difficulty_indicator_for_rank_difference,
-    get_available_actions,
-)
+from world.mechanics.services import get_available_actions
 from world.mechanics.types import CapabilitySource
 from world.seeds.checks import seed_check_resolution_tables
 from world.traits.factories import CheckOutcomeFactory, ensure_level_ladder
@@ -104,7 +101,4 @@ class ChallengeDifficultyWordRegressionTest(TestCase):
         with force_check_outcome(self.outcome):
             result = resolve_challenge(self.character, self.challenge, self.approach, self.source)
 
-        self.assertEqual(
-            listed.difficulty_indicator,
-            difficulty_indicator_for_rank_difference(result.check_result.rank_difference),
-        )
+        self.assertEqual(listed.check_card.rank_gap, result.check_result.rank_difference)
