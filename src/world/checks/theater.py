@@ -219,7 +219,7 @@ def _check_head(check_result: CheckResult | None) -> tuple[str, str | None, int 
     """The check's name, difficulty word and rank gap; empty when there is no roll."""
     if check_result is None:
         return "", None, None
-    name = str(check_result.check_type.name) if check_result.check_type is not None else ""
+    name = check_result.check_type.public_name if check_result.check_type is not None else ""
     if check_result.chart is None:
         return name, None, None
     rank_gap = check_result.rank_difference

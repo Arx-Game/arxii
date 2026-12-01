@@ -512,7 +512,7 @@ def describe_checks(  # noqa: PLR0913 - the inputs a roll takes, so a card match
         results = _card_results(bands, consequences, hidden_ids, earlier_rows)
         cards.append(
             CheckCard(
-                check_name=str(check_type.name),
+                check_name=check_type.public_name,
                 difficulty_word=word,
                 rank_gap=rank_gap,
                 can_kill=any(result.can_kill for result in results),
