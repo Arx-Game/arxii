@@ -33,23 +33,9 @@ from world.scenes.action_constants import (
 # "one band up/down" shifts.
 DIFFICULTY_ORDER: tuple[str, ...] = tuple(DIFFICULTY_VALUES.keys())
 
-#: Points -> band, for labelling a severity that lands exactly on an authored band.
-_POINTS_TO_BAND: dict[int, str] = {points: band for band, points in DIFFICULTY_VALUES.items()}
-
 ERR_BOTH_REASONS = "Shift with edge or setback, not both."
 ERR_ALREADY_EASIEST = "Already at the easiest band."
 ERR_ALREADY_HARDEST = "Already at the hardest band."
-
-
-def difficulty_label(points: int) -> str:
-    """Human label for a difficulty expressed in points.
-
-    Authored content sits on the band values, so this usually reads
-    ``"Hard"``; a value between bands falls back to the raw number rather than
-    rounding to a band it isn't.
-    """
-    band = _POINTS_TO_BAND.get(points)
-    return DifficultyChoice(band).label if band is not None else f"difficulty {points}"
 
 
 def shift_band(band: str, *, easier: bool) -> str | None:

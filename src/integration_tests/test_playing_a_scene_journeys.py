@@ -276,10 +276,12 @@ class RollingAtTheTable(JourneyCase):
 
         with ROLL_WELL:
             told = self.telnet(self.ysmay, "check Climbing at hard")
-        self.assertIn("Ysmay attempts Climbing (Hard) and succeeds (Success).", told)
+        self.assertIn("[Climbing", told)
+        self.assertIn("] Ysmay: ", told)
         mode, narration = feed_of(self.scene)[-1]
         self.assertEqual(mode, InteractionMode.OUTCOME)
-        self.assertIn("Ysmay attempts Climbing (Hard) and", narration)
+        self.assertTrue(narration.startswith("[Climbing"), narration)
+        self.assertIn("] Ysmay: ", narration)
 
         self.assertIn(
             "No such check -- try `check find <term>`.", self.telnet(self.ysmay, "check Flying")
@@ -297,16 +299,18 @@ class RollingAtTheTable(JourneyCase):
         )
 
         told = self.telnet(self.ravenna, "callcheck Climbing=Ysmay,Hobb at easy")
-        self.assertIn("Ravenna calls for a check: Climbing (Easy) from Ysmay, Hobb.", told)
+        self.assertIn("[Climbing", told)
+        self.assertIn("] Ravenna calls for a check.", told)
         call = CheckCall.objects.get(scene=self.scene)
         prompt = f"check answer {call.pk} to roll, check decline {call.pk} to refuse."
-        self.assertTold(self.ysmay, "Ravenna calls for a check: Climbing (Easy) from Ysmay, Hobb.")
+        self.assertTold(self.ysmay, "] Ravenna calls for a check.")
         self.assertTold(self.ysmay, prompt)
         self.assertTold(self.hobb, prompt)
 
         with ROLL_WELL:
             told = self.telnet(self.ysmay, f"check answer {call.pk}")
-        self.assertIn("Ysmay attempts Climbing (Easy) and", told)
+        self.assertIn("[Climbing", told)
+        self.assertIn("] Ysmay: ", told)
         self.assertEqual(
             CheckCallTarget.objects.get(call=call, target_sheet=self.ysmay.sheet_data).status,
             CheckCallTargetStatus.ANSWERED,
@@ -336,7 +340,7 @@ class RollingAtTheTable(JourneyCase):
         with on_telnet, self.captureOnCommitCallbacks(execute=True):
             self.telnet(self.ravenna, "callcheck Climbing=Ysmay at easy")
         call = CheckCall.objects.get(scene=self.scene)
-        self.assertTold(self.hobb, "Ravenna calls for a check: Climbing (Easy) from Ysmay.")
+        self.assertTold(self.hobb, "] Ravenna calls for a check.")
         self.assertNotTold(self.hobb, f"check answer {call.pk}")
         self.assertEqual(self.said(self.ysmay).count("Ravenna calls for a check"), 1)
 
@@ -353,7 +357,8 @@ class RollingAtTheTable(JourneyCase):
                 self.ysmay, "scene_self_check", check_type_ref="Climbing", difficulty="hard"
             )
         self.assertTrue(result.detail.success, result.detail.message)
-        self.assertIn("Ysmay attempts Climbing (Hard) and", result.detail.message)
+        self.assertIn("[Climbing", result.detail.message)
+        self.assertIn("] Ysmay: ", result.detail.message)
 
         # The band is a named choice, never a number, and the invention-shaped kwargs
         # a client might send (a stat, a skill, a pool) change nothing.
@@ -371,7 +376,8 @@ class RollingAtTheTable(JourneyCase):
                 consequence_pool_id=999,
             )
         self.assertTrue(result.detail.success, result.detail.message)
-        self.assertIn("Ysmay attempts Climbing (Trivial) and", result.detail.message)
+        self.assertIn("[Climbing", result.detail.message)
+        self.assertIn("] Ysmay: ", result.detail.message)
 
     def test_a_signature_working_is_hers_alone(self) -> None:
         # A check synthesized for one character resolves for her and for nobody else,
@@ -380,7 +386,8 @@ class RollingAtTheTable(JourneyCase):
         CheckTypeFactory(name="Hobb's Signature Working", owner_sheet=self.hobb.sheet_data)
         with ROLL_WELL:
             told = self.telnet(self.ysmay, "check Ysmay's Signature Working at normal")
-        self.assertIn("Ysmay attempts Ysmay's Signature Working (Normal) and", told)
+        self.assertIn("[Ysmay's Signature Working", told)
+        self.assertIn("] Ysmay: ", told)
         self.assertIn(
             "No such check -- try `check find <term>`.",
             self.telnet(self.ysmay, "check Hobb's Signature Working at normal"),

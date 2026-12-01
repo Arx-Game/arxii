@@ -76,14 +76,12 @@ class EveryPointCounts(JourneyCase):
         )
         self.assertEqual(result.rank_difference, -1)
 
-        # Rolled at the table, her own message carries it; the room's narration does not.
+        # Rolled at the table, she is told the one text line and no standing line.
         self.telnet(self.ysmay, "scene start")
         told = self.telnet(self.ysmay, "check Climbing at trivial")
-        self.assertIn(
-            "Your standing: Incompetent (rank 0), 50% toward Novice (rank 1) against "
-            "Incompetent (rank 0), 83% toward Novice (rank 1).",
-            told,
-        )
+        self.assertIn("[Climbing", told)
+        self.assertIn("] Ysmay: ", told)
+        self.assertNotIn("Your standing", told)
 
     def test_halfway_through_a_band_she_gets_the_halfway_odds(self) -> None:
         # Chart -1 (22% Success or better) slid 9/18 of the way toward chart 0 (40% once its

@@ -32,6 +32,7 @@ from world.checks.factories import CheckTypeCapabilityModifierFactory, CheckType
 from world.checks.models import CheckCall
 from world.checks.outcome_models import ConsequenceOutcome
 from world.checks.test_helpers import force_check_outcome
+from world.checks.text import result_text
 from world.checks.types import CheckResult
 from world.classes.factories import CharacterClassFactory, CharacterClassLevelFactory
 from world.conditions.constants import DurationType
@@ -185,24 +186,33 @@ class _TheOldQuarry(JourneyCase):
 class HerOwnCheckCountsHerGear(_TheOldQuarry):
     """``check <name>`` and answering a call read her gloves and her buff."""
 
-    def test_by_telnet_her_standing_counts_the_gloves_and_the_buff(self) -> None:
-        told = self.telnet(self.ysmay, "check Climbing at trivial")
-        self.assertIn(f"Your standing: {OWN_STANDING} {AGAINST_TRIVIAL}.", told)
+    def test_by_telnet_her_roll_counts_the_gloves_and_the_buff(self) -> None:
+        with rolls_seen() as rolls:
+            told = self.telnet(self.ysmay, "check Climbing at trivial")
+        (roll,) = rolls
+        self.assertEqual(roll.total_points, OWN)
+        self.assertIn(result_text(roll, who="Ysmay"), told)
 
         self.gear_up()
 
-        told = self.telnet(self.ysmay, "check Climbing at trivial")
-        self.assertIn("Ysmay attempts Climbing (Trivial) and", told)
-        self.assertIn(f"Your standing: {GEARED_STANDING} {AGAINST_TRIVIAL}.", told)
+        with rolls_seen() as rolls:
+            told = self.telnet(self.ysmay, "check Climbing at trivial")
+        (roll,) = rolls
+        self.assertEqual(roll.total_points, GEARED)
+        self.assertIn(result_text(roll, who="Ysmay"), told)
+        self.assertNotIn("Your standing", told)
 
-    def test_from_the_web_her_standing_counts_them_too(self) -> None:
+    def test_from_the_web_her_roll_counts_them_too(self) -> None:
         self.gear_up()
 
-        result = self.web(
-            self.ysmay, "scene_self_check", check_type_ref="Climbing", difficulty="trivial"
-        )
+        with rolls_seen() as rolls:
+            result = self.web(
+                self.ysmay, "scene_self_check", check_type_ref="Climbing", difficulty="trivial"
+            )
         self.assertTrue(result.detail.success, result.detail.message)
-        self.assertIn(f"Your standing: {GEARED_STANDING} {AGAINST_TRIVIAL}.", result.detail.message)
+        (roll,) = rolls
+        self.assertEqual(roll.total_points, GEARED)
+        self.assertIn(result_text(roll, who="Ysmay"), result.detail.message)
 
     def test_answering_a_gms_call_counts_them(self) -> None:
         GMProfileFactory(account=self.account_of(self.ravenna), level=GMLevel.JUNIOR)
@@ -210,10 +220,12 @@ class HerOwnCheckCountsHerGear(_TheOldQuarry):
         self.telnet(self.ravenna, "callcheck Climbing=Ysmay at trivial")
         call = CheckCall.objects.get(check_type=self.climbing)
 
-        told = self.telnet(self.ysmay, f"check answer {call.pk}")
+        with rolls_seen() as rolls:
+            told = self.telnet(self.ysmay, f"check answer {call.pk}")
 
-        self.assertIn("Ysmay attempts Climbing (Trivial) and", told)
-        self.assertIn(f"Your standing: {GEARED_STANDING} {AGAINST_TRIVIAL}.", told)
+        (roll,) = rolls
+        self.assertEqual(roll.total_points, GEARED)
+        self.assertIn(result_text(roll, who="Ysmay"), told)
 
 
 class AGmCheckCountsHerGear(_TheOldQuarry):
