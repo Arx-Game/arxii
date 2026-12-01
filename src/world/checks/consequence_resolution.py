@@ -74,6 +74,20 @@ def select_consequence(  # noqa: PLR0913 - keyword-only extra_traits mirrors per
     return pending
 
 
+def selected_consequence_row(pending: PendingResolution) -> Consequence | None:
+    """The saved ``Consequence`` a draw selected, or None for the unsaved fallback.
+
+    A pool draw selects a ``WeightedConsequence``; this unwraps it. A level with no authored
+    row selects a synthetic unsaved ``Consequence``, which has no row to store or show.
+    """
+    from actions.types import WeightedConsequence  # noqa: PLC0415
+
+    chosen = pending.selected_consequence
+    if isinstance(chosen, WeightedConsequence):
+        chosen = chosen.consequence
+    return None if chosen.pk is None else chosen
+
+
 def select_consequence_from_result(
     character: ObjectDB,
     check_result: CheckResult,

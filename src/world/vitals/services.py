@@ -55,9 +55,9 @@ if TYPE_CHECKING:
     from actions.models.consequence_pools import ConsequencePool
     from world.battles.models import Battle
     from world.character_sheets.models import CharacterSheet
-    from world.checks.models import CheckType as CheckTypeHint, Consequence, ConsequenceEffect
+    from world.checks.models import CheckType as CheckTypeHint, ConsequenceEffect
     from world.checks.types import ModifierBreakdown, PendingResolution
-    from world.combat.models import CombatEncounter, CombatOpponent
+    from world.combat.models import CombatOpponent
     from world.conditions.models import (
         ConditionInstance,
         ConditionStage,
@@ -67,7 +67,7 @@ if TYPE_CHECKING:
     from world.conditions.types import RoundTickResult
     from world.magic.models.affinity import Affinity
     from world.magic.types import ThreadSurvivabilitySaves
-    from world.scenes.models import Interaction, Persona, Scene
+    from world.scenes.models import Interaction, Scene
     from world.vitals.models import CharacterVitals, VitalsConsequenceConfig, WoundDetails
 
 logger = logging.getLogger(__name__)
@@ -415,16 +415,6 @@ def _knockout_pool() -> ConsequencePool | None:
     return get_vitals_consequence_config().knockout_pool
 
 
-def _unwrap_consequence(pending: PendingResolution) -> Consequence | None:
-    """Unwrap WeightedConsequence; return None for unsaved fallback consequences."""
-    from actions.types import WeightedConsequence  # noqa: PLC0415
-
-    c = pending.selected_consequence
-    if isinstance(c, WeightedConsequence):
-        c = c.consequence
-    return None if c.pk is None else c
-
-
 def _save_interaction(
     combat_interaction_factory: Callable[[], Interaction] | None,
 ) -> Interaction | None:
@@ -462,13 +452,14 @@ def _record_combat_outcome(  # noqa: PLR0913 - mirrors record_consequence_outcom
     if interaction is None:
         return
 
+    from world.checks.consequence_resolution import selected_consequence_row  # noqa: PLC0415
     from world.checks.services import record_consequence_outcome  # noqa: PLC0415
 
     record_consequence_outcome(
         character_sheet,
         check_type,
         pool,
-        _unwrap_consequence(pending),
+        selected_consequence_row(pending),
         breakdown,
         combat_interaction=interaction,
         summary=summary,
@@ -478,9 +469,10 @@ def _record_combat_outcome(  # noqa: PLR0913 - mirrors record_consequence_outcom
 
 def _apply_condition_effects(pending: PendingResolution) -> Iterator[ConsequenceEffect]:
     """Yield APPLY_CONDITION effects (with a condition_template) from the selected consequence."""
+    from world.checks.consequence_resolution import selected_consequence_row  # noqa: PLC0415
     from world.checks.constants import EffectType  # noqa: PLC0415
 
-    c = _unwrap_consequence(pending)
+    c = selected_consequence_row(pending)
     if c is None:
         return
     for effect in c.effects.all():
@@ -1439,138 +1431,6 @@ def retire_character(character_sheet: CharacterSheet, *, forced_by: object | Non
             logger.exception("unpuppet on retire failed for sheet %s", character_sheet.pk)
 
 
-def _announce_peril_roll(
-    character_sheet: CharacterSheet,
-    check_type: CheckTypeHint,
-    pool: ConsequencePool,
-    pending: PendingResolution,
-) -> Interaction | None:
-    """Tell everyone who sees an acute-peril roll its result, store it, and spin the wheel.
-
-    A character in a fight gets one Narrator outcome line in the fight's scene; one in a
-    room with an active scene gets one outcome line written for the character's persona.
-    Either line carries the roll's text, the roll is recorded against it before it is
-    pushed, and the wheel reaches whoever the line reaches. With neither a fight nor a
-    scene the wheel reaches the character alone and nothing is stored. Returns the line's
-    Interaction, or None.
-    """
-    from world.checks.text import result_text  # noqa: PLC0415
-    from world.checks.theater import deliver_wheel  # noqa: PLC0415
-    from world.combat.spectacle import encounter_for_character  # noqa: PLC0415
-    from world.mechanics.reactions import ephemeral_scene_in  # noqa: PLC0415
-    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
-
-    character = character_sheet.character
-    check_result = pending.check_result
-    selected = pending.selected_consequence
-    persona = active_persona_for_sheet(character_sheet)
-    who = str(persona.name) if persona is not None else str(character.key)
-    consequence = _unwrap_consequence(pending)
-    label = consequence.label if consequence is not None else ""
-    if label == check_result.outcome_name:
-        label = ""
-    line = result_text(check_result, who=who, outcome_label=label)
-
-    encounter = encounter_for_character(character)
-    if encounter is not None:
-        interaction = _write_peril_fight_line(
-            encounter, character_sheet, check_type, pool, pending, line
-        )
-    else:
-        interaction = _write_peril_scene_line(
-            character_sheet, persona, check_type, pool, pending, line
-        )
-    deliver_wheel(
-        title=check_type.public_name,
-        check_result=check_result,
-        rows=pending.rows,
-        selected=selected,
-        landed_outcome=check_result.outcome,
-        hidden_ids=pending.hidden_ids,
-        roller=character,
-        interaction=interaction,
-        location=character.location,
-        to_room=interaction is None and ephemeral_scene_in(character.location) is not None,
-    )
-    return interaction
-
-
-def _write_peril_fight_line(  # noqa: PLR0913 - one argument per part of the stored roll
-    encounter: CombatEncounter,
-    character_sheet: CharacterSheet,
-    check_type: CheckTypeHint,
-    pool: ConsequencePool,
-    pending: PendingResolution,
-    line: str,
-) -> Interaction | None:
-    """The Narrator outcome line for a peril roll made in a fight, with the roll recorded."""
-    from actions.definitions.scene_checks import roll_recorder  # noqa: PLC0415
-    from world.combat.interaction_services import broadcast_action_outcome  # noqa: PLC0415
-
-    return broadcast_action_outcome(
-        encounter=encounter,
-        narration=line,
-        on_created=roll_recorder(
-            character_sheet,
-            pending.check_result,
-            pool=pool,
-            selected_consequence=_unwrap_consequence(pending),
-            check_type=check_type,
-        ),
-    )
-
-
-def _write_peril_scene_line(  # noqa: PLR0913 - one argument per part of the stored roll
-    character_sheet: CharacterSheet,
-    persona: Persona | None,
-    check_type: CheckTypeHint,
-    pool: ConsequencePool,
-    pending: PendingResolution,
-    line: str,
-) -> Interaction | None:
-    """The outcome line for a peril roll made in a room with an active scene.
-
-    Everyone in the room who is not on the web, the character included, is sent the line
-    on commit. An ephemeral scene keeps no row, so its room is sent the line the same way with
-    no Interaction. None when there is no room, no active scene, no persona or no row.
-    """
-    from actions.definitions.scene_checks import roll_recorder  # noqa: PLC0415
-    from world.mechanics.reactions import tell_room_non_web  # noqa: PLC0415
-    from world.scenes.constants import InteractionMode  # noqa: PLC0415
-    from world.scenes.interaction_services import (  # noqa: PLC0415
-        get_active_scene,
-        record_interaction,
-        send_outcome_text_to_non_web,
-    )
-
-    character = character_sheet.character
-    room = character.location
-    if room is None or persona is None:
-        return None
-    scene = get_active_scene(room)
-    if scene is None:
-        return None
-    interaction = record_interaction(
-        character=character,
-        content=line,
-        mode=InteractionMode.OUTCOME,
-        scene=scene,
-        persona=persona,
-        on_created=roll_recorder(
-            character_sheet,
-            pending.check_result,
-            pool=pool,
-            selected_consequence=_unwrap_consequence(pending),
-            check_type=check_type,
-        ),
-    )
-    if interaction is None:
-        tell_room_non_web(room, [line])
-        return None
-    transaction.on_commit(lambda: send_outcome_text_to_non_web(interaction, location=room))
-    return interaction
-
-
 def _resolve_peril_via_pool(
     character_sheet: CharacterSheet,
     instance: ConditionInstance,
@@ -1610,6 +1470,7 @@ def _resolve_peril_via_pool(
     False and the DANGER round auto-ends (#1479). Any wounds remain on the survivor.
     ``_mark_dead`` stays the single death writer.
     """
+    from world.checks.announce import announce_pool_roll  # noqa: PLC0415
     from world.checks.consequence_resolution import (  # noqa: PLC0415
         apply_resolution,
         resolve_pool_consequences,
@@ -1635,7 +1496,7 @@ def _resolve_peril_via_pool(
         extra_traits=loss_of_self_terms(instance.condition),
     )
     pending = select_consequence_from_result(character, check_result, candidates)
-    _announce_peril_roll(character_sheet, stage.resist_check_type, pool, pending)
+    announce_pool_roll(character_sheet, stage.resist_check_type, pool, pending)
     apply_resolution(
         pending,
         ResolutionContext(character=character, source_character=source_character),

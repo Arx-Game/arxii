@@ -14,6 +14,7 @@ from actions.factories import ConsequencePoolFactory
 from actions.types import WeightedConsequence
 from integration_tests import test_standoff_ending_journeys as standoff_base
 from integration_tests.harness import JourneyCase
+from world.checks.announce import announce_pool_roll
 from world.checks.consequence_resolution import (
     select_consequence,
     select_consequence_from_result,
@@ -36,7 +37,6 @@ from world.scenes.factories import InteractionFactory, SceneFactory, ScenePartic
 from world.seeds.checks import seed_check_resolution_tables
 from world.traits.factories import CheckSystemSetupFactory
 from world.traits.models import CheckOutcome, ResultChart
-from world.vitals.services import _announce_peril_roll
 
 
 class _Wheels(JourneyCase):
@@ -117,7 +117,7 @@ class AnOwnedCheckIsNamedByItsCategory(_Wheels):
         pool = ConsequencePoolFactory()
         pending = select_consequence_from_result(self.kell, result, [self.deadly])
         with self.captureOnCommitCallbacks(execute=True):
-            _announce_peril_roll(self.sheet, self.owned, pool, pending)
+            announce_pool_roll(self.sheet, self.owned, pool, pending)
         (wheel,) = self.wheels_sent_to(self.hobb)
         self.assert_named_by_category(wheel["title"])
 
