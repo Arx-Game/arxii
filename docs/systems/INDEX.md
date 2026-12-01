@@ -1512,7 +1512,7 @@ Check resolution engine — converts trait values to ranks and rolls against res
   `world/checks/serializers.py`: `CheckCardSerializer`, `CheckLineSerializer` (the public part of a
   stored roll, sent as `check_lines` on every Interaction payload), `ConsequenceOutcomeSerializer`
   (adds the roller's `modifiers` and `roll_breakdown`; `modifier_total` and `outcome_display` are
-  gone). Endpoints: `GET /api/checks/difficulty-words/`, `/api/checks/call-preview/` (GM or staff) and
+  gone). Endpoints: `GET /api/checks/difficulty-words/`, `/api/checks/call-preview/` (GM or staff who runs the scene) and
   `/api/checks/card/`. New fields (migration `0497`): `ConsequenceOutcome.rank_gap` and `.outcome`,
   `ConsequenceOutcomeModifier.size`, `DramaticSurgeRecord.rank_gap`, `ConditionTemplate.discovery_achievement`;
   migration `0498` renames placeholder chart names. Recorders: `roll_recorder`

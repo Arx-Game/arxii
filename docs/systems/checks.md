@@ -844,8 +844,8 @@ recorded rolls, so the next read reloads it.
   challenge rolls of scenes they take part in, and the rolls recorded against an Interaction in a
   scene they take part in that the feed shows them (`Interaction.objects.readable_by`).
 - **Endpoints for the card** (`world/checks/views.py`): `GET /api/checks/difficulty-words/` (any
-  signed-in player) lists the GM's six words; `GET /api/checks/call-preview/` (whoever runs the
-  named scene, or staff; at most 30 targets) returns a called check as each named roller will see
+  signed-in player) lists the GM's six words; `GET /api/checks/call-preview/` (a GM or staff, who
+  must also run the named scene unless staff; at most 30 targets) returns a called check as each named roller will see
   it; `GET /api/checks/card/` (any signed-in player)
   returns the card of a catalog check at a GM word for one of the requester's own characters.
   None of them writes or rolls.
