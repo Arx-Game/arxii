@@ -250,7 +250,9 @@ kind, each with the sources that gave it.
 marks a target whose bonus is used up inside character creation, so it is not a bonus in play.
 The data migration sets it on four targets, each matched by category and exact name:
 `starting_technique_picks` and `magic_training_points` (`character_creation`),
-`attribute_free_points` (`stat`) and `max_height_band_bonus` (`height_band`). Staff edit it
+`attribute_free_points` (`stat`) and `max_height_band_bonus` (`height_band`; read by
+`CharacterDraft.height_band_bonus` since #5315, each point one more band above the tallest
+selectable one). Staff edit it
 in the ModifierTarget admin. It is a column rather than a category because the four targets
 sit in three categories, and moving `attribute_free_points` out of `stat` would change what
 the statistics budget sums.
