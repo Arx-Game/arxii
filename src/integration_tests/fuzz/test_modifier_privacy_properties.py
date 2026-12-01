@@ -11,9 +11,16 @@ player in the game, a staff account and an account with no relation to the roll.
 author, the readers and the check live once in ``setUpTestData`` (a Hypothesis test's own
 ``setUp`` runs outside any transaction, so it would leak rows between examples); each example
 records its own roll, which is rolled back with the example.
+
+Two of the properties say who is shown a row without asking the serializers' own visibility
+function: a reader who is neither the roller nor staff is shown none, and a roller who is
+not staff is shown none of a kind in the staff-only set, read from the constant that
+defines it.
 """
 
 from __future__ import annotations
+
+import json
 
 from hypothesis import example, given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
@@ -23,7 +30,7 @@ from rest_framework.test import APIRequestFactory, force_authenticate
 from evennia_extensions.factories import AccountFactory, CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.constants import ModifierSize, ModifierSourceKind
-from world.checks.display import visible_modifier_rows
+from world.checks.display import STAFF_ONLY_SOURCE_KINDS, visible_modifier_rows
 from world.checks.factories import CheckTypeFactory
 from world.checks.outcome_models import ConsequenceOutcome
 from world.checks.serializers import CheckLineSerializer, ConsequenceOutcomeSerializer
@@ -159,3 +166,44 @@ class ModifiersReachOnlyTheRollerAndStaff(HypothesisTestCase):
             line = CheckLineSerializer(outcome, context=self._context(reader)).data
             self.assertNotIn("modifiers", line, who)
             self.assertNotIn("modifier_total", _keys_in(line), who)
+
+    def _everything_sent_to(self, outcome: ConsequenceOutcome, reader) -> str:
+        """The full payload and the feed line of ``outcome`` as ``reader`` is sent them."""
+        line = CheckLineSerializer(outcome, context=self._context(reader)).data
+        return json.dumps([self._full_payload(outcome, reader), line], default=str)
+
+    @given(row_sets)
+    @example([(kind, 3, None) for kind in ModifierSourceKind])
+    @example([(kind, -3, min(ModifierSize).value) for kind in ModifierSourceKind])
+    @settings(max_examples=40, deadline=None)
+    def test_a_reader_who_is_neither_the_roller_nor_staff_is_shown_no_modifier_row(
+        self, rows: list[tuple[str, int, int | None]]
+    ) -> None:
+        """Outcome and difficulty, never the modifiers, for anyone but the roller and staff."""
+        outcome = self._record(rows)
+
+        for who, reader in (
+            ("another player", self.other_player),
+            ("an unrelated account", self.stranger),
+        ):
+            self.assertEqual(_modifiers_in(self._full_payload(outcome, reader)), [], who)
+            sent = self._everything_sent_to(outcome, reader)
+            for index in range(len(rows)):
+                self.assertNotIn(f"<row {index}>", sent, who)
+
+    @given(row_sets)
+    @example([(kind, 3, None) for kind in ModifierSourceKind])
+    @example([(kind, -3, min(ModifierSize).value) for kind in ModifierSourceKind])
+    @settings(max_examples=40, deadline=None)
+    def test_a_roller_who_is_not_staff_is_shown_no_row_of_a_staff_only_kind(
+        self, rows: list[tuple[str, int, int | None]]
+    ) -> None:
+        """A row of a staff-only kind is not sent to the roller who is not staff."""
+        self.assertTrue(STAFF_ONLY_SOURCE_KINDS)
+        outcome = self._record(rows)
+
+        sent = self._everything_sent_to(outcome, self.roller)
+
+        for index, (kind, _value, _size) in enumerate(rows):
+            if kind in STAFF_ONLY_SOURCE_KINDS:
+                self.assertNotIn(f"<row {index}>", sent)
