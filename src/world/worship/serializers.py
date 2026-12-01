@@ -212,27 +212,23 @@ class WornSignalSerializer(serializers.Serializer):
 
 class WornPieceSerializer(serializers.Serializer):
     """A worn piece carrying a facet the being favors, as the wearer sees it in the Call on
-    favor picker: what it means, whether it counts and the ease it gives (#4520)."""
+    favor picker: what it means and whether it counts (#4520). It carries no ease or
+    difficulty points (#5373)."""
 
     source = serializers.CharField()
     item_name = serializers.CharField()
     facet_name = serializers.CharField(allow_blank=True)
     signals = WornSignalSerializer(source="meaning.signals", many=True)
     points = serializers.IntegerField()
-    ease_per_point = serializers.IntegerField()
-    ease = serializers.IntegerField()
     earning_percent = serializers.IntegerField()
     counted = serializers.BooleanField()
 
 
 class WornMeaningSerializer(serializers.Serializer):
-    """What the worn pieces do for one being: the pieces, the capped ease and the earning
-    bonus (#4520)."""
+    """What the worn pieces do for one being: the pieces and the earning bonus (#4520). The
+    ease they give the check is not sent (#5373)."""
 
     pieces = WornPieceSerializer(many=True)
-    ease = serializers.IntegerField()
-    raw_ease = serializers.IntegerField()
-    ease_cap = serializers.IntegerField()
     items_counted_max = serializers.IntegerField()
     earning_percent = serializers.IntegerField()
 

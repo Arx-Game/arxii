@@ -575,8 +575,6 @@ class SacrificeDetail:
     facet_name: str
     counted: bool
     outcome_name: str
-    ease_points: int
-    difficulty_points: int | None
     odds: SacrificeOdds | None
 
 
