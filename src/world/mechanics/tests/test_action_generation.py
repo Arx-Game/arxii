@@ -2,15 +2,20 @@
 
 from unittest.mock import patch
 
+from django.db import connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 
 from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
+from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.display import CheckCard
+from world.checks.factories import CheckTypeFactory
 from world.conditions.factories import CapabilityTypeFactory
 from world.mechanics.constants import CapabilitySourceType
 from world.mechanics.factories import (
     ApplicationFactory,
     ChallengeApproachFactory,
+    ChallengeTemplateConsequenceFactory,
     ChallengeTemplateFactory,
     PropertyFactory,
 )
@@ -105,7 +110,9 @@ class ActionGenerationTests(TestCase):
             capability_id=self.capability.id,
             value=10,
         )
-        actions = get_available_actions(self.character, self.location, capability_sources=[source])
+        actions = get_available_actions(
+            self.character, self.location, capability_sources=[source], with_cards=True
+        )
         assert len(actions) == 1
 
         action = actions[0]
@@ -130,13 +137,17 @@ class ActionGenerationTests(TestCase):
             value=10,
             source_type=CapabilitySourceType.TRAIT,
         )
-        (plain,) = get_available_actions(character, self.location, capability_sources=[source])
+        (plain,) = get_available_actions(
+            character, self.location, capability_sources=[source], with_cards=True
+        )
 
         self.challenge_instance.severity_adjustment_tenths = DIFFICULTY_BAND_SHIFT_TENTHS
         self.challenge_instance.adjustment_reason = "braced from the far side"
         self.challenge_instance.save()
         self.addCleanup(self._clear_adjustment)
-        (shifted,) = get_available_actions(character, self.location, capability_sources=[source])
+        (shifted,) = get_available_actions(
+            character, self.location, capability_sources=[source], with_cards=True
+        )
 
         # The template is level 0; the shift is three levels' width, so the card the
         # player reads before committing is harder than the unshifted one.
@@ -154,7 +165,9 @@ class ActionGenerationTests(TestCase):
             capability_id=9999,
             value=10,
         )
-        actions = get_available_actions(self.character, self.location, capability_sources=[source])
+        actions = get_available_actions(
+            self.character, self.location, capability_sources=[source], with_cards=True
+        )
         assert len(actions) == 0
 
     @patch(
@@ -169,7 +182,9 @@ class ActionGenerationTests(TestCase):
             capability_id=self.capability.id,
             value=10,
         )
-        actions = get_available_actions(self.character, self.location, capability_sources=[source])
+        actions = get_available_actions(
+            self.character, self.location, capability_sources=[source], with_cards=True
+        )
         assert len(actions) == 1
         assert actions[0].check_card.rank_gap == -8
 
@@ -192,7 +207,9 @@ class ActionGenerationTests(TestCase):
             capability_id=self.capability.id,
             value=10,
         )
-        actions = get_available_actions(self.character, self.location, capability_sources=[source])
+        actions = get_available_actions(
+            self.character, self.location, capability_sources=[source], with_cards=True
+        )
         # Should only match the revealed instance, not the hidden one
         matching = [a for a in actions if a.challenge_instance_id == hidden_ci.id]
         assert len(matching) == 0
@@ -246,7 +263,9 @@ class EffectPropertyFilterTests(TestCase):
             value=10,
             effect_property_ids=[],
         )
-        actions = get_available_actions(self.character, self.location, capability_sources=[source])
+        actions = get_available_actions(
+            self.character, self.location, capability_sources=[source], with_cards=True
+        )
         assert len(actions) == 0
 
     @patch(
@@ -262,7 +281,9 @@ class EffectPropertyFilterTests(TestCase):
             value=10,
             effect_property_ids=[self.prop_fire.id],
         )
-        actions = get_available_actions(self.character, self.location, capability_sources=[source])
+        actions = get_available_actions(
+            self.character, self.location, capability_sources=[source], with_cards=True
+        )
         assert len(actions) == 1
         assert actions[0].application_name == "Fire Blast EPF"
 
@@ -311,7 +332,9 @@ class ChallengeCheckCardTests(TestCase):
             capability_id=self.capability.id,
             value=10,
         )
-        actions = get_available_actions(self.character, self.location, capability_sources=[source])
+        actions = get_available_actions(
+            self.character, self.location, capability_sources=[source], with_cards=True
+        )
         assert len(actions) == 1
         assert actions[0].check_card.rank_gap == -1
 
@@ -327,7 +350,9 @@ class ChallengeCheckCardTests(TestCase):
             capability_id=self.capability.id,
             value=10,
         )
-        actions = get_available_actions(self.character, self.location, capability_sources=[source])
+        actions = get_available_actions(
+            self.character, self.location, capability_sources=[source], with_cards=True
+        )
         assert len(actions) == 1
         assert actions[0].check_card.rank_gap == -8
 
@@ -373,7 +398,7 @@ class ImpossibleApproachListedTests(TestCase):
 
     def test_deep_gaps_are_listed_labelled_impossible(self) -> None:
         actions = get_available_actions(
-            self.character, self.location, capability_sources=self.sources
+            self.character, self.location, capability_sources=self.sources, with_cards=True
         )
         gaps = {a.challenge_name: a.check_card.rank_gap for a in actions}
         assert gaps == {"Gap door 2": -1, "Gap door 24": -8, "Gap door 30": -8}
@@ -384,7 +409,6 @@ class TechniqueMarksReachApproachTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        from world.character_sheets.factories import CharacterSheetFactory
         from world.magic.factories import (
             CharacterTechniqueFactory,
             GiftFactory,
@@ -434,7 +458,89 @@ class TechniqueMarksReachApproachTests(TestCase):
     )
     def test_resonance_mark_is_not_enough_and_own_mark_is(self, _mock: object) -> None:  # noqa: PT019
         character = self.sheet.character
-        assert get_available_actions(character, self.location) == []
+        assert get_available_actions(character, self.location, with_cards=True) == []
         self.technique.properties.add(self.prop_fire)
-        actions = get_available_actions(character, self.location)
+        actions = get_available_actions(character, self.location, with_cards=True)
         assert [a.application_name for a in actions] == ["Fire Blast Marks"]
+
+
+class ListingQueryCountTests(TestCase):
+    """What the action listing reads, with and without check cards (#5373)."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        ensure_level_ladder()
+        seed_check_resolution_tables()
+        cls.character = CharacterSheetFactory().character
+        cls.location = ObjectDBFactory(db_key="CountRoom")
+        cls.capability = CapabilityTypeFactory(name="count_cap")
+        cls.check_type = CheckTypeFactory(name="Count check")
+        prop = PropertyFactory(name="count_prop")
+        cls.template = ChallengeTemplateFactory(name="Count door", severity_level=2)
+        cls.template.properties.add(prop)
+        ChallengeTemplateConsequenceFactory(challenge_template=cls.template)
+        cls.approaches = [
+            ChallengeApproachFactory(
+                challenge_template=cls.template,
+                application=ApplicationFactory(
+                    name=f"Count {index}", capability=cls.capability, target_property=prop
+                ),
+                check_type=cls.check_type,
+            )
+            for index in range(4)
+        ]
+        ChallengeInstance.objects.create(
+            template=cls.template,
+            location=cls.location,
+            target_object=cls.location,
+            is_active=True,
+            is_revealed=True,
+        )
+        cls.sources = [
+            _make_source(
+                capability_name="count_cap",
+                capability_id=cls.capability.id,
+                value=10,
+                source_type=CapabilitySourceType.TRAIT,
+            )
+        ]
+
+    def _queries(self, *, with_cards: bool) -> list[str]:
+        with CaptureQueriesContext(connection) as captured:
+            actions = get_available_actions(
+                self.character,
+                self.location,
+                capability_sources=self.sources,
+                with_cards=with_cards,
+            )
+        assert len(actions) == len(self.approaches)
+        assert all((action.check_card is not None) is with_cards for action in actions)
+        return [query["sql"] for query in captured.captured_queries]
+
+    def test_a_match_only_listing_reads_nothing_for_cards(self) -> None:
+        queries = self._queries(with_cards=False)
+
+        # At most the challenges, their properties, their approaches, the room's contents
+        # and the properties on them.
+        assert len(queries) <= MATCH_ONLY_QUERIES, "\n".join(queries)
+
+    def test_cards_read_each_consequence_table_once(self) -> None:
+        queries = self._queries(with_cards=True)
+
+        for table in (
+            "arxii_challengetemplateconsequence",
+            "arxii_approachconsequence",
+            "arxii_scenecheckmodifier",
+            "arxii_itemcheckmodifier",
+        ):
+            reads = [sql for sql in queries if f'FROM "{table}"' in sql]
+            assert len(reads) <= 1, f"{table}: {len(reads)}"
+        for table in ("arxii_challengetemplateconsequence", "arxii_approachconsequence"):
+            assert any(f'FROM "{table}"' in sql for sql in queries), table
+        assert len(queries) <= CARD_QUERIES, "\n".join(queries)
+
+
+# Ceilings measured on the SQLite tier for four approaches on one challenge. A change that
+# makes the listing read more fails here.
+MATCH_ONLY_QUERIES = 5
+CARD_QUERIES = 87

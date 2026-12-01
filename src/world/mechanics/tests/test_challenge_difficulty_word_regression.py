@@ -93,7 +93,7 @@ class ChallengeDifficultyWordRegressionTest(TestCase):
         listed = next(
             action
             for action in get_available_actions(
-                self.character, self.location, capability_sources=[self.source]
+                self.character, self.location, capability_sources=[self.source], with_cards=True
             )
             if action.approach_id == self.approach.id
         )

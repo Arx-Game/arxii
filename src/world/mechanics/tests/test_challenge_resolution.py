@@ -1080,7 +1080,7 @@ class TechniqueSkillTermTests(TestCase):
             "world.mechanics.services.describe_check", return_value=fake_check_card(0)
         ) as describe:
             actions = get_available_actions(
-                self.character, self.location, capability_sources=[source]
+                self.character, self.location, capability_sources=[source], with_cards=True
             )
         self.assertEqual(len(actions), 1)
         describe.assert_called_once()

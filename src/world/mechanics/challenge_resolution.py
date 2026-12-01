@@ -42,6 +42,8 @@ from world.mechanics.types import (
 )
 
 if TYPE_CHECKING:
+    from decimal import Decimal
+
     from evennia.objects.models import ObjectDB
 
     from actions.types import PendingActionResolution, StepResult, WeightedConsequence
@@ -54,6 +56,9 @@ if TYPE_CHECKING:
     )
     from world.mechanics.types import CapabilitySource
     from world.scenes.models import Interaction, Persona
+
+    # What gathered challenge modifiers differ by: check type, scene and skill terms.
+    BreakdownKey = tuple[int, int | None, tuple[tuple[int, Decimal], ...]]
 
 _ERR_NOT_ACTIVE = "Challenge is not active."
 _ERR_NOT_REVEALED = "Challenge has not been revealed."
@@ -291,13 +296,14 @@ def _capability_source_contribution(
     ]
 
 
-def _gather_challenge_modifiers(
+def _gather_challenge_modifiers(  # noqa: PLR0913 - the roll's inputs plus a listing's cache
     character: ObjectDB,
     check_type: CheckType,
     challenge_instance: ChallengeInstance,
     capability_source: CapabilitySource,
     *,
     extra_traits: tuple[ExtraTraitTerm, ...] = (),
+    bases: dict[BreakdownKey, ModifierBreakdown] | None = None,
 ) -> ModifierBreakdown | None:
     """The character's modifiers for a challenge roll, gathered once, before it (#4629).
 
@@ -308,19 +314,37 @@ def _gather_challenge_modifiers(
     shows it. This one breakdown feeds the roll and is the one stored on the
     ``ConsequenceOutcome``; nothing rebuilds it afterwards. None for a sheet-less
     actor, which rolls without gathered modifiers.
+
+    A listing building several cards for one character passes ``bases``: what
+    ``collect_check_modifiers`` gathers for a check type, scene and skill terms is read
+    once into it, and the source's row is appended to a copy, where the seam puts a
+    caller's contributions. A roll passes none.
     """
     sheet = _sheet_or_none(character)
     if sheet is None:
         return None
     from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
 
-    return collect_check_modifiers(
-        sheet,
-        check_type,
-        scene=get_active_scene(challenge_instance.location),
-        extra_contributions=_capability_source_contribution(capability_source),
-        extra_traits=extra_traits,
+    scene = get_active_scene(challenge_instance.location)
+    source_rows = _capability_source_contribution(capability_source)
+    key: BreakdownKey = (
+        check_type.pk,
+        scene.pk if scene is not None else None,
+        tuple((term.trait.pk, term.weight) for term in extra_traits),
     )
+    base = bases.get(key) if bases is not None else None
+    if base is None:
+        base = collect_check_modifiers(
+            sheet,
+            check_type,
+            scene=scene,
+            extra_contributions=source_rows if bases is None else None,
+            extra_traits=extra_traits,
+        )
+        if bases is None:
+            return base
+        bases[key] = base
+    return ModifierBreakdown(contributions=[*base.contributions, *source_rows], tapers=base.tapers)
 
 
 def _roll_modifiers(
@@ -585,30 +609,55 @@ def challenge_rows(
     Per success level, the approach's own rows when it has any at that level, else the
     template's. A row's weight is its consequence's weight.
     """
+    return challenge_rows_by_approach([(approach, template)])[approach.pk]
+
+
+def challenge_rows_by_approach(
+    pairs: Sequence[tuple[ChallengeApproach, ChallengeTemplate]],
+) -> dict[int, list[WeightedConsequence]]:
+    """:func:`challenge_rows` for each (approach, template) pair, by approach pk.
+
+    One query reads every approach's own rows and one every template's, however many
+    approaches share a template.
+    """
     from actions.types import WeightedConsequence  # noqa: PLC0415
 
-    approach_rows = [
-        link.consequence
-        for link in ApproachConsequence.objects.filter(approach=approach)
+    if not pairs:
+        return {}
+    own: dict[int, list[Consequence]] = {}
+    for link in (
+        ApproachConsequence.objects.filter(approach_id__in=[a.pk for a, _ in pairs])
         .select_related("consequence__outcome_tier")
         .order_by("pk")
-    ]
-    overridden = {consequence.outcome_tier_id for consequence in approach_rows}
-    consequences = approach_rows + [
-        link.consequence
-        for link in ChallengeTemplateConsequence.objects.filter(challenge_template=template)
-        .select_related("consequence__outcome_tier")
-        .order_by("pk")
-        if link.consequence.outcome_tier_id not in overridden
-    ]
-    return [
-        WeightedConsequence(
-            consequence=consequence,
-            weight=consequence.weight,
-            character_loss=consequence.character_loss,
+    ):
+        own.setdefault(link.approach_id, []).append(link.consequence)
+    shared: dict[int, list[Consequence]] = {}
+    for link in (
+        ChallengeTemplateConsequence.objects.filter(
+            challenge_template_id__in={template.pk for _, template in pairs}
         )
-        for consequence in consequences
-    ]
+        .select_related("consequence__outcome_tier")
+        .order_by("pk")
+    ):
+        shared.setdefault(link.challenge_template_id, []).append(link.consequence)
+    rows: dict[int, list[WeightedConsequence]] = {}
+    for approach, template in pairs:
+        approach_rows = own.get(approach.pk, [])
+        overridden = {consequence.outcome_tier_id for consequence in approach_rows}
+        consequences = approach_rows + [
+            consequence
+            for consequence in shared.get(template.pk, [])
+            if consequence.outcome_tier_id not in overridden
+        ]
+        rows[approach.pk] = [
+            WeightedConsequence(
+                consequence=consequence,
+                weight=consequence.weight,
+                character_loss=consequence.character_loss,
+            )
+            for consequence in consequences
+        ]
+    return rows
 
 
 def _select_consequence(

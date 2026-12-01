@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable, Sequence
 from contextlib import contextmanager
 import contextvars
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
@@ -92,12 +92,16 @@ if TYPE_CHECKING:
     from actions.types import WeightedConsequence
     from world.character_sheets.models import CharacterSheet
     from world.checks.models import CheckType
-    from world.checks.services import DifficultyTables
+    from world.checks.types import (
+        ExtraTraitTerm,
+        ModifierBreakdown as CheckModifierBreakdown,
+    )
     from world.classes.models import Aspect
     from world.conditions.models import DamageType
     from world.covenants.models import CovenantRole
     from world.covenants.style_fit import StyleGearReach
     from world.items.models import EquippedItem, ItemInstance
+    from world.mechanics.challenge_resolution import BreakdownKey
     from world.mechanics.engagement import CharacterEngagement
 
 
@@ -1888,9 +1892,12 @@ def get_available_actions(
     capability_sources: list[CapabilitySource] | None = None,
     *,
     extra_modifiers: int = 0,
+    with_cards: bool = False,
 ) -> list[AvailableAction]:
     """Generate available Actions for a character at a location.
 
+    ``with_cards`` fills each listed action's ``check_card`` (:func:`attach_check_cards`);
+    a caller that only matches an action leaves it off and reads nothing for cards.
     ``extra_modifiers`` is the points the caller will pass ``resolve_challenge`` as its own
     ``extra_modifiers``, so every card in the list reads the chart that roll will use.
     """
@@ -1940,51 +1947,17 @@ def get_available_actions(
 
     actions: list[AvailableAction] = []
 
-    instances = list(challenge_instances)
-    # One read of the baseline and tier rows for every instance's difficulty indicator.
-    tables = load_difficulty_tables() if instances else None
-    loads: _CardLoads | None = None
-    property_ids_by_instance: dict[int, set[int]] = {}
-    if instances:
-        for ci in instances:
-            property_ids_by_instance[ci.pk] = {
-                row.property_id for row in ci.template.challenge_template_properties.all()
-            }
-        # The cards of every instance share one value table and one hidden-outcome read.
-        loads = _card_loads(
-            [
-                (approach, ci.template)
-                for ci in instances
-                for approach in _matching_approaches(
-                    ci.template, property_ids_by_instance[ci.pk], cap_id_to_sources
-                )
-            ],
-            load_value_table(),
-            extra_modifiers,
-        )
-    for ci in instances:
-        _match_approaches(
-            character,
-            ci,
-            ci.template,
-            property_ids_by_instance[ci.pk],
-            cap_id_to_sources,
-            actions,
-            tables,
-            loads,
-        )
+    for ci in challenge_instances:
+        property_ids = {row.property_id for row in ci.template.challenge_template_properties.all()}
+        _match_approaches(character, ci, ci.template, property_ids, cap_id_to_sources, actions)
 
-    actions.extend(
-        _bare_object_actions(
-            character,
-            location,
-            cap_id_to_sources,
-            loads.value_table if loads else None,
-            extra_modifiers,
-        )
-    )
+    actions.extend(_bare_object_actions(character, location, cap_id_to_sources))
 
-    return _strongest_source_per_action(actions)
+    listed = _strongest_source_per_action(actions)
+    if with_cards:
+        # After the dedupe: only the entries the caller will show get a card.
+        attach_check_cards(character, listed, location, extra_modifiers=extra_modifiers)
+    return listed
 
 
 def _strongest_source_per_action(actions: list[AvailableAction]) -> list[AvailableAction]:
@@ -2023,8 +1996,6 @@ def _build_action_for_source(  # noqa: PLR0913
     app: Application,
     source: CapabilitySource,
     cap_prereq_cache: dict[int, PrerequisiteEvaluation | None],
-    tables: DifficultyTables | None = None,
-    loads: _CardLoads | None = None,
 ) -> AvailableAction | None:
     """Build the AvailableAction for one (approach, source) pair, or None if it is skipped."""
     if not _source_meets_effect_requirements(app, approach, source):
@@ -2040,24 +2011,6 @@ def _build_action_for_source(  # noqa: PLR0913
         cap_prereq_cache,
         reasons,
     )
-
-    check_card = None
-    if prereq_met:
-        # ci.effective_severity, not template.severity (#2865): a GM who placed this
-        # instance may have shifted it one band. The card is what the player
-        # reads BEFORE committing, so it must be the number resolution will roll
-        # against — showing the unshifted band would be a risk-transparency lie.
-        check_card = describe_challenge_check(
-            character,
-            approach,
-            template,
-            ci.severity_points(tables),
-            source,
-            ci,
-            **_card_load_kwargs(loads, approach),
-        )
-        # An IMPOSSIBLE grade stays in the list, labelled, rather than being dropped
-        # (#4593, #4551 decision 6): the player sees the approach and why it is hopeless.
 
     # Resolve check_type and action_template from the already-loaded approach.
     # If the approach has an action_template override, that template's check_type
@@ -2080,7 +2033,6 @@ def _build_action_for_source(  # noqa: PLR0913
         check_type_name=approach.check_type.name,
         display_name=approach.display_name or app.name,
         custom_description=approach.custom_description,
-        check_card=check_card,
         prerequisite_met=prereq_met,
         prerequisite_reasons=reasons,
         resolved_check_type=resolved_check_type,
@@ -2092,20 +2044,6 @@ def _build_action_for_source(  # noqa: PLR0913
     )
 
 
-def _matching_approaches(
-    template: ChallengeTemplate,
-    challenge_property_ids: set[int],
-    cap_id_to_sources: dict[int, list[CapabilitySource]],
-) -> list[ChallengeApproach]:
-    """The template's approaches the challenge offers and some capability source can reach."""
-    return [
-        approach
-        for approach in template.cached_approaches
-        if approach.application.target_property_id in challenge_property_ids
-        and cap_id_to_sources.get(approach.application.capability_id)
-    ]
-
-
 def _match_approaches(  # noqa: PLR0913
     character: ObjectDB,
     ci: ChallengeInstance,
@@ -2113,22 +2051,17 @@ def _match_approaches(  # noqa: PLR0913
     challenge_property_ids: set[int],
     cap_id_to_sources: dict[int, list[CapabilitySource]],
     actions: list[AvailableAction],
-    tables: DifficultyTables | None = None,
-    loads: _CardLoads | None = None,
 ) -> None:
-    """Match approaches on a challenge to capability sources and append actions.
-
-    ``tables`` is the one loaded read of the baseline and tier rows every approach's
-    difficulty indicator shares (#5093); ``loads`` is the value table, consequence rows
-    and hidden-outcome ids the listing's cards share.
-    """
+    """Match approaches on a challenge to capability sources and append actions."""
     cap_prereq_cache: dict[int, PrerequisiteEvaluation | None] = {}
 
-    for approach in _matching_approaches(template, challenge_property_ids, cap_id_to_sources):
+    for approach in template.cached_approaches:
         app = approach.application
-        for source in cap_id_to_sources[app.capability_id]:
+        if app.target_property_id not in challenge_property_ids:
+            continue
+        for source in cap_id_to_sources.get(app.capability_id, []):
             action = _build_action_for_source(
-                character, ci, template, approach, app, source, cap_prereq_cache, tables, loads
+                character, ci, template, approach, app, source, cap_prereq_cache
             )
             if action is not None:
                 actions.append(action)
@@ -2138,8 +2071,6 @@ def _bare_object_actions(
     character: ObjectDB,
     location: ObjectDB,
     cap_id_to_sources: dict[int, list[CapabilitySource]],
-    value_table: ValueTable | None = None,
-    extra_modifiers: int = 0,
 ) -> list[AvailableAction]:
     """Synthesize AvailableActions from ObjectProperty tags on objects at *location*.
 
@@ -2176,17 +2107,6 @@ def _bare_object_actions(
     )
 
     actions: list[AvailableAction] = []
-    tables = load_difficulty_tables()
-    loads = _card_loads(
-        [
-            (approach, app.default_template)
-            for app in applications
-            for approach in app.default_template.cached_approaches
-            if approach.application_id == app.id
-        ],
-        value_table if value_table is not None else load_value_table(),
-        extra_modifiers,
-    )
     for obj_id, prop_ids in property_ids_by_object.items():
         actions.extend(
             _bare_object_actions_for_object(
@@ -2197,8 +2117,6 @@ def _bare_object_actions(
                 applications,
                 active_pairs,
                 cap_id_to_sources,
-                tables,
-                loads,
             )
         )
 
@@ -2267,8 +2185,6 @@ def _bare_object_actions_for_object(  # noqa: PLR0913
     applications: list[Application],
     active_pairs: set[tuple[int, int]],
     cap_id_to_sources: dict[int, list[CapabilitySource]],
-    tables: DifficultyTables | None = None,
-    loads: _CardLoads | None = None,
 ) -> list[AvailableAction]:
     """Match one candidate object's properties against candidate Applications."""
     # Fresh per-object cache: capability-level prerequisites evaluate against the
@@ -2301,8 +2217,6 @@ def _bare_object_actions_for_object(  # noqa: PLR0913
                 app,
                 source,
                 cap_prereq_cache,
-                tables,
-                loads,
             )
             if action is not None:
                 actions.append(action)
@@ -2319,8 +2233,6 @@ def _build_bare_object_action(  # noqa: PLR0913
     app: Application,
     source: CapabilitySource,
     cap_prereq_cache: dict[int, PrerequisiteEvaluation | None],
-    tables: DifficultyTables | None = None,
-    loads: _CardLoads | None = None,
 ) -> AvailableAction | None:
     """Build the synthesized AvailableAction for one (object, approach, source), or None.
 
@@ -2342,20 +2254,6 @@ def _build_bare_object_action(  # noqa: PLR0913
         reasons,
     )
 
-    check_card = None
-    if prereq_met:
-        check_card = describe_challenge_check(
-            character,
-            approach,
-            template,
-            difficulty_points(template.severity_level, tables),
-            source,
-            location=location,
-            **_card_load_kwargs(loads, approach),
-        )
-        # An IMPOSSIBLE grade stays in the list, labelled, rather than being dropped
-        # (#4593, #4551 decision 6): the player sees the approach and why it is hopeless.
-
     override_template = approach.action_template  # may be None (null FK)
     if override_template is not None:
         resolved_check_type = override_template.check_type
@@ -2374,7 +2272,6 @@ def _build_bare_object_action(  # noqa: PLR0913
         check_type_name=approach.check_type.name,
         display_name=approach.display_name or app.name,
         custom_description=approach.custom_description,
-        check_card=check_card,
         prerequisite_met=prereq_met,
         prerequisite_reasons=reasons,
         resolved_check_type=resolved_check_type,
@@ -2487,48 +2384,109 @@ def _source_meets_effect_requirements(
 
 
 @dataclass(frozen=True)
-class _CardLoads:
-    """The lookups every card of one listing shares, read once for the listing.
+class ChallengeCardLoads:
+    """The lookups the cards of one listing share (:func:`load_challenge_cards`).
 
     ``rows`` holds each approach's consequence rows by approach id, ``hidden_ids`` is
     ``hidden_consequence_ids`` over all of them, and ``value_table`` is what each modifier
     size is worth. ``extra_modifiers`` is the points the listing's caller will add to the
-    roll, so each card reads them too.
+    roll, so each card reads them too. ``skill_terms`` (by capability source) and
+    ``base_breakdowns`` (the gathered modifiers by check type, scene and skill terms) are
+    filled as the cards are built; both live and die with the listing.
     """
 
     value_table: ValueTable
     hidden_ids: frozenset[int]
     rows: dict[int, list[WeightedConsequence]]
     extra_modifiers: int = 0
+    skill_terms: dict[tuple[str, int], tuple[ExtraTraitTerm, ...]] = field(default_factory=dict)
+    base_breakdowns: dict[BreakdownKey, CheckModifierBreakdown] = field(default_factory=dict)
 
 
-def _card_loads(
+def load_challenge_cards(
     pairs: Sequence[tuple[ChallengeApproach, ChallengeTemplate]],
-    value_table: ValueTable,
+    *,
     extra_modifiers: int = 0,
-) -> _CardLoads:
-    """The shared loads for the cards of ``pairs``: one hidden-outcome read over every row."""
-    rows = {approach.pk: _approach_rows(approach, template) for approach, template in pairs}
-    return _CardLoads(
-        value_table=value_table,
+) -> ChallengeCardLoads:
+    """The shared loads for the cards of ``pairs`` (each approach with its template).
+
+    One read of the value table, one of each kind of consequence row however many
+    approaches share a template, one of each consequence pool and one hidden-outcome read
+    over every row.
+    """
+    from world.mechanics.challenge_resolution import challenge_rows_by_approach  # noqa: PLC0415
+
+    unique = {approach.pk: (approach, template) for approach, template in pairs}
+    rows = challenge_rows_by_approach(
+        [pair for pair in unique.values() if pair[0].action_template is None]
+    )
+    pools: dict[int | None, list[WeightedConsequence]] = {}
+    for approach, _template in unique.values():
+        action_template = approach.action_template
+        if action_template is None:
+            continue
+        pool_id = action_template.consequence_pool_id
+        if pool_id not in pools:
+            pools[pool_id] = pool_rows(action_template.consequence_pool)
+        rows[approach.pk] = pools[pool_id]
+    return ChallengeCardLoads(
+        value_table=load_value_table(),
         hidden_ids=hidden_consequence_ids([row for rows_ in rows.values() for row in rows_]),
         rows=rows,
         extra_modifiers=extra_modifiers,
     )
 
 
-def _card_load_kwargs(loads: _CardLoads | None, approach: ChallengeApproach) -> dict[str, object]:
-    """``describe_challenge_check``'s shared-load keywords for ``approach``; none without loads."""
-    if loads is None:
-        return {}
-    if approach.pk not in loads.rows:
-        return {"extra_modifiers": loads.extra_modifiers}
-    return {
-        "value_table": loads.value_table,
-        "hidden_ids": loads.hidden_ids,
-        "rows": loads.rows[approach.pk],
-        "extra_modifiers": loads.extra_modifiers,
-    }
+def attach_check_cards(
+    character: ObjectDB,
+    actions: Sequence[AvailableAction],
+    location: ObjectDB,
+    *,
+    extra_modifiers: int = 0,
+) -> None:
+    """Fill ``check_card`` on each of ``actions`` whose prerequisite is met.
+
+    ``location`` is the place the actions were listed at: a bare-object action has no
+    challenge instance yet, so its card reads that place. An action whose prerequisite is
+    not met gets no card and nothing is read for it. An IMPOSSIBLE grade stays listed with
+    its card (#4593, #4551 decision 6): the player sees the approach and why it is hopeless.
+    """
+    carded: list[tuple[AvailableAction, ChallengeApproach, ChallengeTemplate]] = []
+    for action in actions:
+        approach = action.resolved_challenge_approach
+        if not action.prerequisite_met or approach is None:
+            continue
+        instance = action.resolved_challenge_instance
+        template = instance.template if instance is not None else action.resolved_default_template
+        if template is not None:
+            carded.append((action, approach, template))
+    if not carded:
+        return
+    # One read of the baseline and tier rows for every card's difficulty (#5093).
+    tables = load_difficulty_tables()
+    loads = load_challenge_cards(
+        [(approach, template) for _action, approach, template in carded],
+        extra_modifiers=extra_modifiers,
+    )
+    for action, approach, template in carded:
+        instance = action.resolved_challenge_instance
+        # severity_points, not template.severity_level (#2865): a GM who placed this
+        # instance may have shifted it one band, and the card is read before committing.
+        points = (
+            instance.severity_points(tables)
+            if instance is not None
+            else difficulty_points(template.severity_level, tables)
+        )
+        action.check_card = describe_challenge_check(
+            character,
+            approach,
+            template,
+            points,
+            action.capability_source,
+            instance,
+            location=location,
+            loads=loads,
+        )
 
 
 def _roll_check_type(approach: ChallengeApproach) -> CheckType:
@@ -2563,9 +2521,7 @@ def describe_challenge_check(  # noqa: PLR0913 - the roll's inputs, as the roll 
     *,
     location: ObjectDB | None = None,
     extra_modifiers: int = 0,
-    value_table: ValueTable | None = None,
-    hidden_ids: frozenset[int] | None = None,
-    rows: Sequence[WeightedConsequence] | None = None,
+    loads: ChallengeCardLoads | None = None,
 ) -> CheckCard:
     """The check card for a challenge approach, read on the chart its roll will be read on.
 
@@ -2579,10 +2535,9 @@ def describe_challenge_check(  # noqa: PLR0913 - the roll's inputs, as the roll 
     ``challenge_rows(approach, template)``. Gathering reads only; no condition is spent and
     nothing is announced.
 
-    A caller listing several cards loads the shared lookups once and passes them:
-    ``value_table`` (``load_value_table()``), ``rows`` (this approach's consequence rows) and
-    ``hidden_ids`` (``hidden_consequence_ids`` over every card's rows). Each is read here
-    when not given.
+    A caller listing several cards passes one ``loads`` (:func:`load_challenge_cards` over
+    every approach it lists), whose ``extra_modifiers`` replace this call's; without it the
+    lookups are read here.
     """
     from world.mechanics.challenge_resolution import (  # noqa: PLC0415
         _gather_challenge_modifiers,
@@ -2590,9 +2545,16 @@ def describe_challenge_check(  # noqa: PLR0913 - the roll's inputs, as the roll 
     )
 
     check_type = _roll_check_type(approach)
-    if rows is None:
+    if loads is None:
         rows = _approach_rows(approach, template)
-    extra_traits = capability_skill_terms(character, capability_source)
+        extra_traits = capability_skill_terms(character, capability_source)
+    else:
+        rows = loads.rows[approach.pk]
+        extra_modifiers = loads.extra_modifiers
+        source_key = (capability_source.source_type, capability_source.source_id)
+        if source_key not in loads.skill_terms:
+            loads.skill_terms[source_key] = capability_skill_terms(character, capability_source)
+        extra_traits = loads.skill_terms[source_key]
     if instance is None:
         # Unsaved: the gather reads only the location a minted instance would hold.
         instance = ChallengeInstance(location=location or character.location)
@@ -2602,6 +2564,7 @@ def describe_challenge_check(  # noqa: PLR0913 - the roll's inputs, as the roll 
         instance,
         capability_source,
         extra_traits=extra_traits,
+        bases=loads.base_breakdowns if loads is not None else None,
     )
     return describe_check(
         character,
@@ -2611,8 +2574,8 @@ def describe_challenge_check(  # noqa: PLR0913 - the roll's inputs, as the roll 
         extra_modifiers=capability_source.value + extra_modifiers,
         breakdown=breakdown,
         extra_traits=extra_traits,
-        value_table=value_table,
-        hidden_ids=hidden_ids,
+        value_table=loads.value_table if loads is not None else None,
+        hidden_ids=loads.hidden_ids if loads is not None else None,
     )
 
 

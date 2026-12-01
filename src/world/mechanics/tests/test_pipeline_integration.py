@@ -355,7 +355,7 @@ class ChallengePathTests(PipelineTestMixin, TestCase):
         mock_diff.return_value = fake_check_card(1)
         # Give character the prerequisite property so both actions are fully available
         ObjectProperty.objects.create(object=self.character, property=self.primal_property, value=1)
-        actions = get_available_actions(self.character, self.location)
+        actions = get_available_actions(self.character, self.location, with_cards=True)
         assert len(actions) == 2
 
         app_names = {a.application_name for a in actions}

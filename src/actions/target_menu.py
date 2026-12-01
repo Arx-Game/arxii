@@ -18,7 +18,7 @@ from actions.target_menu_types import (
 )
 from actions.target_resolution import resolve_menu_target
 from actions.types import ActionRef
-from world.mechanics.services import get_available_actions
+from world.mechanics.services import attach_check_cards, get_available_actions
 
 ACTION_GIVE = "give"
 ACTION_PUT_IN = "put_in"
@@ -230,7 +230,7 @@ def _authored_entries(actor: Any, resolved: Any) -> list[dict[str, Any]]:
         or actor.location is None
     ):
         return []
-    result = []
+    matched = []
     for index, avail in enumerate(get_available_actions(actor, actor.location)):
         instance = avail.resolved_challenge_instance
         if instance is None:
@@ -245,6 +245,11 @@ def _authored_entries(actor: Any, resolved: Any) -> list[dict[str, Any]]:
             target = instance.target_object
         if target is None or target != resolved.game_object or avail.resolved_check_type is None:
             continue
+        matched.append((index, avail))
+    # Cards for the entries on this target only; the rest of the room is never shown.
+    attach_check_cards(actor, [avail for _index, avail in matched], actor.location)
+    result = []
+    for index, avail in matched:
         # Selection must precede conversion: CHALLENGE refs do not carry ObjectDB targets.
         action = _avail_to_player_action(avail)
         result.append(

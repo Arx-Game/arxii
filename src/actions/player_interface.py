@@ -95,7 +95,7 @@ from world.areas.positioning.constants import CreatureTraversal
 from world.checks.text import card_text
 from world.magic.models import CharacterTechnique, FuryTier
 from world.magic.specialization.services import ALT_RESONANCE_UNSET, SHEET_UNSET
-from world.mechanics.services import get_available_actions
+from world.mechanics.services import attach_check_cards, get_available_actions
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -187,6 +187,8 @@ def dispatch_player_action(
     if ref.backend == ActionBackend.CHALLENGE:
         avail = _find_available_action_for_ref(character, ref)
         if from_telnet:
+            # The confirmation reads the card, so it is built for this one match.
+            attach_check_cards(character, [avail], character.db_location)
             confirmation = _telnet_challenge_confirmation(sheet, avail)
             if confirmation is not None:
                 return confirmation
@@ -548,7 +550,7 @@ def _maybe_resolve_scene_round(ctx: RoundContext | None) -> None:
         maybe_resolve_scene_round(ctx.scene_round)
 
 
-def get_player_actions(character: ObjectDB) -> list[PlayerAction]:
+def get_player_actions(character: ObjectDB, *, with_cards: bool = True) -> list[PlayerAction]:
     """Return all available ``PlayerAction`` descriptors for *character*.
 
     Merges the challenge, combat, and registry backends into a single homogeneous
@@ -570,6 +572,9 @@ def get_player_actions(character: ObjectDB) -> list[PlayerAction]:
         character: The character's ``ObjectDB`` instance (the game object, not
             ``CharacterSheet``).  The character's ``db_location`` is used to look
             up active challenges.
+        with_cards: Build each challenge entry's ``check_card`` and put the roll's
+            difficulty word on stunt entries. A caller that only matches an entry, and
+            shows none of that, passes False and reads nothing for cards.
 
     Returns:
         A list of ``PlayerAction`` instances sorted by backend then by their
@@ -584,11 +589,11 @@ def get_player_actions(character: ObjectDB) -> list[PlayerAction]:
     sheet = _get_character_sheet(character)
     ctx = get_active_round_context(sheet) if sheet is not None else None
 
-    actions.extend(_challenge_actions(character))
+    actions.extend(_challenge_actions(character, with_cards=with_cards))
     actions.extend(_combat_actions(character, ctx=ctx))
     actions.extend(_clash_contribution_actions(character, ctx=ctx))
     actions.extend(_scene_actions(character))
-    actions.extend(_positioning_actions(character))
+    actions.extend(_positioning_actions(character, with_cards=with_cards))
     actions.extend(_set_the_stage_actions(character))
     actions.extend(_gm_place_in_position_actions(character))
     actions.extend(_battle_staging_actions(character))
@@ -616,13 +621,13 @@ def get_player_actions(character: ObjectDB) -> list[PlayerAction]:
 # ---------------------------------------------------------------------------
 
 
-def _challenge_actions(character: ObjectDB) -> list[PlayerAction]:
+def _challenge_actions(character: ObjectDB, *, with_cards: bool = False) -> list[PlayerAction]:
     """Adapt ``AvailableAction`` list from the mechanics service into ``PlayerAction``s."""
     location = character.db_location  # ObjectDB.db_location (FK)
     if location is None:
         return []
 
-    available = get_available_actions(character, location)
+    available = get_available_actions(character, location, with_cards=with_cards)
     result: list[PlayerAction] = []
 
     for avail in available:
@@ -1316,7 +1321,7 @@ def _find_combat_player_action_for_ref(character: ObjectDB, ref: ActionRef) -> P
     # Calls get_player_actions (which also computes challenge actions via _challenge_actions).
     # The redundant challenge computation on this dispatch path is acceptable; flag if it
     # becomes a measurable bottleneck.
-    all_actions = get_player_actions(character)
+    all_actions = get_player_actions(character, with_cards=False)
     for action in all_actions:
         if action.backend == ActionBackend.COMBAT and action.ref.technique_id == ref.technique_id:
             return action
@@ -1488,23 +1493,25 @@ def _pass_entry(  # noqa: PLR0913 - the list's shared refusal state rides along
     return [entry]
 
 
-def _stunt_entries(character: ObjectDB, move_met: bool, move_reason: str) -> list[PlayerAction]:
+def _stunt_entries(
+    character: ObjectDB, move_met: bool, move_reason: str, *, with_cards: bool = False
+) -> list[PlayerAction]:
     """One "<Feature> to <Place>" entry per stunt she could make from her place (#4675).
 
     Read from ``stunts.stunt_options``: nothing when no feature in her place pairs with a
-    capability she holds. The note names the capability she qualifies with and the roll's
-    difficulty word with its rank gap.
+    capability she holds. The note names the capability she qualifies with and, when
+    ``with_cards``, the roll's difficulty word with its rank gap.
     A stunt costs one hop, so it carries the step's refusal (``move_met``/``move_reason``).
     """
     from world.areas.positioning.stunts import stunt_options  # noqa: PLC0415
 
     entries = []
-    for option in stunt_options(character):
+    for option in stunt_options(character, with_cards=with_cards):
         approach = option.approach
         capability_name = approach.application.capability.name
         card = option.check_card
         description = capability_name
-        if card.difficulty_word is not None and card.rank_gap is not None:
+        if card is not None and card.difficulty_word is not None and card.rank_gap is not None:
             description = f"{capability_name} · {card.difficulty_word} ({card.rank_gap:+d})"
         entries.append(
             PlayerAction(
@@ -1707,7 +1714,7 @@ def _gated_position_entries(current: Position, context: _PositionMoveContext) ->
     return result
 
 
-def _positioning_actions(character: ObjectDB) -> list[PlayerAction]:
+def _positioning_actions(character: ObjectDB, *, with_cards: bool = False) -> list[PlayerAction]:
     """Surface a move_to_position ``PlayerAction`` for each directly adjacent open position.
 
     "Directly adjacent" means a single-hop edge a walker can cross
@@ -1789,7 +1796,7 @@ def _positioning_actions(character: ObjectDB) -> list[PlayerAction]:
     }
     result.extend(_blink_entries(character, walkable, move_context))
 
-    result.extend(_stunt_entries(character, move_met, move_reason))
+    result.extend(_stunt_entries(character, move_met, move_reason, with_cards=with_cards))
     return result
 
 

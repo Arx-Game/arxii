@@ -25,5 +25,5 @@ class StuntOption:
     destination: Position
     approach: ChallengeApproach
     capability_value: int
-    check_card: CheckCard
+    check_card: CheckCard | None
     capability_source: CapabilitySource
