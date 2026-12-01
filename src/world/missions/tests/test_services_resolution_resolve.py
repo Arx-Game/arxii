@@ -224,8 +224,8 @@ class ResolveCheckOptionTests(TestCase):
             is_random_set=True,
         )
 
-    def test_random_set_emits_roulette_with_candidate_faces(self) -> None:
-        # #933: the wheel faces are the candidate consequences, weighted by the
+    def test_random_set_delivers_the_wheel_with_candidate_rows(self) -> None:
+        # #933: the wheel rows are the candidate consequences, weighted by the
         # candidate's selection weight, landing on the chosen candidate.
         outcome = CheckOutcomeFactory(name="RouletteFail", success_level=-1)
         route = self._random_route(outcome)
@@ -237,18 +237,21 @@ class ResolveCheckOptionTests(TestCase):
         MissionOptionRouteCandidateFactory(
             route=route, target_node=self.node_b, weight=1, consequence=prison
         )
-        theater = "world.missions.services.resolution.maybe_emit_resolution_theater"
-        with force_check_outcome(outcome), patch(theater) as emit:
+        wheel = "world.missions.services.resolution.deliver_wheel"
+        with force_check_outcome(outcome), patch(wheel) as deliver:
             deed = resolve_option(self.instance, self.entry, self.check_option, self.actor)
 
-        emit.assert_called_once()
-        kwargs = emit.call_args.kwargs
-        faces = kwargs["consequences"]
-        self.assertEqual({f.label for f in faces}, {"Death", "Imprisonment"})
-        self.assertEqual({f.weight for f in faces}, {3, 1})  # candidate weights
+        deliver.assert_called_once()
+        kwargs = deliver.call_args.kwargs
+        rows = kwargs["rows"]
+        self.assertEqual({row.label for row in rows}, {"Death", "Imprisonment"})
+        self.assertEqual({row.weight for row in rows}, {3, 1})  # candidate weights
         self.assertEqual(kwargs["selected"].label, deed.route_candidate.consequence.label)
+        self.assertIsNone(kwargs["check_result"])
+        self.assertEqual(kwargs["landed_outcome"], outcome)
+        self.assertEqual(kwargs["roller"], self.actor.character.character)
 
-    def test_single_candidate_does_not_spin(self) -> None:
+    def test_single_candidate_passes_one_row(self) -> None:
         outcome = CheckOutcomeFactory(name="RouletteSolo", success_level=-1)
         route = self._random_route(outcome)
         MissionOptionRouteCandidateFactory(
@@ -257,17 +260,18 @@ class ResolveCheckOptionTests(TestCase):
             weight=1,
             consequence=ConsequenceFactory(outcome_tier=outcome),
         )
-        theater = "world.missions.services.resolution.maybe_emit_resolution_theater"
-        with force_check_outcome(outcome), patch(theater) as emit:
+        wheel = "world.missions.services.resolution.deliver_wheel"
+        with force_check_outcome(outcome), patch(wheel) as deliver:
             resolve_option(self.instance, self.entry, self.check_option, self.actor)
 
-        emit.assert_not_called()
+        deliver.assert_called_once()
+        self.assertEqual(len(deliver.call_args.kwargs["rows"]), 1)
 
-    def test_non_random_route_does_not_spin(self) -> None:
-        theater = "world.missions.services.resolution.maybe_emit_resolution_theater"
-        with force_check_outcome(self.success), patch(theater) as emit:
+    def test_non_random_route_delivers_no_wheel(self) -> None:
+        wheel = "world.missions.services.resolution.deliver_wheel"
+        with force_check_outcome(self.success), patch(wheel) as deliver:
             resolve_option(self.instance, self.entry, self.check_option, self.actor)
-        emit.assert_not_called()
+        deliver.assert_not_called()
 
 
 class ResolveChallengeOptionTests(TestCase):

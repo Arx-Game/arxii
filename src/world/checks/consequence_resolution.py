@@ -13,6 +13,7 @@ from world.checks.display import hidden_consequence_ids
 from world.checks.models import Consequence
 from world.checks.outcome_utils import filter_character_loss, select_weighted
 from world.checks.services import perform_check
+from world.checks.theater import deliver_wheel
 from world.checks.types import PendingResolution
 from world.mechanics.types import AppliedEffect
 
@@ -23,6 +24,7 @@ if TYPE_CHECKING:
     from actions.types import WeightedConsequence
     from world.checks.models import CheckType
     from world.checks.types import CheckResult, ExtraTraitTerm, ResolutionContext
+    from world.scenes.models import Interaction
     from world.traits.models import CheckOutcome
 
 
@@ -34,11 +36,15 @@ def select_consequence(  # noqa: PLR0913 - keyword-only extra_traits mirrors per
     extra_modifiers: int = 0,
     *,
     extra_traits: Sequence[ExtraTraitTerm] = (),
+    interaction: Interaction | None = None,
 ) -> PendingResolution:
     """Perform a check, then select a consequence from the pool with the roll's result.
 
     Does NOT apply any effects. Returns an intermediate result that can be
     inspected, modified (future: rerolled), or applied.
+
+    The draw is delivered through ``deliver_wheel``: to whoever ``interaction`` reaches, or
+    to ``character`` alone when no Interaction is given.
 
     The caller assembles the consequence list; this function does not know
     about challenge templates, approaches, or any domain-specific structure.
@@ -48,7 +54,24 @@ def select_consequence(  # noqa: PLR0913 - keyword-only extra_traits mirrors per
     check_result = perform_check(
         character, check_type, target_difficulty, extra_modifiers, extra_traits=extra_traits
     )
-    return select_consequence_from_result(character, check_result, consequences)
+    pending = select_consequence_from_result(character, check_result, consequences)
+    landed = pending.check_result.outcome
+    if check_type is not None:
+        title = str(check_type.name)
+    else:
+        title = str(landed.name) if landed is not None else ""
+    deliver_wheel(
+        title=title,
+        check_result=pending.check_result,
+        rows=pending.rows,
+        selected=pending.selected_consequence,
+        landed_outcome=landed,
+        hidden_ids=pending.hidden_ids,
+        roller=character,
+        interaction=interaction,
+        location=character.location,
+    )
+    return pending
 
 
 def select_consequence_from_result(

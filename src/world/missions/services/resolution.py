@@ -71,7 +71,7 @@ from world.areas.services import area_subtree_pks
 from world.checks.models import Consequence
 from world.checks.outcome_utils import select_weighted
 from world.checks.services import compute_obstacle_rating, difficulty_points, perform_check
-from world.checks.theater import maybe_emit_resolution_theater
+from world.checks.theater import deliver_wheel
 from world.checks.types import CheckResult, ResolutionContext
 from world.covenants.mentorship import effective_combat_level
 from world.magic.constants import KindlingActKind
@@ -483,44 +483,45 @@ def _route_next_node(
     return route.target_node, None
 
 
-_MIN_ROULETTE_FACES = 2  # a wheel needs at least two faces to be worth spinning
-
-
 def _emit_candidate_roulette(
     character: ObjectDB,
     route: MissionOptionRoute,
     chosen: MissionOptionRouteCandidate,
     title: str,
 ) -> None:
-    """Reveal a random-set draw on the roller's roulette wheel (#933).
+    """Deliver a random-set draw through the one wheel function (#933).
 
-    Faces are the candidates that resolve to a consequence (the candidate's
-    own, else the route's), weighted by each candidate's selection weight; the
-    wheel lands on the chosen candidate. Reuses the #924 theater seam, which
-    fires only when a face carries real stakes (character_loss / theater) — so
-    routine random sets stay quiet, and the canonical mission-failure reveal
-    (Death flickering to Imprisonment) lights up.
+    The rows are the candidates that resolve to a consequence (the candidate's own, else the
+    route's), each weighted by its candidate's selection weight, and the wheel lands on the
+    chosen candidate's row. There is no roll, so the wheel has no check result and lands on
+    the chosen row's outcome. It reaches the roller alone.
     """
-    faces: list[Consequence] = []
-    selected: Consequence | None = None
+    from actions.types import WeightedConsequence  # noqa: PLC0415
+
+    rows: list[WeightedConsequence] = []
+    selected: WeightedConsequence | None = None
     for candidate in route.candidates.select_related("consequence__outcome_tier").all():
         conseq = candidate.consequence or route.consequence
         if conseq is None or conseq.outcome_tier_id is None:
-            continue  # no tier to render a face for; skip it
-        face = Consequence(
-            outcome_tier=conseq.outcome_tier,
-            label=conseq.label,
+            continue  # no tier to render a row for; skip it
+        row = WeightedConsequence(
+            consequence=conseq,
             weight=candidate.weight,
             character_loss=conseq.character_loss,
-            theater=conseq.theater,
         )
-        faces.append(face)
+        rows.append(row)
         if candidate.pk == chosen.pk:
-            selected = face
-    if selected is None or len(faces) < _MIN_ROULETTE_FACES:  # nothing to spin
+            selected = row
+    if selected is None:
         return
-    maybe_emit_resolution_theater(
-        character=character, title=title, consequences=faces, selected=selected
+    deliver_wheel(
+        title=title,
+        check_result=None,
+        rows=rows,
+        selected=selected,
+        landed_outcome=selected.outcome_tier,
+        roller=character,
+        location=character.location,
     )
 
 
@@ -949,7 +950,7 @@ def _route_graded_outcome(  # noqa: PLR0913
     # (it always advances, so it is never the terminal route).
     if candidate is not None:
         emit_candidate_rewards(instance, candidate, deed)
-        # #933: spin the candidate draw on the roller's wheel (theater self-gates).
+        # #933: deliver the candidate draw through the one wheel function.
         _emit_candidate_roulette(character, route, candidate, instance.template.name)
     if is_terminal:
         # Phase 5b.0: emit the terminal route's authored reward lines. The gate

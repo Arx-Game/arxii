@@ -1210,6 +1210,16 @@ def _send_changed_frame(objects: Iterable[ObjectDB], frame: dict[str, int | None
         obj.msg(**{WebsocketMessageType.INTERACTION_CHANGED.value: ((), frame)})
 
 
+def _delivery_location(
+    interaction: Interaction,
+    location: ObjectDB | None,  # noqa: OBJECTDB_PARAM - any room may host a delivery
+) -> ObjectDB | None:  # noqa: OBJECTDB_PARAM - the room's own object
+    """``location`` when given, else the room the writer persona's character is in."""
+    if location is None:
+        return interaction.persona.character_sheet.character.location
+    return location
+
+
 def push_interaction(
     interaction: Interaction,
     *,
@@ -1245,8 +1255,7 @@ def push_interaction(
     skipped when none is available.
     """
     persona = interaction.persona
-    if location is None:
-        location = persona.character_sheet.character.location
+    location = _delivery_location(interaction, location)
 
     # Use passed IDs if available; otherwise fall back to querying. Resolved before
     # the receiver_scoped decision (#3807) since MUTTER needs to know whether any
@@ -1354,9 +1363,11 @@ def outcome_recipients(
 
     A receiver-scoped row (whisper, a mutter with receivers, place-scoped, or any
     non-default visibility) reaches its writer's character and its receivers whatever
-    ``location`` is. Any other row reaches ``location.contents``, or nobody when
-    ``location`` is ``None``. This is the audience ``push_interaction`` delivers to.
+    ``location`` is. Any other row reaches ``location.contents``, where ``location``
+    defaults to the room the writer's character is in, or nobody when neither resolves.
+    This is the audience ``push_interaction`` delivers to.
     """
+    location = _delivery_location(interaction, location)
     r_ids, r_chars = _query_receivers(interaction)
     _scoped, audience = _delivery_audience(
         interaction, receiver_characters=r_chars, receiver_ids=r_ids
@@ -1386,7 +1397,8 @@ def send_outcome_text_to_non_web(
     ``complete_encounter`` pushes immediately after it). Recipients are exactly the
     objects ``push_interaction`` reaches: a receiver-scoped row reaches its writer +
     receiver characters regardless of ``location``; any other row reaches
-    ``location.contents``, or nobody when ``location`` is ``None``. Webclient
+    ``location.contents`` (the writer's room when ``location`` is ``None``), or nobody when
+    neither resolves. Webclient
     sessions are skipped (``non_web_sessions``), so nothing reaches a web session
     twice.
     """

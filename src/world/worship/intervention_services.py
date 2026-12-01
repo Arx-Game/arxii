@@ -219,21 +219,20 @@ def _draw(  # noqa: PLR0913 - the draw's whole context is keyword data
     praying: CharacterSheet,
     lands_on: CharacterSheet,
     apply: bool,
-    wheel: bool,
     scene: Scene | None,
 ) -> tuple[Consequence | None, tuple[str, ...]]:
     """Draw one row of the being's pool for ``outcome`` from the roll's own result, no second
     roll, and apply it to ``lands_on`` when ``apply``. Returns the drawn consequence (None when
     the pool has no row for the tier) and the lines of what it did.
 
-    The resolution wheel shows every row of the tier to the one praying when ``wheel`` and
-    there is more than one, since ``select_consequence_from_result`` never emits it.
+    The draw is delivered through ``deliver_wheel`` to the one praying, with the tier's rows
+    and the drawn row.
     """
     from world.checks.consequence_resolution import (  # noqa: PLC0415
         apply_resolution,
         select_consequence_from_result,
     )
-    from world.checks.theater import maybe_emit_resolution_theater  # noqa: PLC0415
+    from world.checks.theater import deliver_wheel  # noqa: PLC0415
     from world.checks.types import ResolutionContext  # noqa: PLC0415
 
     rows = _pool_rows(being.intervention_pool, outcome)
@@ -244,12 +243,15 @@ def _draw(  # noqa: PLR0913 - the draw's whole context is keyword data
         check_result = dataclasses.replace(check_result, outcome=outcome)
     pending = select_consequence_from_result(lands_on.character, check_result, rows)
     drawn = pending.selected_consequence.consequence
-    maybe_emit_resolution_theater(
-        character=praying.character,
+    deliver_wheel(
         title=_SIGN_WHEEL_TITLE.format(being=being.name),
-        consequences=[row.consequence for row in rows],
-        selected=drawn,
-        force=wheel and len(rows) > 1,
+        check_result=pending.check_result,
+        rows=pending.rows,
+        selected=pending.selected_consequence,
+        landed_outcome=pending.check_result.outcome,
+        hidden_ids=pending.hidden_ids,
+        roller=praying.character,
+        location=praying.character.location,
     )
     if not apply:
         return drawn, ()
@@ -437,8 +439,8 @@ def _answer(  # noqa: PLR0913 - the roll's whole context, keyword-only
     answer drawn, its visible effects, whether favor is spent).
 
     A rescue or better brings the best miracle the roll qualifies for, else a lesser answer
-    drawn from the Partial Success rows. A lesser answer lands on the one in danger and spins the
-    wheel; a backfire lands on the one praying; a Failure draws only its sign and applies nothing.
+    drawn from the Partial Success rows. A lesser answer lands on the one in danger; a backfire
+    lands on the one praying; a Failure draws only its sign and applies nothing.
     """
     if level >= RESCUE_LEVEL:
         candidates = _candidate_miracles(
@@ -473,7 +475,6 @@ def _answer(  # noqa: PLR0913 - the roll's whole context, keyword-only
             praying=praying,
             lands_on=target,
             apply=True,
-            wheel=True,
             scene=scene,
         )
         return None, drawn, effects, False
@@ -486,7 +487,6 @@ def _answer(  # noqa: PLR0913 - the roll's whole context, keyword-only
         praying=praying,
         lands_on=target if lesser else praying,
         apply=applies,
-        wheel=lesser,
         scene=scene,
     )
     return None, drawn, effects if applies else (), False

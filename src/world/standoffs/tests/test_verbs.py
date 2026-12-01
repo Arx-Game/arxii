@@ -538,27 +538,27 @@ class TermsTheaterTests(VerbBase):
         super().setUp()
         self.terms = StandoffTermsFactory(effect=TermsEffect.PASS)
 
-    def _assert_emitted(self, level: int) -> None:
-        theater = "world.standoffs.services.verbs.maybe_emit_resolution_theater"
-        faces = "world.standoffs.services.verbs.check_outcome_faces"
+    def _assert_delivered(self, level: int) -> None:
+        wheel = "world.standoffs.services.verbs.deliver_wheel"
         with (
             patch(CHECK, return_value=forced(level)) as roll,
-            patch(faces, return_value=(["face"], "picked")) as built,
-            patch(theater) as emit,
-            self.captureOnCommitCallbacks(execute=True),
+            patch(wheel) as deliver,
         ):
             standoff_terms(self.participant, self.group, self.terms)
-        built.assert_called_once_with(roll.return_value)
-        emit.assert_called_once_with(
-            character=self.participant.character_sheet.character,
+        character = self.participant.character_sheet.character
+        deliver.assert_called_once_with(
             title=self.terms.name,
-            consequences=["face"],
-            selected="picked",
-            force=True,
+            check_result=roll.return_value,
+            rows=(),
+            selected=None,
+            landed_outcome=roll.return_value.outcome,
+            roller=character,
+            location=character.location,
+            is_social_action=True,
         )
 
-    def test_the_terms_roll_emits_the_success_wheel(self) -> None:
-        self._assert_emitted(1)
+    def test_the_terms_roll_delivers_the_success_wheel(self) -> None:
+        self._assert_delivered(1)
 
-    def test_a_refused_terms_roll_emits_the_wheel_too(self) -> None:
-        self._assert_emitted(-1)
+    def test_a_refused_terms_roll_delivers_the_wheel_too(self) -> None:
+        self._assert_delivered(-1)

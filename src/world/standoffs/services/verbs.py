@@ -9,7 +9,6 @@ group, matching ``end_standoff_into_fight``.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from functools import partial
 import random
 from typing import TYPE_CHECKING
 
@@ -22,7 +21,7 @@ from world.checks.services import (
     perform_check,
 )
 from world.checks.social_target import DriveHit, SocialDifficulty, social_target_difficulty
-from world.checks.theater import check_outcome_faces, maybe_emit_resolution_theater
+from world.checks.theater import deliver_wheel
 from world.combat.constants import (
     DEMORALIZE_MORALE_PER_LEVEL,
     MINDLESS_MORALE_RESISTANCE,
@@ -881,16 +880,15 @@ def standoff_terms(
     if result.outcome is None:
         return _refuse(_MSG_UNCONFIGURED)
     _share_shifting_angles(group, sheet, set())
-    faces, selected = check_outcome_faces(result)
-    transaction.on_commit(
-        partial(
-            maybe_emit_resolution_theater,
-            character=sheet.character,
-            title=terms.name,
-            consequences=faces,
-            selected=selected,
-            force=True,
-        )
+    deliver_wheel(
+        title=terms.name,
+        check_result=result,
+        rows=(),
+        selected=None,
+        landed_outcome=result.outcome,
+        roller=sheet.character,
+        location=sheet.character.location,
+        is_social_action=True,
     )
     tier = result.success_level
     if tier < 0:
