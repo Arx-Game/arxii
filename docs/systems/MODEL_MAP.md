@@ -1545,6 +1545,7 @@
 **Pointed to by:**
   - stage_visits <- character_creation.DraftStageVisit
   - markings <- character_creation.DraftMarking
+  - striking_features <- character_creation.DraftStrikingFeature
   - application <- character_creation.DraftApplication
   - house_claim <- societies.HouseClaim
 
@@ -1591,10 +1592,18 @@
 ### DraftMarking
 **Foreign Keys:**
   - draft -> character_creation.CharacterDraft [FK]
+**Pointed to by:**
+  - striking_features <- character_creation.DraftStrikingFeature
 
 ### DraftStageVisit
 **Foreign Keys:**
   - draft -> character_creation.CharacterDraft [FK]
+
+### DraftStrikingFeature
+**Foreign Keys:**
+  - draft -> character_creation.CharacterDraft [FK]
+  - trait -> forms.FormTrait [FK] (nullable)
+  - marking -> character_creation.DraftMarking [FK] (nullable)
 
 ### EnemyReason
 **Foreign Keys:**
@@ -1713,7 +1722,6 @@
 - `finalize_magic_data(draft: 'CharacterDraft', sheet: 'CharacterSheet') -> 'None' - Give the new character its magic from the draft's picks (``provision_magic``, #4224).`
 - `first_journal_offered(draft: 'CharacterDraft') -> 'bool' - The First Journal is offered to an Arx start; anyone else writes one in play.`
 - `get_accessible_starting_areas(account: 'AbstractBaseUser | AnonymousUser') -> 'QuerySet' - Get all starting areas accessible to an account.`
-- `opened_feature_traits(draft_data: 'dict') -> 'set[str]' - The names of the trait rows this draft has made distinctive (#3739).`
 - `origin_story_state_for(*, has_slots: 'bool', has_prose: 'bool') -> 'OriginStoryState' - The origin story's state from whether answers and a Background exist (#2478, #5206).`
 - `picked_offer_ids(draft: 'CharacterDraft') -> 'set[int]' - Every offer id the draft's distinction picks name.`
 - `planned_introductions(draft: 'CharacterDraft', *, fallback_name: 'str') -> 'list[PlannedIntroduction]' - The Introductions a draft answered, as the white journals finalize writes (#3621).`
@@ -4233,8 +4241,6 @@
   - distinction -> distinctions.Distinction [FK]
   - secret -> secrets.Secret [FK] (nullable)
   - from_glimpse -> magic.CharacterAura [FK] (nullable)
-  - feature_trait -> forms.FormTrait [FK] (nullable)
-  - feature_marking -> forms.FormMarking [FK] (nullable)
 **Pointed to by:**
   - modifier_sources <- mechanics.ModifierSource
   - resonance_grants <- magic.ResonanceGrant
@@ -4337,7 +4343,7 @@
 - `create_sheet_update_request(character_sheet: 'CharacterSheet', request_type: 'str', *, justification: 'str', target_distinction: 'Distinction | None' = None, target_character_distinction: 'CharacterDistinction | None' = None, submitted_by: 'object | None' = None, origin: 'str' = DistinctionOrigin.UNLOCK_PURCHASE) -> 'SheetUpdateRequest' - Create a PENDING SheetUpdateRequest.`
 - `delete_character_distinction(character_distinction: 'CharacterDistinction') -> 'None' - Tear a held distinction down and delete the row, reconciling what hangs off it.`
 - `deny_sheet_update_request(request: 'SheetUpdateRequest', gm_account: 'object') -> 'None' - Deny a PENDING SheetUpdateRequest. No XP debit, no change.`
-- `grant_distinction(character: 'CharacterSheet', distinction: 'Distinction', *, origin: 'str', rank: 'int | None' = None, source_description: 'str' = '', feature_trait: 'FormTrait | None' = None, feature_marking: 'FormMarking | None' = None) -> 'CharacterDistinction' - Grant a Distinction, or rank one up, through the single acquisition seam (#2037).`
+- `grant_distinction(character: 'CharacterSheet', distinction: 'Distinction', *, origin: 'str', rank: 'int | None' = None, source_description: 'str' = '') -> 'CharacterDistinction' - Grant a Distinction, or rank one up, through the single acquisition seam (#2037).`
 - `mint_distinction_secret(character_distinction: 'CharacterDistinction', *, level: 'int | None' = None, provenance: 'str' = SecretProvenance.GM_AUTHORED, author_persona: 'Persona | None' = None, content: 'str' = '') -> 'Secret' - Relocate a distinction into a Secret, returning it (#1334).`
 - `remove_distinction(character_distinction: 'CharacterDistinction', *, sheet_update_request: 'SheetUpdateRequest') -> 'None' - Remove a CharacterDistinction, reconciling all dependent systems.`
 - `set_secret_distinctions(secret: 'Secret', chosen: 'Iterable[CharacterDistinction]') -> 'tuple[int, int]' - Link exactly ``chosen`` of the subject's held distinctions to ``secret`` (#4528).`
@@ -4632,7 +4638,7 @@
 **Foreign Keys:**
   - form -> forms.CharacterForm [FK]
 **Pointed to by:**
-  - feature_distinctions <- distinctions.CharacterDistinction
+  - modifier_sources <- mechanics.ModifierSource
 
 ### FormTrait
 **Foreign Keys:**
@@ -4640,7 +4646,8 @@
   - unnatural_option -> forms.FormTraitOption [FK] (nullable)
 **Pointed to by:**
   - kinsperson_values <- roster.KinspersonTraitValue
-  - feature_distinctions <- distinctions.CharacterDistinction
+  - modifier_sources <- mechanics.ModifierSource
+  - draft_striking_features <- character_creation.DraftStrikingFeature
   - options <- forms.FormTraitOption
   - species_links <- forms.SpeciesFormTrait
   - character_values <- forms.CharacterFormValue
@@ -4703,6 +4710,7 @@
 - `calculate_weight(height_inches: 'int', build: 'Build') -> 'int' - Calculate weight in pounds from height and build.`
 - `change_appearance(character: 'Any', trait: 'FormTrait', new_option: 'FormTraitOption', *, persona: 'Persona', descriptor: 'str | None' = None, note: 'str' = '', actor_persona: 'Persona | None' = None, blend: 'bool' = False) -> 'CharacterFormValue' - Cosmetically edit one trait of the character's real form (hair dye, restyle).`
 - `create_true_form(character: 'Any', selections: 'dict[FormTrait, FormTraitOption]') -> 'CharacterForm' - Create the true form for a character during character creation.`
+- `described_value(value: 'str', description: 'str') -> 'str' - A trait's value with the player's description after it in brackets (#5283).`
 - `get_apparent_build(character: 'Any') -> 'Build | None' - Get the apparent build for a character.`
 - `get_apparent_form(character: 'Any') -> 'dict[FormTrait, FormTraitOption]' - Get the apparent form for a character, combining active form with temporaries.`
 - `get_apparent_height(character: 'Any') -> 'tuple[int, HeightBand | None]' - Get the apparent height for a character including trait modifiers.`
@@ -7830,6 +7838,8 @@
   - distinction_effect -> distinctions.DistinctionEffect [FK] (nullable)
   - character_distinction -> distinctions.CharacterDistinction [FK] (nullable)
   - form_combat_profile -> forms.FormCombatProfile [FK] (nullable)
+  - feature_trait -> forms.FormTrait [FK] (nullable)
+  - feature_marking -> forms.FormMarking [FK] (nullable)
 **Pointed to by:**
   - modifiers <- mechanics.CharacterModifier
   - granted_techniques <- magic.CharacterTechnique
@@ -8041,6 +8051,7 @@
 - `trait_modifiers_for_sheet(character_sheet: 'CharacterSheet', traits: 'Iterable[Trait]') -> 'dict[int, int]' - ``trait.pk`` to the modifier a roll on that stat or skill gets, for the sheet.`
 - `update_distinction_rank(character_distinction: 'CharacterDistinction') -> 'None' - Update CharacterModifier values when rank changes.`
 - `value_held_effects(held: 'Sequence[HeldEffect]', *, level: 'int | None', value_table: 'ValueTable | None', derived_reader: 'DerivedAmountReader') -> 'HeldEffectsValuation' - Value one target's held distinction effects as a roll does (#5206).`
+- `visible_feature_modifiers(character, modifiers: 'list') -> 'list' - Drop the rows a covered feature grants (#3739, #5283): a hidden feature gives no bonus.`
 - `volatile_object_property(target: 'ObjectDB') -> 'ObjectProperty | None' - Return the ``ObjectProperty`` making *target* volatile (detonatable), or None.`
 - `vow_stat_scaling_bonus(sheet: 'object', target: 'ModifierTarget') -> 'int' - Sum the vow-driven stat scaling across engaged PRIMARY roles (#2022).`
 - `worn_quality_aggregate(rows: 'Iterable[object]') -> 'Decimal' - Sum (item_quality_multiplier × attachment_quality_multiplier) over worn rows.`

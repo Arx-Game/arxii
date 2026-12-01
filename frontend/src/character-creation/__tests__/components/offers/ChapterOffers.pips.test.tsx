@@ -34,7 +34,6 @@ function career(offerId: number, distinctionId: number, name: string): VisibleOf
     held: false,
     first_look: false,
     effect_line: '',
-    cg_max_rank: 0,
   } as unknown as VisibleOffer;
 }
 
@@ -63,8 +62,6 @@ function entry(distinctionId: number, offerId: number, rank: number): DraftDisti
     offer_ids: [offerId],
     sources: ['Past Careers'],
     arrivals: ['choice'],
-    feature_trait: '',
-    feature_marking: 0,
   } as DraftDistinctionEntry;
 }
 
@@ -102,9 +99,7 @@ describe('career-point pips', () => {
     renderGrid(7);
     const sailor = screen.getByRole('group', { name: 'Sailor' });
     await user.click(within(sailor).getByRole('button', { name: 'Sailor, rank 4' }));
-    expect(syncMutate).toHaveBeenLastCalledWith([
-      { id: 41, rank: 4, offer_id: 401, feature_trait: '', feature_marking: 0 },
-    ]);
+    expect(syncMutate).toHaveBeenLastCalledWith([{ id: 41, rank: 4, offer_id: 401 }]);
     await user.click(within(sailor).getByRole('button', { name: 'Sailor, rank 2' }));
     expect(syncMutate).toHaveBeenLastCalledWith([]);
   });

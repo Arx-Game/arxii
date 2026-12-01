@@ -6,7 +6,11 @@ from django.db import models
 from django.db.models import QuerySet
 import django_filters
 
-from world.character_creation.models import CGExplanation, DraftMarking
+from world.character_creation.models import (
+    CGExplanation,
+    DraftMarking,
+    DraftStrikingFeature,
+)
 from world.character_sheets.models import Gender, Pronouns
 from world.classes.models import Path
 from world.covenants.models import CombatStyle
@@ -193,6 +197,16 @@ class DraftMarkingFilter(django_filters.FilterSet):
     class Meta:
         model = DraftMarking
         fields = ["kind", "body_region"]
+
+
+class DraftStrikingFeatureFilter(django_filters.FilterSet):
+    """Filters for the CG draft striking-features endpoint (#5283)."""
+
+    class Meta:
+        model = DraftStrikingFeature
+        # No filter by draft: the list is already the requester's own draft's rows, and
+        # a draft id would only tell a caller whether that draft exists.
+        fields = ["quality"]
 
 
 class CGCopyFilter(django_filters.FilterSet):

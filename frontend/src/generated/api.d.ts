@@ -3576,6 +3576,84 @@ export interface paths {
     patch: operations['character_creation_draft_markings_partial_update'];
     trace?: never;
   };
+  '/api/character-creation/draft-striking-features/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * @description CRUD for the requester's own draft's striking features (#5283).
+     *
+     *     A row is a quality (Alluring, Menacing, Majestic) on one feature: a form trait or
+     *     one of the draft's markings. Rows are scoped to the requesting account's draft and
+     *     ``draft`` is never client-supplied, as with ``DraftMarkingViewSet``. A change of
+     *     feature or quality is one PATCH. The description is not written here: a trait's is
+     *     saved through the draft and a marking's through the marking.
+     */
+    get: operations['character_creation_draft_striking_features_list'];
+    put?: never;
+    /** @description Refuse a row when the account has no draft, before the serializer reads one. */
+    post: operations['character_creation_draft_striking_features_create'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/character-creation/draft-striking-features/{id}/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * @description CRUD for the requester's own draft's striking features (#5283).
+     *
+     *     A row is a quality (Alluring, Menacing, Majestic) on one feature: a form trait or
+     *     one of the draft's markings. Rows are scoped to the requesting account's draft and
+     *     ``draft`` is never client-supplied, as with ``DraftMarkingViewSet``. A change of
+     *     feature or quality is one PATCH. The description is not written here: a trait's is
+     *     saved through the draft and a marking's through the marking.
+     */
+    get: operations['character_creation_draft_striking_features_retrieve'];
+    /**
+     * @description CRUD for the requester's own draft's striking features (#5283).
+     *
+     *     A row is a quality (Alluring, Menacing, Majestic) on one feature: a form trait or
+     *     one of the draft's markings. Rows are scoped to the requesting account's draft and
+     *     ``draft`` is never client-supplied, as with ``DraftMarkingViewSet``. A change of
+     *     feature or quality is one PATCH. The description is not written here: a trait's is
+     *     saved through the draft and a marking's through the marking.
+     */
+    put: operations['character_creation_draft_striking_features_update'];
+    post?: never;
+    /**
+     * @description CRUD for the requester's own draft's striking features (#5283).
+     *
+     *     A row is a quality (Alluring, Menacing, Majestic) on one feature: a form trait or
+     *     one of the draft's markings. Rows are scoped to the requesting account's draft and
+     *     ``draft`` is never client-supplied, as with ``DraftMarkingViewSet``. A change of
+     *     feature or quality is one PATCH. The description is not written here: a trait's is
+     *     saved through the draft and a marking's through the marking.
+     */
+    delete: operations['character_creation_draft_striking_features_destroy'];
+    options?: never;
+    head?: never;
+    /**
+     * @description CRUD for the requester's own draft's striking features (#5283).
+     *
+     *     A row is a quality (Alluring, Menacing, Majestic) on one feature: a form trait or
+     *     one of the draft's markings. Rows are scoped to the requesting account's draft and
+     *     ``draft`` is never client-supplied, as with ``DraftMarkingViewSet``. A change of
+     *     feature or quality is one PATCH. The description is not written here: a trait's is
+     *     saved through the draft and a marking's through the marking.
+     */
+    patch: operations['character_creation_draft_striking_features_partial_update'];
+    trace?: never;
+  };
   '/api/character-creation/drafts/': {
     parameters: {
       query?: never;
@@ -5158,7 +5236,7 @@ export interface paths {
     delete?: never;
     options?: never;
     head?: never;
-    /** @description Remove a marking; a per-feature distinction aimed at it goes with it. */
+    /** @description Remove a marking; a striking feature on it goes with it (#5283). */
     patch: operations['character_sheets_staff_marking_remove_partial_update'];
     trace?: never;
   };
@@ -17840,7 +17918,15 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** @description List and retrieve character modifiers. */
+    /**
+     * @description List and retrieve the modifiers of the characters the requester plays.
+     *
+     *     A modifier names where it came from: a card, which may be a secret one, or a
+     *     striking feature's marking, which may be under clothing or behind a mask (#5283).
+     *     None of the sheet's rules about who reads those run here, so the list is the
+     *     character's own player's and staff's. Until #5283 any signed-in account could list
+     *     every character's modifiers under the character's real name.
+     */
     get: operations['mechanics_character_modifiers_list'];
     put?: never;
     post?: never;
@@ -17857,7 +17943,15 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** @description List and retrieve character modifiers. */
+    /**
+     * @description List and retrieve the modifiers of the characters the requester plays.
+     *
+     *     A modifier names where it came from: a card, which may be a secret one, or a
+     *     striking feature's marking, which may be under clothing or behind a mask (#5283).
+     *     None of the sheet's rules about who reads those run here, so the list is the
+     *     character's own player's and staff's. Until #5283 any signed-in account could list
+     *     every character's modifiers under the character's real name.
+     */
     get: operations['mechanics_character_modifiers_retrieve'];
     put?: never;
     post?: never;
@@ -32442,10 +32536,8 @@ export interface components {
       readonly cg_points_spent: number;
       /** @description Get remaining CG points. */
       readonly cg_points_remaining: number;
-      /** @description What the draft's feature qualities cost, before the free allowance (#5241). */
-      readonly feature_points_spent: number;
-      /** @description How many points of feature qualities cost no CG points (#5241). */
-      readonly feature_points_free: number;
+      readonly striking_features: components['schemas']['DraftStrikingFeature'][];
+      readonly striking_qualities: components['schemas']['StrikingQualityOption'][];
       /** @description Get stat bonuses from all sources (heritage + distinctions). */
       readonly stat_bonuses: {
         [key: string]: number;
@@ -34897,10 +34989,6 @@ export interface components {
       offer_ids?: unknown[];
       sources?: string[];
       arrivals?: string[];
-      /** @default  */
-      feature_trait: string;
-      /** @default 0 */
-      feature_marking: number;
     };
     /**
      * @description Request body for swapping mutually-exclusive distinctions.
@@ -34927,22 +35015,12 @@ export interface components {
      *     ``offer_id`` (#3675) names the ``DistinctionOffer`` this CHOICE pick came
      *     from; required, since carried/bundled entries are re-applied by
      *     ``reconcile_offer_picks`` rather than sent by the client.
-     *
-     *     ``feature_trait``/``feature_marking`` (#3739) name the one feature a
-     *     ``taken_per_feature`` pick is aimed at -- a ``FormTrait.name`` or a
-     *     ``DraftMarking`` pk, never both, and neither on any other distinction. The
-     *     view rejects the wrong combination rather than silently ignoring it, because
-     *     the feature is the only thing that keeps two picks of one distinction apart.
      */
     DraftDistinctionSyncItemRequest: {
       id: number;
       /** @default 1 */
       rank: number;
       offer_id: number;
-      /** @default  */
-      feature_trait: string;
-      /** @default 0 */
-      feature_marking: number;
     };
     /** @description Request body for replacing the full distinction list (sync). */
     DraftDistinctionSyncRequest: {
@@ -34965,6 +35043,41 @@ export interface components {
       kind: components['schemas']['Kind363Enum'];
       name: string;
       description?: string;
+    };
+    /**
+     * @description One striking feature on a draft (#5283): a quality on a trait or on a marking.
+     *
+     *     The description is not here. A trait's is the draft's ``form_trait_descriptors``
+     *     entry and a marking's is the marking's own description, each kept once for the
+     *     feature. ``trait_name`` is the key ``draft_data["form_traits"]`` uses.
+     *
+     *     A write needs ``context["draft"]``, the requester's draft: the view passes it.
+     */
+    DraftStrikingFeature: {
+      readonly id: number;
+      /** @description The form trait this striking feature sits on (eye color, hair color). */
+      trait?: number | null;
+      /** @description The trait's name, blank for a row on a marking. */
+      readonly trait_name: string;
+      /** @description The draft marking this striking feature sits on. */
+      marking?: number | null;
+      quality: components['schemas']['StrikingQualityEnum'];
+    };
+    /**
+     * @description One striking feature on a draft (#5283): a quality on a trait or on a marking.
+     *
+     *     The description is not here. A trait's is the draft's ``form_trait_descriptors``
+     *     entry and a marking's is the marking's own description, each kept once for the
+     *     feature. ``trait_name`` is the key ``draft_data["form_traits"]`` uses.
+     *
+     *     A write needs ``context["draft"]``, the requester's draft: the view passes it.
+     */
+    DraftStrikingFeatureRequest: {
+      /** @description The form trait this striking feature sits on (eye color, hair color). */
+      trait?: number | null;
+      /** @description The draft marking this striking feature sits on. */
+      marking?: number | null;
+      quality: components['schemas']['StrikingQualityEnum'];
     };
     /**
      * @description Create + read dramatic-moment tags (#1139).
@@ -47582,6 +47695,22 @@ export interface components {
       name?: string;
       description?: string;
     };
+    /**
+     * @description One striking feature on a draft (#5283): a quality on a trait or on a marking.
+     *
+     *     The description is not here. A trait's is the draft's ``form_trait_descriptors``
+     *     entry and a marking's is the marking's own description, each kept once for the
+     *     feature. ``trait_name`` is the key ``draft_data["form_traits"]`` uses.
+     *
+     *     A write needs ``context["draft"]``, the requester's draft: the view passes it.
+     */
+    PatchedDraftStrikingFeatureRequest: {
+      /** @description The form trait this striking feature sits on (eye color, hair color). */
+      trait?: number | null;
+      /** @description The draft marking this striking feature sits on. */
+      marking?: number | null;
+      quality?: components['schemas']['StrikingQualityEnum'];
+    };
     /** @description Full encounter state with covenant-filtered action visibility. */
     PatchedEncounterDetailRequest: {
       scene?: number;
@@ -53731,8 +53860,6 @@ export interface components {
       distinction: number;
       /** @default 1 */
       rank: number;
-      feature_trait?: number | null;
-      feature_marking?: number | null;
     };
     /**
      * @description * `person` - A person
@@ -55215,6 +55342,18 @@ export interface components {
       thrown: boolean;
       /** @description Percent of the weapon's damage a throw deals (#5026); null when not thrown. */
       damage_share: number | null;
+    };
+    /**
+     * @description * `allure` - Alluring
+     *     * `menace` - Menacing
+     *     * `majesty` - Majestic
+     * @enum {string}
+     */
+    StrikingQualityEnum: 'allure' | 'menace' | 'majesty';
+    /** @description One quality a striking feature can have (#5283): its stored value and its word. */
+    StrikingQualityOption: {
+      value: string;
+      label: string;
     };
     /** @description Serializer for the Style catalog (#2030 — player-facing Motif style-binding). */
     Style: {
@@ -57611,8 +57750,6 @@ export interface components {
       first_look: boolean;
       held: boolean;
       effect_line: string;
-      taken_per_feature: boolean;
-      cg_max_rank: number;
       group: string;
       asks_figure_name: boolean;
       effects: components['schemas']['OfferEffectTerm'][];
@@ -63015,6 +63152,139 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['DraftMarking'];
+        };
+      };
+    };
+  };
+  character_creation_draft_striking_features_list: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DraftStrikingFeature'][];
+        };
+      };
+    };
+  };
+  character_creation_draft_striking_features_create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['DraftStrikingFeatureRequest'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DraftStrikingFeature'];
+        };
+      };
+    };
+  };
+  character_creation_draft_striking_features_retrieve: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DraftStrikingFeature'];
+        };
+      };
+    };
+  };
+  character_creation_draft_striking_features_update: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['DraftStrikingFeatureRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DraftStrikingFeature'];
+        };
+      };
+    };
+  };
+  character_creation_draft_striking_features_destroy: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No response body */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  character_creation_draft_striking_features_partial_update: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': components['schemas']['PatchedDraftStrikingFeatureRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DraftStrikingFeature'];
         };
       };
     };

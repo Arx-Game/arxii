@@ -70,7 +70,7 @@ branches on `target.category.name`:
 
 | Model | Purpose | Key Fields |
 |-------|---------|------------|
-| `CharacterDistinction` | Character's acquired distinctions | `character` (FK → `character_sheets.CharacterSheet`), `distinction`, `rank`, `origin`, `is_temporary`, `notes`, `secret` (→ `secrets.Secret`), `feature_trait` / `feature_marking` (the one feature a per-feature distinction names, #3739 — at most one is ever set), `is_cover` (#4872: a cover story held in a secret answer's place; grants nothing) |
+| `CharacterDistinction` | Character's acquired distinctions | `character` (FK → `character_sheets.CharacterSheet`), `distinction`, `rank`, `origin`, `is_temporary`, `notes`, `secret` (→ `secrets.Secret`), `is_cover` (#4872: a cover story held in a secret answer's place; grants nothing) |
 | `CharacterDistinctionOther` | Freeform "Other" entries | `character` (FK → `character_sheets.CharacterSheet`), `parent_distinction`, `freeform_text`, `status`, `staff_mapped_distinction` |
 
 Both `character` FKs point at **`CharacterSheet`**, not `ObjectDB` (#2608 — the first
@@ -78,47 +78,12 @@ re-point in the ObjectDB FK audit). `CharacterSheet.pk ==
 ObjectDB.pk` (primary-key O2O), so the change was a pure `AlterField`. Read
 `character_distinction.character` and get the sheet directly — no `.sheet_data` hop.
 
-Since #3739 a distinction can be held **once per feature** rather than once per
-character (`Distinction.taken_per_feature`). The old
-`unique_together(character, distinction)` is therefore gone, replaced by three
-conditional unique constraints — one plain row per distinction when it names no
-feature, one row per distinction per trait, one per distinction per marking — plus
-a check constraint that a row never names both a trait and a marking. See
-"Distinctive features" below.
-
----
-
-## Distinctive features — a distinction held per feature (#3739)
-
-Two fields on `Distinction` carry the shape:
-
-| Field | Meaning |
-|-------|---------|
-| `taken_per_feature` | Held once per feature (a trait row or a marking), not once per character. Offered on every feature row of the Appearance chapter, via a `DistinctionOffer` whose opener is `feature_rows` rather than a section. |
-| `cg_max_rank` | The rank ceiling character creation applies when lower than `max_rank` (`Distinction.cg_ceiling`). The qualities reach 5 in play and stop at 3 in CG. |
-
-The `taken_per_feature` rows are the **qualities**: Alluring, Menacing, Majestic. A
-feature takes one directly, with no pick before it, and a feature that holds any tier is
-distinctive (#5241, ADR-5241: `opens_feature`, `requires_feature_opened` and the
-one-point "Make It Distinctive" row they served were removed). The first
-`FEATURE_FREE_POINTS` (10) a draft's qualities cost are free; see
-[character_creation.md](character_creation.md), "Feature qualities".
-
-Because a per-feature distinction is held several times over, the draft entry list
-is keyed by **`world.distinctions.types.feature_key`** — `(distinction_id, trait
-name, draft marking id)` — everywhere it used to be keyed by distinction id:
-`offers.offers_for`, `reconcile_offer_picks`, the sync endpoint's merge, the CG
-point preview, and `_create_distinctions` at finalize. A distinction that is not
-per-feature keys as `(id, "", 0)` and behaves exactly as it did before.
-
-One refund keeps a pick from outliving what it names, through
-`reconcile_offer_picks` (`offers._drop_vanished_features`): deleting a marking drops
-everything held on it (the draft-marking viewset's `perform_destroy` reconciles, so the
-budget is right immediately rather than at the next sync).
-
-The three axes are the same `ModifierTarget` rows item accents use (#2886), so a
-feature and a garment push on one number. A feature is worth more on purpose: an
-accent rung is +1, a feature tier is +2.
+A character holds a distinction once: `characterdistinction_unique_plain` is a unique
+constraint on (`character`, `distinction`). From #3739 to #5283 a distinction could be
+held once per feature (a trait or a marking), to carry a feature's Alluring, Menacing or
+Majestic quality. That storage is removed (ADR-5283): a striking feature is stored as the
+allure, menace or majesty modifier itself, with the feature as the modifier's source, and
+no distinction stands for a quality. See [forms.md](forms.md), "Striking features".
 
 ---
 
@@ -128,13 +93,11 @@ Character creation grants distinctions through `CharacterDraft.draft_data` and
 `_create_distinction_modifiers_bulk` (`world.character_creation.services`) — the CG-only path.
 Every **in-play** (post-CG) acquisition or rank-up, from any source, goes through exactly one
 function: `world.distinctions.services.grant_distinction(character, distinction, *, origin,
-rank=None, source_description="", feature_trait=None, feature_marking=None)`. It is the single writer of `CharacterDistinction` outside
+rank=None, source_description="")`. It is the single writer of `CharacterDistinction` outside
 CG finalization and Django admin — no in-play caller re-implements the create/rank-up branching.
-The feature pair (#4221) aims a per-feature distinction at its trait or marking; the holder row
-is matched on it, so one character holds a per-feature distinction once per feature.
 
 **Staff edit mode (#4221, `world.distinctions.staff`):** `staff_add_distinction` (origin
-`STAFF`, through `grant_distinction`; exclusions, the per-feature aim and the rank range hold;
+`STAFF`, through `grant_distinction`; exclusions and the rank range hold;
 it also mints the default Secret, grants the codex and links the Glimpse, as CG does),
 `staff_set_distinction_rank` (up or down, modifiers recalculated) and `staff_remove_distinction`
 (modifiers and Secret torn down, the row deleted). No XP, no `SheetUpdateRequest`, no narrative.

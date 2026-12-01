@@ -569,6 +569,11 @@ SPECTACULAR_SETTINGS = {
         # profile change's `change`; both pinned so the standoff one keeps the name
         # ChangeEnum instead of becoming StandoffProfileChangeChangeEnum.
         "ClockChangeEnum": "world.game_clock.constants.ClockChange.choices",
+        # A draft striking feature's `quality` (#5283) shares its field name with a battle
+        # unit template's troop `quality`; both pinned so the troop one keeps the name
+        # QualityEnum instead of becoming BattleUnitTemplateQualityEnum.
+        "StrikingQualityEnum": "world.forms.constants.StrikingQuality.choices",
+        "QualityEnum": "world.battles.constants.UnitQuality.choices",
         # The place warnings' `stage` and `place_hint_stage` (#3771), pinned so neither
         # collides with another `stage` field's choices.
         "PlaceStageEnum": "world.magic.constants.PlaceStage.choices",

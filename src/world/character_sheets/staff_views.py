@@ -154,8 +154,6 @@ class StaffSheetRowsMixin:
                 sheet,
                 data["distinction"],
                 rank=data["rank"],
-                feature_trait=data["feature_trait"],
-                feature_marking=data["feature_marking"],
             )
             distinction_consequences(sheet, data["distinction"])
         except SheetWriteError as exc:
@@ -297,7 +295,7 @@ class StaffSheetRowsMixin:
     @extend_schema(request=StaffMarkingRemoveSerializer, responses={200: CharacterSheetSerializer})
     @action(detail=True, methods=[HTTPMethod.PATCH], url_path="staff-marking-remove")
     def staff_remove_marking(self, request: Request, pk: int | None = None) -> Response:
-        """Remove a marking; a per-feature distinction aimed at it goes with it."""
+        """Remove a marking; a striking feature on it goes with it (#5283)."""
         from world.forms.services.markings import remove_marking  # noqa: PLC0415
 
         sheet = self._staff_sheet(request)

@@ -11,10 +11,8 @@
 import { describe, expect, it } from 'vitest';
 import type { DraftDistinctionEntry } from '@/types/distinctions';
 import {
-  chargedCost,
   choiceEntries,
   choiceOfferId,
-  featureCost,
   picksCost,
   shownPicks,
 } from '../../../components/offers/syncHelpers';
@@ -107,9 +105,7 @@ describe('choiceEntries', () => {
       sources: ['A group question', 'The player chose it'],
       arrivals: ['bundled', 'choice'],
     });
-    expect(choiceEntries([mixed])).toEqual([
-      { id: 4, rank: 2, offer_id: 302, feature_trait: '', feature_marking: 0 },
-    ]);
+    expect(choiceEntries([mixed])).toEqual([{ id: 4, rank: 2, offer_id: 302 }]);
   });
 
   it('excludes a legacy entry without offer_ids', () => {
@@ -136,8 +132,6 @@ describe('shownPicks (#5141)', () => {
     id,
     rank,
     offer_id: offerId,
-    feature_trait: '',
-    feature_marking: 0,
   });
   const chosen = entry({
     distinction_id: 1,
@@ -206,56 +200,5 @@ describe('shownPicks (#5141)', () => {
   it('choosing a distinction already held for nothing changes no price', () => {
     const picks = shownPicks([bundled], [row(2, 29)], () => 7);
     expect(picks.map((p) => [p.distinction_id, p.offer_ids, p.cost])).toEqual([[2, [22, 29], 0]]);
-  });
-
-  it('the same distinction on another feature is its own pick', () => {
-    const scar = entry({
-      distinction_id: 6,
-      rank: 1,
-      cost: 3,
-      offer_ids: [61],
-      arrivals: ['choice'],
-      feature_trait: 'scar',
-    });
-    const picks = shownPicks(
-      [scar],
-      [
-        { id: 6, rank: 1, offer_id: 61, feature_trait: 'scar', feature_marking: 0 },
-        { id: 6, rank: 1, offer_id: 61, feature_trait: 'eyes', feature_marking: 0 },
-      ],
-      () => 3
-    );
-    expect(picks.map((p) => [p.feature_trait, p.cost])).toEqual([
-      ['scar', 3],
-      ['eyes', 3],
-    ]);
-  });
-});
-
-describe('the free feature points (#5241)', () => {
-  const plain = { cost: 4 };
-  const onHair = { cost: 6, feature_trait: 'hair_color' };
-  const onScar = { cost: 5, feature_marking: 12 };
-
-  it('featureCost adds up only the picks that name a feature', () => {
-    expect(featureCost([plain, onHair, onScar])).toBe(11);
-    expect(featureCost([plain])).toBe(0);
-    expect(featureCost(undefined)).toBe(0);
-  });
-
-  it('qualities inside the allowance cost no CG points', () => {
-    expect(chargedCost([onHair], 10)).toBe(0);
-    expect(chargedCost([plain, onHair], 10)).toBe(4);
-  });
-
-  it('past the allowance each further point is a CG point', () => {
-    // 11 points of qualities, 10 of them free.
-    expect(chargedCost([onHair, onScar], 10)).toBe(1);
-    expect(chargedCost([plain, onHair, onScar], 10)).toBe(5);
-  });
-
-  it('the allowance never pays for a pick that names no feature', () => {
-    expect(chargedCost([plain], 10)).toBe(4);
-    expect(chargedCost([{ cost: -10 }, onHair], 10)).toBe(-10);
   });
 });

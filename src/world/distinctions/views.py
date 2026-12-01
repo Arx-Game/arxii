@@ -234,16 +234,8 @@ class DraftDistinctionViewSet(viewsets.ViewSet):
             msg = "Distinction not found or inactive."
             raise NotFound(msg) from None
 
-        # Per-feature picks come only through ``sync`` (#3739), which is the one path
-        # that carries the feature. Adding one here would store an entry with no
-        # feature at all, which no later reader could place on a trait or a marking.
-        if distinction.taken_per_feature:
-            raise ValidationError(
-                {"detail": f"{distinction.name} is taken on a feature, in the Appearance stage."}
-            )
-
         # Validate rank
-        ceiling = distinction.cg_ceiling
+        ceiling = distinction.max_rank
         if not isinstance(rank, int) or rank < 1 or rank > ceiling:
             raise ValidationError({"detail": f"Rank must be between 1 and {ceiling}."})
 
@@ -657,11 +649,6 @@ class DraftDistinctionViewSet(viewsets.ViewSet):
                     "id": entry["id"],
                     "rank": entry.get("rank", 1),
                     "offer_id": entry.get("offer_id"),
-                    # #3739: which feature this pick is aimed at, for the per-feature
-                    # distinctions. A trait row is named by ``FormTrait.name`` and a
-                    # marking by its ``DraftMarking`` pk; at most one is ever sent.
-                    "feature_trait": entry.get("feature_trait") or "",
-                    "feature_marking": entry.get("feature_marking") or 0,
                 }
             )
         return entries
@@ -701,14 +688,12 @@ class DraftDistinctionViewSet(viewsets.ViewSet):
     ) -> None:
         """Raise if any entry's rank is out of bounds for its distinction.
 
-        Called by ``sync``. The ceiling is ``Distinction.cg_ceiling`` (#3739), which
-        is ``max_rank`` for everything that has not set a lower character-creation
-        cap; the presence axes reach 5 in play and stop at 3 here.
+        Called by ``sync``.
         """
         for entry in distinction_entries:
             distinction = by_id[entry["id"]]
             rank = entry["rank"]
-            ceiling = distinction.cg_ceiling
+            ceiling = distinction.max_rank
             if not isinstance(rank, int) or rank < 1 or rank > ceiling:
                 raise ValidationError(
                     {"detail": f"Rank for {distinction.name} must be between 1 and {ceiling}."}
@@ -726,30 +711,22 @@ class DraftDistinctionViewSet(viewsets.ViewSet):
         another offer in this same payload merges into it (offer_ids/sources/
         arrivals appended, rank raised to the max requested).
         """
-        labels = self._resolve_sync_features(distinction_entries, by_id, draft)
         # One read of what the draft is offered, for every entry (#5134).
         visible = visible_offers(draft)
-        new_by_key: dict[tuple[int, str, int], dict] = {}
+        new_by_id: dict[int, dict] = {}
         for entry in distinction_entries:
             distinction = by_id[entry["id"]]
             rank = entry["rank"]
             offer = self._resolve_offer(entry["offer_id"], distinction, draft, visible=visible)
-            trait_name, marking_id = self._entry_feature(entry, distinction)
-            key = (distinction.id, trait_name, marking_id)
-            # A per-feature line names the same offer on every feature, so its source
-            # is the feature's own display name (#3739) -- "Hair Color", "a burn scar"
-            # -- which is what ``CharacterDistinction.source_description`` should read.
-            source = labels.get(key[1:]) or opener_label(offer, draft=draft)
-            existing = new_by_key.get(key)
+            source = opener_label(offer, draft=draft)
+            existing = new_by_id.get(distinction.id)
             if existing is None:
-                new_by_key[key] = build_distinction_entry(
+                new_by_id[distinction.id] = build_distinction_entry(
                     distinction,
                     rank,
                     "",
                     offer=offer,
                     source=source,
-                    feature_trait=trait_name,
-                    feature_marking=marking_id,
                 )
                 continue
             existing["rank"] = max(existing["rank"], rank)
@@ -758,96 +735,7 @@ class DraftDistinctionViewSet(viewsets.ViewSet):
                 existing["offer_ids"].append(offer.id)
                 existing["sources"].append(source)
                 existing["arrivals"].append(offer.arrives_as)
-        return list(new_by_key.values())
-
-    @staticmethod
-    def _entry_feature(entry: dict, distinction: Distinction) -> tuple[str, int]:
-        """The feature one sync entry names, as ``(trait name, draft marking id)``.
-
-        Called by ``_build_sync_entries``. A distinction that is not
-        ``taken_per_feature`` never carries a feature, so anything the client sent
-        on it is dropped rather than stored -- ``_resolve_sync_features`` has
-        already rejected the payload if it named one.
-        """
-        if not distinction.taken_per_feature:
-            return "", 0
-        return entry["feature_trait"], entry["feature_marking"]
-
-    def _resolve_sync_features(
-        self,
-        distinction_entries: list[dict],
-        by_id: dict[int, Distinction],
-        draft: CharacterDraft,
-    ) -> dict[tuple[str, int], str]:
-        """Validate every entry's feature and return each one's display label (#3739).
-
-        Called by ``_build_sync_entries``. Three things are checked, because a
-        per-feature pick is priced per feature and the feature is the only thing
-        that keeps two picks of one distinction apart:
-
-        * a ``taken_per_feature`` distinction names exactly one feature;
-        * anything else names none;
-        * a named trait is a real ``FormTrait`` and a named marking is one of *this*
-          draft's own ``DraftMarking`` rows (never another player's).
-
-        A quality needs no pick before it (#5241): any feature takes one directly.
-
-        The returned mapping is keyed by ``(trait name, draft marking id)`` and holds
-        the feature's own display name, which becomes the entry's source.
-        """
-        from world.forms.models import FormTrait  # noqa: PLC0415
-
-        named = self._named_sync_features(distinction_entries, by_id)
-        if not named:
-            return {}
-
-        traits = {
-            t.name: t.display_name
-            for t in FormTrait.objects.filter(name__in={n for n, _ in named if n})
-        }
-        markings = {
-            m.pk: (m.name or m.get_kind_display())
-            for m in draft.markings.filter(pk__in={m for _, m in named if m})
-        }
-        return self._feature_labels(named, traits, markings)
-
-    @staticmethod
-    def _named_sync_features(
-        distinction_entries: list[dict], by_id: dict[int, Distinction]
-    ) -> set[tuple[str, int]]:
-        """Validate feature shape and return the named features in a sync payload."""
-        named: set[tuple[str, int]] = set()
-        for entry in distinction_entries:
-            distinction = by_id[entry["id"]]
-            trait_name, marking_id = entry["feature_trait"], entry["feature_marking"]
-            if not distinction.taken_per_feature:
-                if trait_name or marking_id:
-                    raise ValidationError(
-                        {"detail": f"{distinction.name} is not taken on a single feature."}
-                    )
-                continue
-            if bool(trait_name) == bool(marking_id):
-                raise ValidationError(
-                    {"detail": f"{distinction.name} must name exactly one feature."}
-                )
-            named.add((trait_name, marking_id))
-        return named
-
-    @staticmethod
-    def _feature_labels(
-        named: set[tuple[str, int]], traits: dict[str, str], markings: dict[int, str]
-    ) -> dict[tuple[str, int], str]:
-        """Resolve validated feature keys to their display labels."""
-        labels: dict[tuple[str, int], str] = {}
-        for trait_name, marking_id in named:
-            if trait_name and trait_name not in traits:
-                raise ValidationError({"detail": f"No such feature: {trait_name}."})
-            if marking_id and marking_id not in markings:
-                raise ValidationError({"detail": "That marking is not on this draft."})
-            labels[(trait_name, marking_id)] = (
-                traits[trait_name] if trait_name else markings[marking_id]
-            )
-        return labels
+        return list(new_by_id.values())
 
     def _validate_bulk_exclusions(self, distinctions: list[Distinction]) -> None:
         """

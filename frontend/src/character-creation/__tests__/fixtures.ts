@@ -769,8 +769,12 @@ export const mockEmptyDraft: CharacterDraft = {
   selected_combat_style: null,
   cg_points_spent: 0,
   cg_points_remaining: 100,
-  feature_points_spent: 0,
-  feature_points_free: 10,
+  striking_features: [],
+  striking_qualities: [
+    { value: 'allure', label: 'Alluring' },
+    { value: 'menace', label: 'Menacing' },
+    { value: 'majesty', label: 'Majestic' },
+  ],
   stat_bonuses: {},
   draft_data: mockEmptyDraftData,
   stage_completion: {
@@ -1451,8 +1455,6 @@ export function makeVisibleOffer(overrides: Partial<VisibleOffer> = {}): Visible
     first_look: false,
     held: false,
     effect_line: '',
-    taken_per_feature: false,
-    cg_max_rank: 0,
     // The life page (#4872): no heading, no figure, no effect rows unless a test says.
     group: '',
     asks_figure_name: false,

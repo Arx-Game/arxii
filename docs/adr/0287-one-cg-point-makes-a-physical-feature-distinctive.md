@@ -53,3 +53,7 @@ are inaccurate here; "Unnatural" is the word.
 
 > Source: #3739, the reviewer's rulings in conversation on 2026-09-09 and 2026-09-10,
 > and the demo the spec was approved off.
+> Amended by ADR-5283: a quality of a feature is no longer a distinction held once per
+> feature. It is a striking feature, stored as the allure, menace or majesty modifier
+> itself. This ADR's rules about a covered marking, the widened palette and the
+> description still stand.

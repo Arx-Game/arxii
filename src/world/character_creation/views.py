@@ -36,6 +36,7 @@ from world.character_creation.filters import (
     CGGiftOptionFilter,
     CGTechniqueOptionFilter,
     DraftMarkingFilter,
+    DraftStrikingFeatureFilter,
     GenderFilter,
     GlimpseTagFilter,
     PathFilter,
@@ -52,6 +53,7 @@ from world.character_creation.models import (
     DistinctionOffer,
     DraftApplication,
     DraftMarking,
+    DraftStrikingFeature,
     OriginTemplate,
     OriginTemplateSlot,
     StartingArea,
@@ -60,6 +62,7 @@ from world.character_creation.models import (
 from world.character_creation.offers import (
     beats_for,
     clear_life,
+    drop_unoffered_striking_features,
     glimpse_cards,
     glimpse_effect_lines,
     load_default_life,
@@ -86,6 +89,7 @@ from world.character_creation.serializers import (
     DraftApplicationDetailSerializer,
     DraftApplicationSerializer,
     DraftMarkingSerializer,
+    DraftStrikingFeatureSerializer,
     GenderSerializer,
     HouseClaimStatusSerializer,
     HouseClaimSubmitSerializer,
@@ -996,18 +1000,44 @@ class DraftMarkingViewSet(viewsets.ModelViewSet):
             raise ValidationError({"detail": "You have no character draft in progress."})
         serializer.save(draft=draft)
 
-    def perform_destroy(self, instance: DraftMarking) -> None:
-        """Delete the marking, then refund whatever was bought on it (#3739).
 
-        A marking is a feature, so a player can have made it distinctive and
-        bought presence axes on it. Removing the marking removes the thing those
-        picks name, and ``reconcile_offer_picks`` is what drops them and gives the
-        points back — without this the refund would wait for the player's next
-        distinction sync, and the CG budget would read wrong until then.
-        """
-        draft = instance.draft
-        super().perform_destroy(instance)
-        reconcile_offer_picks(draft)
+class DraftStrikingFeatureViewSet(viewsets.ModelViewSet):
+    """CRUD for the requester's own draft's striking features (#5283).
+
+    A row is a quality (Alluring, Menacing, Majestic) on one feature: a form trait or
+    one of the draft's markings. Rows are scoped to the requesting account's draft and
+    ``draft`` is never client-supplied, as with ``DraftMarkingViewSet``. A change of
+    feature or quality is one PATCH. The description is not written here: a trait's is
+    saved through the draft and a marking's through the marking.
+    """
+
+    pagination_class = None  # CG stage data: a small bounded list (ADR-0138 pattern)
+    serializer_class = DraftStrikingFeatureSerializer
+    permission_classes = [IsAuthenticated]
+    filter_backends = [DjangoFilterBackend]
+    filterset_class = DraftStrikingFeatureFilter
+
+    def get_queryset(self) -> QuerySet[DraftStrikingFeature]:
+        """Return only the rows on the current user's draft."""
+        return DraftStrikingFeature.objects.filter(draft__account=self.request.user).select_related(
+            "trait", "marking"
+        )
+
+    def get_serializer_context(self) -> dict[str, Any]:
+        """Hand the serializer the requester's draft, which every write is checked against."""
+        context = super().get_serializer_context()
+        context["draft"] = CharacterDraft.objects.filter(account=self.request.user).first()
+        return context
+
+    def perform_create(self, serializer: BaseSerializer[Any]) -> None:
+        """Bind the new row to the requester's draft."""
+        serializer.save(draft=serializer.context["draft"])
+
+    def create(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        """Refuse a row when the account has no draft, before the serializer reads one."""
+        if not CharacterDraft.objects.filter(account=request.user).exists():
+            raise ValidationError({"detail": "You have no character draft in progress."})
+        return super().create(request, *args, **kwargs)
 
 
 class CharacterDraftViewSet(viewsets.ModelViewSet):
@@ -1043,7 +1073,9 @@ class CharacterDraftViewSet(viewsets.ModelViewSet):
     def perform_update(self, serializer: BaseSerializer[Any]) -> None:
         """Save the draft, then reconcile which offers its new state carries or drops."""
         super().perform_update(serializer)
-        reconcile_offer_picks(cast("CharacterDraft", serializer.instance))
+        draft = cast("CharacterDraft", serializer.instance)
+        reconcile_offer_picks(draft)
+        drop_unoffered_striking_features(draft)
 
     def create(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         """Create a new draft, checking eligibility first."""

@@ -91,6 +91,7 @@ const SHEET = {
     build: null,
     description: '',
     form_traits: [],
+    striking_features: [],
   },
   stats: { grit: 3, wit: 4, poise: 2 },
   skills: [],

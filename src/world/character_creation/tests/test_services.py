@@ -405,25 +405,19 @@ class CharacterFinalizationTests(FinalizationTestMixin, TestCase):
         assert values == {"hair_color": "black", "eye_color": "blue"}
 
     @staticmethod
-    def _make_it_distinctive_entry(trait_name: str) -> dict:
-        """A draft entry holding one tier of a quality on one trait row (#3739, #5241).
+    def _striking_feature(draft, trait) -> None:
+        """Put a striking feature on one trait of the draft (#5283).
 
-        The descriptor field is not free: finalize writes a descriptor only for a
-        trait the draft made distinctive, so a test about descriptors has to put a
-        quality on one.
+        The description field is on the striking feature's row: finalize writes a
+        descriptor only for a trait that holds one, so a test about descriptors has
+        to add one.
         """
-        from world.character_creation.constants import OfferChapter
-        from world.character_creation.factories import DistinctionOfferFactory
-        from world.distinctions.factories import DistinctionFactory
-        from world.distinctions.types import build_distinction_entry
+        from world.character_creation.models import DraftStrikingFeature
+        from world.forms.constants import StrikingQuality
 
-        distinction = DistinctionFactory(name="Alluring", taken_per_feature=True)
-        # The entry needs a live offer or ``reconcile_offer_picks`` drops it at
-        # finalize as a pick whose last source vanished (``_drop_empty_and_reprice``).
-        offer = DistinctionOfferFactory(
-            distinction=distinction, chapter=OfferChapter.APPEARANCE, feature_rows=True
+        DraftStrikingFeature.objects.create(
+            draft=draft, trait=trait, quality=StrikingQuality.ALLURING
         )
-        return build_distinction_entry(distinction, offer=offer, feature_trait=trait_name)
 
     def test_finalize_writes_cg_trait_descriptors(self):
         """CG per-trait flavor text lands on the PRIMARY persona (#2632)."""
@@ -441,8 +435,8 @@ class CharacterFinalizationTests(FinalizationTestMixin, TestCase):
             "nonexistent_trait": "ignored",
             "eye_color": "   ",
         }
-        draft.draft_data["distinctions"] = [self._make_it_distinctive_entry("hair_color")]
         draft.save()
+        self._striking_feature(draft, hair_trait)
 
         character = finalize_character(draft, add_to_roster=True)
 
@@ -451,12 +445,12 @@ class CharacterFinalizationTests(FinalizationTestMixin, TestCase):
         assert row.text == "onyx shot through with silver streaks"
         assert PersonaTraitDescriptor.objects.filter(persona=persona).count() == 1
 
-    def test_finalize_drops_a_descriptor_for_a_feature_never_made_distinctive(self):
-        """A descriptor is bought with the one-point unlock, never free (#3739).
+    def test_finalize_drops_a_descriptor_for_a_trait_with_no_striking_feature(self):
+        """A description belongs to a striking feature (#3739, #5283).
 
-        Text left in ``draft_data`` for a trait whose unlock was refunded (or that
-        never had one) is dropped at finalize, so the paid field and the written
-        words cannot come apart.
+        Text left in ``draft_data`` for a trait whose last striking feature was
+        removed (or that never had one) is dropped at finalize, so the field on the
+        page and the written words cannot come apart.
         """
         from world.forms.models import PersonaTraitDescriptor
 

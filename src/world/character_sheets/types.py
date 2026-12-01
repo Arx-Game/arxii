@@ -94,6 +94,17 @@ class FormTraitEntry(TypedDict):
     value: str
 
 
+class StrikingFeatureEntry(TypedDict):
+    """One striking feature (#5283): the feature and its quality words.
+
+    ``Eye Color`` with ``["Alluring", "Menacing"]``. The player's description of the
+    feature is not repeated here; it follows the feature's value in ``form_traits``.
+    """
+
+    feature: str
+    qualities: list[str]
+
+
 class AppearanceSection(TypedDict):
     """The appearance section of the character sheet API response.
 
@@ -102,7 +113,9 @@ class AppearanceSection(TypedDict):
     instead, so two faces of one character can't be correlated by an identical height.
     ``description`` (the free-text ``additional_desc``) is shown only when the presented
     identity is revealed; a viewer of a mask reads the mask's own description (#4033),
-    or nothing, never the real prose.
+    or nothing, never the real prose. ``striking_features`` (#5283) lists the features
+    that are alluring, menacing or majestic; it is empty for a viewer who is shown a
+    mask or a disguise, because the features are the real body's.
     """
 
     height_inches: int | None
@@ -110,6 +123,7 @@ class AppearanceSection(TypedDict):
     build: IdNameRef | None
     description: str
     form_traits: list[FormTraitEntry]
+    striking_features: list[StrikingFeatureEntry]
 
 
 class SkillRef(TypedDict):
@@ -203,10 +217,6 @@ class DistinctionEntry(TypedDict):
     # secret entries at all — they're shown the public list only; the flag lets the owner / staff
     # see which of their distinctions are currently gated.
     is_secret: bool
-    # #3898/#3739 — the distinctive feature this row is aimed at (a trait row or a
-    # marking), by display name; blank for an ordinary distinction. The sheet's Physical
-    # page lists the non-blank ones, since a feature is something a person can see.
-    feature: str
     # Whether this distinction was born from the character's Glimpse (#2427) —
     # CharacterDistinction.from_glimpse is set. Drives the own-character sheet's
     # Glimpse editor "linked distinction" chip state (id here is the
@@ -957,7 +967,6 @@ class StaffHeldDistinction(TypedDict):
     name: str
     rank: int
     max_rank: int
-    feature: str
 
 
 class StaffMarking(TypedDict):

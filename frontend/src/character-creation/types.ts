@@ -422,6 +422,25 @@ export interface FormTraitOption {
   color_hex: string;
 }
 
+/**
+ * One striking feature on a draft (#5283): a quality on a form trait or on one of the
+ * draft's markings. `trait_name` is the key `draft_data.form_traits` uses; it is blank
+ * for a row on a marking.
+ */
+export interface DraftStrikingFeature {
+  id: number;
+  trait: number | null;
+  trait_name: string;
+  marking: number | null;
+  quality: string;
+}
+
+/** A quality a striking feature can have: its stored value and the word on the page. */
+export interface StrikingQualityOption {
+  value: string;
+  label: string;
+}
+
 export interface FormTrait {
   id: number;
   name: string;
@@ -522,12 +541,13 @@ export interface CharacterDraft {
   cg_points_spent: number;
   cg_points_remaining: number;
   /**
-   * Feature qualities (#5241): what the draft's qualities cost before the free
-   * allowance, and the allowance. The first `feature_points_free` of them cost no CG
-   * points; `cg_points_spent` already has that taken off.
+   * Striking features (#5283): the draft's rows, oldest first, and the qualities a
+   * feature can have here (one whose modifier target is missing is left out). The first
+   * row costs no CG points and each one after it costs one; `cg_points_spent` has that
+   * in it.
    */
-  feature_points_spent: number;
-  feature_points_free: number;
+  striking_features: DraftStrikingFeature[];
+  striking_qualities: StrikingQualityOption[];
   stat_bonuses: Record<string, number>;
   draft_data: DraftData;
   stage_completion: Record<Stage, boolean>;

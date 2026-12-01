@@ -235,8 +235,13 @@ kind, each with the sources that gave it.
   (`services.py`), a bounded superset read through the cached thread, equipment and covenant
   handlers; crafted pieces are read only on `CharacterEquipmentHandler.crafted_modifier_target_ids()`
   (`world/items/handlers.py`), which reads the cached rows with no query.
-- **`card_label(name, *, feature, rank)`** names a card source, with the feature a per-feature
-  card is held on. The sheet and the waiting sheet both use it.
+- **`card_label(name, *, rank)`** names a card source, with its rank above 1. The sheet and
+  the waiting sheet both use it. A striking feature (#5283) is not a card: its source is a
+  `ModifierSource` naming a form trait or a marking (`SOURCE_TYPE_FEATURE`), a flat addend.
+  The owner and staff read it under the feature's own name ("Burn scar"). Anyone else shown
+  the band reads "Striking feature" (`FEATURE_SOURCE_LABEL`), and so does every roll's
+  modifier line (`_flat_source_contributions`), because a roll is shown to everyone who sees
+  it and the name of a scar would let a stranger match two faces of one character.
 - **The waiting sheet.** `world.character_creation.sheet_preview` calls `bonus_groups` with a
   draft's cards and the home's comfort, at the level approval gives a new character, so the
   band reads the same before and after approval.
@@ -636,8 +641,11 @@ amounts (#4824).
 - `is_active` - Filter by active status
 
 ### Character Modifiers
-- `GET /api/mechanics/character-modifiers/` - List character modifiers
-- `GET /api/mechanics/character-modifiers/{id}/` - Retrieve single modifier
+- `GET /api/mechanics/character-modifiers/` - List the modifiers of the characters the
+  requester plays now; staff list every character's (#5283). A modifier names its source
+  (a card, a marking), so the list is not open to other players.
+- `GET /api/mechanics/character-modifiers/{id}/` - Retrieve single modifier, same audience
+  (404 for another player's character)
 
 **Query Parameters:**
 - `character` - Filter by CharacterSheet ID

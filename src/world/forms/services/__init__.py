@@ -28,7 +28,7 @@ from world.forms.models import (
     TemporaryFormChange,
 )
 from world.forms.services.transformation import SCALE
-from world.forms.types import PresentedTrait
+from world.forms.types import PresentedTrait, described_value
 from world.magic.constants import AcquisitionOrigin
 from world.magic.models import CharacterTechnique
 from world.mechanics.models import CharacterModifier, ModifierSource
@@ -999,7 +999,7 @@ def get_presented_appearance(character: Any, *, pierced: bool = False) -> list[P
                 trait_display=value.trait.display_name,
                 normalized=normalized,
                 descriptor=text,
-                display=text or normalized,
+                display=described_value(normalized, text),
             )
         )
     return presented

@@ -154,6 +154,36 @@ which is production's state (`folio/pointsHint.ts`, provided once by
 `life_next`, `beats_foot` and `life_testament_empty` are no longer read. Lineage keeps its
 older card style; restyling it in the Folio style is not part of this.
 
+## Built (2026-11-30, #5283: striking features stored as the modifier itself)
+
+Owner rulings 2026-11-21 and 2026-11-22. The Appearance stage has one block, "Striking
+features", under the features and the markings. A row is a feature, a quality (Alluring,
+Menacing, Majestic) and the player's description of the feature. The first row is free and
+each one after it costs 1 CG point; the price is said only in the hover on "Add a striking
+feature", and there is no counter and there are no tiers. The same feature can be picked
+again with another quality, and the later row shows the first row's description greyed.
+
+A striking feature is stored as the allure, menace or majesty modifier itself: one
+`CharacterModifier` of +2 whose `ModifierSource` names the feature (`feature_trait`,
+`feature_marking`, new). The three qualities are named in code
+(`forms.constants.StrikingQuality`) and found by the modifier's name, so nothing is
+authored for them and the block works on production as soon as the code is deployed. A
+draft's rows live in `DraftStrikingFeature` and finalize turns each into its modifier. On
+the sheet a feature reads its value with the description after it in brackets ("Eye color:
+Grey (grey as a winter sea)"), and a "Striking features" block lists each feature with its
+quality words. A covered marking still gives nothing, and a trait holding a striking
+feature still reaches every option the trait carries.
+
+Removed, all holding nothing on production: `Distinction.taken_per_feature` and
+`cg_max_rank`, `CharacterDistinction.feature_trait` and `feature_marking`,
+`DistinctionOffer.feature_rows`, the feature keys on draft distinction entries, the staff
+grant's feature pair, the sample seed for the three rows, and the ten free points.
+Migration `0495_striking_features`, schema only. See ADR-5283, which amends ADR-0287 and
+supersedes ADR-5241 in part.
+
+**Not built:** a way to gain or lose a striking feature after creation, and the generated
+short description that names striking features (the next spec, owner ruling 2026-11-22).
+
 ## Built (2026-11-21, #5241: Appearance in compact controls, colour swatches, ten free points of feature qualities)
 
 Owner rulings 2026-11-21 on the Appearance stage. The birthday is typed as two numbers,
@@ -173,9 +203,8 @@ page and the side panel say how many of the ten are spent. Migrations
 `feature_qualities_and_swatch_colour` and `swatch_colour_fill`. See ADR-5241, which
 supersedes ADR-0287 in part.
 
-**Owed on production:** the three quality rows are authored content and production has
-none, so the qualities line shows nothing there until staff add them (the walkthrough is
-on #5241; the Required content page lists them as "Per-feature Appearance distinctions").
+The qualities line, its tiers and the ten free points were replaced by #5283 (below);
+nothing is owed on production for them.
 
 ## Built (2026-11-21, #5231: creation asks what gives a character strength)
 
@@ -311,8 +340,9 @@ builder for beats and beginnings; a Glimpse row "you remember a life you never l
 
 ## Built (2026-09-10, #3739: distinctive physical features)
 
-*Changed by #5241 (above): there is no one-point pick any more, a tier costs 1, and the
-first ten points are free.*
+*Changed by #5241 (above), and then replaced by #5283 (above): no distinction is held per
+feature any more. A striking feature is stored as the allure, menace or majesty modifier
+itself; the covered-marking rule, the widened palette and the Unnatural umbrella stand.*
 
 A feature is any trait row or any marking, species-required markers included.
 One CG point on "Make It Distinctive" opens that feature's description, widens
@@ -326,9 +356,8 @@ every draft-entry reader keys by `(distinction, feature)`. Majesty (formerly reg
 to a newly seeded Command check (presence + Leadership), which also wakes the item
 accent that has been dormant since #2886. A bonus travels with visibility: a
 marking-bound modifier drops out while the worn layers cover its region. "In your
-own words" is gone. Migration 0117. See ADR-0287,
-[distinctions.md](../systems/distinctions.md)'s "Distinctive features" and
-[forms.md](../systems/forms.md)'s "Distinctive features".
+own words" is gone. Migration 0117. See ADR-0287 and
+[forms.md](../systems/forms.md)'s "Striking features".
 
 **Still open:** the axis magnitudes and the four rows' prose are PLACEHOLDER,
 authored over by the reviewer's own catalogue pass; and in-play enhancement above

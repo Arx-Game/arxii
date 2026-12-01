@@ -142,20 +142,6 @@ class BuilderEveryFieldTest(BuilderTestCase):
         missing = [name for name in DistinctionForm.base_fields if f'name="{name}"' not in html]
         assert missing == []
 
-    def test_the_page_shows_a_feature_quality_as_one(self):
-        quality = DistinctionFactory(
-            name="Alluring", category=self.category, taken_per_feature=True, cg_max_rank=3
-        )
-        self.client.force_login(self.author)
-        resp = self.client.get(reverse("admin_distinction_builder", args=[quality.pk]))
-        html = resp.content.decode()
-        box = re.search(r'<input[^>]*name="taken_per_feature"[^>]*>', html)
-        assert box is not None
-        assert "checked" in box.group(0)
-        cap = re.search(r'<input[^>]*name="cg_max_rank"[^>]*>', html)
-        assert cap is not None
-        assert 'value="3"' in cap.group(0)
-
 
 class BuilderSaveTest(BuilderTestCase):
     def _post_data(self, **overrides):

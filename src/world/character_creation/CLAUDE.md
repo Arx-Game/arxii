@@ -41,13 +41,16 @@ Character creation is a multi-stage process that guides players through creating
    (#5369: +15 adds 10, -7 takes nothing; floor division had taken 10 for a -7).
    Until #5223 the budget was the default spread itself, with nothing to place
 8. **Appearance** - Age, birthday, height, build, form traits (hair/eye color, etc.); its
-   offered distinctions in authored sections (`AppearanceSection`, #3709); and the feature
-   qualities (#3739, #5241, ADR-5241): Alluring, Menacing and Majestic go on any trait or
-   marking directly, a feature holding any tier is distinctive (`offers.opened_features`:
-   every option of its trait and a description), and the first `FEATURE_FREE_POINTS` (10)
-   the qualities cost are free, taken back off the CG total by one breakdown line
-   (`CharacterDraft._append_feature_allowance`); past ten they cost CG points. The draft
-   API reports `feature_points_spent` and `feature_points_free`. A colour option carries
+   offered distinctions in authored sections (`AppearanceSection`, #3709); and the
+   striking features (#5283, ADR-5283): a row of `DraftStrikingFeature` puts Alluring,
+   Menacing or Majestic on a trait that has a value or on a draft marking, through
+   `/api/character-creation/draft-striking-features/`. The first row is free and each one
+   after costs 1 CG point (`STRIKING_FEATURES_FREE`, `STRIKING_FEATURE_COST`,
+   `CharacterDraft.striking_feature_cost`, one breakdown line). A trait holding a row may
+   take every option of its trait and keeps its description (each reader takes the
+   traits from `CharacterDraft.striking_feature_rows()`). The draft API reports `striking_features` and
+   `striking_qualities`. Finalize turns each row into a modifier on allure, menace or
+   majesty (`_create_striking_features`). A colour option carries
    `forms.FormTraitOption.color_hex` for the page's swatches
 9. **Identity** - Name (shown; asked on Origin), concept, quote, the Personality cards
    (#5255, ADR-5255: `OfferChapter.IDENTITY` lines, a chapter that takes no opener, so

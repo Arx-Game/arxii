@@ -9,6 +9,7 @@ on the names it writes, so a second run against the same database changes nothin
 
 from __future__ import annotations
 
+import contextlib
 from dataclasses import dataclass
 from decimal import Decimal
 import secrets
@@ -4726,6 +4727,224 @@ def seed_help_entries_spec(*, username: str) -> HelpEntriesSeed:
         beginnings_text=HELP_BEGINNINGS_TEXT,
         heritage_paragraph=HELP_HERITAGE_PARAGRAPH,
         hostile_text=HELP_HOSTILE_TEXT,
+    )
+
+
+@dataclass(frozen=True)
+class StrikingFeaturesSeed:
+    """What `frontend/e2e/striking-features.spec.ts` reads back (#5283)."""
+
+    draft_id: int
+    hair_trait_id: int
+    eye_trait_id: int
+    #: Hair options: one the species lists, and one it does not.
+    black_option_id: int
+    blue_option_id: int
+    grey_option_id: int
+    #: The finished character the account plays, and the roster entry that selects it.
+    veteran_sheet_id: int
+    veteran_entry_id: int
+
+
+#: The names the spec reads on screen.
+STRIKING_SPEC_ROOM = "Striking Spec Hall"
+STRIKING_SPEC_VETERAN = "Sable Marrow"
+STRIKING_SPEC_VIEWER = "Corin Vale"
+STRIKING_SPEC_EYE_WORDS = "grey as a winter sea"
+STRIKING_SPEC_MASK = "Striking Spec Half Mask"
+
+
+def _striking_spec_targets() -> None:
+    """The three modifier targets a striking feature adds to, as production holds them:
+    lower-case allure and menace and a capitalised Majesty. Nothing else is authored for
+    a quality."""
+    from world.mechanics.models import ModifierCategory, ModifierTarget  # noqa: PLC0415
+
+    category, _ = ModifierCategory.objects.get_or_create(
+        name="roll_modifier", defaults={"description": "Modifiers on rolls.", "display_order": 90}
+    )
+    for order, name in enumerate(("allure", "menace", "Majesty")):
+        if not ModifierTarget.objects.filter(name__iexact=name).exists():
+            ModifierTarget.objects.create(
+                name=name,
+                category=category,
+                description=f"The {name.lower()} a character carries.",
+                display_order=900 + order,
+            )
+
+
+def _striking_spec_traits(species: object) -> dict[str, object]:
+    """Hair and eye colour for the draft's species. Hair lists Black and Auburn and also
+    carries Cobalt, which the species does not list."""
+    from world.forms.models import (  # noqa: PLC0415
+        FormTrait,
+        FormTraitOption,
+        SpeciesFormTrait,
+        TraitType,
+    )
+
+    rows: dict[str, object] = {}
+    for sort, (trait_name, display, options, allowed) in enumerate(
+        (
+            (
+                "striking_hair",
+                "Hair color",
+                (
+                    ("black", "Black", "#1c1a1a"),
+                    ("auburn", "Auburn", "#7a3220"),
+                    ("cobalt", "Cobalt", "#2f55a4"),
+                ),
+                ("black", "auburn"),
+            ),
+            (
+                "striking_eyes",
+                "Eye color",
+                (("grey", "Grey", "#8a8f94"), ("green", "Green", "#4f7a4a")),
+                ("grey", "green"),
+            ),
+        )
+    ):
+        trait, _ = FormTrait.objects.get_or_create(
+            name=trait_name,
+            defaults={
+                "display_name": display,
+                "trait_type": TraitType.COLOR,
+                "sort_order": 900 + sort,
+            },
+        )
+        rows[trait_name] = trait
+        for order, (name, option_display, colour) in enumerate(options):
+            option, _ = FormTraitOption.objects.get_or_create(
+                trait=trait,
+                name=name,
+                defaults={"display_name": option_display, "sort_order": order, "color_hex": colour},
+            )
+            rows[f"{trait_name}:{name}"] = option
+        link, _ = SpeciesFormTrait.objects.get_or_create(
+            species=species,
+            trait=trait,
+            defaults={"is_available_in_cg": True, "is_required": False},
+        )
+        link.allowed_options.set([rows[f"{trait_name}:{name}"] for name in allowed])
+    return rows
+
+
+def _striking_spec_veteran(
+    account: AccountDB, room: ObjectDB, rows: dict[str, object]
+) -> RosterTenure:  # noqa: OBJECTDB_PARAM
+    """Sable Marrow, a finished character the account plays, with striking features:
+    grey eyes that are alluring and menacing, a burn scar on the face that is menacing and
+    under a mask, and a rope scar on the left arm that is menacing and bare."""
+    from world.forms.constants import MarkingKind, StrikingQuality  # noqa: PLC0415
+    from world.forms.models import (  # noqa: PLC0415
+        CharacterFormValue,
+        FormMarking,
+        PersonaTraitDescriptor,
+    )
+    from world.forms.services.markings import ensure_true_form, grant_marking  # noqa: PLC0415
+    from world.forms.services.striking import (  # noqa: PLC0415
+        StrikingFeatureHeldError,
+        add_striking_feature,
+    )
+    from world.items.constants import BodyRegion, EquipmentLayer  # noqa: PLC0415
+    from world.items.factories import (  # noqa: PLC0415
+        EquippedItemFactory,
+        ItemInstanceFactory,
+        ItemTemplateFactory,
+        TemplateSlotFactory,
+    )
+    from world.items.models import EquippedItem  # noqa: PLC0415
+
+    tenure = _played_character(account, STRIKING_SPEC_VETERAN, room)
+    sheet = tenure.roster_entry.character_sheet
+    form = ensure_true_form(sheet)
+    eyes, hair = rows["striking_eyes"], rows["striking_hair"]
+    for trait, option in ((eyes, rows["striking_eyes:grey"]), (hair, rows["striking_hair:black"])):
+        CharacterFormValue.objects.get_or_create(
+            form=form, trait=trait, defaults={"option": option}
+        )
+    PersonaTraitDescriptor.objects.get_or_create(
+        persona=sheet.primary_persona, trait=eyes, defaults={"text": STRIKING_SPEC_EYE_WORDS}
+    )
+    markings = {}
+    for name, region in (("Burn scar", BodyRegion.FACE), ("Rope scar", BodyRegion.LEFT_ARM)):
+        markings[name] = FormMarking.objects.filter(form=form, name=name).first() or grant_marking(
+            sheet, body_region=region, kind=MarkingKind.SCAR, name=name
+        )
+    for quality, feature in (
+        (StrikingQuality.ALLURING, {"trait": eyes}),
+        (StrikingQuality.MENACING, {"trait": eyes}),
+        (StrikingQuality.MENACING, {"marking": markings["Burn scar"]}),
+        (StrikingQuality.MENACING, {"marking": markings["Rope scar"]}),
+    ):
+        # A second run finds the character as the first left it.
+        with contextlib.suppress(StrikingFeatureHeldError):
+            add_striking_feature(sheet, quality=quality, **feature)
+    if not EquippedItem.objects.filter(character=sheet, body_region=BodyRegion.FACE).exists():
+        template = ItemTemplateFactory(name=STRIKING_SPEC_MASK, is_revealing=False)
+        TemplateSlotFactory(
+            template=template, body_region=BodyRegion.FACE, equipment_layer=EquipmentLayer.BASE
+        )
+        mask = ItemInstanceFactory(template=template, holder_character_sheet=sheet)
+        EquippedItemFactory(
+            character=sheet,
+            item_instance=mask,
+            body_region=BodyRegion.FACE,
+            equipment_layer=EquipmentLayer.BASE,
+        )
+        sheet.character.equipped_items.invalidate()
+    return tenure
+
+
+def seed_striking_features_spec(*, username: str, viewer_username: str) -> StrikingFeaturesSeed:
+    """An Appearance-stage draft with no striking feature, and a character with some (#5283).
+
+    Only the three modifier targets exist for the qualities, as on production: no
+    distinction, offer or other row is authored for them. *username*'s draft stands on
+    the Appearance stage with no feature chosen, no marking and no striking feature; its
+    species offers Hair color (Black and Auburn, with Cobalt outside the species' list)
+    and Eye color. The account also plays Sable Marrow, whose eyes are alluring and
+    menacing, whose burn scar is menacing under a mask and whose rope scar is menacing
+    and bare. *viewer_username* plays Corin Vale, a stranger to her. Run again, it puts
+    the draft back as it started and leaves the two characters as they are.
+    """
+    from django.db import transaction  # noqa: PLC0415
+    from evennia.accounts.models import AccountDB  # noqa: PLC0415
+    from evennia.objects.models import ObjectDB  # noqa: PLC0415
+    from evennia.utils import create  # noqa: PLC0415
+
+    from world.character_creation.constants import Stage  # noqa: PLC0415
+    from world.character_creation.models import CharacterDraft  # noqa: PLC0415
+
+    account = AccountDB.objects.get(username=username)
+    viewer = AccountDB.objects.get(username=viewer_username)
+    with transaction.atomic():
+        _striking_spec_targets()
+        draft = CharacterDraft.objects.get(pk=_strength_spec_draft(account))
+        rows = _striking_spec_traits(draft.selected_species)
+        draft.striking_features.all().delete()
+        draft.markings.all().delete()
+        draft.current_stage = Stage.APPEARANCE
+        draft.draft_data = {
+            key: value
+            for key, value in draft.draft_data.items()
+            if key not in ("form_traits", "form_trait_descriptors")
+        }
+        draft.save()
+        room = ObjectDB.objects.filter(
+            db_key=STRIKING_SPEC_ROOM, db_typeclass_path="typeclasses.rooms.Room"
+        ).first() or create.create_object("typeclasses.rooms.Room", key=STRIKING_SPEC_ROOM)
+        veteran = _striking_spec_veteran(account, room, rows)
+        _played_character(viewer, STRIKING_SPEC_VIEWER, room)
+    return StrikingFeaturesSeed(
+        draft_id=draft.pk,
+        hair_trait_id=rows["striking_hair"].pk,
+        eye_trait_id=rows["striking_eyes"].pk,
+        black_option_id=rows["striking_hair:black"].pk,
+        blue_option_id=rows["striking_hair:cobalt"].pk,
+        grey_option_id=rows["striking_eyes:grey"].pk,
+        veteran_sheet_id=veteran.roster_entry.character_sheet_id,
+        veteran_entry_id=veteran.roster_entry_id,
     )
 
 

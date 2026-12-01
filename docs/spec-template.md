@@ -220,6 +220,15 @@ Prefer reuse-with-extension over build-new; drop any stub whose user goal is alr
 wired elsewhere. **Caller-absence is never a finding on its own** — a row asserting a
 surface is unneeded states its role and what breaks without it.
 
+**Rows this design needs staff to author or edit** — required; write "None" when there are
+none. For each row, name the existing row or primitive that already means the same thing and
+say why a new row is still needed. A row that only points at something the game already has
+is a duplicate.
+
+| Row to author | What already means this | Why a new row is needed |
+|---|---|---|
+| `<model>` "<name>" | <existing row or primitive, or "none exists"> | <reason> |
+
 **Surfaces this change removes or strands** — required whenever the change deletes,
 deprecates, replaces or orphans anything. An empty table is fine; an absent one means
 the spec isn't finished.

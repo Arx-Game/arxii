@@ -546,7 +546,14 @@ class TestAppearanceSection(TestCase):
     def test_appearance_has_all_expected_keys(self) -> None:
         """The appearance section contains every specified field."""
         appearance = self._get_appearance()
-        expected_keys = {"height_inches", "height_band", "build", "description", "form_traits"}
+        expected_keys = {
+            "height_inches",
+            "height_band",
+            "build",
+            "description",
+            "form_traits",
+            "striking_features",
+        }
         assert set(appearance.keys()) == expected_keys
 
     def test_height_inches(self) -> None:
@@ -574,7 +581,7 @@ class TestAppearanceSection(TestCase):
         assert trait_map["Eye Color"] == "Green"
 
     def test_form_traits_show_active_persona_descriptor(self) -> None:
-        """A descriptor on the active persona overrides the normalized value."""
+        """A descriptor on the active persona follows the value in brackets (#5283)."""
         from world.forms.factories import PersonaTraitDescriptorFactory
         from world.forms.models import FormTrait
 
@@ -585,8 +592,40 @@ class TestAppearanceSection(TestCase):
         )
 
         trait_map = {t["trait"]: t["value"] for t in self._get_appearance()["form_traits"]}
-        assert trait_map["Hair Color"] == "Crimson"  # descriptor wins
-        assert trait_map["Eye Color"] == "Green"  # no descriptor → normalized
+        assert trait_map["Hair Color"] == "Black (Crimson)"  # the value, then the words
+        assert trait_map["Eye Color"] == "Green"  # no descriptor: the value alone
+
+    def test_striking_features_list_each_feature_with_its_quality_words(self) -> None:
+        """The block reads one line per feature, for the owner (#5283)."""
+        from world.forms.constants import StrikingQuality
+        from world.forms.models import FormTrait
+        from world.forms.services.striking import add_striking_feature
+        from world.forms.tests.test_striking import make_quality_targets
+
+        make_quality_targets()
+        eyes = FormTrait.objects.get(name="eye_color")
+        add_striking_feature(self.sheet, quality=StrikingQuality.MENACING, trait=eyes)
+        add_striking_feature(self.sheet, quality=StrikingQuality.ALLURING, trait=eyes)
+
+        assert self._get_appearance()["striking_features"] == [
+            {"feature": "Eye Color", "qualities": ["Alluring", "Menacing"]}
+        ]
+
+    def test_striking_features_are_withheld_behind_a_mask(self) -> None:
+        """A viewer shown a mask does not read the real body's striking features."""
+        from world.forms.constants import StrikingQuality
+        from world.forms.models import FormTrait
+        from world.forms.services.striking import add_striking_feature
+        from world.forms.tests.test_striking import make_quality_targets
+
+        make_quality_targets()
+        eyes = FormTrait.objects.get(name="eye_color")
+        add_striking_feature(self.sheet, quality=StrikingQuality.MENACING, trait=eyes)
+
+        hidden = _build_appearance(self.sheet, reveal_identity=False, privileged=False)
+        shown = _build_appearance(self.sheet, reveal_identity=True, privileged=False)
+        assert hidden["striking_features"] == []
+        assert shown["striking_features"] == [{"feature": "Eye Color", "qualities": ["Menacing"]}]
 
 
 class TestAppearanceNoTrueForm(TestCase):
@@ -1009,8 +1048,8 @@ class TestDistinctionsSection(TestCase):
         assert len(distinctions) == 2
 
     def test_distinction_entry_keys(self) -> None:
-        """Each entry has id, name, rank, notes, is_secret, feature (#3898), is_from_glimpse,
-        is_cover (#4872)."""
+        """Each entry has id, name, rank, notes, is_secret, is_from_glimpse, is_cover
+        (#4872)."""
         distinctions = self._get_distinctions()
         for entry in distinctions:
             assert set(entry.keys()) == {
@@ -1019,7 +1058,6 @@ class TestDistinctionsSection(TestCase):
                 "rank",
                 "notes",
                 "is_secret",
-                "feature",
                 "is_from_glimpse",
                 "is_cover",
             }
@@ -3017,7 +3055,9 @@ class TestCharacterSheetQueryCount(TestCase):
             .first()
             .trait
         )
-        with self.assertNumQueries(63):
+        # +1 (#5283): the Physical page's striking features, one read of the modifiers
+        # whose source names a feature.
+        with self.assertNumQueries(64):
             response = self.client.get(url)
         assert response.status_code == 200
         # Verify all sections are populated
@@ -3199,11 +3239,11 @@ class TestPrefetchCompleteness(TestCase):
         with self.assertNumQueries(0):
             _build_identity(sheet)
 
-    def test_appearance_one_query(self) -> None:
-        # 1 query: the HeightBand range lookup for the coarse band label (#1325). It is a
-        # single constant query — independent of form/trait count — not an N+1.
+    def test_appearance_two_queries(self) -> None:
+        # 2 queries, each constant whatever the form or trait count: the HeightBand range
+        # lookup for the coarse band label (#1325), and the striking features (#5283).
         sheet = self._get_sheet()
-        with self.assertNumQueries(1):
+        with self.assertNumQueries(2):
             _build_appearance(sheet, reveal_identity=True, privileged=True)
 
     def test_stats_zero_queries(self) -> None:

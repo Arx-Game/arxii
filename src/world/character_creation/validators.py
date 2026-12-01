@@ -473,13 +473,13 @@ def _get_form_trait_errors(draft: CharacterDraft) -> list[str]:
     selected option must sit in the species' own palette or among the
     inherited options a cross-species parent makes legal (pinned-aware).
 
-    A trait the draft has made distinctive (#3739; since #5241, one holding a tier
-    of any quality) is exempt from the palette check: it reaches every option the
-    trait carries including the Unnatural umbrella, on the standing assumption that
-    an off-species colour has a magical explanation. The required-trait check
-    still applies — a distinctive trait is still a trait you have to choose.
+    A trait the draft holds a striking feature on (#3739, #5283) is exempt from the
+    palette check: it reaches every option the trait carries including the Unnatural
+    umbrella, on the standing assumption that an off-species colour has a magical
+    explanation. The required-trait check still applies, and a striking feature left
+    on a trait whose option was cleared is named, because a feature with no value
+    cannot be striking.
     """
-    from world.character_creation.offers import opened_feature_traits  # noqa: PLC0415
     from world.forms.models import SpeciesFormTrait  # noqa: PLC0415
     from world.roster.services.heredity import (  # noqa: PLC0415
         base_trait_options,
@@ -501,6 +501,19 @@ def _get_form_trait_errors(draft: CharacterDraft) -> list[str]:
         if not selections.get(link.trait.name)
     )
 
+    # A striking feature's trait needs a value (#5283). The page offers only traits
+    # that have one, so this is a row left behind when the option was cleared.
+    striking_traits = {
+        row.trait.name: row.trait.display_name
+        for row in draft.striking_feature_rows()
+        if row.trait_id is not None
+    }
+    errors.extend(
+        f"Pick a {display.lower()}, or remove its striking feature"
+        for name, display in sorted(striking_traits.items())
+        if not selections.get(name)
+    )
+
     if not selections:
         return errors
 
@@ -520,10 +533,9 @@ def _get_form_trait_errors(draft: CharacterDraft) -> list[str]:
                 opt.pk for opt in entry.options
             )
     trait_names = {trait.name: trait.display_name for trait in base_palette}
-    opened = opened_feature_traits(draft.draft_data)
     for trait_name, option_id in selections.items():
         legal = legal_by_trait.get(trait_name)
-        if legal is None or trait_name in opened:
+        if legal is None or trait_name in striking_traits:
             continue
         if isinstance(option_id, int) and option_id not in legal:
             display = trait_names.get(trait_name, trait_name)

@@ -224,6 +224,7 @@ function sheetPayload(ties: unknown[], tiesApThisWeek: number | null) {
       build: null,
       description: '',
       form_traits: [],
+      striking_features: [],
     },
     stats: {},
     skills: [],

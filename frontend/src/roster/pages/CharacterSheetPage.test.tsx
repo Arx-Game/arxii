@@ -170,6 +170,7 @@ function makeSheet(overrides: Partial<CharacterSheetPayload> = {}): CharacterShe
       build: null,
       description: '',
       form_traits: [],
+      striking_features: [],
     },
     stats: {},
     buffed_stats: {},

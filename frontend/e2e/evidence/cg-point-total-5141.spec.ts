@@ -60,8 +60,6 @@ const offer = (
   first_look: true,
   held: false,
   effect_line: '',
-  taken_per_feature: false,
-  cg_max_rank: 0,
   group: '',
   asks_figure_name: false,
   effects: [],

@@ -7,23 +7,23 @@ import { throwApiError } from '@/lib/errors';
 import type { components } from '@/generated/api';
 import type { PaginatedResponse } from '@/shared/types';
 import type {
-  BeatPoolEntry,
   Affinity,
-  CGExplanations,
   ApplicationComment,
+  BeatPoolEntry,
   Beginnings,
   Build,
   CGCombatStyleOption,
+  CGExplanations,
   CGGiftOption,
   CGPointBudget,
   CGPointsBreakdown,
   CGTechniqueOption,
   CharacterDraft,
   CharacterDraftUpdate,
-  WaitingSheetPayload,
   ClaimKinRelation,
   DraftApplication,
   DraftApplicationDetail,
+  DraftStrikingFeature,
   EffectType,
   Facet,
   FacetMatch,
@@ -54,6 +54,7 @@ import type {
   TechniqueStyle,
   Tradition,
   Vacancy,
+  WaitingSheetPayload,
   WorshippedBeingRef,
 } from './types';
 
@@ -248,6 +249,69 @@ export async function deleteDraftMarking(markingId: number): Promise<void> {
   });
   if (!res.ok) {
     throw new Error('Failed to remove marking');
+  }
+}
+
+/** Change a draft marking's description (#5283: a striking feature's row edits it). */
+export async function updateDraftMarking(
+  markingId: number,
+  data: Partial<DraftMarkingCreate>
+): Promise<DraftMarking> {
+  const res = await apiFetch(`${BASE_URL}/draft-markings/${markingId}/`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  });
+  if (!res.ok) {
+    throw new Error('Failed to save marking');
+  }
+  return res.json();
+}
+
+/**
+ * What a striking feature's row sends (#5283): the feature it sits on, a form trait or
+ * one of the draft's markings, and its quality. The description is not sent here; it is
+ * the trait's descriptor or the marking's own description.
+ */
+export interface StrikingFeatureWrite {
+  trait?: number | null;
+  marking?: number | null;
+  quality?: string;
+}
+
+async function writeStrikingFeature(
+  url: string,
+  method: 'POST' | 'PATCH',
+  data: StrikingFeatureWrite
+): Promise<DraftStrikingFeature> {
+  const res = await apiFetch(url, {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  });
+  if (!res.ok) {
+    throw new Error('Failed to save the striking feature');
+  }
+  return res.json();
+}
+
+export function createStrikingFeature(data: StrikingFeatureWrite): Promise<DraftStrikingFeature> {
+  return writeStrikingFeature(`${BASE_URL}/draft-striking-features/`, 'POST', data);
+}
+
+export function updateStrikingFeature(
+  rowId: number,
+  data: StrikingFeatureWrite
+): Promise<DraftStrikingFeature> {
+  return writeStrikingFeature(`${BASE_URL}/draft-striking-features/${rowId}/`, 'PATCH', data);
+}
+
+export async function deleteStrikingFeature(rowId: number): Promise<void> {
+  const res = await apiFetch(`${BASE_URL}/draft-striking-features/${rowId}/`, {
+    method: 'DELETE',
+  });
+  if (!res.ok) {
+    throw new Error('Failed to remove the striking feature');
   }
 }
 

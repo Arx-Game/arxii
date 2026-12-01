@@ -34,7 +34,6 @@ from world.character_creation.constants import (
     CG_HEADING_KEY_SUFFIX,
     CG_MODIFIER_CATEGORY,
     ENEMY_MARKING_DEGREES,
-    FEATURE_FREE_POINTS,
     MAGIC_SKILL_POINTS_REFUSAL,
     MAGIC_TRAINING_POINTS_TARGET,
     REPUTATION_SEED_MAX,
@@ -44,6 +43,8 @@ from world.character_creation.constants import (
     STAT_CREATION_BUDGET,
     STAT_DEFAULT_VALUE,
     STAT_POINT_VALUE,
+    STRIKING_FEATURE_COST,
+    STRIKING_FEATURES_FREE,
     TECHNIQUE_PERSONALIZATIONS_KEY,
     ActorSheetPrompt,
     AnchorSource,
@@ -73,7 +74,7 @@ from world.character_creation.types import (
 from world.character_sheets.types import EnemyDegree, EnemyPowerTier
 from world.classes.models import PathStage
 from world.contributors.models import CreditedContent
-from world.forms.constants import MarkingKind
+from world.forms.constants import MarkingKind, StrikingQuality
 from world.help.services import follow_heading_rename, heading_rename_conflict
 from world.items.constants import BodyRegion
 from world.magic.constants import (
@@ -1985,24 +1986,18 @@ class CharacterDraft(SharedMemoryModel):
     def _distinction_bonus_sources(
         self, modifier_target_name: str, category_name: str
     ) -> list[DistinctionBonusSource]:
-        """One source per (distinction, rank) feeding a ModifierTarget, ordered by name, rank.
-
-        A distinction held at one rank more than once (per feature) sums into one source,
-        so the points total stays every holding's value.
-        """
+        """One source per held distinction feeding a ModifierTarget, ordered by name."""
         from world.distinctions.models import DistinctionEffect  # noqa: PLC0415
 
         distinctions_data = self.draft_data.get("distinctions", [])
         if not distinctions_data:
             return []
 
-        # A per-feature distinction (#3739) is held once per feature, so ranks are
-        # collected as a list per distinction and every one of them pays: "Alluring 2"
-        # on your hair and "Alluring 3" on a scar are two purchases, not one.
-        ranks: dict[int, list[int]] = defaultdict(list)
-        for d in distinctions_data:
-            if d.get("distinction_id"):
-                ranks[d["distinction_id"]].append(d.get("rank", 1))
+        ranks: dict[int, int] = {
+            d["distinction_id"]: d.get("rank", 1)
+            for d in distinctions_data
+            if d.get("distinction_id")
+        }
         if not ranks:
             return []
 
@@ -2016,8 +2011,8 @@ class CharacterDraft(SharedMemoryModel):
         max_ranks: dict[str, int] = {}
         for effect in effects:
             max_ranks[effect.distinction.name] = effect.distinction.max_rank
-            for rank in ranks[effect.distinction_id]:
-                by_key[(effect.distinction.name, rank)] += effect.get_value_at_rank(rank)
+            rank = ranks[effect.distinction_id]
+            by_key[(effect.distinction.name, rank)] += effect.get_value_at_rank(rank)
         return [
             DistinctionBonusSource(name=name, rank=rank, points=points, max_rank=max_ranks[name])
             for (name, rank), points in sorted(by_key.items())
@@ -2146,36 +2141,35 @@ class CharacterDraft(SharedMemoryModel):
                 }
             )
 
-    def feature_points_spent(self) -> int:
-        """What the draft's feature qualities cost in all, before the free allowance.
+    def striking_feature_rows(self) -> list[DraftStrikingFeature]:
+        """The draft's striking features, oldest first (#5283).
 
-        The qualities are the picks that name a feature (#3739). Read by the
-        allowance line below and by the draft serializer, which hands the figure to
-        the Appearance page beside ``FEATURE_FREE_POINTS`` (#5241).
+        Read from the table on every call: a marking's rows go with the marking by
+        CASCADE, and a list kept on this identity-mapped draft would outlive them. One
+        query, with the trait and the marking each row names.
         """
-        from world.distinctions.types import feature_of  # noqa: PLC0415
+        return list(self.striking_features.select_related("trait", "marking"))
 
-        return sum(
-            entry.get("cost", 0)
-            for entry in self.draft_data.get("distinctions", [])
-            if feature_of(entry) != ("", 0)
-        )
+    def striking_feature_cost(self) -> int:
+        """What the draft's striking features cost in CG points (#5283).
 
-    def _append_feature_allowance(self, breakdown: list[CGPointBreakdownEntry]) -> None:
-        """Give back the first ``FEATURE_FREE_POINTS`` the feature qualities cost (#5241).
-
-        Each quality keeps its own priced line, so the breakdown still names what was
-        bought; this one line takes the free part back off the total. Past the
-        allowance the qualities cost CG points like any other pick.
+        The first ``STRIKING_FEATURES_FREE`` are free and each one after costs
+        ``STRIKING_FEATURE_COST`` (owner ruling 2026-11-22). The free part is a count,
+        so removing any row gives a point back while more than the free number remain.
         """
-        free = min(FEATURE_FREE_POINTS, self.feature_points_spent())
-        if free <= 0:
+        charged = max(0, self.striking_features.count() - STRIKING_FEATURES_FREE)
+        return charged * STRIKING_FEATURE_COST
+
+    def _append_striking_feature_cost(self, breakdown: list[CGPointBreakdownEntry]) -> None:
+        """One line for every striking feature past the free one; absent at zero."""
+        cost = self.striking_feature_cost()
+        if cost <= 0:
             return
         breakdown.append(
             {
-                "category": "distinction",
-                "item": "Free feature points",
-                "cost": -free,
+                "category": "striking_feature",
+                "item": "Striking features",
+                "cost": cost,
             }
         )
 
@@ -2265,7 +2259,7 @@ class CharacterDraft(SharedMemoryModel):
         self._append_beginnings_cost(breakdown)
         self._append_upbringing_cost(breakdown)
         self._append_distinction_costs(breakdown)
-        self._append_feature_allowance(breakdown)
+        self._append_striking_feature_cost(breakdown)
         self._append_enemy_cost(breakdown)
         self._append_age_cost(breakdown)
         self._append_species_cost(breakdown)
@@ -2323,11 +2317,9 @@ class CharacterDraft(SharedMemoryModel):
             return {}
 
         distinction_ids = [d["distinction_id"] for d in distinctions_data]
-        # One list of ranks per distinction (#3739): a per-feature distinction is held
-        # once per feature and each holding contributes its own effect value.
-        ranks_by_id: dict[int, list[int]] = defaultdict(list)
-        for d in distinctions_data:
-            ranks_by_id[d["distinction_id"]].append(d.get("rank", 1))
+        ranks_by_id: dict[int, int] = {
+            d["distinction_id"]: d.get("rank", 1) for d in distinctions_data
+        }
 
         effects = (
             DistinctionEffect.objects.filter(
@@ -2341,14 +2333,13 @@ class CharacterDraft(SharedMemoryModel):
         bonuses: dict[str, int] = {}
         for effect in effects:
             stat_name = effect.target.name
-            for rank in ranks_by_id.get(effect.distinction_id, [1]):
-                # CG allocates whole stat points, so a bonus counts in whole points
-                # (a +15 effect adds 10 to the budget), as it always has. A penalty
-                # rounds toward zero the same way (#5369): floor division took a whole
-                # point for a -7 and the statistics row read "-10".
-                value = effect.get_value_at_rank(rank)
-                whole_points = int(value / STAT_POINT_VALUE) * STAT_POINT_VALUE
-                bonuses[stat_name] = bonuses.get(stat_name, 0) + whole_points
+            # CG allocates whole stat points, so a bonus counts in whole points
+            # (a +15 effect adds 10 to the budget), as it always has. A penalty
+            # rounds toward zero the same way (#5369): floor division took a whole
+            # point for a -7 and the statistics row read "-10".
+            value = effect.get_value_at_rank(ranks_by_id.get(effect.distinction_id, 1))
+            whole_points = int(value / STAT_POINT_VALUE) * STAT_POINT_VALUE
+            bonuses[stat_name] = bonuses.get(stat_name, 0) + whole_points
 
         return bonuses
 
@@ -2557,6 +2548,92 @@ class DraftMarking(SharedMemoryModel):
 
     def __str__(self) -> str:
         return f"{self.draft}: {self.name} ({self.get_body_region_display()})"
+
+
+class DraftStrikingFeature(SharedMemoryModel):
+    """One striking feature on a draft (#5283): a quality on one feature.
+
+    A feature is a form trait the species offers (eye color) or one of the draft's
+    markings (a scar); the quality is Alluring, Menacing or Majestic. At finalize each
+    row becomes a ``CharacterModifier`` on the quality's target through
+    ``world.forms.services.striking.add_striking_feature``; until then there is no
+    character to hold one, so the rows live here.
+
+    A table and not a key in ``draft_data`` (ADR-0007), like ``DraftMarking``: a row on
+    a marking goes when the marking goes (CASCADE), with no cleanup code and no stale
+    count. The player's description of the feature is not stored here. A trait's is the
+    descriptor in ``draft_data["form_trait_descriptors"]`` and a marking's is
+    ``DraftMarking.description``, each kept once for the feature, which is why a second
+    quality on the same feature has nothing of its own to type.
+
+    ``draft`` is on every row, a marking's too, where it repeats ``marking.draft``. That
+    is deliberate: a trait row has no other way to name its draft, and one column for
+    both kinds keeps the count and the list one query each. The serializer refuses a
+    marking of another draft.
+
+    Play state: the rows go with the draft.
+    """
+
+    draft = models.ForeignKey(
+        CharacterDraft,
+        on_delete=models.CASCADE,
+        related_name="striking_features",
+    )
+    trait = models.ForeignKey(
+        "arxii.FormTrait",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="draft_striking_features",
+        help_text="The form trait this striking feature sits on (eye color, hair color).",
+    )
+    marking = models.ForeignKey(
+        DraftMarking,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="striking_features",
+        help_text="The draft marking this striking feature sits on.",
+    )
+    quality = models.CharField(max_length=20, choices=StrikingQuality.choices)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+        verbose_name = "Draft striking feature"
+        verbose_name_plural = "Draft striking features"
+        constraints = [
+            models.CheckConstraint(
+                # Exactly one feature is named.
+                condition=(
+                    models.Q(trait__isnull=False, marking__isnull=True)
+                    | models.Q(trait__isnull=True, marking__isnull=False)
+                ),
+                name="draftstrikingfeature_one_feature",
+            ),
+            models.UniqueConstraint(
+                fields=["draft", "trait", "quality"],
+                condition=models.Q(trait__isnull=False),
+                name="draftstrikingfeature_trait_quality_once",
+            ),
+            models.UniqueConstraint(
+                fields=["marking", "quality"],
+                condition=models.Q(marking__isnull=False),
+                name="draftstrikingfeature_marking_quality_once",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.draft}: {self.get_quality_display()} {self.feature_name}"
+
+    @property
+    def feature_name(self) -> str:
+        """The feature as a person reads it: the trait's display name or the marking's name."""
+        if self.marking_id is not None:
+            return self.marking.name
+        if self.trait_id is not None:
+            return self.trait.display_name
+        return ""
 
 
 class DraftApplication(SharedMemoryModel):
@@ -3022,13 +3099,6 @@ class DistinctionOffer(
     )
     #: The Beginnings that pin this line into the few shown at rest (#3709); every
     #: other line in the block folds under "See N more". Read by ``offers.offers_for``.
-    feature_rows = models.BooleanField(
-        default=False,
-        help_text=(
-            "Appearance only: offered on every trait row and marking rather than under a "
-            "section, for the per-feature distinctions (#3739)."
-        ),
-    )
     beat = models.ForeignKey(
         LifeBeat,
         on_delete=models.CASCADE,
@@ -3057,11 +3127,6 @@ class DistinctionOffer(
 
     objects = NaturalKeyManager()
 
-    #: The ``opener_key`` a feature-rows line reports (#3739). Unlike every other
-    #: opener there is no row to name, because the line is offered on every feature
-    #: the character has; the leaf keys its per-feature mounts off this one word.
-    FEATURE_OPENER_KEY: ClassVar[str] = "feature"
-
     #: Every opener field, and the chapter each belongs to. An FK opener is set when
     #: its id is; a choice opener when its value is non-blank.
     OPENER_FIELDS: ClassVar[tuple[str, ...]] = (
@@ -3073,7 +3138,6 @@ class DistinctionOffer(
         "enemy_reason",
         "enemy_degree",
         "appearance_section",
-        "feature_rows",
         "beat",
         "unlocked_by",
     )
@@ -3097,9 +3161,6 @@ class DistinctionOffer(
                         "prompt": "",
                         "enemy_degree": "",
                         "glimpse_memory": "",
-                        # A boolean opener is unset when False (#3739): a feature-rows
-                        # line is offered on every feature, so it can carry no section.
-                        "feature_rows": False,
                     }
                 ),
                 name="distinctionoffer_at_most_one_opener",
@@ -3136,7 +3197,7 @@ class DistinctionOffer(
         OfferChapter.TRADITION_STEP: ("schooling_line",),
         OfferChapter.GLIMPSE: ("glimpse_tag", "glimpse_memory"),
         OfferChapter.LINEAGE: ("origin_choice",),
-        OfferChapter.APPEARANCE: ("appearance_section", "feature_rows"),
+        OfferChapter.APPEARANCE: ("appearance_section",),
         OfferChapter.ACTORS_SHEET: ("prompt",),
         OfferChapter.ENEMY: ("enemy_reason", "enemy_degree"),
         OfferChapter.BACKGROUNDS: ("beat",),
@@ -3164,7 +3225,7 @@ class DistinctionOffer(
         return self._OPENERS_FOR_CHAPTER[OfferChapter(self.chapter)]
 
     def _opener_is_set(self, field: str) -> bool:
-        if field in ("prompt", "enemy_degree", "glimpse_memory", "feature_rows"):
+        if field in ("prompt", "enemy_degree", "glimpse_memory"):
             return bool(getattr(self, field))
         if getattr(self, f"{field}_id") is not None:
             return True
@@ -3196,8 +3257,6 @@ class DistinctionOffer(
             return f"degree:{self.enemy_degree}"
         if self.appearance_section_id is not None:
             return f"section:{self.appearance_section_id}"
-        if self.feature_rows:
-            return self.FEATURE_OPENER_KEY
         for field, word in self._ROW_OPENER_KEY_WORDS.items():
             row_id = getattr(self, f"{field}_id")
             if row_id is not None:

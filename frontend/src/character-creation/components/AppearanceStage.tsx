@@ -8,12 +8,11 @@
  *   of twelve month names a new player cannot place in the year is gone.
  * - Height band and build are dropdowns on one line with the height in inches.
  * - Each physical feature is one `TraitBlock`: a strip of swatches for a colour, a
- *   dropdown for anything else, two across. Under each sits its qualities line
- *   (`FeatureDistinctions`: Alluring, Menacing, Majestic), always on the page.
- *
- * The first `draft.feature_points_free` points of qualities cost no CG points; the
- * heading and the side panel say how many are spent. A feature holding any tier is
- * distinctive: it reaches every option its trait carries and opens its description.
+ *   dropdown for anything else, two across.
+ * - Under the features and the markings, `StrikingFeatures` (#5283): one row for each
+ *   feature that is alluring, menacing or majestic, with the player's description of
+ *   it. The first is free and each one after costs 1 CG point, said only in the hover
+ *   on its button. A trait holding one reaches every option the trait carries.
  *
  * Between the height line and the features, `ChapterOffers` mounts this chapter's
  * own offered distinctions (`chapter="appearance"`, #3675 Task 15), one block per
@@ -23,6 +22,7 @@
  */
 
 import { HelpWord } from '@/help/HelpWord';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { ChapterLeaf, Field, Marginalia, Note, RecordRail, stageEyebrow } from '../folio';
@@ -36,8 +36,20 @@ import {
 } from '../queries';
 import { formatHeight } from '../utils';
 import { useShownPicks } from '../useShownPicks';
+import { listDraftMarkings, updateDraftMarking, type DraftMarking } from '../api';
 import { ChapterOffers } from './offers/ChapterOffers';
-import { MarkingsEditor } from './MarkingsEditor';
+import {
+  MarkingsEditor,
+  MARKINGS_QUERY_KEY,
+  markingKindLabel,
+  markingRegionLabel,
+} from './MarkingsEditor';
+import {
+  StrikingFeatures,
+  rowKey,
+  strikingFeatureName,
+  type StrikingFeatureChoice,
+} from './appearance/StrikingFeatures';
 import { TraitBlock } from './appearance/TraitBlock';
 import { Stage } from '../types';
 import type { BeforeLeave, CharacterDraft, FormTraitOption, HeightBand } from '../types';
@@ -69,6 +81,54 @@ function clampedInt(text: string, min: number, max: number): number | null {
   return Number.isNaN(parsed) ? null : Math.max(min, Math.min(max, parsed));
 }
 
+/**
+ * What a striking feature can sit on (#5283): a trait with an option chosen, since a
+ * feature with no value cannot be striking, and every marking.
+ */
+function strikingChoicesFor(
+  traits: { id: number; name: string; display_name: string }[],
+  markings: DraftMarking[],
+  selectedOptionId: (traitName: string) => number | null,
+  descriptorOf: (traitName: string) => string
+): StrikingFeatureChoice[] {
+  const choices: StrikingFeatureChoice[] = [];
+  const seenTraits = new Set<number>();
+  for (const trait of traits) {
+    if (seenTraits.has(trait.id) || selectedOptionId(trait.name) === null) continue;
+    seenTraits.add(trait.id);
+    choices.push({
+      key: `t:${trait.id}`,
+      label: trait.display_name,
+      traitId: trait.id,
+      traitName: trait.name,
+      description: descriptorOf(trait.name),
+    });
+  }
+  for (const marking of markings) {
+    choices.push({
+      key: `m:${marking.id}`,
+      label: marking.name,
+      // A marking's name alone does not say what or where it is.
+      optionLabel: `${marking.name} (${markingKindLabel(marking.kind).toLowerCase()}, ${markingRegionLabel(marking.body_region).toLowerCase()})`,
+      markingId: marking.id,
+      description: marking.description,
+    });
+  }
+  return choices;
+}
+
+/** The side panel's name for each of the draft's rows: "Alluring eye color". */
+function strikingRowNames(draft: CharacterDraft, choices: StrikingFeatureChoice[]): string[] {
+  return draft.striking_features.map((row) => {
+    const feature = choices.find((choice) => choice.key === rowKey(row));
+    const quality = draft.striking_qualities.find((q) => q.value === row.quality);
+    return strikingFeatureName(
+      quality?.label ?? row.quality,
+      feature?.label ?? row.trait_name.replace(/_/g, ' ')
+    );
+  });
+}
+
 export function AppearanceStage({
   draft,
   isStaff = false,
@@ -82,18 +142,12 @@ export function AppearanceStage({
   const sections = useMemo(() => {
     const seen = new Map<string, string>();
     for (const offer of appearanceOffers?.offers ?? []) {
-      // A quality (#3739) is not a section: it is offered on every feature and
-      // marking, and `FeatureDistinctions` mounts it there.
-      if (offer.taken_per_feature) continue;
       if (offer.opener_key && !seen.has(offer.opener_key)) {
         seen.set(offer.opener_key, offer.opener_label);
       }
     }
     return Array.from(seen, ([key, label]) => ({ key, label }));
   }, [appearanceOffers]);
-  // Whether staff have authored any quality. Without one there is no qualities
-  // line on any feature, so the page says nothing about feature points either.
-  const hasQualities = (appearanceOffers?.offers ?? []).some((o) => o.taken_per_feature);
   const { data: heightBands, isLoading: heightBandsLoading } = useHeightBands();
   const { data: builds, isLoading: buildsLoading } = useBuilds();
   const { data: formOptions, isLoading: formOptionsLoading } = useFormOptions(
@@ -101,18 +155,27 @@ export function AppearanceStage({
     draft.id
   );
   const draftData = draft.draft_data;
-  // The picks as the page shows them (#5141): a click on a tier shows at once, so
-  // the feature it lands on opens at once and the points lines move with it.
+  // The picks as the page shows them (#5141), so the points line moves with a card.
   const shown = useShownPicks(draft);
   // The rows every stage's side panel shares (#5199), with the points as shown.
   const record = cgRecord(draft, { points: shown });
-  // Which traits hold a tier of any quality (#5241). That is what opens the widened
-  // palette and the description field; the server reads the same thing off the
-  // draft's own entries (`offers.opened_features`).
+  // Which traits hold a striking feature (#5283). That is what opens the widened
+  // palette; the server reads the same thing off the draft's rows
+  // (`CharacterDraft.striking_feature_rows`).
   const openedTraits = useMemo(
-    () => new Set(shown.picks.map((pick) => pick.feature_trait).filter(Boolean)),
-    [shown.picks]
+    () => new Set(draft.striking_features.map((row) => row.trait_name).filter(Boolean)),
+    [draft.striking_features]
   );
+  const queryClient = useQueryClient();
+  const { data: markings = [] } = useQuery({
+    queryKey: MARKINGS_QUERY_KEY,
+    queryFn: listDraftMarkings,
+  });
+  const describeMarking = useMutation({
+    mutationFn: ({ id, description }: { id: number; description: string }) =>
+      updateDraftMarking(id, { description }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: MARKINGS_QUERY_KEY }),
+  });
 
   // Traits the species offers directly (#2815); a trait id absent from this
   // set but present in `formOptions.inherited` is a stray pinned value (e.g.
@@ -269,8 +332,9 @@ export function AppearanceStage({
   };
 
   // #2632: optional per-trait flavor text ("red" + "flowing crimson"). The
-  // normalized option stays the succinct/mechanical value; this text is what
-  // other characters read. Commit-on-blur to avoid a per-keystroke PATCH storm.
+  // normalized option stays the mechanical value and this text follows it in
+  // brackets wherever the trait is read (#5283). Written on the trait's striking
+  // feature row and saved when the field is left.
   const getTraitDescriptor = (traitName: string): string => {
     const descriptors = draftData.form_trait_descriptors as Record<string, string> | undefined;
     return descriptors?.[traitName] ?? '';
@@ -297,23 +361,57 @@ export function AppearanceStage({
     return formTraits?.[traitName] ?? null;
   };
 
-  // The last tier came off a feature, so it is no longer distinctive. A colour only
-  // a distinctive feature may hold is let go here; left in place, the stage would
-  // report it as not available to the species.
-  const handleTraitClosed = (traitName: string, ordinaryIds: Set<number>) => {
+  // What each trait offers without a striking feature on it: the species palette and
+  // the lineage's own inherited options.
+  const ordinaryOptions = (traitId: number, own: FormTraitOption[]) => [
+    ...own,
+    ...inheritedOptionsFor(traitId),
+  ];
+  const ordinaryIdsByTrait = new Map<string, Set<number>>();
+  for (const t of formOptions?.traits ?? []) {
+    ordinaryIdsByTrait.set(
+      t.trait.name,
+      new Set(ordinaryOptions(t.trait.id, t.options).map((o) => o.id))
+    );
+  }
+  for (const group of strayInherited) {
+    if (!ordinaryIdsByTrait.has(group.trait.name)) {
+      ordinaryIdsByTrait.set(group.trait.name, new Set(group.options.map((o) => o.id)));
+    }
+  }
+
+  // The last striking feature came off a trait. A colour only a trait with one may
+  // hold is let go here; left in place, the stage would report it as not available to
+  // the species.
+  const handleTraitLeft = (traitName: string) => {
     const selected = getSelectedOptionId(traitName);
-    if (selected !== null && !ordinaryIds.has(selected)) {
+    const ordinaryIds = ordinaryIdsByTrait.get(traitName);
+    if (selected !== null && ordinaryIds && !ordinaryIds.has(selected)) {
       handleFormTraitChange(traitName, null);
     }
   };
 
+  const strikingChoices = strikingChoicesFor(
+    [
+      ...(formOptions?.traits ?? []).map((t) => t.trait),
+      ...strayInherited.map((group) => group.trait),
+    ],
+    markings,
+    getSelectedOptionId,
+    getTraitDescriptor
+  );
+  const describeFeature = (feature: StrikingFeatureChoice, text: string) => {
+    if (feature.markingId !== undefined) {
+      describeMarking.mutate({ id: feature.markingId, description: text });
+    } else if (feature.traitName) {
+      handleTraitDescriptorCommit(feature.traitName, text);
+    }
+  };
+  const strikingNames = strikingRowNames(draft, strikingChoices);
+
   // Staff see the bands and builds players are not normally offered, marked.
   const staffOnly = (selectable: boolean) =>
     !selectable && isStaff ? ' (not normally offered)' : '';
-
-  const freePoints = draft.feature_points_free;
-  const freeSpent = Math.min(shown.featureSpent, freePoints);
-  const paidPoints = shown.featureSpent - freeSpent;
 
   const rail = (
     <>
@@ -330,14 +428,12 @@ export function AppearanceStage({
                 : undefined,
           },
           { label: 'Build', value: draft.build?.display_name },
-          ...(hasQualities
+          ...(draft.striking_qualities.length > 0 || strikingNames.length > 0
             ? [
                 {
-                  label: 'Feature points',
-                  value:
-                    paidPoints > 0
-                      ? `${freeSpent} of ${freePoints} spent, ${paidPoints} from CG points`
-                      : `${freeSpent} of ${freePoints} spent`,
+                  label: 'Striking features',
+                  value: strikingNames.length > 0 ? strikingNames.join(', ') : 'None',
+                  absent: strikingNames.length === 0,
                 },
               ]
             : []),
@@ -378,13 +474,6 @@ export function AppearanceStage({
           // PLACEHOLDER: Apostate rewrite
           <Note lead="Physical features">
             are drawn from the palette your species offers, plus anything a parent line passes down.
-          </Note>
-        )}
-        {hasQualities && (
-          // PLACEHOLDER: Apostate rewrite
-          <Note lead="Qualities">
-            go on any feature or marking. The first {freePoints} tiers are free; more cost CG
-            points.
           </Note>
         )}
         {/* PLACEHOLDER: Apostate rewrite */}
@@ -579,11 +668,6 @@ export function AppearanceStage({
             <HelpWord copyKey="appearance_features_heading">
               {copy?.appearance_features_heading ?? 'Physical features'}
             </HelpWord>
-            {hasQualities && (
-              <small>
-                {freeSpent} of {freePoints} feature points spent
-              </small>
-            )}
           </h2>
           {formOptionsLoading && (
             <p className="ledger-line" aria-busy="true">
@@ -593,26 +677,18 @@ export function AppearanceStage({
           <div className="feature-grid">
             {(formOptions?.traits ?? []).map((t) => {
               const opened = openedTraits.has(t.trait.name);
-              // What the feature offers without being distinctive: the species
-              // palette and the lineage's own inherited options.
-              const ordinary = [...t.options, ...inheritedOptionsFor(t.trait.id)];
-              const ordinaryIds = new Set(ordinary.map((o) => o.id));
+              const ordinary = ordinaryOptions(t.trait.id, t.options);
               return (
                 <TraitBlock
                   key={t.trait.id}
-                  draft={draft}
                   trait={t.trait}
-                  // Distinctive, the feature reaches past that to every option the
-                  // trait carries, the Unnatural umbrella included (#3739).
+                  // With a striking feature on it, the trait reaches past that to every
+                  // option it carries, the Unnatural umbrella included (#3739, #5283).
                   options={opened ? (t.all_options ?? ordinary) : ordinary}
-                  ownIds={ordinaryIds}
-                  opened={opened}
+                  ownIds={new Set(ordinary.map((o) => o.id))}
                   required={t.is_required}
                   selectedId={getSelectedOptionId(t.trait.name)}
                   onSelect={(optionId) => handleFormTraitChange(t.trait.name, optionId)}
-                  descriptor={getTraitDescriptor(t.trait.name)}
-                  onDescriptorCommit={(text) => handleTraitDescriptorCommit(t.trait.name, text)}
-                  onClosed={() => handleTraitClosed(t.trait.name, ordinaryIds)}
                 />
               );
             })}
@@ -621,18 +697,13 @@ export function AppearanceStage({
               return (
                 <TraitBlock
                   key={`${group.trait.id}-${group.source}`}
-                  draft={draft}
                   trait={group.trait}
                   idSuffix={`-${group.source}`}
                   options={group.options}
                   ownIds={ids}
-                  opened={openedTraits.has(group.trait.name)}
                   source={group.source}
                   selectedId={getSelectedOptionId(group.trait.name)}
                   onSelect={(optionId) => handleFormTraitChange(group.trait.name, optionId)}
-                  descriptor={getTraitDescriptor(group.trait.name)}
-                  onDescriptorCommit={(text) => handleTraitDescriptorCommit(group.trait.name, text)}
-                  onClosed={() => handleTraitClosed(group.trait.name, ids)}
                 />
               );
             })}
@@ -655,6 +726,14 @@ export function AppearanceStage({
         </HelpWord>
       </h2>
       <MarkingsEditor draft={draft} />
+
+      <StrikingFeatures
+        draft={draft}
+        features={strikingChoices}
+        onDescribe={describeFeature}
+        onTraitLeft={handleTraitLeft}
+        syncErrorHint={copy?.offers_sync_error}
+      />
     </ChapterLeaf>
   );
 }

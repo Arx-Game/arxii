@@ -42,9 +42,23 @@ Before proposing any new surface, also check `docs/adr/` for a recorded decision
    - **`[BUILT, NOT WIRED]`** — exists, no live consumer (model/stub only). → wire/extend it; do not duplicate. **A "not wired" surface is a yellow flag, not a to-do — and the Role column (step 2) is how you discharge it:** before wiring it, run the capability check (step 5) — if the same user goal is already `[BUILT & WIRED]` elsewhere, wiring this stub creates a *parallel implementation*; **remove the stub instead.** Before deciding it's a safe-to-ignore stub vs. real unfinished work, run the `intent-provenance` skill's investigation procedure — a surface with no caller can be superseded, abandoned, unfinished, or never designed, and only the first two are safe to write off without checking.
    - **`[ABSENT]`** — grep + read confirm it genuinely isn't there. → legitimately new.
 5. **Capability check (for user-facing actions).** When the surface performs a *user goal* (a button, command, endpoint, or flow — "commit to a clash", "edit a profile", "lend resources"), restate it as that goal and grep for the goal *already being achievable in another surface* — not just whether this component/type exists. **Two surfaces that accomplish the same user goal are a parallel implementation even when neither's code is literally duplicated.** This is the check that catches a *proposed* duplicate before it's built.
-6. **Docs are hints, never proof.** `INDEX.md` / `MODEL_MAP.md` / architecture & roadmap docs and prior agent summaries can be stale or wrong. Use them to find *where to look*, then confirm against code. A doc claim alone never earns a label.
-7. **When a doc is wrong, fix it at the source** as part of this work (correct the stale section + note it), so it stops misleading the next person.
-8. **Emit the ledger** (below) and consolidate: prefer **reuse-with-extension** over **build-new**; drop any stub whose user goal is already wired elsewhere; present consolidations for ratification before committing the spec.
+6. **Rows the design needs staff to author are surfaces too.** List every row the design
+   expects someone to author or edit before the feature works: a distinction, a modifier
+   target, a config row, a catalogue entry. For each one, name the existing row or primitive
+   that already means the same thing, and say why a new row is still needed. A row whose only
+   content is a pointer at something the game already has is a duplicate, and it has to be
+   typed in by hand on every database. **When a design moves what a carrier holds, re-ask
+   whether the carrier is still needed.** A model or row that was justified by three things
+   it carried and now carries one is checked again from the start.
+   *Worked example (#3739, found by the owner in #5283):* three distinctions (Alluring,
+   Menacing, Majestic) were designed to carry a description, a colour rule and a bonus.
+   During design the first two moved elsewhere, leaving each distinction with one effect row
+   pointing at the modifier target `allure`, `menace` or `majesty`. The ledger had found
+   those targets and labelled them built, and nothing re-asked whether the distinctions were
+   still needed. Production never held the three rows, so the feature never showed there.
+7. **Docs are hints, never proof.** `INDEX.md` / `MODEL_MAP.md` / architecture & roadmap docs and prior agent summaries can be stale or wrong. Use them to find *where to look*, then confirm against code. A doc claim alone never earns a label.
+8. **When a doc is wrong, fix it at the source** as part of this work (correct the stale section + note it), so it stops misleading the next person.
+9. **Emit the ledger** (below) and consolidate: prefer **reuse-with-extension** over **build-new**; drop any stub whose user goal is already wired elsewhere; present consolidations for ratification before committing the spec.
 
 ## Anti-reinvention ledger (embed in the spec)
 
@@ -55,6 +69,15 @@ Before proposing any new surface, also check `docs/adr/` for a recorded decision
 | `Thing` | Lets staff declare X per row; read by the Y evaluator | BUILT & WIRED | `app/models.py:120`; called at `app/services.py:88` |
 | `OtherThing` | Intended to gate Z; nothing consumes it yet | BUILT, NOT WIRED | `app/models.py:200`; no caller — intent traced to #NNN |
 | `NewThing` | Lets a GM express W, which nothing can today | ABSENT | grep `NewThing` → 0 hits; genuinely new |
+
+### Rows this design needs staff to author or edit (required)
+
+One line per row, or the one word "None". For each row: what it is, the existing row or
+primitive that already means the same thing (or "none exists"), and why a new row is needed.
+
+| Row to author | What already means this | Why a new row is needed |
+|---|---|---|
+| `Distinction` "Alluring" with one effect on `allure` | The `allure` modifier target itself | Nothing: use the target directly |
 
 ### Surfaces this change removes or strands (required)
 

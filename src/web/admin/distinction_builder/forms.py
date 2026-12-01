@@ -23,25 +23,7 @@ class DistinctionForm(forms.ModelForm):
     exposes today - this page fully replaces that admin for authoring
     (``mutually_exclusive_with`` is rendered separately, in its own "Cannot be
     held with" module, not through ``DISTINCTION_FIELDSETS`` below).
-
-    ``cg_max_rank`` (#3739) is declared here rather than left to the ModelForm
-    default because a ``PositiveIntegerField`` with a model default is still a
-    *required* form field, and this one is blank on all but four rows: an author
-    filling in a distinction should not have to type a 0 to mean "no separate
-    character-creation cap". Blank cleans to 0, which is what the model reads as
-    "``max_rank`` applies in CG too".
     """
-
-    cg_max_rank = forms.IntegerField(
-        required=False,
-        min_value=0,
-        label="CG rank cap",
-        help_text="Blank means Ranks applies in character creation too.",
-    )
-
-    def clean_cg_max_rank(self) -> int:
-        """Blank means 0 -- the model's own "no separate CG cap" value."""
-        return self.cleaned_data.get("cg_max_rank") or 0
 
     # The slug sits under the folded "More" section. Left to the ModelForm default it
     # is required, and a required field the browser cannot focus stops Save with no
@@ -75,11 +57,6 @@ class DistinctionForm(forms.ModelForm):
             "allow_other",
             "is_automatic",
             "requires_slot_filled",
-            # Feature qualities (#3739). Authored here because the per-feature shape
-            # is a property of the distinction, not of any one offer: the same row
-            # is offered on every feature there is.
-            "taken_per_feature",
-            "cg_max_rank",
             # The Final Touches chapter (#4846): the optional question this card asks there.
             "final_touches_prompt",
             # A person card (#4872): the player names the figure when picking it.
@@ -123,10 +100,6 @@ DISTINCTION_MORE_FIELDS = (
     "allow_other",
     "is_automatic",
     "requires_slot_filled",
-    # Feature qualities (#3739): rarely touched, since only the three Appearance
-    # rows set them, but authorable here rather than in the raw admin.
-    "taken_per_feature",
-    "cg_max_rank",
     "final_touches_prompt",
     "asks_figure_name",
 )
@@ -179,9 +152,6 @@ class OfferForm(forms.ModelForm):
             "enemy_reason",
             "enemy_degree",
             "appearance_section",
-            # The Appearance chapter's other opener (#3739): a line offered on every
-            # trait row and marking rather than under a section.
-            "feature_rows",
             # The Backgrounds chapter's opener (#4124): the beat this line answers.
             "beat",
             # The Final Touches chapter's opener (#4846): the card that unlocks this line.

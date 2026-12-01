@@ -268,7 +268,8 @@ class ModifierSourceAdmin(admin.ModelAdmin):
     list_filter = [
         ("distinction_effect", admin.EmptyFieldListFilter),
     ]
-    raw_id_fields = ["distinction_effect", "character_distinction"]
+    # A marking belongs to one character, so its list would be every marking in the game.
+    raw_id_fields = ["distinction_effect", "character_distinction", "feature_marking"]
 
     @admin.display(description="Type")
     def get_source_type(self, obj):

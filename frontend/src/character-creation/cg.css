@@ -2340,8 +2340,7 @@
 .interview .trait > .field {
   margin-top: 0;
 }
-.interview .trait > .field + .field,
-.interview .trait > .qualities + .field {
+.interview .trait > .field + .field {
   margin-top: 0.9rem;
 }
 /* A colour feature's name, set like a field's label, with the chosen colour's name
@@ -2405,33 +2404,6 @@
   outline-offset: 2px;
 }
 
-/* A feature's qualities (#3739, #5241): Alluring, Menacing and Majestic on one thin
-   line under the feature, each with its tiers as round buttons. Always on the page:
-   they were behind a "Make it distinctive" row and could not be found. */
-.interview .qualities {
-  list-style: none;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem 1.2rem;
-  margin: 0.6rem 0 0;
-  padding: 0;
-}
-.interview .quality {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  color: var(--cg-muted);
-}
-/* A quality the feature holds a tier of names itself in the accent. */
-.interview .quality.held {
-  color: var(--cg-accent);
-}
-.interview .quality-name {
-  font-family: 'Cinzel', serif;
-  font-size: 0.68rem;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
 /* A marking's name is the long one of its three fields. */
 .interview .field-row.marking-row {
   gap: 0 1.2rem;
@@ -2439,28 +2411,129 @@
 .interview .marking-row > .field:first-child {
   flex: 2 1 12rem;
 }
-.interview .tiers {
-  display: inline-flex;
-  gap: 0.3rem;
+/* Striking features (#5283): one row per feature that is alluring, menacing or
+   majestic. A row is a feature, a quality, the description and a remove mark on one
+   line, ruled above and below like a ledger. */
+.interview .striking-rows {
+  display: grid;
+  margin: 0.75rem 0 1.1rem;
 }
-.interview .tiers .tier {
-  width: 0.9rem;
-  height: 0.9rem;
-  padding: 0;
-  border: 1px solid var(--cg-hairline-strong);
-  border-radius: 50%;
+/* With no row the button stands the same distance under the heading. */
+.interview .section-h + .tipwrap {
+  margin-top: 0.75rem;
+}
+/* A row is a fieldset, so its three controls are named as one group; the fieldset's
+   own border, margin and minimum width are taken off. */
+.interview .striking-row {
+  display: grid;
+  grid-template-columns: 9.5rem 7.5rem minmax(0, 1fr) auto;
+  gap: 0.9rem;
+  align-items: baseline;
+  margin: 0;
+  min-width: 0;
+  border: 0;
+  border-top: 1px solid var(--cg-hairline);
+  padding: 0.6rem 0 0.55rem;
+}
+.interview .striking-row:last-child {
+  border-bottom: 1px solid var(--cg-hairline);
+}
+.interview .striking-row select,
+.interview .striking-row input[type='text'] {
+  width: 100%;
+  min-width: 0;
+  font-family: 'EB Garamond', Georgia, serif;
+  font-size: 1.1rem;
+  line-height: 1.55;
+  color: var(--cg-text);
   background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--cg-hairline-strong);
+  border-radius: 0;
+  padding: 0.2rem 0;
+}
+.interview .striking-row select {
   cursor: pointer;
 }
-.interview .tiers .tier.on {
-  background: var(--cg-accent);
-  border-color: var(--cg-accent);
-}
-.interview .tiers .tier:hover:not(:disabled) {
-  border-color: var(--cg-accent);
-}
-.interview .tiers .tier:disabled {
+.interview .striking-row select:disabled {
   cursor: progress;
+}
+/* Grey, not the page's muted ink: `--cg-muted` is 87% of the ink and reads as typed
+   text beside it. The empty field's hint and the greyed copy are both drawn at 55%. */
+.interview .striking-row input[type='text']::placeholder {
+  color: color-mix(in oklab, var(--cg-text) 55%, var(--cg-bg));
+  opacity: 1;
+}
+/* A later row on a feature shows the first row's description, greyed and not
+   editable. */
+.interview .striking-row input[type='text']:disabled {
+  color: color-mix(in oklab, var(--cg-text) 55%, var(--cg-bg));
+  -webkit-text-fill-color: color-mix(in oklab, var(--cg-text) 55%, var(--cg-bg));
+  opacity: 1;
+  font-style: italic;
+  border-bottom-style: dotted;
+  cursor: default;
+}
+.interview .striking-remove {
+  background: none;
+  border: none;
+  color: color-mix(in oklab, var(--cg-text) 55%, var(--cg-bg));
+  font-size: 1rem;
+  line-height: 1;
+  padding: 0 0.2rem;
+  cursor: pointer;
+}
+.interview .striking-remove:hover:not(:disabled) {
+  color: var(--cg-accent);
+}
+.interview .striking-remove:disabled {
+  cursor: progress;
+}
+.interview .striking-row select:focus-visible,
+.interview .striking-row input:focus-visible,
+.interview .striking-remove:focus-visible {
+  outline: 2px solid var(--cg-accent);
+  outline-offset: 2px;
+}
+/* On a phone the feature, the quality and the remove mark share a line and the
+   description takes the next one. */
+@media (max-width: 34rem) {
+  .interview .striking-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  }
+  .interview .striking-row > input {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+/* The price of a striking feature is said in the hover on its button, and on keyboard
+   focus: a small dark box under the button. */
+.interview .tipwrap {
+  position: relative;
+  display: inline-block;
+}
+.interview .tipwrap .tip {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 0.45rem);
+  z-index: 2;
+  width: max-content;
+  max-width: min(22rem, 80vw);
+  background: var(--cg-text);
+  color: var(--cg-bg);
+  font-family: 'EB Garamond', Georgia, serif;
+  font-size: 1rem;
+  line-height: 1.35;
+  padding: 0.4rem 0.65rem;
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 120ms;
+  pointer-events: none;
+}
+.interview .tipwrap:hover .tip,
+.interview .tipwrap:focus-within .tip {
+  visibility: visible;
+  opacity: 1;
 }
 
 /* The Gift stage's resonance step (#5231): a feeling, a side and a balance. Cards in the

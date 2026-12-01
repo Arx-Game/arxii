@@ -58,7 +58,7 @@ class CharacterItemDataHandler(BaseItemDataHandler):
         return self._sheet_cache
 
     def _get_presented_appearance(self):
-        """Map of FormTrait name -> presented display (descriptor or normalized), cached.
+        """Map of FormTrait name -> presented display (the value, then any descriptor), cached.
 
         The single source for appearance, shared with the web serializer via
         ``forms.services.get_presented_appearance``.

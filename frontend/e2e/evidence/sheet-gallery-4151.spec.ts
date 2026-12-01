@@ -285,6 +285,7 @@ function sheetPayload(viewer: 'owner' | 'stranger' | 'friend') {
       build: null,
       description: '',
       form_traits: [],
+      striking_features: [],
     },
     stats: {},
     skills: [],

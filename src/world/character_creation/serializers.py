@@ -24,7 +24,6 @@ from world.character_creation.constants import (
     CRIME_LINE,
     CRIME_LINE_MAX_LENGTH,
     FAMILY_PATRON_BEING_ID,
-    FEATURE_FREE_POINTS,
     FIGURE_NAME_MAX_LENGTH,
     GIFT_FACETS_KEY,
     GIFT_RESONANCE_WEIGHTS_KEY,
@@ -62,6 +61,7 @@ from world.character_creation.models import (
     DraftApplication,
     DraftApplicationComment,
     DraftMarking,
+    DraftStrikingFeature,
     OriginTemplate,
     OriginTemplateSlot,
     OriginTemplateSlotChoice,
@@ -90,8 +90,10 @@ from world.character_sheets.models import DAYS_IN_MONTH, Gender, Heritage, Prono
 from world.classes.models import Path, PathStage
 from world.covenants.models import CombatStyle
 from world.covenants.style_profile import GearKindLabel, armor_kinds, weapon_kinds
-from world.forms.models import Build, HeightBand
+from world.forms.models import Build, FormTrait, HeightBand
 from world.forms.serializers import BuildSerializer, HeightBandSerializer
+from world.forms.services import get_cg_form_options
+from world.forms.services.striking import quality_targets
 from world.game_clock.constants import IC_MONTH_NAMES
 from world.game_clock.services import get_ic_now
 from world.magic.constants import GLIMPSE_AXIS_CONFIG, GlimpseMemory, GlimpseTagAxis
@@ -1330,6 +1332,84 @@ class DraftMarkingSerializer(serializers.ModelSerializer):
         fields = ["id", "body_region", "kind", "name", "description"]
 
 
+class StrikingQualityOptionSerializer(serializers.Serializer):
+    """One quality a striking feature can have (#5283): its stored value and its word."""
+
+    value = serializers.CharField()
+    label = serializers.CharField()
+
+
+class DraftStrikingFeatureSerializer(serializers.ModelSerializer):
+    """One striking feature on a draft (#5283): a quality on a trait or on a marking.
+
+    The description is not here. A trait's is the draft's ``form_trait_descriptors``
+    entry and a marking's is the marking's own description, each kept once for the
+    feature. ``trait_name`` is the key ``draft_data["form_traits"]`` uses.
+
+    A write needs ``context["draft"]``, the requester's draft: the view passes it.
+    """
+
+    trait_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = DraftStrikingFeature
+        fields = ["id", "trait", "trait_name", "marking", "quality"]
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        """Offer only the requester's own draft's markings, so another account's marking
+        answers as a missing one does."""
+        super().__init__(*args, **kwargs)
+        draft = self.context.get("draft")
+        if draft is not None:
+            self.fields["marking"].queryset = DraftMarking.objects.filter(draft=draft)
+
+    def get_trait_name(self, obj: DraftStrikingFeature) -> str:
+        """The trait's name, blank for a row on a marking."""
+        return obj.trait.name if obj.trait_id is not None else ""
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        """One feature of this draft, a quality this database has, and no repeat."""
+        draft: CharacterDraft = self.context["draft"]
+        row = self.instance
+        trait = attrs.get("trait")
+        marking = attrs.get("marking")
+        if row is not None and trait is None and marking is None:
+            # A change of quality alone keeps the row's feature.
+            trait, marking = row.trait, row.marking
+        # A change of feature names the new one, so the other side is cleared.
+        attrs["trait"], attrs["marking"] = trait, marking
+        quality = attrs.get("quality", row.quality if row is not None else None)
+        if (trait is None) == (marking is None):
+            raise serializers.ValidationError({"trait": "A striking feature sits on one feature."})
+        if marking is not None and marking.draft_id != draft.pk:
+            raise serializers.ValidationError({"marking": "That marking is not on this draft."})
+        if trait is not None:
+            self._check_trait(draft, trait)
+        if quality not in quality_targets():
+            raise serializers.ValidationError({"quality": "That quality is not available."})
+        held = DraftStrikingFeature.objects.filter(draft=draft, quality=quality)
+        held = held.filter(trait=trait) if trait is not None else held.filter(marking=marking)
+        if row is not None:
+            held = held.exclude(pk=row.pk)
+        if held.exists():
+            raise serializers.ValidationError({"quality": "This feature already has that quality."})
+        return attrs
+
+    @staticmethod
+    def _check_trait(draft: CharacterDraft, trait: FormTrait) -> None:
+        """A trait the draft's species offers, with an option chosen for it."""
+        species = draft.selected_species
+        offered = get_cg_form_options(species) if species is not None else {}
+        if trait not in offered:
+            raise serializers.ValidationError(
+                {"trait": "Your character's species does not have that feature."}
+            )
+        if not (draft.draft_data.get("form_traits") or {}).get(trait.name):
+            raise serializers.ValidationError(
+                {"trait": f"Pick a {trait.display_name.lower()} before making it striking."}
+            )
+
+
 class OfferEffectTermSerializer(serializers.Serializer):
     """A ``world.character_creation.types.OfferEffectTerm`` (#4872)."""
 
@@ -1368,11 +1448,6 @@ class VisibleOfferSerializer(serializers.Serializer):
     first_look = serializers.BooleanField()
     held = serializers.BooleanField()
     effect_line = serializers.CharField()
-    #: The per-feature shape (#3739): whether this line is a quality offered on
-    #: every feature rather than once, and the rank ceiling character creation
-    #: applies (0 = ``max_rank``).
-    taken_per_feature = serializers.BooleanField()
-    cg_max_rank = serializers.IntegerField()
     #: The life page (#4872): the heading the answer sits under, whether the card
     #: takes a figure's name, and the effects with their magnitudes.
     group = serializers.CharField(allow_blank=True)
@@ -1584,10 +1659,10 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
     # CG points computed fields
     cg_points_spent = serializers.SerializerMethodField()
     cg_points_remaining = serializers.SerializerMethodField()
-    # Feature qualities (#5241): what the draft's qualities cost before the free
-    # allowance, and the allowance. The page shows the lesser of the two as spent.
-    feature_points_spent = serializers.SerializerMethodField()
-    feature_points_free = serializers.SerializerMethodField()
+    # Striking features (#5283): the draft's rows, and the qualities this database can
+    # offer (one whose modifier target is missing is left out).
+    striking_features = serializers.SerializerMethodField()
+    striking_qualities = serializers.SerializerMethodField()
     stat_bonuses = serializers.SerializerMethodField()
     stage_completion = serializers.SerializerMethodField()
     stage_errors = serializers.SerializerMethodField()
@@ -1686,8 +1761,8 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
             "has_existing_characters",
             "cg_points_spent",
             "cg_points_remaining",
-            "feature_points_spent",
-            "feature_points_free",
+            "striking_features",
+            "striking_qualities",
             "stat_bonuses",
             "stage_completion",
             "stage_errors",
@@ -1731,8 +1806,8 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
             "has_existing_characters",
             "cg_points_spent",
             "cg_points_remaining",
-            "feature_points_spent",
-            "feature_points_free",
+            "striking_features",
+            "striking_qualities",
             "stat_bonuses",
             "stage_completion",
             "stage_errors",
@@ -1843,13 +1918,15 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
         """Get remaining CG points."""
         return obj.calculate_cg_points_remaining()
 
-    def get_feature_points_spent(self, obj: CharacterDraft) -> int:
-        """What the draft's feature qualities cost, before the free allowance (#5241)."""
-        return obj.feature_points_spent()
+    @extend_schema_field(DraftStrikingFeatureSerializer(many=True))
+    def get_striking_features(self, obj: CharacterDraft) -> list[dict[str, Any]]:
+        """The draft's striking features, oldest first (#5283)."""
+        return DraftStrikingFeatureSerializer(obj.striking_feature_rows(), many=True).data
 
-    def get_feature_points_free(self, _obj: CharacterDraft) -> int:
-        """How many points of feature qualities cost no CG points (#5241)."""
-        return FEATURE_FREE_POINTS
+    @extend_schema_field(StrikingQualityOptionSerializer(many=True))
+    def get_striking_qualities(self, _obj: CharacterDraft) -> list[dict[str, str]]:
+        """The qualities a striking feature can have here, in the page's order (#5283)."""
+        return [{"value": quality.value, "label": quality.label} for quality in quality_targets()]
 
     def get_stat_bonuses(self, obj: CharacterDraft) -> dict[str, int]:
         """Get stat bonuses from all sources (heritage + distinctions)."""

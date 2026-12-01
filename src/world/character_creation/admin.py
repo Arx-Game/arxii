@@ -23,6 +23,7 @@ from world.character_creation.models import (
     DraftApplicationComment,
     DraftMarking,
     DraftStageVisit,
+    DraftStrikingFeature,
     EnemyReason,
     LifeBeat,
     LifeBeatExclusion,
@@ -440,6 +441,22 @@ class DraftMarkingInline(admin.TabularInline):
     extra = 0
 
 
+class DraftStrikingFeatureInline(admin.TabularInline):
+    """The draft's striking features (#5283): written by the page, read here.
+
+    Read-only apart from removal. The rows are unique per draft and feature, which an
+    inline formset does not check against its parent, so staff do not add one here
+    (``max_num = 0`` leaves the existing rows and offers no empty one).
+    """
+
+    model = DraftStrikingFeature
+    extra = 0
+    fields = ["trait", "marking", "quality"]
+    readonly_fields = ["trait", "marking", "quality"]
+
+    max_num = 0
+
+
 class DraftStageVisitInline(admin.TabularInline):
     """The stages the draft has been opened on (#5199); written by the page, read here."""
 
@@ -452,7 +469,7 @@ class DraftStageVisitInline(admin.TabularInline):
 @admin.register(CharacterDraft)
 class CharacterDraftAdmin(admin.ModelAdmin):
     autocomplete_fields = ["account"]
-    inlines = [DraftMarkingInline, DraftStageVisitInline]
+    inlines = [DraftMarkingInline, DraftStrikingFeatureInline, DraftStageVisitInline]
     list_display = [
         "__str__",
         "account",

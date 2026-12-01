@@ -1476,16 +1476,11 @@ rows, read through `world.character_creation.offers` (`offers_for`/
   potency, #1834; `DistinctionResonanceRankThreshold` — the reverse direction, #2037; both
   sidecar models live in `world.magic` per ADR-0010 — see below and
   [distinctions.md](distinctions.md) "Distinctions grant/shape Resonance")
-- **Per-feature distinctions (#3739, #5241):** `Distinction.taken_per_feature` /
-  `cg_max_rank` (`cg_ceiling`) make a
-  distinction one a character holds **once per feature** (a `FormTrait` row or a
-  `FormMarking`) rather than once. These are the qualities (Alluring, Menacing, Majestic);
-  a feature takes one directly and is distinctive while it holds any tier, and the first
-  `FEATURE_FREE_POINTS` (10) of them cost no CG points (ADR-5241). `CharacterDistinction.feature_trait` /
-  `feature_marking` name it; `world.distinctions.types.feature_key` is the key every
-  draft-entry reader uses in place of the distinction id. See
-  [distinctions.md](distinctions.md) "Distinctive features" and
-  [forms.md](forms.md) "Distinctive features".
+- **No distinction stands for a feature's quality (#5283, ADR-5283):** a character holds a
+  distinction once. The per-feature storage of #3739 and #5241 (`taken_per_feature`,
+  `cg_max_rank`, `CharacterDistinction.feature_trait` / `feature_marking`, `feature_key`) is
+  removed; a striking feature is stored as the allure, menace or majesty modifier itself. See
+  [forms.md](forms.md) "Striking features".
 - **Source:** `src/world/distinctions/`
 - **Glossary:** `src/world/distinctions/AGENT_GLOSSARY.md`
 - **Details:** [distinctions.md](distinctions.md)
@@ -1870,9 +1865,17 @@ shapeshift lifecycle.
   `identification_difficulty(viewer_sheet, target_character)` / `attempt_identification(viewer, target, guess_name=None)` (`world/forms/services/identification.py`, #1107 slice 5 — the PC-to-PC "who's really under this mask" check; second `PersonaDiscovery` producer, see [appearance_and_identity.md](appearance_and_identity.md) §"Identification loop (slice 5)"),
   `grant_marking(sheet, ...)` / `visible_markings_for(character, observer)` (`world/forms/services/markings.py`, #2985 — the marking write seam + the observer-filtered read behind look's "Markings:" line and `GET /api/items/visible-markings/`),
   `get_cg_form_options(species)` (the CG palette: species `allowed_options`, minus each
-  trait's `unnatural_option` — the off-species umbrella a distinctive feature reaches
-  past it to, #3739; see forms.md "Distinctive features")
+  trait's `unnatural_option` — the off-species umbrella a trait with a striking feature
+  reaches past it to, #3739; see forms.md "Striking features");
+  `add_striking_feature(sheet, *, quality, trait=None, marking=None)` /
+  `striking_features(sheet)` / `quality_targets()` (`world/forms/services/striking.py`,
+  #5283 — a striking feature is one `CharacterModifier` on allure, menace or majesty
+  whose `ModifierSource` names the feature; `StrikingQuality` and
+  `STRIKING_FEATURE_VALUE` in `world/forms/constants.py`); `described_value(value,
+  description)` (`world/forms/types.py`, #5283 — "Grey (grey as a winter sea)", the one
+  composition of a trait's value and its description)
 - **Key Exceptions:** `RevertBlockedError`, `AlternateSelfActiveError`, `FormOwnershipError`,
+  `StrikingFeatureError` and its three kinds (#5283),
   `TraitNotBlendableError`, `StyleNotKnownError` (#2632; items-side wrappers
   `BlendNotSupported` / `StyleNotKnown` / `StyleChoiceRequired` on `use_item`)
 - **Integrates with:** character_sheets (appearance, character anchor), scenes (Persona,
@@ -3626,7 +3629,7 @@ services on a live sheet (`sheet_writers.py`, #4221), shared with staff edit mod
   an `identity` line, the Identity stage's Personality cards, takes no opener, #5255],
   `arrives_as` [`OfferArrival`: choice/bundled/carried], `name`, `player_line`, exactly one opener
   of its chapter's kind [`schooling_line`/`glimpse_tag`/`origin_choice`/`prompt`/`enemy_reason`/
-  `enemy_degree`/`appearance_section`/`feature_rows`/`beat`/`unlocked_by` (#4846: the Final Touches chapter, the card a draft must hold for the line to show; `Distinction.final_touches_prompt` is the optional question a held card asks there, `final_touches_prompts`), #3709], `first_look` [M2M `Beginnings` through
+  `enemy_degree`/`appearance_section`/`beat`/`unlocked_by` (#4846: the Final Touches chapter, the card a draft must hold for the line to show; `Distinction.final_touches_prompt` is the optional question a held card asks there, `final_touches_prompts`), #3709], `first_look` [M2M `Beginnings` through
   `OfferFirstLook`, #3709]) is the one row that says where a distinction is shown, what opens
   it there and how it arrives, read by `world.character_creation
   .offers` (`offers_for`, `reconcile_offer_picks`, `visible_offers`). A

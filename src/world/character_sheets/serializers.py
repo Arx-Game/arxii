@@ -92,6 +92,7 @@ from world.character_sheets.types import (
     StaffTitleRow,
     StandingSection,
     StorySection,
+    StrikingFeatureEntry,
     TechniqueEntry,
     ThemingSection,
     TieCardEntry,
@@ -112,6 +113,8 @@ from world.forms.models import (
     FormType,
     PersonaTraitDescriptor,
 )
+from world.forms.services.striking import striking_features
+from world.forms.types import described_value
 from world.game_clock.serializers import IcDateDisplayField
 from world.game_clock.services import format_ic_month_day
 from world.items.models import EquippedItem, ItemFacet, ItemInstance
@@ -694,10 +697,9 @@ def _resolve_disguise_form_traits(
     return [
         FormTraitEntry(
             trait=v.trait.display_name,
-            value=(
-                descriptors.get(v.trait_id) or v.option.display_name
-                if show_descriptors
-                else v.option.display_name
+            value=described_value(
+                v.option.display_name,
+                descriptors.get(v.trait_id, "") if show_descriptors else "",
             ),
         )
         for v in overlay_values
@@ -707,9 +709,9 @@ def _resolve_disguise_form_traits(
 def _build_appearance(
     sheet: CharacterSheet, *, reveal_identity: bool, privileged: bool
 ) -> AppearanceSection:
-    """Build the appearance section: normalized TRUE-form traits overlaid with the
-    active persona's descriptors (descriptor, else normalized) — mirroring the telnet
-    ``item_data`` composition.
+    """Build the appearance section: normalized TRUE-form traits, each followed by the
+    active persona's descriptor in brackets when it has one (``described_value``, #5283),
+    mirroring the telnet ``item_data`` composition.
 
     Identity gating (#1325):
 
@@ -744,7 +746,7 @@ def _build_appearance(
         form_traits: list[FormTraitEntry] = [
             FormTraitEntry(
                 trait=fv.trait.display_name,
-                value=descriptors.get(fv.trait_id) or fv.option.display_name,
+                value=described_value(fv.option.display_name, descriptors.get(fv.trait_id, "")),
             )
             for fv in true_forms[0].cached_values
         ]
@@ -764,7 +766,31 @@ def _build_appearance(
         build=_id_name_or_null(sheet.build, name_field="display_name"),
         description=(sheet.additional_desc if reveal_identity else mask_description(active)),
         form_traits=form_traits,
+        striking_features=_build_striking_features(
+            sheet, reveal_identity=reveal_identity, privileged=privileged
+        ),
     )
+
+
+def _build_striking_features(
+    sheet: CharacterSheet, *, reveal_identity: bool, privileged: bool
+) -> list[StrikingFeatureEntry]:
+    """The Physical page's "Striking features" block (#5283): one line per feature.
+
+    Read from the modifiers whose source names a feature (``striking_features``, one
+    query). The features are the real body's, so the block is empty for a viewer who
+    is shown a mask (``reveal_identity`` false) or a disguise overlay, the way the
+    free-text description and the real form's traits are withheld there. Anyone but
+    the owner and staff reads only what shows: a marking under clothing is left out.
+    """
+    form_state = sheet.form_state_or_none
+    disguised = form_state is not None and form_state.active_fake_overlay_id is not None
+    if not privileged and (not reveal_identity or disguised):
+        return []
+    return [
+        StrikingFeatureEntry(feature=line.feature, qualities=line.qualities)
+        for line in striking_features(sheet, visible_only=not privileged)
+    ]
 
 
 _STATS_SELECT_RELATED: tuple[str, ...] = ()
@@ -948,30 +974,10 @@ _DISTINCTIONS_SELECT_RELATED: tuple[str, ...] = ()
 _DISTINCTIONS_PREFETCH_RELATED: tuple[str | Prefetch, ...] = (
     Prefetch(
         "distinctions",
-        # #3898 — `feature_trait`/`feature_marking` resolve the distinctive feature a
-        # per-feature distinction is aimed at, so Physical can list them without a query
-        # per row.
-        queryset=CharacterDistinction.objects.select_related(
-            "distinction", "feature_trait", "feature_marking"
-        ),
+        queryset=CharacterDistinction.objects.select_related("distinction"),
         to_attr="cached_distinctions",
     ),
 )
-
-
-def _feature_name(cd: CharacterDistinction) -> str:
-    """Name the distinctive feature a per-feature distinction is aimed at (#3739).
-
-    Blank for an ordinary distinction, which is what tells the sheet's Physical page
-    which rows belong in its "Distinctive features" block: a feature is something a
-    person can see, so it is read beside hair and eyes rather than only in the trait
-    list.
-    """
-    if cd.feature_marking_id is not None:
-        return cd.feature_marking.name
-    if cd.feature_trait_id is not None:
-        return cd.feature_trait.display_name
-    return ""
 
 
 def _build_distinctions(sheet: CharacterSheet, *, privileged: bool) -> list[DistinctionEntry]:
@@ -981,8 +987,8 @@ def _build_distinctions(sheet: CharacterSheet, *, privileged: bool) -> list[Dist
     player-gated one): they drop off this public list and surface on the secret tab once learned.
     A non-privileged viewer sees only the non-secret entries; the owner / staff see all, with
     ``is_secret`` flagging which are gated and ``is_cover`` which stand in for one (a stranger
-    reads a cover as any held card). Listed by ``held_distinction_sort_key`` (name, then
-    feature), the order the waiting sheet lists them in too. Expects ``sheet.distinctions``
+    reads a cover as any held card). Listed by ``held_distinction_sort_key`` (name), the
+    order the waiting sheet lists them in too. Expects ``sheet.distinctions``
     prefetched with ``select_related("distinction")`` so the secret state resolves query-free.
     """
     return [
@@ -996,11 +1002,10 @@ def _build_distinctions(sheet: CharacterSheet, *, privileged: bool) -> list[Dist
             # The cover flag names the secret it stands in for (#4875 review): a stranger
             # reads the cover as a held card and nothing more.
             is_cover=privileged and cd.is_cover,
-            feature=_feature_name(cd),
         )
         for cd in sorted(
             sheet.cached_distinctions,
-            key=lambda cd: held_distinction_sort_key(cd.distinction.name, _feature_name(cd)),
+            key=lambda cd: held_distinction_sort_key(cd.distinction.name),
         )
         if privileged or not cd.is_secret
     ]
@@ -2673,9 +2678,7 @@ def _build_staff_rows(sheet: CharacterSheet) -> StaffEditRows:
             character=sheet, trait__trait_type=TraitType.STAT
         ).values_list("trait_id", "value")
     )
-    held = CharacterDistinction.objects.filter(character=sheet).select_related(
-        "distinction", "feature_trait", "feature_marking"
-    )
+    held = CharacterDistinction.objects.filter(character=sheet).select_related("distinction")
     true_values = CharacterFormValue.objects.filter(
         form__character=sheet, form__form_type=FormType.TRUE
     ).values_list("trait_id", "option_id")
@@ -2701,11 +2704,6 @@ def _build_staff_rows(sheet: CharacterSheet) -> StaffEditRows:
                 name=row.distinction.name,
                 rank=row.rank,
                 max_rank=row.distinction.max_rank,
-                feature=(
-                    row.feature_trait.display_name
-                    if row.feature_trait
-                    else (row.feature_marking.name if row.feature_marking else "")
-                ),
             )
             for row in held
         ],

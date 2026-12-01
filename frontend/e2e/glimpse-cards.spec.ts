@@ -573,6 +573,11 @@ test.describe('the Glimpse gives a card from each of four parts', () => {
     await dialog.getByText('Loss', { exact: true }).click();
     await dialog.getByTestId('glimpse-save-answers').click();
     await dialog.getByTestId('glimpse-confirm-save').click();
+    // Wait for the save to be answered before reading the sheet, as the first save above
+    // does. A sheet read that overlaps the save can leave the server listing the cards
+    // as they were before it (seen in CI on #5368); that fault is the server's and is
+    // not what this step is about.
+    await expect(confirm).toHaveCount(0);
     await expect
       .poll(async () => (await sheet()).distinctions.map((d) => d.name).sort())
       .toEqual(['Bereft', 'Crisisborn', 'Wonderstruck']);

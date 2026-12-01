@@ -2,10 +2,9 @@
 
 Staff building or repairing a sheet add, re-rank and remove distinctions with no
 XP and no ``SheetUpdateRequest``. Structural rules hold: mutual and variant
-exclusions, a per-feature distinction aimed at exactly one feature, and the rank
-range. An addition also carries what CG's grant carries: the default Secret for a
-secret-by-default distinction, its codex grants, and the Glimpse link when the
-character has a Glimpse.
+exclusions and the rank range. An addition also carries what CG's grant carries:
+the default Secret for a secret-by-default distinction, its codex grants, and the
+Glimpse link when the character has a Glimpse.
 """
 
 from __future__ import annotations
@@ -20,7 +19,6 @@ from world.distinctions.types import DistinctionOrigin
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.distinctions.models import CharacterDistinction, Distinction
-    from world.forms.models import FormMarking, FormTrait
 
 
 def staff_add_distinction(
@@ -28,8 +26,6 @@ def staff_add_distinction(
     distinction: Distinction,
     *,
     rank: int = 1,
-    feature_trait: FormTrait | None = None,
-    feature_marking: FormMarking | None = None,
 ) -> CharacterDistinction:
     """Add a distinction at ``rank`` through ``grant_distinction`` (origin STAFF)."""
     from world.distinctions.exceptions import DistinctionExclusionError  # noqa: PLC0415
@@ -40,13 +36,6 @@ def staff_add_distinction(
     from world.magic.models import CharacterAura  # noqa: PLC0415
     from world.magic.services.glimpse import link_distinction_to_glimpse  # noqa: PLC0415
 
-    features = int(feature_trait is not None) + int(feature_marking is not None)
-    if distinction.taken_per_feature and features != 1:
-        msg = f"{distinction.name} is taken for one feature: name the trait or the marking."
-        raise SheetWriteError(msg)
-    if not distinction.taken_per_feature and features:
-        msg = f"{distinction.name} is not taken per feature."
-        raise SheetWriteError(msg)
     if not 1 <= rank <= distinction.max_rank:
         msg = f"{distinction.name} ranks from 1 to {distinction.max_rank}."
         raise SheetWriteError(msg)
@@ -57,8 +46,6 @@ def staff_add_distinction(
                 distinction,
                 origin=DistinctionOrigin.STAFF,
                 rank=rank,
-                feature_trait=feature_trait,
-                feature_marking=feature_marking,
             )
             if distinction.secret_by_default:
                 mint_distinction_secret(held)

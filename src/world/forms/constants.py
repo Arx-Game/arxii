@@ -54,6 +54,32 @@ class MarkingKind(models.TextChoices):
     RUNE = "rune", "Rune"
 
 
+class StrikingQuality(models.TextChoices):
+    """The three qualities a striking feature can have (#5283).
+
+    Each value is the name of the ``ModifierTarget`` the quality adds to, and each label
+    is the word a player reads (owner ruling 2026-11-22: "We just go with descriptive
+    adjectives there- alluring, menacing, majestic"). A striking feature is stored as a
+    ``CharacterModifier`` on that target, so nothing is authored to stand for a quality
+    (owner ruling 2026-11-21). The target is found by name without regard to case,
+    because staff capitalise authored names (production holds "Majesty" beside "allure"
+    and "menace"); ``world.forms.services.striking.quality_targets`` does the lookup.
+    Renaming one of the three targets hides its quality until this follows.
+    """
+
+    ALLURING = "allure", "Alluring"
+    MENACING = "menace", "Menacing"
+    MAJESTIC = "majesty", "Majestic"
+
+
+#: What one striking feature adds to its quality's target (#5283). The size of one rank
+#: of the Attractive card, which the sample seed marks as a placeholder; the owner may
+#: change it. The value is written onto the modifier when the row is made, so a later
+#: change here does not rewrite a character who already has one (play state is
+#: resettable in alpha).
+STRIKING_FEATURE_VALUE = 2
+
+
 class MarkingSource(models.TextChoices):
     """Provenance of a body marking (#2985) — the future combat/soulfray scar
     writers land as SYSTEM through the same ``grant_marking`` seam."""

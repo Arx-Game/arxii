@@ -57,8 +57,6 @@ const silverTongue: VisibleOffer = {
   first_look: false,
   held: false,
   effect_line: '',
-  taken_per_feature: false,
-  cg_max_rank: 0,
   group: '',
   asks_figure_name: false,
   effects: [],
@@ -82,8 +80,6 @@ const magicalScar: VisibleOffer = {
   first_look: false,
   held: false,
   effect_line: '',
-  taken_per_feature: false,
-  cg_max_rank: 0,
   group: '',
   asks_figure_name: false,
   effects: [],
@@ -107,8 +103,6 @@ const highborn: VisibleOffer = {
   first_look: false,
   held: false,
   effect_line: '',
-  taken_per_feature: false,
-  cg_max_rank: 0,
   group: '',
   asks_figure_name: false,
   effects: [],
@@ -190,8 +184,8 @@ describe('ChapterOffers', () => {
     );
     await user.click(screen.getByRole('button', { name: /Silver Tongue/ }));
     expect(mutate).toHaveBeenCalledWith([
-      { id: 50, rank: 2, offer_id: 999, feature_trait: '', feature_marking: 0 },
-      { id: 1, rank: 1, offer_id: 101, feature_trait: '', feature_marking: 0 },
+      { id: 50, rank: 2, offer_id: 999 },
+      { id: 1, rank: 1, offer_id: 101 },
     ]);
   });
 
@@ -215,8 +209,8 @@ describe('ChapterOffers', () => {
     );
     await user.click(screen.getByRole('button', { name: /Silver Tongue/ }));
     expect(mutate).toHaveBeenCalledWith([
-      { id: 50, rank: 2, offer_id: 999, feature_trait: '', feature_marking: 0 },
-      { id: 1, rank: 1, offer_id: 101, feature_trait: '', feature_marking: 0 },
+      { id: 50, rank: 2, offer_id: 999 },
+      { id: 1, rank: 1, offer_id: 101 },
     ]);
     const [syncBody] = mutate.mock.calls[0];
     expect(syncBody.some((row: { id: number }) => row.id === 60)).toBe(false);
@@ -366,8 +360,8 @@ describe('ChapterOffers', () => {
     );
     await user.click(screen.getByRole('button', { name: 'Raise Magical Scar' }));
     expect(mutate).toHaveBeenCalledWith([
-      { id: 50, rank: 2, offer_id: 999, feature_trait: '', feature_marking: 0 },
-      { id: 2, rank: 1, offer_id: 102, feature_trait: '', feature_marking: 0 },
+      { id: 50, rank: 2, offer_id: 999 },
+      { id: 2, rank: 1, offer_id: 102 },
     ]);
   });
 
@@ -435,8 +429,6 @@ describe('ChapterOffers', () => {
       first_look: false,
       held: false,
       effect_line: '',
-      taken_per_feature: false,
-      cg_max_rank: 0,
       group: '',
       asks_figure_name: false,
       effects: [],

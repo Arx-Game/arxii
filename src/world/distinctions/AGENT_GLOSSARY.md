@@ -20,36 +20,6 @@ _Avoid_: award function, grant handler
 A mutual-exclusion (`Distinction.mutually_exclusive_with`, a symmetrical self-referential M2M, not a separate model) or variant-sibling conflict that blocks acquiring a Distinction the character already effectively holds one side of. Enforced at CG draft time (a locked offer, #3675: `offers_for` flags the conflicting choice `is_locked` with a `lock_reason`, it never picks) and, separately, by the acquisition seam's `check_distinction_exclusions` in play (raises `DistinctionExclusionError`, which every in-play caller but the GM-award path catches and skips rather than failing the surrounding operation).
 _Avoid_: conflict (use in prose, not as the canonical term), incompatibility
 
-**Feature** (#3739):
-Any single physical thing about a character that a distinction can be aimed at: one
-`forms.FormTrait` row (hair colour, eye colour, horns) or one `forms.FormMarking`
-(a scar, a tattoo). A species-required marker is a feature like any other.
-_Avoid_: characteristic (retired model name), body part, appearance slot.
-
-**Distinctive** (#3739, #5241):
-The state of a feature that holds at least one tier of a quality. A distinctive feature
-reaches every option of its trait (the off-species Unnatural umbrella included) and
-carries a written description. There is no pick that makes a feature distinctive on its
-own; until #5241 a one-point "Make It Distinctive" row did (ADR-5241). Say "made
-distinctive", never "unlocked", when writing player-facing words.
-_Avoid_: enhanced, upgraded, special.
-
-**Feature quality** (#3739, renamed from "presence axis" in #5241):
-Alluring, Menacing or Majestic (the page says "qualities"; in code and docs say "feature
-quality", since an item has a quality of its own): a `Distinction` with `taken_per_feature`, put on any
-feature directly, adding to the `allure` / `menace` / `majesty`
-`mechanics.ModifierTarget` the item accents share (#2886). "Tier" is the unit
-(1 to 3 in character creation); a rank of an ordinary distinction is a "rank". The first
-ten points of qualities a new character takes are **feature points** and cost no CG
-points (`FEATURE_FREE_POINTS`).
-_Avoid_: presence axis (the old name), aura, presence stat, accent (that word belongs to items).
-
-**Per-feature distinction** (#3739):
-A `Distinction` with `taken_per_feature` — one a character holds once per feature
-rather than once, so `CharacterDistinction` carries the feature it names
-(`feature_trait` or `feature_marking`, never both).
-_Avoid_: repeatable distinction, stackable.
-
 **Rank size** (#4660, ADR-4660-A):
 `DistinctionEffectRankSize` — the size a sized `DistinctionEffect` has from one rank up, on
 the `ModifierSize` ladder. Rank 1 is the effect's own `modifier_size`; a rank with no row keeps

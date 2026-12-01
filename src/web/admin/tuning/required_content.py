@@ -3276,42 +3276,21 @@ def _probe_enemy_reasons() -> ProbeResult:
     )
 
 
-def _probe_feature_distinctions() -> ProbeResult:
-    """The three feature quality rows exist and are active (#3739, #4104, #5241).
+def _probe_striking_quality_targets() -> ProbeResult:
+    """Each striking quality has its modifier target (#5283).
 
-    Consumer: the Appearance stage's feature qualities. Without a row, that quality
-    (Alluring, Menacing or Majestic) cannot be put on a feature; with none of the
-    three the stage shows no qualities at all and nothing can be made distinctive.
-    The seed only invents these under SEED_SAMPLE_CONTENT, so a production database
-    has to author them.
+    Consumer: ``world.forms.services.striking.quality_targets``. A striking feature is
+    stored as a modifier on ``allure``, ``menace`` or ``majesty``, found by name without
+    regard to case among the active targets. A quality whose target is missing is not
+    offered on the Appearance stage. The probe asks the consumer's own lookup, so it
+    cannot report present for a row the game would not find.
     """
-    from world.character_creation.constants import OfferChapter  # noqa: PLC0415
-    from world.distinctions.models import Distinction  # noqa: PLC0415
-    from world.seeds.distinctive_features import FEATURE_ROW_NAMES  # noqa: PLC0415
+    from world.forms.constants import StrikingQuality  # noqa: PLC0415
+    from world.forms.services.striking import quality_targets  # noqa: PLC0415
 
-    # A quality shows on the page only when all of this holds, so the probe asks for
-    # all of it (#5241): the row is active and taken per feature, and it has an active
-    # Appearance offer on the feature rows. Names are matched without regard to case,
-    # since staff capitalise authored names as they see fit.
-    showing = {
-        name.lower()
-        for name in Distinction.objects.filter(
-            is_active=True,
-            taken_per_feature=True,
-            offers__is_active=True,
-            offers__chapter=OfferChapter.APPEARANCE,
-            offers__feature_rows=True,
-        ).values_list("name", flat=True)
-    }
-    missing = tuple(name for name in FEATURE_ROW_NAMES if name.lower() not in showing)
-    detail = (
-        ""
-        if not missing
-        else (
-            f"No active, per-feature distinction with an active Appearance offer on the "
-            f"feature rows is named: {', '.join(missing)}."
-        )
-    )
+    found = quality_targets()
+    missing = tuple(quality.value for quality in StrikingQuality if quality not in found)
+    detail = "" if not missing else f"No active ModifierTarget is named: {', '.join(missing)}."
     return ProbeResult(present=not missing, missing=missing, detail=detail)
 
 
@@ -5597,17 +5576,18 @@ def _declarations() -> tuple[ContentDependency, ...]:
             admin_model="AppearanceSection",
         ),
         ContentDependency(
-            key="distinctions.feature_rows",
-            label="Per-feature Appearance distinctions",
+            key="forms.striking_quality_targets",
+            label="Striking feature modifier targets",
             tier=DependencyTier.REQUIRED,
-            consumer="AppearanceStage feature qualities (#3739, #3756, #5241)",
+            consumer="world/forms/services/striking.py quality_targets() (#5283)",
             consequence=(
-                "A missing quality (Alluring, Menacing or Majestic) cannot be put on a "
-                "feature, and with none of the three nothing can be made distinctive; the "
-                "seed only invents these rows under SEED_SAMPLE_CONTENT."
+                "A quality whose modifier target is missing or inactive (allure for "
+                "Alluring, menace for Menacing, majesty for Majestic) is not offered on "
+                "the Appearance stage's Striking features block, and a draft that "
+                "already holds it gets no bonus for it at approval. No traceback."
             ),
-            probe=CustomProbe(fn=_probe_feature_distinctions),
-            admin_model="Distinction",
+            probe=CustomProbe(fn=_probe_striking_quality_targets),
+            admin_model="ModifierTarget",
         ),
         ContentDependency(
             key="character_sheets.enemy_reasons",

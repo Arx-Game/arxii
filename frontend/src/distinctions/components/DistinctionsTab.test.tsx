@@ -34,7 +34,6 @@ function makeDistinction(
     rank: 2,
     notes: 'Forged in the siege of Whitehold.',
     is_secret: false,
-    feature: '',
     is_from_glimpse: false,
     ...overrides,
   };
@@ -86,13 +85,6 @@ describe('DistinctionsTab', () => {
     expect(screen.getByText('Disadvantage')).toBeInTheDocument();
     expect(screen.queryByText(/rank/i)).not.toBeInTheDocument();
     expect(screen.queryByText('-1')).not.toBeInTheDocument();
-  });
-
-  it('marks a distinction aimed at a visible feature', () => {
-    mockPayload([makeDistinction({ id: 4, name: 'A Burn Across the Palm', feature: 'Left hand' })]);
-    render(<DistinctionsTab characterId={1} />);
-
-    expect(screen.getByText('Distinctive feature')).toBeInTheDocument();
   });
 
   it('says it is reading while loading', () => {

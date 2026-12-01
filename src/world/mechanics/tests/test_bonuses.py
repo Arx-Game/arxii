@@ -24,7 +24,10 @@ from world.distinctions.factories import (
     DistinctionEffectFactory,
     DistinctionFactory,
 )
+from world.forms.constants import MarkingKind, StrikingQuality
 from world.forms.factories import FormTraitFactory
+from world.forms.services.markings import grant_marking
+from world.forms.services.striking import add_striking_feature
 from world.items.constants import BodyRegion, EquipmentLayer
 from world.items.factories import (
     CraftedItemRecipeFactory,
@@ -41,7 +44,7 @@ from world.mechanics.factories import (
     ModifierSourceFactory,
     ModifierTargetFactory,
 )
-from world.mechanics.models import ModifierTarget
+from world.mechanics.models import CharacterModifier, ModifierSource, ModifierTarget
 from world.mechanics.services import (
     create_distinction_modifiers,
     ensure_aspect_target,
@@ -191,14 +194,19 @@ class BonusGroupsForSheetTests(TestCase):
         stiff = DistinctionFactory(name="Example Stiff Manner")
         DistinctionEffectFactory(distinction=stiff, target=cls.poise, value_per_rank=-10)
         DistinctionEffectFactory(distinction=stiff, target=cls.zeroed, value_per_rank=-3)
-        alluring = DistinctionFactory(name="Alluring", max_rank=3)
-        DistinctionEffectFactory(distinction=alluring, target=cls.allure, value_per_rank=1)
+        attractive = DistinctionFactory(name="Attractive", max_rank=3)
+        DistinctionEffectFactory(distinction=attractive, target=cls.allure, value_per_rank=1)
 
         _grant(cls.sheet, soldier)
         _grant(cls.sheet, child, rank=2)
         _grant(cls.sheet, stiff)
-        _grant(cls.sheet, alluring, rank=2, feature_trait=FormTraitFactory(name="hair_color"))
-        _grant(cls.sheet, alluring, rank=3, feature_trait=FormTraitFactory(name="eye_color"))
+        _grant(cls.sheet, attractive, rank=3)
+        # A striking feature (#5283) is a flat source named for the feature.
+        add_striking_feature(
+            cls.sheet,
+            quality=StrikingQuality.ALLURING,
+            trait=FormTraitFactory(name="eye_color", display_name="Eye Color"),
+        )
         CharacterModifierFactory(
             character=cls.sheet,
             target=cls.allure,
@@ -239,18 +247,58 @@ class BonusGroupsForSheetTests(TestCase):
         self.assertEqual(poise.total, -10)
         self.assertEqual(poise.sources, (BonusSource(label="Example Stiff Manner", value=-10),))
 
-    def test_card_on_two_features_and_home_comfort(self) -> None:
+    def test_a_card_a_striking_feature_and_home_comfort(self) -> None:
         allure = self._rows()["allure"]
 
-        self.assertEqual(allure.total, 2 + 3 + 1)
+        self.assertEqual(allure.total, 3 + 2 + 1)
         self.assertCountEqual(
             allure.sources,
             [
-                BonusSource(label="Alluring on hair color (Rank 2)", value=2),
-                BonusSource(label="Alluring on eye color (Rank 3)", value=3),
+                BonusSource(label="Attractive (Rank 3)", value=3),
+                BonusSource(label="Eye Color", value=2),
                 BonusSource(label="Residence comfort", value=1),
             ],
         )
+
+    def test_flat_sources_read_by_name_whatever_order_they_were_written_in(self) -> None:
+        """The waiting sheet builds the band from a draft's rows and the in-game sheet from
+        the character's modifiers; the two orders are unrelated, and CI caught the two
+        pages disagreeing on Postgres (#5283)."""
+        rope = ModifierSource.objects.create(
+            feature_marking=grant_marking(
+                self.sheet, body_region=BodyRegion.LEFT_ARM, kind=MarkingKind.SCAR, name="Rope scar"
+            )
+        )
+        burn = ModifierSource.objects.create(
+            feature_marking=grant_marking(
+                self.sheet, body_region=BodyRegion.TORSO, kind=MarkingKind.SCAR, name="Burn scar"
+            )
+        )
+        # Written rope first, then burn: the reverse of the order they read in.
+        menace = ModifierTargetFactory(category=self.roll, name="menace", display_order=3)
+        for source in (rope, burn):
+            CharacterModifier.objects.create(
+                character=self.sheet, target=menace, value=2, source=source
+            )
+        rows = {
+            row.target_name: row
+            for group in bonus_groups_for_sheet(self.sheet, privileged=True)
+            for row in group.rows
+        }
+        self.assertEqual(
+            [source.label for source in rows["menace"].sources], ["Burn scar", "Rope scar"]
+        )
+
+    def test_a_striking_features_name_is_the_owners_and_staffs(self) -> None:
+        """Anyone else shown the band reads what kind of source it is (#5283)."""
+        rows = {
+            row.target_name: row
+            for group in bonus_groups_for_sheet(self.sheet, privileged=False)
+            for row in group.rows
+        }
+        self.assertEqual(rows["allure"].total, 3 + 2 + 1)
+        self.assertIn(BonusSource(label="Striking feature", value=2), rows["allure"].sources)
+        self.assertNotIn("Eye Color", [source.label for source in rows["allure"].sources])
 
     def test_spent_at_creation_and_zero_totals_are_left_out(self) -> None:
         rows = self._rows()

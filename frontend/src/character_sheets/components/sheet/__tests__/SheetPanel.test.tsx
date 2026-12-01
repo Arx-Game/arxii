@@ -43,6 +43,7 @@ function payload(overrides: { family: { id: number; name: string } | null }) {
       build: null,
       description: '',
       form_traits: [],
+      striking_features: [],
     },
     stats: {},
     buffed_stats: {},

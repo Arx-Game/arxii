@@ -28,12 +28,16 @@ from typing import TYPE_CHECKING
 
 from world.checks.modifier_values import ValueTable, load_value_table
 from world.distinctions.types import held_distinction_sort_key
-from world.mechanics.constants import SOURCE_TYPE_DISTINCTION, SOURCE_TYPE_UNKNOWN
+from world.mechanics.constants import (
+    FEATURE_SOURCE_LABEL,
+    SOURCE_TYPE_DISTINCTION,
+    SOURCE_TYPE_FEATURE,
+    SOURCE_TYPE_UNKNOWN,
+)
 from world.mechanics.derived_amounts import DerivedInputs
 from world.mechanics.models import CharacterModifier, ModifierTarget
 from world.mechanics.services import (
     DerivedAmountReader,
-    _visible_feature_modifiers,
     equipment_walk_target_ids,
     equipment_walk_total,
     held_effect_for,
@@ -41,6 +45,7 @@ from world.mechanics.services import (
     sheet_derived_reader,
     sheet_valuation_level,
     value_held_effects,
+    visible_feature_modifiers,
 )
 from world.mechanics.terms import term_definition, term_label
 from world.mechanics.types import BonusGroup, BonusRow, BonusSource, HeldCardBonus
@@ -143,12 +148,12 @@ def bonus_groups_for_sheet(sheet: CharacterSheet, *, privileged: bool) -> list[B
             *(f"target__{relation}" for relation in TARGET_RELATIONS),
             "source__distinction_effect__distinction",
             "source__character_distinction__distinction",
-            "source__character_distinction__feature_marking",
-            "source__character_distinction__feature_trait",
+            "source__feature_marking",
+            "source__feature_trait",
         )
         .prefetch_related(modifier_rank_sizes_prefetch())
     )
-    rows = _visible_feature_modifiers(sheet, rows)
+    rows = visible_feature_modifiers(sheet, rows)
     cards: dict[int, list[HeldCardBonus]] = defaultdict(list)
     flats: dict[int, list[BonusSource]] = defaultdict(list)
     targets: dict[int, ModifierTarget] = {}
@@ -164,9 +169,13 @@ def bonus_groups_for_sheet(sheet: CharacterSheet, *, privileged: bool) -> list[B
                 )
             )
         elif row.source.source_type not in (SOURCE_TYPE_DISTINCTION, SOURCE_TYPE_UNKNOWN):
-            flats[row.target_id].append(
-                BonusSource(label=row.source.source_display, value=row.value)
-            )
+            # A striking feature's source is named for the feature, a real-body detail
+            # (#5283). Its name is the owner's and staff's; anyone else who is shown
+            # the band reads what kind of source it is. The Physical page decides
+            # separately which features a viewer may see.
+            named = privileged or row.source.source_type != SOURCE_TYPE_FEATURE
+            label = row.source.source_display if named else FEATURE_SOURCE_LABEL
+            flats[row.target_id].append(BonusSource(label=label, value=row.value))
 
     walk_ids = equipment_walk_target_ids(sheet)
     crafted_ids = _crafted_target_ids(sheet)
@@ -227,7 +236,7 @@ def _bonus_row(  # noqa: PLR0913 - one target's holdings, its equipment, and the
     # whatever order the rows or the draft's picks came in; the valuation is order-free.
     cards = sorted(
         cards,
-        key=lambda card: held_distinction_sort_key(card.held.effect.distinction.name, card.label),
+        key=lambda card: held_distinction_sort_key(card.held.effect.distinction.name),
     )
     value_table = _value_table(target, cards, tables)
     valuation = value_held_effects(
@@ -236,7 +245,13 @@ def _bonus_row(  # noqa: PLR0913 - one target's holdings, its equipment, and the
         value_table=value_table,
         derived_reader=derived_reader,
     )
-    flat_shown = [flat for flat in flats if not (valuation.has_immunity and flat.value < 0)]
+    # The flat sources read by name too. A character's rows come back in whatever order
+    # the database holds them, and a draft's come in the order they were made, so without
+    # this the sheet and the waiting sheet could list two striking features differently.
+    flat_shown = sorted(
+        (flat for flat in flats if not (valuation.has_immunity and flat.value < 0)),
+        key=lambda flat: (flat.label.lower(), flat.value),
+    )
     total = (
         valuation.total
         + sum(flat.value for flat in flat_shown)
@@ -313,16 +328,13 @@ def _equipment_sources(
     return sources
 
 
-def card_label(name: str, *, feature: str = "", rank: int = 1) -> str:
-    """A card source by its distinction's name, with the feature a per-feature card is held
-    on and its rank when the rank is above 1: ``Alluring on hair color (Rank 2)``.
+def card_label(name: str, *, rank: int = 1) -> str:
+    """A card source by its distinction's name, with its rank when the rank is above 1:
+    ``Attractive (Rank 2)``.
 
-    ``feature`` is the trait's display name or the marking's name, blank for a plain card.
     The sheet names its rows this way and a character-creation draft names its cards the
     same way.
     """
-    if feature:
-        name = f"{name} on {feature.lower()}"
     if rank > 1:
         name = f"{name} (Rank {rank})"
     return name
@@ -334,9 +346,4 @@ def _row_card_label(row: CharacterModifier) -> str:
     held = row.source.character_distinction
     if held is None:
         return name
-    feature = ""
-    if held.feature_trait_id is not None:
-        feature = held.feature_trait.display_name
-    elif held.feature_marking_id is not None:
-        feature = held.feature_marking.name
-    return card_label(name, feature=feature, rank=held.rank)
+    return card_label(name, rank=held.rank)

@@ -118,6 +118,7 @@ from world.character_sheets.types import (
     SpecializationEntry,
     StandingSection,
     StorySection,
+    StrikingFeatureEntry,
     TechniqueEntry,
     ThemingSection,
     VacancyRef,
@@ -129,11 +130,10 @@ if TYPE_CHECKING:
 
     from evennia_extensions.models import RoomProfile
     from world.character_creation.magic_writer import MagicPicks
-    from world.character_creation.models import CharacterDraft, DraftApplication, DraftMarking
+    from world.character_creation.models import CharacterDraft, DraftApplication
     from world.character_creation.offers import BeatMarks
     from world.checks.modifier_values import ValueTable
     from world.distinctions.models import Distinction
-    from world.forms.models import FormTrait
     from world.magic.models import Gift, GlimpseTag, Resonance, Technique
     from world.magic.types.technique_effects import TechniqueSignaturePayload
     from world.mechanics.models import ModifierTarget
@@ -154,27 +154,17 @@ WAITING_STATUSES: tuple[str, ...] = (
 @dataclass
 class _Holding:
     """One card the new character will hold, as finalize's ``_create_distinctions`` makes
-    it (one per distinction and feature), with what finalize writes onto it after."""
+    it (one per distinction), with what finalize writes onto it after."""
 
     distinction: Distinction
     rank: int
     notes: str
-    feature_trait: FormTrait | None = None
-    feature_marking: DraftMarking | None = None
     is_secret: bool = False
     is_cover: bool = False
     from_glimpse: bool = False
     #: A card the species forces (``SpeciesGiftGrant.drawback_distinction``), granted
     #: through ``grant_distinction``: no inheritance, keepsake or Secret comes with it.
     from_species: bool = False
-
-    @property
-    def feature(self) -> str:
-        if self.feature_marking is not None:
-            return self.feature_marking.name
-        if self.feature_trait is not None:
-            return self.feature_trait.display_name
-        return ""
 
 
 @dataclass
@@ -348,8 +338,6 @@ class _CardLookups:
     the life page left on the draft."""
 
     distinctions: dict[int, Distinction]
-    traits: dict[str, FormTrait]
-    markings: dict[int, DraftMarking]
     marks: Any
     marked: set[int]
     stories: dict
@@ -361,76 +349,60 @@ class _CardLookups:
 def _holdings(plan: _Plan) -> list[_Holding]:
     """The cards approval writes, in the order it writes them (``_create_distinctions``).
 
-    One holding per distinction and feature; a feature that no longer resolves drops its
-    card, as finalize does. Notes take the figure's name and the prestige story the way
+    One holding per distinction. Notes take the figure's name and the prestige story the way
     ``_name_figures`` and ``_write_prestige_stories`` set them. Covers follow the picks.
     """
     draft = plan.draft
-    entries_by_key = _draft_entries_by_key(draft)
-    if not entries_by_key:
+    entries_by_id = _draft_entries_by_id(draft)
+    if not entries_by_id:
         return []
-    lookups = _card_lookups(draft, entries_by_key)
+    lookups = _card_lookups(draft, entries_by_id)
     holdings = [
         holding
-        for key, entry in entries_by_key.items()
-        if (holding := _holding_for(key, entry, lookups)) is not None
+        for distinction_id, entry in entries_by_id.items()
+        if (holding := _holding_for(distinction_id, entry, lookups)) is not None
     ]
     holdings.extend(_covers(lookups.marks, lookups.picked, {h.distinction.pk for h in holdings}))
     holdings.extend(_species_drawbacks(draft, holdings))
     return holdings
 
 
-def _draft_entries_by_key(draft: CharacterDraft) -> dict[tuple, dict]:
-    """The draft's card entries by distinction and feature (``feature_key``), the last
-    entry for a key winning, as ``_create_distinctions`` keys them."""
-    from world.distinctions.types import feature_key  # noqa: PLC0415
-
-    entries = [
-        entry
+def _draft_entries_by_id(draft: CharacterDraft) -> dict[int, dict]:
+    """The draft's card entries by distinction, the last entry for a distinction winning,
+    as ``_create_distinctions`` keys them."""
+    return {
+        entry["distinction_id"]: entry
         for entry in draft.draft_data.get("distinctions") or []
         if isinstance(entry, dict) and entry.get("distinction_id")
-    ]
-    return {feature_key(entry): entry for entry in entries}
+    }
 
 
-def _card_lookups(draft: CharacterDraft, entries_by_key: dict[tuple, dict]) -> _CardLookups:
+def _card_lookups(draft: CharacterDraft, entries_by_id: dict[int, dict]) -> _CardLookups:
     """The rows and marks every pick reads, each fetched once."""
-    from world.character_creation.models import DraftMarking  # noqa: PLC0415
     from world.character_creation.offers import beat_marks, picked_offer_ids  # noqa: PLC0415
     from world.character_creation.services import (  # noqa: PLC0415
         _secret_distinction_ids,
     )
     from world.distinctions.models import Distinction  # noqa: PLC0415
-    from world.forms.models import FormTrait  # noqa: PLC0415
 
-    trait_names = {key[1] for key in entries_by_key if key[1]}
-    marking_ids = {key[2] for key in entries_by_key if key[2]}
     marks = beat_marks(draft)
     picked = picked_offer_ids(draft)
     return _CardLookups(
-        distinctions=Distinction.objects.in_bulk({key[0] for key in entries_by_key}),
-        traits=(
-            {t.name: t for t in FormTrait.objects.filter(name__in=trait_names)}
-            if trait_names
-            else {}
-        ),
-        markings=(
-            DraftMarking.objects.filter(draft=draft).in_bulk(marking_ids) if marking_ids else {}
-        ),
+        distinctions=Distinction.objects.in_bulk(set(entries_by_id)),
         marks=marks,
-        marked=_secret_distinction_ids(entries_by_key, marks),
+        marked=_secret_distinction_ids(entries_by_id, marks),
         stories=draft.draft_data.get(PRESTIGE_STORIES_KEY) or {},
-        figures=_figure_names(entries_by_key, marks),
+        figures=_figure_names(entries_by_id, marks),
         picked=picked,
         glimpse_ids=_glimpse_distinction_ids(picked),
     )
 
 
-def _figure_names(entries_by_key: dict[tuple, dict], marks: BeatMarks) -> dict[int, str]:
+def _figure_names(entries_by_id: dict[int, dict], marks: BeatMarks) -> dict[int, str]:
     """Distinction id to the figure name a beat gave one of its picked offers
     (``_name_figures``), the first one found."""
     figures: dict[int, str] = {}
-    for (distinction_id, _trait, _marking), entry in entries_by_key.items():
+    for distinction_id, entry in entries_by_id.items():
         for offer_id in entry.get("offer_ids", []):
             if isinstance(offer_id, int) and offer_id in marks.figures:
                 figures.setdefault(distinction_id, marks.figures[offer_id])
@@ -452,23 +424,16 @@ def _glimpse_distinction_ids(picked: set[int]) -> set[int]:
     )
 
 
-def _holding_for(key: tuple, entry: dict, lookups: _CardLookups) -> _Holding | None:
-    """One pick's holding, or None when its card is gone or its feature no longer
-    resolves (``_build_character_distinctions``)."""
-    distinction_id, trait_name, marking_id = key
+def _holding_for(distinction_id: int, entry: dict, lookups: _CardLookups) -> _Holding | None:
+    """One pick's holding, or None when its card is gone
+    (``_build_character_distinctions``)."""
     distinction = lookups.distinctions.get(distinction_id)
     if distinction is None:
-        return None
-    trait = lookups.traits.get(trait_name) if trait_name else None
-    marking = lookups.markings.get(marking_id) if marking_id else None
-    if (trait_name and trait is None) or (marking_id and marking is None):
         return None
     return _Holding(
         distinction=distinction,
         rank=int(entry.get("rank", 1) or 1),
         notes=_card_notes(distinction, entry, lookups),
-        feature_trait=trait,
-        feature_marking=marking,
         is_secret=distinction.secret_by_default or distinction_id in lookups.marked,
         from_glimpse=distinction_id in lookups.glimpse_ids,
     )
@@ -492,7 +457,7 @@ def _species_drawbacks(draft: CharacterDraft, held: list[_Holding]) -> list[_Hol
     picks (``_grant_species_distinction_once``: rank 1, nothing when already held plain)."""
     from world.species.services import species_gift_grants  # noqa: PLC0415
 
-    plain = {h.distinction.pk for h in held if h.feature == ""}
+    plain = {h.distinction.pk for h in held}
     out: list[_Holding] = []
     for grant in species_gift_grants(draft.selected_species):
         card = grant.drawback_distinction
@@ -790,17 +755,25 @@ def _ref(obj: Any) -> IdNameRef | None:
 
 
 def _appearance(plan: _Plan) -> AppearanceSection:
-    """Mirrors ``_build_appearance`` for the owner: the true form's traits overlaid with the
-    primary face's descriptors (``_apply_form_trait_descriptors``)."""
-    from world.character_creation.offers import opened_feature_traits  # noqa: PLC0415
+    """Mirrors ``_build_appearance`` for the owner: the true form's traits, each followed
+    by the primary face's descriptor in brackets (``_apply_form_trait_descriptors``), and
+    the striking features finalize turns into modifiers (``_create_striking_features``)."""
     from world.character_creation.services import (  # noqa: PLC0415
         _resolve_form_trait_selections,
     )
     from world.forms.models import FormTrait, FormTraitOption  # noqa: PLC0415
     from world.forms.services import get_height_band  # noqa: PLC0415
+    from world.forms.services.striking import (  # noqa: PLC0415
+        marking_feature_label,
+        quality_targets,
+        striking_feature_lines,
+    )
+    from world.forms.types import described_value  # noqa: PLC0415
 
     draft = plan.draft
     data = draft.draft_data
+    striking_rows = draft.striking_feature_rows()
+    offered = quality_targets()
     form_traits = data.get("form_traits") or {}
     selections = (
         _resolve_form_trait_selections(form_traits, FormTrait, FormTraitOption)
@@ -810,7 +783,7 @@ def _appearance(plan: _Plan) -> AppearanceSection:
     descriptors: dict[str, str] = {}
     raw = data.get("form_trait_descriptors") or {}
     if isinstance(raw, dict) and not plan.worn_face:
-        opened = opened_feature_traits(data)
+        opened = {row.trait.name for row in striking_rows if row.trait_id is not None}
         descriptors = {
             name: text.strip()
             for name, text in raw.items()
@@ -829,9 +802,27 @@ def _appearance(plan: _Plan) -> AppearanceSection:
         form_traits=[
             FormTraitEntry(
                 trait=trait.display_name,
-                value=descriptors.get(trait.name) or option.display_name,
+                value=described_value(option.display_name, descriptors.get(trait.name, "")),
             )
             for trait, option in selections.items()
+        ],
+        striking_features=[
+            StrikingFeatureEntry(feature=line.feature, qualities=line.qualities)
+            for line in striking_feature_lines(
+                [
+                    (
+                        # A marking is named with its place, as the in-game sheet names it.
+                        marking_feature_label(
+                            row.marking.name, row.marking.get_body_region_display()
+                        )
+                        if row.marking_id is not None
+                        else row.feature_name,
+                        row.quality,
+                    )
+                    for row in striking_rows
+                    if row.quality in offered
+                ]
+            )
         ],
     )
 
@@ -883,9 +874,7 @@ def _held_by_target(
             targets[effect.target_id] = effect.target
             cards[effect.target_id].append(
                 HeldCardBonus(
-                    label=card_label(
-                        holding.distinction.name, feature=holding.feature, rank=holding.rank
-                    ),
+                    label=card_label(holding.distinction.name, rank=holding.rank),
                     held=HeldEffect(
                         effect=effect,
                         rank=holding.rank,
@@ -910,9 +899,10 @@ def _new_character_level(table: ValueTable | None) -> int | None:
 
 
 def _bonuses(plan: _Plan) -> list[BonusGroupEntry]:
-    """The Bonuses band through the in-game builder (``bonus_groups``), from the cards and
-    the home's comfort. Capable Mentor's path-aspect row has no effect template, and the
-    in-game band leaves such a row out (bug #5316), so it is left out here too."""
+    """The Bonuses band through the in-game builder (``bonus_groups``), from the cards, the
+    striking features and the home's comfort. Capable Mentor's path-aspect row has no
+    effect template, and the in-game band leaves such a row out (bug #5316), so it is left
+    out here too."""
     from world.character_sheets.serializers import bonus_group_entries  # noqa: PLC0415
     from world.mechanics.bonuses import bonus_groups  # noqa: PLC0415
 
@@ -922,6 +912,9 @@ def _bonuses(plan: _Plan) -> list[BonusGroupEntry]:
     for target, flat in comfort:
         targets[target.pk] = target
         flats[target.pk] = [flat]
+    for target, flat in _striking_flats(plan):
+        targets[target.pk] = target
+        flats.setdefault(target.pk, []).append(flat)
     return bonus_group_entries(
         bonus_groups(
             targets,
@@ -932,6 +925,25 @@ def _bonuses(plan: _Plan) -> list[BonusGroupEntry]:
             derived_reader=_draft_derived_reader(),
         )
     )
+
+
+def _striking_flats(plan: _Plan) -> list[tuple[ModifierTarget, Any]]:
+    """The modifiers ``_create_striking_features`` writes at approval (#5283): one flat
+    source for each of the draft's striking features, named for the feature, on its
+    quality's target. A quality whose target is missing gives nothing, as at finalize."""
+    from world.forms.constants import STRIKING_FEATURE_VALUE  # noqa: PLC0415
+    from world.forms.services.striking import quality_targets  # noqa: PLC0415
+    from world.mechanics.types import BonusSource  # noqa: PLC0415
+
+    rows = plan.draft.striking_feature_rows()
+    if not rows:
+        return []
+    offered = quality_targets()
+    return [
+        (offered[row.quality], BonusSource(label=row.feature_name, value=STRIKING_FEATURE_VALUE))
+        for row in rows
+        if row.quality in offered
+    ]
 
 
 def _comfort_flats(plan: _Plan) -> list[tuple[ModifierTarget, Any]]:
@@ -1140,9 +1152,8 @@ def _path(plan: _Plan) -> PathDetailSection | None:
 
 
 def _distinctions(plan: _Plan) -> list[DistinctionEntry]:
-    """Mirrors ``_build_distinctions`` for the owner: every card, a card held on two
-    features twice, the secret and cover flags as approval sets them, in the sheet's order
-    (``held_distinction_sort_key``)."""
+    """Mirrors ``_build_distinctions`` for the owner: every card, the secret and cover
+    flags as approval sets them, in the sheet's order (``held_distinction_sort_key``)."""
     from world.distinctions.types import held_distinction_sort_key  # noqa: PLC0415
 
     return [
@@ -1154,11 +1165,10 @@ def _distinctions(plan: _Plan) -> list[DistinctionEntry]:
             is_secret=holding.is_secret,
             is_from_glimpse=holding.from_glimpse,
             is_cover=holding.is_cover,
-            feature=holding.feature,
         )
         for holding in sorted(
             plan.holdings,
-            key=lambda h: held_distinction_sort_key(h.distinction.name, h.feature),
+            key=lambda h: held_distinction_sort_key(h.distinction.name),
         )
     ]
 

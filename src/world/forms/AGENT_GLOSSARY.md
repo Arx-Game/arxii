@@ -20,6 +20,28 @@ character may assume as a single shapeshift/identity shift. Stored in
 `forms.AlternateSelf`; the currently assumed one is tracked per-character in
 `forms.ActiveAlternateSelf`. _Avoid_: alt form, shape.
 
+**Feature** (#3739):
+Any single physical thing about a character: one `FormTrait` row (hair color, eye color,
+horns) or one `FormMarking` (a scar, a tattoo). A species-required marker is a feature
+like any other.
+_Avoid_: characteristic (retired model name), body part, appearance slot.
+
+**Striking feature** (#5283, ADR-5283):
+A feature that is Alluring, Menacing or Majestic. It is stored as one `CharacterModifier`
+on the `allure`, `menace` or `majesty` target whose `ModifierSource` names the feature;
+on a character-creation draft it is a `DraftStrikingFeature` row. One feature can be
+striking in more than one way. A trait that holds one may take any option the trait
+carries and keeps a written description.
+_Avoid_: distinctive feature and made distinctive (the names until #5283), per-feature
+distinction (the removed storage), enhanced, upgraded.
+
+**Quality** (of a striking feature, #5283):
+Alluring, Menacing or Majestic: `forms.constants.StrikingQuality`, each value the name of
+the modifier target it adds to. A striking feature has one quality and no tiers. In code
+and docs say "striking quality" where an item's quality could be meant.
+_Avoid_: feature quality tier (removed with the tiers), presence axis (an older name),
+accent (that word belongs to items).
+
 **Audere alternate self**:
 An `AlternateSelf` the character took on by choosing one of its ultimates in the Audere reveal (`AlternateSelf.ultimate_techniques`); `ActiveAlternateSelf.assumed_at_audere` marks it. A character may have several to choose from. `revert_kind` is `AUTOMATIC` (drops when Audere ends) or `TALKED_DOWN` (stays, holding its `emergence_condition`, until she is talked or broken out of it). _Avoid_: Audere form, rage form.
 

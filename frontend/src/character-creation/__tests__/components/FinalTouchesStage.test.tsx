@@ -74,8 +74,6 @@ const hedonistic: VisibleOffer = {
   first_look: false,
   held: false,
   effect_line: '',
-  taken_per_feature: false,
-  cg_max_rank: 0,
   group: '',
   asks_figure_name: false,
   effects: [],
@@ -99,8 +97,6 @@ const voracious: VisibleOffer = {
   first_look: false,
   held: false,
   effect_line: '',
-  taken_per_feature: false,
-  cg_max_rank: 0,
   group: '',
   asks_figure_name: false,
   effects: [],
@@ -306,8 +302,6 @@ describe("FinalTouchesStage (Actor's Sheet)", () => {
       opener_key: 'reason:1',
       cost_per_rank: -5,
       effect_line: '-Daily AP',
-      taken_per_feature: false,
-      cg_max_rank: 0,
     };
     offersResponse = {
       offers: [hedonistic, voracious, lightSleeper],

@@ -142,8 +142,6 @@ function offer(
     first_look: false,
     held: false,
     effect_line: '',
-    taken_per_feature: false,
-    cg_max_rank: 0,
   };
 }
 const OFFERS = [
@@ -185,8 +183,8 @@ function buildDraft(beats: Record<string, { taken?: boolean; unknown?: boolean; 
     selected_tradition: null,
     cg_points_spent: 0,
     cg_points_remaining: 100,
-    feature_points_spent: 0,
-    feature_points_free: 10,
+    striking_features: [],
+    striking_qualities: [],
     stat_bonuses: {},
     draft_data: { beats, tarot_card_name: 'The Fool' },
     stage_completion: completion,
@@ -320,8 +318,6 @@ async function mockCg(
                   offer_ids: [10],
                   sources: ['The household'],
                   arrivals: ['choice'],
-                  feature_trait: '',
-                  feature_marking: 0,
                 },
                 {
                   id: 300,
@@ -332,8 +328,6 @@ async function mockCg(
                   offer_ids: [30],
                   sources: ['The work'],
                   arrivals: ['choice'],
-                  feature_trait: '',
-                  feature_marking: 0,
                 },
               ],
       });
@@ -457,6 +451,7 @@ function sheetPayload(owner: boolean) {
       build: null,
       description: '',
       form_traits: [],
+      striking_features: [],
     },
     stats: {},
     skills: [],

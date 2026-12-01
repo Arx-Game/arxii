@@ -8,9 +8,9 @@
  * reads these. Self-contained CRUD (react-query) rather than riding the
  * draft PATCH, since rows are structured records, not draft_data blobs.
  *
- * A marking is a feature (#3739), so each entry carries `FeatureDistinctions`,
- * the qualities line. Its name and description are free either way; on a trait
- * a quality also opens the palette and the description.
+ * A marking is a feature: it can hold a striking feature (#5283), added in the
+ * Striking features block under this one. Removing a marking takes its rows there
+ * with it, so the draft and its CG points are asked for again.
  *
  * The form asks for the name, the kind and the region on one line, the last two
  * as dropdowns (#5241, owner ruling 2026-11-21). They were two rows of buttons,
@@ -26,10 +26,8 @@ import {
   listDraftMarkings,
   type DraftMarkingCreate,
 } from '../api';
-import { distinctionKeys } from '@/hooks/useDistinctions';
 import { Entry, EntryList, Field } from '../folio';
 import { characterCreationKeys } from '../queries';
-import { FeatureDistinctions } from './offers/FeatureDistinctions';
 import type { CharacterDraft } from '../types';
 
 const MARKING_KINDS = [
@@ -64,12 +62,21 @@ const EMPTY_FORM: DraftMarkingCreate = {
   description: '',
 };
 
-const MARKINGS_QUERY_KEY = ['draft-markings'] as const;
+export const MARKINGS_QUERY_KEY = ['draft-markings'] as const;
+
+/** A marking's kind as a player reads it: "Scar". */
+export const markingKindLabel = (value: string) =>
+  MARKING_KINDS.find((k) => k.value === value)?.label ?? value;
+
+/** A marking's region as a player reads it: "Left Arm". */
+export const markingRegionLabel = (value: string) =>
+  BODY_REGIONS.find((r) => r.value === value)?.label ?? value;
 
 interface MarkingsEditorProps {
   /**
-   * The draft, when the caller has it (#3739): each marking then offers the
-   * qualities line. Omitted by any caller that only needs the CRUD list.
+   * The draft, when the caller has it: removing a marking then refreshes the draft,
+   * whose striking features and CG points change with it (#5283). Omitted by any
+   * caller that only needs the CRUD list.
    */
   draft?: CharacterDraft;
 }
@@ -94,14 +101,9 @@ export function MarkingsEditor({ draft }: MarkingsEditorProps = {}) {
     mutationFn: deleteDraftMarking,
     onSuccess: () => {
       void invalidate();
-      // The server drops every quality held on the marking in the same request and
-      // refunds its points (#3739), so the picks and every total change with it. Left
-      // with the old list, the page kept counting the removed marking's points and
-      // sent its pick again with the next quality clicked, which the server refuses.
+      // The marking's striking features go with it on the server, and their points
+      // with them (#5283), so the draft's rows and every total change in this request.
       if (!draft) return;
-      void queryClient.invalidateQueries({
-        queryKey: distinctionKeys.draftDistinctions(draft.id),
-      });
       void queryClient.invalidateQueries({ queryKey: characterCreationKeys.draft() });
       void queryClient.invalidateQueries({
         queryKey: characterCreationKeys.draftCGPoints(draft.id),
@@ -119,9 +121,8 @@ export function MarkingsEditor({ draft }: MarkingsEditorProps = {}) {
     addTitle = 'Saving';
   }
 
-  const regionLabel = (value: string) =>
-    BODY_REGIONS.find((r) => r.value === value)?.label ?? value;
-  const kindLabel = (value: string) => MARKING_KINDS.find((k) => k.value === value)?.label ?? value;
+  const regionLabel = markingRegionLabel;
+  const kindLabel = markingKindLabel;
 
   return (
     <>
@@ -136,13 +137,6 @@ export function MarkingsEditor({ draft }: MarkingsEditorProps = {}) {
               open
             >
               <p>{marking.description}</p>
-              {draft && (
-                <FeatureDistinctions
-                  draft={draft}
-                  feature={{ feature_marking: marking.id }}
-                  featureLabel={marking.name}
-                />
-              )}
               <div className="entry-act">
                 <button
                   type="button"
