@@ -729,7 +729,9 @@ class ItemInstanceViewSet(viewsets.ViewSet):
                     "applied_effect_count": len(result.applied_effects),
                     "check_line": (
                         rolled_check_line(result.check_result, actor.character_sheet)
-                        if result.check_line and actor.character_sheet is not None
+                        if result.check_result is not None
+                        and result.check_line
+                        and actor.character_sheet is not None
                         else None
                     ),
                 }
