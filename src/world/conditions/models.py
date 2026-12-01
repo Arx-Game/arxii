@@ -24,6 +24,7 @@ from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
 from evennia_extensions.cached_property import PrunedCachedProperty
 from evennia_extensions.mixins import RelatedCacheClearingMixin
+from world.achievements.models import DiscoverableContent
 from world.checks.constants import ModifierSize
 from world.checks.models import OutcomeTierAward
 from world.conditions.constants import (
@@ -249,7 +250,7 @@ class DamageType(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
 # =============================================================================
 
 
-class ConditionTemplate(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
+class ConditionTemplate(NaturalKeyMixin, CreditedContent, DiscoverableContent, SharedMemoryModel):
     """
     Definition of a condition type.
 

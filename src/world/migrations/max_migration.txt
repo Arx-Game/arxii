@@ -1,1 +1,1 @@
-0496_striking_features
+0497_condition_discovery_and_roll_record_fields

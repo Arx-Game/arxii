@@ -26,6 +26,7 @@ from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from world.checks.constants import (
     MODIFIER_SOURCE_LABEL_MAX_LENGTH,
     CombatRollKind,
+    ModifierSize,
     ModifierSourceKind,
 )
 
@@ -165,6 +166,21 @@ class ConsequenceOutcome(SharedMemoryModel):
             "How much of the defender's armor counted, in tenths, from their combat style at "
             "roll time. Null when the defender had no style."
         ),
+    )
+    rank_gap = models.SmallIntegerField(
+        null=True,
+        blank=True,
+        help_text=(
+            "The whole rank gap the roll was read on. Null for a contest or a roll with no chart."
+        ),
+    )
+    outcome = models.ForeignKey(
+        "arxii.CheckOutcome",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+        help_text="The success level the roll resolved to.",
     )
 
     # combat_interaction: FK to the partitioned arxii_interaction table.
@@ -324,6 +340,12 @@ class ConsequenceOutcomeModifier(SharedMemoryModel):
     )
     source_label = models.CharField(max_length=MODIFIER_SOURCE_LABEL_MAX_LENGTH)
     value = models.IntegerField()
+    size = models.PositiveSmallIntegerField(
+        choices=ModifierSize.choices,
+        null=True,
+        blank=True,
+        help_text="The modifier's own size, when it has one.",
+    )
 
     def __str__(self) -> str:
         sign = "+" if self.value >= 0 else ""
