@@ -152,8 +152,9 @@ function CompanionTell({ interaction }: { interaction: Interaction }) {
 // ---------------------------------------------------------------------------
 
 /**
- * One `CheckLine` per roll recorded against the interaction, named the way the feed names
- * the actor. Only the roller (one of the viewer's own faces) gets the modifier control.
+ * One `CheckLine` per roll recorded against the interaction, each named for whoever rolled
+ * it (a target rolls on another persona's row). Only the roller (one of the viewer's own
+ * faces) gets the modifier control.
  */
 function CheckLines({
   interaction,
@@ -163,14 +164,13 @@ function CheckLines({
   viewerPersonaIds: ReadonlySet<number>;
 }) {
   if (interaction.check_lines.length === 0) return null;
-  const who = interaction.attributed_companion?.name ?? interaction.persona.name;
   return (
     <div className="mt-1 flex flex-col items-start gap-1" data-testid="check-lines">
       {interaction.check_lines.map((line) => (
         <CheckLine
           key={line.outcome_id}
           line={line}
-          who={who}
+          who={line.roller_name}
           isMine={isOwnRoll(line.roller_persona_id, viewerPersonaIds)}
         />
       ))}
