@@ -888,7 +888,18 @@ recorded rolls, so the next read reloads it.
   challenge rolls of scenes they take part in, and the rolls recorded against an Interaction in a
   scene they take part in that the feed shows them
   (`Interaction.objects.readable_by(..., in_scenes=<their scenes>)`, which narrows every read of
-  the partitioned table to those scenes).
+  the partitioned table to those scenes). The readable set is one union of narrow arms
+  (`ConsequenceOutcomeViewSet._readable_outcome_ids`), each selecting outcome ids and matching
+  Interactions to outcomes through the outcomes' own indexed columns. A join from each outcome
+  into the partitioned table raised the planner's cost estimate to about 14 million, which
+  started JIT compilation: one roll took about 31 seconds on PostgreSQL 17 (0.07 s with JIT off).
+  The same read now takes about 10 ms with JIT on. `integration_tests/test_readable_rolls_journeys.py`
+  keeps the previous query as a reference and checks both find the same rolls for every player.
+- **No filter, ordering or field links a face to its character.** A stored roll names its roller
+  by the face it was made under. The `character` filter of the stored-roll list answers only for
+  staff and for an account playing that character; for anyone else it returns no rows. The list
+  has no ordering or search parameters, `character` in the serializer is null for everyone but the
+  roller and staff, and the roll's Interaction names only the face.
 - **Endpoints for the card** (`world/checks/views.py`): `GET /api/checks/difficulty-words/` (any
   signed-in player) lists the GM's six words; `GET /api/checks/call-preview/` (a GM or staff, who
   must also run the named scene unless staff; at most 30 targets) returns a called check as each named roller will see
@@ -955,7 +966,8 @@ otherwise the roller's own level. `gm_word_difficulty(word, level)` is the point
 that sits that many ranks from the measuring level, held between 0 and the highest authored level.
 Each roller therefore reads the word that is true for their own total. `gm_words()` lists the six
 words with the chart name read at each gap, and `preview_check_call` returns a called check as each
-named roller will see it. The self-check, an answered call and `InvokeCatalogCheckAction` roll
+named roller will see it (each roller's row carries their own level, whatever level the word is
+measured from). The self-check, an answered call and `InvokeCatalogCheckAction` roll
 with it. Edge and Setback still move one word through `resolve_band_shift`. `DIFFICULTY_VALUES`
 (`world/scenes/action_constants.py`), the old fixed point total of each word, remains and is still
 read as a bar by ten other places: agriculture collection, currency, forms identification,
