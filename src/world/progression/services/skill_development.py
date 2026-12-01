@@ -16,10 +16,10 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, cast
 
-from django.core.exceptions import ObjectDoesNotExist
 from django.db import IntegrityError, models as db_models, transaction
 from django.db.models import F
 
+from world.character_sheets.models import CharacterSheet
 from world.classes.models import CharacterClassLevel
 from world.game_clock.models import GameWeek
 from world.game_clock.week_services import get_current_game_week
@@ -42,7 +42,6 @@ if TYPE_CHECKING:
 
     from evennia.objects.models import ObjectDB
 
-    from world.character_sheets.models import CharacterSheet
     from world.checks.models import CheckType
     from world.checks.types import ExtraTraitTerm
     from world.traits.models import Trait
@@ -54,11 +53,14 @@ def get_character_path_level(character: ObjectDB) -> int:
     """Return the character's primary class level (or highest, or 1).
 
     Reads the sheet's ``cached_character_class_levels``, which a class level's save or
-    delete clears. 1 for an object with no sheet.
+    delete clears. The sheet is the identity map's own, the one a level write clears;
+    after a memory flush the character may still hold an older instance. 1 for an object
+    with no sheet.
     """
     try:
-        sheet = character.sheet_data
-    except (ObjectDoesNotExist, AttributeError):
+        # A sheet shares its character's primary key.
+        sheet = CharacterSheet.objects.get(pk=character.pk)
+    except CharacterSheet.DoesNotExist:
         return 1
     rows = sheet.cached_character_class_levels
     primary = [row for row in rows if row.is_primary]
