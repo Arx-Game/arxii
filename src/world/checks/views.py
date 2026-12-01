@@ -193,11 +193,12 @@ class GMWordsView(APIView):
 class CheckCallPreviewView(APIView):
     """A called check as each named roller will see it, for the GM's picker (#5373).
 
-    GM or staff only. The query is validated by ``CheckCallPreviewQuerySerializer``; it writes
-    nothing and rolls nothing.
+    One permission rule: the requester runs the scene the query names, or is staff. The query
+    serializer ``CheckCallPreviewQuerySerializer`` applies it, so the view asks only for a
+    signed-in user. It writes nothing and rolls nothing.
     """
 
-    permission_classes = [IsGMOrStaff]
+    permission_classes = [IsAuthenticated]
 
     @extend_schema(
         parameters=[CheckCallPreviewQuerySerializer],

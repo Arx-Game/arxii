@@ -36,6 +36,9 @@ from world.scenes.services import is_scene_gm_or_staff, sheet_is_in_scene
 if TYPE_CHECKING:
     from world.scenes.models import Interaction
 
+# The most characters one call preview can name.
+MAX_CALL_PREVIEW_TARGETS = 30
+
 
 class CheckTypeSerializer(serializers.ModelSerializer):
     """Read-only catalog listing for the web GM check-invocation picker (#3070).
@@ -190,7 +193,9 @@ class CheckCallPreviewQuerySerializer(serializers.Serializer):
     check_type = serializers.PrimaryKeyRelatedField(queryset=catalog_queryset())
     difficulty = serializers.ChoiceField(choices=DifficultyChoice.choices)
     scene = serializers.PrimaryKeyRelatedField(queryset=Scene.objects.all())
-    targets = serializers.ListField(child=serializers.IntegerField(), allow_empty=False)
+    targets = serializers.ListField(
+        child=serializers.IntegerField(), allow_empty=False, max_length=MAX_CALL_PREVIEW_TARGETS
+    )
 
     def validate_scene(self, scene: Scene) -> Scene:
         if not is_scene_gm_or_staff(self.context["request"].user, scene):
