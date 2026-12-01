@@ -8,6 +8,7 @@ from actions.factories import ActionTemplateFactory
 from evennia_extensions.factories import ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
+from world.checks.types import CheckResult
 from world.combat.constants import (
     ENTITY_TYPE_PC,
     ActionCategory,
@@ -656,12 +657,19 @@ class ResolveDeclaredChallengesTests(TestCase):
     def setUpTestData(cls) -> None:
         cls.check_outcome = CheckOutcomeFactory(name="ChallengeSuccess", success_level=2)
 
-    def _make_mock_check_result(self) -> MagicMock:
-        """Return a mock CheckResult with a real CheckOutcome for FK compatibility."""
-        result = MagicMock()
-        result.outcome = self.check_outcome
-        result.success_level = 2
-        return result
+    def _make_mock_check_result(self) -> CheckResult:
+        """Return a CheckResult with a real CheckOutcome and check type for FK compatibility."""
+        return CheckResult(
+            check_type=CheckTypeFactory(),
+            outcome=self.check_outcome,
+            chart=None,
+            roller_rank=None,
+            target_rank=None,
+            rank_difference=0,
+            trait_points=0,
+            aspect_bonus=0,
+            total_points=0,
+        )
 
     def _setup_declaring_encounter(
         self,

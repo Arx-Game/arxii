@@ -23,6 +23,7 @@ from django.test import override_settings
 from integration_tests.harness import JourneyCase
 from integration_tests.test_surge_rolls_journeys import _SurgeField
 from world.areas.positioning.plummet_content import ensure_catch_content
+from world.checks.factories import CheckTypeFactory
 from world.checks.types import CheckResult
 from world.combat.constants import (
     RALLY_GREAT_SUCCESS_LEVEL,
@@ -98,7 +99,7 @@ def give_effect_bonus(character: ObjectDB, key: str, bonus: int) -> None:
 def _partial_interpose(*_args: object, **_kwargs: object) -> CheckResult:
     """An interpose roll that lands as a partial: success level 0."""
     return CheckResult(
-        check_type=None,
+        check_type=CheckTypeFactory(),
         outcome=CheckOutcomeFactory(name="Partial interpose", success_level=0),
         chart=None,
         roller_rank=None,
