@@ -12,6 +12,7 @@ import { Fragment, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
+import { DifficultyWord } from '@/checks/DifficultyWord';
 import { useDismissStewardPrompt, useSendStewardAnswer } from '../beingsQueries';
 import { timeLeft } from '../stewardTime';
 import type { StewardPrompt } from '../types';
@@ -158,14 +159,16 @@ export function StewardAnswerPanel({
                   {item.effective_points !== item.points
                     ? `, ${item.facet_name} favored = ${item.effective_points} points`
                     : ''}
-                  {item.counted && item.difficulty_points != null
-                    ? `, eased ${item.ease_points}, difficulty ${item.difficulty_points}.`
-                    : '.'}
-                  {item.counted && item.odds
-                    ? ` For a ${item.odds.reference_rank_name} roller: ${item.odds.lines
+                  .
+                  {item.counted && item.odds ? (
+                    <>
+                      {' '}
+                      <DifficultyWord word={item.odds.difficulty_word} gap={item.odds.rank_gap} />
+                      {` For a ${item.odds.reference_rank_name} roller: ${item.odds.lines
                         .map((line) => `${line.percent}% ${line.outcome_name}`)
-                        .join(', ')}.`
-                    : ''}
+                        .join(', ')}.`}
+                    </>
+                  ) : null}
                   {item.counted
                     ? ` This roll: ${item.outcome_name || 'none'}.`
                     : " Past the week's limit: given up for nothing."}

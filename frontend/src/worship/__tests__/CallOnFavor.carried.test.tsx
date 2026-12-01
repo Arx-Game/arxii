@@ -1,6 +1,6 @@
 /**
  * CallOnFavor keepsakes and Relic (#4530): a keepsake of the being she carries and the
- * being's Relic are listed with the worn pieces, each with the ease it gives.
+ * being's Relic are listed with the worn pieces.
  */
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -18,15 +18,23 @@ const OPTIONS: InvocationOptions = {
       refusal: '',
       uses_left: 3,
       uses_per_week: 3,
-      difficulty: {
-        base_points: 75,
-        base_band: 'daunting',
-        base_band_label: 'Daunting',
-        eases: [{ label: 'What you wear or carry: frayed climbing rope', points: 15 }],
-        points: 60,
-        band: 'hard',
-        band_label: 'Hard',
+      check_card: {
+        check_name: 'Invocation',
+        difficulty_word: 'Hard',
+        rank_gap: -1,
+        can_kill: false,
+        results: [
+          {
+            success_level: 1,
+            name: 'Success',
+            chance_percent: 60,
+            can_kill: false,
+            outcomes: [],
+          },
+        ],
+        modifiers: [],
       },
+      eased_by: ['frayed climbing rope'],
       worn: {
         pieces: [
           {
@@ -95,19 +103,27 @@ function open() {
 }
 
 describe('CallOnFavor keepsakes and Relic', () => {
-  it('lists a keepsake of the being and its Relic with the ease each gives', async () => {
+  it('lists a keepsake of the being and its Relic', async () => {
     await open();
     expect(screen.getByTestId('invocation-worn')).toHaveTextContent(
       'What you wear or carry for the Highwind'
     );
     const [rope, lantern] = screen.getAllByTestId('invocation-worn-piece');
     expect(within(rope).getByText('keepsake of the Highwind')).toBeInTheDocument();
-    expect(within(rope).getByTestId('invocation-worn-counts')).toHaveTextContent(
-      '3 points x 3 = eased 9'
-    );
     expect(within(lantern).getByText('relic of the Highwind')).toBeInTheDocument();
-    expect(within(lantern).getByTestId('invocation-worn-counts')).toHaveTextContent(
-      '2 points x 3 = eased 6'
+    expect(screen.queryByTestId('invocation-worn-counts')).not.toBeInTheDocument();
+  });
+
+  it('shows the difficulty word and the names that eased it, with no difficulty number', async () => {
+    await open();
+    const being = screen.getByTestId('invocation-being');
+    expect(within(being).getByTestId('difficulty-word')).toHaveTextContent('Hard');
+    expect(screen.getByTestId('invocation-eased-by')).toHaveTextContent(
+      'Eased by frayed climbing rope'
     );
+    expect(screen.getByTestId('invocation-difficulty')).not.toHaveTextContent(
+      /points|\b(55|60|75)\b/
+    );
+    expect(screen.getByTestId('invocation-worn')).not.toHaveTextContent(/points x|eased \d/);
   });
 });

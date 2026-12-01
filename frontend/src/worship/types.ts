@@ -21,8 +21,9 @@ export type WornPiece = components['schemas']['WornPiece'];
 export interface InvocationChoice {
   beingId: number;
   beingName: string;
-  /** The invocation check's difficulty band label ("Easy"), for "Invoking X first (Easy)". */
-  bandLabel: string;
+  /** The invocation check's difficulty word and gap, shown beside "Invoking X first". */
+  difficultyWord: string | null;
+  rankGap: number | null;
   /** The player's optional one line of how it shows; the room sees it. */
   line: string;
 }

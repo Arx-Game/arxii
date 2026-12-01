@@ -3,13 +3,13 @@
  *
  * Before a check (a mission option, a scene check, a scene action) a character may call on a
  * being they have favor with. The picker shows, per being, how hard the invocation check is
- * for them and why (each ease, in points), the bonus each result gives the check, and their
- * uses left this week; a being they cannot call on is listed greyed with the reason. The
+ * for them as a difficulty word and what eased it, the bonus each result gives the check, and
+ * their uses left this week; a being they cannot call on is listed greyed with the reason. The
  * player may add one line of how it shows, which the room sees (a secret faith's room line
  * names no being and drops it).
  *
  * The choice is held by the caller and sent with the check; nothing rolls here. Once chosen,
- * the control reads "Invoking Ombrin first (Easy)" with a way to take it back.
+ * the control reads "Invoking Ombrin first" and the difficulty word, with a way to take it back.
  */
 
 import { useMemo, useState } from 'react';
@@ -25,9 +25,11 @@ import {
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Textarea } from '@/components/ui/textarea';
+import { CheckCard } from '@/checks/CheckCard';
+import { DifficultyWord } from '@/checks/DifficultyWord';
 import { useInvocationOptions } from '../queries';
 import { bonusLine } from '../invocationText';
-import type { InvocationChoice, InvocationOption, WornMeaning, WornPiece } from '../types';
+import type { InvocationChoice, WornMeaning, WornPiece } from '../types';
 
 /** The line a player may attach is one line, matching the server's limit. */
 const LINE_MAX_LENGTH = 200;
@@ -46,58 +48,10 @@ interface CallOnFavorProps {
   inline?: boolean;
 }
 
-function DifficultyBreakdown({ option }: { option: InvocationOption }) {
-  const difficulty = option.difficulty;
-  if (!difficulty) return null;
-  return (
-    <div className="space-y-1 text-sm" data-testid="invocation-difficulty">
-      <div className="flex justify-between gap-2 border-b border-dotted py-0.5">
-        <span>Base</span>
-        <span className="font-semibold tabular-nums text-amber-700 dark:text-amber-400">
-          {difficulty.base_band_label}, {difficulty.base_points}
-        </span>
-      </div>
-      {difficulty.eases.map((ease) => (
-        <div key={ease.label} className="flex justify-between gap-2 border-b border-dotted py-0.5">
-          <span>{ease.label}</span>
-          <span
-            className={
-              ease.points
-                ? 'font-semibold tabular-nums text-amber-700 dark:text-amber-400'
-                : 'tabular-nums text-muted-foreground'
-            }
-          >
-            {ease.points ? `-${ease.points}` : '0'}
-          </span>
-        </div>
-      ))}
-      <div className="flex justify-between gap-2 py-0.5">
-        <span className="font-semibold">Result (eases add; 15 points is one band)</span>
-        <span
-          className="font-semibold tabular-nums text-amber-700 dark:text-amber-400"
-          data-testid="invocation-result"
-        >
-          {difficulty.points}, {difficulty.band_label}
-        </span>
-      </div>
-    </div>
-  );
-}
-
 /**
- * The worn pieces carrying a facet the selected being favors (#4520): what each means to
- * the wearer, whether it counts, and the ease it gives. The wearer sees her own points; a
- * bought piece with no history is listed as adding nothing.
+ * The worn pieces carrying a facet the selected being favors (#4520): each piece and what it
+ * means to the wearer. A bought piece with no history is listed as such.
  */
-/** What the Counts cell says: the ease, or why the piece adds none. */
-function countsText(piece: WornPiece, countedMax: number): string {
-  if (piece.counted) {
-    return `${piece.points} points x ${piece.ease_per_point} = eased ${piece.ease}`;
-  }
-  if (piece.points > 0) return `0 (only the ${countedMax} with the most meaning count)`;
-  return '0';
-}
-
 /** The badge that says why a piece counts: its favored facet, or a keepsake or Relic of the being. */
 function sourceBadge(piece: WornPiece, beingName: string): string {
   if (piece.source === 'keepsake') return `keepsake of ${beingName}`;
@@ -120,8 +74,7 @@ function WornPieces({ worn, beingName }: { worn: WornMeaning; beingName: string 
           <thead>
             <tr className="text-xs text-muted-foreground">
               <th className="py-0.5 pr-2 font-normal">{carried ? 'Piece' : 'Worn piece'}</th>
-              <th className="py-0.5 pr-2 font-normal">What it means</th>
-              <th className="py-0.5 font-normal">Counts</th>
+              <th className="py-0.5 font-normal">What it means</th>
             </tr>
           </thead>
           <tbody>
@@ -132,7 +85,7 @@ function WornPieces({ worn, beingName }: { worn: WornMeaning; beingName: string 
                 data-testid="invocation-worn-piece"
               >
                 <td className="py-1 pr-2">{piece.item_name}</td>
-                <td className="py-1 pr-2">
+                <td className="py-1">
                   <span className="flex flex-wrap gap-1">
                     {piece.signals.length === 0 ? (
                       <Badge variant="outline" className="opacity-60">
@@ -149,18 +102,13 @@ function WornPieces({ worn, beingName }: { worn: WornMeaning; beingName: string 
                     <Badge variant="outline">{sourceBadge(piece, beingName)}</Badge>
                   </span>
                 </td>
-                <td className="py-1 tabular-nums" data-testid="invocation-worn-counts">
-                  {countsText(piece, worn.items_counted_max)}
-                </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
       <p className="text-xs text-muted-foreground" data-testid="invocation-worn-note">
-        Up to {worn.items_counted_max} worn pieces count, and the ease from what you wear or carry
-        is capped at {worn.ease_cap}
-        {worn.raw_ease > worn.ease ? ` (these would ease ${worn.raw_ease})` : ''}.
+        Up to {worn.items_counted_max} worn pieces count.
         {worn.earning_percent
           ? ` Earning rate with ${beingName} while you wear these: 100% + ${worn.earning_percent}%.`
           : ''}
@@ -188,11 +136,12 @@ function CallOnFavorPicker({
   const perWeek = invocable[0]?.uses_per_week ?? beings[0]?.uses_per_week;
 
   function confirm() {
-    if (!selected?.difficulty) return;
+    if (!selected?.check_card) return;
     onConfirm({
       beingId: selected.being_id,
       beingName: selected.being_name,
-      bandLabel: selected.difficulty.band_label,
+      difficultyWord: selected.check_card.difficulty_word,
+      rankGap: selected.check_card.rank_gap,
       line: line.trim(),
     });
     onClose();
@@ -217,7 +166,7 @@ function CallOnFavorPicker({
               data-testid="invocation-beings"
             >
               {beings.map((option) =>
-                option.can_invoke && option.difficulty ? (
+                option.can_invoke && option.check_card ? (
                   <label
                     key={option.being_id}
                     className="flex flex-wrap items-center gap-2 text-sm"
@@ -225,7 +174,12 @@ function CallOnFavorPicker({
                   >
                     <RadioGroupItem value={String(option.being_id)} />
                     <span className="font-semibold">{option.being_name}</span>
-                    <Badge variant="outline">{option.difficulty.band_label}</Badge>
+                    {option.check_card.difficulty_word !== null ? (
+                      <DifficultyWord
+                        word={option.check_card.difficulty_word}
+                        gap={option.check_card.rank_gap}
+                      />
+                    ) : null}
                     <span className="text-xs text-muted-foreground">
                       {option.uses_left} of {option.uses_per_week} left this week
                     </span>
@@ -242,10 +196,14 @@ function CallOnFavorPicker({
               )}
             </RadioGroup>
           </div>
-          {selected ? (
-            <div className="space-y-2">
-              <Label>Invocation difficulty for {selected.being_name}</Label>
-              <DifficultyBreakdown option={selected} />
+          {selected?.check_card ? (
+            <div className="space-y-2" data-testid="invocation-difficulty">
+              <CheckCard card={selected.check_card} />
+              {selected.eased_by.length > 0 ? (
+                <p className="text-sm" data-testid="invocation-eased-by">
+                  Eased by {selected.eased_by.join(', ')}
+                </p>
+              ) : null}
             </div>
           ) : null}
           {selected?.worn ? (
@@ -316,9 +274,10 @@ export function CallOnFavor({
     <>
       {value ? (
         <span className="inline-flex items-center gap-2 text-xs" data-testid="invocation-chosen">
-          <span className="text-muted-foreground">
-            Invoking {value.beingName} first ({value.bandLabel})
-          </span>
+          <span className="text-muted-foreground">Invoking {value.beingName} first</span>
+          {value.difficultyWord !== null ? (
+            <DifficultyWord word={value.difficultyWord} gap={value.rankGap} />
+          ) : null}
           <Button
             type="button"
             size="sm"
