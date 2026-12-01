@@ -622,6 +622,19 @@
     grid-template-columns: 1fr;
   }
 }
+/* The segmented and chip groups are fieldsets (#4982, SonarCloud S6819): drop the
+   browser's own fieldset box so they read as before. */
+.almanach fieldset.seg,
+.almanach fieldset.chips {
+  padding: 0;
+  min-width: 0;
+}
+.almanach fieldset.seg {
+  margin: 0;
+}
+.almanach fieldset.chips {
+  border: 0;
+}
 .almanach .seg {
   display: inline-flex;
   border: 1px solid hsl(var(--muted-foreground));

@@ -262,7 +262,7 @@ export function DefinerLandsLeaf({
       </div>
       <div className="field">
         <span className="label">land</span>
-        <div className="chips" role="group" aria-label="Land shapes">
+        <fieldset className="chips" aria-label="Land shapes">
           {landShapes.map((shape) => {
             const pressed = (topLand?.land_shape_names ?? []).includes(shape.name);
             return (
@@ -277,7 +277,7 @@ export function DefinerLandsLeaf({
               </button>
             );
           })}
-        </div>
+        </fieldset>
       </div>
       <div className="field">
         <span className="label">on the Atlas</span>

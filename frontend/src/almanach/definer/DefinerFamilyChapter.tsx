@@ -86,11 +86,12 @@ export function DefinerFamilyChapter({
   // (`founder_relation === 'head'`) has no "place in the line" relative to
   // herself, so that one case reads the bare relation word alone.
   const definerRelationWord = RELATION_WORDS[draft.founder_relation];
+  const placeInLine = draft.founder_is_heir ? 'heir' : 'younger';
   const relationOverrides: Record<number, string> = {
     [DEFINER_NODE_ID]:
       draft.founder_relation === 'head'
         ? definerRelationWord
-        : `${definerRelationWord} · ${draft.founder_is_heir ? 'heir' : 'younger'}`,
+        : `${definerRelationWord} · ${placeInLine}`,
   };
   for (const [idText, key] of Object.entries(shape.keyByNodeId)) {
     const kin = draft.kin.find((row) => row.key === key);

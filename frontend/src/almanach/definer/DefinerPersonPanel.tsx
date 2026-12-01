@@ -88,7 +88,7 @@ function DefinerOwnPanel({
     <div className="panel">
       <div className="field">
         <span className="label">you are</span>
-        <div className="seg" role="group" aria-label="Your place in the house">
+        <fieldset className="seg" aria-label="Your place in the house">
           {DEFINER_PLACE_CHOICES.map((choice) => (
             <button
               key={choice.value}
@@ -99,7 +99,7 @@ function DefinerOwnPanel({
               {choice.label}
             </button>
           ))}
-        </div>
+        </fieldset>
       </div>
       <div className="row3">
         <div className="field">
@@ -112,7 +112,7 @@ function DefinerOwnPanel({
         </div>
         <div className="field">
           <span className="label">place</span>
-          <div className="seg" role="group" aria-label="Place in the line">
+          <fieldset className="seg" aria-label="Place in the line">
             <button
               type="button"
               aria-pressed={draft.founder_is_heir}
@@ -127,7 +127,7 @@ function DefinerOwnPanel({
             >
               younger
             </button>
-          </div>
+          </fieldset>
         </div>
       </div>
       {chips.length > 0 && (
@@ -214,7 +214,7 @@ function KinEditPanel({
       <div className="row2">
         <div className="field">
           <span className="label">deceased</span>
-          <div className="seg" role="group" aria-label="deceased">
+          <fieldset className="seg" aria-label="deceased">
             <button
               type="button"
               aria-pressed={!kin.is_deceased}
@@ -229,7 +229,7 @@ function KinEditPanel({
             >
               yes
             </button>
-          </div>
+          </fieldset>
         </div>
         <div className="field">
           <label htmlFor={bornIntoId}>born into</label>
