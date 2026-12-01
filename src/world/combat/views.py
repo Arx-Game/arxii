@@ -1273,7 +1273,7 @@ class CombatEncounterViewSet(ModelViewSet):
         ally = get_object_or_404(CombatParticipant, pk=ally_id, encounter=encounter)
         result = self._dispatch_combat_action(
             participant.character_sheet.character,
-            "combat_rally",
+            "rally",
             {"ally_participant_id": ally.pk, **_resonance_kwargs(serializer)},
         )
         if not self._action_succeeded(result):

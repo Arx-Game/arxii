@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any
 from django.db import transaction
 from django.db.models import Prefetch, QuerySet
 
-from world.forms.constants import AlternateSelfRevertKind
+from world.forms.constants import AlternateSelfRevertKind, TransformationCause
 from world.forms.models import (
     ActiveAlternateSelf,
     AlternateSelf,
@@ -1199,7 +1199,7 @@ def assume_alternate_self_for_audere(sheet: CharacterSheet, alt: AlternateSelf) 
             return False
     try:
         with transaction.atomic():
-            assumed = trigger_transformation(sheet, alt, cause="audere")
+            assumed = trigger_transformation(sheet, alt, cause=TransformationCause.AUDERE)
             assumed.assumed_at_audere = True
             assumed.save(update_fields=["assumed_at_audere"])
             if alt.revert_kind == AlternateSelfRevertKind.TALKED_DOWN:

@@ -21,6 +21,7 @@ from world.combat.factories import (
     CombatParticipantFactory,
     ThreatPoolEntryFactory,
     ThreatPoolFactory,
+    combat_result_for,
 )
 from world.combat.models import CombatRoundAction
 from world.combat.services import CombatTechniqueResolver
@@ -985,7 +986,7 @@ class NonAttackPCActionRoutingTests(TestCase):
         )
 
         with patch("world.combat.services.resolve_combat_technique") as mock_resolve:
-            mock_resolve.return_value = fake_resolution
+            mock_resolve.return_value = combat_result_for(fake_resolution)
             outcome = _resolve_pc_action(
                 participant=participant,
                 action=action,
@@ -1047,7 +1048,7 @@ class NonAttackPCActionRoutingTests(TestCase):
         )
 
         with patch("world.combat.services.resolve_combat_technique") as mock_resolve:
-            mock_resolve.return_value = fake_resolution
+            mock_resolve.return_value = combat_result_for(fake_resolution)
             _resolve_pc_action(participant=participant, action=action, offense_check_fn=None)
 
         call_kwargs = mock_resolve.call_args.kwargs

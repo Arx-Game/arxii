@@ -3,6 +3,8 @@ per the project's no-str(exc)-in-API rule (CLAUDE.md)."""
 
 from typing import ClassVar
 
+from world.magic.constants import InapplicabilityReason
+
 
 class MagicError(Exception):
     """Base for player-surfaceable magic failures.
@@ -169,6 +171,32 @@ class PullValidationError(InvalidImbueAmount):
             self.user_message = args[0]
 
 
+class ThreadNotInActionError(InvalidImbueAmount):
+    """A pulled thread whose anchor is not part of the action (#5347).
+
+    ``reason`` is the ``InapplicabilityReason`` value the pull panel shows for the same
+    thread, so the refusal and the panel name one cause.
+    """
+
+    user_message = "That thread is not part of this action."
+    _MESSAGES: ClassVar[dict[str, str]] = {
+        InapplicabilityReason.TRAIT_NOT_ROLLED: (
+            "This action does not roll the trait that thread is tied to."
+        ),
+        InapplicabilityReason.ANCHORED_ON_OTHER_TECHNIQUE: (
+            "That thread is tied to a different technique."
+        ),
+        InapplicabilityReason.LOCATION_MISMATCH: "You are not in that thread's sanctum.",
+    }
+
+    def __init__(self, reason: str) -> None:
+        message = self._MESSAGES.get(reason, type(self).user_message)
+        # The sentence is the exception's text too: a social pull's fizzle note reads it.
+        super().__init__(message)
+        self.reason = reason
+        self.user_message = message
+
+
 class CovenantRoleNotEngagedError(InvalidImbueAmount):
     """A COVENANT_ROLE Thread pull was attempted while no engaged membership matches."""
 
@@ -315,7 +343,7 @@ class AffinityGateError(SoulTetherError):
         {
             "Affinity gate failed for Soul Tether formation.",
             "Sineater must be Celestial- or Primal-affinity primary.",
-            "Sinner cannot be Celestial-affinity primary.",
+            "A Sinner needs some Abyss in her aura or corruption on a resonance.",
         },
     )
 
@@ -969,19 +997,19 @@ class ResonanceBurnUnavailable(MagicError):
     something, so the burn is refused with a message rather than silently dropped.
     """
 
-    user_message = "No check is set up for pushing hard yet, so you cannot burn resonance."
+    user_message = "No check is set up for pushing hard yet, so you cannot stoke resonance."
 
 
 class ResonanceBurnNeedsPull(MagicError):
     """A burn was asked for without a thread pull in the same action (#4736)."""
 
-    user_message = "Burning resonance needs a thread pull in the same action."
+    user_message = "Stoking resonance needs a thread pull in the same action."
 
 
 class ResonanceBurnInvalid(MagicError):
     """A burn amount that is not a whole number from 0 up (#4736)."""
 
-    user_message = "A burn must be a whole number of resonance, 0 or more."
+    user_message = "What you stoke must be a whole number of resonance, 0 or more."
 
 
 class DriftCorrectionError(MagicError):

@@ -5,9 +5,7 @@ import django.db.models.deletion
 
 
 class Migration(migrations.Migration):
-    dependencies = [
-        ("arxii", "0494_charged_rooms_starter_rows"),
-    ]
+    dependencies = [("arxii", "0495_burn_struggle_outcomes_and_affinity_edges")]
 
     operations = [
         migrations.CreateModel(

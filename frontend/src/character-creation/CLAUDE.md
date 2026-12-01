@@ -636,6 +636,34 @@ A string built from a count uses `countNoun(count, noun)` (`utils.ts`), so one o
 reads "1 pick" and "1 kind". A name the server sends in lower case (a statistic) goes
 through `capitalize` before it is printed beside a name that is not.
 
+## The draft's name is composed in one place (#5369)
+
+Anything that prints the character's full name calls `draftFullName(draft, fallback)`
+(`utils.ts`): the first name, then the server's `draft.surname`, wearing the family's born
+particle when the surname is the claimed family's own name ("Ysolde arn Valeweep"). The
+side panel's Name row (`cgRecord`), Identity and Review all read it; they printed the bare
+family name while Lineage's preview printed the particle. `joinParticle` lives beside it.
+The Family row keeps the bare name. A draft fixture with a family needs `surname` set, as
+the server sets it.
+
+## What is typed is saved when its field is left (#5369)
+
+Gift, Appearance, Identity and Final Touches each register one save with the page (Gift
+and Identity through `useStageFormSave`, which holds the save they share)
+(`BeforeLeave` in `types.ts`, through `onRegisterBeforeLeave`). The page runs it before
+the stage changes and, quietly, whenever an input, textarea or select on the stage loses
+focus (`handleFieldBlur` on `.chapter-column`), so a reload keeps what was typed. A quiet
+save that fails returns false and asks nothing; only the save before leaving shows the
+"Discard changes" question. `runStageSave` runs one save at a time: Next pressed from a
+field waits for the field's save, then finds nothing left to send. A stage's save clears
+its own dirty state after it answers (`reset(getValues())`), or every later blur would
+send the same values again.
+
+The Anima Check step stays open once either of its lists is set in this visit
+(`animaPicked` in `GiftStage`, as `resonancePicked` does for the Resonance step): the two
+lists complete the step, and it folded on the second pick with the ritual name under them
+still to type.
+
 ## A stage opens at its top (#5198)
 
 `CharacterCreationPage` sets the window's scroll to 0 when `draft.current_stage` changes,

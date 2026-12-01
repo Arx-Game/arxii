@@ -204,7 +204,7 @@ attempt_revert_form(sheet)                       # Player path (#4802): rolls a 
 - `trigger_transformation(sheet, alt, *, cause, instance_value=1.0)` (in
   `world/forms/services/transformation.py`) — the single seam both non-command
   cause-paths call. Wraps `assume_alternate_self(sheet, alt, instance_value=...)`;
-  `cause` is an audit tag (`"technique"` | `"trigger"` | `"command"`) and
+  `cause` is a `TransformationCause` (`COMMAND`, `TECHNIQUE`, `AUDERE`, `MOON`, `TRIGGER`; #5347): the first three are voluntary (`VOLUNTARY_TRANSFORMATION_CAUSES`) and pay the self's `AlternateSelf.assumption_act` through `grant_compromise_resonance` when she was not already wearing it, the other two never pay; and
   `instance_value` is the per-instance multiplier (default `1.0` = no scaling).
   Scales each granted `CharacterModifier.value` by `alt.tuning_value` (the
   per-character baseline; `None`/`1` = neutral) and `instance_value`, divided by
@@ -260,7 +260,7 @@ and the web share the same `action.run()` path:
 Transformation is normally driven by a technique cast or an involuntary trigger,
 not by the at-will command above. All three paths converge on the
 `trigger_transformation` seam (and thus on `assume_alternate_self`) — the at-will
-command routes through it too (`cause="command"`, default `instance_value=1.0`):
+command routes through it too (`cause=TransformationCause.COMMAND`, default `instance_value=1.0`):
 
 1. **Technique (primary).** A weave/technique carries an `EffectKind.ASSUME_ALTERNATE_SELF`
    pull effect (in `world/magic/models/threads.py`), whose `target_form` FK names
@@ -268,7 +268,7 @@ command routes through it too (`cause="command"`, default `instance_value=1.0`):
    `world/magic/services/techniques.py`), the success band selects a
    `FormCombatProfile` by `depth` (fail → lowest, ordinary success → middle, crit
    → highest) and scales the suite via `instance_value` (fail → `1.0`,
-   mid → `1.5`, crit → `2.0`), then calls `trigger_transformation(..., cause="technique")`.
+   mid → `1.5`, crit → `2.0`), then calls `trigger_transformation(..., cause=TransformationCause.TECHNIQUE)`.
    The selected `AlternateSelf` grant must already exist for
    `(sheet, form, combat_profile)`; a missing grant is a silent no-op with a
    logged warning.
@@ -277,7 +277,7 @@ command routes through it too (`cause="command"`, default `instance_value=1.0`):
    `CALL_SERVICE_FUNCTION` step invokes `flow_trigger_transformation` (registered
    in `flows/service_functions/forms.py`). The wrapper resolves the
    `AlternateSelf` by `(sheet, form__name)` — the trigger author picks the form —
-   and calls `trigger_transformation(..., cause="trigger")`. A resist-check branch
+   and calls `trigger_transformation(..., cause=TransformationCause.TRIGGER)`. A resist-check branch
    (`flow_perform_check` → `EVALUATE_EQUALS` on the failure outcome) authors the
    "fail a check to *not* change" journey: the shift is forced only when the
    resist fails. While the rage is active `sheet.in_control` is `False`. The system

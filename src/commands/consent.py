@@ -54,7 +54,7 @@ class ConsentRequestCommand(PullParsingMixin, ArxCommand):
     Optionally accepts a thread-pull declaration (#1919):
         <key> <character> [pull=<thread>[,…] [tier=<1-3>]]
 
-    The ``pull=`` / ``resonance=`` / ``tier=`` tokens are stripped from the raw
+    The ``pull=`` / ``tier=`` tokens are stripped from the raw
     args before target-name resolution (same as ``cast``'s approach). The
     ``beseech=`` token is extracted but discarded — it is a combat-only mechanic
     (#1718) and has no effect on social actions.
@@ -76,19 +76,17 @@ class ConsentRequestCommand(PullParsingMixin, ArxCommand):
         # surfaces it cleanly — mirrors how the web viewset handles it.
         scene, initiator_persona = self._resolve_scene_and_initiator()
         # #1919: Extract pull keywords BEFORE resolving the target name so
-        # pull= / resonance= / tier= / beseech= tokens don't contaminate the
+        # pull= / tier= / beseech= tokens don't contaminate the
         # target-name search. beseech= is discarded (combat-only mechanic).
         raw = (self.args or "").strip()
         # #4333: a trailing '/invoke <being>[=<line>]' calls on a being's favor.
         raw, being_name, invoke_line = split_invocation(raw)
         invoke = invocation_choice_for(self.caller, being_name, invoke_line)
-        raw, pull_thread_str, resonance_str, pull_tier, _beseech = self._extract_pull_keywords(raw)
+        raw, pull_thread_str, pull_tier, _beseech = self._extract_pull_keywords(raw)
         # Re-set self.args so _resolve_target_persona searches the cleaned remainder.
         self.args = raw
         target_persona = self._resolve_target_persona()
-        cast_pull = self._resolve_cast_pull(
-            pull_thread_str, resonance_str, pull_tier, beseech_bonus=0
-        )
+        cast_pull = self._resolve_cast_pull(pull_thread_str, pull_tier, beseech_bonus=0)
         try:
             request = create_action_request(
                 scene=scene,

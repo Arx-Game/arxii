@@ -37,7 +37,6 @@ class ClashConfigTests(TestCase):
 
     def test_clash_config_singleton_defaults(self):
         cfg, _ = ClashConfig.objects.get_or_create(pk=1)
-        self.assertGreater(cfg.affinity_tilt_coefficient, 0)
         self.assertGreater(cfg.passive_anima_cap, 0)
         self.assertGreaterEqual(cfg.break_abandon_idle_rounds, 1)
         self.assertGreater(cfg.power_scale, 0)
@@ -56,7 +55,6 @@ class ClashConfigTests(TestCase):
         self.assertFalse(ClashConfig.objects.filter(pk=1).exists())
         cfg = get_clash_config()
         self.assertEqual(cfg.pk, 1)
-        self.assertGreater(cfg.affinity_tilt_coefficient, 0)
         self.assertGreater(cfg.passive_anima_cap, 0)
         self.assertEqual(cfg.power_scale, Decimal("0.5"))
         self.assertEqual(cfg.quality_multiplier_critical, Decimal("1.5"))

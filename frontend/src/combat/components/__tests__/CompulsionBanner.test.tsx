@@ -13,6 +13,12 @@ const COMPULSION = {
   wants_label: 'Attack an opponent',
   attack_target_name: 'Bandit Captain',
   check_name: 'Resist compulsion',
+  wants: 'attack_opponent',
+  forced_burn_bands: [],
+  resonance_name: null,
+  break_free_mode: 'none',
+  break_free_check_name: null,
+  break_free_difficulty: null,
   against: [
     { action_key: 'flee', label: 'Flee', difficulty: 36, forbidden: true, extra_difficulty: 5 },
     {
@@ -34,6 +40,35 @@ describe('CompulsionBanner', () => {
       'Attacking is free. Any other action needs a Resist compulsion check this round. ' +
         'If the check fails, you attack instead.'
     );
+  });
+});
+
+describe('CompulsionBanner under a resonance nudge', () => {
+  it('names the check a cast with a pulled thread needs', () => {
+    render(
+      <CompulsionBanner
+        compulsion={{
+          ...COMPULSION,
+          condition_name: 'The Abyss wants to be used',
+          wants: 'work_resonance',
+          wants_label: 'Work a resonance into her magic',
+          check_name: 'Resolve',
+          forced_burn_bands: [
+            { outcome_name: 'Failure', forced_burn_percent: 25 },
+            { outcome_name: 'Critical Failure', forced_burn_percent: 100 },
+          ],
+        }}
+      />
+    );
+    const banner = screen.getByTestId('compulsion-banner');
+    expect(banner).toHaveTextContent(
+      'The Abyss wants to be used compels: work a resonance into your magic.'
+    );
+    expect(screen.getByTestId('compulsion-forced-burn')).toHaveTextContent(
+      'Each cast with a pulled thread needs a Resolve check.'
+    );
+    expect(screen.getByTestId('compulsion-forced-burn')).not.toHaveTextContent('missed resist');
+    expect(banner).not.toHaveTextContent('Attacking is free');
   });
 });
 

@@ -981,7 +981,7 @@ Audere offer. This is the heroic-tragic arc the magic system is built around.
   `ClashContribution`.
 - `npc_round_contribution(clash, round_number) -> int` — derives NPC progress delta from
   the opponent's threat pool entries and current boss phase; never snapshotted.
-- `affinity_tilt(clash, pc_sheet) -> Decimal` — applies the `AffinityInteraction` matrix
+- `affinity_tilt(clash, pc_sheet) -> Decimal` (removed by #5347, ADR-5347-B; it never reached a roll) — applies the `AffinityInteraction` matrix
   (the RPS cycle) to a signed severity multiplier on the PC's progress delta; reuses the
   same authored `AffinityInteraction` rows as the resonance-environment work.
 - `aggregate_clash_round(clash, round_contributions, npc_delta) -> ClashRoundResult` —
@@ -1010,7 +1010,7 @@ interface. The dispatch handler is a flagged follow-up — the read path surface
 available, but the dispatch route is gated with `UNKNOWN_ACTION_REF` until the handler
 ships.
 
-**Affinity matrix integration:** `affinity_tilt` consumes the same 9 directed
+**Affinity matrix integration:** `affinity_tilt` (removed by #5347, ADR-5347-B) consumed the same 9 directed
 `AffinityInteraction` rows (the RPS cycle: Primal > Celestial > Abyssal > Primal) as
 the resonance-environment work — no parallel opposition table was authored.
 

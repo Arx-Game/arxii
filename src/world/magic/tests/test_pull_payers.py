@@ -29,6 +29,7 @@ from world.magic.services.thread_rows import (
 )
 from world.magic.services.threads import pull_resonance_costs
 from world.magic.types import PullActionContext
+from world.magic.types.burn import BurnPartResult, BurnResult, BurnValuation
 from world.magic.types.pull import CastPullDeclaration
 
 
@@ -111,32 +112,28 @@ class PullPayerTests(TestCase):
         self.assertEqual(self._balance(self.guile), 8)
         self.assertEqual(self._balance(self.fury), 10)
 
-    def test_burn_must_be_a_payer(self) -> None:
-        with self.assertRaises(PullValidationError) as raised:
-            spend_resonance_for_pull(
-                self.sheet,
-                1,
-                [self.first],
-                self._ephemeral(),
-                burn=1,
-                burn_resonance=self.guile,
-            )
-
-        self.assertEqual(
-            raised.exception.user_message,
-            "The burn must come from a resonance you are paying with.",
-        )
-        self.assertEqual(self._balance(self.fury), 10)
-        self.assertEqual(self._balance(self.guile), 10)
-
     def test_burn_from_a_payer_is_charged_with_the_pull(self) -> None:
         spend_resonance_for_pull(
             self.sheet,
             1,
             [self.first],
             self._ephemeral(),
-            burn=3,
-            burn_resonance=self.guile,
+            burn=BurnResult(
+                parts=(
+                    BurnPartResult(
+                        resonance=self.guile,
+                        requested=3,
+                        capped=3,
+                        reached=3,
+                        valuation=BurnValuation(
+                            points=3, valued_points=3, strain_units=3, hasty_fall=False
+                        ),
+                    ),
+                ),
+                ceiling=3,
+                capped=3,
+                reach_percent=100,
+            ),
             payers={self.first.pk: self.guile},
         )
 
@@ -206,25 +203,27 @@ class PullPayerTests(TestCase):
         self.assertEqual(self._stronger(thread), {"Fury": False, "Guile": False})
 
     def test_two_payers_whose_boosted_levels_tie_mark_nobody(self) -> None:
-        # Both imbued (Fury 60, Guile 40) on a thread at 25, in affinities that are not Primal
-        # so no second resonance adds. Fury leads and reads 25; kindled at 10 levels it
-        # reads 25 + 10 = 35. Guile reads 25 - 10 = 15; kindled at 20 levels it reads
-        # 15 + 20 = 35. A tie marks nobody; with Guile's strength raised to 30 levels it reads
-        # 15 + 30 = 45, strictly the highest and above its own 15, and it alone is marked.
+        # Both imbued (Fury 60, Guile 40) on a thread at 25. Each kindled resonance on the
+        # thread adds its boost by its share of the thread (#5347). Fury leads and reads 25;
+        # kindled at 20 levels, with Guile's 30 at a 40 percent share (12), it reads
+        # 25 + 20 + 12 = 57. Guile reads 25 - 10 = 15; kindled at 30 levels, with Fury's 20 at
+        # a 60 percent share (12), it reads 15 + 30 + 12 = 57. A tie marks nobody; with Guile's
+        # strength raised to 40 levels Guile reads 15 + 40 + 12 = 67 and Fury
+        # 25 + 20 + 16 = 61, so Guile is strictly the highest and alone is marked.
         thread = ThreadFactory(owner=self.sheet, resonance=self.fury, level=25)
         add_to_resonance_row(thread, self.fury, 60)
         add_to_resonance_row(thread, self.guile, 40)
         refresh_leading_resonance(thread)
         self.sheet.character.threads.invalidate()
         kindle_resonance(
-            self.sheet, self.fury, KindledStrengthTierFactory(rank=1, name="Lit", pull_levels=10)
+            self.sheet, self.fury, KindledStrengthTierFactory(rank=1, name="Lit", pull_levels=20)
         )
-        guile_tier = KindledStrengthTierFactory(rank=2, name="Bright", pull_levels=20)
+        guile_tier = KindledStrengthTierFactory(rank=2, name="Bright", pull_levels=30)
         kindle_resonance(self.sheet, self.guile, guile_tier)
 
         self.assertEqual(self._stronger(thread), {"Fury": False, "Guile": False})
 
-        guile_tier.pull_levels = 30
+        guile_tier.pull_levels = 40
         guile_tier.save()
 
         self.assertEqual(self._stronger(thread), {"Fury": False, "Guile": True})
@@ -307,18 +306,3 @@ class PullPayerTests(TestCase):
                 self.sheet,
                 {"pull_tier": 1, "pull_thread_ids": [self.first.pk], "pull_payers": [1, 2]},
             )
-
-    def test_web_burn_from_a_non_payer_is_refused_with_the_burn_message(self) -> None:
-        with self.assertRaises(PullValidationError) as raised:
-            build_cast_pull_declaration(
-                self.sheet.pk,
-                tier=1,
-                thread_ids=[self.first.pk],
-                burn=1,
-                burn_resonance_id=self.guile.pk,
-            )
-
-        self.assertEqual(
-            raised.exception.user_message,
-            "The burn must come from a resonance you are paying with.",
-        )

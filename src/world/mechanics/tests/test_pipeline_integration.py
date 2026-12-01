@@ -1809,11 +1809,12 @@ class SoulfrayProgressionTests(PipelineTestMixin, TestCase):
 
         assert result.soulfray_result is not None
         assert result.soulfray_result.resilience_check is not None
-        # Verify the modifier was applied: stage2 penalty (-5) +
-        # botch modifier (-5) = -10 total, now passed via extra_contributions
+        # Verify the botch modifier (-5) was passed via extra_contributions. The stage 2
+        # penalty (-5) is no longer added here: the modifier aggregator reads it from her
+        # active Soulfray condition, so passing it too would count it twice (#5347).
         call_kwargs = mock_check.call_args[1]
         contributions = call_kwargs.get("extra_contributions") or []
-        assert sum(c.value for c in contributions) == -10
+        assert sum(c.value for c in contributions) == -5
 
     # ------------------------------------------------------------------
     # Test 8: Control mishap fires independently of Soulfray

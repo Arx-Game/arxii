@@ -7,8 +7,9 @@ matrix:
 - Self / room / no-target (or the caster's own persona) → resolve immediately
   through the technique pipeline, persist a RESOLVED ``SceneActionRequest``, and
   author a Narrator OUTCOME pose.
-- Benign technique at another PC → create a PENDING ``SceneActionRequest`` for
-  consent; resolution happens later on accept.
+- Benign technique at another PC → resolve immediately, the same way. A
+  behaviour-changing condition it carries does not hold the cast: it lands held on
+  the target until she answers (#5347, ``world.conditions.consent``).
 - Hostile technique at another PC → seed (or feed) a combat encounter and return
   it — unless the target has not acknowledged a high-risk encounter (#777), in
   which case a PENDING ``SceneActionRequest`` is created and the encounter feed
@@ -47,7 +48,6 @@ from world.magic.services.place_conditions import tell_deferred_place_resists
 from world.magic.services.signature_effects import apply_signature_bonus_conditions
 from world.magic.services.targeting import (
     InvalidCastTarget,
-    cast_requires_consent,
     derive_target_relationship,
     resolve_targets,
     validate_cast_target,
@@ -58,11 +58,7 @@ from world.scenes.action_constants import (
     CAST_DIFFICULTY_BANDS,
     ActionRequestStatus,
 )
-from world.scenes.action_models import (
-    SceneActionPullDeclaration,
-    SceneActionRequest,
-    ScenePullThread,
-)
+from world.scenes.action_models import SceneActionRequest
 from world.scenes.constants import InteractionMode, InteractionVisibility
 from world.scenes.interaction_services import (
     create_interaction,
@@ -83,8 +79,6 @@ if TYPE_CHECKING:
     from world.magic.types.power_ledger import PowerLedger
     from world.magic.types.pull import CastPullDeclaration
     from world.scenes.models import Interaction, Persona, Scene
-
-_PULL_FIZZLE_NOTE = "The declared thread pull fizzles — its committed resonance is spent."
 
 
 def _supplied_or_single(
@@ -544,6 +538,35 @@ def _take_part_by_casting(scene: Scene, character: ObjectDB) -> None:  # noqa: O
         ensure_scene_participation(scene, character)
 
 
+def _cast_targets_by_kind(
+    *,
+    technique: Technique,
+    caster_persona: Persona,
+    target_persona: Persona | None,
+    scene: Scene,
+    supplied_personas: list[Persona] | None,
+) -> dict[str, list]:
+    """The characters a scene cast's conditions land on, keyed by the technique's relationship."""
+    relationship = derive_target_relationship(technique)
+    if relationship == ConditionTargetKind.SELF:
+        # A SELF technique's effect always lands on the caster, independent of the
+        # technique's target_type cardinality — mirrors combat's _resolve_condition_target,
+        # where SELF resolves to caster_od unconditionally. resolve_targets is
+        # cardinality-driven (SINGLE + no supplied target → []), so a self-cast with
+        # the default SINGLE cardinality would otherwise resolve to no targets and
+        # silently drop the condition.
+        return {relationship: [caster_persona.character_sheet.character]}
+    # Use the caller-supplied list when provided (FILTERED_GROUP picks a subset);
+    # fall back to the single-target form for SELF/SINGLE/AREA paths.
+    resolved_personas = resolve_targets(
+        technique=technique,
+        initiator_persona=caster_persona,
+        scene=scene,
+        supplied_personas=_supplied_or_single(supplied_personas, target_persona),
+    )
+    return {relationship: [p.character_sheet.character for p in resolved_personas]}
+
+
 def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
     *,
     request: SceneActionRequest,
@@ -555,7 +578,6 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
     fury_commitment: FuryTier | None = None,
     fury_resonance: Resonance | None = None,
     cast_pull: CastPullDeclaration | None = None,
-    fizzle_note: str | None = None,
     supplied_personas: list[Persona] | None = None,
     confirm_soulfray_risk: bool = True,
     soulfray_consented: bool | None = None,
@@ -565,12 +587,10 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
 ) -> tuple[EnhancedSceneActionResult | None, PowerLedger | None, Interaction | None]:
     """Resolve a persisted standalone-cast request, mark it RESOLVED, author the OUTCOME pose.
 
-    Shared by the immediate path (request just created) and the consent-accept path
-    (an existing PENDING request). The caller MUST wrap this in ``transaction.atomic()``.
+    Called by the immediate path on the request it just created. The caller MUST wrap this
+    in ``transaction.atomic()``.
 
     Args:
-        fizzle_note: Optional note forwarded to ``create_cast_outcome_pose`` when a
-            declared pull could not be charged and fizzled instead.
         supplied_personas: For FILTERED_GROUP techniques, the player-picked subset of
             targets already resolved from ``target_persona_ids``. Passed directly to
             ``resolve_targets`` as ``supplied_personas``. If ``None``, falls back to
@@ -579,10 +599,7 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
             condition minted by this cast. When ``None`` (the default, used by the
             immediate path), derived from ``confirm_soulfray_risk`` - that flag
             means "the caster confirmed this cast" on the immediate path, so it
-            doubles as consent there. The consent-accept path passes ``False``
-            explicitly: its ``confirm_soulfray_risk=True`` only bypasses the
-            re-halt on a cast the caster already got past, and is NOT the
-            caster's Soulfray consent.
+            doubles as consent there.
     """
     soulfray_consented = confirm_soulfray_risk if soulfray_consented is None else soulfray_consented
     character = caster_persona.character_sheet.character
@@ -617,7 +634,7 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
     _take_part_by_casting(scene, character)
 
     # #5124: a cast on a person earns what it feeds, scaled by the cast's own roll. This one
-    # seam covers the immediate cast and the consent-accepted one.
+    # seam covers every cast that resolves in the scene.
     if result.action_resolution.main_result is not None:
         from world.magic.services.kindling import award_scene_act  # noqa: PLC0415
 
@@ -636,26 +653,13 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
         else 0
     )
     eff_intensity = power_ledger.total if power_ledger is not None else resolved_intensity
-    relationship = derive_target_relationship(technique)
-    if relationship == ConditionTargetKind.SELF:
-        # A SELF technique's effect always lands on the caster, independent of the
-        # technique's target_type cardinality — mirrors combat's _resolve_condition_target,
-        # where SELF resolves to caster_od unconditionally. resolve_targets is
-        # cardinality-driven (SINGLE + no supplied target → []), so a self-cast with
-        # the default SINGLE cardinality would otherwise resolve to no targets and
-        # silently drop the condition.
-        targets_by_kind: dict[str, list] = {relationship: [character]}
-    else:
-        # Use the caller-supplied list when provided (FILTERED_GROUP picks a subset);
-        # fall back to the single-target form for SELF/SINGLE/AREA paths.
-        _supplied = _supplied_or_single(supplied_personas, target_persona)
-        resolved_personas = resolve_targets(
-            technique=technique,
-            initiator_persona=caster_persona,
-            scene=scene,
-            supplied_personas=_supplied,
-        )
-        targets_by_kind = {relationship: [p.character_sheet.character for p in resolved_personas]}
+    targets_by_kind = _cast_targets_by_kind(
+        technique=technique,
+        caster_persona=caster_persona,
+        target_persona=target_persona,
+        scene=scene,
+        supplied_personas=supplied_personas,
+    )
     # The caster's condition severity and duration modifiers (#4822), worked out per target so
     # an opponent scope reads who each condition lands on (#4823), ride the technique's own
     # rows only; the signature and vow rows below keep their own sources.
@@ -762,7 +766,6 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
         result=result,
         audience=audience,
         power_ledger=power_ledger,
-        fizzle_note=fizzle_note,
         technique_name=resolved_name,
     )
     request.result_interaction = pose
@@ -771,7 +774,7 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
     tell_deferred_place_resists(character, result.technique_result)
 
     from world.scenes.interaction_services import create_action_interaction_core  # noqa: PLC0415
-    from world.scenes.power_ledger_services import persist_power_ledger  # noqa: PLC0415
+    from world.scenes.power_ledger_services import persist_cast_power  # noqa: PLC0415
 
     action_interaction = create_action_interaction_core(
         persona=caster_persona,
@@ -782,7 +785,11 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
     )
     if audience.concealed:
         _conceal_action_interaction(action_interaction, audience)
-    persist_power_ledger(interaction=action_interaction, ledger=power_ledger)
+    persist_cast_power(
+        interaction=action_interaction,
+        ledger=power_ledger,
+        parts=result.technique_result.power_parts if result.technique_result else (),
+    )
     request.action_interaction = action_interaction
     request.save(update_fields=["action_interaction"])
 
@@ -842,50 +849,10 @@ def _resolve_hostile_accepted_cast(
         )
 
 
-def _resolve_cast_pull(
-    declaration: SceneActionPullDeclaration | None,
-    initiator_persona: Persona,
-) -> tuple[CastPullDeclaration | None, str | None]:
-    """Resolve a committed pull declaration into a payable cast pull.
-
-    Returns ``(cast_pull, fizzle_note)``: when the committed pull's preview is
-    still affordable it is charged with the cast; otherwise the cast resolves
-    pull-less and the OUTCOME pose carries a fizzle note.
-    """
-    from world.magic.services.resonance import preview_resonance_pull  # noqa: PLC0415
-    from world.magic.types.pull import CastPullDeclaration  # noqa: PLC0415
-
-    if declaration is None:
-        return None, None
-    threads = list(declaration.threads.filter(retired_at__isnull=True))
-    payers = declaration.payers()
-    preview = (
-        preview_resonance_pull(
-            initiator_persona.character_sheet,
-            declaration.tier,
-            threads,
-            payers=payers,
-            with_options=False,  # only ``affordable`` is read here
-        )
-        if threads
-        else None
-    )
-    if preview is not None and preview.affordable:
-        cast_pull = CastPullDeclaration(
-            tier=declaration.tier,
-            threads=tuple(threads),
-            burn=declaration.burn,
-            burn_resonance=declaration.burn_resonance,
-            payers=payers,
-        )
-        return cast_pull, None
-    return None, _PULL_FIZZLE_NOTE
-
-
 def _stored_cast_resonance_still_held(action_request: SceneActionRequest) -> Resonance | None:
     """The resonance stored on a pending cast, or None when it is no longer usable (#5231).
 
-    Time passes between a consent-gated request and its acceptance, and the Gift's thread
+    Time passes between a risk-gated request and its acceptance, and the Gift's thread
     can lose that resonance in between. The cast then resolves in the default resonance:
     a player is never left unable to cast.
     """
@@ -898,223 +865,36 @@ def _stored_cast_resonance_still_held(action_request: SceneActionRequest) -> Res
     )
 
 
-def resolve_accepted_cast(
-    action_request: SceneActionRequest,
-) -> EnhancedSceneActionResult | None:
-    """Resolve a PENDING standalone cast on consent acceptance.
+def resolve_accepted_cast(action_request: SceneActionRequest) -> None:
+    """Resolve a PENDING standalone cast on the target's acceptance, into combat.
 
-    Benign casts resolve via the cast pipeline (check result + OUTCOME pose).
-    Hostile casts — PENDING only when the #777 risk gate fired — resolve by
-    seeding/feeding the combat encounter and recording the target's risk
-    acknowledgement; they return None (combat state carries the outcome; the
-    only caller's view guards ``result is not None``).
+    The only standalone cast that waits for its target is a hostile one that would pull an
+    unacknowledged target into a high-risk encounter (#777). Accepting it seeds or feeds
+    the combat encounter and records her risk acknowledgement; combat state carries the
+    outcome, so nothing is returned. No cast waits because it carries a behaviour-changing
+    condition (#5347): that condition is held on its bearer instead
+    (``world.conditions.consent``), so a benign cast never reaches here.
 
     Args:
         action_request: A PENDING SceneActionRequest with ``is_standalone_cast`` True.
 
-    Returns:
-        The resolved EnhancedSceneActionResult for benign casts; None for hostile
-        casts resolved into combat.
-
-    A persisted ``SceneActionPullDeclaration`` is re-checked here on the benign
-    path: if the committed pull is still payable it is charged with the cast;
-    otherwise the cast resolves pull-less and the OUTCOME pose carries a fizzle
-    note. (Hostile casts never carry a declaration — pulls are rejected on the
-    hostile route at request time.)
-
-    Note:
-        The affordability preview is unlocked and does not cover every charge-time
-        gate (anchor-in-action, worn facets, engagement, protagonism locks, or a
-        balance drained by a concurrent spend). Any ``MagicError`` raised while
-        charging the pull is caught and the cast degrades to the fizzle path
-        rather than surfacing as an error to the consent accepter.
+    Raises:
+        ValueError: The request is not a hostile cast at another character, so it is not
+            waiting on a risk acknowledgement.
     """
-
     initiator = action_request.initiator_persona
     target = action_request.target_persona
     technique = action_request.technique
     if (
-        target is not None
-        and target.character_sheet_id != initiator.character_sheet_id
-        and is_technique_hostile(technique)
+        target is None
+        or target.character_sheet_id == initiator.character_sheet_id
+        or not is_technique_hostile(technique)
     ):
-        _resolve_hostile_accepted_cast(action_request, initiator, target, technique)
-        return None
-
-    declaration = SceneActionPullDeclaration.objects.filter(request=action_request).first()
-    cast_pull, fizzle_note = _resolve_cast_pull(declaration, action_request.initiator_persona)
-    cast_resonance = _stored_cast_resonance_still_held(action_request)
-
-    from world.magic.exceptions import MagicError  # noqa: PLC0415
-
-    def _resolve(
-        pull: CastPullDeclaration | None, note: str | None
-    ) -> tuple[EnhancedSceneActionResult | None, PowerLedger | None, Interaction | None]:
-        with transaction.atomic():
-            return _resolve_and_pose_cast(
-                request=action_request,
-                scene=action_request.scene,
-                caster_persona=action_request.initiator_persona,
-                target_persona=action_request.target_persona,
-                technique=action_request.technique,
-                strain_commitment=action_request.strain_commitment,
-                fury_commitment=action_request.fury_commitment,
-                fury_resonance=action_request.fury_resonance,
-                cast_pull=pull,
-                fizzle_note=note,
-                confirm_soulfray_risk=True,  # consent-accept always confirms soulfray
-                # the True above bypasses the re-halt; it is not the caster's Soulfray
-                # consent, which the pending request does not persist (#3573)
-                soulfray_consented=False,
-                preferred_resonance=cast_resonance,
-            )
-
-    try:
-        result, _power_ledger, _pose = _resolve(cast_pull, fizzle_note)
-    except MagicError:
-        if cast_pull is None:
-            raise
-        # Charge-time pull failure after an affordable preview (drained balance,
-        # anchor no longer in action, lock acquired, …) — degrade to the fizzle
-        # path instead of failing the consent accept.
-        result, _power_ledger, _pose = _resolve(None, _PULL_FIZZLE_NOTE)
-
-    if action_request.originated_as_entrance and result is not None:
-        _run_entrance_benign_accept_hooks(action_request, initiator, target, technique, result)
-
-    # #2226: Generalized benign-intervention seating — any benign cast accepted
-    # by the target seats the caster if the target is an embattled ally. This
-    # supersedes the entrance-only seating that used to live inside
-    # _run_entrance_benign_accept_hooks; entrance casts still get their hooks
-    # (flourish/disposition/suggestion) from the block above, but seating is
-    # now handled here for all benign casts.
-    if result is not None and not is_technique_hostile(technique):
-        _maybe_seat_after_consent_accept(
-            scene=action_request.scene,
-            initiator_persona=initiator,
-            target_persona=target,
-            result=result,
-        )
-
-    # #1748: fire any pending decisive-check marker after a benign cast resolves.
-    _maybe_fire_decisive_for_cast(action_request, result)
-
-    return result  # result.power_ledger is already set from _resolve_cast
-
-
-def _maybe_seat_after_consent_accept(
-    *,
-    scene: Scene,
-    initiator_persona: Persona,
-    target_persona: Persona | None,
-    result: EnhancedSceneActionResult,
-) -> None:
-    """Seat the caster in combat when a benign consent-accept cast touched an
-    embattled ally (#2226).
-
-    The consent-accept benign path is always SINGLE-target (``_route_benign_cast``
-    creates requests with a single ``target_persona``; AREA/FILTERED_GROUP
-    behavior-altering casts raise ``InvalidCastTarget``), so the target sheet is
-    simply ``target_persona.character_sheet``.
-
-    Guarded by ``success_level > 0`` — a resolved-but-fizzled cast does not seat.
-    """
-    main = result.action_resolution.main_result
-    success_level = main.check_result.success_level if main is not None else 0
-    if success_level <= 0:
-        return
-    if target_persona is None:
-        return
-
-    seat_caster_for_benign_intervention(
-        caster_sheet=initiator_persona.character_sheet,
-        target_sheets=[target_persona.character_sheet],
-        scene=scene,
-    )
-
-
-def _maybe_fire_decisive_for_cast(
-    action_request: SceneActionRequest,
-    result: EnhancedSceneActionResult | None,
-) -> None:
-    """Fire any pending DecisiveCheckMarker after a benign cast resolves (#1748)."""
-    if result is None:
-        return
-    from world.scenes.decisive_check_services import maybe_fire_decisive_check  # noqa: PLC0415
-
-    main = result.action_resolution.main_result
-    if main is None:
-        return
-    maybe_fire_decisive_check(
-        scene=action_request.scene,
-        check_outcome=main.check_result.outcome,
-        initiator_sheet=action_request.initiator_persona.character_sheet,
-        target_persona=action_request.target_persona,
-    )
-
-
-def _run_entrance_benign_accept_hooks(
-    action_request: SceneActionRequest,
-    initiator: Persona,
-    target: Persona | None,
-    technique: Technique,
-    result: EnhancedSceneActionResult,
-) -> None:
-    """Fire the #2183 deferred hooks for an accepted benign entrance cast.
-
-    Mirrors ``EntranceAction._resolve_inline_entrance_result`` (the resolved-inline
-    branch), but at accept-time resolution instead of request-time: disposition
-    (non-hostile + target present, raw resolution), flourish + suggestion when the
-    resolved success level clears 0.
-
-    Combat seating (#2226) is no longer handled here — the generalized
-    ``_maybe_seat_after_consent_accept`` call in ``resolve_accepted_cast``
-    handles it for all benign casts (entrance and non-entrance alike).
-    """
-    from actions.definitions.social import run_entrance_success_hooks  # noqa: PLC0415
-    from world.npc_services.social_disposition import (  # noqa: PLC0415
-        apply_social_disposition_delta,
-    )
-
-    actor = initiator.character_sheet.character
-    main = result.action_resolution.main_result
-    success_level = main.check_result.success_level if main is not None else 0
-
-    if target is not None and not is_technique_hostile(technique):
-        apply_social_disposition_delta(actor, target.pk, result.action_resolution)
-
-    if success_level <= 0:
-        return
-
-    run_entrance_success_hooks(
-        actor,
-        action_request.scene,
-        success_level=success_level,
-        target_persona_id=target.pk if target is not None else None,
-        technique=technique,
-    )
-
-
-def _guard_area_consent(technique: Technique, *, caster: ObjectDB) -> None:  # noqa: OBJECTDB_PARAM
-    """Raise InvalidCastTarget when a behavior-altering AREA cast would expand without consent.
-
-    ``caster`` is the casting game Character so the caster's signed
-    ``SignatureMotifBonus`` conditions are included in the consent decision (#1582).
-    """
-    from actions.constants import ActionTargetType  # noqa: PLC0415
-
-    if technique.target_type != ActionTargetType.AREA or not cast_requires_consent(
-        technique, caster=caster
-    ):
-        return
-    if derive_target_relationship(technique) == ConditionTargetKind.ALLY:
-        # TODO(#1321 follow-up): mass-consent state machine for AREA behavior-altering
-        # techniques; per-target consent is not yet supported for multi-target casts.
-        msg = (
-            "Multi-target behavior-altering AREA casts are not yet supported; "
-            "obtain individual consent before casting."
-        )
-        raise InvalidCastTarget(msg)
+        # A benign request written before #5347 is never turned into a fight. ValueError is
+        # what the consent seams refuse cleanly (the web respond view answers it with a 400).
+        msg = "That cast is not waiting for anyone's answer."
+        raise ValueError(msg)
+    _resolve_hostile_accepted_cast(action_request, initiator, target, technique)
 
 
 def _route_filtered_group_cast(  # noqa: PLR0913
@@ -1136,7 +916,9 @@ def _route_filtered_group_cast(  # noqa: PLR0913
 ) -> CastResult:
     """Route a FILTERED_GROUP cast that has a player-supplied persona list.
 
-    Raises InvalidCastTarget for hostile or behavior-altering cases (deferred paths).
+    Raises InvalidCastTarget for a hostile cast (a deferred path). A behaviour-changing
+    condition among its effects resolves at once and is held on each player character it
+    lands on (#5347), so it needs no refusal here.
     """
     if is_technique_hostile(technique):
         # TODO(#1321 follow-up): multi-target hostile FILTERED_GROUP needs
@@ -1144,14 +926,6 @@ def _route_filtered_group_cast(  # noqa: PLR0913
         msg = (
             "Multi-target hostile FILTERED_GROUP casts are not yet supported standalone; "
             "use combat targeting instead."
-        )
-        raise InvalidCastTarget(msg)
-    if cast_requires_consent(technique, caster=initiator_persona.character_sheet.character):
-        # TODO(#1321 follow-up): behavior-altering FILTERED_GROUP requires a
-        # per-target consent state machine; not yet supported.
-        msg = (
-            "Multi-target behavior-altering FILTERED_GROUP casts are not yet supported; "
-            "obtain individual consent before casting."
         )
         raise InvalidCastTarget(msg)
     return _route_immediate_cast(
@@ -1191,7 +965,12 @@ def _route_other_pc_cast(  # noqa: PLR0913
     preferred_resonance: Resonance | None = None,
     cast_openly: bool = False,
 ) -> CastResult:
-    """Route a cast directed at another PC (not the caster's own sheet)."""
+    """Route a cast directed at another PC (not the caster's own sheet).
+
+    A hostile cast seeds or feeds combat; every other cast resolves at once. A
+    behaviour-changing condition the cast carries does not hold the cast: it lands held on
+    the target until she answers (#5347, ``world.conditions.consent``).
+    """
     renewal = is_allegiance_renewal(
         technique,
         caster=initiator_persona.character_sheet.character,
@@ -1223,21 +1002,6 @@ def _route_other_pc_cast(  # noqa: PLR0913
             initiator_persona=initiator_persona,
             target_persona=target_persona,
             technique=technique,
-            originated_as_entrance=originated_as_entrance,
-            cast_openly=cast_openly,
-            preferred_resonance=preferred_resonance,
-        )
-    if cast_requires_consent(technique, caster=initiator_persona.character_sheet.character):
-        return _route_benign_cast(
-            scene=scene,
-            initiator_persona=initiator_persona,
-            target_persona=target_persona,
-            technique=technique,
-            strain_commitment=strain_commitment,
-            fury_commitment=fury_commitment,
-            fury_resonance=fury_resonance,
-            cast_pull=cast_pull,
-            confirm_soulfray_risk=confirm_soulfray_risk,
             originated_as_entrance=originated_as_entrance,
             cast_openly=cast_openly,
             preferred_resonance=preferred_resonance,
@@ -1279,7 +1043,7 @@ def request_technique_cast(  # noqa: PLR0913
     preferred_resonance: Resonance | None = None,
     cast_openly: bool = False,
 ) -> CastResult:
-    """Route a standalone technique cast per the consent/combat/immediate matrix.
+    """Route a standalone technique cast per the combat/immediate matrix.
 
     Args:
         scene: The scene the cast happens in.
@@ -1290,14 +1054,13 @@ def request_technique_cast(  # noqa: PLR0913
         fury_commitment: Optional FuryTier the player declared.
         fury_resonance: the kindled Resonance she gives in to (its strength caps the tier).
         cast_pull: Optional declared thread pull. Charged in-line on the
-            immediate path; persisted as a ``SceneActionPullDeclaration`` on the
-            benign consent path; rejected on hostile casts (combat pulls go
-            through ``CombatPull``).
+            immediate path; rejected on hostile casts (combat pulls go through
+            ``CombatPull``).
         supplied_personas: For FILTERED_GROUP techniques, the player-picked subset of
             targets. When provided alongside a FILTERED_GROUP technique, they are
             forwarded to ``resolve_targets`` for intersection with the eligible set.
-            Only the immediate (benign, consent-free) path is supported; hostile or
-            behavior-altering FILTERED_GROUP raises ``InvalidCastTarget``.
+            Only the immediate (benign) path is supported; a hostile FILTERED_GROUP
+            raises ``InvalidCastTarget``.
         confirm_soulfray_risk: When ``False`` and the caster has an active Soulfray
             stage, the cast is halted before resolving and a ``CastResult`` with
             ``soulfray_warning`` populated (and no request row) is returned. Defaults
@@ -1312,8 +1075,8 @@ def request_technique_cast(  # noqa: PLR0913
             halt/accept flow must not block web casts), so without an explicit
             value here every web cast would be silently stamped consented.
         originated_as_entrance: Marks the cast as dispatched by a technique-driven
-            combat entrance (#2183). Threaded onto the PENDING ``SceneActionRequest``
-            row on the other-PC (benign consent / hostile risk-gated) paths only —
+            combat entrance (#2183). Threaded onto the ``SceneActionRequest`` row on
+            the other-PC hostile paths (combat seeding and the risk-gated PENDING) only —
             the self/room/no-target immediate path resolves in this same call and
             has no later resolution step to gate. Defaults ``False`` so all existing
             callers are unaffected.
@@ -1321,9 +1084,9 @@ def request_technique_cast(  # noqa: PLR0913
             for this cast (#2710). It can only remove concealment a subtle style
             already imposes; it can never add concealment to an overt style.
             Persisted on the ``SceneActionRequest`` (rather than threaded through
-            the call stack alone) so a consent-gated cast — which poses at ACCEPT
-            time, not at request time — still reads the caster's choice. Defaults
-            ``False`` so all existing callers are unaffected.
+            the call stack alone) so a risk-gated hostile cast, resolved at accept
+            time, still reads the caster's choice. Defaults ``False`` so all
+            existing callers are unaffected.
 
     Returns:
         A CastResult whose populated payload depends on the routing branch taken.
@@ -1332,8 +1095,8 @@ def request_technique_cast(  # noqa: PLR0913
         ValidationError: If the caster does not know the technique, the
             technique has no action template (not castable standalone), or a
             pull is declared on a hostile cast.
-        InvalidCastTarget: If ``supplied_personas`` is provided for a FILTERED_GROUP
-            technique that requires consent or is hostile (deferred paths).
+        InvalidCastTarget: If ``supplied_personas`` is provided for a hostile
+            FILTERED_GROUP technique (a deferred path).
     """
     from actions.constants import ActionTargetType  # noqa: PLC0415
     from world.magic.models import CharacterAnima  # noqa: PLC0415
@@ -1368,7 +1131,7 @@ def request_technique_cast(  # noqa: PLR0913
 
     if preferred_resonance is not None:
         # #5231: refuse a resonance the Gift's thread does not hold before any route, so a
-        # consent-gated or hostile cast refuses now rather than when it later resolves.
+        # risk-gated hostile cast refuses now rather than when it later resolves.
         from world.magic.specialization.services import cast_resonance_for  # noqa: PLC0415
 
         cast_resonance_for(
@@ -1384,8 +1147,6 @@ def request_technique_cast(  # noqa: PLR0913
         initiator_persona=initiator_persona,
         target_personas=[target_persona] if target_persona is not None else [],
     )
-
-    _guard_area_consent(technique, caster=initiator_persona.character_sheet.character)
 
     if supplied_personas is not None and technique.target_type == ActionTargetType.FILTERED_GROUP:
         return _route_filtered_group_cast(
@@ -1538,58 +1299,6 @@ def _route_hostile_cast(  # noqa: PLR0913 - cohesive hostile-cast routing params
             cast_resonance=preferred_resonance,
         )
     return CastResult(request=request, encounter=encounter)
-
-
-def _route_benign_cast(  # noqa: PLR0913 - cohesive benign-cast routing params
-    *,
-    scene: Scene,
-    initiator_persona: Persona,
-    target_persona: Persona,
-    technique: Technique,
-    strain_commitment: int,
-    fury_commitment: FuryTier | None = None,
-    fury_resonance: Resonance | None = None,
-    cast_pull: CastPullDeclaration | None = None,
-    confirm_soulfray_risk: bool = True,  # noqa: ARG001 — resolution deferred to accept; kept for signature symmetry
-    originated_as_entrance: bool = False,
-    cast_openly: bool = False,
-    preferred_resonance: Resonance | None = None,
-) -> CastResult:
-    """Benign cast at another PC → PENDING request awaiting consent (resolved on accept).
-
-    A declared pull is persisted (not charged) as a ``SceneActionPullDeclaration``
-    so it survives until consent-resolution re-checks affordability.
-    """
-    with transaction.atomic():
-        request = _create_cast_request(
-            scene=scene,
-            initiator_persona=initiator_persona,
-            target_persona=target_persona,
-            technique=technique,
-            status=ActionRequestStatus.PENDING,
-            strain_commitment=strain_commitment,
-            fury_commitment=fury_commitment,
-            fury_resonance=fury_resonance,
-            originated_as_entrance=originated_as_entrance,
-            cast_openly=cast_openly,
-            cast_resonance=preferred_resonance,
-        )
-        if cast_pull is not None:
-            declaration = SceneActionPullDeclaration.objects.create(
-                request=request,
-                tier=cast_pull.tier,
-                burn=cast_pull.burn,
-                burn_resonance=cast_pull.burned_resonance if cast_pull.burn else None,
-            )
-            ScenePullThread.objects.bulk_create(
-                ScenePullThread(
-                    declaration=declaration,
-                    thread=thread,
-                    paying_resonance_id=cast_pull.payer_for(thread).pk,
-                )
-                for thread in cast_pull.threads
-            )
-    return CastResult(request=request)
 
 
 def _maybe_seat_caster_after_benign_cast(  # noqa: PLR0913 - cohesive seating params

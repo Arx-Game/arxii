@@ -29,6 +29,7 @@ from world.checks.models import OutcomeTierAward
 from world.conditions.constants import (
     Allegiance,
     BreakFreeMode,
+    BreakFreeOutcome,
     CompulsionForbidden,
     CompulsionResult,
     CompulsionWant,
@@ -38,6 +39,7 @@ from world.conditions.constants import (
     DamageTickTiming,
     DurationType,
     ReactiveMoment,
+    ResonanceEffectAction,
     StackBehavior,
     TreatmentTargetKind,
 )
@@ -414,6 +416,14 @@ class ConditionTemplate(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         help_text=(
             "Base difficulty for the break-free check (before caster level opposition). "
             "Authored in tenths of one level's width."
+        ),
+    )
+    break_free_tenths_per_severity = models.PositiveIntegerField(
+        default=0,
+        help_text=(
+            "How much harder Break Free and Rally get per point of the condition's "
+            "severity, in tenths of one level's width (#5353). 0 = severity does not "
+            "change the difficulty."
         ),
     )
     subtlety_tenths = models.PositiveIntegerField(
@@ -1513,6 +1523,90 @@ class ConditionDamageOverTime(NaturalKeyMixin, ConditionOrStageEffect):
         return f"{self.condition.name}: {self.base_damage} {self.damage_type.name} per tick"
 
 
+class ConditionResonanceEffect(NaturalKeyMixin, ConditionOrStageEffect):
+    """Resonance or corruption a condition pays its bearer once, after it has held (#5347).
+
+    A condition (or one stage of it) pushes some of a resonance into the bearer's aura, or
+    accrues corruption in it, one time. It pays ``amount`` when the condition has been on the
+    bearer for ``rounds_to_take_hold`` rounds, and then the condition ends. Break Free before
+    that ends the condition and pays nothing. Rounds are combat or scene rounds only: a
+    condition counts a round at each round end (``ConditionInstance.rounds_held``), and
+    nothing is paid between scenes, so no one earns resonance by leaving a condition on.
+    The push goes through ``grant_resonance`` (the earn rate and bonus roll apply); corruption
+    goes through ``accrue_corruption``. The base class's ``scales_with_severity`` does not
+    apply: the amount is paid as authored.
+
+    ``ConditionDamageOverTime`` was weighed and ruled out as the carrier: it needs a damage
+    type and its tick deals clamped health damage, so a push would mix two meanings in one row.
+    """
+
+    scales_with_severity = None  # type: ignore[assignment]  # the amount is paid as authored
+
+    resonance = models.ForeignKey(
+        "arxii.Resonance",
+        on_delete=models.PROTECT,
+        related_name="condition_resonance_effects",
+        help_text="The resonance this row pushes or accrues corruption in.",
+    )
+    action = models.CharField(
+        max_length=24,
+        choices=ResonanceEffectAction.choices,
+        verbose_name="Does",
+        help_text=(
+            "Paid once, when the condition takes hold, through the normal gain, so her earn "
+            "rate and bonus roll apply. A corruption row accrues corruption instead. The "
+            "condition ends when it pays."
+        ),
+    )
+    amount = models.PositiveSmallIntegerField(
+        validators=[MinValueValidator(1)],
+        help_text="Resonance pushed, or corruption accrued, once, when the condition takes hold.",
+    )
+    rounds_to_take_hold = models.PositiveSmallIntegerField(
+        validators=[MinValueValidator(1)],
+        help_text=(
+            "How many rounds the condition must stay on the bearer before it pays. If she "
+            "breaks free first, it never pays."
+        ),
+    )
+
+    objects = NaturalKeyManager()
+
+    class NaturalKeyConfig:
+        fields = ["condition", "stage", "resonance", "action"]
+        dependencies = [
+            _CONDITION_TEMPLATE_FK,
+            _CONDITION_STAGE_FK,
+            "arxii.Resonance",
+        ]
+
+    class Meta(ConditionOrStageEffect.Meta):
+        constraints = [
+            *ConditionOrStageEffect.Meta.constraints,
+            models.UniqueConstraint(
+                fields=["condition", "resonance", "action"],
+                condition=Q(condition__isnull=False),
+                name="resonance_effect_unique_condition",
+            ),
+            models.UniqueConstraint(
+                fields=["stage", "resonance", "action"],
+                condition=Q(stage__isnull=False),
+                name="resonance_effect_unique_stage",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        owner = (
+            f"{self.stage.condition.name} ({self.stage.name})"
+            if self.stage
+            else self.condition.name
+        )
+        return (
+            f"{owner}: {self.get_action_display()} "
+            f"({self.amount} after {self.rounds_to_take_hold} rounds)"
+        )
+
+
 # =============================================================================
 # Condition Interactions
 # =============================================================================
@@ -1964,6 +2058,23 @@ class ConditionInstance(SharedMemoryModel):
         null=True,
         blank=True,
     )
+    rounds_held = models.PositiveIntegerField(
+        default=0,
+        db_default=0,
+        help_text=(
+            "Rounds this instance has been on its bearer at a round end, counted only for a "
+            "condition with a resonance effect row. That row pays once when it reaches the "
+            "row's rounds to take hold. Set by the game, not by staff."
+        ),
+    )
+    awaiting_consent = models.BooleanField(
+        default=False,
+        db_default=False,
+        help_text=(
+            "Held suppressed until the bearer accepts or declines a behaviour-changing "
+            "condition from a vow perk, a technique or a signature (#5347)"
+        ),
+    )
 
     detected_by = models.ManyToManyField(
         CHARACTER_SHEET_MODEL,
@@ -2138,6 +2249,13 @@ class TreatmentTemplate(SharedMemoryModel):
         help_text="When null, perform_treatment falls back to target_condition.",
     )
 
+    bonus_per_bond_depth = models.PositiveSmallIntegerField(
+        default=0,
+        help_text=(
+            "Bonus to the treatment roll per point of relationship depth the helper has "
+            "with the patient (#5354). 0 = the bond adds nothing."
+        ),
+    )
     reduction_on_crit = models.PositiveIntegerField(default=0)
     reduction_on_success = models.PositiveIntegerField(default=0)
     reduction_on_partial = models.PositiveIntegerField(default=0)
@@ -2474,6 +2592,100 @@ class BreathHoldDurationAward(OutcomeTierAward):
         return f"{self.outcome_tier}: {self.rounds} rounds"
 
 
+class BreakFreeOutcomeAward(OutcomeTierAward):
+    """What one Break Free outcome does to the condition's severity (#5353).
+
+    One row per roll outcome. A condition carrying a Compulsion reads that Compulsion's
+    resist band for the outcome first, when the band names a Break Free result. The
+    default rows (``world.conditions.struggle_outcomes``) reproduce the old fixed table.
+    """
+
+    result = models.CharField(
+        max_length=20,
+        choices=BreakFreeOutcome.choices,
+        help_text="What this outcome does to the condition. Staff pick it.",
+    )
+    severity_amount = models.PositiveSmallIntegerField(
+        default=0,
+        help_text=(
+            "How many points of severity an Eases result takes off, or a Worsens result "
+            "adds. Ignored for Free and Holds."
+        ),
+    )
+
+    def __str__(self) -> str:
+        return f"{self.outcome_tier}: {self.get_result_display()}"
+
+
+class RallyOutcomeAward(OutcomeTierAward):
+    """What one Rally outcome does, in a scene or a fight (#5353, #5354).
+
+    One row per roll outcome, for the one Rally action. The hold columns act wherever she
+    is rallied; the last three act only in a fight. The default rows
+    (``world.conditions.struggle_outcomes``) reproduce the old scene and combat tables.
+    """
+
+    lands = models.BooleanField(
+        default=False,
+        help_text=(
+            "The rally reaches her. A talked-down alternate self held by the condition may "
+            "change back once a rally has landed on it."
+        ),
+    )
+    break_free_bonus = models.PositiveSmallIntegerField(
+        default=0,
+        help_text="Bonus to her next Break Free against the condition, used up on that roll.",
+    )
+    breaks_free_now = models.BooleanField(
+        default=False,
+        help_text="She rolls Break Free at once, with the bonus above.",
+    )
+    severity_ease = models.PositiveSmallIntegerField(
+        default=0,
+        help_text=(
+            "Points of the condition's severity this rally takes off, before the bond adds "
+            "its share (Movement config, Rally ease per bond depth)."
+        ),
+    )
+    inspires = models.BooleanField(
+        default=False,
+        help_text="In a fight: she gets the Rally success condition (Social maneuver config).",
+    )
+    grants_free_dig_deeps = models.BooleanField(
+        default=False,
+        help_text="In a fight: she gets the free dig deeps the Strain config names.",
+    )
+    restores_summon_morale = models.BooleanField(
+        default=False,
+        help_text=(
+            "In a fight: allied summons regain morale (the rallier's Rally morale per level)."
+        ),
+    )
+
+    def __str__(self) -> str:
+        return f"{self.outcome_tier}: rally"
+
+
+class ApplicationResistAward(OutcomeTierAward):
+    """How much of a condition lands when she resists it as it is laid on her (#5353).
+
+    One row per roll outcome. The default rows reproduce the old pass or fail: a success
+    or better blocks it, anything else lands it in full.
+    """
+
+    lands_percent = models.PositiveSmallIntegerField(
+        validators=[MaxValueValidator(100)],
+        help_text=(
+            "Percent of the condition's severity that lands at this outcome. 0 blocks it; "
+            "100 lands it in full. A partial share rounds up, so a condition that lands at "
+            "all lands at severity 1 or more."
+        ),
+    )
+
+    def __str__(self) -> str:
+        return f"{self.outcome_tier}: {self.lands_percent}%"
+
+
 class Compulsion(SharedMemoryModel):
     """What a condition drives its bearer to do, and the roll that resists it (#4802).
 
@@ -2497,6 +2709,17 @@ class Compulsion(SharedMemoryModel):
         choices=CompulsionWant.choices,
         default=CompulsionWant.ATTACK_OPPONENT,
         help_text="What the bearer is driven to do. Staff pick it; combat resolution reads it.",
+    )
+    resonance = models.ForeignKey(
+        "arxii.Resonance",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="compulsions",
+        help_text=(
+            "Blank reads the resonance from her corruption. Use it for places, monsters and "
+            "Mage Scars."
+        ),
     )
     check_type = models.ForeignKey(
         _CHECK_TYPE_FK,
@@ -2671,6 +2894,71 @@ class CompulsionResistBand(SharedMemoryModel):
 
     def __str__(self) -> str:
         return f"{self.compulsion}: {self.outcome.name}"
+
+
+class ConditionStruggleBand(SharedMemoryModel):
+    """What one struggle outcome does to one condition (#5347, #3771).
+
+    A set of rows owned by one condition, one per roll outcome, like a Compulsion's resist
+    bands. Break Free reads ``break_free_result`` (blank falls back: a place condition to its
+    own rule, every other condition to the general ``BreakFreeOutcomeAward`` rows). A cast's
+    resist reads ``forced_burn_percent``: against a resonance Compulsion on this condition, or
+    against this place condition at its second stage, the share of her burn reach the outcome
+    forces into the cast. A place condition moves one level per event whatever the severity
+    column says.
+    """
+
+    condition = models.ForeignKey(
+        ConditionTemplate,
+        on_delete=models.CASCADE,
+        related_name="struggle_bands",
+        help_text="The condition this band belongs to. Set by staff in its inline.",
+    )
+    outcome = models.ForeignKey(
+        "arxii.CheckOutcome",
+        on_delete=models.PROTECT,
+        related_name="+",
+        help_text="The roll outcome this band answers. Staff pick it.",
+    )
+    break_free_result = models.CharField(
+        max_length=20,
+        choices=BreakFreeOutcome.choices,
+        blank=True,
+        help_text=(
+            "What Break Free at this outcome does to the condition. Blank uses the general "
+            "Break Free outcome rows, or for a place condition its own rule (one level toward "
+            "Fortified only on a Critical Success, a Critical Failure worsens)."
+        ),
+    )
+    break_free_severity = models.PositiveSmallIntegerField(
+        default=0,
+        help_text=(
+            "Severity an Eases result takes off, or a Worsens result adds. A place condition "
+            "moves one level instead."
+        ),
+    )
+    forced_burn_percent = models.PositiveSmallIntegerField(
+        default=0,
+        validators=[MaxValueValidator(100)],
+        help_text=(
+            "The share of her reach this outcome burns into her cast whether she meant to or "
+            "not. 0 means none."
+        ),
+    )
+
+    class Meta:
+        verbose_name = "Condition Struggle Band"
+        verbose_name_plural = "Condition Struggle Bands"
+        ordering = ["condition", "outcome__success_level"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["condition", "outcome"],
+                name="unique_struggle_band_per_condition_outcome",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.condition.name}: {self.outcome.name}"
 
 
 class ControlLossTrigger(SharedMemoryModel):

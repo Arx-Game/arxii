@@ -181,24 +181,17 @@ describe('PoseUnitDetailPanel', () => {
     expect(store.getState().deepLinkModal.current).toEqual({ modal: 'condition', id: 7 });
   });
 
-  it('renders the PowerLedgerPanel when an outcome carries a power_ledger', async () => {
+  it('renders the cast power rows when an outcome carries them (#5347)', async () => {
     mockUseOutcomeDetails.mockReturnValue({
       data: [
         {
           action_interaction_id: 5,
           effects: [{ kind: 'damage', label: 'Knight took 6 damage', deep_link: null }],
-          power_ledger: {
-            entries: [
-              {
-                stage: 'base',
-                source_label: 'Channeled',
-                op: 'add',
-                amount: 10,
-                running_total: 10,
-              },
-            ],
-            total: 10,
-          },
+          power_parts: [
+            { label: 'Technique', value: 10 },
+            { label: 'Fire here', value: 3 },
+          ],
+          power_total: 13,
         },
       ],
       isLoading: false,
@@ -211,11 +204,13 @@ describe('PoseUnitDetailPanel', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByTestId('power-ledger-panel')).toBeInTheDocument();
+      expect(screen.getByTestId('outcome-power-total')).toHaveTextContent('Power13');
     });
+    const rows = screen.getAllByTestId('outcome-power-part');
+    expect(rows.map((row) => row.textContent)).toEqual(['Technique10', 'Fire here+3']);
   });
 
-  it('does not render the PowerLedgerPanel when no power_ledger is present', async () => {
+  it('renders no power rows when the outcome carries none', async () => {
     mockUseOutcomeDetails.mockReturnValue({
       data: [
         {
@@ -235,7 +230,7 @@ describe('PoseUnitDetailPanel', () => {
     await waitFor(() => {
       expect(screen.getByText('Knight took 6 damage')).toBeInTheDocument();
     });
-    expect(screen.queryByTestId('power-ledger-panel')).toBeNull();
+    expect(screen.queryByTestId('outcome-power')).toBeNull();
   });
 
   it('renders the clash strain→power→progress story when power is visible', async () => {

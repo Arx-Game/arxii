@@ -47,6 +47,8 @@ from world.relationships.models import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from evennia_extensions.models import ObjectDB
     from world.character_sheets.models import CharacterSheet
     from world.checks.models import ConsequenceEffect
@@ -925,3 +927,60 @@ def bond_bonus(actor: ObjectDB, protected: ObjectDB) -> int:
     if bond is None or bond.tier < config.min_tier:
         return 0
     return _tier_bonus(bond.tier)
+
+
+# =============================================================================
+# The bond measure every kind of help reads (#5354)
+# =============================================================================
+
+
+def bond_depths(
+    helpers: Iterable[CharacterSheet | int],
+    helped: CharacterSheet | int,
+    *,
+    fuels_escalation_only: bool = False,
+) -> dict[int, int]:
+    """Each helper's relationship depth toward ``helped``, by helper sheet pk (#5354).
+
+    The one bond measure: a helper's active side toward the one she helps, its depth from
+    scenes together plus the weekly AP she invested (``CharacterRelationship.depth``). Fight
+    escalation, treatment, Rally and its steadying, and the kindling read of a thread's
+    anchor all read it; a Sineater's resistance reads her practice (lifetime helped) instead.
+    One query. A helper with no active side toward ``helped`` is absent. Sheets or their
+    pks may be passed.
+
+    ``fuels_escalation_only`` keeps only sides carrying a live label whose type fuels
+    escalation spikes, the escalation curve's own qualifying rule.
+    """
+    sides = CharacterRelationship.objects.filter(
+        source__in=list(helpers), target=helped, is_active=True
+    )
+    if fuels_escalation_only:
+        sides = sides.filter(
+            labels__ended_at__isnull=True, labels__type__fuels_escalation_spikes=True
+        )
+    depth_by_sheet: dict[int, int] = {}
+    rows = sides.annotate(_depth=F("scene_depth") + F("invested_depth")).values_list(
+        "source_id", "_depth"
+    )
+    for source_id, depth in rows:
+        depth_by_sheet[source_id] = max(depth, depth_by_sheet.get(source_id, 0))
+    return depth_by_sheet
+
+
+def bond_depth(helper: CharacterSheet | int, helped: CharacterSheet | int) -> int:
+    """``helper``'s relationship depth toward ``helped``; 0 with no active side (#5354)."""
+    helper_id = helper if isinstance(helper, int) else helper.pk
+    return bond_depths([helper], helped).get(helper_id, 0)
+
+
+def tier_reached_at_depth(depth: int) -> int:
+    """The highest relationship tier whose depth threshold ``depth`` meets; 0 below every one.
+
+    The kindling read of a thread's anchor turns the bond's depth into a tier with this, so a
+    deeper bond kindles more strongly (#5354).
+    """
+    tier = (
+        RelationshipTier.objects.filter(depth_threshold__lte=depth).order_by("-tier_number").first()
+    )
+    return tier.tier_number if tier is not None else 0

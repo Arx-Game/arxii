@@ -893,6 +893,8 @@ export const mockDraftWithFamily: CharacterDraft = {
   selected_beginnings: mockBeginnings,
   selected_species: mockSpeciesElf,
   family: mockNobleFamily,
+  // The server's surname for a claimed family is the family's name.
+  surname: mockNobleFamily.name,
   selected_origin_template: mockUpbringingClaim,
   family_path: 'claimed',
   cg_points_spent: 0,

@@ -327,7 +327,6 @@ function makeParticipant(
     reactions_used: null,
     dodge_plan: null,
     compulsion: null,
-    steady_plan: null,
     dig_deep: null,
     call_up: null,
     strike_weapons: null,
@@ -1691,22 +1690,33 @@ describe('YourTurn — combat pull dispatch kwargs (issue-1455, #4736)', () => {
       resolved_effects: [],
       burn: {
         ceiling: 5,
-        strain_units_per_point: '1',
-        hasty_fall: false,
+        capped: 0,
         available: true,
-        resonance_name: 'Dawnlight',
-        off_affinity: false,
-        corruption_affinity_name: null,
         ceiling_tier_name: 'Amplified',
+        parts: [
+          {
+            resonance_id: 5,
+            resonance_name: 'Dawnlight',
+            balance: 8,
+            requested: 0,
+            capped: 0,
+            ceiling: 5,
+            strain_units_per_point: '1',
+            hasty_fall: false,
+            off_affinity: false,
+            corruption_affinity_name: null,
+          },
+        ],
       },
+      safe: null,
+      power: null,
     },
   };
 
   type BurnCardProps = CardProps & {
     strainBurn?: {
       preview: { ceiling: number; ceiling_tier_name: string | null } | null;
-      value: number;
-      onChange: (next: number) => void;
+      onChange: (resonanceId: number, points: number) => void;
     };
   };
 
@@ -1727,7 +1737,11 @@ describe('YourTurn — combat pull dispatch kwargs (issue-1455, #4736)', () => {
         {slot === 'focused' && strainBurn?.preview && (
           <div data-testid="card-burn">
             Burn ceiling at {strainBurn.preview.ceiling_tier_name}: {strainBurn.preview.ceiling}
-            <button type="button" data-testid="card-burn-3" onClick={() => strainBurn.onChange(3)}>
+            <button
+              type="button"
+              data-testid="card-burn-3"
+              onClick={() => strainBurn.onChange(5, 3)}
+            >
               burn 3
             </button>
           </div>
@@ -1787,8 +1801,7 @@ describe('YourTurn — combat pull dispatch kwargs (issue-1455, #4736)', () => {
     expect(focusedCall[0].kwargs).toMatchObject({
       pull_tier: 2,
       pull_thread_ids: [10, 11],
-      pull_burn: 3,
-      pull_burn_resonance_id: 5,
+      pull_burn: [{ resonance_id: 5, points: 3 }],
     });
   });
 
@@ -1832,8 +1845,7 @@ describe('YourTurn — combat pull dispatch kwargs (issue-1455, #4736)', () => {
     expect(clashCall![0].kwargs).toMatchObject({
       pull_tier: 2,
       pull_thread_ids: [10, 11],
-      pull_burn: 3,
-      pull_burn_resonance_id: 5,
+      pull_burn: [{ resonance_id: 5, points: 3 }],
     });
     // A pull is one per round: the focused cast carries none of it.
     expect(focusedCall![0].kwargs).not.toHaveProperty('pull_tier');
@@ -1868,7 +1880,10 @@ describe('YourTurn — combat pull dispatch kwargs (issue-1455, #4736)', () => {
       (c) => c[0].ref.action_slot === 'focused'
     );
     expect(focusedCalls).toHaveLength(2);
-    expect(focusedCalls[0][0].kwargs).toMatchObject({ pull_tier: 2, pull_burn: 3 });
+    expect(focusedCalls[0][0].kwargs).toMatchObject({
+      pull_tier: 2,
+      pull_burn: [{ resonance_id: 5, points: 3 }],
+    });
     expect(focusedCalls[1][0].kwargs).not.toHaveProperty('pull_tier');
     expect(focusedCalls[1][0].kwargs).not.toHaveProperty('pull_burn');
   });
@@ -2963,7 +2978,7 @@ describe('YourTurn — rally/succor maneuver pickers (#3381)', () => {
     await userEvent.click(confirmBtn);
 
     expect(mockManeuverMutateAsync).toHaveBeenCalledWith({
-      registryKey: 'combat_rally',
+      registryKey: 'rally',
       kwargs: { ally_participant_id: 4 },
     });
   });
@@ -2999,7 +3014,7 @@ describe('YourTurn — rally/succor maneuver pickers (#3381)', () => {
     await userEvent.click(screen.getByTestId('rally-confirm-btn'));
 
     expect(mockManeuverMutateAsync).toHaveBeenCalledWith({
-      registryKey: 'combat_rally',
+      registryKey: 'rally',
       kwargs: { ally_participant_id: 4, resonance_id: 32 },
     });
   });
@@ -3260,7 +3275,13 @@ describe('YourTurn — mounted maneuvers panel (#3381)', () => {
 describe('YourTurn — compulsion', () => {
   const compulsion = {
     condition_name: 'Berserk',
+    wants: 'attack_opponent',
     wants_label: 'Attack an opponent',
+    forced_burn_bands: [],
+    resonance_name: null,
+    break_free_mode: 'none',
+    break_free_check_name: null,
+    break_free_difficulty: null,
     attack_target_name: 'Bandit Captain',
     check_name: 'Resist compulsion',
     against: [

@@ -1,5 +1,7 @@
 # Clash Implementation Plan
 
+> Historical plan. Since #5347 (ADR-5347-B) the clash tilt was removed (`clash.affinity_tilt` and `ClashConfig.affinity_tilt_coefficient`; it never reached a roll). Each affinity's edge over the one it beats is now an additive power term on casts and heals and a modifier on defence rolls (`world/magic/services/edges.py`); `AffinityInteraction` still serves the resonance environment.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Build the Clash mechanic — multi-round contested struggles in combat across five flavors (Clash, Suppress, Break Free, Ward, Break), with anima-Strain as the lever.

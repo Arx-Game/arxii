@@ -37,7 +37,7 @@ class BreakFreeActionTest(TestCase):
     def test_break_free_action_success(self, mock_check):
         from actions.definitions.conditions import break_free
 
-        mock_check.return_value = SimpleNamespace(success_level=2)
+        mock_check.return_value = SimpleNamespace(success_level=2, outcome=None)
         result = break_free.run(self.actor)
         self.assertTrue(result.success)
 
@@ -82,7 +82,7 @@ class RevealConditionActionTest(TestCase):
     def test_reveal_flips_awareness(self, mock_check):
         from actions.definitions.conditions import reveal_condition
 
-        mock_check.return_value = SimpleNamespace(success_level=1)
+        mock_check.return_value = SimpleNamespace(success_level=1, outcome=None)
         result = reveal_condition.run(self.revealer, target=self.target)
         self.assertTrue(result.success)
         self.instance.refresh_from_db()
@@ -92,7 +92,7 @@ class RevealConditionActionTest(TestCase):
     def test_reveal_fails_does_not_flip(self, mock_check):
         from actions.definitions.conditions import reveal_condition
 
-        mock_check.return_value = SimpleNamespace(success_level=0)
+        mock_check.return_value = SimpleNamespace(success_level=0, outcome=None)
         result = reveal_condition.run(self.revealer, target=self.target)
         self.assertFalse(result.success)
         self.instance.refresh_from_db()
@@ -131,7 +131,7 @@ class RallyActionTest(TestCase):
     def test_rally_stores_bonus(self, mock_check):
         from actions.definitions.conditions import rally
 
-        mock_check.return_value = SimpleNamespace(success_level=1)
+        mock_check.return_value = SimpleNamespace(success_level=1, outcome=None)
         result = rally.run(self.rallier, target=self.target)
         self.assertTrue(result.success)
         self.instance.refresh_from_db()
@@ -141,7 +141,7 @@ class RallyActionTest(TestCase):
     def test_rally_critical_triggers_immediate_break(self, mock_check):
         from actions.definitions.conditions import rally
 
-        mock_check.return_value = SimpleNamespace(success_level=2)
+        mock_check.return_value = SimpleNamespace(success_level=2, outcome=None)
         result = rally.run(self.rallier, target=self.target)
         self.assertTrue(result.success)
 
@@ -151,7 +151,7 @@ class RallyActionTest(TestCase):
         """Regression for #3771. A great Rally told the helper what only the ally should read."""
         from actions.definitions.conditions import rally
 
-        mock_check.return_value = SimpleNamespace(success_level=2)
+        mock_check.return_value = SimpleNamespace(success_level=2, outcome=None)
         with patch.object(self.target, "msg") as target_msg:
             result = rally.run(self.rallier, target=self.target)
 
@@ -164,7 +164,7 @@ class RallyActionTest(TestCase):
     def test_rally_failure_no_bonus(self, mock_check):
         from actions.definitions.conditions import rally
 
-        mock_check.return_value = SimpleNamespace(success_level=0)
+        mock_check.return_value = SimpleNamespace(success_level=0, outcome=None)
         result = rally.run(self.rallier, target=self.target)
         self.assertFalse(result.success)
         self.instance.refresh_from_db()

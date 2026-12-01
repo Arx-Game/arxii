@@ -2334,9 +2334,11 @@ class CharacterDraft(SharedMemoryModel):
         for effect in effects:
             stat_name = effect.target.name
             # CG allocates whole stat points, so a bonus counts in whole points
-            # (a +15 effect adds 10 to the budget), as it always has.
+            # (a +15 effect adds 10 to the budget), as it always has. A penalty
+            # rounds toward zero the same way (#5369): floor division took a whole
+            # point for a -7 and the statistics row read "-10".
             value = effect.get_value_at_rank(ranks_by_id.get(effect.distinction_id, 1))
-            whole_points = value // STAT_POINT_VALUE * STAT_POINT_VALUE
+            whole_points = int(value / STAT_POINT_VALUE) * STAT_POINT_VALUE
             bonuses[stat_name] = bonuses.get(stat_name, 0) + whole_points
 
         return bonuses

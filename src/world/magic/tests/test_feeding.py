@@ -67,7 +67,7 @@ class FeedAnimaTest(TestCase):
         _anima(self.victim, current=5, maximum=5)
         with (
             _quiet_reconcile(),
-            patch("world.magic.services.feeding._restraint_holds", return_value=True),
+            patch("world.magic.services.feeding._restraint_overrun_percent", return_value=0),
         ):
             outcome = feed_anima(self.feeder, self.victim, amount_mode=FeedMode.DRINK)
         self.assertEqual(outcome.taken, 3)
@@ -80,7 +80,7 @@ class FeedAnimaTest(TestCase):
         _anima(self.victim, current=4, maximum=4)
         with (
             _quiet_reconcile(),
-            patch("world.magic.services.feeding._restraint_holds", return_value=False),
+            patch("world.magic.services.feeding._restraint_overrun_percent", return_value=100),
             patch("world.magic.services.feeding._maybe_kill_npc_victim", return_value=False),
         ):
             outcome = feed_anima(self.feeder, self.victim, amount_mode=FeedMode.SIP)

@@ -29,12 +29,12 @@ resolution to this helper so the logic lives in exactly one place.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from world.checks.services import difficulty_points
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Mapping, Sequence
 
     from evennia.objects.models import ObjectDB
 
@@ -46,7 +46,7 @@ if TYPE_CHECKING:
         CombatPullResolvedEffect,
     )
     from world.covenants.perks.context import SituationContext
-    from world.magic.types.burn import ResonanceBurnResult
+    from world.magic.types.burn import BurnResult
     from world.magic.types.magic_skills import CastCheck
     from world.magic.types.pull import (
         CastPullDeclaration,
@@ -55,20 +55,17 @@ if TYPE_CHECKING:
     )
 
 
-_BURN_NOT_A_PAYER = "The burn must come from a resonance you are paying with."
-
 #: The declaration kwarg carrying a pull already paid for a declaration still to be accepted
 #: (#3771). Only server code can fill it: the reader accepts a ``CastPullDeclaration``.
 PAID_PULL_KEY = "paid_pull"
 
 
-def build_cast_pull_declaration(  # noqa: PLR0913 - the pull's whole declaration
+def build_cast_pull_declaration(
     owner_sheet_id: int,
     *,
     tier: int,
     thread_ids: list[int],
-    burn: int = 0,
-    burn_resonance_id: int | None = None,
+    burn: Sequence[tuple[int, int]] = (),
     payer_ids: Mapping[Any, Any] | None = None,
 ) -> CastPullDeclaration:
     """Resolve raw pull IDs into a ``CastPullDeclaration`` scoped to *owner_sheet_id*.
@@ -88,21 +85,19 @@ def build_cast_pull_declaration(  # noqa: PLR0913 - the pull's whole declaration
             ``persona.character_sheet_id`` or ``sheet.pk`` on a loaded instance).
         tier: Pull tier (1–3).
         thread_ids: Ordered list of ``Thread`` PKs to include in the pull.
-        burn: Resonance the caster asks to burn with the pull for strain (#4736).
-        burn_resonance_id: Which paying resonance the burn comes from (#5066); may be
-            omitted when every thread is paid by one resonance.
+        burn: The ``(resonance id, points)`` pairs the caster asks to burn with the pull
+            for strain (#4736, #5347): any resonance she holds, each named once.
         payer_ids: Thread id -> the id of the resonance paying for that thread (#5123).
             Each key must be a pulled thread and each value a resonance the character
             holds.
 
     Returns:
         A ``CastPullDeclaration`` carrying the resolved ``Thread`` rows (as a tuple)
-        and, for a burn, the resolved burned ``Resonance``.
+        and, for a burn, one ``BurnPartRequest`` per resonance named.
 
     Raises:
         ``world.magic.exceptions.InvalidImbueAmount``: When any thread id is unknown,
-            retired, belongs to a different sheet or repeats, or a burn names no pulled
-            resonance (or a mixed pull's burn names none).  A single
+            retired, belongs to a different sheet or repeats.  A single
             ``InvalidImbueAmount`` is raised rather than distinct per-field errors so
             that callers can catch at the ``MagicError`` boundary; the DRF serializer
             maps it to a ``ValidationError`` at the serializer boundary.
@@ -110,15 +105,15 @@ def build_cast_pull_declaration(  # noqa: PLR0913 - the pull's whole declaration
     from world.magic.constants import MAX_RESONANCE_BURN  # noqa: PLC0415
     from world.magic.exceptions import (  # noqa: PLC0415
         InvalidImbueAmount,
-        PullValidationError,
         ResonanceBurnInvalid,
     )
     from world.magic.models import Resonance, Thread  # noqa: PLC0415
     from world.magic.services.pull_payers import resolve_pull_payers  # noqa: PLC0415
     from world.magic.services.threads import get_pull_cost  # noqa: PLC0415
+    from world.magic.types.burn import BurnPartRequest  # noqa: PLC0415
     from world.magic.types.pull import CastPullDeclaration as _CastPullDeclaration  # noqa: PLC0415
 
-    if not 0 <= burn <= MAX_RESONANCE_BURN:
+    if sum(points for _resonance_id, points in burn) > MAX_RESONANCE_BURN:
         raise ResonanceBurnInvalid
     # Refuse a tier with no authored cost row here, before the cast or commit reads it.
     get_pull_cost(tier, None)
@@ -133,19 +128,18 @@ def build_cast_pull_declaration(  # noqa: PLR0913 - the pull's whole declaration
         msg = "Each pulled thread must exist, be active, be yours, and appear only once."
         raise InvalidImbueAmount(msg)
     by_id = {thread.pk: thread for thread in threads}
-    burn_resonance = None
-    if burn_resonance_id is not None:
-        burn_resonance = Resonance.objects.filter(pk=burn_resonance_id).first()
-    declaration = _CastPullDeclaration(
+    burn_resonances = Resonance.objects.in_bulk([resonance_id for resonance_id, _points in burn])
+    if len(burn_resonances) != len(burn):
+        raise ResonanceBurnInvalid
+    return _CastPullDeclaration(
         tier=tier,
         threads=tuple(by_id[pk] for pk in thread_ids),
-        burn=burn,
-        burn_resonance=burn_resonance,
+        burn_parts=tuple(
+            BurnPartRequest(resonance=burn_resonances[resonance_id], points=points)
+            for resonance_id, points in burn
+        ),
         payers=resolve_pull_payers(owner_sheet_id, thread_ids, payer_ids),
     )
-    if burn > 0 and declaration.burned_resonance is None:
-        raise PullValidationError(_BURN_NOT_A_PAYER)
-    return declaration
 
 
 def resolve_pull_from_kwargs(
@@ -159,11 +153,11 @@ def resolve_pull_from_kwargs(
     - **Telnet** passes ``cast_pull`` as a pre-built ``CastPullDeclaration``
       (ORM instances already resolved by the command parser).
     - **Web** passes raw IDs: ``pull_tier`` (int), ``pull_thread_ids`` (list[int], of
-      any resonances, #5066), and optionally ``pull_burn`` (int, #4736): the resonance
-      to burn with the pull for strain, with ``pull_burn_resonance_id`` naming which
-      paying resonance burns (needed only when the pull mixes payers), and
-      ``pull_payers`` (``{thread_id: resonance_id}``, #5123) naming the resonance that
-      pays for each thread it lists (the others are paid by their leading resonance).
+      any resonances, #5066), and optionally ``pull_burn`` (#4736, #5347): a list of
+      ``{"resonance_id": int, "points": int}``, the resonances to burn with the pull for
+      strain, any she holds, each named once, and ``pull_payers``
+      (``{thread_id: resonance_id}``, #5123) naming the resonance that pays for each thread it
+      lists (the others are paid by their leading resonance).
 
     This helper normalises both into a single ``CastPullDeclaration | None`` so
     both combat seams (``CastTechniqueAction.round_declaration`` and
@@ -201,7 +195,6 @@ def resolve_pull_from_kwargs(
     tier = kwargs.get("pull_tier")
     thread_ids = kwargs.get("pull_thread_ids")
     burn = _parse_pull_burn(kwargs.get("pull_burn"))
-    burn_resonance_id = kwargs.get("pull_burn_resonance_id")
     raw_payers = kwargs.get("pull_payers")
     if tier is not None and thread_ids is not None:
         return build_cast_pull_declaration(
@@ -209,10 +202,9 @@ def resolve_pull_from_kwargs(
             tier=int(tier),
             thread_ids=[int(t) for t in thread_ids],
             burn=burn,
-            burn_resonance_id=int(burn_resonance_id) if burn_resonance_id is not None else None,
             payer_ids=raw_payers or None,
         )
-    if burn > 0:
+    if any(points > 0 for _resonance_id, points in burn):
         from actions.errors import ActionDispatchError  # noqa: PLC0415
 
         raise ActionDispatchError(ActionDispatchError.BURN_NEEDS_PULL)
@@ -220,24 +212,47 @@ def resolve_pull_from_kwargs(
     return None
 
 
-def _parse_pull_burn(raw: object) -> int:
-    """The web ``pull_burn`` kwarg as a burn amount, strictly (#4736).
+def _parse_pull_burn(raw: object) -> tuple[tuple[int, int], ...]:
+    """The web ``pull_burn`` kwarg as ``(resonance id, points)`` pairs, strictly (#5347).
 
-    Absent or ``None`` is no burn. Anything but a whole number from 0 to
-    ``MAX_RESONANCE_BURN`` (a string, a list, a float, a bool, a negative) is refused,
-    never coerced or clamped.
+    Absent or ``None`` is no burn. Anything but a list of
+    ``{"resonance_id": int, "points": int}`` is refused, never coerced or clamped: a
+    non-list, an entry that is not a mapping with those two whole numbers (a string, a
+    float, a bool), a negative number of points, a resonance named twice, or points that
+    add up to more than ``MAX_RESONANCE_BURN``.
 
     Raises:
-        ActionDispatchError(BURN_INVALID): The value is not such a number.
+        ActionDispatchError(BURN_INVALID): The value is not such a list.
     """
     from actions.errors import ActionDispatchError  # noqa: PLC0415
     from world.magic.constants import MAX_RESONANCE_BURN  # noqa: PLC0415
 
     if raw is None:
-        return 0
-    if isinstance(raw, bool) or not isinstance(raw, int) or not 0 <= raw <= MAX_RESONANCE_BURN:
+        return ()
+    if not isinstance(raw, list):
         raise ActionDispatchError(ActionDispatchError.BURN_INVALID)
-    return raw
+    pairs: list[tuple[int, int]] = []
+    for entry in raw:
+        if not isinstance(entry, dict):
+            raise ActionDispatchError(ActionDispatchError.BURN_INVALID)
+        fields = cast("dict[str, object]", entry)
+        resonance_id = fields.get("resonance_id")
+        points = fields.get("points")
+        if (
+            not isinstance(resonance_id, int)
+            or not isinstance(points, int)
+            or isinstance(resonance_id, bool)
+            or isinstance(points, bool)
+        ):
+            raise ActionDispatchError(ActionDispatchError.BURN_INVALID)
+        pairs.append((resonance_id, points))
+    if (
+        any(points < 0 for _resonance_id, points in pairs)
+        or len({resonance_id for resonance_id, _points in pairs}) != len(pairs)
+        or sum(points for _resonance_id, points in pairs) > MAX_RESONANCE_BURN
+    ):
+        raise ActionDispatchError(ActionDispatchError.BURN_INVALID)
+    return tuple(pairs)
 
 
 def pull_action_context(
@@ -417,7 +432,8 @@ def commit_combat_pull(  # noqa: PLR0913 - one declaration plus the cast it belo
             skill traits are the ``involved_traits`` a TRAIT thread is matched against;
             without it no TRAIT thread is in the action.
         burned_for: The declared action a burn on this pull strains (``PullBurnAction``,
-            #4736). A burn is paid once and strains only that action.
+            #4736). The burn is only recorded here; it resolves, is paid and strains once,
+            with that action (#5347).
         deliberate: False for a reflexive pull (the automatic defensive one), which a
             place that tests casts does not test (#3771). A deliberate pull is tested by
             ``resist_declared_pull``.
@@ -472,9 +488,7 @@ def commit_combat_pull(  # noqa: PLR0913 - one declaration plus the cast it belo
             sheet, cast_pull, situation_ctx=situation_ctx
         )
 
-    burn_result = _resolve_combat_burn(
-        cast_pull, sheet=sheet, technique_id=technique_id, participant=participant
-    )
+    burn_result = _resolve_combat_burn(cast_pull, sheet=sheet)
     try:
         result = spend_resonance_for_pull(
             character_sheet=sheet,
@@ -483,13 +497,11 @@ def commit_combat_pull(  # noqa: PLR0913 - one declaration plus the cast it belo
             action_context=action_context,
             beseech_bonus_thread_id=beseech_bonus_thread_id,
             beseech_bonus=applied_bonus,
-            burn=burn_result.reached if burn_result is not None else 0,
-            burn_resonance=cast_pull.burned_resonance,
+            burn=burn_result,
             payers=cast_pull.payers,
-            burn_valuation=burn_result.valuation if burn_result is not None else None,
             # Recorded whenever a burn was asked for (even one that reached nothing),
             # so a resubmitted declaration can be matched against it.
-            burned_for=burned_for if cast_pull.burn > 0 else "",
+            burned_for=burned_for if burn_result is not None else "",
         )
     except IntegrityError as exc:
         # Only the one-pull-per-round unique key means "already pulled". The transaction
@@ -500,10 +512,6 @@ def commit_combat_pull(  # noqa: PLR0913 - one declaration plus the cast it belo
         raise ActionDispatchError(ActionDispatchError.PULL_ALREADY_COMMITTED) from exc
     except MagicError as exc:
         raise ActionDispatchError(ActionDispatchError.PULL_INVALID) from exc
-    if burn_result is not None:
-        from world.magic.services.burn import announce_burn  # noqa: PLC0415
-
-        announce_burn(sheet.character, burn_result)
     if deliberate and resist_now:
         resist_declared_pull(cast_pull, sheet)
     return result
@@ -566,60 +574,31 @@ def _with_style_skill(sheet: CharacterSheet, trait_ids: tuple[int, ...]) -> tupl
 
 
 def _resolve_combat_burn(
-    cast_pull: CastPullDeclaration,
-    *,
-    sheet: CharacterSheet,
-    technique_id: int,
-    participant: CombatParticipant,
-) -> ResonanceBurnResult | None:
-    """Resolve a combat pull's burn at declaration, before the pull is debited (#4736).
+    cast_pull: CastPullDeclaration, *, sheet: CharacterSheet
+) -> BurnResult | None:
+    """Record what a combat pull asks to stoke, at declaration, rolling nothing (#4736, #5347).
 
-    The ceiling comes from the technique's runtime intensity now; the strain check rolls
-    now; the reached amount is debited with the pull and recorded on the ``CombatPull``,
-    and the round's casts read its strain units back at resolution.
+    A fight's burn resolves with the cast it was declared for, once, at resolution
+    (``techniques._fight_cast_burn``): one ceiling and one strain roll over the parts she
+    asked for and every part a failed resist forces, as a scene cast's does. Declaration only
+    refuses a burn that could never resolve and records the request: each part's ``requested``
+    with nothing reached, so nothing is debited beside the pull now.
 
     Raises:
-        ActionDispatchError(BURN_NAMES_NO_RESONANCE): A mixed pull's burn names no pulled
-            resonance (#5066).
         ActionDispatchError(BURN_UNAVAILABLE): No strain check type is designated.
         ActionDispatchError(BURN_NO_FALL_RATE): A hasty fall with no Fall pair authored.
     """
-    if cast_pull.burn <= 0:
+    if cast_pull.burn_total <= 0:
         return None
     from actions.errors import ActionDispatchError  # noqa: PLC0415
-
-    burned = cast_pull.burned_resonance
-    if burned is None:
-        raise ActionDispatchError(ActionDispatchError.BURN_NAMES_NO_RESONANCE)
-    from world.combat.round_context import CombatRoundContext  # noqa: PLC0415
-    from world.covenants.perks.context import SituationContext  # noqa: PLC0415
     from world.magic.exceptions import (  # noqa: PLC0415
         ConversionMappingError,
         ResonanceBurnUnavailable,
     )
-    from world.magic.models import Technique  # noqa: PLC0415
-    from world.magic.services.burn import resolve_resonance_burn  # noqa: PLC0415
-    from world.magic.services.techniques import get_runtime_technique_stats  # noqa: PLC0415
-    from world.magic.services.threads import pull_resonance_costs  # noqa: PLC0415
+    from world.magic.services.burn import declared_burn  # noqa: PLC0415
 
-    technique = Technique.objects.get(pk=technique_id)
-    stats = get_runtime_technique_stats(technique, sheet.character)
     try:
-        return resolve_resonance_burn(
-            sheet=sheet,
-            resonance=burned,
-            requested=cast_pull.burn,
-            runtime_intensity=stats.intensity,
-            pull_cost=pull_resonance_costs(cast_pull.tier, cast_pull.threads, cast_pull.payers)[
-                burned.pk
-            ],
-            situation_ctx=SituationContext(
-                holder=sheet,
-                subject=sheet,
-                target=None,
-                resolution=CombatRoundContext(participant),
-            ),
-        )
+        return declared_burn(sheet=sheet, parts=cast_pull.burn_parts)
     except ResonanceBurnUnavailable as exc:
         raise ActionDispatchError(ActionDispatchError.BURN_UNAVAILABLE) from exc
     except ConversionMappingError as exc:

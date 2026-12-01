@@ -456,8 +456,8 @@ class PreparedClashContribution:
         technique: The ``Technique`` the PC is using for this contribution.
         strain_commitment: Extra anima committed on top of the technique's
             effective cost floor.
-        npc_attack_affinity: The ``Affinity`` of the NPC's attack (for the
-            affinity tilt computation), or ``None`` for non-magical attacks.
+        npc_attack_affinity: The ``Affinity`` of the NPC's attack, or ``None`` for
+            non-magical attacks. Nothing reads it since the clash tilt was removed (#5347).
     """
 
     character_sheet: CharacterSheet

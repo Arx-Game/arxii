@@ -186,21 +186,6 @@ class BuildCastPullDeclarationTests(TestCase):
         self.assertEqual(decl.tier, 1)
         self.assertIn(data["thread"], decl.threads)
 
-    def test_a_burn_naming_an_unpulled_resonance_raises_invalid_imbue(self) -> None:
-        """A burn must come from one of the pulled resonances (#5066)."""
-        from world.combat.pull_helpers import build_cast_pull_declaration
-        from world.magic.exceptions import InvalidImbueAmount
-
-        data = _make_web_pull_setup()
-        with self.assertRaises(InvalidImbueAmount):
-            build_cast_pull_declaration(
-                data["sheet"].pk,
-                tier=1,
-                thread_ids=[data["thread"].pk],
-                burn=1,
-                burn_resonance_id=ResonanceFactory().pk,
-            )
-
     def test_thread_owned_by_other_sheet_raises_invalid_imbue(self) -> None:
         """A thread belonging to a different sheet raises InvalidImbueAmount."""
         from world.combat.pull_helpers import build_cast_pull_declaration

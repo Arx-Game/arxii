@@ -6,11 +6,10 @@ from django.test import TestCase
 
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
-from world.conditions.constants import BreakFreeMode
+from world.conditions.constants import BreakFreeMode, BreakFreeOutcome
 from world.conditions.factories import ConditionInstanceFactory, ConditionTemplateFactory
 from world.conditions.models import ConditionInstance
 from world.conditions.services import attempt_break_free
-from world.conditions.types import BreakFreeOutcome
 from world.traits.factories import ensure_level_ladder
 
 
@@ -18,6 +17,8 @@ def _mock_check_result(success_level: int):
     """Build a mock CheckResult whose success_level property returns the given integer."""
     result = MagicMock()
     result.success_level = success_level
+    # No chart outcome: the Break Free row is the default for the success level (#5353).
+    result.outcome = None
     return result
 
 

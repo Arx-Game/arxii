@@ -951,46 +951,6 @@ def _resolve_resonance(resonance_id: int | None) -> Resonance | None:
 
 
 @dataclass
-class RallyAction(Action):
-    """Rally an ally with the social action of this round (wraps ``declare_rally``)."""
-
-    key: str = "combat_rally"
-    name: str = "Rally"
-    icon: str = "megaphone"
-    category: str = "combat"
-    action_category: ActionCategory = ActionCategory.SOCIAL
-    target_type: TargetType = TargetType.SINGLE
-
-    def execute(
-        self,
-        actor: ObjectDB,
-        context: ActionContext | None = None,
-        ally_participant_id: int | None = None,
-        resonance_id: int | None = None,
-        **kwargs: Any,
-    ) -> ActionResult:
-        from world.combat.services import declare_rally  # noqa: PLC0415
-        from world.scenes.constants import RoundStatus  # noqa: PLC0415
-
-        participant = _active_combat_participant(actor, {RoundStatus.DECLARING})
-        if participant is None:
-            return ActionResult(success=False, message=NOT_IN_ACTIVE_ROUND_MESSAGE)
-        if ally_participant_id is None:
-            return ActionResult(success=False, message="Rally requires an ally to inspire.")
-        ally = _resolve_ally(participant, ally_participant_id)
-        if ally is None:
-            return ActionResult(success=False, message=_NO_SUCH_ALLY_MSG)
-        resonance = _resolve_resonance(resonance_id)
-        if resonance_id is not None and resonance is None:
-            return ActionResult(success=False, message=_NO_SUCH_RESONANCE_MSG)
-        try:
-            declare_rally(participant, ally, resonance)
-        except ValueError as err:
-            return ActionResult(success=False, message=str(err))
-        return ActionResult(success=True, message=RALLY_DECLARED_MESSAGE)
-
-
-@dataclass
 class DigDeepAction(Action):
     """Dig deep: roll resolve to raise your own intensity (wraps ``dig_deep``).
 
@@ -1260,53 +1220,6 @@ class DodgePlanAction(Action):
         if participant.dodge_landing is None:
             return ActionResult(success=True, message=_DODGE_IN_PLACE_MSG)
         return ActionResult(success=True, message=_DODGE_TO_MSG.format(place=landing.name))
-
-
-_STEADY_KWARG = "steady"
-_NO_STEADY_MSG = "Nothing you have lets you steady an ally."
-_STEADY_OFF_MSG = "You won't steady an ally."
-_STEADY_ON_MSG = "If an ally loses their nerve, you'll steady them."
-
-
-@dataclass
-class SteadyPlanAction(Action):
-    """Say whether to steady a compelled ally this fight (#4802).
-
-    The steadying itself happens at the round lock, when a compelled ally's resist roll
-    fails (``world.combat.services.reactions``); this only turns the plan on or off.
-    Kwarg ``steady`` (false turns it off); with it absent the plan turns on, provided
-    the actor holds the steadying capability above its baseline.
-    """
-
-    key: str = "combat_steady"
-    name: str = "Steady plan"
-    icon: str = "shield"
-    category: str = "combat"
-    action_category: ActionCategory = ActionCategory.PHYSICAL
-    target_type: TargetType = TargetType.SELF
-
-    def execute(
-        self,
-        actor: ObjectDB,
-        context: ActionContext | None = None,
-        **kwargs: Any,
-    ) -> ActionResult:
-        from actions.kwarg_parsing import truthy_kwarg  # noqa: PLC0415
-        from world.combat.services.reactions import steady_capability_value  # noqa: PLC0415
-        from world.scenes.constants import RoundStatus  # noqa: PLC0415
-
-        participant = _active_combat_participant(actor, {RoundStatus.DECLARING})
-        if participant is None:
-            return ActionResult(success=False, message=NOT_IN_ACTIVE_ROUND_MESSAGE)
-        if _STEADY_KWARG in kwargs and not truthy_kwarg(kwargs[_STEADY_KWARG]):
-            participant.steady_enabled = False
-            participant.save(update_fields=["steady_enabled"])
-            return ActionResult(success=True, message=_STEADY_OFF_MSG)
-        if steady_capability_value(participant) <= 0:
-            return ActionResult(success=False, message=_NO_STEADY_MSG)
-        participant.steady_enabled = True
-        participant.save(update_fields=["steady_enabled"])
-        return ActionResult(success=True, message=_STEADY_ON_MSG)
 
 
 def _dodge_landing_from(options: list, kwargs: dict[str, Any]) -> Any:

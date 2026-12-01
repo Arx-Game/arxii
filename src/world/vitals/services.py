@@ -65,6 +65,7 @@ if TYPE_CHECKING:
         DamageType,
     )
     from world.conditions.types import RoundTickResult
+    from world.magic.models.affinity import Affinity
     from world.magic.types import ThreadSurvivabilitySaves
     from world.scenes.models import Interaction, Scene
     from world.vitals.models import CharacterVitals, VitalsConsequenceConfig, WoundDetails
@@ -528,10 +529,29 @@ def _wounds_from(pending: PendingResolution) -> list[ConditionTemplate]:
     return [e.condition_template for e in _apply_condition_effects(pending)]
 
 
+def _wound_source_affinity(
+    damage_type: DamageType | None,
+    source_character: ObjectDB | None,  # noqa: OBJECTDB_PARAM - any attacker object, sheet or not
+) -> Affinity | None:
+    """The affinity of what caused a wound, or None when nothing named one (#5347).
+
+    A damage type with a resonance names its affinity. Otherwise the attacker's own affinity
+    answers (a character's aura, or an NPC opponent's authored affinity). Steel with no
+    attacker affinity has none.
+    """
+    if damage_type is not None and damage_type.resonance_id is not None:
+        return damage_type.resonance.affinity
+    from world.magic.services.entity_affinity import entity_affinity  # noqa: PLC0415
+
+    return entity_affinity(source_character)
+
+
 def _record_wound_details(
     character_sheet: CharacterSheet,
     wounds: list[ConditionTemplate],
     damage_dealt: int,
+    *,
+    source_affinity: Affinity | None,
 ) -> None:
     """Stamp WoundDetails (mend-cap provenance) onto each applied wound instance (#2644).
 
@@ -554,7 +574,7 @@ def _record_wound_details(
             continue
         details, created = WoundDetails.objects.get_or_create(
             condition_instance=instance,
-            defaults={"damage_taken": damage_dealt},
+            defaults={"damage_taken": damage_dealt, "source_affinity": source_affinity},
         )
         if created:
             # A wound landing in a fight records its fight and round (#4810).
@@ -578,6 +598,8 @@ def _apply_wound_tier(  # noqa: PLR0913 - one keyword arg per resolved tier inpu
     extra_modifiers: int,
     combat_interaction_factory: Callable[[], Interaction] | None,
     damage_dealt: int,
+    damage_type: DamageType | None,
+    source_character: ObjectDB | None,  # noqa: OBJECTDB_PARAM - any attacker object
 ) -> None:
     """Resolve the permanent-wound tier and record any wounds onto ``result``."""
     wound_breakdown = collect_check_modifiers(character_sheet, wound_check_type)
@@ -593,7 +615,12 @@ def _apply_wound_tier(  # noqa: PLR0913 - one keyword arg per resolved tier inpu
     if wounds:
         result.wounds_applied.extend(wounds)
         result.modifier_breakdown = wound_breakdown
-        _record_wound_details(character_sheet, wounds, damage_dealt)
+        _record_wound_details(
+            character_sheet,
+            wounds,
+            damage_dealt,
+            source_affinity=_wound_source_affinity(damage_type, source_character),
+        )
         _record_combat_outcome(
             character_sheet,
             wound_check_type,
@@ -789,6 +816,7 @@ def _process_wound_tier(  # noqa: PLR0913
     result: DamageConsequenceResult,
     damage_dealt: int,
     damage_type: DamageType | None,
+    source_character: ObjectDB | None,  # noqa: OBJECTDB_PARAM - any attacker object
     extra_modifiers: int,
     combat_interaction_factory: Callable[[], Interaction] | None,
     vitals: CharacterVitals,
@@ -818,6 +846,8 @@ def _process_wound_tier(  # noqa: PLR0913
         extra_modifiers=extra_modifiers + saves.wound,
         combat_interaction_factory=combat_interaction_factory,
         damage_dealt=damage_dealt,
+        damage_type=damage_type,
+        source_character=source_character,
     )
 
 
@@ -997,6 +1027,7 @@ def process_damage_consequences(  # noqa: PLR0913 - each param is a distinct sur
         result=result,
         damage_dealt=damage_dealt,
         damage_type=damage_type,
+        source_character=source_character,
         extra_modifiers=extra_modifiers,
         combat_interaction_factory=combat_interaction_factory,
         vitals=vitals,

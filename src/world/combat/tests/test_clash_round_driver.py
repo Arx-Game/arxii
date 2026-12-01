@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from decimal import Decimal
 from unittest.mock import patch
 
 from django.test import TestCase
@@ -34,20 +33,10 @@ from world.combat.types import (
     ClashRoundResult,
     PreparedClashContribution,
 )
-from world.magic.constants import (
-    AffinityInteractionAggressor,
-    AffinityInteractionKind,
-    ResonanceValence,
-)
 from world.magic.factories import (
-    AffinityFactory,
-    AffinityInteractionFactory,
     CharacterAnimaFactory,
-    GiftFactory,
-    ResonanceFactory,
     TechniqueFactory,
 )
-from world.magic.models.resonance_environment import AffinityInteraction
 from world.mechanics.factories import CharacterEngagementFactory, PropertyFactory
 from world.mechanics.models import ObjectProperty
 from world.traits.factories import CheckOutcomeFactory
@@ -341,73 +330,6 @@ class RunClashRoundTests(TestCase):
             ).exists(),
             "ADD_PROPERTY effect from per-round pool must be applied to NPC ObjectDB",
         )
-
-    # -------------------------------------------------------------------------
-    # 6. Affinity tilt is threaded through
-    # -------------------------------------------------------------------------
-
-    def test_affinity_tilt_threaded_through(self) -> None:
-        """OPPOSED affinity matchup → progress_delta differs from no-tilt base.
-
-        We set up CASTER-aggressor OPPOSED interaction (positive tilt) and compare:
-        - No tilt: forced success → delta_success from config.
-        - With tilt: extra modifier added to check; same forced outcome, same
-          delta, but the *modifier path* exercised is the extra one.
-
-        Because we force the outcome, both runs produce the same delta.  The
-        test instead verifies that the tilt modifier is non-zero (computed
-        correctly) and that run_clash_round returns a valid result (i.e., the
-        code path that threads the tilt through does not crash).
-        """
-        AffinityInteraction.objects.clear_cache()
-
-        tech_affinity = AffinityFactory()
-        npc_affinity = AffinityFactory()
-
-        resonance = ResonanceFactory(affinity=tech_affinity)
-        gift = GiftFactory()
-        gift.resonances.add(resonance)
-        technique = TechniqueFactory(
-            gift=gift,
-            intensity=4,  # power=4 → round(4 * quality * 0.5) >= 1 for any non-zero quality
-            anima_cost=3,
-            action_template=ActionTemplateFactory(check_type=self.check_type),
-        )
-
-        AffinityInteractionFactory(
-            source_affinity=tech_affinity,
-            environment_affinity=npc_affinity,
-            valence=ResonanceValence.OPPOSED,
-            kind=AffinityInteractionKind.REJECT,
-            aggressor=AffinityInteractionAggressor.CASTER,
-            severity_multiplier=Decimal("4.00"),
-        )
-        AffinityInteraction.objects.clear_cache()
-
-        clash = ClashFactory(progress=0, pc_win_threshold=20, npc_win_threshold=20)
-        sheet = self._make_character()
-
-        contribution = PreparedClashContribution(
-            character_sheet=sheet,
-            action_slot="FOCUSED",
-            technique=technique,
-            strain_commitment=0,
-            npc_attack_affinity=npc_affinity,
-        )
-
-        with force_check_outcome(self.outcome_success):
-            result = run_clash_round(
-                clash=clash,
-                round_number=1,
-                pc_contributions=[contribution],
-                config_clash=self.config_clash,
-                config_strain=self.config_strain,
-            )
-
-        self.assertIsInstance(result, ClashRoundResult)
-        # One contribution was processed → meter moved by at least 1.
-        clash.refresh_from_db()
-        self.assertGreater(clash.progress, 0)
 
     # -------------------------------------------------------------------------
     # 7. Atomic: if resolve_clash raises, nothing persists

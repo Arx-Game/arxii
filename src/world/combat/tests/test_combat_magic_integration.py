@@ -321,9 +321,9 @@ class MishapTest(TestCase):
 
         original_mishap = svc_mod._resolve_mishap
 
-        def capturing_mishap(character, pool, check_result):
+        def capturing_mishap(character, pool, check_result, surplus=None):
             captured.append((character, pool, check_result))
-            return original_mishap(character, pool, check_result)
+            return original_mishap(character, pool, check_result, surplus)
 
         with (
             patch("world.combat.services.perform_check") as mock_perform,

@@ -166,30 +166,27 @@ class CastPullRequestSerializer(serializers.Serializer):
     )
 
 
-class CastPullWithBurnRequestSerializer(CastPullRequestSerializer):
-    """The cast endpoint's pull, which may also burn resonance for strain (#4736).
+class BurnPartRequestSerializer(serializers.Serializer):
+    """One resonance she burns into a cast, and how many points of it (#5347)."""
 
-    The burn lives inside the pull, so a burn without a pull cannot be sent.
+    resonance_id = serializers.IntegerField()
+    points = serializers.IntegerField(min_value=0, max_value=MAX_RESONANCE_BURN)
+
+
+class CastPullWithBurnRequestSerializer(CastPullRequestSerializer):
+    """The cast endpoint's pull, which may also burn resonance for strain (#4736, #5347).
+
+    The burn lives inside the pull, so a burn without a pull cannot be sent. It is a list
+    of parts, one per resonance, any resonance she holds, each named once.
     """
 
-    burn = serializers.IntegerField(
-        min_value=0, max_value=MAX_RESONANCE_BURN, required=False, default=0
-    )
-    burn_resonance_id = serializers.IntegerField(
-        required=False,
-        allow_null=True,
-        default=None,
-        help_text=(
-            "Which pulled resonance the burn comes from (#5066); needed only when the "
-            "pull's threads mix resonances."
-        ),
-    )
+    burn = BurnPartRequestSerializer(many=True, required=False, default=list)
 
 
 def _validate_pull_declaration(attrs: dict, *, hostile_check: bool = False) -> dict:
     """Resolve + validate a declared pull against the initiator's sheet.
 
-    Attaches resolved instances to attrs["pull"]["threads"|"burn_resonance"] so the
+    Attaches resolved instances to attrs["pull"]["threads"|"burn_parts"] so the
     view can build a CastPullDeclaration without re-querying. The threads may mix
     resonances; each is paid from its own (#5066). Affordability and
     anchor-involvement stay with spend_resonance_for_pull at charge time.
@@ -207,12 +204,15 @@ def _validate_pull_declaration(attrs: dict, *, hostile_check: bool = False) -> d
             require ``technique_id``. When False (social path), skip both.
 
     Raises:
-        serializers.ValidationError: On an ownership mismatch, a burn naming no pulled
-            resonance, unknown
-            technique, hostile technique (cast path only), or unknown persona.
+        serializers.ValidationError: On an ownership mismatch, a burn naming an unknown
+            or repeated resonance, unknown technique, hostile technique (cast path only), or
+            unknown persona.
     """
     from world.combat.pull_helpers import build_cast_pull_declaration  # noqa: PLC0415
-    from world.magic.exceptions import InvalidImbueAmount  # noqa: PLC0415
+    from world.magic.exceptions import (  # noqa: PLC0415
+        InvalidImbueAmount,
+        ResonanceBurnInvalid,
+    )
     from world.scenes.models import Persona  # noqa: PLC0415
 
     pull = attrs["pull"]
@@ -238,16 +238,15 @@ def _validate_pull_declaration(attrs: dict, *, hostile_check: bool = False) -> d
             persona.character_sheet_id,
             tier=pull["tier"],
             thread_ids=pull["thread_ids"],
-            burn=pull.get("burn", 0),
-            burn_resonance_id=pull.get("burn_resonance_id"),
+            burn=tuple((part["resonance_id"], part["points"]) for part in pull.get("burn", ())),
             payer_ids=pull.get("payers"),
         )
-    except InvalidImbueAmount as exc:
+    except (InvalidImbueAmount, ResonanceBurnInvalid) as exc:
         raise serializers.ValidationError({"pull": exc.user_message}) from exc
 
     pull["threads"] = list(declaration.threads)
     pull["payer_map"] = dict(declaration.payers)
-    pull["burn_resonance"] = declaration.burned_resonance if declaration.burn else None
+    pull["burn_parts"] = declaration.burn_parts
     return attrs
 
 
@@ -852,6 +851,13 @@ class SubstanceCallUpSerializer(serializers.Serializer):
     blocked = serializers.CharField(help_text="Why nothing was called up: no_place, or blank.")
 
 
+class PowerPartSerializer(serializers.Serializer):
+    """One row of a finished cast's power: the part's name and the power it added (#5347)."""
+
+    label = serializers.CharField()
+    value = serializers.IntegerField()
+
+
 class PlaceLineSerializer(serializers.Serializer):
     """One line a caster reads about a place, and how the cast card draws it (#3771)."""
 
@@ -878,6 +884,50 @@ class TechniqueResultSerializer(serializers.Serializer):
     # same one telnet prints (empty when every worth is 100, and for anyone but the caster's
     # player).
     worth_line = serializers.SerializerMethodField()
+    # #5347: the sentences about the Abyss past the safe amount, the same ones telnet prints
+    # (empty when the cast had no surplus, and for anyone but the caster's own player).
+    containment_lines = serializers.SerializerMethodField()
+    # #5347: the outcome tier the containment roll landed in ("Partial Success"), empty when
+    # the cast made no containment roll and for anyone but the caster's own player; telnet
+    # prints it as "Containment roll: <tier>."
+    containment_outcome = serializers.SerializerMethodField()
+    # #5347: the cast's power as rows ("Technique 18", "Pull +4", "Burned Cruelty +10",
+    # "Abyssal edge +3") and their total, empty for anyone but the caster's own player; telnet
+    # prints one line for each with the containment sentences.
+    power_parts = serializers.SerializerMethodField()
+    power_total = serializers.SerializerMethodField()
+
+    @extend_schema_field(PowerPartSerializer(many=True))
+    def get_power_parts(self, obj: object) -> list[dict[str, Any]]:
+        from world.magic.types import TechniqueUseResult  # noqa: PLC0415
+
+        if not isinstance(obj, TechniqueUseResult) or not self._reads_as_caster():
+            return []
+        return [PowerPartSerializer(part).data for part in obj.power_parts]
+
+    @extend_schema_field(serializers.IntegerField())
+    def get_power_total(self, obj: object) -> int:
+        from world.magic.types import TechniqueUseResult  # noqa: PLC0415
+
+        if not isinstance(obj, TechniqueUseResult) or not self._reads_as_caster():
+            return 0
+        return obj.power_total
+
+    @extend_schema_field(serializers.CharField())
+    def get_containment_outcome(self, obj: object) -> str:
+        from world.magic.types import TechniqueUseResult  # noqa: PLC0415
+
+        if not isinstance(obj, TechniqueUseResult) or not self._reads_as_caster():
+            return ""
+        return obj.containment_outcome
+
+    @extend_schema_field(serializers.ListField(child=serializers.CharField()))
+    def get_containment_lines(self, obj: object) -> list[str]:
+        from world.magic.types import TechniqueUseResult  # noqa: PLC0415
+
+        if not isinstance(obj, TechniqueUseResult) or not self._reads_as_caster():
+            return []
+        return list(obj.containment_lines)
 
     @extend_schema_field(serializers.CharField())
     def get_worth_line(self, obj: object) -> str:
@@ -908,11 +958,13 @@ class TechniqueResultSerializer(serializers.Serializer):
         return [PlaceLineSerializer(line).data for line in lines]
 
     def _reads_as_caster(self) -> bool:
-        """Whether this payload goes to the caster's own player (#3771).
+        """Whether this payload goes to the caster's own player (#3771, #5347).
 
-        A cast another character accepts resolves on their request, and what the caster is
-        told about their own cast is not theirs to read. With no ``action_request`` in the
-        context the payload answers the caster's own cast.
+        The one caster check for every caster-only field (place lines, worth, focus, the
+        Abyss's containment and the power rows). A cast another character accepts resolves
+        on their request and carries the ``action_request``: only the initiator's player,
+        read through the roster tenure, reads what the caster is told. With no
+        ``action_request`` in the context the payload answers the caster's own cast.
         """
         action_request = self.context.get("action_request")
         if action_request is None:

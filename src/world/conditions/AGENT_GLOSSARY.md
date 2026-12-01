@@ -16,7 +16,7 @@ _Avoid_: phase, level, step
 A boolean on `ConditionCategory`: the character may shake the category's conditions off herself with `breakfree` (and be helped by `rally`) without them altering her behaviour. Resonance Conflict's category sets it. Separate from `alters_behavior`, which drives `in_control`, consent and form revert. Read through `breakable_condition_filter()`.
 
 **alters_behavior**:
-A boolean flag on `ConditionCategory` marking conditions that change how a character BEHAVES (compulsion, charm, fear, rage) rather than only their capabilities or stats. It is the consent gate: a behavior-altering effect on another PC requires that PC's consent; pure capability/stat effects do not. The canonical behavior-altering category is `Control`, seeded with `alters_behavior=True`, and the fury `Berserk` condition belongs to it. Distinct from `sets_allegiance` (below): `alters_behavior` is the PC-consent gate and is never read to derive an NPC's side; before #4091 a name match stood in for the allegiance read, which `sets_allegiance` replaced.
+A boolean flag on `ConditionCategory` marking conditions that change how a character BEHAVES (compulsion, charm, fear, rage) rather than only their capabilities or stats. It is the consent gate: a behavior-altering effect on another PC requires that PC's consent; pure capability/stat effects do not. Every behavior-altering condition a cast lands, whether a vow perk's, the technique's own or the caster's signature's, is a **Nudge** that takes its consent after the cast, and the cast never waits for it (#5347, ADR-5347-C). The canonical behavior-altering category is `Control`, seeded with `alters_behavior=True`, and the fury `Berserk` condition belongs to it. Distinct from `sets_allegiance` (below): `alters_behavior` is the PC-consent gate and is never read to derive an NPC's side; before #4091 a name match stood in for the allegiance read, which `sets_allegiance` replaced.
 _Avoid_: is_mental, is_control, hostile (the flag is about behavior-change, not harm)
 
 **sets_allegiance / Hold strength** (#4091, ADR-4091):
@@ -204,8 +204,7 @@ form. The moon is one trigger row, never a special case. _Avoid_: moon check, ra
 loss-of-control event.
 
 **Compulsion** (`Compulsion`, #4802):
-An authored block on a condition in an `alters_behavior` category: what it wants (today,
-attacking an opponent), the roll to go against it, the actions it forbids with each one's extra
+An authored block on a condition in an `alters_behavior` category: what it wants (attacking an opponent, or, since #5347, working a resonance into her magic: `CompulsionWant`), the roll to go against it, the actions it forbids with each one's extra
 difficulty, and a `CompulsionResistBand` per roll outcome (acts freely, acts strained, the
 compulsion acts). It never refuses an action: anything other than what it wants rolls the
 resist check. NPCs never roll. Not the corruption **Compulsion** of `world/magic/AGENT_GLOSSARY.md`
@@ -213,7 +212,42 @@ resist check. NPCs never roll. Not the corruption **Compulsion** of `world/magic
 reads this model. _Avoid_: lock, forced action, declaration lock, mind control
 (that is the condition, not the compulsion).
 
+**Nudge** (#5347, ADR-5347-C):
+A condition in an `alters_behavior` category that a cast offers its target: a healer's vow perk riding a heal, a charm technique's own condition, or the caster's signature bonus. The rest of the cast lands at once; the nudge waits for the target to accept or decline it. The offer line names which part of the cast offers it (`NudgeSource`: technique, signature or vow). _Avoid_: consent request (that is a `SceneActionRequest` waiting for its target).
+
+**Held nudge** (`ConditionInstance.awaiting_consent`, #5347):
+A **Nudge** that has been applied to another player character and is held suppressed until she answers. Accepting lifts the hold, and declining removes the row and keeps the rest of the cast, a heal included. A nudge on an NPC, or on the caster herself, is never held.
+
 **Band** (`ControlLossBand`, `CompulsionResistBand`, #4802):
 One row per check outcome saying what that outcome does. A better outcome may never be worse for
 the character. Same idea as the surge `DegreeBand` in the combat glossary. _Avoid_: tier,
 result table.
+
+**Struggle meter** (#5353, ADR-5347-E):
+A condition's own severity, read as how hard it grips her. Break Free, a Rally and treatment
+move it down by amounts staff author, a worsening result moves it up, and at zero she is free.
+The web card draws it as a bar against `severity_scale`; telnet states it after each struggle.
+_Avoid_: grip points, hold meter, a second meter beside severity.
+
+**Struggle roll** (#5353, #5354):
+A roll she makes against a condition, or a friend makes for her: Break Free, Rally, the resist
+as a condition is laid, a pact's resist, feeding restraint and a Compulsion's resist. Each
+passes `struggle_situation`, so vow perks reach it, and each turns its outcome into an effect
+through a row staff author per outcome (`BreakFreeOutcomeAward`, `RallyOutcomeAward`,
+`ApplicationResistAward`, `FeedingRestraintAward`, or the condition's own **Struggle band**).
+_Avoid_: resist roll (for the whole family), save.
+
+**Struggle band** (`ConditionStruggleBand`, #5347, ADR-5347-G):
+One condition's own row for one struggle outcome: what Break Free at that outcome does to it, and
+the share of her burn reach a failed resist forces into a cast (for a resonance Compulsion on the
+condition, or a corrupting place condition at its second stage). Read before the general rows; a
+place condition with none eases only on a Critical Success or a Rally. _Avoid_: compulsion band
+(for these columns), place table.
+
+**Rally** (#2706, #2015, #5353, ADR-5347-D):
+The one action by which a friend helps her against what grips her, in a scene or a fight. One
+roll, one row per outcome; in a fight it is the round's action and also inspires, surges and
+steadies her; outside a fight it rolls at once, once a scene round or else once a minute per
+condition (`last_rally_attempt_at`). One Rally eases every hold on her (#5347), a place condition
+by one level. _Avoid_: combat rally,
+scene rally (as two things), steady plan.

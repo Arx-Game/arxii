@@ -123,10 +123,18 @@ function answerFor(url: string, veilBalance = 20): unknown {
         id: 1,
         resonance: 5,
         resonance_name: 'Veil',
+        resonance_detail: { affinity_name: 'Primal' },
         balance: veilBalance,
         lifetime_earned: 40,
       },
-      { id: 2, resonance: 6, resonance_name: 'Ember', balance: 20, lifetime_earned: 40 },
+      {
+        id: 2,
+        resonance: 6,
+        resonance_name: 'Ember',
+        resonance_detail: { affinity_name: 'Primal' },
+        balance: 20,
+        lifetime_earned: 40,
+      },
     ];
   }
   if (url.includes('/threads/')) return { count: 1, results: [THREAD] };

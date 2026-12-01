@@ -47,12 +47,15 @@ class KindlingEvidence:
     ``bond_tier`` and ``severity`` are 0 when the evidence has none; a strength tier is
     reached through them only where its own reach column is above 0. ``rank`` is a strength
     rank the evidence names outright (a charged place's step, #3771), 0 when it names none.
-    ``reason`` is the line a player reads.
+    ``reason`` is the line a player reads. ``resonance_ids`` are the resonances of the thread
+    that made a thread-mode situation hold (#5347); a row for such a situation kindles exactly
+    these.
     """
 
     reason: str
     bond_tier: int = 0
     severity: int = 0
+    resonance_ids: tuple[int, ...] = ()
     rank: int = 0
 
 

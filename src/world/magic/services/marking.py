@@ -32,6 +32,7 @@ from world.magic.models import (
     ResonanceGrant,
     WeeklyMarkReturn,
 )
+from world.magic.services.earn_scaling import scale_earned_gain
 from world.magic.services.gain_fatigue import (
     charge_gain_fatigue,
     gain_fatigue_payer,
@@ -332,11 +333,11 @@ def record_pending_mark(
     )
 
 
-def _full_size(resonance: Resonance, asked: int, bonus_percent: int) -> int:
-    """What a gain of ``asked`` would have been after the affinity's earn rate and the bonus
-    percent, the two steps ``grant_resonance`` applies, so a shrunk gain can say what it was
+def _full_size(sheet: CharacterSheet, resonance: Resonance, asked: int, bonus_percent: int) -> int:
+    """What a gain of ``asked`` would have been after the earn rate, her aura's crowding and the
+    bonus percent, the steps ``grant_resonance`` applies, so a shrunk gain can say what it was
     cut from."""
-    scaled = max(asked * resonance.affinity.earn_rate_percent // 100, 1)
+    scaled = scale_earned_gain(sheet, resonance, asked)
     return scaled + scaled * bonus_percent // 100
 
 
@@ -363,7 +364,7 @@ def _paid_line(  # noqa: PLR0913 - the sheet, what was marked, what it paid and 
     grew = f"Your {resonance.name} grows by {grant.amount}"
     parts = [f"You {verb}." if verb else ""]
     if charge.shrunk:
-        full = _full_size(resonance, asked, grant.bonus_percent)
+        full = _full_size(sheet, resonance, asked, grant.bonus_percent)
         grew += f" instead of {full}, {shrink_reason(charge, sheet)}"
     if charge.payer is not None and charge.payer.pk == sheet.pk and charge.charged > 0:
         grew += ", and you are wearier"

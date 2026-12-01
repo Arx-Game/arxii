@@ -159,7 +159,7 @@ class CmdDeclareTechniqueTests(TestCase):
 
 
 class CmdDeclareTechniquePullParseTests(TestCase):
-    """Tests for pull=/resonance=/tier= parsing and resolution in CmdDeclareTechnique (#1455).
+    """Tests for pull=/tier= parsing and resolution in CmdDeclareTechnique (#1455).
 
     Uses setUpTestData for ORM objects (Thread, Resonance) since these are
     plain Django models with no Evennia ObjectDB dependency.
@@ -186,35 +186,30 @@ class CmdDeclareTechniquePullParseTests(TestCase):
     # -------------------------------------------------------------------------
 
     def test_pull_keyword_parsed_into_state(self) -> None:
-        """_parse_args caches pull thread string and resonance string."""
-        cmd = self._make_cmd(f"Firebolt pull={self.thread.name} resonance={self.resonance.name}")
+        """_parse_args caches the pull thread string and tier."""
+        cmd = self._make_cmd(f"Firebolt pull={self.thread.name}")
         with patch.object(cmd, "_resolve_technique_id", return_value=1):
             cmd.resolve_action_ref()
         self.assertEqual(cmd._pull_thread_str, self.thread.name)
-        self.assertEqual(cmd._pull_resonance_str, self.resonance.name)
         self.assertEqual(cmd._pull_tier, 1)
 
     def test_tier_keyword_parsed_correctly(self) -> None:
         """tier=2 is stored on the command after _parse_args."""
-        cmd = self._make_cmd(
-            f"Firebolt pull={self.thread.name} resonance={self.resonance.name} tier=2"
-        )
+        cmd = self._make_cmd(f"Firebolt pull={self.thread.name} tier=2")
         with patch.object(cmd, "_resolve_technique_id", return_value=1):
             cmd.resolve_action_ref()
         self.assertEqual(cmd._pull_tier, 2)
 
     def test_invalid_tier_raises(self) -> None:
         """tier=5 must raise CommandError."""
-        cmd = self._make_cmd(
-            f"Firebolt pull={self.thread.name} resonance={self.resonance.name} tier=5"
-        )
+        cmd = self._make_cmd(f"Firebolt pull={self.thread.name} tier=5")
         with patch.object(cmd, "_resolve_technique_id", return_value=1):
             with self.assertRaises(CommandError):
                 cmd.resolve_action_ref()
 
     def test_pull_needs_no_resonance(self) -> None:
         """pull= alone resolves: a pull may mix resonances, each thread paid from its own
-        (#5066); resonance= only names which resonance a burn comes from."""
+        (#5066)."""
         cmd = self._make_cmd(f"Firebolt pull={self.thread.name}")
         with (
             patch.object(cmd, "_resolve_technique_id", return_value=1),
@@ -237,9 +232,7 @@ class CmdDeclareTechniquePullParseTests(TestCase):
 
     def test_resolve_action_args_includes_cast_pull(self) -> None:
         """resolve_action_args includes cast_pull=CastPullDeclaration when pull= is given."""
-        cmd = self._make_cmd(
-            f"Firebolt pull={self.thread.name} resonance={self.resonance.name} tier=1"
-        )
+        cmd = self._make_cmd(f"Firebolt pull={self.thread.name} tier=1")
         with (
             patch.object(cmd, "_resolve_technique_id", return_value=1),
             patch.object(cmd, "_combat_participant_or_none", return_value=None),
@@ -264,20 +257,9 @@ class CmdDeclareTechniquePullParseTests(TestCase):
             kwargs = cmd.resolve_action_args()
         self.assertNotIn("cast_pull", kwargs)
 
-    def test_unknown_resonance_raises(self) -> None:
-        """pull= with an unknown resonance name raises CommandError."""
-        cmd = self._make_cmd(f"Firebolt pull={self.thread.name} resonance=NoSuchResonanceXXX")
-        with (
-            patch.object(cmd, "_resolve_technique_id", return_value=1),
-            patch.object(cmd, "_combat_participant_or_none", return_value=None),
-        ):
-            cmd.resolve_action_ref()
-            with self.assertRaises(CommandError):
-                cmd.resolve_action_args()
-
     def test_unknown_thread_raises(self) -> None:
         """pull= with a thread name that doesn't exist for the caster raises CommandError."""
-        cmd = self._make_cmd(f"Firebolt pull=NoSuchThreadXXX resonance={self.resonance.name}")
+        cmd = self._make_cmd("Firebolt pull=NoSuchThreadXXX")
         with (
             patch.object(cmd, "_resolve_technique_id", return_value=1),
             patch.object(cmd, "_combat_participant_or_none", return_value=None),
@@ -287,10 +269,8 @@ class CmdDeclareTechniquePullParseTests(TestCase):
                 cmd.resolve_action_args()
 
     def test_pull_keywords_order_independent(self) -> None:
-        """resonance= tier= pull= in any order resolves correctly."""
-        cmd = self._make_cmd(
-            f"Firebolt resonance={self.resonance.name} tier=2 pull={self.thread.name}"
-        )
+        """tier= and pull= in either order resolve correctly."""
+        cmd = self._make_cmd(f"Firebolt tier=2 pull={self.thread.name}")
         with (
             patch.object(cmd, "_resolve_technique_id", return_value=1),
             patch.object(cmd, "_combat_participant_or_none", return_value=None),
@@ -302,9 +282,7 @@ class CmdDeclareTechniquePullParseTests(TestCase):
 
     def test_pull_coexists_with_effort_and_target(self) -> None:
         """pull= coexists with effort= and at <target> without interfering."""
-        cmd = self._make_cmd(
-            f"Firebolt at Aria pull={self.thread.name} resonance={self.resonance.name} effort=high"
-        )
+        cmd = self._make_cmd(f"Firebolt at Aria pull={self.thread.name} effort=high")
         with (
             patch.object(cmd, "_resolve_technique_id", return_value=1),
             patch.object(cmd, "_combat_participant_or_none", return_value=None),
@@ -316,17 +294,12 @@ class CmdDeclareTechniquePullParseTests(TestCase):
         self.assertEqual(kwargs.get("target_persona_id"), 99)
         self.assertIn("cast_pull", kwargs)
 
-    def test_pull_effort_order_independent_effort_between_pull_and_resonance(self) -> None:
-        """effort= between pull= and resonance= must not drop resonance= (#1455).
+    def test_pull_effort_order_independent_effort_between_pull_and_tier(self) -> None:
+        """effort= between pull= and tier= must not drop tier= (#1455).
 
-        Previously _parse_args split on effort= first, discarding everything after it
-        (including resonance=).  This test was RED before the fix (CommandError:
-        pull= requires resonance=) and GREEN after.
+        Previously _parse_args split on effort= first, discarding everything after it.
         """
-        # effort= sits between pull= and resonance=
-        cmd = self._make_cmd(
-            f"Firebolt pull={self.thread.name} effort=high resonance={self.resonance.name}"
-        )
+        cmd = self._make_cmd(f"Firebolt pull={self.thread.name} effort=high tier=2")
         with (
             patch.object(cmd, "_resolve_technique_id", return_value=1),
             patch.object(cmd, "_combat_participant_or_none", return_value=None),
@@ -340,10 +313,8 @@ class CmdDeclareTechniquePullParseTests(TestCase):
         self.assertEqual(pull.threads[0], self.thread)
 
     def test_pull_effort_order_independent_effort_before_pull(self) -> None:
-        """effort= before pull= and resonance= must resolve correctly (#1455)."""
-        cmd = self._make_cmd(
-            f"Firebolt effort=high pull={self.thread.name} resonance={self.resonance.name}"
-        )
+        """effort= before pull= must resolve correctly (#1455)."""
+        cmd = self._make_cmd(f"Firebolt effort=high pull={self.thread.name}")
         with (
             patch.object(cmd, "_resolve_technique_id", return_value=1),
             patch.object(cmd, "_combat_participant_or_none", return_value=None),

@@ -225,7 +225,7 @@ class TheBonusGrowsWithThePrimumHere(_FireField):
 
         result = self.cast()
 
-        self.assertEqual(self.primum_lines(result), {"Surroundings: fire": 2})
+        self.assertEqual(self.primum_lines(result), {"Fire here": 2})
         self.assertIsNone(result["technique_result"]["substance_call_up"])
         self.assertEqual(self.called_up(), [])
 
@@ -234,9 +234,9 @@ class TheBonusGrowsWithThePrimumHere(_FireField):
 
         lines = self.primum_lines(self.cast())
 
-        self.assertEqual(lines, {"Surroundings: fire": power_for_points(10)})
-        self.assertEqual(lines["Surroundings: fire"], 8)
-        self.assertGreater(lines["Surroundings: fire"], 2)
+        self.assertEqual(lines, {"Fire here": power_for_points(10)})
+        self.assertEqual(lines["Fire here"], 8)
+        self.assertGreater(lines["Fire here"], 2)
 
     def test_two_sources_taper_and_cap(self) -> None:
         self.stock(self.substance, 10)  # Some: 4 points
@@ -256,7 +256,7 @@ class TheBonusGrowsWithThePrimumHere(_FireField):
         lines = self.primum_lines(self.cast())
 
         # 8 points reach 6 on the curve, less than twice the 4 that one source gives.
-        self.assertEqual(lines, {"Surroundings: fire": 3, "Ash brand (fire)": 3})
+        self.assertEqual(lines, {"Fire here": 3, "Ash brand (fire)": 3})
         self.assertEqual(sum(lines.values()), power_for_points(8))
         # The taper bites here (8 points give 6), so the card says each extra source adds less.
         self.assertIn(
@@ -313,9 +313,7 @@ class AnOpposedSubstanceWorksAgainstHer(_IceField):
         lines = self.primum_lines(self.cast())
 
         # Her cast called ice up to Trace (+2); the fire takes 4 away; together -2.
-        self.assertEqual(
-            lines, {"Surroundings: ice": 2, "Something here works against your ice": -4}
-        )
+        self.assertEqual(lines, {"Ice here": 2, "Something here works against your ice": -4})
 
         PrimumCallUp.objects.filter(caster=self.sheet).delete()
         self.profile.primum.filter(substance=self.fire).delete()
@@ -427,7 +425,7 @@ class CallingUp(_FireField):
             result["technique_result"]["substance_call_up"],
             {"label": "fire", "anima": 0, "blocked": ""},
         )
-        self.assertEqual(self.primum_lines(result), {"Surroundings: fire": 2})
+        self.assertEqual(self.primum_lines(result), {"Fire here": 2})
         self.assertEqual(self.called_up(), [1])
         self.assertTold(self.tomas, MANIFEST)
 

@@ -186,15 +186,20 @@ Predicates and reads used by other apps:
   `mutual_hostile_expression(viewer_sheet_id, other_ref="author_id")` (the annotatable form),
   `known_label_q(source_id, target_ref=None, type_ref=None, *, awareness=KNOWN_AWARENESS)` —
   the one SQL spelling of "a label the other side may see, under a still-open tenure".
+- `bond_depths(helpers, helped, *, fuels_escalation_only=False)` and `bond_depth(helper,
+  helped)` (#5354, ADR-5347-F) — **the one bond measure every kind of help reads**: the
+  helper's active side's added depth toward the one she helps. Fight escalation (through
+  `qualifying_bond_depths`), treatment (`TreatmentTemplate.bonus_per_bond_depth`), Rally and
+  its steadying, and the kindling anchor read all call it; `tier_reached_at_depth(depth)`
+  turns a depth into the tier it reaches. A Sineater's resistance reads lifetime helped
+  instead.
 - `bond_combat_bonus(sheet, encounter)`, `bond_bonus(actor, protected)`,
   `soul_tether_active(a_sheet, b_sheet)`, `relationship_gated_contributions`,
   `get_growth_config()`, `get_bond_combat_config()`, `companion_target_error`.
 - `helpers.get_relationship_tier(character_a, character_b)` — the lower claimed tier of a
   **mutual TEACHING-family** tie, else 0. Training's mentor multiplier (`(tier + 1)`) is its
   only consumer, and the mutual-Teaching narrowing is the point: it rewards a real
-  mentorship. Anything wanting plain bond strength reads the side's own `tier` directly
-  instead (kindled resonances do: `thread_anchor_evidence` in
-  `world/magic/services/kindling.py` reads the thread side's own `tier`).
+  mentorship. Anything wanting plain bond strength reads `bond_depth` (#5354).
 
 Per-audience reads live in `reads.py`, never in `services.py`: `tie_audience`,
 `third_party_can_see` / `has_open_public_label`, `visible_labels`, `label_payload`,
@@ -267,8 +272,8 @@ Both surfaces converge on `actions/definitions/relationships.py` — `declare_la
 - **Training** (`world/skills/services.py`) — the mentor multiplier is
   `get_relationship_tier(character, mentor) + 1` (a mutual Mentor/Student tie).
 - **Kindled resonances** (`world/magic/services/kindling.py`) — `thread_anchor_evidence` reads the
-  claimed `tier` on the character's OWN side toward a thread anchor (the strength of a
-  thread-anchor kindling, #5124; it replaced Fury's `_bond_tier`), any
+  tier the character's OWN side's depth toward a thread anchor reaches (`bond_depth` then
+  `tier_reached_at_depth`, #5354; the strength of a thread-anchor kindling, #5124), any
   label and no reciprocity: a character can be provoked over someone who never declared
   anything back.
   Deliberately not `get_relationship_tier`, whose mutual-Teaching narrowing belongs to

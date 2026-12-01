@@ -12,6 +12,7 @@
 
 import { useEffect, useRef } from 'react';
 import { cn } from '@/lib/utils';
+import { kindledLabel, kindledWord } from '@/magic/kindled';
 import { useKindledResonances } from '@/magic/queries';
 import type { Impulse, KindledResonance } from '@/magic/types';
 
@@ -22,9 +23,9 @@ interface Props {
   refreshKey?: number | null;
 }
 
-/** "Kindled, blazing" when a situation kindles it (a strength word is always sent), else "Not kindled". */
+/** "Blazing" when a situation kindles it (a strength word is always sent), else "Not kindled". */
 function stateLabel(row: KindledResonance): string {
-  return row.strength_name ? `Kindled, ${row.strength_name.toLowerCase()}` : 'Not kindled';
+  return row.strength_name ? kindledWord(row.strength_name) : 'Not kindled';
 }
 
 function ResonanceRow({ row }: { row: KindledResonance }) {
@@ -49,6 +50,7 @@ function ResonanceRow({ row }: { row: KindledResonance }) {
               : 'text-muted-foreground'
           )}
           data-testid={`kindled-resonance-state-${row.id}`}
+          aria-label={row.strength_name ? kindledLabel(row.strength_name) : undefined}
         >
           {row.kindled && (
             <span

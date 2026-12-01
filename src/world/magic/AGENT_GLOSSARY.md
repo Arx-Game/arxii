@@ -20,7 +20,7 @@ _Avoid_: room, headroom, tolerance (the field name; players and staff read "rang
 How many percentage points a Primal character's own side may grow past its **Settled share** before she is **Unsettled**. Her own side is whichever of Celestial and Abyssal she leans to, the larger settled share of the two; growth on the opposite side is measured against the range of the affinity she leans to instead. Set once on `DriftConfig.own_side_tolerance_percent` (15 to start), not per affinity. A Primal character with no lean has no own side and keeps Primal's range for both. _Avoid_: room, headroom, own tolerance.
 
 **Worked in** (#5231):
-The one resonance a cast is made in, and the resonance its power and its corruption follow. `cast_resonance_for(character, technique, preferred)` finds it: the resonance the caster names, else a worn alternate self's, else the leading resonance of the Gift's thread, else the Gift's own first resonance when she has no thread on the Gift; a Gift with no resonance is worked in none. A named resonance with no row on the Gift's thread is refused before anything is charged ("That resonance is not part of this Gift's thread."), and a stored choice the thread has lost since falls back to the default and never refuses a round or a consent-gated cast. Choosing the base form does not change it: the form and the resonance are separate choices. _Avoid_: cast in (reads as a place), channelled; and do not say "the cast's resonance" when the thread's leading resonance is meant.
+The one resonance a cast is made in, and the resonance its power and its corruption follow. `cast_resonance_for(character, technique, preferred)` finds it: the resonance the caster names, else a worn alternate self's, else the leading resonance of the Gift's thread, else the Gift's own first resonance when she has no thread on the Gift; a Gift with no resonance is worked in none. A named resonance with no row on the Gift's thread is refused before anything is charged ("That resonance is not part of this Gift's thread."), and a stored choice the thread has lost since falls back to the default and never refuses a round or a risk-gated hostile cast. Choosing the base form does not change it: the form and the resonance are separate choices. _Avoid_: cast in (reads as a place), channelled; and do not say "the cast's resonance" when the thread's leading resonance is meant.
 
 **Reflection** (#5124):
 What a pose or a journal entry (White or Black) says it reflects on: one deed the character has not reflected on (a kindled deed, or, since #5177, a succumbing), the resonance that is unsettling them, or the **Mire** they carry for one Sinner (a **Burden reflection**), and what they do with it: **Embrace** or **Disown** a deed or the resonance, **Absolve**, **Condemn** or **Succumb** to a burden. Recorded with the writing (`record_reflection`), it changes nothing until a rite of settling carries it out; a deed is reflected on once, and a newer waiting reflection on the unsettling resonance or on a burden replaces the older. The room sees only the pose. _Avoid_: remorse, confession.
@@ -89,7 +89,7 @@ What happens when a **Succumb** leaves a Sineater's aura predominantly Abyssal (
 How a character's corruption shows from the stage `CorruptionConfig.intrusive_thoughts_stage`: the condition reads "Intrusive Thoughts: <resonance>" (display only, `corruption_display_name`; no template is renamed). When something the resonance cares about is present in a scene, the character is sent `Resonance.impulse_text` once. Nothing else happens, and the player chooses what the character does. Felt by a Sinner for their own corruption and by a Sineater for the **Mire** alike. _Avoid_: whispers, urge.
 
 **Compulsion** (corruption, #5177):
-The later impulse stage (`CorruptionConfig.compulsion_stage`): the corruption condition reads "Compulsion: <resonance>", and while something the resonance cares about is present, `CorruptionConfig.compulsion_condition` (staff author it with a scene duration and a check modifier that scales with severity) penalizes the character's rolls until her player marks a gain in that resonance in that scene (a **Mark**, or a kindled deed she chose from a mission option; `COMPULSION_INDULGING_SOURCES`; an Anima ritual does not lift it, and neither does merely acting on it), which lifts it, adds `compulsion_indulge_corruption` of corruption and, for a Sineater, adds to the Mire. A grant from another player, a GM or a cron, and succumbing to the Mire, do not lift it. Settling below the stage clears it. **Not the `Compulsion` model of `world/conditions/models.py`** (see that glossary's **Compulsion**: an authored block on a behavior-altering condition, with forbidden actions and resist bands). The two are told apart by the code path: the corruption Compulsion is `corruption_display_name`, `refresh_impulses` and `CorruptionConfig.compulsion_condition` in this app; the control-loss one is a `Compulsion` row in the conditions app. _Avoid_: possession, charm.
+The later impulse stage (`CorruptionConfig.compulsion_stage`): the corruption condition reads "Compulsion: <resonance>", and while something the resonance cares about is present, `CorruptionConfig.compulsion_condition` (staff author it with a scene duration and a check modifier that scales with severity) penalizes the character's rolls until her player marks a gain in that resonance in that scene (a **Mark**, or a kindled deed she chose from a mission option; `COMPULSION_INDULGING_SOURCES`; an Anima ritual does not lift it, and neither does merely acting on it), which lifts it, adds `compulsion_indulge_corruption` of corruption and, for a Sineater, adds to the Mire. A grant from another player, a GM or a cron, and succumbing to the Mire, do not lift it. Settling below the stage clears it. Since #5347 a Compulsion she broke free of is not laid again that scene (the **Fortified** scene record), and staff may author a `WORK_RESONANCE` Compulsion row on it so that a failed resist forces part of her burn into her next pulled cast (a **Forced burn**). **Not the `Compulsion` model of `world/conditions/models.py`** (see that glossary's **Compulsion**: an authored block on a behavior-altering condition, with forbidden actions and resist bands). The two are told apart by the code path: the corruption Compulsion is `corruption_display_name`, `refresh_impulses` and `CorruptionConfig.compulsion_condition` in this app; the control-loss one is a `Compulsion` row in the conditions app. _Avoid_: possession, charm.
 
 **Resonance Conflict**:
 The authored condition a failed focus check (`check_resonance_focus`) puts on a character for the template's duration (authored as the scene), designated by `DriftConfig.conflict_condition`; its own check modifier is the penalty. Her category is `self_shakeable`, never `alters_behavior`. She shakes it off with `breakfree`; others stir it up through authored social actions.
@@ -253,14 +253,38 @@ The magical strain a character accrues by casting while anima is depleted below 
 The condition where a cast's effective anima cost exceeds the available pool and the deficit is drawn from the caster's life force. Non-lethal encounters clamp cost to available anima instead.
 
 **Burn**:
-Resonance a character spends from the resonance of a thread she is pulling, on top of the pull's cost, to push a cast harder (#4736). Rolled on the strain check, the outcome tier's `StrainBurnReach` sets the share she reaches, and only that share is debited. Reached points become strain units at the resonance's affinity `burn_value`, joining the anima strain before the one diminishing curve. It exists only with a pull and strains only the action it was declared with.
+The word players read and type is **stoke** (owner ruling 2026-11-30): the web heads the panel "Stoke resonance" over rows named by resonance, the server says "You stoke" and telnet writes `stoke=<resonance>:<points>`; code, API keys and models keep "burn". Resonance a character spends on top of a pull's cost to push a cast harder (#4736). A burn is a list of parts, one per resonance she holds, a payer of the pull or not (#5347, ADR-5347-A; stored as `PullBurnPart`). Rolled once on the strain check, the outcome tier's `StrainBurnReach` sets the share of each part she reaches, and only that share is debited. Reached points become strain units at the resonance's affinity `burn_value`, joining the anima strain before the one diminishing curve. It exists only with a pull and strains only the action it was declared with.
 _Avoid_: overburn (that is the anima deficit), sacrifice.
 
 **Burn ceiling**:
-The most resonance a cast may burn: its runtime intensity times `StrainConfig.burn_per_intensity`, floored, and never more than the balance left after the pull's cost. The pull preview shows it.
+The most resonance a cast may burn in all: its runtime intensity times `StrainConfig.burn_per_intensity`, floored. The parts of a burn share it, and each part is also held to the balance left in its resonance after the pull's cost. The pull preview shows it.
 
 **Hasty fall**:
 A burn by a caster whose acting aura is dominantly Abyssal, of resonance from another affinity. The points convert at the Fall pair rate and are valued as Abyssal, and the corruption they cause is multiplied by `CorruptionConfig.hasty_fall_multiplier`.
+
+**Safe amount** (#5347, ADR-5347-A):
+How much of the Abyss a cast may burn without cost: the Abyss's share of everything imbued in the threads she pulled, applied to the points her burn reached, plus her spare control (control over intensity) at `StrainConfig.safe_burn_per_spare_control` a point. A thread tied to another character the same account plays does not count.
+
+**Surplus** (#5347, ADR-5347-A):
+The Abyssal points a burn reached past the **Safe amount**. It widens the mishap range, is contained by one roll and spreads as an **Infection**. A non-lethal combat encounter waives it. _Avoid_: overflow, overburn (that is the anima deficit).
+
+**Containment roll** (#5347, ADR-5347-A):
+The one roll a cast makes when it has a **Surplus**: the Soulfray resilience check plus her skill in the Abyss's affinity, with her control against her intensity as a modifier. The mishap draw and every Soulfray stage draw of the cast read it.
+
+**Infection** (#5347, ADR-5347-A):
+Where a **Surplus** spreads: into the threads she pulled, into her aura or into her corruption, as staff author on the mishap tier's pool and the Soulfray stage pools (`EffectType.INFECT_FROM_SURPLUS`). Threads and aura move resonance to its Abyssal counterpart at the authored Fall rate.
+
+**Forced burn** (#5347):
+The part of a burn a failed resist puts into a cast whether she meant it or not: a `WORK_RESONANCE` Compulsion's, into her next pulled cast, or a corrupting place's at its second stage, into any deliberate cast, in the place's own resonance (`from_place`: she need hold none of it and nothing is debited; ADR-5347-G). It is one more burn part, marked `forced`, all of a place's part past the safe amount. One resist roll decides a cast, and a place's and a Compulsion's shares add. _Avoid_: the Abyss added (the old power term), drawn Abyss.
+
+**Affinity edge** (#5347, ADR-5347-B):
+The power a part of a cast gains, or the modifier a defence roll carries, from its affinity beating the affinity of its target. Which affinity beats which is fixed in code (Celestial beats Abyssal, Abyssal beats Primal, Primal beats Celestial); its size is `AuraPowerConfig.affinity_edge_percent`. A heal measures against the affinity of the wound it mends. Not the GM's **Edge / Setback** in the combat glossary. _Avoid_: tilt, clash tilt (removed).
+
+**Thread-share kindling** (#5347):
+The free power every other kindled resonance on a pulled thread adds to the pull and to the cast, by its share of what is imbued in that thread. It costs no resonance and causes no corruption.
+
+**Crowded aura** (#5347):
+An aura whose share in an affinity is small, which slows gain in that affinity down to `Affinity.other_affinity_gain_floor_percent` of normal speed. Nothing is taken away; only what comes in is slowed.
 
 **Engagement share**:
 The percentage (`StrainConfig.engagement_share_percent`) of a cast's strain bonus that is also added to the caster's engagement intensity modifier, so strained intensity feeds back into her engagement.
@@ -425,7 +449,7 @@ A bond mechanic between two characters (a player's or an NPC a GM runs) whose tu
 One of the two roles in a Soul Tether bond: the participant who performs **Sineating** and carries what they take on as the **Mire**. The complementary role is the Sinner. A Sineater whose aura is predominantly Abyssal has fallen (**Fall of a Sineater**).
 
 **Sinner**:
-The other role in a Soul Tether bond: the character who accrues corruption from non-Celestial casting, whose Hollow absorbs some of it, and who asks the Sineater by pose to take on what they carry. A Sinner profits from every Sineating and gains when their Sineater **Succumbs**. _Avoid_: victim.
+The other role in a Soul Tether bond: the character who has some Abyss in her (an Abyssal share in her aura above 0, or corruption on any resonance, #5347) and accrues corruption from her casting, whose Hollow absorbs some of it, and who asks the Sineater by pose to take on what they carry. A Sinner profits from every Sineating and gains when their Sineater **Succumbs**. _Avoid_: victim.
 
 **Dramatic Moment**:
 A staff-tagged scene moment of an authored category that simultaneously grants a character Resonance and fires a renown award. Tags are immutable provenance records, capped per character per scene.
@@ -562,6 +586,14 @@ A damage-profile authored ramp (`AbstractDamageProfile
 TARGET's PRE-hit health runs low — `1 + multiplier * missing_health_fraction`,
 never computed off post-hit health (which would be self-referential). Strike-family
 techniques opt in; default 0 elsewhere.
+
+**Pull anchor refusal** (`pull_anchor_refusal`, #5347): why a thread may not be pulled for an
+action, as an `InapplicabilityReason` value, or None when it may. The pull panel
+(`compute_thread_applicability`) and the pull's commit (`_validate_pull_threads_for_commit`,
+which raises `ThreadNotInActionError` naming the same reason) both call it, against the context
+`cast_pull_action_context` builds for a scene cast, so the panel never offers a thread the cast
+refuses. _Avoid_: "anchor check" for the panel's own rules (Court and relationship stake), which
+are extra rules on top of this one.
 
 **Ambient Activation** (#2708, ADR-0169):
 The test for whether a thread contributes *passively* to a capability's power figure —
@@ -747,13 +779,13 @@ A place that holds at least the first Primum step of a substance (Trace), whethe
 One named step of how charged a room is (`ResonanceChargeStep`, ordered by `rank`; the starter names are the placeholders `<Charge Step 1>` to `<Charge Step 4>`). A room's charge reads as the highest step it reaches, and only a character who senses it (holds the resonance, or has sighted it with a Magesight check) is told the step's word, never a number. A step also says how hard the room is to resist, how strongly it kindles, what it adds to a visitor's share of the affinity and the severity a failed resist applies the pairing's **Harm condition** at; a blank effect is off. Staff own the rows; code compares only the rank. It is a separate table from the Primum steps, because a room's Primum and its resonance charge are separate scales. _Avoid_: charge band, level, tier (those name the Kindled and quality scales), intensity, aura strength.
 
 **Place condition** (#3771, ADR-3771-B):
-The ordinary two-stage condition a charged place lays on a character whose aura holds an affinity the place tests, named by the pairing (`AffinityInteraction.place_condition`). Its casting penalty counts only on that character's casts of that affinity. A deliberate cast makes the character resist it, a scene remembers the stage (`ScenePlaceStage`), and one event moves a character at most one level: second stage, first stage, **Fortified**. _Avoid_: arrival hindrance, curse, debuff aura, backfire (that is the older roll for a pairing with no place condition).
+The ordinary two-stage condition a charged place lays on a character whose aura holds an affinity the place tests, named by the pairing (`AffinityInteraction.place_condition`). Its casting penalty counts only on that character's casts of that affinity. A deliberate cast makes the character resist it, a scene remembers the stage (`SceneConditionStage`), and one event moves a character at most one level: second stage, first stage, **Fortified**. _Avoid_: arrival hindrance, curse, debuff aura, backfire (that is the older roll for a pairing with no place condition).
 
 **Harm condition** (#3771, ADR-3771-F):
 The Until Used condition a pairing names (`AffinityInteraction.harm_condition`) and a failed second-stage resist applies, at the charge step's harm severity, when the pairing does not corrupt. Its staff-written Condition Applied trigger calls `deal_condition_harm`, which spends it and deals that severity as damage that never kills. A pairing with none harms nobody. _Avoid_: harm damage type, place damage, damage-over-time.
 
 **Fortified** (#3771, ADR-3771-B):
-The earned state in which a place no longer tests a character for one affinity, carried as the pairing's `fortified_condition`. A character reaches it only one level at a time from the first stage, only while a scene runs, and keeps it until that scene ends, including after leaving and returning. No technique grants it. _Avoid_: immune (as a standing trait), resisted, cleansed.
+The earned state in which a place no longer tests a character for one affinity, carried as the pairing's `fortified_condition`. A character reaches it only one level at a time from the first stage, only while a scene runs, and keeps it until that scene ends, including after leaving and returning. No technique grants it. Its Fortified row in `SceneConditionStage` is the one record that she shook an effect off for the rest of the scene: breaking free of a Compulsion writes the same row (#5347, ADR-5347-G). _Avoid_: immune (as a standing trait), resisted, cleansed.
 
 **Kind of source** (#3771, ADR-3771-C):
 Which sort of thing a kindling comes from: yourself, people, place, story (`KindlingKind`, read from the situation), a Rally or a GM (`Kindling.source`). The strongest of each kind counts and the kinds add, so thirty frightened people are one kind and a frightened person in a charged room is two. _Avoid_: stack, source type, category.

@@ -11,8 +11,8 @@ unconfigured so the term is opt-in for staff.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
@@ -22,6 +22,7 @@ from world.magic.services.resonance_checks import FULL_WORTH_PERCENT
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.magic.models import (
+        Affinity,
         AuraPowerConfig,
         CovenantRoleBlendConfig,
         KindledStrengthTier,
@@ -30,8 +31,10 @@ if TYPE_CHECKING:
         Technique,
         Thread,
     )
+    from world.magic.services.edges import EdgeLine, EdgePart
     from world.magic.types.kindling import KindledResonance
     from world.magic.types.personalization import PricePayment
+    from world.missions.models import MissionInstance
 
 
 @dataclass(frozen=True)
@@ -95,6 +98,21 @@ class PowerTermContext:
     #: rolled once by ``use_technique``. 100 = full strength: a preview, and every cast that
     #: neither pulls nor is kindled, never rolls.
     resonance_worth_percent: int = 100
+    #: The threads this cast pulls (#5347), so every other kindled resonance on them adds its
+    #: power by its share of the thread. Empty = no pull, which adds nothing beyond the cast
+    #: resonance's own. ``use_technique`` passes it from the cast's pulled threads.
+    pulled_threads: tuple[Thread, ...] = ()
+    #: The cast's edge inputs (#5347): its power split by affinity, what it is measured against,
+    #: the worth rolled for each edged affinity and the target's skill that shrinks a hostile
+    #: edge. Empty = no edge. ``use_technique`` builds them; a preview rolls nothing.
+    edge_parts: tuple[EdgePart, ...] = ()
+    edge_target_affinity: Affinity | None = None
+    edge_target_is_wound: bool = False
+    edge_worth_by_affinity: Mapping[int, int] = field(default_factory=dict)
+    edge_target_skill_rank: int = 0
+    #: False for a preview (#5347): a vow perk that fires is then counted but not announced to
+    #: the room, so a preview writes nothing and tells nobody. Every real cast announces.
+    announce: bool = True
 
 
 PowerTermProvider = Callable[[PowerTermContext], int]
@@ -672,7 +690,7 @@ def vow_situational_power_term(ctx: PowerTermContext) -> int:
         target=ctx.target_sheet,
         battle_action_kind=battle_action_kind,
     )
-    if dormant:
+    if dormant and ctx.announce:
         announce_dormant_perks(dormant, subject=ctx.sheet)
 
     if not character.covenant_roles.currently_engaged_roles():
@@ -716,7 +734,8 @@ def vow_situational_power_term(ctx: PowerTermContext) -> int:
     # derivation (use_technique calls _derive_power exactly once), so this
     # is the ONE place a POWER_BONUS firing can be announced without risking
     # a double-announce. See announce_fired_perks's docstring.
-    announce_fired_perks(fired, subject=ctx.sheet, location=character.location)
+    if ctx.announce:
+        announce_fired_perks(fired, subject=ctx.sheet, location=character.location)
 
     from world.covenants.perks.services import sum_potency_scaled_magnitudes  # noqa: PLC0415
 
@@ -759,15 +778,43 @@ def kindled_cast_strength_here(sheet: CharacterSheet, answer: KindledResonance) 
     return scale_place_part(unplaced, strength, share)
 
 
-def kindled_cast_power_term(ctx: PowerTermContext) -> int:
-    """A cast worked in a kindled resonance is stronger, and more for an Abyssal one (#5231).
+@dataclass(frozen=True)
+class KindledPart:
+    """One kindled resonance's share of a cast's free kindled power (#5347).
 
-    Adds ``kindled_cast_strength`` of the cast's resonance, whether or not the cast pulls a
-    thread: kindling's other benefits (giving in, Dig deep) stack with a pull the same way, so
-    stacking is the rule and staff tune ``cast_power``. 0 for a cast with no resonance, one
-    she does not hold or one that is not kindled. In a charged place the part the place adds
-    counts at her share there (``kindled_cast_strength_here``, #3771). The strength is scaled
-    by the worth the cast's affinity check gave it (#5308).
+    ``share_percent`` is None for the cast's own resonance, which adds its strength whole, and
+    otherwise the percent of the pulled threads' imbued points that the resonance holds.
+    """
+
+    resonance: Resonance
+    power: int
+    share_percent: int | None = None
+
+
+def _kindled_cast_resonance_power(
+    ctx: PowerTermContext, resolution: object | None, mission: MissionInstance | None
+) -> int:
+    """The cast resonance's own kindled power, where she stands and at its worth (#3771, #5308).
+
+    0 for a resonance she does not hold or one that is not kindled.
+    """
+    from world.magic.services.kindling import holds_resonance, kindled_for  # noqa: PLC0415
+
+    resonance = ctx.cast_resonance
+    if resonance is None or not holds_resonance(ctx.sheet, resonance):
+        return 0
+    answer = kindled_for(ctx.sheet, resonance, resolution=resolution, mission=mission)
+    strength = kindled_cast_strength_here(ctx.sheet, answer)
+    return strength * ctx.resonance_worth_percent // FULL_WORTH_PERCENT
+
+
+def kindled_place_power(ctx: PowerTermContext) -> int:
+    """The part of the cast resonance's own kindled power a charged place adds (#3771, #5347).
+
+    ``kindled_cast_strength_here`` less the strength without the place's part, both at the
+    worth the cast's affinity check gave the resonance. 0 when the place adds nothing, she
+    does not hold the resonance, or the cast has none. A cast result shows it as its own row
+    ("{Resonance} here"), apart from the rest of the kindled power.
     """
     from world.combat.round_context import CombatRoundContext  # noqa: PLC0415
     from world.magic.services.kindling import (  # noqa: PLC0415
@@ -777,17 +824,136 @@ def kindled_cast_power_term(ctx: PowerTermContext) -> int:
         kindling_context_for,
     )
 
-    if ctx.cast_resonance is None or not holds_resonance(ctx.sheet, ctx.cast_resonance):
+    resonance = ctx.cast_resonance
+    if resonance is None or not holds_resonance(ctx.sheet, resonance):
         return 0
+    if isinstance(ctx.situation_ctx, CombatRoundContext):
+        resolution, mission = ctx.situation_ctx, active_mission_for(ctx.sheet)
+    else:
+        context = kindling_context_for(ctx.sheet)
+        resolution, mission = context.resolution, context.mission
+    answer = kindled_for(ctx.sheet, resonance, resolution=resolution, mission=mission)
+    if answer.tier == answer.unplaced_tier:
+        return 0
+    worth = ctx.resonance_worth_percent
+    here = kindled_cast_strength_here(ctx.sheet, answer) * worth // FULL_WORTH_PERCENT
+    unplaced = kindled_cast_strength(resonance, answer.unplaced_tier) * worth // FULL_WORTH_PERCENT
+    return max(here - unplaced, 0)
+
+
+def kindled_cast_parts(ctx: PowerTermContext) -> tuple[KindledPart, ...]:
+    """Each kindled resonance's free power on a cast, the cast's own resonance first (#5347).
+
+    The cast's resonance adds ``kindled_cast_strength`` whole, scaled by the worth its check
+    gave it (#5308); in a charged place the part the place adds counts at her share there
+    (``kindled_cast_strength_here``, #3771), and a resonance she does not hold adds nothing.
+    Every other kindled resonance on a pulled thread adds its own strength by its share of that
+    thread (floored per thread, then summed). A resonance that adds nothing is left out.
+    Empty for a cast with no resonance or one that is not kindled.
+    """
+    from world.combat.round_context import CombatRoundContext  # noqa: PLC0415
+    from world.magic.services.kindling import (  # noqa: PLC0415
+        active_mission_for,
+        kindled_tiers,
+        kindling_context_for,
+    )
+
+    if ctx.cast_resonance is None:
+        return ()
     # In a fight the cast's own round context is the resolution: no second lookup of it.
     if isinstance(ctx.situation_ctx, CombatRoundContext):
         resolution, mission = ctx.situation_ctx, active_mission_for(ctx.sheet)
     else:
         context = kindling_context_for(ctx.sheet)
         resolution, mission = context.resolution, context.mission
-    answer = kindled_for(ctx.sheet, ctx.cast_resonance, resolution=resolution, mission=mission)
-    strength = kindled_cast_strength_here(ctx.sheet, answer)
-    return strength * ctx.resonance_worth_percent // FULL_WORTH_PERCENT
+    parts: list[KindledPart] = []
+    cast_power = _kindled_cast_resonance_power(ctx, resolution, mission)
+    if cast_power > 0:
+        parts.append(KindledPart(resonance=ctx.cast_resonance, power=cast_power))
+    if not ctx.pulled_threads:
+        return tuple(parts)
+    tiers = kindled_tiers(ctx.sheet, resolution=resolution, mission=mission)
+    if not tiers:
+        return tuple(parts)
+    threads = ctx.sheet.character.threads
+    power_by_resonance: dict[int, int] = {}
+    amount_by_resonance: dict[int, int] = {}
+    resonances: dict[int, Resonance] = {}
+    total_in_threads = 0
+    for thread in ctx.pulled_threads:
+        rows = threads.rows_of(thread)
+        total = sum(amount for _resonance, amount in rows)
+        if total == 0:
+            continue
+        total_in_threads += total
+        for resonance, amount in rows:
+            if resonance.pk == ctx.cast_resonance.pk:
+                continue
+            power = kindled_cast_strength(resonance, tiers.get(resonance.pk)) * amount // total
+            resonances[resonance.pk] = resonance
+            amount_by_resonance[resonance.pk] = amount_by_resonance.get(resonance.pk, 0) + amount
+            power_by_resonance[resonance.pk] = power_by_resonance.get(resonance.pk, 0) + power
+    parts.extend(
+        KindledPart(
+            resonance=resonances[pk],
+            power=power,
+            share_percent=amount_by_resonance[pk] * FULL_WORTH_PERCENT // total_in_threads,
+        )
+        for pk, power in power_by_resonance.items()
+        if power > 0
+    )
+    return tuple(parts)
+
+
+def kindled_cast_power_term(ctx: PowerTermContext) -> int:
+    """A kindled cast is stronger, more for an Abyssal one, and a pulled thread adds more (#5231).
+
+    The cast's resonance adds ``kindled_cast_strength`` whole, whether or not the cast pulls a
+    thread, so a default cast is never weaker than it was. On top of that, every other kindled
+    resonance on a thread the cast pulls adds its own ``kindled_cast_strength`` in proportion to
+    its share of that thread (#5347), at no cost in resonance and with no corruption: burning
+    is a bonus beside it. 0 for a cast with no resonance or one that is not kindled. The cast
+    resonance's strength is scaled by the worth the cast's affinity check gave it (#5308). The
+    parts are ``kindled_cast_parts``; this is their sum.
+    """
+    return sum(part.power for part in kindled_cast_parts(ctx))
+
+
+def affinity_edge_lines(ctx: PowerTermContext) -> tuple[EdgeLine, ...]:
+    """One line per part of the cast whose affinity beats the cast's target affinity (#5347).
+
+    "Each affinity gets an edge over the one it beats." Each part of the power takes its own
+    affinity's edge: its power times the staff-set edge percent times that affinity's worth roll.
+    A target the affinity does not beat gives nothing, a beneficial cast never takes a penalty,
+    and a heal reads the wound's affinity (``edge_target_affinity``), not the patient's. Empty
+    when the cast has no edge inputs or staff set no ``AuraPowerConfig`` row.
+    """
+    from world.magic.services.edges import CastEdge, edge_lines  # noqa: PLC0415
+
+    if not ctx.edge_parts or ctx.edge_target_affinity is None:
+        return ()
+    config = get_aura_power_config()
+    if config is None:
+        return ()
+    return edge_lines(
+        edge=CastEdge(
+            parts=ctx.edge_parts,
+            target_affinity=ctx.edge_target_affinity,
+            target_is_wound=ctx.edge_target_is_wound,
+            worth_by_affinity=ctx.edge_worth_by_affinity,
+            target_skill_rank=ctx.edge_target_skill_rank,
+        ),
+        config=config,
+    )
+
+
+def affinity_edge_term(ctx: PowerTermContext) -> int:
+    """The cast's whole affinity edge: the sum of its lines, never negative (#5347).
+
+    An additive power term (ADR-0158), never a multiplier. ``_derive_power`` adds the lines
+    one by one so each part's edge is named in the ledger; this is the same total.
+    """
+    return sum(line.amount for line in affinity_edge_lines(ctx))
 
 
 _PROVIDERS: list[PowerTermProvider] = [

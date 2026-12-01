@@ -101,6 +101,8 @@ from world.checks.constants import ModifierLane
 from world.checks.modifier_values import BaselineTable, load_baselines
 from world.checks.types import round_half_up
 from world.combat.models import CombatParticipant, VowAddedEffectFiring
+from world.conditions.consent import NudgeOffer
+from world.conditions.constants import NudgeSource
 from world.covenants.constants import VowEffectContext, VowEffectFrequency
 from world.covenants.focus_picks import chosen_pick_ids_by_holder, holder_has_pick
 from world.covenants.models import (
@@ -365,11 +367,14 @@ def apply_vow_effect_payloads(  # noqa: PLR0913 - the payload seams' own paramet
     payload list that is empty is skipped. ``technique`` stays the provenance on
     everything applied.
 
-    An applied condition whose category ``alters_behavior`` is skipped here as
-    well as refused in authoring (``VowAddedEffectAppliedCondition.clean``): a
-    category can gain the flag, or a condition can move category, after the row
-    was saved, and consent folding never sees a vow row (ADR-4581-A). Returns
-    the applied and removed condition results, in firing order.
+    A condition whose category ``alters_behavior`` is a nudge, and a nudge waits for its
+    patient (#5347): applied to another player character it is held, suppressed and
+    awaiting consent, until she accepts or declines (``world.conditions.consent``; the shared
+    ``apply_technique_conditions`` seam holds it, as it does a technique's or a signature's
+    own). The heal and every other row mend at once either way. An NPC target, or the caster
+    herself, gets the nudge at once. The rule is the same for the caster's own vow rows and for an
+    ally's vow rows riding her cast. Returns the applied and removed condition results, in
+    firing order.
     """
     from world.magic.services.condition_application import (  # noqa: PLC0415
         apply_technique_conditions,
@@ -381,21 +386,20 @@ def apply_vow_effect_payloads(  # noqa: PLR0913 - the payload seams' own paramet
     applied: list[AppliedConditionResult] = []
     for firing in fired:
         effect = firing.effect
-        condition_rows = _consent_free_condition_rows(effect)
-        if condition_rows:
-            applied.extend(
-                apply_technique_conditions(
-                    technique=technique,
-                    success_level=success_level,
-                    eff_intensity=eff_intensity,
-                    targets_by_kind=targets,
-                    source_character=source_character,
-                    applied_condition_rows=condition_rows,
-                    soulfray_consented=soulfray_consented,
-                    severity_bonus=firing.severity_bonus,
-                    duration_bonus=firing.duration_bonus,
-                )
+        if effect.cached_applied_conditions:
+            results = apply_technique_conditions(
+                technique=technique,
+                success_level=success_level,
+                eff_intensity=eff_intensity,
+                targets_by_kind=targets,
+                source_character=source_character,
+                applied_condition_rows=effect.cached_applied_conditions,
+                soulfray_consented=soulfray_consented,
+                severity_bonus=firing.severity_bonus,
+                duration_bonus=firing.duration_bonus,
+                offer=NudgeOffer(source=NudgeSource.VOW, name=effect.covenant_role.name),
             )
+            applied.extend(results)
         if effect.cached_treatments:
             apply_technique_treatments(
                 technique=technique,
@@ -421,26 +425,6 @@ def apply_vow_effect_payloads(  # noqa: PLR0913 - the payload seams' own paramet
                 )
             )
     return applied, removed
-
-
-def _consent_free_condition_rows(effect: VowAddedEffect) -> list[VowAddedEffectAppliedCondition]:
-    """The row's applied conditions minus any whose category now alters behavior.
-
-    The category is select_related on the cached list, so this issues no query.
-    A skipped row is logged for staff: the row needs editing in admin.
-    """
-    rows: list[VowAddedEffectAppliedCondition] = []
-    for row in effect.cached_applied_conditions:
-        if row.condition.category.alters_behavior:
-            logger.warning(
-                "Vow added effect %s skips applied condition %s: its category alters "
-                "behavior, which a vow row may never apply (ADR-4581-A).",
-                effect.pk,
-                row.condition_id,
-            )
-            continue
-        rows.append(row)
-    return rows
 
 
 def vow_damage_profiles(

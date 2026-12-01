@@ -6,10 +6,11 @@ scene (a live ``Kindling``). Everything is computed on demand and never stored, 
 perk situations are. Code compares only a strength's ``rank``; the word players read is the
 ``KindledStrengthTier.name`` staff wrote.
 
-Each row runs through the covenants ``SituationCheck``, so the 26 vow situations work as
-kindling rows unchanged. The seven kindling situations (``THREAD_ANCHOR_PRESENT``,
+Each row runs through the covenants ``SituationCheck``, so every vow situation works as a
+kindling row unchanged. The nine kindling situations (``THREAD_ANCHOR_PRESENT``,
 ``OWN_FEELING``, ``SHARED_FEELING``, ``TARGET_IN_STATE_THEY_CAUSED``, ``SOMEONE_IN_TROUBLE``,
-``MISSION_THEME``, ``PLACE_CHARGED``) are registered covenants evaluators too. Their
+``MISSION_THEME``, ``THREAD_TIE_IN_DANGER``, ``COVENANT_IN_BAD_SHAPE``, ``PLACE_CHARGED``) are
+registered covenants evaluators too, so a vow perk can use them. Their
 shared reads are the ``*_evidence`` finders below: a finder returns what made the situation
 hold (with the bond tier, condition severity or rank a strength can come from), and the
 registered evaluator is ``bool(finder(...))``, so the two cannot disagree. ``PLACE_CHARGED``
@@ -59,6 +60,7 @@ from world.magic.models import (
     ResonanceGrant,
     Thread,
 )
+from world.magic.models.kindling import THREAD_KINDLING_SITUATIONS
 from world.magic.services.resonance_checks import act_stat, gain_bonus_clause, roll_gain_bonus
 from world.magic.services.threads import relationship_side_from_row
 from world.magic.types.kindling import KindledResonance, KindlingAct, KindlingEvidence
@@ -102,6 +104,9 @@ _FEELING_SITUATIONS = frozenset(
 #: it (``services/reach.py``) and the entrance flourish; neither is a kindled deed.
 CHOSEN_DEED_SITUATIONS = frozenset({Situation.MISSION_THEME})
 
+#: The thread kinds whose anchor is a person (the other side of a relationship).
+_PERSON_THREAD_KINDS = frozenset({TargetKind.RELATIONSHIP_TRACK, TargetKind.RELATIONSHIP_CAPSTONE})
+
 #: The kind of source each situation's kindling comes from (#3771). A situation not listed
 #: comes from the story. A live kindling's kind is its ``Kindling.source`` instead.
 _SITUATION_KINDS: dict[str, str] = {
@@ -110,6 +115,10 @@ _SITUATION_KINDS: dict[str, str] = {
     Situation.SHARED_FEELING: KindlingKind.PEOPLE,
     Situation.TARGET_IN_STATE_THEY_CAUSED: KindlingKind.PEOPLE,
     Situation.SOMEONE_IN_TROUBLE: KindlingKind.PEOPLE,
+    # A loved one in danger and a covenant in bad shape are both people she cares about, so
+    # they share the people kind with someone in trouble rather than adding as story (#5347).
+    Situation.THREAD_TIE_IN_DANGER: KindlingKind.PEOPLE,
+    Situation.COVENANT_IN_BAD_SHAPE: KindlingKind.PEOPLE,
     Situation.PLACE_CHARGED: KindlingKind.PLACE,
 }
 
@@ -269,7 +278,11 @@ def _anchor_hit(
         return None
     if aimed_at is not None and aimed_at != side.target_id:
         return None
-    return side.target_id, "", side.tier
+    # The one bond measure (#5354): the tie's depth, read as the tier that depth reaches.
+    from world.relationships.services import bond_depth, tier_reached_at_depth  # noqa: PLC0415
+
+    depth = bond_depth(side.source_id, side.target_id)
+    return side.target_id, "", tier_reached_at_depth(depth)
 
 
 def _anchor_reason(name: str, enemies_only: bool) -> str:
@@ -403,21 +416,26 @@ def someone_in_trouble_evidence(
     if ctx.act is not None and not ctx.act.aids:
         return []
     others = _allies_present(ctx, presence)
-    if not others or not _anyone_in_trouble(ctx, others):
+    if not others or not _in_trouble_ids(ctx, others):
         return []
     return [KindlingEvidence(reason="Someone here is in trouble")]
 
 
-def _anyone_in_trouble(ctx: SituationContext, others: frozenset[int]) -> bool:
+def _in_trouble_ids(ctx: SituationContext, others: frozenset[int]) -> frozenset[int]:
+    """The sheet ids among ``others`` who are in peril, badly hurt or held (three queries)."""
     from world.vitals.models import CharacterVitals  # noqa: PLC0415
 
     hurt = CharacterVitals.objects.filter(character_sheet_id__in=others, max_health__gt=0).filter(
         health__lt=ExpressionWrapper(F("max_health") * _BADLY_HURT_FRACTION, FloatField())
     )
-    return hurt.exists() or _in_peril(others) or _held(ctx, others)
+    return (
+        frozenset(hurt.values_list("character_sheet_id", flat=True))
+        | _in_peril(others)
+        | _held(ctx, others)
+    )
 
 
-def _in_peril(others: frozenset[int]) -> bool:
+def _in_peril(others: frozenset[int]) -> frozenset[int]:
     from world.conditions.models import ConditionInstance  # noqa: PLC0415
     from world.vitals.peril_designations import (  # noqa: PLC0415
         bleed_out_condition_id,
@@ -427,19 +445,21 @@ def _in_peril(others: frozenset[int]) -> bool:
     condition_ids = [
         i for i in (bleed_out_condition_id(), plummeting_condition_id()) if i is not None
     ]
-    return (
-        bool(condition_ids)
-        and ConditionInstance.objects.filter(
+    if not condition_ids:
+        return frozenset()
+    return frozenset(
+        ConditionInstance.objects.filter(
             condition_id__in=condition_ids,
             target_id__in=others,
             resolved_at__isnull=True,
             is_suppressed=False,
-        ).exists()
+        ).values_list("target_id", flat=True)
     )
 
 
-def _held(ctx: SituationContext, others: frozenset[int]) -> bool:
-    """Someone is the held side of an active lock clash in the holder's fight.
+def _held(ctx: SituationContext, others: frozenset[int]) -> frozenset[int]:
+    """The ids among ``others`` who are the held side of an active lock clash in the holder's
+    fight.
 
     In a LOCK/ESCAPING clash the NPC holds the clash's ``initiator``; a PC who contributes
     is helping them break free, not held.
@@ -450,14 +470,142 @@ def _held(ctx: SituationContext, others: frozenset[int]) -> bool:
 
     participant = _resolution_participant(ctx.resolution)
     if participant is None:
-        return False
-    return Clash.objects.filter(
-        encounter_id=participant.encounter_id,
-        flavor=ClashFlavor.LOCK,
-        lock_pc_role=LockPcRole.ESCAPING,
-        status=ClashStatus.ACTIVE,
-        initiator_id__in=others,
-    ).exists()
+        return frozenset()
+    return frozenset(
+        Clash.objects.filter(
+            encounter_id=participant.encounter_id,
+            flavor=ClashFlavor.LOCK,
+            lock_pc_role=LockPcRole.ESCAPING,
+            status=ClashStatus.ACTIVE,
+            initiator_id__in=others,
+        ).values_list("initiator_id", flat=True)
+    )
+
+
+def thread_tie_in_danger_evidence(
+    ctx: SituationContext,
+    params: SituationParams,  # noqa: ARG001
+    presence: _Presence | None = None,
+) -> list[KindlingEvidence]:
+    """A person one of the holder's threads is tied to is in danger here (#5347).
+
+    The anchor is the other side of a relationship thread or capstone thread, found with
+    ``_anchor_hit`` among the people here who are not opponents. "In danger" is
+    ``someone_in_trouble``'s own read (peril, badly hurt or held). A person the same account
+    plays as the holder never counts: one player cannot kindle her own resonance by endangering
+    her other character. The evidence carries the resonances of that thread, so the row kindles
+    exactly those.
+
+    The maintainer's rule (2026-11-29): "A new situation kindles when someone she has a thread
+    to is in danger here, and it kindles the resonances of that thread."
+    """
+    character = ctx.holder.character
+    if character is None:
+        return []
+    handler = character.threads
+    threads = [t for t in handler.all() if t.target_kind in _PERSON_THREAD_KINDS]
+    if not threads:
+        return []
+    pool = _allies_present(ctx, presence)
+    if not pool:
+        return []
+    found = [(thread, _anchor_hit(thread, pool, None)) for thread in threads]
+    hits = [
+        (thread, hit[0], hit[2]) for thread, hit in found if hit is not None and hit[0] is not None
+    ]
+    if not hits:
+        return []
+    from world.roster.services.npc_lending import current_player_ids  # noqa: PLC0415
+
+    people = frozenset(sheet_id for _, sheet_id, _ in hits)
+    players = current_player_ids({ctx.holder.pk, *people})
+    holder_player = players[ctx.holder.pk]
+    people = frozenset(
+        sheet_id
+        for sheet_id in people
+        if holder_player is None or players[sheet_id] != holder_player
+    )
+    in_danger = _in_trouble_ids(ctx, people) if people else frozenset()
+    return [
+        KindlingEvidence(
+            reason="Someone you have a thread to is in danger here.",
+            bond_tier=bond_tier,
+            resonance_ids=tuple(resonance.pk for resonance, _ in handler.rows_of(thread)),
+        )
+        for thread, sheet_id, bond_tier in hits
+        if sheet_id in in_danger
+    ]
+
+
+def covenant_in_bad_shape_evidence(
+    ctx: SituationContext,
+    params: SituationParams,
+    presence: _Presence | None = None,
+) -> list[KindlingEvidence]:
+    """The covenant members here are below the row's ``threshold_percent`` of their health
+    together (#5347).
+
+    For each covenant the holder is an active member of, the members of it who are present
+    (the holder included) have their health added up against their maximum health, and the
+    covenant is in bad shape when the sum is below that percent of the maximum. The evidence
+    carries the resonances of the holder's thread to the role she holds in that covenant, so
+    the row kindles the resonance of her covenant thread.
+
+    The maintainer's rule (2026-11-29): "if your covenant is in really bad shape (say the
+    aggregate health of covenant members present is below a threshold), that should be another
+    situation and can kindle the resonance of your covenant thread".
+    """
+    from world.covenants.models import CharacterCovenantRole  # noqa: PLC0415
+    from world.vitals.models import CharacterVitals  # noqa: PLC0415
+
+    character = ctx.holder.character
+    if character is None or params.threshold_percent is None:
+        return []
+    handler = character.threads
+    role_threads = {
+        t.target_covenant_role_id: t
+        for t in handler.all()
+        if t.target_kind == TargetKind.COVENANT_ROLE
+    }
+    if not role_threads:
+        return []
+    held_roles = dict(
+        CharacterCovenantRole.objects.filter(
+            character_sheet=ctx.holder, left_at__isnull=True
+        ).values_list("covenant_id", "covenant_role_id")
+    )
+    covenants = {c: r for c, r in held_roles.items() if r in role_threads}
+    if not covenants:
+        return []
+    here = (presence or _presence(ctx)).everyone
+    members = list(
+        CharacterCovenantRole.objects.filter(
+            covenant_id__in=covenants, left_at__isnull=True, character_sheet_id__in=here
+        ).values_list("covenant_id", "character_sheet_id")
+    )
+    vitals = {
+        sheet_id: (health, max_health)
+        for sheet_id, health, max_health in CharacterVitals.objects.filter(
+            character_sheet_id__in={sheet_id for _, sheet_id in members}
+        ).values_list("character_sheet_id", "health", "max_health")
+    }
+    totals: dict[int, list[int]] = {}
+    for covenant_id, sheet_id in members:
+        if sheet_id in vitals:
+            total = totals.setdefault(covenant_id, [0, 0])
+            total[0] += vitals[sheet_id][0]
+            total[1] += vitals[sheet_id][1]
+    return [
+        KindlingEvidence(
+            reason="The covenant members here are in bad shape together.",
+            resonance_ids=tuple(
+                resonance.pk
+                for resonance, _ in handler.rows_of(role_threads[covenants[covenant_id]])
+            ),
+        )
+        for covenant_id, (health, max_health) in totals.items()
+        if max_health > 0 and health * 100 < params.threshold_percent * max_health
+    ]
 
 
 def mission_theme_evidence(
@@ -507,10 +655,12 @@ _PRESENCE_SITUATIONS = frozenset(
         Situation.THREAD_ANCHOR_PRESENT,
         Situation.SHARED_FEELING,
         Situation.SOMEONE_IN_TROUBLE,
+        Situation.THREAD_TIE_IN_DANGER,
+        Situation.COVENANT_IN_BAD_SHAPE,
     }
 )
 
-#: The seven kindling situations' finders; each registered evaluator is ``bool(finder(...))``.
+#: The nine kindling situations' finders; each registered evaluator is ``bool(finder(...))``.
 KINDLING_EVIDENCE_FINDERS: dict[str, Callable[..., list[KindlingEvidence]]] = {
     Situation.THREAD_ANCHOR_PRESENT: thread_anchor_evidence,
     Situation.OWN_FEELING: own_feeling_evidence,
@@ -518,6 +668,8 @@ KINDLING_EVIDENCE_FINDERS: dict[str, Callable[..., list[KindlingEvidence]]] = {
     Situation.TARGET_IN_STATE_THEY_CAUSED: target_in_state_evidence,
     Situation.SOMEONE_IN_TROUBLE: someone_in_trouble_evidence,
     Situation.MISSION_THEME: mission_theme_evidence,
+    Situation.THREAD_TIE_IN_DANGER: thread_tie_in_danger_evidence,
+    Situation.COVENANT_IN_BAD_SHAPE: covenant_in_bad_shape_evidence,
     Situation.PLACE_CHARGED: place_charged_evidence,
 }
 
@@ -909,7 +1061,9 @@ def _evaluate_acts(  # noqa: PLR0913 - the shared reads plus which resonances ar
     rows = list(
         KindlingSituation.objects.filter(is_active=True)
         .filter(
-            Q(resonance__in=resonances) | Q(for_affinity_id__in={r.affinity_id for r in resonances})
+            Q(resonance__in=resonances)
+            | Q(for_affinity_id__in={r.affinity_id for r in resonances})
+            | Q(situation__in=THREAD_KINDLING_SITUATIONS)
         )
         .select_related("condition_property", "mission_theme", "affinity")
     )
@@ -942,6 +1096,19 @@ def _evaluate_acts(  # noqa: PLR0913 - the shared reads plus which resonances ar
     ]
 
 
+def _row_reaches(row: KindlingSituation, resonance: Resonance, *, held: bool) -> bool:
+    """Whether a kindling row can feed *resonance*: a row that names it, or one for its whole
+    affinity when the character holds it."""
+    if row.situation in THREAD_KINDLING_SITUATIONS:
+        # A thread row names no resonance: it kindles the ones its evidence carries, and
+        # only for a character who holds them.
+        return held
+    names_it = row.resonance_id == resonance.pk
+    if not held:
+        return names_it
+    return names_it or row.for_affinity_id == resonance.affinity_id
+
+
 def _resonance_contributions(  # noqa: PLR0913 - one resonance's share of the act's reads
     resonance: Resonance,
     sheet: CharacterSheet,
@@ -959,13 +1126,12 @@ def _resonance_contributions(  # noqa: PLR0913 - one resonance's share of the ac
     held = resonance.pk not in direct_only
     contributions: list[_Contribution] = []
     for row in rows:
-        names_it = row.resonance_id == resonance.pk
-        covers_it = row.for_affinity_id == resonance.affinity_id
-        if held and not (names_it or covers_it):
+        if not _row_reaches(row, resonance, held=held):
             continue
-        if not held and not names_it:
-            continue
+        from_thread = row.situation in THREAD_KINDLING_SITUATIONS
         evidence = evaluation.evidence(row.situation, _effective_params(row, resonance))
+        if from_thread:
+            evidence = [item for item in evidence if resonance.pk in item.resonance_ids]
         contribution = _row_contribution(row, evidence, tiers, by_rank) if evidence else None
         if contribution is not None:
             contributions.append(contribution)

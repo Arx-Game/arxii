@@ -29,7 +29,7 @@ if TYPE_CHECKING:
 
 def _build_combat_result(
     technique_use_result: TechniqueUseResult,
-    resolver: CombatTechniqueResolver,  # noqa: ARG001 - kept for future extensibility
+    resolver: CombatTechniqueResolver | None,  # noqa: ARG001 - kept for future extensibility
     fury_committed: FuryTier | None = None,
 ) -> CombatTechniqueResult:
     """Translate use_technique's outcome into the adapter's return shape."""
@@ -150,6 +150,9 @@ def resolve_combat_technique(
         combat_burn_for=PullBurnAction.CAST,
         targets=targets,
         lethal=encounter.is_lethal,
+        # #5347: the Abyss burned past the safe amount costs only resonance in a fight
+        # nobody can die in.
+        surplus_waived=not encounter.is_lethal,
         cast_check=cast_check,
         fury=fury,
         power_intensity_bonus=sig_intensity_delta + _vulnerability_intensity_bonus(action),

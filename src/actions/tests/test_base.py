@@ -324,14 +324,12 @@ class ActionRegistryTests(TestCase):
             "combat_use",
             "combat_engage",
             "combat_disengage",
-            "combat_rally",
             "combat_dig_deep",
             "combat_demoralize",
             "combat_taunt",
             "combat_parley",
             "combat_mark",
             "combat_dodge",
-            "combat_steady",
             "dodge_settings",
             "combat_pull",
             "standoff_read",
@@ -848,6 +846,8 @@ class ActionRegistryTests(TestCase):
             "endorse_anima_ritual",
             # #5280 - paying to change the picks of an anima ritual.
             "attune_anima_ritual",
+            # #5347 - the bearer accepting or declining a vow nudge held for consent.
+            "answer_condition_consent",
         }
         assert set(ACTIONS_BY_KEY.keys()) == expected_keys
 

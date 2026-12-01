@@ -1,6 +1,6 @@
 import { REALM_THEMES, type RealmTheme } from '@/components/realm-theme-provider';
 
-import type { ApplicationStatus, StartingArea } from './types';
+import type { ApplicationStatus, CharacterDraft, StartingArea } from './types';
 
 // =============================================================================
 // Realm Theme Mapping
@@ -66,6 +66,29 @@ export function composeFullName(
   if (!firstName) return fallback;
   if (!familyName) return firstName;
   return `${firstName} ${familyName}`;
+}
+
+/**
+ * A nobiliary particle joins its family name with a space unless it ends in an
+ * apostrophe, which elides ("d'Ancien", not "d' Ancien").
+ */
+export function joinParticle(particle: string | null | undefined, familyName: string): string {
+  if (!particle) return familyName;
+  return particle.endsWith("'") ? `${particle}${familyName}` : `${particle} ${familyName}`;
+}
+
+/**
+ * The draft's full name as every stage prints it (#5369): the first name, then the
+ * server's surname for the draft, wearing the family's particle when the surname is
+ * the claimed family's. The side panel, Identity and Review read "Ysolde Valeweep"
+ * while Lineage read "Ysolde arn Valeweep"; they all compose it here now.
+ */
+export function draftFullName(draft: CharacterDraft, fallback: string): string {
+  const surname = draft.surname ?? '';
+  const family = draft.family;
+  const worn =
+    family && surname === family.name ? joinParticle(family.born_particle, surname) : surname;
+  return composeFullName(draft.draft_data.first_name, worn, fallback);
 }
 
 /**

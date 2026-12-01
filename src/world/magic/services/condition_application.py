@@ -15,8 +15,10 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 from django.db import transaction
+from django.utils import timezone
 
 from world.checks.services import difficulty_points, perform_check_with_modifiers
+from world.conditions.consent import NudgeOffer, hold_behaviour_changes
 from world.conditions.services import (
     bulk_apply_conditions,
     get_condition_instance,
@@ -182,6 +184,7 @@ def apply_technique_conditions(  # noqa: PLR0913 - cohesive condition-applicatio
     severity_bonus: int = 0,
     duration_bonus: int = 0,
     target_bonus: Callable[[ObjectDB], tuple[int, int]] | None = None,
+    offer: NudgeOffer | None = None,
 ) -> list[AppliedConditionResult]:
     """Apply authored applied-condition rows to pre-resolved targets.
 
@@ -232,6 +235,11 @@ def apply_technique_conditions(  # noqa: PLR0913 - cohesive condition-applicatio
         target_bonus: The ``(severity, duration)`` the caster's own modifiers add for each
             target a condition lands on (#4823), so an opponent scope reads who it lands on.
             Added to the flat bonuses per target. Default None. Team-lane rows ignore it.
+        offer: Which part of the cast these rows come from (#5347): the technique itself
+            (the default, ``None``), the caster's signature bonus, or a vow perk. Every
+            behaviour-changing condition that newly lands on another player character is
+            held for her answer (``world.conditions.consent.hold_behaviour_changes``) and the
+            offer line names this part. The rest of the cast never waits for it.
 
     Returns:
         List of ``AppliedConditionResult``, one per ``BulkConditionApplication``
@@ -298,6 +306,7 @@ def apply_technique_conditions(  # noqa: PLR0913 - cohesive condition-applicatio
     if not bulk_applications:
         return []
 
+    started = timezone.now()
     bulk_results = bulk_apply_conditions(
         bulk_applications,
         source_character=source_character,
@@ -313,9 +322,16 @@ def apply_technique_conditions(  # noqa: PLR0913 - cohesive condition-applicatio
                 severity_applied=app.severity,
                 duration_rounds=app.duration_rounds,
                 success=result.success,
+                instance=result.instance,
             )
         )
-
+    hold_behaviour_changes(
+        out,
+        since=started,
+        offered_by=source_character,
+        technique=technique,
+        offer=offer or NudgeOffer(),
+    )
     return out
 
 

@@ -424,6 +424,17 @@ class WoundDetails(SharedMemoryModel):
             "land in a fight, so its healable limit never shrinks."
         ),
     )
+    source_affinity = models.ForeignKey(
+        "arxii.Affinity",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text=(
+            "The affinity of what caused this wound: the damage type's resonance affinity, "
+            "else the attacker's. Blank when nothing named one."
+        ),
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

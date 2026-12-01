@@ -2,6 +2,14 @@
  * Character Creation types
  */
 
+/**
+ * A stage's save of what the player has typed, registered with the page (#5369).
+ * The page runs it before the stage changes, and quietly whenever a field on the
+ * stage is left, so a reload keeps what was typed. A quiet save that fails answers
+ * false and asks the player nothing; the save before leaving still asks.
+ */
+export type BeforeLeave = (options?: { quiet?: boolean }) => Promise<boolean>;
+
 // Single definition lives with the shared guided-flow component; both CG and
 // the character sheet mount (Task 6) import it from here.
 export type { GlimpseTagOption } from '@/magic/components/glimpse/glimpseTypes';

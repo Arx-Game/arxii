@@ -44,6 +44,7 @@ def flow_trigger_transformation(
         CharacterSheet.DoesNotExist: if the character has no CharacterSheet.
         AlternateSelf.DoesNotExist: if the character has no grant for ``form_name``.
     """
+    from world.forms.constants import TransformationCause  # noqa: PLC0415
     from world.forms.models import AlternateSelf, CharacterForm  # noqa: PLC0415
     from world.forms.services.transformation import trigger_transformation  # noqa: PLC0415
 
@@ -51,7 +52,9 @@ def flow_trigger_transformation(
     sheet = raw_character.sheet_data
     form = CharacterForm.objects.get(name=form_name)
     alt = AlternateSelf.objects.get(character=sheet, form=form)
-    trigger_transformation(sheet, alt, cause="trigger", instance_value=instance_value)
+    trigger_transformation(
+        sheet, alt, cause=TransformationCause.TRIGGER, instance_value=instance_value
+    )
 
 
 hooks = {

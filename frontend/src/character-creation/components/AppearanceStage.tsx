@@ -52,13 +52,13 @@ import {
 } from './appearance/StrikingFeatures';
 import { TraitBlock } from './appearance/TraitBlock';
 import { Stage } from '../types';
-import type { CharacterDraft, FormTraitOption, HeightBand } from '../types';
+import type { BeforeLeave, CharacterDraft, FormTraitOption, HeightBand } from '../types';
 import { cgRecord } from '../cgRecord';
 
 interface AppearanceStageProps {
   draft: CharacterDraft;
   isStaff?: boolean;
-  onRegisterBeforeLeave?: (check: () => Promise<boolean>) => (() => void) | void;
+  onRegisterBeforeLeave?: (check: BeforeLeave) => (() => void) | void;
 }
 
 interface AppearanceFormValues {
@@ -196,28 +196,34 @@ export function AppearanceStage({
     [formOptions, ownTraitIds]
   );
 
-  const { register, getValues, formState } = useForm<AppearanceFormValues>({
+  const { register, getValues, reset, formState } = useForm<AppearanceFormValues>({
     defaultValues: {
       description: draftData.description ?? '',
     },
   });
 
-  const saveDescription = useCallback(async () => {
-    if (!formState.isDirty) return true;
-    try {
-      await updateDraft.mutateAsync({
-        draftId: draft.id,
-        data: {
-          draft_data: {
-            description: getValues('description'),
+  const saveDescription = useCallback<BeforeLeave>(
+    async (options) => {
+      if (!formState.isDirty) return true;
+      try {
+        await updateDraft.mutateAsync({
+          draftId: draft.id,
+          data: {
+            draft_data: {
+              description: getValues('description'),
+            },
           },
-        },
-      });
-      return true;
-    } catch {
-      return window.confirm('Failed to save description. Discard changes and continue?');
-    }
-  }, [draft.id, updateDraft, formState.isDirty, getValues]);
+        });
+        // Clear isDirty so the next field left does not resend an unchanged description.
+        reset(getValues());
+        return true;
+      } catch {
+        if (options?.quiet) return false;
+        return window.confirm('Failed to save description. Discard changes and continue?');
+      }
+    },
+    [draft.id, updateDraft, formState.isDirty, getValues, reset]
+  );
 
   useEffect(() => {
     if (!onRegisterBeforeLeave) return;

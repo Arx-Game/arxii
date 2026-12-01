@@ -118,6 +118,18 @@ def _primum_reveal_errors(effect: ConsequenceEffect) -> dict[str, str]:
     return {}
 
 
+def _infection_errors(effect: ConsequenceEffect) -> dict[str, str]:
+    """Where a surplus spreads and how much of it belong to an INFECT_FROM_SURPLUS effect only."""
+    if effect.effect_type == EffectType.INFECT_FROM_SURPLUS:
+        return {}
+    errors: dict[str, str] = {}
+    if effect.infection_target:
+        errors["infection_target"] = "infection_target applies only to INFECT_FROM_SURPLUS effects."
+    if effect.surplus_percent is not None:
+        errors["surplus_percent"] = "surplus_percent applies only to INFECT_FROM_SURPLUS effects."
+    return errors
+
+
 def effect_trial_errors(effect: ConsequenceEffect) -> dict[str, str]:
     """Field errors for one effect against its consequence's tier (#4501)."""
     level = _tier_level(effect)
@@ -126,6 +138,7 @@ def effect_trial_errors(effect: ConsequenceEffect) -> dict[str, str]:
         **_cosmetic_scar_errors(effect, level),
         **_training_errors(effect, level),
         **_primum_reveal_errors(effect),
+        **_infection_errors(effect),
     }
 
 

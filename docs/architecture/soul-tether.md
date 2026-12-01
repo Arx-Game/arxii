@@ -101,7 +101,7 @@ Consequences:
 
 | Term | Meaning |
 |------|---------|
-| **Sinner** | The character on the Abyssal-or-Primal side of a Soul Tether bond, the one who accrues Corruption from non-Celestial casting and is protected by the bond. `CharacterRelationship.soul_tether_role = SINNER`. |
+| **Sinner** | The character on the corrupted side of a Soul Tether bond (some Abyss in her aura, or corruption on a resonance), the one who accrues Corruption from non-Celestial casting and is protected by the bond. `CharacterRelationship.soul_tether_role = SINNER`. |
 | **Sineater** | The character on the Celestial-or-Primal side, the one who takes on carried corruption on the Sinner's behalf. `CharacterRelationship.soul_tether_role = SINEATER`. A Sineater may be an NPC a GM runs. A Sineater whose aura is predominantly Abyssal has **fallen** and serves no one until it is predominantly something else. |
 | **The Hollow** | The buffer on the Sinner's `RELATIONSHIP_CAPSTONE` Thread that absorbs incoming corruption. *Filled with sins* by the Sinner's casting (mechanically: capacity drains as it absorbs). *Emptied of sins* by Sineating (mechanically: capacity refills). The Hollow guards corruption the Sinner is about to accrue; it does not hold corruption the Sinner already carries. |
 | **Sineating** | A ritual with a roll, framed by poses in a shared scene (#5177). The Sinner's pose asks for it, the Sineater's pose performs it, chooses how many of the offered units to take on, and rolls the configured check. It moves carried corruption from the Sinner to the Sineater, refills the Hollow, and pays each of them resonance in their own half of the bond. Active-voice verb form refers to what the Sineater does (*"the Sineater is Sineating"*). |
@@ -198,7 +198,7 @@ The gate at formation reads the Sineater's primary affinity. Since #5177 it is a
 
 ### 3.2 Sinner eligibility
 
-**Sinner must be non-Celestial-primary** — i.e., Abyssal-primary or Primal-primary. Celestial-primary characters cannot be Sinners because they don't accrue Corruption (Scope 7 §3.1: Celestial coefficient is 0).
+**A Sinner needs some Abyss in her** (#5347): an Abyssal share above 0 in her true aura, or corruption on any of her resonances (`_has_some_abyss` in `world/magic/services/soul_tether.py`). Her primary affinity no longer decides it, so a Celestial-primary character with a little Abyss can be a Sinner, and a Primal-primary character with none cannot. The refusal reads "A Sinner needs some Abyss in her aura or corruption on a resonance." (Before #5347 the gate refused a Celestial-primary Sinner, because a Celestial cast accrues no corruption, Scope 7 §3.1.)
 
 The canonical case is Abyssal-primary Sinners. Since #4751 the canonical Primal coefficient is 0 (only Abyssal casts corrupt; Abyssal is 1.0), so a Primal-primary character accrues Corruption only from other sources, such as a redirect, and what they carry is cleared by passive decay (see §11). A Primal Sinner is mechanically meaningful only where a redirect or an authored non-zero Primal coefficient puts Corruption on them.
 

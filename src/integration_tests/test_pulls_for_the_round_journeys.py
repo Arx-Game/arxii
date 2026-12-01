@@ -167,12 +167,13 @@ class APullOnItsOwn(_PullsInTheCellar):
             "combat_pull",
             pull_tier=1,
             pull_thread_ids=[self.strand.pk],
-            pull_burn=2,
+            pull_burn=[{"resonance_id": self.veil.pk, "points": 2}],
         )
 
         self.assertFalse(told.detail.success)
         self.assertEqual(
-            told.detail.message, "A burn rides a cast or a clash; a pull on its own cannot burn."
+            told.detail.message,
+            "Stoking rides a cast or a clash; a pull on its own cannot be stoked.",
         )
         self.assertEqual(self.balance(), 10)
 

@@ -1861,7 +1861,7 @@
   - kindlings <- magic.Kindling
   - manifestations <- magic.CharacterManifestation
   - motif <- magic.Motif
-  - scene_place_stages <- magic.ScenePlaceStage
+  - scene_condition_stages <- magic.SceneConditionStage
   - prepared_crossing_texts <- magic.CharacterCrossingText
   - prepared_surge_text <- magic.CharacterSurgeText
   - primum_call_ups <- magic.PrimumCallUp
@@ -2721,9 +2721,9 @@
 **Foreign Keys:**
   - participant -> combat.CombatParticipant [FK]
   - encounter -> combat.CombatEncounter [FK]
-  - burned_resonance -> magic.Resonance [FK] (nullable)
   - threads -> magic.Thread [M2M]
 **Pointed to by:**
+  - burn_parts <- magic.PullBurnPart
   - pull_threads <- combat.CombatPullThread
   - resolved_effects <- combat.CombatPullResolvedEffect
 
@@ -3016,7 +3016,7 @@
   - effect -> covenants.VowAddedEffect [FK]
 
 ### Service Functions
-- `accumulate_soulfray(*, character: 'ObjectDB', anima: 'CharacterAnima', deficit: 'int', soulfray_config: 'SoulfrayConfig | None', check_result: 'CheckResult | None', lethal: 'bool' = True, defer_reveal: 'bool' = False) -> 'SoulfrayResult | None' - Accumulate Soulfray severity from the pool state and apply stage consequences.`
+- `accumulate_soulfray(*, character: 'ObjectDB', anima: 'CharacterAnima', deficit: 'int', soulfray_config: 'SoulfrayConfig | None', check_result: 'CheckResult | None', lethal: 'bool' = True, defer_reveal: 'bool' = False, surplus: 'SurplusDraw | None' = None) -> 'SoulfrayResult | None' - Accumulate Soulfray severity from the pool state and apply stage consequences.`
 - `accumulate_threat(encounter: 'CombatEncounter', opponent: 'CombatOpponent', participant: 'CombatParticipant', amount: 'int') -> 'None' - Increment the threat value for an (opponent, participant) pairing (#2020).`
 - `acknowledge_encounter_risk(encounter: 'CombatEncounter', character_sheet: 'CharacterSheet') -> 'EncounterRiskAcknowledgement' - Idempotently record that a character acknowledged the encounter's risk (#777).`
 - `active_combat_engagement_for(character: 'ObjectDB') -> 'CharacterEngagement | None' - The character's live COMBAT ``CharacterEngagement`` (``source`` is the encounter), or None.`
@@ -3193,6 +3193,14 @@
 
 ## world.conditions
 
+### ApplicationResistAward
+**Foreign Keys:**
+  - outcome_tier -> traits.CheckOutcome [OneToOne]
+
+### BreakFreeOutcomeAward
+**Foreign Keys:**
+  - outcome_tier -> traits.CheckOutcome [OneToOne]
+
 ### BreathHoldConfig
 **Foreign Keys:**
   - check_type -> checks.CheckType [FK] (nullable)
@@ -3230,6 +3238,7 @@
 ### Compulsion
 **Foreign Keys:**
   - condition -> conditions.ConditionTemplate [OneToOne]
+  - resonance -> magic.Resonance [FK] (nullable)
   - check_type -> checks.CheckType [FK]
 **Pointed to by:**
   - forbidden <- conditions.CompulsionForbiddenAction
@@ -3330,6 +3339,12 @@
   - stage -> conditions.ConditionStage [FK] (nullable)
   - damage_type -> conditions.DamageType [FK] (nullable)
 
+### ConditionResonanceEffect
+**Foreign Keys:**
+  - condition -> conditions.ConditionTemplate [FK] (nullable)
+  - stage -> conditions.ConditionStage [FK] (nullable)
+  - resonance -> magic.Resonance [FK]
+
 ### ConditionStage
 **Foreign Keys:**
   - written_by -> contributors.ContentContributor [FK] (nullable)
@@ -3350,6 +3365,7 @@
   - conditionresistancemodifier_set <- conditions.ConditionResistanceModifier
   - conditiondamagedealtmodifier_set <- conditions.ConditionDamageDealtModifier
   - conditiondamageovertime_set <- conditions.ConditionDamageOverTime
+  - conditionresonanceeffect_set <- conditions.ConditionResonanceEffect
   - conditioninstance_set <- conditions.ConditionInstance
   - control_loss_triggers <- conditions.ControlLossTrigger
   - auderethreshold_set <- magic.AudereThreshold
@@ -3358,6 +3374,11 @@
 **Foreign Keys:**
   - stage -> conditions.ConditionStage [FK]
   - condition -> conditions.ConditionTemplate [FK]
+
+### ConditionStruggleBand
+**Foreign Keys:**
+  - condition -> conditions.ConditionTemplate [FK]
+  - outcome -> traits.CheckOutcome [FK]
 
 ### ConditionTemplate
 **Foreign Keys:**
@@ -3392,6 +3413,7 @@
   - conditionresistancemodifier_set <- conditions.ConditionResistanceModifier
   - conditiondamagedealtmodifier_set <- conditions.ConditionDamageDealtModifier
   - conditiondamageovertime_set <- conditions.ConditionDamageOverTime
+  - conditionresonanceeffect_set <- conditions.ConditionResonanceEffect
   - damage_interactions <- conditions.ConditionDamageInteraction
   - applied_by_damage_interaction <- conditions.ConditionDamageInteraction
   - interactions_as_primary <- conditions.ConditionConditionInteraction
@@ -3401,6 +3423,7 @@
   - treatments <- conditions.TreatmentTemplate
   - treatment_backlash_source <- conditions.TreatmentTemplate
   - compulsion <- conditions.Compulsion
+  - struggle_bands <- conditions.ConditionStruggleBand
   - control_loss_triggers <- conditions.ControlLossTrigger
   - opponent_modifier_targets <- mechanics.ModifierTarget
   - inflicting_prices <- magic.Restriction
@@ -3491,6 +3514,10 @@
 
 ### PenetrationOutcomeFactor
 
+### RallyOutcomeAward
+**Foreign Keys:**
+  - outcome_tier -> traits.CheckOutcome [OneToOne]
+
 ### SettleConfig
 
 ### TreatmentAttempt
@@ -3528,6 +3555,9 @@
 - `apply_stage_entry_aftermath(payload: flows.events.payloads.ConditionStageChangedPayload) -> None - On ascending stage changes, apply the stage's on_entry_conditions.`
 - `attempt_break_free(instance: world.conditions.models.ConditionInstance, *, extra_modifiers: int = 0, helper_bonus: int = 0, in_combat_tick: bool = False, level_override: int | None = None) -> world.conditions.types.BreakFreeResult - Resolve a single break-free attempt against an applied condition.`
 - `batch_chronic_effect_tick() -> world.conditions.types.ChronicTickSummary - Scheduler entry point. Advance long-term (chronic) DoT by one tick.`
+- `break_free_check_type(template: world.conditions.models.ConditionTemplate) -> world.checks.models.CheckType | None - The check a break-free attempt rolls: the template's own, else its resist check.`
+- `break_free_difficulty(instance: world.conditions.models.ConditionInstance, check_type: world.checks.models.CheckType) -> int - The difficulty, in points, of breaking free of (or rallying against) a condition.`
+- `break_free_effect(instance: world.conditions.models.ConditionInstance, outcome: 'CheckOutcome | None', success_level: int) -> tuple[str, int] - What a Break Free roll's outcome does to *instance*: ``(BreakFreeOutcome, amount)``.`
 - `breakable_condition_filter() -> django.db.models.query_utils.Q - Filter for condition instances a character may fight off or be rallied against.`
 - `breath_hold_rounds(target: 'ObjectDB') -> int | None - Roll *target*'s breath check and return how many rounds she can hold it (#4741).`
 - `bulk_apply_conditions(applications: list[world.conditions.types.BulkConditionApplication], *, source_character: 'ObjectDB | None' = None, source_technique: 'Technique | None' = None, source_description: str = '', soulfray_consented: bool = False) -> list[world.conditions.types.ApplyConditionResult] - Apply multiple conditions in a single transaction with batched queries.`
@@ -3605,6 +3635,7 @@
 - `provoking_instances_by_target(targets: collections.abc.Iterable['ObjectDB']) -> dict[int, world.conditions.models.ConditionInstance] - Each target's provoking instance from active forces_attack_on_source conditions.`
 - `rally_attempt_spent(instance: world.conditions.models.ConditionInstance, context: 'RoundContext | None') -> bool - Whether ``instance`` has had its Rally try for now. Break Free is counted apart.`
 - `rally_target_instance(target: 'ObjectDB', *, condition_id: int | None = None) -> world.conditions.models.ConditionInstance | None - The condition instance a rally on *target* reaches, or None when nothing holds them.`
+- `rally_target_instances(target: 'ObjectDB') -> list[world.conditions.models.ConditionInstance] - Every condition instance one Rally on *target* eases, the worst first (#5347).`
 - `record_rally_landed(instance: world.conditions.models.ConditionInstance) -> None - An ally's rally landed on *instance* (#4887): the one writer of ``rallied``.`
 - `register_detection(observer_sheet: 'CharacterSheet', target: 'ObjectDB') -> None - Record that observer_sheet has pierced target's active concealment(s) (#1225).`
 - `remove_condition(target: 'ObjectDB', condition: world.conditions.models.ConditionTemplate, *, remove_all_stacks: bool = True, include_suppressed: bool = False) -> bool - Remove a condition from a target.`
@@ -3626,6 +3657,7 @@
 - `stamp_rally_attempt(instance: world.conditions.models.ConditionInstance) -> None - Record that ``instance`` has just had a Rally try.`
 - `stamp_resist_attempt(instance: world.conditions.models.ConditionInstance) -> None - Record that ``instance`` has just had a Break Free try.`
 - `standing_guard_instance(ward: 'ObjectDB', guardian: 'ObjectDB') -> world.conditions.models.ConditionInstance | None - The ward's oldest active source_guards_bearer instance whose source is ``guardian``.`
+- `struggle_situation(character: 'ObjectDB', *, target: 'ObjectDB | None' = None) -> 'SituationContext | None' - The situation a struggle roll is made in, so covenant perks reach it (#5353, #5354).`
 - `suppress_condition(target: 'ObjectDB', condition: world.conditions.models.ConditionTemplate, *, duration_rounds: int | None = None) -> bool - Temporarily suppress a condition's effects.`
 - `take_breath(target: 'ObjectDB') -> list[world.conditions.models.ConditionTemplate] - She breathes: every held-breath condition on her ends (#4741).`
 - `tapered_condition_total(contributions: collections.abc.Sequence[world.checks.types.ModifierContribution]) -> int - Condition lines summed as ``collect_check_modifiers(...).extra_modifiers_total`` sums`
@@ -4533,6 +4565,7 @@
   - combat_profile -> forms.FormCombatProfile [FK] (nullable)
   - thumbnail -> evennia_extensions.Media [FK] (nullable)
   - resonance -> magic.Resonance [FK] (nullable)
+  - assumption_act -> magic.CompromiseActType [FK] (nullable)
   - emergence_condition -> conditions.ConditionTemplate [FK] (nullable)
   - techniques -> magic.Technique [M2M]
   - ultimate_techniques -> magic.Technique [M2M]
@@ -6514,6 +6547,10 @@
   - victim_sheet -> character_sheets.CharacterSheet [FK]
   - scene -> scenes.Scene [FK] (nullable)
 
+### FeedingRestraintAward
+**Foreign Keys:**
+  - outcome_tier -> traits.CheckOutcome [OneToOne]
+
 ### FuryConfig
 **Foreign Keys:**
   - berserk_condition -> conditions.ConditionTemplate [FK] (nullable)
@@ -6832,6 +6869,12 @@
 **Pointed to by:**
   - item_rows <- items.ItemSubstance
 
+### PullBurnPart
+**Foreign Keys:**
+  - combat_pull -> combat.CombatPull [FK] (nullable)
+  - scene_declaration -> scenes.SceneActionPullDeclaration [FK] (nullable)
+  - resonance -> magic.Resonance [FK]
+
 ### RallyKindlingStrength
 **Foreign Keys:**
   - outcome_tier -> traits.CheckOutcome [OneToOne]
@@ -6885,6 +6928,8 @@
 **Pointed to by:**
   - damage_type <- conditions.DamageType
   - corruption_condition_templates <- conditions.ConditionTemplate
+  - condition_resonance_effects <- conditions.ConditionResonanceEffect
+  - compulsions <- conditions.Compulsion
   - modifier_target <- mechanics.ModifierTarget
   - effect_modifier_targets <- mechanics.ModifierTarget
   - opposite_of <- magic.Resonance
@@ -6893,6 +6938,7 @@
   - corruption_twist_templates <- magic.MagicalAlterationTemplate
   - pending_alteration_origins <- magic.PendingAlteration
   - character_resonances <- magic.CharacterResonance
+  - pull_burn_parts <- magic.PullBurnPart
   - crossing_options <- magic.CrossingOption
   - dramatic_moment_types <- magic.DramaticMomentType
   - drift_conversion_caps <- magic.DriftConversionCap
@@ -7118,6 +7164,12 @@
 **Foreign Keys:**
   - outcome_tier -> traits.CheckOutcome [OneToOne]
 
+### SceneConditionStage
+**Foreign Keys:**
+  - scene -> scenes.Scene [FK]
+  - character_sheet -> character_sheets.CharacterSheet [FK]
+  - condition -> conditions.ConditionTemplate [FK]
+
 ### SceneEntryEndorsement
 **Foreign Keys:**
   - endorser_sheet -> character_sheets.CharacterSheet [FK]
@@ -7129,12 +7181,6 @@
   - resonance -> magic.Resonance [FK]
 **Pointed to by:**
   - resonance_grants <- magic.ResonanceGrant
-
-### ScenePlaceStage
-**Foreign Keys:**
-  - scene -> scenes.Scene [FK]
-  - character_sheet -> character_sheets.CharacterSheet [FK]
-  - place_condition -> conditions.ConditionTemplate [FK]
 
 ### SettlingRite
 **Foreign Keys:**
@@ -7638,7 +7684,7 @@
 - `imbue_ready_threads(character_sheet: 'CharacterSheet') -> 'list[Thread]' - Return threads that any resonance the character holds can imbue (#5123).`
 - `involved_trait_ids(check_type: 'CheckType', extra_traits: 'Sequence[ExtraTraitTerm]') -> 'tuple[int, ...]' - Trait ids a roll involves: the check type's traits, then the terms', once each.`
 - `near_xp_lock_threads(character_sheet: 'CharacterSheet', within: 'int' = 100) -> 'list[ThreadXPLockProspect]' - Return threads whose dev_points are within `within` of the next XP-locked boundary.`
-- `preview_resonance_pull(character_sheet: 'CharacterSheet', tier: 'int', threads: 'list[Thread]', *, combat_encounter: 'CombatEncounter | None' = None, scene_id: 'int | None' = None, excluded_kinds: 'frozenset[str] | None' = None, target: 'ObjectDB | None' = None, technique: 'Technique | None' = None, burn_resonance: 'ResonanceModel | None' = None, payers: 'Mapping[int, ResonanceModel] | None' = None, with_options: 'bool' = True) -> 'PullPreviewResult' - Read-only preview of a resonance pull (Spec A §5.6).`
+- `preview_resonance_pull(character_sheet: 'CharacterSheet', tier: 'int', threads: 'list[Thread]', *, combat_encounter: 'CombatEncounter | None' = None, scene_id: 'int | None' = None, excluded_kinds: 'frozenset[str] | None' = None, target: 'ObjectDB | None' = None, technique: 'Technique | None' = None, burn_parts: 'Sequence[BurnPartRequest]' = (), wound: 'ConditionInstance | None' = None, payers: 'Mapping[int, ResonanceModel] | None' = None, with_options: 'bool' = True) -> 'PullPreviewResult' - Read-only preview of a resonance pull (Spec A §5.6).`
 - `provision_player_anima_ritual(account: 'AccountDB', character_sheet: 'CharacterSheet', roster_entry: 'RosterEntry', *, ritual_name: 'str', stat: 'Trait | None' = None, skill: 'Skill | None' = None, primal_resonance: 'Resonance | None' = None, outward_resonance: 'Resonance | None' = None) -> 'Ritual | None' - Create a SCENE_ACTION Ritual + sidecar + CharacterRitualKnowledge for a player.`
 - `recompute_max_health_with_threads(character_sheet: 'CharacterSheet') -> 'int' - Recompute max_health folding in thread-derived VITAL_BONUS addends.`
 - `reconcile_ritual_knowledge(roster_entry: 'RosterEntry') -> None - Ensure CharacterRitualKnowledge rows exist for all granted rituals.`
@@ -7649,7 +7695,7 @@
 - `seed_thread_survivability_tuning() -> 'None' - Idempotently author the default ThreadSurvivabilityTuning rows (#1175).`
 - `select_mishap_pool(control_deficit: 'int') -> 'ConsequencePool | None' - Select a control mishap consequence pool based on deficit magnitude.`
 - `spend_resonance_for_imbuing(character_sheet: 'CharacterSheet', thread: 'Thread', resonance: 'ResonanceModel', amount: 'int', **_ritual_dispatch_kwargs: 'object') -> 'ThreadImbueResult' - Deduct ``resonance`` balance, add it to the thread's row, and advance the thread level.`
-- `spend_resonance_for_pull(character_sheet: 'CharacterSheet', tier: 'int', threads: 'list[Thread]', action_context: 'PullActionContext', beseech_bonus_thread_id: 'int | None' = None, beseech_bonus: 'int' = 0, anima_cost_override: 'int | None' = None, burn: 'int' = 0, burn_resonance: 'ResonanceModel | None' = None, burn_valuation: 'BurnValuation | None' = None, burned_for: 'str' = '', payers: 'Mapping[int, ResonanceModel] | None' = None, worth_by_affinity: 'Mapping[int, int] | None' = None) -> 'ResonancePullResult' - Atomic pull commit (Spec A §5.4 + §7.4).`
+- `spend_resonance_for_pull(character_sheet: 'CharacterSheet', tier: 'int', threads: 'list[Thread]', action_context: 'PullActionContext', beseech_bonus_thread_id: 'int | None' = None, beseech_bonus: 'int' = 0, anima_cost_override: 'int | None' = None, burn: 'BurnResult | None' = None, burned_for: 'str' = '', payers: 'Mapping[int, ResonanceModel] | None' = None, worth_by_affinity: 'Mapping[int, int] | None' = None) -> 'ResonancePullResult' - Atomic pull commit (Spec A §5.4 + §7.4).`
 - `staff_clear_alteration(*, pending: 'PendingAlteration', staff_account: 'AccountDB | None', notes: 'str' = '') -> 'None' - Clear a PendingAlteration without resolving it. Staff escape hatch.`
 - `strain_to_intensity(*, strain_commitment: 'int', config: 'StrainCurve') -> 'int' - Convert committed anima into a diminishing-return power bonus.`
 - `survivability_baseline(character: 'ObjectDB', vital_target: 'str') -> 'int' - Universal soft-capped survivability baseline from thread investment (#1175),`
@@ -7657,7 +7703,7 @@
 - `technique_skill_term(character: 'ObjectDB', technique: 'Technique') -> 'ExtraTraitTerm | None' - The technique skill as a roll term for ``character``, or None.`
 - `threads_blocked_by_cap(character_sheet: 'CharacterSheet') -> 'list[Thread]' - Return threads that are at their effective cap (no further imbuing helps).`
 - `update_thread_narrative(thread: 'Thread', *, name: 'str | None' = None, description: 'str | None' = None) -> 'Thread' - Update the narrative name and/or description of a thread.`
-- `use_technique(*, character: 'ObjectDB', technique: 'Technique', resolve_fn: 'Callable[..., Any]', confirm_soulfray_risk: 'bool' = True, check_result: 'CheckResult | None' = None, targets: 'list | None' = None, strain_commitment: 'int' = 0, applicable_threads: 'Sequence[ApplicableThread] | None' = None, cast_pull: 'CastPullDeclaration | None' = None, pull_target: 'ObjectDB | None' = None, power_intensity_bonus: 'int' = 0, lethal: 'bool' = True, apply_variant: 'bool' = True, preferred_resonance=None, situation_ctx: 'object | None' = None, target_sheet: 'CharacterSheet | None' = None, strain_config: 'object | None' = None, strain_power_enabled: 'bool' = True, defer_soulfray_reveal: 'bool' = False, cast_check: 'CastCheck | None' = None, combat_burn_for: 'str' = '', fury: 'FuryCast | None' = None, deliberate: 'bool' = True, prior_place_resists: 'Sequence[PlaceResist]' = (), prior_worth_by_affinity: 'Mapping[int, int] | None' = None, defer_place_lines: 'bool' = False) -> 'TechniqueUseResult' - Orchestrate technique use from cost validation through post-cast events.`
+- `use_technique(*, character: 'ObjectDB', technique: 'Technique', resolve_fn: 'Callable[..., Any]', confirm_soulfray_risk: 'bool' = True, check_result: 'CheckResult | None' = None, targets: 'list | None' = None, strain_commitment: 'int' = 0, applicable_threads: 'Sequence[ApplicableThread] | None' = None, cast_pull: 'CastPullDeclaration | None' = None, pull_target: 'ObjectDB | None' = None, power_intensity_bonus: 'int' = 0, lethal: 'bool' = True, apply_variant: 'bool' = True, preferred_resonance=None, situation_ctx: 'object | None' = None, target_sheet: 'CharacterSheet | None' = None, strain_config: 'object | None' = None, strain_power_enabled: 'bool' = True, defer_soulfray_reveal: 'bool' = False, cast_check: 'CastCheck | None' = None, combat_burn_for: 'str' = '', fury: 'FuryCast | None' = None, surplus_waived: 'bool' = False, deliberate: 'bool' = True, prior_place_resists: 'Sequence[PlaceResist]' = (), prior_worth_by_affinity: 'Mapping[int, int] | None' = None, defer_place_lines: 'bool' = False) -> 'TechniqueUseResult' - Orchestrate technique use from cost validation through post-cast events.`
 - `validate_alteration_resolution(*, pending_tier: 'int', pending_affinity_id: 'int', pending_resonance_id: 'int', payload: 'dict', is_staff: 'bool', character_sheet: 'CharacterSheet | None' = None, is_cosmetic: 'bool' = False) -> 'list[str]' - Validate a resolution payload against the pending's tier and origin.`
 - `weave_thread(character_sheet: 'CharacterSheet', target_kind: 'str', target: 'object', resonance: 'ResonanceModel', *, name: 'str' = '', description: 'str' = '') -> 'Thread' - Create a new Thread anchored to the given target.`
 
@@ -9413,6 +9459,8 @@
 - `bind_staff_seeded_labels(tenure: 'RosterTenure') -> 'int' - Bind the character's waiting staff-seeded labels to a tenure that just started.`
 - `bond_bonus(actor: 'ObjectDB', protected: 'ObjectDB') -> 'int'`
 - `bond_combat_bonus(sheet: 'CharacterSheet', encounter: 'CombatEncounter') -> 'list[ModifierContribution]' - One contribution per bonded ACTIVE co-combatant, valued by this side's tier (#2021).`
+- `bond_depth(helper: 'CharacterSheet | int', helped: 'CharacterSheet | int') -> 'int' - ``helper``'s relationship depth toward ``helped``; 0 with no active side (#5354).`
+- `bond_depths(helpers: 'Iterable[CharacterSheet | int]', helped: 'CharacterSheet | int', *, fuels_escalation_only: 'bool' = False) -> 'dict[int, int]' - Each helper's relationship depth toward ``helped``, by helper sheet pk (#5354).`
 - `clear_very_attracted(sheets) -> 'None' - Drop Very Attracted for the given characters -- the scene-end early clear (#1697).`
 - `companion_target_error(source: 'CharacterSheet', companion: 'Companion') -> 'str' - Why ``source`` may not hold a relationship toward ``companion``, else "" (#3575).`
 - `credit_scene_depth(scene: 'Scene') -> 'int' - First scene together in a game week credits each side ``scene_base_gain`` (#3957).`
@@ -9439,6 +9487,7 @@
 - `staff_set_tier(*, side: 'CharacterRelationship', tier_number: 'int') -> 'CharacterRelationship' - Set a side's claimed tier by staff fiat (#4229): no XP, no capstone entry.`
 - `standing_tie_ap(sheet_id: 'int', *, exclude_side_id: 'int | None' = None) -> 'int' - AP this character has standing across their tie allocations (#3957).`
 - `standing_weekly_ap(sheet_id: 'int', *, exclude_side_id: 'int | None' = None) -> 'int' - AP this character has already promised for the week: ties + training (#3957).`
+- `tier_reached_at_depth(depth: 'int') -> 'int' - The highest relationship tier whose depth threshold ``depth`` meets; 0 below every one.`
 
 
 ## world.room_features
@@ -9886,6 +9935,7 @@
   - pose_links <- scenes.InteractionAction
   - pose_submissions <- scenes.PoseSubmission
   - power_ledger_entries <- scenes.InteractionPowerLedgerEntry
+  - power_parts <- scenes.InteractionPowerPart
   - action_request_result <- scenes.SceneActionRequest
   - action_request_action <- scenes.SceneActionRequest
   - receivers <- scenes.InteractionReceiver
@@ -9902,6 +9952,10 @@
   - roster_entry -> roster.RosterEntry [FK]
 
 ### InteractionPowerLedgerEntry
+**Foreign Keys:**
+  - interaction -> scenes.Interaction [FK]
+
+### InteractionPowerPart
 **Foreign Keys:**
   - interaction -> scenes.Interaction [FK]
 
@@ -10187,7 +10241,7 @@
   - impulses_shown <- magic.ImpulseShown
   - covenant_rite_instances <- covenants.CovenantRiteInstance
   - kindlings <- magic.Kindling
-  - place_stages <- magic.ScenePlaceStage
+  - condition_stages <- magic.SceneConditionStage
   - primum_call_ups <- magic.PrimumCallUp
   - ritual_sessions <- magic.RitualSession
   - sineating_pending_offers <- magic.SineatingPendingOffer
@@ -10234,9 +10288,9 @@
 ### SceneActionPullDeclaration
 **Foreign Keys:**
   - request -> scenes.SceneActionRequest [OneToOne]
-  - burn_resonance -> magic.Resonance [FK] (nullable)
   - threads -> magic.Thread [M2M]
 **Pointed to by:**
+  - burn_parts <- magic.PullBurnPart
   - pull_threads <- scenes.ScenePullThread
 
 ### SceneActionRequest
@@ -12225,6 +12279,9 @@
   - consequences <- checks.Consequence
   - treatment_attempts <- conditions.TreatmentAttempt
   - arxii_breathholddurationaward <- conditions.BreathHoldDurationAward
+  - arxii_breakfreeoutcomeaward <- conditions.BreakFreeOutcomeAward
+  - arxii_rallyoutcomeaward <- conditions.RallyOutcomeAward
+  - arxii_applicationresistaward <- conditions.ApplicationResistAward
   - challenge_records <- mechanics.CharacterChallengeRecord
   - battle_outcome_mappings <- battles.BattleOutcomeMapping
   - city_defense_projects <- battles.CityDefenseDetails
@@ -12238,6 +12295,7 @@
   - arxii_gangturfreputationaward <- societies.GangTurfReputationAward
   - technique_warp_modifier <- magic.TechniqueOutcomeModifier
   - anima_ritual_performances <- magic.AnimaRitualPerformance
+  - arxii_feedingrestraintaward <- magic.FeedingRestraintAward
   - arxii_driftcorrectionoutcomeshare <- magic.DriftCorrectionOutcomeShare
   - arxii_furydegreeshare <- magic.FuryDegreeShare
   - arxii_kindleddeedaward <- magic.KindledDeedAward
@@ -12407,6 +12465,7 @@
 **Foreign Keys:**
   - condition_instance -> conditions.ConditionInstance [OneToOne]
   - created_encounter -> combat.CombatEncounter [FK] (nullable)
+  - source_affinity -> magic.Affinity [FK] (nullable)
 
 ### Service Functions
 - `advance_bleed_out(character_sheet: 'CharacterSheet | None') -> 'bool' - Advance staged bleed-out conditions toward death.`

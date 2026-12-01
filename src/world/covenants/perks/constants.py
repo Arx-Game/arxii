@@ -206,6 +206,15 @@ class Situation(models.TextChoices):
       aids (cover, interpose, succor, a heal, freeing them) feeds it.
     - ``MISSION_THEME`` - the current mission carries the row's ``mission_theme``. Taking a
       mission option that carries the theme feeds it.
+    - ``THREAD_TIE_IN_DANGER`` - someone the holder has a thread to is in peril, badly hurt
+      or held here (#5347). It kindles the resonances of that thread.
+    - ``COVENANT_IN_BAD_SHAPE`` - the covenant members present have a combined health below
+      the row's ``threshold_percent`` (#5347). It kindles the resonance of her covenant
+      thread.
+    - ``TARGET_AFFINITY`` - the target's affinity is the row's ``affinity`` (#5347),
+      optionally at or above ``threshold_percent`` of its aura.
+    - ``WOUND_SOURCE_AFFINITY`` - the wound being healed was caused by the row's
+      ``affinity`` (#5347).
     - ``PLACE_CHARGED`` - the place the holder stands in is charged with the row's affinity
       (#3771).
     """
@@ -251,6 +260,16 @@ class Situation(models.TextChoices):
     )
     SOMEONE_IN_TROUBLE = "someone_in_trouble", "Someone in trouble they help"
     MISSION_THEME = "mission_theme", "What the scene is about"
+    THREAD_TIE_IN_DANGER = (
+        "thread_tie_in_danger",
+        "Someone she has a thread to is in danger here",
+    )
+    COVENANT_IN_BAD_SHAPE = (
+        "covenant_in_bad_shape",
+        "Covenant members present are in bad shape together",
+    )
+    TARGET_AFFINITY = "target_affinity", "The target's affinity is"
+    WOUND_SOURCE_AFFINITY = "wound_source_affinity", "The wound's source affinity is"
     PLACE_CHARGED = "place_charged", "A place charged with it"
 
 
@@ -399,6 +418,17 @@ SITUATION_PARAM_SPECS: dict[str, SituationParamSpec] = {
     ),
     Situation.MISSION_THEME: SituationParamSpec(
         allowed=frozenset({"mission_theme"}), required=frozenset({"mission_theme"})
+    ),
+    Situation.COVENANT_IN_BAD_SHAPE: SituationParamSpec(
+        allowed=frozenset({"threshold_percent"}),
+        required=frozenset({"threshold_percent"}),
+    ),
+    Situation.TARGET_AFFINITY: SituationParamSpec(
+        allowed=frozenset({"affinity", "threshold_percent"}),
+        required=frozenset({"affinity"}),
+    ),
+    Situation.WOUND_SOURCE_AFFINITY: SituationParamSpec(
+        allowed=frozenset({"affinity"}), required=frozenset({"affinity"})
     ),
     # The affinity comes from the resonance being kindled, so no row authors one (#3771).
     Situation.PLACE_CHARGED: SituationParamSpec(allowed=frozenset()),

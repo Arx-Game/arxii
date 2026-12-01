@@ -376,7 +376,7 @@ class CombatRoundContext(RoundContext):
         """Commit the web form's thread pull (and any burn) with a focused cast (#4736).
 
         The web declaration card sends ``pull_tier`` / ``pull_thread_ids`` (and
-        ``pull_burn``, ``pull_burn_resonance_id``) on the COMBAT backend, which records the
+        ``pull_burn``) on the COMBAT backend, which records the
         declaration here rather than through ``CastTechniqueAction.round_declaration``;
         without this the pull was dropped. Same commit as the telnet seam.
         """
@@ -429,8 +429,9 @@ class CombatRoundContext(RoundContext):
         no-op. Any other pull already committed this round is refused.
 
         The burn matches when one was asked for both times (``burned_for`` is the focused
-        cast) and the committed reach is no more than the request; the stored amount is
-        what the strain check reached, so it can be less than what was asked.
+        cast) and each committed part names the same resonance with the same points
+        requested; the stored ``reached`` is what the strain check let her burn, so it can
+        be less than what was asked.
 
         Raises:
             ActionDispatchError(PULL_ALREADY_COMMITTED): A different pull is committed.
@@ -442,13 +443,25 @@ class CombatRoundContext(RoundContext):
         ).first()
         if existing is None:
             return False
-        expected_burned_for = PullBurnAction.CAST if cast_pull.burn > 0 else ""
+        # A part a Compulsion forced (#5347) was not asked for, and it may have raised a part
+        # she did ask for: a forced part matches its resonance and any request at or below it.
+        stored = list(existing.burn_parts.values_list("resonance_id", "requested", "forced"))
+        asked = {part.resonance.pk: part.points for part in cast_pull.burn_parts}
+        forced_up_to = {resonance_id: points for resonance_id, points, forced in stored if forced}
+        exact = {(resonance_id, points) for resonance_id, points, forced in stored if not forced}
+        burn_matches = all(
+            resonance_id in forced_up_to or (resonance_id, points) in exact
+            for resonance_id, points in asked.items()
+        ) and all(resonance_id in asked or forced for resonance_id, _p, forced in stored)
+        expected_burned_for = (
+            PullBurnAction.CAST if cast_pull.burn_total > 0 or forced_up_to else ""
+        )
         same = (
             existing.tier == cast_pull.tier
             and set(existing.pull_threads.values_list("thread_id", "paying_resonance_id"))
             == {(thread.pk, cast_pull.payer_for(thread).pk) for thread in cast_pull.threads}
             and existing.burned_for == expected_burned_for
-            and existing.resonance_burned <= cast_pull.burn
+            and burn_matches
         )
         if not same:
             raise ActionDispatchError(ActionDispatchError.PULL_ALREADY_COMMITTED)

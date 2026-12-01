@@ -47,6 +47,7 @@ import { useGoalDomains } from '../goals';
 import { ChapterOffers } from './offers/ChapterOffers';
 import { useCGExplanations, useDraftOffers, useUpdateDraft } from '../queries';
 import type {
+  BeforeLeave,
   CharacterDraft,
   DraftCrime,
   DraftEnemy,
@@ -66,10 +67,11 @@ import {
   Stage,
 } from '../types';
 import { cgRecord } from '../cgRecord';
+import { countNoun } from '../utils';
 
 interface FinalTouchesStageProps {
   draft: CharacterDraft;
-  onRegisterBeforeLeave?: (check: () => Promise<boolean>) => (() => void) | void;
+  onRegisterBeforeLeave?: (check: BeforeLeave) => (() => void) | void;
 }
 
 interface KeyedGoal {
@@ -526,47 +528,51 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
     draftData,
   ]);
 
-  const save = useCallback(async () => {
-    if (!hasChangesRef.current) return true;
-    const {
-      answers: a,
-      background: b,
-      goals: g,
-      enemy: e,
-      intros: i,
-      face: f,
-      crime: c,
-      stories: s,
-      orgPicks: o,
-      alterEgo: ae,
-      ties: t,
-    } = payloadRef.current;
-    try {
-      await updateDraft.mutateAsync({
-        draftId: draft.id,
-        data: {
-          draft_data: {
-            ...a,
-            background: b,
-            goals: g,
-            enemy: e,
-            introductions: i,
-            officially_dead: faceToSave(f),
-            crime: crimeToSave(c),
-            prestige_stories: storiesToSave(s),
-            organizations: o,
-            alter_ego: faceToSave(ae),
-            ties: t,
+  const save = useCallback<BeforeLeave>(
+    async (options) => {
+      if (!hasChangesRef.current) return true;
+      const {
+        answers: a,
+        background: b,
+        goals: g,
+        enemy: e,
+        intros: i,
+        face: f,
+        crime: c,
+        stories: s,
+        orgPicks: o,
+        alterEgo: ae,
+        ties: t,
+      } = payloadRef.current;
+      try {
+        await updateDraft.mutateAsync({
+          draftId: draft.id,
+          data: {
+            draft_data: {
+              ...a,
+              background: b,
+              goals: g,
+              enemy: e,
+              introductions: i,
+              officially_dead: faceToSave(f),
+              crime: crimeToSave(c),
+              prestige_stories: storiesToSave(s),
+              organizations: o,
+              alter_ego: faceToSave(ae),
+              ties: t,
+            },
           },
-        },
-      });
-      hasChangesRef.current = false;
-      return true;
-    } catch (error) {
-      console.error('[FinalTouches] Auto-save failed:', error);
-      return window.confirm('Failed to save this stage. Discard changes and continue anyway?');
-    }
-  }, [draft.id, updateDraft]);
+        });
+        hasChangesRef.current = false;
+        return true;
+      } catch (error) {
+        console.error('[FinalTouches] Auto-save failed:', error);
+        if (options?.quiet) return false;
+        return window.confirm('Failed to save this stage. Discard changes and continue anyway?');
+      }
+    },
+    [draft.id, updateDraft]
+  );
 
   useEffect(() => {
     if (!onRegisterBeforeLeave) return;
@@ -684,7 +690,7 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
           ...record.head,
           {
             label: 'Goals',
-            value: `${goals.length} goals, ${usedPoints} of ${BASE_GOAL_POINTS} points`,
+            value: `${countNoun(goals.length, 'goal')}, ${usedPoints} of ${BASE_GOAL_POINTS} points`,
           },
           ...enemyRailRows(enemyAsked, enemyLine, enemyAward),
           record.points,
@@ -948,7 +954,7 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
       <InstrumentFrame
         label="Goals"
         ledger={{
-          left: `${goals.length} goals`,
+          left: countNoun(goals.length, 'goal'),
           right: (
             <>
               Points remaining: <b>{remaining}</b> of <b>{BASE_GOAL_POINTS}</b>

@@ -14,6 +14,31 @@ from django.db import models
 IDENTIFICATION_CHECK_TYPE_NAME = "Identification"
 
 
+class TransformationCause(models.TextChoices):
+    """Why a transformation happened, passed to ``trigger_transformation`` (#5347).
+
+    The voluntary causes are her own choice; choosing to become her dark self pays what the
+    self's ``assumption_act`` names. A change forced on her (the moon, a flow's reaction)
+    never pays.
+    """
+
+    COMMAND = "command", "Command"
+    TECHNIQUE = "technique", "Technique"
+    AUDERE = "audere", "Audere"
+    MOON = "moon", "Moon"
+    TRIGGER = "trigger", "Flow trigger"
+
+
+#: The causes that are her own choice, so the transformation pays its assumption act.
+VOLUNTARY_TRANSFORMATION_CAUSES: frozenset[str] = frozenset(
+    {
+        TransformationCause.COMMAND,
+        TransformationCause.TECHNIQUE,
+        TransformationCause.AUDERE,
+    }
+)
+
+
 class MarkingKind(models.TextChoices):
     """Body-marking varieties (#2985).
 
