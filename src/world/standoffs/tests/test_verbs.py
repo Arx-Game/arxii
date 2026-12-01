@@ -1,12 +1,14 @@
 """Standoff verbs: read, press, terms, fight and share an angle."""
 
-from types import SimpleNamespace
+from dataclasses import replace
 from unittest.mock import patch
 
 from django.test import TestCase
 
 from world.checks.factories import CheckTypeFactory
 from world.checks.social_target import SocialDifficulty
+from world.checks.test_helpers import make_check_result
+from world.checks.types import CheckResult
 from world.combat.constants import CauseKind, OpponentStatus, OpponentTier
 from world.combat.factories import (
     CombatEncounterFactory,
@@ -45,9 +47,10 @@ CHECK = "world.standoffs.services.verbs.perform_check"
 SOCIAL = "world.standoffs.services.verbs.social_target_difficulty"
 
 
-def forced(level: int) -> SimpleNamespace:
+def forced(level: int) -> CheckResult:
+    """A roll landing at ``level``, with the check it rolled, as ``perform_check`` returns."""
     outcome = CheckOutcomeFactory(name=f"Forced tier {level}", success_level=level)
-    return SimpleNamespace(success_level=level, outcome=outcome, chart=None)
+    return replace(make_check_result(level), outcome=outcome)
 
 
 class VerbBase(TestCase):
