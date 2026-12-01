@@ -12,7 +12,6 @@ from typing import TYPE_CHECKING
 
 from django.db import transaction
 
-from world.checks.constants import EffectType
 from world.checks.display import difficulty_word
 from world.checks.models import Consequence, ConsequenceEffect
 
@@ -30,7 +29,7 @@ if TYPE_CHECKING:
     from actions.types import WeightedConsequence
     from world.character_sheets.models import CharacterSheet
     from world.checks.types import CheckResult
-    from world.scenes.models import Interaction
+    from world.scenes.models import Interaction, Persona
     from world.traits.models import CheckOutcome
 
 
@@ -89,7 +88,6 @@ def _discovery_payload(consequence_id: int | None) -> dict | None:
     effect = (
         ConsequenceEffect.objects.filter(
             consequence_id=consequence_id,
-            effect_type=EffectType.APPLY_CONDITION,
             condition_template__discovery_achievement__discovery__isnull=False,
         )
         .select_related(
@@ -184,8 +182,7 @@ def build_wheel_payload(  # noqa: PLR0913 - the wheel's fields are explicit
     selected: WeightedConsequence | Consequence | None,
     landed_outcome: CheckOutcome,
     hidden_ids: frozenset[int],
-    roller_name: str,
-    roller_sheet_id: int | None,
+    roller: Persona | None,
 ) -> dict:
     """The two-level ``roulette_result`` payload for a resolved check.
 
@@ -194,6 +191,10 @@ def build_wheel_payload(  # noqa: PLR0913 - the wheel's fields are explicit
     ``rows`` at that level, as passed in; a row in ``hidden_ids`` has no label. The wheel
     lands on ``landed_outcome``. When no band holds that level it is appended as a level of
     weight 1. With no check result the payload holds one level of weight 1000.
+
+    ``roller`` is the face the roll was made under. The payload carries its id and name and
+    never the roller's character sheet id, which would tie a mask to the same character's
+    other faces.
     """
     rows_by_level: dict[int, list[WeightedConsequence]] = {}
     for row in rows:
@@ -204,8 +205,8 @@ def build_wheel_payload(  # noqa: PLR0913 - the wheel's fields are explicit
     check_name, word, rank_gap = _check_head(check_result)
     return {
         "title": title,
-        "roller_name": roller_name,
-        "roller_sheet_id": roller_sheet_id,
+        "roller_persona_id": None if roller is None else roller.pk,
+        "roller_name": "" if roller is None else str(roller.name),
         "check_name": check_name,
         "difficulty_word": word,
         "rank_gap": rank_gap,
@@ -217,20 +218,27 @@ def build_wheel_payload(  # noqa: PLR0913 - the wheel's fields are explicit
     }
 
 
-def _roller_name(
+def _roller_persona(
     roller: ObjectDB,  # noqa: OBJECTDB_PARAM - whoever rolled, any puppet
     interaction: Interaction | None,
-) -> str:
-    """The name the wheel shows for the roller: the persona on the Interaction when it is
-    the roller's, else the roller's own active persona, else empty."""
-    if interaction is not None and interaction.persona.character_sheet.character == roller:
-        return str(interaction.persona.name)
-    sheet = roller.character_sheet
-    if sheet is not None:
-        from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+) -> Persona | None:
+    """The face the wheel shows for the roller, or None for a roller with no character sheet.
 
-        return str(active_persona_for_sheet(sheet).name)
-    return ""
+    The Interaction's writer persona when its sheet is the roller's, else a persona the
+    Interaction targets that is the roller's, else the roller's own active persona. The same
+    order names the roller on a stored roll's check line, so the wheel and the line agree.
+    """
+    sheet = roller.character_sheet
+    if sheet is None:
+        return None
+    if interaction is not None:
+        faces = [interaction.persona, *interaction.cached_target_personas]
+        own = next((face for face in faces if face.character_sheet_id == sheet.pk), None)
+        if own is not None:
+            return own
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+    return active_persona_for_sheet(sheet)
 
 
 def deliver_wheel(  # noqa: PLR0913 - the wheel's sources are explicit keywords
@@ -245,11 +253,14 @@ def deliver_wheel(  # noqa: PLR0913 - the wheel's sources are explicit keywords
     interaction: Interaction | None = None,
     location: ObjectDB | None = None,  # noqa: OBJECTDB_PARAM - any room may host it
     is_social_action: bool = False,
+    to_room: bool = False,
 ) -> None:
     """Spin the wheel for a resolved check when ``should_spin`` says so, on commit.
 
     The payload reaches whoever ``interaction`` reaches (``outcome_recipients`` in
-    ``location``), or the roller alone when there is no Interaction. The work runs as a
+    ``location``). With no Interaction it reaches the roller alone, or, when ``to_room`` is
+    set and ``location`` is given, everyone in that room: the audience an ephemeral scene's
+    push uses (``location.contents``), for a roll that has no feed row. The work runs as a
     robust commit callback, so a failure is logged and never reaches the caller.
     """
 
@@ -273,14 +284,14 @@ def deliver_wheel(  # noqa: PLR0913 - the wheel's sources are explicit keywords
             selected=selected,
             landed_outcome=landed_outcome,
             hidden_ids=hidden_ids,
-            roller_name=_roller_name(roller, interaction),
-            roller_sheet_id=sheet.pk if sheet is not None else None,
+            roller=_roller_persona(roller, interaction),
         )
-        recipients = (
-            outcome_recipients(interaction, location=location)
-            if interaction is not None
-            else [roller]
-        )
+        if interaction is not None:
+            recipients = outcome_recipients(interaction, location=location)
+        elif to_room and location is not None:
+            recipients = list(location.contents)
+        else:
+            recipients = [roller]
         for recipient in recipients:
             recipient.msg(roulette_result=((), payload))
 
