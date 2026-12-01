@@ -510,9 +510,21 @@ export function CheckWheel() {
   const current = useAppSelector((state) => state.roulette.current);
   const skipRequested = useAppSelector((state) => state.roulette.skipRequested);
   const viewerPersonaIds = useViewerPersonaIds();
+  const account = useAccount();
+  const { preferences } = usePlayPreferences(account?.id);
   const [done, setDone] = useState(false);
   const [instance, setInstance] = useState(0);
   const ownLethal = current !== null && isOwnLethalWheel(current, viewerPersonaIds);
+  // With other people's rolls switched off their wheel never opens, their own lethal ones
+  // included.
+  const hidden =
+    current !== null &&
+    !preferences.showOthersRolls &&
+    !isOwnRoll(current.roller_persona_id, viewerPersonaIds);
+
+  useEffect(() => {
+    if (hidden) dispatch(dismissRoulette());
+  }, [hidden, current, dispatch]);
 
   const handleDismiss = useCallback(() => {
     setDone(false);
@@ -524,7 +536,7 @@ export function CheckWheel() {
     if (!done && !ownLethal) dispatch(requestSkip());
   }, [done, ownLethal, dispatch]);
 
-  if (!current) return null;
+  if (!current || hidden) return null;
 
   return (
     <Dialog

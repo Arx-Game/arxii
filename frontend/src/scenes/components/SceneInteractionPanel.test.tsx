@@ -37,7 +37,7 @@ function line(rollerPersonaId: number): CheckLineData {
     rank_gap: 0,
     success_level: 1,
     success_level_name: 'Success',
-    outcome_label: null,
+    outcome_label: '<Fine>',
     can_kill: false,
     is_critical: false,
   };
