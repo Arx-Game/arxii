@@ -178,7 +178,7 @@ _PERCENT = 100
 _NO_CHANCE = 1e-9
 
 
-def _whole_percents(weights: Sequence[float]) -> list[int]:
+def whole_percents(weights: Sequence[float]) -> list[int]:
     """``weights`` as whole percents of their total, by largest remainder, summing to 100.
 
     A weight with any share shows at least 1; each point that takes is taken from the
@@ -203,7 +203,7 @@ def _whole_percents(weights: Sequence[float]) -> list[int]:
 
 def chance_percents(bands: Sequence[SlidBand]) -> dict[int, int]:
     """Each band's chance as a whole percent by success level; the percents sum to 100."""
-    percents = _whole_percents([band.high - band.low for band in bands])
+    percents = whole_percents([band.high - band.low for band in bands])
     return {
         int(band.outcome.success_level): percent
         for band, percent in zip(bands, percents, strict=True)
@@ -242,7 +242,7 @@ def _card_outcomes(
     rows: Sequence[WeightedConsequence], hidden_ids: frozenset[int]
 ) -> list[CardOutcome]:
     """``rows`` as card outcomes, a hidden one carrying no label."""
-    shares = _whole_percents([row.weight for row in rows])
+    shares = whole_percents([row.weight for row in rows])
     outcomes: list[CardOutcome] = []
     for row, share in zip(rows, shares, strict=True):
         hidden = row.pk in hidden_ids

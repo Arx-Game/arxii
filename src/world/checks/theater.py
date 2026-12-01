@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 
 from django.db import transaction
 
-from world.checks.display import difficulty_word
+from world.checks.display import chance_percents, difficulty_word, whole_percents
 from world.checks.models import Consequence, ConsequenceEffect
 
 logger = logging.getLogger(__name__)
@@ -120,13 +120,57 @@ def _row_levels(
     return weights, names
 
 
+def _level_percents(check_result: CheckResult | None, weights: dict[int, int]) -> dict[int, int]:
+    """The whole-percent chance of each level of the wheel, summing to 100.
+
+    A roll with a chart reads the chances its card shows (``chance_percents`` of the roll's
+    slid bands); a level that no band reaches has none. A wheel with no roll shares 100 by
+    ``whole_percents`` over its level weights.
+    """
+    if check_result is not None and check_result.chart is not None:
+        standing = check_result.standing
+        if standing is not None:
+            return chance_percents(standing.slid.bands)
+    levels = sorted(weights, reverse=True)
+    return dict(zip(levels, whole_percents([weights[level] for level in levels]), strict=True))
+
+
+def _add_zero_slice_levels(
+    check_result: CheckResult | None,
+    rows_by_level: dict[int, list[WeightedConsequence]],
+    percents: dict[int, int],
+    weights: dict[int, int],
+    names: dict[int, str],
+) -> None:
+    """Add to ``weights`` and ``names`` each level that stays on the wheel with no slice.
+
+    A level holding a row that can kill, and a level the card gives a chance that rounds to
+    no slice, both show at weight 0.
+    """
+    for level, rows in rows_by_level.items():
+        if level not in weights and any(row.character_loss for row in rows):
+            weights[level] = 0
+            names.setdefault(level, str(rows[0].outcome_tier.name))
+    if check_result is None or check_result.standing is None:
+        return
+    for band in check_result.standing.slid.bands:
+        level = int(band.outcome.success_level)
+        if percents.get(level, 0) > 0 and level not in weights:
+            weights[level] = 0
+            names.setdefault(level, str(band.outcome.name))
+
+
 def _wheel_levels(
     check_result: CheckResult | None,
     rows_by_level: dict[int, list[WeightedConsequence]],
     landed_outcome: CheckOutcome,
     hidden_ids: frozenset[int],
 ) -> list[dict]:
-    """One entry per success level of the wheel, best first, each with its lower wheel."""
+    """One entry per success level of the wheel, best first, each with its lower wheel.
+
+    A level that can kill stays on the wheel at no chance; so does a level the card gives
+    a chance that rounds to no slice.
+    """
     weights: dict[int, int] = {}
     names: dict[int, str] = {}
     if check_result is None:
@@ -141,23 +185,29 @@ def _wheel_levels(
         weights[landed_level] = _WHEEL_SCALE
     elif landed_level not in weights:
         weights[landed_level] = 1
+    percents = _level_percents(check_result, weights)
+    _add_zero_slice_levels(check_result, rows_by_level, percents, weights, names)
 
     levels = []
     for level in sorted(weights, reverse=True):
+        lower = rows_by_level.get(level, [])
+        shares = whole_percents([row.weight for row in lower])
         outcomes = [
             {
                 "label": None if row.pk in hidden_ids else row.label,
                 "hidden": row.pk in hidden_ids,
                 "can_kill": bool(row.character_loss),
                 "weight": row.weight,
+                "percent": share,
             }
-            for row in rows_by_level.get(level, [])
+            for row, share in zip(lower, shares, strict=True)
         ]
         levels.append(
             {
                 "success_level": level,
                 "name": names[level],
                 "weight": weights[level],
+                "percent": percents.get(level, 0),
                 "can_kill": any(outcome["can_kill"] for outcome in outcomes),
                 "outcomes": outcomes,
             }
