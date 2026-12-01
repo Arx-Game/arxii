@@ -103,6 +103,9 @@ you interact with the container entirely from PowerShell.
 - Docker Desktop running with WSL integration enabled
 - `devcontainer` CLI on PATH (`npm i -g @devcontainers/cli`)
   (the bootstrap script installs this for you)
+- On a Windows host, Git for Windows at its default path (`C:\Program Files\Git`).
+  `just` runs its recipes through the `sh.exe` Git ships, named by `set windows-shell`
+  at the top of `justfile`. With Git installed somewhere else, edit that line.
 
 ### Daily workflow
 

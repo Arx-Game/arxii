@@ -9,6 +9,12 @@
 # Run one:        just <recipe> [args...]
 #
 
+# On a Windows host `just` needs a POSIX shell to run a recipe and finds none on a
+# default PATH, so the host-side `dc-` recipes fail. Git for Windows ships one; this
+# names it. `just` reads the setting on Windows only: Linux, macOS, the devcontainer
+# and CI ignore it. A host with Git installed somewhere else edits the path (#5376).
+set windows-shell := ["C:\\Program Files\\Git\\bin\\sh.exe", "-c"]
+
 # Default recipe — print the list.
 default:
     @just --list --unsorted
