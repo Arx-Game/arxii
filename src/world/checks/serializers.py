@@ -8,18 +8,27 @@ from django.db import models
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+from world.checks.catalog_invocation import catalog_queryset
 from world.checks.constants import (
     BOTCH_SUCCESS_LEVEL_MAX,
     CRITICAL_SUCCESS_TIER_MIN_LEVEL,
     CombatRollKind,
     ModifierDirection,
 )
-from world.checks.display import difficulty_word, modifier_lines, visible_modifier_rows
+from world.checks.display import (
+    describe_check,
+    difficulty_word,
+    modifier_lines,
+    visible_modifier_rows,
+)
+from world.checks.gm_words import gm_word_difficulty, measuring_level
 from world.checks.models import CheckCallTarget, CheckType
 from world.checks.modifier_values import ValueTable, load_value_table
 from world.checks.outcome_models import ConsequenceOutcome
 from world.progression.services.skill_development import get_character_path_level
 from world.scenes.action_constants import DifficultyChoice
+from world.scenes.models import Scene
+from world.scenes.services import is_scene_gm_or_staff, sheet_is_in_scene
 
 
 class CheckTypeSerializer(serializers.ModelSerializer):
@@ -48,27 +57,6 @@ class CheckTypeSerializer(serializers.ModelSerializer):
             traits = obj.traits.select_related("trait").order_by("-weight")
         names = [ctt.trait.name for ctt in traits]
         return " + ".join(names) if names else ""
-
-
-class CheckCallTargetSerializer(serializers.Serializer):
-    """Read-only payload for one of the requesting player's pending check calls (#3295).
-
-    Mirrors ``GMSummonOfferSerializer``'s shape: answer/decline dispatch through
-    the generic REGISTRY action-dispatch endpoint (``answer_check_call``/
-    ``decline_check_call``) rather than a DRF action here.
-    """
-
-    id = serializers.IntegerField(read_only=True)
-    call_id = serializers.IntegerField(source="call.pk", read_only=True)
-    check_type_name = serializers.CharField(source="call.check_type.name", read_only=True)
-    band = serializers.CharField(source="call.band", read_only=True)
-    band_label = serializers.SerializerMethodField()
-    caller_display_name = serializers.CharField(source="call.caller_persona.name", read_only=True)
-    scene_id = serializers.IntegerField(source="call.scene_id", read_only=True)
-    created_at = serializers.DateTimeField(source="call.created_at", read_only=True)
-
-    def get_band_label(self, obj: CheckCallTarget) -> str:
-        return DifficultyChoice(obj.call.band).label
 
 
 class RollLineSerializer(serializers.Serializer):
@@ -126,6 +114,141 @@ class CheckCardSerializer(serializers.Serializer):
     can_kill = serializers.BooleanField()
     results = CardResultSerializer(many=True)
     modifiers = ModifierLineSerializer(many=True)
+
+
+class CheckCallTargetSerializer(serializers.Serializer):
+    """Read-only payload for one of the requesting player's pending check calls (#3295).
+
+    Mirrors ``GMSummonOfferSerializer``'s shape: answer/decline dispatch through
+    the generic REGISTRY action-dispatch endpoint (``answer_check_call``/
+    ``decline_check_call``) rather than a DRF action here. ``check_card`` is the called
+    check as the target's own character will roll it: the GM's word measured from the
+    scene's story level, or from the character's own level when the story has none.
+    """
+
+    id = serializers.IntegerField(read_only=True)
+    call_id = serializers.IntegerField(source="call.pk", read_only=True)
+    check_type_name = serializers.CharField(source="call.check_type.name", read_only=True)
+    check_card = serializers.SerializerMethodField()
+    caller_display_name = serializers.CharField(source="call.caller_persona.name", read_only=True)
+    scene_id = serializers.IntegerField(source="call.scene_id", read_only=True)
+    created_at = serializers.DateTimeField(source="call.created_at", read_only=True)
+
+    @extend_schema_field(CheckCardSerializer)
+    def get_check_card(self, obj: CheckCallTarget) -> dict[str, object]:
+        call = obj.call
+        character = obj.target_sheet.character
+        request = self.context.get("request")
+        card = describe_check(
+            character,
+            call.check_type,
+            gm_word_difficulty(call.band, measuring_level(call.scene, character)),
+            scene=call.scene,
+            viewer_is_staff=request is not None and request.user.is_staff,
+        )
+        return asdict(card)
+
+
+class GMWordSerializer(serializers.Serializer):
+    """One word a GM can pick: its stored key, the chart name at its gap and the gap."""
+
+    key = serializers.CharField()
+    word = serializers.CharField()
+    rank_gap = serializers.IntegerField()
+
+
+class CheckCallPreviewRollerSerializer(serializers.Serializer):
+    """One roller of a called check: their level and the word and gap they will see."""
+
+    sheet_id = serializers.IntegerField()
+    name = serializers.CharField()
+    level = serializers.IntegerField()
+    difficulty_word = serializers.CharField(allow_null=True)
+    rank_gap = serializers.IntegerField(allow_null=True)
+
+
+class CheckCallPreviewSerializer(serializers.Serializer):
+    """A called check as each named roller will see it (``gm_words.CheckCallPreview``)."""
+
+    story_level = serializers.IntegerField(allow_null=True)
+    rollers = CheckCallPreviewRollerSerializer(many=True)
+
+
+class CheckCallPreviewQuerySerializer(serializers.Serializer):
+    """The query of a call preview: a catalog check, a GM word, a scene and the targets.
+
+    The scene must be one the requester runs (or the requester is staff), and each target a
+    character in it. ``validated_data["targets"]`` holds the resolved character sheets.
+    """
+
+    check_type = serializers.PrimaryKeyRelatedField(queryset=catalog_queryset())
+    difficulty = serializers.ChoiceField(choices=DifficultyChoice.choices)
+    scene = serializers.PrimaryKeyRelatedField(queryset=Scene.objects.all())
+    targets = serializers.ListField(child=serializers.IntegerField(), allow_empty=False)
+
+    def validate_scene(self, scene: Scene) -> Scene:
+        if not is_scene_gm_or_staff(self.context["request"].user, scene):
+            msg = "You do not run that scene."
+            raise serializers.ValidationError(msg)
+        return scene
+
+    def validate(self, attrs: dict[str, object]) -> dict[str, object]:
+        from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
+
+        scene = attrs["scene"]
+        sheets = {
+            sheet.pk: sheet
+            for sheet in CharacterSheet.objects.filter(pk__in=attrs["targets"]).select_related(
+                "character"
+            )
+        }
+        resolved: list[CharacterSheet] = []
+        is_staff = self.context["request"].user.is_staff
+        for sheet_id in dict.fromkeys(attrs["targets"]):
+            sheet = sheets.get(sheet_id)
+            if sheet is None or not (is_staff or sheet_is_in_scene(sheet, scene)):
+                msg = "Name only characters in the scene."
+                raise serializers.ValidationError({"targets": msg})
+            resolved.append(sheet)
+        attrs["targets"] = resolved
+        return attrs
+
+
+class CheckCardQuerySerializer(serializers.Serializer):
+    """The query of a check card: a catalog check at a GM word for one of the requester's own
+    characters, optionally in a scene the requester takes part in.
+
+    ``validated_data`` holds the resolved ``check_type``, ``sheet`` and ``scene``.
+    """
+
+    check_type = serializers.IntegerField()
+    difficulty = serializers.ChoiceField(choices=DifficultyChoice.choices)
+    character_id = serializers.IntegerField()
+    scene = serializers.PrimaryKeyRelatedField(queryset=Scene.objects.all(), required=False)
+
+    def validate_character_id(self, character_id: int) -> int:
+        if character_id not in self.context["request"].user.played_character_sheet_ids:
+            msg = "That is not one of your characters."
+            raise serializers.ValidationError(msg)
+        return character_id
+
+    def validate_scene(self, scene: Scene) -> Scene:
+        user = self.context["request"].user
+        if not (user.is_staff or scene.participations.filter(account=user).exists()):
+            msg = "You are not in that scene."
+            raise serializers.ValidationError(msg)
+        return scene
+
+    def validate(self, attrs: dict[str, object]) -> dict[str, object]:
+        from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
+
+        sheet = CharacterSheet.objects.select_related("character").get(pk=attrs["character_id"])
+        check_type = catalog_queryset(owner_sheet=sheet).filter(pk=attrs["check_type"]).first()
+        if check_type is None:
+            raise serializers.ValidationError({"check_type": "No such check."})
+        attrs["sheet"] = sheet
+        attrs["check_type"] = check_type
+        return attrs
 
 
 def combat_roll_breakdowns(rows: list[ConsequenceOutcome]) -> dict[int, object]:

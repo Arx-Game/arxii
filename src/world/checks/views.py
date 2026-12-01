@@ -2,22 +2,39 @@
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from typing import TYPE_CHECKING
 
 from django.db.models import Prefetch, Q, QuerySet
 from django_filters.rest_framework import DjangoFilterBackend
+from drf_spectacular.utils import extend_schema
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.request import Request
+from rest_framework.response import Response
+from rest_framework.views import APIView
 from rest_framework.viewsets import ReadOnlyModelViewSet
 
 from world.checks.catalog_invocation import catalog_queryset
 from world.checks.constants import CheckCallTargetStatus
+from world.checks.display import describe_check
 from world.checks.filters import CheckTypeFilter, ConsequenceOutcomeFilter
+from world.checks.gm_words import (
+    gm_word_difficulty,
+    gm_words,
+    measuring_level,
+    preview_check_call,
+)
 from world.checks.models import CheckCallTarget, CheckType, CheckTypeTrait
 from world.checks.outcome_models import ConsequenceOutcome, ConsequenceOutcomeModifier
 from world.checks.serializers import (
+    CheckCallPreviewQuerySerializer,
+    CheckCallPreviewSerializer,
     CheckCallTargetSerializer,
+    CheckCardQuerySerializer,
+    CheckCardSerializer,
     CheckTypeSerializer,
     ConsequenceOutcomeSerializer,
+    GMWordSerializer,
 )
 from world.gm.permissions import IsGMOrStaff
 from world.scenes.interaction_permissions import get_account_personas
@@ -143,9 +160,80 @@ class CheckCallTargetViewSet(ReadOnlyModelViewSet):
                 target_sheet_id__in=played_ids,
                 status=CheckCallTargetStatus.PENDING,
             )
-            .select_related("call__check_type", "call__caller_persona")
+            .select_related(
+                "call__check_type",
+                "call__caller_persona",
+                "call__scene",
+                "target_sheet__character",
+            )
             .order_by("-call__created_at")
         )
+
+
+class GMWordsView(APIView):
+    """The six words a GM picks a difficulty from, each with the rank gap it stands for (#5373).
+
+    A fixed list of six, so it carries no filters or pagination (the shape of
+    ``CharacterPurseView``: an ``APIView`` for a read that is not a list of rows).
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(responses=GMWordSerializer(many=True))
+    def get(self, request: Request) -> Response:
+        return Response(GMWordSerializer(gm_words(), many=True).data)
+
+
+class CheckCallPreviewView(APIView):
+    """A called check as each named roller will see it, for the GM's picker (#5373).
+
+    GM or staff only. The query is validated by ``CheckCallPreviewQuerySerializer``; it writes
+    nothing and rolls nothing.
+    """
+
+    permission_classes = [IsGMOrStaff]
+
+    @extend_schema(
+        parameters=[CheckCallPreviewQuerySerializer],
+        responses=CheckCallPreviewSerializer,
+    )
+    def get(self, request: Request) -> Response:
+        query = CheckCallPreviewQuerySerializer(
+            data=request.query_params, context={"request": request}
+        )
+        query.is_valid(raise_exception=True)
+        data = query.validated_data
+        preview = preview_check_call(
+            data["check_type"], data["difficulty"], data["scene"], data["targets"]
+        )
+        return Response(CheckCallPreviewSerializer(preview).data)
+
+
+class CheckCardView(APIView):
+    """A catalog check at a GM word, as one of the requester's own characters would roll it
+    (#5373).
+
+    The query is validated by ``CheckCardQuerySerializer``, which holds ``character_id`` to the
+    characters the requester plays. It writes nothing and rolls nothing.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(parameters=[CheckCardQuerySerializer], responses=CheckCardSerializer)
+    def get(self, request: Request) -> Response:
+        query = CheckCardQuerySerializer(data=request.query_params, context={"request": request})
+        query.is_valid(raise_exception=True)
+        data = query.validated_data
+        scene = data.get("scene")
+        character = data["sheet"].character
+        card = describe_check(
+            character,
+            data["check_type"],
+            gm_word_difficulty(data["difficulty"], measuring_level(scene, character)),
+            scene=scene,
+            viewer_is_staff=request.user.is_staff,
+        )
+        return Response(CheckCardSerializer(asdict(card)).data)
 
 
 class ConsequenceOutcomeViewSet(ReadOnlyModelViewSet):
