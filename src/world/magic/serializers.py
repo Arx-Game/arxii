@@ -12,6 +12,7 @@ from collections.abc import Iterable
 from decimal import Decimal
 from typing import TYPE_CHECKING, ClassVar
 
+from django.db import transaction
 from drf_spectacular.utils import extend_schema_field
 from evennia.accounts.models import AccountDB
 from rest_framework import serializers
@@ -1548,7 +1549,9 @@ class RitualSerializer(serializers.ModelSerializer):
 class RitualCheckConfigPatchSerializer(serializers.Serializer):
     """Write serializer for the nested check_config on a PATCH.
 
-    Only fields that players can meaningfully update are included.
+    Only fields that players can meaningfully update are included. ``check_type_id`` is
+    deliberately absent (#5222): the roll's check type is built from ``stat_id`` and
+    ``skill_id`` by ``change_anima_check``, and a client that sends it has it dropped.
     All are optional (partial update semantics). FK fields accept integer PKs
     and are resolved to model instances in validate().
     """
@@ -1556,7 +1559,6 @@ class RitualCheckConfigPatchSerializer(serializers.Serializer):
     stat_id = serializers.IntegerField(required=False)
     skill_id = serializers.IntegerField(required=False)
     specialization_id = serializers.IntegerField(required=False, allow_null=True)
-    check_type_id = serializers.IntegerField(required=False, allow_null=True)
     target_difficulty_level = serializers.IntegerField(min_value=0, required=False)
 
     @staticmethod
@@ -1585,7 +1587,6 @@ class RitualCheckConfigPatchSerializer(serializers.Serializer):
 
     def validate(self, attrs: dict) -> dict:
         """Resolve integer PK fields to model instances."""
-        from world.checks.models import CheckType  # noqa: PLC0415
         from world.skills.models import Skill, Specialization  # noqa: PLC0415
         from world.traits.models import Trait, TraitType  # noqa: PLC0415
 
@@ -1607,7 +1608,6 @@ class RitualCheckConfigPatchSerializer(serializers.Serializer):
         self._resolve_nullable_fk(
             attrs, "specialization_id", Specialization, "specialization", resolved
         )
-        self._resolve_nullable_fk(attrs, "check_type_id", CheckType, "check_type", resolved)
 
         if "target_difficulty_level" in attrs:  # noqa: STRING_LITERAL
             resolved["target_difficulty_level"] = attrs["target_difficulty_level"]
@@ -1630,14 +1630,26 @@ class RitualPatchSerializer(serializers.ModelSerializer):
 
     def update(self, instance: Ritual, validated_data: dict) -> Ritual:
         """Update top-level fields then optionally update the check config."""
+        from world.magic.exceptions import AnimaCheckChangeError  # noqa: PLC0415
+        from world.magic.services.anima import change_anima_check  # noqa: PLC0415
+
         config_data = validated_data.pop("check_config", None)
-        ritual = super().update(instance, validated_data)
-        if config_data:
+        with transaction.atomic():
+            ritual = super().update(instance, validated_data)
             config = instance.check_config_or_none
-            if config is not None:
+            if config_data and config is not None:
+                # The roll follows the statistic and skill, so they go through the service.
+                stat = config_data.pop("stat", None)
+                skill = config_data.pop("skill", None)
                 for field, value in config_data.items():
                     setattr(config, field, value)
                 config.save()
+                try:
+                    change_anima_check(config, stat=stat, skill=skill)
+                except AnimaCheckChangeError as exc:
+                    raise serializers.ValidationError(
+                        {"check_config": {exc.field: exc.user_message}}
+                    ) from exc
         return ritual
 
 
