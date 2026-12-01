@@ -4251,24 +4251,20 @@ rows ("Soulfray stage consequence pools", "Some Soulfray stage can kill") flag a
 with nothing to draw or a ladder with no lethal stage, linking straight into the builder.
 Full detail: `src/web/admin/CLAUDE.md`'s "Soulfray Stage Builder" section.
 
-**A dramatic stage draw spins the #924 outcome wheel (#4089 Task 7).** Stage-consequence
-resolution now produces `SoulfrayReveal` (`title`, `stage_label`, `faces`, `selected`)
-whenever the drawn tier is dramatic (`should_emit_theater`: any face is ticked
-`theater` or can kill) - the same per-result rule every other check-outcome wheel in the
-game uses (ADR-4089-B). `_soulfray_reveal` builds its `faces` from the drawn tier's
-UNFILTERED effective consequences (`consequence_pool_faces(..., min_faces=1)`, a lone
-candidate still spins): a `character_loss` row a non-lethal cast's own filter removed from
-the actual draw still shows as a face the wheel spins past, and neither the screen nor the
-payload reveals that it was filtered - the draw's `selected` face is always one the
-filtered draw actually picked. `accumulate_soulfray(..., defer_reveal=False)` sends the
-reveal to the caster on commit (`transaction.on_commit`, so a rolled-back cast never
-spins a wheel) via `deliver_soulfray_reveal` (the existing `maybe_emit_resolution_theater`
-emitter, web-only: telnet has no `roulette_result` output). The scene-action path
-(`world.scenes.action_services`) instead calls `use_technique(..., defer_soulfray_reveal=
-True)` and plays the held reveal itself, through `_schedule_check_outcome_theater`'s
-`soulfray_reveal` kwarg, AFTER the action's own wheel(s) and to the caster only - a
-Soulfray stage draw is the caster's own backlash, not something the rest of the scene's
-audience watches. See `world/checks/CLAUDE.md`'s "#924 theater" section and ADR-4089-B.
+**A Soulfray stage draw goes to the one wheel (#4089 Task 7, rewritten by #5373).** Stage-consequence
+resolution produces a `SoulfrayReveal` (`title`, `check_result`, `rows`, `selected`, `hidden_ids`):
+`rows` is the stage pool's rows, `selected` is the row the draw selected, and `check_result` is the
+resilience roll carrying its resolved success level. `_soulfray_reveal` builds it whenever the draw
+selected a saved row. `deliver_soulfray_reveal` hands it to `deliver_wheel` (`world/checks/theater.py`),
+which builds the two-level wheel from the roll's chart and the stage pool's rows. The one rule
+`should_spin` decides whether it spins (a row can kill, a row at the landed outcome is ticked
+`theater`, or a social action by someone not in a fight); see "One check display" in
+[checks.md](checks.md). `accumulate_soulfray(..., defer_reveal=False)` delivers it on commit to the
+caster alone, since the cast has no Interaction. The scene-action path
+(`world.scenes.action_services`) calls `use_technique(..., defer_soulfray_reveal=True)` and delivers
+the held reveal itself through `_schedule_check_outcome_theater`'s `soulfray_reveal` argument, after
+the action's own wheel, to everyone who can see the action's Interaction. Telnet receives no wheel:
+it has no `roulette_result` output. See `world/checks/CLAUDE.md` and ADR-4089-B.
 
 ---
 

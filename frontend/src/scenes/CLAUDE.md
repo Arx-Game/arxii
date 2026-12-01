@@ -81,7 +81,7 @@ Scene management interface for RP (roleplay) scenes with filtering, viewing, and
   combat rail shows, and by `CombatTurnPanel` for a watcher, a standoff and a concluded fight.
   The combat turn (`YourTurn`) names every condition on her own participant row, with Break Free
   where it allows one.
-- **`ActionResult.tsx`**: Action result display
+- **`ActionResult.tsx`**: the component that draws a structured action result. No screen mounts it today: the feed draws a roll as a check line (`CheckLine` in `frontend/src/checks/`, from the row's `check_lines`).
 - **`ContainmentPanel.tsx`** (#5347): what a cast's Abyss past safe did (power line, how far past safe, containment roll outcome, numbered lines for what landed). One component drawn by both the scene cast panel's result (`ActionPanel.tsx`, `cast-ledger-result`) and `ActionResult`'s structured path; it shows nothing when the cast has no `containment_lines`.
 - **`ConsentPrompt.tsx`**: Consent prompt for scene actions. An `anima_ritual` request reads "<Name> asks you to take part in their ritual." followed by the request's `ritual_partner_effect` (#5181). The persona menu's scene group offers "Anima ritual" against the chosen persona only when the menu payload's `anima_ritual_available` is true (the viewer has a ritual set up and has not performed it in the scene); a race still shows the server's own refusal sentence.
 - **`PersonaMenu.tsx`** (#4030): The one action menu for a persona — right-click

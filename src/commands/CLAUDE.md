@@ -21,6 +21,15 @@ SCENE_ADAPTIVE → immediate or declaration-deferred depending on round context.
 Use `DispatchCommand` whenever the command must reach a CHALLENGE, COMBAT, or
 SCENE_ADAPTIVE backend.
 
+**A challenge whose card can kill asks a telnet player to send the command again (#5373).** The
+first time a telnet player dispatches a challenge approach whose check card has `can_kill`,
+`dispatch_player_action` prints the card line (`world.checks.text.card_text`) and "Send the command
+again to go ahead." and rolls nothing (`_telnet_challenge_confirmation`,
+`actions/player_interface.py`); the second send of the same approach on the same challenge rolls.
+The waiting confirmation is a `PendingChallenge` in `commands/pending_actions.py`, the module that
+also holds the soulfray cast's `PendingCast`; one slot per character, and registering either kind
+replaces what was waiting. The web is unchanged.
+
 ## Key Files
 
 ### `command.py`
@@ -685,8 +694,10 @@ actions, backends, and service functions.
   compelled ally (there is no steady plan any more, ADR-5347-D); outside a fight it rolls at
   once. **Compulsion warning (#4802):** when a declare command (`_CombatCommandMixin`
   in `commands/combat.py`) lands a round action that goes against the caller's compulsion, it
-  prints one line before the usual confirmation: `Against <condition>: <check> check,
-  difficulty <n>. If it fails, you attack instead.` (`world.combat.compulsion.compulsion_warning`).
+  prints one line before the usual confirmation: `Against <condition>: [<check> · <difficulty
+  word> (<rank gap>)] If it fails, you attack instead.` (`world.combat.compulsion.compulsion_warning`,
+  the resist roll's `card_text`: the check, the chart's difficulty word and the whole rank gap,
+  never a point number).
   An attack, a plan, a mark, a secondary passive cast or a clash contribution prints nothing
   (`_declares_a_round_action`), and the resist and steadying roll lines arrive with the round
   output. Nothing is refused: the warning is information, and the roll happens at the round lock.

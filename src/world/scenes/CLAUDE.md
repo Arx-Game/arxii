@@ -252,6 +252,13 @@ the unified Persona identity system, and non-combat scene rounds.
   seam in the same or an enclosing function -- enforced by `tools/lint_undelivered_interaction.py`
   (the `undelivered-interaction` pre-commit hook) and the `outcome-delivery-reviewer` agent. See
   "Result delivery" in `docs/systems/scenes.md` and ADR-0297.
+- **`outcome_recipients(interaction, *, location)`** (#5373): the objects an Interaction reaches live,
+  the audience `push_interaction` delivers to. `deliver_wheel` (`world/checks/theater.py`) sends a
+  roll's wheel to this audience, so the wheel and the row it belongs to reach the same people. A
+  scene action's rolled steps are recorded against the result row (`_record_template_consequence_outcomes`),
+  and `InteractionListSerializer.get_check_lines` plus the live `interaction` frame carry them as
+  `check_lines`. Previously a social result scheduled staged wheels for the roller and target only;
+  now `_schedule_check_outcome_theater` delivers one two-level wheel per rolled step to that audience.
 - **`send_outcome_text_to_non_web(interaction, *, location)`**: the telnet-parity half of
   `deliver_outcome_interaction`, run immediately rather than on commit, for a caller that
   pushes the payload synchronously itself (combat's encounter OUTCOME line, which must land
