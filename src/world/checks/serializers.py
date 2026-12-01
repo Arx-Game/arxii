@@ -6,6 +6,7 @@ from dataclasses import asdict
 from typing import TYPE_CHECKING
 
 from django.db import models
+from django.db.models import Prefetch
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
@@ -201,10 +202,12 @@ class CheckCallPreviewQuerySerializer(serializers.Serializer):
         from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
 
         scene = attrs["scene"]
+        # Prefetched, never joined: a join writes the row it read onto the shared
+        # character, undoing a move made meanwhile (#3771).
         sheets = {
             sheet.pk: sheet
-            for sheet in CharacterSheet.objects.filter(pk__in=attrs["targets"]).select_related(
-                "character"
+            for sheet in CharacterSheet.objects.filter(pk__in=attrs["targets"]).prefetch_related(
+                Prefetch("character")  # noqa: PREFETCH_STRING
             )
         }
         resolved: list[CharacterSheet] = []
@@ -247,7 +250,8 @@ class CheckCardQuerySerializer(serializers.Serializer):
     def validate(self, attrs: dict[str, object]) -> dict[str, object]:
         from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
 
-        sheet = CharacterSheet.objects.select_related("character").get(pk=attrs["character_id"])
+        # The character is read off the relation, never joined (#3771).
+        sheet = CharacterSheet.objects.get(pk=attrs["character_id"])
         check_type = catalog_queryset(owner_sheet=sheet).filter(pk=attrs["check_type"]).first()
         if check_type is None:
             raise serializers.ValidationError({"check_type": "No such check."})

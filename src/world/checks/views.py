@@ -155,6 +155,9 @@ class CheckCallTargetViewSet(ReadOnlyModelViewSet):
         played_ids = self.request.user.played_character_sheet_ids
         if not played_ids:
             return CheckCallTarget.objects.none()
+        # The character is never joined: a join writes the row it read onto the shared
+        # character, undoing a move made meanwhile (#3771). No to_attr: the prefetch must
+        # fill the relation itself, a forward FK with no list.
         return (
             CheckCallTarget.objects.filter(
                 target_sheet_id__in=played_ids,
@@ -164,7 +167,10 @@ class CheckCallTargetViewSet(ReadOnlyModelViewSet):
                 "call__check_type",
                 "call__caller_persona",
                 "call__scene",
-                "target_sheet__character",
+                "target_sheet",
+            )
+            .prefetch_related(
+                Prefetch("target_sheet__character")  # noqa: PREFETCH_STRING
             )
             .order_by("-call__created_at")
         )
@@ -278,15 +284,20 @@ class ConsequenceOutcomeViewSet(ReadOnlyModelViewSet):
             return ConsequenceOutcome.objects.none()
 
         user = self.request.user
+        # The roller's character is prefetched, never joined: a join writes the row it read
+        # onto the shared character, undoing a move made meanwhile (#3771).
         qs = (
             ConsequenceOutcome.objects.select_related(
-                "character__character",
+                "character",
                 "selected_consequence",
                 "outcome",
                 "check_type",
                 "action_interaction",
             )
-            .prefetch_related(_MODIFIERS_PREFETCH)
+            .prefetch_related(
+                _MODIFIERS_PREFETCH,
+                Prefetch("character__character"),  # noqa: PREFETCH_STRING
+            )
             .order_by("-created_at")
         )
         if user.is_staff:
