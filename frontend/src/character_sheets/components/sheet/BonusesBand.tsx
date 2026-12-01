@@ -20,22 +20,32 @@ function signed(value: number): string {
   return value < 0 ? `−${Math.abs(value)}` : `+${value}`;
 }
 
-/** A share or total as the row reads it (#5337): "+10%" on a percent lever. */
+/** A share or total as the row reads it (#5337): "+10%" on a percent, nothing on a yes or
+ * no row (its label says the whole effect). */
 function amount(row: CharacterSheetBonusRow, value: number): string {
-  return row.reads_as === 'percent' ? `${signed(value)}%` : signed(value);
+  switch (row.reads_as) {
+    case 'percent':
+      return `${signed(value)}%`;
+    case 'yes_or_no':
+      return '';
+    case 'number':
+      return signed(value);
+    default: {
+      const unhandled: never = row.reads_as;
+      return unhandled;
+    }
+  }
 }
 
 function totalText(row: CharacterSheetBonusRow): string {
   if (row.immune && row.total === 0) return 'Immune to negative';
-  if (row.reads_as === 'yes_or_no') return '';
   return amount(row, row.total);
 }
 
 /** A source's line: its name and share, or its name alone on a yes or no row. */
 function sourceText(row: CharacterSheetBonusRow, source: { label: string; value: number }) {
-  return row.reads_as === 'yes_or_no'
-    ? source.label
-    : `${source.label} ${amount(row, source.value)}`;
+  const share = amount(row, source.value);
+  return share ? `${source.label} ${share}` : source.label;
 }
 
 export function BonusesBand({ groups }: { groups: CharacterSheetBonusGroup[] }) {

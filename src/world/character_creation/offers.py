@@ -62,7 +62,7 @@ from world.distinctions.models import Distinction, DistinctionEffect
 from world.distinctions.types import DraftDistinctionEntry, build_distinction_entry
 from world.magic.constants import GLIMPSE_AXIS_ORDER, GLIMPSE_CARD_AXES, GlimpseMemory
 from world.mechanics.constants import ReadsAs
-from world.mechanics.levers import LEVER_READING_RELATIONS, lever_reading
+from world.mechanics.levers import LEVER_READING_RELATIONS, lever_reading, reads_as_for
 from world.mechanics.terms import term_definition, term_label
 from world.societies.models import Organization, OrganizationType
 
@@ -919,7 +919,7 @@ def effect_terms(effects: list[DistinctionEffect]) -> tuple[OfferEffectTerm, ...
 
 def _effect_term(effect: DistinctionEffect) -> OfferEffectTerm:
     reading = lever_reading(effect.target)
-    reads_as = ReadsAs.NUMBER if reading is None else reading.reads_as
+    reads_as = reads_as_for(effect.target)
     no_number = effect.grants_immunity_to_negative or reads_as == ReadsAs.YES_OR_NO
     return OfferEffectTerm(
         target=effect.target.name,
@@ -1129,7 +1129,7 @@ def glimpse_effect_lines() -> dict[int, str]:
             distinction__offers__chapter=OfferChapter.GLIMPSE,
             distinction__offers__is_active=True,
         )
-        .select_related("target")
+        .select_related(*(f"target__{relation}" for relation in LEVER_READING_RELATIONS))
         .distinct()
         .order_by("id")
     )

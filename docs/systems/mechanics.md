@@ -372,7 +372,11 @@ where the code uses it): `lever_reading(target)` returns a `LeverReading` (`type
 words, and a `ReadsAs` value, `constants.py`: `number`, `percent` or `yes_or_no`) for every
 lever target and every `botch_immunity` target ("Cannot botch <check type or category> checks"),
 or None for any other target. `lever_line(reading, values)` builds the line ("+10% income",
-"Can train magic skills without a mentor"). Select `LEVER_READING_RELATIONS` on a target read in a loop. The readers are the
+"Can train magic skills without a mentor"). `reads_as_for(target)` is the one answer to how any
+target's number reads: the lever's own unit, else `percent` for a category in
+`PERCENT_CATEGORY_NAMES` (`constants.py`; also read by the distinction list), else `number`;
+the module refuses to load if a `LEVER_TARGETS` pair has no wording. Select
+`LEVER_READING_RELATIONS` on a target read in a loop. The readers are the
 distinction list's effect text (`distinctions.serializers._generate_effect_text`), the
 character creation card and its compact line (`character_creation.offers.effect_terms`,
 `_effect_word`, `terms_for`; `OfferEffectTerm.reads_as`), the Distinction Builder preview

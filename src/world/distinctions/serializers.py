@@ -15,7 +15,7 @@ from world.distinctions.models import (
     DistinctionEffect,
     DistinctionTag,
 )
-from world.mechanics.constants import STAT_CATEGORY_NAME
+from world.mechanics.constants import PERCENT_CATEGORY_NAMES, STAT_CATEGORY_NAME
 from world.mechanics.levers import lever_line, lever_reading
 
 # =============================================================================
@@ -65,16 +65,6 @@ class DistinctionEffectSerializer(serializers.ModelSerializer):
 # Distinction Serializers
 # =============================================================================
 
-PERCENTAGE_CATEGORIES = frozenset(
-    {
-        "goal_percent",
-        "development",
-        "condition_control_percent",
-        "condition_intensity_percent",
-        "condition_penalty_percent",
-    }
-)
-
 
 def _generate_effect_text(effect: DistinctionEffect) -> str:
     """Generate display text for a distinction effect.
@@ -92,9 +82,11 @@ def _generate_effect_text(effect: DistinctionEffect) -> str:
     target_name = effect.target.name
 
     reading = lever_reading(effect.target)
-    if reading is not None:
-        values = effect.scaling_values or [effect.value_per_rank or 0]
+    if reading is not None and (effect.scaling_values or effect.value_per_rank is not None):
+        values = effect.scaling_values or [effect.value_per_rank]
         return lever_line(reading, [int(value) for value in values])
+    if reading is not None:
+        target_name = reading.words
 
     if effect.modifier_size is not None and effect.target.target_check_type_id is not None:
         sign = "+" if effect.get_value_at_rank(1) >= 0 else "-"
@@ -108,7 +100,7 @@ def _generate_effect_text(effect: DistinctionEffect) -> str:
         value = (effect.value_per_rank or 0) // scale
         values = str(value)
         sign = "+" if value >= 0 else ""
-    suffix = "%" if category_name in PERCENTAGE_CATEGORIES else ""
+    suffix = "%" if category_name in PERCENT_CATEGORY_NAMES else ""
     return f"{sign}{values}{suffix} {target_name}"
 
 

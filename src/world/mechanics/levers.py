@@ -42,6 +42,8 @@ from world.mechanics.constants import (
     FATIGUE_COST_TARGET_NAME,
     INCOME_CATEGORY_NAME,
     INCOME_TARGET_NAME,
+    LEVER_TARGETS,
+    PERCENT_CATEGORY_NAMES,
     RELATIONSHIP_GAIN_CATEGORY_NAME,
     RELATIONSHIP_GAIN_TARGET_NAME,
     REPUTATION_GAIN_CATEGORY_NAME,
@@ -93,6 +95,13 @@ _READINGS: dict[tuple[str, str], LeverReading] = {
     ),
 }
 
+# Every lever the code reads has words for a player; a lever added to ``LEVER_TARGETS`` with
+# none would show its code name, so the module refuses to load instead.
+_UNWORDED_LEVERS = set(LEVER_TARGETS) - set(_READINGS)
+if _UNWORDED_LEVERS:
+    msg = f"Lever targets with no player wording in _READINGS: {sorted(_UNWORDED_LEVERS)}"
+    raise RuntimeError(msg)
+
 _BOTCH_IMMUNITY_WORDS = "Cannot botch {scope} checks"
 
 
@@ -107,6 +116,17 @@ def lever_reading(target: ModifierTarget) -> LeverReading | None:
         scope_name = scope.name if scope is not None else target.name
         return LeverReading(_BOTCH_IMMUNITY_WORDS.format(scope=scope_name), ReadsAs.YES_OR_NO)
     return _READINGS.get((category_name, target.name))
+
+
+def reads_as_for(target: ModifierTarget) -> str:
+    """How ``target``'s number reads to a player (#5337): the lever's own unit, a percent for a
+    category whose numbers are all percents, else a plain number."""
+    reading = lever_reading(target)
+    if reading is not None:
+        return reading.reads_as
+    if target.category.name in PERCENT_CATEGORY_NAMES:
+        return ReadsAs.PERCENT
+    return ReadsAs.NUMBER
 
 
 def lever_line(reading: LeverReading, values: Sequence[int]) -> str:

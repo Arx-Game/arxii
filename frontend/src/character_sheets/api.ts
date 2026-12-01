@@ -580,7 +580,7 @@ export interface CharacterSheetBonusRow {
   immune: boolean;
   /** #5337 — how the total and each share read: a plain number, a percent, or no number at
    * all (the label says the whole effect). */
-  reads_as: 'number' | 'percent' | 'yes_or_no';
+  reads_as: components['schemas']['ReadsAsEnum'];
   sources: CharacterSheetBonusSource[];
 }
 

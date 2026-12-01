@@ -31,13 +31,14 @@ def effect_reads(effect: DistinctionEffect) -> str:
     if reading is not None and effect.value_per_rank is not None:
         line = lever_line(reading, [effect.value_per_rank])
         return line if reading.reads_as == ReadsAs.YES_OR_NO else f"{line} per rank"
+    name = effect.target.name if reading is None else reading.words
     if effect.value_per_rank is not None:
-        return f"{effect.value_per_rank:+d} {effect.target.name} per rank"
+        return f"{effect.value_per_rank:+d} {name} per rank"
     if effect.grants_immunity_to_negative:
-        return f"Immune to negative {effect.target.name}"
+        return f"Immune to negative {name}"
     if effect.amplifies_sources_by is not None:
-        return f"Other {effect.target.name} sources {effect.amplifies_sources_by:+d}"
-    return f"See {effect.target.name}"
+        return f"Other {name} sources {effect.amplifies_sources_by:+d}"
+    return f"See {name}"
 
 
 def favor_target_help(target: ModifierTarget | None) -> str:

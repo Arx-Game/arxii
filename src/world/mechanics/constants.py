@@ -95,6 +95,19 @@ SOURCE_TYPE_FEATURE = "feature"
 FEATURE_SOURCE_LABEL = "Striking feature"
 
 
+#: Categories whose every target's number is a percent (#5337). A lever's unit comes from
+#: ``world.mechanics.levers.lever_reading``; ``reads_as_for`` reads both.
+PERCENT_CATEGORY_NAMES: frozenset[str] = frozenset(
+    {
+        GOAL_PERCENT_CATEGORY_NAME,
+        "development",
+        "condition_control_percent",
+        "condition_intensity_percent",
+        "condition_penalty_percent",
+    }
+)
+
+
 class ReadsAs(models.TextChoices):
     """How a player reads a modifier target's number (#5337).
 
