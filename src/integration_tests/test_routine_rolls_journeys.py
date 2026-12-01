@@ -31,13 +31,13 @@ from contextlib import contextmanager
 from decimal import Decimal
 import re
 from typing import Any
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from integration_tests.harness import JourneyCase, Mailbox
 from world.checks.constants import ModifierDirection, ModifierSize
 from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
 from world.checks.services import perform_check
-from world.checks.test_helpers import force_check_outcome
+from world.checks.test_helpers import force_check_outcome, make_check_result
 from world.combat.constants import ParticipantStatus
 from world.combat.factories import (
     CombatEncounterFactory,
@@ -349,10 +349,11 @@ class _TheRoad(_TheFeed):
 
     def resolve_with_the_resist_roll_succeeding(self) -> None:
         """The round locks and Mira's resist roll lands a Success."""
+        offense_result = make_check_result(2)
         with self.captureOnCommitCallbacks(execute=True), force_check_outcome(self.success):
             resolve_round(
                 self.encounter,
-                offense_check_fn=lambda *_a, **_k: MagicMock(success_level=2, outcome=None),
+                offense_check_fn=lambda *_a, **_k: offense_result,
             )
 
 

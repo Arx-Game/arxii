@@ -8,6 +8,7 @@ from actions.factories import ActionTemplateFactory
 from evennia_extensions.factories import ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import make_check_result
 from world.checks.types import CheckResult
 from world.combat.constants import (
     ENTITY_TYPE_PC,
@@ -408,16 +409,13 @@ class ResolveRoundDefenseCheckTests(TestCase):
         npc_action.targets.add(participant)
 
         # Mock defense check to return partial success (success_level=1 → 50% damage)
-        mock_check = MagicMock()
-        mock_result = MagicMock()
-        mock_result.success_level = 1
-        mock_result.outcome = None
-        mock_check.return_value = mock_result
-        # A real check type: the defense roll is recorded against it (#4884).
+        # A real check type and result: the defense roll is recorded from them (#4884).
         mock_check_type = CheckTypeFactory()
+        mock_check = MagicMock(return_value=make_check_result(1, check_type=mock_check_type))
+        offense_result = make_check_result(2)
 
         def mock_offense_check_fn(*args, **kwargs):  # type: ignore[no-untyped-def]
-            return MagicMock(success_level=2, outcome=None)
+            return offense_result
 
         resolve_round(
             encounter,

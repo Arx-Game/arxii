@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 
     from world.character_sheets.models import CharacterSheet
     from world.checks.models import CheckType
-    from world.checks.types import ExtraTraitTerm
+    from world.checks.types import CheckResult, ExtraTraitTerm
     from world.traits.models import CheckOutcome
 
 
@@ -42,6 +42,31 @@ def make_check_double_recordable(check_result: MagicMock) -> None:
     check_result.check_type = CheckTypeFactory()
     check_result.chart = None
     check_result.breakdown = None
+
+
+def make_check_result(success_level: int, *, check_type: CheckType | None = None) -> CheckResult:
+    """A real ``CheckResult`` landing at ``success_level``, for a patched or injected roll.
+
+    It rolled on no chart, so a stored roll of it has no difficulty word or rank gap. Its
+    outcome is a saved ``CheckOutcome`` row, one per success level.
+    """
+    from world.checks.factories import CheckTypeFactory
+    from world.checks.types import CheckResult
+    from world.traits.factories import CheckOutcomeFactory
+
+    return CheckResult(
+        check_type=check_type or CheckTypeFactory(),
+        outcome=CheckOutcomeFactory(
+            name=f"<result at {success_level}>", success_level=success_level
+        ),
+        chart=None,
+        roller_rank=None,
+        target_rank=None,
+        rank_difference=0,
+        trait_points=0,
+        aspect_bonus=0,
+        total_points=0,
+    )
 
 
 def make_player_character(sheet: CharacterSheet) -> CharacterSheet:
