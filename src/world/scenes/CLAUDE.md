@@ -259,6 +259,9 @@ the unified Persona identity system, and non-combat scene rounds.
   and `InteractionListSerializer.get_check_lines` plus the live `interaction` frame carry them as
   `check_lines`. Previously a social result scheduled staged wheels for the roller and target only;
   now `_schedule_check_outcome_theater` delivers one two-level wheel per rolled step to that audience.
+  Telnet sessions of the same audience are sent each recorded roll's `result_text` line ahead of
+  the row's narration (`tell_roll_lines_to_non_web`, `world/mechanics/reactions.py`); the stored
+  content is unchanged.
 - **`send_outcome_text_to_non_web(interaction, *, location)`**: the telnet-parity half of
   `deliver_outcome_interaction`, run immediately rather than on commit, for a caller that
   pushes the payload synchronously itself (combat's encounter OUTCOME line, which must land

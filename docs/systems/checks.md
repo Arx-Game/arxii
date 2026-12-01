@@ -920,7 +920,13 @@ Telnet prints a check as one bracketed head and a short sentence. `check_head` g
 `[Athletics · Hard (-1)]`, or `[Athletics]` when there is no word. `card_text` adds a title and one
 "A <level name> can kill." sentence per level that can kill, worst level first. `result_text` prints
 a rolled check, `[Athletics · Hard (-1)] <who>: Partial Success. <label>`. `call_text` prints a
-called check. A telnet challenge whose card can kill prints `card_text` and asks the player to
+called check: each target's prompt carries their own word, and the room's line,
+`[Perception] <caller> calls for a check from <names>.`, names who was called and carries none.
+Telnet is sent a roll's line wherever the web shows it as a check line: ahead of a scene action's
+result row and ahead of a round challenge's narration (`tell_roll_lines_to_non_web`,
+`world/mechanics/reactions.py`). An ephemeral scene keeps no row, so a challenge, peril or
+GM-invoked roll there sends its text to the room's telnet sessions (`tell_room_non_web`) and its
+wheel to the room (`deliver_wheel(..., to_room=True)`). A telnet challenge whose card can kill prints `card_text` and asks the player to
 send the command again; the second send rolls (`_telnet_challenge_confirmation` in
 `actions/player_interface.py`, with `PendingChallenge` in `commands/pending_actions.py`).
 
