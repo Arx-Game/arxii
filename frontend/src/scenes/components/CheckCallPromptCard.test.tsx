@@ -34,7 +34,10 @@ const call: CheckCallTargetEntry = {
     rank_gap: 1,
     can_kill: false,
     modifiers: [],
-    results: [],
+    results: [
+      { success_level: 1, name: '<Good>', chance_percent: 60, can_kill: false, outcomes: [] },
+      { success_level: -1, name: '<Bad>', chance_percent: 40, can_kill: false, outcomes: [] },
+    ],
   },
   caller_display_name: '<The GM>',
   scene_id: 3,
@@ -60,4 +63,13 @@ test('the prompt draws the caller, the card word with its gap, and Roll and Decl
   expect(pill).toHaveTextContent('(+1)');
   expect(screen.getByRole('button', { name: 'Roll' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Decline' })).toBeInTheDocument();
+});
+
+// Regression for #5373.
+test('the prompt lists no results when none of them leads to an outcome', () => {
+  render(<CheckCallPromptCard />);
+
+  expect(screen.queryByText('Results')).toBeNull();
+  expect(screen.queryByText('<Good>')).toBeNull();
+  expect(screen.queryByText('<Bad>')).toBeNull();
 });
