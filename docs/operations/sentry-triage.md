@@ -76,9 +76,15 @@ blanked by the SDK's scrubber.
   from `socket.gethostname()`. An event reading `localhost` predates that —
   the machines were never named until the hostname task landed — so
   `server_name` is only trustworthy from the first converge after it.
-- `release` is the deployed commit SHA, stamped into the EnvironmentFile by
-  `app_deploy`. It is the fastest way to tell a production event from one a
-  developer generated locally.
+- `release` is the commit the reporting process loaded its code from. Each
+  process asks git for its checkout's `HEAD` once at startup
+  (`evennia_extensions/observability/release.py`). It is the fastest way to tell
+  a production event from one a developer generated locally. **Events from
+  before #5364 carry a stale value.** The deploy used to stamp the commit into
+  the EnvironmentFile, which systemd reads only when the unit starts. A reloaded
+  Server inherits the Portal's environment, so until #5364 every Server event
+  named the commit that was live when the Portal last started, not the code
+  that raised it.
 - `url` is built from the **client-supplied `Host` header**, so it can name a
   domain we do not own. A `DisallowedHost` titled with someone else's hostname
   is host-header probing or a hand-run `curl`, not a misconfiguration — check
@@ -89,8 +95,8 @@ blanked by the SDK's scrubber.
 Bugs here get fixed without anyone touching Sentry, so unresolved issues accumulate
 that are already dead. Clearing them is right, but "it looks old" is not a reason. The
 test is whether the fix is **in the build production is actually running**, and the
-answer is checkable, because every event is tagged with `release` = the deployed commit
-SHA (`SENTRY_RELEASE`, stamped by `app_deploy` at checkout).
+answer is checkable, because every event is tagged with `release` = the commit the
+reporting process loaded (see "Reading the tags" above for events older than #5364).
 
 ```bash
 # 1. the SHA production was running when the error last fired

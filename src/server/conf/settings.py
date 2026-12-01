@@ -319,6 +319,7 @@ SENTRY_DSN = env("SENTRY_DSN", default="")
 if SENTRY_DSN:
     import sentry_sdk  # deferred so DSN-less envs pay zero import cost
 
+    from evennia_extensions.observability.release import loaded_release
     from evennia_extensions.observability.sentry_twisted import install_sentry_log_observer
 
     sentry_sdk.init(
@@ -335,7 +336,10 @@ if SENTRY_DSN:
         # Low sample rate: performance tracing is a sampling signal, not a full log.
         traces_sample_rate=float(env("SENTRY_TRACES_SAMPLE_RATE", default="0.05")),
         environment=env("SENTRY_ENVIRONMENT", default="production"),
-        release=env("SENTRY_RELEASE", default="") or None,
+        # The commit this process loaded, read from the checkout at startup. A
+        # reloaded Server inherits the Portal's environment, so an env value
+        # would name the commit from the Portal's last start (#5364).
+        release=loaded_release(),
     )
     # Evennia's own log_err/log_trace never reach Sentry's stdlib logging
     # integration (they go through Twisted). This forwards them (#3599).

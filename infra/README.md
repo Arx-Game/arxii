@@ -189,9 +189,10 @@ disables the feature, never refuses the converge — `secrets_vault`'s
   project at [sentry.io](https://sentry.io) and grab the project's DSN
   under Settings -> Client Keys (DSN). Leave unset to run without Sentry
   (settings.py only calls `sentry_sdk.init()` when this is non-empty).
-  `SENTRY_ENVIRONMENT` (prod: `production`; rehearsal: `rehearsal`) and
-  `SENTRY_RELEASE` (the deployed commit SHA, stamped by `app_deploy` after
-  checkout) are derived on-box, not operator-supplied. Reading errors *back*
+  `SENTRY_ENVIRONMENT` (prod: `production`; rehearsal: `rehearsal`) is
+  derived on-box, not operator-supplied. The release tag is not configured at
+  all: each game process reads its commit from its own checkout at startup
+  (#5364). Reading errors *back*
   out of Sentry is a separate credential (`SENTRY_AUTH_TOKEN`, an internal-
   integration token) used only by CI and developer tooling, never by the game
   process — see `docs/operations/sentry-triage.md`.
