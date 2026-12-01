@@ -28,7 +28,6 @@ from world.checks.modifier_values import ValueTable, load_value_table
 from world.checks.outcome_models import ConsequenceOutcome
 from world.progression.services.skill_development import get_character_path_level
 from world.scenes.action_constants import DifficultyChoice
-from world.scenes.constants import PersonaType
 from world.scenes.models import Interaction, InteractionTargetPersona, Persona, Scene
 from world.scenes.services import is_scene_gm_or_staff, sheet_is_in_scene
 
@@ -305,42 +304,34 @@ def roller_personas(
     """The face each roll was made under, by roll id, the same for everyone who reads it.
 
     A roll's character sheet is never sent to a reader: it would tie a mask to the same
-    character's other faces. The face is the writer persona of the Interaction the roll is
-    recorded against when its sheet is the roller, else a persona that Interaction targets
-    whose sheet is the roller, else the roller's own active persona. A caller that already
-    holds the Interaction passes it; otherwise the rows' own Interactions are read once for
-    the list, so a stored roll never takes the face its roller wears today in place of the
-    one it was rolled under.
+    character's other faces. The face is the one the roll stored. A roll that stored none is
+    named by the writer persona of the Interaction it is recorded against when its sheet is
+    the roller, else a persona that Interaction targets whose sheet is the roller, else it
+    has no name: the face its roller wears today never stands in for the one it was rolled
+    under. A caller that already holds the Interaction passes it; otherwise the unnamed rows'
+    Interactions are read once for the list. The stored faces cost one read for the list.
     """
+    held = [] if interaction is None else [interaction.persona, *interaction.cached_target_personas]
+    faces_by_id = {face.pk: face for face in held}
+    missing = {row.roller_persona_id for row in rows} - set(faces_by_id) - {None}
+    if missing:
+        faces_by_id.update({face.pk: face for face in Persona.objects.filter(pk__in=missing)})
+    unstored = [row for row in rows if row.roller_persona_id not in faces_by_id]
     if interaction is not None:
-        held = [interaction.persona, *interaction.cached_target_personas]
-        faces = {row.pk: held for row in rows}
+        recorded = {row.pk: held for row in unstored}
     else:
-        faces = _recorded_faces(rows)
+        recorded = _recorded_faces(unstored)
     found: dict[int, Persona | None] = {}
-    unresolved: list[ConsequenceOutcome] = []
     for row in rows:
-        found[row.pk] = next(
-            (face for face in faces.get(row.pk, []) if face.character_sheet_id == row.character_id),
+        stored = faces_by_id.get(row.roller_persona_id)
+        found[row.pk] = stored or next(
+            (
+                face
+                for face in recorded.get(row.pk, [])
+                if face.character_sheet_id == row.character_id
+            ),
             None,
         )
-        if found[row.pk] is None:
-            unresolved.append(row)
-    if unresolved:
-        active_ids = {row.character.active_persona_id for row in unresolved} - {None}
-        sheet_ids = {row.character_id for row in unresolved}
-        candidates = list(
-            Persona.objects.filter(
-                models.Q(pk__in=active_ids)
-                | models.Q(character_sheet_id__in=sheet_ids, persona_type=PersonaType.PRIMARY)
-            )
-        )
-        for row in unresolved:
-            own = [face for face in candidates if face.character_sheet_id == row.character_id]
-            active_id = row.character.active_persona_id
-            found[row.pk] = next((face for face in own if face.pk == active_id), None) or next(
-                (face for face in own if face.persona_type == PersonaType.PRIMARY), None
-            )
     return found
 
 

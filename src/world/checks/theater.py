@@ -243,21 +243,14 @@ def _roller_persona(
 ) -> Persona | None:
     """The face the wheel shows for the roller, or None for a roller with no character sheet.
 
-    The Interaction's writer persona when its sheet is the roller's, else a persona the
-    Interaction targets that is the roller's, else the roller's own active persona. The same
-    order names the roller on a stored roll's check line, so the wheel and the line agree.
+    ``roll_face``, which a stored roll keeps too, so the wheel and the check line agree.
     """
+    from world.checks.services import roll_face  # noqa: PLC0415
+
     sheet = roller.character_sheet
     if sheet is None:
         return None
-    if interaction is not None:
-        faces = [interaction.persona, *interaction.cached_target_personas]
-        own = next((face for face in faces if face.character_sheet_id == sheet.pk), None)
-        if own is not None:
-            return own
-    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
-
-    return active_persona_for_sheet(sheet)
+    return roll_face(sheet, interaction)
 
 
 def deliver_wheel(  # noqa: PLR0913 - the wheel's sources are explicit keywords

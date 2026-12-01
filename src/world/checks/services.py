@@ -64,7 +64,7 @@ if TYPE_CHECKING:
     from world.items.models import ItemCheckModifier
     from world.mechanics.derived_amounts import DerivedInputs
     from world.mechanics.models import CharacterChallengeRecord, ModifierTarget
-    from world.scenes.models import Interaction, Scene, SceneCheckModifier
+    from world.scenes.models import Interaction, Persona, Scene, SceneCheckModifier
     from world.skills.models import Specialization
     from world.traits.handlers import TraitHandler
 
@@ -1969,6 +1969,38 @@ def _recorded_rank_gap(check_result: CheckResult | None) -> int | None:
     return check_result.rank_difference
 
 
+def roll_face(
+    character_sheet: "CharacterSheet", interaction: "Interaction | None"
+) -> "Persona | None":
+    """The face ``character_sheet`` rolls under on ``interaction``, read at the time of asking.
+
+    The Interaction's writer persona when its sheet is the roller's, else a persona the
+    Interaction targets that is the roller's, else the face the roller presents now (a
+    narrator's row names neither). None for a sheet with no persona. A roll being recorded or
+    delivered asks this once; a stored roll keeps the answer.
+    """
+    from world.scenes.models import Persona  # noqa: PLC0415
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+    if interaction is not None:
+        if interaction.persona.character_sheet_id == character_sheet.pk:
+            return interaction.persona
+        own = next(
+            (
+                face
+                for face in interaction.cached_target_personas
+                if face.character_sheet_id == character_sheet.pk
+            ),
+            None,
+        )
+        if own is not None:
+            return own
+    try:
+        return active_persona_for_sheet(character_sheet)
+    except Persona.DoesNotExist:
+        return None
+
+
 def record_consequence_outcome(  # noqa: PLR0913 - consequence resolution needs all context fields
     character_sheet: "CharacterSheet",
     check_type: "CheckType",
@@ -2044,6 +2076,7 @@ def record_consequence_outcome(  # noqa: PLR0913 - consequence resolution needs 
         combat_round = _current_combat_round(combat_interaction)
     outcome = ConsequenceOutcome(
         character=character_sheet,
+        roller_persona=roll_face(character_sheet, combat_interaction or action_interaction),
         combat_round=combat_round,
         combat_roll_kind=combat_roll_kind,
         check_type=check_type,
