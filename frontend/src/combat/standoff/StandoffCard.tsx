@@ -19,6 +19,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { CheckCard } from '@/checks/CheckCard';
 import { DifficultyWord } from '@/checks/DifficultyWord';
 import { combatKeys, useDispatchPlayerAction } from '@/combat/queries';
 import { registryRef } from '@/combat/duels/DuelChallengeControls';
@@ -419,12 +420,9 @@ function ApproachButton({
   const shownCard = pickedGrade ? pickedGrade.card : approach.card;
   const pressKwargs = { group_id: groupId, approach_id: approach.approach_id };
 
+  // A press shows its result card first and rolls on the click after it (#5373).
   function onPress() {
-    if (needsTechnique) {
-      setPicking((open) => !open);
-      return;
-    }
-    fire('standoff_press', pressKwargs);
+    setPicking((open) => !open);
   }
 
   return (
@@ -468,6 +466,22 @@ function ApproachButton({
       {noTechnique && (
         <span className="text-xs text-muted-foreground">No technique to display</span>
       )}
+      {picking && !needsTechnique && (
+        <div data-testid="standoff-approach-card">
+          <CheckCard card={shownCard}>
+            <Button
+              size="sm"
+              disabled={disabled}
+              onClick={() => {
+                fire('standoff_press', pressKwargs);
+                setPicking(false);
+              }}
+            >
+              Roll
+            </Button>
+          </CheckCard>
+        </div>
+      )}
       {picking && needsTechnique && !noTechnique && (
         <div
           className="flex flex-col gap-1.5 rounded-md border border-primary/50 bg-primary/5 p-2"
@@ -485,6 +499,7 @@ function ApproachButton({
               ))}
             </SelectContent>
           </Select>
+          <CheckCard card={shownCard} />
           {soulfray ? (
             <div
               data-testid="standoff-soulfray-gate"
@@ -633,6 +648,7 @@ function TermsSection({
           data-testid="standoff-terms-confirm"
         >
           {chosen.description ? <p className="text-sm">{chosen.description}</p> : null}
+          <CheckCard card={chosen.card} />
           <div className="flex flex-wrap gap-2">
             <Button size="sm" disabled={disabled} onClick={() => onSpin(chosen)}>
               Spin for &quot;{chosen.name}&quot;

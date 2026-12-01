@@ -193,6 +193,7 @@ describe('StandoffCard', () => {
     renderCard();
     expect(screen.getByText('hits Test drive (Minor)')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Test approach/ }));
+    await user.click(screen.getByRole('button', { name: 'Roll' }));
     expect(mutateAsync).toHaveBeenCalledWith({
       ref: { backend: 'registry', registry_key: 'standoff_press' },
       kwargs: { group_id: 11, approach_id: 21 },
