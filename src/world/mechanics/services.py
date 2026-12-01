@@ -18,7 +18,7 @@ from django.db.models import Prefetch, Q, Sum
 
 from typeclasses.characters import Character
 from world.checks.constants import ModifierLane
-from world.checks.display import CheckCard, describe_check
+from world.checks.display import CheckCard, describe_check, pool_rows
 from world.checks.modifier_values import ValueTable, load_baselines, load_value_table
 from world.checks.services import (
     chart_has_success_outcomes,
@@ -2451,7 +2451,9 @@ def describe_challenge_check(  # noqa: PLR0913 - the roll's inputs, as the roll 
     Takes the inputs ``resolve_challenge`` takes: the modifiers gathered by
     ``_gather_challenge_modifiers`` (read at the active scene of ``instance``'s location,
     else of ``location``, else of the character's own), the capability source's value added
-    once as ``_roll_modifiers`` adds it, and the source's skill terms. The rows are
+    once as ``_roll_modifiers`` adds it, and the source's skill terms. An approach with an
+    action template is rolled on that template's check type, drawing from its consequence
+    pool, so the card reads those; any other approach reads its own check type and
     ``challenge_rows(approach, template)``. Gathering reads only; no condition is spent and
     nothing is announced.
     """
@@ -2461,22 +2463,30 @@ def describe_challenge_check(  # noqa: PLR0913 - the roll's inputs, as the roll 
         challenge_rows,
     )
 
+    action_template = approach.action_template
+    if action_template is not None:
+        check_type = action_template.check_type
+        rows = pool_rows(action_template.consequence_pool)
+    else:
+        check_type = approach.check_type
+        rows = challenge_rows(approach, template)
+
     extra_traits = capability_skill_terms(character, capability_source)
     if instance is None:
         # Unsaved: the gather reads only the location a minted instance would hold.
         instance = ChallengeInstance(location=location or character.location)
     breakdown = _gather_challenge_modifiers(
         character,
-        approach.check_type,
+        check_type,
         instance,
         capability_source,
         extra_traits=extra_traits,
     )
     return describe_check(
         character,
-        approach.check_type,
+        check_type,
         points,
-        challenge_rows(approach, template),
+        rows,
         extra_modifiers=capability_source.value,
         breakdown=breakdown,
         extra_traits=extra_traits,
