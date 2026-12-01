@@ -15,7 +15,7 @@ from django.db import transaction
 from django.test import TestCase
 from evennia.objects.objects import ObjectSessionHandler
 
-from actions.constants import ActionTargetType, ResolutionPhase
+from actions.constants import ActionCategory, ActionTargetType, ResolutionPhase
 from actions.factories import ActionTemplateFactory
 from actions.types import PendingActionResolution, StepResult
 from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
@@ -43,8 +43,8 @@ from world.traits.factories import CheckSystemSetupFactory
 
 
 def _pending_resolution_with_chart(chart: object, outcome: object) -> PendingActionResolution:
-    """A PendingActionResolution whose check_result is a REAL CheckResult, so
-    check_outcome_faces() (chart bands, not a MagicMock) can build faces from it."""
+    """A PendingActionResolution whose check_result is a REAL CheckResult, so the wheel
+    can read its chart's bands (not a MagicMock)."""
     check_result = RealCheckResult(
         check_type=None,
         outcome=outcome,
@@ -393,7 +393,8 @@ class CastOutcomePoseDeliveryTests(_ScenePipelineTestCase):
 
 
 class CheckOutcomeTheaterDeliveryTests(_ScenePipelineTestCase):
-    """The #3807 Part B roulette wheel reaches the roller and target, on commit only."""
+    """The #3807 Part B roulette wheel reaches everyone the action's Interaction reaches,
+    on commit only."""
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -404,7 +405,7 @@ class CheckOutcomeTheaterDeliveryTests(_ScenePipelineTestCase):
 
     def _accept_with_chart(self, mock_resolve: MagicMock) -> None:
         mock_resolve.return_value = _pending_resolution_with_chart(self.chart, self.outcome)
-        template = ActionTemplateFactory()
+        template = ActionTemplateFactory(category=ActionCategory.SOCIAL)
         request = create_action_request(
             scene=self.scene,
             initiator_persona=self.initiator,
@@ -416,7 +417,7 @@ class CheckOutcomeTheaterDeliveryTests(_ScenePipelineTestCase):
         respond_to_action_request(action_request=request, decision=ConsentDecision.ACCEPT)
 
     @patch("world.scenes.action_services.start_action_resolution")
-    def test_initiator_and_target_get_roulette_not_bystander(self, mock_resolve: MagicMock) -> None:
+    def test_the_room_that_sees_the_action_gets_the_roulette(self, mock_resolve: MagicMock) -> None:
         initiator_char = self.initiator.character_sheet.character
         target_char = self.target.character_sheet.character
         bystander_char = self.bystander.character_sheet.character
@@ -432,7 +433,7 @@ class CheckOutcomeTheaterDeliveryTests(_ScenePipelineTestCase):
 
         assert _has_roulette(initiator_char.msg)
         assert _has_roulette(target_char.msg)
-        assert not _has_roulette(bystander_char.msg)
+        assert _has_roulette(bystander_char.msg)
 
     @patch("world.scenes.action_services.start_action_resolution")
     def test_roulette_never_fires_without_a_commit(self, mock_resolve: MagicMock) -> None:
@@ -447,8 +448,7 @@ class CheckOutcomeTheaterDeliveryTests(_ScenePipelineTestCase):
 
 
 class AreaActionTheaterDeliveryTests(_ScenePipelineTestCase):
-    """An area action's roulette wheel reaches the roller only (#3807 Part B) --
-    no target persona means no target to reveal it to."""
+    """An area action's roulette wheel reaches the room its Interaction reaches (#3807 Part B)."""
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -458,7 +458,7 @@ class AreaActionTheaterDeliveryTests(_ScenePipelineTestCase):
         cls.outcome = setup["outcomes"]["success"]
 
     @patch("world.scenes.action_services.start_action_resolution")
-    def test_area_action_roulette_reaches_roller_only(self, mock_resolve: MagicMock) -> None:
+    def test_area_action_roulette_reaches_the_room(self, mock_resolve: MagicMock) -> None:
         initiator_char = self.initiator.character_sheet.character
         bystander_char = self.bystander.character_sheet.character
         initiator_char.msg = Mock()
@@ -477,7 +477,7 @@ class AreaActionTheaterDeliveryTests(_ScenePipelineTestCase):
             )
 
         assert any("roulette_result" in c.kwargs for c in initiator_char.msg.call_args_list)
-        assert not any("roulette_result" in c.kwargs for c in bystander_char.msg.call_args_list)
+        assert any("roulette_result" in c.kwargs for c in bystander_char.msg.call_args_list)
 
 
 class PartialSuccessWordingTests(_ScenePipelineTestCase):

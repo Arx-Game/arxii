@@ -470,6 +470,9 @@ class StepResult:
     # ``check_result`` is the resister's roll mirrored to the actor's side (it drives the
     # consequence pool); this is the resister's own roll, on their own chart.
     rolled_check_result: CheckResult | None = None
+    # The ids of the pool rows whose condition nobody has discovered yet; the wheel and
+    # the card show them without a label.
+    hidden_consequence_ids: frozenset[int] = frozenset()
 
 
 @dataclass

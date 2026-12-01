@@ -526,6 +526,7 @@ def _build_step_result(
         consequence_id=consequence_id,
         consequence_pool_id=consequence_pool_id,
         applied_effect_ids=effect_ids if effect_ids else None,
+        hidden_consequence_ids=pending_resolution.hidden_ids,
     )
 
 
