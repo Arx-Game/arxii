@@ -79,6 +79,8 @@ class CheckResult:
     level_points: int = 0
     effective_roll: int = 0  # #2886 — the clamped d100; 0 = no roll (forced/duck-typed)
     standing: CheckStanding | None = None  # #4601: band positions and the slide
+    # The modifier breakdown the caller gathered for this roll; nothing in the roll reads it.
+    breakdown: ModifierBreakdown | None = None
 
     def with_outcome(self, outcome: CheckOutcome | None) -> CheckResult:
         """Copy the result while replacing only its outcome tier."""

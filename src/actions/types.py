@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from actions.models.consequence_pools import ConsequencePoolEntry
     from flows.scene_data_manager import SceneDataManager
     from world.checks.models import CheckType, Consequence
-    from world.checks.types import CheckResult, ExtraTraitTerm
+    from world.checks.types import CheckResult, ExtraTraitTerm, ModifierBreakdown
     from world.magic.types.substance import SurroundingsLine
     from world.mechanics.types import ChallengeResolutionResult
     from world.scenes.action_availability import AvailableEnhancement
@@ -501,6 +501,9 @@ class PendingActionResolution:
     # Skill terms the main check adds at call time (#4450), carried like
     # extra_modifiers so a paused GATED pipeline's resume rolls the same terms.
     extra_traits: tuple[ExtraTraitTerm, ...] = ()
+    # The modifier breakdown the caller gathered for the main check, carried like
+    # extra_traits so a paused GATED pipeline's resume rolls with the same one.
+    breakdown: ModifierBreakdown | None = None
     # Once-only condition instances whose terms are folded into ``extra_modifiers`` but
     # whose roll has not happened yet (#4584). Set by the scene sites when the resolution
     # paused before its main check; the resume spends them right after that check rolls.

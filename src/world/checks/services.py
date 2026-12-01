@@ -84,6 +84,7 @@ def perform_check(  # noqa: PLR0913 - optional effort/fatigue params extend exis
     level_override: int | None = None,
     stat_override: str | int | None = None,
     extra_traits: "Sequence[ExtraTraitTerm]" = (),
+    breakdown: "ModifierBreakdown | None" = None,
 ) -> CheckResult:
     """
     Main check resolution function.
@@ -145,6 +146,10 @@ def perform_check(  # noqa: PLR0913 - optional effort/fatigue params extend exis
             roll, even when the trait is also on the check type), and their trait ids
             ride the capability ``involved_traits``. ``()`` (the default) is
             byte-identical to before.
+        breakdown: the modifier breakdown the caller gathered for this roll. It is carried
+            onto the returned ``CheckResult.breakdown`` on the rolled and the forced-outcome
+            path and is read by nothing in the roll itself. ``None`` (the default) leaves
+            ``CheckResult.breakdown`` ``None``.
     """
     # Test-rig seam (NOT a production code path).
     from world.checks.test_helpers import _consume_forced_outcome, _record_capture  # noqa: PLC0415
@@ -173,11 +178,12 @@ def perform_check(  # noqa: PLR0913 - optional effort/fatigue params extend exis
             stat_override=stat_override,
             extra_traits=extra_traits,
         )
+        result.breakdown = breakdown
         _award_check_development(character, check_type, effort_level, extra_traits=extra_traits)
         _record_legend_contribution(character, check_type, result)
         return result
 
-    breakdown = _compute_check_breakdown(
+    check_breakdown = _compute_check_breakdown(
         character,
         check_type,
         target_difficulty=target_difficulty,
@@ -197,12 +203,17 @@ def perform_check(  # noqa: PLR0913 - optional effort/fatigue params extend exis
     # One roll: the face, plus where inside it the roll fell, so a slid chart's
     # fractional band edges count exactly (#4601). An unslid chart reads only the face.
     check_roll = CheckRoll(face=effective_roll, fraction=random.random())  # noqa: S311 # NOSONAR game RNG
-    outcome = breakdown.standing.slid.outcome_for(check_roll.position) if breakdown.chart else None
+    outcome = (
+        check_breakdown.standing.slid.outcome_for(check_roll.position)
+        if check_breakdown.chart
+        else None
+    )
     outcome = _apply_outcome_guarantees(
-        character, outcome, breakdown.chart, situation_ctx, check_type
+        character, outcome, check_breakdown.chart, situation_ctx, check_type
     )
 
-    result = _check_result(check_type, outcome, breakdown, effective_roll=effective_roll)
+    result = _check_result(check_type, outcome, check_breakdown, effective_roll=effective_roll)
+    result.breakdown = breakdown
     _award_check_development(character, check_type, effort_level, extra_traits=extra_traits)
     _record_legend_contribution(character, check_type, result)
     return result
@@ -377,6 +388,7 @@ def perform_check_with_modifiers(  # noqa: PLR0913 - mirrors perform_check signa
             level_override=level_override,
             stat_override=stat_override,
             extra_traits=extra_traits,
+            breakdown=sheetless,
         )
     breakdown = collect_check_modifiers(
         sheet,
@@ -398,6 +410,7 @@ def perform_check_with_modifiers(  # noqa: PLR0913 - mirrors perform_check signa
         level_override=level_override,
         stat_override=stat_override,
         extra_traits=extra_traits,
+        breakdown=breakdown,
     )
     # Lazy import: world.conditions.services imports this module at load time.
     from world.conditions.services import spend_contributing_conditions  # noqa: PLC0415
@@ -1935,6 +1948,13 @@ def _apply_roll_snapshot(outcome: ConsequenceOutcome, snapshot: "RollSnapshot | 
     outcome.armor_share_tenths = snapshot.armor_share_tenths
 
 
+def _recorded_rank_gap(check_result: CheckResult | None) -> int | None:
+    """The rank gap a roll stores: the result's whole difference when it rolled on a chart."""
+    if check_result is None or check_result.chart is None:
+        return None
+    return check_result.rank_difference
+
+
 def record_consequence_outcome(  # noqa: PLR0913 - consequence resolution needs all context fields
     character_sheet: "CharacterSheet",
     check_type: "CheckType",
@@ -1950,6 +1970,7 @@ def record_consequence_outcome(  # noqa: PLR0913 - consequence resolution needs 
     snapshot: "RollSnapshot | None" = None,
     combat_round: int | None = None,
     combat_roll_kind: str | None = None,
+    check_result: CheckResult | None = None,
 ) -> ConsequenceOutcome:
     """Persist one consequence-resolution event as a ConsequenceOutcome + modifier rows.
 
@@ -1990,6 +2011,9 @@ def record_consequence_outcome(  # noqa: PLR0913 - consequence resolution needs 
             in.
         combat_roll_kind: ``CombatRollKind`` for a roll laid out as rows (a Strike's hit
             or damage roll, a defense roll); None for any other.
+        check_result: The rolled result this event records. When given, the row stores its
+            rank gap (None when the result has no chart) and its outcome. None stores
+            neither.
 
     Returns:
         The newly created ConsequenceOutcome instance.
@@ -2012,6 +2036,8 @@ def record_consequence_outcome(  # noqa: PLR0913 - consequence resolution needs 
         pool=pool,
         selected_consequence=selected_consequence,
         modifier_total=breakdown.total,
+        rank_gap=_recorded_rank_gap(check_result),
+        outcome=check_result.outcome if check_result is not None else None,
         summary=summary,
         skill_rating=skill_rating,
         combat_interaction=combat_interaction,
@@ -2037,6 +2063,7 @@ def record_consequence_outcome(  # noqa: PLR0913 - consequence resolution needs 
                     source_kind=contribution.source_kind,
                     source_label=contribution.source_label,
                     value=counted,
+                    size=contribution.size,
                 )
                 for contribution, counted in zip(
                     breakdown.contributions, breakdown.counted_values(), strict=True
