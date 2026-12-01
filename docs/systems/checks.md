@@ -815,8 +815,10 @@ counted value into a `ModifierSize` word (Minor, Moderate, Large, Exceptional, P
 modifier with its own size reads as that size; otherwise each size's worth at the roller's level
 (at least 1) is read from the value table, and the nearest worth to the value wins, the smaller
 size on a tie. A value above the largest worth reads as the largest size, and a value of 0 leaves
-the line off, except the "Cannot botch" row, which is kept as a note with no size. The direction
-is `bonus`, `penalty` or `note`. `modifier_lines` applies this to every row, reading each
+the line off, except the "Cannot botch" row, which is kept as a note with no size. When the value
+table gives no size a worth, the line keeps its label and direction with an empty size word (the
+payload field `size` is `""`, never "Minor"), and the roller's list and the card read the same
+rule because both go through `modifier_lines`. The direction is `bonus`, `penalty` or `note`. `modifier_lines` applies this to every row, reading each
 contribution at the value it counted for after the taper (`ModifierBreakdown.counted_values`), so
 the card and the after-roll list read a modifier alike. `visible_modifier_rows` is the one
 visibility rule for modifier rows, used by the card and by the stored outcome's serializer;

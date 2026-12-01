@@ -75,7 +75,7 @@ class ModifierLine:
     """One modifier as a size word and a direction."""
 
     label: str
-    size: str  # ModifierSize label, "" for a note
+    size: str  # ModifierSize label, "" for a note or a modifier the table cannot size
     direction: str  # ModifierDirection value
 
 
@@ -109,13 +109,13 @@ def visible_modifier_rows[T: HasSourceKind](
 def modifier_size(
     value: int, own_size: int | None, roller_level: int, table: ValueTable
 ) -> ModifierSize | None:
-    """The size word of a modifier worth ``value`` points, or None when it counted for nothing.
+    """The size word of a modifier worth ``value`` points, or None when it has no word.
 
     A modifier with its own size reads as that size. Otherwise each size's worth at the
     roller's level (at least 1) is read from ``table`` and the nearest worth to the
     modifier's magnitude wins, the smaller size on a tie. A magnitude above the largest
-    worth reads as the largest size. With no worth defined for any size the word is the
-    smallest size.
+    worth reads as the largest size. None for a modifier that counted for nothing, and
+    None when the table gives no size a worth, so the row shows its label alone.
     """
     if value == 0:
         return None
@@ -128,7 +128,7 @@ def modifier_size(
         if worth is not None:
             worths[size] = worth
     if not worths:
-        return min(ModifierSize)
+        return None
     magnitude = abs(value)
     return min(worths, key=lambda size: (abs(worths[size] - magnitude), size.value))
 
@@ -142,7 +142,8 @@ def modifier_lines(
     """``rows`` as size words with a direction; a row that counted for nothing is left off.
 
     ``rows`` carry the value each counted for (``ModifierBreakdown.counted_values``); a
-    stored row already does. A "Cannot botch" row is kept as a note with no size.
+    stored row already does. A "Cannot botch" row is kept as a note with no size, and a row
+    the value table cannot size keeps its direction with an empty size word.
     """
     if not rows:
         return []
@@ -150,11 +151,10 @@ def modifier_lines(
     lines: list[ModifierLine] = []
     for row in rows:
         size = modifier_size(row.value, row.size, roller_level, table)
-        if size is not None:
+        if row.value != 0:
             direction = ModifierDirection.BONUS if row.value > 0 else ModifierDirection.PENALTY
-            lines.append(
-                ModifierLine(label=row.source_label, size=size.label, direction=direction.value)
-            )
+            word = "" if size is None else size.label
+            lines.append(ModifierLine(label=row.source_label, size=word, direction=direction.value))
         elif row.source_kind == ModifierSourceKind.BOTCH_IMMUNITY:
             lines.append(
                 ModifierLine(

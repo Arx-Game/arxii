@@ -59,6 +59,7 @@ from world.mechanics.maneuver_effects import ensure_maneuver_effects
 from world.scenes.constants import RoundStatus
 from world.scenes.factories import SceneParticipationFactory
 from world.seeds.checks import seed_check_resolution_tables
+from world.seeds.modifier_values import seed_modifier_value_tables
 from world.traits.factories import CharacterTraitValueFactory, SkillTraitFactory, StatTraitFactory
 from world.traits.models import ResultChart
 from world.traits.services import ensure_canonical_check_outcome
@@ -177,6 +178,7 @@ class _TheSteading(_TheFeed):
     def setUp(self) -> None:
         super().setUp()
         seed_check_resolution_tables()
+        seed_modifier_value_tables()
         ResultChart.clear_cache()
         self.addCleanup(ResultChart.clear_cache)
         ensure_maneuver_effects()
