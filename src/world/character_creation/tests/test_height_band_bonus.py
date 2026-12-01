@@ -109,3 +109,22 @@ class TallerHeightBandTest(TestCase):
         offered = set(get_cg_height_bands(2).values_list("pk", flat=True))
         self.assertEqual(offered, {self.average.pk, self.tall.pk, self.towering.pk, self.giant.pk})
         self.assertNotIn(short.pk, offered)
+
+
+class StaffHeightBandsTest(TallerHeightBandTest):
+    """Staff read every band, as before; a save still takes only an offered band (#5315)."""
+
+    def test_staff_read_every_band_and_save_only_an_offered_one(self) -> None:
+        staff = AccountFactory(is_staff=True)
+        self.client.force_authenticate(user=staff)
+        listed = self.client.get("/api/forms/height-bands/")
+        self.assertEqual(
+            [band["id"] for band in listed.json()],
+            [self.average.pk, self.tall.pk, self.towering.pk, self.giant.pk],
+        )
+        draft = CharacterDraftFactory(account=staff)
+        url = f"/api/character-creation/drafts/{draft.pk}/"
+        refused = self.client.patch(url, {"height_band_id": self.towering.pk}, format="json")
+        self.assertEqual(refused.status_code, 400)
+        saved = self.client.patch(url, {"height_band_id": self.tall.pk}, format="json")
+        self.assertEqual(saved.status_code, 200)
