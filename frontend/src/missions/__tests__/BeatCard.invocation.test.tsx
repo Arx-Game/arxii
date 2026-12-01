@@ -2,17 +2,19 @@
  * BeatCard Call on favor (#4333): a rolled option offers the picker; the chosen being and
  * line ride the resolve request; the result shows the invocation lines and a check line.
  */
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Provider } from 'react-redux';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BeatView, ResolvedBeat } from '../types';
 import type { InvocationOptions } from '@/worship/types';
 import type { MyRosterEntry } from '@/roster/types';
 import { startSession } from '@/store/gameSlice';
 import { store } from '@/store/store';
+import { dismissRoulette, enqueueRoulette, setRouletteLanded } from '@/store/rouletteSlice';
+import type { CheckWheelPayload } from '@/checks/types';
 
 const CARD = {
   check_name: 'Investigation',
@@ -288,5 +290,62 @@ describe('BeatCard Call on favor', () => {
     expect(own).toBeDefined();
     expect(own).toHaveTextContent('Critical Failure');
     expect(own).toHaveAttribute('data-standout', 'red');
+  });
+});
+
+describe('BeatCard result while a wheel spins', () => {
+  const WHEEL: CheckWheelPayload = {
+    title: '<Wheel>',
+    roller_name: 'Ysmay',
+    roller_persona_id: 3,
+    check_name: 'Climb',
+    difficulty_word: null,
+    rank_gap: null,
+    levels: [
+      {
+        success_level: -2,
+        name: 'Critical Failure',
+        weight: 1000,
+        percent: 100,
+        can_kill: false,
+        outcomes: [],
+      },
+    ],
+    landed_level: -2,
+    landed_outcome_index: null,
+    revealed_label: null,
+    discovery: null,
+  };
+
+  afterEach(() => {
+    act(() => {
+      while (store.getState().roulette.current) store.dispatch(dismissRoulette());
+    });
+  });
+
+  // Regression for #5373.
+  it('shows the outcome and story text only after the wheel lands', async () => {
+    resolveMutate.mockImplementation(
+      (_vars: unknown, opts?: { onSuccess?: (r: ResolvedBeat) => void }) =>
+        opts?.onSuccess?.(RESOLVED)
+    );
+    const user = userEvent.setup();
+    act(() => {
+      store.dispatch(enqueueRoulette(WHEEL));
+    });
+    render(withProviders(<BeatCard instanceId={7} roomKey="Gate" />));
+
+    await user.click(screen.getByText('[option label]'));
+
+    const result = screen.getByTestId('beat-result');
+    expect(within(result).queryByText('[staff-authored outcome text]')).toBeNull();
+    expect(within(result).queryByText('Continue')).toBeNull();
+    expect(screen.queryByTestId('invocation-outcome-line')).toBeNull();
+
+    act(() => {
+      store.dispatch(setRouletteLanded(true));
+    });
+    expect(within(result).getByText('[staff-authored outcome text]')).toBeInTheDocument();
+    expect(screen.getByTestId('invocation-outcome-line')).toBeInTheDocument();
   });
 });
