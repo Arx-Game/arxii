@@ -6,6 +6,7 @@ to that check")."""
 
 from __future__ import annotations
 
+from django.test import override_settings
 from evennia.utils.ansi import strip_ansi
 
 from evennia_extensions.factories import AccountFactory
@@ -27,6 +28,7 @@ from world.traits.factories import CheckOutcomeFactory
 SIGHT = 10
 
 
+@override_settings(SEED_SAMPLE_CONTENT=True)
 class SeeingThroughAMask(JourneyCase):
     """Ysmay masks; Hobb has an eye for plain masks, Maud for glamours, Wat for neither."""
 
