@@ -124,6 +124,7 @@ from world.relationships.factories import (
 )
 from world.scenes.constants import PersonaType, RoundStatus
 from world.scenes.factories import PersonaFactory, SceneFactory, SceneParticipationFactory
+from world.seeds.modifier_values import seed_level_tiers, seed_modifier_value_tables
 from world.species.factories import SpeciesFactory, SpeciesGiftGrantFactory
 from world.species.moon_provisioning import (
     SEED_LYCAN_GIFT_NAME,
@@ -143,13 +144,16 @@ def _berserk_of(character):
     return next((i for i in get_active_conditions(character) if i.condition_id == berserk.pk), None)
 
 
-# Two of these name the roster by persona (ruling 39), once for every participant.
-# One reads the attack check types behind the viewer's own Strike weapons (#4858).
-# One reads the applications about moving, for the viewer's own dodge plan (#5066).
-# Three read the check ladder (#5093): the fatigue level-bonus lane's baselines for the
-# viewer's capacity, and the CHECK baselines and the level tiers once for every option's cost.
-# One reads the compulsion's struggle rows (#5347). The steady plan and its capability reads
-# are gone: steadying is part of the one Rally action (#5354).
+# The read loads: the session; the encounter, the fighters' active conditions and their
+# personas; the two singleton config rows this database lacks (vitals, and Audere twice); the
+# awareness capability; the fatigue level-bonus baselines; the movement applications and the
+# step ward for the viewer's dodge plan (#5066); the compulsion, its forbidden rows, the
+# technique it would swing and the struggle bands (#5347); what the viewer brings to the
+# resist roll (the player's roll modifier, worn item modifiers, the fighting seat and the
+# Path); the Strike weapons' check types (#4858); and the round's actions, surges, marks,
+# pending attacks, turn order, held places, volatile objects, pending selections, sustained
+# actions and protections. The check ladder, the modifier tables and each check type's,
+# chart's, condition's and sheet's own rows are served from memory.
 COMPELLED_READ_QUERIES = 31
 
 
@@ -1946,9 +1950,11 @@ class TheDeclarePanelPayload(_SteadyingAllies):
 
     def test_the_encounter_read_for_a_compelled_viewer_costs_a_fixed_query_count(self) -> None:
         """The compulsion and every option's cost come from one read, not one per option."""
-        # A deployed database holds the fatigue row, which the identity map then serves; this
-        # one has none, so it would read the row's absence on every request.
+        # A deployed database holds the fatigue row, the level tiers and the modifier tables,
+        # which are then served from memory; an empty one is read again on every request.
         FatigueConfig.objects.get_or_create(pk=FATIGUE_SINGLETON_PK)
+        seed_level_tiers()
+        seed_modifier_value_tables()
         client = self.api(self.account_of(self.mira))
         url = f"/api/combat/{self.encounter.pk}/"
         client.get(url)  # warm the caches
