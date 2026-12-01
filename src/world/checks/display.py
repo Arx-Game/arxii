@@ -260,11 +260,13 @@ def _card_results(
     bands: Sequence[SlidBand],
     rows: Sequence[WeightedConsequence],
     hidden_ids: frozenset[int] | None = None,
+    earlier_rows: Sequence[WeightedConsequence] = (),
 ) -> list[CardResult]:
     """The union of the chart's bands and the rows' success levels, best level first.
 
     ``hidden_ids`` is ``hidden_consequence_ids`` of ``rows`` (or of a superset of them) when
-    the caller already has it; without it the ids are read here.
+    the caller already has it; without it the ids are read here. ``earlier_rows`` mark the
+    levels at which a roll made before this one can kill (see ``describe_check``).
     """
     chances = chance_percents(bands)
     names: dict[int, str] = {int(band.outcome.success_level): band.outcome.name for band in bands}
@@ -273,6 +275,13 @@ def _card_results(
         level = int(row.outcome_tier.success_level)
         names.setdefault(level, row.outcome_tier.name)
         by_level.setdefault(level, []).append(row)
+    own_levels = set(names)
+    earlier_kills: set[int] = set()
+    for row in earlier_rows:
+        if row.character_loss:
+            level = int(row.outcome_tier.success_level)
+            names.setdefault(level, row.outcome_tier.name)
+            earlier_kills.add(level)
     if hidden_ids is None:
         hidden_ids = hidden_consequence_ids(rows)
     results: list[CardResult] = []
@@ -282,8 +291,8 @@ def _card_results(
             CardResult(
                 success_level=level,
                 name=str(names[level]),
-                chance_percent=chances.get(level, 0) if bands else None,
-                can_kill=any(outcome.can_kill for outcome in outcomes),
+                chance_percent=chances.get(level, 0) if bands and level in own_levels else None,
+                can_kill=level in earlier_kills or any(outcome.can_kill for outcome in outcomes),
                 outcomes=outcomes,
             )
         )
@@ -311,6 +320,7 @@ def describe_check(  # noqa: PLR0913 - the inputs a roll takes, so a card matche
     viewer_is_staff: bool = False,
     value_table: ValueTable | None = None,
     hidden_ids: frozenset[int] | None = None,
+    earlier_rows: Sequence[WeightedConsequence] = (),
 ) -> CheckCard:
     """The card for a check before it is rolled.
 
@@ -328,6 +338,10 @@ def describe_check(  # noqa: PLR0913 - the inputs a roll takes, so a card matche
     ``value_table`` is ``load_value_table()`` (what each size is worth, read for the modifier
     lines) and ``hidden_ids`` is ``hidden_consequence_ids`` over every card's consequence
     rows. Each is read here when not given.
+
+    ``earlier_rows`` are the consequences of rolls made before this one in the same action
+    (a gated template's gates). The card lists none of their outcomes; a level at which one
+    of them can kill is marked as able to kill, with no chance when only they reach it.
     """
     (card,) = describe_checks(
         character,
@@ -349,6 +363,7 @@ def describe_check(  # noqa: PLR0913 - the inputs a roll takes, so a card matche
         viewer_is_staff=viewer_is_staff,
         value_table=value_table,
         hidden_ids=hidden_ids,
+        earlier_rows=earlier_rows,
     )
     return card
 
@@ -374,6 +389,7 @@ def describe_checks(  # noqa: PLR0913 - the inputs a roll takes, so a card match
     viewer_is_staff: bool = False,
     value_table: ValueTable | None = None,
     hidden_ids: frozenset[int] | None = None,
+    earlier_rows: Sequence[WeightedConsequence] = (),
 ) -> list[CheckCard]:
     """``describe_check`` at each of ``difficulties``, in order, the roller read once.
 
@@ -439,7 +455,7 @@ def describe_checks(  # noqa: PLR0913 - the inputs a roll takes, so a card match
             rank_gap = standing.chart_difference
             word = str(standing.chart.name)
             bands = standing.slid.bands
-        results = _card_results(bands, consequences, hidden_ids)
+        results = _card_results(bands, consequences, hidden_ids, earlier_rows)
         cards.append(
             CheckCard(
                 check_name=str(check_type.name),

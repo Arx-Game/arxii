@@ -2388,7 +2388,8 @@ class ChallengeCardLoads:
     """The lookups the cards of one listing share (:func:`load_challenge_cards`).
 
     ``rows`` holds each approach's consequence rows by approach id, ``hidden_ids`` is
-    ``hidden_consequence_ids`` over all of them, and ``value_table`` is what each modifier
+    ``hidden_consequence_ids`` over all of them, ``gate_rows`` the consequences of a gated
+    action template's gates by approach id, and ``value_table`` is what each modifier
     size is worth. ``extra_modifiers`` is the points the listing's caller will add to the
     roll, so each card reads them too. ``skill_terms`` (by capability source) and
     ``base_breakdowns`` (the gathered modifiers by check type, scene and skill terms) are
@@ -2398,6 +2399,7 @@ class ChallengeCardLoads:
     value_table: ValueTable
     hidden_ids: frozenset[int]
     rows: dict[int, list[WeightedConsequence]]
+    gate_rows: dict[int, list[WeightedConsequence]] = field(default_factory=dict)
     extra_modifiers: int = 0
     skill_terms: dict[tuple[str, int], tuple[ExtraTraitTerm, ...]] = field(default_factory=dict)
     base_breakdowns: dict[BreakdownKey, CheckModifierBreakdown] = field(default_factory=dict)
@@ -2414,6 +2416,7 @@ def load_challenge_cards(
     approaches share a template, one of each consequence pool and one hidden-outcome read
     over every row.
     """
+    from actions.services import gate_consequences  # noqa: PLC0415
     from world.mechanics.challenge_resolution import challenge_rows_by_approach  # noqa: PLC0415
 
     unique = {approach.pk: (approach, template) for approach, template in pairs}
@@ -2421,6 +2424,8 @@ def load_challenge_cards(
         [pair for pair in unique.values() if pair[0].action_template is None]
     )
     pools: dict[int | None, list[WeightedConsequence]] = {}
+    gates: dict[int, list[WeightedConsequence]] = {}
+    gate_rows: dict[int, list[WeightedConsequence]] = {}
     for approach, _template in unique.values():
         action_template = approach.action_template
         if action_template is None:
@@ -2429,10 +2434,14 @@ def load_challenge_cards(
         if pool_id not in pools:
             pools[pool_id] = pool_rows(action_template.consequence_pool)
         rows[approach.pk] = pools[pool_id]
+        if action_template.pk not in gates:
+            gates[action_template.pk] = gate_consequences(action_template)
+        gate_rows[approach.pk] = gates[action_template.pk]
     return ChallengeCardLoads(
         value_table=load_value_table(),
         hidden_ids=hidden_consequence_ids([row for rows_ in rows.values() for row in rows_]),
         rows=rows,
+        gate_rows=gate_rows,
         extra_modifiers=extra_modifiers,
     )
 
@@ -2539,6 +2548,7 @@ def describe_challenge_check(  # noqa: PLR0913 - the roll's inputs, as the roll 
     every approach it lists), whose ``extra_modifiers`` replace this call's; without it the
     lookups are read here.
     """
+    from actions.services import gate_consequences  # noqa: PLC0415
     from world.mechanics.challenge_resolution import (  # noqa: PLC0415
         _gather_challenge_modifiers,
         capability_skill_terms,
@@ -2547,9 +2557,12 @@ def describe_challenge_check(  # noqa: PLR0913 - the roll's inputs, as the roll 
     check_type = _roll_check_type(approach)
     if loads is None:
         rows = _approach_rows(approach, template)
+        action_template = approach.action_template
+        earlier_rows = gate_consequences(action_template) if action_template is not None else []
         extra_traits = capability_skill_terms(character, capability_source)
     else:
         rows = loads.rows[approach.pk]
+        earlier_rows = loads.gate_rows.get(approach.pk, [])
         extra_modifiers = loads.extra_modifiers
         source_key = (capability_source.source_type, capability_source.source_id)
         if source_key not in loads.skill_terms:
@@ -2576,6 +2589,7 @@ def describe_challenge_check(  # noqa: PLR0913 - the roll's inputs, as the roll 
         extra_traits=extra_traits,
         value_table=loads.value_table if loads is not None else None,
         hidden_ids=loads.hidden_ids if loads is not None else None,
+        earlier_rows=earlier_rows,
     )
 
 

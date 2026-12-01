@@ -565,6 +565,7 @@ def _initiator_check_card(
     difficulty is the request's resolved difficulty, None while it is unanswered.
     """
     from actions.constants import ActionCategory  # noqa: PLC0415
+    from actions.services import gate_consequences  # noqa: PLC0415
     from world.fatigue.services import get_fatigue_penalty  # noqa: PLC0415
     from world.magic.services.magic_skills import technique_skill_term  # noqa: PLC0415
 
@@ -599,6 +600,7 @@ def _initiator_check_card(
         check_type,
         action_request.resolved_difficulty,
         pool_rows(template.consequence_pool),
+        earlier_rows=gate_consequences(template),
         extra_modifiers=get_fatigue_penalty(sheet, ActionCategory.SOCIAL),
         effort_level=action_request.effort_level or None,
         scene=scene,

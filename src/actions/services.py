@@ -500,6 +500,21 @@ def _run_context_pools(
     return results
 
 
+def gate_consequences(template: ActionTemplate) -> list[WeightedConsequence]:
+    """The consequences of a GATED template's gate pools; none for any other pipeline.
+
+    These are rolled before the main check, so a check card reads them for what can kill.
+    """
+    if template.pipeline != Pipeline.GATED:
+        return []
+    return [
+        row
+        for gate in template.gates.order_by("step_order")
+        if gate.consequence_pool_id
+        for row in get_effective_consequences(gate.consequence_pool)
+    ]
+
+
 def _pool_has_character_loss(pool: ConsequencePool) -> bool:
     """Check if any effective consequence in the pool has character_loss=True."""
     consequences = get_effective_consequences(pool)
