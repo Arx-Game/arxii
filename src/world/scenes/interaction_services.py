@@ -1314,7 +1314,7 @@ def push_interaction(
         # full text to their explicit receivers — the speaker chose this audience,
         # so it never gets the language garble (#2993).
         _send_to_objects(audience or [], payload)
-    else:
+    elif location is not None:
         _broadcast_to_location(
             location,
             payload,
