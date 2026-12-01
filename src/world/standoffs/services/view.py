@@ -13,6 +13,7 @@ from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from world.checks.display import describe_check
+from world.checks.modifier_values import ValueTable, load_value_table
 from world.checks.services import collect_check_modifiers, level_opposition
 from world.checks.types import ModifierBreakdown
 from world.combat.constants import CauseKind, ParticipantStatus
@@ -169,10 +170,13 @@ class _Grader:
     ``extra_contributions``, so they join the same tapered piles (#4594).
     ``base_breakdowns`` holds the viewer's gathered modifiers per (check type, skill terms)
     and ``graded`` the finished card per (check type, skill terms, difficulty, the social
-    contributions).
+    contributions). ``value_table`` is what each modifier size is worth, loaded for the first
+    card and shared by the rest. These cards carry no outcome rows, so there are no hidden
+    outcome ids to share.
     """
 
     sheet: CharacterSheet
+    value_table: ValueTable | None = None
     base_breakdowns: dict[tuple[int, _TermsKey], ModifierBreakdown] = field(default_factory=dict)
     graded: dict[tuple[int, _TermsKey, int, tuple[ModifierContribution, ...]], CheckCard] = field(
         default_factory=dict
@@ -195,6 +199,8 @@ class _Grader:
         base = self.base_breakdowns[base_key]
         key = (*base_key, difficulty, tuple(contributions))
         if key not in self.graded:
+            if self.value_table is None:
+                self.value_table = load_value_table()
             self.graded[key] = describe_check(
                 self.sheet.character,
                 check_type,
@@ -203,6 +209,7 @@ class _Grader:
                     contributions=[*base.contributions, *contributions], tapers=base.tapers
                 ),
                 extra_traits=extra_traits,
+                value_table=self.value_table,
             )
         return self.graded[key]
 
