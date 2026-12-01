@@ -96,7 +96,13 @@ interface WheelFrame {
   discovery?: { name: string; found_by: string } | null;
 }
 
+/** Whole percents of the weights; the fixtures below are chosen so they add to 100. */
+function percentOf(weight: number, weights: number[]): number {
+  return Math.round((weight / weights.reduce((sum, w) => sum + w, 0)) * 100);
+}
+
 function pushRoulette(connection: Connection, frame: WheelFrame): void {
+  const levelWeights = frame.levels.map((level) => level.weight);
   connection.route.send(
     JSON.stringify([
       'roulette_result',
@@ -110,12 +116,17 @@ function pushRoulette(connection: Connection, frame: WheelFrame): void {
         rank_gap: -3,
         levels: frame.levels.map((level) => ({
           ...level,
+          percent: percentOf(level.weight, levelWeights),
           can_kill: Boolean(level.can_kill),
           outcomes: level.outcomes.map((o) => ({
             label: o.label,
             hidden: Boolean(o.hidden),
             can_kill: false,
             weight: o.weight,
+            percent: percentOf(
+              o.weight,
+              level.outcomes.map((other) => other.weight)
+            ),
           })),
         })),
         landed_level: frame.landed_level,

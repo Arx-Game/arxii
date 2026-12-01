@@ -27,7 +27,8 @@ function isOutcome(value: unknown): boolean {
     typeof value.hidden === 'boolean' &&
     typeof value.can_kill === 'boolean' &&
     isNumber(value.weight) &&
-    value.weight >= 0
+    value.weight >= 0 &&
+    isNumber(value.percent)
   );
 }
 
@@ -38,6 +39,7 @@ function isLevel(value: unknown): boolean {
     isString(value.name) &&
     isNumber(value.weight) &&
     value.weight >= 0 &&
+    isNumber(value.percent) &&
     typeof value.can_kill === 'boolean' &&
     Array.isArray(value.outcomes) &&
     value.outcomes.every(isOutcome)

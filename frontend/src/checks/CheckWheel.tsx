@@ -68,10 +68,6 @@ function slicePolygon(start: number, sweep: number): string {
   return `polygon(${points.join(', ')})`;
 }
 
-function percentOf(weight: number, total: number): string {
-  return `${total > 0 ? Math.round((weight / total) * 100) : 0}%`;
-}
-
 function randomLandingFraction(): number {
   // Cosmetic only: the server already resolved the outcome; this varies where the pointer
   // stops inside that slice.
@@ -232,7 +228,6 @@ function rowClasses(hit: boolean): string {
 
 interface LevelRowsProps {
   levels: CheckWheelLevel[];
-  total: number;
   landedLevel: number;
   landedOutcomeIndex: number | null;
   revealedLabel: string | null;
@@ -242,7 +237,6 @@ interface LevelRowsProps {
 
 function LevelRows({
   levels,
-  total,
   landedLevel,
   landedOutcomeIndex,
   revealedLabel,
@@ -286,7 +280,7 @@ function LevelRows({
               ) : null}
             </span>
             <span className="font-mono text-xs text-muted-foreground" data-testid="level-percent">
-              {percentOf(level.weight, total)}
+              {`${level.percent}%`}
             </span>
           </div>
         );
@@ -298,20 +292,12 @@ function LevelRows({
 interface OutcomeRowsProps {
   outcomes: CheckWheelOutcome[];
   slices: WheelSlice[];
-  total: number;
   landedIndex: number;
   revealedLabel: string | null;
   landed: boolean;
 }
 
-function OutcomeRows({
-  outcomes,
-  slices,
-  total,
-  landedIndex,
-  revealedLabel,
-  landed,
-}: OutcomeRowsProps) {
+function OutcomeRows({ outcomes, slices, landedIndex, revealedLabel, landed }: OutcomeRowsProps) {
   return (
     <div className="flex min-w-[170px] flex-1 flex-col gap-0.5" data-testid="check-wheel-outcomes">
       {outcomes.map((outcome, index) => {
@@ -331,9 +317,7 @@ function OutcomeRows({
             <span>
               <OutcomeChip outcome={outcome} revealed={hit ? revealedLabel : null} />
             </span>
-            <span className="font-mono text-xs text-muted-foreground">
-              {percentOf(outcome.weight, total)}
-            </span>
+            <span className="font-mono text-xs text-muted-foreground">{`${outcome.percent}%`}</span>
           </div>
         );
       })}
@@ -341,19 +325,29 @@ function OutcomeRows({
   );
 }
 
+/** Whether the viewer rolled this wheel and one of its results can kill. */
+function isOwnLethalWheel(
+  payload: CheckWheelPayload,
+  viewerPersonaIds: ReadonlySet<number>
+): boolean {
+  return (
+    isOwnRoll(payload.roller_persona_id, viewerPersonaIds) &&
+    payload.levels.some((level) => level.can_kill)
+  );
+}
+
 interface WheelBodyProps {
   payload: CheckWheelPayload;
+  ownLethal: boolean;
   skipRequested: boolean;
   onStageChange: (done: boolean) => void;
 }
 
-function WheelBody({ payload, skipRequested, onStageChange }: WheelBodyProps) {
+function WheelBody({ payload, ownLethal, skipRequested, onStageChange }: WheelBodyProps) {
   const account = useAccount();
   const { preferences } = usePlayPreferences(account?.id);
-  const viewerPersonaIds = useViewerPersonaIds();
 
   const levels = payload.levels;
-  const levelTotal = levels.reduce((sum, level) => sum + level.weight, 0);
   const landedLevelIndex = Math.max(
     0,
     levels.findIndex((level) => level.success_level === payload.landed_level)
@@ -374,10 +368,7 @@ function WheelBody({ payload, skipRequested, onStageChange }: WheelBodyProps) {
     ? payload.revealed_label
     : (resultOutcome?.label ?? null);
 
-  const ownKillWheel =
-    isOwnRoll(payload.roller_persona_id, viewerPersonaIds) &&
-    levels.some((level) => level.can_kill);
-  const animate = preferences.wheelAnimation || ownKillWheel;
+  const animate = preferences.wheelAnimation || ownLethal;
 
   const [stage, setStage] = useState<Stage>(animate ? 'levels' : 'done');
   const done = stage === 'done';
@@ -416,7 +407,6 @@ function WheelBody({ payload, skipRequested, onStageChange }: WheelBodyProps) {
       })),
     [lowerOutcomes, landedLevel.success_level]
   );
-  const outcomeTotal = lowerOutcomes.reduce((sum, outcome) => sum + outcome.weight, 0);
 
   const showLower = hasSecondSpin && stage !== 'levels';
   const resultColor = levelColor(landedLevel.success_level);
@@ -436,14 +426,13 @@ function WheelBody({ payload, skipRequested, onStageChange }: WheelBodyProps) {
           landedIndex={landedLevelIndex}
           spin={animate}
           seconds={LEVEL_SPIN_SECONDS}
-          skipRequested={skipRequested}
+          skipRequested={skipRequested && !ownLethal}
           onDone={handleLevelsDone}
           testId="check-wheel-level-disc"
           label="Wheel of results"
         />
         <LevelRows
           levels={levels}
-          total={levelTotal}
           landedLevel={payload.landed_level}
           landedOutcomeIndex={landedOutcomeIndex}
           revealedLabel={payload.revealed_label}
@@ -459,7 +448,7 @@ function WheelBody({ payload, skipRequested, onStageChange }: WheelBodyProps) {
             landedIndex={landedOutcomeIndex ?? 0}
             spin={animate}
             seconds={OUTCOME_SPIN_SECONDS}
-            skipRequested={skipRequested}
+            skipRequested={skipRequested && !ownLethal}
             onDone={handleOutcomesDone}
             testId="check-wheel-outcome-disc"
             label={`Wheel of the ${landedLevel.name} outcomes`}
@@ -467,7 +456,6 @@ function WheelBody({ payload, skipRequested, onStageChange }: WheelBodyProps) {
           <OutcomeRows
             outcomes={lowerOutcomes}
             slices={outcomeSlices}
-            total={outcomeTotal}
             landedIndex={landedOutcomeIndex ?? 0}
             revealedLabel={payload.revealed_label}
             landed={done}
@@ -521,8 +509,10 @@ export function CheckWheel() {
   const dispatch = useAppDispatch();
   const current = useAppSelector((state) => state.roulette.current);
   const skipRequested = useAppSelector((state) => state.roulette.skipRequested);
+  const viewerPersonaIds = useViewerPersonaIds();
   const [done, setDone] = useState(false);
   const [instance, setInstance] = useState(0);
+  const ownLethal = current !== null && isOwnLethalWheel(current, viewerPersonaIds);
 
   const handleDismiss = useCallback(() => {
     setDone(false);
@@ -531,8 +521,8 @@ export function CheckWheel() {
   }, [dispatch]);
 
   const handleClick = useCallback(() => {
-    if (!done) dispatch(requestSkip());
-  }, [done, dispatch]);
+    if (!done && !ownLethal) dispatch(requestSkip());
+  }, [done, ownLethal, dispatch]);
 
   if (!current) return null;
 
@@ -553,7 +543,7 @@ export function CheckWheel() {
         onEscapeKeyDown={(event) => {
           if (!done) {
             event.preventDefault();
-            dispatch(requestSkip());
+            if (!ownLethal) dispatch(requestSkip());
           }
         }}
       >
@@ -566,11 +556,14 @@ export function CheckWheel() {
         <WheelBody
           key={instance}
           payload={current}
+          ownLethal={ownLethal}
           skipRequested={skipRequested}
           onStageChange={setDone}
         />
 
-        {!done && <p className="text-center text-xs text-muted-foreground">Click to skip</p>}
+        {!done && !ownLethal && (
+          <p className="text-center text-xs text-muted-foreground">Click to skip</p>
+        )}
       </DialogContent>
     </Dialog>
   );

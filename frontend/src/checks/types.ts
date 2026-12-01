@@ -37,13 +37,17 @@ export interface CheckWheelOutcome {
   hidden: boolean;
   can_kill: boolean;
   weight: number;
+  /** Whole percent of its level's lower wheel; the level's outcomes add to 100. */
+  percent: number;
 }
 
 export interface CheckWheelLevel {
   success_level: number;
   name: string;
-  /** Thousandths of the wheel. */
+  /** Thousandths of the wheel; sizes the slice. */
   weight: number;
+  /** Whole percent chance, the card's; the levels add to 100. */
+  percent: number;
   can_kill: boolean;
   outcomes: CheckWheelOutcome[];
 }

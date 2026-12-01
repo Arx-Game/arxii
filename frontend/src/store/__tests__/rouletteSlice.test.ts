@@ -12,8 +12,8 @@ const createPayload = (name: string = 'Test Attack'): RoulettePayload => ({
   difficulty_word: null,
   rank_gap: null,
   levels: [
-    { success_level: -1, name: 'Failure', weight: 600, can_kill: false, outcomes: [] },
-    { success_level: 1, name: 'Success', weight: 400, can_kill: false, outcomes: [] },
+    { success_level: -1, name: 'Failure', weight: 600, percent: 60, can_kill: false, outcomes: [] },
+    { success_level: 1, name: 'Success', weight: 400, percent: 40, can_kill: false, outcomes: [] },
   ],
   landed_level: 1,
   landed_outcome_index: null,
