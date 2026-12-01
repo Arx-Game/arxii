@@ -1,0 +1,88 @@
+"""Journeys for what a mission option shows about the check it rolls (#5373).
+
+Ysmay's mission beat offers a climb. The route for a Failure ends in a fall that can kill,
+and the route for a Success ends in a safe landing. Before she picks, the option's check card
+lists each level the check can land on with the outcome its route leads to, and marks the
+level that can kill.
+"""
+
+from __future__ import annotations
+
+from integration_tests.harness import JourneyCase
+from world.checks.factories import CheckTypeFactory, ConsequenceFactory
+from world.missions.constants import OptionKind, OptionSource
+from world.missions.factories import (
+    MissionNodeFactory,
+    MissionOptionFactory,
+    MissionOptionRouteFactory,
+    MissionTemplateFactory,
+)
+from world.missions.services.run import staff_assign_mission
+from world.seeds.checks import seed_check_resolution_tables
+from world.traits.models import CheckOutcome, ResultChart
+
+
+class AMissionOptionWhoseFailureCanKill(JourneyCase):
+    """Ysmay is on a mission whose climb falls to a fatal Failure route."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        seed_check_resolution_tables()
+        ResultChart.clear_cache()
+        self.addCleanup(ResultChart.clear_cache)
+        room = self.make_room("The Quarry")
+        self.ysmay = self.make_player("Ysmay", room=room)
+        success = CheckOutcome.objects.get(name="Success")
+        failure = CheckOutcome.objects.get(name="Failure")
+        template = MissionTemplateFactory(name="The Quarry Climb")
+        entry = MissionNodeFactory(template=template, key="entry", is_entry=True)
+        dest = MissionNodeFactory(template=template, key="dest")
+        option = MissionOptionFactory(
+            node=entry,
+            order=0,
+            option_kind=OptionKind.CHECK,
+            source_kind=OptionSource.AUTHORED,
+            authored_check_type=CheckTypeFactory(name="<Climb>"),
+            authored_ic_framing="[Climb the face]",
+        )
+        MissionOptionRouteFactory(
+            option=option,
+            outcome_tier=success,
+            target_node=dest,
+            consequence=ConsequenceFactory(
+                outcome_tier=success, label="<Safe landing>", character_loss=False
+            ),
+        )
+        MissionOptionRouteFactory(
+            option=option,
+            outcome_tier=failure,
+            target_node=dest,
+            consequence=ConsequenceFactory(
+                outcome_tier=failure, label="<The fall>", character_loss=True
+            ),
+        )
+        self.instance = staff_assign_mission(template, self.ysmay)
+
+    def card(self) -> dict:
+        response = self.api(self.account_of(self.ysmay)).get(
+            f"/api/missions/journal/{self.instance.pk}/beat/"
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        (option,) = response.json()["options"]
+        return option["check_card"]
+
+    def test_the_card_lists_each_level_with_its_outcome_and_marks_the_one_that_can_kill(
+        self,
+    ) -> None:
+        """Regression for #5373."""
+        card = self.card()
+
+        by_level = {result["name"]: result for result in card["results"]}
+        self.assertTrue(card["can_kill"])
+        self.assertTrue(by_level["Failure"]["can_kill"])
+        self.assertEqual([row["label"] for row in by_level["Failure"]["outcomes"]], ["<The fall>"])
+        self.assertTrue(by_level["Failure"]["outcomes"][0]["can_kill"])
+        self.assertFalse(by_level["Success"]["can_kill"])
+        self.assertEqual(
+            [row["label"] for row in by_level["Success"]["outcomes"]], ["<Safe landing>"]
+        )
