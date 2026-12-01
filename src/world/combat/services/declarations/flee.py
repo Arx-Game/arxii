@@ -5,7 +5,11 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from world.checks.constants import ModifierSourceKind
-from world.checks.services import difficulty_points, difficulty_step_points
+from world.checks.services import (
+    difficulty_points,
+    difficulty_step_points,
+    record_consequence_outcome,
+)
 from world.checks.types import ModifierContribution
 from world.combat import services as _svc
 from world.combat.constants import (
@@ -275,6 +279,19 @@ def _resolve_flee(
             breakdown,
             interaction=interaction,
             summary="flee attempt",
+        )
+    elif interaction is not None:
+        # A clean escape, or a flee with no pool, still shows its roll: a roll with no pool
+        # and no selected consequence.
+        record_consequence_outcome(
+            participant.character_sheet,
+            config.check_type,
+            None,
+            None,
+            breakdown,
+            combat_interaction=interaction,
+            summary="flee attempt",
+            check_result=pending.check_result,
         )
     if interaction is not None:
         push_interaction(interaction)
