@@ -9,16 +9,11 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from world.checks.constants import CombatRollKind, ModifierSourceKind
+from world.checks.display import visible_modifier_rows
 from world.checks.models import CheckCallTarget, CheckType
 from world.checks.outcome_models import ConsequenceOutcome, ConsequenceOutcomeModifier
 from world.checks.outcome_utils import build_outcome_display
 from world.scenes.action_constants import DifficultyChoice
-
-# Provenance kinds scoped to staff reads.
-_STAFF_ONLY_SOURCE_KINDS = frozenset({ModifierSourceKind.ROLLMOD})
-# Provenance kinds scoped to staff and the roll's own player (#4386): what makes the roller
-# unable to botch is theirs to know; onlookers see an ordinary Failure.
-_ROLLER_ONLY_SOURCE_KINDS = frozenset({ModifierSourceKind.BOTCH_IMMUNITY})
 
 
 class CheckTypeSerializer(serializers.ModelSerializer):
@@ -165,12 +160,8 @@ class ConsequenceOutcomeSerializer(serializers.ModelSerializer):
         A roller-only kind (a "Cannot botch" line, #4386) shows to the roll's own player.
         """
         request = self.context.get("request")
-        if request is not None and request.user is not None and request.user.is_staff:
-            return rows
-        hidden = _STAFF_ONLY_SOURCE_KINDS
-        if not self._sees_roll_detail(obj):
-            hidden = hidden | _ROLLER_ONLY_SOURCE_KINDS
-        return [m for m in rows if m.source_kind not in hidden]
+        is_staff = request is not None and request.user is not None and request.user.is_staff
+        return visible_modifier_rows(rows, is_staff=is_staff, is_roller=self._sees_roll_detail(obj))
 
     @extend_schema_field(ConsequenceOutcomeModifierSerializer(many=True))
     def get_modifiers(self, obj: ConsequenceOutcome) -> list[dict]:
