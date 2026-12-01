@@ -761,15 +761,18 @@ export function ActionPanel({ sceneId }: Props) {
                       {confirmingAction !== null &&
                         stableId(confirmingAction) === stable &&
                         confirmingAction.check_card && (
-                          <div className="mt-1.5">
-                            <CheckCard card={confirmingAction.check_card}>
+                          <div className="mt-1.5" data-testid="action-confirm-card">
+                            <CheckCard
+                              card={confirmingAction.check_card}
+                              title={confirmingAction.display_name}
+                            >
                               <div className="flex gap-2">
                                 <Button
                                   size="sm"
                                   disabled={performAction.isPending}
                                   onClick={() => rollAction(confirmingAction)}
                                 >
-                                  Roll
+                                  {confirmingAction.display_name}
                                 </Button>
                                 <Button
                                   size="sm"
@@ -1179,6 +1182,7 @@ export function ActionPanel({ sceneId }: Props) {
         <TargetPicker
           spec={targetingAction.target_spec}
           card={targetingAction.check_card}
+          actionName={targetingAction.display_name}
           candidates={candidates}
           onConfirm={handleTargetConfirm}
           onCancel={handleTargetCancel}

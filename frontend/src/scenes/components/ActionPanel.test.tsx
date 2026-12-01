@@ -1,4 +1,4 @@
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -956,7 +956,11 @@ describe('ActionPanel', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('<Fall>')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Roll' }));
+    const card = screen.getByTestId('action-confirm-card');
+    expect(within(card).getByText('Climb Over', { selector: 'div' })).toBeInTheDocument();
+    expect(within(card).queryByRole('button', { name: 'Roll' })).toBeNull();
+    expect(within(card).getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
+    await user.click(within(card).getByRole('button', { name: 'Climb Over' }));
 
     await waitFor(() => {
       expect(postDispatchAction).toHaveBeenCalledWith(42, { ref: climbRef, kwargs: {} });
@@ -988,6 +992,7 @@ describe('ActionPanel', () => {
 
     expect(await screen.findByText('Alice')).toBeInTheDocument();
     expect(screen.getByText('<Fall>')).toBeInTheDocument();
+    expect(screen.getByText('Persuade', { selector: 'div.font-serif' })).toBeInTheDocument();
     expect(createActionRequest).not.toHaveBeenCalled();
   });
 
