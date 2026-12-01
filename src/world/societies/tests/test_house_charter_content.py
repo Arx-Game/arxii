@@ -173,10 +173,10 @@ class HouseTemplateRoundTripTests(TestCase):
             description="This house's hearth is open to any traveler.",
         )
         aspect_a = HouseCharterQuestion.objects.create(
-            name="Round Trip Vice", prompt="Pick the house's founding vice."
+            name="Round Trip Vice", prompt="Pick the house's defining vice."
         )
         aspect_b = HouseCharterQuestion.objects.create(
-            name="Round Trip Totem", prompt="Pick the house's founding totem."
+            name="Round Trip Totem", prompt="Pick the house's defining totem."
         )
 
         template = HouseTemplate.objects.create(

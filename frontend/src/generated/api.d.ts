@@ -857,7 +857,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** @description GET /api/almanach/realms/{id}/charter/: the founder ladder's defaults. */
+    /** @description GET /api/almanach/realms/{id}/charter/: the definer ladder's defaults. */
     get: operations['almanach_realms_charter_retrieve'];
     put?: never;
     post?: never;
@@ -29685,7 +29685,7 @@ export interface components {
       readonly realm_id: number;
       readonly house_id: number | null;
       readonly holder_id: number | null;
-      /** @description Vacant slot set aside for the Phase D house creator. */
+      /** @description An undefined house a player may define in character creation */
       is_claimable?: boolean;
     };
     /** @description A union kind, for Add spouse. */
@@ -31542,7 +31542,7 @@ export interface components {
       /** @description What a new player reads about their parents here. Blank shows nothing. */
       readonly parentage_note: string;
       /**
-       * @description Highest seat tier a founder raised here may define (#3983); blank = any.
+       * @description Highest seat tier a player may define on this Upbringing (#3983); blank = any.
        *
        *     * `empire` - Empire
        *     * `kingdom` - Kingdom
@@ -32898,7 +32898,7 @@ export interface components {
       definition: number;
       options?: number[];
     };
-    /** @description The founder's optional estate pitch (#3983 Plan B). */
+    /** @description The definer's optional estate pitch (#3983 Plan B). */
     ClaimEstateRequest: {
       /** @default  */
       name: string;
@@ -32906,7 +32906,7 @@ export interface components {
       description: string;
     };
     /**
-     * @description One founder-written kin row (#3983 Plan B); converted to a
+     * @description One definer-written kin row (#3983 Plan B); converted to a
      *     ``ClaimKinDraft`` by ``HouseClaimSubmitSerializer.validate()``.
      */
     ClaimKinDraftRequest: {
@@ -32924,7 +32924,7 @@ export interface components {
       is_household: boolean;
     };
     /**
-     * @description One founder-written land row for a rung of the claimed chain (#3983
+     * @description One definer-written land row for a rung of the claimed chain (#3983
      *     Plan B); converted to a ``ClaimLandDraft`` by
      *     ``HouseClaimSubmitSerializer.validate()``.
      */
@@ -32939,7 +32939,7 @@ export interface components {
       land_shapes?: string[];
     };
     /**
-     * @description One founder-written day of remembrance (#4206); converted to a
+     * @description One definer-written day of remembrance (#4206); converted to a
      *     ``ClaimObservanceDraft`` by ``HouseClaimSubmitSerializer.validate()``.
      *     Calendar bounds are checked by the service's shared gate.
      */
@@ -38064,7 +38064,7 @@ export interface components {
     };
     /**
      * @description A holding kind a template plants on the seat domain at finalization
-     *     (#3983 Plan B) — lets the founder Lands leaf show what a rung produces.
+     *     (#3983 Plan B) — lets the definer Lands leaf show what a rung produces.
      */
     HoldingKindOption: {
       readonly id: number;
@@ -38108,15 +38108,15 @@ export interface components {
     HouseCharterQuestion: {
       readonly id: number;
       name: string;
-      /** @description Player-facing question the founder answers by picking options. */
+      /** @description Player-facing question the definer answers by picking options. */
       prompt: string;
       min_picks?: number;
       max_picks?: number;
-      /** @description The pick on this question is the house's patron (Organization.patron), fixed at founding (#4205). Its choices are the gods of patron_tradition (#5110), not options; at most one such question per template. */
+      /** @description The pick on this question is the house's patron (Organization.patron), fixed when the house is defined (#4205). Its choices are the gods of patron_tradition (#5110), not options; at most one such question per template. */
       sets_patron?: boolean;
       readonly options: components['schemas']['HouseCharterOption'][];
     };
-    /** @description One founder-written kin row, as CG echoes it back (#3983 Plan B). */
+    /** @description One definer-written kin row, as CG echoes it back (#3983 Plan B). */
     HouseClaimKin: {
       name?: string;
       relation: components['schemas']['RelationEnum'];
@@ -38128,7 +38128,7 @@ export interface components {
       is_household?: boolean;
       sort_order?: number;
     };
-    /** @description One founder-written land row, as CG echoes it back (#3983 Plan B). */
+    /** @description One definer-written land row, as CG echoes it back (#3983 Plan B). */
     HouseClaimLand: {
       readonly title_id: number;
       land_name?: string;
@@ -38136,7 +38136,7 @@ export interface components {
       hall_name?: string;
       readonly land_shapes: string[];
     };
-    /** @description One founder-written day of remembrance, as CG echoes it back (#4206). */
+    /** @description One definer-written day of remembrance, as CG echoes it back (#4206). */
     HouseClaimObservance: {
       ic_month: number;
       ic_day: number;
@@ -38168,7 +38168,7 @@ export interface components {
       estate_description?: string;
       readonly estate_district_id: number | null;
       /**
-       * @description Where the founder's own character sits relative to the head of house (#3983).
+       * @description Where the definer's own character sits relative to the head of house (#3983).
        *
        *     * `head` - Head of house
        *     * `mother` - Mother
@@ -38430,7 +38430,7 @@ export interface components {
       name?: string;
       tier: components['schemas']['TierE4cEnum'];
       readonly holder_name: string;
-      /** @description Vacant slot set aside for the Phase D house creator. */
+      /** @description An undefined house a player may define in character creation */
       is_claimable?: boolean;
     };
     /**
@@ -51298,7 +51298,7 @@ export interface components {
       legend: components['schemas']['RankingRow'][];
     };
     /**
-     * @description The realm's charter defaults for the founder ladder (mirrors
+     * @description The realm's charter defaults for the definer ladder (mirrors
      *     ``almanach_reads.RealmCharter``, #3983 Plan B Task 3); ``succession_law``
      *     reuses ``AlmanachSuccessionLawSerializer``'s ``{name, codex_entry_id}``
      *     shape, the same one the house document already renders.

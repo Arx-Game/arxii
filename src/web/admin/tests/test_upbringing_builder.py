@@ -304,13 +304,13 @@ class BuilderSaveTest(BuilderTestCase):
         assert resp.status_code == 302
         assert OriginTemplateSlot.objects.get(pk=text_q.pk).prompt == "Where did you grow up"
 
-    def test_the_founder_tier_cap_is_on_the_page_and_saves(self):
+    def test_the_definer_tier_cap_is_on_the_page_and_saves(self):
         """``max_claim_tier`` (#3983) is a claim-path knob and sits under Family paths
         (#4202); before, only the stock change page could set it."""
         self.client.force_login(self.author)
         page = self.client.get(reverse("admin_upbringing_builder", args=[self.template.pk]))
         self.assertContains(page, 'name="max_claim_tier"')
-        self.assertContains(page, "Founders may claim up to")
+        self.assertContains(page, "Definers may claim up to")
         resp = self.client.post(
             reverse("admin_upbringing_builder", args=[self.template.pk]),
             self._post_data(max_claim_tier="duchy"),

@@ -313,7 +313,7 @@ class HouseClaimApiTests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_post_observances_persist_and_get_echoes_them(self):
-        """#4206: the founder's days of remembrance ride the nested submit body
+        """#4206: the definer's days of remembrance ride the nested submit body
         and come back on the status GET; a bad row is refused with the gate's
         own user message."""
         bad = self.client.post(
@@ -353,7 +353,7 @@ class HouseClaimApiTests(TestCase):
         self.assertEqual(get_response.data["observances"], expected)
 
     def test_post_nested_claim_persists_kin_and_lands_and_get_echoes_them(self):
-        """#3983 Plan B: the founder's whole kin tree + per-rung land writing
+        """#3983 Plan B: the definer's whole kin tree + per-rung land writing
         round-trip through the nested submit body and the status GET."""
         payload = self._payload(
             title=self.duchy.pk,

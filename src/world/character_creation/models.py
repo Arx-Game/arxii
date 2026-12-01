@@ -834,7 +834,7 @@ class OriginTemplate(CachedPropertiesMixin, NaturalKeyMixin, CreditedContent, Sh
         choices=TitleTier.choices,
         blank=True,
         default="",
-        help_text="Highest seat tier a founder raised here may define (#3983); blank = any.",
+        help_text="Highest seat tier a player may define on this Upbringing (#3983); blank = any.",
     )
     claimable_kinds = models.ManyToManyField(
         "arxii.FamilyKind",

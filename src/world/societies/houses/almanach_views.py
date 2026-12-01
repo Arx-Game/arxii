@@ -1,7 +1,7 @@
 """DRF viewsets for the Almanach de Catenys API (#3983): the house-builder
 reads — the realm ladder, the realm charter, a house's document, and the
 land-shape catalog. The realm list/ladder/charter and the land-shape catalog
-are open to any authenticated account (Task 3, Plan B) so a founder can read
+are open to any authenticated account (Task 3, Plan B) so a definer can read
 them mid-draft; the ``?for=staff`` ladder cut and the houses viewset (house
 list + document) stay ``IsAdminUser``.
 """
@@ -66,7 +66,7 @@ from world.societies.models import Organization
 from world.societies.views import SocietiesPagination
 
 _LADDER_CUT_STAFF = "staff"
-_LADDER_CUT_FOUNDER = "founder"
+_LADDER_CUT_DEFINER = "founder"
 
 
 class AlmanachHouseFilter(django_filters.FilterSet):
@@ -98,7 +98,7 @@ class AlmanachRealmViewSet(viewsets.ReadOnlyModelViewSet):
                 name="for",
                 type=str,
                 required=False,
-                enum=[_LADDER_CUT_STAFF, _LADDER_CUT_FOUNDER],
+                enum=[_LADDER_CUT_STAFF, _LADDER_CUT_DEFINER],
                 description=(
                     "Which ladder cut to read: 'staff' (default) shows every rung and "
                     "needs staff; 'founder' hides rungs sitting under an unpublished "
@@ -116,16 +116,16 @@ class AlmanachRealmViewSet(viewsets.ReadOnlyModelViewSet):
         # queryset to attach to here (the action returns a computed payload,
         # not a filtered list).
         cut = request.query_params.get("for", _LADDER_CUT_STAFF)  # noqa: USE_FILTERSET
-        if cut != _LADDER_CUT_FOUNDER and not request.user.is_staff:
+        if cut != _LADDER_CUT_DEFINER and not request.user.is_staff:
             msg = "The full ladder is staff-only."
             raise PermissionDenied(msg)
-        payload = ladder_for_realm(realm, for_founder=cut == _LADDER_CUT_FOUNDER)
+        payload = ladder_for_realm(realm, for_definer=cut == _LADDER_CUT_DEFINER)
         return Response(LadderPayloadSerializer(payload).data)
 
     @extend_schema(responses=RealmCharterSerializer)
     @action(detail=True, methods=["get"], url_path="charter")
     def charter(self, request, pk=None):
-        """GET /api/almanach/realms/{id}/charter/: the founder ladder's defaults."""
+        """GET /api/almanach/realms/{id}/charter/: the definer ladder's defaults."""
         realm = self.get_object()
         payload = charter_for_realm(realm)
         return Response(RealmCharterSerializer(payload).data)

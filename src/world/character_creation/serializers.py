@@ -295,7 +295,7 @@ class StartingAreaSerializer(serializers.ModelSerializer):
     realm_formal_name = serializers.CharField(
         source="realm.formal_name", read_only=True, allow_null=True, default=None
     )
-    # The founder ladder defaults to the starting realm (#3983 Plan B).
+    # The definer ladder defaults to the starting realm (#3983 Plan B).
     realm_id = serializers.IntegerField(read_only=True, allow_null=True)
     crest_image = serializers.SerializerMethodField()
 
@@ -3216,7 +3216,7 @@ class HouseFeatureSerializer(serializers.ModelSerializer):
 
 class HoldingKindOptionSerializer(serializers.ModelSerializer):
     """A holding kind a template plants on the seat domain at finalization
-    (#3983 Plan B) — lets the founder Lands leaf show what a rung produces."""
+    (#3983 Plan B) — lets the definer Lands leaf show what a rung produces."""
 
     class Meta:
         model = HoldingKind
@@ -3377,7 +3377,7 @@ class ClaimAspectPickSerializer(serializers.Serializer):
 
 
 class ClaimKinDraftSerializer(serializers.Serializer):
-    """One founder-written kin row (#3983 Plan B); converted to a
+    """One definer-written kin row (#3983 Plan B); converted to a
     ``ClaimKinDraft`` by ``HouseClaimSubmitSerializer.validate()``."""
 
     name = serializers.CharField(required=False, allow_blank=True, default="")
@@ -3397,7 +3397,7 @@ class ClaimKinDraftSerializer(serializers.Serializer):
 
 
 class ClaimLandDraftSerializer(serializers.Serializer):
-    """One founder-written land row for a rung of the claimed chain (#3983
+    """One definer-written land row for a rung of the claimed chain (#3983
     Plan B); converted to a ``ClaimLandDraft`` by
     ``HouseClaimSubmitSerializer.validate()``."""
 
@@ -3409,7 +3409,7 @@ class ClaimLandDraftSerializer(serializers.Serializer):
 
 
 class ClaimObservanceDraftSerializer(serializers.Serializer):
-    """One founder-written day of remembrance (#4206); converted to a
+    """One definer-written day of remembrance (#4206); converted to a
     ``ClaimObservanceDraft`` by ``HouseClaimSubmitSerializer.validate()``.
     Calendar bounds are checked by the service's shared gate."""
 
@@ -3420,7 +3420,7 @@ class ClaimObservanceDraftSerializer(serializers.Serializer):
 
 
 class ClaimEstateSerializer(serializers.Serializer):
-    """The founder's optional estate pitch (#3983 Plan B)."""
+    """The definer's optional estate pitch (#3983 Plan B)."""
 
     name = serializers.CharField(required=False, allow_blank=True, default="")
     description = serializers.CharField(required=False, allow_blank=True, default="")
@@ -3546,7 +3546,7 @@ class ClaimableTitleSerializer(serializers.ModelSerializer):
 
 
 class HouseClaimKinSerializer(serializers.ModelSerializer):
-    """One founder-written kin row, as CG echoes it back (#3983 Plan B)."""
+    """One definer-written kin row, as CG echoes it back (#3983 Plan B)."""
 
     gender_id = serializers.IntegerField(read_only=True, allow_null=True)
     born_into_id = serializers.IntegerField(read_only=True, allow_null=True)
@@ -3567,7 +3567,7 @@ class HouseClaimKinSerializer(serializers.ModelSerializer):
 
 
 class HouseClaimLandSerializer(serializers.ModelSerializer):
-    """One founder-written land row, as CG echoes it back (#3983 Plan B)."""
+    """One definer-written land row, as CG echoes it back (#3983 Plan B)."""
 
     title_id = serializers.IntegerField(read_only=True)
     land_shapes = serializers.SerializerMethodField()
@@ -3582,7 +3582,7 @@ class HouseClaimLandSerializer(serializers.ModelSerializer):
 
 
 class HouseClaimObservanceSerializer(serializers.ModelSerializer):
-    """One founder-written day of remembrance, as CG echoes it back (#4206)."""
+    """One definer-written day of remembrance, as CG echoes it back (#4206)."""
 
     class Meta:
         model = HouseClaimObservance
