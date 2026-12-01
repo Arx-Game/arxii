@@ -83,11 +83,19 @@ def announce_access_change(character_sheet, *, gained, lost, source):
     fire_first_discoveries(character_sheet, gained)
 
 
-def fire_first_discoveries(character_sheet: CharacterSheet, gained: list[object]) -> None:
+def fire_first_discoveries(
+    character_sheet: CharacterSheet,
+    gained: list[object],
+    *,
+    first_body: str | None = None,
+    personal_body: str | None = None,
+) -> None:
     """Fire the discovery ceremony for each discoverable item in ``gained`` (ADR-0016).
 
     The second half of ``announce_access_change``, callable alone by a seam that
     tells the player about the gain itself (the Audere ultimate reveal, #4098).
+    ``first_body`` and ``personal_body`` are format strings holding ``{name}``;
+    when given they replace the default ceremony bodies.
     """
     # Same current-tenure, non-staff gate as the grant_achievement chokepoint (#3024).
     if not can_earn_achievements(character_sheet):
@@ -118,9 +126,15 @@ def fire_first_discoveries(character_sheet: CharacterSheet, gained: list[object]
             [character_sheet],
             is_first=is_first,
             first_body=(
-                f"For the first time in recorded history, a character has manifested {name}."
+                first_body.format(name=name)
+                if first_body is not None
+                else f"For the first time in recorded history, a character has manifested {name}."
             ),
-            personal_body=f"You have manifested {name}.",
+            personal_body=(
+                personal_body.format(name=name)
+                if personal_body is not None
+                else f"You have manifested {name}."
+            ),
             category=NarrativeCategory.ABILITY,
         )
 

@@ -1177,11 +1177,16 @@ def apply_condition(  # noqa: PLR0913
     source_technique: "Technique | None" = None,
     source_description: str = "",
     source_item: "ItemInstance | None" = None,
+    discovery_fallback: "ObjectDB | None" = None,  # noqa: OBJECTDB_PARAM
 ) -> ApplyConditionResult:
     """Apply a condition to a target, handling stacking and interactions.
 
     ``source_item`` is the worn item that gives the condition (#5074); only
     ``reconcile_worn_conditions`` passes it.
+
+    ``discovery_fallback`` is the character who receives a discoverable condition's
+    discovery when the target cannot earn achievements; it defaults to
+    ``source_character``.
 
     Thin wrapper around _apply_single — builds a single-item context
     and delegates. For applying multiple conditions, use bulk_apply_conditions.
@@ -1241,6 +1246,7 @@ def apply_condition(  # noqa: PLR0913
 
     if result.success and result.instance is not None:
         _notify_stories_condition_applied(target, result.instance)
+        _fire_condition_discovery(target, condition, discovery_fallback or source_character)
         _install_reactive_side_effects(target, condition, result.instance)
         _make_just_installed_triggers_live(target)
         _register_unseen_observer_if_concealing(target, condition)
@@ -1357,6 +1363,7 @@ def _bulk_apply_one(  # noqa: PLR0913
 
     if result.success and result.instance is not None:
         _notify_stories_condition_applied(app.target, result.instance)
+        _fire_condition_discovery(app.target, app.template, source_character)
         _install_reactive_side_effects(app.target, app.template, result.instance)
         _make_just_installed_triggers_live(app.target)
         _register_unseen_observer_if_concealing(app.target, app.template)
@@ -1710,6 +1717,45 @@ def _notify_stories_condition_applied(
     except CharacterSheet.DoesNotExist:
         return
     on_condition_applied(sheet, instance)
+
+
+def _fire_condition_discovery(
+    target: "ObjectDB",  # noqa: OBJECTDB_PARAM
+    template: ConditionTemplate,
+    fallback: "ObjectDB | None",  # noqa: OBJECTDB_PARAM
+) -> None:
+    """Fire the discovery ceremony for a discoverable condition that was just gained.
+
+    The target's sheet receives it when that sheet can earn achievements, else the
+    fallback character's sheet does, else no discovery is made.
+    """
+    if template.discovery_achievement_id is None:
+        return
+    from world.achievements.discovery import fire_first_discoveries  # noqa: PLC0415
+    from world.achievements.services import can_earn_achievements  # noqa: PLC0415
+
+    for character in (target, fallback):
+        sheet = _sheet_or_none(character)
+        if sheet is not None and can_earn_achievements(sheet):
+            fire_first_discoveries(
+                sheet,
+                [template],
+                first_body="{name} has been discovered for the first time.",
+                personal_body="You have discovered {name}.",
+            )
+            return
+
+
+def _sheet_or_none(character: "ObjectDB | None") -> "CharacterSheet | None":  # noqa: OBJECTDB_PARAM
+    """Return ``character``'s sheet, or None when it has none."""
+    from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
+
+    if character is None:
+        return None
+    try:
+        return character.sheet_data
+    except CharacterSheet.DoesNotExist:
+        return None
 
 
 def _notify_stories_condition_expired(
