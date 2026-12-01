@@ -183,18 +183,24 @@ def roll_recorder(  # noqa: PLR0913 - one keyword per part of a stored roll
 def _tell_check_targets(
     call: CheckCall, target_sheets: list[CharacterSheet], narrations: dict[int, str]
 ) -> None:
-    """Tell each called character their own call line and the two replies to type.
+    """Tell each called character on telnet their own call line and the two replies to type.
 
     ``narrations`` maps a target's sheet pk to the call line graded for that target.
     ``record_interaction`` reaches the web only, and the narration carries no
     call id, so until #3657's journey asked a telnet target was never prompted
-    and could not have answered (the same gap the org and event invites had).
+    and could not have answered (the same gap the org and event invites had). A web
+    session reads the call's row and its prompt card instead, so it is sent no text.
     """
+    from world.scenes.interaction_services import non_web_sessions  # noqa: PLC0415
+
     for sheet in target_sheets:
-        sheet.character.msg(
-            f"{narrations[sheet.pk]} check answer {call.pk} to roll, "
-            f"check decline {call.pk} to refuse."
-        )
+        sessions = non_web_sessions(sheet.character)
+        if sessions:
+            sheet.character.msg(
+                f"{narrations[sheet.pk]} check answer {call.pk} to roll, "
+                f"check decline {call.pk} to refuse.",
+                session=sessions,
+            )
 
 
 def _perform_and_broadcast_self_check(
@@ -375,7 +381,10 @@ class CallForCheckAction(Action):
             get_active_scene,
             record_interaction,
         )
-        from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+        from world.scenes.services import (  # noqa: PLC0415
+            active_persona_for_sheet,
+            persona_names_for_sheets,
+        )
 
         actor_sheet = actor.character_sheet
         if actor_sheet is None:
@@ -419,34 +428,35 @@ class CallForCheckAction(Action):
                 CheckCallTarget(call=call, target_sheet=sheet) for sheet in target_sheets
             )
 
-        # One preview per distinct roller: the caller at their own level, each target at theirs.
+        # One preview per target: each is graded at their own level.
         rollers = {
             roller.sheet_id: roller
-            for roller in preview_check_call(
-                check_type,
-                band,
-                scene,
-                list({sheet.pk: sheet for sheet in (actor_sheet, *target_sheets)}.values()),
-            ).rollers
+            for roller in preview_check_call(check_type, band, scene, target_sheets).rollers
         }
-
-        def line_for(sheet: CharacterSheet) -> str:
-            roller = rollers[sheet.pk]
-            return call_text(
+        target_lines = {
+            sheet.pk: call_text(
                 check_type.name,
-                roller.difficulty_word,
-                roller.rank_gap,
+                rollers[sheet.pk].difficulty_word,
+                rollers[sheet.pk].rank_gap,
                 caller=caller_persona.name,
             )
-
-        narration = line_for(actor_sheet)
+            for sheet in target_sheets
+        }
+        # The room's line names who was called and carries no word: the words differ by target.
+        names = persona_names_for_sheets(sheet.pk for sheet in target_sheets)
+        narration = call_text(
+            check_type.name,
+            None,
+            None,
+            caller=caller_persona.name,
+            targets=[names[sheet.pk] for sheet in target_sheets],
+        )
         record_interaction(
             character=actor,
             content=narration,
             mode=InteractionMode.OUTCOME,
             persona=caller_persona,
         )
-        target_lines = {sheet.pk: line_for(sheet) for sheet in target_sheets}
         _tell_check_targets(call, target_sheets, target_lines)
         target_ids = frozenset(sheet.character.pk for sheet in target_sheets)
         transaction.on_commit(

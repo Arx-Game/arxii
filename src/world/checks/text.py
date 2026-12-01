@@ -5,6 +5,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from world.checks.display import CheckCard
     from world.checks.types import CheckResult
 
@@ -48,7 +50,19 @@ def result_text(result: CheckResult, *, who: str, outcome_label: str = "") -> st
 
 
 def call_text(
-    check_name: str, difficulty_word: str | None, rank_gap: int | None, *, caller: str
+    check_name: str,
+    difficulty_word: str | None,
+    rank_gap: int | None,
+    *,
+    caller: str,
+    targets: Sequence[str] = (),
 ) -> str:
-    """A called check as one line: "[Perception · Normal (+1)] <caller> calls for a check." """
-    return f"{check_head(check_name, difficulty_word, rank_gap)} {caller} calls for a check."
+    """A called check as one line: "[Perception · Normal (+1)] <caller> calls for a check."
+
+    ``targets`` names who was called: "[Perception] <caller> calls for a check from
+    <names>." The room's line passes them with no word, since each target has their own.
+    """
+    called = f" from {', '.join(targets)}" if targets else ""
+    return (
+        f"{check_head(check_name, difficulty_word, rank_gap)} {caller} calls for a check{called}."
+    )

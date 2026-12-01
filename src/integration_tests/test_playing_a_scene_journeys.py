@@ -298,14 +298,23 @@ class RollingAtTheTable(JourneyCase):
             self.telnet(self.ravenna, "callcheck Climbing"),
         )
 
-        told = self.telnet(self.ravenna, "callcheck Climbing=Ysmay,Hobb at easy")
-        self.assertIn("[Climbing", told)
-        self.assertIn("] Ravenna calls for a check.", told)
+        # A harness character has no session, and a call's prompt goes only to non-web
+        # sessions; stand one in so it has somewhere to land.
+        on_telnet = patch(
+            "world.scenes.interaction_services.non_web_sessions", return_value=[object()]
+        )
+        with on_telnet:
+            told = self.telnet(self.ravenna, "callcheck Climbing=Ysmay,Hobb at easy")
+        # The room's line names who was called and carries no difficulty word.
+        room_line = "[Climbing] Ravenna calls for a check from Ysmay, Hobb."
+        self.assertIn(room_line, told)
+        self.assertEqual(feed_of(self.scene)[-1], (InteractionMode.OUTCOME, room_line))
         call = CheckCall.objects.get(scene=self.scene)
         prompt = f"check answer {call.pk} to roll, check decline {call.pk} to refuse."
-        self.assertTold(self.ysmay, "] Ravenna calls for a check.")
-        self.assertTold(self.ysmay, prompt)
-        self.assertTold(self.hobb, prompt)
+        # Each target is told their own word.
+        self.assertTold(self.ysmay, "] Ravenna calls for a check. " + prompt)
+        self.assertTold(self.hobb, "] Ravenna calls for a check. " + prompt)
+        self.assertTold(self.ysmay, "[Climbing · ")
 
         with ROLL_WELL:
             told = self.telnet(self.ysmay, f"check answer {call.pk}")
@@ -340,7 +349,7 @@ class RollingAtTheTable(JourneyCase):
         with on_telnet, self.captureOnCommitCallbacks(execute=True):
             self.telnet(self.ravenna, "callcheck Climbing=Ysmay at easy")
         call = CheckCall.objects.get(scene=self.scene)
-        self.assertTold(self.hobb, "] Ravenna calls for a check.")
+        self.assertTold(self.hobb, "[Climbing] Ravenna calls for a check from Ysmay.")
         self.assertNotTold(self.hobb, f"check answer {call.pk}")
         self.assertEqual(self.said(self.ysmay).count("Ravenna calls for a check"), 1)
 
