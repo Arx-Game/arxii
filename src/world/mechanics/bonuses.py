@@ -33,8 +33,10 @@ from world.mechanics.constants import (
     SOURCE_TYPE_DISTINCTION,
     SOURCE_TYPE_FEATURE,
     SOURCE_TYPE_UNKNOWN,
+    ReadsAs,
 )
 from world.mechanics.derived_amounts import DerivedInputs
+from world.mechanics.levers import LEVER_READING_RELATIONS, lever_reading
 from world.mechanics.models import CharacterModifier, ModifierTarget
 from world.mechanics.services import (
     DerivedAmountReader,
@@ -60,7 +62,7 @@ EQUIPMENT_WALK_LABEL = "Equipment & attunement"
 CRAFTED_PIECE_LABEL = "Crafted: {piece}"
 #: The relations a target needs selected so labelling and the lane read run no query.
 TARGET_RELATIONS = (
-    "category",
+    *LEVER_READING_RELATIONS,
     "target_trait",
     "target_aspect",
     "scope_maneuver_effect",
@@ -266,13 +268,15 @@ def _bonus_row(  # noqa: PLR0913 - one target's holdings, its equipment, and the
     ]
     sources.extend(flat_shown)
     sources.extend(equipment)
+    reading = lever_reading(target)
     return BonusRow(
         target_name=target.name,
-        label=term_label(target.name),
+        label=term_label(target.name) if reading is None else reading.words,
         definition=term_definition(target),
         total=total,
         sources=tuple(sources),
         immune=valuation.has_immunity,
+        reads_as=ReadsAs.NUMBER if reading is None else reading.reads_as,
     )
 
 

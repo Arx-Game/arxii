@@ -1913,10 +1913,10 @@ descriptor overlay, cosmetic editing, and shapeshift slots.
   the character sheet's `_build_appearance` and `LookAction`/`CharacterState.get_display_desc`
   both call, so a masked persona's real description no longer leaks through `look` for a
   viewer who hasn't seen through the mask (self, staff, and a discoverer still see it, exactly
-  as the sheet already did). **Sight (#4396):** the same rule reveals a mask of a kind the
-  viewer sees through (`disguise_sight` lever target per `DisguiseKind`,
-  `forms.services.identification.pierced_disguise_kinds` / `presented_disguise_kind`), no
-  check and no discovery row; see `mechanics.md` "Levers". **The viewer is the one character
+  as the sheet already did). **Sight (#4396, #5337):** sight through a kind of mask
+  (`disguise_sight` lever target per `DisguiseKind`) never reveals here: it eases the
+  identification check (`forms.services.identification._sight_ease`, `IdentificationOdds
+  .sight_ease`); see `mechanics.md` "Levers". **The viewer is the one character
   being played (#4413, ADR-4413-A):** the resolvers take `viewer_sheet`, the looker's or
   actor's `character_sheet` on telnet and `relationships.reads.resolve_viewer_sheet(request)`
   on the web; another character of the same account is a stranger to the mask.

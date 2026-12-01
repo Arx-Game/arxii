@@ -146,7 +146,9 @@ describe('LifeGrids', () => {
           // The offer's own line repeats the name, as the authored rows do (#5099).
           player_line: 'Patient',
           distinction_description: 'You learned to wait out every storm.',
-          effects: [{ target: 'sailing', label: 'sailing', value: 10, immune: false }],
+          effects: [
+            { target: 'sailing', label: 'sailing', value: 10, immune: false, reads_as: 'number' },
+          ],
         }),
         offer({
           offer_id: 11,
@@ -421,9 +423,15 @@ describe('LifeGrids', () => {
           ? {
               ...o,
               effects: [
-                { target: 'sailing', label: 'sailing', value: 10, immune: false },
-                { target: 'poise', label: 'poise', value: 5, immune: false },
-                { target: 'menace', label: 'menace', value: -5, immune: false },
+                {
+                  target: 'sailing',
+                  label: 'sailing',
+                  value: 10,
+                  immune: false,
+                  reads_as: 'number',
+                },
+                { target: 'poise', label: 'poise', value: 5, immune: false, reads_as: 'number' },
+                { target: 'menace', label: 'menace', value: -5, immune: false, reads_as: 'number' },
               ],
             }
           : o

@@ -12,6 +12,8 @@ from web.admin.authoring.offers import PreviewLine, offer_sort_key, preview_from
 from world.character_creation.constants import OfferChapter
 from world.character_creation.models import Beginnings, DistinctionOffer
 from world.distinctions.models import CharacterDistinction, Distinction, DistinctionEffect
+from world.mechanics.constants import ReadsAs
+from world.mechanics.levers import lever_line, lever_reading
 from world.mechanics.models import ModifierTarget
 
 #: The placeholder marker `_placeholder_check` watches for - never typed by a
@@ -20,7 +22,15 @@ PLACEHOLDER_PREFIX = "PLACEHOLDER"
 
 
 def effect_reads(effect: DistinctionEffect) -> str:
-    """The player-facing gloss of one effect: "+1 Starting technique picks per rank"."""
+    """The player-facing gloss of one effect: "+1 Starting technique picks per rank".
+
+    A lever or botch immunity target reads as ``lever_reading`` words it (#5337): "+10% income
+    per rank", or the sentence alone for a yes or no one.
+    """
+    reading = lever_reading(effect.target)
+    if reading is not None and effect.value_per_rank is not None:
+        line = lever_line(reading, [effect.value_per_rank])
+        return line if reading.reads_as == ReadsAs.YES_OR_NO else f"{line} per rank"
     if effect.value_per_rank is not None:
         return f"{effect.value_per_rank:+d} {effect.target.name} per rank"
     if effect.grants_immunity_to_negative:

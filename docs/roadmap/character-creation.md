@@ -510,9 +510,9 @@ prompt arrives with the starting prestige event of slice 6.
 
 A character can start officially dead: the Final Touches door names the established face the
 world meets, with that face's own concept, quote, three answers and story, worn from the first
-day while the true face (and its kin node) is believed dead. A distinction can see through one
-kind of mask (the `disguise_sight` lever, one target per `DisguiseKind`) without the
-identification check. A face's own texts (`Persona.profile`, #1270) and a disguise's kind
+day while the true face (and its kin node) is believed dead. A distinction can give an eye for one
+kind of mask (the `disguise_sight` lever, one target per `DisguiseKind`); since #5337 it eases
+the identification check against that kind and never reveals a face by itself. A face's own texts (`Persona.profile`, #1270) and a disguise's kind
 (`DisguiseKind`, #1110) were already built; this wired the two doors on top of them.
 
 ## Built (2026-09-07, #3621: the Actor's Sheet)

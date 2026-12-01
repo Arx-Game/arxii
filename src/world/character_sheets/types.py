@@ -169,6 +169,8 @@ class BonusRowEntry(TypedDict):
 
     ``label`` and ``definition`` are the term as a card prints it and its hover text.
     ``immune`` is set when a source grants immunity to negative values on the target.
+    ``reads_as`` (#5337) is "number", "percent" (the total and shares read with a percent
+    sign) or "yes_or_no" (the label says the whole effect and no number is shown).
     """
 
     target: str
@@ -176,6 +178,7 @@ class BonusRowEntry(TypedDict):
     definition: str
     total: int
     immune: bool
+    reads_as: str
     sources: list[BonusSourceEntry]
 
 

@@ -132,10 +132,23 @@ class BonusSource:
 
 
 @dataclass(frozen=True)
+class LeverReading:
+    """How a player reads one lever target (#5337): its words, and how its number reads.
+
+    ``words`` name the target ("income"), or for a yes or no lever say the whole effect
+    ("Can train magic skills without a mentor"). Built by ``world.mechanics.levers.lever_reading``.
+    """
+
+    words: str
+    reads_as: str
+
+
+@dataclass(frozen=True)
 class BonusRow:
     """One thing a character's bonuses add to, with its total and its sources (#5206).
 
     ``immune`` is set when a source grants immunity to negative values on the target.
+    ``reads_as`` is a ``ReadsAs`` value: how the total and each source's share read (#5337).
     """
 
     target_name: str
@@ -144,6 +157,7 @@ class BonusRow:
     total: int
     sources: tuple[BonusSource, ...]
     immune: bool
+    reads_as: str
 
 
 @dataclass(frozen=True)

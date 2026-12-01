@@ -74936,9 +74936,12 @@ components:
           nullable: true
         immune:
           type: boolean
+        reads_as:
+          $ref: '#/components/schemas/ReadsAsEnum'
       required:
       - immune
       - label
+      - reads_as
       - target
       - value
     OfferPrice:
@@ -91083,6 +91086,16 @@ components:
       - label
       - name
       - technique_id
+    ReadsAsEnum:
+      enum:
+      - number
+      - percent
+      - yes_or_no
+      type: string
+      description: |-
+        * `number` - Number
+        * `percent` - Percent
+        * `yes_or_no` - Yes or no
     RealmBoards:
       type: object
       description: The realm's two boards. Rows carry a name and a phrase; no numeric

@@ -176,10 +176,13 @@ totalled via `mechanics.services.get_modifier_total(sheet, target)`. Canonical r
   Percent levers are percentage points on a gain or a charge; comfort is whole levels.
   _Avoid_: a second reader for any of them, or scaling a loss (a sting, conflict).
 - **disguise sight** (#4396): the `disguise_sight` category, one target per `DisguiseKind`
-  value (`mundane`, `magical`); a positive total reveals a disguise of that kind to the
-  character with no identification check. Read by the persona reveal rule through
-  `forms.services.identification.pierced_disguise_kinds`. Not a percent.
-  _Avoid_: true sight (a magic term), a second reader.
+  value (`mundane`, `magical`); the total eases the identification check against a
+  disguise of that kind (`forms.services.identification._sight_ease`, #5337). Never a
+  reveal. _Avoid_: true sight (a magic term), a second reader.
+- **lever reading** (#5337): what a lever or botch immunity target reads as to a player,
+  its words and whether its number is a `percent`, a `number` or `yes_or_no` (`ReadsAs`),
+  from `world.mechanics.levers.lever_reading`. Lives beside the readers, never on
+  `ModifierTarget`. _Avoid_: a display-name column on the target.
 Bare/unknown `ModifierSource` rows contribute NOTHING to totals (#909) — grants must
 ride a recognized source (distinction effect, achievement reward, comfort, equipment).
 _Avoid_: inventing an "Allure" Trait/skill row; it is a modifier target.

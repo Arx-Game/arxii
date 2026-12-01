@@ -61,12 +61,15 @@ from world.classes.models import Aspect, Path
 from world.distinctions.models import Distinction, DistinctionEffect
 from world.distinctions.types import DraftDistinctionEntry, build_distinction_entry
 from world.magic.constants import GLIMPSE_AXIS_ORDER, GLIMPSE_CARD_AXES, GlimpseMemory
+from world.mechanics.constants import ReadsAs
+from world.mechanics.levers import LEVER_READING_RELATIONS, lever_reading
 from world.mechanics.terms import term_definition, term_label
 from world.societies.models import Organization, OrganizationType
 
 if TYPE_CHECKING:
     from world.character_creation.models import Beginnings
     from world.magic.models import Tradition
+    from world.mechanics.models import ModifierTarget
 
 
 def tradition_is_self_taught(tradition: Tradition) -> bool:
@@ -886,8 +889,16 @@ def _effect_value(effect: DistinctionEffect) -> int | None:
 
 
 def _effect_word(effect: DistinctionEffect) -> str:
-    """One effect as the leaf prints it: ``+Deception``, ``-Willpower``, ``Immune to X``."""
-    name = effect.target.name.replace("_", " ").strip().capitalize()
+    """One effect as the leaf prints it: ``+Deception``, ``-Willpower``, ``Immune to X``.
+
+    A lever or botch immunity target reads in ``lever_reading``'s words (#5337), and a yes or
+    no one as its sentence alone.
+    """
+    reading = lever_reading(effect.target)
+    if reading is not None and reading.reads_as == ReadsAs.YES_OR_NO:
+        return reading.words
+    words = effect.target.name.replace("_", " ") if reading is None else reading.words
+    name = words.strip().capitalize()
     if effect.grants_immunity_to_negative:
         return f"Immune to negative {name}"
     value = _effect_value(effect)
@@ -898,15 +909,24 @@ def _effect_word(effect: DistinctionEffect) -> str:
 
 
 def effect_terms(effects: list[DistinctionEffect]) -> tuple[OfferEffectTerm, ...]:
-    """The effect rows with their magnitudes, for the life page's cards (#4872)."""
-    return tuple(
-        OfferEffectTerm(
-            target=effect.target.name,
-            label=term_label(effect.target.name),
-            value=None if effect.grants_immunity_to_negative else _effect_value(effect),
-            immune=effect.grants_immunity_to_negative,
-        )
-        for effect in effects
+    """The effect rows with their magnitudes, for the life page's cards (#4872).
+
+    A lever or botch immunity target carries ``lever_reading``'s words and unit (#5337): a
+    percent reads with a percent sign, and a yes or no one reads with no number.
+    """
+    return tuple(_effect_term(effect) for effect in effects)
+
+
+def _effect_term(effect: DistinctionEffect) -> OfferEffectTerm:
+    reading = lever_reading(effect.target)
+    reads_as = ReadsAs.NUMBER if reading is None else reading.reads_as
+    no_number = effect.grants_immunity_to_negative or reads_as == ReadsAs.YES_OR_NO
+    return OfferEffectTerm(
+        target=effect.target.name,
+        label=term_label(effect.target.name) if reading is None else reading.words,
+        value=None if no_number else _effect_value(effect),
+        immune=effect.grants_immunity_to_negative,
+        reads_as=reads_as,
     )
 
 
@@ -925,16 +945,22 @@ def terms_for(offers: Iterable[VisibleOffer]) -> list[OfferTerm]:
     if not names:
         return []
     targets = ModifierTarget.objects.filter(name__in=names).select_related(
-        "target_trait", "target_aspect"
+        "target_trait", "target_aspect", *LEVER_READING_RELATIONS
     )
     return [
         OfferTerm(
             name=target.name,
-            label=term_label(target.name),
+            label=_term_words(target),
             definition=term_definition(target),
         )
         for target in sorted(targets, key=lambda t: t.name)
     ]
+
+
+def _term_words(target: ModifierTarget) -> str:
+    """A term's words: ``lever_reading``'s for a lever or botch immunity target (#5337)."""
+    reading = lever_reading(target)
+    return term_label(target.name) if reading is None else reading.words
 
 
 def effect_line(effects: list[DistinctionEffect]) -> str:
@@ -948,7 +974,9 @@ def effect_line(effects: list[DistinctionEffect]) -> str:
 
 def _effects_by_distinction(dist_ids: set[int]) -> dict[int, list[DistinctionEffect]]:
     out: dict[int, list[DistinctionEffect]] = defaultdict(list)
-    rows = DistinctionEffect.objects.filter(distinction_id__in=dist_ids).select_related("target")
+    rows = DistinctionEffect.objects.filter(distinction_id__in=dist_ids).select_related(
+        *(f"target__{relation}" for relation in LEVER_READING_RELATIONS)
+    )
     for effect in rows.order_by("id"):
         out[effect.distinction_id].append(effect)
     return out

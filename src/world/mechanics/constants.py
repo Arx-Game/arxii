@@ -95,6 +95,20 @@ SOURCE_TYPE_FEATURE = "feature"
 FEATURE_SOURCE_LABEL = "Striking feature"
 
 
+class ReadsAs(models.TextChoices):
+    """How a player reads a modifier target's number (#5337).
+
+    Most targets read as a signed number. A lever whose code reads its total as a percent
+    reads with a percent sign, and one whose code reads it as yes or no reads as a sentence
+    with no number. ``world.mechanics.levers.lever_reading`` decides which, beside the code
+    that reads the lever.
+    """
+
+    NUMBER = "number", "Number"
+    PERCENT = "percent", "Percent"
+    YES_OR_NO = "yes_or_no", "Yes or no"
+
+
 class ChallengeType(models.TextChoices):
     """Whether a challenge blocks actions or actively causes harm."""
 

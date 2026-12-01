@@ -3,9 +3,10 @@
 Five levers scale something (#4394): income at the allowance and asset-collection payouts,
 reputation gain where a society's or an organization's regard rises, relationship gain where
 affection shifts, comfort where a residence's comfort is read for one character, fatigue cost
-where an action's fatigue is charged. Two more are yes or no: sight through a mask (#4396,
-read where an identification is contested) and teaching herself magic (#5326, read where
-weekly training is allocated, ``self_teaching_granted`` below). Every reader goes through
+where an action's fatigue is charged. Sight through a mask (#4396) eases the identification
+check against that kind of disguise (``world.forms.services.identification``; a bonus, never a
+reveal, since #5337). Teaching herself magic (#5326, read where weekly training is allocated,
+``self_teaching_granted`` below) is yes or no. Every reader goes through
 ``get_modifier_total`` (ADR-0278: one walk, never a second), so a distinction effect, an
 achievement reward or a condition on the lever's target all count, and the sheet's modifier
 breakdown names them.
@@ -14,16 +15,109 @@ The rows themselves are content (``ModifierCategory``/``ModifierTarget`` are con
 owned, #2698): a lever whose target is not authored reads as 0 and the seam behaves exactly as
 it did before the lever existed. ``world.seeds.levers.ensure_lever_targets`` authors them on a
 dev or E2E database.
+
+What a lever means to a player lives here too, beside its readers (#5337, ruled 2026-11-28:
+a ``ModifierTarget`` is a key-value store, and meaning the code gives it belongs where the
+code uses it). The code finds these targets by their exact names, so the names stay code
+words; ``lever_reading`` gives the words a player reads and whether the number reads as a
+percent or not at all. Botch immunity (#4386) is read the same way: its yes or no is
+decided by ``world.checks.services.is_botch_immune``, and a player reads which checks it
+covers. Every place a card's effect or a sheet's bonus is written for a player asks
+``lever_reading`` first: the distinction list's effect text, the character creation card
+and its compact line, the Distinction Builder's preview and the sheet's Bonuses band.
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
-from world.mechanics.constants import SELF_TEACHING_CATEGORY_NAME, SELF_TEACHING_TARGET_NAME
+from world.mechanics.constants import (
+    BOTCH_IMMUNITY_CATEGORY_NAME,
+    COMFORT_CATEGORY_NAME,
+    COMFORT_TARGET_NAME,
+    DISGUISE_SIGHT_CATEGORY_NAME,
+    DISGUISE_SIGHT_TARGET_NAMES,
+    FATIGUE_COST_CATEGORY_NAME,
+    FATIGUE_COST_TARGET_NAME,
+    INCOME_CATEGORY_NAME,
+    INCOME_TARGET_NAME,
+    RELATIONSHIP_GAIN_CATEGORY_NAME,
+    RELATIONSHIP_GAIN_TARGET_NAME,
+    REPUTATION_GAIN_CATEGORY_NAME,
+    REPUTATION_GAIN_ORGANIZATION_TARGET_NAME,
+    REPUTATION_GAIN_SOCIETY_TARGET_NAME,
+    REPUTATION_GAIN_TARGET_NAME,
+    SELF_TEACHING_CATEGORY_NAME,
+    SELF_TEACHING_TARGET_NAME,
+    ReadsAs,
+)
+from world.mechanics.types import LeverReading
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
+    from world.mechanics.models import ModifierTarget
+
+_MUNDANE_SIGHT, _MAGICAL_SIGHT = DISGUISE_SIGHT_TARGET_NAMES
+
+#: The relations ``lever_reading`` reads on a target; a caller reading many targets selects
+#: them (prefixed with its own path to the target) so the reading runs no query.
+LEVER_READING_RELATIONS = ("category", "target_scope_check_type", "target_check_category")
+
+_READINGS: dict[tuple[str, str], LeverReading] = {
+    (INCOME_CATEGORY_NAME, INCOME_TARGET_NAME): LeverReading("income", ReadsAs.PERCENT),
+    (REPUTATION_GAIN_CATEGORY_NAME, REPUTATION_GAIN_TARGET_NAME): LeverReading(
+        "reputation gain", ReadsAs.PERCENT
+    ),
+    (REPUTATION_GAIN_CATEGORY_NAME, REPUTATION_GAIN_SOCIETY_TARGET_NAME): LeverReading(
+        "reputation gain with societies", ReadsAs.PERCENT
+    ),
+    (REPUTATION_GAIN_CATEGORY_NAME, REPUTATION_GAIN_ORGANIZATION_TARGET_NAME): LeverReading(
+        "reputation gain with organizations", ReadsAs.PERCENT
+    ),
+    (RELATIONSHIP_GAIN_CATEGORY_NAME, RELATIONSHIP_GAIN_TARGET_NAME): LeverReading(
+        "relationship gain", ReadsAs.PERCENT
+    ),
+    (FATIGUE_COST_CATEGORY_NAME, FATIGUE_COST_TARGET_NAME): LeverReading(
+        "fatigue cost", ReadsAs.PERCENT
+    ),
+    (COMFORT_CATEGORY_NAME, COMFORT_TARGET_NAME): LeverReading("comfort", ReadsAs.NUMBER),
+    (DISGUISE_SIGHT_CATEGORY_NAME, _MUNDANE_SIGHT): LeverReading(
+        "to see through mundane disguises", ReadsAs.NUMBER
+    ),
+    (DISGUISE_SIGHT_CATEGORY_NAME, _MAGICAL_SIGHT): LeverReading(
+        "to see through magical disguises", ReadsAs.NUMBER
+    ),
+    (SELF_TEACHING_CATEGORY_NAME, SELF_TEACHING_TARGET_NAME): LeverReading(
+        "Can train magic skills without a mentor", ReadsAs.YES_OR_NO
+    ),
+}
+
+_BOTCH_IMMUNITY_WORDS = "Cannot botch {scope} checks"
+
+
+def lever_reading(target: ModifierTarget) -> LeverReading | None:
+    """How a player reads ``target`` (#5337), or None when its own name reads well.
+
+    Select ``LEVER_READING_RELATIONS`` on a target read in a loop.
+    """
+    category_name = target.category.name
+    if category_name == BOTCH_IMMUNITY_CATEGORY_NAME:
+        scope = target.target_scope_check_type or target.target_check_category
+        scope_name = scope.name if scope is not None else target.name
+        return LeverReading(_BOTCH_IMMUNITY_WORDS.format(scope=scope_name), ReadsAs.YES_OR_NO)
+    return _READINGS.get((category_name, target.name))
+
+
+def lever_line(reading: LeverReading, values: Sequence[int]) -> str:
+    """One effect's line as a player reads it: ``+10% income``, ``+5/10/15% income`` for a
+    value per rank, or the sentence alone for a yes or no lever."""
+    if reading.reads_as == ReadsAs.YES_OR_NO:
+        return reading.words
+    sign = "-" if values and values[0] < 0 else "+"
+    unit = "%" if reading.reads_as == ReadsAs.PERCENT else ""
+    amount = "/".join(str(abs(value)) for value in values) or "0"
+    return f"{sign}{amount}{unit} {reading.words}"
 
 
 def lever_total(sheet: CharacterSheet, category_name: str, target_name: str) -> int:

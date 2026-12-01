@@ -16,6 +16,7 @@ from world.distinctions.models import (
     DistinctionTag,
 )
 from world.mechanics.constants import STAT_CATEGORY_NAME
+from world.mechanics.levers import lever_line, lever_reading
 
 # =============================================================================
 # Lookup Table Serializers (Read-Only)
@@ -84,9 +85,16 @@ def _generate_effect_text(effect: DistinctionEffect) -> str:
     - Scaling values: shows slash-separated values per rank.
     - Sized check effects (#4638): the size, not the flat number, because the check
       values the effect at its holder's level and the flat number is never added.
+    - Lever and botch immunity targets (#5337): the words and unit ``lever_reading`` gives,
+      because the code finds those targets by a code name a player should never read.
     """
     category_name = effect.target.category.name
     target_name = effect.target.name
+
+    reading = lever_reading(effect.target)
+    if reading is not None:
+        values = effect.scaling_values or [effect.value_per_rank or 0]
+        return lever_line(reading, [int(value) for value in values])
 
     if effect.modifier_size is not None and effect.target.target_check_type_id is not None:
         sign = "+" if effect.get_value_at_rank(1) >= 0 else "-"

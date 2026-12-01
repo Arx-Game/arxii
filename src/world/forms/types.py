@@ -61,8 +61,10 @@ class IdentificationOdds:
     - ``guess_ease`` is the ease a *correct* named guess would apply — exposed but NOT subtracted
       into ``difficulty`` here, since this service doesn't know the guess; the caller
       (``attempt_identification``) subtracts it only when the guess matches.
-    - ``difficulty`` is ``max(0, baseline - familiarity_ease)`` — the ``perform_check``
-      ``target_difficulty`` before any guess ease.
+    - ``sight_ease`` is the viewer's sight through the presented kind of disguise (#5337), her
+      total on that kind's ``disguise_sight`` target (already subtracted into ``difficulty``).
+    - ``difficulty`` is ``max(0, baseline - familiarity_ease - sight_ease)`` — the
+      ``perform_check`` ``target_difficulty`` before any guess ease.
     - ``auto_fail`` is True when the pre-clamp gap is so vast (Decision 4) that no roll can
       close it — the caller should short-circuit without calling ``perform_check`` at all.
     """
@@ -74,6 +76,7 @@ class IdentificationOdds:
     familiarity_ease: int
     guess_ease: int
     kit_quality_bonus: int
+    sight_ease: int
 
 
 class IdentificationOutcome(Enum):

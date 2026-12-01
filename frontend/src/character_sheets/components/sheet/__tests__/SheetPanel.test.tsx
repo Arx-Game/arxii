@@ -194,6 +194,7 @@ describe('SheetPanel', () => {
             definition: 'The fighting arts.',
             total: 15,
             immune: false,
+            reads_as: 'number',
             sources: [
               { label: 'Example Soldier', value: 5 },
               { label: "Example Drillmaster's Child", value: 10 },
@@ -211,6 +212,7 @@ describe('SheetPanel', () => {
             definition: '',
             total: -10,
             immune: false,
+            reads_as: 'number',
             sources: [{ label: 'Example Stiff Manner', value: -10 }],
           },
           {
@@ -219,6 +221,7 @@ describe('SheetPanel', () => {
             definition: '',
             total: 0,
             immune: true,
+            reads_as: 'number',
             sources: [],
           },
         ],
@@ -251,6 +254,7 @@ describe('SheetPanel', () => {
             definition: 'The fighting arts.',
             total: 15,
             immune: false,
+            reads_as: 'number',
             sources: [{ label: 'Example Soldier', value: 15 }],
           },
           {
@@ -259,6 +263,7 @@ describe('SheetPanel', () => {
             definition: '',
             total: 5,
             immune: false,
+            reads_as: 'number',
             sources: [{ label: 'Example Calm', value: 5 }],
           },
         ],

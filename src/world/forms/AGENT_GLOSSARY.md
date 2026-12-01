@@ -115,13 +115,13 @@ Investigation) and from the illusion-*piercing* contest (perception vs. a MAGICA
 overlay, still senior-dev/future work) — Identification answers "who," piercing
 answers "is this even fake." _Avoid_: recognize check, unmask roll.
 
-**Disguise sight** (#4396):
-Seeing who is behind a disguise of one `DisguiseKind` with no Identification check: a
-positive total on the `disguise_sight` lever target named for the kind
-(`pierced_disguise_kinds(viewer_sheet)`), read by the persona reveal rule in
-`scenes.persona_display` for the one character doing the looking (#4413).
-The disguise's kind is the worn overlay's `overlay_kind`, or MUNDANE for a bare false
-name (`presented_disguise_kind`); a named alt has no kind. _Avoid_: true sight, auto-identify.
+**Disguise sight** (#4396, #5337):
+A character's eye for one `DisguiseKind`: her total on the `disguise_sight` lever target
+named for the kind eases the Identification check against a disguise of that kind
+(`_sight_ease` in `identification_difficulty`, reported as `IdentificationOdds.sight_ease`).
+A bonus on the check, never a reveal (ADR-5337): a strong enough disguise still beats her.
+The disguise's kind is the worn overlay's `overlay_kind`, or MUNDANE for a bare false name.
+_Avoid_: true sight, auto-identify.
 
 **Familiarity tier**:
 How much a viewer's prior connection to the target eases an Identification check's
