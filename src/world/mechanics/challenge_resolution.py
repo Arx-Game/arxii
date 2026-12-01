@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING
 
 from django.core.exceptions import ObjectDoesNotExist
@@ -83,13 +83,14 @@ def instantiate_challenge(
     )
 
 
-def resolve_challenge(
+def resolve_challenge(  # noqa: PLR0913 - keyword-only roll options
     character: ObjectDB,
     challenge_instance: ChallengeInstance,
     approach: ChallengeApproach,
     capability_source: CapabilitySource,
     *,
     extra_modifiers: int = 0,
+    outcome_text: Callable[[CheckResult], str] | None = None,
 ) -> ChallengeResolutionResult:
     """
     Resolve a character's action against a challenge.
@@ -110,7 +111,10 @@ def resolve_challenge(
     capability source's ``value`` (the one capability instance that opened this
     approach, ADR-0145) is added once, as before; authored ``CheckTypeCapabilityModifier``
     points are added once, by ``perform_check`` itself. ``extra_modifiers`` is the
-    caller's own bonus (the bond bonus on Interpose and Succor).
+    caller's own bonus (the bond bonus on Interpose and Succor). ``outcome_text``, when
+    given, is called with the roll's result and returns the text the outcome Interaction
+    carries in place of the roll's own line; it is called only when an Interaction is
+    written, and ``roll_line`` on the result is still the roll's own line.
     """
     _validate(character, challenge_instance, approach)
     extra_traits = capability_skill_terms(character, capability_source)
@@ -123,6 +127,7 @@ def resolve_challenge(
             capability_source,
             extra_modifiers=extra_modifiers,
             extra_traits=extra_traits,
+            outcome_text=outcome_text,
         )
 
     template = challenge_instance.template
@@ -206,6 +211,7 @@ def resolve_challenge(
         rows=pending.rows,
         selected=pending.selected_consequence,
         hidden_ids=pending.hidden_ids,
+        outcome_text=outcome_text,
     )
 
     # 8. Build display consequences and return
@@ -355,6 +361,7 @@ def _announce_roll(  # noqa: PLR0913 - keyword-only roll context
     selected: WeightedConsequence | Consequence | None,
     hidden_ids: frozenset[int],
     spin: bool = True,
+    outcome_text: Callable[[CheckResult], str] | None = None,
 ) -> str:
     """Tell everyone who sees the roll its result, store it, and spin the wheel.
 
@@ -363,7 +370,8 @@ def _announce_roll(  # noqa: PLR0913 - keyword-only roll context
     roll is linked to that Interaction, so everyone who reads the Interaction reads the
     roll. With no active scene (or no Interaction written) the stored roll is linked to
     ``record`` and nothing is written to a feed. The wheel reaches whoever the Interaction
-    reaches, or the roller alone when there is none.
+    reaches, or the roller alone when there is none. ``outcome_text`` replaces the text of
+    the Interaction (see :func:`_write_roll_interaction`); the returned line is unchanged.
 
     Returns the roll's line, for the caller to hand back to the roller. An empty string
     when nothing rolled.
@@ -399,6 +407,7 @@ def _announce_roll(  # noqa: PLR0913 - keyword-only roll context
         pool=pool,
         consequence=consequence,
         breakdown=breakdown,
+        outcome_text=outcome_text,
     )
     if interaction is None:
         _record_challenge_outcome(
@@ -434,8 +443,12 @@ def _write_roll_interaction(  # noqa: PLR0913 - keyword-only roll context
     pool,  # actions.ConsequencePool | None — no import to avoid a cross-app cycle
     consequence: Consequence,
     breakdown: ModifierBreakdown | None,
+    outcome_text: Callable[[CheckResult], str] | None = None,
 ) -> Interaction | None:
     """The outcome line for a roll made in a scene, with the roll stored against it.
+
+    The line is ``line`` unless ``outcome_text`` is given, in which case the Interaction
+    carries ``outcome_text(check_result)``.
 
     None when the character's room has no active scene, the character has no persona, or
     the scene keeps no rows. Everyone in the room who is not on the web is sent the line
@@ -460,7 +473,7 @@ def _write_roll_interaction(  # noqa: PLR0913 - keyword-only roll context
         return None
     interaction = record_interaction(
         character=character,
-        content=line,
+        content=outcome_text(check_result) if outcome_text is not None else line,
         mode=InteractionMode.OUTCOME,
         scene=scene,
         persona=persona,
@@ -662,6 +675,7 @@ def _resolve_via_template(  # noqa: PLR0913 - mirrors resolve_challenge's inputs
     *,
     extra_modifiers: int = 0,
     extra_traits: tuple[ExtraTraitTerm, ...] = (),
+    outcome_text: Callable[[CheckResult], str] | None = None,
 ) -> ChallengeResolutionResult:
     """Resolve challenge using the approach's ActionTemplate pipeline.
 
@@ -742,6 +756,7 @@ def _resolve_via_template(  # noqa: PLR0913 - mirrors resolve_challenge's inputs
         selected=selected,
         hidden_ids=main.hidden_consequence_ids if main is not None else frozenset(),
         spin=main is not None,
+        outcome_text=outcome_text,
     )
 
     all_consequences = list(
