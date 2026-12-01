@@ -113,8 +113,20 @@ class TheLifePage(FinalizationTestMixin, JourneyCase):
         self.assertEqual(
             offers["Spoiled"]["effects"],
             [
-                {"target": "sailing", "label": "sailing", "value": 10, "immune": False},
-                {"target": "martial", "label": "martial", "value": -5, "immune": False},
+                {
+                    "target": "sailing",
+                    "label": "sailing",
+                    "value": 10,
+                    "immune": False,
+                    "reads_as": "number",
+                },
+                {
+                    "target": "martial",
+                    "label": "martial",
+                    "value": -5,
+                    "immune": False,
+                    "reads_as": "number",
+                },
             ],
         )
         # The sign-and-name line the list layouts print is unchanged.

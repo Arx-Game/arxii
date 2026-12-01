@@ -15,7 +15,9 @@ from world.distinctions.models import (
     DistinctionEffect,
     DistinctionTag,
 )
-from world.mechanics.constants import STAT_CATEGORY_NAME
+from world.mechanics.constants import PERCENT_CATEGORY_NAMES, STAT_CATEGORY_NAME
+from world.mechanics.levers import lever_line, lever_reading
+from world.mechanics.types import LeverReading
 
 # =============================================================================
 # Lookup Table Serializers (Read-Only)
@@ -64,15 +66,11 @@ class DistinctionEffectSerializer(serializers.ModelSerializer):
 # Distinction Serializers
 # =============================================================================
 
-PERCENTAGE_CATEGORIES = frozenset(
-    {
-        "goal_percent",
-        "development",
-        "condition_control_percent",
-        "condition_intensity_percent",
-        "condition_penalty_percent",
-    }
-)
+
+def _lever_effect_text(effect: DistinctionEffect, reading: LeverReading) -> str:
+    """A lever or botch immunity effect's line, in ``lever_reading``'s words and unit (#5337)."""
+    values = effect.scaling_values or [effect.value_per_rank]
+    return lever_line(reading, [int(value) for value in values])
 
 
 def _generate_effect_text(effect: DistinctionEffect) -> str:
@@ -84,24 +82,31 @@ def _generate_effect_text(effect: DistinctionEffect) -> str:
     - Scaling values: shows slash-separated values per rank.
     - Sized check effects (#4638): the size, not the flat number, because the check
       values the effect at its holder's level and the flat number is never added.
+    - Lever and botch immunity targets (#5337): the words and unit ``lever_reading`` gives,
+      because the code finds those targets by a code name a player should never read.
     """
     category_name = effect.target.category.name
-    target_name = effect.target.name
+    reading = lever_reading(effect.target)
+    if reading is not None and (effect.scaling_values or effect.value_per_rank is not None):
+        return _lever_effect_text(effect, reading)
+    target_name = effect.target.name if reading is None else reading.words
 
     if effect.modifier_size is not None and effect.target.target_check_type_id is not None:
         sign = "+" if effect.get_value_at_rank(1) >= 0 else "-"
         return f"{sign}{effect.get_modifier_size_display()} {target_name}"
 
     scale = 10 if category_name == STAT_CATEGORY_NAME else 1
+    suffix = "%" if category_name in PERCENT_CATEGORY_NAMES else ""
+    return f"{_signed_values(effect, scale)}{suffix} {target_name}"
+
+
+def _signed_values(effect: DistinctionEffect, scale: int) -> str:
+    """The effect's number, or its per-rank numbers joined by "/", with a "+" when positive."""
     if effect.scaling_values:
         values = "/".join(str(int(value) // scale) for value in effect.scaling_values)
-        sign = "+" if effect.scaling_values[0] >= 0 else ""
-    else:
-        value = (effect.value_per_rank or 0) // scale
-        values = str(value)
-        sign = "+" if value >= 0 else ""
-    suffix = "%" if category_name in PERCENTAGE_CATEGORIES else ""
-    return f"{sign}{values}{suffix} {target_name}"
+        return f"+{values}" if effect.scaling_values[0] >= 0 else values
+    value = (effect.value_per_rank or 0) // scale
+    return f"+{value}" if value >= 0 else str(value)
 
 
 class DistinctionListSerializer(serializers.ModelSerializer):

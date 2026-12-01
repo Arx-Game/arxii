@@ -318,7 +318,14 @@ class Distinction(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         When prefetched, Django populates this directly. When accessed without
         prefetch, falls back to a fresh query with target and category select_related.
         """
-        return list(self.effects.select_related("target__codex_entry", "target__category"))
+        return list(
+            self.effects.select_related(
+                "target__codex_entry",
+                "target__category",
+                "target__target_scope_check_type",
+                "target__target_check_category",
+            )
+        )
 
     @cached_property
     def cached_tags(self) -> list["DistinctionTag"]:

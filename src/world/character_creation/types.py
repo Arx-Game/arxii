@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, TypedDict
 
+from world.mechanics.constants import ReadsAs
+
 if TYPE_CHECKING:
     from world.character_sheets.types import (
         ActorSheetSection,
@@ -46,13 +48,16 @@ class OfferEffectTerm:
 
     ``target`` is the modifier target's name, the key into the response's ``terms``;
     ``label`` the words on the card; ``value`` the per-rank magnitude, None when the
-    effect carries none (an immunity, a grant with no number).
+    effect carries none (an immunity, a grant with no number, a yes or no lever).
+    ``reads_as`` is a ``world.mechanics.constants.ReadsAs`` value (#5337): a percent lever's
+    number reads with a percent sign.
     """
 
     target: str
     label: str
     value: int | None
     immune: bool = False
+    reads_as: str = ReadsAs.NUMBER
 
 
 @dataclass(frozen=True)

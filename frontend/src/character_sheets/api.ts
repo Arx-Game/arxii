@@ -578,6 +578,9 @@ export interface CharacterSheetBonusRow {
   total: number;
   /** A source grants immunity to negative values on this target. */
   immune: boolean;
+  /** #5337 — how the total and each share read: a plain number, a percent, or no number at
+   * all (the label says the whole effect). */
+  reads_as: components['schemas']['ReadsAsEnum'];
   sources: CharacterSheetBonusSource[];
 }
 

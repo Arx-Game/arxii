@@ -11,10 +11,10 @@ universal discoverers (#1279). How a persona's name renders to that viewer:
   row of this sheet's) render as ``"<mask> (<real>)"`` — the presented face, with the real
   identity pierced in parens. The parens are load-bearing: presenting under a mask is easy to
   lose track of, and a GM running a scene needs to know who they're actually looking at.
-- **Anonymous faces** the viewer has not discovered render as a composed **sdesc**, unless the
-  viewer **sees through** that kind of disguise (#4396): a positive ``disguise_sight`` lever
-  total on the kind (``world.forms.services.identification.pierced_disguise_kinds``) reveals
-  the face as ``"<mask> (<real>)"`` with no discovery row and no identification check.
+- **Anonymous faces** the viewer has not discovered render as a composed **sdesc**. Sight
+  through a kind of disguise (#4396) never reveals one here: since #5337 it is a bonus on the
+  identification check (``world.forms.services.identification``), and only a check or a
+  discovery reveals a face.
 
 Callers hand the resolvers the viewing character's sheet: ``obj.character_sheet`` for a
 puppet or an actor, ``world.relationships.reads.resolve_viewer_sheet`` for a web request (the
@@ -137,22 +137,6 @@ def _staff_reveal(persona: Persona) -> tuple[str, bool]:
     return persona.name, False
 
 
-def _sight_reveal(persona: Persona, pierced_kinds: set[str]) -> tuple[str, bool] | None:
-    """``"<mask> (<real>)"`` when the viewer sees through this face's kind of disguise (#4396).
-
-    None when nothing is pierced or the face hides nothing a sight could pierce. The real
-    name is the sheet's primary, the same reveal a staff viewer gets.
-    """
-    if not pierced_kinds:
-        return None
-    from world.forms.services.identification import presented_disguise_kind  # noqa: PLC0415
-
-    kind = presented_disguise_kind(persona)
-    if kind is None or kind not in pierced_kinds:
-        return None
-    return _staff_reveal(persona)
-
-
 def _is_own_face(persona: Persona, viewer_sheet: CharacterSheet | None) -> bool:
     """Whether ``persona`` is one of the viewing character's own faces (#4413).
 
@@ -168,7 +152,6 @@ def _resolve_single_display(
     revealed: dict[int, Persona],
     *,
     is_staff: bool = False,
-    pierced_kinds: set[str] | None = None,
 ) -> tuple[str, bool, bool]:
     """Return ``(display_name, is_discovered, reveal_allowed)`` for one persona.
 
@@ -188,10 +171,6 @@ def _resolve_single_display(
         return name, is_discovered, True
     if persona.pk in revealed:
         return f"{persona.name} ({revealed[persona.pk].name})", True, True
-    seen = _sight_reveal(persona, pierced_kinds or set())
-    if seen is not None:
-        name, is_discovered = seen
-        return name, is_discovered, True
     return compose_sdesc(persona), False, False
 
 
@@ -218,22 +197,10 @@ def build_persona_display_map(
     ]
     # Staff don't need discovery rows — they see through every mask (#1279).
     revealed = {} if is_staff else _build_revealed_map(fake_ids, viewer_sheet)
-    # Sight (#4396) is read once per page, and only when an undiscovered mask is left on it.
-    pierced: set[str] = set()
-    if not is_staff and any(pk not in revealed for pk in fake_ids):
-        pierced = _pierced_kinds(viewer_sheet)
     return {
-        persona.pk: _resolve_single_display(
-            persona, viewer_sheet, revealed, is_staff=is_staff, pierced_kinds=pierced
-        )
+        persona.pk: _resolve_single_display(persona, viewer_sheet, revealed, is_staff=is_staff)
         for persona in unique.values()
     }
-
-
-def _pierced_kinds(viewer_sheet: CharacterSheet | None) -> set[str]:
-    from world.forms.services.identification import pierced_disguise_kinds  # noqa: PLC0415
-
-    return pierced_disguise_kinds(viewer_sheet)
 
 
 def resolve_display_for_viewer(
@@ -269,9 +236,6 @@ def resolve_display_for_viewer(
                 discovery.linked_to if discovery.persona_id == persona.pk else discovery.persona
             )
             return f"{persona.name} ({linked.name})", True
-        seen = _sight_reveal(persona, _pierced_kinds(viewer_sheet))
-        if seen is not None:
-            return seen
     return compose_sdesc(persona), False
 
 
@@ -284,8 +248,8 @@ def identity_revealed_to_viewer(
     """Whether this viewer may see the real character behind ``persona`` (#1325, #4030).
 
     The one rule for identity-linked prose (the free-text description on the sheet and in
-    ``look``): the viewer's own face, staff, the PRIMARY public face, a discovered mask and a
-    mask of a kind the viewer sees through (#4396) reveal; a named alt (its link to the
+    ``look``): the viewer's own face, staff, the PRIMARY public face and a discovered mask
+    reveal; a named alt (its link to the
     primary stays hidden) and an undiscovered mask do not. The viewer is the one character
     doing the looking (#4413). One discovery query, only for an anonymous face the viewer
     doesn't own.

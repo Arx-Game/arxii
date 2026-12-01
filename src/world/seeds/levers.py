@@ -17,8 +17,8 @@ _CATEGORY_DESCRIPTIONS = {
     "comfort": "Flat shift, in comfort levels, to the comfort a residence yields the character.",
     "fatigue_cost": "Percent change to the fatigue an action charges the character.",
     "disguise_sight": (
-        "Sight through a mask: a positive total on a kind's target sees who is behind a "
-        "disguise of that kind without the identification check."
+        "Sight through a mask: a kind's target total eases the identification check against "
+        "a disguise of that kind."
     ),
     "self_teaching": (
         "Teaching herself magic: a positive total lets the character allocate weekly "

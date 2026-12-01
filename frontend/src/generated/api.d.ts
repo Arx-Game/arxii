@@ -42262,6 +42262,7 @@ export interface components {
       label: string;
       value: number | null;
       immune: boolean;
+      reads_as: components['schemas']['ReadsAsEnum'];
     };
     /** @description What accepting an Academy offer costs (#4457); ``display`` is the menu line. */
     OfferPrice: {
@@ -51284,6 +51285,13 @@ export interface components {
       description: string;
       readonly label: string;
     };
+    /**
+     * @description * `number` - Number
+     *     * `percent` - Percent
+     *     * `yes_or_no` - Yes or no
+     * @enum {string}
+     */
+    ReadsAsEnum: 'number' | 'percent' | 'yes_or_no';
     /** @description The realm's two boards. Rows carry a name and a phrase; no numeric field exists. */
     RealmBoards: {
       renown: components['schemas']['RankingRow'][];

@@ -166,59 +166,30 @@ def _kit_quality_bonus(target_character) -> int:
     return max(0, int(mult * _KIT_QUALITY_SCALE) - _KIT_QUALITY_BASE)
 
 
-def presented_disguise_kind(persona: Persona) -> str | None:
-    """The ``DisguiseKind`` a fake-name face is wearing, or None for a face that hides nothing.
+def _presented_disguise_kind(target_character) -> str:
+    """The ``DisguiseKind`` the target is presenting: the active overlay's kind, else MUNDANE.
 
-    The kind sight is matched against (#4396): the active overlay's ``overlay_kind`` when
-    this persona is the face currently worn over one, otherwise a bare fake name is a
-    MUNDANE disguise, the same reading ``_baseline_difficulty`` gives a name-only mask. A
-    named face (``is_fake_name`` False) is not a disguise and no sight pierces it; its link
-    to the primary is discovered, never seen.
+    Called only once ``_baseline_difficulty`` has found something to identify, so a target with
+    no overlay is wearing a bare fake name, which is a MUNDANE disguise.
     """
-    if not persona.is_fake_name:
-        return None
-    sheet = persona.character_sheet
-    form_state = sheet.character.form_state_or_none
-    if (
-        form_state is not None
-        and form_state.active_fake_overlay_id is not None
-        and sheet.active_persona_id == persona.pk
-    ):
+    form_state = target_character.form_state_or_none
+    if form_state is not None and form_state.active_fake_overlay_id is not None:
         return form_state.overlay_kind or DisguiseKind.MUNDANE
     return DisguiseKind.MUNDANE
 
 
-def pierced_disguise_kinds(viewer_sheet: CharacterSheet | None) -> set[str]:
-    """The disguise kinds the viewing character sees through (#4396).
+def _sight_ease(viewer_sheet: CharacterSheet, kind: str) -> int:
+    """The viewer's sight through this kind of disguise (#4396, #5337): her total on the
+    ``disguise_sight`` target named for the kind, eased off the difficulty like familiarity.
 
-    One ``disguise_sight`` lever target per kind (``world.mechanics.constants``); a positive
-    total on it, from a distinction, a condition or anything else that writes a modifier,
-    reveals who is behind a disguise of that kind without the identification check. The
-    rows are content: an unauthored target reads as 0 and nothing is pierced. The sight is
-    the one character's (#4413): what the account's other characters see through is theirs.
+    A bonus on the check, never a reveal (ruled 2026-11-29: "what the distinction buys you is a
+    bonus to that check"), so a strong enough disguise still beats her. The sight is the one
+    character's (#4413). A target staff have not authored reads as 0.
     """
-    from world.mechanics.constants import (  # noqa: PLC0415
-        DISGUISE_SIGHT_CATEGORY_NAME,
-        DISGUISE_SIGHT_TARGET_NAMES,
-    )
-    from world.mechanics.models import ModifierTarget  # noqa: PLC0415
-    from world.mechanics.services import get_modifier_total  # noqa: PLC0415
+    from world.mechanics.constants import DISGUISE_SIGHT_CATEGORY_NAME  # noqa: PLC0415
+    from world.mechanics.levers import lever_total  # noqa: PLC0415
 
-    if viewer_sheet is None:
-        return set()
-    # One lookup for every kind's target; with none authored the walk never starts.
-    targets = list(
-        ModifierTarget.objects.filter(
-            category__name=DISGUISE_SIGHT_CATEGORY_NAME, name__in=DISGUISE_SIGHT_TARGET_NAMES
-        )
-    )
-    if not targets:
-        return set()
-    pierced: set[str] = set()
-    for target in targets:
-        if get_modifier_total(viewer_sheet, target) > 0:
-            pierced.add(target.name)
-    return pierced
+    return lever_total(viewer_sheet, DISGUISE_SIGHT_CATEGORY_NAME, kind)
 
 
 def identification_difficulty(viewer_sheet: CharacterSheet, target_character) -> IdentificationOdds:
@@ -233,9 +204,11 @@ def identification_difficulty(viewer_sheet: CharacterSheet, target_character) ->
     Familiarity eases the baseline (Decision 2, both stack — PLACEHOLDER additive combine rule,
     see the comment above ``_ACTIVE_RELATIONSHIP_EASE``): an active ``CharacterRelationship``
     the viewer holds toward the sheet under the mask, and the ``fame_tier`` of the target's TRUE
-    (PRIMARY) persona. ``guess_ease`` is exposed, not applied — a caller subtracts it only when a
-    named guess is correct (Decision 3). ``auto_fail=True`` once the post-familiarity difficulty
-    is past ``AUTO_FAIL_GAP`` beyond Harrowing — a gap no roll can close (Decision 4).
+    (PRIMARY) persona. The viewer's sight through the presented kind of disguise eases it too
+    (``_sight_ease``, #5337), added the same way. ``guess_ease`` is exposed, not applied — a
+    caller subtracts it only when a named guess is correct (Decision 3). ``auto_fail=True``
+    once the post-familiarity difficulty is past ``AUTO_FAIL_GAP`` beyond Harrowing — a gap
+    no roll can close (Decision 4).
     """
     baseline = _baseline_difficulty(target_character)
     if baseline is None:
@@ -247,6 +220,7 @@ def identification_difficulty(viewer_sheet: CharacterSheet, target_character) ->
             familiarity_ease=0,
             guess_ease=0,
             kit_quality_bonus=0,
+            sight_ease=0,
         )
 
     target_sheet = target_character.character_sheet
@@ -255,7 +229,8 @@ def identification_difficulty(viewer_sheet: CharacterSheet, target_character) ->
         familiarity_ease += _relationship_ease(viewer_sheet, target_sheet)
         familiarity_ease += _fame_ease(target_sheet)
 
-    raw = baseline - familiarity_ease
+    sight_ease = _sight_ease(viewer_sheet, _presented_disguise_kind(target_character))
+    raw = baseline - familiarity_ease - sight_ease
     kit_bonus = _kit_quality_bonus(target_character)
     return IdentificationOdds(
         applicable=True,
@@ -265,6 +240,7 @@ def identification_difficulty(viewer_sheet: CharacterSheet, target_character) ->
         familiarity_ease=familiarity_ease,
         guess_ease=_GUESS_CORRECT_EASE,
         kit_quality_bonus=kit_bonus,
+        sight_ease=sight_ease,
     )
 
 

@@ -58,7 +58,10 @@ def _build_forms(request: HttpRequest, distinction: Distinction) -> _BuilderForm
         instance=distinction,
         prefix="effects",
         queryset=DistinctionEffect.objects.select_related(
-            "target__category", "target__target_being"
+            "target__category",
+            "target__target_being",
+            "target__target_scope_check_type",
+            "target__target_check_category",
         ),
     )
     offers = DistinctionOfferFormSet(

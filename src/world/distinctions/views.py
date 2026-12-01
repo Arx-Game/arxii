@@ -45,6 +45,7 @@ from world.distinctions.serializers import (
 )
 from world.distinctions.types import ValidatedDistinction, build_distinction_entry
 from world.items.models import DistinctionItemGrant
+from world.mechanics.levers import LEVER_READING_RELATIONS
 
 
 class DistinctionCategoryViewSet(viewsets.ReadOnlyModelViewSet):
@@ -95,7 +96,9 @@ class DistinctionViewSet(viewsets.ReadOnlyModelViewSet):
             .prefetch_related(
                 Prefetch(
                     "effects",
-                    queryset=DistinctionEffect.objects.select_related("target__category"),
+                    queryset=DistinctionEffect.objects.select_related(
+                        *(f"target__{relation}" for relation in LEVER_READING_RELATIONS)
+                    ),
                     to_attr="cached_effects",
                 ),
                 Prefetch(

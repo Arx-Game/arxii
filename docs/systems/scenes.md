@@ -178,7 +178,8 @@ The per-viewer name (`world/scenes/persona_display.py`: `build_persona_display_m
 `resolve_display_for_viewer`, `identity_revealed_to_viewer`) is resolved for ONE sheet, the
 character doing the looking, never the account's set of characters. "Your own face" means a
 persona on that sheet; a discovery (`PersonaDiscovery.discovered_by`) counts only when it is
-that sheet's; sight (`pierced_disguise_kinds`, #4396) reads that sheet's levers. A player on
+that sheet's. Sight (#4396) no longer reveals a face here (#5337): it eases that sheet's
+identification check. A player on
 Hobb meets as a stranger the mask Maud unmasked, a reminder that Hobb does not know. Staff
 stay universal discoverers (#1279). Callers hand the resolvers the viewer: `obj.character_sheet`
 for a puppet or an actor (`look`, the room listing, give and use-item menus, telnet boards and

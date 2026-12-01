@@ -100,7 +100,7 @@ from world.magic.constants import GLIMPSE_AXIS_CONFIG, GlimpseMemory, GlimpseTag
 from world.magic.models import Gift, GlimpseTag, Technique, Tradition, TraditionGiftGrant
 from world.magic.serializers import TechniqueEffectSummarySerializer
 from world.magic.types.personalization import PersonalizationOptionSet
-from world.mechanics.constants import GOAL_CATEGORY_NAME
+from world.mechanics.constants import GOAL_CATEGORY_NAME, ReadsAs
 from world.roster.constants import MembershipBasis
 from world.roster.models import Family, KinSlotPool, Kinsperson
 from world.roster.serializers import FamilySerializer, KinSlotPoolSerializer, KinSlotSerializer
@@ -1417,6 +1417,7 @@ class OfferEffectTermSerializer(serializers.Serializer):
     label = serializers.CharField()
     value = serializers.IntegerField(allow_null=True)
     immune = serializers.BooleanField()
+    reads_as = serializers.ChoiceField(choices=ReadsAs.choices)
 
 
 class OfferTermSerializer(serializers.Serializer):

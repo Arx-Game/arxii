@@ -55,6 +55,7 @@ class BonusesBandTests(APITestCase):
                             "definition": "Of war.",
                             "total": 5,
                             "immune": False,
+                            "reads_as": "number",
                             "sources": [{"label": "Example Soldier", "value": 5}],
                         }
                     ],
