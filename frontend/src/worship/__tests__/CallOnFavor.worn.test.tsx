@@ -102,6 +102,13 @@ describe('CallOnFavor worn pieces', () => {
     expect(within(pieces[0]).getByText('Kestrel, favored')).toBeInTheDocument();
   });
 
+  it('marks a piece that counts and no other', async () => {
+    await open();
+    const [coat, brooch] = screen.getAllByTestId('invocation-worn-piece');
+    expect(within(coat).getByRole('img', { name: 'Counts' })).toBeInTheDocument();
+    expect(within(brooch).queryByRole('img', { name: 'Counts' })).not.toBeInTheDocument();
+  });
+
   it('lists a bought piece with no history', async () => {
     await open();
     const brooch = screen.getAllByTestId('invocation-worn-piece')[1];

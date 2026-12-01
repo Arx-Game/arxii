@@ -12,6 +12,7 @@
  * the control reads "Invoking Ombrin first" and the difficulty word, with a way to take it back.
  */
 
+import { Check } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -50,7 +51,8 @@ interface CallOnFavorProps {
 
 /**
  * The worn pieces carrying a facet the selected being favors (#4520): each piece and what it
- * means to the wearer. A bought piece with no history is listed as such.
+ * means to the wearer, a piece that counts marked with a check. A bought piece with no history
+ * is listed as such. No ease or difficulty points are shown (#5373).
  */
 /** The badge that says why a piece counts: its favored facet, or a keepsake or Relic of the being. */
 function sourceBadge(piece: WornPiece, beingName: string): string {
@@ -84,7 +86,18 @@ function WornPieces({ worn, beingName }: { worn: WornMeaning; beingName: string 
                 className="border-t border-dotted align-top"
                 data-testid="invocation-worn-piece"
               >
-                <td className="py-1 pr-2">{piece.item_name}</td>
+                <td className="py-1 pr-2">
+                  <span className="inline-flex items-center gap-1">
+                    {piece.counted ? (
+                      <Check
+                        role="img"
+                        aria-label="Counts"
+                        className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400"
+                      />
+                    ) : null}
+                    {piece.item_name}
+                  </span>
+                </td>
                 <td className="py-1">
                   <span className="flex flex-wrap gap-1">
                     {piece.signals.length === 0 ? (
