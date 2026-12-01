@@ -11,14 +11,30 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
-from world.checks.constants import ModifierDirection, ModifierSize, ModifierSourceKind
+from world.checks.constants import (
+    EffectType,
+    ModifierDirection,
+    ModifierSize,
+    ModifierSourceKind,
+)
+from world.checks.models import ConsequenceEffect
 from world.checks.modifier_values import ValueTable, load_value_table
+from world.checks.services import _compute_check_breakdown, collect_check_modifiers
+from world.checks.types import ModifierBreakdown
+from world.progression.services.skill_development import get_character_path_level
+from world.traits.models import ResultChart
 
 if TYPE_CHECKING:
+    from evennia.objects.models import ObjectDB
+
     from actions.models import ConsequencePool
     from actions.types import WeightedConsequence
+    from world.checks.models import CheckType
     from world.checks.outcome_models import ConsequenceOutcomeModifier
-    from world.checks.types import ModifierContribution
+    from world.checks.slide import SlidBand
+    from world.checks.types import ExtraTraitTerm, ModifierContribution
+    from world.scenes.models import Scene
+    from world.skills.models import Specialization
 
 
 class HasSourceKind(Protocol):
@@ -150,3 +166,187 @@ def pool_rows(pool: ConsequencePool | None) -> list[WeightedConsequence]:
     from actions.services import get_effective_consequences  # noqa: PLC0415
 
     return get_effective_consequences(pool)
+
+
+_PERCENT = 100
+# A share below this counts as no chance at all (float noise from the slide).
+_NO_CHANCE = 1e-9
+
+
+def _whole_percents(weights: Sequence[float]) -> list[int]:
+    """``weights`` as whole percents of their total, by largest remainder, summing to 100.
+
+    A weight with any share shows at least 1; each point that takes is taken from the
+    largest share. All zeros when the weights have no total.
+    """
+    total = sum(weights)
+    if total <= 0:
+        return [0] * len(weights)
+    exact = [weight * _PERCENT / total for weight in weights]
+    percents = [int(share) for share in exact]
+    order = sorted(range(len(exact)), key=lambda i: (-(exact[i] - percents[i]), i))
+    for index in order[: _PERCENT - sum(percents)]:
+        percents[index] += 1
+    for index, share in enumerate(exact):
+        if share > _NO_CHANCE and percents[index] == 0:
+            largest = max(range(len(percents)), key=lambda i: (percents[i], -i))
+            if percents[largest] > 1:
+                percents[largest] -= 1
+                percents[index] = 1
+    return percents
+
+
+def chance_percents(bands: Sequence[SlidBand]) -> dict[int, int]:
+    """Each band's chance as a whole percent by success level; the percents sum to 100."""
+    percents = _whole_percents([band.high - band.low for band in bands])
+    return {
+        int(band.outcome.success_level): percent
+        for band, percent in zip(bands, percents, strict=True)
+    }
+
+
+def difficulty_word(rank_gap: int) -> str | None:
+    """The name of the result chart read at ``rank_gap``, or None when no chart exists."""
+    chart = ResultChart.get_chart_for_difference(rank_gap)
+    return str(chart.name) if chart is not None else None
+
+
+def hidden_consequence_ids(rows: Sequence[WeightedConsequence]) -> frozenset[int]:
+    """The ids of ``rows`` whose consequence applies a condition nobody has discovered yet.
+
+    One query. No query when no row is saved.
+    """
+    ids = [row.pk for row in rows if row.pk is not None]
+    if not ids:
+        return frozenset()
+    return frozenset(
+        ConsequenceEffect.objects.filter(
+            consequence_id__in=ids,
+            effect_type=EffectType.APPLY_CONDITION,
+            condition_template__discovery_achievement__isnull=False,
+            condition_template__discovery_achievement__discovery__isnull=True,
+        ).values_list("consequence_id", flat=True)
+    )
+
+
+def _card_outcomes(
+    rows: Sequence[WeightedConsequence], hidden_ids: frozenset[int]
+) -> list[CardOutcome]:
+    """``rows`` as card outcomes, a hidden one carrying no label."""
+    shares = _whole_percents([row.weight for row in rows])
+    outcomes: list[CardOutcome] = []
+    for row, share in zip(rows, shares, strict=True):
+        hidden = row.pk in hidden_ids
+        outcomes.append(
+            CardOutcome(
+                label=None if hidden else row.label,
+                hidden=hidden,
+                can_kill=bool(row.character_loss),
+                weight_percent=share,
+            )
+        )
+    return outcomes
+
+
+def _card_results(
+    bands: Sequence[SlidBand],
+    rows: Sequence[WeightedConsequence],
+) -> list[CardResult]:
+    """The union of the chart's bands and the rows' success levels, best level first."""
+    chances = chance_percents(bands)
+    names: dict[int, str] = {int(band.outcome.success_level): band.outcome.name for band in bands}
+    by_level: dict[int, list[WeightedConsequence]] = {}
+    for row in rows:
+        level = int(row.outcome_tier.success_level)
+        names.setdefault(level, row.outcome_tier.name)
+        by_level.setdefault(level, []).append(row)
+    hidden_ids = hidden_consequence_ids(rows)
+    results: list[CardResult] = []
+    for level in sorted(names, reverse=True):
+        outcomes = _card_outcomes(by_level.get(level, []), hidden_ids)
+        results.append(
+            CardResult(
+                success_level=level,
+                name=str(names[level]),
+                chance_percent=chances.get(level, 0) if bands else None,
+                can_kill=any(outcome.can_kill for outcome in outcomes),
+                outcomes=outcomes,
+            )
+        )
+    return results
+
+
+def describe_check(  # noqa: PLR0913 - the inputs a roll takes, so a card matches its roll
+    character: ObjectDB,
+    check_type: CheckType,
+    target_difficulty: int | None,
+    consequences: Sequence[WeightedConsequence] = (),
+    *,
+    extra_modifiers: int = 0,
+    effort_level: str | None = None,
+    fatigue_penalty: int = 0,
+    specialization: Specialization | None = None,
+    level_override: int | None = None,
+    stat_override: str | int | None = None,
+    scene: Scene | None = None,
+    extra_contributions: list[ModifierContribution] | None = None,
+    skip_fashion: bool = False,
+    extra_traits: Sequence[ExtraTraitTerm] = (),
+    breakdown: ModifierBreakdown | None = None,
+    viewer_is_staff: bool = False,
+) -> CheckCard:
+    """The card for a check before it is rolled.
+
+    ``target_difficulty`` of None is a contest: no word, no gap and no chances. The card is
+    read from the same inputs the roll takes and the same modifier seam. ``breakdown`` is
+    the caller's own gathered modifiers; without one they are gathered here. A character
+    with no sheet carries only ``extra_contributions``. Nothing is rolled, spent or
+    announced.
+    """
+    sheet = character.character_sheet
+    if breakdown is None:
+        if sheet is None:
+            breakdown = ModifierBreakdown(contributions=list(extra_contributions or []))
+        else:
+            breakdown = collect_check_modifiers(
+                sheet,
+                check_type,
+                scene=scene,
+                extra_contributions=extra_contributions,
+                skip_fashion=skip_fashion,
+                extra_traits=extra_traits,
+            )
+    rank_gap: int | None = None
+    word: str | None = None
+    bands: Sequence[SlidBand] = ()
+    if target_difficulty is not None:
+        points = _compute_check_breakdown(
+            character,
+            check_type,
+            target_difficulty=target_difficulty,
+            extra_modifiers=extra_modifiers + breakdown.extra_modifiers_total,
+            effort_level=effort_level,
+            fatigue_penalty=fatigue_penalty,
+            specialization=specialization,
+            level_override=level_override,
+            stat_override=stat_override,
+            extra_traits=extra_traits,
+        )
+        standing = points.standing
+        if standing.chart is not None:
+            rank_gap = standing.chart_difference
+            word = str(standing.chart.name)
+            bands = standing.slid.bands
+    results = _card_results(bands, consequences)
+    roller_level = (
+        level_override if level_override is not None else get_character_path_level(character)
+    )
+    rows = visible_modifier_rows(breakdown.contributions, is_staff=viewer_is_staff, is_roller=True)
+    return CheckCard(
+        check_name=str(check_type.name),
+        difficulty_word=word,
+        rank_gap=rank_gap,
+        can_kill=any(result.can_kill for result in results),
+        results=results,
+        modifiers=modifier_lines(rows, roller_level=roller_level),
+    )
