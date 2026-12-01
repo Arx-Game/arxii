@@ -8,7 +8,7 @@ gap, the chance of each success level, each result's outcomes and the modifier l
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Protocol
 
 from world.checks.constants import (
@@ -139,7 +139,8 @@ def modifier_lines(
 ) -> list[ModifierLine]:
     """``rows`` as size words with a direction; a row that counted for nothing is left off.
 
-    A "Cannot botch" row is kept as a note with no size.
+    ``rows`` carry the value each counted for (``ModifierBreakdown.counted_values``); a
+    stored row already does. A "Cannot botch" row is kept as a note with no size.
     """
     table = load_value_table() if table is None else table
     lines: list[ModifierLine] = []
@@ -341,7 +342,15 @@ def describe_check(  # noqa: PLR0913 - the inputs a roll takes, so a card matche
     roller_level = (
         level_override if level_override is not None else get_character_path_level(character)
     )
-    rows = visible_modifier_rows(breakdown.contributions, is_staff=viewer_is_staff, is_roller=True)
+    # Each row is sized and signed by what it counted for after the taper, the value the
+    # stored outcome rows hold, so a card and the after-roll list read a modifier alike.
+    counted_rows = [
+        replace(contribution, value=counted)
+        for contribution, counted in zip(
+            breakdown.contributions, breakdown.counted_values(), strict=True
+        )
+    ]
+    rows = visible_modifier_rows(counted_rows, is_staff=viewer_is_staff, is_roller=True)
     return CheckCard(
         check_name=str(check_type.name),
         difficulty_word=word,
