@@ -8,12 +8,12 @@ import {
   NO_DESCRIPTION,
 } from '@/components/ui/dialog';
 import { usePlayPreferences } from '@/game/playPreferences';
-import { useActiveCharacterId } from '@/gm-adjudication/useActiveCharacterId';
 import { cn } from '@/lib/utils';
 import { useAccount, useAppDispatch, useAppSelector } from '@/store/hooks';
 import { dismissRoulette, requestSkip } from '@/store/rouletteSlice';
 import { DifficultyWord } from './DifficultyWord';
 import { levelColor } from './levelColors';
+import { useViewerSheetId } from './useViewerSheetId';
 import type { CheckWheelLevel, CheckWheelOutcome, CheckWheelPayload } from './types';
 
 const LEVEL_SPIN_SECONDS = 6;
@@ -350,7 +350,7 @@ interface WheelBodyProps {
 function WheelBody({ payload, skipRequested, onStageChange }: WheelBodyProps) {
   const account = useAccount();
   const { preferences } = usePlayPreferences(account?.id);
-  const viewerSheetId = useActiveCharacterId();
+  const viewerSheetId = useViewerSheetId();
 
   const levels = payload.levels;
   const levelTotal = levels.reduce((sum, level) => sum + level.weight, 0);

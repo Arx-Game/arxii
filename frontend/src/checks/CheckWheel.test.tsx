@@ -9,8 +9,8 @@ import { CheckWheel } from './CheckWheel';
 import type { CheckWheelPayload } from './types';
 
 const mockViewerSheetId = vi.fn<() => number | null>();
-vi.mock('@/gm-adjudication/useActiveCharacterId', () => ({
-  useActiveCharacterId: () => mockViewerSheetId(),
+vi.mock('./useViewerSheetId', () => ({
+  useViewerSheetId: () => mockViewerSheetId(),
 }));
 
 const LEVEL_SPIN_MS = 6000;

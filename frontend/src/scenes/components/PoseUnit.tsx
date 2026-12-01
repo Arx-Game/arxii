@@ -15,9 +15,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { useViewerPersonaId } from '@/roster/persona';
-import { useMyRosterEntriesQuery } from '@/roster/queries';
-import { useAppSelector } from '@/store/hooks';
 import { CheckLine } from '@/checks/CheckLine';
+import { useViewerSheetId } from '@/checks/useViewerSheetId';
 import { excerptOf } from '@/lib/formatParser';
 import { PersonaAvatar } from '@/components/PersonaAvatar';
 import { FormattedContent } from '@/components/FormattedContent';
@@ -404,12 +403,8 @@ export function PoseUnit({
   const viewerPersonaId = useViewerPersonaId();
   const isSelfPose = viewerPersonaId != null && interaction.persona.id === viewerPersonaId;
   const canNominate = Boolean(sceneId) && !isSelfPose;
-  // The viewer's character sheet id, found the way the game window finds it: the active
-  // character's roster entry. A check line offers its modifier list only to its roller.
-  const activeCharacterName = useAppSelector((state) => state.game.active);
-  const { data: myRosterEntries = [] } = useMyRosterEntriesQuery();
-  const viewerSheetId =
-    myRosterEntries.find((entry) => entry.name === activeCharacterName)?.character_id ?? null;
+  // A check line offers its modifier list only to its roller.
+  const viewerSheetId = useViewerSheetId();
   // The play menu's Kudos (#4128); the strip's standalone chip moved here.
   const kudos = useKudos(sceneId, interaction.id);
 

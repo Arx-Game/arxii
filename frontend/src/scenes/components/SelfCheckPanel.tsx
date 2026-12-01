@@ -20,10 +20,8 @@
  * the staff inbox. It never creates a live catalog row.
  */
 
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { toast } from 'sonner';
-import { useAppSelector } from '@/store/hooks';
-import { useMyRosterEntriesQuery } from '@/roster/queries';
 import { useDispatchPlayerAction } from '@/combat/queries';
 import { isDispatchFailure } from '@/combat/types';
 import type { DispatchResult } from '@/combat/types';
@@ -33,6 +31,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { CheckCard } from '@/checks/CheckCard';
+import { usePlayedRosterEntry } from '@/checks/useViewerSheetId';
 import { useCheckCard, useDifficultyWords, usePlayerCheckTypeCatalog } from '@/checks/queries';
 import { CallOnFavor } from '@/worship/components/CallOnFavor';
 import type { InvocationChoice } from '@/worship/types';
@@ -138,12 +137,7 @@ interface SelfCheckPanelProps {
 }
 
 export function SelfCheckPanel({ className, sceneId }: SelfCheckPanelProps) {
-  const activeCharacterName = useAppSelector((state) => state.game.active);
-  const { data: myRosterEntries = [] } = useMyRosterEntriesQuery();
-  const activeEntry = useMemo(
-    () => myRosterEntries.find((e) => e.name === activeCharacterName) ?? null,
-    [myRosterEntries, activeCharacterName]
-  );
+  const activeEntry = usePlayedRosterEntry();
   const characterId = activeEntry?.character_id ?? null;
   const [invocation, setInvocation] = useState<InvocationChoice | null>(null);
 
