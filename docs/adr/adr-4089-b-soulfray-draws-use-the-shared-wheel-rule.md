@@ -20,3 +20,5 @@ face is ticked or lethal) - that would make the wheel itself leak which rows a m
 out, since a drawn-but-filtered Can-kill row would spin on some casts and not others depending on
 whether it happened to be the one picked; spinning on the tier's authored content instead keeps the
 wheel's behavior constant regardless of what a modifier removed.
+
+> Superseded in part by ADR-5373-A: on the scene action path the Soulfray wheel now reaches everyone who can see the action's Interaction, not the caster alone.

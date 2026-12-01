@@ -26,6 +26,10 @@ Modern React application with TypeScript, Vite, and Tailwind CSS powering the Ar
   ABOVE `BrowserRouter`, the route-level one in `App.tsx` inside it. A fallback rendered
   by the root boundary may consume nothing mounted below it (no `useNavigate`, no app
   context); "Go home" there is `window.location.assign('/')` (#4195)
+- **A screen that shows a check uses the components in `frontend/src/checks/`** (`CheckCard`
+  before the roll, `CheckLine` and `CheckWheel` after it, `CheckModifiers` for the roller's own
+  list) and takes the viewer's sheet id from `useViewerSheetId`. It writes no difficulty text,
+  modifier list or wheel of its own (#5373, ADR-5373-A).
 
 ### Copy
 
