@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { configureStore } from '@reduxjs/toolkit';
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -30,18 +30,22 @@ function wheel(overrides: Partial<CheckWheelPayload> = {}): CheckWheelPayload {
         success_level: 1,
         name: 'Success',
         weight: 400,
+        percent: 40,
         can_kill: false,
-        outcomes: [{ label: '<The cast holds>', hidden: false, can_kill: false, weight: 1000 }],
+        outcomes: [
+          { label: '<The cast holds>', hidden: false, can_kill: false, weight: 1000, percent: 100 },
+        ],
       },
       {
         success_level: -1,
         name: 'Failure',
         weight: 600,
+        percent: 60,
         can_kill: false,
         outcomes: [
-          { label: '<Knocked down>', hidden: false, can_kill: false, weight: 500 },
-          { label: '<Burned>', hidden: false, can_kill: false, weight: 300 },
-          { label: null, hidden: true, can_kill: false, weight: 200 },
+          { label: '<Knocked down>', hidden: false, can_kill: false, weight: 500, percent: 50 },
+          { label: '<Burned>', hidden: false, can_kill: false, weight: 300, percent: 30 },
+          { label: null, hidden: true, can_kill: false, weight: 200, percent: 20 },
         ],
       },
     ],
@@ -162,6 +166,118 @@ describe('CheckWheel', () => {
     expect(screen.queryByTestId('check-wheel-result')).not.toBeInTheDocument();
     advance(LEVEL_SPIN_MS);
     expect(screen.getByTestId('check-wheel-result')).toBeInTheDocument();
+  });
+
+  it('reads each percentage off the payload and never rounds the weights itself', () => {
+    const base = wheel({ landed_level: -1, landed_outcome_index: 1 });
+    renderWheels(
+      wheel({
+        landed_level: -1,
+        landed_outcome_index: 1,
+        levels: [
+          { ...base.levels[0], weight: 333, percent: 34 },
+          {
+            ...base.levels[1],
+            weight: 333,
+            percent: 33,
+            outcomes: base.levels[1].outcomes.map((outcome, index) => ({
+              ...outcome,
+              weight: 100,
+              percent: [34, 33, 33][index],
+            })),
+          },
+          {
+            success_level: 2,
+            name: 'Critical Success',
+            weight: 334,
+            percent: 33,
+            can_kill: false,
+            outcomes: [],
+          },
+        ],
+      })
+    );
+
+    expect(screen.getAllByTestId('level-percent').map((node) => node.textContent)).toEqual([
+      '34%',
+      '33%',
+      '33%',
+    ]);
+    advance(LEVEL_SPIN_MS);
+    expect(
+      within(screen.getByTestId('check-wheel-outcomes'))
+        .getAllByText(/%$/)
+        .map((node) => node.textContent)
+    ).toEqual(['34%', '33%', '33%']);
+  });
+
+  it('shows a level that can kill at no chance', () => {
+    const base = wheel();
+    renderWheels(
+      wheel({
+        levels: [
+          ...base.levels,
+          {
+            success_level: -2,
+            name: 'Critical Failure',
+            weight: 0,
+            percent: 0,
+            can_kill: true,
+            outcomes: [
+              { label: '<Death>', hidden: false, can_kill: true, weight: 1, percent: 100 },
+            ],
+          },
+        ],
+      })
+    );
+
+    const rows = screen.getAllByTestId('wheel-level-row');
+    expect(rows[2]).toHaveTextContent('Critical Failure');
+    expect(rows[2]).toHaveTextContent('Can kill');
+    expect(rows[2]).toHaveTextContent('0%');
+  });
+
+  describe('a roller whose own wheel can kill', () => {
+    function ownLethalWheel() {
+      mockViewerPersonaIds.mockReturnValue(new Set([7]));
+      const base = wheel();
+      renderWheels(
+        wheel({
+          levels: base.levels.map((level) => ({ ...level, can_kill: level.success_level === -1 })),
+        })
+      );
+    }
+
+    it('is offered no skip', () => {
+      ownLethalWheel();
+
+      expect(screen.queryByText('Click to skip')).not.toBeInTheDocument();
+    });
+
+    it('keeps spinning when clicked or when Escape is pressed', () => {
+      ownLethalWheel();
+
+      fireEvent.click(screen.getByRole('dialog'));
+      fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+
+      expect(screen.queryByTestId('check-wheel-result')).not.toBeInTheDocument();
+      advance(LEVEL_SPIN_MS);
+      expect(screen.getByTestId('check-wheel-result')).toBeInTheDocument();
+    });
+
+    it('still lets another viewer skip the same wheel', () => {
+      mockViewerPersonaIds.mockReturnValue(new Set([99]));
+      const base = wheel();
+      renderWheels(
+        wheel({
+          levels: base.levels.map((level) => ({ ...level, can_kill: level.success_level === -1 })),
+        })
+      );
+
+      fireEvent.click(screen.getByRole('dialog'));
+
+      expect(screen.getByTestId('check-wheel-result')).toBeInTheDocument();
+    });
   });
 
   it('opens the next queued wheel after the first is dismissed', () => {
