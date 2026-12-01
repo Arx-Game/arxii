@@ -4,7 +4,7 @@
  * `useDuelChallengeInbox` was previously polled only inside `CombatScenePage`,
  * so a player who never navigated there never saw an incoming challenge. This
  * component is mounted once at the app root (alongside `<Toaster/>` and
- * `<RouletteModal/>` in App.tsx) and fires a toast — with inline Accept/Decline
+ * `<CheckWheel/>` in App.tsx) and fires a toast — with inline Accept/Decline
  * buttons — the first time a new challenge id appears in the poll. A `Set` of
  * already-toasted ids prevents the 15s poll from re-firing the same toast.
  *

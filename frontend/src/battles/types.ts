@@ -39,7 +39,7 @@ export const BATTLE_RISK_LEVELS: BattleRiskLevel[] = [
  * Payload for the ``battle_state`` WS message (world/web/webclient/message_types.py
  * ``BattleStatePayload``). Not part of the REST OpenAPI schema — this is a
  * hand-authored mirror of the backend dataclass, same convention as
- * ``RoulettePayload`` (components/roulette/types.ts). Carries no battle data
+ * ``RoulettePayload`` (checks/types.ts). Carries no battle data
  * itself; it's a slim ping telling clients to refetch the REST aggregate.
  */
 export interface BattleStatePayload {

@@ -2,11 +2,34 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { handleRoulettePayload } from '../handleRoulettePayload';
 import { enqueueRoulette } from '@/store/rouletteSlice';
 import type { AppDispatch } from '@/store/store';
-import type { RoulettePayload } from '@/components/roulette/types';
+import type { CheckWheelPayload } from '@/checks/types';
 
 vi.mock('@/store/rouletteSlice', () => ({
   enqueueRoulette: vi.fn((payload) => ({ type: 'roulette/enqueueRoulette', payload })),
 }));
+
+const payload: CheckWheelPayload = {
+  title: '<Sneak past the guard>',
+  roller_name: '<Roller>',
+  roller_sheet_id: 4,
+  check_name: '<Stealth>',
+  difficulty_word: 'Hard',
+  rank_gap: -1,
+  levels: [
+    {
+      success_level: -1,
+      name: 'Failure',
+      weight: 600,
+      can_kill: false,
+      outcomes: [{ label: '<Alarm raised>', hidden: false, can_kill: false, weight: 1000 }],
+    },
+    { success_level: 1, name: 'Success', weight: 400, can_kill: false, outcomes: [] },
+  ],
+  landed_level: 1,
+  landed_outcome_index: null,
+  revealed_label: null,
+  discovery: null,
+};
 
 describe('handleRoulettePayload', () => {
   let mockDispatch: AppDispatch;
@@ -16,40 +39,23 @@ describe('handleRoulettePayload', () => {
     mockDispatch = vi.fn() as unknown as AppDispatch;
   });
 
-  it('dispatches enqueueRoulette with the payload', () => {
-    const payload: RoulettePayload = {
-      template_name: 'Sneak Past Guard',
-      consequences: [
-        { label: 'Guard raises alarm', tier_name: 'Failure', weight: 3, is_selected: false },
-        { label: 'You slip past', tier_name: 'Success', weight: 2, is_selected: true },
-      ],
-    };
-
+  it('dispatches enqueueRoulette with a wheel payload', () => {
     handleRoulettePayload(payload, mockDispatch);
 
     expect(enqueueRoulette).toHaveBeenCalledWith(payload);
     expect(mockDispatch).toHaveBeenCalledTimes(1);
   });
 
-  it('passes all consequence fields through', () => {
-    const payload: RoulettePayload = {
-      template_name: 'Test',
-      consequences: [{ label: 'Result', tier_name: 'Mixed', weight: 5, is_selected: true }],
-    };
+  it('drops the old shape without throwing', () => {
+    const old = { template_name: '<Old>', consequences: [] };
 
-    handleRoulettePayload(payload, mockDispatch);
+    expect(() => handleRoulettePayload(old, mockDispatch)).not.toThrow();
+    expect(mockDispatch).not.toHaveBeenCalled();
+  });
 
-    expect(enqueueRoulette).toHaveBeenCalledWith(
-      expect.objectContaining({
-        consequences: expect.arrayContaining([
-          expect.objectContaining({
-            label: 'Result',
-            tier_name: 'Mixed',
-            weight: 5,
-            is_selected: true,
-          }),
-        ]),
-      })
-    );
+  it('drops a wheel that lands on a level it does not hold', () => {
+    handleRoulettePayload({ ...payload, landed_level: 9 }, mockDispatch);
+
+    expect(mockDispatch).not.toHaveBeenCalled();
   });
 });

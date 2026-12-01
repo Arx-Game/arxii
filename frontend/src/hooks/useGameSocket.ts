@@ -42,7 +42,6 @@ import { handleScenePayload } from './handleScenePayload';
 import { handleCommandPayload } from './handleCommandPayload';
 import { handleInteractionPayload } from './handleInteractionPayload';
 import { handleRoulettePayload } from './handleRoulettePayload';
-import type { RoulettePayload } from '@/components/roulette/types';
 import { handleBattleStatePayload } from './handleBattleStatePayload';
 import {
   handleCombatEncounterStatePayload,
@@ -452,8 +451,7 @@ function handlerFor(msgType: SocketMessageType): IncomingMessageHandler | undefi
         );
 
     case WS_MESSAGE_TYPE.ROULETTE_RESULT:
-      return ({ kwargs, dispatch }) =>
-        handleRoulettePayload(kwargs as unknown as RoulettePayload, dispatch);
+      return ({ kwargs, dispatch }) => handleRoulettePayload(kwargs, dispatch);
 
     case WS_MESSAGE_TYPE.BATTLE_STATE:
       return ({ kwargs }) => handleBattleStatePayload(kwargs as unknown as BattleStatePayload);

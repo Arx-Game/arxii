@@ -4,8 +4,7 @@ import { mockRestRoutes, reachReadySession, type Connection } from './support/ga
 /**
  * #3807 evidence — live outcome delivery (the amber "This happened to you"
  * involvement mark on a resolved social check) and the resolution wheel (the
- * `roulette_result` modal, now a flat proportional-slice SVG disc instead of
- * the old equal-faced prism). Fixture-backed against the mocked `/game`
+ * `roulette_result` modal, the two-level check wheel). Fixture-backed against the mocked `/game`
  * WebSocket, the same harness `narrative-play-delivery.spec.ts` and
  * `pushForeignPose`'s own callers already use — not a live-backend
  * integration test.
@@ -40,19 +39,16 @@ function pushActionRow(
 }
 
 /**
- * `RouletteResult`'s entrance is its own fade/height-in framer-motion
- * animation (`ANIMATION_DURATION.RESULT_DELAY` + its own transition), so a
- * plain "is it visible" check can pass while the wrapper is still mid-fade at
- * near-zero height — a real screenshot taken right then would show the odds
- * list but an empty gap where the result card belongs. This polls the
- * wrapper's own computed opacity instead of guessing a fixed sleep.
+ * The result card's entrance is its own fade-in animation, so a plain "is it visible" check
+ * can pass while the wrapper is still mid-fade. This polls the wrapper's own computed
+ * opacity instead of guessing a fixed sleep.
  */
-async function waitForResultCardSettled(resultLabel: import('@playwright/test').Locator) {
+async function waitForResultCardSettled(result: import('@playwright/test').Locator) {
   await expect
     .poll(
       () =>
-        resultLabel.evaluate((el) => {
-          const wrapper = el.closest('.overflow-hidden');
+        result.evaluate((el) => {
+          const wrapper = el.parentElement;
           return wrapper ? Number(getComputedStyle(wrapper).opacity) : 0;
         }),
       { timeout: 3_000 }
@@ -77,29 +73,98 @@ async function waitForDialogFullyOpen(dialog: import('@playwright/test').Locator
     .toBeGreaterThan(0.99);
 }
 
-interface RouletteFace {
-  label: string;
+interface WheelOutcome {
+  label: string | null;
+  hidden?: boolean;
   weight: number;
-  selected?: boolean;
 }
 
-function pushRoulette(connection: Connection, templateName: string, faces: RouletteFace[]): void {
+interface WheelLevel {
+  success_level: number;
+  name: string;
+  weight: number;
+  can_kill?: boolean;
+  outcomes: WheelOutcome[];
+}
+
+interface WheelFrame {
+  title: string;
+  levels: WheelLevel[];
+  landed_level: number;
+  landed_outcome_index: number | null;
+  revealed_label?: string | null;
+  discovery?: { name: string; found_by: string } | null;
+}
+
+function pushRoulette(connection: Connection, frame: WheelFrame): void {
   connection.route.send(
     JSON.stringify([
       'roulette_result',
       [],
       {
-        template_name: templateName,
-        consequences: faces.map((f) => ({
-          label: f.label,
-          tier_name: f.label,
-          weight: f.weight,
-          is_selected: Boolean(f.selected),
+        title: frame.title,
+        roller_name: '<Mara>',
+        roller_sheet_id: 7,
+        check_name: '<Control>',
+        difficulty_word: 'Daunting',
+        rank_gap: -3,
+        levels: frame.levels.map((level) => ({
+          ...level,
+          can_kill: Boolean(level.can_kill),
+          outcomes: level.outcomes.map((o) => ({
+            label: o.label,
+            hidden: Boolean(o.hidden),
+            can_kill: false,
+            weight: o.weight,
+          })),
         })),
+        landed_level: frame.landed_level,
+        landed_outcome_index: frame.landed_outcome_index,
+        revealed_label: frame.revealed_label ?? null,
+        discovery: frame.discovery ?? null,
       },
     ])
   );
 }
+
+const THREE_OUTCOME_FRAME: WheelFrame = {
+  title: '<A cast gone wrong>',
+  levels: [
+    {
+      success_level: 1,
+      name: 'Success',
+      weight: 220,
+      outcomes: [{ label: '<The cast holds>', weight: 1000 }],
+    },
+    {
+      success_level: 0,
+      name: 'Partial Success',
+      weight: 330,
+      outcomes: [{ label: '<The cast lands weak>', weight: 1000 }],
+    },
+    {
+      success_level: -1,
+      name: 'Failure',
+      weight: 430,
+      outcomes: [
+        { label: '<Knocked down>', weight: 500 },
+        { label: '<Burned>', weight: 350 },
+        { label: null, hidden: true, weight: 150 },
+      ],
+    },
+    {
+      success_level: -2,
+      name: 'Critical Failure',
+      weight: 20,
+      can_kill: true,
+      outcomes: [{ label: '<Unmade>', weight: 1000 }],
+    },
+  ],
+  landed_level: -1,
+  landed_outcome_index: 2,
+  revealed_label: '<Glass in the blood>',
+  discovery: { name: '<Glass in the blood>', found_by: '<Mara>' },
+};
 
 test.describe('#3807 outcome delivery + resolution wheel — fixture-backed evidence', () => {
   test('a resolved outcome arrives live and marks the involved viewer', async ({ page }) => {
@@ -142,83 +207,54 @@ test.describe('#3807 outcome delivery + resolution wheel — fixture-backed evid
     });
   });
 
-  test('the resolution wheel spins the raw Difficulty -1 chart and lands where resolved', async ({
+  test('the wheel names every outcome, spins twice and turns the hidden one over', async ({
     page,
   }) => {
     test.setTimeout(60_000);
     await mockRestRoutes(page);
     const connections = await reachReadySession(page);
 
-    pushRoulette(connections[0], 'Persuade', [
-      { label: 'Critical Failure', weight: 2 },
-      { label: 'Failure', weight: 43 },
-      { label: 'Partial Success', weight: 33, selected: true },
-      { label: 'Success', weight: 22 },
-    ]);
+    pushRoulette(connections[0], THREE_OUTCOME_FRAME);
 
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByText('Persuade', { exact: true })).toBeVisible();
+    await expect(dialog.getByText('<Mara> · <A cast gone wrong>')).toBeVisible();
+    await expect(dialog.getByTestId('difficulty-word')).toContainText('Daunting');
 
-    const slices = dialog.getByTestId('roulette-slice');
-    await expect(slices).toHaveCount(4);
-    const sweeps = await slices.evaluateAll((els) =>
-      els.map((el) => Number(el.getAttribute('data-slice-sweep')))
-    );
-    const expectedSweeps = [7.2, 154.8, 118.8, 79.2];
-    sweeps.forEach((sweep, i) => {
-      expect(sweep).toBeGreaterThan(expectedSweeps[i] - 0.5);
-      expect(sweep).toBeLessThan(expectedSweeps[i] + 0.5);
-    });
+    const rows = dialog.getByTestId('wheel-level-row');
+    await expect(rows).toHaveCount(4);
+    const rowText = await rows.allTextContents();
+    expect(rowText[0]).toContain('Success');
+    expect(rowText[0]).toContain('22%');
+    expect(rowText[1]).toContain('Partial Success');
+    expect(rowText[1]).toContain('33%');
+    expect(rowText[2]).toContain('Failure');
+    expect(rowText[2]).toContain('43%');
+    expect(rowText[2]).toContain('<Knocked down>');
+    expect(rowText[2]).toContain('?');
+    expect(rowText[3]).toContain('Critical Failure');
+    expect(rowText[3]).toContain('Can kill');
+    expect(rowText[3]).toContain('2%');
+    await expect(dialog.getByText('<Glass in the blood>')).toHaveCount(0);
 
-    // Mid-spin capture, before the disc has landed.
-    await expect(dialog.getByTestId('roulette-disc')).toBeVisible();
+    // Mid-spin capture, before the upper wheel has landed.
+    await expect(dialog.getByTestId('check-wheel-level-disc')).toBeVisible();
     await page.screenshot({
       path: '../docs/reviews/3807-shots/build-screen2-spinning.png',
       fullPage: true,
     });
 
-    const disc = dialog.getByTestId('roulette-disc');
-    const landingAngle = Number(await disc.getAttribute('data-landing-angle'));
-    const selectedSlice = dialog.locator(
-      '[data-testid="roulette-slice"][data-slice-selected="true"]'
-    );
-    const [selStart, selSweep] = await selectedSlice.evaluate((el) => [
-      Number(el.getAttribute('data-slice-start')),
-      Number(el.getAttribute('data-slice-sweep')),
-    ]);
-    expect(landingAngle).toBeGreaterThanOrEqual(selStart);
-    expect(landingAngle).toBeLessThanOrEqual(selStart + selSweep);
+    // Failure has three outcomes, so the lower wheel follows the upper one.
+    await expect(dialog.getByTestId('check-wheel-outcome-disc')).toBeVisible({ timeout: 9_000 });
+    await expect(dialog.getByTestId('wheel-outcome-row')).toHaveCount(3);
 
-    const oddsRows = dialog.getByTestId('odds-row');
-    await expect(oddsRows).toHaveCount(4);
-    const oddsText = await oddsRows.allTextContents();
-    expect(oddsText[0]).toContain('Success');
-    expect(oddsText[0]).toContain('22%');
-    expect(oddsText[1]).toContain('Partial Success');
-    expect(oddsText[1]).toContain('33%');
-    expect(oddsText[2]).toContain('Failure');
-    expect(oddsText[2]).toContain('43%');
-    expect(oddsText[3]).toContain('Critical Failure');
-    expect(oddsText[3]).toContain('2%');
-
-    // Wait for the natural landing (ANIMATION_DURATION.TOTAL = 6s) plus margin.
-    // `RouletteResult`'s own label paragraph carries a stable class
-    // (`text-lg font-bold`, unique within the dialog) — scoped to it rather
-    // than dialog-wide text, since the odds list above also legitimately
-    // shows "Partial Success" as a row label.
-    const resultLabel = dialog.locator('p.text-lg.font-bold');
-    await expect(resultLabel).toBeVisible({ timeout: 9_000 });
-    await expect(resultLabel).toHaveText('Partial Success');
-    // The caption reads "Outcome" rather than repeating "Partial Success":
-    // tier_name === label here, so RouletteResult shows the generic caption
-    // instead of showing "Partial Success" twice (once as eyebrow, once as
-    // the label) — matching the approved demo's small-caps "OUTCOME" line.
-    const resultEyebrow = dialog.locator(
-      'p.mb-2.text-xs.font-semibold.uppercase.tracking-wider.opacity-70'
-    );
-    await expect(resultEyebrow).toHaveText('Outcome');
-    await waitForResultCardSettled(resultLabel);
+    const result = dialog.getByTestId('check-wheel-result');
+    await expect(result).toBeVisible({ timeout: 9_000 });
+    await expect(result).toContainText('Failure');
+    await expect(result).toContainText('<Glass in the blood>');
+    await expect(dialog.getByText('Discovery · <Glass in the blood>')).toBeVisible();
+    await expect(dialog.getByText('First found by <Mara>')).toBeVisible();
+    await waitForResultCardSettled(result);
 
     await page.screenshot({
       path: '../docs/reviews/3807-shots/build-screen2-landed.png',
@@ -226,33 +262,29 @@ test.describe('#3807 outcome delivery + resolution wheel — fixture-backed evid
     });
   });
 
-  test('the resolution wheel draws a flat two-outcome chart', async ({ page }) => {
+  test('the wheel ends after one spin when the landed level has one outcome', async ({ page }) => {
     test.setTimeout(60_000);
     await mockRestRoutes(page);
     const connections = await reachReadySession(page);
 
-    pushRoulette(connections[0], 'Feat of arms', [
-      { label: 'Success', weight: 50 },
-      { label: 'Critical Success', weight: 50, selected: true },
-    ]);
+    pushRoulette(connections[0], {
+      ...THREE_OUTCOME_FRAME,
+      title: '<Bleeding out>',
+      landed_level: 1,
+      landed_outcome_index: 0,
+      revealed_label: null,
+      discovery: null,
+    });
 
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();
 
-    const slices = dialog.getByTestId('roulette-slice');
-    await expect(slices).toHaveCount(2);
-    const sweeps = await slices.evaluateAll((els) =>
-      els.map((el) => Number(el.getAttribute('data-slice-sweep')))
-    );
-    sweeps.forEach((sweep) => {
-      expect(sweep).toBeGreaterThan(179.5);
-      expect(sweep).toBeLessThan(180.5);
-    });
-
-    const resultLabel = dialog.locator('p.text-lg.font-bold');
-    await expect(resultLabel).toBeVisible({ timeout: 9_000 });
-    await expect(resultLabel).toHaveText('Critical Success');
-    await waitForResultCardSettled(resultLabel);
+    const result = dialog.getByTestId('check-wheel-result');
+    await expect(result).toBeVisible({ timeout: 9_000 });
+    await expect(result).toContainText('Success');
+    await expect(result).toContainText('<The cast holds>');
+    await expect(dialog.getByTestId('check-wheel-outcome-disc')).toHaveCount(0);
+    await waitForResultCardSettled(result);
 
     await page.screenshot({
       path: '../docs/reviews/3807-shots/build-screen3-two-outcomes.png',
@@ -273,12 +305,7 @@ test.describe('#3807 outcome delivery + resolution wheel — fixture-backed evid
     const connections = await reachReadySession(page);
     await page.setViewportSize({ width: 400, height: 800 });
 
-    pushRoulette(connections[0], 'Persuade', [
-      { label: 'Critical Failure', weight: 2 },
-      { label: 'Failure', weight: 43 },
-      { label: 'Partial Success', weight: 33, selected: true },
-      { label: 'Success', weight: 22 },
-    ]);
+    pushRoulette(connections[0], THREE_OUTCOME_FRAME);
 
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();
@@ -291,10 +318,10 @@ test.describe('#3807 outcome delivery + resolution wheel — fixture-backed evid
 
     // And wait for the wheel to actually land, same as the desktop captures,
     // so the mobile shot shows the settled result card, not a mid-spin disc.
-    const resultLabel = dialog.locator('p.text-lg.font-bold');
-    await expect(resultLabel).toBeVisible({ timeout: 9_000 });
-    await expect(resultLabel).toHaveText('Partial Success');
-    await waitForResultCardSettled(resultLabel);
+    const result = dialog.getByTestId('check-wheel-result');
+    await expect(result).toBeVisible({ timeout: 20_000 });
+    await expect(result).toContainText('Failure');
+    await waitForResultCardSettled(result);
 
     const hasNoHorizontalScroll = await page.evaluate(
       () => document.documentElement.scrollWidth <= document.documentElement.clientWidth
@@ -340,19 +367,14 @@ test.describe('#3807 outcome delivery + resolution wheel — fixture-backed evid
     const connections = await reachReadySession(page);
     await expect(page.locator('html')).toHaveClass(/dark/);
 
-    pushRoulette(connections[0], 'Persuade', [
-      { label: 'Critical Failure', weight: 2 },
-      { label: 'Failure', weight: 43 },
-      { label: 'Partial Success', weight: 33, selected: true },
-      { label: 'Success', weight: 22 },
-    ]);
+    pushRoulette(connections[0], THREE_OUTCOME_FRAME);
 
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();
-    const resultLabel = dialog.locator('p.text-lg.font-bold');
-    await expect(resultLabel).toBeVisible({ timeout: 9_000 });
-    await expect(resultLabel).toHaveText('Partial Success');
-    await waitForResultCardSettled(resultLabel);
+    const result = dialog.getByTestId('check-wheel-result');
+    await expect(result).toBeVisible({ timeout: 20_000 });
+    await expect(result).toContainText('Failure');
+    await waitForResultCardSettled(result);
 
     await page.screenshot({
       path: '../docs/reviews/3807-shots/build-screen2-landed-dark.png',

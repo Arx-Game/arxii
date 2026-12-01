@@ -1,15 +1,24 @@
 import { describe, it, expect } from 'vitest';
 import { rouletteSlice, enqueueRoulette, dismissRoulette, requestSkip } from '../rouletteSlice';
-import type { RoulettePayload } from '@/components/roulette/types';
+import type { RoulettePayload } from '@/checks/types';
 
 const reducer = rouletteSlice.reducer;
 
 const createPayload = (name: string = 'Test Attack'): RoulettePayload => ({
-  template_name: name,
-  consequences: [
-    { label: 'You miss', tier_name: 'Failure', weight: 3, is_selected: false },
-    { label: 'You strike true', tier_name: 'Success', weight: 2, is_selected: true },
+  title: name,
+  roller_name: '<Roller>',
+  roller_sheet_id: 1,
+  check_name: '<Check>',
+  difficulty_word: null,
+  rank_gap: null,
+  levels: [
+    { success_level: -1, name: 'Failure', weight: 600, can_kill: false, outcomes: [] },
+    { success_level: 1, name: 'Success', weight: 400, can_kill: false, outcomes: [] },
   ],
+  landed_level: 1,
+  landed_outcome_index: null,
+  revealed_label: null,
+  discovery: null,
 });
 
 describe('rouletteSlice', () => {
@@ -50,8 +59,8 @@ describe('rouletteSlice', () => {
       state = reducer(state, enqueueRoulette(createPayload('Third')));
 
       expect(state.queue).toHaveLength(2);
-      expect(state.queue[0].template_name).toBe('Second');
-      expect(state.queue[1].template_name).toBe('Third');
+      expect(state.queue[0].title).toBe('Second');
+      expect(state.queue[1].title).toBe('Third');
     });
   });
 
@@ -72,9 +81,9 @@ describe('rouletteSlice', () => {
 
       const dismissed = reducer(state, dismissRoulette());
 
-      expect(dismissed.current?.template_name).toBe('Second');
+      expect(dismissed.current?.title).toBe('Second');
       expect(dismissed.queue).toHaveLength(1);
-      expect(dismissed.queue[0].template_name).toBe('Third');
+      expect(dismissed.queue[0].title).toBe('Third');
     });
 
     it('resets skipRequested on dismiss', () => {

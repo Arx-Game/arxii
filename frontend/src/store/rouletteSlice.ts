@@ -1,5 +1,5 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
-import type { RoulettePayload } from '@/components/roulette/types';
+import type { RoulettePayload } from '@/checks/types';
 
 interface RouletteState {
   current: RoulettePayload | null;
