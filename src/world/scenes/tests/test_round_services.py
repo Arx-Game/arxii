@@ -833,7 +833,8 @@ class SceneRoundOutcomeBroadcastTests(TestCase):
         ):
             resolve_scene_round(self.rnd)
         interaction = Interaction.objects.get(mode=InteractionMode.OUTCOME)
-        assert "Kira" in interaction.content
+        assert self.sheet.primary_persona.name in interaction.content
+        assert "Kira" not in interaction.content, "the character's key is never shown"
         assert "succeeds" in interaction.content
 
     def test_no_outcome_when_check_result_is_none(self):

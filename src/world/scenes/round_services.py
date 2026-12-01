@@ -929,6 +929,7 @@ def _resolve_scene_declarations(scene_round: SceneRound) -> None:
     again by the current-round filter; no extra cleanup is needed.
     """
     from world.scenes.interaction_services import broadcast_scene_outcome  # noqa: PLC0415
+    from world.scenes.services import persona_names_for_sheets  # noqa: PLC0415
 
     declarations = list(
         scene_round.action_declarations.filter(
@@ -947,12 +948,17 @@ def _resolve_scene_declarations(scene_round: SceneRound) -> None:
         )
         .order_by("participant__initiative_order", "declared_at", "pk")
     )
+    # The label is the outcome row's text and the roller's telnet line, so it is the face each
+    # character is wearing, never the character's own key.
+    persona_names = persona_names_for_sheets(
+        decl.participant.character_sheet_id for decl in declarations
+    )
     requests = [
         ChallengeResolutionRequest(
             character=decl.participant.character_sheet.character,
             challenge_instance=decl.challenge_instance,
             approach=decl.challenge_approach,
-            actor_label=decl.participant.character_sheet.character.db_key,
+            actor_label=persona_names[decl.participant.character_sheet_id],
         )
         for decl in declarations
     ]
