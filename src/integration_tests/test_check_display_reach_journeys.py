@@ -10,10 +10,11 @@ from unittest.mock import patch
 
 from django.test import tag
 
-from actions.factories import ConsequencePoolFactory
+from actions.factories import ConsequencePoolEntryFactory, ConsequencePoolFactory
 from actions.types import WeightedConsequence
 from integration_tests import test_standoff_ending_journeys as standoff_base
 from integration_tests.harness import JourneyCase
+from integration_tests.test_handling_your_things_journeys import held_item
 from world.checks.announce import announce_pool_roll
 from world.checks.consequence_resolution import (
     select_consequence,
@@ -31,6 +32,8 @@ from world.gm.factories import (
 )
 from world.magic.factories import SoulfrayConfigFactory
 from world.magic.services.soulfray import _soulfray_reveal
+from world.room_features.factories import TrapFactory
+from world.room_features.trap_services import check_room_traps_on_entry
 from world.scenes.action_constants import DifficultyChoice
 from world.scenes.constants import ScenePrivacyMode
 from world.scenes.factories import InteractionFactory, SceneFactory, SceneParticipationFactory
@@ -170,3 +173,126 @@ class TheGmsWordsAreTheChartNames(JourneyCase):
                 self.ravenna, "gm check Ysmay Tracking=daunting edge=a rope is rigged"
             )
         self.assertIn(" [edge -> Tough: a rope is rigged]", told)
+
+
+def check_lines_pushed_to(mailbox) -> list[dict]:
+    """The check lines of every feed row pushed to a watched object."""
+    lines: list[dict] = []
+    for _args, kwargs in mailbox.calls:
+        if "interaction" in kwargs:
+            lines.extend(kwargs["interaction"][1]["check_lines"])
+    return lines
+
+
+class _ARollThatCanKill(_Wheels):
+    """Kell and Hobb are in the Lantern during a scene; a pool's Failure result can kill."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        CheckSystemSetupFactory.create()
+        ResultChart.clear_cache()
+        self.addCleanup(ResultChart.clear_cache)
+        self.room = self.make_room("The Lantern")
+        self.kell = self.make_player("Kell", room=self.room)
+        self.hobb = self.make_player("Hobb", room=self.room)
+        self.watch(self.kell, self.hobb)
+        self.failure = CheckOutcome.objects.get(name="Failure")
+        self.check = CheckTypeFactory(name="<Nerve>")
+        self.pool = ConsequencePoolFactory()
+        ConsequencePoolEntryFactory(
+            pool=self.pool,
+            consequence=ConsequenceFactory(
+                outcome_tier=self.failure, label="<The fall>", character_loss=True
+            ),
+        )
+
+    def start_scene(self) -> None:
+        scene = SceneFactory(room=self.room, privacy_mode=ScenePrivacyMode.PUBLIC)
+        for player in (self.kell, self.hobb):
+            SceneParticipationFactory(scene=scene, account=self.account_of(player))
+
+    def assert_onlooker_saw_it(self) -> None:
+        (wheel,) = self.wheels_sent_to(self.hobb)
+        self.assertEqual(wheel["check_name"], "<Nerve>")
+        (line,) = check_lines_pushed_to(self.mailbox(self.hobb))
+        self.assertEqual(line["check_name"], "<Nerve>")
+        self.assertEqual(line["roller_name"], "Kell")
+
+
+@tag("regression")
+class ADisarmedTrapIsSeenByEveryoneInTheRoom(_ARollThatCanKill):
+    """Kell tries to disarm a trap whose failure can kill, with Hobb looking on."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.trap = TrapFactory(
+            room_profile__objectdb=self.room,
+            consequence_pool=self.pool,
+            disarm_check_type=self.check,
+            detect_check_type=self.check,
+        )
+
+    def disarm(self):
+        with self.captureOnCommitCallbacks(execute=True), force_check_outcome(self.failure):
+            return self.web(self.kell, "disarm_trap", trap_id=self.trap.pk)
+
+    def test_the_wheel_and_the_line_reach_the_onlooker(self) -> None:
+        """Regression for #5373. The wheel went to the roller alone and no line was stored."""
+        self.start_scene()
+        self.disarm()
+        self.assert_onlooker_saw_it()
+
+    def test_with_no_scene_the_roller_is_given_the_line_in_the_answer(self) -> None:
+        """Regression for #5373. A disarm outside any scene told the roller no line."""
+        told = self.disarm()
+        self.assertIn("[<Nerve>] Kell: Failure.", told.detail.message)
+        self.assertEqual(len(self.wheels_sent_to(self.kell)), 1)
+
+
+@tag("regression")
+class AHiddenTrapSprungOnEntryIsSeenByEveryoneInTheRoom(_ARollThatCanKill):
+    """Kell walks into a hidden trap whose failure can kill, with Hobb already there."""
+
+    def test_the_wheel_and_the_line_reach_the_onlooker(self) -> None:
+        """Regression for #5373. The wheel went to the roller alone and no line was stored."""
+        self.start_scene()
+        TrapFactory(
+            room_profile__objectdb=self.room,
+            consequence_pool=self.pool,
+            detect_check_type=self.check,
+        )
+        with self.captureOnCommitCallbacks(execute=True), force_check_outcome(self.failure):
+            check_room_traps_on_entry(self.kell, self.room)
+        self.assert_onlooker_saw_it()
+
+
+@tag("regression")
+class AnItemUsedInARoomIsSeenByEveryoneThere(_ARollThatCanKill):
+    """Kell drinks a draught whose use rolls a check that can kill, with Hobb looking on."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        held_item(
+            self.kell,
+            "Doubtful Draught",
+            is_consumable=True,
+            max_charges=1,
+            charges=1,
+            on_use_pool=self.pool,
+            on_use_check_type=self.check,
+            on_use_difficulty_level=1,
+        )
+
+    def drink(self) -> str:
+        with self.captureOnCommitCallbacks(execute=True), force_check_outcome(self.failure):
+            return self.telnet(self.kell, "use Doubtful Draught")
+
+    def test_the_wheel_and_the_line_reach_the_onlooker(self) -> None:
+        """Regression for #5373. The wheel went to the roller alone and no line was stored."""
+        self.start_scene()
+        self.drink()
+        self.assert_onlooker_saw_it()
+
+    def test_with_no_scene_the_roller_is_told_the_line(self) -> None:
+        """Regression for #5373. A draught drunk outside any scene told the roller no line."""
+        self.assertIn("[<Nerve>] Kell: Failure.", self.drink())
