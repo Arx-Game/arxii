@@ -32,6 +32,7 @@ from dataclasses import dataclass
 import math
 from typing import TYPE_CHECKING
 
+from core.table_cache import cached_table_rows
 from world.checks.modifier_values import (
     BaselineTable,
     TierTable,
@@ -159,12 +160,16 @@ def load_ranks(
     ranks above where her level alone would, so the ladder runs past the top baseline level,
     evenly spaced at that level's width, until it holds the top level's baseline plus its tier
     bonus (#5093). A rank above the highest ``CheckRank`` row has no authored name and reads
-    "Rank N". Three queries; one when no ranks are authored. A caller that already loaded the
-    baseline and tier rows (the tuning dashboard's Scaling settings panel) passes them so they
-    load once. Raises ``ModifierConfigError`` when ranks exist but no baseline row sits at or
-    below one.
+    "Rank N". The rank, baseline and tier rows are cached until written
+    (``core.table_cache``). A caller that already loaded the baseline and tier rows (the
+    tuning dashboard's Scaling settings panel) passes them. Raises ``ModifierConfigError``
+    when ranks exist but no baseline row sits at or below one.
     """
-    rows = list(CheckRank.objects.order_by("rank").values_list("rank", "name"))
+    rows = cached_table_rows(
+        CheckRank,
+        None,
+        lambda: CheckRank.objects.order_by("rank").values_list("rank", "name"),
+    )
     if not rows:
         return []
     baselines = load_baselines() if baselines is None else baselines

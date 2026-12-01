@@ -18,6 +18,7 @@ from django.utils.functional import cached_property
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
+from core.table_cache import TableCachedModel
 from world.contributors.models import CreditedContent
 from world.roster.models import RosterTenure
 
@@ -511,7 +512,7 @@ class PointConversionRange(NaturalKeyMixin, SharedMemoryModel):
         return total_points
 
 
-class CheckRank(NaturalKeyMixin, SharedMemoryModel):
+class CheckRank(NaturalKeyMixin, TableCachedModel, SharedMemoryModel):
     """
     A named rank of the check ladder (#5093: a rank means the level someone acts at).
 
