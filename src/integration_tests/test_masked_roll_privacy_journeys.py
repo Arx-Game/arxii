@@ -65,6 +65,20 @@ class AMaskedRollListedByAnotherPlayer(JourneyCase):
         rows = self.listed_by(self.hobb, character=self.kell.sheet_data.pk)
         self.assertEqual(rows, [])
 
+    def test_a_check_owned_by_her_character_is_named_by_its_category(self) -> None:
+        """Regression for #5373."""
+        sheet = self.kell.sheet_data
+        owned = CheckTypeFactory(name=f"Magic Check - sheet {sheet.pk}", owner_sheet=sheet)
+        pose = InteractionFactory(persona=sheet.active_persona, scene=self.scene)
+        record_consequence_outcome(
+            sheet, owned, None, None, ModifierBreakdown(), action_interaction=pose
+        )
+
+        names = {row["check_name"] for row in self.listed_by(self.hobb)}
+
+        self.assertIn(owned.category.name, names)
+        self.assertFalse(any(str(sheet.pk) in name for name in names), names)
+
     def test_kell_lists_her_own_rolls_by_her_character(self) -> None:
         (row,) = self.listed_by(self.kell, character=self.kell.sheet_data.pk)
         self.assertEqual(row["outcome_id"], self.roll.pk)
