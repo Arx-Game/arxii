@@ -280,6 +280,25 @@ describe('CheckWheel', () => {
     });
   });
 
+  it('does not open another roller wheel when other people rolls are switched off', () => {
+    savePlayPreferences({ ...DEFAULT_PLAY_PREFERENCES, showOthersRolls: false });
+    renderWheels(wheel({ title: '<Theirs>', roller_persona_id: 8 }));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('opens the next wheel that is the viewer own after dropping a hidden one', () => {
+    savePlayPreferences({ ...DEFAULT_PLAY_PREFERENCES, showOthersRolls: false });
+    mockViewerPersonaIds.mockReturnValue(new Set([7]));
+    renderWheels(
+      wheel({ title: '<Theirs>', roller_persona_id: 8 }),
+      wheel({ title: '<Mine>', roller_persona_id: 7 })
+    );
+
+    expect(screen.getByText('<Mara> · <Mine>')).toBeInTheDocument();
+    expect(screen.queryByText('<Mara> · <Theirs>')).not.toBeInTheDocument();
+  });
+
   it('opens the next queued wheel after the first is dismissed', () => {
     savePlayPreferences({ ...DEFAULT_PLAY_PREFERENCES, wheelAnimation: false });
     renderWheels(wheel({ title: '<First>' }), wheel({ title: '<Second>' }));
