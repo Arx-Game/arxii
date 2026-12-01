@@ -671,7 +671,12 @@ export function ActionPanel({ sceneId }: Props) {
             <Swords className="h-5 w-5" />
           </Button>
         </PopoverTrigger>
-        <PopoverContent side="top" align="end" className="w-80">
+        <PopoverContent
+          side="top"
+          align="end"
+          collisionPadding={8}
+          className="max-h-[var(--radix-popover-content-available-height)] w-80 max-w-[calc(100vw-1rem)] overflow-y-auto"
+        >
           <div className="space-y-4">
             <h3 className="text-sm font-semibold">Actions</h3>
 
