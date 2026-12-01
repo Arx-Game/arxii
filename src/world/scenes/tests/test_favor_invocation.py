@@ -12,13 +12,14 @@ from __future__ import annotations
 from unittest.mock import patch
 
 from django.core.exceptions import ValidationError
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from actions.definitions.scene_checks import SceneSelfCheckAction
 from actions.factories import ActionTemplateFactory
 from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
+from world.checks.outcome_models import ConsequenceOutcome
 from world.checks.types import CheckResult
 from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 from world.scenes.action_constants import ActionRequestStatus, ConsentDecision, DifficultyChoice
@@ -147,6 +148,24 @@ class SelfCheckInvocationTests(SceneInvocationBase):
         self.assertFalse(any("+5" in line for line in lines))
         row = FavorInvocation.objects.get(character_sheet=self.sheet)
         self.assertEqual((row.scene, row.bonus), (self.scene, 5))
+
+    @tag("regression")
+    def test_the_invocations_outcome_row_carries_its_roll(self) -> None:
+        """Regression for #5373. The invocation's roll wrote a feed row and recorded nothing,
+        so the row had no check line."""
+        recorder = _RollRecorder([self.partial, self.success])
+
+        self._self_check(recorder, invoke_being_id=self.being.pk)
+
+        row = Interaction.objects.get(
+            mode=InteractionMode.OUTCOME, content__contains="invocation: Partial Success"
+        )
+        recorded = ConsequenceOutcome.objects.get(action_interaction=row)
+        self.assertEqual(recorded.check_type, self.invocation_type)
+        self.assertEqual(recorded.outcome, self.partial)
+        self.assertEqual(
+            [line.outcome for line in row.cached_action_check_outcomes], [self.partial]
+        )
 
     def test_secret_faith_room_line_omits_player_line(self) -> None:
         self._make_secret_faith()
