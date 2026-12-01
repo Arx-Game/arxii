@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 import logging
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Literal, cast
 
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import DatabaseError, transaction
@@ -126,7 +126,10 @@ def can_act(character_sheet: CharacterSheet | None) -> bool:
         return True
     # The natural-key index serves a repeat lookup from memory; a save of the row evicts it.
     try:
-        awareness = CapabilityType.objects.get_by_natural_key(FoundationalCapability.AWARENESS)
+        awareness = cast(
+            "CapabilityType",
+            CapabilityType.objects.get_by_natural_key(FoundationalCapability.AWARENESS),
+        )
     except CapabilityType.DoesNotExist:
         return True
     return get_effective_capability_value(character_sheet, awareness) > 0
