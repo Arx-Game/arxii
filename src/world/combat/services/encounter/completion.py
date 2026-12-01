@@ -25,6 +25,7 @@ from world.scenes.constants import RoundStatus
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
+    from world.combat.types import AftermathRoll
 
 
 def cleanup_completed_encounter(encounter: CombatEncounter) -> None:
@@ -246,8 +247,9 @@ def complete_encounter(encounter: CombatEncounter, *, outcome: EncounterOutcome)
 
     interaction = _svc._broadcast_encounter_outcome(encounter, outcome)  # noqa: SLF001 (test patch seam)
 
+    aftermath_rolls: dict[int, AftermathRoll] = {}
     if outcome != EncounterOutcome.ABANDONED:
-        _apply_aftermath_rules(encounter, outcome, interaction)
+        aftermath_rolls = _apply_aftermath_rules(encounter, outcome, interaction)
         _apply_opponent_aftermath_pools(encounter, outcome)
         _resolve_companion_defeats(encounter)
         _increment_completion_counters(encounter, outcome)
@@ -274,7 +276,7 @@ def complete_encounter(encounter: CombatEncounter, *, outcome: EncounterOutcome)
 
     from world.combat.aftermath import deliver_aftermath_digests  # noqa: PLC0415
 
-    deliver_aftermath_digests(encounter, won_over=won_over)
+    deliver_aftermath_digests(encounter, won_over=won_over, rolls=aftermath_rolls)
 
 
 def _hand_off_acute_peril_to_scene_round(encounter: CombatEncounter) -> None:

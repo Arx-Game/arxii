@@ -9,13 +9,15 @@ from datetime import datetime
 from typing import TYPE_CHECKING, cast
 
 from world.combat.constants import AFTERMATH_ATTRIBUTION_WINDOW, EncounterOutcome, ParticipantStatus
-from world.combat.types import AftermathDigest, WonOverRow, WonOverSnapshot
+from world.combat.types import AftermathDigest, AftermathRoll, WonOverRow, WonOverSnapshot
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
 
     from world.character_sheets.models import CharacterSheet
+    from world.checks.outcome_models import ConsequenceOutcome
     from world.combat.models import CombatEncounter, CombatParticipant
+    from world.scenes.models import Interaction
     from world.stories.constants import BeatOutcome
     from world.stories.models import BeatCompletion
 
@@ -53,6 +55,7 @@ def build_aftermath_digest(
     participant: CombatParticipant,
     *,
     won_over: WonOverSnapshot | None = None,
+    rolled: AftermathRoll | None = None,
 ) -> AftermathDigest:
     """Assemble what this encounter changed for this participant.
 
@@ -67,6 +70,10 @@ def build_aftermath_digest(
 
     ``won_over`` is the snapshot ``complete_encounter`` took before cleanup deleted
     the ephemeral bodies (#4091); without it the rows are read live.
+
+    ``rolled`` is the participant's aftermath roll when the digest is built before that roll
+    is recorded (``deliver_aftermath_digests`` records it against the digest row it is about
+    to write): the consequence it drew stands in for the stored row.
     """
     from django.db.models import Q  # noqa: PLC0415
 
@@ -100,7 +107,9 @@ def build_aftermath_digest(
             pool_id__in=rule_pools,
         )
     consequence = (
-        ConsequenceOutcome.objects.filter(
+        _rolled_consequence(rolled)
+        if rolled is not None
+        else ConsequenceOutcome.objects.filter(
             anchored,
             character=sheet,
             created_at__gte=start,
@@ -188,6 +197,23 @@ def build_aftermath_digest(
     )
 
 
+def _rolled_consequence(rolled: AftermathRoll) -> ConsequenceOutcome | None:
+    """The consequence a not-yet-recorded aftermath roll drew, as the digest reads it.
+
+    An unsaved ``ConsequenceOutcome`` that holds only the selected consequence; None when the
+    roll drew no authored row (its tier had none), as a stored roll's digest would read.
+    """
+    from actions.types import WeightedConsequence  # noqa: PLC0415
+    from world.checks.outcome_models import ConsequenceOutcome  # noqa: PLC0415
+
+    selected = rolled.pending.selected_consequence
+    if isinstance(selected, WeightedConsequence):
+        selected = selected.consequence
+    if selected.pk is None:
+        return None
+    return ConsequenceOutcome(selected_consequence=selected)
+
+
 def _objective_branch_lines(digest: AftermathDigest) -> list[str]:
     """Render authored objective branch summaries without exposing source rows."""
     if digest.objective is None:
@@ -270,15 +296,25 @@ def render_aftermath_digest(digest: AftermathDigest, *, include_secret_beat: boo
 
 
 def deliver_aftermath_digests(
-    encounter: CombatEncounter, *, won_over: WonOverSnapshot | None = None
+    encounter: CombatEncounter,
+    *,
+    won_over: WonOverSnapshot | None = None,
+    rolls: Mapping[int, AftermathRoll] | None = None,
 ) -> None:
     """One private Narrator OUTCOME interaction per ACTIVE or FLED participant, pushed
     to that character only, plus the same text to its telnet sessions
     (``send_text_to_non_web``; a web session reads the row). REMOVED rows
     get nothing. ``won_over`` is the pre-cleanup snapshot (see ``build_aftermath_digest``).
+
+    ``rolls`` holds each fighter's aftermath roll by sheet pk, drawn by
+    ``complete_encounter`` but not yet recorded. The roll is recorded against the fighter's
+    own digest row before it is pushed, so its check line arrives with the digest live, is
+    on the row on a refetch, and telnet reads its line ahead of the digest text. In a scene
+    that keeps nothing the row is not stored and the line is pushed with it.
     """
     from world.combat.models import CombatParticipant  # noqa: PLC0415
     from world.combat.narrator import get_or_create_narrator_persona  # noqa: PLC0415
+    from world.mechanics.reactions import tell_recorded_rolls_to_non_web  # noqa: PLC0415
     from world.scenes.constants import InteractionMode, InteractionVisibility  # noqa: PLC0415
     from world.scenes.interaction_services import (  # noqa: PLC0415
         _build_interaction_payload,
@@ -287,6 +323,8 @@ def deliver_aftermath_digests(
         send_text_to_non_web,
     )
     from world.scenes.models import Persona  # noqa: PLC0415
+
+    rolls = rolls or {}
 
     participants = CombatParticipant.objects.filter(
         encounter=encounter,
@@ -299,7 +337,8 @@ def deliver_aftermath_digests(
         if character is None:
             continue
 
-        digest = build_aftermath_digest(encounter, participant, won_over=won_over)
+        rolled = rolls.get(sheet.pk)
+        digest = build_aftermath_digest(encounter, participant, won_over=won_over, rolled=rolled)
         text = render_aftermath_digest(digest, include_secret_beat=False)
 
         try:
@@ -317,6 +356,8 @@ def deliver_aftermath_digests(
                 receivers=[persona],
                 visibility=InteractionVisibility.PERCEIVED_ONLY,
             )
+            if rolled is not None:
+                _record_aftermath_roll(sheet, rolled, interaction)
             payload = _build_interaction_payload(
                 interaction_id=interaction.pk,
                 persona=narrator,
@@ -328,8 +369,29 @@ def deliver_aftermath_digests(
                 interaction=interaction,
             )
             _send_to_objects([character], payload)
-            # The web reads the pushed row; only telnet needs the digest as text.
+            # The web reads the pushed row; only telnet needs the digest as text, after the
+            # line of the roll it holds.
+            tell_recorded_rolls_to_non_web(interaction, location=character.location, immediate=True)
             send_text_to_non_web(character, text)
         else:
             # No row to push without a persona, so every session gets the text.
             character.msg(text)  # noqa: MSG_BESIDE_PUSH
+
+
+def _record_aftermath_roll(
+    sheet: CharacterSheet, rolled: AftermathRoll, interaction: Interaction
+) -> None:
+    """Record a fighter's aftermath roll against their own digest row."""
+    from world.combat.services.declarations.social_check import (  # noqa: PLC0415
+        _record_combat_consequence,
+    )
+
+    _record_combat_consequence(
+        sheet,
+        rolled.check_type,
+        rolled.pool,
+        rolled.pending,
+        rolled.breakdown,
+        interaction=interaction,
+        summary=rolled.summary,
+    )
