@@ -104,6 +104,21 @@ def _discovery_payload(consequence_id: int | None) -> dict | None:
     return {"name": str(effect.condition_template.name), "found_by": str(persona.name)}
 
 
+def _row_levels(
+    rows_by_level: dict[int, list[WeightedConsequence]],
+) -> tuple[dict[int, int], dict[int, str]]:
+    """``(weights, names)`` for a wheel with no roll: one level per success level that has
+    rows, weighted by the sum of its rows' weights in thousandths of the wheel, each at
+    least 1."""
+    totals = {level: sum(row.weight for row in rows) for level, rows in rows_by_level.items()}
+    whole = sum(totals.values()) or 1
+    weights = {
+        level: max(1, round(total * _WHEEL_SCALE / whole)) for level, total in totals.items()
+    }
+    names = {level: str(rows[0].outcome_tier.name) for level, rows in rows_by_level.items()}
+    return weights, names
+
+
 def _wheel_levels(
     check_result: CheckResult | None,
     rows_by_level: dict[int, list[WeightedConsequence]],
@@ -113,6 +128,8 @@ def _wheel_levels(
     """One entry per success level of the wheel, best first, each with its lower wheel."""
     weights: dict[int, int] = {}
     names: dict[int, str] = {}
+    if check_result is None:
+        weights, names = _row_levels(rows_by_level)
     for outcome, weight in _chart_bands(check_result):
         level = int(outcome.success_level)
         names.setdefault(level, str(outcome.name))
@@ -190,7 +207,8 @@ def build_wheel_payload(  # noqa: PLR0913 - the wheel's fields are explicit
     thousandths from the chart's bands. Each level's lower wheel is the outcomes in
     ``rows`` at that level, as passed in; a row in ``hidden_ids`` has no label. The wheel
     lands on ``landed_outcome``. When no band holds that level it is appended as a level of
-    weight 1. With no check result the payload holds one level of weight 1000.
+    weight 1. With no check result there is no chart: the levels are those that have rows,
+    each weighted by its rows' weights. With neither, the landed level alone is weight 1000.
 
     ``roller`` is the face the roll was made under. The payload carries its id and name and
     never the roller's character sheet id, which would tie a mask to the same character's

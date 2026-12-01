@@ -492,6 +492,7 @@ def _emit_candidate_roulette(
     the chosen row's outcome. It reaches the roller alone.
     """
     from actions.types import WeightedConsequence  # noqa: PLC0415
+    from world.checks.display import hidden_consequence_ids  # noqa: PLC0415
 
     rows: list[WeightedConsequence] = []
     selected: WeightedConsequence | None = None
@@ -515,6 +516,7 @@ def _emit_candidate_roulette(
         rows=rows,
         selected=selected,
         landed_outcome=selected.outcome_tier,
+        hidden_ids=hidden_consequence_ids(rows),
         roller=character,
         location=character.location,
     )
