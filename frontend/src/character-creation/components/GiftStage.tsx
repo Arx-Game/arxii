@@ -16,8 +16,9 @@
  */
 
 import { HelpWord } from '@/help/HelpWord';
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useForm } from 'react-hook-form';
+import { useStageFormSave } from '../useStageFormSave';
 import type { ReactNode } from 'react';
 import { useDraftDistinctions } from '@/hooks/useDistinctions';
 import type { DraftDistinctionEntry } from '@/types/distinctions';
@@ -367,41 +368,15 @@ export function GiftStage({ draft, onRegisterBeforeLeave }: GiftStageProps) {
     });
   };
 
-  const { register, getValues, reset, formState } = useForm<GiftFormValues>({
+  const form = useForm<GiftFormValues>({
     defaultValues: {
       anima_ritual_name: draftData.anima_ritual_name ?? '',
       motif_description: draftData.motif_description ?? '',
       glimpse_story: draftData.glimpse_story ?? '',
     },
   });
-
-  const saveFormFields = useCallback<BeforeLeave>(
-    async (options) => {
-      if (!formState.isDirty) return true;
-      try {
-        await updateDraft.mutateAsync({
-          draftId: draft.id,
-          data: {
-            draft_data: {
-              ...getValues(),
-            },
-          },
-        });
-        // Clear isDirty so the next field left does not resend unchanged values.
-        reset(getValues());
-        return true;
-      } catch {
-        if (options?.quiet) return false;
-        return window.confirm('Failed to save. Discard changes and continue?');
-      }
-    },
-    [draft.id, updateDraft, formState.isDirty, getValues, reset]
-  );
-
-  useEffect(() => {
-    if (!onRegisterBeforeLeave) return;
-    return onRegisterBeforeLeave(saveFormFields) ?? undefined;
-  }, [onRegisterBeforeLeave, saveFormFields]);
+  const { register } = form;
+  useStageFormSave<GiftFormValues>(draft.id, form, onRegisterBeforeLeave);
 
   const rail = (
     <>

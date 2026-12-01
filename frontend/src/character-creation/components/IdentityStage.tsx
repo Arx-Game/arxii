@@ -18,8 +18,8 @@
  */
 
 import { HelpWord } from '@/help/HelpWord';
-import { useCallback, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
+import { useStageFormSave } from '../useStageFormSave';
 import { ChapterLeaf, Field, Marginalia, Note, RecordRail, stageEyebrow } from '../folio';
 import { useCGExplanations, useDraftOffers, useUpdateDraft, useWorshippedBeings } from '../queries';
 import type { BeforeLeave, CharacterDraft } from '../types';
@@ -62,44 +62,14 @@ export function IdentityStage({ draft, onRegisterBeforeLeave }: IdentityStagePro
     });
   };
 
-  const { register, getValues, reset, formState } = useForm<IdentityFormValues>({
+  const form = useForm<IdentityFormValues>({
     defaultValues: {
       concept: draftData.concept ?? '',
       quote: draftData.quote ?? '',
     },
   });
-
-  const saveFields = useCallback<BeforeLeave>(
-    async (options) => {
-      if (!formState.isDirty) return true;
-
-      try {
-        await updateDraft.mutateAsync({
-          draftId: draft.id,
-          data: {
-            draft_data: {
-              ...getValues(),
-            },
-          },
-        });
-        // Clear isDirty so a re-registered save doesn't resend unchanged values.
-        reset(getValues());
-        return true;
-      } catch {
-        if (options?.quiet) return false;
-        return window.confirm('Failed to save. Discard changes and continue?');
-      }
-    },
-    [draft.id, updateDraft, formState.isDirty, getValues, reset]
-  );
-
-  useEffect(() => {
-    if (!onRegisterBeforeLeave) return;
-    // Return the unregister as cleanup (2026-07 audit): without it, an
-    // unmounted stage's save closure stayed registered and re-fired on every
-    // later navigation, PATCHing stale values over newer edits.
-    return onRegisterBeforeLeave(saveFields) ?? undefined;
-  }, [onRegisterBeforeLeave, saveFields]);
+  const { register } = form;
+  useStageFormSave<IdentityFormValues>(draft.id, form, onRegisterBeforeLeave);
 
   // The first name is asked on the Origin leaf (#4874); this stage shows how it renders.
   const fullNamePreview = draftFullName(draft, '');

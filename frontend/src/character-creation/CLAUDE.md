@@ -632,7 +632,8 @@ the server sets it.
 
 ## What is typed is saved when its field is left (#5369)
 
-Gift, Appearance, Identity and Final Touches each register one save with the page
+Gift, Appearance, Identity and Final Touches each register one save with the page (Gift
+and Identity through `useStageFormSave`, which holds the save they share)
 (`BeforeLeave` in `types.ts`, through `onRegisterBeforeLeave`). The page runs it before
 the stage changes and, quietly, whenever an input, textarea or select on the stage loses
 focus (`handleFieldBlur` on `.chapter-column`), so a reload keeps what was typed. A quiet
