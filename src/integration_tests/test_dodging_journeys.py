@@ -251,7 +251,9 @@ class _TheCellar(JourneyCase):
         return spawn_from_creature_template(self.encounter, template, position=at)
 
     def resolve(self, roll: RecordingRoll) -> None:
-        technique_roll = make_check_result(self.technique_level)
+        technique_roll = make_check_result(
+            self.technique_level, check_type=self.blink_step.action_template.check_type
+        )
         with patch(
             "world.combat.services.movement_use.roll_technique", return_value=technique_roll
         ):
@@ -303,6 +305,25 @@ class DodgingAutomatically(_TheCellar):
             [("Dodge (Blink Step: roll +1, strength 4, 2 anima)", "bonus")],
         )
         self.assertEqual(row["roll_breakdown"]["lines"], [])
+
+    def test_the_dodge_roll_is_a_line_of_its_own_and_the_label_has_no_bare_level(self) -> None:
+        """Regression for #5373. The label printed the roll as "roll +1" and no line carried it."""
+        self.blade("Archer", at=self.gallery)
+
+        self.resolve(RecordingRoll(2))
+
+        response = self.api(self.account_of(self.ondrelle)).get(
+            "/api/checks/consequence-outcomes/",
+            {"character": self.ondrelle.sheet_data.pk, "encounter": self.encounter.pk},
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        rows = {row["check_name"]: row for row in response.json()["results"]}
+        self.assertEqual(set(rows), {"Evade", "Blink Cast"})
+        self.assertEqual(rows["Blink Cast"]["success_level_name"], "<result at 1>")
+        self.assertEqual(
+            [line["label"] for line in rows["Evade"]["modifiers"]],
+            ["Dodge (Blink Step: strength 4, 2 anima)"],
+        )
 
     def test_a_failed_technique_roll_still_pays_and_dodges_in_place(self) -> None:
         self.web(self.ondrelle, "combat_dodge", position_id=self.gallery.pk)
