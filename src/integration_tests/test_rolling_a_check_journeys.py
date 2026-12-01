@@ -31,6 +31,7 @@ from integration_tests.harness import JourneyCase, Mailbox
 from world.checks.constants import ModifierSize
 from world.checks.factories import CheckTypeFactory
 from world.checks.models import CheckCall
+from world.classes.factories import CharacterClassLevelFactory
 from world.conditions.factories import (
     ConditionCheckModifierFactory,
     ConditionInstanceFactory,
@@ -412,6 +413,23 @@ class AGmCallsForACheckInAStoryScene(_TheTable):
         for name, roller in self.rollers.items():
             card = self.card_for(roller, self.scene)
             self.assertEqual((card["difficulty_word"], card["rank_gap"]), at_four[name], name)
+
+    def test_the_preview_lists_each_rollers_own_level_under_a_story_level(self) -> None:
+        """Regression for #5373."""
+        own_levels = {"Ysmay": 3, "Hobb": 1, "Maren": 8}
+        for name, level in own_levels.items():
+            CharacterClassLevelFactory(
+                character=self.rollers[name].sheet_data, level=level, is_primary=True
+            )
+        self.run_beat_at(4)
+
+        preview = self.preview()
+
+        by_sheet = {row["sheet_id"]: row["level"] for row in preview["rollers"]}
+        self.assertEqual(preview["story_level"], 4)
+        self.assertEqual(
+            {name: by_sheet[self.rollers[name].sheet_data.pk] for name in own_levels}, own_levels
+        )
 
     def test_with_no_story_beat_each_roller_is_measured_from_their_own_level(self) -> None:
         self.run_beat_at(None)
