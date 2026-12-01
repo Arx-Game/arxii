@@ -57,6 +57,7 @@ from world.mechanics.models import (
     ChallengeApproach,
     ChallengeInstance,
     ChallengeTemplate,
+    ChallengeTemplateProperty,
     CharacterModifier,
     ModifierCategory,
     ModifierSource,
@@ -1898,10 +1899,12 @@ def get_available_actions(
         )
         .select_related("template", "target_object")
         .prefetch_related(
-            Prefetch(
-                "template__properties",
-                queryset=Property.objects.all(),
-                to_attr="cached_properties",
+            # The through rows, not the Property rows: Property is identity-mapped, so
+            # prefetching the M2M puts one shared Property under every template that has
+            # it and only the last template keeps it (#5373).
+            Prefetch(  # noqa: PREFETCH_STRING - read back as .all(); no to_attr on a template
+                "template__challenge_template_properties",
+                queryset=ChallengeTemplateProperty.objects.all(),
             ),
             Prefetch(
                 "template__approaches",
@@ -1928,7 +1931,9 @@ def get_available_actions(
     tables = load_difficulty_tables() if instances else None
     for ci in instances:
         template = ci.template
-        challenge_property_ids = {p.id for p in template.cached_properties}
+        challenge_property_ids = {
+            row.property_id for row in template.challenge_template_properties.all()
+        }
         _match_approaches(
             character, ci, template, challenge_property_ids, cap_id_to_sources, actions, tables
         )
