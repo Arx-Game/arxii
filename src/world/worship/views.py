@@ -91,6 +91,7 @@ class WorshippedBeingViewSet(ReadOnlyModelViewSet):
         invocation check is with each ease; plus the bonus each outcome gives.
         """
         from world.roster.services.selection import character_for_request  # noqa: PLC0415
+        from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
         from world.worship.invocation_services import (  # noqa: PLC0415
             invocation_bonus_table,
             invocation_options,
@@ -101,8 +102,10 @@ class WorshippedBeingViewSet(ReadOnlyModelViewSet):
         sheet = character.character_sheet if character is not None else None
         if sheet is None:
             raise ValidationError({"detail": "Select a character first."})
+        # The cards read the scene the invocation would roll in: the one where she stands.
+        scene = get_active_scene(character.location)
         picker = InvocationPicker(
-            beings=invocation_options(sheet), bonuses=invocation_bonus_table()
+            beings=invocation_options(sheet, scene=scene), bonuses=invocation_bonus_table()
         )
         return Response(InvocationOptionsSerializer(picker).data)
 

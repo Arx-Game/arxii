@@ -168,6 +168,7 @@ class CmdInvoke(ArxCommand):
     action = None
 
     def func(self) -> None:
+        from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
         from world.worship.invocation_services import (  # noqa: PLC0415
             find_being_to_invoke,
             invocation_bonus_table,
@@ -178,7 +179,7 @@ class CmdInvoke(ArxCommand):
         if sheet is None:
             self.msg("You have no character sheet.")
             return
-        options = invocation_options(sheet)
+        options = invocation_options(sheet, scene=get_active_scene(self.caller.location))
         name = (self.args or "").strip()
         if name:
             being = find_being_to_invoke(sheet, name)
