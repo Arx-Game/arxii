@@ -134,7 +134,7 @@ function ProposeCheckForm({
 interface SelfCheckPanelProps {
   className?: string;
   /** The scene the roll is made in; the card measures the roller from that scene's level. */
-  sceneId?: number;
+  sceneId: number;
 }
 
 export function SelfCheckPanel({ className, sceneId }: SelfCheckPanelProps) {

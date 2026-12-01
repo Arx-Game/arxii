@@ -407,7 +407,7 @@ export function SceneDetailPage() {
       )}
       {isActive && (
         <div className="mt-2">
-          <SelfCheckPanel />
+          <SelfCheckPanel sceneId={sceneIdNum} />
         </div>
       )}
       {/* #5124 Your resonances: what is kindled here, how strongly and why. */}

@@ -35,7 +35,7 @@ vi.mock('@/checks/queries', () => ({
 import { SelfCheckPanel } from './SelfCheckPanel';
 
 test('the difficulty select lists the server words and submits their keys', () => {
-  render(<SelfCheckPanel />);
+  render(<SelfCheckPanel sceneId={1} />);
 
   const options = within(screen.getByLabelText('Difficulty')).getAllByRole('option');
   expect(options.map((o) => o.textContent)).toEqual(['<Even>', '<Steep>']);
