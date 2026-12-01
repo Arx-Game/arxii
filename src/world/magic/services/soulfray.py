@@ -668,7 +668,7 @@ def _fire_stage_consequence_pool(  # noqa: PLR0913 - the stage, its config, the 
         consequences=all_consequences,
         selected=pending.selected_consequence,
     )
-    return resilience_check, (applied[0] if applied else None), reveal
+    return pending.check_result, (applied[0] if applied else None), reveal
 
 
 def _soulfray_reveal(
