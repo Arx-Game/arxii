@@ -9,6 +9,7 @@
  */
 
 import type { components } from '@/generated/api';
+import type { RollBreakdown } from '@/combat/components/RollBreakdownCard';
 
 export { DIFFICULTY_BANDS } from '@/gm-adjudication/types';
 export type { DifficultyBand } from '@/gm-adjudication/types';
@@ -28,8 +29,9 @@ export interface CheckCallTargetEntry {
   id: number;
   call_id: number;
   check_type_name: string;
-  band: string;
-  band_label: string;
+  check_card: CheckCardData;
+  // Removed when the prompt card moves to the check card.
+  band_label?: string;
   caller_display_name: string;
   scene_id: number | null;
   created_at: string;
@@ -137,4 +139,12 @@ export interface CheckCallPreview {
     difficulty_word: string | null;
     rank_gap: number | null;
   }[];
+}
+
+/** GET /api/checks/consequence-outcomes/<id>/: one roll as its roller reads it. */
+export interface CheckOutcomeDetail {
+  id: number;
+  /** Empty for everyone but the roller and staff. */
+  modifiers: CheckCardModifier[];
+  roll_breakdown: RollBreakdown | null;
 }

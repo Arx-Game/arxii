@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as evenniaApi from '@/evennia_replacements/api';
 import { CheckModifiers } from './CheckModifiers';
-import type { CheckOutcomeDetail } from './api';
+import type { CheckOutcomeDetail } from './types';
 
 vi.mock('@/evennia_replacements/api', () => ({
   apiFetch: vi.fn(),

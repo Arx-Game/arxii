@@ -6,12 +6,11 @@
  */
 
 import { apiFetch } from '@/evennia_replacements/api';
-import type { RollBreakdown } from '@/combat/components/RollBreakdownCard';
 import type {
   CheckCallPreview,
   CheckCallTargetEntry,
   CheckCardData,
-  CheckCardModifier,
+  CheckOutcomeDetail,
   GMWord,
   PlayerCheckTypeEntry,
 } from './types';
@@ -61,14 +60,6 @@ export interface CheckCallPreviewParams {
   difficulty: string;
   scene?: number;
   targets: number[];
-}
-
-/** GET /api/checks/consequence-outcomes/<id>/: one roll as its roller reads it. */
-export interface CheckOutcomeDetail {
-  id: number;
-  /** Empty for everyone but the roller and staff. */
-  modifiers: CheckCardModifier[];
-  roll_breakdown: RollBreakdown | null;
 }
 
 /** GET /api/checks/card/: what a roll can do before it is made. */
