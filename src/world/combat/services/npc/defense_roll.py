@@ -102,13 +102,16 @@ def record_defense_roll(  # noqa: PLR0913 - one record, its parts
     check_result: CheckResult,
     dodge_modifier: int = 0,
     dodge_line: str = "",
+    dodge_roll: CheckResult | None = None,
 ) -> ConsequenceOutcome:
     """Record ``participant``'s defense roll on the NPC action's ``interaction``.
 
     ``dodge_modifier`` is what an automatic dodge added to the roll (its strength less the
     reaction penalty); it is recorded as a "Dodge" contribution, so the card shows what
-    the dice used. ``dodge_line`` labels it with what answered: a technique's roll, the
-    strength it gave and the anima and Soulfray it cost (#5066).
+    the dice used. ``dodge_line`` labels it with what answered: the strength it gave and the
+    anima and Soulfray it cost (#5066). ``dodge_roll`` is a technique dodge's own roll; it is
+    recorded against the same ``interaction`` first, so the feed row reads two check lines,
+    the dodge and then the defense.
     """
     from dataclasses import replace  # noqa: PLC0415
 
@@ -141,6 +144,10 @@ def record_defense_roll(  # noqa: PLR0913 - one record, its parts
         against_label=attacker_name,
         armor_share_tenths=style.armor_share_tenths if style is not None else None,
     )
+    if dodge_roll is not None:
+        from world.combat.interaction_services import combat_roll_recorder  # noqa: PLC0415
+
+        combat_roll_recorder(participant.character_sheet, dodge_roll)(interaction)
     return record_consequence_outcome(
         participant.character_sheet,
         check_type,

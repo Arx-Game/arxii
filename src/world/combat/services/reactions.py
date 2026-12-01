@@ -328,7 +328,11 @@ def make_dodge(participant: CombatParticipant, dodge: Dodge) -> Dodge | None:
 
 
 def dodge_label(dodge: Dodge) -> str:
-    """The defense roll's "Dodge" line: what answered, what its roll gave, what it cost."""
+    """The defense roll's "Dodge" line: what answered, what strength it gave, what it cost.
+
+    A technique's own roll is recorded as a check line of its own beside the defense roll, so
+    the label carries no roll figure.
+    """
     use = dodge.use
     if use is not None and use.technique is None and use.anima_paid:
         # A worn item's power (#5074): no roll, a flat strength and an anima cost.
@@ -338,10 +342,7 @@ def dodge_label(dodge: Dodge) -> str:
         return f"Dodge ({dodge.source.name}: {', '.join(parts)})"
     if use is None or use.technique is None:
         return f"Dodge ({dodge.source.name})" if dodge.source.name else "Dodge"
-    parts = [f"strength {use.strength}"]
-    if use.roll is not None:
-        parts.insert(0, f"roll {use.roll.success_level:+d}")
-    parts.append(f"{use.anima_paid} anima")
+    parts = [f"strength {use.strength}", f"{use.anima_paid} anima"]
     if use.soulfray_added:
         parts.append(f"Soulfray +{use.soulfray_added}")
     return f"Dodge ({dodge.source.name}: {', '.join(parts)})"

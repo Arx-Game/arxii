@@ -299,10 +299,10 @@ class DodgingAutomatically(_TheCellar):
             {"character": self.ondrelle.sheet_data.pk, "encounter": self.encounter.pk},
         )
         self.assertEqual(response.status_code, 200, response.content)
-        (row,) = response.json()["results"]
+        (row,) = [r for r in response.json()["results"] if r["check_name"] == "Evade"]
         self.assertEqual(
             [(line["label"], line["direction"]) for line in row["modifiers"]],
-            [("Dodge (Blink Step: roll +1, strength 4, 2 anima)", "bonus")],
+            [("Dodge (Blink Step: strength 4, 2 anima)", "bonus")],
         )
         self.assertEqual(row["roll_breakdown"]["lines"], [])
 

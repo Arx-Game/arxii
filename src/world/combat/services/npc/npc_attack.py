@@ -419,6 +419,7 @@ def resolve_npc_attack(
             check_result=result,
             dodge_modifier=dodge_modifier,
             dodge_line=dodge_label(dodge) if dodge is not None else "",
+            dodge_roll=dodge.use.roll if dodge is not None and dodge.use is not None else None,
         )
 
     return DefenseResult(
