@@ -206,6 +206,9 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
                 "action_template",
                 "action_template__consent_category",
                 "action_template__resist_check_type",
+                # get_check_card builds the initiator's card from the template's check and pool.
+                "action_template__check_type",
+                "action_template__consequence_pool",
                 # get_boon reads the ask riding the request, one row per request.
                 "boon",
                 "boon__material_category",
@@ -550,7 +553,9 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
             return action_request_or_error
         action_request = action_request_or_error
 
-        response_data = SceneActionRequestSerializer(action_request).data
+        response_data = SceneActionRequestSerializer(
+            action_request, context={"request": request}
+        ).data
         auto_resolve_result = action_request._auto_resolve_result  # noqa: SLF001
         if auto_resolve_result is not None:
             response_data["result"] = EnhancedSceneActionResultSerializer(
@@ -760,7 +765,9 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
             )
 
         action_request.refresh_from_db()
-        response_data = SceneActionRequestSerializer(action_request).data
+        response_data = SceneActionRequestSerializer(
+            action_request, context={"request": request}
+        ).data
         if result is not None:
             response_data["result"] = EnhancedSceneActionResultSerializer(
                 result,
@@ -899,7 +906,9 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        response_data = SceneActionRequestSerializer(cast_result.request).data
+        response_data = SceneActionRequestSerializer(
+            cast_result.request, context={"request": request}
+        ).data
         self._populate_cast_response_extras(response_data, cast_result, request)
 
         return Response(response_data, status=status.HTTP_201_CREATED)
