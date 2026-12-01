@@ -184,14 +184,18 @@ def eased_by_names(difficulty: InvocationDifficulty) -> tuple[str, ...]:
 
 
 def invocation_check_card(
-    sheet: CharacterSheet, being: WorshippedBeing, difficulty: InvocationDifficulty
+    sheet: CharacterSheet,
+    being: WorshippedBeing,
+    difficulty: InvocationDifficulty,
+    scene: Scene | None = None,
 ) -> CheckCard | None:
     """The card for ``sheet``'s invocation check against ``being`` at ``difficulty``.
 
     Read from the inputs ``invoke_favor`` rolls with: the being's (or the default) check
     type, its tradition specialization, the invocation skill terms, and the modifiers
-    ``perform_check_with_modifiers`` gathers. The invocation has no consequence pool. None
-    when no check type is set up.
+    ``perform_check_with_modifiers`` gathers, read at ``scene`` as ``invoke_favor`` reads
+    them (scene surroundings and the fashion bonus a scene resolves). The invocation has no
+    consequence pool. None when no check type is set up.
     """
     from world.checks.display import describe_check  # noqa: PLC0415
     from world.magic.constants import MagicActivity  # noqa: PLC0415
@@ -205,6 +209,7 @@ def invocation_check_card(
         check_type,
         difficulty.points,
         specialization=being.tradition.rites_specialization,
+        scene=scene,
         extra_traits=activity_skill_terms(MagicActivity.INVOCATION),
     )
 
@@ -340,11 +345,12 @@ def resolve_invocation_choice(sheet: CharacterSheet, choice: InvocationChoice) -
     return InvocationRequest(being=being, player_line=choice.player_line.strip())
 
 
-def invocation_options(sheet: CharacterSheet) -> list[InvocationOption]:
+def invocation_options(sheet: CharacterSheet, scene: Scene | None = None) -> list[InvocationOption]:
     """Every being ``sheet`` holds a standing with, for the Call on favor picker.
 
     A being the character cannot invoke now is listed with the reason, so the
-    picker can show it greyed. Ordered by favor, highest first.
+    picker can show it greyed. Ordered by favor, highest first. ``scene`` is the scene the
+    invocation will roll in, when the caller knows it; each card reads it.
     """
     from world.game_clock.week_services import get_current_game_week  # noqa: PLC0415
     from world.worship.models import DevotionStanding  # noqa: PLC0415
@@ -369,7 +375,7 @@ def invocation_options(sheet: CharacterSheet) -> list[InvocationOption]:
                 being=being,
                 favor=standing.favor,
                 check_card=(
-                    invocation_check_card(sheet, being, difficulty)
+                    invocation_check_card(sheet, being, difficulty, scene)
                     if difficulty is not None
                     else None
                 ),

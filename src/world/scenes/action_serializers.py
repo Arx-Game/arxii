@@ -580,7 +580,10 @@ def _initiator_check_card(
     extra_traits = ()
     breakdown = None
     extra_contributions = None
+    # Only a gathered breakdown reads the scene; the technique's own collector has it already.
+    scene = action_request.scene
     if action_request.technique is not None:
+        scene = None
         skill_term = technique_skill_term(character, action_request.technique)
         extra_traits = (skill_term,) if skill_term is not None else ()
         breakdown = _technique_modifier_collector(action_request, check_type, extra_traits)()
@@ -598,7 +601,7 @@ def _initiator_check_card(
         pool_rows(template.consequence_pool),
         extra_modifiers=get_fatigue_penalty(sheet, ActionCategory.SOCIAL),
         effort_level=action_request.effort_level or None,
-        scene=action_request.scene,
+        scene=scene,
         extra_contributions=extra_contributions,
         extra_traits=extra_traits,
         breakdown=breakdown,

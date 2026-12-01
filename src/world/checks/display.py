@@ -314,18 +314,29 @@ def describe_check(  # noqa: PLR0913 - the inputs a roll takes, so a card matche
     read from the same inputs the roll takes and the same modifier seam. ``breakdown`` is
     the caller's own gathered modifiers; without one they are gathered here. A character
     with no sheet carries only ``extra_contributions``. Nothing is rolled, spent or
-    announced. ``situation_ctx`` is the context the roll passes: the card counts the
-    situational perk points the roll counts, and announces none of them.
+    announced. A ``breakdown`` is the whole of the caller's modifiers, so passing one with
+    ``scene``, ``extra_contributions`` or ``skip_fashion`` (which only shape a gathered one)
+    is a programming error and raises ``ValueError``. ``situation_ctx`` is the context the
+    roll passes: the card counts the situational perk points the roll counts, and announces
+    none of them.
 
     A caller building several cards loads the shared lookups once and passes them:
     ``value_table`` is ``load_value_table()`` (what each size is worth, read for the modifier
     lines) and ``hidden_ids`` is ``hidden_consequence_ids`` over every card's consequence
     rows. Each is read here when not given.
     """
+    if breakdown is not None and (
+        scene is not None or extra_contributions is not None or skip_fashion
+    ):
+        msg = "scene, extra_contributions and skip_fashion only shape a gathered breakdown"
+        raise ValueError(msg)
     sheet = character.character_sheet
+    # The roll of a character with no sheet adds every contribution's value as it stands.
+    sheetless_points: int | None = None
     if breakdown is None:
         if sheet is None:
             breakdown = ModifierBreakdown(contributions=list(extra_contributions or []))
+            sheetless_points = sum(c.value for c in breakdown.contributions)
         else:
             breakdown = collect_check_modifiers(
                 sheet,
@@ -343,7 +354,8 @@ def describe_check(  # noqa: PLR0913 - the inputs a roll takes, so a card matche
             character,
             check_type,
             target_difficulty=target_difficulty,
-            extra_modifiers=extra_modifiers + breakdown.extra_modifiers_total,
+            extra_modifiers=extra_modifiers
+            + (breakdown.extra_modifiers_total if sheetless_points is None else sheetless_points),
             effort_level=effort_level,
             fatigue_penalty=fatigue_penalty,
             specialization=specialization,

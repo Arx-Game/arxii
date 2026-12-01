@@ -1886,8 +1886,14 @@ def get_available_actions(
     character: ObjectDB,
     location: ObjectDB,
     capability_sources: list[CapabilitySource] | None = None,
+    *,
+    extra_modifiers: int = 0,
 ) -> list[AvailableAction]:
-    """Generate available Actions for a character at a location."""
+    """Generate available Actions for a character at a location.
+
+    ``extra_modifiers`` is the points the caller will pass ``resolve_challenge`` as its own
+    ``extra_modifiers``, so every card in the list reads the chart that roll will use.
+    """
     if capability_sources is None:
         capability_sources = get_capability_sources_for_character(character)
 
@@ -1954,6 +1960,7 @@ def get_available_actions(
                 )
             ],
             load_value_table(),
+            extra_modifiers,
         )
     for ci in instances:
         _match_approaches(
@@ -1969,7 +1976,11 @@ def get_available_actions(
 
     actions.extend(
         _bare_object_actions(
-            character, location, cap_id_to_sources, loads.value_table if loads else None
+            character,
+            location,
+            cap_id_to_sources,
+            loads.value_table if loads else None,
+            extra_modifiers,
         )
     )
 
@@ -2128,6 +2139,7 @@ def _bare_object_actions(
     location: ObjectDB,
     cap_id_to_sources: dict[int, list[CapabilitySource]],
     value_table: ValueTable | None = None,
+    extra_modifiers: int = 0,
 ) -> list[AvailableAction]:
     """Synthesize AvailableActions from ObjectProperty tags on objects at *location*.
 
@@ -2173,6 +2185,7 @@ def _bare_object_actions(
             if approach.application_id == app.id
         ],
         value_table if value_table is not None else load_value_table(),
+        extra_modifiers,
     )
     for obj_id, prop_ids in property_ids_by_object.items():
         actions.extend(
@@ -2479,16 +2492,20 @@ class _CardLoads:
 
     ``rows`` holds each approach's consequence rows by approach id, ``hidden_ids`` is
     ``hidden_consequence_ids`` over all of them, and ``value_table`` is what each modifier
-    size is worth.
+    size is worth. ``extra_modifiers`` is the points the listing's caller will add to the
+    roll, so each card reads them too.
     """
 
     value_table: ValueTable
     hidden_ids: frozenset[int]
     rows: dict[int, list[WeightedConsequence]]
+    extra_modifiers: int = 0
 
 
 def _card_loads(
-    pairs: Sequence[tuple[ChallengeApproach, ChallengeTemplate]], value_table: ValueTable
+    pairs: Sequence[tuple[ChallengeApproach, ChallengeTemplate]],
+    value_table: ValueTable,
+    extra_modifiers: int = 0,
 ) -> _CardLoads:
     """The shared loads for the cards of ``pairs``: one hidden-outcome read over every row."""
     rows = {approach.pk: _approach_rows(approach, template) for approach, template in pairs}
@@ -2496,17 +2513,21 @@ def _card_loads(
         value_table=value_table,
         hidden_ids=hidden_consequence_ids([row for rows_ in rows.values() for row in rows_]),
         rows=rows,
+        extra_modifiers=extra_modifiers,
     )
 
 
 def _card_load_kwargs(loads: _CardLoads | None, approach: ChallengeApproach) -> dict[str, object]:
     """``describe_challenge_check``'s shared-load keywords for ``approach``; none without loads."""
-    if loads is None or approach.pk not in loads.rows:
+    if loads is None:
         return {}
+    if approach.pk not in loads.rows:
+        return {"extra_modifiers": loads.extra_modifiers}
     return {
         "value_table": loads.value_table,
         "hidden_ids": loads.hidden_ids,
         "rows": loads.rows[approach.pk],
+        "extra_modifiers": loads.extra_modifiers,
     }
 
 
@@ -2541,6 +2562,7 @@ def describe_challenge_check(  # noqa: PLR0913 - the roll's inputs, as the roll 
     instance: ChallengeInstance | None = None,
     *,
     location: ObjectDB | None = None,
+    extra_modifiers: int = 0,
     value_table: ValueTable | None = None,
     hidden_ids: frozenset[int] | None = None,
     rows: Sequence[WeightedConsequence] | None = None,
@@ -2550,7 +2572,8 @@ def describe_challenge_check(  # noqa: PLR0913 - the roll's inputs, as the roll 
     Takes the inputs ``resolve_challenge`` takes: the modifiers gathered by
     ``_gather_challenge_modifiers`` (read at the active scene of ``instance``'s location,
     else of ``location``, else of the character's own), the capability source's value added
-    once as ``_roll_modifiers`` adds it, and the source's skill terms. An approach with an
+    once as ``_roll_modifiers`` adds it, the caller's own ``extra_modifiers`` (the points a
+    reaction passes ``resolve_challenge``), and the source's skill terms. An approach with an
     action template is rolled on that template's check type, drawing from its consequence
     pool, so the card reads those; any other approach reads its own check type and
     ``challenge_rows(approach, template)``. Gathering reads only; no condition is spent and
@@ -2585,7 +2608,7 @@ def describe_challenge_check(  # noqa: PLR0913 - the roll's inputs, as the roll 
         check_type,
         points,
         rows,
-        extra_modifiers=capability_source.value,
+        extra_modifiers=capability_source.value + extra_modifiers,
         breakdown=breakdown,
         extra_traits=extra_traits,
         value_table=value_table,
