@@ -44,7 +44,8 @@ def should_spin(
     """Whether the wheel spins for a roll that landed on ``landed_outcome``.
 
     It spins when any row can kill, when a row at the landed outcome is ticked
-    ``theater``, or when a social action is rolled by someone who is not in a fight.
+    ``theater``, or when a social action is rolled by someone who is not in a fight. A
+    fight that has not reached round one, such as a standoff, does not count as one.
     """
     from world.combat.services.encounter.participant import fighting_seat  # noqa: PLC0415
 
@@ -54,7 +55,10 @@ def should_spin(
         row.consequence.theater for row in rows if row.outcome_tier == landed_outcome
     ):
         return True
-    return is_social_action and roller_sheet is not None and fighting_seat(roller_sheet) is None
+    if not is_social_action or roller_sheet is None:
+        return False
+    seat = fighting_seat(roller_sheet)
+    return seat is None or seat.encounter.round_number == 0
 
 
 def _chart_bands(check_result: CheckResult | None) -> list[tuple[CheckOutcome, int]]:
