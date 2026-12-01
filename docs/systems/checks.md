@@ -983,14 +983,24 @@ later decision.
 ### The text form of a check (`world/checks/text.py`)
 
 Telnet prints a check as one bracketed head and a short sentence. `check_head` gives
-`[Athletics · Hard (-1)]`, or `[Athletics]` when there is no word. `card_text` adds a title and one
+`[Athletics · Hard (-1)]`, or `[Athletics]` when there is no word; `format_gap` writes the gap the
+way the card does (`+1`, `0`, `-1`, never `+0`) and the head names the check by
+`CheckType.public_name`. `card_text` adds a title and one
 "A <level name> can kill." sentence per level that can kill, worst level first. `result_text` prints
 a rolled check, `[Athletics · Hard (-1)] <who>: Partial Success. <label>`. `call_text` prints a
 called check: each target's prompt carries their own word, and the room's line,
 `[Perception] <caller> calls for a check from <names>.`, names who was called and carries none.
 Telnet is sent a roll's line wherever the web shows it as a check line: ahead of a scene action's
 result row and ahead of a round challenge's narration (`tell_roll_lines_to_non_web`,
-`world/mechanics/reactions.py`). An ephemeral scene keeps no row, so a challenge, peril or
+`world/mechanics/reactions.py`). A fight's rolls (a Strike's hit and damage rolls, an opponent's
+blow's defence roll, a flee, a technique cast, a standoff verb, a fighter's aftermath roll) and a
+favor invocation are recorded on the row that prints them, and `tell_recorded_rolls_to_non_web`
+reads each recorded roll back as its line (`recorded_roll_text`, named by the face it was rolled
+under) and sends it through the same sender: now, ahead of the narration, for a fight's synchronous
+round text (`immediate=True`), on commit for a row delivered on commit. A fighter's aftermath roll
+is recorded against that fighter's own digest row (`deliver_aftermath_digests`, handed the rolls
+`complete_encounter` drew), never the room's closing line, so its line is pushed live with the
+digest and read again on a refetch; in an ephemeral scene it is pushed and stored nowhere. An ephemeral scene keeps no row, so a challenge, peril or
 GM-invoked roll there sends its text to the room's telnet sessions (`tell_room_non_web`) and its
 wheel to the room (`deliver_wheel(..., to_room=True)`). A telnet challenge whose card can kill prints `card_text` and asks the player to
 send the command again; the second send rolls (`_telnet_challenge_confirmation` in

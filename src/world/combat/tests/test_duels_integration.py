@@ -32,7 +32,7 @@ SetUp pattern
 from __future__ import annotations
 
 from decimal import Decimal
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from django.test import TestCase, tag
 from evennia import create_object
@@ -42,6 +42,7 @@ from actions.errors import ActionDispatchError
 from actions.factories import ActionTemplateFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import make_check_result
 from world.combat.constants import (
     ActionCategory,
     EncounterOutcome,
@@ -97,7 +98,7 @@ def _wire_vitals(sheet, *, health: int = 100, max_health: int = 100) -> Characte
 
 def _success_check_fn(_character, _check_type, **_kwargs):
     """Offense check override: always returns success_level=2 (full damage)."""
-    return MagicMock(success_level=2, outcome=None)
+    return make_check_result(2)
 
 
 def _seed_damage_multipliers():

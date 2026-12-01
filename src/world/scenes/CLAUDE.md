@@ -266,7 +266,10 @@ the unified Persona identity system, and non-combat scene rounds.
   now `_schedule_check_outcome_theater` delivers one two-level wheel per rolled step to that audience.
   Telnet sessions of the same audience are sent each recorded roll's `result_text` line ahead of
   the row's narration (`tell_roll_lines_to_non_web`, `world/mechanics/reactions.py`); the stored
-  content is unchanged.
+  content is unchanged. `tell_recorded_rolls_to_non_web` does the same for every roll recorded on
+  a row (fight rolls, favor invocations). A scene action's result row names its target as a
+  target persona and stores no receiver: a receiver row would make the feed treat it as directed
+  and hide it from a bystander the live push reached.
 - **`send_outcome_text_to_non_web(interaction, *, location)`**: the telnet-parity half of
   `deliver_outcome_interaction`, run immediately rather than on commit, for a caller that
   pushes the payload synchronously itself (combat's encounter OUTCOME line, which must land

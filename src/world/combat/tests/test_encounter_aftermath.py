@@ -1,6 +1,6 @@
 """Tests for encounter aftermath (#876): outcome fields, rules, completion seam."""
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from django.db import IntegrityError, transaction
 from django.test import TestCase
@@ -23,6 +23,7 @@ from world.achievements.models import CharacterAchievement, Discovery, StatDefin
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory, ConsequenceFactory
 from world.checks.outcome_models import ConsequenceOutcome
+from world.checks.test_helpers import make_check_result
 from world.checks.types import CheckResult
 from world.combat.achievement_counters import (
     STAT_KEY_ENCOUNTERS_FLED,
@@ -316,7 +317,9 @@ class CompleteEncounterTests(_CompletionSeamTestBase):
         self.assertEqual(len(outcomes), 2)
         interaction = self._outcome_interaction_qs(encounter).get()
         for outcome_row in outcomes:
-            self.assertEqual(outcome_row.combat_interaction, interaction)
+            # The roll rides the fighter's own digest row, not the room's closing line.
+            self.assertNotEqual(outcome_row.combat_interaction, interaction)
+            self.assertTrue(outcome_row.combat_interaction.content.startswith("Aftermath:"))
             # The aftermath (and flee) writer reads the round the fight ended on (#4884).
             self.assertEqual(outcome_row.combat_round, encounter.round_number)
             self.assertEqual(outcome_row.pool, pool)
@@ -581,7 +584,7 @@ class ResolveRoundCompletionTests(TestCase):
         )
 
         def mock_check_fn(*args, **kwargs):  # type: ignore[no-untyped-def]
-            return MagicMock(success_level=2, outcome=None)
+            return make_check_result(2)
 
         result = resolve_round(encounter, offense_check_fn=mock_check_fn)
 

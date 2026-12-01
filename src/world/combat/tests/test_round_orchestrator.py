@@ -152,7 +152,7 @@ class ResolveRoundBasicTests(TestCase):
         encounter, _participant, opponent, _action, _npc_action = self._setup_encounter()
 
         def mock_check_fn(*args, **kwargs):  # type: ignore[no-untyped-def]
-            return MagicMock(success_level=2, outcome=None)
+            return make_check_result(2)
 
         resolve_round(
             encounter,
@@ -189,7 +189,7 @@ class ResolveRoundBasicTests(TestCase):
         action.focused_action.save(update_fields=["action_template"])
 
         def mock_check_fn(*args, **kwargs):  # type: ignore[no-untyped-def]
-            return MagicMock(success_level=2, outcome=None)
+            return make_check_result(2)
 
         # Called exactly as the production view calls it: NO offense_check_type.
         resolve_round(encounter, offense_check_fn=mock_check_fn)
@@ -250,7 +250,7 @@ class ResolveRoundBasicTests(TestCase):
         )
 
         def mock_check_fn(*args, **kwargs):  # type: ignore[no-untyped-def]
-            return MagicMock(success_level=2, outcome=None)
+            return make_check_result(2)
 
         result = resolve_round(
             encounter,
@@ -502,7 +502,7 @@ class ResolveRoundBossPhaseTests(TestCase):
         )
 
         def mock_check_fn(*args, **kwargs):  # type: ignore[no-untyped-def]
-            return MagicMock(success_level=2, outcome=None)
+            return make_check_result(2)
 
         result = resolve_round(
             encounter,
@@ -582,11 +582,7 @@ class ResolveRoundOffenseCheckTests(TestCase):
         """PC check with success_level=0 deals no damage."""
         encounter, _participant, opponent = self._setup_encounter()
 
-        mock_check = MagicMock()
-        mock_result = MagicMock()
-        mock_result.success_level = 0
-        mock_result.outcome = None
-        mock_check.return_value = mock_result
+        mock_check = MagicMock(return_value=make_check_result(0))
 
         resolve_round(
             encounter,
@@ -1217,7 +1213,7 @@ class OffenseCheckSourceTests(TestCase):
         """Wrap this file's existing offense_check_fn fake so it also records."""
 
         def inner(*args, **kwargs):  # type: ignore[no-untyped-def]
-            return MagicMock(success_level=2, outcome=None)
+            return make_check_result(2)
 
         def check_fn(character, check_type, extra_modifiers=0, fatigue_penalty=0, **kwargs):
             captured.append(check_type)

@@ -9,8 +9,6 @@ the position is simply not part of this battlefield.
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock
-
 from django.test import TestCase
 
 from actions.errors import ActionDispatchError
@@ -18,6 +16,7 @@ from world.areas.positioning.constants import CONJURED_BARRIER_CHALLENGE_NAME
 from world.areas.positioning.factories import PositionFactory
 from world.areas.positioning.models import PositionEdge
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import make_check_result
 from world.combat.factories import CombatEncounterFactory, CombatParticipantFactory
 from world.combat.services import declare_action, resolve_cast_position_params, resolve_round
 from world.conditions.constants import OBSTACLE_CONDITION_NAME
@@ -105,7 +104,7 @@ class BarricadeCastPositionJourneyTests(TestCase):
         )
 
         def mock_check_fn(*args, **kwargs):
-            return MagicMock(success_level=2, outcome=None)
+            return make_check_result(2)
 
         resolve_round(self.encounter, offense_check_fn=mock_check_fn)
 
