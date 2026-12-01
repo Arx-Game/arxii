@@ -113,6 +113,21 @@ callback that may be stopped also checks a token. `commands/evennia_overrides/
 cmdset_handler.py` calls `reactor.callLater` directly and no typeclass installs it.
 Tests: `server/tests/test_web_timers_reactor_thread.py`.
 
+## The web port closes before a reloading Server's main loop ends (#5364)
+
+During a reload the Portal starts the replacement Server as soon as the old one's AMP
+link drops, and the replacement binds the web port (`WEBSERVER_PORTS`, 4005 in
+production) about five seconds later. Evennia's `WSGIWebServer.stopService` used to drop
+the Deferred that fires when its socket closes. The reactor then ended its main loop
+before the close ran, and the old process held the port until it exited. When that exit
+was slow, the replacement failed with `CannotListenError` (Sentry ARX2-5; three times in
+November, each recovered by `arxii-reload`).
+
+`ArxServerService.stopService` now closes each web port itself and returns those
+Deferreds, so the reactor keeps running until every socket is closed. Twisted logs
+`(TCP Port 4005 Closed)` in `server.log` on every shutdown; before this fix that line
+never appeared. Tests: `server/tests/test_reload_listener.py`.
+
 ## Telnet framing at the Portal boundary
 
 `TELNET_PROTOCOL_CLASS` selects `server.portal.telnet.ValidatedTelnetProtocol`.
