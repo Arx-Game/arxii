@@ -39,11 +39,14 @@ class DiscriminatorMixin:
         if target is None:
             return "(deleted)"
         # Most discriminator targets expose .name (Persona, Area, Organization);
-        # fall back to str(target) for targets like RoomProfile that don't.
-        try:
-            return str(target.name)
-        except AttributeError:
-            return str(target)
+        # a few (Functionary) expose the player-facing .display_name instead, whose
+        # __str__ is an internal label. Anything else falls back to str(target).
+        for attr in ("name", "display_name"):
+            try:
+                return str(getattr(target, attr))
+            except AttributeError:
+                continue
+        return str(target)
 
     @staticmethod
     def _is_unset(value: Any) -> bool:

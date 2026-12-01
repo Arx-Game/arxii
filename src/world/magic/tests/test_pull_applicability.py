@@ -191,41 +191,41 @@ class AnchoredOnOtherTechniqueRuleTests(TestCase):
         self.assertFalse(rows[0].applicable)
         self.assertEqual(rows[0].reason, InapplicabilityReason.ANCHORED_ON_OTHER_TECHNIQUE.value)
 
-    def test_trait_thread_the_cast_does_not_roll_is_inapplicable(self) -> None:
-        """A TRAIT thread is in a cast only when the cast rolls its trait (#5347)."""
+    def test_trait_thread_the_techniques_roll_does_not_use_is_inapplicable(self) -> None:
+        """A TRAIT thread is judged by the roll of the technique in context."""
         sheet = CharacterSheetFactory()
         technique = TechniqueFactory()
-        ThreadFactory(owner=sheet)  # TRAIT kind, on a trait this cast does not roll
+        ThreadFactory(owner=sheet)  # TRAIT kind, on a trait the technique's roll lacks
         context = _empty_context(technique=technique)
         rows = compute_thread_applicability(sheet, context)
         self.assertEqual(len(rows), 1)
         self.assertFalse(rows[0].applicable)
-        self.assertEqual(rows[0].reason, InapplicabilityReason.TRAIT_NOT_ROLLED.value)
+        self.assertEqual(rows[0].reason, InapplicabilityReason.ANCHORED_ON_OTHER_TRAIT.value)
 
     def test_mixed_threads_correct_applicability(self) -> None:
-        """A TECHNIQUE thread on the cast is applicable; a TRAIT thread it does not roll is not."""
+        """The TECHNIQUE thread for the right technique is applicable;
+        the unrelated TRAIT thread is not."""
         sheet = CharacterSheetFactory()
         resonance = ResonanceFactory()
         technique = TechniqueFactory()
         # Thread anchored to the context technique — should be applicable.
-        on_technique = ThreadFactory(
+        ThreadFactory(
             owner=sheet,
             resonance=resonance,
             target_kind=TargetKind.TECHNIQUE,
             target_trait=None,
             target_technique=technique,
         )
-        ThreadFactory(owner=sheet)  # TRAIT, on a trait this cast does not roll
+        ThreadFactory(owner=sheet)  # TRAIT, not rolled by the technique
         context = _empty_context(technique=technique)
         rows = compute_thread_applicability(sheet, context)
         self.assertEqual(len(rows), 2)
-        by_thread = {r.thread.pk: r for r in rows}
-        self.assertTrue(by_thread.pop(on_technique.pk).applicable)
-        (trait_row,) = by_thread.values()
-        self.assertEqual(trait_row.reason, InapplicabilityReason.TRAIT_NOT_ROLLED.value)
+        self.assertEqual([r.applicable for r in rows], [True, False])
 
     def test_wrong_technique_and_trait_thread_mixed(self) -> None:
-        """Each thread the cast would refuse is inapplicable with the cast's own reason."""
+        """A TECHNIQUE thread for the wrong technique is inapplicable,
+        and so is a TRAIT thread the roll does not use; the rows are told apart by their
+        reasons."""
         sheet = CharacterSheetFactory()
         resonance = ResonanceFactory()
         anchored_technique = TechniqueFactory()
@@ -237,17 +237,17 @@ class AnchoredOnOtherTechniqueRuleTests(TestCase):
             target_trait=None,
             target_technique=anchored_technique,
         )
-        ThreadFactory(owner=sheet)  # TRAIT, on a trait this cast does not roll
+        ThreadFactory(owner=sheet)  # TRAIT, not rolled
         context = _empty_context(technique=context_technique)
         rows = compute_thread_applicability(sheet, context)
         self.assertEqual(len(rows), 2)
-        self.assertFalse(any(r.applicable for r in rows))
+        self.assertEqual([r.applicable for r in rows], [False, False])
         self.assertEqual(
-            {r.reason for r in rows},
-            {
+            [r.reason for r in rows],
+            [
                 InapplicabilityReason.ANCHORED_ON_OTHER_TECHNIQUE.value,
-                InapplicabilityReason.TRAIT_NOT_ROLLED.value,
-            },
+                InapplicabilityReason.ANCHORED_ON_OTHER_TRAIT.value,
+            ],
         )
 
 

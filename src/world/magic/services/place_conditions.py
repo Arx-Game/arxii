@@ -332,6 +332,34 @@ def tell_treatment_eased(
     )
 
 
+def tell_treatment_failed(
+    helper_sheet: CharacterSheet,
+    patient_sheet: CharacterSheet,
+    treated_with: str,
+) -> None:
+    """Tell both of them that a treatment a cast carried failed its roll.
+
+    The sibling of ``tell_treatment_eased``, sent the same way. A helper who treats herself
+    reads one line.
+
+    Args:
+        helper_sheet: Who treated.
+        patient_sheet: Who was treated.
+        treated_with: The name of the technique the patient reads.
+    """
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+    tell_condition_change(helper_sheet.character, "Your treatment fails.", tone=PLACE_LINE_BAD_TONE)
+    if helper_sheet.pk == patient_sheet.pk:
+        return
+    helper_name = active_persona_for_sheet(helper_sheet).name
+    tell_condition_change(
+        patient_sheet.character,
+        f"{helper_name} treats you with {treated_with}. The treatment fails.",
+        tone=PLACE_LINE_BAD_TONE,
+    )
+
+
 def _keep_attempts(sheet: CharacterSheet, instance: ConditionInstance) -> None:
     """Keep a place condition's Break Free and Rally times with the scene that laid it, so
     coming back to the place during that scene does not reset either wait."""

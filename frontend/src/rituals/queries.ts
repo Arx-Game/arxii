@@ -15,6 +15,7 @@ import type {
   RitualSessionAcceptRequest,
   RitualSessionDraftRequest,
 } from './api';
+import { magicKeys } from '@/magic/queries';
 import { useAppSelector } from '@/store/hooks';
 import type { PerformRitualRequest, Ritual } from './types';
 
@@ -30,8 +31,9 @@ export const ritualKeys = {
 
 export const animaRitualKeys = {
   all: ['anima-ritual'] as const,
+  // Under the resonance list so every action that changes her resonances re-reads the choices.
   choices: (characterSheetId: number) =>
-    [...animaRitualKeys.all, 'choices', characterSheetId] as const,
+    [...magicKeys.characterResonanceList(), 'anima-ritual-choices', characterSheetId] as const,
   endorsements: (sceneId: number) => [...animaRitualKeys.all, 'endorsements', sceneId] as const,
 };
 
@@ -110,6 +112,8 @@ function useRefreshAnimaRitual() {
   const qc = useQueryClient();
   return () => {
     qc.invalidateQueries({ queryKey: animaRitualKeys.all }).catch(() => {});
+    // The attunement pays resonance, and the choices live under this key.
+    qc.invalidateQueries({ queryKey: magicKeys.characterResonanceList() }).catch(() => {});
     qc.invalidateQueries({ queryKey: ritualKeys.all }).catch(() => {});
     qc.invalidateQueries({ queryKey: ['character-sheets'] }).catch(() => {});
   };

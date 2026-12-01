@@ -230,7 +230,13 @@ export type AcceptTeachingOfferResponse = components['schemas']['AcceptTeachingO
 // ---------------------------------------------------------------------------
 
 /** Request body for POST /api/magic/applicable-pulls/ */
-export type ApplicablePullsRequest = components['schemas']['ApplicablePullsRequestRequest'];
+export type ApplicablePullsRequest = Omit<
+  components['schemas']['ApplicablePullsRequestRequest'],
+  'exclude_gift'
+> & {
+  /** A social action's pull charges no Gift thread, so its picker leaves them out (#5363). */
+  exclude_gift?: boolean;
+};
 
 /** One row in the applicable-pulls response: per-thread applicability status. */
 export type ThreadApplicability = components['schemas']['ThreadApplicability'];

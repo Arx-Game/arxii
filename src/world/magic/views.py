@@ -39,6 +39,7 @@ from world.conditions.models import ConditionInstance
 from world.distinctions.models import CharacterDistinction
 from world.items.models import ItemInstance
 from world.magic.constants import (
+    SOCIAL_PULL_EXCLUDED_KINDS,
     GlimpseTagAxis,
     PendingAlterationStatus,
     RestrictionKind,
@@ -1428,7 +1429,7 @@ class ThreadPullPreviewView(APIView):
                 threads=threads,
                 combat_encounter=combat_encounter,
                 scene_id=data.get("scene_id"),
-                excluded_kinds=frozenset({TargetKind.GIFT}) if data.get("exclude_gift") else None,
+                excluded_kinds=SOCIAL_PULL_EXCLUDED_KINDS if data.get("exclude_gift") else None,
                 target=target,
                 burn_parts=burn_parts,
                 wound=wound,
@@ -3621,6 +3622,7 @@ class ApplicablePullsView(APIView):
             effect_type_id=data.get("effect_type_id"),
             target_persona_id=data.get("target_persona_id"),
             scene_id=data.get("scene_id"),
+            excluded_kinds=SOCIAL_PULL_EXCLUDED_KINDS if data.get("exclude_gift") else None,
         )
         rows = compute_thread_applicability(sheet, context)
         return Response(ThreadApplicabilitySerializer(rows, many=True).data)

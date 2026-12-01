@@ -94,7 +94,7 @@ import { TreatActionPanel } from '@/conditions/components/TreatActionPanel';
 import { GiveMissionDialog } from './GiveMissionDialog';
 import { RallyDialog } from './RallyDialog';
 import { useRally } from './useRally';
-import { sceneFeedSceneKey } from '@/scenes/sceneFeedCache';
+import { refreshActionOutcome } from '@/scenes/actionOutcome';
 
 /** The whisper action awaiting a recipient choice (#907). */
 interface PendingWhisper {
@@ -331,10 +331,7 @@ export function PersonaMenu({
         initiator_persona: initiatorPersonaId ?? undefined,
       }),
     onError: (error: Error) => toast.error(error.message),
-    onSuccess: () => {
-      if (sceneId !== null) queryClient.invalidateQueries({ queryKey: sceneFeedSceneKey(sceneId) });
-      queryClient.invalidateQueries({ queryKey: ['pending-requests', sceneId] });
-    },
+    onSuccess: () => refreshActionOutcome(queryClient, sceneId, characterId),
   });
 
   function handleLook() {

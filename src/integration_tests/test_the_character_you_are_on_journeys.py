@@ -1,6 +1,6 @@
 """Journeys for the reveal rule's viewer (#4413): what a mask shows is decided for the one
-character doing the looking. A player with two characters, where only Maud unmasked Ysmay
-(or only Maud's eyes read the mask), meets a stranger while on Hobb, in ``look``, in the
+character doing the looking. A player with two characters, where only Maud unmasked Ysmay,
+meets a stranger while on Hobb, in ``look``, in the
 scene feed and on the sheet, and the reveal again on Maud. Staff see through everything."""
 
 from __future__ import annotations
@@ -82,10 +82,12 @@ class TheCharacterYouAreOn(JourneyCase):
         # And back on Hobb the player is reminded Hobb does not know.
         self.assertEqual(self._meets(self.hobb), (STRANGER, STRANGER, STRANGER))
 
-    def test_keen_eyes_belong_to_the_one_character(self) -> None:
-        grant_lever(self.maud.sheet_data, DISGUISE_SIGHT_CATEGORY_NAME, "mundane", 1)
+    def test_keen_eyes_alone_unmask_no_one(self) -> None:
+        # Sight is a bonus on the identification check, never a reveal (#5337): Maud's keen
+        # eyes leave the mask a stranger's until she rolls.
+        grant_lever(self.maud.sheet_data, DISGUISE_SIGHT_CATEGORY_NAME, "mundane", 10)
         self.assertEqual(self._meets(self.hobb), (STRANGER, STRANGER, STRANGER))
-        self.assertEqual(self._meets(self.maud), (REVEALED, REVEALED, REVEALED))
+        self.assertEqual(self._meets(self.maud), (STRANGER, STRANGER, STRANGER))
 
     def test_staff_see_through_on_whichever_character(self) -> None:
         self.player.is_staff = True

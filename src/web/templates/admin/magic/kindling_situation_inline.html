@@ -59,6 +59,16 @@
 </div>
 {{ inline_admin_formset.opts.param_map|json_script:"kindling-param-map" }}
 <style>
+  /* Fitted to the module: with a row's reason line open, the 28em text box widened the table
+     past the page (1284 px in a 1280 px window, #5363). Setting takes what the others leave. */
+  .kindling-inline table { width: 100%; table-layout: fixed; }
+  .kindling-inline th.column-situation { width: 30%; }
+  .kindling-inline th.column-strength { width: 11rem; }
+  .kindling-inline th:last-child { width: 5.5rem; }
+  .kindling-inline td { overflow-wrap: anywhere; }
+  .kindling-inline td.field-situation select, .kindling-inline td.field-strength select {
+    width: 100%; min-width: 0; box-sizing: border-box;
+  }
   .kindling-inline td.field-setting .kp { display: inline-block; margin: 0 12px 4px 0; vertical-align: top; }
   .kindling-inline td.field-setting .kp[hidden], .kindling-inline td.field-setting .kp-none[hidden] { display: none; }
   .kindling-inline td.field-setting .kp-none { color: var(--body-quiet-color, #666); font-style: italic; }
@@ -66,7 +76,7 @@
   .kindling-inline td.field-setting input[type="number"] { width: 5em; }
   .kindling-inline .kp-more { margin-top: 4px; font-size: 0.9em; }
   .kindling-inline .kp-more > div { margin: 4px 0; }
-  .kindling-inline .kp-more input[type="text"] { width: 28em; max-width: 100%; }
+  .kindling-inline .kp-more input[type="text"] { width: 28em; max-width: 100%; box-sizing: border-box; }
 </style>
 <script>
 (function () {

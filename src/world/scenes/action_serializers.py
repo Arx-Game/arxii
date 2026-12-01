@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+from actions.registry import get_action
 from actions.serializers import CastPreviewSerializer, CastResonanceOptionSerializer
 from world.checks.display import CheckCard, describe_check, pool_rows
 from world.checks.serializers import CheckCardSerializer
@@ -47,6 +48,15 @@ from world.worship.constants import FAVOR_INVOCATION_LINE_MAX_LENGTH
 
 if TYPE_CHECKING:
     from world.scenes.models import Persona, Scene
+
+
+def _action_display_name(action_key: str) -> str:
+    """The registry's player-facing name for an action, the one its buttons show (#5363).
+
+    An unregistered key (an authored social action) has no registry name and shows as sent.
+    """
+    action = get_action(action_key)
+    return action.name if action is not None else action_key
 
 
 def _cap_fury_by_provocation(attrs: dict) -> dict:
@@ -614,6 +624,7 @@ def _initiator_check_card(
 class SceneActionRequestSerializer(_CombatStakesCacheMixin, serializers.ModelSerializer):
     initiator_name = serializers.CharField(source="initiator_persona.name", read_only=True)
     target_name = serializers.CharField(source="target_persona.name", read_only=True)
+    action_name = serializers.SerializerMethodField()
     technique_name = serializers.SerializerMethodField()
     combat_risk_level = serializers.SerializerMethodField()
     combat_stakes = serializers.SerializerMethodField()
@@ -654,6 +665,10 @@ class SceneActionRequestSerializer(_CombatStakesCacheMixin, serializers.ModelSer
         )
 
         return ritual_consent_sentence(obj)
+
+    def get_action_name(self, obj: SceneActionRequest) -> str:
+        """Player-facing name of the action (the consent prompt's "wants to use X")."""
+        return _action_display_name(obj.action_key)
 
     def get_technique_name(self, obj: SceneActionRequest) -> str | None:
         """Human label for the enhancing technique (#892 — ConsentPrompt display)."""
@@ -722,6 +737,7 @@ class SceneActionRequestSerializer(_CombatStakesCacheMixin, serializers.ModelSer
             "target_persona",
             "target_name",
             "action_key",
+            "action_name",
             "action_template",
             "technique",
             "technique_name",
@@ -1193,6 +1209,7 @@ class SceneActionTargetSerializer(_CombatStakesCacheMixin, serializers.ModelSeri
     )
     scene = serializers.IntegerField(source="action_request.scene_id", read_only=True)
     action_key = serializers.CharField(source="action_request.action_key", read_only=True)
+    action_name = serializers.SerializerMethodField()
     action_template = serializers.IntegerField(
         source="action_request.action_template_id", read_only=True, allow_null=True
     )
@@ -1222,6 +1239,10 @@ class SceneActionTargetSerializer(_CombatStakesCacheMixin, serializers.ModelSeri
 
     def _resist_subject(self, obj: SceneActionTarget) -> tuple[SceneActionRequest, Persona | None]:
         return obj.action_request, obj.target_persona
+
+    def get_action_name(self, obj: SceneActionTarget) -> str:
+        """Player-facing name of the action (mirrors the request serializer)."""
+        return _action_display_name(obj.action_request.action_key)
 
     def get_technique_name(self, obj: SceneActionTarget) -> str | None:
         """Human label for the enhancing technique (mirrors the request serializer)."""
@@ -1269,6 +1290,7 @@ class SceneActionTargetSerializer(_CombatStakesCacheMixin, serializers.ModelSeri
             "initiator_name",
             "scene",
             "action_key",
+            "action_name",
             "action_template",
             "technique",
             "technique_name",
@@ -1290,6 +1312,7 @@ class SceneActionTargetSerializer(_CombatStakesCacheMixin, serializers.ModelSeri
             "initiator_name",
             "scene",
             "action_key",
+            "action_name",
             "action_template",
             "technique",
             "technique_name",

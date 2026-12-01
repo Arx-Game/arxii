@@ -84,6 +84,7 @@ function waitingSheet(overrides: Partial<WaitingSheetPayload> = {}): WaitingShee
             definition: 'Fighting and soldiering.',
             total: 10,
             immune: false,
+            reads_as: 'number',
             sources: [
               { label: 'Soldier', value: 5 },
               { label: "Drillmaster's Child", value: 5 },

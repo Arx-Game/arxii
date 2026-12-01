@@ -49,6 +49,7 @@ from typing import Any
 
 import sentry_sdk
 from twisted.logger import LogLevel, formatEvent, globalLogPublisher
+from twisted.python.threadable import isInIOThread
 
 from evennia_extensions.observability.log_bridge import BRIDGE_MARKER
 
@@ -154,11 +155,21 @@ def _schedule_flush() -> None:
     fire after the *first* line, before the traceback's remaining lines have
     arrived, which is the per-line fan-out this whole module exists to stop.
     A held burst is not a lost one: the next error line to arrive closes it.
+
+    Django views run in Evennia's web thread pool, and an error logged there reaches this
+    observer on that thread, so off the reactor thread the arming is queued with
+    ``reactor.callFromThread`` (the same rule as ``server/reactor_timers.py``, #3771).
     """
     from twisted.internet import reactor  # noqa: PLC0415 - defer installing a reactor
 
-    if reactor.running:
+    if not reactor.running:
+        return
+    if isInIOThread():
         reactor.callLater(0, _burst.flush)
+    else:
+        # A web request thread logging an error: the reactor's timer list is not thread safe
+        # and a timer armed there does not wake it, so hand the arming to the reactor thread.
+        reactor.callFromThread(reactor.callLater, 0, _burst.flush)
 
 
 def sentry_log_observer(event: dict[str, Any]) -> None:

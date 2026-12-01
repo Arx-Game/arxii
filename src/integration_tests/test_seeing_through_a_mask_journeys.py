@@ -1,14 +1,18 @@
-"""Journeys for sight through a mask (#4396): a character whose distinction pierces one kind
-of disguise reads the name under it in ``look`` and on the sheet, while the other kind, and
-everyone without the sight, still meets a stranger."""
+"""Journeys for sight through a mask (#4396, #5337): a character whose distinction gives her
+sight through one kind of disguise finds that kind easier to place when she tries
+(``identify``), and the sight never shows her the name under a mask by itself. A strong
+enough disguise still beats her (ruled 2026-11-29: "what the distinction buys you is a bonus
+to that check")."""
 
 from __future__ import annotations
 
+from django.test import override_settings
 from evennia.utils.ansi import strip_ansi
 
 from evennia_extensions.factories import AccountFactory
 from integration_tests.harness import JourneyCase
 from world.areas.positioning.factories import ObjectPositionFactory, PositionFactory
+from world.checks.test_helpers import force_check_outcome
 from world.consent.factories import SocialConsentPreferenceFactory
 from world.forms.factories import CharacterFormFactory
 from world.forms.models import FormType
@@ -17,54 +21,72 @@ from world.mechanics.test_helpers import grant_lever
 from world.scenes.factories import SceneParticipationFactory
 from world.scenes.models import Persona, PersonaDiscovery, Scene
 from world.scenes.services import create_mask, record_persona_discovery
+from world.seeds.checks import seed_check_resolution_tables
+from world.seeds.investigation_checks import ensure_identification_check
+from world.traits.factories import CheckOutcomeFactory
+
+SIGHT = 10
 
 
+@override_settings(SEED_SAMPLE_CONTENT=True)
 class SeeingThroughAMask(JourneyCase):
-    """Ysmay masks; Hobb's keen eyes read a plain mask, Maud's warded eyes a glamour."""
+    """Ysmay masks; Hobb has an eye for plain masks, Maud for glamours, Wat for neither."""
 
     def setUp(self) -> None:
         super().setUp()
+        seed_check_resolution_tables()
+        ensure_identification_check()
         self.lantern = self.make_room("The Lantern")
         self.ysmay = self.make_player("Ysmay", room=self.lantern)
         self.hobb = self.make_player("Hobb", room=self.lantern)
         self.maud = self.make_player("Maud", room=self.lantern)
         self.wat = self.make_player("Wat", room=self.lantern)
-        grant_lever(self.hobb.sheet_data, DISGUISE_SIGHT_CATEGORY_NAME, "mundane", 1)
-        grant_lever(self.maud.sheet_data, DISGUISE_SIGHT_CATEGORY_NAME, "magical", 1)
+        self.miss = CheckOutcomeFactory(name="Missed", success_level=0)
+        grant_lever(self.hobb.sheet_data, DISGUISE_SIGHT_CATEGORY_NAME, "mundane", SIGHT)
+        grant_lever(self.maud.sheet_data, DISGUISE_SIGHT_CATEGORY_NAME, "magical", SIGHT)
+
+    def _difficulty_for(self, viewer) -> int:
+        """The difficulty ``viewer``'s ``identify Ysmay`` rolls against, the roll forced to miss."""
+        with force_check_outcome(self.miss) as capture:
+            told = self.telnet(viewer, "identify Ysmay")
+        self.assertIn("You can't place who's really underneath", told)
+        return capture.target_difficulty
 
     def _sheet_name_seen_by(self, viewer) -> str:
         response = self.api(self.account_of(viewer)).get(f"/api/character-sheets/{self.ysmay.pk}/")
         self.assertEqual(response.status_code, 200, response.content)
         return response.data["identity"]["name"]
 
-    def test_keen_eyes_read_a_plain_mask_and_the_sheet_agrees(self) -> None:
+    def test_keen_eyes_ease_a_plain_mask_and_show_nothing_by_themselves(self) -> None:
         self.telnet(self.ysmay, "persona mask Stag Mask")
 
-        told = strip_ansi(self.telnet(self.hobb, "look"))
-        self.assertIn("Stag Mask (Ysmay)", told)
-        told = strip_ansi(self.telnet(self.wat, "look"))
-        self.assertIn("wearing a Stag Mask", told)
-        self.assertNotIn("Ysmay", told)
+        for viewer in (self.hobb, self.wat):
+            with self.subTest(viewer=viewer.key):
+                told = strip_ansi(self.telnet(viewer, "look"))
+                self.assertIn("wearing a Stag Mask", told)
+                self.assertNotIn("Ysmay", told)
+                self.assertEqual(self._sheet_name_seen_by(viewer), "a person wearing a Stag Mask")
 
-        self.assertEqual(self._sheet_name_seen_by(self.hobb), "Stag Mask (Ysmay)")
-        self.assertEqual(self._sheet_name_seen_by(self.wat), "a person wearing a Stag Mask")
-        # Sight is live, not learned: none of those reads wrote a discovery row.
+        plain = self._difficulty_for(self.wat)
+        self.assertEqual(self._difficulty_for(self.hobb), max(0, plain - SIGHT))
+        # An eye for glamours is no help against a plain mask.
+        self.assertEqual(self._difficulty_for(self.maud), plain)
         self.assertEqual(PersonaDiscovery.objects.count(), 0)
 
-    def test_a_glamour_needs_the_other_sight(self) -> None:
+    def test_a_glamour_is_eased_only_by_the_other_sight(self) -> None:
         glamour = CharacterFormFactory(character=self.ysmay.sheet_data, form_type=FormType.DISGUISE)
         create_mask(
             self.ysmay.sheet_data, name="Glamour", disguise_form=glamour, disguise_kind="magical"
         )
 
-        told = strip_ansi(self.telnet(self.hobb, "look"))
+        told = strip_ansi(self.telnet(self.maud, "look"))
         self.assertIn("wearing a Glamour", told)
         self.assertNotIn("Ysmay", told)
-        told = strip_ansi(self.telnet(self.maud, "look"))
-        self.assertIn("Glamour (Ysmay)", told)
 
-        self.assertEqual(self._sheet_name_seen_by(self.hobb), "a person wearing a Glamour")
-        self.assertEqual(self._sheet_name_seen_by(self.maud), "Glamour (Ysmay)")
+        plain = self._difficulty_for(self.wat)
+        self.assertGreater(plain, SIGHT, "a glamour should be harder than the sight alone")
+        self.assertEqual(self._difficulty_for(self.maud), plain - SIGHT)
+        self.assertEqual(self._difficulty_for(self.hobb), plain)
         self.assertEqual(PersonaDiscovery.objects.count(), 0)
 
 

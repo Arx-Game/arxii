@@ -757,6 +757,12 @@ class LedgerOp(models.TextChoices):
     SET = "set", "Set"
 
 
+# #1919: the kinds a social action's pull cannot use. A Gift thread is always in a cast, where
+# its technique is the anchor, but no technique anchors a social action. The social charge, the
+# pull preview and the pull picker all read this one set.
+SOCIAL_PULL_EXCLUDED_KINDS: frozenset[str] = frozenset({TargetKind.GIFT})
+
+
 class InapplicabilityReason(models.TextChoices):
     """Stable enum of reasons a thread pull cannot apply to an action context.
 
@@ -766,24 +772,29 @@ class InapplicabilityReason(models.TextChoices):
     WRONG_AFFINITY = "wrong_affinity", "Wrong affinity for this action"
     ANCHOR_TARGET_NOT_PRESENT = (
         "anchor_target_not_present",
-        "Anchor target not present in scene",
+        "This thread is tied to someone or something not in this scene.",
     )
     ANCHORED_ON_OTHER_TECHNIQUE = (
         "anchored_on_other_technique",
-        "Anchored on a different technique not used this round",
+        "This thread is tied to a technique you are not using.",
     )
+    ANCHORED_ON_OTHER_TRAIT = (
+        "anchored_on_other_trait",
+        "This thread is tied to a skill or stat this roll does not use.",
+    )
+    COVENANT_ROLE_NOT_ENGAGED = (
+        "covenant_role_not_engaged",
+        "You're not currently fulfilling this covenant role.",
+    )
+    ANCHOR_NOT_INVOLVED = "anchor_not_involved", "This thread is not part of this action."
     PREREQUISITE_UNMET = "prerequisite_unmet", "Prerequisite condition unmet"
-    LOCATION_MISMATCH = "location_mismatch", "Location/property mismatch"
+    LOCATION_MISMATCH = "location_mismatch", "You are not in that thread's sanctum."
     THREAD_RETIRED = "thread_retired", "Thread is retired"
     COURT_LEADER_NO_STAKE = "court_leader_no_stake", "Court pull has no effect on this target"
     RELATIONSHIP_NO_STAKE = (
         "relationship_no_stake",
         "Relationship pull has no effect on this target",
     )
-    # #5347: the panel and the cast ask one question (``pull_anchor_refusal``), so a thread
-    # the cast would refuse is never offered.
-    TRAIT_NOT_ROLLED = "trait_not_rolled", "This action does not roll the thread's trait"
-    ROLE_NOT_ENGAGED = "role_not_engaged", "Not fulfilling this covenant role now"
     OTHER = "other", "Other (see details)"
 
 

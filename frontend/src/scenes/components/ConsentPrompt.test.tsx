@@ -55,6 +55,7 @@ vi.mock('sonner', () => ({
 
 import { fetchPendingRequests, fetchPendingTargets, respondToRequest } from '../actionQueries';
 import type { PendingActionTarget } from '../actionTypes';
+import { ApiError } from '@/lib/errors';
 import { ConsentPrompt } from './ConsentPrompt';
 import { toast } from 'sonner';
 
@@ -72,6 +73,7 @@ const MOCK_REQUEST: ActionRequest = {
   initiator_persona: 1,
   initiator_name: 'Darth Maul',
   action_key: 'Intimidate',
+  action_name: 'Intimidate',
   technique: null,
   technique_name: null,
   created_at: '2026-03-22T12:00:00Z',
@@ -85,6 +87,7 @@ const MOCK_REQUEST_WITH_TECHNIQUE: ActionRequest = {
   initiator_persona: 2,
   initiator_name: 'Gandalf',
   action_key: 'Enchant',
+  action_name: 'Enchant',
   technique: 9,
   technique_name: 'Mind Whisper',
   created_at: '2026-03-22T12:05:00Z',
@@ -158,6 +161,17 @@ describe('ConsentPrompt', () => {
       expect(screen.getByText('Gandalf')).toBeInTheDocument();
     });
     expect(screen.getByText(/Mind Whisper/)).toBeInTheDocument();
+  });
+
+  it('names the action by its registry name, never its key (#5363)', async () => {
+    vi.mocked(fetchPendingRequests).mockResolvedValue({
+      results: [{ ...MOCK_REQUEST, action_key: 'treat_condition', action_name: 'Treat Condition' }],
+    });
+
+    render(<ConsentPrompt sceneId="42" />, { wrapper: createWrapper() });
+
+    expect(await screen.findByText('Treat Condition')).toBeInTheDocument();
+    expect(screen.queryByText(/treat_condition/)).not.toBeInTheDocument();
   });
 
   it('asks to take part in their ritual and says what it will do to your fatigue (#5181)', async () => {
@@ -437,6 +451,7 @@ describe('ConsentPrompt', () => {
     initiator_name: 'Morgan',
     scene: 42,
     action_key: 'Hex',
+    action_name: 'Hex',
     action_template: 1,
     technique: null,
     technique_name: null,
@@ -507,6 +522,7 @@ describe('ConsentPrompt', () => {
           initiator_name: 'Caster',
           scene: 1,
           action_key: '',
+          action_name: '',
           action_template: null,
           technique: 7,
           technique_name: 'Firestorm',
@@ -732,12 +748,40 @@ describe('ConsentPrompt', () => {
     expect(toast.success).not.toHaveBeenCalled();
   });
 
+  it('Regression for #5363: drops a lapsed offer and shows the refusal when answering it fails', async () => {
+    vi.mocked(fetchPendingRequests)
+      .mockResolvedValueOnce({ results: [MOCK_REQUEST] })
+      .mockResolvedValue({ results: [] });
+    vi.mocked(respondToRequest).mockRejectedValue(
+      new ApiError('That offer has ended.', {
+        status: 404,
+        detail: 'That offer has ended.',
+      })
+    );
+    const user = userEvent.setup();
+
+    render(<ConsentPrompt sceneId="42" />, { wrapper: createWrapper() });
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Accept').length).toBeGreaterThan(0);
+    });
+    await user.click(screen.getAllByText('Accept')[0]);
+
+    await waitFor(() => {
+      expect(toast.error).toHaveBeenCalledWith('That offer has ended.');
+    });
+    await waitFor(() => {
+      expect(screen.queryByText('Darth Maul')).not.toBeInTheDocument();
+    });
+  });
+
   describe('resist-only card (#4418)', () => {
     const RESIST_REQUEST: ActionRequest = {
       ...MOCK_REQUEST,
       id: 11,
       initiator_name: 'Vael',
       action_key: 'Deceive',
+      action_name: 'Deceive',
       resist_only: true,
       resist_check_name: 'Read people',
     };
@@ -806,6 +850,7 @@ describe('ConsentPrompt', () => {
             initiator_name: 'Vael',
             scene: 42,
             action_key: 'Deceive',
+            action_name: 'Deceive',
             action_template: 1,
             technique: null,
             technique_name: null,

@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     from django.db.models import Q
     from evennia.objects.models import ObjectDB
 
+    from world.character_sheets.models import CharacterSheet
     from world.checks.display import CheckCard
     from world.checks.types import CheckResult
     from world.conditions.models import (
@@ -27,7 +28,32 @@ if TYPE_CHECKING:
         DamageType,
         TreatmentAttempt,
     )
+    from world.magic.models import Thread
     from world.traits.models import CheckOutcome
+
+
+@dataclass(frozen=True)
+class TreatmentContext:
+    """What the treatment gates know about one helper treating one patient in one scene (#5363).
+
+    Loaded once, so a list of many (treatment, effect) pairs asks the database nothing per
+    pair: the per-pair gates are pure functions of this and the pair.
+    """
+
+    helper_sheet: "CharacterSheet"
+    target_sheet: "CharacterSheet"
+    #: The helper's own thread anchored to the patient, when one was found or handed in.
+    bond_thread: "Thread | None"
+    #: The bond thread is live, the helper's own, and anchored to the patient.
+    bond_valid: bool
+    #: The scene is active and both the helper and the patient are in it.
+    both_in_active_scene: bool
+    #: Either party is in a fight, and the caller does not lift the out-of-combat gate.
+    engagement_blocks: bool
+    #: Pks of the conditions this helper has already tended under a once-per-wound treatment.
+    wound_attempt_condition_ids: frozenset[int]
+    #: Pks of the treatments this helper already tried on this patient in this scene.
+    scene_attempt_treatment_ids: frozenset[int]
 
 
 @dataclass(frozen=True)
@@ -340,7 +366,8 @@ class TreatmentOutcome:
 
     Captures what happened: which attempt was persisted, the raw CheckOutcome
     row, whether any severity or tier reduction was applied, how much backlash
-    the helper received, and whether the target effect was fully resolved.
+    the helper received, whether the target effect was fully resolved, and whether the
+    roll failed (``failed``).
     """
 
     attempt: "TreatmentAttempt"
@@ -351,6 +378,7 @@ class TreatmentOutcome:
     helper_backlash_applied: int
     target_resolved: bool
     health_mended: int = 0
+    failed: bool = False
 
 
 @dataclass(frozen=True)

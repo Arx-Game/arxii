@@ -446,7 +446,17 @@
 .play-sidebar-resize {
   display: none;
 }
+/* The floating actions button (#5363). Below 960px the pane switcher fills the bottom edge, so
+   the button sits above it; drawn at the corner it covered the Sidebar tab. */
+.play-action-fab {
+  position: fixed;
+  right: 1.5rem;
+  bottom: calc(4.5rem + env(safe-area-inset-bottom));
+}
 @media (min-width: 960px) {
+  .play-action-fab {
+    bottom: 1.5rem;
+  }
   /* The handle is a 12px strip so it never sits over the pane's content (the
      battle map's zoom buttons, #4641). A touch screen also gets a 44px grip at
      the strip's middle, reaching into the pane from that edge only. */

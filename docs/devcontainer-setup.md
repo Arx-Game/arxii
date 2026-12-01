@@ -103,6 +103,21 @@ you interact with the container entirely from PowerShell.
 - Docker Desktop running with WSL integration enabled
 - `devcontainer` CLI on PATH (`npm i -g @devcontainers/cli`)
   (the bootstrap script installs this for you)
+- On a Windows host, a POSIX shell for `just`. `just` runs every recipe through `sh`
+  and a default Windows PATH has none, so `just dc-up` fails until you name one. Create
+  `local.just` beside `justfile` (it is gitignored, and `justfile` imports it if it
+  exists) with the `sh.exe` your Git for Windows installed:
+
+  ```just
+  set windows-shell := ["C:\\Program Files\\Git\\bin\\sh.exe", "-c"]
+  ```
+
+  Use `set windows-shell`, never plain `set shell`: the devcontainer reads the same
+  checkout, and a Windows path in `set shell` breaks every `just` command inside it.
+  `just` 1.56.0 and later call `set windows-shell` deprecated; there the same thing is
+  `[windows]` on the line above `set shell := [...]`. Both forms were checked on
+  `just` 1.59.0 in the container, where Linux ignores them. The import needs `just`
+  1.21.0 or later on the host (`just --version`): 1.20.0 stops at the `import?` line.
 
 ### Daily workflow
 

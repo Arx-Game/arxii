@@ -226,7 +226,9 @@ React Query hooks with a `magicKeys` query key factory.
 - `magicKeys.threadList()` → `['magic', 'threads', 'list']`
 - `magicKeys.thread(id)` → `['magic', 'threads', id]`
 - `magicKeys.threadHubSummary()` → `['magic', 'thread-hub-summary']`
-- `magicKeys.characterResonanceList()` → `['magic', 'character-resonances', 'list']`
+- `magicKeys.characterResonanceList()` → `['magic', 'character-resonances', 'list']`; the anima
+  ritual's choices (`animaRitualKeys.choices`) and `pullBurnPreview(request)` are cached under it,
+  so one invalidation of the list after any resonance change re-reads them too
 - `magicKeys.teachingOffers()` → `['magic', 'teaching-offers', 'list']`
 - `magicKeys.pathOptions(characterId)` → `['magic', 'path-options', characterId]`
 - `magicKeys.pathIntent(characterId)` → `['magic', 'path-intent', characterId]`

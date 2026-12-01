@@ -42,13 +42,15 @@ vi.mock('@/store/hooks', () => ({
 
 import { fetchTreatmentCandidates } from '../api';
 import { createActionRequest } from '@/scenes/actionQueries';
+import { sceneFeedSceneKey } from '@/scenes/sceneFeedCache';
 import { TreatActionPanel } from './TreatActionPanel';
 import type { TreatmentCandidatesResponse } from '../api';
 
-function createWrapper() {
-  const queryClient = new QueryClient({
+function createWrapper(
+  queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 } },
-  });
+  })
+) {
   return function Wrapper({ children }: { children: ReactNode }) {
     return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
   };
@@ -144,6 +146,24 @@ describe('TreatActionPanel', () => {
     await waitFor(() => {
       expect(screen.getByText(/awaiting response \(request #999\)/)).toBeInTheDocument();
     });
+  });
+
+  it('Regression for #5363: re-reads everything an action outcome changes once an offer is made', async () => {
+    vi.mocked(fetchTreatmentCandidates).mockResolvedValue(MOCK_RESPONSE);
+    vi.mocked(createActionRequest).mockResolvedValue({ status: 'pending', request_id: 999 });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
+    const user = userEvent.setup();
+
+    render(<TreatActionPanel sceneId="42" targetPersonaId={100} />, {
+      wrapper: createWrapper(queryClient),
+    });
+    await user.click(await screen.findByRole('button', { name: /offer/i }));
+
+    await waitFor(() => {
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: sceneFeedSceneKey('42') });
+    });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['pending-requests', '42'] });
   });
 
   it('sends target_pending_alteration_id (not condition) for an alteration candidate', async () => {

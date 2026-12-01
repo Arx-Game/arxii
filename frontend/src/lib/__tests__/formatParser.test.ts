@@ -217,3 +217,90 @@ describe('excerptOf', () => {
     expect(excerptOf('one two three four', 7)).toBe('one two…');
   });
 });
+
+// Regression for #5363: the Who panel drew an area's colour as raw text. Evennia's own
+// xterm256 forms are |RGB (each digit 0-5), |=a greyscale, and |[RGB / |[=a backgrounds.
+describe('Regression for #5363. parseFormattedContent with Evennia xterm256 codes', () => {
+  const plain = (text: string) =>
+    parseFormattedContent(text)
+      .map((segment) => segment.content)
+      .join('');
+
+  it('renders a |RGB foreground as a colour', () => {
+    const result = parseFormattedContent('|520Umbros|n');
+    expect(result).toHaveLength(1);
+    const seg = result[0];
+    expect(seg.type).toBe('color');
+    expect(seg.content).toBe('Umbros');
+    // 16 + 36*5 + 6*2 + 0 = 208
+    if (seg.type === 'color') expect(seg.hex).toBe('#ff8700');
+  });
+
+  it('renders a |=a greyscale foreground as a colour', () => {
+    const [seg] = parseFormattedContent('|=mquiet|n');
+    expect(seg.type).toBe('color');
+    // m: 134 + 109 = 243
+    if (seg.type === 'color') expect(seg.hex).toBe('#767676');
+  });
+
+  it('maps greyscale a and z to the cube ends, black and white', () => {
+    const [black] = parseFormattedContent('|=ax|n');
+    const [white] = parseFormattedContent('|=zx|n');
+    expect(black.type).toBe('color');
+    expect(white.type).toBe('color');
+    if (black.type === 'color') expect(black.hex).toBe('#000000');
+    if (white.type === 'color') expect(white.hex).toBe('#ffffff');
+  });
+
+  it('leaves no raw code from a background, which is not drawn', () => {
+    expect(plain('|[520Umbros|n')).toBe('Umbros');
+    expect(plain('|[=jUmbros|n')).toBe('Umbros');
+  });
+
+  it('keeps a foreground on a background', () => {
+    const result = parseFormattedContent('|[520|555Umbros|n');
+    expect(result.map((segment) => segment.content).join('')).toBe('Umbros');
+    expect(result.some((segment) => segment.type === 'color')).toBe(true);
+  });
+
+  it('leaves no raw reset when nothing was coloured', () => {
+    expect(plain('Cloister Estate|n - The Side Chapel|n')).toBe(
+      'Cloister Estate - The Side Chapel'
+    );
+  });
+
+  it('reads || as one literal bar that starts no code', () => {
+    expect(plain('||555')).toBe('|555');
+    expect(plain('||n')).toBe('|n');
+    expect(plain('||rtext')).toBe('|rtext');
+    expect(parseFormattedContent('||555')).toEqual([{ type: 'text', content: '|555' }]);
+  });
+
+  it('keeps || beside a real code', () => {
+    const result = parseFormattedContent('|rred||n|n');
+    expect(result).toEqual([{ type: 'color', content: 'red|n', hex: '#800000' }]);
+  });
+
+  it('removes a stray reset inside bold, italic and a link label', () => {
+    expect(parseFormattedContent('**bold|n text**')).toEqual([
+      { type: 'bold', content: 'bold text' },
+    ]);
+    expect(parseFormattedContent('*lean|n in*')).toEqual([{ type: 'italic', content: 'lean in' }]);
+    const [link] = parseFormattedContent('[click|n](https://example.com)');
+    expect(link).toMatchObject({ type: 'link', content: 'click' });
+  });
+
+  it('removes a background code inside bold', () => {
+    expect(plain('**a|[520b**')).toBe('ab');
+  });
+
+  it('removes a second reset after the first closed a colour', () => {
+    expect(plain('|rA|n B|n')).toBe('A B');
+  });
+
+  it('still reads the indexed |[196] form as a foreground colour', () => {
+    const [seg] = parseFormattedContent('|[123]hello|n');
+    expect(seg.type).toBe('color');
+    expect(seg.content).toBe('hello');
+  });
+});

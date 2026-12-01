@@ -27,8 +27,8 @@ from world.magic.exceptions import (
     InvalidImbueAmount,
     MagicError,
     NoMatchingWornFacetItemsError,
+    PullValidationError,
     ResonanceInsufficient,
-    ThreadNotInActionError,
 )
 from world.magic.models import (
     CharacterAnima,
@@ -874,27 +874,21 @@ def _anchor_in_action(thread: Thread, ctx: PullActionContext) -> bool:
     return False
 
 
-# Why a thread's anchor is not in an action, by its kind (#5347). A kind not listed here is
-# always in action unless the action excludes it.
-_NOT_IN_ACTION_REASONS = {
-    TargetKind.TRAIT: InapplicabilityReason.TRAIT_NOT_ROLLED,
-    TargetKind.TECHNIQUE: InapplicabilityReason.ANCHORED_ON_OTHER_TECHNIQUE,
-    TargetKind.COVENANT_ROLE: InapplicabilityReason.ROLE_NOT_ENGAGED,
-    TargetKind.SANCTUM: InapplicabilityReason.LOCATION_MISMATCH,
-}
+def anchor_refusal_reason(thread: Thread) -> InapplicabilityReason:
+    """Why ``thread`` is not in the action when ``_anchor_in_action`` says it is not.
 
-
-def pull_anchor_refusal(thread: Thread, ctx: PullActionContext) -> str | None:
-    """Why ``thread`` may not be pulled for the action ``ctx`` describes; None when it may.
-
-    The one rule the pull panel (``compute_thread_applicability``) and the commit
-    (``_validate_pull_threads_for_commit``) both apply (#5347), so the panel never offers a
-    thread the action will refuse, and a refusal names the same reason the panel shows. The
-    reason is an ``InapplicabilityReason`` value.
+    The one source of the reason: the pull picker shows its value as the row's chip, and the
+    charge refuses the pull with its label, so a player reads the same cause in both places.
     """
-    if _anchor_in_action(thread, ctx):
-        return None
-    return _NOT_IN_ACTION_REASONS.get(thread.target_kind, InapplicabilityReason.OTHER).value
+    if thread.target_kind == TargetKind.TECHNIQUE:
+        return InapplicabilityReason.ANCHORED_ON_OTHER_TECHNIQUE
+    if thread.target_kind == TargetKind.TRAIT:
+        return InapplicabilityReason.ANCHORED_ON_OTHER_TRAIT
+    if thread.target_kind == TargetKind.COVENANT_ROLE:
+        return InapplicabilityReason.COVENANT_ROLE_NOT_ENGAGED
+    if thread.target_kind == TargetKind.SANCTUM:
+        return InapplicabilityReason.LOCATION_MISMATCH
+    return InapplicabilityReason.ANCHOR_NOT_INVOLVED
 
 
 def _anchor_ambiently_active(
@@ -1592,8 +1586,7 @@ def _validate_pull_threads(
             msg = "Thread not owned by character."
             raise InvalidImbueAmount(msg)
         if excluded_kinds and t.target_kind in excluded_kinds:
-            msg = "Thread anchor is not involved in this action."
-            raise InvalidImbueAmount(msg)
+            raise PullValidationError(anchor_refusal_reason(t).label)
 
 
 def _check_anima_waiver(scene_id: int | None, anima_cost: int) -> int:
@@ -2061,11 +2054,10 @@ def _validate_pull_threads_for_commit(
         if t.owner_id != character_sheet.pk:
             msg = "Thread not owned by character."
             raise InvalidImbueAmount(msg)
-        refusal = pull_anchor_refusal(t, action_context)
-        if refusal is not None:
+        if not _anchor_in_action(t, action_context):
             if t.target_kind == TargetKind.COVENANT_ROLE:
                 raise CovenantRoleNotEngagedError
-            raise ThreadNotInActionError(refusal)
+            raise PullValidationError(anchor_refusal_reason(t).label)
         if (
             t.target_kind == TargetKind.FACET
             and not character_sheet.character.equipped_items.item_facets_for(t.target_facet)

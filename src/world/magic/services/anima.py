@@ -538,7 +538,8 @@ def anima_regen_tick() -> AnimaRegenTickSummary:
     from world.mechanics.models import Property  # noqa: PLC0415
 
     config = AnimaConfig.get_singleton()
-    blocker = Property.objects.get(name=config.daily_regen_blocking_property_key)
+    # A property row that was never seeded cannot be on any stage, so nothing is blocked.
+    blocker = Property.objects.filter(name=config.daily_regen_blocking_property_key).first()
 
     engaged_ids = set(
         CharacterEngagement.objects.values_list("character_id", flat=True),
@@ -548,13 +549,17 @@ def anima_regen_tick() -> AnimaRegenTickSummary:
     from world.magic.services.appetites import appetite_holder_sheet_ids  # noqa: PLC0415
 
     appetite_ids = appetite_holder_sheet_ids()
-    blocked_ids = set(
-        ConditionInstance.objects.filter(
-            resolved_at__isnull=True,
-            current_stage__properties=blocker,
+    blocked_ids = (
+        set(
+            ConditionInstance.objects.filter(
+                resolved_at__isnull=True,
+                current_stage__properties=blocker,
+            )
+            .values_list("target_id", flat=True)
+            .distinct(),
         )
-        .values_list("target_id", flat=True)
-        .distinct(),
+        if blocker is not None
+        else set()
     )
 
     qs = CharacterAnima.objects.filter(

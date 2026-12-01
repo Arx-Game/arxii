@@ -223,6 +223,19 @@ describe('actionQueries', () => {
         'Failed to respond to action request'
       );
     });
+
+    it('Regression for #5363: carries the refusal the server wrote and its status', async () => {
+      vi.mocked(apiFetch).mockResolvedValue({
+        ok: false,
+        status: 404,
+        json: () => Promise.resolve({ detail: 'That offer has ended.' }),
+      } as Response);
+
+      await expect(respondToRequest('42', 7, { accept: true })).rejects.toMatchObject({
+        message: 'That offer has ended.',
+        status: 404,
+      });
+    });
   });
 
   describe('fetchPlaces', () => {

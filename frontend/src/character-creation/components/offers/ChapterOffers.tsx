@@ -199,12 +199,14 @@ function SignedPrice({ cost, rank }: { cost: number; rank: number }) {
   );
 }
 
-/** What stands before a term on the mechanics line: the signed magnitude, the
- * immunity's words, or nothing for an effect with no number. */
+/** What stands before a term on the mechanics line: the signed magnitude (with a percent
+ * sign for a percent lever, #5337), the immunity's words, or nothing for an effect with no
+ * number. */
 function effectPrefix(effect: VisibleOffer['effects'][number]): string {
   if (effect.immune) return 'Immune to negative ';
   if (effect.value === null) return '';
-  return `${effect.value < 0 ? '\u2212' : '+'}${Math.abs(effect.value)} `;
+  const unit = effect.reads_as === 'percent' ? '%' : '';
+  return `${effect.value < 0 ? '\u2212' : '+'}${Math.abs(effect.value)}${unit} `;
 }
 
 /** The mechanics line built from the effect rows (#4874): `+10 sailing; -5 martial`.

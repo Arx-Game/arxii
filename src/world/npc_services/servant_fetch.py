@@ -242,7 +242,7 @@ def _complete_item_fetch(
     item_name = item_instance.display_name
     message_location(
         actor_state,
-        f"{servant_name} returns with {item_name} and hands it to $You().",
+        f"{servant_name} returns with {item_name} and hands it to $you().",
     )
 
     # Clear token.

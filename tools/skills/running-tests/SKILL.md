@@ -98,9 +98,8 @@ just mutate <file> --functions <name> --kept <labels> --units <labels>   # which
 ```bash
 # Direct arx test (when you need exact CLI control):
 arx test <app>                                 # PG, serial (default): CI only
-arx test --sqlite <app>                        # SQLite inner loop
+arx test --sqlite <app>                        # SQLite inner loop; skips @tag("postgres")
 arx test --parallel <app>                      # PG, parallel: CI only
-arx test --exclude-tag postgres --sqlite ...   # skip @tag("postgres") explicitly on SQLite
 ```
 
 ## Invocation & tooling gotchas (#756)

@@ -68,6 +68,7 @@ function request(overrides: Partial<IncomingConsentRequest> = {}): IncomingConse
     target_name: 'CharB',
     initiator_name: 'Rivalis',
     action_key: 'intimidate',
+    action_name: 'Intimidate',
     technique_name: null,
     created_at: '2026-07-11T00:00:00Z',
     ...overrides,
@@ -92,13 +93,13 @@ describe('ConsentAttentionNotifier', () => {
 
     await waitFor(() => {
       expect(toastMock).toHaveBeenCalledWith(
-        'Consent request for CharB: intimidate from Rivalis',
+        'Consent request for CharB: Intimidate from Rivalis',
         expect.objectContaining({ action: expect.objectContaining({ label: 'View' }) })
       );
     });
   });
 
-  it('prefers technique_name over action_key when present', async () => {
+  it('prefers technique_name over action_name when present', async () => {
     mockFetchIncomingConsentRequests.mockResolvedValue({
       results: [request({ id: 2, technique_name: 'Mind Whisper' })],
     });
@@ -127,7 +128,7 @@ describe('ConsentAttentionNotifier', () => {
 
     await waitFor(() => {
       expect(toastMock).toHaveBeenCalledWith(
-        'Consent request for CharB: intimidate from Rivalis',
+        'Consent request for CharB: Intimidate from Rivalis',
         expect.anything()
       );
     });
@@ -145,7 +146,7 @@ describe('ConsentAttentionNotifier', () => {
 
     await waitFor(() => {
       expect(toastMock).toHaveBeenCalledWith(
-        'Consent request for Mystery Mask: intimidate from Rivalis',
+        'Consent request for Mystery Mask: Intimidate from Rivalis',
         expect.anything()
       );
     });

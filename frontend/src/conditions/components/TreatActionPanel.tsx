@@ -7,6 +7,7 @@ import { useBrowsingIdentity } from '@/roster/useBrowsingIdentity';
 import { extractErrorMessage } from '@/lib/errors';
 import { useTreatmentCandidates } from '../queries';
 import { createActionRequest, TREAT_CONDITION_ACTION_KEY } from '@/scenes/actionQueries';
+import { refreshActionOutcome } from '@/scenes/actionOutcome';
 import type { TreatmentCandidate } from '../api';
 
 interface Props {
@@ -66,7 +67,7 @@ export function TreatActionPanel({ sceneId, targetPersonaId }: Props) {
     },
     onSuccess: (response) => {
       setOfferedRequestId(response.request_id ?? null);
-      queryClient.invalidateQueries({ queryKey: ['pending-requests', sceneId] });
+      refreshActionOutcome(queryClient, sceneId, characterId);
     },
   });
 

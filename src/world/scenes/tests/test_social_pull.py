@@ -7,7 +7,7 @@ discarding.
 
 from __future__ import annotations
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from actions.factories import ActionTemplateFactory
 from world.character_sheets.factories import CharacterSheetFactory
@@ -188,6 +188,49 @@ class ChargeSocialPullTests(TestCase):
 
         with self.assertRaises(InvalidImbueAmount):
             _charge_social_pull(action_request=request, check_type=self.check_type)
+
+    @tag("regression")
+    def test_sanctum_thread_in_the_initiators_room_is_charged(self):
+        """Regression for #5363. A social pull left the initiator's room out of the action,
+        so a thread of the sanctum she stands in was refused as not being in it."""
+        from evennia_extensions.factories import RoomProfileFactory
+        from world.magic.constants import SanctumSlotKind
+        from world.magic.models import SanctumDetails, SanctumOwnerMode, Thread
+        from world.room_features.constants import RoomFeatureServiceStrategy
+        from world.room_features.factories import (
+            RoomFeatureInstanceFactory,
+            RoomFeatureKindFactory,
+        )
+
+        profile = RoomProfileFactory()
+        instance = RoomFeatureInstanceFactory(
+            room_profile=profile,
+            feature_kind=RoomFeatureKindFactory(
+                service_strategy=RoomFeatureServiceStrategy.SANCTUM
+            ),
+        )
+        sanctum = SanctumDetails.objects.create(
+            feature_instance=instance,
+            resonance_type=self.resonance,
+            owner_mode=SanctumOwnerMode.PERSONAL,
+        )
+        thread = Thread.objects.create(
+            owner=self.initiator_sheet,
+            resonance=self.resonance,
+            target_kind=TargetKind.SANCTUM,
+            target_sanctum_details=sanctum,
+            slot_kind=SanctumSlotKind.HELPER,
+        )
+        ThreadPullCostFactory(tier=1, resonance_cost=2, anima_per_thread=1)
+        ThreadPullEffectFactory(
+            target_kind=TargetKind.SANCTUM, resonance=self.resonance, tier=1, flat_bonus_amount=5
+        )
+        self.initiator_sheet.character.location = profile.objectdb
+        request = self._make_request_with_pull(thread)
+
+        bonus = _charge_social_pull(action_request=request, check_type=self.check_type)
+
+        assert bonus == 5
 
     def test_trait_thread_accepted_when_trait_in_check_type(self):
         """TRAIT threads pass anchor-in-action when the trait is in the check type."""

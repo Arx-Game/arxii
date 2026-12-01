@@ -104,7 +104,7 @@ EXCLUDE_TAG_OPTION = typer.Option(
     "--exclude-tag",
     help=(
         "Skip tests decorated with @tag(<name>). Repeatable. Passed through "
-        "to Django's test runner. Use with --sqlite to skip @tag('postgres')."
+        "to Django's test runner. --sqlite already skips @tag('postgres')."
     ),
 )
 TAG_OPTION = typer.Option(
@@ -229,7 +229,9 @@ def run_tests(  # noqa: C901
         command.append("--keepdb")
     if failfast:
         command.append("--failfast")
-    for name in exclude_tag:
+    # The SQLite tier cannot run PostgreSQL-only tests (materialized views, DISTINCT ON).
+    excluded = list(dict.fromkeys([*exclude_tag, *(["postgres"] if sqlite else [])]))
+    for name in excluded:
         command += ["--exclude-tag", name]
     for name in tag:
         command += ["--tag", name]

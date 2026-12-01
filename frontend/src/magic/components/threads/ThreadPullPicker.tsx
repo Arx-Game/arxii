@@ -386,12 +386,12 @@ function InapplicableRow({ thread, applicabilityRow }: InapplicableRowProps) {
       </div>
 
       {/* Reason chip */}
-      {applicabilityRow.inapplicable_reason && (
+      {applicabilityRow.inapplicable_reason_label && (
         <span
           className="inline-block rounded border border-border/50 bg-muted/40 px-2 py-0.5 text-[10px] uppercase tracking-wide text-muted-foreground"
           data-testid={`inapplicable-reason-chip-${thread.id}`}
         >
-          {applicabilityRow.inapplicable_reason.replace(/_/g, ' ')}
+          {applicabilityRow.inapplicable_reason_label}
         </span>
       )}
     </div>

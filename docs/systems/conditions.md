@@ -805,7 +805,15 @@ back to the SCENE_ADAPTIVE pipeline).
 
 The web execution path re-validates the chosen candidate pair server-side via
 `get_treatment_candidates`, so a client cannot fabricate a treatment/effect
-pair that evades scene, engagement, or bond gating.
+pair that evades scene, engagement, or bond gating. `get_treatment_candidates` keeps a pair
+only when it passes `_treatment_preflight`, the one gate sequence `perform_treatment` also
+runs (type, parent, bond, scene, engagement, duplicate), so no offer is made that the accept
+step would refuse. A pair that is not a candidate is refused with the reason
+`treatment_refusal(...)` reads from the same gates: the exception's own `user_message` (for
+example `TreatmentParentMismatch`), returned as the response's `detail`. The general "not
+available" line is only for a pair no gate refuses, such as an effect that is not the
+patient's or is already settled. A `TreatmentError` raised when the patient accepts answers
+400 `detail` (telnet: the command's own error) and the offer stays pending (#5363).
 
 See ADR-0048 for the rationale behind the custom-action-resolver registry.
 

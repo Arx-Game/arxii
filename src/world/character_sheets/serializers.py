@@ -859,6 +859,7 @@ def bonus_group_entries(groups: Iterable[BonusGroup]) -> list[BonusGroupEntry]:
                     definition=row.definition,
                     total=row.total,
                     immune=row.immune,
+                    reads_as=row.reads_as,
                     sources=[
                         BonusSourceEntry(label=source.label, value=source.value)
                         for source in row.sources

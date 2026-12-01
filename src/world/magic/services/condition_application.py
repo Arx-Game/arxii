@@ -506,7 +506,7 @@ def _treat_technique_target(*, row: Any, target: ObjectDB, context: _TreatmentCo
     if bond_thread is _BOND_NOT_FOUND:
         from world.conditions.exceptions import NoSupportingBondThread  # noqa: PLC0415
 
-        _tell_treatment_refusal(context.caster_sheet, NoSupportingBondThread.user_message)
+        tell_treatment_message(context.caster_sheet, NoSupportingBondThread.user_message)
         return None
     return _perform_treatment_for_target(
         treatment=treatment,
@@ -678,11 +678,11 @@ def _resolve_treatment_bond_thread(
     return bond_thread
 
 
-def _tell_treatment_refusal(caster_sheet: CharacterSheet, user_message: str) -> None:
-    """Tell the caster why a treatment their cast carried did nothing (#3771).
+def tell_treatment_message(caster_sheet: CharacterSheet, user_message: str) -> None:
+    """Tell the helper a line about a treatment they offered or their cast carried (#3771).
 
-    ``user_message`` is the refusal's own safe line (``TreatmentError.user_message``),
-    sent once the cast commits.
+    A refusal sends ``TreatmentError.user_message``; a request that lapsed (#5363) sends its
+    own line. Either goes out once the surrounding transaction commits.
     """
     transaction.on_commit(partial(caster_sheet.character.msg, user_message))
 
@@ -725,9 +725,10 @@ def _perform_treatment_for_target(  # noqa: PLR0913
     """
     from world.conditions.exceptions import TreatmentError  # noqa: PLC0415
     from world.conditions.services import perform_treatment  # noqa: PLC0415
+    from world.magic.services.place_conditions import tell_treatment_failed  # noqa: PLC0415
 
     try:
-        return perform_treatment(
+        outcome = perform_treatment(
             helper_sheet=caster_sheet,
             target_sheet=target_sheet,
             scene=scene,
@@ -740,6 +741,11 @@ def _perform_treatment_for_target(  # noqa: PLR0913
             mend_cap_fraction=mend_cap_fraction,
             treated_with=treated_with,
         )
+        # A success that moved a place condition told them inside perform_treatment; the
+        # scene's own offer path tells a failure in its pose. A cast tells it here (#5363).
+        if outcome.failed:
+            tell_treatment_failed(caster_sheet, target_sheet, treated_with)
+        return outcome
     except TreatmentError as exc:
         logger.warning(
             "Technique treatment %s failed for target %s: %s",
@@ -747,5 +753,5 @@ def _perform_treatment_for_target(  # noqa: PLR0913
             target,
             exc,
         )
-        _tell_treatment_refusal(caster_sheet, exc.user_message)
+        tell_treatment_message(caster_sheet, exc.user_message)
         return None

@@ -36,6 +36,7 @@ import {
 import { PersonaAvatar } from '@/components/PersonaAvatar';
 import { PersonaMenu } from '@/scenes/components/PersonaMenu';
 import { createActionRequest } from '@/scenes/actionQueries';
+import { refreshActionOutcome } from '@/scenes/actionOutcome';
 import { combatKeys, useDispatchPlayerAction } from '@/combat/queries';
 import { isDispatchFailure } from '@/combat/types';
 import { useCompanionArchetypes } from '@/companions/queries';
@@ -164,6 +165,7 @@ function WonOverRowItem({
     // match (React Query), so it covers combatKeys.encounter(...) along with
     // everything else CombatTurnPanel reads.
     queryClient.invalidateQueries({ queryKey: combatKeys.all }).catch(() => {});
+    refreshActionOutcome(queryClient, sceneId, characterId);
   }
 
   function dispatchRegistryAction(

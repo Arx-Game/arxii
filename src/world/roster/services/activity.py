@@ -150,9 +150,12 @@ def sweep_activity_states() -> dict[str, int]:
 
     # Resolved once, before any mutation: a release needs the Available shelf, and
     # discovering it is missing halfway through would leave a partially-swept run
-    # with some sheets already flipped. Unseeded is a deployment error, so it fails
-    # loudly — but it fails before touching anything.
-    available_roster = Roster.objects.get(roster_type=RosterType.AVAILABLE)
+    # with some sheets already flipped. A shelf that was never seeded means there is
+    # nowhere to release anyone to, so the run ends before touching anything and the
+    # next run, after seeding, does the whole sweep.
+    available_roster = Roster.objects.filter(roster_type=RosterType.AVAILABLE).first()
+    if available_roster is None:
+        return {"flipped_to_inactive": 0, "hiatus_expired": 0}
 
     # Everything the demotion loop reads is fetched in bulk, so a swept character
     # costs writes only (#2728). Each piece earns its place:

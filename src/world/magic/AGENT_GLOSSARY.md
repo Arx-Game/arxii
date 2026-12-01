@@ -587,13 +587,13 @@ TARGET's PRE-hit health runs low — `1 + multiplier * missing_health_fraction`,
 never computed off post-hit health (which would be self-referential). Strike-family
 techniques opt in; default 0 elsewhere.
 
-**Pull anchor refusal** (`pull_anchor_refusal`, #5347): why a thread may not be pulled for an
-action, as an `InapplicabilityReason` value, or None when it may. The pull panel
-(`compute_thread_applicability`) and the pull's commit (`_validate_pull_threads_for_commit`,
-which raises `ThreadNotInActionError` naming the same reason) both call it, against the context
-`cast_pull_action_context` builds for a scene cast, so the panel never offers a thread the cast
-refuses. _Avoid_: "anchor check" for the panel's own rules (Court and relationship stake), which
-are extra rules on top of this one.
+**Pull anchor refusal** (`anchor_refusal_reason`, #5363): why a thread may not be pulled for an
+action, as an `InapplicabilityReason`. The pull panel (`compute_thread_applicability`) returns its
+value as the row's reason and its label as `inapplicable_reason_label`, and the pull's commit
+(`_validate_pull_threads_for_commit`) refuses with the same label, both against the context
+`cast_pull_context` builds for a scene cast, so the panel never offers a thread the cast refuses.
+_Avoid_: "anchor check" for the panel's own rules (Court and relationship stake), which are extra
+rules on top of this one.
 
 **Ambient Activation** (#2708, ADR-0169):
 The test for whether a thread contributes *passively* to a capability's power figure —

@@ -443,19 +443,16 @@ never stack"). Additive stacking here means "I personally know the famous person
 the mask" eases *more* than either fact alone — plausible, but unreviewed; revisit
 alongside the module's other PLACEHOLDER magnitudes.
 
-**Sight through one kind of mask (#4396).** A `disguise_sight` lever target per
+**Sight through one kind of mask (#4396, #5337).** A `disguise_sight` lever target per
 `DisguiseKind` value (`mundane`, `magical`; `world/mechanics/constants.py`, content rows
-like the other levers). A viewer whose character carries a positive total on a kind's target
-(a distinction effect, a condition, anything that writes a modifier) reads a disguise of
-that kind as `<mask> (<real>)` with no check and no `PersonaDiscovery` row:
-`forms.services.identification.pierced_disguise_kinds(viewer_sheet)` is read by the one
-reveal rule (`scenes.persona_display`, so `look`, the feed and the sheet agree), once per
-page and only when an undiscovered mask is left on it. The viewer is the one character the
-player is on (#4413, ADR-4413-A): the sight, like a discovery, belongs to that character, and
-the account's other characters still meet a stranger. The disguise's kind is the worn overlay's
-`overlay_kind`, or MUNDANE for a bare false name (`presented_disguise_kind`), the same
-reading the difficulty table gives a name-only mask. A named alt is not a disguise and no
-sight pierces it. The contest above is untouched; sight is a door beside it.
+like the other levers). The viewer's total on the target named for the presented disguise's
+kind (the worn overlay's `overlay_kind`, or MUNDANE for a bare false name) is eased off the
+identification difficulty beside the familiarity eases (`_sight_ease` in
+`identification_difficulty`, reported as `IdentificationOdds.sight_ease`). Until #5337 a
+positive total revealed the face as `<mask> (<real>)` with no check at all; the owner ruled
+that wrong on 2026-11-29 ("what the distinction buys you is a bonus to that check", ADR-5337),
+so a strong enough disguise still beats a keen eye and only the check or a discovery shows a
+real name. The sight belongs to the one character doing the looking (#4413, ADR-4413-A).
 
 **Guess semantics.** `identify <target>[=<guess>]` accepts an optional named guess
 (Decision 3). A guess that case-insensitively names the target's TRUE persona eases
