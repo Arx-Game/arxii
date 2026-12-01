@@ -374,7 +374,10 @@ owns the full lifecycle (dispatch → consent → resolution → result recordin
   modifiers the roll gathers). Only the initiator's own account receives it, and a request an NPC
   makes of a PC who resists has none. While the target has not answered, `resolved_difficulty` is
   empty and the card shows the check and its outcomes with no word and no chances; once it is set
-  the card reads at it. `resolved_difficulty` is not a field of the request payload.
+  the card reads at it. `resolved_difficulty` is not a field of the request payload. Before any
+  request exists, `GET /api/actions/characters/<id>/available/` gives each social template action
+  the same card with no difficulty (`attach_template_cards` in `world/checks/display.py`), which the
+  action panel's target picker draws above the list of targets.
 - **Active resistance (optional).** When the defender selects "Dig in (costs stamina)",
   `resist_effort_level` (`EffortLevel`) is also stored at consent. On resolution,
   `compute_resist_increment(defender, resist_effort)` in `world.checks.services` resolves

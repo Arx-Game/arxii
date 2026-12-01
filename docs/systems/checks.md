@@ -932,7 +932,12 @@ can see the roll's Interaction. A failure to deliver never breaks resolution.
   entry of `levels` per success level of the roll's chart, best first, weighted in thousandths of
   the wheel from the chart's bands (the slid chart's bands when the roll slid). Each level's lower
   wheel is its `outcomes`: the rows at that level as passed in, each with a label (`None` while
-  hidden), `hidden`, `can_kill` and `weight`. The wheel lands on the resolved success level and on
+  hidden), `hidden`, `can_kill`, `weight` (the lower slice's size) and `percent`. Each level also
+  carries `percent`, the whole-number chance the roll's card shows for it, from the same function
+  (`whole_percents`, `chance_percents` in `display.py`: largest remainder, summing to 100); the
+  lower wheel's outcome percents share 100 the same way. A level that holds a row that can kill
+  stays on the wheel at weight 0 and percent 0 when no band reaches it. `check_name` is the check
+  type's `public_name`. The wheel lands on the resolved success level and on
   the selected outcome's index. When no band holds the resolved level, it is appended as a level
   of weight 1. With no check result (a mission's random candidates) there is one level per success
   level that has rows, weighted by the sum of those rows' weights. The client spins the lower wheel only when the landed level has more than one outcome.
@@ -1006,7 +1011,14 @@ the target cannot earn achievements. The condition then reads as discovered ever
 
 The wheel is described under "One check display" above (`world/checks/theater.py`: `build_wheel_payload`,
 `should_spin`, `deliver_wheel`). The frontend draws it as a flat proportional disc whose slice angles
-follow each level's and outcome's `weight`.
+follow each level's and outcome's `weight`, and prints each `percent` the payload carries, never a
+percentage worked out from the weights. The roller's own wheel offers no skip when a level can kill;
+every other viewer can skip it. With "Other people's rolls" switched off, the scene page's feed and
+the wheel window both leave out a roll made under a face the viewer does not play. A roll's toast
+waits for the wheel to land (`toastAfterWheel`, `frontend/src/checks/`). The action panel shows a
+check card before any action that rolls, and rolls on the click after it; a social action's card
+(no difficulty) sits above the target list; a standoff press shows its card with a Roll button and
+the terms confirm step shows its card.
 
 **Action-template persistence (#3823):** selected template consequences are recorded in
 `ConsequenceOutcome` with `action_interaction` provenance and its partition timestamp. The

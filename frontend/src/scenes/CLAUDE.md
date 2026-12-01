@@ -66,7 +66,9 @@ Scene management interface for RP (roleplay) scenes with filtering, viewing, and
   (`combat/roundActionHelpers.ts`) names: those carrying `position_id` or `feature_id` (moves, stunts, GM
   place) and `gm_attach_feature`. They belong to the battle map and the combat panels, and their stable ids
   include the position and feature so two stunts never share a key. `fetchAvailableActions` asks for
-  `page_size=100`. The battle map's feature layer and `GMFeatureControls` are described in
+  `page_size=100`. An action that carries a `check_card` shows it (`CheckCard`) before it rolls and
+  rolls on the click after it (`Roll`); a targeted one passes the card to `TargetPicker`, which draws it
+  above the list (#5373). The battle map's feature layer and `GMFeatureControls` are described in
   `docs/systems/areas.md`, "Features and stunts".
 - **Place state refresh** (#3771): `refreshPlaceState` (`frontend/src/conditions/queries.ts`)
   re-reads her own conditions, the castable techniques and the available actions. It runs on a
