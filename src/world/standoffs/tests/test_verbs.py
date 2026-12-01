@@ -558,6 +558,7 @@ class TermsTheaterTests(VerbBase):
             roller=character,
             location=character.location,
             is_social_action=True,
+            to_room=True,
         )
 
     def test_the_terms_roll_delivers_the_success_wheel(self) -> None:
