@@ -66,6 +66,8 @@ from world.societies.models import Organization
 from world.societies.views import SocietiesPagination
 
 _LADDER_CUT_STAFF = "staff"
+# The definer's cut keeps its old wire value: ``?for=founder`` is a query string the frontend
+# sends, and the API schema names it (#4982 renamed the code around it, not the wire).
 _LADDER_CUT_DEFINER = "founder"
 
 

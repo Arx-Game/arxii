@@ -2511,7 +2511,7 @@ Noble/merchant/crime houses as first-class play — a house IS an `Organization`
   answer is the house's patron, and `patron_tradition` names its worship; the choices are
   derived (`creator.patron_choices`: active gods of that tradition with a public Codex
   page), the pick travels as `patron_being_id`, and `creator._stamp_facets` writes
-  `Organization.patron` at founding. Every house read goes through
+  `Organization.patron` when the house is defined. Every house read goes through
   `almanach_reads.facet_payload` / `patron_payload`; the deity's Codex companion lists
   its sworn houses. Member effects (quiddity, totem bonuses) are a later issue.
 - **Developments (#4060 slice 2, ADR-0320):** a `DomainHolding` is the physical
@@ -2627,7 +2627,7 @@ Noble/merchant/crime houses as first-class play — a house IS an `Organization`
   (`almanach_views.py`/`almanach_urls.py`) + React console `frontend/src/almanach/` — permissioned
   per endpoint, not blanket staff-only: `AlmanachHouseViewSet` stays `IsAdminUser`, but
   `AlmanachRealmViewSet` (realms/`/charter/`/`/ladder/?for=founder`) and `LandShapeViewSet` are
-  `IsAuthenticated` (Plan B Task 3 opened the founder-facing reads). `LandShape`: authored
+  `IsAuthenticated` (Plan B Task 3 opened the definer-facing reads). `LandShape`: authored
   land-shape catalog, `CONTENT_MODELS`.
 - **Station, chartered fiefs and claims (#4983 slice 1 / #4984, ADR-4983):** `Title.station`
   (`TitleStation` seated/titular/potential; `is_claimable` only on a seated title below kingdom),
@@ -2683,7 +2683,7 @@ Noble/merchant/crime houses as first-class play — a house IS an `Organization`
   `frontend/src/almanach/{front,person,title,family,shared}/`, routes
   `/staff/almanach` (front), `/people/:id`, `/titles/:id`, `/families/:id`. Staff pages
   show NPC tier as 0/1/2/3 and long after the name (`NPC_TIER_LABEL`); players never see it.
-- **Founder mode (#3983 Plan B, ADR-0314/ADR-0315):** the CG-facing claim journey — the whole
+- **Definer mode (#3983 Plan B, ADR-0314/ADR-0315):** the CG-facing claim journey — the whole
   draft lives client-side (ADR-0314) until one submit, `POST
   /api/character-creation/drafts/{id}/house-claim/` (`HouseClaimSubmitSerializer`), nested
   `HouseClaimKin`/`HouseClaimLand`/`HouseClaimObservance` rows and all (an observance is a
@@ -2691,11 +2691,11 @@ Noble/merchant/crime houses as first-class play — a house IS an `Organization`
   copied onto the org as `OrganizationObservance` and shown on the org page and the Almanach
   document through `format_ic_month_day`). `claim_grants(title)` is what a claim actually
   seats the house on: the seat chain plus the loose baronies inside it, never a vassal's own held
-  seat (ADR-0315). `record_kin` is the shared kin-writing engine both the founder finalize path and
-  staff's `AlmanachEditKinAction` place nodes through. See [houses.md](houses.md)'s "Founder mode"
+  seat (ADR-0315). `record_kin` is the shared kin-writing engine both the definer finalize path and
+  staff's `AlmanachEditKinAction` place nodes through. See [houses.md](houses.md)'s "Definer mode"
   section for the gates, the payload shape, the rows finalize writes, and the admin review inlines.
 - **Seeds:** cluster `houses` (rides `kinship`); `seed_land_shapes()` (#3983, `authored_or_sample`
-  style) seeds the `LandShape` catalog independent of the demo realm's own existence. The founder
+  style) seeds the `LandShape` catalog independent of the demo realm's own existence. The definer
   demo ladder (#3983 Plan B Task 7): an unclaimed duchy chain + a loose barony + a sibling county
   under a Kingdom-tier rung the demo house holds, plus the realm's `is_capital` city — so
   `?for=founder` lists a claimable duchy under a published liege out of the box.
