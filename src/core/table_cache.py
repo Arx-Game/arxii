@@ -16,9 +16,10 @@ another connection before the commit is not kept.
 
 Not covered, as for the identity map itself: a write by another process, raw SQL,
 Django's ``loaddata`` into a table that already has rows, and a transaction that rolls
-back after a read inside it. The combat simulator rolls back on purpose, so it calls
-``forget_all_table_reads``. An empty result is never kept, so a table filled after a
-first read is seen. A cached model must have no foreign key that cascades into it.
+back after a read inside it. The combat simulator and a failed admin data import roll
+back and call ``forget_all_table_reads``. An empty result is never kept, so a table
+filled after a first read is seen. A cached model must have no foreign key that cascades
+into it.
 """
 
 from __future__ import annotations
