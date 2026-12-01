@@ -11,7 +11,7 @@ from __future__ import annotations
 from decimal import Decimal
 
 from django.db import IntegrityError, transaction
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from evennia_extensions.factories import CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
@@ -57,6 +57,7 @@ from world.worship.favor_services import (
     favor_modifier_total,
 )
 from world.worship.invocation_services import (
+    invocation_bonus_table,
     invocation_difficulty,
     invocation_options,
     invoke_favor,
@@ -516,6 +517,29 @@ class InvokeFavorTests(InvocationTestBase):
         self.assertFalse(options[1].can_invoke)
         self.assertIsNone(options[1].check_card)
         self.assertEqual(options[1].eased_by, ())
+
+
+class InvocationBonusTableTests(InvocationTestBase):
+    @tag("regression")
+    def test_the_table_lists_only_the_results_a_roll_can_land_on(self) -> None:
+        """Regression for #5373. Every outcome row staff authored was listed, including the
+        ones a flee roll uses, so the favor panel and ``invoke`` named results nobody can
+        invoke on."""
+        CheckOutcomeFactory(name="flee_partial", success_level=3)
+        CheckOutcomeFactory(name="flee_failure", success_level=-3)
+
+        table = invocation_bonus_table()
+
+        self.assertEqual(
+            [(row.outcome_name, row.bonus) for row in table],
+            [
+                ("Critical Success", 15),
+                ("Success", 10),
+                ("Partial Success", 5),
+                ("Failure", 0),
+                ("Critical Failure", 0),
+            ],
+        )
 
 
 class FavorTargetCleanTests(TestCase):
