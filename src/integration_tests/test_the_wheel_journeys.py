@@ -475,7 +475,7 @@ class AChallengeWithAResultThatCanKill(_TheQuarryFace):
                 challenge_instance__template=self.smooth_face.template,
             ).exists()
         )
-        self.assertRegex(body["message"], r"^\[<Climbing> · \S[^\]]* \([+-]\d+\)\] ")
+        self.assertRegex(body["message"], r"^\[<Climbing> · \S[^\]]* \([+−]\d+\)\] ")
         self.assertEqual(self.wheels_sent_to(self.ysmay), [])
         self.assertEqual(self.wheels_sent_to(self.bram), [])
         self.assertShownRow(self.bram, f"{persona_of(self.ysmay).name}: Success. <Clean Climb>")
@@ -537,7 +537,7 @@ class AWheelThatCannotBeSent(_TheQuarryFace):
         self.assertIn("<the wheel broke>", "\n".join(logged.output))
         self.assertEqual(self.wheels_sent_to(self.ysmay), [])
         self.assertEqual(self.wheels_sent_to(self.bram), [])
-        self.assertRegex(body["message"], r"^\[<Climbing> · \S[^\]]* \([+-]\d+\)\] ")
+        self.assertRegex(body["message"], r"^\[<Climbing> · \S[^\]]* \([+−]\d+\)\] ")
         record = CharacterChallengeRecord.objects.get(character=self.ysmay.sheet_data)
         self.assertEqual(record.outcome, self.failure)
         self.assertShownRow(
@@ -559,7 +559,7 @@ class ATelnetPlayerFacingAResultThatCanKill(_TheQuarryFace):
 
         told = self.telnet(self.ysmay, "take_approach")
 
-        self.assertRegex(told, r"\[<Climbing> · \S[^\]]* \([+-]\d+\)\]")
+        self.assertRegex(told, r"\[<Climbing> · \S[^\]]* \([+−]\d+\)\]")
         self.assertIn("<Quarry Face>", told)
         self.assertIn("A Critical Failure can kill.", told)
         self.assertIn("Send the command again to go ahead.", told)
@@ -577,7 +577,7 @@ class ATelnetPlayerFacingAResultThatCanKill(_TheQuarryFace):
         with self.captureOnCommitCallbacks(execute=True), force_check_outcome(self.success):
             told = self.telnet(self.ysmay, "take_approach")
 
-        self.assertRegex(told, r"\[<Climbing> · \S[^\]]* \([+-]\d+\)\] ")
+        self.assertRegex(told, r"\[<Climbing> · \S[^\]]* \([+−]\d+\)\] ")
         self.assertEqual(told.count(f"{persona_of(self.ysmay).name}: Success."), 1)
         self.assertIn("<Clean Climb>", told)
         record = CharacterChallengeRecord.objects.get(character=self.ysmay.sheet_data)
