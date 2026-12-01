@@ -628,6 +628,7 @@ per-technique via the FK. Key surfaces:
 | `character_scene_action_rituals(character_id)` | `services/anima.py` | The SCENE_ACTION rituals a character knows through `CharacterRitualKnowledge` (#5280); the one query every anima-ritual reader filters |
 | `apply_anima_ritual_outcome(...)` | `services/anima.py` | Applies a rolled outcome of the anima ritual: Soulfray eased first, then anima by `AnimaRitualBudgetAward` tier, for a roll that `ritual_succeeded` (Partial Success and above); a Failure or Critical Failure recovers nothing. Reached by `resolve_ritual_request` (the partner ritual) through `apply_ritual_to_request`. The solo `perform_anima_ritual` is gone (#5280) |
 | `provision_player_anima_ritual(...)` | `services/anima.py` | Points `RitualCheckConfig.check_type` at the per-character check so ritual and technique casts share the same roll |
+| `change_anima_check(config, *, stat=None, skill=None)` | `services/anima.py` | The edit of an anima ritual's statistic and skill (#5222). Sets them on the config, then, when the config's check type belongs to a character (`owner_sheet` set), rebuilds it through `ensure_character_magic_check_type` and removes its old STAT and SKILL trait rows, so it keeps exactly one of each (new rows at weight 1.00, a kept row and the Arcana aspect untouched). A config on a shared, authored check type has only its columns updated. Raises `AnimaCheckChangeError` (carries `field`, `user_message`) for a Magic-category skill (`magic_category_skills()`, the lookup creation uses) or a trait that is not a STAT. Reached by `PATCH /api/magic/rituals/<id>/` through `RitualPatchSerializer`, which turns the error into a 400 on `check_config.skill_id` or `stat_id`; the endpoint no longer accepts `check_type_id` |
 | `ensure_technique_catalog_content()` | `seeds_cast.py` | Idempotent seed: curated catalog of consequence-pool flavors (children of the base pool) + matching ActionTemplates |
 | `resolve_cast_action_template()` | `services/technique_builder.py` | Resolves a chosen catalog pool id (or `None`) to the ActionTemplate a Technique's `action_template` should point at |
 
@@ -658,6 +659,8 @@ borrower, else its holder) has a `GMProfile`, or the scene has a GM participant.
 under concurrency: `apply_anima_ritual_outcome` locks the `CharacterAnima` row, re-reads the scene's
 performances and raises `RitualAlreadyPerformedThisScene`, which `resolve_ritual_request` turns into a
 request resolved with no effect and no payment.
+
+*The Anima Check follows the edit (#5222).* Casts and the ritual roll the character's own check type, never the config's `stat` and `skill` columns, so the edit goes through `change_anima_check` to make that check type name the new pair. The staff Grant magic form (`staff_magic`, `magic_options`) and `validate_staff_magic` refuse a Magic skill as creation does.
 
 *Two picks.* `RitualCheckConfig` carries `primal_resonance` (a Primal resonance: how the ritual feels to
 her) and `outward_resonance` (a Celestial or Abyssal one: the part of the award her partner decides by endorsing), each
