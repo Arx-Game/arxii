@@ -35,7 +35,7 @@ def ephemeral_fight_rolls(**encounter_lookup: object) -> Q:
 class ConsequenceOutcomeFilter(django_filters.FilterSet):
     """Filter ConsequenceOutcome rows by character, pool, date range, and encounter."""
 
-    character = django_filters.NumberFilter(field_name="character_id")
+    character = django_filters.NumberFilter(method="filter_character")
     pool = django_filters.NumberFilter(field_name="pool_id")
     created_after = django_filters.IsoDateTimeFilter(
         field_name="created_at",
@@ -46,6 +46,19 @@ class ConsequenceOutcomeFilter(django_filters.FilterSet):
         lookup_expr="lte",
     )
     encounter = django_filters.NumberFilter(method="filter_encounter")
+
+    def filter_character(self, queryset: QuerySet, name: str, value: int) -> QuerySet:
+        """Rolls of one character, for staff and for the account playing that character.
+
+        A stored roll names its roller by the face it was made under. Letting any reader
+        list the rolls of a character id would tie a masked face to its character, so
+        anyone else asking for a character gets no rows.
+        """
+        del name
+        user = self.request.user
+        if user.is_staff or value in user.played_character_sheet_ids:
+            return queryset.filter(character_id=value)
+        return queryset.none()
 
     def filter_encounter(self, queryset, name, value):
         from world.combat.models import CombatEncounter  # noqa: PLC0415
