@@ -873,6 +873,106 @@ describe('ActionPanel', () => {
     expect(createActionRequest).not.toHaveBeenCalled();
   });
 
+  const LETHAL_CARD = {
+    check_name: '<Climbing>',
+    difficulty_word: 'Hard',
+    rank_gap: -1,
+    can_kill: true,
+    results: [
+      {
+        success_level: 1,
+        name: 'Success',
+        chance_percent: 60,
+        can_kill: false,
+        outcomes: [{ label: '<Clean climb>', hidden: false, can_kill: false, weight_percent: 100 }],
+      },
+      {
+        success_level: -2,
+        name: 'Critical Failure',
+        chance_percent: 40,
+        can_kill: true,
+        outcomes: [{ label: '<Fall>', hidden: false, can_kill: true, weight_percent: 100 }],
+      },
+    ],
+    modifiers: [],
+  };
+
+  it('shows the check card before a challenge rolls, and rolls only on the click after it', async () => {
+    const { postDispatchAction } = await import('@/combat/api');
+    const climbRef = {
+      backend: 'challenge',
+      challenge_instance_id: 9,
+      approach_id: 3,
+      technique_id: null,
+      registry_key: null,
+    };
+    vi.mocked(fetchAvailableActions).mockResolvedValue({
+      count: 1,
+      next: null,
+      previous: null,
+      results: [
+        makeAction({
+          backend: 'challenge',
+          display_name: 'Climb Over',
+          ref: climbRef,
+          check_card: LETHAL_CARD,
+        }),
+      ],
+    });
+    vi.mocked(postDispatchAction).mockResolvedValue({
+      backend: 'challenge',
+      deferred: false,
+      message: 'done',
+      success: null,
+      data: {},
+    });
+    const user = userEvent.setup();
+
+    render(<ActionPanel sceneId="42" />, { wrapper: createWrapper() });
+    await user.click(screen.getByRole('button'));
+    await user.click(await screen.findByRole('button', { name: /Climb Over/ }));
+
+    expect(postDispatchAction).not.toHaveBeenCalled();
+    expect(
+      screen.getByText('Can kill', { selector: 'span.whitespace-nowrap' })
+    ).toBeInTheDocument();
+    expect(screen.getByText('<Fall>')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Roll' }));
+
+    await waitFor(() => {
+      expect(postDispatchAction).toHaveBeenCalledWith(42, { ref: climbRef, kwargs: {} });
+    });
+  });
+
+  it('puts the check card in the target picker of a social action', async () => {
+    vi.mocked(fetchAvailableActions).mockResolvedValue({
+      count: 1,
+      next: null,
+      previous: null,
+      results: [
+        makeAction({
+          display_name: 'Persuade',
+          check_card: { ...LETHAL_CARD, difficulty_word: null, rank_gap: null },
+          target_spec: {
+            kind: 'persona',
+            cardinality: 'single',
+            filters: { in_same_scene: true, exclude_self: false, must_be_conscious: false },
+          },
+        }),
+      ],
+    });
+    const user = userEvent.setup();
+
+    render(<ActionPanel sceneId="42" />, { wrapper: createWrapper() });
+    await user.click(screen.getByRole('button'));
+    await user.click(await screen.findByRole('button', { name: /Persuade/ }));
+
+    expect(await screen.findByText('Alice')).toBeInTheDocument();
+    expect(screen.getByText('<Fall>')).toBeInTheDocument();
+    expect(createActionRequest).not.toHaveBeenCalled();
+  });
+
   it('toasts the disposition message when createActionRequest resolves an NPC target', async () => {
     vi.mocked(fetchAvailableActions).mockResolvedValue(MOCK_ACTIONS);
     vi.mocked(createActionRequest).mockResolvedValue({
