@@ -16,6 +16,10 @@ and telnet prints the same line to the roller after the second send.
 The telnet journey types ``take_approach``, a command that dispatches the approach. No
 player command reaches a challenge approach today, so the journey adds one to the
 character's own command set and types it through the command handler.
+
+A third face has one result ticked "Spin the wheel" and nothing that can kill: the wheel
+spins when that result comes up and not when another does. When building the wheel fails,
+the climb still resolves, its line still reaches the room, and the failure is logged.
 """
 
 from __future__ import annotations
@@ -242,7 +246,12 @@ class _TheQuarryFace(_TheLantern):
         )
 
     def face(
-        self, name: str, approach_name: str, *, lethal: bool
+        self,
+        name: str,
+        approach_name: str,
+        *,
+        lethal: bool,
+        spins_on: CheckOutcome | None = None,
     ) -> tuple[ChallengeApproach, ChallengeInstance]:
         template = ChallengeTemplateFactory(name=name, severity_level=1)
         prop = PropertyFactory(name=f"{name} stone")
@@ -260,6 +269,9 @@ class _TheQuarryFace(_TheLantern):
             ),
         ]
         for row in rows:
+            if row.outcome_tier == spins_on:
+                row.theater = True
+                row.save(update_fields=["theater"])
             ChallengeTemplateConsequenceFactory(challenge_template=template, consequence=row)
         approach = ChallengeApproachFactory(
             challenge_template=template,
@@ -298,15 +310,6 @@ class _TheQuarryFace(_TheLantern):
         self.assertEqual(len(listed), 1)
         return listed[0]["check_card"]
 
-
-class AChallengeWithAResultThatCanKill(_TheQuarryFace):
-    """Ysmay climbs with Bram looking on."""
-
-    def setUp(self) -> None:
-        super().setUp()
-        self.bram = self.make_player("Bram", room=self.room)
-        self.watch(self.bram)
-
     def climb(
         self, approach: ChallengeApproach, original: ChallengeInstance, outcome: CheckOutcome
     ):
@@ -343,6 +346,15 @@ class AChallengeWithAResultThatCanKill(_TheQuarryFace):
         data = response.json()
         rows = data["results"] if isinstance(data, dict) else data
         return [line for row in rows for line in row["check_lines"]]
+
+
+class AChallengeWithAResultThatCanKill(_TheQuarryFace):
+    """Ysmay climbs with Bram looking on."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.bram = self.make_player("Bram", room=self.room)
+        self.watch(self.bram)
 
     def test_the_card_marks_the_result_that_can_kill_and_names_what_it_leads_to(self) -> None:
         card = self.listed_card(self.sheer_approach)
@@ -434,6 +446,67 @@ class AChallengeWithAResultThatCanKill(_TheQuarryFace):
 
         self.assertEqual(len(self.wheels_sent_to(self.ysmay)), 1)
         self.assertEqual(len(self.wheels_sent_to(self.bram)), 1)
+
+
+class AResultTickedSpinTheWheel(_TheQuarryFace):
+    """Ysmay crosses the scree with Bram looking on.
+
+    The Failure is ticked "Spin the wheel" and nothing on the scree can kill.
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.bram = self.make_player("Bram", room=self.room)
+        self.watch(self.bram)
+        self.scree_approach, self.scree = self.face(
+            "<Loose Scree>", "<Cross the scree>", lethal=False, spins_on=self.failure
+        )
+
+    def test_the_wheel_spins_only_when_the_ticked_result_comes_up(self) -> None:
+        self.climb(self.scree_approach, self.scree, self.success)
+
+        self.assertEqual(self.wheels_sent_to(self.ysmay), [])
+        self.assertEqual(self.wheels_sent_to(self.bram), [])
+
+        self.climb(self.scree_approach, self.scree, self.failure)
+
+        for watcher in (self.ysmay, self.bram):
+            wheels = self.wheels_sent_to(watcher)
+            self.assertEqual(len(wheels), 1, f"{watcher.key} was sent {len(wheels)} wheels")
+            self.assertEqual(wheels[0]["landed_level"], self.failure.success_level)
+            self.assertFalse(any(level["can_kill"] for level in wheels[0]["levels"]))
+
+
+class AWheelThatCannotBeSent(_TheQuarryFace):
+    """Building the wheel raises while Ysmay climbs the sheer face, with Bram looking on."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.bram = self.make_player("Bram", room=self.room)
+        self.watch(self.bram)
+
+    def test_the_roll_resolves_and_the_room_reads_its_line(self) -> None:
+        broken_wheel = patch(
+            "world.checks.theater.build_wheel_payload",
+            autospec=True,
+            side_effect=RuntimeError("<the wheel broke>"),
+        )
+
+        with broken_wheel as built, self.assertLogs("django.test", level="ERROR") as logged:
+            body = self.climb(self.sheer_approach, self.sheer_face, self.failure)
+
+        built.assert_called_once()
+        self.assertIn("<the wheel broke>", "\n".join(logged.output))
+        self.assertEqual(self.wheels_sent_to(self.ysmay), [])
+        self.assertEqual(self.wheels_sent_to(self.bram), [])
+        self.assertRegex(body["message"], r"^\[<Climbing> · \S[^\]]* \([+-]\d+\)\] ")
+        record = CharacterChallengeRecord.objects.get(character=self.ysmay.sheet_data)
+        self.assertEqual(record.outcome, self.failure)
+        self.assertShownRow(
+            self.bram, f"{persona_of(self.ysmay).name}: {self.failure.name}. <Slip>"
+        )
+        lines = self.feed_lines_read_by(self.bram)
+        self.assertEqual([line["outcome_label"] for line in lines], ["<Slip>"])
 
 
 class ATelnetPlayerFacingAResultThatCanKill(_TheQuarryFace):
