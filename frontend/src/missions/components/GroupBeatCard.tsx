@@ -17,6 +17,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 
 import { CheckCard } from '@/checks/CheckCard';
+import { useResultHeld } from '@/checks/wheelHold';
 import { CallOnFavor } from '@/worship/components/CallOnFavor';
 import type { InvocationChoice } from '@/worship/types';
 
@@ -86,6 +87,9 @@ function ResolvedView({
   resolved: ResolvedBeat;
   onContinue: () => void;
 }) {
+  // The result's prose names the outcome, so it waits for the wheel that decides it.
+  const held = useResultHeld();
+  if (held) return null;
   return (
     <div className="space-y-2 rounded border bg-card p-3" data-testid="group-beat-result">
       {resolved.outcome_name ? <Badge variant="outline">{resolved.outcome_name}</Badge> : null}
