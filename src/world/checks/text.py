@@ -13,11 +13,16 @@ if TYPE_CHECKING:
 _SENTENCE_END = (".", "!", "?")
 
 
+def format_gap(rank_gap: int) -> str:
+    """A rank gap as a player reads it: "+1", "0" or "-1". Zero carries no sign."""
+    return "0" if rank_gap == 0 else f"{rank_gap:+d}"
+
+
 def check_head(check_name: str, difficulty_word: str | None, rank_gap: int | None) -> str:
     """The bracketed head: "[Athletics · Hard (-1)]", or "[Athletics]" with no word."""
     if difficulty_word is None or rank_gap is None:
         return f"[{check_name}]"
-    return f"[{check_name} · {difficulty_word} ({rank_gap:+d})]"
+    return f"[{check_name} · {difficulty_word} ({format_gap(rank_gap)})]"
 
 
 def card_text(card: CheckCard, *, title: str = "") -> str:

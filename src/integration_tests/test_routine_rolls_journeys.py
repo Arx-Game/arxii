@@ -364,7 +364,7 @@ class ResistingARageOnTelnet(_TheRoad):
         told = self.telnet(self.mira, "combat flee")
 
         warning = re.search(
-            r"Against Berserk: " + HEAD + r" If it fails, you attack instead\.", told
+            r"Against Berserk: " + HEAD + r"\. If it fails, you attack instead\.", told
         )
         self.assertIsNotNone(warning, told)
         gap = int(warning["gap"])

@@ -1925,7 +1925,7 @@ class TheDeclarePanelPayload(_SteadyingAllies):
 
         self.assertRegex(
             told,
-            r"Against Berserk: \[Resist compulsion[^\]]*\] If it fails, you attack instead\.",
+            r"Against Berserk: \[Resist compulsion[^\]]*\]\. If it fails, you attack instead\.",
         )
         self.assertIn("You declare a desperate flee.", told)
 

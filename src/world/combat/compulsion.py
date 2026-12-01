@@ -413,9 +413,11 @@ def compulsion_warning(participant: CombatParticipant, action: CombatRoundAction
     if cost is None:
         return None
     card = compulsion_check_cards(character, compulsion, [cost.difficulty])[cost.difficulty]
-    return (
-        f"Against {compulsion.condition.name}: {card_text(card)} If it fails, you attack instead."
-    )
+    # The bracketed head closes with a period before the sentence about failing.
+    head = card_text(card)
+    if not head.endswith((".", "!", "?")):
+        head = f"{head}."
+    return f"Against {compulsion.condition.name}: {head} If it fails, you attack instead."
 
 
 def resolve_compulsions(encounter: CombatEncounter) -> list[CompulsionRoll]:

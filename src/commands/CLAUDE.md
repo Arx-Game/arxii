@@ -695,7 +695,7 @@ actions, backends, and service functions.
   once. **Compulsion warning (#4802):** when a declare command (`_CombatCommandMixin`
   in `commands/combat.py`) lands a round action that goes against the caller's compulsion, it
   prints one line before the usual confirmation: `Against <condition>: [<check> · <difficulty
-  word> (<rank gap>)] If it fails, you attack instead.` (`world.combat.compulsion.compulsion_warning`,
+  word> (<rank gap>)]. If it fails, you attack instead.` (`world.combat.compulsion.compulsion_warning`,
   the resist roll's `card_text`: the check, the chart's difficulty word and the whole rank gap,
   never a point number).
   An attack, a plan, a mark, a secondary passive cast or a clash contribution prints nothing
