@@ -16,7 +16,8 @@ another connection before the commit is not kept.
 
 Not covered, as for the identity map itself: a write by another process, raw SQL,
 Django's ``loaddata`` into a table that already has rows, and a transaction that rolls
-back after a read inside it. An empty result is never kept, so a table filled after a
+back after a read inside it. The combat simulator rolls back on purpose, so it calls
+``forget_all_table_reads``. An empty result is never kept, so a table filled after a
 first read is seen. A cached model must have no foreign key that cascades into it.
 """
 
@@ -49,6 +50,11 @@ def forget_table_reads(model: type) -> None:
         transaction.on_commit(lambda: _READS.pop(owner, None))
 
 
+def forget_all_table_reads() -> None:
+    """Drop every cached read, for work that rolled rows back after they may have been read."""
+    _READS.clear()
+
+
 def cached_table_rows(model: type, key: Hashable, load: Callable[[], Iterable[Any]]) -> tuple:
     """The rows ``load`` returns for *model*, loaded once per *key* until the table is written."""
     if not issubclass(model, TableCachedModel):
@@ -75,4 +81,4 @@ class TableCachedModel:
         return result
 
 
-register_test_cache_flusher(_READS.clear)
+register_test_cache_flusher(forget_all_table_reads)
