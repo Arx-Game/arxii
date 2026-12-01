@@ -1,0 +1,406 @@
+"""Journeys for the shared two-level wheel (#5373).
+
+Journey 3: Ysmay takes a social action on Hobb in the Lantern while Bram looks on, none of
+them in a fight. The roller, the target and the onlooker each get one wheel for a public
+action, in the two-level shape: the success levels with their weights, and the one that
+came up. A whispered action gives the wheel to the roller and the target only.
+
+Journey 4: Ysmay climbs the quarry face. One approach has a result that can kill, the other
+has none. The check card the web client lists marks the result that can kill. On telnet the
+first send of the approach prints the card and the instruction to send it again, and the
+second send rolls. Telnet prints no wheel and no "vs" with a number.
+
+The telnet journey types ``take_approach``, a command that dispatches the approach. No
+player command reaches a challenge approach today, so the journey adds one to the
+character's own command set and types it through the command handler.
+"""
+
+from __future__ import annotations
+
+from decimal import Decimal
+import re
+from unittest.mock import patch
+
+from evennia.commands.cmdset import CmdSet
+from evennia.objects.models import ObjectDB
+
+from actions.constants import ActionBackend, ActionCategory, ActionTargetType
+from actions.factories import ActionTemplateFactory
+from actions.types import ActionRef
+from commands import pending_actions
+from commands.command import DispatchCommand
+from evennia_extensions.factories import ObjectDBFactory
+from integration_tests.harness import JourneyCase
+from world.checks.factories import CheckTypeFactory, ConsequenceFactory
+from world.checks.outcome_models import ConsequenceOutcome
+from world.checks.test_helpers import force_check_outcome
+from world.conditions.factories import CapabilityTypeFactory
+from world.consent.factories import SocialConsentCategoryFactory
+from world.magic.factories import TechniqueCapabilityGrantFactory, TechniqueFactory
+from world.mechanics.factories import (
+    ApplicationFactory,
+    ChallengeApproachFactory,
+    ChallengeTemplateConsequenceFactory,
+    ChallengeTemplateFactory,
+    PropertyFactory,
+)
+from world.mechanics.models import ChallengeApproach, ChallengeInstance, CharacterChallengeRecord
+from world.scenes.constants import InteractionMode
+from world.scenes.factories import SceneFactory
+from world.scenes.models import Interaction
+from world.scenes.tests.cast_test_helpers import grant_technique
+from world.seeds.checks import seed_check_resolution_tables
+from world.traits.factories import CheckSystemSetupFactory
+from world.traits.models import CheckOutcome, ResultChart
+
+# A roll of 95 lands in the top band of every chart CheckSystemSetupFactory builds.
+ROLL_WELL = patch("world.checks.services.random.randint", return_value=95)
+
+# What a two-level wheel frame holds, and what the old shape held.
+FRAME_KEYS = {
+    "levels",
+    "landed_level",
+    "check_name",
+    "difficulty_word",
+    "rank_gap",
+    "roller_name",
+}
+LEVEL_KEYS = {"success_level", "name", "weight", "can_kill", "outcomes"}
+OLD_FRAME_KEYS = {"template_name", "consequences", "stage_label"}
+WHEEL_TOTAL = 1000
+
+
+def persona_of(character: ObjectDB):
+    return character.sheet_data.primary_persona
+
+
+class _TheLantern(JourneyCase):
+    """Ysmay, Hobb and Bram are in the Lantern, and none of them is in a fight."""
+
+    def wheels_sent_to(self, character: ObjectDB) -> list[dict]:
+        """Every ``roulette_result`` payload ``character`` was sent, oldest first."""
+        return [
+            kwargs["roulette_result"][1]
+            for _args, kwargs in self.mailbox(character).calls
+            if "roulette_result" in kwargs
+        ]
+
+
+class ASocialActionOutsideAFight(_TheLantern):
+    """Ysmay persuades Hobb with Bram looking on."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        CheckSystemSetupFactory.create()
+        ResultChart.clear_cache()
+        self.addCleanup(ResultChart.clear_cache)
+        self.seed_social_engagement()
+        self.room = self.make_room("The Lantern")
+        self.ysmay = self.make_player("Ysmay", room=self.room)
+        self.hobb = self.make_player("Hobb", room=self.room)
+        self.bram = self.make_player("Bram", room=self.room)
+        self.watch(self.ysmay, self.hobb, self.bram)
+        self.scene = SceneFactory(room=self.room)
+        self.check_type = CheckTypeFactory(name="<Persuasion>")
+        template = ActionTemplateFactory(
+            name="Persuade",
+            category=ActionCategory.SOCIAL,
+            target_type=ActionTargetType.SINGLE,
+            check_type=self.check_type,
+            consent_category=SocialConsentCategoryFactory(key="antagonism", name="<Antagonism>"),
+        )
+        template.category = ActionCategory.SOCIAL
+        template.save(update_fields=["category"])
+
+    def persuade(self, **extra: object) -> dict:
+        """Ysmay persuades Hobb and Hobb accepts, the way the browser sends both."""
+        asked = self.api(self.account_of(self.ysmay)).post(
+            "/api/action-requests/",
+            {
+                "scene": self.scene.pk,
+                "initiator_persona": persona_of(self.ysmay).pk,
+                "target_persona": persona_of(self.hobb).pk,
+                "action_key": "persuade",
+                **extra,
+            },
+            format="json",
+        )
+        self.assertEqual(asked.status_code, 201, asked.content)
+        with self.captureOnCommitCallbacks(execute=True), ROLL_WELL:
+            answered = self.api(self.account_of(self.hobb)).post(
+                f"/api/action-requests/{asked.json()['id']}/respond/",
+                {"decision": "accept"},
+                format="json",
+            )
+        self.assertEqual(answered.status_code, 200, answered.content)
+        self.assertEqual(answered.json()["status"], "resolved")
+        return answered.json()
+
+    def feed_level(self, mode: str) -> int:
+        """The success level the feed line of the action reports, from its outcome name."""
+        line = Interaction.objects.get(scene=self.scene, mode=mode)
+        outcome_name = line.content.rsplit(": ", 1)[1]
+        return CheckOutcome.objects.get(name=outcome_name).success_level
+
+    def assert_two_level_frame(self, frame: dict) -> None:
+        self.assertTrue(set(frame) >= FRAME_KEYS, sorted(frame))
+        self.assertFalse(OLD_FRAME_KEYS & set(frame), sorted(frame))
+        self.assertTrue(frame["levels"])
+        for level in frame["levels"]:
+            self.assertTrue(set(level) >= LEVEL_KEYS, sorted(level))
+            self.assertFalse(level["can_kill"])
+        self.assertEqual(sum(level["weight"] for level in frame["levels"]), WHEEL_TOTAL)
+        self.assertIn(frame["landed_level"], [level["success_level"] for level in frame["levels"]])
+        self.assertEqual(frame["check_name"], "<Persuasion>")
+        self.assertEqual(frame["roller_name"], persona_of(self.ysmay).name)
+        # The word is the name of the chart staff authored for the gap, and the gap is one
+        # of the charts the arrangement built.
+        self.assertIn(frame["rank_gap"], range(-2, 3))
+        self.assertEqual(
+            frame["difficulty_word"],
+            ResultChart.objects.get(rank_difference=frame["rank_gap"]).name,
+        )
+
+    def test_the_room_watches_one_wheel_for_a_public_action(self) -> None:
+        self.persuade()
+
+        for watcher in (self.ysmay, self.hobb, self.bram):
+            wheels = self.wheels_sent_to(watcher)
+            self.assertEqual(len(wheels), 1, f"{watcher.key} was sent {len(wheels)} wheels")
+            self.assert_two_level_frame(wheels[0])
+        self.assertEqual(
+            self.wheels_sent_to(self.bram)[0]["landed_level"],
+            self.feed_level(InteractionMode.ACTION),
+        )
+        self.assertShownRow(self.bram, "attempts to persuade")
+
+    def test_a_whispered_action_gives_the_wheel_to_the_two_it_is_between(self) -> None:
+        self.persuade(delivery="whisper")
+
+        for party in (self.ysmay, self.hobb):
+            wheels = self.wheels_sent_to(party)
+            self.assertEqual(len(wheels), 1, f"{party.key} was sent {len(wheels)} wheels")
+            self.assert_two_level_frame(wheels[0])
+            self.assertShownRow(party, "attempts to persuade")
+        self.assertEqual(
+            self.wheels_sent_to(self.ysmay)[0]["landed_level"],
+            self.feed_level(InteractionMode.WHISPER),
+        )
+        self.assertEqual(self.wheels_sent_to(self.bram), [])
+        self.assertEqual(
+            [row for row in self.mailbox(self.bram).rows if "attempts to persuade" in row], []
+        )
+        whisper = Interaction.objects.get(scene=self.scene, mode=InteractionMode.WHISPER)
+        for party in (self.ysmay, self.hobb):
+            self.assertTrue(
+                Interaction.objects.visible_to(self.account_of(party)).filter(id=whisper.id)
+            )
+        self.assertFalse(
+            Interaction.objects.visible_to(self.account_of(self.bram)).filter(id=whisper.id)
+        )
+
+
+class _TheQuarryFace(_TheLantern):
+    """Ysmay can climb two faces at the quarry through a technique that grants Scaling.
+
+    The sheer face has a Critical Failure ticked "Can kill". The smooth face has nothing
+    ticked.
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+        seed_check_resolution_tables()
+        ResultChart.clear_cache()
+        self.addCleanup(ResultChart.clear_cache)
+        self.addCleanup(pending_actions._PENDING.clear)
+        self.room = self.make_room("The Old Quarry")
+        self.ysmay = self.make_player("Ysmay", room=self.room)
+        self.watch(self.ysmay)
+        self.scene = SceneFactory(room=self.room)
+        self.climbing = CheckTypeFactory(name="<Climbing>")
+        scaling = CapabilityTypeFactory(name="<Scaling>")
+        self.prop = PropertyFactory(name="<sheer>")
+        self.application = ApplicationFactory(
+            name="<Scale It>", capability=scaling, target_property=self.prop
+        )
+        climber = TechniqueFactory(name="<Spider Step>", damage_profile=False)
+        TechniqueCapabilityGrantFactory(
+            technique=climber,
+            capability=scaling,
+            base_value=5,
+            intensity_multiplier=Decimal(0),
+        )
+        grant_technique(persona_of(self.ysmay), climber)
+        self.success = CheckOutcome.objects.get(name="Success")
+        self.failure = CheckOutcome.objects.get(name="Failure")
+        self.botch = CheckOutcome.objects.get(name="Critical Failure")
+        self.sheer_approach, self.sheer_face = self.face(
+            "<Quarry Face>", "<Climb the face>", lethal=True
+        )
+        self.smooth_approach, self.smooth_face = self.face(
+            "<Smooth Wall>", "<Climb the wall>", lethal=False
+        )
+
+    def face(
+        self, name: str, approach_name: str, *, lethal: bool
+    ) -> tuple[ChallengeApproach, ChallengeInstance]:
+        template = ChallengeTemplateFactory(name=name, severity_level=1)
+        template.properties.add(self.prop)
+        rows = [
+            ConsequenceFactory(outcome_tier=self.success, label="<Clean Climb>"),
+            ConsequenceFactory(outcome_tier=self.failure, label="<Slip>"),
+            ConsequenceFactory(
+                outcome_tier=self.botch,
+                label="<Fall>" if lethal else "<Hard Fall>",
+                character_loss=lethal,
+            ),
+        ]
+        for row in rows:
+            ChallengeTemplateConsequenceFactory(challenge_template=template, consequence=row)
+        approach = ChallengeApproachFactory(
+            challenge_template=template,
+            application=self.application,
+            check_type=self.climbing,
+            display_name=approach_name,
+            action_template=None,
+        )
+        face = ChallengeInstance.objects.create(
+            template=template,
+            location=self.room,
+            target_object=ObjectDBFactory(db_key=f"{name} rock", location=self.room),
+            is_active=True,
+            is_revealed=True,
+        )
+        return approach, face
+
+    def ref_of(self, approach: ChallengeApproach, face: ChallengeInstance) -> ActionRef:
+        return ActionRef(
+            backend=ActionBackend.CHALLENGE,
+            challenge_instance_id=face.pk,
+            approach_id=approach.pk,
+        )
+
+    def listed_card(self, approach: ChallengeApproach) -> dict:
+        """The check card of ``approach`` in the action listing the web client reads."""
+        response = self.api(self.account_of(self.ysmay)).get(
+            f"/api/actions/characters/{self.ysmay.pk}/available/", {"page_size": 100}
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        listed = [
+            action
+            for action in response.json()["results"]
+            if action["ref"]["approach_id"] == approach.pk
+        ]
+        self.assertEqual(len(listed), 1)
+        return listed[0]["check_card"]
+
+
+class AChallengeWithAResultThatCanKill(_TheQuarryFace):
+    def test_the_card_marks_the_result_that_can_kill_and_names_what_it_leads_to(self) -> None:
+        card = self.listed_card(self.sheer_approach)
+
+        self.assertTrue(card["can_kill"])
+        results = {result["name"]: result for result in card["results"]}
+        fall = results["Critical Failure"]
+        self.assertTrue(fall["can_kill"])
+        self.assertEqual(
+            [(row["label"], row["hidden"], row["can_kill"]) for row in fall["outcomes"]],
+            [("<Fall>", False, True)],
+        )
+        for name in ("Success", "Failure"):
+            self.assertFalse(results[name]["can_kill"], name)
+            self.assertFalse(any(row["can_kill"] for row in results[name]["outcomes"]), name)
+
+    def test_a_face_with_nothing_ticked_has_no_mark_on_its_card(self) -> None:
+        card = self.listed_card(self.smooth_approach)
+
+        self.assertFalse(card["can_kill"])
+        self.assertFalse(any(result["can_kill"] for result in card["results"]))
+        labels = {row["label"] for result in card["results"] for row in result["outcomes"]}
+        self.assertIn("<Hard Fall>", labels)
+
+    def test_a_routine_climb_gets_no_wheel_on_the_web(self) -> None:
+        with (
+            self.captureOnCommitCallbacks(execute=True),
+            force_check_outcome(self.success),
+        ):
+            response = self.api(self.account_of(self.ysmay)).post(
+                f"/api/actions/characters/{self.ysmay.pk}/dispatch/",
+                {
+                    "ref": {
+                        "backend": "challenge",
+                        "challenge_instance_id": self.smooth_face.pk,
+                        "approach_id": self.smooth_approach.pk,
+                    },
+                    "kwargs": {},
+                },
+                format="json",
+            )
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertTrue(
+            CharacterChallengeRecord.objects.filter(
+                character=self.ysmay.sheet_data, challenge_instance=self.smooth_face
+            ).exists()
+        )
+        self.assertEqual(self.wheels_sent_to(self.ysmay), [])
+
+
+class ATelnetPlayerFacingAResultThatCanKill(_TheQuarryFace):
+    """Ysmay types ``take_approach`` for the sheer face."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        ref = self.ref_of(self.sheer_approach, self.sheer_face)
+
+        class TakeApproach(DispatchCommand):
+            key = "take_approach"
+            locks = "cmd:all()"
+
+            def resolve_action_ref(self) -> ActionRef:
+                return ref
+
+            def resolve_action_args(self) -> dict:
+                return {}
+
+        class ApproachCmdSet(CmdSet):
+            key = "approach_probe"
+
+            def at_cmdset_creation(self) -> None:
+                self.add(TakeApproach())
+
+        self.ysmay.cmdset.add(ApproachCmdSet, persistent=False)
+        self.addCleanup(self.ysmay.cmdset.remove, ApproachCmdSet)
+
+    def test_the_first_send_shows_the_card_and_rolls_nothing(self) -> None:
+        feed_before = Interaction.objects.count()
+
+        told = self.telnet(self.ysmay, "take_approach")
+
+        self.assertRegex(told, r"\[<Climbing> · \S[^\]]* \([+-]\d+\)\]")
+        self.assertIn("<Quarry Face>", told)
+        self.assertIn("A Critical Failure can kill.", told)
+        self.assertIn("Send the command again to go ahead.", told)
+        self.assertFalse(
+            CharacterChallengeRecord.objects.filter(character=self.ysmay.sheet_data).exists()
+        )
+        self.assertFalse(
+            ConsequenceOutcome.objects.filter(character=self.ysmay.sheet_data).exists()
+        )
+        self.assertEqual(Interaction.objects.count(), feed_before)
+
+    def test_the_second_send_rolls_and_telnet_prints_no_wheel(self) -> None:
+        self.telnet(self.ysmay, "take_approach")
+
+        with force_check_outcome(self.success):
+            self.telnet(self.ysmay, "take_approach")
+
+        record = CharacterChallengeRecord.objects.get(character=self.ysmay.sheet_data)
+        self.assertEqual(record.challenge_instance, self.sheer_face)
+        self.assertEqual(record.outcome, self.success)
+        self.assertTrue(ConsequenceOutcome.objects.filter(character=self.ysmay.sheet_data).exists())
+        self.assertEqual(self.wheels_sent_to(self.ysmay), [])
+        everything = self.said(self.ysmay)
+        self.assertNotIn("roulette_result", everything)
+        self.assertNotIn(" vs ", everything)
+        self.assertIsNone(re.search(r"\bvs\b\s*\d", everything))
