@@ -27,6 +27,8 @@ from world.character_creation.constants import (
 from world.character_creation.factories import DistinctionOfferFactory
 from world.character_creation.services import finalize_character
 from world.character_creation.tests.finalization_fixtures import FinalizationTestMixin
+from world.checks.factories import CheckTypeAspectFactory, CheckTypeFactory
+from world.checks.services import collect_check_modifiers
 from world.classes.factories import (
     AspectFactory,
     DistinctionPathAspectGrantFactory,
@@ -211,11 +213,43 @@ class TheCardGrantsAtFinalize(FinalizationTestMixin, JourneyCase):
             CharacterModifier.objects.filter(character=sheet, target__target_aspect=self.martial)
         )
 
+        self._assert_the_mentor_bonus_counts_in_rolls(sheet)
+
         # The story is the player's own words about the card, and reads on the sheet.
         staff = self.api(AccountFactory(is_staff=True))
         response = staff.get(f"/api/character-sheets/{sheet.pk}/")
         self.assertEqual(response.status_code, 200, response.content)
         self.assertIn(STORY, json.dumps(response.json()))
+
+        # The Bonuses band shows the same +5, with the card named as its source (#5316).
+        band_sources = [
+            (source["label"], source["value"])
+            for group in response.json()["bonuses"]
+            for row in group["rows"]
+            for source in row["sources"]
+        ]
+        self.assertIn(("Capable Mentor", 5), band_sources)
+
+    def _assert_the_mentor_bonus_counts_in_rolls(self, sheet) -> None:
+        # The bonus counts in a roll (#5316): a check weighting Warfare takes the +5,
+        # named for the card; a check weighting only Martial takes nothing from it.
+        command = CheckTypeFactory(name="Grants Command")
+        CheckTypeAspectFactory(check_type=command, aspect=self.warfare, weight=1)
+        drill = CheckTypeFactory(name="Grants Drill")
+        CheckTypeAspectFactory(check_type=drill, aspect=self.martial, weight=1)
+        mentor_lines = [
+            (line.source_label, line.value)
+            for line in collect_check_modifiers(sheet, command).contributions
+            if "Capable Mentor" in line.source_label
+        ]
+        self.assertEqual(mentor_lines, [("Distinction: Capable Mentor (Warfare)", 5)])
+        self.assertFalse(
+            [
+                line
+                for line in collect_check_modifiers(sheet, drill).contributions
+                if "Capable Mentor" in line.source_label
+            ]
+        )
 
     def test_an_unanswered_organization_seats_nothing(self) -> None:
         response = self._sync(self.honors)

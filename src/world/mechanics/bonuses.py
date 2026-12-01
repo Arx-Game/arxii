@@ -148,7 +148,7 @@ def bonus_groups_for_sheet(sheet: CharacterSheet, *, privileged: bool) -> list[B
         .select_related(
             *(f"target__{relation}" for relation in TARGET_RELATIONS),
             "source__distinction_effect__distinction",
-            "source__character_distinction__distinction",
+            "source__character_distinction__distinction__path_aspect_grant",
             "source__feature_marking",
             "source__feature_trait",
         )
@@ -177,6 +177,17 @@ def bonus_groups_for_sheet(sheet: CharacterSheet, *, privileged: bool) -> list[B
             named = privileged or row.source.source_type != SOURCE_TYPE_FEATURE
             label = row.source.source_display if named else FEATURE_SOURCE_LABEL
             flats[row.target_id].append(BonusSource(label=label, value=row.value))
+        elif row.source.is_path_aspect_grant:
+            # Capable Mentor's bonus (#5316): named like a card, and kept from other
+            # viewers like a card when the card is secret.
+            held = row.source.character_distinction
+            flats[row.target_id].append(
+                BonusSource(
+                    label=card_label(held.distinction.name, rank=held.rank),
+                    value=row.value,
+                    secret=held.is_secret,
+                )
+            )
 
     walk_ids = equipment_walk_target_ids(sheet)
     crafted_ids = _crafted_target_ids(sheet)
@@ -265,7 +276,7 @@ def _bonus_row(  # noqa: PLR0913 - one target's holdings, its equipment, and the
         for card, detail in zip(cards, valuation.sources, strict=True)
         if not detail.blocked_by_immunity and (privileged or not card.secret)
     ]
-    sources.extend(flat_shown)
+    sources.extend(flat for flat in flat_shown if privileged or not flat.secret)
     sources.extend(equipment)
     reading = lever_reading(target)
     return BonusRow(
