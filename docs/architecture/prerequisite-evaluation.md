@@ -165,23 +165,22 @@ Both levels receive the same arguments: `(character, challenge_instance.target_o
 If either level fails:
 - `AvailableAction.prerequisite_met = False`
 - Failed reasons appended to `prerequisite_reasons`
-- Difficulty calculation is skipped (no point computing difficulty for an unavailable action)
+- The check card is not built (no point describing the check of an unavailable action)
 
-### Interaction with IMPOSSIBLE Difficulty
+### Interaction with Hopeless Charts
 
-`_match_approaches()` lists actions graded `DifficultyIndicator.IMPOSSIBLE` (the chart has no
-Success outcome) with that label rather than skipping them (#4593).
+`_match_approaches()` keeps listing an action whose chart has no Success outcome, with the
+check card showing the chart's difficulty word, rather than skipping it (#4593).
 With prerequisites, the ordering is:
 
 1. Effect property check (existing)
 2. **Prerequisite check (new)**
-3. Difficulty calculation (existing, skipped if prerequisite fails)
-4. IMPOSSIBLE label (the action stays listed; no grade is computed if a prerequisite fails)
+3. Check card (`describe_challenge_check`, skipped if prerequisite fails)
+4. The action stays listed whatever its chart says
 
 If a prerequisite fails, the action is included with `prerequisite_met=False` and
-difficulty calculation is skipped entirely. This means `difficulty_indicator` needs a
-default for prerequisite-failed actions. Make the field optional:
-`difficulty_indicator: DifficultyIndicator | None = None`.
+no check card is built. This is why `AvailableAction.check_card` is optional:
+`check_card: CheckCard | None = None`.
 
 ### Caching and Prefetch
 

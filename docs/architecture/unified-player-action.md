@@ -191,8 +191,10 @@ PKs; types in `src/actions/types.py`):
   registry `Action`)
 - `target_spec`: target type + eligible targets (from `Action.target_type`
   `src/actions/types.py:22-28`, or the approach)
-- `difficulty`: existing `DifficultyIndicator` where the backend computes one
-  (challenges do today), else `None`
+- `check_card`: the `CheckCard` (`src/world/checks/display.py`) where the backend
+  computes one (challenges do today), else `None`: the check's name, a difficulty
+  word that is the result chart's name, the whole rank gap, and the outcomes under
+  each success level
 - `availability`: prereq-met + reasons (reuses `get_available_actions`'
   existing prerequisite evaluation)
 - `ref`: a typed, round-trippable **dispatch reference** — the only thing the

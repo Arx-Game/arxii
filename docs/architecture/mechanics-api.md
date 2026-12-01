@@ -111,7 +111,23 @@ typed dataclass instances.
         "check_type_name": "dexterity",
         "display_name": "Pick the Lock",
         "custom_description": "Work the tumblers with magical precision",
-        "difficulty_indicator": "moderate",
+        "check_card": {
+          "check_name": "dexterity",
+          "difficulty_word": "Moderate",
+          "rank_gap": 0,
+          "can_kill": false,
+          "results": [
+            {
+              "success_level": 1,
+              "name": "Success",
+              "chance_percent": 55,
+              "can_kill": false,
+              "outcomes": [{"label": "The lock gives way", "hidden": false,
+                            "can_kill": false, "weight_percent": 100}]
+            }
+          ],
+          "modifiers": []
+        },
         "prerequisite_met": true,
         "prerequisite_reasons": []
       }
@@ -159,8 +175,11 @@ instance). This cannot be auto-serialized by `DataclassSerializer`, so it is
 excluded. The `prerequisite_met` and `prerequisite_reasons` fields on
 `AvailableAction` already carry the evaluation result for the frontend.
 
-`TextChoices` fields (`source_type`, `difficulty_indicator`) serialize as their
-string values since `TextChoices` values are plain strings.
+`TextChoices` fields (`source_type`) serialize as their string values since
+`TextChoices` values are plain strings. `check_card` is a `CheckCard`
+(`world/checks/display.py`): the check's name, a difficulty word that is the name of the
+result chart the roll is read on, the whole rank gap, and the outcomes under each
+success level. It is `null` when a prerequisite fails.
 
 ### Model Serializers
 
