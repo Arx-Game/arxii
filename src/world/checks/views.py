@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import asdict
 from typing import TYPE_CHECKING
 
-from django.db.models import Prefetch, Q, QuerySet
+from django.db.models import Prefetch, QuerySet
 from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.utils import extend_schema
 from rest_framework.permissions import IsAuthenticated
@@ -41,6 +41,7 @@ from world.checks.serializers import (
     GMWordSerializer,
 )
 from world.gm.permissions import IsGMOrStaff
+from world.scenes.constants import ScenePrivacyMode
 from world.scenes.interaction_permissions import get_account_personas
 from world.scenes.models import Interaction, SceneParticipation
 from world.stories.pagination import StandardResultsSetPagination
@@ -307,33 +308,52 @@ class ConsequenceOutcomeViewSet(ReadOnlyModelViewSet):
         )
         if user.is_staff:
             return qs
-        # Scope to outcomes for:
-        # 1. The requesting user's own characters
-        #    (chain: CharacterSheet.character (ObjectDB) → db_account == user).
-        # 2. Any outcome anchored to a combat interaction in a scene the user
-        #    participated in (combat_interaction.scene.participations.account == user),
-        #    or of a fight in an ephemeral scene they participated in, whose rolls are
-        #    not linked to a line.
-        # 3. Any outcome anchored to a challenge record whose situation instance
-        #    is linked to a scene the user participated in.
-        # 4. Any outcome anchored to an action interaction in a scene the user
-        #    participated in, when the Interaction is one the feed shows the user.
-        # Rule 4 only ever matches an Interaction of a scene the user takes part in, so the
-        # read of the partitioned table is narrowed to those scenes.
+        return qs.filter(pk__in=self._readable_outcome_ids())
+
+    def _readable_outcome_ids(self) -> QuerySet[ConsequenceOutcome]:
+        """The ids of every outcome the requester may read, as one union of narrow arms.
+
+        An outcome is readable when it is:
+        1. The requesting user's own character's
+           (chain: CharacterSheet.character (ObjectDB) -> db_account == user).
+        2. Anchored to a combat interaction in a scene the user participated in, or a roll
+           of a fight in an ephemeral scene they participated in, whose rolls are not
+           linked to a line.
+        3. Anchored to a challenge record whose situation instance is linked to a scene the
+           user participated in.
+        4. Anchored to an action interaction the feed shows the user
+           (``Interaction.objects.readable_by``, narrowed to the user's scenes).
+
+        Each arm selects outcome ids and joins nothing but small tables. An arm that reaches
+        the partitioned Interaction table asks it for the interactions of the user's scenes
+        and matches them to outcomes by the outcomes' own indexed columns, never by a probe
+        into every partition for each outcome row: that probe made the planner's cost
+        estimate large enough to start JIT compilation, which took seconds (#5373).
+        """
+        from world.combat.models import CombatParticipant  # noqa: PLC0415
+
+        user = self.request.user
+        scene_ids = SceneParticipation.objects.filter(account=user).values("scene_id")
+        scene_interaction_ids = Interaction.objects.filter(scene_id__in=scene_ids).values("pk")
         readable_interaction_ids = Interaction.objects.readable_by(
             user,
             persona_ids=get_account_personas(self.request),
-            in_scenes=SceneParticipation.objects.filter(account=user).values("scene_id"),
+            in_scenes=scene_ids,
         ).values("pk")
-        return qs.filter(
-            Q(character__character__db_account=user)
-            | Q(combat_interaction__scene__participations__account=user)
-            | ephemeral_fight_rolls(encounter__scene__participations__account=user)
-            | Q(
-                action_interaction__scene__participations__account=user,
-                action_interaction_id__in=readable_interaction_ids,
-            )
-            | Q(
+        arms = (
+            ConsequenceOutcome.objects.filter(character__character__db_account=user),
+            ConsequenceOutcome.objects.filter(combat_interaction_id__in=scene_interaction_ids),
+            ConsequenceOutcome.objects.filter(
+                ephemeral_fight_rolls(encounter__scene__participations__account=user),
+                character_id__in=CombatParticipant.objects.filter(
+                    encounter__scene__participations__account=user,
+                    encounter__scene__privacy_mode=ScenePrivacyMode.EPHEMERAL,
+                ).values("character_sheet_id"),
+            ),
+            ConsequenceOutcome.objects.filter(
                 challenge_record__challenge_instance__situation_instance__scene__participations__account=user
-            )
-        ).distinct()
+            ),
+            ConsequenceOutcome.objects.filter(action_interaction_id__in=readable_interaction_ids),
+        )
+        first, *rest = (arm.values("pk") for arm in arms)
+        return first.union(*rest)
