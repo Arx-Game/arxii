@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING, Any
 from commands.command import ArxCommand
 from commands.exceptions import CommandError
 from commands.utils.invocation import invocation_choice_for, split_invocation
+from world.checks.text import card_text
 
 if TYPE_CHECKING:
     from world.missions.models import MissionInstance
@@ -64,6 +65,16 @@ _INVOKE_HINT = (
 
 
 _ERR_CHOOSE_NUMBER = "Choose an option by its number, e.g. 'mission resolve <id> 1'."
+
+
+def _option_line(ordinal: int, option: BeatOption) -> str:
+    """One numbered option: the check's head and what can kill, as the other telnet lines
+    carry a check ("[Climb · Hard (-1)] Climb the face. A Failure can kill."), else the label
+    alone."""
+    if option.check_card is not None:
+        return f"  {ordinal}) {card_text(option.check_card, title=option.label)}"
+    suffix = f" [{option.check_type_name}]" if option.check_type_name else ""
+    return f"  {ordinal}) {option.label}{suffix}"
 
 
 def _feeds_lines(option: BeatOption) -> list[str]:
@@ -535,8 +546,7 @@ class CmdMission(ArxCommand):
         if not beat.options:
             lines.append("(No options here; follow where the compass points.)")
         for i, opt in enumerate(beat.options, 1):
-            suffix = f" [{opt.check_type_name}]" if opt.check_type_name else ""
-            lines.append(f"  {i}) {opt.label}{suffix}")
+            lines.append(_option_line(i, opt))
             lines.extend(_feeds_lines(opt))
         if beat.options:
             lines.append(f"Use 'mission resolve {instance.pk} <n>' to choose.")
@@ -579,7 +589,7 @@ class CmdMission(ArxCommand):
         if view.flavor_text:
             lines.append(view.flavor_text)
         for i, opt in enumerate(view.options, 1):
-            lines.append(f"  {i}) {opt.label}")
+            lines.append(_option_line(i, opt))
             lines.extend(_feeds_lines(opt))
         verb = "vote" if view.phase == PHASE_VOTE else "pick"  # noqa: STRING_LITERAL
         lines.append(f"Use 'mission {verb} {instance.pk} <n>'.")
