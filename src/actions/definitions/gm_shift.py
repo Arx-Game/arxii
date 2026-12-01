@@ -16,6 +16,7 @@ the authored table is refused, not squashed back to the edge — a GM asking for
 from __future__ import annotations
 
 from actions.types import ActionResult
+from world.checks.gm_words import gm_word
 from world.checks.services import (
     difficulty_level_for_points,
     difficulty_points,
@@ -25,7 +26,6 @@ from world.scenes.action_constants import (
     DIFFICULTY_BAND_SHIFT_TENTHS,
     DIFFICULTY_VALUES,
     MAX_CHALLENGE_LEVEL,
-    DifficultyChoice,
 )
 
 # Ascending TRIVIAL..HARROWING order -- DIFFICULTY_VALUES is authored in this order
@@ -78,7 +78,7 @@ def resolve_band_shift(
             success=False,
             message=ERR_ALREADY_EASIEST if direction else ERR_ALREADY_HARDEST,
         )
-    label = DifficultyChoice(shifted).label
+    label = gm_word(shifted)
     reason = edge_reason if direction else setback_reason
     marker = "edge" if direction else "setback"
     return shifted, f" [{marker} -> {label}: {reason}]"

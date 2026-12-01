@@ -19,13 +19,13 @@ from actions.prerequisites import MinimumGMLevelPrerequisite, Prerequisite
 from actions.types import ActionContext, ActionResult, TargetType
 from commands.exceptions import CommandError
 from commands.utils.gm_resolution import resolve_model_by_pk_or_name
+from world.checks.gm_words import gm_word
 from world.gm.constants import (
     PROPOSAL_KIND_MIN_LEVEL,
     CatalogSuggestionProposalKind,
     GMLevel,
     gm_level_index,
 )
-from world.scenes.action_constants import DifficultyChoice
 from world.societies.constants import RenownRisk
 
 if TYPE_CHECKING:
@@ -119,7 +119,7 @@ def _format_difficulty_guides(result: KindResult, risk: str | None) -> list[str]
         return []
     lines = ["  Difficulty guide:"]
     for guide in guides:
-        band_label = DifficultyChoice(guide.recommended_difficulty).label
+        band_label = gm_word(guide.recommended_difficulty)
         risk_label = RenownRisk(guide.risk).label
         row = f"    {risk_label} -> {band_label}"
         lines.append(f"{row} -- {guide.guidance_text}" if guide.guidance_text else row)

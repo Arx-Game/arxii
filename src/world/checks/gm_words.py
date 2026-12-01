@@ -116,6 +116,11 @@ def gm_words() -> list[GMWord]:
     return words
 
 
+def gm_word(key: str) -> str:
+    """The word a GM reads for the stored difficulty ``key``: the chart name at its gap."""
+    return next(entry.word for entry in gm_words() if entry.key == key)
+
+
 def preview_check_call(
     check_type: CheckType,
     word: str,
