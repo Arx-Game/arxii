@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import asdict
 from typing import TYPE_CHECKING, Any
 
+from django.db.models.manager import BaseManager
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
@@ -28,7 +29,7 @@ from world.magic.services.technique_forms import (
 )
 from world.magic.services.technique_personalization import hold_display_name
 from world.magic.specialization.services import ALT_RESONANCE_UNSET, SHEET_UNSET
-from world.roster.services.npc_lending import current_player_of
+from world.roster.services.npc_lending import current_player_ids
 from world.scenes.action_constants import (
     ActionDelivery,
     ActionRequestStatus,
@@ -44,7 +45,6 @@ from world.scenes.action_services import (
     _technique_modifier_collector,
     request_is_resist_only,
 )
-from world.scenes.interaction_permissions import get_account_roster_entries
 from world.worship.constants import FAVOR_INVOCATION_LINE_MAX_LENGTH
 
 if TYPE_CHECKING:
@@ -504,6 +504,35 @@ def _stakes_summaries_for_scene(scene: Scene) -> list[dict] | None:
     return [stakes_summary_for_beat(beat) for beat in beats]
 
 
+#: Context key: each listed request's initiator sheet id to the account id playing it now.
+INITIATOR_PLAYER_IDS_KEY = "initiator_player_ids"
+
+
+def _initiator_player_id(context: dict[str, Any], action_request: SceneActionRequest) -> int | None:
+    """The account id playing the request's initiator now, or None when nobody does.
+
+    The one answer for every field only the initiator's player reads. It is
+    ``current_player_of``'s rule read from the tenure and loan rows
+    (``current_player_ids``), taken from the list's single read when the context holds it.
+    """
+    sheet_id = action_request.initiator_persona.character_sheet_id
+    player_ids = context.get(INITIATOR_PLAYER_IDS_KEY, {})
+    if sheet_id not in player_ids:
+        player_ids = current_player_ids([sheet_id])
+    return player_ids[sheet_id]
+
+
+class _ActionRequestListSerializer(serializers.ListSerializer):
+    """Reads who plays every listed request's initiator at once, into the context."""
+
+    def to_representation(self, data: Any) -> list[Any]:
+        rows = list(data.all() if isinstance(data, BaseManager) else data)
+        self.context[INITIATOR_PLAYER_IDS_KEY] = current_player_ids(
+            row.initiator_persona.character_sheet_id for row in rows
+        )
+        return super().to_representation(rows)
+
+
 class _CombatStakesCacheMixin:
     """Per-instance memoization for the consent-prompt risk/stakes fields (#1770 PR4).
 
@@ -651,12 +680,7 @@ class SceneActionRequestSerializer(_CombatStakesCacheMixin, serializers.ModelSer
         request = self.context.get("request")
         if request is None or not request.user.is_authenticated:
             return None
-        sheet_id = obj.initiator_persona.character_sheet_id
-        # The account's cached playable entries (the rule ``current_player_of`` applies),
-        # so a list of requests asks who plays whom without a query per row.
-        if all(
-            entry.character_sheet_id != sheet_id for entry in get_account_roster_entries(request)
-        ):
+        if _initiator_player_id(self.context, obj) != request.user.pk:
             return None
         card = _initiator_check_card(obj, viewer_is_staff=request.user.is_staff)
         return asdict(card) if card is not None else None
@@ -733,6 +757,7 @@ class SceneActionRequestSerializer(_CombatStakesCacheMixin, serializers.ModelSer
         return self._stakes_for_scene(obj.scene)
 
     class Meta:
+        list_serializer_class = _ActionRequestListSerializer
         model = SceneActionRequest
         fields = [
             "id",
@@ -1081,8 +1106,8 @@ class TechniqueResultSerializer(serializers.Serializer):
         request = self.context.get("request")
         if request is None:
             return False
-        player = current_player_of(action_request.initiator_persona.character_sheet)
-        return player is not None and request.user == player
+        player_id = _initiator_player_id(self.context, action_request)
+        return player_id is not None and request.user.pk == player_id
 
     @extend_schema_field(SubstanceCallUpSerializer(allow_null=True))
     def get_substance_call_up(self, obj: object) -> dict | None:
@@ -1192,8 +1217,8 @@ class EnhancedSceneActionResultSerializer(serializers.Serializer):
             return None
         # The initiator's player is whoever holds her roster tenure: an unpuppeted character has
         # no account on her (Evennia clears it), and her player still sees her own recovery.
-        initiator_account = current_player_of(action_request.initiator_persona.character_sheet)
-        if initiator_account is None or request.user != initiator_account:
+        player_id = _initiator_player_id(self.context, action_request)
+        if player_id is None or request.user.pk != player_id:
             return None
         # Suppression justified: transient side-channel stash from the anima resolver.
         payload = getattr(action_request, "_anima_recovery_payload", None)  # noqa: GETATTR_LITERAL
