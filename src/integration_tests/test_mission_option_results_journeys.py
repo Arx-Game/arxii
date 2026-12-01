@@ -17,6 +17,7 @@ from world.missions.factories import (
     MissionOptionRouteFactory,
     MissionTemplateFactory,
 )
+from world.missions.services.play import maybe_pause_mission_for_disconnect
 from world.missions.services.run import staff_assign_mission
 from world.seeds.checks import seed_check_resolution_tables
 from world.traits.models import CheckOutcome, ResultChart
@@ -97,3 +98,12 @@ class AMissionOptionWhoseFailureCanKill(JourneyCase):
             r"^1\) \[<Climb> · [^()\]]+ \([+-]?\d+\)\] \[Climb the face\]\. "
             r"A Failure can kill\.$",
         )
+
+    def test_a_mission_paused_by_a_disconnect_does_not_say_a_fight_is_on(self) -> None:
+        """Regression for #5373."""
+        maybe_pause_mission_for_disconnect(self.ysmay.sheet_data)
+
+        told = self.telnet(self.ysmay, f"mission resolve {self.instance.pk} 1")
+
+        self.assertNotIn("fight", told.lower())
+        self.assertIn("paused", told.lower())
