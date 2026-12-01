@@ -54,7 +54,9 @@ test('a quiet-room entry preserves an editable draft until structured presence a
   await page.goto('/game');
   const editor = page.getByRole('textbox');
   await expect(editor).toBeEnabled();
-  await expect(page.getByText('Waiting for location', { exact: true })).toBeVisible();
+  // The client counts itself connected only once the puppet is confirmed and a room has
+  // arrived, so the "Waiting for location" label never shows; wait for its puppet request.
+  await expect.poll(() => sent.some((frame) => frame.startsWith('["puppet"'))).toBe(true);
   await editor.fill('A quiet beginning.\n\nThe draft stays here.');
   await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeDisabled();
   // Enter sends (#3818); Shift+Enter is the line break. Both `\n`s above came

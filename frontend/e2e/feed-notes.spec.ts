@@ -79,7 +79,11 @@ async function reachReadySession(page: Page, withScene: boolean): Promise<Connec
   });
   await page.goto('/game');
   await expect(page.getByRole('textbox')).toBeEnabled();
-  await expect(page.getByText('Waiting for location', { exact: true })).toBeVisible();
+  // The client counts itself connected only once the puppet is confirmed and a room has
+  // arrived, so the "Waiting for location" label never shows; wait for its puppet request.
+  await expect
+    .poll(() => connection.sent.some((frame) => frame.startsWith('["puppet"')))
+    .toBe(true);
   connection.route.send(
     JSON.stringify([
       'room_state',

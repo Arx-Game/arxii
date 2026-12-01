@@ -52,6 +52,13 @@ interface Connection {
 
 type WireFrame = [string, unknown[], Record<string, unknown>];
 
+/** The server's reply to the client's `puppet` frame, naming this socket's character. */
+const PUPPET_CHANGED_FRAME = JSON.stringify([
+  'puppet_changed',
+  [],
+  { session_id: 162, character_id: CHARACTER.character_id, character_name: CHARACTER.name },
+]);
+
 /** Every frame this connection's page has sent so far, parsed as `[type, args, kwargs]`. */
 function frames(connection: Connection): WireFrame[] {
   return connection.sent.map((raw) => JSON.parse(raw) as WireFrame);
@@ -146,9 +153,12 @@ async function reachReadySession(page: Page): Promise<Connection[]> {
       connection.sent.push(raw);
       if (!isReconnect || !lastRoomStateFrame) return;
       try {
-        const [type, args] = JSON.parse(raw) as WireFrame;
-        if (type === 'text' && args[0] === `@ic ${CHARACTER.name}`) {
+        const [type] = JSON.parse(raw) as WireFrame;
+        // The client puppets with a structured `puppet` frame on every open (#3933) and
+        // is ready once the room state and the `puppet_changed` reply have both landed.
+        if (type === 'puppet') {
           route.send(lastRoomStateFrame);
+          route.send(PUPPET_CHANGED_FRAME);
         }
       } catch {
         /* Not a frame this echo cares about. */
@@ -159,7 +169,11 @@ async function reachReadySession(page: Page): Promise<Connection[]> {
   await page.goto('/game');
   const editor = page.getByRole('textbox');
   await expect(editor).toBeEnabled();
-  await expect(page.getByText('Waiting for location', { exact: true })).toBeVisible();
+  // The client counts itself connected only once the puppet is confirmed and a room has
+  // arrived, so the "Waiting for location" label never shows; wait for its puppet request.
+  await expect
+    .poll(() => connections[0].sent.some((frame) => frame.startsWith('["puppet"')))
+    .toBe(true);
 
   const initialRoomState = JSON.stringify([
     'room_state',
@@ -180,13 +194,7 @@ async function reachReadySession(page: Page): Promise<Connection[]> {
   ]);
   lastRoomStateFrame = initialRoomState;
   connections[0].route.send(initialRoomState);
-  connections[0].route.send(
-    JSON.stringify([
-      'puppet_changed',
-      [],
-      { session_id: 162, character_id: 18, character_name: 'Tehom' },
-    ])
-  );
+  connections[0].route.send(PUPPET_CHANGED_FRAME);
   await expect(page.getByText('In world', { exact: true })).toBeVisible();
   return connections;
 }
@@ -221,7 +229,7 @@ async function openWhisperTab(page: Page, connection: Connection): Promise<void>
   // The conversations live in the rail on the far left (#4129); a whisper's
   // row is named after the other party.
   const rail = page.getByRole('complementary', { name: 'Conversations' });
-  await rail.getByRole('button', { name: /^Nyx/ }).click();
+  await rail.getByRole('button', { name: /^Nyx whisper/ }).click();
 }
 
 test.describe('narrative play delivery (#3760) — fixture-backed journeys', () => {
@@ -381,11 +389,13 @@ test.describe('narrative play delivery (#3760) — fixture-backed journeys', () 
 
     await expect.poll(() => connections.length, { timeout: 10_000 }).toBe(2);
     // Step 1 of useGameSocket's reconnect-open handler — reauthorize (the
-    // `@ic` re-puppet) — is sent synchronously, before reconciliation (step
-    // 2) even starts.
+    // `puppet` frame, #3933) — is sent synchronously, before reconciliation
+    // (step 2) even starts.
     await expect
       .poll(() =>
-        frames(connections[1]).some(([type, args]) => type === 'text' && args[0] === '@ic Tehom')
+        frames(connections[1]).some(
+          ([type, , kwargs]) => type === 'puppet' && kwargs.character === CHARACTER.name
+        )
       )
       .toBe(true);
     // Reconciliation's lookup call has landed and is being held open — the
