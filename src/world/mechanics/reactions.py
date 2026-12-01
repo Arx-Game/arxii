@@ -263,7 +263,9 @@ def dispatch_capability_reaction(  # noqa: PLR0913
     from world.mechanics.services import get_available_actions  # noqa: PLC0415
 
     location = actor.location
-    available = get_available_actions(actor, location)
+    # The listing takes the points the roll adds, so a card built from it would match the
+    # roll; nothing shows a reaction's card, so none is built.
+    available = get_available_actions(actor, location, extra_modifiers=extra_modifiers)
 
     reaction_actions = [
         action
