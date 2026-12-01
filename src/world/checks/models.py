@@ -130,6 +130,16 @@ class CheckType(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
     def __str__(self):
         return self.name
 
+    @property
+    def public_name(self) -> str:
+        """The name a reader other than its owner is shown for this check.
+
+        A check made for one character carries that character's sheet id in its name, so
+        anything every reader sees (a roll line, a wheel, a telnet line) names it by its
+        category instead.
+        """
+        return str(self.category.name) if self.owner_sheet_id is not None else str(self.name)
+
     # The rows a check is composed of, each list loaded once and kept on the check type
     # (ADR-0298). A row's save or delete clears them through its ``related_cache_fields``,
     # and a queryset or cascade delete is pruned out on the next read.

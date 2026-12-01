@@ -347,7 +347,7 @@ class CheckLineSerializer(serializers.ModelSerializer):
     outcome_id = serializers.IntegerField(source="pk", read_only=True)
     roller_persona_id = serializers.SerializerMethodField()
     roller_name = serializers.SerializerMethodField()
-    check_name = serializers.CharField(source="check_type.name", read_only=True)
+    check_name = serializers.CharField(source="check_type.public_name", read_only=True)
     difficulty_word = serializers.SerializerMethodField()
     success_level = serializers.SerializerMethodField()
     success_level_name = serializers.SerializerMethodField()
