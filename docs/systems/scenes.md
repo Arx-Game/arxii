@@ -594,6 +594,40 @@ pose of the endorsee), a dramatic-moment tag, and reactions and reaction windows
 Each page refetches the row through `GET /api/interactions/{id}/` (which fills entry endorsers
 without `?scene=`) and patches it into the scene feed cache. (#4508)
 
+### An ephemeral scene writes no line (#5373)
+
+An `EPHEMERAL` scene (`Scene.is_ephemeral`) stores no content. `record_interaction` and the
+whisper and room-line recorders push and return `None`. Every other writer goes through
+`create_interaction` or `create_action_interaction_core`, and both return a row that exists
+only in memory (`Interaction.unstored`): it has a negative id, it holds its receivers
+(`unstored_receivers`), targets and recorded rolls, and its `save()` writes nothing.
+
+- **Delivery is the same.** `push_interaction`, `deliver_outcome_interaction`, the telnet
+  senders and the roll's wheel read an unstored row's receivers from memory, so a concealed
+  line reaches only those who perceived it. The live frame says `availability: temporary` and
+  carries the row's check lines. `reply_to` raises `InteractionThreadError`.
+- **A foreign key never points at it.** A writer that links to a row assigns
+  `Interaction.stored`, which is `None` for an unstored row. `add_interaction_receivers`,
+  `write_target_personas`, the power ledger writers and the witness reaction window write no
+  row for one.
+- **A fight keeps its numbers.** `record_consequence_outcome` stores the roll with its
+  timestamp, no interaction link and an empty `summary`. `CombatRoundAction` keeps
+  `interaction_timestamp`, which the Strike breakdowns group rolls by.
+  `checks.filters.ephemeral_fight_rolls` finds a fight's unlinked rolls for the turn panel
+  and for readers who took part in the scene.
+- **Other fight text is left out.** A dramatic surge stores no `cause`, and a consider
+  reading stores no `prose` (it is told again from the reported band).
+- **What a stored row would also have held is gone.** Such a line has no scene log entry,
+  reactions, power ledger, action-outcome details or witness window.
+
+Rows a fight still writes with text on them: the roll's snapshot labels on
+`ConsequenceOutcome` (`weapon_label`, `weapon_kind`, `stat_label`, `style_name`,
+`style_lapse_note`, `against_label`), `ConsequenceOutcomeModifier.source_label`,
+`DramaticSurgeRecord.reason` and `StandoffMoraleRuling.reason` (typed by a GM),
+`StandoffGroup.proposal_reason`, `SceneActionRequest.pose_text` and `invoke_line` (typed by a
+player), `CombatPullResolvedEffect.narrative_snippet` and legend deeds (authored text), and a
+`GMPrompt`'s prepared `room_text` and `private_text`.
+
 ### Good-Sport Kudos Accrual
 
 When a defender accepts an action request, `_accrue_engagement_for_primary` (primary target)

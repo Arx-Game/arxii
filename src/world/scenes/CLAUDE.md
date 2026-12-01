@@ -243,6 +243,11 @@ the unified Persona identity system, and non-combat scene rounds.
   fallthrough on an unrecognized kind.
 
 ### `interaction_services.py` -- outcome delivery (#3807)
+- **An ephemeral scene writes no line** (#5373): `create_interaction` and
+  `create_action_interaction_core` return an unstored row (`Interaction.unstored`, negative
+  id) there, delivered like a stored one. A writer that points a foreign key at a returned row
+  assigns `Interaction.stored` (`None` when unstored). See "An ephemeral scene writes no
+  line" in `docs/systems/scenes.md`.
 - **`deliver_outcome_interaction(interaction, *, location)`**: the shared delivery seam for a
   persisted, system-authored outcome row (a resolved social-check result, a treatment outcome,
   a cast outcome pose). Registers a `transaction.on_commit` callback that pushes the WebSocket
