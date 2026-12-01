@@ -117,16 +117,6 @@ class ResolutionType(models.TextChoices):
     TEMPORARY = "temporary", "Temporary (suppressed for N rounds)"
 
 
-class DifficultyIndicator(models.TextChoices):
-    """Difficulty level shown to the player for an available action."""
-
-    IMPOSSIBLE = "impossible", "Impossible"
-    EASY = "easy", "Easy"
-    MODERATE = "moderate", "Moderate"
-    HARD = "hard", "Hard"
-    VERY_HARD = "very_hard", "Very Hard"
-
-
 class CapabilitySourceType(models.TextChoices):
     """Where a character's capability comes from."""
 

@@ -17,17 +17,16 @@ from unittest.mock import patch
 
 from integration_tests.harness import JourneyCase
 from world.checks.constants import ModifierLane, ModifierSourceKind
+from world.checks.display import describe_check
 from world.checks.factories import CheckTypeFactory
 from world.checks.modifier_models import ModifierTaper
-from world.checks.services import perform_check_with_modifiers, preview_check_difficulty
+from world.checks.services import perform_check_with_modifiers
 from world.checks.slide import resolve_standing
 from world.conditions.factories import (
     ConditionCheckModifierFactory,
     ConditionInstanceFactory,
     ConditionTemplateFactory,
 )
-from world.mechanics.constants import DifficultyIndicator
-from world.mechanics.services import difficulty_indicator_for_rank_difference
 from world.seeds.checks import seed_check_resolution_tables
 from world.traits.models import ResultChart
 
@@ -161,19 +160,13 @@ class EveryPointCounts(JourneyCase):
         self.assertAlmostEqual(alone, 0.12 + 9 / 18 * 0.03)
         self.assertAlmostEqual(buffed, 0.3775)
 
-    def test_the_preview_grades_on_her_full_total(self) -> None:
-        """The grade the action lists and standoff cards show: Impossible at her total,
-        and no longer Impossible once enough buffs lift her onto a winnable chart."""
+    def test_the_card_names_the_chart_at_her_full_total(self) -> None:
+        """The word on the card: Impossible at her total, and no longer Impossible once
+        enough buffs lift her onto a winnable chart."""
         for modifiers, impossible in ((0, True), (3, True), (150, False)):
-            difference = preview_check_difficulty(
-                self.ysmay, self.climbing, RANK_TWENTY, extra_modifiers=modifiers
-            )
+            card = describe_check(self.ysmay, self.climbing, RANK_TWENTY, extra_modifiers=modifiers)
             with self.subTest(modifiers=modifiers):
-                self.assertEqual(
-                    difficulty_indicator_for_rank_difference(difference)
-                    == DifficultyIndicator.IMPOSSIBLE,
-                    impossible,
-                )
+                self.assertEqual(card.difficulty_word == "Impossible", impossible)
 
     def test_a_tapered_pile_is_what_counts(self) -> None:
         """With #4594's light taper on condition buffs, the tapered pile is the modifier

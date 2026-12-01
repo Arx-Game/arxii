@@ -20,11 +20,7 @@ from typeclasses.characters import Character
 from world.checks.constants import ModifierLane
 from world.checks.display import CheckCard, describe_check, pool_rows
 from world.checks.modifier_values import ValueTable, load_baselines, load_value_table
-from world.checks.services import (
-    chart_has_success_outcomes,
-    difficulty_points,
-    load_difficulty_tables,
-)
+from world.checks.services import difficulty_points, load_difficulty_tables
 from world.conditions.services import (
     condition_capability_contributions,
     thread_passive_capability_grants,
@@ -53,7 +49,6 @@ from world.mechanics.constants import (
     SOURCE_TYPE_UNKNOWN,
     STAT_CATEGORY_NAME,
     CapabilitySourceType,
-    DifficultyIndicator,
 )
 from world.mechanics.derived_amounts import DerivedInputs, derived_amount
 from world.mechanics.models import (
@@ -2410,30 +2405,6 @@ def _source_meets_effect_requirements(
         return False
 
     return True
-
-
-# Rank difference thresholds for difficulty indicator.
-# These use the actual check pipeline's rank system.
-_RANK_DIFF_EASY = 3
-_RANK_DIFF_MODERATE = 1
-_RANK_DIFF_HARD = -1
-
-
-def difficulty_indicator_for_rank_difference(rank_diff: int) -> DifficultyIndicator:
-    """Classify a check's rank difference.
-
-    IMPOSSIBLE means the chart has no Success (1) outcome (charts -7 and -8). The
-    approach is still listed to the player, labelled Impossible (#4593).
-    """
-    if not chart_has_success_outcomes(rank_diff):
-        return DifficultyIndicator.IMPOSSIBLE
-    if rank_diff >= _RANK_DIFF_EASY:
-        return DifficultyIndicator.EASY
-    if rank_diff >= _RANK_DIFF_MODERATE:
-        return DifficultyIndicator.MODERATE
-    if rank_diff >= _RANK_DIFF_HARD:
-        return DifficultyIndicator.HARD
-    return DifficultyIndicator.VERY_HARD
 
 
 def describe_challenge_check(  # noqa: PLR0913 - the roll's inputs, as the roll takes them

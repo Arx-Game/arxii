@@ -1068,21 +1068,21 @@ class TechniqueSkillTermTests(TestCase):
         self.assertEqual(tuple(recorded), ())
 
     def _previewed_terms(self, source: CapabilitySource) -> tuple:
-        """The terms the difficulty indicator was previewed with when the approach was offered."""
+        """The skill terms the card was described with when the approach was offered."""
         from world.mechanics.services import get_available_actions
+        from world.mechanics.tests.test_action_generation import fake_check_card
 
         self.template.properties.add(self.application.target_property)
         self._challenge()
-        with (
-            patch("world.mechanics.services.preview_check_difficulty", return_value=0) as preview,
-            patch("world.mechanics.services.chart_has_success_outcomes", return_value=True),
-        ):
+        with patch(
+            "world.mechanics.services.describe_check", return_value=fake_check_card(0)
+        ) as describe:
             actions = get_available_actions(
                 self.character, self.location, capability_sources=[source]
             )
         self.assertEqual(len(actions), 1)
-        preview.assert_called_once()
-        return tuple(preview.call_args.kwargs["extra_traits"])
+        describe.assert_called_once()
+        return tuple(describe.call_args.kwargs["extra_traits"])
 
     def test_the_difficulty_preview_carries_the_terms_the_roll_does(self) -> None:
         source = self._source(CapabilitySourceType.TECHNIQUE, self.technique.pk)

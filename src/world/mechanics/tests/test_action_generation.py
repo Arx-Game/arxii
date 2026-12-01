@@ -113,8 +113,8 @@ class ActionGenerationTests(TestCase):
         assert action.display_name == "Burn it down"
         assert action.challenge_instance_id == self.challenge_instance.id
 
-    def test_difficulty_indicator_reflects_the_gm_band_shift(self) -> None:
-        """The player-facing indicator reads effective_severity, not template.severity.
+    def test_the_card_reflects_the_gm_band_shift(self) -> None:
+        """The player-facing card reads effective_severity, not template.severity.
 
         A GM's setback must be visible BEFORE the player commits (#2865) — showing
         the unshifted band and then rolling against the shifted one is a
@@ -137,7 +137,7 @@ class ActionGenerationTests(TestCase):
         self.addCleanup(self._clear_adjustment)
         (shifted,) = get_available_actions(character, self.location, capability_sources=[source])
 
-        # The template is level 0; the shift is three levels' width, so the indicator the
+        # The template is level 0; the shift is three levels' width, so the card the
         # player reads before committing is harder than the unshifted one.
         assert shifted.check_card.rank_gap < plain.check_card.rank_gap
 
@@ -263,8 +263,8 @@ class EffectPropertyFilterTests(TestCase):
         assert actions[0].application_name == "Fire Blast EPF"
 
 
-class DifficultyIndicatorForCheckTests(TestCase):
-    """Tests for _get_difficulty_indicator_for_check via get_available_actions."""
+class ChallengeCheckCardTests(TestCase):
+    """Tests for the check card an available action carries."""
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -300,7 +300,7 @@ class DifficultyIndicatorForCheckTests(TestCase):
         return_value=fake_check_card(-1),
     )
     def test_action_has_difficulty_from_check_pipeline(self, _mock: object) -> None:  # noqa: PT019
-        """Difficulty indicator on actions comes from the check pipeline."""
+        """The check card on actions comes from the check pipeline."""
         source = _make_source(
             capability_name="diff_check_cap",
             capability_id=self.capability.id,
