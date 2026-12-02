@@ -9,6 +9,7 @@ from unittest.mock import MagicMock
 from django.test import TestCase
 
 from commands.account.sheet import CmdSheet
+from evennia_extensions.factories import AccountFactory
 from world.character_sheets.factories import (
     CharacterFactory,
     CharacterSheetFactory,
@@ -16,6 +17,7 @@ from world.character_sheets.factories import (
     GenderFactory,
 )
 from world.roster.factories import FamilyFactory
+from world.stories.tests.played_by import play_as
 
 
 class SheetCommandTests(TestCase):
@@ -61,31 +63,29 @@ class SheetCommandTests(TestCase):
         display_data.save()
 
     def _create_command_with_caller(self, caller=None, args=""):
-        """Create a command instance with mocked account caller."""
+        """Create a command run by a real account that has ``caller`` selected."""
         if caller is None:
             caller = self.character
 
-        # Mock the account caller
-        mock_caller = MagicMock()
-        mock_caller.key = f"Account_{caller.key}"
-        mock_caller.name = f"Account_{caller.key}"
-        mock_caller.is_staff = False
-
-        # Mock puppet (current character)
-        mock_caller.puppet = caller
-
-        # Mock available characters method
-        mock_caller.get_available_characters.return_value = [caller]
-
-        # Mock search method to return our character
-        mock_caller.search.return_value = self.character if args else None
+        account = AccountFactory()
+        play_as(account, caller.sheet_data, select=True)
+        # Only what leaves the process is doubled: what the account is told and its search.
+        account.msg = MagicMock()
+        account.search = MagicMock(return_value=self.character if args else None)
+        self.addCleanup(self._drop_doubles, account)
 
         # Create command
         cmd = CmdSheet()
-        cmd.caller = mock_caller
+        cmd.caller = account
         cmd.args = args
 
-        return cmd, mock_caller
+        return cmd, account
+
+    @staticmethod
+    def _drop_doubles(account) -> None:
+        """Idmapper shares the account across tests; drop the doubles set on it."""
+        for name in ("msg", "search"):
+            account.__dict__.pop(name, None)
 
     def test_sheet_command_basic_info_displayed(self):
         """Test that basic character information is displayed."""
