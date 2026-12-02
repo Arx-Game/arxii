@@ -53,12 +53,15 @@ export function CheckCard({
             {card.results.map((result) => (
               <div
                 key={result.success_level}
-                className="grid grid-cols-[9px_minmax(96px,auto)_1fr] items-center gap-x-2 text-[13px]"
+                className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]"
               >
                 <span
-                  className={cn('h-[9px] w-[9px] rounded-sm', levelColor(result.success_level).bg)}
+                  className={cn(
+                    'h-[9px] w-[9px] shrink-0 rounded-sm',
+                    levelColor(result.success_level).bg
+                  )}
                 />
-                <span>
+                <span className="min-w-24">
                   {result.name}
                   {showChances && result.chance_percent !== null ? (
                     <span className="ml-1.5 font-mono text-xs text-muted-foreground">
@@ -71,30 +74,32 @@ export function CheckCard({
                     </span>
                   ) : null}
                 </span>
-                <span className="flex flex-wrap gap-1.5">
-                  {result.outcomes.map((outcome, index) =>
-                    outcome.hidden ? (
-                      <span
-                        key={index}
-                        className="rounded-[5px] border border-dashed border-border bg-muted px-1.5 text-[12.5px] font-bold text-muted-foreground"
-                      >
-                        ?
-                      </span>
-                    ) : (
-                      <span
-                        key={index}
-                        className={cn(
-                          'rounded-[5px] border bg-muted px-1.5 text-[12.5px]',
-                          outcome.can_kill
-                            ? 'border-red-600 font-semibold text-red-700 dark:border-red-700 dark:text-red-300'
-                            : 'border-border'
-                        )}
-                      >
-                        {outcome.label}
-                      </span>
-                    )
-                  )}
-                </span>
+                {result.outcomes.length > 0 ? (
+                  <span className="flex min-w-0 flex-1 basis-40 flex-wrap gap-1.5">
+                    {result.outcomes.map((outcome, index) =>
+                      outcome.hidden ? (
+                        <span
+                          key={index}
+                          className="rounded-[5px] border border-dashed border-border bg-muted px-1.5 text-[12.5px] font-bold text-muted-foreground"
+                        >
+                          ?
+                        </span>
+                      ) : (
+                        <span
+                          key={index}
+                          className={cn(
+                            'max-w-full break-words rounded-[5px] border bg-muted px-1.5 text-[12.5px]',
+                            outcome.can_kill
+                              ? 'border-red-600 font-semibold text-red-700 dark:border-red-700 dark:text-red-300'
+                              : 'border-border'
+                          )}
+                        >
+                          {outcome.label}
+                        </span>
+                      )
+                    )}
+                  </span>
+                ) : null}
               </div>
             ))}
           </div>
