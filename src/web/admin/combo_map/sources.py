@@ -7,6 +7,10 @@ the property or condition, and acts on it), or excluded with the reason why.
 ``web/admin/tests/test_combo_map_sources.py`` walks every model and fails on a field that is
 in none of the three, so a new setter or reader cannot go missing from the map quietly.
 
+A source's table is a staff-written lookup unless the source says ``read_by_query``:
+``live`` loads a lookup whole once per process and answers from memory (#5352). A table
+play writes, or one that holds a row per character or per item, is ``read_by_query``.
+
 The "Lands" and "Does" lines are read off the play code each source names. A setter lands a
 condition template (play starts it at its first stage); no authored row lands a stage.
 """
@@ -18,7 +22,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
 
-from django.db.models import Model, Q
+from django.db.models import Model
 
 from actions.models.effect_configs import ConditionOnCheckConfig, RemoveConditionOnCheckConfig
 from actions.models.enhancement import ActionEnhancement
@@ -143,6 +147,9 @@ from world.worship.models import MiracleAppliedCondition
 #: of many models, so the callables take the row untyped.
 RowText = Callable[[Any], str]
 
+#: Whether a source's row counts, read off the row: a source that only sometimes lands.
+RowTest = Callable[[Any], bool]
+
 
 class Reads(StrEnum):
     """What a reader source's field points at."""
@@ -217,6 +224,14 @@ def _named(path: str = "") -> RowText:
     return label
 
 
+def _applies_or_intoxicates(row: Any) -> bool:
+    return row.effect_type in (EffectType.APPLY_CONDITION, EffectType.INTOXICATE)
+
+
+def _backlash_falls_on_the_target_condition(row: Any) -> bool:
+    return row.backlash_target_condition_id is None and row.backlash_severity_on_failure > 0
+
+
 def _pairing_label(pairing: Any) -> str:
     """An affinity pairing by its two affinities: ``Primal in Abyssal``."""
     return f"{pairing.source_affinity.name} in {pairing.environment_affinity.name}"
@@ -232,7 +247,9 @@ class SetterSource:
     ``field`` is the FK to ``ConditionTemplate`` on ``model``. ``owner`` is the dotted path
     to the row the label names and links to (blank for the row itself): a technique's
     applied-condition row links to its technique. ``covers`` names the model field this
-    source accounts for when ``model`` is an M2M's own join table.
+    source accounts for when ``model`` is an M2M's own join table. ``narrow`` keeps only
+    the rows that land it. ``read_by_query`` marks a table that is not a staff-written
+    lookup, so it is never loaded whole (the module docstring says which those are).
     """
 
     kind: str
@@ -242,13 +259,17 @@ class SetterSource:
     owner: str = ""
     label: RowText | None = None
     related: tuple[str, ...] = ()
-    narrow: Q | None = None
+    narrow: RowTest | None = None
     covers: tuple[type[Model], str] | None = None
+    read_by_query: bool = False
 
 
 @dataclass(frozen=True)
 class ReaderSource:
-    """One authored field play reads presence of: a property, a condition, or a stage."""
+    """One authored field play reads presence of: a property, a condition, or a stage.
+
+    ``read_by_query`` means what it does on a ``SetterSource``.
+    """
 
     kind: str
     model: type[Model]
@@ -258,6 +279,7 @@ class ReaderSource:
     owner: str = ""
     label: RowText | None = None
     related: tuple[str, ...] = ()
+    read_by_query: bool = False
 
 
 @dataclass(frozen=True)
@@ -282,6 +304,8 @@ SETTER_SOURCES: tuple[SetterSource, ...] = (
         owner="item_instance",
         label=_worn_item_label,
         related=("item_instance__template",),
+        # A row per item in the world.
+        read_by_query=True,
     ),
     SetterSource(
         "technique",
@@ -291,6 +315,8 @@ SETTER_SOURCES: tuple[SetterSource, ...] = (
         owner="technique",
         label=_technique_label,
         related=("technique__gift",),
+        # Players build techniques too (``technique_builder``).
+        read_by_query=True,
     ),
     SetterSource(
         "technique variant",
@@ -399,7 +425,7 @@ SETTER_SOURCES: tuple[SetterSource, ...] = (
         _consequence_where,
         owner="consequence",
         related=("consequence",),
-        narrow=Q(effect_type__in=[EffectType.APPLY_CONDITION, EffectType.INTOXICATE]),
+        narrow=_applies_or_intoxicates,
     ),
     SetterSource(
         "threat",
@@ -410,6 +436,8 @@ SETTER_SOURCES: tuple[SetterSource, ...] = (
         label=_named("threatpoolentry"),
         related=("threatpoolentry",),
         covers=(ThreatPoolEntry, "conditions_applied"),
+        # An M2M's own join table has no identity map to answer from.
+        read_by_query=True,
     ),
     SetterSource(
         "weakness",
@@ -469,7 +497,7 @@ SETTER_SOURCES: tuple[SetterSource, ...] = (
         TreatmentTemplate,
         "target_condition",
         _fixed("on the helper, on a failed treatment"),
-        narrow=Q(backlash_target_condition__isnull=True, backlash_severity_on_failure__gt=0),
+        narrow=_backlash_falls_on_the_target_condition,
         label=_named(),
     ),
     SetterSource(
@@ -510,6 +538,8 @@ SETTER_SOURCES: tuple[SetterSource, ...] = (
         "emergence_condition",
         _fixed("on self, on emerging"),
         label=lambda row: row.display_name,
+        # A row per character who has another self.
+        read_by_query=True,
     ),
     SetterSource(
         "magical alteration",
@@ -517,6 +547,8 @@ SETTER_SOURCES: tuple[SetterSource, ...] = (
         "condition_template",
         _fixed("on the scarred character"),
         label=lambda row: f"Alteration, tier {row.tier}",
+        # A player writes her own scar (``magic.services.alterations``).
+        read_by_query=True,
     ),
     SetterSource(
         "resonance boon",
@@ -750,6 +782,8 @@ READER_SOURCES: tuple[ReaderSource, ...] = (
         _fixed("succeeds while the character has it"),
         label=lambda row: f"Beat on {row.episode.title}",
         related=("episode",),
+        # Story runners write beats as stories are played.
+        read_by_query=True,
     ),
     ReaderSource(
         _CONFIG,

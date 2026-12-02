@@ -17,14 +17,18 @@ nothing lands it either; Tipsy carries it and is landed.
 
 from __future__ import annotations
 
+from dataclasses import replace
+from unittest import mock
 from urllib.parse import urlencode
 
+from django.contrib.auth import get_user_model
 from django.db import connection
-from django.test import TestCase
+from django.test import TestCase, tag
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
+from web.admin.combo_map import live
 from web.admin.tuning import combat_role_flags as flags, required_content as rc
 from world.conditions.factories import ConditionStageFactory, ConditionTemplateFactory
 from world.covenants.factories import (
@@ -42,7 +46,7 @@ from world.covenants.factories import (
     VowStatScalingFactory,
 )
 from world.covenants.perks.constants import Situation
-from world.magic.factories import TraditionFactory
+from world.magic.factories import TechniqueAppliedConditionFactory, TraditionFactory
 from world.mechanics.constants import EffectKind
 from world.mechanics.factories import ModifierTargetFactory, PropertyFactory
 
@@ -295,14 +299,14 @@ class RegistryTest(CombatRoleFlagsCase):
         )
 
 
-#: The six probes' queries together, however many vows, picks, holders, conditions and
-#: styles (the style probe is one query, #4932). It does grow with the combo map's source
-#: list: the two condition probes read each setter source once, so a new SetterSource in
-#: web/admin/combo_map/sources.py adds 2 (the pact offer, #4341), and so does a new
-#: ReaderSource (the three kindling fields added 6, #5124), and the corruption config's
-#: compulsion condition adds 2 (#5177), and so does the worn-item setter (#5074), and the
-#: place condition, Fortified condition and harm condition fields of a pairing add 6 (#3771).
-FLAG_QUERIES = 135
+#: The most queries a repeat load of the six flags may make, whatever the catalog holds and
+#: however long the combo map's source list is. Staff-written tables are answered from
+#: memory after the first load (``live``). What is left is two queries each for the vows
+#: and the holders, one each for the picks and the styles, and five for the two condition
+#: flags together: the conditions, the properties they and their stages carry, and one
+#: combined query each over the setter and the reader tables play writes. Each of those
+#: tables that has a matching row adds one more query to load its rows.
+REPEAT_LOAD_QUERIES = 15
 
 
 class QueryCountTest(CombatRoleFlagsCase):
@@ -310,6 +314,12 @@ class QueryCountTest(CombatRoleFlagsCase):
         with CaptureQueriesContext(connection) as queries:
             for dependency in flags.combat_role_declarations():
                 dependency.probe.resolve(None)
+        return len(queries)
+
+    def _page_queries(self, url_name: str) -> int:
+        with CaptureQueriesContext(connection) as queries:
+            response = self.client.get(reverse(url_name))
+        self.assertEqual(response.status_code, 200)
         return len(queries)
 
     def test_the_query_count_does_not_grow_with_the_rows(self) -> None:
@@ -325,4 +335,66 @@ class QueryCountTest(CombatRoleFlagsCase):
         self._run_all()
         after = self._run_all()
         self.assertEqual(before, after)
-        self.assertEqual(after, FLAG_QUERIES)
+
+    @tag("regression")
+    def test_a_repeat_load_of_the_flags_makes_few_queries(self) -> None:
+        """Regression for #5352. The six flags made 135 queries on every load: each of
+        the two condition flags ran one query per combo map source field.
+
+        A technique lands Signed here, so the tables play writes have a matching row.
+        The first load may read each staff-written table once, and no more than that.
+        """
+        TechniqueAppliedConditionFactory(condition=self.signed)
+        staff_written = {
+            source.model
+            for source in (*live.SETTER_SOURCES, *live.READER_SOURCES)
+            if not source.read_by_query
+        }
+        first = self._run_all()
+        repeat = self._run_all()
+        self.assertLessEqual(repeat, REPEAT_LOAD_QUERIES)
+        # The focus pick budget is one more table the first load reads once.
+        self.assertLessEqual(first - repeat, len(staff_written) + 1)
+
+    @tag("regression")
+    def test_a_new_source_field_adds_no_query(self) -> None:
+        """Regression for #5352. Each new setter or reader field in the combo map's
+        source list added two queries to every load of the flags."""
+        self._run_all()
+        before = self._run_all()
+        setter = replace(live.SETTER_SOURCES[-1], kind="another setter")
+        reader = replace(live.READER_SOURCES[-1], kind="another reader")
+        with (
+            mock.patch.object(live, "SETTER_SOURCES", (*live.SETTER_SOURCES, setter)),
+            mock.patch.object(live, "READER_SOURCES", (*live.READER_SOURCES, reader)),
+        ):
+            self._run_all()
+            after = self._run_all()
+        self.assertEqual(before, after)
+
+    @tag("regression")
+    def test_the_flags_add_few_queries_to_each_page_that_shows_them(self) -> None:
+        """Regression for #5352. The flags added 135 queries to every load of the admin
+        front page and of the Missing combat content page.
+
+        Each page is loaded once to fill the caches, then measured, then measured again
+        with the flags left out. The difference is what the flags cost that page.
+        """
+        root = get_user_model().objects.create_superuser(
+            username="flag-count-root", email="flag-count@example.com", password="x"
+        )
+        self.client.force_login(root)
+        pages = (
+            ("admin:index", "web.admin.tuning.combat_role_flags.collect_combat_role_flags"),
+            (
+                "admin_combat_content",
+                "web.admin.tuning.combat_content_views.collect_combat_role_flags",
+            ),
+        )
+        for url_name, collector in pages:
+            with self.subTest(page=url_name):
+                self._page_queries(url_name)
+                with_flags = self._page_queries(url_name)
+                with mock.patch(collector, return_value=[]):
+                    without_flags = self._page_queries(url_name)
+                self.assertLessEqual(with_flags - without_flags, REPEAT_LOAD_QUERIES)

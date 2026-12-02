@@ -1,18 +1,24 @@
 """The combo map's reads (#4891, slice 3 of #4843): what sets and reads a property or condition.
 
-Pure reads, one query per source in ``sources``, never one per row. A property is set by
-whatever lands a condition carrying it (on the template, or on one of its stages); it is read
-by any row that checks for it. A condition is set by whatever lands it, and read both by rows
-that name it and by readers of every property it carries.
+Pure reads. A property is set by whatever lands a condition carrying it (on the template,
+or on one of its stages); it is read by any row that checks for it. A condition is set by
+whatever lands it, and read both by rows that name it and by readers of every property it
+carries.
+
+The source list in ``sources`` costs no query per source (#5352). A staff-written table is
+loaded whole once per process, with what its rows point at joined into that one load, and
+filtered in memory afterwards (``cached_all``). The tables play writes are read together:
+one UNION query finds every matching row in all of them, and one more query per source
+that has any loads those rows. So a new source field adds no query to a page.
 """
 
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 
-from django.db.models import Model, Q
+from django.db.models import IntegerField, Model, Q, Value
 from django.urls import reverse
 
 from web.admin.authoring.links import admin_change_url
@@ -186,12 +192,82 @@ def properties_carried(template: ConditionTemplate) -> list[CarrierRow]:
     return properties_carried_by([template])[template.pk]
 
 
-def _setter_rows(source: SetterSource, template_ids: set[int]) -> list[SetterRow]:
-    queryset = source.model.objects.filter(**{f"{source.field}__in": template_ids})
-    if source.narrow is not None:
-        queryset = queryset.filter(source.narrow)
+Source = SetterSource | ReaderSource
+
+
+def _names_a_stage(source: Source) -> bool:
+    return isinstance(source, ReaderSource) and source.reads == Reads.STAGE
+
+
+def _named_pk(source: Source, row: Model) -> int | None:
+    """The pk ``row`` names through the source's field: a stage reader names its template."""
+    if _names_a_stage(source):
+        stage = getattr(row, source.field)
+        return stage.condition_id if stage is not None else None
+    return getattr(row, f"{source.field}_id")
+
+
+def _queried_rows(sources: Sequence[Source], named: set[int]) -> dict[int, list[Model]]:
+    """The rows of each ``read_by_query`` source naming one of ``named``, by source index.
+
+    One UNION query over every such table finds the rows; a source with none costs no
+    more, and one with some costs one query to load them with what they point at.
+    """
+    selects = []
+    for index, source in enumerate(sources):
+        if not source.read_by_query:
+            continue
+        path = f"{source.field}__condition_id" if _names_a_stage(source) else f"{source.field}_id"
+        selects.append(
+            source.model.objects.filter(**{f"{path}__in": named})
+            .annotate(source_index=Value(index, output_field=IntegerField()))
+            .order_by()  # a model's default ordering is not allowed inside a UNION
+            .values_list("source_index", "pk")
+        )
+    if not selects:
+        return {}
+    found: dict[int, list[int]] = defaultdict(list)
+    for index, pk in selects[0].union(*selects[1:], all=True):
+        found[index].append(pk)
+    return {
+        index: list(
+            sources[index]
+            .model.objects.filter(pk__in=pks)
+            .select_related(sources[index].field, *sources[index].related)
+        )
+        for index, pks in found.items()
+    }
+
+
+def _rows_naming(sources: Sequence[Source], named: set[int]) -> Iterator[tuple[Source, Model, int]]:
+    """Each row of ``sources`` whose field names one of ``named``, and the pk it names.
+
+    In the order of ``sources``. See the module docstring for what each kind of table
+    costs to read.
+    """
+    queried = _queried_rows(sources, named)
+    for index, source in enumerate(sources):
+        if source.read_by_query:
+            rows = queried.get(index, [])
+        else:
+            lookup = source.model.objects.cached_all(source.field, *source.related)
+            rows = sorted(lookup, key=lambda row: row.pk)
+        for row in rows:
+            pk = _named_pk(source, row)
+            if pk not in named:
+                continue
+            if isinstance(source, SetterSource) and source.narrow and not source.narrow(row):
+                continue
+            yield source, row, pk
+
+
+def setters_for_conditions(templates: Iterable[ConditionTemplate]) -> list[SetterRow]:
+    """Every authored row that lands one of ``templates``, ordered by condition then source."""
+    template_ids = {t.pk for t in templates}
+    if not template_ids:
+        return []
     rows: list[SetterRow] = []
-    for row in queryset.select_related(source.field, *source.related):
+    for source, row, _pk in _rows_naming(SETTER_SOURCES, template_ids):
         condition = getattr(row, source.field)
         rows.append(
             SetterRow(
@@ -202,15 +278,6 @@ def _setter_rows(source: SetterSource, template_ids: set[int]) -> list[SetterRow
                 condition_pk=condition.pk,
             )
         )
-    return rows
-
-
-def setters_for_conditions(templates: Iterable[ConditionTemplate]) -> list[SetterRow]:
-    """Every authored row that lands one of ``templates``, ordered by condition then source."""
-    template_ids = {t.pk for t in templates}
-    if not template_ids:
-        return []
-    rows = [row for source in SETTER_SOURCES for row in _setter_rows(source, template_ids)]
     return sorted(rows, key=lambda r: (r.condition, r.kind, r.source.label))
 
 
@@ -222,56 +289,32 @@ def _reader_row(source: ReaderSource, row: Model) -> ReaderRow:
     )
 
 
-def _sorted(rows: list[ReaderRow]) -> list[ReaderRow]:
-    return sorted(rows, key=lambda r: (r.kind, r.source.label))
+def _readers(reads: tuple[Reads, ...], named: Iterable[int]) -> dict[int, list[ReaderRow]]:
+    """Every reader of each pk in ``named``, from the sources that read one of ``reads``."""
+    named_ids = set(named)
+    by_named: dict[int, list[ReaderRow]] = {pk: [] for pk in named_ids}
+    if not named_ids:
+        return by_named
+    sources = [source for source in READER_SOURCES if source.reads in reads]
+    for source, row, pk in _rows_naming(sources, named_ids):
+        by_named[pk].append(_reader_row(source, row))
+    return {
+        pk: sorted(rows, key=lambda r: (r.kind, r.source.label)) for pk, rows in by_named.items()
+    }
 
 
-def readers_for_properties(props: Iterable[Property]) -> dict[int, list[ReaderRow]]:
-    """Every reader of each of ``props``, keyed by property pk."""
-    prop_ids = {p.pk for p in props}
-    by_property: dict[int, list[ReaderRow]] = {pk: [] for pk in prop_ids}
-    if not prop_ids:
-        return by_property
-    for source in READER_SOURCES:
-        if source.reads != Reads.PROPERTY:
-            continue
-        queryset = source.model.objects.filter(**{f"{source.field}__in": prop_ids})
-        for row in queryset.select_related(source.field, *source.related):
-            by_property[getattr(row, f"{source.field}_id")].append(_reader_row(source, row))
-    return {pk: _sorted(rows) for pk, rows in by_property.items()}
+def readers_for_properties(prop_ids: Iterable[int]) -> dict[int, list[ReaderRow]]:
+    """Every reader of each property in ``prop_ids``, keyed by property pk."""
+    return _readers((Reads.PROPERTY,), prop_ids)
 
 
 def readers_for_property(prop: Property) -> list[ReaderRow]:
-    return readers_for_properties([prop])[prop.pk]
-
-
-def _condition_id_of(source: ReaderSource, row: Model) -> int:
-    """The template a condition or stage reader row names."""
-    if source.reads == Reads.STAGE:
-        return getattr(row, source.field).condition_id
-    return getattr(row, f"{source.field}_id")
+    return readers_for_properties([prop.pk])[prop.pk]
 
 
 def readers_for_conditions(templates: Iterable[ConditionTemplate]) -> dict[int, list[ReaderRow]]:
-    """Every reader naming each of ``templates`` itself, or one of its stages, keyed by pk.
-
-    One query per condition or stage reader source, however many templates.
-    """
-    template_ids = {t.pk for t in templates}
-    by_condition: dict[int, list[ReaderRow]] = {pk: [] for pk in template_ids}
-    if not template_ids:
-        return by_condition
-    for source in READER_SOURCES:
-        if source.reads == Reads.CONDITION:
-            lookup = Q(**{f"{source.field}__in": template_ids})
-        elif source.reads == Reads.STAGE:
-            lookup = Q(**{f"{source.field}__condition__in": template_ids})
-        else:
-            continue
-        queryset = source.model.objects.filter(lookup)
-        for row in queryset.select_related(source.field, *source.related):
-            by_condition[_condition_id_of(source, row)].append(_reader_row(source, row))
-    return {pk: _sorted(rows) for pk, rows in by_condition.items()}
+    """Every reader naming each of ``templates`` itself, or one of its stages, keyed by pk."""
+    return _readers((Reads.CONDITION, Reads.STAGE), (t.pk for t in templates))
 
 
 def readers_for_condition(template: ConditionTemplate) -> list[ReaderRow]:
@@ -323,7 +366,7 @@ def condition_map(pk: int) -> ComboMap | None:
         .distinct()
         .order_by("name")
     )
-    by_property = readers_for_properties(props)
+    by_property = readers_for_properties(p.pk for p in props)
     groups = [ReaderGroup(heading=template.name, readers=readers_for_condition(template))]
     groups.extend(ReaderGroup(heading=p.name, readers=by_property[p.pk]) for p in props)
     return ComboMap(

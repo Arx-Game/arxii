@@ -162,10 +162,18 @@ class CachedAllMixin:
     See BattleStateCache (world/battles/state_cache.py) for that shape.
     """
 
-    def cached_all(self) -> list:
-        """Return every row, querying the DB only on the very first call."""
+    def cached_all(self, *related: str) -> list:
+        """Return every row, querying the DB only on the very first call.
+
+        ``related`` names relations to join into that first load (``select_related``
+        paths), for a caller that walks them on every row: the whole table and what
+        each row points at then arrive in one query, and the walks are free
+        afterwards (#5352). A table an earlier call already loaded is not loaded
+        again; its relations resolve through the identity map as they are walked.
+        """
         if not self.__dict__.get("_all_loaded"):
-            list(self.all())  # each row self-registers in __instance_cache__
+            # Each row self-registers in __instance_cache__.
+            list(self.select_related(*related) if related else self.all())
             self.__dict__["_all_loaded"] = True
         return list(self.model.__dbclass__.__instance_cache__.values())
 
