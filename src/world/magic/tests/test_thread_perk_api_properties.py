@@ -130,14 +130,13 @@ class HeldReadQueryCountTests(HypothesisTestCase):
     def test_threads_without_perks_and_refunded_perks_are_left_out(self) -> None:
         _write_baselines((10, 6), (20, EARNED_AT_20))
         sheet = CharacterSheetFactory()
-        bare = ThreadFactory(owner=sheet, level=20)
+        ThreadFactory(owner=sheet, level=20)
         refunded_on = ThreadFactory(owner=sheet, level=20)
         ThreadPerkHoldingFactory(
             thread=refunded_on, perk=ThreadPerkFactory(), refunded_at="2026-01-01T00:00:00Z"
         )
 
         assert held_perks_for_sheet(sheet) == []
-        assert bare.pk not in {group.thread.pk for group in held_perks_for_sheet(sheet)}
         assert ThreadPerkHolding.objects.filter(thread=refunded_on).count() == 1
 
 
