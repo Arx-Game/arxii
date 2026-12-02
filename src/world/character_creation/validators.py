@@ -565,7 +565,7 @@ def get_identity_errors(draft: CharacterDraft) -> list[str]:  # noqa: ARG001
 
     Nothing here is required: the first name moved to the Origin stage (#4872) and
     concept, quote and description are the player's to leave blank. The draft stays
-    in the signature so the stage table calls every validator the same way.
+    in the parameter list so the stage table calls every validator the same way.
     """
     return []
 
@@ -677,7 +677,7 @@ def compute_magic_errors(draft: CharacterDraft) -> list[str]:  # noqa: C901
     2. Must have selected_gift_id, and it must be one of the gifts available for
        the draft's (tradition, path) per ``cg_catalog.get_gift_options``.
     3. Must have >=1 selected_technique_ids, each drawn from the chosen gift's
-       ready pool ∪ signature availability set ∪ the selected species' gift
+       ready pool ∪ tradition-granted set ∪ the selected species' gift
        techniques, and no more than ``draft.starting_technique_picks``. An
        available technique without an action template is rejected as unfinished.
     4. Must have ``gift_resonance_weights`` (anchors the latent GIFT thread, #1620): distinct

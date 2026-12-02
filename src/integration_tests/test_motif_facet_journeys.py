@@ -414,7 +414,7 @@ class PickingFacetsInCreation(JourneyCase):
         self.assertEqual(response.status_code, 200, response.content)
         self.assertIn("Howl of the Pack", self.offered_flourishes())
 
-        pick = {str(self.technique.pk): {"signature_bonus_id": self.howl.pk}}
+        pick = {str(self.technique.pk): {"perk_id": self.howl.pk}}
         response = self.patch_draft({TECHNIQUE_PERSONALIZATIONS_KEY: pick})
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(self.pick_errors(), [])
@@ -434,21 +434,29 @@ class PickingFacetsInCreation(JourneyCase):
             [("Frost", "Wolf")],
         )
         thread = Thread.objects.get(owner=sheet, target_technique=self.technique)
-        self.assertTrue(
-            ThreadPerkHolding.objects.filter(thread=thread, perk=self.howl).held().exists()
-        )
+        holding = ThreadPerkHolding.objects.filter(thread=thread, perk=self.howl).held().get()
+        # Creation points paid for it, so the thread spent no perk points.
+        self.assertEqual(holding.points_spent, 0)
+        # The character sheet lists the perk on the technique, under the perk's own name.
+        from evennia_extensions.factories import AccountFactory
+
+        staff = self.api(AccountFactory(is_staff=True))
+        response = staff.get(f"/api/character-sheets/{sheet.pk}/")
+        self.assertEqual(response.status_code, 200, response.content)
+        (technique_entry,) = response.json()["magic"]["gifts"][0]["techniques"]
+        self.assertEqual([p["name"] for p in technique_entry["perks"]], ["Howl of the Pack"])
 
     def test_dropping_wolf_makes_the_flourish_pick_stale(self) -> None:
         from world.character_creation.constants import TECHNIQUE_PERSONALIZATIONS_KEY
 
-        pick = {str(self.technique.pk): {"signature_bonus_id": self.howl.pk}}
+        pick = {str(self.technique.pk): {"perk_id": self.howl.pk}}
         self.patch_draft(
             {"selected_gift_facet_ids": [self.wolf.pk], TECHNIQUE_PERSONALIZATIONS_KEY: pick}
         )
         self.patch_draft({"selected_gift_facet_ids": [self.silk.pk]})
 
         self.assertNotIn("Howl of the Pack", self.offered_flourishes())
-        self.assertEqual(self.pick_errors(), ["A chosen flourish is no longer available."])
+        self.assertEqual(self.pick_errors(), ["A chosen perk is no longer available."])
 
     def test_six_facets_or_an_unknown_one_are_refused(self) -> None:
         many = [FacetFactory(name=n).pk for n in ("A", "B", "C", "D", "E", "F")]

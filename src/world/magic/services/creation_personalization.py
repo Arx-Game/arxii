@@ -1,11 +1,10 @@
 """Character creation's "make it yours" picks for a chosen technique (#4099, ADR-4099).
 
-Offers, validates, prices and applies three catalog picks (a flourish, an early form,
-a price) plus the player's own name and description. A flourish is a ``ThreadPerk`` made
-for a technique thread (#4458; it was the signature bonus), and the draft still names
-it under the key ``signature_bonus_id``. A null ``creation_point_cost``
-means a row is not offered in creation. A facet-gated flourish is offered only when its
-facet is among the draft's gift-resonance facet picks (#5021).
+Offers, validates, prices and applies three catalog picks (a perk, an early form,
+a price) plus the player's own name and description. A perk is a ``ThreadPerk`` made
+for a technique thread (#4458), and the draft names it under the key ``perk_id``. A null
+``creation_point_cost`` means a row is not offered in creation. A facet-gated perk is offered
+only when its facet is among the draft's gift-resonance facet picks (#5021).
 Everything is keyed by technique id; entries
 for techniques the draft no longer selects are ignored.
 """
@@ -31,7 +30,7 @@ if TYPE_CHECKING:
     from world.magic.models import Resonance, Restriction, Technique, ThreadPerk
     from world.magic.specialization.models import TechniqueVariant
 
-_PICK_INT_FIELDS = ("signature_bonus_id", "early_form_id", "price_id")
+_PICK_INT_FIELDS = ("perk_id", "early_form_id", "price_id")
 _PICK_TEXT_FIELDS = ("custom_name", "custom_description")
 
 
@@ -70,7 +69,7 @@ def _offered_flourishes(
     made for the gift resonance, its affinity or any resonance, and (#5021) those gated on a
     facet only when the draft picked that facet.
 
-    The thread a flourish weaves holds the gift resonance, and the Motif finalize writes
+    The thread a perk weaves holds the gift resonance, and the Motif finalize writes
     carries the picked facets, so these are the perks that thread could buy.
     """
     from django.db.models import Q  # noqa: PLC0415
@@ -204,17 +203,17 @@ def _technique_anchor_cap(technique: Technique) -> int:
 def _flourish_pick_error(
     pick: TechniquePersonalizationPick, option: PersonalizationOptionSet
 ) -> str | None:
-    """The one error for this pick's flourish choice, or ``None``."""
-    if pick.signature_bonus_id is None:
+    """The one error for this pick's perk choice, or ``None``."""
+    if pick.perk_id is None:
         return None
-    bonus = next((f for f in option.flourishes if f.pk == pick.signature_bonus_id), None)
-    if bonus is None:
-        return "A chosen flourish is no longer available."
-    if bonus.min_thread_level > _technique_anchor_cap(option.technique):
+    perk = next((f for f in option.flourishes if f.pk == pick.perk_id), None)
+    if perk is None:
+        return "A chosen perk is no longer available."
+    if perk.min_thread_level > _technique_anchor_cap(option.technique):
         # A level-0 technique has anchor cap 0 (#4099 final fix): the weave at
         # finalize would reject this pick with AnchorCapExceeded, so it must fail
         # here instead, using the same cap function the weave uses.
-        return "A chosen flourish needs a deeper thread than this technique allows."
+        return "A chosen perk needs a deeper thread than this technique allows."
     return None
 
 
@@ -277,21 +276,19 @@ def priced_personalization_lines(
     from world.magic.specialization.models import TechniqueVariant  # noqa: PLC0415
 
     picks = [p for p in picks if p.technique_id in techniques_by_id]
-    bonuses = ThreadPerk.objects.in_bulk(
-        [p.signature_bonus_id for p in picks if p.signature_bonus_id]
-    )
+    perks = ThreadPerk.objects.in_bulk([p.perk_id for p in picks if p.perk_id])
     forms = TechniqueVariant.objects.in_bulk([p.early_form_id for p in picks if p.early_form_id])
     prices = Restriction.objects.in_bulk([p.price_id for p in picks if p.price_id])
     lines: list[PricedPersonalizationLine] = []
     for pick in picks:
         technique_name = techniques_by_id[pick.technique_id].name
-        bonus = bonuses.get(pick.signature_bonus_id)
-        if bonus is not None and bonus.creation_point_cost is not None:
+        perk = perks.get(pick.perk_id)
+        if perk is not None and perk.creation_point_cost is not None:
             lines.append(
                 PricedPersonalizationLine(
                     technique_name=technique_name,
-                    option_name=bonus.name or technique_name,
-                    cost=bonus.creation_point_cost,
+                    option_name=perk.name or technique_name,
+                    cost=perk.creation_point_cost,
                 )
             )
         form = forms.get(pick.early_form_id)
@@ -323,7 +320,7 @@ def apply_creation_personalizations(
 ) -> None:
     """Write validated picks onto the new character's holds (CG finalize).
 
-    The flourish weaves the TECHNIQUE thread at the perk's own level and writes a holding for
+    The perk weaves the TECHNIQUE thread at the perk's own level and writes a holding for
     it, paid in creation points (``points_spent`` 0); the Motif must already carry the gift
     resonance (``seed_motif_from_gift_resonance``).
     """
@@ -348,9 +345,7 @@ def apply_creation_personalizations(
             character=sheet, technique_id__in=[p.technique_id for p in picks]
         ).select_related("technique")
     }
-    bonuses = ThreadPerk.objects.in_bulk(
-        [p.signature_bonus_id for p in picks if p.signature_bonus_id]
-    )
+    perks = ThreadPerk.objects.in_bulk([p.perk_id for p in picks if p.perk_id])
     forms = TechniqueVariant.objects.in_bulk([p.early_form_id for p in picks if p.early_form_id])
     prices = Restriction.objects.in_bulk([p.price_id for p in picks if p.price_id])
     bought: list[tuple] = []
@@ -364,16 +359,18 @@ def apply_creation_personalizations(
         hold.early_form = forms.get(pick.early_form_id)
         hold.full_clean()
         hold.save(update_fields=["custom_name", "custom_description", "price", "early_form"])
-        bonus = bonuses.get(pick.signature_bonus_id)
-        if bonus is not None and resonance is not None:
+        perk = perks.get(pick.perk_id)
+        if perk is not None and resonance is not None:
             thread = weave_creation_technique_thread(
-                sheet, hold.technique, resonance, level=bonus.min_thread_level
+                sheet, hold.technique, resonance, level=perk.min_thread_level
             )
-            ThreadPerkHolding.objects.get_or_create(thread=thread, perk=bonus)
-            bought.append((thread, bonus))
+            ThreadPerkHolding.objects.get_or_create(
+                thread=thread, perk=perk, defaults={"points_spent": 0}
+            )
+            bought.append((thread, perk))
     if bought:
         sync_thread_perks(sheet)
-        for thread, perk in bought:
-            if perk.discovery_achievement_id is not None or perk.codex_entry_id is not None:
-                _fire_discovery(thread, perk)
+        for thread, new_perk in bought:
+            if new_perk.discovery_achievement_id or new_perk.codex_entry_id:
+                _fire_discovery(thread, new_perk)
     sheet.character.techniques.invalidate()

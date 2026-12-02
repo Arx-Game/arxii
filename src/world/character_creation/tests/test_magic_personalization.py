@@ -36,8 +36,8 @@ class _Catalog:
         cls.frost = primal_resonance(name="Frost")
         cls.other_resonance = ResonanceFactory(name="Ash")
         cls.technique = TechniqueFactory(gift=cls.gift, name="Scorch Lash", level=1)
-        cls.flourish = ThreadPerkFactory(
-            name="A chill rides your voice",
+        cls.perk = ThreadPerkFactory(
+            name="<perk chill>",
             resonance=cls.frost,
             min_thread_level=10,
             creation_point_cost=3,
@@ -55,7 +55,7 @@ class _Catalog:
         entry = {
             "custom_name": "Winterbite",
             "custom_description": "Flame gutters to white.",
-            "signature_bonus_id": self.flourish.pk,
+            "perk_id": self.perk.pk,
             "early_form_id": self.form.pk,
             "price_id": self.price.pk,
         }
@@ -133,7 +133,7 @@ class PickErrorTests(_Catalog, TestCase):
     def test_valid_picks_have_no_errors(self) -> None:
         self.assertEqual(self._errors(self.frost.pk), [])
 
-    def test_resonance_change_invalidates_flourish_and_form(self) -> None:
+    def test_resonance_change_invalidates_perk_and_form(self) -> None:
         self.assertTrue(self._errors(self.other_resonance.pk))
 
     def test_design_restriction_is_not_a_price(self) -> None:
@@ -141,9 +141,9 @@ class PickErrorTests(_Catalog, TestCase):
 
         self.assertTrue(self._errors(self.frost.pk, price_id=RestrictionFactory().pk))
 
-    def test_uncosted_flourish_is_not_offered(self) -> None:
+    def test_uncosted_perk_is_not_offered(self) -> None:
         uncosted = ThreadPerkFactory(resonance=self.frost, min_thread_level=10)
-        self.assertTrue(self._errors(self.frost.pk, signature_bonus_id=uncosted.pk))
+        self.assertTrue(self._errors(self.frost.pk, perk_id=uncosted.pk))
 
     def test_custom_name_colliding_with_another_known_techniques_catalog_name(self) -> None:
         """A custom name must not equal, case-insensitively, the catalog name of
@@ -158,12 +158,12 @@ class PickErrorTests(_Catalog, TestCase):
         )
         self.assertTrue(errors)
 
-    def test_flourish_exceeding_a_level_0_technique_anchor_cap_is_rejected(self) -> None:
-        """A level-0 technique has anchor cap 0 (#4099 final fix) - any flourish
+    def test_perk_exceeding_a_level_0_technique_anchor_cap_is_rejected(self) -> None:
+        """A level-0 technique has anchor cap 0 (#4099 final fix) - any perk
         needing a deeper thread must fail validation here, not at finalize."""
         zero_level_technique = TechniqueFactory(gift=self.gift, name="Ember Spark", level=0)
         picks = parse_personalization_picks(
-            {str(zero_level_technique.pk): {"signature_bonus_id": self.flourish.pk}},
+            {str(zero_level_technique.pk): {"perk_id": self.perk.pk}},
             technique_ids=[zero_level_technique.pk],
         )
         errors = personalization_pick_errors(
@@ -256,11 +256,10 @@ class FinalizeTests(_Catalog, TestCase):
             for t in sheet.character.threads.all()
             if t.target_kind == TargetKind.TECHNIQUE and t.target_technique_id == self.technique.pk
         )
-        self.assertEqual(thread.level, 10)  # the flourish's minimum level
+        self.assertEqual(thread.level, 10)  # the perk's minimum level
         self.assertEqual(thread.resonance, self.frost)
-        self.assertTrue(
-            ThreadPerkHolding.objects.filter(thread=thread, perk=self.flourish).held().exists()
-        )
+        holding = ThreadPerkHolding.objects.filter(thread=thread, perk=self.perk).held().get()
+        self.assertEqual(holding.points_spent, 0)  # paid in creation points
         self.assertTrue(sheet.motif.resonances.filter(resonance=self.frost).exists())
 
     def test_finalize_without_picks_still_seeds_the_motif(self) -> None:
@@ -429,7 +428,7 @@ class PersonalizationOptionsEndpointTests(_Catalog, TestCase):
         self.assertEqual(price["consumes"], [{"name": "Vial of snowmelt", "quantity": 3}])
         self.assertEqual(price["inflicts"], "Numb hands")
 
-    def test_without_a_resonance_flourishes_and_forms_wait(self) -> None:
+    def test_without_a_resonance_perks_and_forms_wait(self) -> None:
         draft = self._draft(None)
         response = self.client.get(
             f"/api/character-creation/drafts/{draft.pk}/personalization-options/"

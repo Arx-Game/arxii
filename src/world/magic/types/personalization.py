@@ -24,7 +24,7 @@ class TechniquePersonalizationPick:
     technique_id: int
     custom_name: str = ""
     custom_description: str = ""
-    signature_bonus_id: int | None = None
+    perk_id: int | None = None
     early_form_id: int | None = None
     price_id: int | None = None
 

@@ -192,7 +192,7 @@ def validate_staff_magic(sheet: CharacterSheet, picks: MagicPicks) -> None:
     """The structural rules of the CG magic stage, without its costs (#4224).
 
     The gift must be one the tradition offers on the sheet's path; each technique from
-    that gift's pool, the tradition's signatures or the species' gifts, finished (an
+    that gift's pool, the tradition's granted techniques or the species' gifts, finished (an
     action template), and no more than the pick limit; a resonance; an anima stat and
     skill (a ritual without both cannot be shown on the sheet). A sheet that already
     holds a gift is refused: changing magic is out of scope.

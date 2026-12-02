@@ -149,8 +149,8 @@ class MagicStageValidationTest(TestCase):
         errors = compute_magic_errors(draft)
         assert errors == ["Selected technique is not available"]
 
-    def test_signature_technique_is_available(self):
-        """Signature techniques (tradition grant) are pickable, not just pool ones."""
+    def test_tradition_granted_technique_is_available(self):
+        """Tradition-granted techniques are pickable, not just pool ones."""
         draft = self._draft(selected_technique_ids=[self.special_technique.id])
         errors = compute_magic_errors(draft)
         assert errors == []
@@ -554,7 +554,7 @@ class CGGiftOptionEndpointTest(TestCase):
         )
         TraditionGiftGrantFactory(tradition=cls.tradition, gift=cls.available_gift)
 
-        # Authored tradition grant, but neither pool nor signature techniques attached.
+        # Authored tradition grant, but neither pool nor granted techniques attached.
         cls.empty_gift = GiftFactory(name="Nothing Yet")
         TraditionGiftGrantFactory(tradition=cls.tradition, gift=cls.empty_gift)
 

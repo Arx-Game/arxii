@@ -791,10 +791,10 @@ class CGPriceComponentSerializer(serializers.Serializer):
 
 
 class CGPersonalizationOptionSerializer(serializers.Serializer):
-    """One flourish, form or price a CG pick can take (#4099). All text is authored.
+    """One perk, form or price a CG pick can take (#4099). All text is authored.
 
     ``consumes`` / ``inflicts`` are a price's real cost (always empty / null for a
-    flourish or a form), so a player sees what a price spends before choosing it.
+    perk or a form), so a player sees what a price spends before choosing it.
     """
 
     id = serializers.IntegerField()
@@ -2419,7 +2419,7 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
         """``entry`` is a dict of only the allowed keys, with plain (non-bool) int ids."""
         if not isinstance(entry, dict) or set(entry) - allowed:
             return False
-        for id_field in ("signature_bonus_id", "early_form_id", "price_id"):
+        for id_field in ("perk_id", "early_form_id", "price_id"):
             value = entry.get(id_field)
             if value is not None and (not isinstance(value, int) or isinstance(value, bool)):
                 return False
@@ -2479,7 +2479,7 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
         allowed = {
             "custom_name",
             "custom_description",
-            "signature_bonus_id",
+            "perk_id",
             "early_form_id",
             "price_id",
         }

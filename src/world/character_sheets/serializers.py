@@ -140,9 +140,9 @@ from world.magic.services.glimpse import player_can_finish_glimpse
 from world.magic.services.technique_effects import technique_payload_prefetches
 from world.magic.services.technique_forms import (
     available_technique_forms,
-    next_signatures_by_technique,
+    next_perks_by_technique,
+    technique_perks_by_technique,
     technique_price_payload,
-    technique_signature_payload,
 )
 from world.magic.services.technique_personalization import (
     hold_display_name,
@@ -1101,13 +1101,12 @@ def _build_magic_gifts(sheet: CharacterSheet) -> list[GiftEntry]:
 
     # Build a lookup of techniques by gift_id from prefetched character_techniques
     character = sheet.character
-    # #4099: the next flourish each TECHNIQUE thread will unlock. One fixed query
-    # for the whole sheet (none when the character holds no technique at all —
-    # skip the call rather than pay for a Thread fetch nothing below will read) —
+    # #4099, #4458: the next perk each TECHNIQUE thread will reach, and the active perks it
+    # holds now. A fixed number of queries for the whole sheet (none when the character
+    # holds no technique at all, and none for perks when no technique thread is live) —
     # never per technique.
-    next_signatures = (
-        next_signatures_by_technique(character) if sheet.cached_character_techniques else {}
-    )
+    next_perks = next_perks_by_technique(character) if sheet.cached_character_techniques else {}
+    held_perks = technique_perks_by_technique(sheet) if sheet.cached_character_techniques else {}
     # #4099: what each held price consumes per paid cast. One fixed query for the
     # whole sheet, none when no hold carries a price.
     price_components = price_components_by_price(
@@ -1133,11 +1132,11 @@ def _build_magic_gifts(sheet: CharacterSheet) -> list[GiftEntry]:
                 forms=available_technique_forms(
                     character, tech, character_technique=ct, sheet=sheet
                 ),
-                signature=technique_signature_payload(character, tech),
-                # #4099: the hold's own price and next flourish — ride the
+                perks=held_perks.get(tech.pk, []),
+                # #4099: the hold's own price and next perk — ride the
                 # already-prefetched hold and the one fixed catalog query above.
                 price=technique_price_payload(ct, components=price_components),
-                next_signature=next_signatures.get(tech.pk),
+                next_perk=next_perks.get(tech.pk),
             )
         )
 

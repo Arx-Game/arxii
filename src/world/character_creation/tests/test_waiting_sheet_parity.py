@@ -239,7 +239,7 @@ class WaitingSheetParityTest(FinalizationTestMixin, TestCase):
         BuildingSizeTier.objects.get_or_create(tier=1, defaults={"name": "Hut", "space_budget": 50})
         self.beginnings.property_grant_profile = PropertyGrantProfileFactory()
         self.beginnings.save()
-        # An early form and a flourish bought in creation, and the flourish after it.
+        # An early form and a perk bought in creation, and the perk after it.
         early = TechniqueVariantFactory(
             parent_technique=self.technique,
             resonance=self.resonance,
@@ -247,15 +247,13 @@ class WaitingSheetParityTest(FinalizationTestMixin, TestCase):
             name_override="Parity Early Flame",
             creation_point_cost=1,
         )
-        flourish = ThreadPerkFactory(
-            name="Parity Flourish",
+        perk = ThreadPerkFactory(
+            name="<perk parity>",
             resonance=self.resonance,
             min_thread_level=10,
             creation_point_cost=1,
         )
-        ThreadPerkFactory(
-            name="Parity Next Flourish", resonance=self.resonance, min_thread_level=30
-        )
+        ThreadPerkFactory(name="<perk parity next>", resonance=self.resonance, min_thread_level=30)
         # A Glimpse tag that nudges who the character is toward the Celestial.
         tone = GlimpseTagFactory(
             axis=GlimpseTagAxis.TONE,
@@ -318,7 +316,7 @@ class WaitingSheetParityTest(FinalizationTestMixin, TestCase):
         draft.draft_data[TECHNIQUE_PERSONALIZATIONS_KEY] = {
             str(self.technique.pk): {
                 "early_form_id": early.pk,
-                "signature_bonus_id": flourish.pk,
+                "perk_id": perk.pk,
             }
         }
         draft.save()
@@ -365,8 +363,8 @@ class WaitingSheetParityTest(FinalizationTestMixin, TestCase):
             [form["name"] for form in technique["forms"]],
             [self.technique.name, "Parity Early Flame"],
         )
-        self.assertEqual(technique["signature"]["name"], "Parity Flourish")
-        self.assertEqual(technique["next_signature"]["name"], "Parity Next Flourish")
+        self.assertEqual([perk["name"] for perk in technique["perks"]], ["<perk parity>"])
+        self.assertEqual(technique["next_perk"]["name"], "<perk parity next>")
         self.assertEqual(
             [share["affinity_name"] for share in in_game["magic"]["aura"]["shares"]],
             ["Primal", "Celestial"],
