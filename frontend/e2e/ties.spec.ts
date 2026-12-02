@@ -256,6 +256,14 @@ function sheetPayload(ties: unknown[], tiesApThisWeek: number | null) {
     covenants: [],
     ties,
     ties_ap_this_week: tiesApThisWeek,
+    // The sheet's other keys (the waiting sheet's parity list names them all).
+    bonuses: [],
+    buffed_stats: {},
+    combat_style: null,
+    natural_weapons: [],
+    secrets: [],
+    staff_edit: null,
+    viewer_is_friend: false,
   };
 }
 

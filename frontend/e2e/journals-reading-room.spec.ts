@@ -62,6 +62,7 @@ interface Row {
   about_name: string | null;
   author_persona_id: number | null;
   ic_timestamp: string | null;
+  ic_timestamp_display: string | null;
   can_retort: boolean;
   is_own: boolean;
 }
@@ -85,6 +86,7 @@ function row(
     about_name: null,
     author_persona_id: 9,
     ic_timestamp: '1012-09-19T10:00:00Z',
+    ic_timestamp_display: 'Unyielding 19 (9/19/1012)',
     can_retort: false,
     is_own: false,
     ...over,
@@ -103,6 +105,7 @@ function rows(viewerIsIlsavet: boolean): Row[] {
       body: 'The Lady du Verane corrected me before the council for the third time this season. The first I deserved. The second was a matter of taste. The third was a performance, and I have decided to admire it, since I cannot yet answer it.\n\nLet it be recorded that I have started counting.',
       created_at: '2026-09-18T10:00:00Z',
       ic_timestamp: '1012-09-22T10:00:00Z',
+      ic_timestamp_display: 'Unyielding 22 (9/22/1012)',
       about: 20,
       about_name: 'Ilsavet du Verane',
       tags: [{ id: 1, name: 'council' }],
@@ -134,6 +137,7 @@ function rows(viewerIsIlsavet: boolean): Row[] {
       body: 'To the keepers of the Great Archive of Vellichor, from a woman who has never before been asked to write anything down that mattered.\n\nI came to the city with a letter, a knife, and my mother’s name. The letter was for a man who is dead. The knife is under the bed. The name I am still deciding what to do with.',
       created_at: '2026-09-15T10:00:00Z',
       ic_timestamp: '1012-09-13T10:00:00Z',
+      ic_timestamp_display: 'Unyielding 13 (9/13/1012)',
       author_persona_id: 12,
       can_retort: true,
     }),
@@ -145,6 +149,7 @@ function rows(viewerIsIlsavet: boolean): Row[] {
       body: 'He was waiting at the north gate as though he had happened to be there. He had not happened to be there. We spoke of horses for the length of the wall and of nothing else, which is the most either of us has admitted in a year.',
       created_at: '2026-09-09T10:00:00Z',
       ic_timestamp: '1012-09-01T10:00:00Z',
+      ic_timestamp_display: 'Unyielding 1 (9/1/1012)',
       about: 10,
       about_name: 'Corvin Ashe',
       author_persona_id: 5,
@@ -159,6 +164,7 @@ function rows(viewerIsIlsavet: boolean): Row[] {
       body: 'I have told no one that the bell cracked in the spring. I muffle it with my own hands each dawn and let them believe it is the fog. If I am read after I am gone, know that it was not vanity. A cracked bell in a frightened city is a rumor with a rope on it.',
       created_at: '2026-09-02T10:00:00Z',
       ic_timestamp: '1012-09-04T10:00:00Z',
+      ic_timestamp_display: 'Unyielding 4 (9/4/1012)',
       is_public: false,
       revealed_at: '2026-09-16T10:00:00Z',
       is_posthumous: true,
@@ -178,6 +184,7 @@ function rows(viewerIsIlsavet: boolean): Row[] {
         body: 'I let him finish. That is the whole of my restraint tonight, and it cost me more than the tolls will. He thinks the harbor is a ledger. It is a throat.\n\nIf I write the rest of this down I will have to admit I was afraid of him, so I will not.',
         created_at: '2026-09-18T09:00:00Z',
         ic_timestamp: '1012-09-22T09:00:00Z',
+        ic_timestamp_display: 'Unyielding 22 (9/22/1012)',
         is_public: false,
         posthumous_override: 'seal',
         about: 10,
@@ -281,6 +288,12 @@ async function mockApi(page: Page, viewerIsIlsavet: boolean, staff = false): Pro
       const entry = all.find((r) => r.id === id);
       if (!entry) return route.fulfill({ status: 404, json: { detail: 'Not found.' } });
       await route.fulfill({ json: { ...entry, responses: responsesFor(id) } });
+    } else if (path === '/api/magic/rituals/sessions/') {
+      // The header's ritual invitations; it throws to the error screen on a failed load.
+      await route.fulfill({ json: [] });
+    } else if (path === '/api/narrative/my-messages/') {
+      // The header's unread badge; it throws to the error screen on a failed load.
+      await route.fulfill({ json: { count: 0, next: null, previous: null, results: [] } });
     } else if (path === '/api/progression/nominations/') {
       await route.fulfill({ json: [] });
     } else if (path.includes('search')) {
@@ -319,7 +332,10 @@ test.describe('World › Journals, the Reading Room (#3941)', () => {
 
     // The date flips to the posting date without opening the row.
     // exact: the row head is itself a button whose name contains the date.
-    await page.getByRole('button', { name: '22 September 1012', exact: true }).first().click();
+    await page
+      .getByRole('button', { name: 'Unyielding 22 (9/22/1012)', exact: true })
+      .first()
+      .click();
     await expect(
       page.getByRole('button', { name: '18 Sep 2026', exact: true }).first()
     ).toBeVisible();

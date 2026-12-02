@@ -81,16 +81,17 @@ async function mockRestRoutes(page: Page): Promise<void> {
 /** Reaches the "In world" state inside an active scene and returns the first socket. */
 async function reachReadySession(page: Page): Promise<WebSocketRoute> {
   const routes: WebSocketRoute[] = [];
+  const sent: string[] = [];
   await page.routeWebSocket('**', (route) => {
     routes.push(route);
-    route.onMessage(() => {
-      /* Nothing the page sends matters to this journey. */
-    });
+    route.onMessage((message) => sent.push(String(message)));
   });
 
   await page.goto('/game');
   await expect(page.getByRole('textbox')).toBeEnabled();
-  await expect(page.getByText('Waiting for location', { exact: true })).toBeVisible();
+  // The client counts itself connected only once the puppet is confirmed and a room has
+  // arrived, so the "Waiting for location" label never shows; wait for its puppet request.
+  await expect.poll(() => sent.some((frame) => frame.startsWith('["puppet"'))).toBe(true);
 
   routes[0].send(
     JSON.stringify([

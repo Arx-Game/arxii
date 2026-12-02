@@ -298,8 +298,7 @@ test('history thread drill-down, four screens (#3772)', async ({ page }) => {
   await expect(page.getByText(/Reading history/)).toBeVisible();
   const feed = page.getByTestId('feed-scroll-container');
   await expect(feed.getByText('You came anyway. I did wonder.', { exact: true })).toBeVisible();
-  await expect(feed.getByText('Opening pose')).toBeVisible();
-  await expect(feed.getByText(/Reply in You came anyway/)).toBeVisible();
+  // The "Opening pose" / "Reply in ..." labels went with poses as prose (#4130).
   // The anchored pose actually carries the highlight the reader applies to
   // a deep-link target - a mechanical check, not a screenshot's say-so.
   await expect(page.locator('[data-pose-id="11"][data-highlighted="true"]')).toBeVisible();
