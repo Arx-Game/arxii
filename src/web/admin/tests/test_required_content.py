@@ -1629,9 +1629,9 @@ class TestPersonalizationRows(TestCase):
         self.assertTrue(_probe_for("creation-prices").resolve(None).present)
 
     def test_offered_flourish_and_form_are_present(self) -> None:
-        from world.magic.factories import SignatureMotifBonusFactory, TechniqueVariantFactory
+        from world.magic.factories import TechniqueVariantFactory, ThreadPerkFactory
 
-        SignatureMotifBonusFactory(creation_point_cost=2)
+        ThreadPerkFactory(creation_point_cost=2)
         TechniqueVariantFactory(unlock_thread_level=10, creation_point_cost=3)
         self.assertTrue(_probe_for("creation-flourishes").resolve(None).present)
         self.assertTrue(_probe_for("creation-forms").resolve(None).present)

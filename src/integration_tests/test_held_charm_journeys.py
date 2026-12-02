@@ -119,7 +119,7 @@ class _YsmayCharmsHobb(JourneyCase):
         )
         return character
 
-    def sign(self, technique: Technique, *, name: str, charm: ConditionTemplate) -> None:
+    def hold_perk(self, technique: Technique, *, name: str, charm: ConditionTemplate) -> None:
         """Her thread on ``technique`` holds a perk that lands ``charm`` on the one it reaches."""
         perk = ThreadPerkFactory(name=name)
         ThreadPerkAppliedConditionFactory(
@@ -254,15 +254,15 @@ class ATechniquesCharmWaitsForHobbAndTheCastDoesNot(_YsmayCharmsHobb):
         self.assertIn("No nudge is waiting for your answer.", self.telnet(self.hobb, "nudge"))
 
 
-class ASignaturesCharmWaitsTheSameWay(_YsmayCharmsHobb):
+class AThreadPerksCharmWaitsTheSameWay(_YsmayCharmsHobb):
     """Her Honeyed Words thread holds Wolf's Hunger, a perk carrying Hungry for Her."""
 
     def setUp(self) -> None:
         super().setUp()
         self.hungry = self.behaviour_changing("Hungry for Her")
-        self.sign(self.honeyed_words, name="Wolf's Hunger", charm=self.hungry)
+        self.hold_perk(self.honeyed_words, name="Wolf's Hunger", charm=self.hungry)
 
-    def test_the_signed_cast_resolves_and_the_signatures_charm_waits(self) -> None:
+    def test_the_cast_resolves_and_the_thread_perks_charm_waits(self) -> None:
         self.cast(self.hobb)
 
         self.assertEqual(self.request_status(), ActionRequestStatus.RESOLVED)
@@ -270,11 +270,11 @@ class ASignaturesCharmWaitsTheSameWay(_YsmayCharmsHobb):
         self.assertEqual(self.row_of(self.hobb, self.hungry), (True, True))
         self.assertTold(
             self.hobb,
-            "Ysmay's Honeyed Words reached you. Their signature Wolf's Hunger also offers "
+            "Ysmay's Honeyed Words reached you. Their perk Wolf's Hunger also offers "
             "Hungry for Her.",
         )
         (waiting,) = self.conditions_listed(self.hobb, awaiting_consent="true")
-        self.assertEqual(waiting["nudge_source"], "signature")
+        self.assertEqual(waiting["nudge_source"], "thread_perk")
         self.assertEqual(waiting["nudge_source_name"], "Wolf's Hunger")
 
     def test_declining_over_the_api_leaves_the_rest_of_the_cast(self) -> None:

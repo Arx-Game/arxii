@@ -574,28 +574,6 @@ class EntryFlourishOfferNotFoundError(EntryFlourishOfferError):
 
 
 # =============================================================================
-# Trait crossing exceptions (#1989)
-# =============================================================================
-
-
-class CrossingOfferError(Exception):
-    """Base error for crossing offer resolution."""
-
-    user_message: str = "An error occurred with your crossing offer."
-    SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset()
-
-
-class CrossingOfferNotFoundError(CrossingOfferError):
-    user_message = "You have no pending crossing offer."
-    SAFE_MESSAGES = frozenset({user_message})
-
-
-class CrossingOfferStaleError(CrossingOfferError):
-    user_message = "That option is no longer available for this crossing."
-    SAFE_MESSAGES = frozenset({user_message})
-
-
-# =============================================================================
 # Dramatic moment exceptions (#544)
 # =============================================================================
 
@@ -717,7 +695,7 @@ class GiftNotOwned(MagicError):
 
 
 class TechniqueNotOwned(MagicError):
-    """Raised when weaving a signature (TECHNIQUE) thread on a technique the
+    """Raised when weaving a TECHNIQUE thread on a technique the
     character does not know (no CharacterTechnique row)."""
 
     user_message = "You do not know this technique."
@@ -740,29 +718,6 @@ class RelationshipTierTooLow(MagicError):
     claimed the tier ``RelationshipGrowthConfig.thread_min_tier`` requires (#3957)."""
 
     user_message = "The relationship has not reached the tier a thread needs."
-
-
-# =============================================================================
-# Signature-bonus selection exceptions (#1582)
-# =============================================================================
-
-
-class NotATechniqueThread(MagicError):
-    """Raised when set_signature_bonus is called on a non-TECHNIQUE-kind Thread."""
-
-    user_message = "A signature bonus can only be set on a technique thread."
-
-
-class SignatureBonusNotAvailable(MagicError):
-    """Raised when the requested SignatureMotifBonus does not qualify for the owner's Motif."""
-
-    user_message = "This bonus is not available for your motif."
-
-
-class SignatureBonusLocked(MagicError):
-    """Raised when the bonus requires a higher crossing level than the thread has reached."""
-
-    user_message = "That signature bonus requires a deeper thread. Keep imbuing."
 
 
 # =============================================================================

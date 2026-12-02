@@ -15,8 +15,8 @@ from world.magic.factories import (
     GiftFactory,
     PriceFactory,
     ResonanceFactory,
-    SignatureMotifBonusFactory,
     TechniqueFactory,
+    ThreadPerkFactory,
 )
 from world.magic.models import PriceComponentRequirement, Thread
 from world.magic.services.technique_forms import next_signatures_by_technique
@@ -55,8 +55,8 @@ class SheetPersonalizationTests(TestCase):
             target_technique=cls.technique,
             level=1,
         )
-        cls.next_flourish = SignatureMotifBonusFactory(
-            name="Rime walks with you", required_resonance=cls.resonance, min_crossing_level=30
+        cls.next_flourish = ThreadPerkFactory(
+            name="Rime walks with you", resonance=cls.resonance, min_thread_level=30
         )
 
     def _technique_entry(self):
@@ -91,7 +91,9 @@ class SheetPersonalizationTests(TestCase):
         component: ``price_components_by_price`` costs one fixed query for the whole
         sheet (the price's real cost, #4099), never one per hold. #5280 adds one fixed
         query: the anima ritual is read through the character's ritual knowledge, not
-        a prefetch on the shared roster entry, so the cap is 6.
+        a prefetch on the shared roster entry. #4458 adds one more: the held perks of the
+        technique's thread, read once per technique that has a live thread (the signature
+        was a cached foreign key on the thread), so the cap is 7.
         """
         sheet = get_character_sheet_queryset().get(pk=self.sheet.pk)
         sheet.character.threads.invalidate()
@@ -99,7 +101,7 @@ class SheetPersonalizationTests(TestCase):
             _build_magic(sheet)
         self.assertLessEqual(
             len(ctx.captured_queries),
-            6,
+            7,
             f"_build_magic issued {len(ctx.captured_queries)} queries: "
             f"{[q['sql'] for q in ctx.captured_queries]}",
         )
@@ -110,7 +112,7 @@ class NextSignaturesByTechniqueTieBreakTests(TestCase):
 
     A thread holds one anchor (#5123), so a technique has one thread and the flourishes
     it can open are the ones gated on its leading resonance. The nearest wins by
-    ``min_crossing_level``, then name, so the pick never depends on catalog order.
+    ``min_thread_level``, then name, so the pick never depends on catalog order.
     """
 
     @classmethod
@@ -132,18 +134,14 @@ class NextSignaturesByTechniqueTieBreakTests(TestCase):
         )
         write_resonance_rows(thread, [self.resonance])
 
-    def test_picks_the_lowest_min_crossing_level(self) -> None:
+    def test_picks_the_lowest_min_thread_level(self) -> None:
         self._thread()
-        SignatureMotifBonusFactory(
-            name="Farther flourish", required_resonance=self.resonance, min_crossing_level=60
-        )
-        SignatureMotifBonusFactory(
-            name="Nearer flourish", required_resonance=self.resonance, min_crossing_level=30
-        )
-        SignatureMotifBonusFactory(
+        ThreadPerkFactory(name="Farther flourish", resonance=self.resonance, min_thread_level=60)
+        ThreadPerkFactory(name="Nearer flourish", resonance=self.resonance, min_thread_level=30)
+        ThreadPerkFactory(
             name="Other resonance flourish",
-            required_resonance=self.other_resonance,
-            min_crossing_level=10,
+            resonance=self.other_resonance,
+            min_thread_level=10,
         )
 
         result = next_signatures_by_technique(self.sheet.character)
@@ -153,12 +151,8 @@ class NextSignaturesByTechniqueTieBreakTests(TestCase):
 
     def test_ties_on_level_break_by_name(self) -> None:
         self._thread()
-        SignatureMotifBonusFactory(
-            name="Zed flourish", required_resonance=self.resonance, min_crossing_level=30
-        )
-        SignatureMotifBonusFactory(
-            name="Able flourish", required_resonance=self.resonance, min_crossing_level=30
-        )
+        ThreadPerkFactory(name="Zed flourish", resonance=self.resonance, min_thread_level=30)
+        ThreadPerkFactory(name="Able flourish", resonance=self.resonance, min_thread_level=30)
 
         result = next_signatures_by_technique(self.sheet.character)
 

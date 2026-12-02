@@ -756,19 +756,6 @@ class TechniqueVariantFactory(factory.django.DjangoModelFactory):
     codex_entry = None
 
 
-class SignatureMotifBonusFactory(factory.django.DjangoModelFactory):
-    class Meta:
-        model = "arxii.SignatureMotifBonus"
-
-    name = factory.Sequence(lambda n: f"Flourish {n}")
-    narrative_snippet = ""
-    required_resonance = factory.SubFactory(ResonanceFactory)
-    required_facet = None
-    flat_intensity_delta = 1
-    min_crossing_level = 10
-    creation_point_cost = None
-
-
 # --- Thread perks (#4458) ---
 
 

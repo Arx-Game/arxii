@@ -7012,15 +7012,15 @@ def _declarations() -> tuple[ContentDependency, ...]:
         ),
         ContentDependency(
             key="creation-flourishes",
-            label="Signature flourishes offered in character creation",
+            label="Thread perks offered in character creation",
             tier=DependencyTier.TUNING,
             consumer="world/magic/services/creation_personalization.py "
             "creation_personalization_options()",
-            consequence="The Gift stage offers no signature flourish.",
+            consequence="The Gift stage offers no flourish.",
             probe=FilteredRowProbe(
-                label="SignatureMotifBonus",
+                label="ThreadPerk",
                 filters=(("creation_point_cost__isnull", False),),
-                absent_detail="No signature bonus carries a creation_point_cost.",
+                absent_detail="No thread perk carries a creation_point_cost.",
             ),
         ),
         ContentDependency(

@@ -400,7 +400,7 @@ def _form_label(form: TechniqueFormPayload) -> str:
 
 
 def _render_technique_forms(technique: TechniqueEntry) -> list[str]:
-    """The caster's forms of one technique, plus any signature flourish (#2901).
+    """The caster's forms of one technique, plus any held thread perk (#2901).
 
     Silent when the caster has only the base form and nothing ahead of them:
     a character with no thread on the gift would otherwise read a one-item
@@ -459,10 +459,10 @@ def _render_unlocked_form(form: TechniqueFormPayload) -> list[str]:
 
 
 def _render_signature(signature: TechniqueSignaturePayload) -> list[str]:
-    """The caster's signature flourish on a technique, with its narrative snippet."""
+    """The caster's flourish on a technique, with its narrative snippet."""
     delta = signature["intensity_delta"]
     sign = "+" if delta >= 0 else ""
-    lines = [f"      Signature: {signature['name']} ({sign}{delta} intensity)"]
+    lines = [f"      Perk: {signature['name']} ({sign}{delta} intensity)"]
     if signature["narrative_snippet"]:
         lines.append(f"        {signature['narrative_snippet']}")
     return lines

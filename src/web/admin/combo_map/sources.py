@@ -83,17 +83,16 @@ from world.magic.audere_majora import (
 from world.magic.models.affinity import Resonance
 from world.magic.models.alterations import MagicalAlterationTemplate
 from world.magic.models.corruption_config import CorruptionConfig
-from world.magic.models.crossing import CrossingOption
 from world.magic.models.drift import DriftConfig
 from world.magic.models.fury import FuryConfig
 from world.magic.models.kindling import KindlingConfig, KindlingSituation
+from world.magic.models.perks import ThreadPerk, ThreadPerkAppliedCondition
 from world.magic.models.place_conditions import SceneConditionStage
 from world.magic.models.resonance_environment import (
     AffinityInteraction,
     ResonanceAlignmentBoonTier,
 )
 from world.magic.models.rituals import Ritual
-from world.magic.models.signature import SignatureMotifBonusAppliedCondition
 from world.magic.models.soulfray import SoulfrayConfig
 from world.magic.models.substance import Substance
 from world.magic.models.technique_draft import (
@@ -311,13 +310,20 @@ SETTER_SOURCES: tuple[SetterSource, ...] = (
         related=("effect__covenant_role", "effect__focus_pick"),
     ),
     SetterSource(
-        "signature bonus",
-        SignatureMotifBonusAppliedCondition,
+        "thread perk",
+        ThreadPerkAppliedCondition,
         "condition",
         _by_target_kind,
-        owner="signature_bonus",
-        label=_named("signature_bonus"),
-        related=("signature_bonus",),
+        owner="perk",
+        label=_named("perk"),
+        related=("perk",),
+    ),
+    SetterSource(
+        "thread perk",
+        ThreadPerk,
+        "condition_template",
+        _fixed("on the holder while the perk is active"),
+        label=_named(),
     ),
     SetterSource(
         "miracle",
@@ -872,11 +878,6 @@ EXCLUDED_FIELDS: tuple[ExcludedField, ...] = (
     ExcludedField(CompanionAbility, "grants_property", _UNREAD),
     ExcludedField(CompanionAbility, "effect_properties", _UNREAD),
     ExcludedField(Ritual, "site_property", _UNREAD),
-    ExcludedField(
-        CrossingOption,
-        "condition_template",
-        "its effects are summed as passive bonuses; the condition is never applied",
-    ),
     ExcludedField(
         ConsequenceEffect,
         "property",

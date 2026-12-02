@@ -56,7 +56,6 @@ from world.magic.models import (
     CharacterResonance,
     CharacterSurgeText,
     CharacterThreadWeavingUnlock,
-    CrossingOption,
     DriftConversionOffer,
     EffectType,
     Facet,
@@ -67,7 +66,6 @@ from world.magic.models import (
     MotifResonanceAssociation,
     MotifResonanceStyle,
     PendingAlteration,
-    PendingCrossingOffer,
     PoseEndorsement,
     Resonance,
     ResonanceGrant,
@@ -4625,62 +4623,6 @@ class SettlingRiteResultSerializer(serializers.Serializer):
     success_level = serializers.IntegerField()
     focus_bonus = serializers.IntegerField()
     lines = serializers.ListField(child=serializers.CharField())
-
-
-# =============================================================================
-# Trait crossing serializers (#1989)
-# =============================================================================
-
-
-class CrossingOptionSerializer(serializers.ModelSerializer):
-    """Serializer for an authored CrossingOption."""
-
-    class Meta:
-        model = CrossingOption
-        fields = ["id", "name", "description", "condition_template"]
-
-
-class PendingCrossingOfferSerializer(serializers.ModelSerializer):
-    """Serializer for a pending crossing offer + nested options."""
-
-    options = serializers.SerializerMethodField()
-    target_kind = serializers.CharField(source="thread.target_kind", read_only=True)
-    resonance_name = serializers.CharField(source="thread.resonance.name", read_only=True)
-
-    class Meta:
-        model = PendingCrossingOffer
-        fields = [
-            "id",
-            "thread",
-            "crossing_level",
-            "created_at",
-            "target_kind",
-            "resonance_name",
-            "options",
-        ]
-
-    def get_options(self, obj):
-        options = CrossingOption.objects.filter(
-            target_kind=obj.thread.target_kind,
-            resonance=obj.thread.resonance,
-            crossing_level=obj.crossing_level,
-        )
-        return CrossingOptionSerializer(options, many=True).data
-
-
-class CrossingRespondSerializer(serializers.Serializer):
-    """Request shape for the player's crossing option pick."""
-
-    offer_id = serializers.IntegerField()
-    option_id = serializers.IntegerField()
-
-
-class CrossingResultSerializer(serializers.Serializer):
-    """Read serializer for CrossingResult (crossing.py dataclass)."""
-
-    option_name = serializers.CharField()
-    effect_kind = serializers.CharField()
-    crossing_level = serializers.IntegerField()
 
 
 # =============================================================================

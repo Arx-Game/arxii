@@ -2,8 +2,8 @@
 
 Replaces the standalone ``crossing`` command. Provides:
   threads              / threads list          — show all active threads
-  threads crossing list                        — show pending crossing offers + options
-  threads crossing choose <id>                 — resolve a pending offer
+
+The choice a crossing used to offer is a thread perk now (``world.magic.services.perks``).
 """
 
 from __future__ import annotations
@@ -49,13 +49,11 @@ def _resonance_mix(thread: Thread, rows: list[ThreadResonance]) -> str:
 
 
 class CmdThreads(ArxCommand):
-    """Manage your threads and resolve crossing offers.
+    """Manage your threads.
 
     Usage:
       threads                      - show all your active threads
       threads list                 - same as above
-      threads crossing list        - show pending crossing offers + options
-      threads crossing choose <id> - resolve a pending offer by picking an option
     """
 
     key = "threads"
@@ -72,21 +70,8 @@ class CmdThreads(ArxCommand):
         args = self.args.strip().split()
         if not args or args[0] == "list":  # noqa: STRING_LITERAL
             self._list_threads(sheet)
-        elif args[0] == "crossing":  # noqa: STRING_LITERAL
-            if len(args) < 2:  # noqa: PLR2004
-                self.msg("Usage: threads crossing list | threads crossing choose <id>")
-                return
-            if args[1] == "list":  # noqa: STRING_LITERAL
-                self._list_crossing_offers(sheet)
-            elif args[1] == "choose":  # noqa: STRING_LITERAL
-                if len(args) < 3:  # noqa: PLR2004
-                    self.msg("Usage: threads crossing choose <option_id>")
-                    return
-                self._choose_crossing(sheet, args[2])
-            else:
-                self.msg("Usage: threads crossing list | threads crossing choose <id>")
         else:
-            self.msg("Usage: threads list | threads crossing list | threads crossing choose <id>")
+            self.msg("Usage: threads list")
 
     def _list_threads(self, sheet: CharacterSheet) -> None:
         from world.magic.models import ThreadResonance  # noqa: PLC0415
@@ -108,74 +93,3 @@ class CmdThreads(ArxCommand):
             label = thread_label(thread, anchors[thread.pk], show_number=thread.pk in shared)
             lines.append(f"  {mix} {label} (level {thread.level})")
         self.msg("\n".join(lines))
-
-    def _list_crossing_offers(self, sheet: object) -> None:
-        from world.magic.crossing.handlers import (  # noqa: PLC0415
-            anchor_label_for,
-            open_labels_by_relationship_id,
-        )
-        from world.magic.models.crossing import (  # noqa: PLC0415
-            CrossingOption,
-            PendingCrossingOffer,
-        )
-
-        offers = list(
-            PendingCrossingOffer.objects.filter(thread__owner=sheet).select_related(
-                "thread__resonance",
-                "thread__target_trait",
-                "thread__target_facet",
-                "thread__target_gift",
-                "thread__target_technique",
-                "thread__target_mantle",
-                "thread__target_relationship__target__character",
-                "thread__target_relationship__target_companion",
-                "thread__target_capstone__relationship__target__character",
-                "thread__target_capstone__relationship__target_companion",
-                "thread__target_sanctum_details__feature_instance__room_profile__objectdb",
-            )
-        )
-        if not offers:
-            self.msg("You have no pending crossing offers.")
-            return
-        open_labels = open_labels_by_relationship_id(offer.thread for offer in offers)
-        for offer in offers:
-            anchor_label = anchor_label_for(offer.thread, open_labels)
-            res_name = offer.thread.resonance.name if offer.thread.resonance else "???"
-            self.msg(f"|wCrossing level {offer.crossing_level}|n - {res_name} {anchor_label}")
-            options = CrossingOption.objects.filter(
-                target_kind=offer.thread.target_kind,
-                resonance=offer.thread.resonance,
-                crossing_level=offer.crossing_level,
-            )
-            for opt in options:
-                self.msg(f"  [{opt.id}] {opt.name}: {opt.description}")
-
-    def _choose_crossing(self, sheet: object, option_id_str: str) -> None:
-        from actions.definitions.crossing import (  # noqa: PLC0415
-            ResolveCrossingOfferAction,
-        )
-        from world.magic.models.crossing import (  # noqa: PLC0415
-            CrossingOption,
-            PendingCrossingOffer,
-        )
-
-        try:
-            option_id = int(option_id_str)
-        except ValueError:
-            self.msg("Option ID must be a number.")
-            return
-
-        offer = PendingCrossingOffer.objects.filter(thread__owner=sheet).first()
-        if offer is None:
-            self.msg("You have no pending crossing offer.")
-            return
-
-        option = CrossingOption.objects.filter(pk=option_id).first()
-        if option is None:
-            self.msg(f"No option with ID {option_id}.")
-            return
-
-        actor = self.caller
-        action = ResolveCrossingOfferAction()
-        result = action.run(actor=actor, offer=offer, option=option)
-        self.msg(result.message)

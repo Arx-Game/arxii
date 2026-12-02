@@ -1,4 +1,4 @@
-"""Early forms and flourishes that grow with the thread (#4099)."""
+"""Early forms and thread perks that grow with the thread (#4099, #4458)."""
 
 from django.test import TestCase
 
@@ -10,17 +10,13 @@ from world.magic.factories import (
     CharacterTechniqueFactory,
     GiftFactory,
     ResonanceFactory,
-    SignatureMotifBonusFactory,
     TechniqueFactory,
     TechniqueVariantFactory,
+    ThreadPerkFactory,
 )
 from world.magic.models import CharacterTechnique, Thread
 from world.magic.serializers import TechniqueFormSerializer
-from world.magic.services.signature import (
-    available_signature_bonuses,
-    next_signature_bonus,
-    set_signature_bonus,
-)
+from world.magic.services.perks import perks_open_to
 from world.magic.services.technique_forms import available_technique_forms
 from world.magic.services.technique_personalization import seed_motif_from_gift_resonance
 from world.magic.services.threads import weave_creation_technique_thread
@@ -171,8 +167,8 @@ class EarlyFormTests(TestCase):
         self.assertEqual(resolved, self.technique)
 
 
-class GradualSignatureTests(TestCase):
-    """Weaving a thread unlocks the next flourish (spec test seam)."""
+class GradualPerkTests(TestCase):
+    """Weaving a thread opens the next perk (spec test seam)."""
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -183,38 +179,33 @@ class GradualSignatureTests(TestCase):
         cls.technique = TechniqueFactory(level=3)  # TECHNIQUE anchor cap = level x 10
         CharacterTechniqueFactory(character=cls.sheet, technique=cls.technique)
         seed_motif_from_gift_resonance(cls.sheet, cls.resonance)
-        cls.modest = SignatureMotifBonusFactory(
-            required_resonance=cls.resonance, min_crossing_level=10, creation_point_cost=3
-        )
-        cls.stronger = SignatureMotifBonusFactory(
-            required_resonance=cls.resonance, min_crossing_level=30
-        )
+        cls.modest = ThreadPerkFactory(min_thread_level=10, creation_point_cost=3)
+        cls.stronger = ThreadPerkFactory(min_thread_level=30)
 
-    def test_flourish_at_level_one_needs_no_crossing(self) -> None:
+    @staticmethod
+    def _open(thread) -> list:
+        return [row.perk for row in perks_open_to(thread)]
+
+    def test_a_level_ten_perk_needs_no_crossing(self) -> None:
         thread = weave_creation_technique_thread(
             self.sheet, self.technique, self.resonance, level=10
         )
-        set_signature_bonus(thread, self.modest)
-        self.assertEqual(thread.signature_bonus, self.modest)
+        self.assertIn(self.modest, self._open(thread))
 
-    def test_weaving_further_unlocks_the_next_flourish(self) -> None:
+    def test_weaving_further_opens_the_next_perk(self) -> None:
         thread = weave_creation_technique_thread(
             self.sheet, self.technique, self.resonance, level=10
         )
-        catalog = [self.modest, self.stronger]
-        self.assertEqual(next_signature_bonus(thread, catalog), self.stronger)
-        self.assertNotIn(self.stronger, available_signature_bonuses(self.sheet, thread=thread))
+        self.assertNotIn(self.stronger, self._open(thread))
 
-        # At 29 the level-30 flourish stays locked until the thread reaches 30.
+        # At 29 the level-30 perk stays closed until the thread reaches 30.
         thread.level = 29
         thread.save(update_fields=["level"])
-        self.assertNotIn(self.stronger, available_signature_bonuses(self.sheet, thread=thread))
+        self.assertNotIn(self.stronger, self._open(thread))
 
         thread.level = 30
         thread.save(update_fields=["level"])
-        self.assertIn(self.stronger, available_signature_bonuses(self.sheet, thread=thread))
-        self.assertIsNone(next_signature_bonus(thread, catalog))
-        set_signature_bonus(thread, self.stronger)
+        self.assertIn(self.stronger, self._open(thread))
 
     def test_creation_thread_never_reaches_a_crossing(self) -> None:
         with self.assertRaises(CreationThreadLevelTooHigh):

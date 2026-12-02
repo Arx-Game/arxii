@@ -149,8 +149,6 @@ from world.magic.serializers import (
     ChooseUltimateSerializer,
     ConsequencePoolCatalogSerializer,
     ConsequencePoolDetailSerializer,
-    CrossingRespondSerializer,
-    CrossingResultSerializer,
     CrossXPLockResponseSerializer,
     CrossXPLockSerializer,
     DissolveSerializer,
@@ -3014,95 +3012,6 @@ class AcceptTechniqueOfferView(APIView):
         if not result.success:
             return Response({"detail": result.message}, status=status.HTTP_400_BAD_REQUEST)
         return Response(result.data, status=status.HTTP_201_CREATED)
-
-
-# =============================================================================
-# Trait crossing REST surface (#1989)
-# =============================================================================
-
-
-class PendingCrossingOfferViewSet(viewsets.ReadOnlyModelViewSet):
-    """Read-only inbox of pending crossing offers (#1989).
-
-    GET /api/magic/crossing/pending/
-    GET /api/magic/crossing/pending/{id}/
-    """
-
-    permission_classes = [IsAuthenticated]
-    pagination_class = StandardResultsSetPagination
-
-    def get_serializer_class(self):
-        from world.magic.serializers import (  # noqa: PLC0415
-            PendingCrossingOfferSerializer,
-        )
-
-        return PendingCrossingOfferSerializer
-
-    def get_queryset(self):
-        from world.magic.models.crossing import (  # noqa: PLC0415
-            PendingCrossingOffer,
-        )
-
-        sheets = CharacterSheet.objects.filter(
-            roster_entry__tenures__player_data__account=self.request.user,
-            roster_entry__tenures__end_date__isnull=True,
-        )
-        return (
-            PendingCrossingOffer.objects.filter(thread__owner__in=sheets)
-            .select_related(
-                "thread",
-                "thread__resonance",
-                "thread__target_trait",
-                "thread__target_facet",
-                "thread__target_relationship__target__character",
-                "thread__target_capstone__relationship__target__character",
-                "thread__target_sanctum_details",
-                "thread__target_sanctum_details__feature_instance__room_profile__objectdb",
-            )
-            .order_by("-created_at")
-            .distinct()
-        )
-
-
-class CrossingRespondView(APIView):
-    """Pick an option for a pending crossing offer (#1989).
-
-    POST /api/magic/crossing/respond/  {offer_id, option_id}
-    """
-
-    permission_classes = [IsAuthenticated]
-
-    @extend_schema(
-        request=CrossingRespondSerializer,
-        responses={200: CrossingResultSerializer},
-    )
-    def post(self, request: Request) -> Response:
-        from actions.definitions.crossing import (  # noqa: PLC0415
-            ResolveCrossingOfferAction,
-        )
-        from world.magic.models.crossing import (  # noqa: PLC0415
-            CrossingOption,
-            PendingCrossingOffer,
-        )
-
-        serializer = CrossingRespondSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        offer_id = serializer.validated_data["offer_id"]
-        option_id = serializer.validated_data["option_id"]
-
-        sheets = CharacterSheet.objects.filter(
-            roster_entry__tenures__player_data__account=request.user,
-            roster_entry__tenures__end_date__isnull=True,
-        )
-        offer = get_object_or_404(PendingCrossingOffer, pk=offer_id, thread__owner__in=sheets)
-        option = get_object_or_404(CrossingOption, pk=option_id)
-
-        actor = offer.thread.owner.character
-        result = ResolveCrossingOfferAction().run(actor=actor, offer=offer, option=option)
-        if not result.success:
-            return Response({"detail": result.message}, status=status.HTTP_400_BAD_REQUEST)
-        crossing_result = result.data["crossing_result"]
-        return Response(CrossingResultSerializer(crossing_result).data)
 
 
 # =============================================================================

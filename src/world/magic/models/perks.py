@@ -154,7 +154,7 @@ class ThreadPerk(NaturalKeyMixin, DiscoverableContent, CreditedContent, SharedMe
     )
     target_covenant_role = models.ForeignKey(
         "arxii.CovenantRole",
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         null=True,
         blank=True,
         related_name="focus_picks",
@@ -569,7 +569,7 @@ class ThreadPerkHolding(SharedMemoryModel):
 
 
 class ThreadPerkDamageProfile(AbstractDamageProfile):
-    """Damage a thread perk adds to a cast (mirrors ``SignatureMotifBonusDamageProfile``)."""
+    """Damage a thread perk adds to a cast (the cast payload signatures once carried)."""
 
     perk = models.ForeignKey(
         THREAD_PERK_MODEL,

@@ -44,7 +44,7 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from world.conditions.types import AppliedConditionResult
-    from world.magic.models.perks import ThreadPerkHolding
+    from world.magic.models.perks import ThreadPerk, ThreadPerkHolding
     from world.magic.models.techniques import Technique
 
 
@@ -128,6 +128,25 @@ def resolve_perk_snippet(character, technique: Technique) -> str | None:
     return min(with_snippet, key=lambda h: (-h.points_spent, h.perk.name)).perk.narrative_snippet
 
 
+def costliest_active_perk(character, technique: Technique) -> tuple[ThreadPerk, int] | None:
+    """Return the costliest active perk on the technique's thread and every active perk's
+    summed ``flat_intensity_delta``, or None when no perk is active.
+
+    Cost is ``points_spent``; a tie goes to the perk whose name sorts first, the same order
+    ``resolve_perk_snippet`` reads. The spellbook names this perk beside the technique and
+    shows the summed change. One read of the held rows answers both.
+
+    Args:
+        character: The game Character (not CharacterSheet) whose threads are read.
+        technique: The technique whose thread to look up.
+    """
+    holdings = _active_holdings(character, technique)
+    if not holdings:
+        return None
+    costliest = min(holdings, key=lambda h: (-h.points_spent, h.perk.name)).perk
+    return costliest, sum(holding.perk.flat_intensity_delta for holding in holdings)
+
+
 def perk_offering_condition(character, technique: Technique, condition_id: int) -> str | None:
     """The staff name of the active perk whose cast payload applies ``condition_id``, or None.
 
@@ -202,7 +221,7 @@ def apply_perk_conditions(  # noqa: PLR0913 - cohesive condition-application par
                 source_character=source_character,
                 applied_condition_rows=perk_rows,
                 soulfray_consented=soulfray_consented,
-                offer=NudgeOffer(source=NudgeSource.SIGNATURE, name=holding.perk.name),
+                offer=NudgeOffer(source=NudgeSource.THREAD_PERK, name=holding.perk.name),
             )
         )
     return results

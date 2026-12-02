@@ -1956,7 +1956,7 @@ def _gifts(plan: _Plan, picks: MagicPicks) -> list[GiftEntry]:
 def _technique_picks(plan: _Plan, picks: MagicPicks) -> _TechniquePicks:
     """The personalization picks ``apply_creation_personalizations`` writes, and the
     prices, flourishes and early forms they name, each read once."""
-    from world.magic.models import Restriction, SignatureMotifBonus  # noqa: PLC0415
+    from world.magic.models import Restriction, ThreadPerk  # noqa: PLC0415
     from world.magic.services.creation_personalization import (  # noqa: PLC0415
         parse_personalization_picks,
     )
@@ -1978,7 +1978,7 @@ def _technique_picks(plan: _Plan, picks: MagicPicks) -> _TechniquePicks:
         style=path.style.name if path is not None and path.style_id is not None else "",
         personal=personal,
         prices=prices,
-        bonuses=SignatureMotifBonus.objects.in_bulk(
+        bonuses=ThreadPerk.objects.in_bulk(
             [p.signature_bonus_id for p in personal.values() if p.signature_bonus_id]
         ),
         early_forms=TechniqueVariant.objects.in_bulk(
@@ -2029,7 +2029,7 @@ def _technique_entry(tech: Technique, context: _TechniquePicks) -> TechniqueEntr
         price=technique_price_payload(hold, components=context.components),
         # The next flourish is read off that thread, at the flourish's own level.
         next_signature=(
-            creation_next_signature(lead.pk, bonus.min_crossing_level)
+            creation_next_signature(lead.pk, bonus.min_thread_level)
             if bonus is not None and lead is not None
             else None
         ),

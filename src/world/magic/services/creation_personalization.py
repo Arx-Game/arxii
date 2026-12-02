@@ -1,7 +1,9 @@
 """Character creation's "make it yours" picks for a chosen technique (#4099, ADR-4099).
 
 Offers, validates, prices and applies three catalog picks (a flourish, an early form,
-a price) plus the player's own name and description. A null ``creation_point_cost``
+a price) plus the player's own name and description. A flourish is a ``ThreadPerk`` made
+for a technique thread (#4458; it was the signature bonus), and the draft still names
+it under the key ``signature_bonus_id``. A null ``creation_point_cost``
 means a row is not offered in creation. A facet-gated flourish is offered only when its
 facet is among the draft's gift-resonance facet picks (#5021).
 Everything is keyed by technique id; entries
@@ -13,7 +15,11 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping, Sequence
 from typing import TYPE_CHECKING
 
-from world.magic.constants import CREATION_PERSONALIZATION_MAX_LEVEL, RestrictionKind
+from world.magic.constants import (
+    CREATION_PERSONALIZATION_MAX_LEVEL,
+    RestrictionKind,
+    TargetKind,
+)
 from world.magic.types.personalization import (
     PersonalizationOptionSet,
     PricedPersonalizationLine,
@@ -22,7 +28,7 @@ from world.magic.types.personalization import (
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
-    from world.magic.models import Resonance, Restriction, SignatureMotifBonus, Technique
+    from world.magic.models import Resonance, Restriction, Technique, ThreadPerk
     from world.magic.specialization.models import TechniqueVariant
 
 _PICK_INT_FIELDS = ("signature_bonus_id", "early_form_id", "price_id")
@@ -59,31 +65,35 @@ def parse_personalization_picks(
 
 def _offered_flourishes(
     resonance_id: int | None, facet_ids: Iterable[int] = ()
-) -> list[SignatureMotifBonus]:
-    """Flourishes a new character could qualify for: the gift resonance's, and (#5021)
-    those gated on a facet the draft picked, when any resonance gate is that resonance.
+) -> list[ThreadPerk]:
+    """Flourishes a new character could qualify for: perks for a technique thread that are
+    made for the gift resonance, its affinity or any resonance, and (#5021) those gated on a
+    facet only when the draft picked that facet.
 
-    The same AND gate as ``SignatureMotifBonus.qualifies_for`` on the Motif finalize
-    writes (the gift resonance, carrying the picked facets).
+    The thread a flourish weaves holds the gift resonance, and the Motif finalize writes
+    carries the picked facets, so these are the perks that thread could buy.
     """
     from django.db.models import Q  # noqa: PLC0415
 
-    from world.magic.models import SignatureMotifBonus  # noqa: PLC0415
+    from world.magic.models import Resonance, ThreadPerk  # noqa: PLC0415
 
     if resonance_id is None:
         return []
-    resonance_gate = Q(required_resonance_id=resonance_id)
-    gate = Q(required_facet__isnull=True) & resonance_gate
-    picked = list(facet_ids)
-    if picked:
-        gate |= Q(required_facet_id__in=picked) & (
-            Q(required_resonance__isnull=True) | resonance_gate
-        )
+    affinity_id = (
+        Resonance.objects.filter(pk=resonance_id).values_list("affinity_id", flat=True).first()
+    )
+    made_for = Q(resonance_id=resonance_id) | Q(resonance__isnull=True, affinity__isnull=True)
+    if affinity_id is not None:
+        made_for |= Q(affinity_id=affinity_id)
+    facet_open = Q(required_facet__isnull=True) | Q(required_facet_id__in=list(facet_ids))
+    kind = Q(target_kind=TargetKind.TECHNIQUE) | Q(target_kind__isnull=True)
     return list(
-        SignatureMotifBonus.objects.filter(
-            gate,
+        ThreadPerk.objects.filter(
+            made_for,
+            facet_open,
+            kind,
             creation_point_cost__isnull=False,
-            min_crossing_level__lte=CREATION_PERSONALIZATION_MAX_LEVEL,
+            min_thread_level__lte=CREATION_PERSONALIZATION_MAX_LEVEL,
         ).order_by("creation_point_cost", "name")
     )
 
@@ -167,7 +177,7 @@ def creation_personalization_options(
     return [
         PersonalizationOptionSet(
             technique=technique,
-            flourishes=flourishes,
+            flourishes=[p for p in flourishes if p.target_technique_id in (None, technique.pk)],
             forms=[f for f in forms if f.parent_technique_id == technique.pk],
             prices=[p for p in prices if _price_fits(p, allowed_by_price, technique)],
             price_components=price_components,
@@ -184,7 +194,6 @@ def _technique_anchor_cap(technique: Technique) -> int:
     ``Thread`` (the TECHNIQUE branch only reads ``target_technique.level``, so no
     owner/resonance is needed). Never re-derives the formula by hand.
     """
-    from world.magic.constants import TargetKind  # noqa: PLC0415
     from world.magic.models import Thread  # noqa: PLC0415
     from world.magic.services.threads import compute_anchor_cap  # noqa: PLC0415
 
@@ -200,12 +209,12 @@ def _flourish_pick_error(
         return None
     bonus = next((f for f in option.flourishes if f.pk == pick.signature_bonus_id), None)
     if bonus is None:
-        return "A chosen signature flourish is no longer available."
-    if bonus.min_crossing_level > _technique_anchor_cap(option.technique):
+        return "A chosen flourish is no longer available."
+    if bonus.min_thread_level > _technique_anchor_cap(option.technique):
         # A level-0 technique has anchor cap 0 (#4099 final fix): the weave at
         # finalize would reject this pick with AnchorCapExceeded, so it must fail
         # here instead, using the same cap function the weave uses.
-        return "A chosen signature flourish needs a deeper thread than this technique allows."
+        return "A chosen flourish needs a deeper thread than this technique allows."
     return None
 
 
@@ -264,11 +273,11 @@ def priced_personalization_lines(
     techniques_by_id: Mapping[int, Technique],
 ) -> list[PricedPersonalizationLine]:
     """One CG-points line per priced pick, at each row's own cost. Three bulk lookups."""
-    from world.magic.models import Restriction, SignatureMotifBonus  # noqa: PLC0415
+    from world.magic.models import Restriction, ThreadPerk  # noqa: PLC0415
     from world.magic.specialization.models import TechniqueVariant  # noqa: PLC0415
 
     picks = [p for p in picks if p.technique_id in techniques_by_id]
-    bonuses = SignatureMotifBonus.objects.in_bulk(
+    bonuses = ThreadPerk.objects.in_bulk(
         [p.signature_bonus_id for p in picks if p.signature_bonus_id]
     )
     forms = TechniqueVariant.objects.in_bulk([p.early_form_id for p in picks if p.early_form_id])
@@ -314,15 +323,20 @@ def apply_creation_personalizations(
 ) -> None:
     """Write validated picks onto the new character's holds (CG finalize).
 
-    The flourish weaves the TECHNIQUE thread at the flourish's own level and signs it;
-    the Motif must already carry the gift resonance (``seed_motif_from_gift_resonance``).
+    The flourish weaves the TECHNIQUE thread at the perk's own level and writes a holding for
+    it, paid in creation points (``points_spent`` 0); the Motif must already carry the gift
+    resonance (``seed_motif_from_gift_resonance``).
     """
     from world.magic.models import (  # noqa: PLC0415
         CharacterTechnique,
         Restriction,
-        SignatureMotifBonus,
+        ThreadPerk,
+        ThreadPerkHolding,
     )
-    from world.magic.services.signature import set_signature_bonus  # noqa: PLC0415
+    from world.magic.services.perks import (  # noqa: PLC0415
+        _fire_discovery,
+        sync_thread_perks,
+    )
     from world.magic.services.threads import weave_creation_technique_thread  # noqa: PLC0415
     from world.magic.specialization.models import TechniqueVariant  # noqa: PLC0415
 
@@ -334,11 +348,12 @@ def apply_creation_personalizations(
             character=sheet, technique_id__in=[p.technique_id for p in picks]
         ).select_related("technique")
     }
-    bonuses = SignatureMotifBonus.objects.in_bulk(
+    bonuses = ThreadPerk.objects.in_bulk(
         [p.signature_bonus_id for p in picks if p.signature_bonus_id]
     )
     forms = TechniqueVariant.objects.in_bulk([p.early_form_id for p in picks if p.early_form_id])
     prices = Restriction.objects.in_bulk([p.price_id for p in picks if p.price_id])
+    bought: list[tuple] = []
     for pick in picks:
         hold = holds.get(pick.technique_id)
         if hold is None:
@@ -352,7 +367,13 @@ def apply_creation_personalizations(
         bonus = bonuses.get(pick.signature_bonus_id)
         if bonus is not None and resonance is not None:
             thread = weave_creation_technique_thread(
-                sheet, hold.technique, resonance, level=bonus.min_crossing_level
+                sheet, hold.technique, resonance, level=bonus.min_thread_level
             )
-            set_signature_bonus(thread, bonus)
+            ThreadPerkHolding.objects.get_or_create(thread=thread, perk=bonus)
+            bought.append((thread, bonus))
+    if bought:
+        sync_thread_perks(sheet)
+        for thread, perk in bought:
+            if perk.discovery_achievement_id is not None or perk.codex_entry_id is not None:
+                _fire_discovery(thread, perk)
     sheet.character.techniques.invalidate()

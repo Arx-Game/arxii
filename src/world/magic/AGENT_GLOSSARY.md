@@ -185,13 +185,9 @@ thread levels" count the **thread rung** (`thread_rung(level)`, `level // 10`), 
 step that is never shown. _Avoid_: "shown thread level" (removed by #5091); dividing a thread
 level by 10 for display; "path cap" (threads are no longer capped by Path stage).
 
-**Signature**:
-A Thread woven into a single Technique, deepening just that technique above its Gift baseline. The character applies their Motif to the signed technique via a `SignatureMotifBonus` — an ADDITIVE flourish (intensity delta, conditions, cosmetic prose) that fires alongside the technique at cast time. The bonus is NOT a `TechniqueVariant` and does NOT change the technique's identity. No longer a level-3+ mechanic: `SignatureMotifBonus.min_crossing_level` (a thread level, default 30, authorable lower or higher) is the only gate on when a given bonus unlocks, and creation can weave a starting thread up to `CREATION_PERSONALIZATION_MAX_LEVEL` so an early flourish is reachable at CG (#4099, ADR-4099). (ADR-0072, supersedes ADR-0056.)
-_Avoid_: technique thread (use "signature"); discordant signature (the resonance-divergence model was closed by ADR-0072).
-
-**Signature Motif Bonus**:
-The staff-authored catalog row (`SignatureMotifBonus`) that a player attaches to a TECHNIQUE-kind Thread to sign that technique. Gated on the character's Motif (facet and/or resonance). Carries `flat_intensity_delta`, `narrative_snippet`, and payload child rows (capability grants, damage profiles, applied conditions) sharing the `Abstract*` bases from `models/techniques.py`. (ADR-0072, #1582.)
-_Avoid_: signature variant, signature specialization (it is additive, not a variant form).
+**Technique thread**:
+A Thread woven into a single Technique, deepening just that technique above its Gift baseline. The thread holds thread perks (`ThreadPerkHolding` rows of a staff-authored `ThreadPerk`), and the active ones fire alongside the technique at cast time: an intensity delta, applied conditions, damage profiles and cosmetic prose. A perk is NOT a `TechniqueVariant` and does NOT change the technique's identity. `ThreadPerk.min_thread_level` (a thread level) is the only gate on when a perk opens, and creation can weave a starting thread up to `CREATION_PERSONALIZATION_MAX_LEVEL` so an early perk is reachable at CG (#4099, ADR-4099, #4458). The signature bonus these perks replaced was removed in #4458. (ADR-0072, supersedes ADR-0056.)
+_Avoid_: signature, signature bonus, signed technique (the perk is held, not signed); discordant signature (the resonance-divergence model was closed by ADR-0072).
 
 **Hold**:
 `CharacterTechnique`, a character's hold of a Technique. Distinct from the shared catalog `Technique` it points at: a character's own name, description, price and early form all live on the hold, never on the catalog row, so two characters holding the same Technique can personalize it differently. (#4099, ADR-4099.)

@@ -495,8 +495,8 @@ via the `select` command (telnet) or web endpoint. `selection_type` discriminate
 resolver handles it (currently `WEAKNESS`; future: `TAROT_DRAW`, etc.). The first consumer is
 the Sage's weakness reading; the mechanism is intentionally generic so future menu-driven
 archetypes can plug in without retrofit.
-_Avoid_: CrossingOption (a thread-crossing-specific player choice — see `world/magic/models/
-crossing.py`, domain-specific not generic combat-scoped).
+_Avoid_: the removed thread-crossing choice offers (#4458: a crossing's options are now thread
+perks, `world/magic/models/perks.py`), which were domain-specific, not generic combat-scoped.
 
 **Covenant Rank**:
 The administrative-authority axis of membership: a per-covenant tier on the rank ladder (lower tier number = higher authority) whose capability flags gate invite / kick / manage / lead-rituals / request-gm. Orthogonal to Role. `can_lead_rituals` gates who may perform Covenant Sanctification and future covenant-led group rites (#708).

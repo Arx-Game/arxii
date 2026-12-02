@@ -62,10 +62,10 @@ def _make_success_resolution() -> PendingActionResolution:
     )
 
 
-class SignatureCastMixin(CastScenarioMixin):
+class PerkCastMixin(CastScenarioMixin):
     """Fixture helper: grant a benign castable technique and hold a perk on its thread."""
 
-    def _sign_technique(
+    def _hold_perk(
         self,
         *,
         condition=None,
@@ -78,7 +78,7 @@ class SignatureCastMixin(CastScenarioMixin):
         sheet = self.caster.character_sheet
 
         perk = ThreadPerkFactory(
-            name="Signed Strike",
+            name="Held Strike",
             flat_intensity_delta=flat_intensity_delta,
             narrative_snippet=narrative_snippet,
         )
@@ -104,21 +104,19 @@ class SignatureCastMixin(CastScenarioMixin):
 
 
 @tag("postgres")
-class SignatureCharmDoesNotHoldTheCastTests(SignatureCastMixin):
-    """A signature bonus carrying a behaviour-changing condition never holds the cast (#5347).
+class PerkCharmDoesNotHoldTheCastTests(PerkCastMixin):
+    """A thread perk carrying a behaviour-changing condition never holds the cast (#5347).
 
     ADR-0024: a behaviour-changing effect on another PC needs her consent. That consent is
-    asked of the condition, which lands held on her, never of the whole cast: the signed
-    technique resolves at once on another PC.
+    asked of the condition, which lands held on her, never of the whole cast: the technique
+    resolves at once on another PC.
     """
 
     @patch("world.scenes.cast_services.start_action_resolution")
-    def test_signed_charm_cast_at_another_pc_resolves(self, mock_resolve):
+    def test_perk_charm_cast_at_another_pc_resolves(self, mock_resolve):
         mock_resolve.return_value = _make_success_resolution()
         charm = ConditionTemplateFactory(category=ConditionCategoryFactory(alters_behavior=True))
-        technique, _bonus = self._sign_technique(
-            condition=charm, target_kind=ConditionTargetKind.ALLY
-        )
+        technique, _perk = self._hold_perk(condition=charm, target_kind=ConditionTargetKind.ALLY)
         # An ALLY row of the technique's own lets it target another PC at all.
         TechniqueAppliedConditionFactory(
             technique=technique, target_kind=ConditionTargetKind.ALLY, minimum_success_level=0
@@ -140,14 +138,14 @@ class SignatureCharmDoesNotHoldTheCastTests(SignatureCastMixin):
 
 
 @tag("postgres")
-class SignatureCastConditionLandingTests(SignatureCastMixin):
-    """The signed technique's bonus condition lands on the resolved target."""
+class PerkCastConditionLandingTests(PerkCastMixin):
+    """The held perk's condition lands on the resolved target."""
 
     @patch("world.scenes.cast_services.start_action_resolution")
-    def test_signature_bonus_condition_lands_on_cast(self, mock_resolve):
+    def test_perk_condition_lands_on_cast(self, mock_resolve):
         mock_resolve.return_value = _make_success_resolution()
-        cond = ConditionTemplateFactory(name="SignatureMarkE2E", can_be_dispelled=True)
-        technique, _bonus = self._sign_technique(condition=cond)
+        cond = ConditionTemplateFactory(name="PerkMarkE2E", can_be_dispelled=True)
+        technique, _perk = self._hold_perk(condition=cond)
 
         caster_obj = self.caster.character_sheet.character
         self.assertFalse(get_active_conditions(caster_obj, condition=cond).exists())
@@ -165,12 +163,12 @@ class SignatureCastConditionLandingTests(SignatureCastMixin):
         )
 
 
-class SignatureCastFastTests(SignatureCastMixin):
+class PerkCastFastTests(PerkCastMixin):
     """Deterministic, SQLite-fast-tier coverage (no real condition apply)."""
 
-    def test_unsigned_technique_applies_no_signature_condition(self):
-        """A technique with no signature bonus is a no-op for signature effects."""
-        cond = ConditionTemplateFactory(name="UnsignedNoMarkE2E", can_be_dispelled=True)
+    def test_technique_without_a_perk_applies_no_perk_condition(self):
+        """A technique whose thread holds no perk is a no-op for perk effects."""
+        cond = ConditionTemplateFactory(name="NoPerkNoMarkE2E", can_be_dispelled=True)
         technique = make_benign_castable_technique()
         grant_technique(self.caster, technique)
 
@@ -183,12 +181,12 @@ class SignatureCastFastTests(SignatureCastMixin):
         self.assertIsNotNone(cast.outcome_interaction)
         self.assertFalse(
             get_active_conditions(self.caster.character_sheet.character, condition=cond).exists(),
-            "An unsigned cast must not apply any signature condition.",
+            "A cast with no held perk must not apply any perk condition.",
         )
 
     def test_flat_intensity_delta_folds_into_power_bonus(self):
         """The perk's flat_intensity_delta is added to use_technique's power_intensity_bonus."""
-        technique, _bonus = self._sign_technique(condition=None, flat_intensity_delta=7)
+        technique, _perk = self._hold_perk(condition=None, flat_intensity_delta=7)
 
         with patch("world.magic.services.use_technique") as mock_use:
             # use_technique returning unconfirmed halts before resolution — enough to
@@ -204,12 +202,12 @@ class SignatureCastFastTests(SignatureCastMixin):
         self.assertEqual(mock_use.call_args.kwargs["power_intensity_bonus"], 7)
 
 
-class SignatureCastNarrationTests(SignatureCastMixin):
-    """Cosmetic signature narration on the cast outcome pose (SQLite-fast, deterministic)."""
+class PerkCastNarrationTests(PerkCastMixin):
+    """Cosmetic perk narration on the cast outcome pose (SQLite-fast, deterministic)."""
 
-    def test_signed_technique_narration_contains_snippet(self):
+    def test_perk_narration_contains_snippet(self):
         """The cast outcome pose text contains the perk's narrative_snippet."""
-        technique, _bonus = self._sign_technique(
+        technique, _perk = self._hold_perk(
             narrative_snippet="spectral webs shimmer through the air"
         )
         cast = request_technique_cast(
@@ -224,8 +222,8 @@ class SignatureCastNarrationTests(SignatureCastMixin):
             "The outcome pose must contain the perk's narrative_snippet.",
         )
 
-    def test_unsigned_technique_has_no_signature_snippet_in_pose(self):
-        """An unsigned cast does not contain any signature snippet in the outcome pose."""
+    def test_technique_without_a_perk_has_no_perk_snippet_in_pose(self):
+        """A cast with no held perk has no perk snippet in the outcome pose."""
         technique = make_benign_castable_technique()
         grant_technique(self.caster, technique)
         cast = request_technique_cast(
@@ -234,6 +232,6 @@ class SignatureCastNarrationTests(SignatureCastMixin):
             technique=technique,
         )
         self.assertIsNotNone(cast.outcome_interaction)
-        # The well-known snippet text used by _sign_technique must not appear in the pose
+        # The well-known snippet text used by _hold_perk must not appear in the pose
         # for a technique whose thread holds no perk.
         self.assertNotIn("spectral webs shimmer", cast.outcome_interaction.content)

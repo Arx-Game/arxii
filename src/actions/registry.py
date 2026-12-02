@@ -189,7 +189,6 @@ from actions.definitions.crafting import (
     CutGemAction,
     DetachFacetAction,
 )
-from actions.definitions.crossing import resolve_crossing_offer
 from actions.definitions.crown import CallCrownVoteAction, CastCrownVoteAction
 from actions.definitions.currency import DepositCoinsAction, GiveCoinsAction, WithdrawCoinsAction
 from actions.definitions.deeds import SaveDeedStoryAction, SpreadTaleAction
@@ -582,11 +581,6 @@ from actions.definitions.ships import (
     RepairShipAction,
     ShipStatusAction,
     UpgradeShipAction,
-)
-from actions.definitions.signature import (
-    SignatureClearAction,
-    SignatureListAction,
-    SignatureSetAction,
 )
 from actions.definitions.sineating import (
     DeclineSineatingAction,
@@ -1106,7 +1100,6 @@ _ALL_ACTIONS: list[Action] = [
     restore_sense,
     settle,
     resolve_entry_flourish,
-    resolve_crossing_offer,
     treat_condition,
     break_free,
     answer_condition_consent,
@@ -1128,9 +1121,6 @@ _ALL_ACTIONS: list[Action] = [
     ChallengeChampionDuelAction(),
     OpenPlaceEncounterAction(),
     JoinPlaceEncounterAction(),
-    SignatureSetAction(),
-    SignatureClearAction(),
-    SignatureListAction(),
     BindMotifStyleAction(),
     UnbindMotifStyleAction(),
     ListMotifStylesAction(),

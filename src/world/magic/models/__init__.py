@@ -105,11 +105,6 @@ from world.magic.models.aura import (
 from world.magic.models.burn import PullBurnPart
 from world.magic.models.commitments import CommittingDeclaration  # noqa: F401
 from world.magic.models.corruption_config import CorruptionConfig
-from world.magic.models.crossing import (
-    CrossingChoice,
-    CrossingOption,
-    PendingCrossingOffer,
-)
 from world.magic.models.crossings import ThreadCrossingThreshold
 from world.magic.models.dramatic_moment import (
     DramaticMomentTag,
@@ -255,11 +250,6 @@ from world.magic.models.sessions import (
     RitualSession,
     RitualSessionParticipant,
     RitualSessionReference,
-)
-from world.magic.models.signature import (
-    SignatureMotifBonus,
-    SignatureMotifBonusAppliedCondition,
-    SignatureMotifBonusDamageProfile,
 )
 from world.magic.models.soul_tether import (
     MireHolding,
@@ -408,8 +398,6 @@ __all__ = [
     # covenant-role blend power term tuning (#2529)
     "CovenantRoleBlendConfig",
     "CreaturePrimum",
-    "CrossingChoice",
-    "CrossingOption",
     # currency-knob sidecar (#1834)
     "DistinctionResonanceGrant",
     # reverse currency-knob sidecar (#2037)
@@ -487,7 +475,6 @@ __all__ = [
     # audere offer surface (#873, re-exported from world.magic.audere)
     "PendingAudereOffer",
     # crossing offer (#1990 — generalized from #1989)
-    "PendingCrossingOffer",
     # entry-flourish offer (#1140, re-exported from world.magic.entry_flourish)
     "PendingEntryFlourishOffer",
     # CEREMONY-kind ritual in-progress effect (#1342)
@@ -560,9 +547,6 @@ __all__ = [
     "SceneEntryEndorsement",
     "SettlingRite",
     # signature motif bonuses (#1582)
-    "SignatureMotifBonus",
-    "SignatureMotifBonusAppliedCondition",
-    "SignatureMotifBonusDamageProfile",
     # soul tether (Spec B §14.1, §15.1)
     "Sineating",
     "SineatingOutcomeAward",

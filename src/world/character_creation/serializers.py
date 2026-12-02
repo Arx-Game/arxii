@@ -832,7 +832,7 @@ class CGTechniquePersonalizationOptionsSerializer(serializers.Serializer):
                 "intensity_delta": b.flat_intensity_delta,
                 "control_delta": 0,
                 "power_bonus": 0,
-                "level": b.min_crossing_level,
+                "level": b.min_thread_level,
                 "cost": b.creation_point_cost,
                 "consumes": [],
                 "inflicts": None,

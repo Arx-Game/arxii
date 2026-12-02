@@ -5,17 +5,14 @@ Each handler is registered against a ``TargetKind`` in ``world.magic.apps.ready(
 - ``GiftCrossingHandler`` (GIFT) and ``CovenantRoleCrossingHandler``
   (COVENANT_ROLE) wrap the existing variant-discovery logic verbatim — no
   behavior change. They use ``AbstractSpecializedVariant`` (ADR-0055).
-- ``TechniqueCrossingHandler`` (TECHNIQUE) executes a ceremony beat at
-  crossings. The signature-bonus gating itself is subissue #1988; this
-  handler just ensures the crossing isn't silent.
-- ``RelationshipTrackCrossingHandler`` (RELATIONSHIP_TRACK) and
-  ``RelationshipCapstoneCrossingHandler`` (RELATIONSHIP_CAPSTONE) use the
-  ``_CrossingChoiceHandler`` base — the same player-choice pattern as TRAIT
-  and FACET (#1991).
-- ``MantleCrossingHandler`` (MANTLE) uses the ``_CrossingChoiceHandler`` base
-  — the same player-choice pattern as TRAIT and FACET (#1992).
-- The remaining kind (SANCTUM) is a stub that logs a debug no-op. It is
-  replaced with real logic in its subissue (#1993).
+- ``TechniqueCrossingHandler`` (TECHNIQUE) executes a ceremony beat at the first
+  crossing, so the crossing isn't silent.
+- TRAIT, FACET, RELATIONSHIP_TRACK, RELATIONSHIP_CAPSTONE, MANTLE and SANCTUM use the
+  ``_CrossingBeatHandler`` base: one narrative-only beat for the highest crossing a
+  thread passed (ADR-0094: every kind gets a beat). Previously the base also opened a
+  choice offer and auto-resolved skipped crossings; the options that offer held are
+  thread perks now (``world.magic.services.perks``), bought with the points the thread's
+  level earns, so a crossing offers nothing to resolve.
 """
 
 from __future__ import annotations
@@ -208,7 +205,7 @@ def _execute_variant_beat(
 
 
 # ---------------------------------------------------------------------------
-# TECHNIQUE handler — ceremony beat (signature gating is #1988)
+# TECHNIQUE handler — ceremony beat
 # ---------------------------------------------------------------------------
 
 
@@ -216,17 +213,14 @@ class TechniqueCrossingHandler:
     """TECHNIQUE thread crossing handler.
 
     Fires a narrative-only beat at the first crossing (level 30) so the player
-    notices the depth milestone. (#4099: ``min_crossing_level`` can authored
-    below 30, so signing may already have happened before this fires — the beat
-    no longer claims otherwise.) The real ceremony (discovery) fires at
-    selection time, not at the crossing — driven by the bonus's
-    ``discovery_achievement`` FK via ``execute_ceremony_beat``. Higher crossings
-    produce no beat; the player discovers new options by seeing new bonuses appear
-    in ``signature list`` as their thread deepens.
+    notices the depth milestone. A thread perk can be authored for a lower level,
+    so a perk may already have been bought before this fires, and the beat does not
+    claim otherwise. The discovery beat of a perk fires when it is bought
+    (``perk.discovery_achievement`` via ``execute_ceremony_beat``). Higher crossings
+    produce no beat.
 
-    ADR-0072 establishes that TECHNIQUE signatures are additive flourishes, not
-    discovered variants — so this handler does NOT use
-    ``AbstractSpecializedVariant``.
+    A technique's perks are additive, not discovered variants, so this handler does NOT
+    use ``AbstractSpecializedVariant``.
     """
 
     target_kind = TargetKind.TECHNIQUE
@@ -236,7 +230,7 @@ class TechniqueCrossingHandler:
             return
 
         # Only fire at the first crossing (thread level 30) — the depth-milestone beat.
-        # Higher crossings don't need a beat; the discovery fires on selection.
+        # Higher crossings don't need a beat; a perk's discovery fires when it is bought.
         if _FIRST_CROSSING_LEVEL not in _crossed_levels(starting_level, new_level):
             return
 
@@ -278,12 +272,11 @@ class _StubCrossingHandler:
         )
 
 
-class _CrossingChoiceHandler:
-    """Shared base for handlers that create player-choice crossing offers.
+class _CrossingBeatHandler:
+    """Shared base for the kinds whose crossing is a narrative beat and nothing more.
 
-    Both TRAIT and FACET (and future kinds) use the same flow: auto-resolve
-    skipped lower crossings, create a pending offer for the highest crossing,
-    fire ceremony beat #1. Differ only in target_kind.
+    Fires one narrative-only beat for the highest crossing a thread passed. Concrete
+    subclasses differ only in ``target_kind``.
     """
 
     target_kind: str = ""
@@ -299,25 +292,6 @@ class _CrossingChoiceHandler:
 
         highest = max(crossing_levels)
 
-        # Auto-resolve skipped lower crossings with the is_default option
-        for level in crossing_levels:
-            if level == highest:
-                continue
-            _auto_resolve_crossing(thread, level)
-
-        # Create pending offer for the highest crossing (if not already chosen)
-        from world.magic.models.crossing import (  # noqa: PLC0415
-            CrossingChoice,
-            PendingCrossingOffer,
-        )
-
-        if not CrossingChoice.objects.filter(thread=thread, crossing_level=highest).exists():
-            PendingCrossingOffer.objects.update_or_create(
-                thread=thread,
-                defaults={"crossing_level": highest},
-            )
-
-        # Fire ceremony beat #1 — narrative-only announcement
         execute_ceremony_beat(
             sheet=thread.owner,
             narrative=CeremonyNarrative(
@@ -326,15 +300,8 @@ class _CrossingChoiceHandler:
         )
 
 
-class TraitCrossingHandler(_CrossingChoiceHandler):
-    """TRAIT thread crossing handler — player-chosen resonance expression.
-
-    At each crossing level (3, 6, 11, 16, 21), creates a PendingCrossingOffer
-    for the player to choose a resonance-flavored expression of their stat.
-    Skipped lower crossings (multi-crossing imbue) are auto-resolved with the
-    is_default option. Fires ceremony beat #1 (narrative-only) at crossing time;
-    beat #2 (achievement/codex) fires at resolution time.
-    """
+class TraitCrossingHandler(_CrossingBeatHandler):
+    """TRAIT thread crossing handler: a narrative beat at the highest crossing passed."""
 
     target_kind = TargetKind.TRAIT
 
@@ -361,7 +328,7 @@ def open_labels_by_relationship_id(
     """Batch-fetch each RELATIONSHIP_TRACK thread's earliest open label in ONE query.
 
     Built once per request by a caller that lists more than one thread
-    (``CmdThreads._list_threads`` / ``_list_crossing_offers``) and passed into
+    (``CmdThreads._list_threads``) and passed into
     ``anchor_label_for``. This replaced a ``prefetch_related(
     "target_relationship__labels__type")`` on the feeding queryset (#3957
     review round 2, N1): a bare-string prefetch writes
@@ -507,98 +474,40 @@ def _compose_crossing_message(thread: Thread, crossing_level: int) -> str:
     return (
         f"Your {resonance_name}-resonant {anchor_label} thread "
         f"has crossed a threshold (level {crossing_level}). "
-        f"Use 'threads crossing list' to choose how it manifests."
+        f"Use 'threads perks <thread>' to see the perks it can hold."
     )
 
 
-def _auto_resolve_crossing(thread: Thread, crossing_level: int) -> None:
-    """Auto-resolve a skipped crossing with the is_default option.
-
-    Fail-open: if no is_default option exists for (target_kind, resonance,
-    level), the crossing is silently skipped (staff haven't authored content
-    yet).
-    """
-    from world.magic.models.crossing import (  # noqa: PLC0415
-        CrossingChoice,
-        CrossingOption,
-    )
-
-    if CrossingChoice.objects.filter(thread=thread, crossing_level=crossing_level).exists():
-        return  # already chosen
-
-    default_option = CrossingOption.objects.filter(
-        target_kind=thread.target_kind,
-        resonance=thread.resonance,
-        crossing_level=crossing_level,
-        is_default=True,
-    ).first()
-
-    if default_option is None:
-        return  # fail-open: no content authored
-
-    CrossingChoice.objects.create(
-        thread=thread,
-        crossing_level=crossing_level,
-        option=default_option,
-    )
-
-
-class FacetCrossingHandler(_CrossingChoiceHandler):
-    """FACET thread crossing handler — player-chosen aura enhancement.
-
-    At each crossing level, creates a PendingCrossingOffer for the player
-    to choose a resonance-matched aura enhancement. The chosen buff is
-    active while wearing an item with the anchor facet (enforced by the
-    read path, not the handler).
-    """
+class FacetCrossingHandler(_CrossingBeatHandler):
+    """FACET thread crossing handler: a narrative beat at the highest crossing passed."""
 
     target_kind = TargetKind.FACET
 
 
-class RelationshipTrackCrossingHandler(_CrossingChoiceHandler):
-    """RELATIONSHIP_TRACK thread crossing — player-chosen bond expression (#1991).
-
-    At each crossing level, creates a PendingCrossingOffer for the player to
-    choose a resonance-matched bond expression. The buff is always-on (a
-    relationship bond is intrinsic — not wear-gated like FACET).
-    """
+class RelationshipTrackCrossingHandler(_CrossingBeatHandler):
+    """RELATIONSHIP_TRACK thread crossing: a narrative beat at the highest crossing passed."""
 
     target_kind = TargetKind.RELATIONSHIP_TRACK
 
 
-class RelationshipCapstoneCrossingHandler(_CrossingChoiceHandler):
-    """RELATIONSHIP_CAPSTONE thread crossing — player-chosen bond expression (#1991).
+class RelationshipCapstoneCrossingHandler(_CrossingBeatHandler):
+    """RELATIONSHIP_CAPSTONE thread crossing: a narrative beat at the highest crossing passed.
 
     Coordinates with Soul Tether (Spec B): the ceremony is a personalization
     layer only. It does not touch ``hollow_current``, ``hollow_max``, or any
-    Soul Tether service. The Hollow continues to function normally — deepening
-    the Hollow at crossings is a separate Spec B follow-up.
+    Soul Tether service. The Hollow continues to function normally.
     """
 
     target_kind = TargetKind.RELATIONSHIP_CAPSTONE
 
 
-class MantleCrossingHandler(_CrossingChoiceHandler):
-    """MANTLE thread crossing — player-chosen mantle personalization.
-
-    At each crossing level (3, 6, 11, 16, 21), creates a PendingCrossingOffer
-    for the player to choose how the mantle's power reshapes to match their
-    resonance. The chosen buff is always-on (the thread IS the attunement bond
-    — not wear-gated like FACET). Skipped lower crossings are auto-resolved
-    with the is_default option.
-    """
+class MantleCrossingHandler(_CrossingBeatHandler):
+    """MANTLE thread crossing: a narrative beat at the highest crossing passed."""
 
     target_kind = TargetKind.MANTLE
 
 
-class SanctumCrossingHandler(_CrossingChoiceHandler):
-    """SANCTUM thread crossing — player-chosen sanctum attunement buff.
-
-    At each crossing level (3, 6, 11, 16, 21), creates a PendingCrossingOffer
-    for the player to choose a resonance-matched personal buff. The buff is
-    active while the character is in the sanctum's room (location-gated, like
-    FACET is wear-gated). Skipped lower crossings are auto-resolved with the
-    is_default option.
-    """
+class SanctumCrossingHandler(_CrossingBeatHandler):
+    """SANCTUM thread crossing: a narrative beat at the highest crossing passed."""
 
     target_kind = TargetKind.SANCTUM

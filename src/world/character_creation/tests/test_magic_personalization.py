@@ -14,14 +14,14 @@ from world.magic.factories import (
     GiftFactory,
     PriceFactory,
     ResonanceFactory,
-    SignatureMotifBonusFactory,
     TechniqueFactory,
     TechniqueVariantFactory,
+    ThreadPerkFactory,
     TraditionFactory,
     ensure_canonical_affinities,
     primal_resonance,
 )
-from world.magic.models import CharacterTechnique
+from world.magic.models import CharacterTechnique, ThreadPerkHolding
 from world.magic.services.creation_personalization import (
     parse_personalization_picks,
     personalization_pick_errors,
@@ -36,10 +36,10 @@ class _Catalog:
         cls.frost = primal_resonance(name="Frost")
         cls.other_resonance = ResonanceFactory(name="Ash")
         cls.technique = TechniqueFactory(gift=cls.gift, name="Scorch Lash", level=1)
-        cls.flourish = SignatureMotifBonusFactory(
+        cls.flourish = ThreadPerkFactory(
             name="A chill rides your voice",
-            required_resonance=cls.frost,
-            min_crossing_level=10,
+            resonance=cls.frost,
+            min_thread_level=10,
             creation_point_cost=3,
         )
         cls.form = TechniqueVariantFactory(
@@ -142,7 +142,7 @@ class PickErrorTests(_Catalog, TestCase):
         self.assertTrue(self._errors(self.frost.pk, price_id=RestrictionFactory().pk))
 
     def test_uncosted_flourish_is_not_offered(self) -> None:
-        uncosted = SignatureMotifBonusFactory(required_resonance=self.frost, min_crossing_level=10)
+        uncosted = ThreadPerkFactory(resonance=self.frost, min_thread_level=10)
         self.assertTrue(self._errors(self.frost.pk, signature_bonus_id=uncosted.pk))
 
     def test_custom_name_colliding_with_another_known_techniques_catalog_name(self) -> None:
@@ -258,7 +258,9 @@ class FinalizeTests(_Catalog, TestCase):
         )
         self.assertEqual(thread.level, 10)  # the flourish's minimum level
         self.assertEqual(thread.resonance, self.frost)
-        self.assertEqual(thread.signature_bonus, self.flourish)
+        self.assertTrue(
+            ThreadPerkHolding.objects.filter(thread=thread, perk=self.flourish).held().exists()
+        )
         self.assertTrue(sheet.motif.resonances.filter(resonance=self.frost).exists())
 
     def test_finalize_without_picks_still_seeds_the_motif(self) -> None:

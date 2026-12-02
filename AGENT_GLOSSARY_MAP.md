@@ -575,13 +575,14 @@ reported rather than guessed around. _Avoid_: re-wording the sentence client-sid
 **Intensity** is the authored tier/magnitude band of a technique's effect; **Power** is the
 realized force a particular casting brings to bear. Keep them distinct — they are not synonyms. _Avoid_: using "power" for "intensity".
 
-**Signature Motif Bonus**:
-A staff-authored catalog row (`world.magic.SignatureMotifBonus`) that a player attaches to a
-TECHNIQUE-kind Thread to *sign* that technique — applying their Motif above the Gift baseline.
-It is an **additive flourish** (intensity delta + conditions + cosmetic prose), NOT a
-`TechniqueVariant` and NOT a resonance-divergence. Gate: character's Motif must satisfy the
-bonus's `required_facet` / `required_resonance` (AND semantics). (ADR-0065, #1582.)
-_Avoid_: signature variant, signature specialization.
+**Technique thread**:
+A Thread woven into a single Technique. The perks it holds (`ThreadPerkHolding` rows of a
+staff-authored `world.magic.ThreadPerk`) are an **additive payload** (intensity delta,
+conditions, damage profiles, cosmetic prose), NOT a `TechniqueVariant` and NOT a
+resonance-divergence. A perk opens at its `min_thread_level` and is active while the thread
+fits it. The signature bonus these perks replaced was removed in #4458. (ADR-0065, #1582,
+#4458.)
+_Avoid_: signature, signature bonus, signature variant, signature specialization.
 
 ## Progression & legend
 

@@ -88,8 +88,6 @@ from world.magic.models import (
     CompromiseActType,
     CorruptionConfig,
     CovenantRoleBlendConfig,
-    CrossingChoice,
-    CrossingOption,
     DistinctionResonanceGrant,
     DistinctionResonanceRankThreshold,
     DistinctionRitualGrant,
@@ -159,9 +157,6 @@ from world.magic.models import (
     SanctumPurgingRetentionAward,
     SceneEntryEndorsement,
     SettlingRite,
-    SignatureMotifBonus,
-    SignatureMotifBonusAppliedCondition,
-    SignatureMotifBonusDamageProfile,
     SineatingOutcomeAward,
     SoulfrayConfig,
     SoulTetherConfig,
@@ -3059,103 +3054,6 @@ class TechniqueGrantAdmin(admin.ModelAdmin):
     list_display = ["technique", "item_template", "ritual", "verb", "acquisition_ap_cost"]
     list_filter = ["verb"]
     autocomplete_fields = ["technique", "item_template", "ritual"]
-
-
-class SignatureMotifBonusDamageProfileInline(admin.TabularInline):
-    """Damage-profile payload rows for a SignatureMotifBonus.
-
-    NOTE: applied in COMBAT casts only. A standalone (non-combat) cast of a
-    technique carrying a signed bonus deals no damage from these rows.
-    """
-
-    model = SignatureMotifBonusDamageProfile
-    extra = 0
-    autocomplete_fields = ["damage_type"]
-    verbose_name = "Damage Profile (combat casts only)"
-    verbose_name_plural = "Damage Profiles (combat casts only)"
-
-
-class SignatureMotifBonusAppliedConditionInline(admin.TabularInline):
-    """Applied-condition payload rows for a SignatureMotifBonus.
-
-    Fully wired on both cast paths (combat + non-combat) — no caveat needed.
-    """
-
-    model = SignatureMotifBonusAppliedCondition
-    formset = OneRowPerFormSet
-    extra = 0
-    autocomplete_fields = ["condition"]
-
-
-@admin.register(SignatureMotifBonus)
-class SignatureMotifBonusAdmin(admin.ModelAdmin):
-    """Staff-authored, Motif-gated additive bonus signed onto a TECHNIQUE thread.
-
-    Payload rows below carry differing wiring status — see each inline's help text
-    before authoring: capability grants are inert (no cast seam yet); damage
-    profiles apply in combat casts only; applied conditions are fully wired.
-    """
-
-    list_display = [
-        "name",
-        "required_facet",
-        "required_resonance",
-        "flat_intensity_delta",
-        "min_crossing_level",
-        "creation_point_cost",
-    ]
-    list_filter = ["required_facet", "required_resonance", "min_crossing_level"]
-    search_fields = ["name", "narrative_snippet"]
-    autocomplete_fields = [
-        "required_facet",
-        "required_resonance",
-        "discovery_achievement",
-    ]
-    inlines = [
-        SignatureMotifBonusDamageProfileInline,
-        SignatureMotifBonusAppliedConditionInline,
-    ]
-
-
-# =============================================================================
-# Trait crossing admin (#1989)
-# =============================================================================
-
-
-@admin.register(CrossingOption)
-class CrossingOptionAdmin(admin.ModelAdmin):
-    """Admin for the authored crossing option catalog."""
-
-    list_display = (
-        "name",
-        "target_kind",
-        "resonance",
-        "crossing_level",
-        "is_default",
-    )
-    list_filter = ("target_kind", "is_default", "crossing_level")
-    search_fields = ("name", "description")
-    autocomplete_fields = (
-        "resonance",
-        "condition_template",
-        "discovery_achievement",
-        "codex_entry",
-    )
-
-
-@admin.register(CrossingChoice)
-class CrossingChoiceAdmin(admin.ModelAdmin):
-    """Read-only admin for trait crossing choice receipts (provenance audit)."""
-
-    list_display = ("thread", "crossing_level", "option", "chosen_at")
-    list_filter = ("crossing_level",)
-    readonly_fields = ("thread", "crossing_level", "option", "chosen_at")
-
-    def has_add_permission(self, request):  # noqa: ARG002
-        return False
-
-    def has_change_permission(self, request, obj=None):  # noqa: ARG002
-        return False
 
 
 # ---------------------------------------------------------------------------

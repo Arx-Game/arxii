@@ -62,8 +62,8 @@ from world.magic.factories import (
     FacetFactory,
     GiftFactory,
     GlimpseTagFactory,
-    SignatureMotifBonusFactory,
     TechniqueVariantFactory,
+    ThreadPerkFactory,
 )
 from world.magic.models import Affinity
 from world.mechanics.constants import STAT_CATEGORY_NAME
@@ -247,14 +247,14 @@ class WaitingSheetParityTest(FinalizationTestMixin, TestCase):
             name_override="Parity Early Flame",
             creation_point_cost=1,
         )
-        flourish = SignatureMotifBonusFactory(
+        flourish = ThreadPerkFactory(
             name="Parity Flourish",
-            required_resonance=self.resonance,
-            min_crossing_level=10,
+            resonance=self.resonance,
+            min_thread_level=10,
             creation_point_cost=1,
         )
-        SignatureMotifBonusFactory(
-            name="Parity Next Flourish", required_resonance=self.resonance, min_crossing_level=30
+        ThreadPerkFactory(
+            name="Parity Next Flourish", resonance=self.resonance, min_thread_level=30
         )
         # A Glimpse tag that nudges who the character is toward the Celestial.
         tone = GlimpseTagFactory(

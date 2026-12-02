@@ -11,8 +11,8 @@ if TYPE_CHECKING:
     from world.magic.models import (
         PriceComponentRequirement,
         Restriction,
-        SignatureMotifBonus,
         Technique,
+        ThreadPerk,
     )
     from world.magic.specialization.models import TechniqueVariant
 
@@ -34,7 +34,7 @@ class PersonalizationOptionSet:
     """What creation offers for one chosen technique at the draft's gift resonance."""
 
     technique: Technique
-    flourishes: list[SignatureMotifBonus] = field(default_factory=list)
+    flourishes: list[ThreadPerk] = field(default_factory=list)
     forms: list[TechniqueVariant] = field(default_factory=list)
     prices: list[Restriction] = field(default_factory=list)
     #: Each offered price's consumed components, keyed by price pk (one bulk read).

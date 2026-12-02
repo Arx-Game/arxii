@@ -32,8 +32,8 @@ from world.scenes.constants import InteractionMode
 from world.scenes.models import Interaction
 
 
-class SignatureCombatDamageE2ETests(TestCase):
-    """Differential: signed technique deals strictly more combat damage (#1728)."""
+class PerkCombatDamageE2ETests(TestCase):
+    """Differential: a technique with a held perk deals strictly more combat damage (#1728)."""
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -41,11 +41,11 @@ class SignatureCombatDamageE2ETests(TestCase):
             min_success_level=2, multiplier=Decimal("1.00"), label="Full"
         )
 
-    def _resolve_total_damage(self, *, sign_technique: bool) -> int:
+    def _resolve_total_damage(self, *, hold_perk: bool) -> int:
         """Build a fresh combat-cast fixture and return total opponent damage dealt.
 
         The technique carries its own TechniqueDamageProfile (base_damage=20, via
-        the EffectType base_power auto-seed). When ``sign_technique`` is True the
+        the EffectType base_power auto-seed). When ``hold_perk`` is True the
         caster's technique Thread holds a perk carrying its own ThreadPerkDamageProfile
         (base_damage=50) — the resolver should combine both profiles against the opponent.
         """
@@ -59,8 +59,8 @@ class SignatureCombatDamageE2ETests(TestCase):
         sheet = participant.character_sheet
         CharacterTechniqueFactory(character=sheet, technique=technique)
 
-        if sign_technique:
-            perk = ThreadPerkFactory(name="Combat Signature Perk")
+        if hold_perk:
+            perk = ThreadPerkFactory(name="Combat Damage Perk")
             ThreadPerkDamageProfileFactory(perk=perk, base_damage=50, minimum_success_level=1)
             thread = Thread.objects.create(
                 owner=sheet,
@@ -85,21 +85,21 @@ class SignatureCombatDamageE2ETests(TestCase):
         opponent.refresh_from_db()
         return sum(r.damage_dealt for r in result.damage_results)
 
-    def test_signed_technique_deals_signature_bonus_damage_in_combat(self) -> None:
+    def test_held_perk_deals_its_damage_profile_in_combat(self) -> None:
         """A held perk's ThreadPerkDamageProfile adds to combat damage."""
-        unsigned_damage = self._resolve_total_damage(sign_technique=False)
-        signed_damage = self._resolve_total_damage(sign_technique=True)
+        bare_damage = self._resolve_total_damage(hold_perk=False)
+        perk_damage = self._resolve_total_damage(hold_perk=True)
 
         self.assertGreater(
-            signed_damage,
-            unsigned_damage,
-            f"Expected signed damage ({signed_damage}) > unsigned damage "
-            f"({unsigned_damage}) — the perk's damage profile must "
+            perk_damage,
+            bare_damage,
+            f"Expected damage with the perk ({perk_damage}) > damage without it "
+            f"({bare_damage}) — the perk's damage profile must "
             "land alongside the technique's own.",
         )
 
 
-class SignatureCombatNarrationE2ETests(TestCase):
+class PerkCombatNarrationE2ETests(TestCase):
     """The combat OUTCOME narration surfaces a held perk's cosmetic clause.
 
     #1728, Task 3.
@@ -111,7 +111,7 @@ class SignatureCombatNarrationE2ETests(TestCase):
             min_success_level=2, multiplier=Decimal("1.00"), label="Full"
         )
 
-    def test_signed_technique_appends_signature_clause_to_combat_narration(self) -> None:
+    def test_held_perk_appends_its_clause_to_combat_narration(self) -> None:
         """A cast with a held perk has a combat OUTCOME broadcast that ends with "— <snippet>"."""
         from world.combat.services import _resolve_pc_action
 

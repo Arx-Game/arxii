@@ -2,12 +2,12 @@
 
 A player ties a staff-authored ``Facet`` (Wolf, Silk, Scythe) to one of their *claimed*
 resonances, writing the ``MotifResonanceAssociation`` row four readers already use: the
-facet gate on signature flourishes (``SignatureMotifBonus.qualifies_for``), the facet
-route for ritual offerings (``services/drift.py``), the cast-narration fallback and the
-sheet's Motif section. The sibling of ``services/motif_style.py``, with two differences
-the owner ruled (#5021): one facet may sit on several of a character's resonances (no
-move semantics), and a facet a signed flourish needs cannot be removed until that
-flourish is cleared. Binding and unbinding are free.
+facet gate on thread perks (``ThreadPerk.required_facet``, checked when a perk is bought),
+the facet route for ritual offerings (``services/drift.py``), the cast-narration fallback
+and the sheet's Motif section. The sibling of ``services/motif_style.py``, with two
+differences the owner ruled (#5021): one facet may sit on several of a character's
+resonances (no move semantics), and a facet a held perk needs cannot be removed until that
+perk is refunded. Binding and unbinding are free.
 """
 
 from __future__ import annotations

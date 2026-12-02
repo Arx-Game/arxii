@@ -3028,7 +3028,7 @@ class VowAddedEffectDamageProfile(
 ):
     """A damage component a ``VowAddedEffect`` deals when it fires (#4581).
 
-    Mirrors ``SignatureMotifBonusDamageProfile``: one row per damage type, plus
+    Mirrors ``ThreadPerkDamageProfile``: one row per damage type, plus
     at most one untyped row.
     """
 
