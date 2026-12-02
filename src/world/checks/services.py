@@ -1277,7 +1277,11 @@ def _calculate_aspect_bonus(
     """The aspect-match term for the character's most recent path, sized at ``level`` (#5093).
 
     Each matching aspect's weight product (``_aspect_match_weights``) is a share of one
-    level's width at ``level``, like a modifier's size fraction, rounded half up. The acting
+    level's width at ``level``, like a modifier's size fraction. The best match counts in
+    full, plus the average of the other matches (#4775, owner's rule of 2026-10-27), rounded
+    half up once: staff list every aspect that plausibly applies to a check, and a character
+    who matches several gets more than one match but never the sum of all. A match worth
+    nothing is not averaged in, and a weak extra match may lower the average. The acting
     side reads it at the roller's level, and the opposing side reads it at the defender's
     (``level_opposition``): one sizing for both. 0 below level 1 and on a database whose CHECK
     baselines are too few to give a width (fewer than two rows).
@@ -1289,7 +1293,13 @@ def _calculate_aspect_bonus(
     if len(table.levels) < _MIN_BASELINE_ROWS_FOR_WIDTH:
         return 0
     width = table.width(level)
-    return sum(round_half_up(weight * width) for weight in weights)
+    shares = sorted((weight * width for weight in weights if weight), reverse=True)
+    if not shares:
+        return 0
+    best, others = shares[0], shares[1:]
+    if others:
+        best += sum(others) / len(others)
+    return round_half_up(best)
 
 
 def _calculate_trait_points(

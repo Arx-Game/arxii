@@ -73,7 +73,9 @@ The checks app defines types of checks (Stealth, Diplomacy, Perception, etc.) an
    the replaced row or term adds nothing; with none it is the only stat at weight 1.0; with two
    or more it is ignored and a warning is logged. Skill rows and skill terms always count. Do
    not write a caller that assumes the override only touches a `CheckTypeTrait` row.
-2. Aspect bonus from PathAspect weights * CheckTypeAspect weights * character level
+2. Aspect bonus from PathAspect weights * CheckTypeAspect weights * one level's width at the
+   character's level. With several matching aspects the best counts in full plus the average
+   of the others, rounded half up once (#4775); a zero match is not averaged in.
 3. Level points (#2707, ADR-0166, #5093): `level_points(level)` = `CheckScaleConfig.level_share`
    x the CHECK baseline at the character's level, on EVERY check —
    a guaranteed term, additive with (not a replacement for) the aspect bonus above, which is
