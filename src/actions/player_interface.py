@@ -105,8 +105,11 @@ if TYPE_CHECKING:
     from world.areas.positioning.models import Position
     from world.character_sheets.models import CharacterSheet
     from world.combat.types import PassOption
+    from world.conditions.models import ConditionTemplate
     from world.consent.models import SocialConsentCategory
     from world.magic.models import CharacterAnima, Resonance, Technique
+    from world.magic.types.kindling import KindledResonance
+    from world.magic.types.techniques import CastResonanceOption
     from world.mechanics.types import AvailableAction
     from world.scenes.action_availability import AvailableEnhancement
 
@@ -120,6 +123,22 @@ _UNSET = object()
 
 # Action kwargs only server code may set (see ``dispatch_player_action``).
 SERVER_SUPPLIED_KWARGS = frozenset({"account"})
+
+
+def _route_world_interaction(
+    character: ObjectDB,
+    sheet: CharacterSheet | None,
+    ref: ActionRef,
+    ctx: RoundContext | None,
+) -> DispatchResult:
+    """Route a WORLD_INTERACTION ref (#2503): mint + resolve immediately.
+
+    In a fight with the declaration window open it is the round's declared action
+    instead (#4154): a combatant must not act outside the round.
+    """
+    if _is_open_combat_declaration(ctx):
+        return _declare_world_interaction(character, sheet, ref, ctx)  # type: ignore[arg-type] — a combat ctx exists only when a sheet resolved
+    return _dispatch_world_interaction(character, ref, ctx)
 
 
 def dispatch_player_action(
@@ -166,15 +185,10 @@ def dispatch_player_action(
     if ref.backend == ActionBackend.REGISTRY:
         return _dispatch_registry(character, ref, kwargs, ctx)
 
-    # WORLD_INTERACTION (#2503): bare-object affordance — mint + resolve immediately.
-    # In a fight with the declaration window open it is the round's declared action
-    # instead (#4154): a combatant must not act outside the round.
     if ref.backend in (ActionBackend.WORLD_INTERACTION, ActionBackend.CHALLENGE):
         _refuse_closed_combat_round(ctx)
     if ref.backend == ActionBackend.WORLD_INTERACTION:
-        if _is_open_combat_declaration(ctx):
-            return _declare_world_interaction(character, sheet, ref, ctx)  # type: ignore[arg-type] — a combat ctx exists only when a sheet resolved
-        return _dispatch_world_interaction(character, ref, ctx)
+        return _route_world_interaction(character, sheet, ref, ctx)
 
     # SCENE_ADAPTIVE: anti-spam gated, then immediate or declaration-deferred.
     if ref.backend == ActionBackend.SCENE_ADAPTIVE:
@@ -862,7 +876,6 @@ def _combat_actions(
         technique_performable,
     )
     from world.magic.services.cast_resonance_options import (  # noqa: PLC0415
-        cast_resonance_options,
         kindling_by_resonance,
     )
     from world.magic.services.magic_skills import cast_check_type  # noqa: PLC0415
@@ -937,28 +950,20 @@ def _combat_actions(
                 action_category=technique.action_category,
                 reach=technique.reach,
                 protective_flavor=protective_flavor,
-                reactive_anima_cost=(
-                    protective_template.reactive_anima_cost if protective_template else None
-                ),
+                reactive_anima_cost=_reactive_anima_cost(protective_template),
                 position_target_shape=position_target_shape(technique),
                 soulfray_warning=soulfray_warning,
                 available_fury_tiers=fury_tiers,
                 eligible_fury_resonances=eligible_fury_resonances,
                 # A Strike names no resonance, so a technique that enchants one is always worked
                 # in the default resonance and offers no options (#5231).
-                cast_resonance_options=(
-                    ()
-                    if technique.enchants_strike
-                    else tuple(
-                        cast_resonance_options(
-                            character,
-                            technique,
-                            sheet=sheet,
-                            kindling=kindling,
-                            alt_resonance=alt_resonance,
-                            lines_cache=lines_cache,
-                        )
-                    )
+                cast_resonance_options=_cast_resonance_option_tuple(
+                    character,
+                    technique,
+                    sheet=sheet,
+                    kindling=kindling,
+                    alt_resonance=alt_resonance,
+                    lines_cache=lines_cache,
                 ),
                 is_ultimate=technique.is_ultimate,
                 volatile_object_options=tuple(volatile_options.get(technique.pk, ())),
@@ -976,6 +981,43 @@ def _combat_actions(
         )
 
     return result
+
+
+def _reactive_anima_cost(protective_template: ConditionTemplate | None) -> int | None:
+    """The anima a guardian declaration's protective condition costs when it reacts, if any."""
+    return protective_template.reactive_anima_cost if protective_template else None
+
+
+def _cast_resonance_option_tuple(  # noqa: PLR0913 - the caller hands in what it reads once
+    character: ObjectDB,
+    technique: Technique,
+    *,
+    sheet: CharacterSheet,
+    kindling: dict[int, KindledResonance],
+    alt_resonance: Resonance | None | object,
+    lines_cache: dict,
+) -> tuple[CastResonanceOption, ...]:
+    """The resonances a cast may be worked in (#5231).
+
+    A Strike names no resonance, so a technique that enchants one is always worked in the
+    default resonance and offers no options.
+    """
+    from world.magic.services.cast_resonance_options import (  # noqa: PLC0415
+        cast_resonance_options,
+    )
+
+    if technique.enchants_strike:
+        return ()
+    return tuple(
+        cast_resonance_options(
+            character,
+            technique,
+            sheet=sheet,
+            kindling=kindling,
+            alt_resonance=alt_resonance,
+            lines_cache=lines_cache,
+        )
+    )
 
 
 def _enchant_damage_types(technique: Technique) -> tuple[str, ...]:

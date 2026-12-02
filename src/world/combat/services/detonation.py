@@ -488,6 +488,33 @@ def _apply_logged(effect: ConsequenceEffect, context: ResolutionContext) -> None
         )
 
 
+def _apply_to_each_caught(
+    effect: ConsequenceEffect,
+    obj: ObjectDB,  # noqa: OBJECTDB_PARAM - the volatile object can be any object
+    caught: list[CombatOpponent],
+    *,
+    setter: ObjectDB | None,  # noqa: OBJECTDB_PARAM - the setter's own body
+    participants: list[Persona] | None,
+) -> None:
+    """Apply one creature-aimed effect to each caught enemy.
+
+    A SELF effect has the enemy as its actor; a TARGET effect has the object (a push goes
+    away from the blast).
+    """
+    for opponent in caught:
+        enemy = opponent.objectdb
+        actor = enemy if effect.target == EffectTarget.SELF else obj
+        _apply_logged(
+            effect,
+            ResolutionContext(
+                character=actor,
+                target=enemy,
+                source_character=setter,
+                participants=participants,
+            ),
+        )
+
+
 def _apply_non_damage_effects(
     obj: ObjectDB,  # noqa: OBJECTDB_PARAM - the volatile object can be any object
     consequences: list[Consequence],
@@ -517,18 +544,7 @@ def _apply_non_damage_effects(
             if _is_spot_effect(effect):
                 _apply_logged(effect, spot_context)
                 continue
-            for opponent in caught:
-                enemy = opponent.objectdb
-                actor = enemy if effect.target == EffectTarget.SELF else obj
-                _apply_logged(
-                    effect,
-                    ResolutionContext(
-                        character=actor,
-                        target=enemy,
-                        source_character=setter,
-                        participants=participants,
-                    ),
-                )
+            _apply_to_each_caught(effect, obj, caught, setter=setter, participants=participants)
 
 
 def _damage_each_caught(  # noqa: PLR0913 - keyword-only trigger options

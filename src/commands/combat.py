@@ -1093,35 +1093,51 @@ class CmdDeclareTechnique(_CombatCommandMixin, DispatchCommand):
         # Check whether we're in a DECLARING combat round to decide how to
         # resolve the target name. Cache the participant for later helpers.
         participant = self._combat_participant_or_none()
-        if participant is not None:
-            self._participant = participant
-            # Use the technique's authored relationship to route target resolution.
-            technique = self._resolve_technique()
-            relationship = derive_target_relationship(technique)
-            try:
-                if relationship == ConditionTargetKind.ENEMY:
-                    opp_id = self._resolve_opponent_target_id()
-                    if opp_id is not None:
-                        kwargs["focused_opponent_target_id"] = opp_id
-                else:
-                    # ALLY or SELF: resolve as a CombatParticipant in this encounter.
-                    ally_id = self._resolve_ally_target_id(participant)
-                    if ally_id is not None:
-                        kwargs["focused_ally_target_id"] = ally_id
-            except NoSuchTargetError:
-                # No opponent by that name: it may name a volatile object (#4154), for an
-                # attack only. An ally or self technique keeps "No active ally named".
-                # An ambiguous name ("more than one opponent") is still reported as it was.
-                if relationship != ConditionTargetKind.ENEMY:
-                    raise
-                object_id = self._resolve_volatile_object_id()
-                if object_id is None:
-                    raise
-                kwargs["volatile_object_target_id"] = object_id
-        else:
+        if participant is None:
             persona_id = self._resolve_target_persona_id()
             if persona_id is not None:
                 kwargs["target_persona_id"] = persona_id
+            return
+        self._participant = participant
+        # Use the technique's authored relationship to route target resolution.
+        relationship = derive_target_relationship(self._resolve_technique())
+        try:
+            self._inject_combat_target_kwargs(kwargs, participant, relationship)
+        except NoSuchTargetError:
+            # No opponent by that name: it may name a volatile object (#4154), for an
+            # attack only. An ally or self technique keeps "No active ally named".
+            # An ambiguous name ("more than one opponent") is still reported as it was.
+            if relationship != ConditionTargetKind.ENEMY or not self._inject_volatile_object(
+                kwargs
+            ):
+                raise
+
+    def _inject_combat_target_kwargs(
+        self,
+        kwargs: dict[str, Any],
+        participant: CombatParticipant,
+        relationship: Any,
+    ) -> None:
+        """Resolve ``at <target>`` as an opponent (ENEMY) or an ally in the encounter."""
+        from world.magic.models.techniques import ConditionTargetKind  # noqa: PLC0415
+
+        if relationship == ConditionTargetKind.ENEMY:
+            opp_id = self._resolve_opponent_target_id()
+            if opp_id is not None:
+                kwargs["focused_opponent_target_id"] = opp_id
+            return
+        # ALLY or SELF: resolve as a CombatParticipant in this encounter.
+        ally_id = self._resolve_ally_target_id(participant)
+        if ally_id is not None:
+            kwargs["focused_ally_target_id"] = ally_id
+
+    def _inject_volatile_object(self, kwargs: dict[str, Any]) -> bool:
+        """Put the volatile object the target name names into *kwargs*; False when none."""
+        object_id = self._resolve_volatile_object_id()
+        if object_id is None:
+            return False
+        kwargs["volatile_object_target_id"] = object_id
+        return True
 
 
 class CmdClashCommit(_CombatCommandMixin, DispatchCommand):

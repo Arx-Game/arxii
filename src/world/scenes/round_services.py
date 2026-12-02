@@ -803,6 +803,24 @@ class ChallengeResolutionRequest:
     actor_label: str
 
 
+def _matching_available_action(
+    req: ChallengeResolutionRequest, available_actions: list[AvailableAction]
+) -> AvailableAction | None:
+    """The available action that matches the declared challenge and approach, prerequisites met."""
+    return next(
+        (
+            a
+            for a in available_actions
+            if (
+                a.challenge_instance_id == req.challenge_instance.pk
+                and a.approach_id == req.approach.pk
+                and a.prerequisite_met
+            )
+        ),
+        None,
+    )
+
+
 def resolve_challenge_declarations(
     requests: list[ChallengeResolutionRequest],
     *,
@@ -841,24 +859,12 @@ def resolve_challenge_declarations(
 
     outcomes: list[ChallengeResolutionResult] = []
     for req in requests:
-        if available is None:
-            available_actions = get_available_actions(
-                req.character, req.challenge_instance.location
-            )
-        else:
-            available_actions = available(req)
-        matching = next(
-            (
-                a
-                for a in available_actions
-                if (
-                    a.challenge_instance_id == req.challenge_instance.pk
-                    and a.approach_id == req.approach.pk
-                    and a.prerequisite_met
-                )
-            ),
-            None,
+        available_actions = (
+            get_available_actions(req.character, req.challenge_instance.location)
+            if available is None
+            else available(req)
         )
+        matching = _matching_available_action(req, available_actions)
         if matching is None:
             logger.warning(
                 "Skipping deferred challenge declaration for character %s "
