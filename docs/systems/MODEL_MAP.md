@@ -337,7 +337,6 @@
   - rewards <- achievements.AchievementReward
   - achievementrequirement_set <- progression.AchievementRequirement
   - aura_affinity_thresholds <- magic.AuraAffinityThreshold
-  - crossing_options <- magic.CrossingOption
 
 ### AchievementReward
 **Foreign Keys:**
@@ -2464,8 +2463,8 @@
   - gifts <- magic.Gift
   - techniques <- magic.Technique
   - codex_knowledge_requirements <- progression.CodexKnowledgeRequirement
-  - crossing_options <- magic.CrossingOption
   - ritual_grants <- magic.CodexEntryRitualGrant
+  - thread_perks <- magic.ThreadPerk
   - progression_milestones <- magic.MagicProgressionMilestone
   - species <- species.Species
   - mantle_level_gates <- items.MantleLevelDefinition
@@ -3432,14 +3431,14 @@
   - techniqueremovedcondition_applied <- magic.TechniqueRemovedCondition
   - auderemajorafaithvariantappliedcondition_applied <- magic.AudereMajoraFaithVariantAppliedCondition
   - magical_alteration <- magic.MagicalAlterationTemplate
-  - crossing_options <- magic.CrossingOption
+  - thread_perk <- magic.ThreadPerk
+  - threadperkappliedcondition_applied <- magic.ThreadPerkAppliedCondition
   - techniquevariantappliedcondition_applied <- magic.TechniqueVariantAppliedCondition
   - vowaddedeffectappliedcondition_applied <- covenants.VowAddedEffectAppliedCondition
   - vowaddedeffectremovedcondition_applied <- covenants.VowAddedEffectRemovedCondition
   - insight_entries <- covenants.InsightTableEntry
   - weakness_pool_entries <- covenants.WeaknessPoolEntry
   - resonance_alignment_tiers <- magic.ResonanceAlignmentBoonTier
-  - signaturemotifbonusappliedcondition_applied <- magic.SignatureMotifBonusAppliedCondition
   - techniquedraftappliedcondition_applied <- magic.TechniqueDraftAppliedCondition
   - techniquedraftremovedcondition_applied <- magic.TechniqueDraftRemovedCondition
   - threat_pool_entries <- combat.ThreatPoolEntry
@@ -3493,9 +3492,9 @@
   - weather_shelters <- weather.WeatherTypeShelter
   - techniquedamageprofile_damage_profiles <- magic.TechniqueDamageProfile
   - alteration_weaknesses <- magic.MagicalAlterationTemplate
+  - threadperkdamageprofile_damage_profiles <- magic.ThreadPerkDamageProfile
   - techniquevariantdamageprofile_damage_profiles <- magic.TechniqueVariantDamageProfile
   - vowaddedeffectdamageprofile_damage_profiles <- covenants.VowAddedEffectDamageProfile
-  - signaturemotifbonusdamageprofile_damage_profiles <- magic.SignatureMotifBonusDamageProfile
   - techniquedraftdamageprofile_damage_profiles <- magic.TechniqueDraftDamageProfile
   - thread_pull_resistances <- magic.ThreadPullEffect
   - threat_pool_entries <- combat.ThreatPoolEntry
@@ -3754,12 +3753,6 @@
   - sworn_as -> scenes.Persona [FK]
 **Pointed to by:**
   - granted_techniques <- magic.CharacterTechnique
-  - focus_picks <- covenants.CharacterVowFocusPick
-
-### CharacterVowFocusPick
-**Foreign Keys:**
-  - character_role -> covenants.CharacterCovenantRole [FK]
-  - pick -> covenants.VowFocusPick [FK]
 
 ### CombatStyle
 **Foreign Keys:**
@@ -3866,11 +3859,11 @@
   - granted_gifts -> magic.Gift [M2M]
   - granted_capabilities -> conditions.CapabilityType [M2M]
 **Pointed to by:**
+  - focus_picks <- magic.ThreadPerk
   - sub_roles <- covenants.CovenantRole
   - character_assignments <- covenants.CharacterCovenantRole
   - vow_stat_scalings <- covenants.VowStatScaling
   - technique_specialties <- covenants.CovenantRoleTechniqueSpecialty
-  - focus_picks <- covenants.VowFocusPick
   - combat_styles <- covenants.CombatStyle
   - gift_grants <- covenants.CovenantRoleGiftGrant
   - role_bonuses <- covenants.CovenantRoleBonus
@@ -3956,29 +3949,50 @@
 **Foreign Keys:**
   - written_by -> contributors.ContentContributor [FK] (nullable)
   - reviewed_by -> contributors.ContentContributor [FK] (nullable)
-  - covenant_role -> covenants.CovenantRole [FK]
+  - discovery_achievement -> achievements.Achievement [FK] (nullable)
+  - target_trait -> traits.Trait [FK] (nullable)
+  - target_technique -> magic.Technique [FK] (nullable)
+  - target_gift -> magic.Gift [FK] (nullable)
+  - target_facet -> magic.Facet [FK] (nullable)
+  - target_covenant_role -> covenants.CovenantRole [FK] (nullable)
+  - target_mantle -> items.Mantle [FK] (nullable)
+  - target_organization -> societies.Organization [FK] (nullable)
+  - target_relationship_type -> relationships.RelationshipType [FK] (nullable)
+  - former_relationship_type -> relationships.RelationshipType [FK] (nullable)
+  - resonance -> magic.Resonance [FK] (nullable)
+  - affinity -> magic.Affinity [FK] (nullable)
+  - required_facet -> magic.Facet [FK] (nullable)
+  - requires -> magic.ThreadPerk [FK] (nullable)
+  - condition_template -> conditions.ConditionTemplate [OneToOne] (nullable)
+  - codex_entry -> codex.CodexEntry [FK] (nullable)
 **Pointed to by:**
+  - traitrequirement_requirements <- progression.TraitRequirement
+  - levelrequirement_requirements <- progression.LevelRequirement
+  - classlevelrequirement_requirements <- progression.ClassLevelRequirement
+  - multiclassrequirement_requirements <- progression.MultiClassRequirement
+  - achievementrequirement_requirements <- progression.AchievementRequirement
+  - relationshiprequirement_requirements <- progression.RelationshipRequirement
+  - legendrequirement_requirements <- progression.LegendRequirement
+  - tierrequirement_requirements <- progression.TierRequirement
+  - itemrequirement_requirements <- progression.ItemRequirement
+  - majorgifttechniquerequirement_requirements <- progression.MajorGiftTechniqueRequirement
+  - giftheldrequirement_requirements <- progression.GiftHeldRequirement
+  - techniqueknownrequirement_requirements <- progression.TechniqueKnownRequirement
+  - codexknowledgerequirement_requirements <- progression.CodexKnowledgeRequirement
+  - required_by <- magic.ThreadPerk
+  - limits <- magic.ThreadPerkLimit
+  - holdings <- magic.ThreadPerkHolding
+  - damage_profiles <- magic.ThreadPerkDamageProfile
+  - condition_applications <- magic.ThreadPerkAppliedCondition
   - stat_scalings <- covenants.VowStatScaling
-  - limits <- covenants.VowFocusPickLimit
-  - character_choices <- covenants.CharacterVowFocusPick
   - situational_perks <- covenants.VowSituationalPerk
   - added_effects <- covenants.VowAddedEffect
-
-### VowFocusPickConfig
-**Foreign Keys:**
-  - updated_by -> evennia.AccountDB [FK] (nullable)
-
-### VowFocusPickLimit
-**Foreign Keys:**
-  - written_by -> contributors.ContentContributor [FK] (nullable)
-  - reviewed_by -> contributors.ContentContributor [FK] (nullable)
-  - pick -> covenants.VowFocusPick [FK]
 
 ### VowSituationalPerk
 **Foreign Keys:**
   - written_by -> contributors.ContentContributor [FK] (nullable)
   - reviewed_by -> contributors.ContentContributor [FK] (nullable)
-  - covenant_role -> covenants.CovenantRole [FK]
+  - covenant_role -> covenants.CovenantRole [FK] (nullable)
   - check_type -> checks.CheckType [FK] (nullable)
   - mission_category -> missions.MissionCategory [FK] (nullable)
   - mission_template -> missions.MissionTemplate [FK] (nullable)
@@ -4017,7 +4031,6 @@
 ### Service Functions
 - `active_court_pact_for(*, covenant: 'Covenant', servant_sheet: 'CharacterSheet') -> 'CourtPact | None' - Return the single active CourtPact for (covenant, servant_sheet), or None.`
 - `add_member(*, covenant: 'Covenant', character_sheet: 'CharacterSheet', role: 'CovenantRole', standing: 'str' = MembershipStanding.CORE, sworn_as: 'Persona | None' = None) -> 'CharacterCovenantRole' - Create a new active membership row. Atomic.`
-- `announce_open_vow_picks(membership: 'CharacterCovenantRole') -> 'None' - Tell a character who just took up a vow which pick levels are already open.`
 - `assert_initiator_can_induct(*, session: 'RitualSession') -> 'None' - Draft-time gate for INDUCTION rituals: the initiator must hold a can_invite`
 - `assign_covenant_role(*, character_sheet: 'CharacterSheet', covenant: 'Covenant', covenant_role: 'CovenantRole', rank: 'CovenantRank | None' = None, sworn_as: 'Persona | None' = None) -> 'CharacterCovenantRole' - Create a new active CharacterCovenantRole row. Atomic.`
 - `assign_rank(*, membership: 'CharacterCovenantRole', actor: 'CharacterCovenantRole', rank: 'CovenantRank') -> 'CharacterCovenantRole' - Assign a new rank to a member. Requires can_manage_ranks.`
@@ -5526,6 +5539,7 @@
 **Foreign Keys:**
   - item_instance -> items.ItemInstance [OneToOne]
 **Pointed to by:**
+  - thread_perks <- magic.ThreadPerk
   - anchored_threads <- magic.Thread
   - level_defs <- items.MantleLevelDefinition
   - clearances <- items.MantleLevelClearance
@@ -6192,6 +6206,7 @@
   - pending_alteration_origins <- magic.PendingAlteration
   - aura_shares <- magic.CharacterAuraShare
   - glimpse_tags <- magic.GlimpseTag
+  - thread_perks <- magic.ThreadPerk
   - kindling_situations <- magic.KindlingSituation
   - interactions_as_source <- magic.AffinityInteraction
   - interactions_as_environment <- magic.AffinityInteraction
@@ -6405,20 +6420,6 @@
   - creature_template -> combat.CreatureTemplate [FK]
   - substance -> magic.Substance [FK]
 
-### CrossingChoice
-**Foreign Keys:**
-  - thread -> magic.Thread [FK]
-  - option -> magic.CrossingOption [FK]
-
-### CrossingOption
-**Foreign Keys:**
-  - resonance -> magic.Resonance [FK]
-  - condition_template -> conditions.ConditionTemplate [FK]
-  - discovery_achievement -> achievements.Achievement [FK] (nullable)
-  - codex_entry -> codex.CodexEntry [FK] (nullable)
-**Pointed to by:**
-  - choices <- magic.CrossingChoice
-
 ### DistinctionResonanceGrant
 **Foreign Keys:**
   - distinction -> distinctions.Distinction [FK]
@@ -6509,10 +6510,11 @@
   - reviewed_by -> contributors.ContentContributor [FK] (nullable)
 **Pointed to by:**
   - conditionmodifiereffect_amount_inputs <- conditions.ConditionModifierEffect
+  - thread_perks <- magic.ThreadPerk
+  - thread_perks_requiring <- magic.ThreadPerk
   - aliases <- magic.FacetAlias
   - effect_bonuses <- magic.FacetEffectBonus
   - motif_usages <- magic.MotifResonanceAssociation
-  - signature_bonuses <- magic.SignatureMotifBonus
   - anchored_threads <- magic.Thread
   - distinctioneffect_amount_inputs <- distinctions.DistinctionEffect
   - inherent_on_templates <- items.ItemTemplate
@@ -6591,6 +6593,7 @@
   - gift_unlocks <- magic.GiftUnlock
   - path_grants <- magic.PathGiftGrant
   - tradition_grants <- magic.TraditionGiftGrant
+  - thread_perks <- magic.ThreadPerk
   - granted_by_roles <- covenants.CovenantRole
   - role_grants <- covenants.CovenantRoleGiftGrant
   - vow_added_effects <- covenants.VowAddedEffect
@@ -6780,10 +6783,6 @@
 **Foreign Keys:**
   - character_sheet -> character_sheets.CharacterSheet [FK]
 
-### PendingCrossingOffer
-**Foreign Keys:**
-  - thread -> magic.Thread [FK]
-
 ### PendingEntryFlourishOffer
 **Foreign Keys:**
   - character_sheet -> character_sheets.CharacterSheet [FK]
@@ -6941,7 +6940,6 @@
   - pending_alteration_origins <- magic.PendingAlteration
   - character_resonances <- magic.CharacterResonance
   - pull_burn_parts <- magic.PullBurnPart
-  - crossing_options <- magic.CrossingOption
   - dramatic_moment_types <- magic.DramaticMomentType
   - drift_conversion_caps <- magic.DriftConversionCap
   - poseendorsement_set <- magic.PoseEndorsement
@@ -6956,6 +6954,7 @@
   - distinction_grants <- magic.DistinctionResonanceGrant
   - distinction_rank_thresholds <- magic.DistinctionResonanceRankThreshold
   - impulses_shown <- magic.ImpulseShown
+  - thread_perks <- magic.ThreadPerk
   - techniquevariant_subrole <- magic.TechniqueVariant
   - covenantrole_subrole <- covenants.CovenantRole
   - kindling_situations <- magic.KindlingSituation
@@ -6965,7 +6964,6 @@
   - reflections <- magic.Reflection
   - imbuing_prose <- magic.ImbuingProseTemplate
   - sanctums <- magic.SanctumDetails
-  - signature_bonuses <- magic.SignatureMotifBonus
   - sineating_pending_offers <- magic.SineatingPendingOffer
   - pending_stage_advance_offers <- magic.PendingStageAdvanceOffer
   - sineatings <- magic.Sineating
@@ -7193,25 +7191,6 @@
   - resonance_grants <- magic.ResonanceGrant
   - reflections <- magic.Reflection
 
-### SignatureMotifBonus
-**Foreign Keys:**
-  - discovery_achievement -> achievements.Achievement [FK] (nullable)
-  - required_facet -> magic.Facet [FK] (nullable)
-  - required_resonance -> magic.Resonance [FK] (nullable)
-**Pointed to by:**
-  - damage_profiles <- magic.SignatureMotifBonusDamageProfile
-  - condition_applications <- magic.SignatureMotifBonusAppliedCondition
-
-### SignatureMotifBonusAppliedCondition
-**Foreign Keys:**
-  - condition -> conditions.ConditionTemplate [FK]
-  - signature_bonus -> magic.SignatureMotifBonus [FK]
-
-### SignatureMotifBonusDamageProfile
-**Foreign Keys:**
-  - damage_type -> conditions.DamageType [FK] (nullable)
-  - signature_bonus -> magic.SignatureMotifBonus [FK]
-
 ### Sineating
 **Foreign Keys:**
   - sinner_sheet -> character_sheets.CharacterSheet [FK]
@@ -7349,6 +7328,7 @@
   - granted_by_path_gifts <- magic.PathGiftGrant
   - ultimate_for_path_gifts <- magic.PathGiftGrant
   - granted_by_tradition_gifts <- magic.TraditionGiftGrant
+  - thread_perks <- magic.ThreadPerk
   - variants <- magic.TechniqueVariant
   - vow_added_effects <- covenants.VowAddedEffect
   - manifest_options <- magic.TechniqueManifestOption
@@ -7544,11 +7524,9 @@
   - target_mantle -> items.Mantle [FK] (nullable)
   - target_sanctum_details -> magic.SanctumDetails [FK] (nullable)
   - target_organization -> societies.Organization [FK] (nullable)
-  - signature_bonus -> magic.SignatureMotifBonus [FK] (nullable)
 **Pointed to by:**
   - treatment_attempts <- conditions.TreatmentAttempt
-  - crossing_choices <- magic.CrossingChoice
-  - pending_crossing_offers <- magic.PendingCrossingOffer
+  - perk_holdings <- magic.ThreadPerkHolding
   - resonance_rows <- magic.ThreadResonance
   - level_unlocks <- magic.ThreadLevelUnlock
   - combat_pulls <- combat.CombatPull
@@ -7576,6 +7554,74 @@
 ### ThreadLevelUnlock
 **Foreign Keys:**
   - thread -> magic.Thread [FK]
+
+### ThreadPerk
+**Foreign Keys:**
+  - written_by -> contributors.ContentContributor [FK] (nullable)
+  - reviewed_by -> contributors.ContentContributor [FK] (nullable)
+  - discovery_achievement -> achievements.Achievement [FK] (nullable)
+  - target_trait -> traits.Trait [FK] (nullable)
+  - target_technique -> magic.Technique [FK] (nullable)
+  - target_gift -> magic.Gift [FK] (nullable)
+  - target_facet -> magic.Facet [FK] (nullable)
+  - target_covenant_role -> covenants.CovenantRole [FK] (nullable)
+  - target_mantle -> items.Mantle [FK] (nullable)
+  - target_organization -> societies.Organization [FK] (nullable)
+  - target_relationship_type -> relationships.RelationshipType [FK] (nullable)
+  - former_relationship_type -> relationships.RelationshipType [FK] (nullable)
+  - resonance -> magic.Resonance [FK] (nullable)
+  - affinity -> magic.Affinity [FK] (nullable)
+  - required_facet -> magic.Facet [FK] (nullable)
+  - requires -> magic.ThreadPerk [FK] (nullable)
+  - condition_template -> conditions.ConditionTemplate [OneToOne] (nullable)
+  - codex_entry -> codex.CodexEntry [FK] (nullable)
+**Pointed to by:**
+  - traitrequirement_requirements <- progression.TraitRequirement
+  - levelrequirement_requirements <- progression.LevelRequirement
+  - classlevelrequirement_requirements <- progression.ClassLevelRequirement
+  - multiclassrequirement_requirements <- progression.MultiClassRequirement
+  - achievementrequirement_requirements <- progression.AchievementRequirement
+  - relationshiprequirement_requirements <- progression.RelationshipRequirement
+  - legendrequirement_requirements <- progression.LegendRequirement
+  - tierrequirement_requirements <- progression.TierRequirement
+  - itemrequirement_requirements <- progression.ItemRequirement
+  - majorgifttechniquerequirement_requirements <- progression.MajorGiftTechniqueRequirement
+  - giftheldrequirement_requirements <- progression.GiftHeldRequirement
+  - techniqueknownrequirement_requirements <- progression.TechniqueKnownRequirement
+  - codexknowledgerequirement_requirements <- progression.CodexKnowledgeRequirement
+  - required_by <- magic.ThreadPerk
+  - limits <- magic.ThreadPerkLimit
+  - holdings <- magic.ThreadPerkHolding
+  - damage_profiles <- magic.ThreadPerkDamageProfile
+  - condition_applications <- magic.ThreadPerkAppliedCondition
+  - stat_scalings <- covenants.VowStatScaling
+  - situational_perks <- covenants.VowSituationalPerk
+  - added_effects <- covenants.VowAddedEffect
+
+### ThreadPerkAppliedCondition
+**Foreign Keys:**
+  - condition -> conditions.ConditionTemplate [FK]
+  - perk -> magic.ThreadPerk [FK]
+
+### ThreadPerkConfig
+**Foreign Keys:**
+  - updated_by -> evennia.AccountDB [FK] (nullable)
+
+### ThreadPerkDamageProfile
+**Foreign Keys:**
+  - damage_type -> conditions.DamageType [FK] (nullable)
+  - perk -> magic.ThreadPerk [FK]
+
+### ThreadPerkHolding
+**Foreign Keys:**
+  - thread -> magic.Thread [FK]
+  - perk -> magic.ThreadPerk [FK]
+
+### ThreadPerkLimit
+**Foreign Keys:**
+  - written_by -> contributors.ContentContributor [FK] (nullable)
+  - reviewed_by -> contributors.ContentContributor [FK] (nullable)
+  - perk -> magic.ThreadPerk [FK]
 
 ### ThreadPullCost
 
@@ -8035,9 +8081,7 @@
 - `modifier_rank_sizes_prefetch() -> 'Prefetch' - The prefetch a read of ``CharacterModifier`` rows uses for their effects' rank sizes.`
 - `motif_coherence_bonus(sheet: 'object', resonance_id: 'int') -> 'int' - Per-resonance fashion-coherence bonus from worn styles bound to the character's Motif.`
 - `passive_facet_bonuses(sheet: 'object', target: 'ModifierTarget') -> 'int' - Sum tier-0 FLAT_BONUS contributions from equipped item facets (Spec D §5.2).`
-- `passive_facet_crossing_bonuses(sheet: 'object', target: 'ModifierTarget') -> 'int' - Sum ConditionModifierEffect from FACET thread crossing choices (wear-gated).`
 - `passive_mantle_bonuses(sheet: 'object', target: 'ModifierTarget') -> 'int' - Sum tier-0 FLAT_BONUS contributions from attuned mantle threads (Spec D §5.2).`
-- `passive_mantle_crossing_bonuses(sheet: 'object', target: 'ModifierTarget') -> 'int' - Sum ConditionModifierEffect from MANTLE thread crossing choices (always-on).`
 - `passive_motif_style_bonuses(sheet: 'object', target: 'ModifierTarget') -> 'int' - Coherence bonus for ``target``'s resonance (Spec D §5.3). Thin wrapper over`
 - `power_flat_bonus_for_resonance(sheet: 'object', resonance_id: 'int | None', *, scoped_only: 'bool' = False) -> 'int' - Sum POWER-category flat modifiers (distinctions) applicable to ``resonance_id``.`
 - `prerequisites_met(prereqs: 'Iterable[Prerequisite]', caster: 'ObjectDB', target: 'ObjectDB') -> 'bool' - True if target satisfies every one of prereqs (all() semantics; empty = True).`
@@ -8901,6 +8945,7 @@
   - thread_crossing_threshold -> magic.ThreadCrossingThreshold [FK] (nullable)
   - path -> classes.Path [FK] (nullable)
   - technique -> magic.Technique [FK] (nullable)
+  - thread_perk -> magic.ThreadPerk [FK] (nullable)
   - achievement -> achievements.Achievement [FK]
 
 ### CharacterPathHistory
@@ -8937,6 +8982,7 @@
   - thread_crossing_threshold -> magic.ThreadCrossingThreshold [FK] (nullable)
   - path -> classes.Path [FK] (nullable)
   - technique -> magic.Technique [FK] (nullable)
+  - thread_perk -> magic.ThreadPerk [FK] (nullable)
   - character_class -> classes.CharacterClass [FK]
 
 ### ClassLevelUnlock
@@ -8968,6 +9014,7 @@
   - thread_crossing_threshold -> magic.ThreadCrossingThreshold [FK] (nullable)
   - path -> classes.Path [FK] (nullable)
   - technique -> magic.Technique [FK] (nullable)
+  - thread_perk -> magic.ThreadPerk [FK] (nullable)
   - codex_entry -> codex.CodexEntry [FK]
 
 ### CohortEnrollment
@@ -9015,6 +9062,7 @@
   - thread_crossing_threshold -> magic.ThreadCrossingThreshold [FK] (nullable)
   - path -> classes.Path [FK] (nullable)
   - technique -> magic.Technique [FK] (nullable)
+  - thread_perk -> magic.ThreadPerk [FK] (nullable)
   - gift -> magic.Gift [FK] (nullable)
 
 ### ItemRequirement
@@ -9023,6 +9071,7 @@
   - thread_crossing_threshold -> magic.ThreadCrossingThreshold [FK] (nullable)
   - path -> classes.Path [FK] (nullable)
   - technique -> magic.Technique [FK] (nullable)
+  - thread_perk -> magic.ThreadPerk [FK] (nullable)
   - item_template -> items.ItemTemplate [FK] (nullable)
   - min_touchstone_tier -> magic.ResonanceTier [FK] (nullable)
   - min_quality_tier -> items.QualityTier [FK] (nullable)
@@ -9055,6 +9104,7 @@
   - thread_crossing_threshold -> magic.ThreadCrossingThreshold [FK] (nullable)
   - path -> classes.Path [FK] (nullable)
   - technique -> magic.Technique [FK] (nullable)
+  - thread_perk -> magic.ThreadPerk [FK] (nullable)
 
 ### LevelRequirement
 **Foreign Keys:**
@@ -9062,6 +9112,7 @@
   - thread_crossing_threshold -> magic.ThreadCrossingThreshold [FK] (nullable)
   - path -> classes.Path [FK] (nullable)
   - technique -> magic.Technique [FK] (nullable)
+  - thread_perk -> magic.ThreadPerk [FK] (nullable)
 
 ### LevelStatPointSpend
 **Foreign Keys:**
@@ -9074,6 +9125,7 @@
   - thread_crossing_threshold -> magic.ThreadCrossingThreshold [FK] (nullable)
   - path -> classes.Path [FK] (nullable)
   - technique -> magic.Technique [FK] (nullable)
+  - thread_perk -> magic.ThreadPerk [FK] (nullable)
   - gift -> magic.Gift [FK] (nullable)
 
 ### MaturationSpend
@@ -9094,6 +9146,7 @@
   - thread_crossing_threshold -> magic.ThreadCrossingThreshold [FK] (nullable)
   - path -> classes.Path [FK] (nullable)
   - technique -> magic.Technique [FK] (nullable)
+  - thread_perk -> magic.ThreadPerk [FK] (nullable)
   - required_classes -> classes.CharacterClass [M2M]
 **Pointed to by:**
   - class_levels <- progression.MultiClassLevel
@@ -9127,6 +9180,7 @@
   - thread_crossing_threshold -> magic.ThreadCrossingThreshold [FK] (nullable)
   - path -> classes.Path [FK] (nullable)
   - technique -> magic.Technique [FK] (nullable)
+  - thread_perk -> magic.ThreadPerk [FK] (nullable)
   - required_type -> relationships.RelationshipType [FK] (nullable)
 
 ### TechniqueKnownRequirement
@@ -9135,6 +9189,7 @@
   - thread_crossing_threshold -> magic.ThreadCrossingThreshold [FK] (nullable)
   - path -> classes.Path [FK] (nullable)
   - technique -> magic.Technique [FK] (nullable)
+  - thread_perk -> magic.ThreadPerk [FK] (nullable)
   - required_technique -> magic.Technique [FK]
 
 ### TierRequirement
@@ -9143,6 +9198,7 @@
   - thread_crossing_threshold -> magic.ThreadCrossingThreshold [FK] (nullable)
   - path -> classes.Path [FK] (nullable)
   - technique -> magic.Technique [FK] (nullable)
+  - thread_perk -> magic.ThreadPerk [FK] (nullable)
 
 ### TraitRatingUnlock
 **Foreign Keys:**
@@ -9154,6 +9210,7 @@
   - thread_crossing_threshold -> magic.ThreadCrossingThreshold [FK] (nullable)
   - path -> classes.Path [FK] (nullable)
   - technique -> magic.Technique [FK] (nullable)
+  - thread_perk -> magic.ThreadPerk [FK] (nullable)
   - trait -> traits.Trait [FK]
 
 ### TraitXPCost
@@ -9443,6 +9500,8 @@
   - reviewed_by -> contributors.ContentContributor [FK] (nullable)
   - counterpart -> relationships.RelationshipType [FK] (nullable)
 **Pointed to by:**
+  - thread_perks <- magic.ThreadPerk
+  - thread_perks_formerly <- magic.ThreadPerk
   - thread_weaving_unlocks <- magic.ThreadWeavingUnlock
   - counterpart_of <- relationships.RelationshipType
   - labels <- relationships.RelationshipLabel
@@ -10616,6 +10675,7 @@
   - xp_costs <- progression.TraitXPCost
   - rating_unlocks <- progression.TraitRatingUnlock
   - trait_requirements <- progression.TraitRequirement
+  - thread_perks <- magic.ThreadPerk
   - combat_style <- covenants.CombatStyle
   - magic_activity_rows <- magic.MagicActivitySkill
   - anchored_threads <- magic.Thread
@@ -11206,6 +11266,7 @@
   - betrothals_as_senior <- societies.Betrothal
   - betrothals_as_junior <- societies.Betrothal
   - durance_cohorts <- progression.DuranceCohort
+  - thread_perks <- magic.ThreadPerk
   - covenant <- covenants.Covenant
   - ritualsessionreference_set <- magic.RitualSessionReference
   - anchored_threads <- magic.Thread
@@ -12363,6 +12424,7 @@
   - xp_costs <- progression.TraitXPCost
   - rating_unlocks <- progression.TraitRatingUnlock
   - trait_requirements <- progression.TraitRequirement
+  - thread_perks <- magic.ThreadPerk
   - combat_style <- covenants.CombatStyle
   - magic_activity_rows <- magic.MagicActivitySkill
   - anchored_threads <- magic.Thread
