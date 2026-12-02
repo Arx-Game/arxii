@@ -7,8 +7,13 @@ A failure to deliver never breaks resolution.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass
 import logging
 from typing import TYPE_CHECKING
+import uuid
 
 from django.db import transaction
 
@@ -22,6 +27,9 @@ logger = logging.getLogger(__name__)
 _WHEEL_SCALE = 1000
 _D100_TO_WHEEL = _WHEEL_SCALE // 100
 
+# The response header that lists the wheels a request sent to its own account.
+WHEELS_HEADER = "X-Wheels"
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
@@ -32,6 +40,60 @@ if TYPE_CHECKING:
     from world.checks.types import CheckResult
     from world.scenes.models import Interaction, Persona
     from world.traits.models import CheckOutcome
+
+
+@dataclass(frozen=True)
+class SentWheel:
+    """A wheel sent to the account that made a request: its ``roll_id`` and the id of the feed
+    row it decides (``interaction_id``, None when the roll has no row)."""
+
+    roll_id: str
+    interaction_id: int | None
+
+
+@dataclass
+class _WheelCollector:
+    account_id: int
+    sent: list[SentWheel]
+
+
+_collector: ContextVar[_WheelCollector | None] = ContextVar("wheel_collector", default=None)
+
+
+@contextmanager
+def collecting_wheels(account_id: int) -> Iterator[list[SentWheel]]:
+    """Collect the wheels sent to ``account_id``'s characters while the block runs.
+
+    A request's wheel reaches the page on the websocket and its response on HTTP, and the two
+    can arrive in either order. The request's middleware wraps the view in this block and
+    lists what was collected in the response, so the page knows which wheels it is waiting
+    for.
+    """
+    collector = _WheelCollector(account_id=account_id, sent=[])
+    token = _collector.set(collector)
+    try:
+        yield collector.sent
+    finally:
+        _collector.reset(token)
+
+
+def format_wheels_header(wheels: Sequence[SentWheel]) -> str:
+    """The ``X-Wheels`` header value: ``roll_id:interaction_id`` pairs joined by commas, the
+    row id empty when the roll has none."""
+    return ",".join(
+        f"{wheel.roll_id}:{'' if wheel.interaction_id is None else wheel.interaction_id}"
+        for wheel in wheels
+    )
+
+
+def _note_sent(recipient: ObjectDB, payload: dict) -> None:  # noqa: OBJECTDB_PARAM - any recipient
+    """Record ``payload`` when it went to the account the running request collects for."""
+    collector = _collector.get()
+    if collector is None or recipient.db_account_id != collector.account_id:
+        return
+    collector.sent.append(
+        SentWheel(roll_id=payload["roll_id"], interaction_id=payload["interaction_id"])
+    )
 
 
 def should_spin(
@@ -267,6 +329,7 @@ def build_wheel_payload(  # noqa: PLR0913 - the wheel's fields are explicit
     check_name, word, rank_gap = result_head_parts(check_result)
     return {
         "title": title,
+        "roll_id": uuid.uuid4().hex,
         "interaction_id": None if interaction is None else interaction.pk,
         "roller_persona_id": None if roller is None else roller.pk,
         "roller_name": "" if roller is None else str(roller.name),
@@ -369,5 +432,6 @@ def deliver_wheel(  # noqa: PLR0913 - the wheel's sources are explicit keywords
             if recipient.pk != roller.pk and recipient.db_account_id in hiding:
                 continue
             recipient.msg(roulette_result=((), payload))
+            _note_sent(recipient, payload)
 
     transaction.on_commit(_send, robust=True)
