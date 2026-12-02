@@ -11,10 +11,10 @@ Tradition teaches, and none of them with no Tradition (#5326, ``tradition_teachi
 
 The Path's skill starts at ``PATH_SKILL_START`` (#5394): "The Path skill starts at 10,
 they can raise it higher if they wish" (owner, 2026-12-01). ``path_skill`` names that
-skill, the active skill of the draft Path's casting style, which is the skill the
-character's magic check adds. ``draft_data["magic_skills"]`` still holds only the pool
-points spent, so ``magic_skill_ratings`` is the one place the start and the spend are
-added: finalize writes it and the waiting sheet shows it.
+skill for a draft: the magic skill of its Path
+(``world.magic.services.magic_skills.path_magic_skill``). ``draft_data["magic_skills"]``
+still holds only the pool points spent, so ``magic_skill_ratings`` is the one place the
+start and the spend are added: finalize writes it and the waiting sheet shows it.
 
 ``reconcile_magic_training`` keeps a draft's style and allocation consistent when its
 Tradition, style or Path changes: a style the Tradition does not teach is cleared, points
@@ -30,12 +30,12 @@ from typing import TYPE_CHECKING
 from django.db.models import Q
 
 from world.character_creation.constants import PATH_SKILL_START
+from world.magic.services.magic_skills import magic_category_skills, path_magic_skill
 
 if TYPE_CHECKING:
     from django.db.models import QuerySet
 
     from world.character_creation.models import CharacterDraft
-    from world.classes.models import Path
     from world.covenants.models import CombatStyle
     from world.skills.models import Skill
 
@@ -47,7 +47,6 @@ def training_skills(draft: CharacterDraft) -> QuerySet[Skill]:
     Tradition does not teach. A draft with no Tradition is offered none of the affinity
     skills (#5326).
     """
-    from world.magic.services.magic_skills import magic_category_skills  # noqa: PLC0415
     from world.magic.services.tradition_teaching import (  # noqa: PLC0415
         taught_affinity_skill_filter,
     )
@@ -62,22 +61,12 @@ def training_skills(draft: CharacterDraft) -> QuerySet[Skill]:
     )
 
 
-def path_magic_skill(path: Path | None) -> Skill | None:
-    """The skill ``path`` gives a magic check, or None.
-
-    It is the active skill of the Path's casting style (``Path.style.skill``, ADR-5002).
-    None when there is no Path, the Path has no style, the style names no skill or the
-    skill is inactive. The Path card, the training pool and the sheet's magic check line
-    all read it here.
-    """
-    if path is None or path.style_id is None:
-        return None
-    skill = path.style.skill
-    return skill if skill is not None and skill.is_active else None
-
-
 def path_skill(draft: CharacterDraft) -> Skill | None:
-    """The skill the draft's Path gives its magic check, or None (``path_magic_skill``)."""
+    """The magic skill of the draft's Path, or None.
+
+    The rule lives in ``world.magic.services.magic_skills.path_magic_skill``: the active
+    skill of the Path's casting style.
+    """
     return path_magic_skill(draft.selected_path)
 
 

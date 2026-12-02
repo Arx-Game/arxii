@@ -65,6 +65,24 @@ def activity_skill_terms(activity: MagicActivity) -> tuple[ExtraTraitTerm, ...]:
     return tuple(ExtraTraitTerm(trait=row.skill, weight=row.weight) for row in rows)
 
 
+def path_magic_skill(path: Path | None) -> Skill | None:
+    """The magic skill of ``path``: the active skill of its casting style, or None (#5394).
+
+    The one home for "the magic skill of a Path" (``Path.style.skill``, ADR-5002). None
+    when there is no Path, the Path has no style, the style names no skill or the skill is
+    inactive. The Path card, the creation training pool (which starts this skill at 10)
+    and the sheet's magic check line all read it here.
+
+    This is the Path's own skill and takes no technique. What one technique adds to its
+    magic check can differ, because the technique's own skill and its Gift's own style
+    come first (:func:`technique_skill_term_for_path`).
+    """
+    if path is None or path.style_id is None:
+        return None
+    skill = path.style.skill
+    return skill if skill is not None and skill.is_active else None
+
+
 def _skill_for_path(technique: Technique, path: Path | None) -> Skill | None:
     """The skill a technique adds for a caster whose current Path is ``path``.
 

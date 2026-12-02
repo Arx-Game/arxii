@@ -22,7 +22,6 @@ from evennia.objects.models import ObjectDB
 from rest_framework import serializers
 from rest_framework.request import Request
 
-from world.character_creation.magic_training import path_magic_skill
 from world.character_sheets.models import (
     CharacterSheet,
     Gender,
@@ -139,6 +138,7 @@ from world.magic.models import (
 )
 from world.magic.models.aura import share_lead_key
 from world.magic.services.glimpse import player_can_finish_glimpse
+from world.magic.services.magic_skills import path_magic_skill
 from world.magic.services.technique_effects import technique_payload_prefetches
 from world.magic.services.technique_forms import (
     available_technique_forms,
