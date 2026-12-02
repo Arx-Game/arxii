@@ -373,6 +373,10 @@ class PlayerAction:
     # property and its reach covers the object's spot. The picker sends the chosen
     # ``object_id`` back as ``volatile_object_target_id``. Empty for any other action.
     volatile_object_options: tuple[VolatileCastTarget, ...] = ()
+    # #4154: the object a challenge or world-interaction action is aimed at (an ObjectDB pk), so
+    # the combat screen can tell a "Set off" action from any other by the volatile object it
+    # names, whichever backend carries it. None for any action with no object.
+    target_object_id: int | None = None
 
     # #4098: a readied Audere ultimate (only ever a COMBAT action)
     is_ultimate: bool = False

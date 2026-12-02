@@ -234,6 +234,7 @@ class PlayerActionSerializer(serializers.Serializer):
     cast_resonance_options = CastResonanceOptionSerializer(many=True, read_only=True)
     cast_preview = CastPreviewSerializer(read_only=True, allow_null=True)
     volatile_object_options = VolatileObjectOptionSerializer(many=True, read_only=True)
+    target_object_id = serializers.IntegerField(read_only=True, allow_null=True)
     is_ultimate = serializers.BooleanField(read_only=True)
     enchants_strike = serializers.BooleanField(read_only=True)
     enchant_damage_types = serializers.ListField(child=serializers.CharField(), read_only=True)

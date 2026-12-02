@@ -763,3 +763,75 @@ class AnAmbiguousNameIsStillReported(_FireballAtTheOil):
 
         self.assertIn("More than one opponent named 'Hunter'", told)
         self.assertFalse(CombatRoundAction.objects.filter(participant=self.ysmay_in_fight))
+
+
+@override_settings(SEED_SAMPLE_CONTENT=True)
+class TheCombatScreenListsTheOil(_FireballAtTheOil):
+    """What the encounter payload tells the "Set off" rows (the combat screen reads it)."""
+
+    def encounter_payload(self) -> dict:
+        response = self.api(self.account_of(self.ysmay)).get(f"/api/combat/{self.encounter.pk}/")
+        self.assertEqual(response.status_code, 200)
+        return response.data
+
+    def oil_entry(self) -> dict:
+        (entry,) = [
+            o for o in self.encounter_payload()["volatile_objects"] if o["id"] == self.oil.pk
+        ]
+        return entry
+
+    def test_the_oil_names_the_enemies_it_would_catch_and_its_description(self) -> None:
+        self.volatile.description = "Slick lamp oil, pooled across the boards."
+        self.volatile.save(update_fields=["description"])
+
+        entry = self.oil_entry()
+
+        with self.subTest("only the active enemy at the spot is named"):
+            self.assertEqual(entry["caught_names"], ["Hunter"])
+        with self.subTest("the property's short description rides along"):
+            self.assertEqual(entry["description"], "Slick lamp oil, pooled across the boards.")
+        with self.subTest("it still says where it is"):
+            self.assertEqual(entry["position_name"], "Landing")
+
+    def test_nobody_is_named_when_no_enemy_stands_at_the_spot(self) -> None:
+        place_in_position(self.hunter.objectdb, self.street)
+
+        self.assertEqual(self.oil_entry()["caught_names"], [])
+
+    def test_a_declared_cast_at_the_oil_shows_the_oil_on_the_round_action(self) -> None:
+        self.cast_at_the_oil()
+
+        (declared,) = [
+            a
+            for a in self.encounter_payload()["current_round_actions"]
+            if a["participant"] == self.ysmay_in_fight.pk
+        ]
+
+        self.assertEqual(declared["volatile_object_target"], self.oil.pk)
+
+
+@override_settings(SEED_SAMPLE_CONTENT=True)
+class TheListedSetOffNamesItsObject(_OilOnTheLanding):
+    """The combat screen matches a listed action to the oil by the object id it carries."""
+
+    def listed_over_the_api(self, character) -> list[dict]:
+        response = self.api(self.account_of(character)).get(
+            f"/api/actions/characters/{character.pk}/available/?page_size=100"
+        )
+        self.assertEqual(response.status_code, 200)
+        return [a for a in response.data["results"] if a["display_name"] == "Set off the oil"]
+
+    def test_the_first_setter_is_offered_an_action_naming_the_oil(self) -> None:
+        (listed,) = self.listed_over_the_api(self.ysmay)
+
+        self.assertEqual(listed["backend"], ActionBackend.WORLD_INTERACTION)
+        self.assertEqual(listed["target_object_id"], self.oil.pk)
+
+    def test_a_later_setter_is_offered_the_minted_challenge_naming_the_oil(self) -> None:
+        self._grant_force_through_strength(self.wren)
+        self.set_off(self.ysmay)
+
+        (listed,) = self.listed_over_the_api(self.wren)
+
+        self.assertEqual(listed["backend"], ActionBackend.CHALLENGE)
+        self.assertEqual(listed["target_object_id"], self.oil.pk)

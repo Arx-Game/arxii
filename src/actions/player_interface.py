@@ -1304,8 +1304,10 @@ def _avail_to_player_action(avail: AvailableAction) -> PlayerAction:
             difficulty=avail.difficulty_indicator,
             prerequisite_met=avail.prerequisite_met,
             prerequisite_reasons=avail.prerequisite_reasons,
+            target_object_id=avail.target_object.pk,
         )
 
+    instance = avail.resolved_challenge_instance
     ref = ActionRef(
         backend=ActionBackend.CHALLENGE,
         challenge_instance_id=avail.challenge_instance_id,
@@ -1321,6 +1323,7 @@ def _avail_to_player_action(avail: AvailableAction) -> PlayerAction:
         difficulty=avail.difficulty_indicator,
         prerequisite_met=avail.prerequisite_met,
         prerequisite_reasons=avail.prerequisite_reasons,
+        target_object_id=instance.target_object_id if instance is not None else None,
     )
 
 

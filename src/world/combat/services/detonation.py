@@ -49,22 +49,31 @@ class DetonationResult:
     consequence: Consequence | None
 
 
-def caught_by_detonation(encounter: CombatEncounter, position: Position) -> list[CombatOpponent]:
-    """Every ACTIVE, ENEMY-allegiance opponent whose objectdb occupies *position*.
+def caught_by_detonation_at(
+    encounter: CombatEncounter, positions: Iterable[Position]
+) -> dict[int, list[CombatOpponent]]:
+    """For each of *positions*, the opponents a detonation there would catch, in one query.
 
-    The one "who is caught" step for every detonation (owner ruling C): player characters
-    and ALLY-allegiance opponents at the spot are never caught.
+    The one "who is caught" step for every detonation (owner ruling C): only ACTIVE,
+    ENEMY-allegiance opponents whose game object occupies the spot are caught. Player
+    characters and ALLY-allegiance opponents at the spot never are. Every position asked
+    about is a key, with an empty list when nobody is caught there.
     """
-    occupant_ids = set(position.occupants.values_list("objectdb_id", flat=True))
-    return [
-        opp
-        for opp in CombatOpponent.objects.filter(
-            encounter=encounter,
-            status=OpponentStatus.ACTIVE,
-            allegiance=CombatAllegiance.ENEMY,
-        ).select_related("objectdb")
-        if opp.objectdb_id is not None and opp.objectdb_id in occupant_ids
-    ]
+    caught: dict[int, list[CombatOpponent]] = {position.pk: [] for position in positions}
+    opponents = CombatOpponent.objects.filter(
+        encounter=encounter,
+        status=OpponentStatus.ACTIVE,
+        allegiance=CombatAllegiance.ENEMY,
+        objectdb__object_position__position_id__in=caught.keys(),
+    ).select_related("objectdb__object_position")
+    for opponent in opponents:
+        caught[opponent.objectdb.object_position.position_id].append(opponent)
+    return caught
+
+
+def caught_by_detonation(encounter: CombatEncounter, position: Position) -> list[CombatOpponent]:
+    """Every ACTIVE, ENEMY-allegiance opponent whose objectdb occupies *position*."""
+    return caught_by_detonation_at(encounter, [position])[position.pk]
 
 
 def drop_unreachable_object_actions(
