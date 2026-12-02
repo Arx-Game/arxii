@@ -362,11 +362,9 @@ class CovenantViewSet(viewsets.ReadOnlyModelViewSet):
         ).order_by("-formed_at")
         if self.request.user.is_staff:
             return qs
-        return qs.filter(
-            memberships__left_at__isnull=True,
-            memberships__character_sheet__roster_entry__tenures__end_date__isnull=True,
-            memberships__character_sheet__roster_entry__tenures__player_data__account=self.request.user,
-        ).distinct()
+        # The covenants of the character the account acts as (#5288), never every
+        # covenant any of its characters belongs to.
+        return qs.filter(pk__in=list(self.request.user.cached_covenant_memberships))
 
     @staticmethod
     def _covenant_aggregates(covenant_ids: list[int]) -> dict[int, dict[str, int]]:

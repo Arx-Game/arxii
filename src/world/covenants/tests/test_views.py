@@ -324,6 +324,32 @@ class CovenantViewTests(CovenantsViewTestCase):
             covenant=cls.cov_active_member,
             covenant_role=cls.role,
         )
+        set_selected_entry(cls.player_data, cls.roster_entry)
+
+    @tag("regression")
+    def test_the_list_holds_only_the_acting_characters_covenants(self) -> None:
+        """Regression for #5288. The list held the covenants of every character the
+        account plays; it holds the acting character's only."""
+        from rest_framework.request import Request
+        from rest_framework.test import APIRequestFactory
+
+        from world.character_sheets.factories import CharacterSheetFactory
+        from world.covenants.factories import CharacterCovenantRoleFactory
+        from world.covenants.views import CovenantViewSet
+        from world.stories.tests.played_by import play_as
+
+        other_sheet = CharacterSheetFactory()
+        play_as(self.user, other_sheet, select=False)
+        CharacterCovenantRoleFactory(
+            character_sheet=other_sheet,
+            covenant=self.cov_no_membership,
+            covenant_role=CovenantRoleFactory(covenant_type=self.cov_no_membership.covenant_type),
+        )
+        request = Request(APIRequestFactory().get("/api/covenants/covenants/"))
+        request.user = self.user
+        view = CovenantViewSet(request=request)
+        ids = set(view.get_queryset().values_list("pk", flat=True))
+        self.assertEqual(ids, {self.cov_active_member.pk})
 
     @tag("postgres")  # serializes legend_total → PG materialized view (#758)
     def test_user_sees_only_active_member_covenant(self) -> None:

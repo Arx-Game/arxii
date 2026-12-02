@@ -16,8 +16,7 @@ class CovenantPowersEndpointTestCase(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        from evennia.accounts.models import AccountDB
-
+        from evennia_extensions.factories import AccountFactory
         from world.character_sheets.factories import CharacterSheetFactory
         from world.covenants.constants import CovenantType
         from world.covenants.factories import (
@@ -30,12 +29,9 @@ class CovenantPowersEndpointTestCase(TestCase):
             RosterEntryFactory,
             RosterTenureFactory,
         )
+        from world.roster.services.selection import set_selected_entry
 
-        cls.user = AccountDB.objects.create_user(
-            username="cov_powers_user",
-            email="cov_powers@test.com",
-            password="testpass123",
-        )
+        cls.user = AccountFactory(username="cov_powers_user", email="cov_powers@test.com")
 
         # Sheet + active tenure for the default user.
         cls.sheet = CharacterSheetFactory()
@@ -46,6 +42,8 @@ class CovenantPowersEndpointTestCase(TestCase):
             player_data=cls.player_data,
             end_date=None,
         )
+        # A web page acts as the selected character (#5288).
+        set_selected_entry(cls.player_data, cls.roster_entry)
 
         cls.covenant = CovenantFactory(
             name="PowersCov", covenant_type=CovenantType.DURANCE, level=3
@@ -103,8 +101,7 @@ class PowersRolePowersTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        from evennia.accounts.models import AccountDB
-
+        from evennia_extensions.factories import AccountFactory
         from world.character_sheets.factories import CharacterSheetFactory
         from world.covenants.constants import CovenantType
         from world.covenants.factories import (
@@ -120,12 +117,9 @@ class PowersRolePowersTests(TestCase):
             RosterEntryFactory,
             RosterTenureFactory,
         )
+        from world.roster.services.selection import set_selected_entry
 
-        cls.user = AccountDB.objects.create_user(
-            username="cov_rp_user",
-            email="cov_rp@test.com",
-            password="testpass123",
-        )
+        cls.user = AccountFactory(username="cov_rp_user", email="cov_rp@test.com")
         cls.sheet = CharacterSheetFactory()
         cls.roster_entry = RosterEntryFactory(character_sheet=cls.sheet)
         cls.player_data = PlayerDataFactory(account=cls.user)
@@ -134,6 +128,8 @@ class PowersRolePowersTests(TestCase):
             player_data=cls.player_data,
             end_date=None,
         )
+        # A web page acts as the selected character (#5288).
+        set_selected_entry(cls.player_data, cls.roster_entry)
 
         # Authored Sword role + two resonances, each with a tier-0 CAPABILITY_GRANT.
         cls.role, cls.caps = wire_covenant_role_powers_catalog()

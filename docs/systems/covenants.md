@@ -1004,7 +1004,9 @@ client can never name someone else's membership from the wire. Shared by telnet
 `Account.cached_covenant_memberships` (#3597), which holds only the selected (acting)
 character's active memberships, so `viewer_capabilities`, kick and rank authority and the
 treasury balance are the acting character's alone and a second character on the account in the
-same covenant lends nothing (#5288); the list endpoint passes its page aggregates
+same covenant lends nothing (#5288). The covenant list (`/api/covenants/covenants/`, and so
+its detail and `stand_down` actions) holds the acting character's covenants only, read off the
+same cache; staff see every covenant. The list endpoint passes its page aggregates
 and treasury balances to the serializer as explicit context. The frontend
 renders a Minor Member badge and the `TreasuryPanel` deposit/withdraw controls; a rejected
 dispatch (e.g. a rank-unauthorized withdrawal) surfaces through `dispatchTreasuryResult`,
