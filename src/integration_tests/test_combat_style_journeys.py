@@ -495,9 +495,16 @@ class ReadingTheDefenseRoll(_DefenseYard):
         return mira, style
 
     def rows_for(self, viewer, defender) -> list[dict[str, Any]]:
+        """The fight's rows ``viewer`` reads: by the defender's id when the viewer plays them.
+
+        Anyone else cannot list rows by character id, so reads the fight's rows by the
+        encounter alone.
+        """
+        params = {"encounter": self.encounter.pk}
+        if viewer == defender:
+            params["character"] = defender.sheet_data.pk
         response = self.api(self.account_of(viewer)).get(
-            "/api/checks/consequence-outcomes/",
-            {"character": defender.sheet_data.pk, "encounter": self.encounter.pk},
+            "/api/checks/consequence-outcomes/", params
         )
         self.assertEqual(response.status_code, 200, response.content)
         return response.json()["results"]

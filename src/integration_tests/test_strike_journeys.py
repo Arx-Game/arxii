@@ -534,9 +534,10 @@ class StrikeRecordsWhatWasRolled(_StrikeField):
         wren = self.make_player("Wren", room=self.steading)
         SceneParticipationFactory(scene=self.encounter.scene, account=self.account_of(wren))
 
+        # A reader who does not play the character cannot list rows by character id, so Wren
+        # reads the fight's rows by the encounter alone.
         response = self.api(self.account_of(wren)).get(
-            "/api/checks/consequence-outcomes/",
-            {"character": self.sheet.pk, "encounter": self.encounter.pk},
+            "/api/checks/consequence-outcomes/", {"encounter": self.encounter.pk}
         )
 
         self.assertEqual(response.status_code, 200, response.content)
