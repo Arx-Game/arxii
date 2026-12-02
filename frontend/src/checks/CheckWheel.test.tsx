@@ -237,6 +237,29 @@ describe('CheckWheel', () => {
     expect(rows[2]).toHaveTextContent('0%');
   });
 
+  // Regression for #5373.
+  it('keeps a result name and its Can kill mark on one line', () => {
+    const base = wheel();
+    renderWheels(
+      wheel({
+        levels: [
+          ...base.levels,
+          {
+            success_level: -2,
+            name: 'Critical Failure',
+            weight: 0,
+            percent: 0,
+            can_kill: true,
+            outcomes: [],
+          },
+        ],
+      })
+    );
+
+    const name = screen.getByText('Critical Failure');
+    expect(name.closest('.whitespace-nowrap')).toHaveTextContent('Can kill');
+  });
+
   describe('a roller whose own wheel can kill', () => {
     function ownLethalWheel() {
       mockViewerPersonaIds.mockReturnValue(new Set([7]));
