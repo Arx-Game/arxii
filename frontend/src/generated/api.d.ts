@@ -41727,8 +41727,8 @@ export interface components {
      *     sheet: the path comes from ``?path=`` instead of the sheet's own, and there is
      *     no species. ``paths`` lists every Path to pick it from. ``all_stats`` and
      *     ``all_skills`` are staff-options' full Stats and Skills catalogs (inactive skills
-     *     too), for the form's stat and skill overrides; ``stats`` and ``skills`` stay the
-     *     Grant magic lists.
+     *     too), for the form's stat and skill overrides. Grant magic lists no stats or skills
+     *     of its own: it asks for no Anima Check since #5394.
      */
     NPCPowerOptions: {
       traditions: components['schemas']['StaffOption'][];
