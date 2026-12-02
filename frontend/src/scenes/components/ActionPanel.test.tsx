@@ -1403,6 +1403,26 @@ describe('ActionPanel', () => {
     action_interaction: 42,
   });
 
+  // Regression for #5373.
+  it('shows the soulfray stage and the mishap on the cast result', async () => {
+    const cast = resolvedCast(ledgerWith());
+    cast.result.technique_result = {
+      confirmed: true,
+      anima_spent: 5,
+      soulfray_stage: '<Fraying>',
+      mishap_label: '<Backlash>',
+    } as unknown as typeof cast.result.technique_result;
+    vi.mocked(castTechnique).mockResolvedValue(cast);
+    const user = userEvent.setup();
+    await openCastDialogWithResonanceOptions(user);
+    await user.click(await screen.findByTestId('cast-resonance-9'));
+    await user.click(screen.getByRole('button', { name: /^cast ember touch$/i }));
+
+    const result = await screen.findByTestId('cast-ledger-result');
+    expect(within(result).getByText('Soulfray: <Fraying>')).toBeInTheDocument();
+    expect(within(result).getByText('Mishap: <Backlash>')).toBeInTheDocument();
+  });
+
   it('says the kindled resonance strengthened the cast above its power rows (#5231)', async () => {
     const cast = resolvedCast(ledgerWith({ label: 'kindled cast power', amount: 9 }));
     cast.result.technique_result = {
