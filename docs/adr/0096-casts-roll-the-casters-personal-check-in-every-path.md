@@ -1,6 +1,8 @@
 # ADR-0096: Casts roll the caster's personal check in every path
 
-**Status:** Accepted (2026-07-06) · **Issue:** #2014
+**Status:** Superseded by [ADR-5394](adr-5394-the-magic-check-rolls-the-paths-stats-and-skill.md) (2026-12-02); accepted 2026-07-06 · **Issue:** #2014
+
+> **Superseded by ADR-5394 (#5394, 2026-12-02).** No magic check rolls the caster's personal check any more. A character with a Path rolls the shared "Magic Check" check type with her Path's stats and the technique skill as terms, and a character with no Path rolls the technique's template check. Two things from this ADR still hold: every path (scene, combat round, clash, battle) resolves its check through the one resolver, `resolve_cast_check`, and the template check is a fallback and never an override. The personal check type is now rolled by the anima ritual only. `get_character_cast_check` is deleted.
 
 Every technique cast — standalone scene cast, combat round cast, clash
 contribution, and battle technique resolution — resolves its check through

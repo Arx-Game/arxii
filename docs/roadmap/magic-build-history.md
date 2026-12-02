@@ -1258,7 +1258,8 @@ What was built:
 - **CG integration + placeholder grants** — `finalize_character()` in
   `world/character_creation/services/finalization.py` now calls
   `provision_player_anima_ritual()` for newly finalized characters (Path → Skill → Ritual
-  lookup chain). Beginnings are handled with a manual walk (Option A) rather than a separate
+  lookup chain). (Removed by #5394, ADR-5394: finalize makes no anima ritual, and the
+  player defines it after creation, #5210.) Beginnings are handled with a manual walk (Option A) rather than a separate
   reconciliation pass. Placeholder grants: `accept_soul_tether` still awards a flat Kudos
   grant (stub) — this is a content/lore decision deferred to staff, not a technical gap.
 

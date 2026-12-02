@@ -34,4 +34,5 @@ casts (where the catalog already lives for magic techniques) pay this cost once,
 any hot loop.
 
 > Status: accepted · Source: issue #1995 · Related: ADR-0096 (casts roll the caster's
-> personal check in every path); extends the #1320 magic technique-cast catalog pattern
+> personal check in every path, superseded by ADR-5394: the magic check rolls the Path's
+> stats and skill); extends the #1320 magic technique-cast catalog pattern

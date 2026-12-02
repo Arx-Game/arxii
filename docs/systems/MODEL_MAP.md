@@ -2305,6 +2305,7 @@
   - written_by -> contributors.ContentContributor [FK] (nullable)
   - reviewed_by -> contributors.ContentContributor [FK] (nullable)
   - style -> magic.TechniqueStyle [FK] (nullable)
+  - stats -> traits.Trait [M2M]
   - parent_paths -> classes.Path [M2M]
 **Pointed to by:**
   - child_paths <- classes.Path
@@ -4718,7 +4719,7 @@
 - `get_apparent_height(character: 'Any') -> 'tuple[int, HeightBand | None]' - Get the apparent height for a character including trait modifiers.`
 - `get_cg_builds() -> 'QuerySet[Build]' - Get builds available in character creation.`
 - `get_cg_form_options(species: 'Species') -> 'dict[FormTrait, list[FormTraitOption]]' - Get available form trait options for character creation.`
-- `get_cg_height_bands() -> 'QuerySet[HeightBand]' - Get height bands available in character creation.`
+- `get_cg_height_bands(extra_bands: 'int' = 0) -> 'QuerySet[HeightBand]' - Get height bands available in character creation.`
 - `get_height_band(height_inches: 'int') -> 'HeightBand | None' - Get the HeightBand for a given height in inches.`
 - `get_presented_appearance(character: 'Any', *, pierced: 'bool' = False) -> 'list[PresentedTrait]' - Compose what a viewer sees: the presented form's normalized traits overlaid with the`
 - `knows_style(character_sheet: 'Any', option: 'FormTraitOption') -> 'bool' - True when the sheet may produce ``option`` (ungated options always may).`
@@ -6886,6 +6887,7 @@
   - character_sheet -> character_sheets.CharacterSheet [FK]
   - outcome -> traits.CheckOutcome [FK]
   - check_type -> checks.CheckType [FK] (nullable)
+  - stat -> traits.Trait [FK] (nullable)
   - target_sheet -> character_sheets.CharacterSheet [FK] (nullable)
   - marked_grant -> magic.ResonanceGrant [OneToOne] (nullable)
   - marked_interaction -> scenes.Interaction [FK] (nullable)
@@ -7673,7 +7675,6 @@
 - `cross_thread_xp_lock(character_sheet: 'CharacterSheet', thread: 'Thread', boundary_level: 'int') -> 'ThreadLevelUnlock' - Pay XP to unlock an XP-locked level boundary on a thread.`
 - `deduct_anima(character: 'ObjectDB', effective_cost: 'int', *, lethal: 'bool' = True) -> 'int' - Deduct anima from character, returning the overburn deficit.`
 - `get_character_anima_ritual(character) - The character's own SCENE_ACTION ritual (with check_config), or None.`
-- `get_character_cast_check(character) - The CheckType a character's technique casts roll, or None for fallback.`
 - `get_imbue_cost_multiplier(target_kind: 'str | None') -> 'int' - Resolve the imbue dp cost multiplier for a thread kind (ADR-0051).`
 - `get_library_entries(*, tier: 'int', character_affinity_id: 'int | None' = None) -> 'QuerySet[MagicalAlterationTemplate]' - Return library entries matching the given tier.`
 - `get_pull_cost(tier: 'int', target_kind: 'str | None') -> 'ThreadPullCost' - Resolve the pull cost row for (tier, target_kind).`
@@ -7691,7 +7692,7 @@
 - `recompute_max_health_with_threads(character_sheet: 'CharacterSheet') -> 'int' - Recompute max_health folding in thread-derived VITAL_BONUS addends.`
 - `reconcile_ritual_knowledge(roster_entry: 'RosterEntry') -> None - Ensure CharacterRitualKnowledge rows exist for all granted rituals.`
 - `resolve_and_consume_ritual_components(*, ritual: 'Ritual', components: 'list[ItemInstance]', performer_sheet: 'CharacterSheet', resonance_context: 'Resonance | None' = None) -> 'None' - Validate and atomically consume ``ritual``'s components from ``components``.`
-- `resolve_cast_check(character: 'ObjectDB', technique: 'Technique') -> 'CastCheck | None' - The check type and skill terms a cast of ``technique`` rolls, or None.`
+- `resolve_cast_check(character: 'ObjectDB', technique: 'Technique') -> 'CastCheck | None' - The check type and the terms a magic check of ``technique`` rolls, or None (#5394).`
 - `resolve_pending_alteration(*, pending: 'PendingAlteration', name: 'str', player_description: 'str', observer_description: 'str', weakness_damage_type: 'DamageType | None' = None, weakness_magnitude: 'int' = 0, resonance_bonus_magnitude: 'int' = 0, social_reactivity_magnitude: 'int' = 0, is_visible_at_rest: 'bool', resolved_by: 'AccountDB | None', parent_template: 'MagicalAlterationTemplate | None' = None, is_library_entry: 'bool' = False, library_template: 'MagicalAlterationTemplate | None' = None) -> 'AlterationResolutionResult' - Resolve a PendingAlteration by creating or selecting a template.`
 - `resolve_pull_effects(threads: 'list[Thread]', tier: 'int', *, in_combat: 'bool', target: 'ObjectDB | None' = None, beseech_bonus_thread_id: 'int | None' = None, beseech_bonus: 'int' = 0, character_sheet: 'CharacterSheet | None' = None, payers: 'Mapping[int, ResonanceModel] | None' = None, kindled: 'PullKindling | None' = None) -> 'list[ResolvedPullEffect]' - Resolve every (thread × effect_tier 0..tier) pair into ResolvedPullEffect rows.`
 - `seed_thread_survivability_tuning() -> 'None' - Idempotently author the default ThreadSurvivabilityTuning rows (#1175).`
@@ -10602,6 +10603,7 @@
   - rank_descriptions <- traits.TraitRankDescription
   - character_values <- traits.CharacterTraitValue
   - character_changes <- traits.CharacterTraitChange
+  - paths_rolling_stat <- classes.Path
   - classes_requiring_trait <- classes.CharacterClass
   - legend_spreads <- societies.LegendSpread
   - affinity <- magic.Affinity
@@ -12349,6 +12351,7 @@
   - rank_descriptions <- traits.TraitRankDescription
   - character_values <- traits.CharacterTraitValue
   - character_changes <- traits.CharacterTraitChange
+  - paths_rolling_stat <- classes.Path
   - classes_requiring_trait <- classes.CharacterClass
   - legend_spreads <- societies.LegendSpread
   - affinity <- magic.Affinity

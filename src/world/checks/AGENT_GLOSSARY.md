@@ -181,7 +181,7 @@ breakdown, never in a room line.
 _Avoid_: "pull" (a thread pull's flat bonus), "boon"
 
 **Extra trait term** (#4450, ADR-4450):
-An `ExtraTraitTerm(trait, weight)` a caller adds to one roll through `extra_traits=`, on top of the check type's own `CheckTypeTrait` rows. It scores like one more row (value times weight, through the skill conversion table), earns check-based development once per roll, and counts as involved for capability and thread matching. A system uses it to put a skill into a roll without authoring a check type per character and skill.
+An `ExtraTraitTerm(trait, weight)` a caller adds to one roll through `extra_traits=`, on top of the check type's own `CheckTypeTrait` rows. It scores like one more row (value times weight, through the conversion table for the trait's type), earns check-based development once per roll, and counts as involved for capability and thread matching. A system uses it to put a skill into a roll without authoring a check type per character and skill. A term may also carry a stat (#5394, ADR-5394): the magic check adds each stat of the roller's Path this way, and a stat override replaces a roll's one stat whether that stat is a row or a term.
 _Avoid_: bonus skill, injected trait, synthetic check type (the rejected alternative)
 
 **Modifier level** (#4594, ADR-4594-A):

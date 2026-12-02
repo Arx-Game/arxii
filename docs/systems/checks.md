@@ -52,7 +52,7 @@ result.standing_text  # str: "<roller> against <target>", each with band positio
 | Model | Purpose | Key Fields |
 |-------|---------|------------|
 | `CheckCategory` | Groups check types (Social, Combat, Exploration, Magic) | `name` (unique), `description`, `display_order` |
-| `CheckType` | Named check definition with trait/aspect composition | `name`, `category` (FK CheckCategory), `description`, `is_active`, `display_order`, `owner_sheet` (nullable FK `character_sheets.CharacterSheet`, related_name `owned_check_types` — NULL = staff/lore-authored; set on the per-character check `ensure_character_magic_check_type` synthesizes, #2724) |
+| `CheckType` | Named check definition with trait/aspect composition | `name`, `category` (FK CheckCategory), `description`, `is_active`, `display_order`, `owner_sheet` (nullable FK `character_sheets.CharacterSheet`, related_name `owned_check_types` — NULL = staff/lore-authored; set on the per-character check `ensure_character_magic_check_type` synthesizes, #2724, which her anima ritual rolls and no magic check does, #5394) |
 | `CheckTypeTrait` | Weighted trait contribution to a check type | `check_type` (FK CheckType), `trait` (FK Trait), `weight` (Decimal, default 1.0) |
 | `CheckTypeAspect` | Weighted aspect relevance for a check type | `check_type` (FK CheckType), `aspect` (FK Aspect), `weight` (Decimal, default 1.0) |
 | `CheckTypeCapabilityModifier` (#2505) | Weighted capability contribution to a check type — curated gate: only listed (check_type, capability) pairs ever move points | `check_type` (FK CheckType, related_name `capability_modifiers`), `capability` (FK `conditions.CapabilityType`), `weight` (Decimal, default 1.0) |
@@ -337,9 +337,11 @@ result.level_points    # level_share x the level's baseline plus its tier bonus,
 result.total_points    # Final total
 ```
 
-### extra_traits (skills added to one roll, #4450, ADR-4450)
+### extra_traits (traits added to one roll, #4450, ADR-4450)
 
-A caller can add skills to a single roll without a check type for the combination:
+A caller can add traits to a single roll without a check type for the combination. Most terms
+are skills. A term may also be a stat (#5394): the magic check adds each stat of the roller's
+Path this way, onto the shared "Magic Check" check type, which has no trait row of its own.
 
 ```python
 from world.checks.types import ExtraTraitTerm
@@ -355,14 +357,33 @@ result = perform_check(
 `preview_check_difficulty` and `collect_check_modifiers`.
 
 - Each term scores like a `CheckTypeTrait` row: the character's value times `weight`, through the
-  skill conversion table. A trait that is on the check type and also a term, or in two terms,
-  scores once per occurrence.
+  conversion table for the trait's type (skill or stat). A trait that is on the check type and
+  also a term, or in two terms, scores once per occurrence.
 - Development: with an `effort_level`, each trait the roll used earns check-based development once
   per roll, however many times it scored.
 - Context: the terms' trait ids join the `involved_traits` that capability scoring and TRAIT
   thread matching see.
 - A paused (GATED) action pipeline keeps its terms on `PendingActionResolution.extra_traits`.
 - Magic is the first caller: see `docs/systems/magic.md` ("Magical skills").
+
+### Stat override (#2757, #2879) and a stat carried as a term (#5394)
+
+`perform_check(..., stat_override=)` lets the calling system replace the roll's stat: a `str`
+names one trait, and an `int` from 0 to 10 blends strength and agility in tenths (ADR-0182,
+ADR-0189). The rule since #5394 (ADR-5394):
+
+- The roll's stat is a STAT-type `CheckTypeTrait` row or a STAT-type term in `extra_traits`.
+  Rows and terms are counted together (`_stat_trait_count_and_weight`).
+- With exactly one stat, the override replaces it at that stat's own weight. The replaced
+  stat, row or term, adds nothing of its own. Every skill row and every skill term still
+  counts.
+- With no stat, the override is the roll's only stat at weight 1.0.
+- With two or more stats, the override is ignored and a warning is logged, because the
+  substitution would lose a stat.
+
+So a character on a Path with one stat who uses a technique with a mapped weapon rolls the
+weapon's stat in place of the Path's stat. A Path with two or more stats keeps all of them,
+and how weapons and the magic check sit together is open in #5386.
 
 ### get_rollmod (public helper)
 
@@ -554,6 +575,8 @@ value), the recorded results `difficulty_points`, `resolved_difficulty` and
      raw_value = handler.get_trait_value(trait.name)
      weighted_value = int(raw_value * weight)
      points += PointConversionRange.calculate_points(trait_type, weighted_value)
+   With a stat_override and exactly one stat among the rows and the terms (#5394), that
+   stat is skipped and the override's value is scored at its weight instead.
 
 2. Aspect bonus from path
    latest_path = CharacterPathHistory (most recent)
@@ -1090,9 +1113,9 @@ Check compositions are authored as seed data (the design tenet: **stat + skill (
 
 **`CheckCategory`/`CheckType`/`CheckTypeTrait` (+ `skills.Skill`/`traits.Trait`/`classes.Aspect`/`classes.PathAspect`) are content-repo-owned (#2698, ADR-0168)** — every cluster below looks its rows up via `world.seeds.sample_content.authored_or_sample()` rather than inventing them; a row is only invented when `SEED_SAMPLE_CONTENT` is on (a third-party clone with no content repo). Maintainers author these in the content repo, and the composition table below describes what the content repo is expected to carry, not what a bare Big Button press creates. `skills.Specialization`/`checks.CheckTypeSpecialization`/`checks.CheckTypeAspect` are NOT content-repo-owned and keep seeding unconditionally. A reseed no longer wipes and rewrites a CheckType's composition (the pre-#2698 "authoritative rewrite" idiom silently reverted any content-repo/staff-tuned weight on every Big Button press) — `get_or_create`/`authored_or_sample` converge instead, so an edited weight survives.
 
-**Code-required `CheckType`/`CheckCategory` rows are declared, not assumed (#2724, ADR-0171).** A handful of check types are named by string literal deep in service code — fatigue's `"fatigue_willpower"`/endurance rows (`world.fatigue.services`), the fury control-retention check, the vitals survival category/endurance/death checks. These still live in `CONTENT_MODELS` and are still content-repo-exportable, but the dependency is now declared in `world.seeds.config_prerequisites.CONFIG_PREREQUISITES` and runs **before** the content load (`world.seeds.database.load_content_first`) — so an authored fixture always upserts over the code default, and a staff member editing `checktype.json` can see, in one place, which rows are load-bearing rather than discovering it by deleting one and breaking fatigue checks. See ADR-0171.
+**Code-required `CheckType`/`CheckCategory` rows are declared, not assumed (#2724, ADR-0171).** A handful of check types are named by string literal deep in service code — fatigue's `"fatigue_willpower"`/endurance rows (`world.fatigue.services`), the fury control-retention check, the vitals survival category/endurance/death checks, and the shared "Magic Check" every character with a Path rolls for a magic check (`world.magic.seeds_cast.MAGIC_CHECK_TYPE_NAME`, prerequisite `magic_check`, #5394). These still live in `CONTENT_MODELS` and are still content-repo-exportable, but the dependency is now declared in `world.seeds.config_prerequisites.CONFIG_PREREQUISITES` and runs **before** the content load (`world.seeds.database.load_content_first`) — so an authored fixture always upserts over the code default, and a staff member editing `checktype.json` can see, in one place, which rows are load-bearing rather than discovering it by deleting one and breaking fatigue checks. See ADR-0171.
 
-**Per-character `CheckType` rows are excluded from export by `owner_sheet`, not a name pattern (#2724, ADR-0171).** `ensure_character_magic_check_type` (`world.magic.seeds_checks`) synthesizes one `CheckType` per `CharacterSheet` — a player's personal magic check, named `f"Magic Check — sheet {pk}"`. Because `checks.checktype` stays in `CONTENT_MODELS` (staff-authored check types must keep exporting), these synthesized rows would otherwise ship in the content corpus as if authored. `core_management.content_export.EXPORT_FILTERS` filters `checks.checktype` on `owner_sheet__isnull=True` and `checks.checktypetrait` on `check_type__owner_sheet__isnull=True` at export time — the row-level boundary sits on top of the model-level `CONTENT_MODELS` allowlist. See ADR-0171 for why this is a real FK column and not a name-prefix check.
+**Per-character `CheckType` rows are excluded from export by `owner_sheet`, not a name pattern (#2724, ADR-0171).** `ensure_character_magic_check_type` (`world.magic.seeds_checks`) synthesizes one `CheckType` per `CharacterSheet` that has an anima ritual — the check that ritual rolls, named `f"Magic Check — sheet {pk}"`. It is a different row from the shared "Magic Check" (no `owner_sheet`, exported like any authored check type), which is what a magic check rolls since #5394. Because `checks.checktype` stays in `CONTENT_MODELS` (staff-authored check types must keep exporting), these synthesized rows would otherwise ship in the content corpus as if authored. `core_management.content_export.EXPORT_FILTERS` filters `checks.checktype` on `owner_sheet__isnull=True` and `checks.checktypetrait` on `check_type__owner_sheet__isnull=True` at export time — the row-level boundary sits on top of the model-level `CONTENT_MODELS` allowlist. See ADR-0171 for why this is a real FK column and not a name-prefix check.
 
 | Cluster | Checks | Composition |
 |---------|--------|-------------|
