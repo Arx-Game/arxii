@@ -1,5 +1,5 @@
 """URLs for the Almanach de Catenys API (#3983): the house-builder reads
-(realm/founder reads open to any authenticated account; houses stay staff-only)."""
+(realm/definer reads open to any authenticated account; houses stay staff-only)."""
 
 from django.urls import path
 from rest_framework.routers import DefaultRouter

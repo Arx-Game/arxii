@@ -1,10 +1,10 @@
 /**
- * SeatPicker (#3983 Plan B Task 4, plates F-I/F-I b) — the founder's own
+ * SeatPicker (#3983 Plan B Task 4, plates F-I/F-I b) — the definer's own
  * realm ladder: the same `LevelBar`/`LadderTable` Plan A's staff page uses
- * (`useLadder(realmId, 'founder')`, opened to any authenticated player by
+ * (`useLadder(realmId, DEFINER_LADDER_MODE)`, opened to any authenticated player by
  * Plan B Task 3), plus a trailing Claim column `LadderTable`'s new
  * `trailingCell` prop adds. A row claims when it's `claimable`, currently
- * `unclaimed`, and its tier ranks at or under the founder's Upbringing
+ * `unclaimed`, and its tier ranks at or under the definer's Upbringing
  * ceiling (`permittedRank`, `./steps`); a held rung reads `held`, a rung
  * bundled into its parent's claim (`comes_with`) reads a dash — never a
  * button either way.
@@ -13,8 +13,8 @@
  * `.switcher`/`.switcher-list` markup (`AlmanachPage.tsx`'s `RealmSwitcher`,
  * exported for this reuse) but NOT that component directly: its `onClick`
  * hard-navigates to `/staff/almanach/realms/:id`, a staff-only route a
- * founder can't reach — this file's own tiny switcher calls back into the
- * founder draft instead (`onSelectRealm`). See Task 4's report.
+ * definer can't reach — this file's own tiny switcher calls back into the
+ * definer draft instead (`onSelectRealm`). See Task 4's report.
  */
 import { useState, type ReactNode } from 'react';
 
@@ -29,15 +29,15 @@ import {
   unclaimedForTier,
 } from '../ladder/tree';
 import { useLadder, useRealms } from '../queries';
-import type { LadderRow } from '../types';
+import { DEFINER_LADDER_MODE, type LadderRow } from '../types';
 import { TIER_RANK } from './steps';
 
 export interface SeatPickerProps {
   realmId: number;
-  /** The founder's Claim ceiling as a `TIER_RANK` number (`permittedRank`, `./steps`). */
+  /** The definer's Claim ceiling as a `TIER_RANK` number (`permittedRank`, `./steps`). */
   permittedRank: number;
   /** The row carrying the plate's `.sel` highlight — owned by the caller
-   * (`FounderAlmanach`) so the right rail can react to the same pick. */
+   * (`DefinerAlmanach`) so the right rail can react to the same pick. */
   selectedTitleId: number | null;
   onSelectRow: (row: LadderRow) => void;
   onSelectRealm: (realmId: number) => void;
@@ -88,7 +88,7 @@ export function SeatPicker({
   const { data: realmsPayload } = useRealms();
   const realms = realmsPayload?.results ?? [];
   const realm = realms.find((r) => r.id === realmId);
-  const { data: payload } = useLadder(realmId, 'founder');
+  const { data: payload } = useLadder(realmId, DEFINER_LADDER_MODE);
   const rows = payload?.rows ?? [];
   const unclaimedByTier = payload?.unclaimed_by_tier ?? {};
   const fallbackTier = defaultPressedTier(rows);

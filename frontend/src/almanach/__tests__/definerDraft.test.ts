@@ -2,11 +2,11 @@ import { act, renderHook } from '@testing-library/react';
 import { vi } from 'vitest';
 
 import type { HouseTemplateOption } from '@/character-creation/api';
-import { toClaimPayload, useFounderDraft, type FounderDraft } from '../founder/founderDraft';
+import { toClaimPayload, useDefinerDraft, type DefinerDraft } from '../definer/definerDraft';
 
 const template = { id: 3, charter_questions: [] } as unknown as HouseTemplateOption;
 
-function baseDraft(): FounderDraft {
+function baseDraft(): DefinerDraft {
   return {
     realm_id: 1,
     title_id: 12,
@@ -116,7 +116,7 @@ test('toClaimPayload maps kin, lands, and the estate to the nested claim shape e
   });
 });
 
-test('useFounderDraft starts empty and renders even when localStorage throws', () => {
+test('useDefinerDraft starts empty and renders even when localStorage throws', () => {
   vi.spyOn(window.localStorage, 'getItem').mockImplementation(() => {
     throw new Error('storage blocked');
   });
@@ -124,7 +124,7 @@ test('useFounderDraft starts empty and renders even when localStorage throws', (
     throw new Error('storage blocked');
   });
 
-  const { result } = renderHook(() => useFounderDraft(42));
+  const { result } = renderHook(() => useDefinerDraft(42));
   expect(result.current.draft.house_name).toBe('');
   expect(result.current.draft.kin).toEqual([]);
 
@@ -150,10 +150,22 @@ test('useFounderDraft starts empty and renders even when localStorage throws', (
   vi.restoreAllMocks();
 });
 
-describe('useFounderDraft composes writes made in one handler', () => {
+describe('a draft saved before the rename (#4982)', () => {
+  it('is read back from the same storage key', () => {
+    localStorage.clear();
+    // The key and the JSON the pre-rename build wrote: the rename changed neither.
+    localStorage.setItem('almanach-founder-41', JSON.stringify(baseDraft()));
+    const { result } = renderHook(() => useDefinerDraft(41));
+    expect(result.current.draft.house_name).toBe('Candela');
+    expect(result.current.draft.founder_relation).toBe('child');
+    expect(result.current.draft.kin.map((k) => k.name)).toEqual(baseDraft().kin.map((k) => k.name));
+  });
+});
+
+describe('useDefinerDraft composes writes made in one handler', () => {
   it('keeps every field when set is called three times back to back', () => {
     localStorage.clear();
-    const { result } = renderHook(() => useFounderDraft(77));
+    const { result } = renderHook(() => useDefinerDraft(77));
     act(() => {
       result.current.set('title_id', 12);
       result.current.set('realm_id', 3);
@@ -162,7 +174,7 @@ describe('useFounderDraft composes writes made in one handler', () => {
     expect(result.current.draft.title_id).toBe(12);
     expect(result.current.draft.realm_id).toBe(3);
     expect(result.current.draft.template_id).toBe(950);
-    const stored = JSON.parse(localStorage.getItem('almanach-founder-77') ?? '{}') as FounderDraft;
+    const stored = JSON.parse(localStorage.getItem('almanach-founder-77') ?? '{}') as DefinerDraft;
     expect(stored.title_id).toBe(12);
     expect(stored.realm_id).toBe(3);
     expect(stored.template_id).toBe(950);

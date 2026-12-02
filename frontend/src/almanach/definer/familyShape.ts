@@ -1,21 +1,21 @@
 /**
- * founderFamilyShape (#3983 Plan B Task 5) — turns the founder's own
- * localStorage draft (`FounderDraft.kin`, `founder_relation`,
+ * definerFamilyShape (#3983 Plan B Task 5) — turns the definer's own
+ * localStorage draft (`DefinerDraft.kin`, `founder_relation`,
  * `founder_is_heir`) into the same `AlmanachFamily`/`AlmanachHouseholdMember`
  * shapes the staff `FamilyChapter` tree already knows how to render
  * (`buildTreeIndex`, `document/FamilyChapter.tsx`), so plate F-III's tree
  * reuses that component rather than a second tree renderer.
  *
- * Every `FounderKin.relation` is HEAD-RELATIVE (mirrors
+ * Every `DefinerKin.relation` is HEAD-RELATIVE (mirrors
  * `world.societies.houses.constants.ClaimKinRelation`): MOTHER/FATHER are
  * the head's own parents, SPOUSE is the head's spouse, SIBLING is a child of
  * the head's own parents, CHILD is a child of the head (and of the head's
  * spouse when one is on record), GRANDPARENT is a parent of whichever of
- * MOTHER/FATHER is on record (MOTHER preferred). The founder herself is
+ * MOTHER/FATHER is on record (MOTHER preferred). The definer herself is
  * placed the identical way, via `draft.founder_relation` — including
- * `'head'`, which means the founder IS the head (no separate head kin row
+ * `'head'`, which means the definer IS the head (no separate head kin row
  * exists then). "At most one head" is enforced by the caller, not this
- * module: `FounderFamilyChapter.tsx` computes the `relations` list
+ * module: `DefinerFamilyChapter.tsx` computes the `relations` list
  * `AddKinDialog` offers per render, dropping `'head'` once
  * `draft.founder_relation === 'head'` or `draft.kin` already carries a
  * `head` row (#3983 Plan B Task 5 fix round 1, Finding C1) — this function
@@ -25,23 +25,23 @@
  *
  * Ids are synthetic and negative so they never collide with a real
  * `Kinsperson` pk once the claim is actually filed (Task 6): the head
- * (`HEAD_NODE_ID`, -1) and the founder (`FOUNDER_NODE_ID`, -2) are fixed;
+ * (`HEAD_NODE_ID`, -1) and the definer (`DEFINER_NODE_ID`, -2) are fixed;
  * every other kin row gets the next id counting down from -3, in
  * `draft.kin` order. `keyByNodeId` maps each of those synthetic ids back to
- * the `FounderKin.key` a caller needs for `updateKin`/`removeKin` — the head
- * and founder is aren't reversible that way (the founder has no `FounderKin`
+ * the `DefinerKin.key` a caller needs for `updateKin`/`removeKin` — the head
+ * and definer is aren't reversible that way (the definer has no `DefinerKin`
  * row of her own, and the head's, when one exists, is included like any
  * other kin row).
  */
 import type { KinRelation } from '../document/AddKinDialog';
 import type { AlmanachFamily, AlmanachFamilyNode, AlmanachHouseholdMember } from '../types';
-import type { FounderDraft, FounderKin } from './founderDraft';
+import type { DefinerDraft, DefinerKin } from './definerDraft';
 
-/** Every relation the founder Family dialog offers (#3983 Plan B's ruling):
+/** Every relation the definer Family dialog offers (#3983 Plan B's ruling):
  * head-relative kin, plus the household band's ward/position. Never
  * `grandparent` — the backend cannot say which side of the family an
  * unattached grandparent belongs to (see this module's own docstring). */
-export const FOUNDER_KIN_RELATIONS: KinRelation[] = [
+export const DEFINER_KIN_RELATIONS: KinRelation[] = [
   'head',
   'mother',
   'father',
@@ -53,12 +53,12 @@ export const FOUNDER_KIN_RELATIONS: KinRelation[] = [
 ];
 
 /** Head-relative relation words (plate F-III's tree rows, plate F-VI's "the
- * family" line — `FounderFamilyChapter`'s `relationOverrides` and
- * `FounderRecord`'s own family line both read this same map, so neither
+ * family" line — `DefinerFamilyChapter`'s `relationOverrides` and
+ * `DefinerRecord`'s own family line both read this same map, so neither
  * ever drifts from the other). `KinRelation` and `ClaimKinRelation`
  * (`@/character-creation/types`) are the identical nine-member union under
  * two names — this file already imports the former for
- * `FOUNDER_KIN_RELATIONS`, so it keys off that rather than adding a second
+ * `DEFINER_KIN_RELATIONS`, so it keys off that rather than adding a second
  * import of the same shape. */
 export const RELATION_WORDS: Record<KinRelation, string> = {
   head: 'head of house',
@@ -76,17 +76,17 @@ export const RELATION_WORDS: Record<KinRelation, string> = {
  * is on record (absent — `null` — when `founder_relation === 'head'`). */
 export const HEAD_NODE_ID = -1;
 
-/** The founder's own tree node — always present, always this id. */
-export const FOUNDER_NODE_ID = -2;
+/** The definer's own tree node — always present, always this id. */
+export const DEFINER_NODE_ID = -2;
 
 type ParentageEdge = AlmanachFamily['parentage'][number];
 type UnionEdge = AlmanachFamily['unions'][number];
 
-function kinNode(id: number, kin: FounderKin): AlmanachFamilyNode {
+function kinNode(id: number, kin: DefinerKin): AlmanachFamilyNode {
   return {
     id,
     name: kin.name,
-    // A founder-authored kin has never been played and carries no roster
+    // A definer-authored kin has never been played and carries no roster
     // entry — DefinitionTier.NAME_ONLY (`world/roster/constants.py`) is the
     // real value this row will carry once the claim is actually filed.
     tier: 'name_only',
@@ -115,20 +115,20 @@ function unionEdge(id: number, memberIds: number[]): UnionEdge {
   return { id, kind: 'marriage', member_ids: memberIds, ended: false, confers_wedlock: true };
 }
 
-export interface FounderFamilyShape {
+export interface DefinerFamilyShape {
   family: AlmanachFamily;
   household: AlmanachHouseholdMember[];
-  /** Synthetic node id -> the `FounderKin.key` it came from. Never carries
-   * `HEAD_NODE_ID`'s own entry twice, and never carries `FOUNDER_NODE_ID` at
-   * all — the founder has no `FounderKin` row. */
+  /** Synthetic node id -> the `DefinerKin.key` it came from. Never carries
+   * `HEAD_NODE_ID`'s own entry twice, and never carries `DEFINER_NODE_ID` at
+   * all — the definer has no `DefinerKin` row. */
   keyByNodeId: Record<number, string>;
 }
 
 /**
- * Builds the founder's family tree + household band from the draft, and the
- * founder's own node (named `youName`, tier `pc`).
+ * Builds the definer's family tree + household band from the draft, and the
+ * definer's own node (named `youName`, tier `pc`).
  */
-function householdMember(id: number, kin: FounderKin): AlmanachHouseholdMember {
+function householdMember(id: number, kin: DefinerKin): AlmanachHouseholdMember {
   if (kin.relation === 'ward') {
     return {
       vacancy_id: id,
@@ -154,12 +154,12 @@ function householdMember(id: number, kin: FounderKin): AlmanachHouseholdMember {
 }
 
 function addKinRelations(
-  kin: FounderKin,
+  kin: DefinerKin,
   id: number,
   effectiveHeadId: number | null,
-  mother: { id: number; kin: FounderKin } | null,
-  father: { id: number; kin: FounderKin } | null,
-  spouse: { id: number; kin: FounderKin } | null,
+  mother: { id: number; kin: DefinerKin } | null,
+  father: { id: number; kin: DefinerKin } | null,
+  spouse: { id: number; kin: DefinerKin } | null,
   parentage: ParentageEdge[],
   unions: UnionEdge[]
 ): void {
@@ -191,34 +191,34 @@ function addKinRelations(
   }
 }
 
-function addFounderRelations(
-  relation: FounderDraft['founder_relation'],
-  head: { id: number; kin: FounderKin } | null,
-  mother: { id: number; kin: FounderKin } | null,
-  father: { id: number; kin: FounderKin } | null,
-  spouse: { id: number; kin: FounderKin } | null,
+function addDefinerRelations(
+  relation: DefinerDraft['founder_relation'],
+  head: { id: number; kin: DefinerKin } | null,
+  mother: { id: number; kin: DefinerKin } | null,
+  father: { id: number; kin: DefinerKin } | null,
+  spouse: { id: number; kin: DefinerKin } | null,
   parentage: ParentageEdge[],
   unions: UnionEdge[]
 ): void {
   switch (relation) {
     case 'mother':
     case 'father':
-      if (head) parentage.push(parentEdge(head.id, FOUNDER_NODE_ID));
+      if (head) parentage.push(parentEdge(head.id, DEFINER_NODE_ID));
       return;
     case 'spouse':
-      if (head) unions.push(unionEdge(FOUNDER_NODE_ID, [head.id, FOUNDER_NODE_ID]));
+      if (head) unions.push(unionEdge(DEFINER_NODE_ID, [head.id, DEFINER_NODE_ID]));
       return;
     case 'sibling':
-      if (mother) parentage.push(parentEdge(FOUNDER_NODE_ID, mother.id));
-      if (father) parentage.push(parentEdge(FOUNDER_NODE_ID, father.id));
+      if (mother) parentage.push(parentEdge(DEFINER_NODE_ID, mother.id));
+      if (father) parentage.push(parentEdge(DEFINER_NODE_ID, father.id));
       return;
     case 'child':
-      if (head) parentage.push(parentEdge(FOUNDER_NODE_ID, head.id));
-      if (spouse) parentage.push(parentEdge(FOUNDER_NODE_ID, spouse.id));
+      if (head) parentage.push(parentEdge(DEFINER_NODE_ID, head.id));
+      if (spouse) parentage.push(parentEdge(DEFINER_NODE_ID, spouse.id));
       return;
     case 'grandparent': {
       const attachTo = mother ?? father;
-      if (attachTo) parentage.push(parentEdge(attachTo.id, FOUNDER_NODE_ID));
+      if (attachTo) parentage.push(parentEdge(attachTo.id, DEFINER_NODE_ID));
       return;
     }
     case 'head':
@@ -228,10 +228,10 @@ function addFounderRelations(
 }
 
 /**
- * Builds the founder's family tree + household band from the draft, and the
- * founder's own node (named `youName`, tier `pc`).
+ * Builds the definer's family tree + household band from the draft, and the
+ * definer's own node (named `youName`, tier `pc`).
  */
-export function founderFamilyShape(draft: FounderDraft, youName: string): FounderFamilyShape {
+export function definerFamilyShape(draft: DefinerDraft, youName: string): DefinerFamilyShape {
   const nodes: AlmanachFamilyNode[] = [];
   const parentage: ParentageEdge[] = [];
   const unions: UnionEdge[] = [];
@@ -244,7 +244,7 @@ export function founderFamilyShape(draft: FounderDraft, youName: string): Founde
     idByKey.set(kin.key, id);
     keyByNodeId[id] = kin.key;
   }
-  const firstOf = (relation: FounderKin['relation']) => {
+  const firstOf = (relation: DefinerKin['relation']) => {
     const kin = draft.kin.find((candidate) => candidate.relation === relation);
     if (!kin) return null;
     const id = idByKey.get(kin.key);
@@ -254,7 +254,7 @@ export function founderFamilyShape(draft: FounderDraft, youName: string): Founde
   const mother = firstOf('mother');
   const father = firstOf('father');
   const spouse = firstOf('spouse');
-  const effectiveHeadId = head?.id ?? (draft.founder_relation === 'head' ? FOUNDER_NODE_ID : null);
+  const effectiveHeadId = head?.id ?? (draft.founder_relation === 'head' ? DEFINER_NODE_ID : null);
 
   for (const kin of draft.kin) {
     const id = idByKey.get(kin.key);
@@ -268,7 +268,7 @@ export function founderFamilyShape(draft: FounderDraft, youName: string): Founde
   }
 
   nodes.push({
-    id: FOUNDER_NODE_ID,
+    id: DEFINER_NODE_ID,
     name: youName,
     tier: 'pc',
     family_id: null,
@@ -280,6 +280,6 @@ export function founderFamilyShape(draft: FounderDraft, youName: string): Founde
     description: '',
     believed_deceased: false,
   });
-  addFounderRelations(draft.founder_relation, head, mother, father, spouse, parentage, unions);
+  addDefinerRelations(draft.founder_relation, head, mother, father, spouse, parentage, unions);
   return { family: { nodes, parentage, unions }, household, keyByNodeId };
 }

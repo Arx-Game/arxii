@@ -102,11 +102,11 @@ CLAIMABLE_TITLE_NAME = "Barony of Thornmere PLACEHOLDER"
 CLAIMABLE_DOMAIN_NAME = "Thornmere Marches PLACEHOLDER"
 TEMPLATE_NAME = "Arx Barony Charter PLACEHOLDER"
 
-# Founder demo ladder (#3983 Plan B Task 7): an unclaimed duchy chain a
-# founder can claim at CG (plus a loose barony inside its own county and a
+# Definer demo ladder (#3983 Plan B Task 7): an unclaimed duchy chain a
+# definer can claim at CG (plus a loose barony inside its own county and a
 # sibling county with its own seat), sitting under a Kingdom-tier rung the
 # demo house holds — the demo house is the LIEGE here, never the holder of
-# the new chain, so the founder ladder lists the duchy claimable under a
+# the new chain, so the definer ladder lists the duchy claimable under a
 # published liege. `OVERLORDSHIP_TITLE_NAME` is the demo house's own
 # realm-level rung; the pre-existing `DUCAL_TITLE_NAME` above predates
 # `plant_rung` and has no Area chain of its own to hang a vassal duchy off.
@@ -249,12 +249,12 @@ def seed_houses_demo() -> None:
     )
     # Called on every run, not just the first: an existing demo house from an
     # older seed run that predates this call would otherwise stay draft
-    # forever (#3983 Plan B Task 7 fold-in). The founder ladder and the demo
+    # forever (#3983 Plan B Task 7 fold-in). The definer ladder and the demo
     # capital are here for the same reason (#3983 review M3) — both are
     # idempotent by name, and a dev database seeded before this branch would
     # otherwise never get either of them.
     publish_house(house)
-    _seed_demo_founder_ladder(realm=realm, house=house)
+    _seed_demo_definer_ladder(realm=realm, house=house)
     _ensure_demo_capital(realm)
     if not created:
         return
@@ -313,17 +313,17 @@ def seed_houses_demo() -> None:
     )
 
 
-def _seed_demo_founder_ladder(*, realm, house) -> None:
-    """Plant the founder demo ladder (#3983 Plan B Task 7, idempotent by name).
+def _seed_demo_definer_ladder(*, realm, house) -> None:
+    """Plant the definer demo ladder (#3983 Plan B Task 7, idempotent by name).
 
-    One unclaimed duchy chain (duchy, county, seat barony) a founder can
+    One unclaimed duchy chain (duchy, county, seat barony) a definer can
     claim at CG, plus one undefined loose barony inside the duchy's own
     county (`claim_grants` swallows it into a duchy claim, ADR-0315) and one
     unclaimed county with its own seat barony sitting directly under the
     duchy (independently claimable, NOT swallowed by a duchy claim). The
     whole chain plants under `OVERLORDSHIP_TITLE_NAME`, a Kingdom-tier rung
     the demo house holds, so `liege_for_title` walks straight up to the
-    house and the founder ladder shows the duchy claimable under a
+    house and the definer ladder shows the duchy claimable under a
     published liege.
     """
     from world.societies.houses.almanach import batch_unclaimed, plant_rung  # noqa: PLC0415
@@ -348,7 +348,7 @@ def _seed_demo_founder_ladder(*, realm, house) -> None:
 def _ensure_demo_capital(realm) -> None:
     """Mark a CITY-level `Area` of `realm` its capital, planting one when
     none exists (#3983 Plan B Task 7). `charter_for_realm`'s `capital_name`,
-    the founder Estate leaf's gate (`_validate_kin_and_lands`), and
+    the definer Estate leaf's gate (`_validate_kin_and_lands`), and
     `materialize_house_claim`'s `plan_estate` call all read `Area.is_capital`.
     """
     from django.utils.text import slugify  # noqa: PLC0415

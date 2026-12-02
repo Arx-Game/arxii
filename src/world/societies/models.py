@@ -404,7 +404,7 @@ class Organization(NaturalKeyMixin, SharedMemoryModel):
         related_name="sworn_organizations",
         help_text=(
             "The god this organization stands behind (#5110), shown by the god's own "
-            "name. A house's is picked at founding from the gods its charter's patron "
+            "name. A house's is picked when it is defined, from the gods its charter's patron "
             "question allows, and changed afterwards only by staff."
         ),
     )

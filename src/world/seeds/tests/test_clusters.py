@@ -212,11 +212,11 @@ class TestClusterRegistry(TestCase):
         self.assertEqual(LandShape.objects.filter(name="Coast").count(), 1)
 
     @override_settings(SEED_SAMPLE_CONTENT=True)
-    def test_houses_cluster_seeds_the_demo_founder_ladder(self) -> None:
+    def test_houses_cluster_seeds_the_demo_definer_ladder(self) -> None:
         """#3983 Plan B Task 7: seed_houses_demo plants an unclaimed demo
         ladder (a duchy chain, a loose barony inside its own county, and a
         sibling county with its own seat) under a Kingdom-tier rung the demo
-        house holds, so the founder ladder lists the duchy as claimable
+        house holds, so the definer ladder lists the duchy as claimable
         under a published liege (the demo house) — plus the realm's capital
         city, read by charter_for_realm/materialize_house_claim's estate gate.
         """

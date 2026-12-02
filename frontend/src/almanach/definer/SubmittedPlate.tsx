@@ -3,9 +3,9 @@
  * bleed "night" moment a filed house claim shows in place of the whole
  * chassis (no `.bar` crumb, no `.almanac` grid — the plate's own `.night`
  * sits as a sibling of the form, not inside it). Two call sites share it:
- * `FounderRecord`'s own submit success (an immediate, locally-known
+ * `DefinerRecord`'s own submit success (an immediate, locally-known
  * `'pending'` status, before the invalidated query round-trips) and
- * `FounderAlmanach`'s steady-state read of `useHouseClaim` on any later
+ * `DefinerAlmanach`'s steady-state read of `useHouseClaim` on any later
  * visit (pending/approved/rejected, with staff's `review_note` once one
  * exists).
  */

@@ -1315,7 +1315,7 @@ paths:
   /api/almanach/realms/{id}/charter/:
     get:
       operationId: almanach_realms_charter_retrieve
-      description: 'GET /api/almanach/realms/{id}/charter/: the founder ladder''s
+      description: 'GET /api/almanach/realms/{id}/charter/: the definer ladder''s
         defaults.'
       parameters:
       - in: path
@@ -48274,7 +48274,7 @@ components:
           nullable: true
         is_claimable:
           type: boolean
-          description: Vacant slot set aside for the Phase D house creator.
+          description: An undefined house a player may define in character creation
       required:
       - holder_id
       - house_id
@@ -52093,7 +52093,7 @@ components:
           - $ref: '#/components/schemas/MaxClaimTierEnum'
           readOnly: true
           description: |-
-            Highest seat tier a founder raised here may define (#3983); blank = any.
+            Highest seat tier a player may define on this Upbringing (#3983); blank = any.
 
             * `empire` - Empire
             * `kingdom` - Kingdom
@@ -55278,7 +55278,7 @@ components:
       - definition
     ClaimEstateRequest:
       type: object
-      description: The founder's optional estate pitch (#3983 Plan B).
+      description: The definer's optional estate pitch (#3983 Plan B).
       properties:
         name:
           type: string
@@ -55289,7 +55289,7 @@ components:
     ClaimKinDraftRequest:
       type: object
       description: |-
-        One founder-written kin row (#3983 Plan B); converted to a
+        One definer-written kin row (#3983 Plan B); converted to a
         ``ClaimKinDraft`` by ``HouseClaimSubmitSerializer.validate()``.
       properties:
         name:
@@ -55323,7 +55323,7 @@ components:
     ClaimLandDraftRequest:
       type: object
       description: |-
-        One founder-written land row for a rung of the claimed chain (#3983
+        One definer-written land row for a rung of the claimed chain (#3983
         Plan B); converted to a ``ClaimLandDraft`` by
         ``HouseClaimSubmitSerializer.validate()``.
       properties:
@@ -55348,7 +55348,7 @@ components:
     ClaimObservanceDraftRequest:
       type: object
       description: |-
-        One founder-written day of remembrance (#4206); converted to a
+        One definer-written day of remembrance (#4206); converted to a
         ``ClaimObservanceDraft`` by ``HouseClaimSubmitSerializer.validate()``.
         Calendar bounds are checked by the service's shared gate.
       properties:
@@ -66395,7 +66395,7 @@ components:
       type: object
       description: |-
         A holding kind a template plants on the seat domain at finalization
-        (#3983 Plan B) — lets the founder Lands leaf show what a rung produces.
+        (#3983 Plan B) — lets the definer Lands leaf show what a rung produces.
       properties:
         id:
           type: integer
@@ -66491,7 +66491,7 @@ components:
           maxLength: 120
         prompt:
           type: string
-          description: Player-facing question the founder answers by picking options.
+          description: Player-facing question the definer answers by picking options.
         min_picks:
           type: integer
           maximum: 32767
@@ -66503,7 +66503,7 @@ components:
         sets_patron:
           type: boolean
           description: The pick on this question is the house's patron (Organization.patron),
-            fixed at founding (#4205). Its choices are the gods of patron_tradition
+            fixed when the house is defined (#4205). Its choices are the gods of patron_tradition
             (#5110), not options; at most one such question per template.
         options:
           type: array
@@ -66517,7 +66517,7 @@ components:
       - prompt
     HouseClaimKin:
       type: object
-      description: One founder-written kin row, as CG echoes it back (#3983 Plan B).
+      description: One definer-written kin row, as CG echoes it back (#3983 Plan B).
       properties:
         name:
           type: string
@@ -66553,7 +66553,7 @@ components:
       - relation
     HouseClaimLand:
       type: object
-      description: One founder-written land row, as CG echoes it back (#3983 Plan
+      description: One definer-written land row, as CG echoes it back (#3983 Plan
         B).
       properties:
         title_id:
@@ -66577,7 +66577,7 @@ components:
       - title_id
     HouseClaimObservance:
       type: object
-      description: One founder-written day of remembrance, as CG echoes it back (#4206).
+      description: One definer-written day of remembrance, as CG echoes it back (#4206).
       properties:
         ic_month:
           type: integer
@@ -66664,7 +66664,7 @@ components:
           allOf:
           - $ref: '#/components/schemas/FounderRelationEnum'
           description: |-
-            Where the founder's own character sits relative to the head of house (#3983).
+            Where the definer's own character sits relative to the head of house (#3983).
 
             * `head` - Head of house
             * `mother` - Mother
@@ -67284,7 +67284,7 @@ components:
           readOnly: true
         is_claimable:
           type: boolean
-          description: Vacant slot set aside for the Phase D house creator.
+          description: An undefined house a player may define in character creation
       required:
       - holder_name
       - id
@@ -91115,7 +91115,7 @@ components:
     RealmCharter:
       type: object
       description: |-
-        The realm's charter defaults for the founder ladder (mirrors
+        The realm's charter defaults for the definer ladder (mirrors
         ``almanach_reads.RealmCharter``, #3983 Plan B Task 3); ``succession_law``
         reuses ``AlmanachSuccessionLawSerializer``'s ``{name, codex_entry_id}``
         shape, the same one the house document already renders.

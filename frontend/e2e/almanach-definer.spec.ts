@@ -3,13 +3,13 @@ import { fileURLToPath } from 'node:url';
 import { test, expect, type Locator, type Route } from '@playwright/test';
 
 /**
- * Founder journey e2e (#3983 Plan B Task 7): a CG founder with an Upbringing
+ * Definer journey e2e (#3983 Plan B Task 7): a CG definer with an Upbringing
  * that allows a claim opens character creation at the Lineage stage, defines
- * a house on the demo duchy the founder seed plants (`_seed_demo_founder_ladder`,
+ * a house on the demo duchy the definer seed plants (`_seed_demo_definer_ladder`,
  * `world/seeds/houses.py`), fills House/Family/Land/Estate, and submits.
  *
- * Every REST surface the founder journey reads is mocked here (no live
- * backend, no WebSocket — the Almanach founder flow is REST-only), following
+ * Every REST surface the definer journey reads is mocked here (no live
+ * backend, no WebSocket — the Almanach definer flow is REST-only), following
  * `game-entry.spec.ts`'s account/roster mock plus a 404 fallback for
  * anything unlisted. Playwright specs are standalone files (see
  * `account-settings.spec.ts`), so fixture shapes are copied rather than
@@ -37,7 +37,7 @@ const REALM_ID = 30;
 // Ladder rows (#3983 Plan B Task 7 demo ladder): a Kingdom-tier rung the demo
 // house holds, an unclaimed duchy chain under it, one loose barony inside the
 // duchy's own county, and a sibling county with its own seat barony — the
-// exact shape `_seed_demo_founder_ladder` plants and `claim_grants`/ADR-0315
+// exact shape `_seed_demo_definer_ladder` plants and `claim_grants`/ADR-0315
 // describe. Field names/shapes mirror `almanach_reads.LadderRow`.
 const OVERLORDSHIP_ID = 200;
 const DUCHY_ID = 201;
@@ -278,8 +278,8 @@ const CHARTER = {
 // `__tests__/fixtures.ts`'s `mockDraftWithUpbringing`, hand-copied here
 // (standalone spec file convention, `account-settings.spec.ts`).
 // `claimable_kind_ids: []` deliberately (not the real content shape) so
-// `showHouseFounding` (`FamilyPathSection.tsx`) is true without also having
-// to mock a non-empty claimable-family list — the founder panel is what
+// `showHouseDefining` (`FamilyPathSection.tsx`) is true without also having
+// to mock a non-empty claimable-family list — the definer panel is what
 // this journey exercises, not the ordinary claim-a-staff-family list.
 function buildDraft() {
   return {
@@ -379,7 +379,7 @@ function buildDraft() {
   };
 }
 
-test('a founder claims the demo duchy and submits a house claim', async ({ page }) => {
+test('a definer claims the demo duchy and submits a house claim', async ({ page }) => {
   const draft = buildDraft();
   let houseClaim: Record<string, unknown> | null = null;
   let postedPayload: Record<string, unknown> | null = null;
@@ -393,8 +393,8 @@ test('a founder claims the demo duchy and submits a house claim', async ({ page 
       await route.fulfill({
         json: {
           id: 1,
-          username: 'founder-e2e',
-          display_name: 'Founder E2E',
+          username: 'definer-e2e',
+          display_name: 'Definer E2E',
           email: '',
           email_verified: true,
           last_login: null,
@@ -523,18 +523,18 @@ test('a founder claims the demo duchy and submits a house claim', async ({ page 
 
   await page.goto('/characters/create');
 
-  // Lineage stage, claim path: the founder panel is already mounted
-  // (`showHouseFounding`); the seeded draft above starts it straight on
-  // the House step (`FounderAlmanach`'s own `fd.title_id != null ? 'house'
-  // : 'seat'` init), matching a founder who already claimed the duchy.
+  // Lineage stage, claim path: the definer panel is already mounted
+  // (`showHouseDefining`); the seeded draft above starts it straight on
+  // the House step (`DefinerAlmanach`'s own `fd.title_id != null ? 'house'
+  // : 'seat'` init), matching a definer who already claimed the duchy.
   await expect(page.getByText('Define a house')).toBeVisible();
 
   // #5106: a player has no staff page to open, so the ladder's Held by and
   // Sworn to stay text here; the staff ladder links them.
-  const founderLadder = page.locator('table.lad');
-  await expect(founderLadder).toBeVisible();
-  await expect(founderLadder.locator('td.held').first()).toBeVisible();
-  await expect(founderLadder.locator('a')).toHaveCount(0);
+  const definerLadder = page.locator('table.lad');
+  await expect(definerLadder).toBeVisible();
+  await expect(definerLadder.locator('td.held').first()).toBeVisible();
+  await expect(definerLadder.locator('a')).toHaveCount(0);
   await page.screenshot({
     path: path.join(REPO_ROOT_5106, 'docs', 'reviews', '5106', '6-cg-ladder-is-text.png'),
     fullPage: true,
@@ -545,11 +545,11 @@ test('a founder claims the demo duchy and submits a house claim', async ({ page 
 
   // House chapter (plate F-II): name the house, a few stylings, the backstory.
   await expect(page.getByRole('heading', { name: /^House/ })).toBeVisible();
-  await page.locator('#founder-house-name').fill('Ashgrave');
-  await page.locator('#founder-house-words').fill('Iron Endures');
-  await page.locator('#founder-house-colors').fill('Grey and gold');
-  await page.locator('#founder-house-sigil').fill('A grey tower on a gold field.');
-  await page.locator('#founder-house-backstory').fill('A frontier house carved from the hills.');
+  await page.locator('#definer-house-name').fill('Ashgrave');
+  await page.locator('#definer-house-words').fill('Iron Endures');
+  await page.locator('#definer-house-colors').fill('Grey and gold');
+  await page.locator('#definer-house-sigil').fill('A grey tower on a gold field.');
+  await page.locator('#definer-house-backstory').fill('A frontier house carved from the hills.');
 
   // #5110: the charter's question reads under its own name, not as a Quiddity, and
   // its choices are gods. Picking one marks it; it goes up as `patron_being_id`.
@@ -573,8 +573,8 @@ test('a founder claims the demo duchy and submits a house claim', async ({ page 
   });
   await safeClick(page.getByRole('button', { name: 'Next', exact: true }));
 
-  // Family chapter (plate F-III): add a spouse to the founder's own node
-  // (`founder_relation` defaults to `head`, so the founder herself is the
+  // Family chapter (plate F-III): add a spouse to the definer's own node
+  // (`founder_relation` defaults to `head`, so the definer herself is the
   // union's other half — `AddKinDialog`'s spouse picker offers her synthetic
   // node, named "Given name" until `CharacterDraft` carries a real one).
   await safeClick(page.getByRole('button', { name: 'Add family member' }));
@@ -588,12 +588,12 @@ test('a founder claims the demo duchy and submits a house claim', async ({ page 
   await safeClick(page.getByRole('button', { name: 'Next', exact: true }));
 
   // Land chapter (plate F-IV): write the duchy's own description.
-  await page.locator('#founder-land-prose').fill('Hill country, hard-won and harder held.');
+  await page.locator('#definer-land-prose').fill('Hill country, hard-won and harder held.');
   await safeClick(page.getByRole('button', { name: 'Next', exact: true }));
 
   // Estate chapter (plate F-V): name a townhouse in the realm capital.
-  await page.locator('#founder-estate-name').fill('Ashgrave House');
-  await page.locator('#founder-estate-prose').fill('A narrow house on a quiet street.');
+  await page.locator('#definer-estate-name').fill('Ashgrave House');
+  await page.locator('#definer-estate-prose').fill('A narrow house on a quiet street.');
   await safeClick(page.getByRole('button', { name: 'Next', exact: true }));
 
   // Record chapter (plate F-VI): review and submit.

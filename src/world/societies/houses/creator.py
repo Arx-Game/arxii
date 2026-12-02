@@ -2,7 +2,7 @@
 
 CG-only by design (Apostate ruling): the applicant enters play as a
 representative of a house that has always existed — the claim defines it
-retroactively. Founding a brand-new house *in play* (ennoblement, new lands)
+retroactively. Creating a brand-new house *in play* (ennoblement, new lands)
 is a separate future gameplay loop, deliberately not this.
 
 Flow: submit (automated thematic gates) → staff review in admin →
@@ -95,7 +95,7 @@ def claimable_titles(realm=None) -> list[Title]:
     """Vacant set-aside titles open to CG house definition.
 
     Also excludes a title whose containment liege is unpublished (#3983), so
-    this legacy flat list agrees with the founder ladder's own gate in
+    this legacy flat list agrees with the definer ladder's own gate in
     ``_validate_claim``. A landless title (no ``seat_domain``) has no
     containment liege to check. A title that is only an internal member of
     its own chain (a county/barony under an unclaimed duchy, #3983 Plan B —
@@ -127,14 +127,14 @@ def claimable_titles(realm=None) -> list[Title]:
         graph = graphs[title.realm_id]
         if graph is None:
             continue
-        if not graph.is_top(title) or graph.founder_hidden(title.pk):
+        if not graph.is_top(title) or graph.definer_hidden(title.pk):
             continue
         titles.append(title)
     return titles
 
 
 def permitted_tier_rank(template: OriginTemplate | None) -> int:
-    """The highest ``TitleTier`` rank a founder raised on ``template`` may
+    """The highest ``TitleTier`` rank a definer raised on ``template`` may
     define; 99 when unbounded (#3983)."""
     if template is None or not template.max_claim_tier:
         return 99
@@ -151,7 +151,7 @@ def templates_for_title(title: Title) -> list[HouseTemplate]:
 
 def _validate_seat_gates(*, title: Title, draft: CharacterDraft) -> None:
     """Refuse a title that is only an internal member of its own chain, one
-    whose containment liege is unpublished, or one outranking the founder's
+    whose containment liege is unpublished, or one outranking the definer's
     Upbringing (#3983). A landless title (no ``seat_domain``) has no chain or
     containment liege to check."""
     if title.seat_domain_id is not None:
@@ -185,7 +185,7 @@ def land_name_is_taken(name: str) -> bool:
 
     ``Title.name`` and ``Domain.name`` each carry a partial unique
     (``name > ''``), and ``name_rung`` writes both at finalize — so a
-    founder naming an undefined rung after a land that already exists used
+    definer naming an undefined rung after a land that already exists used
     to pass every submit gate and blow up as an ``IntegrityError`` at the
     last step of character creation. Both constraints are repo-wide, not
     per-realm, so this check is too: a realm-scoped one would still let the
@@ -297,14 +297,14 @@ def _validate_stylings(*, words: str, colors: str, sigil_description: str) -> No
             raise HousesServiceError(msg, user_message=f"The house needs its {label}.")
 
 
-_FOUNDER_NEEDS_HEAD = (ClaimKinRelation.CHILD, ClaimKinRelation.SIBLING, ClaimKinRelation.SPOUSE)
+_DEFINER_NEEDS_HEAD = (ClaimKinRelation.CHILD, ClaimKinRelation.SIBLING, ClaimKinRelation.SPOUSE)
 
 
 def validate_observances(observances: list[ClaimObservanceDraft]) -> None:
     """A day of remembrance needs a name and a date on the IC calendar (#4206).
 
     Shared by the claim gate and the Almanach edit action, so a staff edit and a
-    founder's draft refuse the same rows. Two rows may share a date (a founding
+    definer's draft refuse the same rows. Two rows may share a date (a feast
     and a vigil on the same day); the same name on the same date is one row
     written twice.
     """
@@ -337,20 +337,20 @@ def _validate_kin_and_lands(  # noqa: PLR0913 — one gate per rule, keyword-onl
     estate_name: str,
     founder_relation: str,
 ) -> None:
-    """The founder-written kin/land gates (#3983 Plan B)."""
+    """The definer-written kin/land gates (#3983 Plan B)."""
     head_count = sum(1 for row in kin if row.relation == ClaimKinRelation.HEAD)
     if head_count > 1:
         msg = "more than one head-of-house row"
         raise HousesServiceError(msg, user_message="A house has only one head.")
     has_head = head_count == 1
     if founder_relation == ClaimKinRelation.HEAD and has_head:
-        msg = "kin includes a head-of-house row when the founder is the head"
-        raise HousesServiceError(msg, user_message="The founder is the head of house.")
-    if founder_relation in _FOUNDER_NEEDS_HEAD and not has_head:
+        msg = "kin includes a head-of-house row when the definer is the head"
+        raise HousesServiceError(msg, user_message="You are the head of house.")
+    if founder_relation in _DEFINER_NEEDS_HEAD and not has_head:
         msg = f"founder_relation {founder_relation} needs a head-of-house row"
         raise HousesServiceError(msg, user_message="Write the head of house first.")
     if founder_relation == ClaimKinRelation.POSITION:
-        msg = "founder placed as a household position"
+        msg = "definer placed as a household position"
         raise HousesServiceError(msg, user_message="A position is a post, not a person.")
     _validate_household_rows(kin)
     _validate_claim_granted_lands(title=title, lands=lands)
@@ -801,7 +801,7 @@ def _stamp_facets(
 ) -> None:
     """Write the picks as the house's facets, and its patron.
 
-    The patron is fixed at founding (#4205): the god picked on the charter's patron
+    The patron is fixed when the house is defined (#4205): the god picked on the charter's patron
     question (#5110). Nothing else writes the column but staff's edit.
     """
     for definition_id, option_ids in facet_picks.items():
@@ -844,28 +844,28 @@ def _place_claim_row(*, org: Organization, row: HouseClaimKin, **kin_kwargs) -> 
 def _materialize_claim_kin(
     *, claim: HouseClaim, org: Organization, sheet: CharacterSheet, marriage_kind: UnionKind | None
 ) -> Kinsperson:
-    """Place claim-authored relatives and founder around the house head."""
+    """Place claim-authored relatives and definer around the house head."""
     from world.roster.services.kinship import ensure_node_for_sheet  # noqa: PLC0415
 
     rows = list(claim.kin.select_related("gender", "born_into"))
     by_relation: dict[str, list[HouseClaimKin]] = {}
     for row in rows:
         by_relation.setdefault(row.relation, []).append(row)
-    founder = ensure_node_for_sheet(sheet, family=None)
+    definer = ensure_node_for_sheet(sheet, family=None)
     head_row = next(iter(by_relation.get(ClaimKinRelation.HEAD, ())), None)
     if claim.founder_relation == ClaimKinRelation.HEAD:
         head_node, _vacancy = record_kin(
-            house=org, name="", relation=ClaimKinRelation.HEAD, node=founder
+            house=org, name="", relation=ClaimKinRelation.HEAD, node=definer
         )
     else:
         head_node = _place_claim_row(org=org, row=head_row)
     relatives = _place_claim_relatives(
         org=org, by_relation=by_relation, head_node=head_node, marriage_kind=marriage_kind
     )
-    _place_claim_founder(
+    _place_claim_definer(
         claim=claim,
         org=org,
-        founder=founder,
+        definer=definer,
         head_node=head_node,
         head_parents=relatives["head_parents"],
         spouse_node=relatives["spouse_node"],
@@ -877,7 +877,7 @@ def _materialize_claim_kin(
 
 
 def _place_claim_relatives(*, org, by_relation, head_node, marriage_kind):
-    """Place the non-founder relatives attached to a claim's house head."""
+    """Place the non-definer relatives attached to a claim's house head."""
     mother_node = father_node = None
     for row in by_relation.get(ClaimKinRelation.MOTHER, ()):
         mother_node = _place_claim_row(org=org, row=row, child=head_node)
@@ -909,11 +909,11 @@ def _place_claim_relatives(*, org, by_relation, head_node, marriage_kind):
     }
 
 
-def _place_claim_founder(  # noqa: PLR0913 — kin context fields
+def _place_claim_definer(  # noqa: PLR0913 — kin context fields
     *,
     claim,
     org,
-    founder,
+    definer,
     head_node,
     head_parents,
     spouse_node,
@@ -921,13 +921,13 @@ def _place_claim_founder(  # noqa: PLR0913 — kin context fields
     father_node,
     marriage_kind,
 ):
-    """Connect and record the founder using the relation chosen in the claim."""
+    """Connect and record the definer using the relation chosen in the claim."""
     if claim.founder_relation == ClaimKinRelation.CHILD:
         record_kin(
             house=org,
             name="",
             relation=ClaimKinRelation.CHILD,
-            node=founder,
+            node=definer,
             parent=head_node,
             parents=[spouse_node] if spouse_node else (),
             basis=MembershipBasis.BORN,
@@ -937,7 +937,7 @@ def _place_claim_founder(  # noqa: PLR0913 — kin context fields
             house=org,
             name="",
             relation=ClaimKinRelation.SIBLING,
-            node=founder,
+            node=definer,
             parents=head_parents,
             basis=MembershipBasis.BORN,
         )
@@ -946,7 +946,7 @@ def _place_claim_founder(  # noqa: PLR0913 — kin context fields
             house=org,
             name="",
             relation=ClaimKinRelation.SPOUSE,
-            node=founder,
+            node=definer,
             spouse=head_node,
             marriage_kind=marriage_kind,
         )
@@ -955,7 +955,7 @@ def _place_claim_founder(  # noqa: PLR0913 — kin context fields
             house=org,
             name="",
             relation=claim.founder_relation,
-            node=founder,
+            node=definer,
             child=head_node,
             basis=MembershipBasis.BORN,
         )
@@ -964,13 +964,13 @@ def _place_claim_founder(  # noqa: PLR0913 — kin context fields
             house=org,
             name="",
             relation=ClaimKinRelation.GRANDPARENT,
-            node=founder,
+            node=definer,
             child=mother_node or father_node,
             basis=MembershipBasis.BORN,
         )
     elif claim.founder_relation == ClaimKinRelation.WARD:
         record_kin(
-            house=org, name="", relation=ClaimKinRelation.WARD, node=founder, is_household=True
+            house=org, name="", relation=ClaimKinRelation.WARD, node=definer, is_household=True
         )
 
 
@@ -1019,7 +1019,7 @@ def _write_claim_land(row: HouseClaimLand, granted: Title) -> None:
 def _apply_claim_domain_setup(
     claim: HouseClaim, template: HouseTemplate, seat_domain: Domain
 ) -> None:
-    """Apply the founder's standing choice and template holdings to the seat."""
+    """Apply the definer's standing choice and template holdings to the seat."""
     if claim.draft_id is not None:
         from world.character_creation.questionnaire import picked_family_standing  # noqa: PLC0415
 
@@ -1061,8 +1061,8 @@ def materialize_house_claim(claim: HouseClaim, *, sheet: CharacterSheet) -> Orga
 
     Family + org (+rank ladder) + fealty to the template's liege + the whole
     claimed seat chain (plus any loose baronies it swallows, #3983 Plan B)
-    seated on the house + the founder-written kin tree placed relative to
-    the head of house + the founder's own node placed by
+    seated on the house + the definer-written kin tree placed relative to
+    the head of house + the definer's own node placed by
     ``claim.founder_relation`` + the template's holdings on the seat domain
     + a kin slot pool for the new family + an optional estate + the house
     channel.
@@ -1083,7 +1083,7 @@ def materialize_house_claim(claim: HouseClaim, *, sheet: CharacterSheet) -> Orga
         claim.founder_relation != ClaimKinRelation.HEAD
         and not claim.kin.filter(relation=ClaimKinRelation.HEAD).exists()
     ):
-        msg = f"claim {claim.pk} has no head-of-house row for a non-head founder"
+        msg = f"claim {claim.pk} has no head-of-house row for a non-head definer"
         raise HousesServiceError(msg, user_message="The house needs a head of house.")
     template = claim.template
     top = claim.title
@@ -1124,9 +1124,9 @@ def materialize_house_claim(claim: HouseClaim, *, sheet: CharacterSheet) -> Orga
     org.allegiance_override = claim.allegiance
     org.power_override = claim.power
     org.save()
-    # The founder's days of remembrance (#4206) go onto the house the way the
+    # The definer's days of remembrance (#4206) go onto the house the way the
     # words and sigil just did: one styling row per claim row, in the order
-    # the founder wrote them.
+    # the definer wrote them.
     OrganizationObservance.objects.bulk_create(
         OrganizationObservance(
             organization=org,
@@ -1162,7 +1162,7 @@ def materialize_house_claim(claim: HouseClaim, *, sheet: CharacterSheet) -> Orga
     top.save(update_fields=["holder"])
 
     if claim.estate_name:
-        # Draft-realm first (the founder's own selected origin), sheet-realm
+        # Draft-realm first (the definer's own selected origin), sheet-realm
         # only as a fallback when the draft never picked one.
         realm = claim.draft.selected_area.realm if claim.draft.selected_area_id else None
         realm = realm or sheet.origin_realm

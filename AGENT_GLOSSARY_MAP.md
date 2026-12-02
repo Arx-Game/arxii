@@ -63,9 +63,11 @@ term is chosen and the rest are listed under `_Avoid_`.
 - [societies](src/world/societies/AGENT_GLOSSARY.md) - also holds the Almanach de Catenys, and title station, chartered fief, claim and pledged liege (#4983), layout and place-name bank (#4986), and Domain (land at barony and county only), hinterland, rural pool, Capacity, Dormant and Regional event (#5069)
   feudal-ladder builder terms (#3983): Almanach de Catenys, Rung (stub, canonical in areas),
   Seat, Hall, Land Shape, Demesne, House State, Household, Contested Title, and (#3983 Plan B
-  Task 7) Claim Grants, Founder Place, Capital (canonical; areas holds a stub), Claim Tier
-  (though `OriginTemplate.max_claim_tier` itself is a `character_creation` field —
-  `character_creation` now has `src/world/character_creation/AGENT_GLOSSARY.md` (#4124: beat, life stage, unknown beat, kept beat, told background, maturation floor; #5178: Background, the one free text a player writes at Final Touches); see houses.md's Founder mode
+  Task 7) Claim Grants, Definer Place, Capital (canonical; areas holds a stub), Claim Tier, and (#4982)
+  Undefined House, Define (a house) and Definer, with founder / founding / found a house as `_Avoid_`
+  (the glossary notes the old wire and column names that stay: `founder_relation`, `founder_is_heir`,
+  `?for=founder`) (though `OriginTemplate.max_claim_tier` itself is a `character_creation` field —
+  `character_creation` now has `src/world/character_creation/AGENT_GLOSSARY.md` (#4124: beat, life stage, unknown beat, kept beat, told background, maturation floor; #5178: Background, the one free text a player writes at Final Touches); see houses.md's Definer mode
   section)
 - [realms](src/world/realms/AGENT_GLOSSARY.md)
 - [relationships](src/world/relationships/AGENT_GLOSSARY.md), including Bond depth, the one bond measure every kind of help reads (#5354)

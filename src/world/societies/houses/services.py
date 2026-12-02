@@ -1293,7 +1293,7 @@ def site_holding(holding: DomainHolding, *, room_profile=None, building=None, fi
     """Place an existing holding on the ground its kind calls for (#4060 slice 2).
 
     The in-play half of ``add_holding``: a template's holdings are created
-    unsited at a house claim and the founder places each one here.
+    unsited at a house claim and the definer places each one here.
     """
     site = _validate_site(
         holding.domain,

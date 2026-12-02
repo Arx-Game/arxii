@@ -136,7 +136,7 @@ export function useLandShapes() {
   });
 }
 
-/** A realm's charter (#3983 Plan B Task 4) — the Founder Almanach's Seat
+/** A realm's charter (#3983 Plan B Task 4) — the Definer Almanach's Seat
  * liege/realm rail and House chapter's Quiddity prompt. */
 export function useCharter(realmId: number | null | undefined) {
   return useQuery({

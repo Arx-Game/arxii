@@ -1,8 +1,8 @@
 /**
- * FounderFamilyChapter + `familyShape.ts` (#3983 Plan B Task 5, plate F-III)
- * — `founderFamilyShape` turns head-relative `FounderKin` rows into the
+ * DefinerFamilyChapter + `familyShape.ts` (#3983 Plan B Task 5, plate F-III)
+ * — `definerFamilyShape` turns head-relative `DefinerKin` rows into the
  * `AlmanachFamily` shape `FamilyChapter`'s tree already knows how to
- * render; the rendered chapter shows the founder's own row as "your
+ * render; the rendered chapter shows the definer's own row as "your
  * character" and a deceased kin's row as "deceased".
  */
 import { Children, isValidElement, type ReactElement, type ReactNode } from 'react';
@@ -12,14 +12,14 @@ import { vi } from 'vitest';
 
 import type { HouseTemplateOption } from '@/character-creation/api';
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
-import { FounderFamilyChapter } from '../founder/FounderFamilyChapter';
+import { DefinerFamilyChapter } from '../definer/DefinerFamilyChapter';
 import {
-  founderFamilyShape,
-  FOUNDER_KIN_RELATIONS,
-  FOUNDER_NODE_ID,
+  definerFamilyShape,
+  DEFINER_KIN_RELATIONS,
+  DEFINER_NODE_ID,
   HEAD_NODE_ID,
-} from '../founder/familyShape';
-import type { FounderDraft, FounderKin } from '../founder/founderDraft';
+} from '../definer/familyShape';
+import type { DefinerDraft, DefinerKin } from '../definer/definerDraft';
 
 vi.mock('../queries', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../queries')>();
@@ -71,8 +71,8 @@ vi.mock('@/components/ui/select', () => {
 });
 
 function kin(
-  overrides: Partial<FounderKin> & Pick<FounderKin, 'key' | 'name' | 'relation'>
-): FounderKin {
+  overrides: Partial<DefinerKin> & Pick<DefinerKin, 'key' | 'name' | 'relation'>
+): DefinerKin {
   return {
     gender_id: null,
     age: null,
@@ -84,7 +84,7 @@ function kin(
   };
 }
 
-function baseDraft(kinRows: FounderKin[]): FounderDraft {
+function baseDraft(kinRows: DefinerKin[]): DefinerDraft {
   return {
     realm_id: 1,
     title_id: 12,
@@ -119,9 +119,9 @@ const headMotherOnly = () => [
   kin({ key: 'mother', name: 'Fiamma', relation: 'mother', is_deceased: true }),
 ];
 
-test('the shape for head + mother + spouse + founder(child) yields the expected edges', () => {
+test('the shape for head + mother + spouse + definer(child) yields the expected edges', () => {
   const draft = baseDraft(headMotherSpouse());
-  const shape = founderFamilyShape(draft, 'Marisol');
+  const shape = definerFamilyShape(draft, 'Marisol');
 
   // Kin ids are assigned in draft order, head reserving -1 and the rest
   // counting down from -3 — mother (the second kin row) is -3, spouse
@@ -138,14 +138,14 @@ test('the shape for head + mother + spouse + founder(child) yields the expected 
       via_secret: false,
     },
     {
-      child_id: FOUNDER_NODE_ID,
+      child_id: DEFINER_NODE_ID,
       parent_id: HEAD_NODE_ID,
       kind: 'biological',
       is_true: true,
       via_secret: false,
     },
     {
-      child_id: FOUNDER_NODE_ID,
+      child_id: DEFINER_NODE_ID,
       parent_id: spouseId,
       kind: 'biological',
       is_true: true,
@@ -173,7 +173,7 @@ test('a ward household row carries a holder; a position row is an open slot with
     kin({ key: 'ward', name: 'Petra', relation: 'ward', is_household: true }),
     kin({ key: 'position', name: 'Master-at-arms', relation: 'position', is_household: true }),
   ]);
-  const shape = founderFamilyShape(draft, 'Marisol');
+  const shape = definerFamilyShape(draft, 'Marisol');
 
   expect(shape.household).toHaveLength(2);
   const ward = shape.household.find((row) => row.position === 'ward');
@@ -197,9 +197,9 @@ test('a ward household row carries a holder; a position row is an open slot with
   expect(shape.family.nodes.some((node) => node.name === 'Master-at-arms')).toBe(false);
 });
 
-test('the rendered tree shows "your character" on the founder row and the mother\'s (RIP) mark', () => {
+test('the rendered tree shows "your character" on the definer row and the mother\'s (RIP) mark', () => {
   const { container } = renderWithProviders(
-    <FounderFamilyChapter
+    <DefinerFamilyChapter
       draft={baseDraft(headMotherSpouse())}
       set={vi.fn()}
       addKin={vi.fn()}
@@ -213,15 +213,15 @@ test('the rendered tree shows "your character" on the founder row and the mother
 
   expect(screen.getByText('your character')).toBeInTheDocument();
   expect(screen.getByText('(RIP)')).toBeInTheDocument();
-  // The founder plate's own relation vocabulary, not `FamilyChapter`'s
+  // The definer plate's own relation vocabulary, not `FamilyChapter`'s
   // structural depth-based words.
   expect(screen.getByText('head of house')).toBeInTheDocument();
-  // I3 — the founder's own `.rel` carries her relation word too, not just
+  // I3 — the definer's own `.rel` carries her relation word too, not just
   // her place in the line.
   expect(screen.getByText('child · heir')).toBeInTheDocument();
 
-  // I1 (fix round 1) — head + spouse (union) + founder(child, edges to
-  // both) renders the founder exactly once, and the spouse nests beside
+  // I1 (fix round 1) — head + spouse (union) + definer(child, edges to
+  // both) renders the definer exactly once, and the spouse nests beside
   // the head as a consort rather than becoming a spurious second root:
   // Fiamma (the head's own mother) is the tree's only root, Estuosa nests
   // as her child, and Dario is never a second top-level entry.
@@ -232,12 +232,12 @@ test('the rendered tree shows "your character" on the founder row and the mother
   expect(topLevelNames).toEqual(['Fiamma']);
 });
 
-// I4 — the founder's own panel gets a "you are" seg (head/child/sibling/
+// I4 — the definer's own panel gets a "you are" seg (head/child/sibling/
 // spouse "of the head") writing `founder_relation`; heir/younger stays.
-test(`the founder's own panel offers a "you are" seg writing founder_relation`, async () => {
+test(`the definer's own panel offers a "you are" seg writing founder_relation`, async () => {
   const set = vi.fn();
   renderWithProviders(
-    <FounderFamilyChapter
+    <DefinerFamilyChapter
       draft={baseDraft(headMotherOnly())}
       set={set}
       addKin={vi.fn()}
@@ -263,9 +263,9 @@ test(`the founder's own panel offers a "you are" seg writing founder_relation`, 
   expect(set).toHaveBeenCalledWith('founder_relation', 'sibling');
 });
 
-test('the founder relation dialog never offers grandparent', () => {
-  expect(FOUNDER_KIN_RELATIONS).not.toContain('grandparent');
-  expect(FOUNDER_KIN_RELATIONS).toEqual(
+test('the definer relation dialog never offers grandparent', () => {
+  expect(DEFINER_KIN_RELATIONS).not.toContain('grandparent');
+  expect(DEFINER_KIN_RELATIONS).toEqual(
     expect.arrayContaining([
       'head',
       'mother',
@@ -281,7 +281,7 @@ test('the founder relation dialog never offers grandparent', () => {
 
 test('the "family you may define" row falls back to the named kin count', () => {
   renderWithProviders(
-    <FounderFamilyChapter
+    <DefinerFamilyChapter
       draft={baseDraft(headMotherOnly())}
       set={vi.fn()}
       addKin={vi.fn()}
@@ -304,7 +304,7 @@ test('the "family you may define" row falls back to the named kin count', () => 
 
 test('the "family you may define" row reads "N · M named" once the template carries starting_kin_slots', () => {
   renderWithProviders(
-    <FounderFamilyChapter
+    <DefinerFamilyChapter
       draft={baseDraft(headMotherOnly())}
       set={vi.fn()}
       addKin={vi.fn()}
@@ -322,11 +322,11 @@ test('the "family you may define" row reads "N · M named" once the template car
 
 // C1 (fix round 1) — "at most one head": the option drops out of the
 // dialog's own relation `<select>` the moment a second one would orphan the
-// founder's own placement, whether she occupies the head slot herself or a
+// definer's own placement, whether she occupies the head slot herself or a
 // separate head kin row is already on record.
-test('the relation dialog hides "head of house" once the founder occupies the head', async () => {
+test('the relation dialog hides "head of house" once the definer occupies the head', async () => {
   renderWithProviders(
-    <FounderFamilyChapter
+    <DefinerFamilyChapter
       draft={{ ...baseDraft([]), founder_relation: 'head' }}
       set={vi.fn()}
       addKin={vi.fn()}
@@ -346,13 +346,13 @@ test('the relation dialog hides "head of house" once the founder occupies the he
   expect(within(relationSelect).getByRole('option', { name: 'mother' })).toBeInTheDocument();
 });
 
-// I4 — a founder can leave a sibling/child slot "to be defined": the
+// I4 — a definer can leave a sibling/child slot "to be defined": the
 // dialog accepts a blank name for those two relations only, unlike the
 // staff dialog (`FamilyChapter.test.tsx`'s own contrast test).
 test('a sibling can be added with a blank name — "to be defined" (I4)', async () => {
   const addKin = vi.fn();
   renderWithProviders(
-    <FounderFamilyChapter
+    <DefinerFamilyChapter
       draft={baseDraft([])}
       set={vi.fn()}
       addKin={addKin}
@@ -373,7 +373,7 @@ test('a sibling can be added with a blank name — "to be defined" (I4)', async 
 
 test('the relation dialog hides "head of house" once a head kin row already exists', async () => {
   renderWithProviders(
-    <FounderFamilyChapter
+    <DefinerFamilyChapter
       draft={baseDraft(headMotherOnly())}
       set={vi.fn()}
       addKin={vi.fn()}

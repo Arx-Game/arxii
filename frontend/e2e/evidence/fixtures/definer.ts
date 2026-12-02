@@ -3,11 +3,11 @@ import type { ClaimableTitle, HouseTemplateOption } from '@/character-creation/a
 import { CHARTER, FERVOR, REALM_ID } from './inferna';
 
 /**
- * Founder-journey fixtures (#3983 evidence harness, plates F-I onward) — the
+ * Definer-journey fixtures (#3983 evidence harness, plates F-I onward) — the
  * CG draft that reaches Lineage stage 3 with the "Define a house" panel
- * already mounted (mirrors `frontend/e2e/almanach-founder.spec.ts`'s own
+ * already mounted (mirrors `frontend/e2e/almanach-definer.spec.ts`'s own
  * `buildDraft()`, Task 7 — same shape, renamed to Fervor/Inferna so the
- * founder screenshots read as the same worked example as the staff ones),
+ * definer screenshots read as the same worked example as the staff ones),
  * plus the claimable title/template Fervor's own duchy carries
  * (`founder.html:f2`'s House Quiddity list and principle axes verbatim).
  */
@@ -147,8 +147,8 @@ export const CLAIMABLE_TITLES: ClaimableTitle[] = [
  * Upbringing picked and no family yet — the same shape as
  * `character-creation/__tests__/fixtures.ts`'s `mockDraftWithUpbringing`,
  * hand-copied here (standalone spec file convention, matching
- * `almanach-founder.spec.ts`'s own `buildDraft()`). `claimable_kind_ids: []`
- * deliberately (not the real content shape) so `showHouseFounding`
+ * `almanach-definer.spec.ts`'s own `buildDraft()`). `claimable_kind_ids: []`
+ * deliberately (not the real content shape) so `showHouseDefining`
  * (`FamilyPathSection.tsx`) is true without also having to mock a
  * non-empty claimable-family list. `max_claim_tier: ''` permits every tier,
  * including Fervor's own duchy rank.

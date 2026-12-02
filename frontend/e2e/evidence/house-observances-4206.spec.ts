@@ -13,13 +13,13 @@ import {
   buildLadderRows,
   buildPiropaDocument,
 } from './fixtures/inferna';
-import { CLAIMABLE_TITLES, DRAFT_ID, buildDraft } from './fixtures/founder';
+import { CLAIMABLE_TITLES, DRAFT_ID, buildDraft } from './fixtures/definer';
 
 /**
  * Review evidence for #4206: a house's days of remembrance on the production
  * bundle, every `/api/**` call answered by fixtures shaped like the serializers.
  *
- * Three readings. The founder's House chapter carries the row editor under
+ * Three readings. The definer's House chapter carries the row editor under
  * "the house" prose: a day is added, named, dated and its story written, and
  * the draft keeps it. The Almanach document's House chapter shows the house's
  * two days with their spelled dates, a third is added, and Save dispatches
@@ -170,8 +170,8 @@ async function installOrgRoutes(page: Page): Promise<void> {
   });
 }
 
-/** The founder's CG draft at Lineage with the Fervor claim open (as the Almanach harness does). */
-async function installFounderRoutes(page: Page): Promise<void> {
+/** The definer's CG draft at Lineage with the Fervor claim open (as the Almanach harness does). */
+async function installDefinerRoutes(page: Page): Promise<void> {
   const draft = buildDraft();
   await page.route('**/api/**', async (route) => {
     const p = new URL(route.request().url()).pathname;
@@ -227,39 +227,39 @@ async function installFounderRoutes(page: Page): Promise<void> {
 test.describe('House observances (#4206)', () => {
   test.use({ viewport: { width: 1280, height: 900 } });
 
-  test('the founder writes a day of remembrance on the House chapter', async ({ page }) => {
+  test('the definer writes a day of remembrance on the House chapter', async ({ page }) => {
     const errors = trackErrors(page);
-    await installFounderRoutes(page);
+    await installDefinerRoutes(page);
     await page.goto('/characters/create');
     await expect(page.getByText('Define a house')).toBeVisible();
     await page.getByRole('button', { name: 'Claim Fervor' }).click();
-    await expect(page.locator('#founder-house-name')).toBeVisible();
+    await expect(page.locator('#definer-house-name')).toBeVisible();
 
-    await page.locator('#founder-house-name').fill('Candela');
-    await page.locator('#founder-house-words').fill('Iron and Ash');
-    await page.locator('#founder-house-colors').fill('Jet and gold');
-    await page.locator('#founder-house-sigil').fill('A black tower wreathed in flame.');
+    await page.locator('#definer-house-name').fill('Candela');
+    await page.locator('#definer-house-words').fill('Iron and Ash');
+    await page.locator('#definer-house-colors').fill('Jet and gold');
+    await page.locator('#definer-house-sigil').fill('A black tower wreathed in flame.');
     await page
-      .locator('#founder-house-backstory')
+      .locator('#definer-house-backstory')
       .fill('A frontier duchy carved from ash and ambition.');
 
     await expect(page.getByText('days of remembrance')).toBeVisible();
     await page.getByRole('button', { name: 'Add a day of remembrance' }).click();
-    await page.locator('#founder-house-observance-0-name').fill('Founding Night');
-    await page.locator('#founder-house-observance-0-month').fill('10');
-    await page.locator('#founder-house-observance-0-day').fill('18');
+    await page.locator('#definer-house-observance-0-name').fill('Founding Night');
+    await page.locator('#definer-house-observance-0-month').fill('10');
+    await page.locator('#definer-house-observance-0-day').fill('18');
     await page
-      .locator('#founder-house-observance-0-lore')
+      .locator('#definer-house-observance-0-lore')
       .fill('The first fire on the hill, and the oath sworn over it.');
-    await expect(page.locator('#founder-house-observance-0-month')).toHaveValue('10');
-    await expect(page.locator('#founder-house-observance-0-day')).toHaveValue('18');
+    await expect(page.locator('#definer-house-observance-0-month')).toHaveValue('10');
+    await expect(page.locator('#definer-house-observance-0-day')).toHaveValue('18');
 
-    await page.locator('#founder-house-observance-0-name').scrollIntoViewIfNeeded();
-    await page.screenshot({ path: shot('01-founder-house-chapter-day-1280.png'), fullPage: true });
+    await page.locator('#definer-house-observance-0-name').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: shot('01-definer-house-chapter-day-1280.png'), fullPage: true });
 
     // Removing the row takes its controls with it; the add door stays.
     await page.getByRole('button', { name: 'Remove day of remembrance 1' }).click();
-    await expect(page.locator('#founder-house-observance-0-name')).toHaveCount(0);
+    await expect(page.locator('#definer-house-observance-0-name')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Add a day of remembrance' })).toBeVisible();
     expect(errors, errors.join('\n')).toEqual([]);
   });

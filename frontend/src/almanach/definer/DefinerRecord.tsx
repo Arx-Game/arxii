@@ -1,13 +1,13 @@
 /**
- * FounderRecord (#3983 Plan B Task 6, plate F-VI "The Record") — the review
+ * DefinerRecord (#3983 Plan B Task 6, plate F-VI "The Record") — the review
  * plate: every value quoted straight from the draft, nothing composed.
  * Submit posts `toClaimPayload(draft, template)` through `submitHouseClaim`;
- * on success the draft is cleared and the parent (`FounderAlmanach`) is told
+ * on success the draft is cleared and the parent (`DefinerAlmanach`) is told
  * so it can show the full-bleed `SubmittedPlate` in place of the whole
  * chassis (this component itself only ever renders inside `.almanac`'s
- * `.chapter` slot, never full-bleed — see `FounderAlmanach.tsx`).
+ * `.chapter` slot, never full-bleed — see `DefinerAlmanach.tsx`).
  *
- * `landLine`/`estateLine` arrive pre-composed from `FounderAlmanach`
+ * `landLine`/`estateLine` arrive pre-composed from `DefinerAlmanach`
  * (`landBaseLine`, `./steps`, plus this plate's own shapes/produces
  * suffix) rather than being rebuilt here — `RecordSoFar`'s abbreviated "the
  * land" row needs the same base clause, so the shell builds it once and
@@ -25,14 +25,14 @@ import { tierNoun } from '../ladder/tree';
 import { useCharter } from '../queries';
 
 import { RELATION_WORDS } from './familyShape';
-import { toClaimPayload, type FounderDraft, type UseFounderDraftResult } from './founderDraft';
+import { toClaimPayload, type DefinerDraft, type UseDefinerDraftResult } from './definerDraft';
 
 /** Generational order "the family" line groups kin by (#3983 Plan B's
  * ruling): `head` is handled separately (at most one, first in the line),
  * `ward`/`position` never appear here (household, not lineage). The
- * founder's own synthetic entry is inserted at the START of her own
+ * definer's own synthetic entry is inserted at the START of her own
  * `founder_relation` group, ahead of any real kin sharing that relation —
- * matching the plate's own worked example (Marisol, the founder, ahead of
+ * matching the plate's own worked example (Marisol, the definer, ahead of
  * her nameless brother, both `child`). */
 const GENERATION_ORDER: ClaimKinRelation[] = [
   'mother',
@@ -56,12 +56,12 @@ function styledName(name: string, particle: string, houseName: string): string {
  *
  * The plate's own worked example additionally styles the head with a
  * gendered courtesy title ("Duchess Estuosa za Candela") — omitted here for
- * the same reason `FounderFamilyChapter`'s tree omits "daughter of": no
- * title/rank field exists on `FounderKin`, and no gender-name lookup reaches
+ * the same reason `DefinerFamilyChapter`'s tree omits "daughter of": no
+ * title/rank field exists on `DefinerKin`, and no gender-name lookup reaches
  * these components (see that chapter's own report finding). */
-function appendFounderEntry(
+function appendDefinerEntry(
   entries: string[],
-  draft: FounderDraft,
+  draft: DefinerDraft,
   relation: ClaimKinRelation,
   youName: string,
   born: string,
@@ -75,9 +75,9 @@ function appendFounderEntry(
 
 function appendKinEntries(
   entries: string[],
-  kinRows: FounderDraft['kin'],
+  kinRows: DefinerDraft['kin'],
   relation: ClaimKinRelation,
-  draft: FounderDraft,
+  draft: DefinerDraft,
   born: string,
   takenIn: string
 ): void {
@@ -99,7 +99,7 @@ function appendKinEntries(
  * gets none (implicit, first in the line); everyone else gets
  * `RELATION_WORDS`; a nameless kin renders as a `to be defined` entry. */
 function familyLine(
-  draft: FounderDraft,
+  draft: DefinerDraft,
   youName: string,
   particle: { born: string; taken_in: string } | undefined
 ): string {
@@ -113,14 +113,14 @@ function familyLine(
     entries.push(styledName(youName, born, draft.house_name));
 
   for (const relation of GENERATION_ORDER) {
-    appendFounderEntry(entries, draft, relation, youName, born, takenIn);
+    appendDefinerEntry(entries, draft, relation, youName, born, takenIn);
     appendKinEntries(entries, namedKin, relation, draft, born, takenIn);
   }
   return entries.join(' · ');
 }
 
-export interface FounderRecordProps {
-  draft: FounderDraft;
+export interface DefinerRecordProps {
+  draft: DefinerDraft;
   characterDraftId: number;
   template: HouseTemplateOption;
   quiddityName: string;
@@ -133,12 +133,12 @@ export interface FounderRecordProps {
   estateLine: string;
   realmId: number;
   youName: string;
-  reset: UseFounderDraftResult['reset'];
+  reset: UseDefinerDraftResult['reset'];
   onBack: () => void;
   onSubmitted: (claim: HouseClaimStatus) => void;
 }
 
-export function FounderRecord({
+export function DefinerRecord({
   draft,
   characterDraftId,
   template,
@@ -154,7 +154,7 @@ export function FounderRecord({
   reset,
   onBack,
   onSubmitted,
-}: FounderRecordProps) {
+}: DefinerRecordProps) {
   const queryClient = useQueryClient();
   const { data: charter } = useCharter(realmId);
 

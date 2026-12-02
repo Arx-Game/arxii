@@ -4,7 +4,7 @@ import { vi } from 'vitest';
 
 import { createMockDraft } from '@/character-creation/__tests__/fixtures';
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
-import { FounderAlmanach } from '../founder/FounderAlmanach';
+import { DefinerAlmanach } from '../definer/DefinerAlmanach';
 import type { LadderRow } from '../types';
 
 // Fervor (a duchy, already held by Candela) › Solfatara (its own unclaimed
@@ -163,7 +163,7 @@ vi.mock('../queries', () => ({
 
 test('the contents rail renders three .mv groups in plate order, not merged by label', () => {
   const draft = createMockDraft({ id: 501 });
-  const { container } = renderWithProviders(<FounderAlmanach draft={draft} />);
+  const { container } = renderWithProviders(<DefinerAlmanach draft={draft} />);
 
   const groups = container.querySelectorAll('.contents .mv');
   expect(groups).toHaveLength(3);
@@ -177,7 +177,7 @@ test('the contents rail renders three .mv groups in plate order, not merged by l
 
 test('selecting a rung whose parent is held shows the immediate liege ahead of the crown', async () => {
   const draft = createMockDraft({ id: 502 });
-  renderWithProviders(<FounderAlmanach draft={draft} />);
+  renderWithProviders(<DefinerAlmanach draft={draft} />);
 
   await userEvent.click(screen.getByRole('button', { name: /select solfatara/i }));
 
@@ -190,7 +190,7 @@ test('selecting a rung whose parent is held shows the immediate liege ahead of t
 
 test('the Land rail entry nests the granted rungs in chain-then-extras order, .cur on the currently open one', async () => {
   const draft = createMockDraft({ id: 503 });
-  // A claim on Fervor already on record — `useFounderDraft` reads this
+  // A claim on Fervor already on record — `useDefinerDraft` reads this
   // straight out of localStorage, so the rail's nested list (gated on
   // `fd.title_id != null`) is live from first render, no click-through-
   // the-Seat-step setup needed.
@@ -199,7 +199,7 @@ test('the Land rail entry nests the granted rungs in chain-then-extras order, .c
     JSON.stringify({ title_id: 1, realm_id: 1, template_id: null })
   );
 
-  const { container } = renderWithProviders(<FounderAlmanach draft={draft} />);
+  const { container } = renderWithProviders(<DefinerAlmanach draft={draft} />);
 
   const landGroup = container.querySelectorAll('.contents .mv')[2] as HTMLElement;
   const nestedItems = Array.from(landGroup.querySelectorAll('li ol li')).map(
@@ -210,7 +210,7 @@ test('the Land rail entry nests the granted rungs in chain-then-extras order, .c
   // brief's own Fervor worked example.
   expect(nestedItems).toEqual(['Fervor', 'Arsura', 'Ascua', 'Undefined']);
 
-  // Nothing is "open" yet (the founder hasn't reached the Land step or
+  // Nothing is "open" yet (the definer hasn't reached the Land step or
   // clicked a rung), so no nested entry carries `.cur`.
   expect(landGroup.querySelectorAll('li ol li.cur')).toHaveLength(0);
 
@@ -256,7 +256,7 @@ test(`a stored template_id: null falls back to the title's first template instea
       JSON.stringify({ title_id: 1, realm_id: 1, template_id: null })
     );
 
-    renderWithProviders(<FounderAlmanach draft={draft} />);
+    renderWithProviders(<DefinerAlmanach draft={draft} />);
 
     expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
     expect(screen.getByLabelText('name')).toBeInTheDocument();
@@ -289,7 +289,7 @@ test('claiming a rung persists the title, the realm and the template together', 
   ];
   const draft = createMockDraft({ id: 505 });
   window.localStorage.removeItem('almanach-founder-505');
-  renderWithProviders(<FounderAlmanach draft={draft} />);
+  renderWithProviders(<DefinerAlmanach draft={draft} />);
   const claim = await screen.findByRole('button', { name: /Claim Solfatara/ });
   await userEvent.click(claim);
   const stored = JSON.parse(window.localStorage.getItem('almanach-founder-505') ?? '{}') as {

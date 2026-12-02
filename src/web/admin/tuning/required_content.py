@@ -5804,12 +5804,12 @@ def _declarations() -> tuple[ContentDependency, ...]:
         ),
         ContentDependency(
             key="claimable-titles",
-            label="Claimable titles for house founding",
+            label="Claimable titles for defining a house",
             tier=DependencyTier.REQUIRED,
             consumer="world/societies/houses/creator.py:51 claimable_titles()",
             consequence=(
-                "Character creation's house-founding step has no title to claim, so no new landed "
-                "house can be founded."
+                "Character creation's define-a-house step has no undefined house to take, so no "
+                "new landed house can be defined."
             ),
             probe=FilteredRowProbe(
                 label="Title",

@@ -1,20 +1,20 @@
 /**
  * RecordSoFar (#3983 Plan B Task 4, plates F-II onward `.record .sofar`) —
- * the founder's own choices quoted back as a running summary on the right
- * rail once a seat is claimed. Composes nothing the founder hasn't written;
+ * the definer's own choices quoted back as a running summary on the right
+ * rail once a seat is claimed. Composes nothing the definer hasn't written;
  * a section nothing has been entered for yet prints as a `.todo` entry
  * instead of guessing at what Tasks 5-6's House/Family/Land/Estate chapters
  * will eventually fill in.
  *
  * Task 5 fold-in: `quiddityName`/`features`/`youName` are optional — a
- * caller on the Seat step (before a template or a founder placement exist)
+ * caller on the Seat step (before a template or a definer placement exist)
  * passes none of them and the rail renders exactly as it did before. Once
- * the House/Family chapters are reached, `FounderHouseChapter`/
- * `FounderFamilyChapter`'s own callers (Task 6's wiring) pass them, adding
+ * the House/Family chapters are reached, `DefinerHouseChapter`/
+ * `DefinerFamilyChapter`'s own callers (Task 6's wiring) pass them, adding
  * plate F-II's "quiddity" row + "features" `<dl>` and plate F-III's "you"
  * row + "linked houses" `<dl>`.
  *
- * `step` (fix round 1, Finding M1) — the shell (`FounderAlmanach.tsx`)
+ * `step` (fix round 1, Finding M1) — the shell (`DefinerAlmanach.tsx`)
  * always knows which chapter is current, so it's the one place that can
  * tell "house" and "quiddity" apart: on the House step itself (plate F-II)
  * they're two separate rows (the quiddity is a live, still-changeable pick
@@ -25,12 +25,12 @@
  */
 import { Fragment } from 'react';
 
-import type { FounderDraft } from './founderDraft';
-import type { FounderStep } from './steps';
+import type { DefinerDraft } from './definerDraft';
+import type { DefinerStep } from './steps';
 import { urls } from '@/utils/urls';
 
 export interface RecordSoFarProps {
-  draft: FounderDraft;
+  draft: DefinerDraft;
   /** The claimed seat's own name, e.g. "Fervor" — '' before a seat is picked. */
   seatName: string;
   /** Who the seat is sworn to, e.g. "Piropa" — '' when unknown. */
@@ -43,13 +43,13 @@ export interface RecordSoFarProps {
   /** The picked template's own cultural features (plate F-II's "features"
    * `<dl>`) — omitted before a template is picked. */
   features?: { name: string; codexEntryId: number | null }[];
-  /** The founder's own name (plate F-III's "you" row) — omitted before the
-   * Family chapter is reached. See `FounderHouseChapter`'s own doc comment
+  /** The definer's own name (plate F-III's "you" row) — omitted before the
+   * Family chapter is reached. See `DefinerHouseChapter`'s own doc comment
    * on why this is always the literal `'Given name'` today. */
   youName?: string;
   /** The chassis's current chapter — decides the house/quiddity row split
    * (see the module doc comment). Omitted keeps the two-row House-step form. */
-  step?: FounderStep;
+  step?: DefinerStep;
   /** The plate's own "the land" line (`steps.ts`'s `landBaseLine`,
    * `<top> · <n> baronies · seat <name>, <hall>`) — omitted before the Land
    * chapter is reached, matching plates F-II/F-III's own `.todo` "the land"
@@ -124,7 +124,7 @@ function addLandAndEstateSummary(summary: RecordSummary, props: RecordSoFarProps
   else summary.todos.push('the estate');
 }
 
-function linkedHousesOf(draft: FounderDraft): Map<string, string[]> {
+function linkedHousesOf(draft: DefinerDraft): Map<string, string[]> {
   const linked = new Map<string, string[]>();
   for (const kin of draft.kin) {
     if (kin.born_into_name === '') continue;
@@ -190,7 +190,7 @@ export function RecordSoFar(props: RecordSoFarProps) {
             {Array.from(linkedHouses.entries()).map(([houseName, names]) => (
               <Fragment key={houseName}>
                 <dt>{houseName}</dt>
-                {/* No staff route a founder can open a house on yet (Plan B
+                {/* No staff route a definer can open a house on yet (Plan B
                     is a player-facing surface) — the name prints without a
                     link, unlike the staff Almanach's own "open" doors. */}
                 <dd>{names.map((name) => `${name}, born`).join(' · ')}</dd>
