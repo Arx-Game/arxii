@@ -26,10 +26,14 @@ class ScenePersonaHandler:
         self.scene = scene
 
     def active_participant_personas(self, *, exclude_gm_accounts: bool = False) -> list[Persona]:
-        """Return the active persona for each account participating in this scene.
+        """Return the active persona of each participating account's character in the room.
 
         Walks the scene's cached participations and resolves each participant's
-        active persona from already-loaded player/tenure data. No new queries.
+        active persona from already-loaded player/tenure data. A participation row is
+        per account and one account can play several characters, so only the characters
+        standing in the scene's room count (#5288): an account's other characters are not
+        in the party, the decisive check or the scenario. A scene with no room (a battle
+        scene) keeps every character of every participating account.
 
         ``exclude_gm_accounts`` skips participations with ``is_gm=True`` (#3565):
         a running story scenario's party is the PLAYERS in the scene, not the
@@ -43,6 +47,8 @@ class ScenePersonaHandler:
         """
         from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
+        room = self.scene.room
+        present_ids = None if room is None else {obj.pk for obj in room.contents}
         personas: list[Persona] = []
         for participation in self.scene.participations_cached:
             if exclude_gm_accounts and participation.is_gm:
@@ -52,6 +58,8 @@ class ScenePersonaHandler:
             except ObjectDoesNotExist:
                 continue
             for character in player_data.get_available_characters():
+                if present_ids is not None and character.pk not in present_ids:
+                    continue
                 try:
                     sheet = character.sheet_data
                     persona = active_persona_for_sheet(sheet)
