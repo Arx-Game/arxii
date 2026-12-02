@@ -74,11 +74,23 @@ def _at_most_one_target() -> Q:
     return combined
 
 
+def _kind_is(*kinds: str) -> Q:
+    """The perk's ``target_kind`` is set and is one of ``kinds``.
+
+    ``target_kind`` is nullable (blank fits every kind), and a comparison with NULL is NULL,
+    which a check constraint lets through. Naming ``isnull=False`` makes a blank kind fail.
+    """
+    return Q(target_kind__isnull=False) & Q(target_kind__in=kinds)
+
+
 def _targets_match_kind() -> Q:
-    """Every target column that is set belongs to the perk's ``target_kind``."""
+    """Every target column that is set belongs to the perk's ``target_kind``.
+
+    A perk with a blank kind fits every kind, so it names no target at all.
+    """
     combined = Q()
     for name, kind in PERK_TARGET_COLUMNS:
-        combined &= Q(**{f"{name}__isnull": True}) | Q(target_kind=kind)
+        combined &= Q(**{f"{name}__isnull": True}) | _kind_is(kind)
     return combined
 
 
@@ -318,7 +330,7 @@ class ThreadPerk(NaturalKeyMixin, DiscoverableContent, CreditedContent, SharedMe
                         Q(target_relationship_type__isnull=True)
                         & Q(former_relationship_type__isnull=True)
                     )
-                    | Q(target_kind__in=_RELATIONSHIP_KINDS)
+                    | _kind_is(*_RELATIONSHIP_KINDS)
                 ),
                 name="thread_perk_relationship_type_needs_relationship_kind",
                 violation_error_message=(
@@ -326,11 +338,16 @@ class ThreadPerk(NaturalKeyMixin, DiscoverableContent, CreditedContent, SharedMe
                 ),
             ),
             models.CheckConstraint(
-                check=Q(soul_tether_role="") | Q(target_kind=TargetKind.RELATIONSHIP_CAPSTONE),
+                check=Q(soul_tether_role="") | _kind_is(TargetKind.RELATIONSHIP_CAPSTONE),
                 name="thread_perk_soul_tether_role_needs_capstone_kind",
                 violation_error_message=(
                     "A Soul Tether role fits only the Relationship Capstone thread kind."
                 ),
+            ),
+            models.CheckConstraint(
+                check=Q(trait_type="") | _kind_is(TargetKind.TRAIT),
+                name="thread_perk_trait_type_needs_trait_kind",
+                violation_error_message="Stat or skill fits only the Trait thread kind.",
             ),
             models.CheckConstraint(
                 check=Q(resonance__isnull=True) | Q(affinity__isnull=True),
@@ -498,10 +515,11 @@ class ThreadPerkHoldingQuerySet(ArxSharedMemoryQuerySet):
 class ThreadPerkHolding(SharedMemoryModel):
     """One perk a thread holds (#4458): a purchase, the owner's own text and a refund date.
 
-    ``points_spent`` is what the thread paid on the day it bought the perk. Staff can change
-    a perk's value later, so the amount cannot be worked out again. A creation pick is paid in
-    creation points, so its ``points_spent`` is 0. A refund sets ``refunded_at`` and keeps the
-    row, so the game never deletes the name and description the player wrote. A refunded row is
+    ``points_spent`` is what the thread paid on the day it bought the perk, while the perk is
+    held. Staff can change a perk's value later, so the amount cannot be worked out again. A
+    creation pick is paid in creation points, so its ``points_spent`` is 0. A refund sets
+    ``refunded_at``, sets ``points_spent`` to 0 and keeps the row, so the game never deletes
+    the name and description the player wrote. A refunded row is
     not a held perk: it spends no points, applies nothing and does not meet another perk's
     ``requires``. Every reader of held perks goes through ``ThreadPerkHolding.objects.held()``
     (or ``.held()`` on a filtered queryset). Whether the perk is active is not stored: the

@@ -116,6 +116,18 @@ class BuyRenameAndRefundOnTheWebTests(ThreadPerkJourneyCase):
         self.assertEqual(self.read_list()["points"]["free"], 8)
         self.assertEqual(self.holding_of(self.perk_one).custom_name, "<her second name>")
 
+        # A rename that sends the name alone keeps the description she wrote.
+        name_only = self.web(
+            self.ysmay,
+            "rename_thread_perk",
+            holding_id=owned["holding_id"],
+            custom_name="<her third name>",
+        ).detail
+        self.assertTrue(name_only.success, name_only.message)
+        kept = self.holding_of(self.perk_one)
+        self.assertEqual(kept.custom_name, "<her third name>")
+        self.assertEqual(kept.custom_description, "<her second words>")
+
         refunded = self.web(self.ysmay, "refund_thread_perk", holding_id=owned["holding_id"]).detail
         self.assertTrue(refunded.success, refunded.message)
         self.assertEqual(refunded.message, "4 perk points come back")
@@ -124,7 +136,7 @@ class BuyRenameAndRefundOnTheWebTests(ThreadPerkJourneyCase):
         self.assertEqual(after["owned"], [])
         row = holding = self.holding_of(self.perk_one)
         self.assertIsNotNone(row.refunded_at)
-        self.assertEqual(holding.custom_name, "<her second name>")
+        self.assertEqual(holding.custom_name, "<her third name>")
 
     def test_a_perk_another_character_owns_a_thread_for_is_refused_like_a_hidden_one(self) -> None:
         stranger = self.make_player("Hobb", room=self.room)

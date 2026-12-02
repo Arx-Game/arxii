@@ -65,6 +65,9 @@ SOUL_TETHER_NEEDS_KIND = (
     "A Soul Tether role fits only a Relationship capstone perk. "
     "Set Thread kind to Relationship capstone, or clear this field."
 )
+TRAIT_TYPE_NEEDS_KIND = (
+    "Stat or skill fits only a Trait perk. Set Thread kind to Trait, or clear this field."
+)
 REQUIRES_LOOP = "A perk cannot require itself, directly or through the perks it requires."
 
 #: Field labels the demo draws for the Thread perk form.
@@ -268,6 +271,8 @@ class ThreadPerkAdminForm(forms.ModelForm):
                 self._error(name, RELATIONSHIP_NEEDS_KIND)
         if cleaned.get("soul_tether_role") and kind != TargetKind.RELATIONSHIP_CAPSTONE:
             self._error("soul_tether_role", SOUL_TETHER_NEEDS_KIND)
+        if cleaned.get("trait_type") and kind != TargetKind.TRAIT:
+            self._error("trait_type", TRAIT_TYPE_NEEDS_KIND)
 
     def _check_requires_loop(self, cleaned: dict[str, Any]) -> None:
         """Refuse a perk that requires itself, or requires a chain that leads back to it."""

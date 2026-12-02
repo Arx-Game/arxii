@@ -25,6 +25,10 @@ if TYPE_CHECKING:
     from world.magic.models import Thread
     from world.magic.models.perks import ThreadPerkHolding
 
+#: The kwargs that carry the player's own text. A rename keeps the text of one left out.
+CUSTOM_NAME_KWARG = "custom_name"
+CUSTOM_DESCRIPTION_KWARG = "custom_description"
+
 
 def _number(value: Any) -> int | None:
     """A kwarg as an id: an int, or digits typed on telnet; anything else is no id."""
@@ -114,8 +118,8 @@ class ThreadPerkAction(Action):
     def _text(kwargs: dict[str, Any]) -> tuple[str, str]:
         """The custom name and description sent, trimmed; either may be left out."""
         return (
-            str(kwargs.get("custom_name") or "").strip(),
-            str(kwargs.get("custom_description") or "").strip(),
+            str(kwargs.get(CUSTOM_NAME_KWARG) or "").strip(),
+            str(kwargs.get(CUSTOM_DESCRIPTION_KWARG) or "").strip(),
         )
 
 
@@ -223,7 +227,7 @@ class RenameThreadPerkAction(ThreadPerkAction):
     """Set the name and description she gave a held perk, at no cost.
 
     Kwargs: ``holding_id``, ``custom_name`` and ``custom_description``. A blank field shows
-    staff's own text again.
+    staff's own text again. A field that is not sent keeps the text she already wrote.
     """
 
     key: str = "rename_thread_perk"
@@ -251,6 +255,10 @@ class RenameThreadPerkAction(ThreadPerkAction):
         try:
             if holding is None:
                 raise PerkNotHeld
+            if kwargs.get(CUSTOM_NAME_KWARG) is None:
+                custom_name = holding.custom_name
+            if kwargs.get(CUSTOM_DESCRIPTION_KWARG) is None:
+                custom_description = holding.custom_description
             check_custom_text(custom_name, custom_description)
             holding = rename_thread_perk(holding, custom_name, custom_description)
         except ThreadPerkError as exc:

@@ -772,6 +772,19 @@ def _fire_discovery_if_authored(thread: Thread, perk: ThreadPerk) -> None:
         _fire_discovery(thread, perk)
 
 
+def _lock_owner(sheet_id: int) -> None:
+    """Hold the owner's sheet row until the transaction ends.
+
+    A buy checks her other threads for the same perk and a refund checks the thread for an
+    upgrade, so two of her requests at once must run one after the other. Locking one thread
+    or one holding lets a buy on another thread, or a buy beside a refund, slip between the
+    check and the write.
+    """
+    from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
+
+    list(CharacterSheet.objects.select_for_update().filter(pk=sheet_id).values_list("pk"))
+
+
 def grant_creation_perk(thread: Thread, perk: ThreadPerk) -> ThreadPerkHolding:
     """Write the holding for a perk a new character picked in creation, at no perk points.
 
@@ -795,11 +808,12 @@ def buy_thread_perk(
 ) -> ThreadPerkHolding:
     """Buy ``perk`` for ``thread`` with its free perk points.
 
-    Locks the thread, then refuses in order: a perk already held; a perk that does not fit; a
-    Motif without the perk's facet; a thread below the perk's level; too few resonance points;
-    too few free points; the same perk on another thread; a vow that is not a primary vow; a
-    required perk the thread does not hold; and a requirement row she does not meet. A refunded
-    row for the same perk is reused: it keeps its name and description unless new text is sent.
+    Locks the owner's sheet and the thread, then refuses in order: a perk already held; a perk
+    that does not fit; a Motif without the perk's facet; a thread below the perk's level; too
+    few resonance points; too few free points; the same perk on another thread; a vow that is
+    not a primary vow; a required perk the thread does not hold; and a requirement row she does
+    not meet. A refunded row for the same perk is reused: it keeps its name and description
+    unless new text is sent.
     A perk with a discovery achievement or codex entry then fires the first-holder beat.
 
     Raises:
@@ -810,6 +824,7 @@ def buy_thread_perk(
     )
 
     with transaction.atomic():
+        _lock_owner(thread.owner_id)
         live = Thread.objects.select_for_update().filter(pk=thread.pk, retired_at__isnull=True)
         if not list(live.values_list("pk", flat=True)):
             raise PerkDoesNotFit
@@ -904,6 +919,7 @@ def refund_thread_perk(holding: ThreadPerkHolding) -> int:
     if in_a_fight(sheet) or _scene_runs_here(sheet):
         raise PerkRefundInScene
     with transaction.atomic():
+        _lock_owner(sheet.pk)
         still_held = ThreadPerkHolding.objects.select_for_update().filter(
             pk=holding.pk, refunded_at__isnull=True
         )

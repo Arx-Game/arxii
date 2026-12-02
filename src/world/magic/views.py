@@ -3832,14 +3832,18 @@ class ThreadPerkViewSet(CharacterContextMixin, PuppetActorMixin, GenericViewSet)
     def rename(self, request: Request, pk: str) -> Response:
         body = ThreadPerkRenameSerializer(data=request.data)
         body.is_valid(raise_exception=True)
-        data = body.validated_data
+        # Only what the request names is passed on: a field left out keeps her text.
+        sent = {
+            name: body.validated_data[name]
+            for name in ("custom_name", "custom_description")
+            if name in request.data
+        }
         return self._dispatch(
             request,
             RenameThreadPerkAction,
             status.HTTP_200_OK,
             holding_id=_holding_id(pk),
-            custom_name=data["custom_name"],
-            custom_description=data["custom_description"],
+            **sent,
         )
 
 

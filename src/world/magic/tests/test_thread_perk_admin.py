@@ -180,17 +180,19 @@ class ThreadPerkConfigAdminTests(TestCase):
     def setUp(self) -> None:
         self.client.force_login(self.staff)
 
-    def test_page_points_to_the_perk_points_lane_and_refuses_zero(self) -> None:
+    def test_page_points_to_the_perk_points_lane_and_takes_a_free_refund(self) -> None:
+        """The approved form's help reads "Zero makes it free", so 0 saves."""
         url = reverse("admin:arxii_threadperkconfig_change", args=[self.config.pk])
         page = self.client.get(url)
         self.assertContains(page, "Thread perk points lane")
         self.assertContains(page, "panel-scaling")
         self.assertContains(page, "lane__exact=thread_perk_points")
+        self.assertContains(page, "Zero makes it free.")
         data = form_data(page)
         data.update({"refund_ap_cost": "0", "_save": "Save"})
-        refused = self.client.post(url, data)
-        self.assertEqual(refused.status_code, 200)
-        self.assertIn("refund_ap_cost", refused.context["adminform"].form.errors)
+        saved = self.client.post(url, data)
+        self.assertEqual(saved.status_code, 302)
+        self.assertEqual(ThreadPerkConfig.objects.get(pk=1).refund_ap_cost, 0)
 
     def test_a_second_config_row_cannot_be_added(self) -> None:
         self.assertEqual(
