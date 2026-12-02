@@ -30,7 +30,7 @@ import type {
   PositionTargetShape,
   TargetOption,
 } from '@/actions/types';
-import type { PlayerAction, SoulfrayWarningData } from '@/scenes/actionTypes';
+import type { PlayerAction, SoulfrayWarningData, VolatileObjectOption } from '@/scenes/actionTypes';
 import { AreaAttackWarning } from '@/combat/components/AreaAttackWarning';
 import { DodgePlanPanel } from '@/combat/components/DodgePlanPanel';
 import { RoundThreadPull } from '@/combat/components/RoundThreadPull';
@@ -67,6 +67,7 @@ import {
   setOffFailureLine,
   setOffLabel,
   volatileObjectById,
+  type SetOffAction,
 } from '../setOff';
 import { PendingAttacks } from '../components/PendingAttacks';
 import { SoulfrayAcceptGate } from '../components/SoulfrayAcceptGate';
@@ -454,6 +455,17 @@ function pullKwargsFor(
  * warning is present) reuses the same `soulfrayAccepted` state as the
  * SoulfrayAcceptGate.
  */
+/** The dispatch kwarg that names the focused target, by what kind of target it is. */
+function focusedTargetKwargs(focusedContext: ActionContext): Record<string, number> {
+  const { targetId, targetKind } = focusedContext;
+  if (targetId === undefined) return {};
+  if (targetKind === 'opponent') return { focused_opponent_target_id: targetId };
+  if (targetKind === 'ally') return { focused_ally_target_id: targetId };
+  // #4154: a cast at a volatile object names the object, never an opponent.
+  if (targetKind === 'volatile') return { volatile_object_target_id: targetId };
+  return {};
+}
+
 function buildFocusedJob(
   focusedContext: ActionContext,
   effortLevel: string,
@@ -470,17 +482,7 @@ function buildFocusedJob(
 ): DispatchJob | null {
   if (focusedContext.techniqueId === undefined) return null;
 
-  const targetKwargs: Record<string, number> = {};
-  if (focusedContext.targetId !== undefined) {
-    if (focusedContext.targetKind === 'opponent') {
-      targetKwargs.focused_opponent_target_id = focusedContext.targetId;
-    } else if (focusedContext.targetKind === 'ally') {
-      targetKwargs.focused_ally_target_id = focusedContext.targetId;
-    } else if (focusedContext.targetKind === 'volatile') {
-      // #4154: a cast at a volatile object names the object, never an opponent.
-      targetKwargs.volatile_object_target_id = focusedContext.targetId;
-    }
-  }
+  const targetKwargs = focusedTargetKwargs(focusedContext);
 
   const pullKwargs = pullKwargsFor(pull);
 
@@ -2063,6 +2065,110 @@ function buildStrikePick(args: StrikePickArgs): LeadingPick | undefined {
   };
 }
 
+/** The volatile objects the focused technique can be aimed at, each a "Set off" target row (#4154). */
+function volatileTargetOptions(
+  options: VolatileObjectOption[] | undefined,
+  encounter: EncounterDetail | null
+): TargetOption[] {
+  return [...(options ?? [])]
+    .sort((a, b) =>
+      compareVolatileNames(
+        { name: a.object_name, id: a.object_id },
+        { name: b.object_name, id: b.object_id }
+      )
+    )
+    .map((option) => ({
+      id: option.object_id,
+      kind: 'volatile' as const,
+      name: option.object_name,
+      positionId: option.position_id,
+      detail: setOffDetail(
+        option.position_name,
+        volatileObjectById(encounter, option.object_id)?.caught_names ?? []
+      ),
+    }));
+}
+
+/** The picked cast context, with an object no longer offered for this technique dropped (#4154). */
+function castContextWithOfferedObject(
+  focusedContext: ActionContext,
+  focusedTargets: TargetOption[]
+): ActionContext {
+  const objectStillOffered =
+    focusedContext.targetKind !== 'volatile' ||
+    focusedTargets.some((t) => t.kind === 'volatile' && t.id === focusedContext.targetId);
+  return objectStillOffered
+    ? focusedContext
+    : { ...focusedContext, targetKind: undefined, targetId: undefined };
+}
+
+/** The pull a submit sends, or null when none is chosen or it has already been committed. */
+function pullToSend(
+  selectedPull: PullSelection | null,
+  pullCommitted: boolean,
+  burn: PullDispatch['burn']
+): PullDispatch | null {
+  return selectedPull !== null && !pullCommitted ? { selection: selectedPull, burn } : null;
+}
+
+/** Runs the declared jobs, then marks ready when the pace needs it; the first error, or null. */
+async function runSubmitJobs(
+  jobs: DispatchJob[],
+  pullJob: DispatchJob | null,
+  onPullCommitted: () => void,
+  paceMode: string | undefined,
+  dispatchAction: DispatchFn
+): Promise<string | null> {
+  const jobError = await runDispatchJobs(jobs, pullJob, onPullCommitted);
+  if (jobError !== null) return jobError;
+  return markReadyIfNeeded(paceMode, dispatchAction);
+}
+
+/** The object this round's declaration sets off, named where the declaration is shown (#4154):
+ * a cast aimed at it (the round action) or an attempt against it (the challenge declaration). */
+function declaredSetOffNameFor(
+  encounter: EncounterDetail | null,
+  ownRoundAction: RoundActionTyped | null
+): string | null {
+  const fromPayload = encounter?.declared_set_off?.object_name;
+  if (fromPayload !== undefined && fromPayload !== null) return fromPayload;
+  const objectId = ownRoundAction?.volatile_object_target;
+  if (objectId === undefined || objectId === null) return null;
+  return volatileObjectById(encounter, objectId)?.name ?? null;
+}
+
+interface SetOffRowArgs {
+  rows: SetOffAction[];
+  encounter: EncounterDetail | null;
+  blocked: boolean;
+  onSetOff: (action: PlayerAction, objectName: string) => void;
+}
+
+/** The highlighted "Set off" rows in the Your action list, one per action that sets off a
+ * volatile object. Choosing one declares it as the round's action (#4154). */
+function buildSetOffRowPicks({ rows, encounter, blocked, onSetOff }: SetOffRowArgs): RowPick[] {
+  return rows.map(({ action, object }) => {
+    // One row per application and object: the object's id keeps two objects' rows apart.
+    const key = [
+      action.ref.backend,
+      action.ref.challenge_instance_id ?? action.ref.application_id ?? 0,
+      action.ref.approach_id ?? 0,
+      object.id,
+    ].join('-');
+    return {
+      key,
+      label: setOffLabel(object.name),
+      detail: setOffDetail(object.position_name, object.caught_names),
+      meta: SET_OFF_META,
+      // Read from the server's payload, so it holds through a refetch and a reload.
+      selected: encounter?.declared_set_off?.object_id === object.id,
+      disabled: blocked || !action.prerequisite_met,
+      title: action.prerequisite_reasons.length > 0 ? action.prerequisite_reasons.join('; ') : '',
+      onSelect: () => onSetOff(action, object.name),
+    };
+  });
+}
+
 // ---------------------------------------------------------------------------
 // YourTurn
 // ---------------------------------------------------------------------------
@@ -2396,23 +2502,7 @@ export function YourTurn({
       positionId: p.current_position?.id ?? null,
     })),
     // #4154: the volatile objects the focused technique can be aimed at, each a "Set off" row.
-    ...[...(focusedCastDescriptor?.volatile_object_options ?? [])]
-      .sort((a, b) =>
-        compareVolatileNames(
-          { name: a.object_name, id: a.object_id },
-          { name: b.object_name, id: b.object_id }
-        )
-      )
-      .map((option) => ({
-        id: option.object_id,
-        kind: 'volatile' as const,
-        name: option.object_name,
-        positionId: option.position_id,
-        detail: setOffDetail(
-          option.position_name,
-          volatileObjectById(encounter, option.object_id)?.caught_names ?? []
-        ),
-      })),
+    ...volatileTargetOptions(focusedCastDescriptor?.volatile_object_options, encounter),
   ];
 
   const focusedNoTargetKey = noTargetTechniqueKey(focusedContext, focusedCastDescriptor);
@@ -2661,18 +2751,10 @@ export function YourTurn({
     // is selected, the focused cast otherwise. A pull is one per round, so sending it
     // on both made the second commit refuse. Once that job has succeeded this round,
     // a retried submit leaves the pull off.
-    const pull: PullDispatch | null =
-      selectedPull !== null && !pullCommitted
-        ? { selection: selectedPull, burn: burnToSend }
-        : null;
+    const pull = pullToSend(selectedPull, pullCommitted, burnToSend);
     const pullRidesClash = selectedClashRef !== null && selectedClashRef.clash_id != null;
     // An object picked for one technique is dropped when another technique cannot set it off.
-    const objectStillOffered =
-      focusedContext.targetKind !== 'volatile' ||
-      focusedTargets.some((t) => t.kind === 'volatile' && t.id === focusedContext.targetId);
-    const castContext = objectStillOffered
-      ? focusedContext
-      : { ...focusedContext, targetKind: undefined, targetId: undefined };
+    const castContext = castContextWithOfferedObject(focusedContext, focusedTargets);
     const focusedJob = buildFocusedJob(
       castContext,
       effortLevel,
@@ -2708,14 +2790,15 @@ export function YourTurn({
     );
 
     try {
-      const jobError = await runDispatchJobs(dispatchJobs, pullJob, () => setPullCommitted(true));
+      const jobError = await runSubmitJobs(
+        dispatchJobs,
+        pullJob,
+        () => setPullCommitted(true),
+        encounter?.pace_mode,
+        dispatchAction
+      );
       if (jobError !== null) {
         setSubmitError(jobError);
-        return;
-      }
-      const readyError = await markReadyIfNeeded(encounter?.pace_mode, dispatchAction);
-      if (readyError !== null) {
-        setSubmitError(readyError);
         return;
       }
       setSubmitted(true);
@@ -3009,35 +3092,15 @@ export function YourTurn({
 
   // #4154: the highlighted "Set off" rows in the Your action list, one per action that sets off
   // a volatile object. Choosing one declares it as the round's action.
-  const setOffRowPicks: RowPick[] = setOffRows.map(({ action, object }) => {
-    // One row per application and object: the object's id keeps two objects' rows apart.
-    const key = [
-      action.ref.backend,
-      action.ref.challenge_instance_id ?? action.ref.application_id ?? 0,
-      action.ref.approach_id ?? 0,
-      object.id,
-    ].join('-');
-    return {
-      key,
-      label: setOffLabel(object.name),
-      detail: setOffDetail(object.position_name, object.caught_names),
-      meta: SET_OFF_META,
-      // Read from the server's payload, so it holds through a refetch and a reload.
-      selected: encounter?.declared_set_off?.object_id === object.id,
-      disabled: isLocked || !isDeclaringPhase || dispatchPending || !action.prerequisite_met,
-      title: action.prerequisite_reasons.length > 0 ? action.prerequisite_reasons.join('; ') : '',
-      onSelect: () => {
-        handleSetOff(action, object.name).catch(() => {});
-      },
-    };
+  const setOffRowPicks = buildSetOffRowPicks({
+    rows: setOffRows,
+    encounter,
+    blocked: isLocked || !isDeclaringPhase || dispatchPending,
+    onSetOff: (action, objectName) => {
+      handleSetOff(action, objectName).catch(() => {});
+    },
   });
-  // The object this round's declaration sets off, named where the declaration is shown: a
-  // cast aimed at it (the round action) or an attempt against it (the challenge declaration).
-  const declaredSetOffName =
-    encounter?.declared_set_off?.object_name ??
-    (ownRoundAction?.volatile_object_target != null
-      ? (volatileObjectById(encounter, ownRoundAction.volatile_object_target)?.name ?? null)
-      : null);
+  const declaredSetOffName = declaredSetOffNameFor(encounter, ownRoundAction);
 
   const renderDispatch = () => {
     if (dispatchPending) {
