@@ -23,6 +23,7 @@ from web.admin.volatile_kind_builder.forms import (
 from world.contributors.models import ContentContributor
 from world.mechanics.models import (
     Application,
+    ChallengeApproach,
     ChallengeTemplate,
     ChallengeTemplateProperty,
     Property,
@@ -50,7 +51,9 @@ def kept_rows(prop: Property | None) -> list[object]:
 
 def watch_new_rows(guard: CacheGuard) -> None:
     """Note the cached rows now, so a rolled-back save's new ones are evicted."""
-    guard.watch_created(Property, PropertyDetonation, Application, ChallengeTemplateProperty)
+    guard.watch_created(
+        Property, PropertyDetonation, Application, ChallengeTemplateProperty, ChallengeApproach
+    )
 
 
 def _save_property(prop: Property | None, form: PropertyForm) -> tuple[Property, bool]:
@@ -105,8 +108,36 @@ def _link_template(template: ChallengeTemplate, prop: Property) -> None:
     )
 
 
-def _save_application(prop: Property, form: ApplicationRowForm) -> Application | None:
-    """Create or update one application; the row when it was written, else ``None``."""
+def _ensure_approach(
+    template: ChallengeTemplate, application: Application
+) -> ChallengeApproach | None:
+    """The template's approach for *application*, made if missing; the new row, else None.
+
+    Without one the challenge offers no attempt for this application, so a character with
+    the capability is never offered the set-off. A new approach rolls the check type of
+    the template's first approach (the form refuses a template that has none to copy).
+    """
+    if ChallengeApproach.objects.filter(
+        challenge_template=template, application=application
+    ).exists():
+        return None
+    model = ChallengeApproach.objects.filter(challenge_template=template).order_by("pk").first()
+    if model is None:
+        msg = f"{template.name} has no approach to copy a check type from."
+        raise ValueError(msg)
+    return ChallengeApproach.objects.create(
+        challenge_template=template, application=application, check_type=model.check_type
+    )
+
+
+def _save_application(
+    prop: Property, form: ApplicationRowForm
+) -> tuple[Application | None, ChallengeApproach | None]:
+    """Create or update one application and its approach on its default challenge.
+
+    Returns the application when it was written (else ``None``) and the approach when one
+    was made (else ``None``).
+    """
     data = form.cleaned_data
     template = data["default_template"]
     pk = data.get("application")
@@ -131,9 +162,11 @@ def _save_application(prop: Property, form: ApplicationRowForm) -> Application |
         if changed:
             row.save(update_fields=changed)
         written = row if changed else None
+    approach = None
     if template is not None:
         _link_template(template, prop)
-    return written
+        approach = _ensure_approach(template, row)
+    return written, approach
 
 
 def save_kind(  # noqa: PLR0913 - the page's three layers and who is saving
@@ -148,11 +181,12 @@ def save_kind(  # noqa: PLR0913 - the page's three layers and who is saving
     with transaction.atomic():
         saved, property_written = _save_property(prop, property_form)
         _save_detonation(saved, detonation_form)
-        credited: list[Property | Application] = [saved] if property_written else []
+        credited: list[Property | Application | ChallengeApproach] = (
+            [saved] if property_written else []
+        )
         for form in applications.changed_rows():
-            row = _save_application(saved, form)
-            if row is not None:
-                credited.append(row)
+            row, approach = _save_application(saved, form)
+            credited.extend(written for written in (row, approach) if written is not None)
         for row in credited:
             stamp_written(row, contributor)
         LogEntry.objects.log_actions(

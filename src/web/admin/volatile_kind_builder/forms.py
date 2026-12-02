@@ -121,6 +121,10 @@ class ApplicationRowForm(forms.Form):
         required=False,
         empty_label="No default challenge",
         label="Default challenge",
+        help_text=(
+            "Effects authored on this challenge's own success also apply when the object "
+            "is set off, on top of the detonation pool."
+        ),
     )
 
     def __init__(self, *args: object, **kwargs: object) -> None:
@@ -173,6 +177,15 @@ class BaseApplicationFormSet(BaseFormSet):
             return
         if pk is not None:
             seen_ids.add(pk)
+        template = data.get("default_template")
+        if template is not None and not template.approaches.exists():
+            # The save gives this application an approach on the template, copying the
+            # check type of one it already has (#4154).
+            form.add_error(
+                "default_template",
+                f"{template.name} has no approach to copy a check type from. Give it one first.",
+            )
+            return
         key = (data["capability"].pk, data["name"])
         if key in seen_keys:
             form.add_error("name", "Two applications of one capability cannot share a name.")

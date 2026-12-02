@@ -33,6 +33,7 @@ from world.conditions.factories import CapabilityTypeFactory
 from world.contributors.factories import ContentContributorFactory
 from world.mechanics.factories import (
     ApplicationFactory,
+    ChallengeApproachFactory,
     ChallengeTemplateFactory,
     ChallengeTemplatePropertyFactory,
     ObjectPropertyFactory,
@@ -43,6 +44,7 @@ from world.mechanics.factories import (
 )
 from world.mechanics.models import (
     Application,
+    ChallengeApproach,
     ChallengeTemplateProperty,
     Property,
     PropertyDetonation,
@@ -71,6 +73,8 @@ class VolatileObjectKindBuilder(JourneyCase):
         self.hazard = PropertyCategoryFactory(name="Hazard")
         self.fire_generation = CapabilityTypeFactory(name="Fire generation")
         self.set_off_oil = ChallengeTemplateFactory(name="Set off the oil")
+        # The challenge's existing approach, whose check a new application's approach rolls.
+        self.existing_approach = ChallengeApproachFactory(challenge_template=self.set_off_oil)
         self.strong = CheckOutcomeFactory(name="Strong success", success_level=2)
         self.partial = CheckOutcomeFactory(name="Partial", success_level=0)
         self.burning = PropertyFactory(name="Burning", category=self.hazard)
@@ -206,6 +210,12 @@ class VolatileObjectKindBuilder(JourneyCase):
             challenge_template=self.set_off_oil, property=oil
         )
         self.assertEqual(link.value, 1)
+        # The challenge offers an attempt for the new application, rolling its existing check.
+        approach = ChallengeApproach.objects.get(
+            challenge_template=self.set_off_oil, application=application
+        )
+        self.assertEqual(approach.check_type, self.existing_approach.check_type)
+        self.assertEqual(approach.written_by, self.writer)
         self.assertTrue(LogEntry.objects.filter(object_id=str(oil.pk)).exists())
 
         # The saved kind reads back on its own page, with a blank row to add another.
@@ -300,6 +310,31 @@ class VolatileObjectKindBuilder(JourneyCase):
         self.assertIn("A property with this name already exists.", body)
         self.assertIn("A name cannot contain an em or en dash", body)
         self.assertEqual(Property.objects.filter(name="Volatile (Oil)").count(), 1)
+
+    def test_a_default_challenge_with_no_approach_is_refused_by_name(self) -> None:
+        bare = ChallengeTemplateFactory(name="Kick the barrel")
+        url = reverse("admin_volatile_kind_new")
+        data = _form_data(self._page(url))
+        data.update(
+            {
+                "name": ["Volatile (Pitch)"],
+                "category": [str(self.hazard.pk)],
+                "consequence_pool": [str(self.pool.pk)],
+                "amplify_percent": ["100"],
+                "apps-0-capability": [str(self.fire_generation.pk)],
+                "apps-0-name": ["Ignite"],
+                "apps-0-default_template": [str(bare.pk)],
+            }
+        )
+
+        response = self.client.post(url, data)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(
+            "Kick the barrel has no approach to copy a check type from. Give it one first.",
+            response.content.decode(),
+        )
+        self.assertFalse(Property.objects.filter(name="Volatile (Pitch)").exists())
 
     def test_the_change_form_and_the_list_link_to_the_builder(self) -> None:
         oil = self._existing_kind()

@@ -8,7 +8,7 @@ are collected, stacked, and applied to checks and other game mechanics.
 """
 
 from decimal import Decimal
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar
 
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -18,6 +18,7 @@ from django.utils.functional import cached_property
 from core.managers import ArxSharedMemoryManager, ArxSharedMemoryQuerySet
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
+from evennia_extensions.mixins import RelatedCacheClearingMixin
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -1291,8 +1292,14 @@ class Property(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         return self.name
 
 
-class ChallengeTemplateProperty(SharedMemoryModel):
-    """Through model for ChallengeTemplate → Property M2M with value."""
+class ChallengeTemplateProperty(RelatedCacheClearingMixin, SharedMemoryModel):
+    """Through model for ChallengeTemplate → Property M2M with value.
+
+    Saving or deleting a row clears its template's cached lists (#4154), so a template a
+    long-lived process holds sees a property linked by the builder or an admin inline.
+    """
+
+    related_cache_fields: ClassVar[list[str]] = ["challenge_template"]
 
     challenge_template = models.ForeignKey(
         "ChallengeTemplate",
@@ -1800,7 +1807,9 @@ class ChallengeTemplateConsequence(SharedMemoryModel):
         return f"{self.challenge_template.name}: {self.consequence.label}"
 
 
-class ChallengeApproach(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
+class ChallengeApproach(
+    RelatedCacheClearingMixin, NaturalKeyMixin, CreditedContent, SharedMemoryModel
+):
     """
     A way to resolve a Challenge, linking an Application to a check type.
 
@@ -1811,7 +1820,12 @@ class ChallengeApproach(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
     ``challenge_approach_unique_per_template`` constraint already enforces this
     as the true minimal uniqueness (a Challenge offers at most one approach per
     Application), so no new DB constraint was needed to add the natural key.
+
+    Saving or deleting one clears its template's cached lists (#4154), as
+    ``ChallengeTemplateProperty`` does.
     """
+
+    related_cache_fields: ClassVar[list[str]] = ["challenge_template"]
 
     challenge_template = models.ForeignKey(
         ChallengeTemplate,
