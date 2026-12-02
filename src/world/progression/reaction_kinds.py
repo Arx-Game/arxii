@@ -58,9 +58,11 @@ def _get_pose_kudos_category() -> KudosSourceCategory:
 
 def _award_pose_kudos(window: ReactionWindow, reaction: WindowReaction) -> None:
     """Acclaim a pose: kudos to the poser's account via the audited service."""
+    from world.magic.services.gain import account_for_sheet  # noqa: PLC0415
     from world.progression.services.kudos import award_kudos  # noqa: PLC0415
 
-    poser_account = window.interaction.persona.character_sheet.character.db_account
+    # The roster tenure names the player, so a poser nobody is logged in as is acclaimed (#5288).
+    poser_account = account_for_sheet(window.interaction.persona.character_sheet)
     if poser_account is None:
         msg = "There is no player behind that pose to acclaim."
         raise ValidationError(msg)

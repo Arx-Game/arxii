@@ -53,6 +53,7 @@ def _get_spread_assist_kudos_category() -> KudosSourceCategory:
 
 def _settle_spread_assist(window: ReactionWindow) -> None:
     """At scene close: bonus spread for acclaim + engagement for the acclaimers."""
+    from world.magic.services.gain import account_for_sheet  # noqa: PLC0415
     from world.progression.services.kudos import award_kudos  # noqa: PLC0415
     from world.societies.models import SpreadAssistTarget, SpreadingConfig  # noqa: PLC0415
     from world.societies.services import spread_deed  # noqa: PLC0415
@@ -86,7 +87,9 @@ def _settle_spread_assist(window: ReactionWindow) -> None:
 
     category = _get_spread_assist_kudos_category()
     for reaction in acclaims:
-        account = reaction.reactor_persona.character_sheet.character.db_account
+        # The roster tenure names the player; a reactor reacting from the web has no
+        # puppeting session (#5288).
+        account = account_for_sheet(reaction.reactor_persona.character_sheet)
         if account is None:
             continue
         award_kudos(

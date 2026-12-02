@@ -1,6 +1,6 @@
 """Tests for goal percentage services."""
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from evennia_extensions.factories import AccountFactory
 from world.character_sheets.factories import CharacterSheetFactory
@@ -21,6 +21,7 @@ from world.goals.services import (
 from world.mechanics.models import ModifierCategory, ModifierTarget
 from world.mechanics.services import create_distinction_modifiers
 from world.progression.models.rewards import ExperiencePointsData
+from world.stories.tests.played_by import play_as
 
 
 class GetGoalBonusTest(TestCase):
@@ -487,8 +488,7 @@ class LogGoalProgressXPTests(TestCase):
     def setUp(self) -> None:
         self.account = AccountFactory()
         self.sheet = CharacterSheetFactory()
-        self.sheet.character.db_account = self.account
-        self.sheet.character.save()
+        play_as(self.account, self.sheet)
 
     def _log(self, title: str) -> GoalJournal:
         return log_goal_progress(
@@ -498,7 +498,11 @@ class LogGoalProgressXPTests(TestCase):
             content="Progress notes.",
         )
 
+    @tag("regression")
     def test_first_log_grants_xp_to_the_account(self) -> None:
+        """Regression for #5288. The writer's account comes from the roster tenure, so a
+        goal journal written by a character nobody is logged in as still earns XP."""
+        assert self.sheet.character.db_account is None
         journal = self._log("First")
         assert journal.xp_awarded == 1
         tracker = ExperiencePointsData.objects.get(account=self.account)

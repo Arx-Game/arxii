@@ -2,9 +2,10 @@
 
 from decimal import Decimal
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from evennia_extensions.factories import AccountFactory, CharacterFactory
+from world.magic.services.gain import account_for_sheet
 from world.progression.models import KudosTransaction
 from world.roster.factories import PlayerDataFactory, RosterEntryFactory, RosterTenureFactory
 from world.scenes.constants import ReactionWindowKind, ScenePrivacyMode
@@ -20,17 +21,18 @@ from world.societies.models import LegendSpread, SpreadAssistTarget, SpreadingCo
 from world.societies.reaction_kinds import SPREAD_ASSIST_KIND
 
 
-def make_participant(scene, *, link_account=True):
-    """Account-backed persona participating in ``scene`` (full roster chain)."""
+def make_participant(scene):
+    """A persona participating in ``scene``, played through a roster tenure.
+
+    Nobody is logged in as the character (``db_account`` stays None), which is how a
+    player reacting from the web looks to the server.
+    """
     account = AccountFactory()
     character = CharacterFactory()
     roster_entry = RosterEntryFactory(character_sheet__character=character)
     player_data = PlayerDataFactory(account=account)
     RosterTenureFactory(player_data=player_data, roster_entry=roster_entry)
     SceneParticipationFactory(scene=scene, account=account)
-    if link_account:
-        character.db_account = account
-        character.save()
     return roster_entry.character_sheet.primary_persona
 
 
@@ -117,13 +119,18 @@ class SpreadAssistReactionKindTests(TestCase):
         bonus = LegendSpread.objects.get(legend_entry=small, method="spread_assist")
         assert bonus.value_added == headroom
 
+    @tag("regression")
     def test_acclaiming_reactors_are_rewarded(self) -> None:
+        """Regression for #5288. A reactor reacting from the web has no puppeting session
+        (``db_account`` None); the reward goes to the account that holds the tenure."""
         reactors = self._acclaim(2)
+        assert all(r.character_sheet.character.db_account is None for r in reactors)
 
         settle_windows_for_scene(self.scene)
 
         for reactor in reactors:
-            account = reactor.character_sheet.character.db_account
+            account = account_for_sheet(reactor.character_sheet)
+            assert account is not None
             assert KudosTransaction.objects.filter(account=account).exists()
 
     def test_settled_value_uses_fraction_config(self) -> None:
