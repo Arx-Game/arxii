@@ -232,6 +232,18 @@ class LevelOpposedSocialJourneyTests(TestCase):
         self.assertEqual(result.aspect_bonus, 3 * width)
 
     @tag("regression")
+    def test_a_single_matching_aspect_counts_alone(self) -> None:
+        """Regression for #4775. A target whose Path matches one Composure aspect (path
+        weight 2, check weight 1.0) resists by that match alone, 2 level widths, with
+        nothing averaged in beside it."""
+        from world.checks.modifier_values import load_baselines
+
+        width = load_baselines().width(5)
+        high = self._resolved_difficulty_against(self.high_level_target)
+        matched = self._resolved_difficulty_against(self.matched_target)
+        self.assertEqual(matched - high, 2 * width)
+
+    @tag("regression")
     def test_a_match_worth_nothing_is_not_averaged_in(self) -> None:
         """Regression for #4775. A fourth Composure aspect the target's Path weights, listed
         on the check at weight 0, leaves the resist where it was: it is not a 0 in the
