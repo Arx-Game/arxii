@@ -550,6 +550,7 @@ class CovenantSerializerLegendAndStorylinesTests(CovenantsViewTestCase):
             player_data=cls.player_data,
             end_date=None,
         )
+        set_selected_entry(cls.player_data, cls.roster_entry)
         cls.cov = CovenantFactory(name="LegendTestCov")
         cls.assignment = CharacterCovenantRoleFactory(
             character_sheet=cls.sheet,
