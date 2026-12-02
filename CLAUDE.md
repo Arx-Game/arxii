@@ -35,7 +35,8 @@ is first used. Names, numbers and issue or PR numbers stay short. Do not hang a
 clause on a comma with a participle ("one catalog, bought with points a thread
 earns"): write the sentence in which something does something. Do not address
 the reader or the player where nobody else is in the picture ("Yours", "yours
-to spend"): name the state or the thing ("Owned").
+to spend"): name the state or the thing ("Owned"). Name a role by its role
+("player"), not by a possessive pronoun ("hers").
 
 **A title says what kind of change it is, and a change is told as before and
 now** ("Character creation fixes and cleanup"; "Previously X. Now Y."). Examples

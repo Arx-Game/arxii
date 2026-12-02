@@ -78,6 +78,9 @@ which are the signature of agent prose:
   beside anyone else's. The conventional label names the state or the thing
   ("Owned", "Available", "Custom name"). Owner, on the #4458 demo (2026-12-02):
   "It's owned vs not";
+- a possessive pronoun where a role name belongs, on any label, tag, legend or
+  placeholder, shown to players or not: "hers" or "yours" for "player", "her name
+  for it" for "custom name";
 - a title or heading built as a noun phrase, a comma and a participle clause
   ("one catalog, bought with points a thread earns");
 - lyrical phrasing in a rules or UI label.

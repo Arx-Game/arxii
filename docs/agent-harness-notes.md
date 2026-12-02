@@ -169,3 +169,6 @@ phrase "yours to". Three reviewers read demo and screen copy: `plain-prose-revie
 `design-prereview-reviewer` and `overexplaining-copy-reviewer`. Each now flags text
 that addresses the player where nobody else is on the screen. The plain-prose reviewer
 rewrote terse screen copy into "You ..." sentences on that demo, and it no longer does.
+The same demo tagged the player's own text "hers" beside tags that read "staff" and
+"fixed". A possessive pronoun in place of a role name is the same habit, and the
+reviewers flag it on any label, shown to players or not.
