@@ -7,6 +7,7 @@
  *   Description block
  *   Stats card: level, developed_points, effective_cap, anchor_cap, level_cap
  *   ImbuePanel (if not retired and level < effective_cap or cap unavailable)
+ *   ThreadPerksPanel (if not retired)
  *   XPLockBoundaryPanel (prospect from hub summary for this thread)
  *   PullEffectPreview
  *   Footer: [Retire Thread] (opens ThreadRetireDialog, destructive variant)
@@ -21,6 +22,7 @@ import { threadMixInWords } from '../burn';
 import { ImbuePanel } from '../components/threads/ImbuePanel';
 import { XPLockBoundaryPanel } from '../components/threads/XPLockBoundaryPanel';
 import { PullEffectPreview } from '../components/threads/PullEffectPreview';
+import { ThreadPerksPanel } from '../components/ThreadPerksPanel';
 import { ThreadRenameDialog } from '../components/threads/ThreadRenameDialog';
 import { ThreadResonanceDialog } from '../components/threads/ThreadResonanceDialog';
 import { ThreadRetireDialog } from '../components/threads/ThreadRetireDialog';
@@ -234,6 +236,9 @@ export function ThreadDetailPage() {
           characterSheetId={characterSheetId}
         />
       )}
+
+      {/* ThreadPerksPanel: the list answers only for a live thread */}
+      {!isRetired && <ThreadPerksPanel threadId={thread.id} characterSheetId={characterSheetId} />}
 
       {/* XPLockBoundaryPanel */}
       <XPLockBoundaryPanel

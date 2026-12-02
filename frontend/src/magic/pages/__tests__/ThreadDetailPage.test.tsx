@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
-import type { Thread, ThreadHubSummary, CharacterResonance } from '../../types';
+import type { Thread, ThreadHubSummary, CharacterResonance, ThreadPerkList } from '../../types';
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -28,6 +28,10 @@ vi.mock('@/magic/queries', () => ({
   useRetireThread: vi.fn(),
   useImbueThread: vi.fn(),
   useCrossXPLock: vi.fn(),
+  useThreadPerks: vi.fn(),
+  useBuyThreadPerk: vi.fn(),
+  useRenameThreadPerk: vi.fn(),
+  useRefundThreadPerk: vi.fn(),
 }));
 
 vi.mock('@/progression/queries', () => ({
@@ -128,6 +132,12 @@ const makeCharacterResonance = (
   ...overrides,
 });
 
+const makePerkList = (): ThreadPerkList => ({
+  points: { earned: 30, spent: 1, free: 29 },
+  owned: [],
+  available: [],
+});
+
 type UseQueryReturn<T> = {
   data: T | undefined;
   isLoading: boolean;
@@ -187,6 +197,9 @@ beforeEach(() => {
   );
   vi.mocked(magicQueries.useCrossXPLock).mockReturnValue(
     makeMutation() as unknown as ReturnType<typeof magicQueries.useCrossXPLock>
+  );
+  vi.mocked(magicQueries.useThreadPerks).mockReturnValue(
+    makeQueryResult(makePerkList()) as ReturnType<typeof magicQueries.useThreadPerks>
   );
   vi.mocked(progressionQueries.useAccountProgressionQuery).mockReturnValue(
     makeQueryResult({
@@ -261,6 +274,22 @@ describe('ThreadDetailPage', () => {
     );
     render(<ThreadDetailPage />, { wrapper: createWrapper() });
     expect(screen.queryByTestId('imbue-panel')).not.toBeInTheDocument();
+  });
+
+  it('renders the perks panel for the thread, read for its owner', () => {
+    render(<ThreadDetailPage />, { wrapper: createWrapper() });
+    expect(screen.getByTestId('thread-perks-panel')).toBeInTheDocument();
+    expect(magicQueries.useThreadPerks).toHaveBeenCalledWith(1, 100);
+  });
+
+  it('does not render the perks panel for a retired thread', () => {
+    vi.mocked(magicQueries.useThread).mockReturnValue(
+      makeQueryResult(makeThread({ retired_at: '2025-06-01T00:00:00Z' })) as ReturnType<
+        typeof magicQueries.useThread
+      >
+    );
+    render(<ThreadDetailPage />, { wrapper: createWrapper() });
+    expect(screen.queryByTestId('thread-perks-panel')).not.toBeInTheDocument();
   });
 
   it('renders PullEffectPreview section', () => {

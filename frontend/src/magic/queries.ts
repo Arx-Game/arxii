@@ -30,6 +30,7 @@ import type {
   AudereRespondRequest,
   AudereMajoraRespondRequest,
   BindMotifStyleRequest,
+  BuyThreadPerkRequest,
   MotifFacetRequest,
   ChooseUltimateRequest,
   CrossXPLockRequest,
@@ -39,6 +40,7 @@ import type {
   GlimpseDistinctionLinkRequest,
   PatchThreadRequest,
   PullPreviewRequest,
+  RenameThreadPerkRequest,
   RescueRequest,
   SineatingDeclineRequest,
   SetGlimpseProseRequest,
@@ -150,6 +152,13 @@ export const magicKeys = {
 
   techniqueProgress: (characterId: number) =>
     [...magicKeys.all, 'technique-progress', characterId] as const,
+
+  // Every thread's perk list shares this prefix: a perk held on one thread leaves the open
+  // list of the character's other threads too, so a change re-reads all of them.
+  threadPerksAll: () => [...magicKeys.all, 'thread-perks'] as const,
+  threadPerks: (threadId: number) => [...magicKeys.threadPerksAll(), threadId] as const,
+  heldPerks: (characterSheetId: number) =>
+    [...magicKeys.all, 'held-perks', characterSheetId] as const,
 };
 
 // ---------------------------------------------------------------------------
@@ -1301,5 +1310,66 @@ export function useKindledResonances(characterSheetId: number) {
     queryFn: () => api.getKindledResonances(characterSheetId),
     enabled: characterSheetId > 0,
     refetchInterval: KINDLED_RESONANCES_REFETCH_MS,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Thread perks (#4458)
+// ---------------------------------------------------------------------------
+
+/** One thread's perk points, held perks and open perks, for the thread's own owner. */
+export function useThreadPerks(threadId: number, characterSheetId: number | undefined) {
+  return useQuery({
+    queryKey: magicKeys.threadPerks(threadId),
+    queryFn: () => api.getThreadPerks(threadId, characterSheetId as number),
+    enabled: threadId > 0 && characterSheetId !== undefined,
+  });
+}
+
+/** Every held perk on the character's live threads, grouped by thread. Owner only. */
+export function useHeldPerks(characterSheetId: number, enabled = true) {
+  return useQuery({
+    queryKey: magicKeys.heldPerks(characterSheetId),
+    queryFn: () => api.getHeldPerks(characterSheetId),
+    enabled: enabled && characterSheetId > 0,
+  });
+}
+
+/**
+ * Re-read everything a buy, refund or rename changes: the perk lists of every thread, the
+ * thread itself, the sheet's held-perk list and the sheet payload that names technique perks.
+ */
+function readPerksAgain(qc: QueryClient, threadId: number, characterSheetId: number): void {
+  qc.invalidateQueries({ queryKey: magicKeys.threadPerksAll() }).catch(() => {});
+  qc.invalidateQueries({ queryKey: magicKeys.thread(threadId) }).catch(() => {});
+  qc.invalidateQueries({ queryKey: magicKeys.heldPerks(characterSheetId) }).catch(() => {});
+  qc.invalidateQueries({ queryKey: ['character-sheets', characterSheetId] }).catch(() => {});
+}
+
+/** Buy a perk on a thread, then re-read the perk screens. */
+export function useBuyThreadPerk(threadId: number, characterSheetId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: BuyThreadPerkRequest) => api.buyThreadPerk(characterSheetId, body),
+    onSuccess: () => readPerksAgain(qc, threadId, characterSheetId),
+  });
+}
+
+/** Refund a held perk, then re-read the perk screens. */
+export function useRefundThreadPerk(threadId: number, characterSheetId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (holdingId: number) => api.refundThreadPerk(characterSheetId, holdingId),
+    onSuccess: () => readPerksAgain(qc, threadId, characterSheetId),
+  });
+}
+
+/** Save the player's own name and description for a held perk, then re-read the perk screens. */
+export function useRenameThreadPerk(threadId: number, characterSheetId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ holdingId, ...body }: RenameThreadPerkRequest & { holdingId: number }) =>
+      api.renameThreadPerk(characterSheetId, holdingId, body),
+    onSuccess: () => readPerksAgain(qc, threadId, characterSheetId),
   });
 }

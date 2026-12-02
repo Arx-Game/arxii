@@ -3,17 +3,15 @@
  *
  * Shows a stepper for `amount` (0..balance). Amount=0 is valid (probes blocked_by).
  * On success, displays the levels climbed, the thread's new level, and blocked_by.
- * On error, shows the typed user_message inline. When the imbue opened new vow pick
- * levels (#4929), "Choose picks" leads to the character's sheet, where they are chosen.
+ * On error, shows the typed user_message inline. When the new level opened a perk the old
+ * level did not (`new_perks_open`, #4458), the result says so in its own line.
  *
  * A character holding several resonances picks which one pays (#5123), starting on the
  * thread's leading one; the amount goes into the thread as that resonance's. With one held
  * resonance there is no choice to show.
  */
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
-import { useMyRosterEntriesQuery } from '@/roster/queries';
 import { extractErrorMessage } from '@/lib/errors';
 import { pillClass } from '../pillClass';
 import { useImbueThread } from '../../queries';
@@ -36,36 +34,23 @@ interface ImbuePanelProps {
   onResult?: (result: ImbueResponse) => void;
 }
 
+const NEW_PERKS_OPEN_LINE = 'New perks are open on this thread.';
+
 /**
- * The rite's own lines. The message ends with a vow's new-picks lines (telnet reads them
- * there); the web draws those from `new_picks` instead, with the points in bold.
+ * The rite's own lines. The message ends with the new-perks sentence when the level opened a
+ * perk (telnet reads it there); the web draws it as its own line instead.
  */
 function riteLines(result: ImbueResponse): string[] {
-  const count = result.new_picks?.length ?? 0;
-  const lines = (result.message ?? '').split('\n').filter(Boolean);
-  return count > 0 ? lines.slice(0, -count) : lines;
-}
-
-function pointsLabel(points: number): string {
-  return `${points} ${points === 1 ? 'pt' : 'pts'}`;
+  const message = result.new_perks_open
+    ? (result.message ?? '').replace(NEW_PERKS_OPEN_LINE, '').trim()
+    : (result.message ?? '');
+  return message.split('\n').filter(Boolean);
 }
 
 /** The thread's level after the imbue and how many levels it climbed. */
 function climbOf(result: ImbueResponse): { level: number; gained: number } | null {
   if (result.new_level === undefined) return null;
   return { level: result.new_level, gained: result.levels_gained ?? 0 };
-}
-
-/** The sheet's Ties section, where the vow's picks are chosen. */
-function ChoosePicksLink({ characterSheetId }: { characterSheetId: number }) {
-  const { data: entries } = useMyRosterEntriesQuery();
-  const entry = entries?.find((row) => row.character_id === characterSheetId);
-  if (!entry) return null;
-  return (
-    <Button asChild size="sm" variant="outline">
-      <Link to={`/characters/${entry.id}?section=ties`}>Choose picks</Link>
-    </Button>
-  );
 }
 
 export function ImbuePanel({
@@ -211,20 +196,10 @@ export function ImbuePanel({
               {riteLines(lastResult).join('\n')}
             </p>
           )}
-          {(lastResult.new_picks?.length ?? 0) > 0 && (
-            <div
-              className="flex flex-wrap items-center justify-between gap-2 border-l-2 border-primary py-1 pl-3"
-              data-testid="imbue-new-picks"
-            >
-              <span className="flex flex-col">
-                {lastResult.new_picks?.map((opened) => (
-                  <span key={opened.level}>
-                    Vow level {opened.level}: <b>{pointsLabel(opened.points)}</b> of new picks
-                  </span>
-                ))}
-              </span>
-              <ChoosePicksLink characterSheetId={characterSheetId} />
-            </div>
+          {lastResult.new_perks_open && (
+            <p className="font-medium" data-testid="imbue-new-perks-open">
+              {NEW_PERKS_OPEN_LINE}
+            </p>
           )}
           {climb && (
             <p data-testid="imbue-levels-gained">
