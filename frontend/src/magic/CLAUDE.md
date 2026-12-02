@@ -154,7 +154,7 @@ resonance_name, cost, balance, affordable, effects, level_read}`, the effects be
 **Thread perks (#4458):** every call sends `X-Character-ID` (the thread's owner), except the held read.
 
 - `getThreadPerks(threadId, characterSheetId)` — GET `/api/magic/thread-perks/?thread=<id>` → `ThreadPerkList` (one object, not paginated)
-- `getHeldPerks(characterSheetId)` — GET `/api/magic/thread-perks/held/?character_sheet=<id>` → `HeldThreadPerks[]` (owner only)
+- `getHeldPerks(characterSheetId)` — GET `/api/magic/thread-perks/held/?character_sheet=<id>` → `HeldThreadPerks[]` (an account that may play the sheet)
 - `buyThreadPerk(characterSheetId, body)` — POST `.../buy/` (201); `refundThreadPerk(characterSheetId, holdingId)` — POST `.../<holding_id>/refund/`; `renameThreadPerk(characterSheetId, holdingId, body)` — POST `.../<holding_id>/rename/`. A refusal is 400 `{detail}`; a too-long custom name or description is a 400 field error (`ApiError.fieldErrors`)
 
 **Teaching offer mutations:**
