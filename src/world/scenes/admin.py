@@ -208,7 +208,7 @@ class SceneRoundDefaultsConfigAdmin(admin.ModelAdmin):
 
     def has_add_permission(self, request: object) -> bool:  # noqa: ARG002
         """Prevent adding a second row; this is a pk=1 singleton."""
-        return not SceneRoundDefaultsConfig.objects.exists()
+        return not SceneRoundDefaultsConfig.objects.cached_exists()
 
     def has_delete_permission(
         self,
@@ -242,7 +242,7 @@ class FacePlaceholderConfigAdmin(admin.ModelAdmin):
 
     def has_add_permission(self, request: object) -> bool:  # noqa: ARG002
         """Prevent adding a second row; this is a pk=1 singleton."""
-        return not FacePlaceholderConfig.objects.exists()
+        return not FacePlaceholderConfig.objects.cached_exists()
 
     def has_delete_permission(
         self,

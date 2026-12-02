@@ -50,7 +50,7 @@ class VitalsConsequenceConfigAdmin(admin.ModelAdmin):
 
     def has_add_permission(self, request: object) -> bool:  # noqa: ARG002
         """Prevent adding a second config — there can be only one."""
-        return not VitalsConsequenceConfig.objects.exists()
+        return not VitalsConsequenceConfig.objects.cached_exists()
 
 
 @admin.register(CarriedBody)

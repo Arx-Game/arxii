@@ -2235,7 +2235,7 @@ class LevelPowerConfigAdmin(admin.ModelAdmin):
     list_display = ("pk", "character_level_bonus", "technique_level_bonus")
 
     def has_add_permission(self, request) -> bool:  # noqa: ARG002
-        return not LevelPowerConfig.objects.exists()
+        return not LevelPowerConfig.objects.cached_exists()
 
     def has_delete_permission(self, request, obj=None) -> bool:  # noqa: ARG002
         return False
@@ -2268,7 +2268,7 @@ class AuraPowerConfigAdmin(admin.ModelAdmin):
         )
 
     def has_add_permission(self, request) -> bool:  # noqa: ARG002
-        return not AuraPowerConfig.objects.exists()
+        return not AuraPowerConfig.objects.cached_exists()
 
     def has_delete_permission(self, request, obj=None) -> bool:  # noqa: ARG002
         return False
@@ -2286,7 +2286,7 @@ class CapabilityPowerConfigAdmin(admin.ModelAdmin):
     list_display = ("pk", "power_per_doubling")
 
     def has_add_permission(self, request) -> bool:  # noqa: ARG002
-        return not CapabilityPowerConfig.objects.exists()
+        return not CapabilityPowerConfig.objects.cached_exists()
 
     def has_delete_permission(self, request, obj=None) -> bool:  # noqa: ARG002
         return False
@@ -2299,7 +2299,7 @@ class CovenantRoleBlendConfigAdmin(admin.ModelAdmin):
     list_display = ("pk", "multiplier_tenths")
 
     def has_add_permission(self, request) -> bool:  # noqa: ARG002
-        return not CovenantRoleBlendConfig.objects.exists()
+        return not CovenantRoleBlendConfig.objects.cached_exists()
 
     def has_delete_permission(self, request, obj=None) -> bool:  # noqa: ARG002
         return False
@@ -2349,7 +2349,7 @@ class ResonanceGainConfigAdmin(admin.ModelAdmin):
     )
 
     def has_add_permission(self, request) -> bool:  # noqa: ARG002
-        return not ResonanceGainConfig.objects.exists()
+        return not ResonanceGainConfig.objects.cached_exists()
 
     def has_delete_permission(self, request, obj=None) -> bool:  # noqa: ARG002
         return False
@@ -2827,7 +2827,7 @@ class RelationshipBondPullTuningAdmin(admin.ModelAdmin):
     )
 
     def has_add_permission(self, request) -> bool:  # noqa: ARG002
-        return not RelationshipBondPullTuning.objects.exists()
+        return not RelationshipBondPullTuning.objects.cached_exists()
 
     def has_delete_permission(self, request, obj=None) -> bool:  # noqa: ARG002
         return False
@@ -2854,7 +2854,7 @@ class SoulTetherConfigAdmin(admin.ModelAdmin):
     )
 
     def has_add_permission(self, request) -> bool:  # noqa: ARG002
-        return not SoulTetherConfig.objects.exists()
+        return not SoulTetherConfig.objects.cached_exists()
 
     def has_delete_permission(self, request, obj=None) -> bool:  # noqa: ARG002
         return False
@@ -2897,7 +2897,7 @@ class TouchstoneCastConfigAdmin(admin.ModelAdmin):
     list_display = ("pk", "config_scale")
 
     def has_add_permission(self, request) -> bool:  # noqa: ARG002
-        return not TouchstoneCastConfig.objects.exists()
+        return not TouchstoneCastConfig.objects.cached_exists()
 
     def has_delete_permission(self, request, obj=None) -> bool:  # noqa: ARG002
         return False
@@ -3048,7 +3048,7 @@ class TraditionTeachingConfigAdmin(admin.ModelAdmin):
     ]
 
     def has_add_permission(self, request: HttpRequest) -> bool:  # noqa: ARG002
-        return not TraditionTeachingConfig.objects.filter(pk=1).exists()
+        return all(row.pk != 1 for row in TraditionTeachingConfig.objects.cached_all())
 
     def has_delete_permission(self, request: HttpRequest, obj=None) -> bool:  # noqa: ARG002
         return False
@@ -3459,7 +3459,7 @@ class FuryConfigAdmin(admin.ModelAdmin):
 
     def has_add_permission(self, request: object) -> bool:  # noqa: ARG002
         """Prevent adding a second row; this is a pk=1 singleton."""
-        return not FuryConfig.objects.exists()
+        return not FuryConfig.objects.cached_exists()
 
     def has_delete_permission(
         self,
@@ -3497,7 +3497,7 @@ class TechniqueBudgetConfigAdmin(admin.ModelAdmin):
 
     def has_add_permission(self, request: object) -> bool:  # noqa: ARG002
         """Prevent adding a second row; this is a pk=1 singleton."""
-        return not TechniqueBudgetConfig.objects.exists()
+        return not TechniqueBudgetConfig.objects.cached_exists()
 
     def has_delete_permission(
         self,
@@ -3609,7 +3609,7 @@ class AnimaConfigAdmin(admin.ModelAdmin):
 
     def has_add_permission(self, request: object) -> bool:  # noqa: ARG002
         """Prevent adding a second row; this is a pk=1 singleton."""
-        return not AnimaConfig.objects.exists()
+        return not AnimaConfig.objects.cached_exists()
 
     def has_delete_permission(
         self,
@@ -3660,7 +3660,7 @@ class CorruptionConfigAdmin(LiteralHelpTextMixin, admin.ModelAdmin):
 
     def has_add_permission(self, request: object) -> bool:  # noqa: ARG002
         """Prevent adding a second row; this is a pk=1 singleton."""
-        return not CorruptionConfig.objects.exists()
+        return not CorruptionConfig.objects.cached_exists()
 
     def has_delete_permission(
         self,
@@ -3909,7 +3909,7 @@ class DriftConfigAdmin(admin.ModelAdmin):
     )
 
     def has_add_permission(self, request) -> bool:  # noqa: ARG002
-        return not DriftConfig.objects.exists()
+        return not DriftConfig.objects.cached_exists()
 
     def has_delete_permission(self, request, obj=None) -> bool:  # noqa: ARG002
         return False
@@ -3931,7 +3931,9 @@ class DriftCorrectionConfigAdmin(admin.ModelAdmin):
     autocomplete_fields = ("rite", "check_type")
 
     def has_add_permission(self, request) -> bool:
-        return not DriftCorrectionConfig.objects.exists() and super().has_add_permission(request)
+        return not DriftCorrectionConfig.objects.cached_exists() and super().has_add_permission(
+            request
+        )
 
 
 @admin.register(DriftCorrectionOutcomeShare)
@@ -4276,7 +4278,7 @@ class KindlingConfigAdmin(admin.ModelAdmin):
         return HttpResponseRedirect(reverse("admin:arxii_kindlingconfig_change", args=(config.pk,)))
 
     def has_add_permission(self, request: HttpRequest) -> bool:
-        return not KindlingConfig.objects.exists() and super().has_add_permission(request)
+        return not KindlingConfig.objects.cached_exists() and super().has_add_permission(request)
 
     def has_delete_permission(self, request: HttpRequest, obj: object = None) -> bool:  # noqa: ARG002
         return False
@@ -4560,7 +4562,7 @@ class ResonanceEnvironmentConfigAdmin(admin.ModelAdmin):
         ]
 
     def has_add_permission(self, request) -> bool:  # noqa: ARG002
-        return not ResonanceEnvironmentConfig.objects.exists()
+        return not ResonanceEnvironmentConfig.objects.cached_exists()
 
     def has_delete_permission(self, request, obj=None) -> bool:  # noqa: ARG002
         return False

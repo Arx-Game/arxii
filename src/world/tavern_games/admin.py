@@ -25,7 +25,7 @@ class TavernGamblingConfigAdmin(admin.ModelAdmin):
 
     def has_add_permission(self, request) -> bool:  # noqa: ARG002
         """Singleton - no adding a second row via admin."""
-        return not TavernGamblingConfig.objects.exists()
+        return not TavernGamblingConfig.objects.cached_exists()
 
 
 class GameSeatInline(admin.TabularInline):

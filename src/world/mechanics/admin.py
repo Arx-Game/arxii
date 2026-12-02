@@ -532,7 +532,7 @@ class AestheticAxisConfigAdmin(admin.ModelAdmin):
 
     def has_add_permission(self, request: object) -> bool:  # noqa: ARG002
         """Prevent adding a second row; this is a pk=1 singleton."""
-        return not AestheticAxisConfig.objects.exists()
+        return not AestheticAxisConfig.objects.cached_exists()
 
     def has_delete_permission(
         self,

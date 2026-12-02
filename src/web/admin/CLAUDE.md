@@ -194,6 +194,19 @@ form keeps "Save and add another". An admin whose `has_add_permission` is False 
 shows the button; Evennia's and Django's own admins keep their defaults. Tests:
 `tests/test_save_as_new.py`.
 
+### A one-row config admin asks `cached_exists()`, never `exists()` (#5352)
+
+Every admin page builds the sidebar's app list, which calls `has_add_permission` on every
+registered admin, and the front page builds it twice. An admin for a one-row config table
+offers Add only while the row is missing, so it answers
+`return not TheConfig.objects.cached_exists()` (`core.managers.CachedAllMixin`): the table
+is loaded once per process and the answer comes from the identity map after that, and a
+row staff create or delete is seen at once. `TheConfig.objects.exists()` there is one
+query per config admin on every admin page (51 of them before #5352). Tests:
+`tests/test_admin_site.py` `AdminPageQueryCountTest` bounds a repeat load of the front
+page, the Missing combat content page and a changelist, and names any admin whose Add
+check still makes a query.
+
 ### Load Conflict Resolution (#3017)
 
 **Purpose:** the admin-side counterpart to the credited-row load guard in

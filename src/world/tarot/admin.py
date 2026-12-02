@@ -28,4 +28,4 @@ class NamingRitualConfigAdmin(admin.ModelAdmin):
 
     def has_add_permission(self, _request, _obj=None) -> bool:
         # Only allow adding if none exists (singleton pattern)
-        return not NamingRitualConfig.objects.exists()
+        return not NamingRitualConfig.objects.cached_exists()

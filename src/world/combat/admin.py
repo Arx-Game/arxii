@@ -686,7 +686,7 @@ class FleeConfigAdmin(admin.ModelAdmin):
 
     def has_add_permission(self, request: object) -> bool:  # noqa: ARG002
         """Prevent adding a second row; this is a pk=1 singleton."""
-        return not FleeConfig.objects.exists()
+        return not FleeConfig.objects.cached_exists()
 
     def has_delete_permission(
         self,
@@ -725,7 +725,7 @@ class MovementConfigAdmin(admin.ModelAdmin):
 
     def has_add_permission(self, request: object) -> bool:  # noqa: ARG002
         """Prevent adding a second row; this is a pk=1 singleton."""
-        return not MovementConfig.objects.exists()
+        return not MovementConfig.objects.cached_exists()
 
     def has_delete_permission(
         self,
@@ -762,7 +762,7 @@ class SocialManeuverConfigAdmin(admin.ModelAdmin):
 
     def has_add_permission(self, request: object) -> bool:  # noqa: ARG002
         """Prevent adding a second row; this is a pk=1 singleton."""
-        return not SocialManeuverConfig.objects.exists()
+        return not SocialManeuverConfig.objects.cached_exists()
 
     def has_delete_permission(
         self,
@@ -846,7 +846,7 @@ class SpectacleConfigAdmin(admin.ModelAdmin):
 
     def has_add_permission(self, request: object) -> bool:  # noqa: ARG002
         """Prevent adding a second row; this is a pk=1 singleton."""
-        return not SpectacleConfig.objects.exists()
+        return not SpectacleConfig.objects.cached_exists()
 
     def has_delete_permission(
         self,
@@ -865,7 +865,7 @@ class NpcTacticsConfigAdmin(admin.ModelAdmin):
 
     def has_add_permission(self, request: object) -> bool:  # noqa: ARG002
         """Prevent adding a second row; this is a pk=1 singleton."""
-        return not NpcTacticsConfig.objects.exists()
+        return not NpcTacticsConfig.objects.cached_exists()
 
     def has_delete_permission(
         self,

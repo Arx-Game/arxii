@@ -185,6 +185,16 @@ class CachedAllMixin:
             self.__dict__["_all_loaded"] = dbclass.__instance_cache__
         return list(dbclass.__instance_cache__.values())
 
+    def cached_exists(self) -> bool:
+        """Whether the table holds any row, with no query once ``cached_all()`` has run.
+
+        For the question every admin page asks of every one-row config table: may staff
+        still add its row (#5352). A row created or deleted through the ORM in this
+        process is seen at once, because a save registers it in the identity map and a
+        delete removes it.
+        """
+        return bool(self.cached_all())
+
     def flush_all_cache(self) -> None:
         """Clear the stashed full-table-loaded flag on this manager instance.
 

@@ -217,7 +217,7 @@ class SecondaryVowConfigAdmin(admin.ModelAdmin):
     autocomplete_fields = ["updated_by"]
 
     def has_add_permission(self, request) -> bool:  # noqa: ARG002
-        return not SecondaryVowConfig.objects.exists()
+        return not SecondaryVowConfig.objects.cached_exists()
 
     def has_delete_permission(self, request, obj=None) -> bool:  # noqa: ARG002
         return False
@@ -380,7 +380,7 @@ class MentorBondConfigAdmin(admin.ModelAdmin):
 
     def has_add_permission(self, request: object) -> bool:  # noqa: ARG002
         """Prevent adding a second row; this is a pk=1 singleton."""
-        return not MentorBondConfig.objects.exists()
+        return not MentorBondConfig.objects.cached_exists()
 
     def has_delete_permission(
         self,
@@ -410,7 +410,7 @@ class CourtGrantConfigAdmin(admin.ModelAdmin):
 
     def has_add_permission(self, request: object) -> bool:  # noqa: ARG002
         """Prevent adding a second row; this is a pk=1 singleton."""
-        return not CourtGrantConfig.objects.exists()
+        return not CourtGrantConfig.objects.cached_exists()
 
     def has_delete_permission(
         self,
@@ -560,7 +560,7 @@ class VowFocusPickConfigAdmin(admin.ModelAdmin):
 
     def has_add_permission(self, request: object) -> bool:  # noqa: ARG002
         """Prevent adding a second row; this is a pk=1 singleton."""
-        return not VowFocusPickConfig.objects.exists()
+        return not VowFocusPickConfig.objects.cached_exists()
 
     def has_delete_permission(
         self,

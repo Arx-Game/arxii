@@ -1154,7 +1154,7 @@ class SpreadingConfigAdmin(admin.ModelAdmin):
 
     def has_add_permission(self, request: object) -> bool:  # noqa: ARG002
         """Prevent adding if config already exists."""
-        return not SpreadingConfig.objects.exists()
+        return not SpreadingConfig.objects.cached_exists()
 
     def has_delete_permission(
         self,
@@ -1173,7 +1173,7 @@ class AssociationConfigAdmin(admin.ModelAdmin):
 
     def has_add_permission(self, request: object) -> bool:  # noqa: ARG002
         """Prevent adding if the settings row already exists."""
-        return not AssociationConfig.objects.exists()
+        return not AssociationConfig.objects.cached_exists()
 
     def has_delete_permission(
         self,
@@ -1235,7 +1235,7 @@ class LegendSettlementConfigAdmin(admin.ModelAdmin):
 
     def has_add_permission(self, request: object) -> bool:  # noqa: ARG002
         """Prevent adding a second row; this is a pk=1 singleton."""
-        return not LegendSettlementConfig.objects.exists()
+        return not LegendSettlementConfig.objects.cached_exists()
 
     def has_delete_permission(
         self,
@@ -1908,7 +1908,7 @@ class DominionConfigAdmin(admin.ModelAdmin):
         admin page for the sidebar; one constant query a page, the same as the other
         settings singletons (a once-loaded cache made two renders of one page cost
         different amounts, which the admin query pins refuse)."""
-        return not DominionConfig.objects.exists()
+        return not DominionConfig.objects.cached_exists()
 
     def has_delete_permission(
         self,

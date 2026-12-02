@@ -2,9 +2,13 @@
 
 from django.contrib.admin.sites import AdminSite
 from django.contrib.auth import get_user_model
-from django.test import RequestFactory, TestCase
+from django.db import connection
+from django.test import RequestFactory, TestCase, tag
+from django.test.utils import CaptureQueriesContext
+from django.urls import reverse
 
 from web.admin import ArxAdminSite, arx_admin_site
+from world.covenants.factories import VowFocusPickConfigFactory
 
 
 class ArxAdminSiteTestCase(TestCase):
@@ -256,3 +260,63 @@ class ArxAdminSiteTestCase(TestCase):
                 # Built from the real (collapsed) app_label, not the domain
                 # pseudo-label -- links must resolve under /admin/arxii/...
                 self.assertIn("/admin/arxii/", model["admin_url"])
+
+
+#: The most queries a repeat load of each page may make for a superuser. The front page
+#: holds the Combat roles panel (its counts, pickers and flags); the other two hold little
+#: beyond the session, the sidebar's app list and their own rows.
+FRONT_PAGE_QUERIES = 40
+MISSING_COMBAT_CONTENT_QUERIES = 20
+CHANGELIST_QUERIES = 15
+
+
+class AdminPageQueryCountTest(TestCase):
+    """What a repeat load of an admin page costs (#5352).
+
+    One config table has its row and the rest have none, so both answers to "may staff
+    add the one row" are asked.
+    """
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        cls.root = get_user_model().objects.create_superuser(
+            username="page-count-root", email="page-count@example.com", password="x"
+        )
+        VowFocusPickConfigFactory()
+
+    def _repeat_load(self, url: str) -> int:
+        self.client.force_login(self.root)
+        self.assertEqual(self.client.get(url).status_code, 200)
+        with CaptureQueriesContext(connection) as queries:
+            self.assertEqual(self.client.get(url).status_code, 200)
+        return len(queries)
+
+    @tag("regression")
+    def test_a_repeat_load_of_an_admin_page_makes_few_queries(self) -> None:
+        """Regression for #5352. Every admin page asked the database, for each one-row
+        config table, whether its row exists, to decide whether to offer Add: 51 queries
+        on any page that draws the sidebar and twice that on the front page."""
+        pages = (
+            (reverse("admin:index"), FRONT_PAGE_QUERIES),
+            (reverse("admin_combat_content"), MISSING_COMBAT_CONTENT_QUERIES),
+            (reverse("admin:arxii_property_changelist"), CHANGELIST_QUERIES),
+        )
+        for url, most in pages:
+            with self.subTest(page=url):
+                self.assertLessEqual(self._repeat_load(url), most)
+
+    @tag("regression")
+    def test_no_admin_asks_the_database_whether_staff_may_add_on_a_repeat_load(self) -> None:
+        """Regression for #5352. Names each admin whose Add check still makes a query
+        once the page has been loaded before."""
+        request = RequestFactory().get("/admin/")
+        request.user = self.root
+        asking: list[str] = []
+        for _warm in (True, False):
+            asking = []
+            for model, model_admin in arx_admin_site._registry.items():
+                with CaptureQueriesContext(connection) as queries:
+                    model_admin.has_add_permission(request)
+                if queries:
+                    asking.append(model.__name__)
+        self.assertEqual(asking, [])

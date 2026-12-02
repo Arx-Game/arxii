@@ -65,7 +65,7 @@ class GameClockAdmin(admin.ModelAdmin):
 
     def has_add_permission(self, _request):
         """The clock is a singleton: Add is available only until it exists."""
-        return not GameClock.objects.exists()
+        return not GameClock.objects.cached_exists()
 
     def has_change_permission(self, request: HttpRequest, obj: GameClock | None = None) -> bool:
         """An existing clock is shown, never saved here: the change page has no Save."""

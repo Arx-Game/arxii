@@ -18,7 +18,7 @@ class RegistrationConfigAdmin(admin.ModelAdmin):
     def has_add_permission(self, request) -> bool:  # noqa: ARG002
         # Singleton — the row is created lazily by get_registration_config();
         # staff edit the existing row rather than adding a second one.
-        return not RegistrationConfig.objects.exists()
+        return not RegistrationConfig.objects.cached_exists()
 
     def has_delete_permission(self, request, obj=None) -> bool:  # noqa: ARG002
         return False
