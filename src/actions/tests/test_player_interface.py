@@ -246,35 +246,29 @@ class TestGetPlayerActionsCombatBackend(django.test.TestCase):
         self.assertIsInstance(action.check_type, CheckType)
         self.assertEqual(action.check_type.pk, self.check_type.pk)
 
-    def test_combat_action_check_type_prefers_personal_check_when_provisioned(self) -> None:
-        """#2014: when the caster is provisioned with a personal magic check,
-        the COMBAT PlayerAction.check_type must be THEIR check, not the
-        template's fallback — the action-picker UI must show the same check
+    def test_combat_action_check_type_is_the_magic_check_for_a_caster_with_a_path(self) -> None:
+        """#2014, #5394: when the caster has a Path, the COMBAT
+        PlayerAction.check_type must be the shared magic check, not the
+        template's fallback: the action-picker UI must show the same check
         the resolver actually rolls (resolve_cast_check)."""
-        from evennia.accounts.models import AccountDB
-
         from actions.player_interface import get_player_actions
-        from world.magic.constants import RitualExecutionKind
-        from world.magic.factories import RitualCheckConfigFactory, teach_ritual
-        from world.magic.models.rituals import Ritual
+        from world.classes.factories import PathFactory
+        from world.magic.seeds_cast import get_magic_check_type
+        from world.magic.services.magic_skills import resolve_cast_check
+        from world.progression.factories import CharacterPathHistoryFactory
 
-        account = AccountDB.objects.create(username=f"combat_check_{id(self)}")
-        ritual = Ritual.objects.create(
-            name=f"combat_check_ritual_{id(self)}",
-            author_account=account,
-            execution_kind=RitualExecutionKind.SCENE_ACTION,
-        )
-        config = RitualCheckConfigFactory(ritual=ritual)
-        self.character.db_account = account
-        self.character.save(update_fields=["db_account"])
-        teach_ritual(ritual, self.character.sheet_data)
+        CharacterPathHistoryFactory(character=self.sheet, path=PathFactory())
 
         actions = get_player_actions(self.character)
         combat_actions = [a for a in actions if a.backend == ActionBackend.COMBAT]
         self.assertTrue(len(combat_actions) >= 1)
         action = combat_actions[0]
 
-        self.assertEqual(action.check_type.pk, config.check_type.pk)
+        self.assertEqual(action.check_type.pk, get_magic_check_type().pk)
+        self.assertEqual(
+            action.check_type.pk,
+            resolve_cast_check(self.character, self.technique).check_type.pk,
+        )
         self.assertNotEqual(action.check_type.pk, self.template.check_type.pk)
 
     def test_combat_action_has_action_template(self) -> None:

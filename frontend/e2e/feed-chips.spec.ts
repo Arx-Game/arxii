@@ -101,9 +101,7 @@ test.describe('feed filter chips (#3856)', () => {
 
     // Screen 3: All empties the column; one chip brings one kind back.
     await strip(page).getByRole('button', { name: 'All' }).click();
-    await expect(page.getByTestId('feed-all-off')).toHaveText(
-      'Everything is switched off. Press a chip to bring one kind back.'
-    );
+    await expect(page.getByTestId('feed-all-off')).toHaveText('Everything is switched off.');
     await expect(strip(page).getByRole('button', { name: 'Roleplay' })).toHaveAttribute(
       'aria-pressed',
       'false'
@@ -207,15 +205,14 @@ test.describe('feed filter chips (#3856)', () => {
     await page.screenshot({ path: '../docs/reviews/3856/chips-new-pill-1280.png', fullPage: true });
   });
 
-  test('screen 7: minimise folds a block to a stub; dismiss removes it from this view', async ({
+  test('screen 7: a right-click folds a block to a stub; Hide removes it from this view', async ({
     page,
   }) => {
     const [connection] = await reachReadySession(page);
     await seedColumn(page, connection);
 
-    const pose = page.locator('[data-feed-block="i:501"]');
-    await pose.hover();
-    await pose.getByRole('button', { name: 'Minimise' }).click();
+    // Since #4128 a quick right-click on the text folds a block; nothing sits on the block.
+    await page.getByText(/settles onto the fountain rim/).click({ button: 'right' });
     const stub = page.locator('[data-feed-stub="i:501"]');
     await expect(stub).toBeVisible();
     await expect(stub.getByRole('button').first()).toHaveText(/^Nyx · /);
@@ -225,12 +222,18 @@ test.describe('feed filter chips (#3856)', () => {
       fullPage: true,
     });
 
-    await stub.getByRole('button').first().click();
+    await stub.getByRole('button').first().click({ button: 'right' });
     await expect(page.getByText(/settles onto the fountain rim/)).toBeVisible();
 
+    // A held right-click opens the sorting menu (#4128); Hide takes the note out of view.
     const error = page.locator('[data-feed-block="n:n4"]');
-    await error.hover();
-    await error.getByRole('button', { name: 'Dismiss' }).click();
+    const box = await error.boundingBox();
+    if (!box) throw new Error('the error note has no box');
+    await page.mouse.move(box.x + 120, box.y + 8);
+    await page.mouse.down({ button: 'right' });
+    await page.waitForTimeout(500);
+    await page.mouse.up({ button: 'right' });
+    await page.getByRole('menu').getByRole('menuitem', { name: 'Hide', exact: true }).click();
     await expect(page.getByRole('alert')).toHaveCount(0);
     await expect(page.locator('[data-testid="feed-note"]')).toHaveCount(3);
   });

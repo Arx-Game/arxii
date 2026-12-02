@@ -107,4 +107,7 @@ class NpcPowerOptionsTests(TestCase):
         self.assertIn({"id": strength.pk, "name": strength.name}, data["all_stats"])
         all_ids = {row["id"] for row in data["all_skills"]}
         self.assertTrue({retired.pk, live.pk} <= all_ids)
-        self.assertNotIn(retired.pk, {row["id"] for row in data["skills"]})
+        # Grant magic asks for no Anima Check any more (#5394), so it lists no stats or
+        # skills of its own: the override catalogs are the only ones.
+        self.assertNotIn("stats", data)
+        self.assertNotIn("skills", data)

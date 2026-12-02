@@ -160,8 +160,6 @@ export interface PowersDraft {
   gift: string;
   techniques: number[];
   resonance: string;
-  animaStat: string;
-  animaSkill: string;
   /** Stat and skill overrides by trait id; '' is untouched. */
   stats: Record<string, string>;
   skills: Record<string, string>;
@@ -174,21 +172,17 @@ export const EMPTY_POWERS: PowersDraft = {
   gift: '',
   techniques: [],
   resonance: '',
-  animaStat: '',
-  animaSkill: '',
   stats: {},
   skills: {},
 };
 
-/** Magic is granted only once every pick it needs is made, as Grant magic requires. */
+/**
+ * Magic is granted only once every pick it needs is made, as Grant magic requires. No
+ * stat or skill is picked (#5394): the NPC's magic check rolls its Path's.
+ */
 export function magicComplete(powers: PowersDraft): boolean {
   return Boolean(
-    powers.tradition &&
-    powers.gift &&
-    powers.techniques.length > 0 &&
-    powers.resonance &&
-    powers.animaStat &&
-    powers.animaSkill
+    powers.tradition && powers.gift && powers.techniques.length > 0 && powers.resonance
   );
 }
 
@@ -493,8 +487,6 @@ async function applyPowers(entryId: number, powers: PowersDraft): Promise<void> 
           gift: Number(powers.gift),
           techniques: powers.techniques,
           resonance: Number(powers.resonance),
-          anima_stat: Number(powers.animaStat),
-          anima_skill: Number(powers.animaSkill),
         },
       });
     });

@@ -15,6 +15,7 @@ from world.character_creation.constants import (
     FAMILY_PATRON_BEING_ID,
     GIFT_FACETS_KEY,
     GIFT_RESONANCE_WEIGHTS_KEY,
+    PATH_SKILL_START,
     REQUIRED_STATS,
     STAT_ALLOCATION_STEP,
     STAT_MAX_VALUE,
@@ -25,6 +26,7 @@ from world.character_creation.constants import (
     Parentage,
     QuestionKind,
     Stage,
+    skill_headroom,
 )
 from world.character_creation.resonance_weights import ResonanceWeight, parse_resonance_weights
 from world.character_creation.types import StageValidationErrors
@@ -552,6 +554,9 @@ def get_appearance_errors(draft: CharacterDraft) -> list[str]:
         errors.append("Pick your character's birthday")
     if draft.height_band is None:
         errors.append("Select a height band")
+    elif not draft.offered_height_bands().filter(pk=draft.height_band_id).exists():
+        # A band a card opened, and the card has since been dropped (#5315).
+        errors.append(f"{draft.height_band.display_name} is not open to you; pick another height")
     if draft.height_inches is None:
         errors.append("Set exact height")
     if draft.build is None:
@@ -685,12 +690,11 @@ def compute_magic_errors(draft: CharacterDraft) -> list[str]:  # noqa: C901
        ``DriftConfig.creation_points`` (#5123), exactly one of them Primal and at most
        one more, Celestial or Abyssal (#5231). A draft saved under the old rule reads
        incomplete with that reason.
-    5. Must have a valid anima_check_stat_id (a Trait with trait_type=STAT) and a
-       valid anima_check_skill_id (an active Skill outside the magic category, which
-       magical rolls add as terms) — the character's Anima Check.
+    5. A Tradition that teaches a combat style needs one of its styles chosen (#4921).
 
-    Between 4 and 5, a Tradition that teaches a combat style needs one of its styles
-    chosen (#4921).
+    The stage asks for no stat and no skill (#5394): "the anima check that is in CG is
+    dated and is no longer used" (owner, 2026-12-01). The character's magic check rolls
+    her Path's stats and skill, and her anima ritual is defined after creation.
     """
     from world.magic.services.cg_catalog import (  # noqa: PLC0415
         get_gift_options,
@@ -755,10 +759,6 @@ def compute_magic_errors(draft: CharacterDraft) -> list[str]:  # noqa: C901
     if style_error:
         return [style_error]
 
-    anima_error = _anima_check_error(draft)
-    if anima_error:
-        return [anima_error]
-
     errors = _technique_personalization_errors(
         draft,
         technique_ids=technique_ids,
@@ -770,30 +770,6 @@ def compute_magic_errors(draft: CharacterDraft) -> list[str]:  # noqa: C901
         return errors[:1]
 
     return _magic_skill_allocation_errors(draft)
-
-
-def _anima_check_error(draft: CharacterDraft) -> str | None:
-    """The Anima Check needs a stat and an active skill outside the Magic category."""
-    from world.magic.services.magic_skills import magic_category_skills  # noqa: PLC0415
-    from world.skills.models import Skill  # noqa: PLC0415
-    from world.traits.models import Trait, TraitType  # noqa: PLC0415
-
-    stat_id = draft.draft_data.get("anima_check_stat_id")
-    skill_id = draft.draft_data.get("anima_check_skill_id")
-    stat_valid = (
-        bool(stat_id) and Trait.objects.filter(pk=stat_id, trait_type=TraitType.STAT).exists()
-    )
-    # A magic-category skill is never the Anima Check pick: magical rolls add those
-    # skills as terms, so choosing one here would count it twice (#4450).
-    skill_valid = (
-        bool(skill_id)
-        and Skill.objects.filter(pk=skill_id, is_active=True)
-        .exclude(pk__in=magic_category_skills())
-        .exists()
-    )
-    if not (stat_valid and skill_valid):
-        return "Choose the stat and skill your magic rolls (your Anima Check)"
-    return None
 
 
 def _combat_style_error(draft: CharacterDraft) -> str | None:
@@ -832,7 +808,10 @@ def _parse_magic_allocation(raw: object) -> dict[int, int] | None:
 
 def _magic_skill_allocation_errors(draft: CharacterDraft) -> list[str]:
     """The Magic skill allocation spends exactly the training pool, in tiers (#4659)."""
-    from world.character_creation.magic_training import training_skills  # noqa: PLC0415
+    from world.character_creation.magic_training import (  # noqa: PLC0415
+        path_skill,
+        training_skills,
+    )
     from world.skills.models import SkillPointBudget  # noqa: PLC0415
 
     allocation = _parse_magic_allocation(draft.draft_data.get("magic_skills"))
@@ -849,6 +828,16 @@ def _magic_skill_allocation_errors(draft: CharacterDraft) -> list[str]:
         return ["Magic skills only"]
     if any(v < 0 or v > maximum or v % step for v in allocation.values()):
         return [f"Magic skill values go in steps of {step} up to {maximum}"]
+    # The allocation is points spent. The Path's skill starts at PATH_SKILL_START, so
+    # it takes that much less before it reaches the most a skill can hold (#5394).
+    start = path_skill(draft)
+    if start is not None:
+        room = skill_headroom(maximum, PATH_SKILL_START)
+        if allocation.get(start.pk, 0) > room:
+            return [
+                f"{start.name} starts at {PATH_SKILL_START} and goes up to {maximum}: "
+                f"spend at most {room} on it"
+            ]
     spent = sum(allocation.values())
     if spent > pool.total:
         return [f"Your magical training is over by {spent - pool.total}"]

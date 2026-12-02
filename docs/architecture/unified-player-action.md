@@ -99,6 +99,15 @@ and `ChallengeApproach.action_template`
 > in `world/magic/services/anima.py` until #4450): the caster's
 > provisioned personal magic check wins; the template's `check_type` is only a
 > fallback for an unprovisioned caster.
+>
+> **Superseded again (2026-12-02, #5394, ADR-5394):** the personal check no
+> longer decides any magic check. `resolve_cast_check` is still the one
+> resolver. A caster with a current Path rolls the shared "Magic Check" check
+> type, with the technique skill and each of her Path's stats added as terms.
+> The template's `check_type` is the fallback for a caster with no Path. The
+> combat availability descriptor reads the Path once per caster and calls
+> `cast_check_type(path, technique)`, so the picker shows the check the
+> resolver rolls.
 
 "CheckType belongs in the action layer, defined once" holds — realized via the
 `CheckType` that every backend already resolves. The combat bug is still that
@@ -129,7 +138,8 @@ it. Scope = "player does thing with their character."
    `/dispatch/` path. **This is the #1 fix.** (Superseded 2026-07-06, #2014,
    ADR-0096: the direct `action_template.check_type` read is now only the
    unprovisioned-caster fallback inside `resolve_cast_check`, not the
-   sourcing itself.)
+   sourcing itself. Since #5394, ADR-5394, the fallback is for a caster with
+   no Path; a caster with a Path rolls the shared "Magic Check".)
 4. **Combat-agnostic tempo seam** — `get_active_round_context(character)`;
    combat is the sole implementor; no general-scene provider, no plugin
    framework.
@@ -293,7 +303,10 @@ them costs a round is pre-existing combat-design, not this interface's concern.
   `action.focused_action.action_template.check_type` — not received as `None`.
   (Superseded 2026-07-06, #2014, ADR-0096: now derived from
   `resolve_cast_check`, which prefers the caster's personal check and
-  falls back to this `action_template.check_type` only when unprovisioned.)
+  falls back to this `action_template.check_type` only when unprovisioned.
+  Superseded again 2026-12-02, #5394, ADR-5394: `resolve_cast_check` returns
+  the shared "Magic Check" plus the Path's stats and the technique skill for a
+  caster with a Path, and this `action_template.check_type` for one with none.)
 - The silent `if offense_check_type is not None` no-op guard is **deleted**. A
   combat-usable technique with no `action_template` is a configuration error
   that raises a typed exception, never a silent skip.

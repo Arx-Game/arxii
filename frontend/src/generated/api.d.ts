@@ -5196,8 +5196,9 @@ export interface paths {
      * @description Grant a giftless sheet its magic, as CG's magic stage would (#4224).
      *
      *     The CG stage's structural rules hold (a gift the tradition offers on the sheet's
-     *     path, available finished techniques within the pick limit, a resonance, an anima
-     *     stat and skill); its costs do not. Changing magic that exists is out of scope.
+     *     path, available finished techniques within the pick limit, a resonance); its costs
+     *     do not. Staff pick no stat or skill: the character's magic check rolls her Path's
+     *     (#5394), and no anima ritual is made. Changing magic that exists is out of scope.
      */
     post: operations['character_sheets_staff_magic_create'];
     delete?: never;
@@ -32513,6 +32514,7 @@ export interface components {
       defer_parents?: boolean;
       readonly second_parent_species: number;
       readonly height_band: components['schemas']['HeightBand'];
+      readonly height_bands: components['schemas']['HeightBand'][];
       height_inches?: number | null;
       readonly build: components['schemas']['Build'];
       readonly selected_path: components['schemas']['Path'];
@@ -41731,16 +41733,14 @@ export interface components {
      *     sheet: the path comes from ``?path=`` instead of the sheet's own, and there is
      *     no species. ``paths`` lists every Path to pick it from. ``all_stats`` and
      *     ``all_skills`` are staff-options' full Stats and Skills catalogs (inactive skills
-     *     too), for the form's stat and skill overrides; ``stats`` and ``skills`` stay the
-     *     Grant magic lists.
+     *     too), for the form's stat and skill overrides. Grant magic lists no stats or skills
+     *     of its own: it asks for no Anima Check since #5394.
      */
     NPCPowerOptions: {
       traditions: components['schemas']['StaffOption'][];
       gifts: components['schemas']['StaffOption'][];
       techniques: components['schemas']['StaffOption'][];
       resonances: components['schemas']['StaffOption'][];
-      stats: components['schemas']['StaffOption'][];
-      skills: components['schemas']['StaffOption'][];
       technique_limit: number;
       paths: components['schemas']['StaffOption'][];
       all_stats: components['schemas']['StaffOption'][];
@@ -49424,6 +49424,8 @@ export interface components {
        *     to invalidate when needed.
        */
       readonly aspects: string[];
+      readonly stats: components['schemas']['PathTraitRef'][];
+      readonly skill: components['schemas']['PathTraitRef'] | null;
       /**
        * @description Get codex entry IDs granted by this path.
        *
@@ -49504,6 +49506,11 @@ export interface components {
       suggested_value: number;
       /** @description Order for display in CG */
       display_order?: number;
+    };
+    /** @description A stat or a skill named on a Path card: its id and its name. */
+    PathTraitRef: {
+      id: number;
+      name: string;
     };
     /** @description One resonance that could pay for a pulled thread, with its cost and balance (#5123). */
     PayerOption: {
@@ -52146,7 +52153,9 @@ export interface components {
     /**
      * @description Write serializer for the nested check_config on a PATCH.
      *
-     *     Only fields that players can meaningfully update are included.
+     *     Only fields that players can meaningfully update are included. ``check_type_id`` is
+     *     deliberately absent (#5222): the roll's check type is built from ``stat_id`` and
+     *     ``skill_id`` by ``change_anima_check``, and a client that sends it has it dropped.
      *     All are optional (partial update semantics). FK fields accept integer PKs
      *     and are resolved to model instances in validate().
      */
@@ -52154,13 +52163,14 @@ export interface components {
       stat_id?: number;
       skill_id?: number;
       specialization_id?: number | null;
-      check_type_id?: number | null;
       target_difficulty_level?: number;
     };
     /**
      * @description Write serializer for the nested check_config on a PATCH.
      *
-     *     Only fields that players can meaningfully update are included.
+     *     Only fields that players can meaningfully update are included. ``check_type_id`` is
+     *     deliberately absent (#5222): the roll's check type is built from ``stat_id`` and
+     *     ``skill_id`` by ``change_anima_check``, and a client that sends it has it dropped.
      *     All are optional (partial update semantics). FK fields accept integer PKs
      *     and are resolved to model instances in validate().
      */
@@ -52168,7 +52178,6 @@ export interface components {
       stat_id?: number;
       skill_id?: number;
       specialization_id?: number | null;
-      check_type_id?: number | null;
       target_difficulty_level?: number;
     };
     /**
@@ -53987,19 +53996,19 @@ export interface components {
       gifts: components['schemas']['StaffOption'][];
       techniques: components['schemas']['StaffOption'][];
       resonances: components['schemas']['StaffOption'][];
-      stats: components['schemas']['StaffOption'][];
-      skills: components['schemas']['StaffOption'][];
       technique_limit: number;
     };
-    /** @description Grant magic (#4224): the CG magic stage's picks, for a sheet with no gift. */
+    /**
+     * @description Grant magic (#4224): the CG magic stage's picks, for a sheet with no gift.
+     *
+     *     Staff pick no stat, skill or ritual name (#5394): the character's magic check rolls
+     *     her Path's stats and skill, and Grant magic makes no anima ritual.
+     */
     StaffMagicRequest: {
       tradition: number;
       gift: number;
       techniques: number[];
       resonance: number;
-      anima_stat: number;
-      anima_skill: number;
-      ritual_name?: string;
       /** @default  */
       glimpse: string;
     };

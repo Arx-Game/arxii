@@ -281,7 +281,11 @@ describe('AppearanceStage (folio)', () => {
 
   it("reads the chosen band's own authored cg_hint under the height (#3675 fix round 1)", () => {
     heightBands = [mockHeightBandAverage, mockHeightBandTall, mockHeightBandTowering];
-    const towering = createMockDraft({ ...draft, height_band: mockHeightBandTowering });
+    const towering = createMockDraft({
+      ...draft,
+      height_band: mockHeightBandTowering,
+      height_bands: [mockHeightBandAverage, mockHeightBandTall, mockHeightBandTowering],
+    });
     renderWithCharacterCreationProviders(<AppearanceStage {...props} draft={towering} />);
     expect(screen.getByText(mockHeightBandTowering.cg_hint)).toBeInTheDocument();
     expect(screen.getByRole('option', { name: 'Towering' })).toHaveAttribute(
@@ -290,11 +294,22 @@ describe('AppearanceStage (folio)', () => {
     );
   });
 
+  it('lists the bands the draft is offered, and a taller one only once a card opens it (#5315)', () => {
+    heightBands = [mockHeightBandAverage, mockHeightBandTall, mockHeightBandTowering];
+    const { unmount } = renderWithCharacterCreationProviders(<AppearanceStage {...props} />);
+    expect(screen.getByRole('option', { name: 'Tall' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /Towering/ })).toBeNull();
+    unmount();
+    const opened = createMockDraft({
+      ...draft,
+      height_bands: [mockHeightBandAverage, mockHeightBandTall, mockHeightBandTowering],
+    });
+    renderWithCharacterCreationProviders(<AppearanceStage {...props} draft={opened} />);
+    expect(screen.getByRole('option', { name: 'Towering' })).toBeInTheDocument();
+  });
+
   it('marks a band players are not normally offered, for staff only', () => {
     heightBands = [mockHeightBandAverage, mockHeightBandTowering];
-    const { unmount } = renderWithCharacterCreationProviders(<AppearanceStage {...props} />);
-    expect(screen.getByRole('option', { name: 'Towering' })).toBeInTheDocument();
-    unmount();
     renderWithCharacterCreationProviders(<AppearanceStage {...props} isStaff />);
     expect(
       screen.getByRole('option', { name: 'Towering (not normally offered)' })

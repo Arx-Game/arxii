@@ -45,6 +45,9 @@ test.describe('Production build smoke tests', () => {
   });
 
   test('login page renders', async ({ page }) => {
+    // A signed-out visitor: the real server answers the account check with an empty body,
+    // which the app reads as nobody signed in. With no backend at all it would be a 500.
+    await page.route('**/api/user/', (route) => route.fulfill({ status: 200, body: '' }));
     await page.goto('/login');
     const root = page.locator('#root');
     await expect(root).not.toBeEmpty();

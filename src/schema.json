@@ -7808,8 +7808,9 @@ paths:
         Grant a giftless sheet its magic, as CG's magic stage would (#4224).
 
         The CG stage's structural rules hold (a gift the tradition offers on the sheet's
-        path, available finished techniques within the pick limit, a resonance, an anima
-        stat and skill); its costs do not. Changing magic that exists is out of scope.
+        path, available finished techniques within the pick limit, a resonance); its costs
+        do not. Staff pick no stat or skill: the character's magic check rolls her Path's
+        (#5394), and no anima ritual is made. Changing magic that exists is out of scope.
       parameters:
       - in: path
         name: id
@@ -54330,6 +54331,11 @@ components:
           allOf:
           - $ref: '#/components/schemas/HeightBand'
           readOnly: true
+        height_bands:
+          type: array
+          items:
+            $ref: '#/components/schemas/HeightBand'
+          readOnly: true
         height_inches:
           type: integer
           nullable: true
@@ -54538,6 +54544,7 @@ components:
       - final_touches_prompts
       - has_existing_characters
       - height_band
+      - height_bands
       - ic_month_names
       - id
       - introductions_offered
@@ -73947,8 +73954,8 @@ components:
         sheet: the path comes from ``?path=`` instead of the sheet's own, and there is
         no species. ``paths`` lists every Path to pick it from. ``all_stats`` and
         ``all_skills`` are staff-options' full Stats and Skills catalogs (inactive skills
-        too), for the form's stat and skill overrides; ``stats`` and ``skills`` stay the
-        Grant magic lists.
+        too), for the form's stat and skill overrides. Grant magic lists no stats or skills
+        of its own: it asks for no Anima Check since #5394.
       properties:
         traditions:
           type: array
@@ -73963,14 +73970,6 @@ components:
           items:
             $ref: '#/components/schemas/StaffOption'
         resonances:
-          type: array
-          items:
-            $ref: '#/components/schemas/StaffOption'
-        stats:
-          type: array
-          items:
-            $ref: '#/components/schemas/StaffOption'
-        skills:
           type: array
           items:
             $ref: '#/components/schemas/StaffOption'
@@ -73994,8 +73993,6 @@ components:
       - gifts
       - paths
       - resonances
-      - skills
-      - stats
       - technique_limit
       - techniques
       - traditions
@@ -87066,6 +87063,16 @@ components:
             avoids SharedMemoryModel cache pollution and provides a single cache
             to invalidate when needed.
           readOnly: true
+        stats:
+          type: array
+          items:
+            $ref: '#/components/schemas/PathTraitRef'
+          readOnly: true
+        skill:
+          allOf:
+          - $ref: '#/components/schemas/PathTraitRef'
+          nullable: true
+          readOnly: true
         codex_entry_ids:
           type: array
           items:
@@ -87088,7 +87095,9 @@ components:
       - minimum_level
       - name
       - not_yet_implemented
+      - skill
       - stage
+      - stats
     PathList:
       type: object
       description: Lighter serializer for path lists without nested aspects.
@@ -87259,6 +87268,17 @@ components:
       - skill_id
       - skill_name
       - suggested_value
+    PathTraitRef:
+      type: object
+      description: 'A stat or a skill named on a Path card: its id and its name.'
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+      required:
+      - id
+      - name
     PayerOption:
       type: object
       description: One resonance that could pay for a pulled thread, with its cost
@@ -92949,7 +92969,9 @@ components:
       description: |-
         Write serializer for the nested check_config on a PATCH.
 
-        Only fields that players can meaningfully update are included.
+        Only fields that players can meaningfully update are included. ``check_type_id`` is
+        deliberately absent (#5222): the roll's check type is built from ``stat_id`` and
+        ``skill_id`` by ``change_anima_check``, and a client that sends it has it dropped.
         All are optional (partial update semantics). FK fields accept integer PKs
         and are resolved to model instances in validate().
       properties:
@@ -92958,9 +92980,6 @@ components:
         skill_id:
           type: integer
         specialization_id:
-          type: integer
-          nullable: true
-        check_type_id:
           type: integer
           nullable: true
         target_difficulty_level:
@@ -92971,7 +92990,9 @@ components:
       description: |-
         Write serializer for the nested check_config on a PATCH.
 
-        Only fields that players can meaningfully update are included.
+        Only fields that players can meaningfully update are included. ``check_type_id`` is
+        deliberately absent (#5222): the roll's check type is built from ``stat_id`` and
+        ``skill_id`` by ``change_anima_check``, and a client that sends it has it dropped.
         All are optional (partial update semantics). FK fields accept integer PKs
         and are resolved to model instances in validate().
       properties:
@@ -92980,9 +93001,6 @@ components:
         skill_id:
           type: integer
         specialization_id:
-          type: integer
-          nullable: true
-        check_type_id:
           type: integer
           nullable: true
         target_difficulty_level:
@@ -96997,28 +97015,21 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/StaffOption'
-        stats:
-          type: array
-          items:
-            $ref: '#/components/schemas/StaffOption'
-        skills:
-          type: array
-          items:
-            $ref: '#/components/schemas/StaffOption'
         technique_limit:
           type: integer
       required:
       - gifts
       - resonances
-      - skills
-      - stats
       - technique_limit
       - techniques
       - traditions
     StaffMagicRequest:
       type: object
-      description: 'Grant magic (#4224): the CG magic stage''s picks, for a sheet
-        with no gift.'
+      description: |-
+        Grant magic (#4224): the CG magic stage's picks, for a sheet with no gift.
+
+        Staff pick no stat, skill or ritual name (#5394): the character's magic check rolls
+        her Path's stats and skill, and Grant magic makes no anima ritual.
       properties:
         tradition:
           type: integer
@@ -97030,19 +97041,10 @@ components:
             type: integer
         resonance:
           type: integer
-        anima_stat:
-          type: integer
-        anima_skill:
-          type: integer
-        ritual_name:
-          type: string
-          maxLength: 200
         glimpse:
           type: string
           default: ''
       required:
-      - anima_skill
-      - anima_stat
       - gift
       - resonance
       - techniques

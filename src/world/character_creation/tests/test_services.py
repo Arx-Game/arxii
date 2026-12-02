@@ -597,12 +597,17 @@ class FinalizeCharacterSkillsTests(FinalizationTestMixin, TestCase):
         assert ledger.total_earned == cumulative_dp_for_level(30)
 
     def test_finalize_writes_the_magic_skill_allocation_and_no_other_magic_skill(self):
-        """draft_data["magic_skills"] is written as given; unallocated Magic skills get no row."""
+        """draft_data["magic_skills"] is the points spent; unallocated Magic skills get no row.
+
+        The Path's skill is written at 10 plus what was spent on it (#5394): "The Path
+        skill starts at 10, they can raise it higher if they wish".
+        """
         from world.character_creation.constants import (
             CG_MODIFIER_CATEGORY,
             MAGIC_TRAINING_POINTS_TARGET,
         )
         from world.distinctions.factories import DistinctionEffectFactory, DistinctionFactory
+        from world.magic.factories import TechniqueStyleFactory
         from world.mechanics.factories import ModifierCategoryFactory, ModifierTargetFactory
         from world.skills.factories import SkillPointBudgetFactory
         from world.traits.constants import TraitCategory
@@ -610,6 +615,11 @@ class FinalizeCharacterSkillsTests(FinalizationTestMixin, TestCase):
         occult = SkillFactory(name="Occult Test", category=TraitCategory.MAGIC)
         ritualism = SkillFactory(name="Ritualism Test", category=TraitCategory.MAGIC)
         SkillFactory(name="Unallocated Test", category=TraitCategory.MAGIC)
+        # The Path's casting style names ritualism, so it is the Path's skill. The class
+        # shares the Path row, so its in-memory style is put back after the test.
+        self.path.style = TechniqueStyleFactory(skill=ritualism)
+        self.path.save(update_fields=["style"])
+        self.addCleanup(setattr, self.path, "style", None)
         category = ModifierCategoryFactory(name=CG_MODIFIER_CATEGORY)
         target = ModifierTargetFactory(name=MAGIC_TRAINING_POINTS_TARGET, category=category)
         SkillPointBudgetFactory(pk=1)
@@ -640,7 +650,8 @@ class FinalizeCharacterSkillsTests(FinalizationTestMixin, TestCase):
                 trait__category=TraitCategory.MAGIC,
             ).values_list("trait", "value")
         )
-        assert held == {occult.pk: 30, ritualism.pk: 20}
+        # Occult holds the 30 spent on it; ritualism holds its start of 10 plus the 20 spent.
+        assert held == {occult.pk: 30, ritualism.pk: 30}
 
     def test_finalize_stamps_character_trait_change_for_skill_bridge(self):
         """The CG skill->trait bridge row also stamps a CharacterTraitChange (#3055)."""
@@ -1217,8 +1228,6 @@ class FinalizeGiftAndTechniquesTests(TestCase):
             TechniqueFactory,
             TraditionFactory,
         )
-        from world.skills.factories import SkillFactory
-        from world.traits.factories import StatTraitFactory
 
         cls.tradition = TraditionFactory()
         cls.resonance = primal_resonance()
@@ -1227,8 +1236,6 @@ class FinalizeGiftAndTechniquesTests(TestCase):
         cls.gift.resonances.add(cls.resonance, cls.other_resonance)
         cls.technique_one = TechniqueFactory(gift=cls.gift, name="Umbral Step")
         cls.technique_two = TechniqueFactory(gift=cls.gift, name="Umbral Veil")
-        cls.stat_trait = StatTraitFactory(name="Focus")
-        cls.skill = SkillFactory()
 
     def test_character_gift_links_catalog_gift_without_creating_new_row(self) -> None:
         """CharacterGift links the existing catalog Gift; no new Gift row is minted."""
@@ -1297,81 +1304,34 @@ class FinalizeGiftAndTechniquesTests(TestCase):
         thread = Thread.objects.get(owner=sheet, target_kind=TargetKind.GIFT, target_gift=self.gift)
         assert thread.resonance == self.other_resonance
 
-    def test_ritual_check_config_matches_anima_check_choice(self) -> None:
-        """The provisioned anima Ritual's check_config stat/skill match the CG pick."""
+    def test_finalize_makes_no_anima_ritual(self) -> None:
+        """Finalize writes no Ritual, RitualCheckConfig or ritual knowledge row (#5394).
+
+        The anima ritual is defined after creation, during onboarding (#5210); the
+        anima pool the character spends from is still made.
+        """
         from world.character_creation.services import finalize_magic_data
         from world.character_sheets.factories import CharacterSheetFactory
+        from world.magic.models import CharacterAnima, CharacterRitualKnowledge
         from world.magic.models.ritual_check_config import RitualCheckConfig
+        from world.magic.models.rituals import Ritual
+        from world.magic.services.anima import get_character_anima_ritual
         from world.roster.factories import RosterEntryFactory
 
         sheet = CharacterSheetFactory()
-        RosterEntryFactory(character_sheet=sheet)
-        draft = self._create_draft()
-
-        finalize_magic_data(draft, sheet)
-
-        config = RitualCheckConfig.objects.get(ritual__author_account=draft.account)
-        assert config.stat == self.stat_trait
-        assert config.skill == self.skill
-
-    def test_ritual_check_config_resonance_matches_cg_pick(self) -> None:
-        """The provisioned anima Ritual's check_config.primal_resonance matches the CG-picked
-        gift resonance (#2971) — the anima ritual IS the character's magical identity."""
-        from world.character_creation.services import finalize_magic_data
-        from world.character_sheets.factories import CharacterSheetFactory
-        from world.magic.models.ritual_check_config import RitualCheckConfig
-        from world.magic.services.gain import anima_ritual_resonance
-        from world.roster.factories import RosterEntryFactory
-
-        sheet = CharacterSheetFactory()
-        RosterEntryFactory(character_sheet=sheet)
+        entry = RosterEntryFactory(character_sheet=sheet)
         draft = self._create_draft(resonance=self.other_resonance)
+        rituals_before = Ritual.objects.count()
+        configs_before = RitualCheckConfig.objects.count()
 
         finalize_magic_data(draft, sheet)
 
-        config = RitualCheckConfig.objects.get(ritual__author_account=draft.account)
-        assert config.primal_resonance == self.other_resonance
-
-        # Task 1's public seam also resolves it now, through the character's own ritual
-        # knowledge row (#5280); db_account is set as when the player puppets the finalized
-        # character (test_character_cast_check.py does the same).
-        sheet.character.db_account = draft.account
-        sheet.character.save(update_fields=["db_account"])
-        assert anima_ritual_resonance(sheet) == self.other_resonance
-
-    def test_ritual_name_honors_anima_ritual_name(self) -> None:
-        """draft_data['anima_ritual_name'], when set, names the provisioned Ritual."""
-        from world.character_creation.services import finalize_magic_data
-        from world.character_sheets.factories import CharacterSheetFactory
-        from world.magic.models.rituals import Ritual
-        from world.roster.factories import RosterEntryFactory
-
-        sheet = CharacterSheetFactory()
-        RosterEntryFactory(character_sheet=sheet)
-        draft = self._create_draft(anima_ritual_name="Sunrise Devotions")
-
-        finalize_magic_data(draft, sheet)
-
-        ritual = Ritual.objects.get(author_account=draft.account)
-        assert ritual.name == "Sunrise Devotions"
-
-    def test_ritual_name_defaults_to_first_name_possessive(self) -> None:
-        """Without anima_ritual_name, the Ritual falls back to "<first_name>'s Anima Ritual"."""
-        from world.character_creation.services import finalize_magic_data
-        from world.character_sheets.factories import CharacterSheetFactory
-        from world.magic.models.rituals import Ritual
-        from world.roster.factories import RosterEntryFactory
-
-        sheet = CharacterSheetFactory()
-        RosterEntryFactory(character_sheet=sheet)
-        draft = self._create_draft()
-        draft.draft_data["first_name"] = "Marcus"
-        draft.save(update_fields=["draft_data"])
-
-        finalize_magic_data(draft, sheet)
-
-        ritual = Ritual.objects.get(author_account=draft.account)
-        assert ritual.name == "Marcus's Anima Ritual"
+        assert Ritual.objects.count() == rituals_before
+        assert RitualCheckConfig.objects.count() == configs_before
+        assert not Ritual.objects.filter(author_account=draft.account).exists()
+        assert not CharacterRitualKnowledge.objects.filter(roster_entry=entry).exists()
+        assert get_character_anima_ritual(sheet.character) is None
+        assert CharacterAnima.objects.filter(character=sheet).exists()
 
     def test_character_tradition_created_unconditionally(self) -> None:
         """CharacterTradition is always created — compute_magic_errors requires it."""
@@ -1441,7 +1401,6 @@ class FinalizeGiftAndTechniquesTests(TestCase):
         technique_ids: list[int] | None = None,
         resonance: object | None = None,
         glimpse_story: str = "",
-        anima_ritual_name: str = "",
     ) -> CharacterDraft:
         """Create a minimal draft with catalog gift/technique picks for testing."""
         from evennia_extensions.factories import AccountFactory
@@ -1451,13 +1410,9 @@ class FinalizeGiftAndTechniquesTests(TestCase):
             "selected_gift_id": self.gift.id,
             "selected_technique_ids": technique_ids or [self.technique_one.id],
             "gift_resonance_weights": single_resonance_weights(resonance or self.resonance),
-            "anima_check_stat_id": self.stat_trait.id,
-            "anima_check_skill_id": self.skill.id,
         }
         if glimpse_story:
             draft_data["glimpse_story"] = glimpse_story
-        if anima_ritual_name:
-            draft_data["anima_ritual_name"] = anima_ritual_name
 
         return CharacterDraftFactory(
             account=AccountFactory(),
@@ -2164,7 +2119,6 @@ class FinalizeRitualKnowledgeTests(FinalizationTestMixin, TestCase):
         cls._setup_finalization_base(
             cls, prefix="Ritual Knowledge Test", height_min=3100, height_max=3200
         )
-        # Skill needed so provision_player_anima_ritual doesn't log + skip.
         cls.combat_skill = SkillFactory(name="RKTMelee")
 
     def setUp(self):
@@ -2177,69 +2131,31 @@ class FinalizeRitualKnowledgeTests(FinalizationTestMixin, TestCase):
             skills={str(self.combat_skill.pk): 20},
         )
 
-    def test_finalize_creates_player_anima_ritual(self) -> None:
-        """finalize_character creates a SCENE_ACTION Ritual authored by the player account."""
-        from world.magic.constants import RitualExecutionKind
-        from world.magic.models.rituals import Ritual
+    def test_finalize_creates_no_player_anima_ritual(self) -> None:
+        """finalize_character makes no anima ritual, check config or knowledge row (#5394).
 
-        draft = self._create_complete_draft()
-        finalize_character(draft, add_to_roster=True)
-
-        ritual = Ritual.objects.filter(
-            author_account=self.account,
-            execution_kind=RitualExecutionKind.SCENE_ACTION,
-        ).first()
-        assert ritual is not None, "Expected a SCENE_ACTION Ritual authored by the player account"
-        assert "RitualKTest" in ritual.name
-
-    @override_settings(SEED_SAMPLE_CONTENT=True)
-    def test_finalize_creates_ritual_check_config(self) -> None:
-        """finalize_character creates RitualCheckConfig pointing at the per-character CheckType.
-
-        checks.CheckCategory/CheckType are content-repo-owned (#2698);
-        ensure_character_magic_check_type()'s own Magic CheckCategory dependency
-        only invents under SEED_SAMPLE_CONTENT — this test asserts on the real
-        wired CheckType, so it opts in.
+        "We should probably have anima ritual defined by a player post CG, as part of the
+        onboarding process and introduction to magic, so we remove it from CG" (owner,
+        2026-11-18). The character still has her anima pool.
         """
         from world.magic.constants import RitualExecutionKind
+        from world.magic.models import CharacterAnima, CharacterRitualKnowledge
         from world.magic.models.ritual_check_config import RitualCheckConfig
         from world.magic.models.rituals import Ritual
-        from world.magic.seeds_checks import character_magic_check_type_name
 
         draft = self._create_complete_draft()
         character = finalize_character(draft, add_to_roster=True)
 
-        ritual = Ritual.objects.filter(
+        assert not Ritual.objects.filter(
             author_account=self.account,
             execution_kind=RitualExecutionKind.SCENE_ACTION,
-        ).first()
-        assert ritual is not None
-        config = RitualCheckConfig.objects.filter(ritual=ritual).first()
-        assert config is not None, "Expected a RitualCheckConfig for the player anima ritual"
-        assert config.check_type is not None, (
-            "Provisioning should wire check_type to the per-character CheckType"
-        )
-        assert config.check_type.name == character_magic_check_type_name(character.sheet_data)
-
-    def test_finalize_creates_ritual_knowledge_row(self) -> None:
-        """finalize_character creates CharacterRitualKnowledge for the player anima ritual."""
-        from world.magic.constants import RitualExecutionKind
-        from world.magic.models import CharacterRitualKnowledge
-        from world.magic.models.rituals import Ritual
-
-        draft = self._create_complete_draft()
-        character = finalize_character(draft, add_to_roster=True)
-
-        ritual = Ritual.objects.filter(
-            author_account=self.account,
-            execution_kind=RitualExecutionKind.SCENE_ACTION,
-        ).first()
-        assert ritual is not None
-        roster_entry = character.sheet_data.roster_entry
-        assert CharacterRitualKnowledge.objects.filter(
-            roster_entry=roster_entry,
-            ritual=ritual,
-        ).exists(), "Expected CharacterRitualKnowledge for the player anima ritual"
+        ).exists()
+        assert not RitualCheckConfig.objects.filter(ritual__author_account=self.account).exists()
+        assert not CharacterRitualKnowledge.objects.filter(
+            roster_entry=character.sheet_data.roster_entry,
+            ritual__execution_kind=RitualExecutionKind.SCENE_ACTION,
+        ).exists()
+        assert CharacterAnima.objects.filter(character=character.sheet_data).exists()
 
     def test_finalize_grants_path_rituals(self) -> None:
         """finalize_character reconciles PathRitualGrant → CharacterRitualKnowledge rows."""
@@ -2281,10 +2197,10 @@ class FinalizeRitualKnowledgeTests(FinalizationTestMixin, TestCase):
         ).exists(), "Expected CharacterRitualKnowledge for the beginnings-granted ritual"
 
     def test_two_characters_sharing_a_first_name_both_finalize(self) -> None:
-        """#2724: Ritual.name is unique and defaults to "<first name>'s Anima Ritual".
+        """Two players may finalize characters with one first name (#2724).
 
-        Before the uniquifier, the second finalize raised IntegrityError inside
-        finalize_character's atomic block and rolled the whole thing back.
+        The second finalize once collided on the unique name of the anima ritual it
+        made. Finalize makes no ritual now (#5394), so no name is taken at all.
         """
         from world.magic.models.rituals import Ritual
 
@@ -2298,8 +2214,7 @@ class FinalizeRitualKnowledgeTests(FinalizationTestMixin, TestCase):
         second_character = finalize_character(draft_two, add_to_roster=True)
 
         assert first_character.pk != second_character.pk
-        rituals = Ritual.objects.filter(name__startswith="RitualKTest's Anima Ritual")
-        assert rituals.count() == 2, "Expected two distinct anima Ritual rows"
+        assert not Ritual.objects.filter(name__startswith="RitualKTest's Anima Ritual").exists()
 
 
 class FinalizeVitalsTests(FinalizationTestMixin, TestCase):

@@ -6,9 +6,9 @@ self-taught one none (#4457); the stance a player pays for gives Magic training 
 #4659) that the player spends on Magic skills, and CG skill points can never buy a Magic
 skill or one of its specializations. Driven over the REST seam the browser uses: the
 Tradition list, the distinctions sync, the draft PATCH and detail, and staff adding the
-draft to the roster. A finalized character's cast then rolls her Path's Magic skill at the
-value she allocated, through ``dispatch_player_action`` on ``cast_technique`` as the web
-client casts.
+draft to the roster. A finalized character's cast then rolls her Path's Magic skill at 10
+plus what she allocated (the Path's skill starts at 10, #5394), through
+``dispatch_player_action`` on ``cast_technique`` as the web client casts.
 """
 
 from __future__ import annotations
@@ -206,12 +206,16 @@ class TraditionTrainingCGJourney(_StanceDrafts, FinalizationTestMixin, JourneyCa
         self.assertEqual([s["rank"] for s in rows[self.orphaned.pk]["schooling"]], [0, 1])
         self.assertEqual(rows[self.self_taught.pk]["schooling"], [])
 
-    def _allocate_pool(self, draft, skill) -> int:
-        """Put the draft's whole Magic training pool on ``skill`` (the Gift stage's PATCH)."""
+    def _allocate_pool(self, draft, skill, *, room: int | None = None) -> int:
+        """Put the draft's whole Magic training pool on ``skill`` (the Gift stage's PATCH).
+
+        ``room`` is what ``skill`` can still take when it does not start at 0: the Path's
+        own skill starts at 10 (#5394), so it takes 10 less than the others.
+        """
         draft.refresh_from_db()
         total = draft.magic_training_pool.total
         # Past one skill's ceiling the rest goes on a second Magic skill.
-        cap = SkillPointBudget.get_active_budget().max_skill_value
+        cap = SkillPointBudget.get_active_budget().max_skill_value if room is None else room
         spread = {str(skill.pk): min(total, cap)}
         if total > cap:
             spread[str(self.hermetics.pk)] = total - cap
@@ -386,7 +390,10 @@ class TraditionTrainingCGJourney(_StanceDrafts, FinalizationTestMixin, JourneyCa
         self_taught_draft = self._create_base_draft(first_name="Hobb")
         self._select(self_taught_draft, self.self_taught)
 
-        allocated = self._allocate_pool(schooled_draft, self.thaumaturgy)
+        # Thaumaturgy is her Path's skill, so it starts at 10 of a possible 30 and takes 20
+        # of her training; the rest of the pool goes on Hermetics.
+        total = self._allocate_pool(schooled_draft, self.thaumaturgy, room=20)
+        allocated = min(total, 20)
         casters = []
         for draft in (schooled_draft, self_taught_draft):
             sheet = self._finalize(draft)
@@ -409,11 +416,15 @@ class TraditionTrainingCGJourney(_StanceDrafts, FinalizationTestMixin, JourneyCa
         self.assertEqual(terms, (term,))
         terms, self_taught_roll = self._cast_and_read_the_roll(self_taught, technique)
         self.assertEqual(terms, (term,))
-        self.assertFalse(
-            CharacterTraitValue.objects.filter(
-                character=self_taught.sheet_data, trait=self.thaumaturgy
-            )
-        )
+        # The Path's skill starts at 10 for both (#5394): he spent nothing on it and holds
+        # 10, and she holds 10 plus what she allocated.
+        held = {
+            caster: CharacterTraitValue.objects.get(
+                character=caster.sheet_data, trait=self.thaumaturgy
+            ).value
+            for caster in casters
+        }
+        self.assertEqual(held, {self_taught: 10, schooled: 10 + allocated})
         self.assertEqual(schooled_roll.trait_points - self_taught_roll.trait_points, allocated)
 
     def test_a_stance_offer_saved_without_its_stance_is_not_offered(self) -> None:
@@ -623,8 +634,6 @@ class MagicTrainingAllocationJourney(JourneyCase):
             "selected_gift_id": gift.pk,
             "selected_technique_ids": [technique.pk],
             "gift_resonance_weights": single_resonance_weights(cls.resonance),
-            "anima_check_stat_id": StatTraitFactory(name="strength").pk,
-            "anima_check_skill_id": SkillFactory().pk,
         }
         cls.draft = cls._new_draft()
 

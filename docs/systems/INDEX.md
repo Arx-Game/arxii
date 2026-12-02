@@ -85,12 +85,18 @@
   skill; `ConditionCategory.adds_loss_of_self_skills` marks the
   conditions whose resists add the `RESISTING_LOSS_OF_SELF` skills. Services in
   `world/magic/services/magic_skills.py`: `activity_skill_terms`, `technique_skill_term`,
-  `technique_skill_term_for_path`, `cast_check_type`, `resolve_cast_check` / `CastCheck` (replaces
-  `resolve_cast_check_type`), `involved_trait_ids`, `cast_involved_trait_ids`;
-  `loss_of_self_terms` in `world/conditions/services.py`. The skills ride the check engine's
-  `extra_traits`; cast thread pulls now include the cast's stat and skills. The Anima Check
-  pick excludes MAGIC-category skills, and two Required content probes list unmapped
-  activities and casting styles in use (#5002). Since #4547 the pickers offer and accept Magic skills
+  `technique_skill_term_for_path`, `cast_check_type(path, technique)`, `path_stat_terms`,
+  `path_magic_skill`, `resolve_cast_check` / `resolve_cast_check_for_path` / `CastCheck`,
+  `involved_trait_ids`, `cast_involved_trait_ids`;
+  `loss_of_self_terms` in `world/conditions/services.py`. The terms ride the check engine's
+  `extra_traits`; cast thread pulls include the traits the magic check rolls.
+  **The magic check (#5394, ADR-5394):** a character with a Path rolls the shared "Magic Check"
+  check type (`seeds_cast.get_magic_check_type()`, no trait row, no aspect row) with the technique
+  skill and each stat on her Path (`Path.stats`) as terms; a character with no Path rolls the
+  technique's template check. The personal check type is the anima ritual's only, and
+  `get_character_cast_check` is gone. Character creation asks for no Anima Check. Three Required
+  content probes list unmapped activities, casting styles in use with no skill (#5002) and
+  active Paths whose stat count is not their stage number (`path-stat-counts`). Since #4547 the pickers offer and accept Magic skills
   only (`MAGIC_SKILL_CHOICES` in `world/magic/skill_choices.py`), no seeder names a skill for
   magic, and the `check-types-weight-no-magic-skill` probe lists check types that weight a
   Magic skill directly. Details: [magic.md](magic.md) "Magical skills".
@@ -244,7 +250,11 @@
   `Affinity.spend_worth_floor_percent`. Every earned resonance gain rolls one bonus check per affinity it pays:
   `ResonanceGainConfig.bonus_check_type` and `bonus_difficulty_level` name the check, the act's own stat
   replaces its stat and the affinity's skill is added (`services/resonance_checks.py`: `roll_gain_bonus`,
-  `roll_spend_worth`, `act_stat`, `worth_clause`; type `GainBonus`, `NO_GAIN_BONUS`). The staff table
+  `roll_spend_worth`, `act_stat`, `worth_clause`; type `GainBonus`, `NO_GAIN_BONUS`). Since #5394
+  `act_stat(check_type, extra_traits=())` also reads the roll's call-time terms, because a magic check
+  carries its Path's stats as terms: `KindlingAct.extra_traits` and `PullActionContext.extra_traits` pass them,
+  and a recorded act stores the stat on `RecordedAct.stat` (migration 0499) for the mark that comes
+  later (`marking.recorded_act_stat`). The staff table
   `ResonanceCheckAward` (an `OutcomeTierAward`: `gain_bonus_percent`, `spend_worth_percent`) says what each
   result is worth, and `ResonanceGainSourceStat` names the stat a source rolls when the act rolled none.
   `GAIN_BONUS_EXEMPT_SOURCES`, `GAIN_BONUS_CALLER_ROLLED_SOURCES` and `GAIN_BONUS_ROLLED_SOURCES`
@@ -436,7 +446,11 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     `AnimaRitualResonanceAward`, `GainSource.ANIMA_RITUAL`, `Affinity.ritual_partner_fatigue`; telnet
     `ritual anima <partner>`; `PersonaMenu.anima_ritual_available`), its two resonance picks
     (`RitualCheckConfig.primal_resonance` and `outward_resonance`; `anima_ritual_choices`,
-    `set_up_anima_ritual_resonances`; `/api/magic/anima-ritual/`), the partner's answer
+    `set_up_anima_ritual_resonances`; `/api/magic/anima-ritual/`), the edit of its statistic and skill
+    (`change_anima_check`, #5222: rebuilds the character's own check type so the ritual's roll follows;
+    refuses a Magic skill with `AnimaCheckChangeError`; since #5394 that check is the ritual's alone and
+    no magic check reads it, and a character has no ritual until she defines one after creation, #5210),
+    the partner's answer
     (`AnimaRitualPerformance.endorsement`, `answer_anima_ritual`, `lapse_pending_endorsements`,
     `EndorseAnimaRitualAction`; `/api/magic/anima-ritual-endorsements/`; telnet `ritual endorse` and
     `ritual withhold`), and attunement (`attune_anima_ritual`, `AttuneAnimaRitualAction`,
@@ -1040,18 +1054,24 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     Cast" `ConsequencePool`; called by the magic dev seed.
     `get_standalone_cast_template()` (`seeds_cast.py`) — retrieves the shared
     ActionTemplate; used as default by `create_technique`.
+    `ensure_magic_check_type()` / `get_magic_check_type()` (`seeds_cast.py`, #5394) — the
+    shared "Magic Check" `CheckType` every character with a Path rolls for a magic check; it
+    holds no trait row and no aspect row, and `world/seeds/config_prerequisites.py` ensures it
+    before a content load.
+    `resolve_cast_check(character, technique)` (`services/magic_skills.py`) — the one
+    resolver of a magic check: the shared check type plus the technique skill and the Path's
+    stats as terms, or the template check and the technique skill for a caster with no Path.
     `ensure_character_magic_check_type(character_sheet, *, stat, skill)` (`seeds_checks.py`)
     — synthesizes a per-character `CheckType` (name from `character_magic_check_type_name()`)
-    for the character's stat + skill.
-    `get_character_cast_check(character)` (`services/anima.py`) — resolves the
-    per-character CheckType for cast resolution.
+    for the stat + skill of the character's anima ritual. No magic check rolls it (#5394).
     `get_character_anima_ritual(character)` (`services/anima.py`) — retrieves the
     character's personal SCENE_ACTION `Ritual` (their anima ritual): the one her roster
     entry knows (`CharacterRitualKnowledge`), never her account's (#5280);
     `character_scene_action_rituals(character_id)` is the shared query.
-    `provision_player_anima_ritual(...)` (`services/anima.py`) — updated to point
-    `RitualCheckConfig.check_type` at the per-character check so ritual and technique
-    casts roll the same personal check.
+    `provision_player_anima_ritual(...)` (`services/anima.py`) — creates a player's anima
+    ritual and points `RitualCheckConfig.check_type` at her per-character check.
+    [BUILT, NOT WIRED] since #5394: creation and staff Grant magic no longer call it, and the
+    onboarding step that will (#5210) is not built.
   - Technique morale effect (#4619, ADR-4619-A): `TechniqueMoraleEffect` (one-to-one payload
     row, `Technique.cached_morale_effect`), `TechniqueDraftMoraleEffect` (draft copy), shared
     columns and `compute_morale` on `AbstractMoraleEffect`; `MoraleEffectSpec` /
@@ -1421,8 +1441,8 @@ allocations that convert AP to development points.
   plus `standing_tie_ap`, so neither counts a row twice.
 - **Magic skills (#4450):** staff map skills to magical rolls (`MagicActivitySkill`) and to
   casts (`TechniqueStyle.skill`, `Technique.skill`; #5002), so a trained
-  skill adds points to those rolls and develops from them. The Anima Check pick in character
-  creation excludes MAGIC-category skills. See [magic.md](magic.md) "Magical skills". Since #4457 a schooled
+  skill adds points to those rolls and develops from them. A new character starts with her Path's
+  magic skill at 10 and character creation asks for no Anima Check (#5394). See [magic.md](magic.md) "Magical skills". Since #4457 a schooled
   character starts with the Magic skills the player spent their Tradition training points on (#4659) and CG points never buy one; `train_skill` (the one
   writer for development from training, shared with weekly training) and `points_to_next_boundary`
   are in `world.skills.services`.
@@ -1951,6 +1971,13 @@ per-class, per-stage health rate authoring and the primary-class level service.
     every character is stamped with pre-class-selection (#3038); CG finalize and the
     #2121 `select_initial_path` recovery seam both call it before stamping level 1.
 - **Key Methods:** `Path.parent_paths`, `Path.child_paths` (evolution hierarchy)
+- **The Path's magic check (#5394, ADR-5394):** `Path.stats` (M2M to `Trait`, stats only,
+  migration 0498) lists the stats a magic check of a character on the Path rolls, each at
+  full weight; `Path.cached_stats` is its prefetch target, in name order. The Path's magic
+  skill is its casting style's (`Path.style.skill`, read through
+  `magic_skills.path_magic_skill`). A Path holds as many stats as its stage number:
+  `PathAdminForm` refuses more and allows fewer, and the Required content row
+  `path-stat-counts` lists every active Path whose count differs.
 - **Integrates with:** progression (level requirements), character_creation (Prospect
   selection), vitals (`derive_base_max_health` reads `ClassStageHealthRate` + `stage_for_level`)
 - **Source:** `src/world/classes/`
@@ -3534,6 +3561,14 @@ services on a live sheet (`sheet_writers.py`, #4221), shared with staff edit mod
   otherwise calls `world.missions.services.run.staff_assign_mission()` verbatim (no new
   missions-app surface). Deliberately NOT best-effort — a misconfigured template raises and rolls
   back the whole finalization transaction (a content-authoring bug, not contention).
+- **The Path's magic check in creation (#5394, ADR-5394):** creation asks for no Anima Check and
+  finalize writes no anima ritual (the character defines it after creation, #5210). The Path card
+  names the stats and the skill the Path's magic check rolls (`PathSerializer.stats`, `skill`). The
+  Path's skill starts at 10 (`PATH_SKILL_START`; `magic_training.path_skill`, `skill_start`,
+  `training_capacity`, `magic_skill_ratings`; `constants.skill_headroom`), the training pool raises it, and
+  `magic_training.skills` rows carry `base` beside `value`. The sheet and the waiting sheet carry
+  `magic.magic_check` (`character_sheets.serializers.magic_check_section`). Staff Grant magic and
+  the NPC powers form ask for no stat or skill.
 - **Technique personalization (#4099, ADR-4099):** the Gift stage's "make it yours"
   panel (`GET drafts/{id}/personalization-options/`, `draft_data["technique_personalizations"]`,
   priced via the `"magic"` breakdown category) lets a player name, describe, price and
@@ -10897,8 +10932,8 @@ through abstract round-based VP mechanics. `Battle` is a 1:1 extension of `scene
   `summon_ally(payload.military=True)` now reading `payload.properties`/
   `payload.capabilities`, #1711/#1794), mechanics (`Property` via `BattleUnit.properties`;
   `HasProperties`/`HasCapabilities` `Protocol`s, #1794), checks (`perform_check` sourced from
-  `resolve_cast_check` (`world/magic/services/magic_skills.py`) — the caster's provisioned personal magic check, falling back to
-  the cast technique's `action_template.check_type` only when unprovisioned, ADR-0096 — via
+  `resolve_cast_check` (`world/magic/services/magic_skills.py`) — the shared "Magic Check" with the Path's stats and the
+  technique skill as terms, falling back to the technique's `action_template.check_type` only for a caster with no Path, ADR-5394 — via
   `use_technique`; `select_consequence` for the Surrounded entry roll and resist checks,
   #1733), combat
   (`BattlePlace.combat_encounter` bridge, now wired for Champion duels, #1710, and

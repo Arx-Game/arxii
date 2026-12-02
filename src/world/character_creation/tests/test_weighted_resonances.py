@@ -38,9 +38,7 @@ from world.magic.seeds_cast import get_standalone_cast_template
 from world.magic.services.drift import drift_for
 from world.magic.services.resonance import grant_resonance
 from world.roster.factories import RosterEntryFactory
-from world.skills.factories import SkillFactory
 from world.species.factories import SpeciesFactory, SpeciesGiftGrantFactory
-from world.traits.factories import StatTraitFactory
 
 
 def _weights(*picks) -> list[dict[str, int]]:
@@ -62,8 +60,6 @@ class _WeightedPicksCase(TestCase):
         cls.technique = TechniqueFactory(
             gift=cls.gift, action_template=get_standalone_cast_template()
         )
-        cls.stat = StatTraitFactory(name="Focus")
-        cls.skill = SkillFactory()
 
     def _draft(self, picks=None, **extra):
         picks = picks if picks is not None else [(self.fury, 7), (self.domination, 3)]
@@ -71,8 +67,6 @@ class _WeightedPicksCase(TestCase):
             "selected_gift_id": self.gift.pk,
             "selected_technique_ids": [self.technique.pk],
             "gift_resonance_weights": _weights(*picks),
-            "anima_check_stat_id": self.stat.pk,
-            "anima_check_skill_id": self.skill.pk,
             **extra,
         }
         return CharacterDraftFactory(
@@ -121,11 +115,12 @@ class FinalizeWritesTheWeightedPicks(_WeightedPicksCase):
         )
         self.assertEqual({row.entry_id for row in known}, {entry.pk for entry in entries.values()})
 
-    def test_anima_ritual_carries_the_primal_pick_and_the_outward_pick(self) -> None:
+    def test_finalize_makes_no_anima_ritual_to_carry_the_picks(self) -> None:
+        """The picks no longer go onto an anima ritual: finalize makes none (#5394)."""
         _, draft = self._finalize([(self.domination, 5), (self.fury, 3)])
-        config = RitualCheckConfig.objects.get(ritual__author_account=draft.account)
-        self.assertEqual(config.primal_resonance, self.fury)
-        self.assertEqual(config.outward_resonance, self.domination)
+        self.assertFalse(
+            RitualCheckConfig.objects.filter(ritual__author_account=draft.account).exists()
+        )
 
 
 class TheStartingAuraComesFromTheWeights(_WeightedPicksCase):
@@ -199,12 +194,9 @@ class TheGiftThreadHoldsThePicksAtZero(_WeightedPicksCase):
         self.assertEqual(thread.resonance, self.fury)
 
     def test_an_even_split_leads_with_the_primal_pick_whatever_the_order_given(self) -> None:
-        sheet, draft = self._finalize([(self.domination, 5), (self.fury, 5)])
+        sheet, _ = self._finalize([(self.domination, 5), (self.fury, 5)])
         thread = Thread.objects.get(owner=sheet, target_kind=TargetKind.GIFT, target_gift=self.gift)
         self.assertEqual(thread.resonance, self.fury)
-        config = RitualCheckConfig.objects.get(ritual__author_account=draft.account)
-        self.assertEqual(config.primal_resonance, self.fury)
-        self.assertEqual(config.outward_resonance, self.domination)
 
     def test_species_gift_thread_holds_the_same_picks(self) -> None:
         species = SpeciesFactory(name="Many Moods Folk")
@@ -232,8 +224,6 @@ class TheGiftStageChecksTheSpread(TestCase):
         PathGiftGrantFactory(path=cls.path, gift=cls.gift).starter_techniques.set([cls.technique])
         cls.first = ResonanceFactory(affinity=primal)
         cls.second = ResonanceFactory(affinity=abyssal)
-        cls.stat = StatTraitFactory(name="Focus")
-        cls.skill = SkillFactory()
 
     def _errors(self, weights) -> list[str]:
         draft = CharacterDraftFactory(
@@ -243,8 +233,6 @@ class TheGiftStageChecksTheSpread(TestCase):
                 "selected_gift_id": self.gift.pk,
                 "selected_technique_ids": [self.technique.pk],
                 "gift_resonance_weights": weights,
-                "anima_check_stat_id": self.stat.pk,
-                "anima_check_skill_id": self.skill.pk,
             },
         )
         return compute_magic_errors(draft)

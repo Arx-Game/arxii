@@ -15,29 +15,29 @@ from actions.factories import ConsequencePoolFactory
 from actions.models import ActionEnhancement
 from evennia_extensions.factories import AccountFactory
 from world.character_sheets.models import CharacterSheet
-from world.checks.factories import CheckTypeTraitFactory, create_social_action_templates
+from world.checks.factories import create_social_action_templates
 from world.checks.types import ExtraTraitTerm, ResolutionContext
+from world.classes.factories import PathFactory
 from world.conditions.factories import (
     SoulfrayTemplateFactory,
 )
-from world.magic.constants import RitualExecutionKind, TargetKind
+from world.magic.constants import TargetKind
 from world.magic.factories import (
     CharacterAnimaFactory,
     CharacterResonanceFactory,
     CharacterTechniqueFactory,
     MishapPoolTierFactory,
     ResonanceFactory,
-    RitualCheckConfigFactory,
     SoulfrayConfigFactory,
     TechniqueFactory,
     ThreadFactory,
     ThreadPullCostFactory,
     ThreadPullEffectFactory,
-    teach_ritual,
 )
-from world.magic.models.rituals import Ritual
-from world.magic.services.magic_skills import resolve_cast_check
+from world.magic.seeds_cast import get_magic_check_type
+from world.magic.services.magic_skills import cast_involved_trait_ids, resolve_cast_check
 from world.magic.types.pull import CastPullDeclaration
+from world.progression.factories import CharacterPathHistoryFactory
 from world.progression.seeds import seed_social_engagement_kudos_category
 from world.scenes.action_constants import ActionRequestStatus, ConsentDecision
 from world.scenes.action_services import (
@@ -538,33 +538,24 @@ class TestEnhancedSocialActionTechniqueSkill(SceneMagicTestMixin, TestCase):
 class TestEnhancedActionPaidPullFollowsTheActionCheck(SceneMagicTestMixin, TestCase):
     """A paid pull on an enhanced social action sees the traits the action rolls (#4450).
 
-    The action rolls its template's check; a caster with a personal cast check must not
-    change which TRAIT threads that action's paid pull can use.
+    The action rolls its template's check; a caster whose own magic check rolls her Path's
+    stat (#5394) must not change which TRAIT threads that action's paid pull can use.
     """
 
-    def test_trait_thread_on_the_template_trait_pulls_for_a_caster_with_a_personal_check(
+    def test_trait_thread_on_the_template_trait_pulls_for_a_caster_with_a_path(
         self,
     ) -> None:
         sheet = self.initiator.character_sheet
         character = sheet.character
-        account = AccountFactory()
-        character.db_account = account
-        character.save(update_fields=["db_account"])
-        ritual = Ritual.objects.create(
-            name="enhanced_pull_personal_check",
-            author_account=account,
-            execution_kind=RitualExecutionKind.SCENE_ACTION,
-        )
-        teach_ritual(ritual, sheet)
-        personal_config = RitualCheckConfigFactory(ritual=ritual)
-        CheckTypeTraitFactory(
-            check_type=personal_config.check_type, trait=StatTraitFactory(), weight=1
-        )
+        path_stat = StatTraitFactory()
+        CharacterPathHistoryFactory(character=sheet, path=PathFactory(stats=[path_stat]))
         presence = Trait.objects.get(name="presence")
-        # Premise: the personal check wins for a plain cast, and it does not roll presence.
-        personal = resolve_cast_check(character, self.charm_technique)
-        assert personal.check_type == personal_config.check_type
-        assert presence.pk not in personal.check_type.traits.values_list("trait_id", flat=True)
+        # Premise: her plain magic check rolls the shared check type and her Path's stat,
+        # and it does not roll presence.
+        plain = resolve_cast_check(character, self.charm_technique)
+        assert plain.check_type == get_magic_check_type()
+        assert cast_involved_trait_ids(plain) == (path_stat.pk,)
+        assert presence.pk != path_stat.pk
 
         resonance = ResonanceFactory()
         thread = ThreadFactory(

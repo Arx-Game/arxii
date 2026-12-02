@@ -55,6 +55,29 @@ CG_MODIFIER_CATEGORY = "character_creation"
 # Magic training points (slice 2 of #4659): the pool a draft spends on Magic skills,
 # read by CharacterDraft.magic_training_pool via the same distinction-bonus seam.
 MAGIC_TRAINING_POINTS_TARGET = "magic_training_points"
+# Where a new character's rating in her Path's skill starts (#5394): "The Path skill
+# starts at 10, they can raise it higher if they wish" (owner, 2026-12-01). The training
+# pool above is what raises it; a draft with no pool finishes creation at exactly this.
+PATH_SKILL_START = 10
+
+
+def skill_headroom(maximum: int, start: int, step: int = 1) -> int:
+    """How many training points a skill that starts at ``start`` can take up to ``maximum``.
+
+    ``maximum`` is the most a skill can hold. The Path's skill starts at
+    ``PATH_SKILL_START`` and every other Magic skill at 0. With ``step`` (the points in
+    one skill tier) the answer is rounded down to whole tiers, for a caller that trims an
+    allocation to it. Never below 0.
+    """
+    room = max(maximum - start, 0)
+    return room - room % step
+
+
+# Taller height bands (#5315): a card's effect on this target opens that many height
+# bands above the tallest band players may normally pick, read by
+# CharacterDraft.height_band_bonus through the same distinction-bonus seam.
+HEIGHT_BAND_BONUS_TARGET = "max_height_band_bonus"
+HEIGHT_BAND_CATEGORY = "height_band"
 
 # Canonical fallback starting room (#2121). Seeded by
 # ``world.seeds.character_creation.ensure_canonical_fallback_room`` and wired onto

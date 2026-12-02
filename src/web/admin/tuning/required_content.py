@@ -1356,6 +1356,60 @@ def _probe_casting_style_skills() -> ProbeResult:
     )
 
 
+def _path_stat_count_text(name: str, stage: int, count: int) -> str:
+    """What staff do about one Path whose stat count is not its stage number (#5394)."""
+    if count == 0:
+        return f"{name} has no stat: choose {stage}"
+    held = f"{name} has {count} {'stat' if count == 1 else 'stats'}"
+    if count < stage:
+        return f"{held}: choose {stage - count} more"
+    return f"{held}: remove {count - stage}"
+
+
+def _probe_path_stat_counts() -> ProbeResult:
+    """Every active Path holds as many stats as its stage number (#5394).
+
+    Consumer: `world/magic/services/magic_skills.py` `path_stat_terms()`. A magic check
+    adds every stat of the roller's Path in full, and the ruled count is the Path's
+    stage number: "Level 1-2 paths have 1 stat ... Level 21 paths gain one, so 6", and
+    `PathStage` runs 1 to 6. The list is saved after its row, so no database constraint
+    holds the count; the Path admin refuses more stats than the stage number and allows
+    fewer, and a fixture load checks neither. A Path with no stat rolls its magic check
+    without one, which is a legal state while staff decide the stat, so the Path stays
+    listed here until its count matches. Each row links the Path's edit page.
+    """
+    from django.db.models import Count, F  # noqa: PLC0415
+    from django.urls import reverse  # noqa: PLC0415
+
+    from world.classes.models import Path  # noqa: PLC0415
+
+    paths = (
+        Path.objects.filter(is_active=True)
+        .annotate(stat_count=Count("stats"))
+        .exclude(stat_count=F("stage"))
+        .order_by("name")
+        .values_list("pk", "name", "stage", "stat_count")
+    )
+    rows = tuple(
+        FlaggedRow(
+            text=_path_stat_count_text(name, stage, count),
+            url=reverse("admin:arxii_path_change", args=[pk]),
+        )
+        for pk, name, stage, count in paths
+    )
+    if not rows:
+        return ProbeResult(present=True)
+    detail = (
+        f"{len(rows)} active Path(s) hold a number of stats other than their stage number. "
+        "A Path holds one stat for each stage: 1 for a Prospect Path, up to 6 for a "
+        "Transcendent one. A Path with no stat rolls its magic check without one. "
+        "Set the stats under Casting on the Path's page."
+    )
+    return ProbeResult(
+        present=False, missing=tuple(row.text for row in rows), detail=detail, flagged=rows
+    )
+
+
 def _probe_combat_style_skills() -> ProbeResult:
     """Every `CombatStyle` names its own skill (#4884).
 
@@ -5077,6 +5131,19 @@ def _declarations() -> tuple[ContentDependency, ...]:
             ),
             probe=CustomProbe(fn=_probe_casting_style_skills),
             admin_model="TechniqueStyle",
+        ),
+        ContentDependency(
+            key="path-stat-counts",
+            label="Stats on each active Path",
+            tier=DependencyTier.TUNING,
+            consumer="world/magic/services/magic_skills.py path_stat_terms()",
+            consequence=(
+                "A character on a Path with no stat rolls the magic check with the "
+                "technique's skill alone. A Path with fewer stats than its stage number "
+                "rolls fewer than it should, and a Path with more rolls more."
+            ),
+            probe=CustomProbe(fn=_probe_path_stat_counts),
+            admin_model="Path",
         ),
         ContentDependency(
             key="schooling-magic-skill-floors",

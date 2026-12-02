@@ -168,6 +168,7 @@ const ARCHER = {
   current_square: null,
   current_position: { id: 4, name: 'Gallery' },
   mirrors_participant_id: null,
+  harvest_offers: [],
   status: 'active',
 };
 
