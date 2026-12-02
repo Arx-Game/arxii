@@ -470,11 +470,11 @@ def thread_display_name(
 def _compose_crossing_message(thread: Thread, crossing_level: int) -> str:
     """Build a resonance-flavored crossing announcement."""
     resonance_name = thread.resonance.name if thread.resonance else "your resonance"
-    anchor_label = anchor_label_for(thread)
+    name = thread_display_name(thread)
     return (
-        f"Your {resonance_name}-resonant {anchor_label} thread "
+        f"Your {resonance_name}-resonant thread {name} "
         f"has crossed a threshold (level {crossing_level}). "
-        f"Use 'threads perks <thread>' to see the perks it can hold."
+        f"Use 'threads perks {name}' to see the perks it can hold."
     )
 
 

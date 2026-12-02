@@ -22,6 +22,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { ApiError, extractErrorMessage } from '@/lib/errors';
+import { pointNoun } from '../perkText';
 import { useBuyThreadPerk, useRenameThreadPerk } from '../queries';
 import { PerkTags } from './PerkChips';
 import type { AvailableThreadPerk, OwnedThreadPerk } from '../types';
@@ -161,10 +162,10 @@ export function ThreadPerkBuyDialog({
           {target.kind === 'buy' && (
             <p className="flex flex-wrap gap-x-5 text-sm tabular-nums">
               <span>
-                Costs <b>{target.perk.cost}</b> perk points
+                Costs <b>{target.perk.cost}</b> {pointNoun(target.perk.cost, 'perk point')}
               </span>
               <span>
-                <b>{freePoints}</b> perk points free
+                <b>{freePoints}</b> {pointNoun(freePoints, 'perk point')} free
               </span>
             </p>
           )}

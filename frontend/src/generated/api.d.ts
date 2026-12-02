@@ -30094,6 +30094,7 @@ export interface components {
       readonly points_short: number;
       readonly resonance_points_needed: number;
       readonly resonance_points_have: number;
+      /** @description The required perk under the name its holder reads: hers when held, else staff's. */
       readonly requires_name: string;
       readonly requires_held: boolean;
       readonly refunded_custom_name: string;
@@ -80908,7 +80909,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['ThreadPerkList'][];
+          'application/json': components['schemas']['ThreadPerkList'];
         };
       };
     };

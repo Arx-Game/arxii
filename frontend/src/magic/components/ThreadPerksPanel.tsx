@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { extractErrorMessage } from '@/lib/errors';
+import { pointNoun } from '../perkText';
 import { useThreadPerks } from '../queries';
 import type { AvailableThreadPerk, OwnedThreadPerk } from '../types';
 import { ThreadPerkBuyDialog, type PerkDialogTarget } from './ThreadPerkBuyDialog';
@@ -29,7 +30,7 @@ interface ThreadPerksPanelProps {
 }
 
 function pointsLabel(points: number): string {
-  return `${points} ${points === 1 ? 'point' : 'points'}`;
+  return `${points} ${pointNoun(points, 'point')}`;
 }
 
 function OwnedRow({
@@ -128,13 +129,13 @@ function AvailableRow({ perk, onBuy }: { perk: AvailableThreadPerk; onBuy: () =>
       <PerkTags resonance={perk.resonance} affinity={perk.affinity} effects={perk.effects} />
       {resonanceShort && (
         <p className="text-sm text-orange-700 dark:text-orange-400" data-testid="thread-perk-need">
-          This perk needs {perk.resonance_points_needed} points of {needName(perk)}. This thread has{' '}
-          {perk.resonance_points_have} points.
+          This perk needs {pointsLabel(perk.resonance_points_needed)} of {needName(perk)}. This
+          thread has {pointsLabel(perk.resonance_points_have)}.
         </p>
       )}
       {pointsShort && (
         <p className="text-sm text-orange-700 dark:text-orange-400" data-testid="thread-perk-short">
-          {perk.points_short} perk points short.
+          {perk.points_short} {pointNoun(perk.points_short, 'perk point')} short.
         </p>
       )}
       {perk.blocked_reason && (
@@ -179,13 +180,14 @@ export function ThreadPerksPanel({ threadId, characterSheetId }: ThreadPerksPane
         data-testid="thread-perk-points"
       >
         <span>
-          <b className="text-base">{points.earned}</b> perk points earned
+          <b className="text-base">{points.earned}</b> {pointNoun(points.earned, 'perk point')}{' '}
+          earned
         </span>
         <span>
-          <b className="text-base">{points.spent}</b> perk points spent
+          <b className="text-base">{points.spent}</b> {pointNoun(points.spent, 'perk point')} spent
         </span>
         <span>
-          <b className="text-base">{points.free}</b> perk points free
+          <b className="text-base">{points.free}</b> {pointNoun(points.free, 'perk point')} free
         </span>
       </p>
 

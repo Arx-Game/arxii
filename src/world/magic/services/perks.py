@@ -56,6 +56,7 @@ from world.magic.models.perks import (
     ThreadPerkLimit,
 )
 from world.magic.models.threads import Thread, ThreadResonance
+from world.magic.perk_text import counted
 from world.magic.services.perk_effects import perk_effect_lines
 from world.magic.types.perks import (
     HeldPerkState,
@@ -1120,8 +1121,7 @@ def perk_lines_after_imbue(thread: Thread, old_level: int) -> tuple[bool, str]:
     gained = _earned(thread.level) - _earned(old_level) if thread.level > old_level else 0
     parts = []
     if gained > 0:
-        noun = "perk point" if gained == 1 else "perk points"
-        parts.append(f"{gained} {noun} earned.")
+        parts.append(f"{counted(gained, 'perk point')} earned.")
     if opened:
         parts.append(NEW_PERKS_OPEN_LINE)
     return opened, " ".join(parts)

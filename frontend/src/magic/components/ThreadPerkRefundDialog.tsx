@@ -15,6 +15,7 @@ import {
   NO_DESCRIPTION,
 } from '@/components/ui/dialog';
 import { extractErrorMessage } from '@/lib/errors';
+import { pointNoun } from '../perkText';
 import { useRefundThreadPerk } from '../queries';
 import type { OwnedThreadPerk } from '../types';
 
@@ -54,7 +55,7 @@ export function ThreadPerkRefundDialog({
         ) : (
           <>
             <p className="text-sm tabular-nums" data-testid="thread-perk-refund-points">
-              <b>{perk.points_spent}</b> perk points come back
+              <b>{perk.points_spent}</b> {pointNoun(perk.points_spent, 'perk point')} come back
             </p>
             {refundApCost > 0 && (
               <p className="text-sm tabular-nums" data-testid="thread-perk-refund-cost">

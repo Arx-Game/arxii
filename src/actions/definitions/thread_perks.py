@@ -16,6 +16,7 @@ from actions.base import Action
 from actions.prerequisites import HasCharacterSheetPrerequisite, Prerequisite, resolve_actor_sheet
 from actions.types import ActionResult, TargetType
 from world.magic.exceptions import PerkDoesNotFit, PerkNotHeld, ThreadPerkError
+from world.magic.perk_text import counted
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -212,7 +213,7 @@ class RefundThreadPerkAction(ThreadPerkAction):
             return ActionResult(success=False, message=exc.user_message)
         return ActionResult(
             success=True,
-            message=f"{returned} perk points come back",
+            message=f"{counted(returned, 'perk point')} come back.",
             data={
                 "holding_id": holding.pk,
                 "perk_id": holding.perk_id,

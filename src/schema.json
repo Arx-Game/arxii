@@ -26716,9 +26716,7 @@ paths:
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/ThreadPerkList'
+                $ref: '#/components/schemas/ThreadPerkList'
           description: ''
   /api/magic/thread-perks/{id}/refund/:
     post:
@@ -49275,6 +49273,8 @@ components:
           readOnly: true
         requires_name:
           type: string
+          description: 'The required perk under the name its holder reads: hers when
+            held, else staff''s.'
           readOnly: true
         requires_held:
           type: boolean

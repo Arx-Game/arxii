@@ -168,12 +168,12 @@ function TechniqueForms({ technique }: { technique: CharacterSheetTechnique }) {
           {perk.description && <p className="text-xs text-muted-foreground">{perk.description}</p>}
           {perk.custom_name && (
             <p className="text-xs" data-testid="technique-perk-custom-name">
-              <span className="font-medium">Named:</span> {perk.custom_name}
+              <span className="font-medium">Custom name:</span> {perk.custom_name}
             </p>
           )}
           {perk.custom_description && (
             <p className="text-xs" data-testid="technique-perk-custom-description">
-              <span className="font-medium">Described as:</span> {perk.custom_description}
+              <span className="font-medium">Custom description:</span> {perk.custom_description}
             </p>
           )}
           {perk.narrative_snippet && (

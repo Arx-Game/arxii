@@ -26,6 +26,7 @@ from commands.utils.thread_lookup import (
     shared_name_pks,
     thread_label,
 )
+from world.magic.perk_text import counted
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -233,8 +234,9 @@ def _perk_screen(thread: Thread, listing: ThreadPerkListing) -> str:
     anchor = anchor_labels([thread])[thread.pk]
     lines = [
         f"|w{thread_label(thread, anchor)}|n",
-        f"{points.earned} perk points earned · {points.spent} perk points spent · "
-        f"{points.free} perk points free",
+        f"{counted(points.earned, 'perk point')} earned · "
+        f"{counted(points.spent, 'perk point')} spent · "
+        f"{counted(points.free, 'perk point')} free",
         "|wOwned|n",
     ]
     lines.extend(_owned_lines(listing.owned) or ["  None"])
@@ -262,7 +264,7 @@ def _available_lines(available: list[OpenPerk]) -> list[str]:
     lines = []
     for row in available:
         perk = row.perk
-        lines.append(f"  {perk.name} [number {perk.pk}] - {row.cost} perk points")
+        lines.append(f"  {perk.name} [number {perk.pk}] - {counted(row.cost, 'perk point')}")
         if perk.description:
             lines.append(f"    {perk.description}")
         if row.resonance_points_have < row.resonance_points_needed:

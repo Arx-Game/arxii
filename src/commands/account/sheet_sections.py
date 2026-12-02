@@ -461,13 +461,13 @@ def _render_perk(perk: TechniquePerkPayload) -> list[str]:
     name and description when she wrote them, and the narrative snippet."""
     delta = perk["intensity_delta"]
     sign = "+" if delta >= 0 else ""
-    lines = [f"      Perk: {perk['name']} ({sign}{delta} intensity)"]
+    lines = [f"      Perk: {perk['name']}" + (f" ({sign}{delta} intensity)" if delta else "")]
     if perk["description"]:
         lines.append(f"        {perk['description']}")
     if perk["custom_name"]:
-        lines.append(f"        Named: {perk['custom_name']}")
+        lines.append(f"        Custom name: {perk['custom_name']}")
     if perk["custom_description"]:
-        lines.append(f"        Described as: {perk['custom_description']}")
+        lines.append(f"        Custom description: {perk['custom_description']}")
     if perk["narrative_snippet"]:
         lines.append(f"        {perk['narrative_snippet']}")
     return lines

@@ -141,7 +141,7 @@ class BuyRenameAndRefundOnTheWebTests(ThreadPerkJourneyCase):
 
         refunded = self.web(self.ysmay, "refund_thread_perk", holding_id=owned["holding_id"]).detail
         self.assertTrue(refunded.success, refunded.message)
-        self.assertEqual(refunded.message, "4 perk points come back")
+        self.assertEqual(refunded.message, "4 perk points come back.")
         after = self.read_list()
         self.assertEqual(after["points"], {"earned": 12, "spent": 0, "free": 12})
         self.assertEqual(after["owned"], [])

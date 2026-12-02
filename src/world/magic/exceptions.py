@@ -4,6 +4,7 @@ per the project's no-str(exc)-in-API rule (CLAUDE.md)."""
 from typing import ClassVar
 
 from world.magic.constants import InapplicabilityReason
+from world.magic.perk_text import counted
 
 
 class MagicError(Exception):
@@ -1184,8 +1185,8 @@ class PerkNeedsResonance(ThreadPerkError):
         super().__init__(f"needed={needed} have={have}")
         if resonance_name:
             self.user_message = (
-                f"This perk needs {needed} points of {resonance_name}. "
-                f"This thread has {have} points."
+                f"This perk needs {counted(needed, 'point')} of {resonance_name}. "
+                f"This thread has {counted(have, 'point')}."
             )
 
 
@@ -1197,7 +1198,7 @@ class PerkPointsShort(ThreadPerkError):
     def __init__(self, short: int = 0) -> None:
         super().__init__(str(short))
         if short:
-            self.user_message = f"{short} perk points short."
+            self.user_message = f"{counted(short, 'perk point')} short."
 
 
 class PerkAlreadyHeld(ThreadPerkError):
@@ -1284,5 +1285,6 @@ class PerkRefundNeedsActionPoints(ThreadPerkError):
         super().__init__(f"cost={cost} have={have}")
         if cost:
             self.user_message = (
-                f"Refunding a perk takes {cost} action points. {have} are available."
+                f"Refunding a perk takes {counted(cost, 'action point')}. "
+                f"{have} {'is' if have == 1 else 'are'} available."
             )

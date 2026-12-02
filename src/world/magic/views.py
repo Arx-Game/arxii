@@ -20,6 +20,7 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django_filters.rest_framework import DjangoFilterBackend
+from drf_spectacular.helpers import forced_singular_serializer
 from drf_spectacular.utils import OpenApiParameter, extend_schema, inline_serializer
 from evennia.accounts.models import AccountDB
 from evennia.objects.models import ObjectDB
@@ -3777,7 +3778,7 @@ class ThreadPerkViewSet(CharacterContextMixin, PuppetActorMixin, GenericViewSet)
             )
         return actor, None
 
-    @extend_schema(responses=ThreadPerkListSerializer)
+    @extend_schema(responses=forced_singular_serializer(ThreadPerkListSerializer))
     def list(self, request: Request) -> Response:
         thread = self.filter_queryset(self.get_queryset()).first()
         if thread is None:
