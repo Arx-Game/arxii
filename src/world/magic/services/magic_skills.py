@@ -23,7 +23,6 @@ from world.magic.services.casting_style import casting_style, casting_style_for_
 from world.magic.skill_choices import MAGIC_SKILL_CHOICES
 from world.magic.types.magic_skills import CastCheck
 from world.skills.models import Skill
-from world.traits.constants import TraitType
 
 if TYPE_CHECKING:
     from django.db.models import QuerySet
@@ -211,18 +210,6 @@ def resolve_cast_check(
     from world.progression.selectors import current_path_for_character  # noqa: PLC0415
 
     return resolve_cast_check_for_path(technique, current_path_for_character(character))
-
-
-def cast_skill_term(cast_check: CastCheck) -> ExtraTraitTerm | None:
-    """The technique skill term of a magic check, or None when it adds no skill (#5394).
-
-    The skill term is the first term when there is one; a Path's stats follow it, so the
-    first term of a magic check with no skill is a stat and this returns None.
-    """
-    if not cast_check.extra_traits:
-        return None
-    first = cast_check.extra_traits[0]
-    return first if first.trait.trait_type == TraitType.SKILL else None
 
 
 def involved_trait_ids(

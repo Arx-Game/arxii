@@ -18,8 +18,8 @@ class CastCheck:
     the technique's action template check. ``extra_traits`` is passed straight to the
     check engine's ``extra_traits`` argument, in a fixed order: the technique skill term
     first, when one resolves, then one term for each of the Path's stats. It is empty when
-    neither resolves. Read the skill term with ``magic_skills.cast_skill_term``, never by
-    position.
+    neither resolves. A reader finds the skill term by its trait type (SKILL), never by
+    position: with no skill the first term is a stat.
     """
 
     check_type: CheckType

@@ -25,7 +25,6 @@ from world.magic.services.anima import (
 )
 from world.magic.services.magic_skills import (
     cast_check_type,
-    cast_skill_term,
     resolve_cast_check,
 )
 from world.magic.services.resonance_checks import act_stat
@@ -189,7 +188,6 @@ class ResolveCastCheckTests(TestCase):
             [(term.trait.pk, term.weight) for term in cast_check.extra_traits],
             [(manifestation.pk, Decimal("1.00")), (stamina.pk, Decimal("1.00"))],
         )
-        self.assertEqual(cast_skill_term(cast_check).trait.pk, manifestation.pk)
         # The act's own stat is the Path's, though the check type holds no stat row.
         self.assertEqual(act_stat(cast_check.check_type, cast_check.extra_traits), stamina)
 
@@ -203,6 +201,5 @@ class ResolveCastCheckTests(TestCase):
 
         self.assertEqual(cast_check.check_type, get_magic_check_type())
         self.assertEqual(cast_check.extra_traits, ())
-        self.assertIsNone(cast_skill_term(cast_check))
         self.assertIsNone(act_stat(cast_check.check_type, cast_check.extra_traits))
         self.assertEqual(cast_check_type(path, templateless), get_magic_check_type())

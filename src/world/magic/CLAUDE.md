@@ -374,8 +374,8 @@ casting never hard-fails with "no template." The resolution chain:
   picker, `pull_alone_context`) use `resolve_cast_check_for_path(technique, path)` or
   `cast_check_type(path, technique)`.
   **Term order and how to read it.** `extra_traits` is the technique skill term first, when
-  one resolves, then the Path's stats by name. Read the skill with
-  `cast_skill_term(cast_check)`, never as `extra_traits[0]`: with no skill the first term is
+  one resolves, then the Path's stats by name. Find the skill by its trait type (the
+  SKILL-type term), never as `extra_traits[0]`: with no skill the first term is
   a stat. Read the stat of the roll with `act_stat(check_type, extra_traits)`, never off the
   check type alone, which holds no stat.
   **A caller that awards or prices something from a magic check passes the terms on.** A
@@ -516,7 +516,7 @@ Every magical roll adds skills staff chose in admin; no skill is named in code. 
   `cast_check_type(path, technique)` (the shared "Magic Check" with a Path, else the template's;
   the rule in one place, #5394), `path_stat_terms(path)`, `path_magic_skill(path)` (the one home
   for "the magic skill of a Path": the active skill of its casting style),
-  `resolve_cast_check` / `resolve_cast_check_for_path`, `cast_skill_term`,
+  `resolve_cast_check` / `resolve_cast_check_for_path`,
   `involved_trait_ids`, `cast_involved_trait_ids`. `loss_of_self_terms(template)`
   is in `world/conditions/services.py`. Terms ride the check engine's `extra_traits`.
 - **Technique skill order:** technique override, else the `skill` of the style the cast is

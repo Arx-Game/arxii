@@ -87,7 +87,7 @@
   `world/magic/services/magic_skills.py`: `activity_skill_terms`, `technique_skill_term`,
   `technique_skill_term_for_path`, `cast_check_type(path, technique)`, `path_stat_terms`,
   `path_magic_skill`, `resolve_cast_check` / `resolve_cast_check_for_path` / `CastCheck`,
-  `cast_skill_term`, `involved_trait_ids`, `cast_involved_trait_ids`;
+  `involved_trait_ids`, `cast_involved_trait_ids`;
   `loss_of_self_terms` in `world/conditions/services.py`. The terms ride the check engine's
   `extra_traits`; cast thread pulls include the traits the magic check rolls.
   **The magic check (#5394, ADR-5394):** a character with a Path rolls the shared "Magic Check"

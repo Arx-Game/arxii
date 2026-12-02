@@ -32,6 +32,7 @@ from typing import TYPE_CHECKING
 from world.checks.constants import CombatRollKind, ModifierLane, ModifierSourceKind
 from world.checks.types import ModifierBreakdown, ModifierContribution
 from world.combat.constants import ActionCategory, PullBurnAction
+from world.traits.constants import TraitType
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
@@ -194,16 +195,21 @@ class StrikeEnchantment:
 def _technique_skill(sheet: object, cast_check: CastCheck) -> tuple[str, int | None]:
     """The technique skill the cast adds (its name and the caster's rating), or ("", None).
 
-    Read with ``cast_skill_term``, never by position: a magic check's terms also carry the
-    Path's stats (#5394).
+    The skill is the SKILL-type term, wherever it sits: a magic check's terms also carry
+    the Path's stats (#5394), so it is never read by position.
     """
-    from world.magic.services.magic_skills import cast_skill_term  # noqa: PLC0415
     from world.traits.models import CharacterTraitValue  # noqa: PLC0415
 
-    skill_term = cast_skill_term(cast_check)
-    if skill_term is None:
+    trait = next(
+        (
+            term.trait
+            for term in cast_check.extra_traits
+            if term.trait.trait_type == TraitType.SKILL
+        ),
+        None,
+    )
+    if trait is None:
         return "", None
-    trait = skill_term.trait
     rating = (
         CharacterTraitValue.objects.filter(character=sheet, trait=trait)
         .values_list("value", flat=True)
