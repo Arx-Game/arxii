@@ -223,6 +223,7 @@ from world.magic.services.gain import (
     decline_pose_proposal,
     withdraw_pose_endorsement,
 )
+from world.magic.services.perks import sync_thread_perks
 from world.magic.services.pull_applicability import PullActionContext, compute_thread_applicability
 from world.magic.services.pull_payers import resolve_pull_payers
 from world.magic.services.technique_builder import (
@@ -1169,6 +1170,8 @@ class ThreadViewSet(viewsets.ModelViewSet):
         thread = self.get_object()
         thread.retired_at = timezone.now()
         thread.save(update_fields=["retired_at"])
+        # A retired thread's perks go inactive and their conditions are suppressed (#4458).
+        sync_thread_perks(thread.owner)
         if thread.target_kind == TargetKind.MANTLE:
             # A retired mantle thread attunes to nothing: the worn conditions its levels
             # gave go with it (#5074).

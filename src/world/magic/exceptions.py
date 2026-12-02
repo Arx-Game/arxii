@@ -1168,3 +1168,143 @@ class HarvestNotConfigured(MagicError):
     """Staff have not set up Primum harvesting: no check, no skill, or no Primum item (#5125)."""
 
     user_message = "Primum cannot be extracted yet."
+
+
+class ThreadPerkError(MagicError):
+    """Base for the refusals buying, refunding or renaming a thread perk can raise (#4458).
+
+    Each subclass carries its own ``user_message``. A subclass that names a number or a
+    thing builds the sentence in ``__init__``, so the internal arguments never reach the player.
+    """
+
+    user_message = "That perk cannot be changed."
+
+
+class PerkDoesNotFit(ThreadPerkError):
+    """The perk is not offered to this thread (its kind, target, tie or resonance differs)."""
+
+    user_message = "This perk does not fit this thread."
+
+
+class PerkNeedsFacet(ThreadPerkError):
+    """The Motif does not hold the facet the perk requires."""
+
+    user_message = "The Motif needs a facet for this perk."
+
+    def __init__(self, facet_name: str = "") -> None:
+        super().__init__(facet_name)
+        if facet_name:
+            self.user_message = f"The Motif needs the {facet_name} facet for this perk."
+
+
+class PerkLevelTooLow(ThreadPerkError):
+    """The thread is below the perk's ``min_thread_level``."""
+
+    user_message = "This thread is not at the level this perk needs."
+
+    def __init__(self, level_needed: int = 0) -> None:
+        super().__init__(str(level_needed))
+        if level_needed:
+            self.user_message = f"This perk needs thread level {level_needed}."
+
+
+class PerkNeedsResonance(ThreadPerkError):
+    """The thread has fewer points of the perk's resonance than the perk needs."""
+
+    user_message = "This thread has too few points of the perk's resonance."
+
+    def __init__(self, needed: int = 0, have: int = 0, resonance_name: str = "") -> None:
+        super().__init__(f"needed={needed} have={have}")
+        if resonance_name:
+            self.user_message = (
+                f"This perk needs {needed} points of {resonance_name}. "
+                f"This thread has {have} points."
+            )
+
+
+class PerkPointsShort(ThreadPerkError):
+    """The thread's free perk points do not cover the perk's cost."""
+
+    user_message = "This thread has too few perk points."
+
+    def __init__(self, short: int = 0) -> None:
+        super().__init__(str(short))
+        if short:
+            self.user_message = f"{short} perk points short."
+
+
+class PerkAlreadyHeld(ThreadPerkError):
+    """The thread already holds this perk."""
+
+    user_message = "This thread already holds this perk."
+
+
+class PerkHeldOnAnotherThread(ThreadPerkError):
+    """Another of the character's threads already holds this perk."""
+
+    user_message = "Another thread already holds this perk."
+
+
+class PerkNeedsPrimaryVow(ThreadPerkError):
+    """A perk on a vow thread is bought on a primary vow only."""
+
+    user_message = "Perks on a vow thread are bought on a primary vow only."
+
+
+class PerkNeedsRequiredPerk(ThreadPerkError):
+    """The thread does not hold the perk this one requires."""
+
+    user_message = "The thread must hold another perk first."
+
+    def __init__(self, required_name: str = "") -> None:
+        super().__init__(required_name)
+        if required_name:
+            self.user_message = f"Requires {required_name}."
+
+
+class PerkRequirementsUnmet(ThreadPerkError):
+    """A requirement row on the perk is not met; ``failed`` holds each unmet requirement."""
+
+    user_message = "This perk's requirements are not met."
+
+    def __init__(self, failed: list[str] | None = None) -> None:
+        super().__init__("; ".join(failed or []))
+        self.failed = failed or []
+        if self.failed:
+            self.user_message = "This perk's requirements are not met: " + "; ".join(self.failed)
+
+
+class PerkNotHeld(ThreadPerkError):
+    """The holding was refunded, so there is nothing to refund or rename."""
+
+    user_message = "This perk is not held."
+
+
+class PerkRefundInScene(ThreadPerkError):
+    """A perk is never refunded while a scene runs in the room or the character is in a fight."""
+
+    user_message = "A perk cannot be refunded during a scene."
+
+
+class PerkRefundBlockedByUpgrade(ThreadPerkError):
+    """A held perk on the thread requires the perk being refunded."""
+
+    user_message = "An upgrade requires this perk. Refund the upgrade first."
+
+    def __init__(self, upgrade_name: str = "") -> None:
+        super().__init__(upgrade_name)
+        if upgrade_name:
+            self.user_message = f"{upgrade_name} requires this perk. Refund {upgrade_name} first."
+
+
+class PerkRefundNeedsActionPoints(ThreadPerkError):
+    """The character has fewer action points than a refund takes."""
+
+    user_message = "Refunding a perk takes action points."
+
+    def __init__(self, cost: int = 0, have: int = 0) -> None:
+        super().__init__(f"cost={cost} have={have}")
+        if cost:
+            self.user_message = (
+                f"Refunding a perk takes {cost} action points. {have} are available."
+            )

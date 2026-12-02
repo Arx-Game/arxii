@@ -52,8 +52,10 @@ from world.covenants.types import (
 from world.magic.models.perks import ThreadPerkConfig, ThreadPerkLimit
 from world.magic.services.perks import (
     MIN_PERK_COST as MIN_PICK_PRICE,  # noqa: F401
+    in_a_fight,  # moved to world.magic.services.perks (#4458); the reswear check still calls it
     perk_cost as pick_price,
     price_for,
+    thread_perk_config,
 )
 
 if TYPE_CHECKING:
@@ -65,10 +67,7 @@ if TYPE_CHECKING:
 
 def vow_focus_pick_config() -> ThreadPerkConfig:
     """Return the ThreadPerkConfig singleton (pk=1), creating it with defaults."""
-    config = ThreadPerkConfig.objects.cached_singleton()
-    if config is None:
-        config, _ = ThreadPerkConfig.objects.get_or_create(pk=1)
-    return config
+    return thread_perk_config()
 
 
 def focus_pick_budget() -> int:
@@ -650,17 +649,6 @@ def _pick_id(raw: object) -> int | None:
         return int(raw)
     except ValueError:
         return None
-
-
-def in_a_fight(sheet: CharacterSheet) -> bool:
-    """True while the character is an active fighter in a combat encounter or a battle."""
-    from world.battles.round_context import resolve_battle_round_context  # noqa: PLC0415
-    from world.combat.round_context import resolve_combat_round_context  # noqa: PLC0415
-
-    return (
-        resolve_combat_round_context(sheet) is not None
-        or resolve_battle_round_context(sheet) is not None
-    )
 
 
 def _chosen_old_pick(

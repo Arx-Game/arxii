@@ -121,6 +121,7 @@ def _copy_powers(source: CharacterSheet, target: CharacterSheet) -> None:
     from world.items.services.natural_weapons import deprovision_natural_weapon  # noqa: PLC0415
     from world.magic.constants import AcquisitionOrigin, TargetKind  # noqa: PLC0415
     from world.magic.models import CharacterGift, CharacterTechnique, Thread  # noqa: PLC0415
+    from world.magic.services.perks import sync_thread_perks  # noqa: PLC0415
     from world.magic.specialization.services import grant_gift_to_character  # noqa: PLC0415
     from world.progression.services.skill_development import (  # noqa: PLC0415
         align_development_floors,
@@ -168,6 +169,8 @@ def _copy_powers(source: CharacterSheet, target: CharacterSheet) -> None:
         target_gift_id__in=removed.values("gift_id"),
         retired_at__isnull=True,
     ).update_with_reason(reason="issue #4418: gift removed by NPC copy", retired_at=timezone.now())
+    # A retired thread's perks go inactive and their conditions are suppressed (#4458).
+    sync_thread_perks(target)
     # A removed gift takes its natural weapon with it (#4898).
     for gift_row in removed.select_related("gift"):
         deprovision_natural_weapon(target, gift_row.gift)

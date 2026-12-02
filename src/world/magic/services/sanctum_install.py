@@ -507,15 +507,21 @@ def _retire_sanctum_threads(sanctum: SanctumDetails) -> None:
 
     from world.magic.constants import TargetKind  # noqa: PLC0415
     from world.magic.models import Thread  # noqa: PLC0415
+    from world.magic.services.perks import sync_thread_perks  # noqa: PLC0415
 
-    Thread.objects.filter(
+    active = Thread.objects.filter(
         target_sanctum_details=sanctum,
         target_kind=TargetKind.SANCTUM,
         retired_at__isnull=True,
-    ).update_with_reason(
+    )
+    owners = {thread.owner_id: thread.owner for thread in active.select_related("owner")}
+    active.update_with_reason(
         reason="issue #3817: intentional atomic write",
         retired_at=timezone.now(),
     )
+    # A retired thread's perks go inactive and their conditions are suppressed (#4458).
+    for owner in owners.values():
+        sync_thread_perks(owner)
 
 
 def _delete_homecoming_lvm_rows(sanctum: SanctumDetails) -> None:

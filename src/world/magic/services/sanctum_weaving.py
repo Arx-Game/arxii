@@ -26,6 +26,7 @@ from world.locations.constants import HolderType
 from world.locations.services import effective_owner
 from world.magic.constants import SanctumSlotKind, TargetKind
 from world.magic.models import Thread
+from world.magic.services.perks import sync_thread_perks
 from world.magic.services.thread_rows import write_resonance_rows
 
 if TYPE_CHECKING:
@@ -106,6 +107,8 @@ def sever_sanctum_thread(thread: Thread) -> None:
         raise SanctumThreadNotFoundError(msg)
     thread.retired_at = timezone.now()
     thread.save(update_fields=["retired_at"])
+    # A retired thread's perks go inactive and their conditions are suppressed (#4458).
+    sync_thread_perks(thread.owner)
 
 
 _SLOT_VALIDATORS = {}  # populated below; one validator per SanctumSlotKind value
