@@ -52,6 +52,7 @@ from actions.types import ActionRef
 from commands import pending_actions
 from commands.command import DispatchCommand
 from evennia_extensions.factories import ObjectDBFactory
+from evennia_extensions.models import PlayerData
 from integration_tests.harness import JourneyCase
 from world.checks.factories import CheckTypeFactory, ConsequenceFactory
 from world.checks.outcome_models import ConsequenceOutcome
@@ -67,9 +68,11 @@ from world.mechanics.factories import (
     PropertyFactory,
 )
 from world.mechanics.models import ChallengeApproach, ChallengeInstance, CharacterChallengeRecord
+from world.scenes.block_services import create_block
 from world.scenes.constants import InteractionMode
 from world.scenes.factories import SceneFactory
 from world.scenes.models import Interaction
+from world.scenes.mute_services import set_mute
 from world.scenes.tests.cast_test_helpers import grant_technique
 from world.seeds.checks import seed_check_resolution_tables
 from world.traits.factories import CheckSystemSetupFactory
@@ -195,6 +198,29 @@ class ASocialActionOutsideAFight(_TheLantern):
             self.feed_level(InteractionMode.ACTION),
         )
         self.assertShownRow(self.bram, "attempts to persuade")
+
+    def test_a_viewer_who_blocked_or_muted_the_roller_is_sent_no_wheel(self) -> None:
+        """Regression for #5373. Their feed hides the roller's row, but the live wheel
+        still opened for them."""
+        wren = self.make_player("Wren", room=self.room)
+        self.watch(wren)
+        create_block(
+            blocker_account=self.account_of(self.bram),
+            blocker_persona=persona_of(self.bram),
+            blocked_persona=persona_of(self.ysmay),
+            reason="<test>",
+        )
+        set_mute(
+            owner=PlayerData.objects.get(account=self.account_of(wren)),
+            muted_persona=persona_of(self.ysmay),
+        )
+
+        self.persuade()
+
+        self.assertEqual(self.wheels_sent_to(self.bram), [])
+        self.assertEqual(self.wheels_sent_to(wren), [])
+        for watcher in (self.ysmay, self.hobb):
+            self.assertEqual(len(self.wheels_sent_to(watcher)), 1, watcher.key)
 
     def test_a_whispered_action_gives_the_wheel_to_the_two_it_is_between(self) -> None:
         self.persuade(delivery="whisper")
