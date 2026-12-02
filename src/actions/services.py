@@ -79,10 +79,13 @@ def get_effective_consequences(pool: ConsequencePool) -> list[WeightedConsequenc
     modifications (additions, exclusions, weight overrides); see
     ``merge_pool_entries``.
     """
-    entries = list(pool.entries.select_related("consequence__outcome_tier"))
+    # Ordered, so a wheel lists a level's outcomes in the same order on every draw.
+    entries = list(pool.entries.select_related("consequence__outcome_tier").order_by("pk"))
     if pool.parent_id is None:
         return merge_pool_entries(entries, None)
-    parent_entries = list(pool.parent.entries.select_related("consequence__outcome_tier"))
+    parent_entries = list(
+        pool.parent.entries.select_related("consequence__outcome_tier").order_by("pk")
+    )
     return merge_pool_entries(entries, parent_entries)
 
 
