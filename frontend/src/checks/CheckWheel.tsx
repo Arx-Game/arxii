@@ -430,7 +430,7 @@ function WheelBody({ payload, ownLethal, skipRequested, onStageChange }: WheelBo
           skipRequested={skipRequested && !ownLethal}
           onDone={handleLevelsDone}
           testId="check-wheel-level-disc"
-          label="Wheel of results"
+          label="Results"
         />
         <LevelRows
           levels={levels}
@@ -452,7 +452,7 @@ function WheelBody({ payload, ownLethal, skipRequested, onStageChange }: WheelBo
             skipRequested={skipRequested && !ownLethal}
             onDone={handleOutcomesDone}
             testId="check-wheel-outcome-disc"
-            label={`Wheel of the ${landedLevel.name} outcomes`}
+            label={`${landedLevel.name} outcomes`}
           />
           <OutcomeRows
             outcomes={lowerOutcomes}
@@ -474,7 +474,7 @@ function WheelBody({ payload, ownLethal, skipRequested, onStageChange }: WheelBo
           <div
             data-testid="check-wheel-result"
             className={cn(
-              'flex flex-col gap-0.5 rounded-lg border px-3 py-2.5',
+              'flex flex-wrap items-baseline gap-x-1.5 rounded-lg border px-3 py-2.5',
               resultColor.border,
               resultColor.bg,
               resultColor.text
@@ -482,6 +482,7 @@ function WheelBody({ payload, ownLethal, skipRequested, onStageChange }: WheelBo
           >
             <span className="text-[11px] font-bold uppercase tracking-wider opacity-80">
               {landedLevel.name}
+              {resultLabel ? ':' : ''}
             </span>
             {resultLabel ? <span className="text-base font-semibold">{resultLabel}</span> : null}
           </div>

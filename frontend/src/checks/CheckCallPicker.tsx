@@ -78,7 +78,7 @@ export function CheckCallPicker({
       </div>
       {previewing && preview ? (
         <>
-          <div className="text-xs text-muted-foreground">What each roller will see</div>
+          <div className="text-xs text-muted-foreground">Player message</div>
           <div className="flex flex-col gap-1.5">
             {preview.rollers.map((roller) => (
               <div
