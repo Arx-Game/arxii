@@ -117,26 +117,20 @@ def touch_gm_activity(gm_profile: GMProfile) -> None:
 def get_notification_target_for_gm(gm_profile: GMProfile) -> CharacterSheet | None:
     """Resolve the CharacterSheet to use as the notification recipient for a GM.
 
-    Walks GMProfile -> account -> primary ObjectDB character -> CharacterSheet
-    (via the sheet_data OneToOne reverse relation) -> primary_persona's character_sheet.
+    Walks GMProfile -> account -> the character that account has selected -> its
+    CharacterSheet (via the sheet_data OneToOne reverse relation).
 
-    Returns None if the GM's account has no character with a CharacterSheet, so
-    callers can skip the notification gracefully.
+    Returns None if the GM's account has no selected character, so callers can skip
+    the notification gracefully.
     """
-    from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
-    from world.scenes.constants import PersonaType as _PersonaType  # noqa: PLC0415
+    from world.roster.services.selection import selected_character  # noqa: PLC0415
 
-    account = gm_profile.account
-    # Find a character owned by this account that has a sheet with a PRIMARY persona.
-    # We take the first match — GMs are expected to have at least one played character.
-    return (
-        CharacterSheet.objects.filter(
-            character__db_account=account,
-            personas__persona_type=_PersonaType.PRIMARY,
-        )
-        .select_related("character")
-        .first()
-    )
+    # A GM account has no designated character, so notices go to the character it has
+    # selected (#5288), whether or not anyone is logged in as it.
+    character = selected_character(gm_profile.account)
+    if character is None:
+        return None
+    return character.sheet_data
 
 
 TEMPORARY_PERSONA_REJECTION = (

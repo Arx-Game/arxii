@@ -161,7 +161,7 @@ class MyActiveStoryEntry(TypedDict):
 
 
 class MyActiveStoriesResult(TypedDict):
-    """Response shape for MyActiveStoriesView / active_stories_for_account (#1853)."""
+    """Response shape for MyActiveStoriesView / active_stories_for_sheet_ids (#1853)."""
 
     character_stories: list[MyActiveStoryEntry]
     group_stories: list[MyActiveStoryEntry]

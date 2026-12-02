@@ -14,6 +14,7 @@ Scenarios covered:
 - Only active progress records are returned.
 """
 
+from django.test import tag
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
@@ -42,20 +43,20 @@ from world.stories.factories import (
     StoryProgressFactory,
     TransitionFactory,
 )
+from world.stories.tests.played_by import play_as
 
 MY_ACTIVE_URL = reverse("stories-my-active")
 
 
 def _make_character_for_account(account):
-    """Return a CharacterSheet whose character.db_account is account."""
-    char = CharacterSheetFactory().character
-    char.db_account = account
-    char.save()
-    return CharacterSheetFactory(character=char)
+    """Return a CharacterSheet that account plays and has selected, with nobody puppeting it."""
+    sheet = CharacterSheetFactory()
+    play_as(account, sheet, select=True)
+    return sheet
 
 
 def _make_member_persona(account):
-    """Return a Persona linked to account via character_sheet -> character -> db_account."""
+    """Return a Persona for a character that account plays and has selected."""
     sheet = _make_character_for_account(account)
     return PersonaFactory(character_sheet=sheet)
 
@@ -301,6 +302,47 @@ class MyActiveStoriesGroupScopeTest(APITestCase):
         assert matching[0]["scope"] == StoryScope.GROUP
 
 
+class MyActiveStoriesActingCharacterTest(APITestCase):
+    """The page lists the selected character's stories and no other character's (#5288)."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.account = AccountFactory()
+        cls.first_sheet = CharacterSheetFactory()
+        cls.second_sheet = CharacterSheetFactory()
+        play_as(cls.account, cls.first_sheet, select=True)
+        play_as(cls.account, cls.second_sheet)
+        # The account is logged in as the second character only.
+        second = cls.second_sheet.character
+        second.db_account = cls.account
+        second.save()
+        cls.first_story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=cls.first_sheet)
+        StoryProgressFactory(story=cls.first_story, character_sheet=cls.first_sheet, is_active=True)
+        cls.second_story = StoryFactory(
+            scope=StoryScope.CHARACTER, character_sheet=cls.second_sheet
+        )
+        StoryProgressFactory(
+            story=cls.second_story, character_sheet=cls.second_sheet, is_active=True
+        )
+
+    def _story_ids(self):
+        self.client.force_authenticate(user=self.account)
+        response = self.client.get(MY_ACTIVE_URL)
+        assert response.status_code == status.HTTP_200_OK
+        return [entry["story_id"] for entry in response.data["character_stories"]]
+
+    @tag("regression")
+    def test_logged_out_selected_character_keeps_its_story(self):
+        """Regression for #5288. A character nobody is puppeting still lists its story."""
+        assert self.first_sheet.character.db_account is None
+        assert self.first_story.pk in self._story_ids()
+
+    @tag("regression")
+    def test_other_character_on_the_account_is_not_merged(self):
+        """Regression for #5288. The account's other character's story is not listed."""
+        assert self.second_story.pk not in self._story_ids()
+
+
 class MyActiveStoriesGlobalScopeTest(APITestCase):
     """Tests for GLOBAL-scope story entries."""
 
@@ -308,8 +350,7 @@ class MyActiveStoriesGlobalScopeTest(APITestCase):
     def setUpTestData(cls):
         cls.account = AccountFactory()
         cls.char = CharacterSheetFactory().character
-        cls.char.db_account = cls.account
-        cls.char.save()
+        play_as(cls.account, cls.char.sheet_data, select=True)
 
         cls.story = StoryFactory(scope=StoryScope.GLOBAL)
         cls.progress = GlobalStoryProgressFactory(story=cls.story, current_episode=None)

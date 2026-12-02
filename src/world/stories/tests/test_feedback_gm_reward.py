@@ -1,7 +1,7 @@
 """Tests for the story-feedback GM Story Reward path (#2123 rev-2 addendum)."""
 
 from django.db import IntegrityError
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from evennia_extensions.factories import AccountFactory
 from world.character_sheets.factories import CharacterSheetFactory
@@ -12,13 +12,13 @@ from world.progression.types import ProgressionReason
 from world.stories.factories import StoryFactory, StoryParticipationFactory, TrustCategoryFactory
 from world.stories.models import StoryFeedback
 from world.stories.services.feedback import submit_story_feedback
+from world.stories.tests.played_by import play_as
 
 
 def _served_participant(story, account):
-    """Create a character owned by ``account`` and seat it in ``story``."""
+    """Create a character ``account`` plays (nobody logged in as it) and seat it in ``story``."""
     character = CharacterSheetFactory().character
-    character.db_account = account
-    character.save()
+    play_as(account, character.sheet_data)
     StoryParticipationFactory(story=story, character=character.sheet_data)
     return character
 
@@ -28,7 +28,26 @@ class SubmitStoryFeedbackGmRewardTests(TestCase):
         self.story = StoryFactory()
         self.gm = GMProfileFactory()
         self.reviewer = AccountFactory()
-        _served_participant(self.story, self.reviewer)
+        self.reviewer_character = _served_participant(self.story, self.reviewer)
+
+    @tag("regression")
+    def test_reviewer_whose_character_is_logged_out_still_earns_the_gm_xp(self) -> None:
+        """Regression for #5288. The served participant is found through the tenure."""
+        self.assertIsNone(self.reviewer_character.db_account)
+        category = TrustCategoryFactory()
+        submit_story_feedback(
+            story=self.story,
+            reviewer=self.reviewer,
+            reviewed_player=self.gm.account,
+            is_gm_feedback=True,
+            comments="Great table, ran a tight session.",
+            category_ratings=[{"trust_category": category, "rating": 2}],
+        )
+        self.assertTrue(
+            XPTransaction.objects.filter(
+                account=self.gm.account, reason=ProgressionReason.GM_STORY_REWARD
+            ).exists()
+        )
 
     def test_positive_average_rating_awards_feedback_xp(self) -> None:
         category = TrustCategoryFactory()

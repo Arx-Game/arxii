@@ -6,7 +6,11 @@ the GM were told."""
 
 from __future__ import annotations
 
+from django.test import tag
+
+from evennia_extensions.factories import CharacterFactory
 from integration_tests.harness import JourneyCase
+from world.character_sheets.factories import CharacterSheetFactory
 from world.gm.constants import GMLevel
 from world.gm.factories import (
     GMLevelCapFactory,
@@ -38,6 +42,7 @@ from world.stories.factories import (
     TransitionFactory,
 )
 from world.stories.models import CanonReview, EpisodeResolution
+from world.stories.tests.played_by import play_as
 from world.stories.types import StoryStatus
 
 
@@ -76,6 +81,18 @@ class _StoryTable(JourneyCase):
 
 
 class RunningAStory(_StoryTable):
+    @tag("regression")
+    def test_her_other_character_does_not_read_her_story(self) -> None:
+        """Regression for #5288. Typing `story` as a second character on the account lists
+        that character's stories, not the first character's."""
+        wick = CharacterFactory(db_key="Wick", location=self.lantern)
+        play_as(self.ysmay.db_account, CharacterSheetFactory(character=wick))
+        wick.db_account = self.ysmay.db_account
+        wick.save()
+        self.watch(wick)
+
+        self.assertIn("You have no active stories.", self.telnet(wick, "story"))
+
     def test_she_reads_her_story_while_the_gm_runs_it(self) -> None:
         told = self.telnet(self.ysmay, "story")
         self.assertIn("Your active stories:", told)

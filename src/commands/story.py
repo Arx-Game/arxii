@@ -214,9 +214,11 @@ class CmdStory(ArxNamespaceCommand):
 
     def _handle_list(self, rest: str) -> None:
         """Show the caller's active stories across all three scopes (#1853)."""
-        from world.stories.services.dashboards import active_stories_for_account  # noqa: PLC0415
+        from world.stories.services.dashboards import (  # noqa: PLC0415
+            active_stories_for_sheet_ids,
+        )
 
-        result = active_stories_for_account(self.caller.account)
+        result = active_stories_for_sheet_ids([self.caller.pk])
         entries = [
             *result["character_stories"],
             *result["group_stories"],
@@ -244,14 +246,16 @@ class CmdStory(ArxNamespaceCommand):
         from world.stories.services.boundaries import (  # noqa: PLC0415
             player_pending_treasured_signoffs,
         )
-        from world.stories.services.dashboards import active_stories_for_account  # noqa: PLC0415
+        from world.stories.services.dashboards import (  # noqa: PLC0415
+            active_stories_for_sheet_ids,
+        )
 
         episode_id = self._require_arg(rest, "Usage: story beats <episode-id>.")
         if not episode_id.isdigit():
             msg = "An episode must be specified by its numeric ID."
             raise CommandError(msg)
 
-        result = active_stories_for_account(self.caller.account)
+        result = active_stories_for_sheet_ids([self.caller.pk])
         my_episode_ids = {
             entry["current_episode_id"]
             for entry in (

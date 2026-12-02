@@ -21,6 +21,7 @@ from django.db import transaction
 
 from world.gm.models import GMProfile, GMRewardConfig
 from world.gm.services import award_gm_story_reward
+from world.roster.models import RosterEntry
 from world.stories.models import StoryFeedback, StoryParticipation, TrustCategoryFeedbackRating
 
 if TYPE_CHECKING:
@@ -93,7 +94,7 @@ def _maybe_award_gm_feedback_xp(
     """
     is_served_participant = StoryParticipation.objects.filter(
         story=story,
-        character__character__db_account=reviewer,
+        character_id__in=RosterEntry.objects.for_account(reviewer).values("character_sheet_id"),
     ).exists()
     if not is_served_participant:
         return

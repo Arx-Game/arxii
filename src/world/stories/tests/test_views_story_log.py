@@ -7,6 +7,7 @@ Covers all four viewer-role tiers:
 - no_access: 403
 """
 
+from django.test import tag
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
@@ -25,14 +26,15 @@ from world.stories.factories import (
     StoryProgressFactory,
     TransitionFactory,
 )
+from world.stories.tests.played_by import play_as
 
 
 def _make_character_sheet_for_account(account):
-    """Create a CharacterSheet whose ObjectDB character is owned by account."""
+    """Create a CharacterSheet that account plays and has selected, with nobody puppeting it."""
     char = CharacterFactory()
-    char.db_account = account
-    char.save()
-    return CharacterSheetFactory(character=char)
+    sheet = CharacterSheetFactory(character=char)
+    play_as(account, sheet, select=True)
+    return sheet
 
 
 class StoryLogActionTests(APITestCase):
@@ -163,6 +165,15 @@ class StoryLogActionTests(APITestCase):
     # -------------------------------------------------------------------------
     # 200 path: player sees filtered log
     # -------------------------------------------------------------------------
+
+    @tag("regression")
+    def test_player_whose_character_is_logged_out_reads_the_log(self):
+        """Regression for #5288. Ownership of the story's character follows the tenure."""
+        self.assertIsNone(self.player_sheet.character.db_account)
+        self.client.force_authenticate(user=self.player_account)
+        response = self.client.get(self._log_url())
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
 
     def test_player_sees_filtered_log(self):
         """Player receives 200; internal_description and gm_notes are absent."""
