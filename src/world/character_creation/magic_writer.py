@@ -53,9 +53,9 @@ class MagicPicks:
     gift: Gift | None
     techniques: Sequence[Technique]
     resonances: Sequence[WeightedResonance]
-    #: Read by nothing since creation stopped writing an anima ritual (#5394); kept, with
-    #: ``primal_resonance`` and ``outward_resonance``, for the ritual's setup after creation
-    #: (#5210).
+    #: Read by nothing since creation stopped writing an anima ritual (#5394). Kept, with
+    #: ``primal_resonance`` and ``outward_resonance``, in case the ritual's setup after
+    #: creation (#5210, not yet designed) starts from the creation picks.
     account: AccountDB
     origin: str
     species: Species | None = None
@@ -86,7 +86,7 @@ class MagicPicks:
         return ordered[0].resonance if ordered else None
 
     # The two picks below have no reader in creation since it stopped writing an anima ritual
-    # (#5394). They are kept for the ritual's setup after creation (#5210).
+    # (#5394). They are kept in case the ritual's setup after creation (#5210) starts from them.
     @property
     def primal_resonance(self) -> Resonance | None:
         """The heaviest Primal pick: what the anima ritual grows for its performer, or None."""
