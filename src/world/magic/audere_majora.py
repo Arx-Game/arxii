@@ -863,7 +863,8 @@ def cross_threshold(
         apply_condition(target=character, condition=majora_template)
 
     if interaction is not None:
-        declaration_id = interaction.pk
+        # An ephemeral scene's row is never stored: it has no id to report.
+        declaration_id = interaction.stored.pk if interaction.stored is not None else None
 
         def _push():
             push_interaction(
