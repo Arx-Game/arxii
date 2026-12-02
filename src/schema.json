@@ -7808,8 +7808,9 @@ paths:
         Grant a giftless sheet its magic, as CG's magic stage would (#4224).
 
         The CG stage's structural rules hold (a gift the tradition offers on the sheet's
-        path, available finished techniques within the pick limit, a resonance, an anima
-        stat and skill); its costs do not. Changing magic that exists is out of scope.
+        path, available finished techniques within the pick limit, a resonance); its costs
+        do not. Staff pick no stat or skill: the character's magic check rolls her Path's
+        (#5394), and no anima ritual is made. Changing magic that exists is out of scope.
       parameters:
       - in: path
         name: id
@@ -73952,14 +73953,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/StaffOption'
-        stats:
-          type: array
-          items:
-            $ref: '#/components/schemas/StaffOption'
-        skills:
-          type: array
-          items:
-            $ref: '#/components/schemas/StaffOption'
         technique_limit:
           type: integer
         paths:
@@ -73980,8 +73973,6 @@ components:
       - gifts
       - paths
       - resonances
-      - skills
-      - stats
       - technique_limit
       - techniques
       - traditions
@@ -87052,6 +87043,16 @@ components:
             avoids SharedMemoryModel cache pollution and provides a single cache
             to invalidate when needed.
           readOnly: true
+        stats:
+          type: array
+          items:
+            $ref: '#/components/schemas/PathTraitRef'
+          readOnly: true
+        skill:
+          allOf:
+          - $ref: '#/components/schemas/PathTraitRef'
+          nullable: true
+          readOnly: true
         codex_entry_ids:
           type: array
           items:
@@ -87074,7 +87075,9 @@ components:
       - minimum_level
       - name
       - not_yet_implemented
+      - skill
       - stage
+      - stats
     PathList:
       type: object
       description: Lighter serializer for path lists without nested aspects.
@@ -87245,6 +87248,17 @@ components:
       - skill_id
       - skill_name
       - suggested_value
+    PathTraitRef:
+      type: object
+      description: 'A stat or a skill named on a Path card: its id and its name.'
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+      required:
+      - id
+      - name
     PayerOption:
       type: object
       description: One resonance that could pay for a pulled thread, with its cost
@@ -96970,28 +96984,21 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/StaffOption'
-        stats:
-          type: array
-          items:
-            $ref: '#/components/schemas/StaffOption'
-        skills:
-          type: array
-          items:
-            $ref: '#/components/schemas/StaffOption'
         technique_limit:
           type: integer
       required:
       - gifts
       - resonances
-      - skills
-      - stats
       - technique_limit
       - techniques
       - traditions
     StaffMagicRequest:
       type: object
-      description: 'Grant magic (#4224): the CG magic stage''s picks, for a sheet
-        with no gift.'
+      description: |-
+        Grant magic (#4224): the CG magic stage's picks, for a sheet with no gift.
+
+        Staff pick no stat, skill or ritual name (#5394): the character's magic check rolls
+        her Path's stats and skill, and Grant magic makes no anima ritual.
       properties:
         tradition:
           type: integer
@@ -97003,19 +97010,10 @@ components:
             type: integer
         resonance:
           type: integer
-        anima_stat:
-          type: integer
-        anima_skill:
-          type: integer
-        ritual_name:
-          type: string
-          maxLength: 200
         glimpse:
           type: string
           default: ''
       required:
-      - anima_skill
-      - anima_stat
       - gift
       - resonance
       - techniques

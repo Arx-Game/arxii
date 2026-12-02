@@ -800,6 +800,19 @@ three invalidate `['character-sheets', characterSheetId]` on success. Request bo
 `magic/types.ts` are aliases onto the generated schema (`GlimpseSetTagsRequest`,
 `GlimpseSetProseRequest`, `GlimpseDistinctionLinkRequest`).
 
+### The magic check line on `components/SpellbookTab.tsx` (#5394)
+
+The sheet's Magic section opens its main column with one `Glance` row, "Magic check", that
+reads what the character's magic check rolls: her Path's stats, then its skill, joined as
+"Stamina + Manifestation" (`magicCheckLine`; a stat's name arrives in lower case and is
+capitalized). It comes from `magic.magic_check` (`CharacterSheetMagicCheck` in
+`character_sheets/api.ts`: `{ stats: {id, name}[], skill: {id, name} | null }`, null with
+no Path). The row is absent with no Path and for a Path that names neither, and reads the
+skill alone while staff have not set the Path's stat. The waiting sheet's payload carries
+the same key. The "Anima ritual" block lower in the column is unchanged and draws only when
+`magic.anima_ritual` is set, which no new character has: the ritual is defined after
+creation.
+
 ### `XpKudosPage.alterationGate.test.tsx` (in `src/progression/`)
 
 3 tests for the `AlterationGateAlert` rendered within `XpKudosPage`: alert is shown when `usePendingAlterations` returns open alterations, names the affected character(s), and is absent when the list is empty.

@@ -40,9 +40,9 @@ const training: MagicTraining = {
   step: 10,
   allocated: 50,
   skills: [
-    { id: 3, name: 'Occult', value: 30, max: 30 },
-    { id: 4, name: 'Ritualism', value: 20, max: 30 },
-    { id: 5, name: 'Theology', value: 0, max: 30 },
+    { id: 3, name: 'Occult', value: 30, base: 0, max: 30 },
+    { id: 4, name: 'Ritualism', value: 20, base: 0, max: 30 },
+    { id: 5, name: 'Theology', value: 0, base: 0, max: 30 },
   ],
 };
 
@@ -149,8 +149,8 @@ describe('MagicTrainingBlock', () => {
         step: 5,
         allocated: 45,
         skills: [
-          { id: 3, name: 'Occult', value: 30, max: 30 },
-          { id: 4, name: 'Ritualism', value: 15, max: 30 },
+          { id: 3, name: 'Occult', value: 30, base: 0, max: 30 },
+          { id: 4, name: 'Ritualism', value: 15, base: 0, max: 30 },
         ],
       })
     );
@@ -164,6 +164,70 @@ describe('MagicTrainingBlock', () => {
       expect(updateDraftMock).toHaveBeenCalledWith(1, {
         draft_data: { magic_skills: { '3': 30, '4': 20 } },
       });
+    });
+  });
+
+  // #5394: "The Path skill starts at 10, they can raise it higher if they wish" (owner,
+  // 2026-12-01). The server sends where a skill starts as `base` and the points spent as
+  // `value`.
+  describe("the Path's skill, which starts at 10", () => {
+    const pathSkill = (value: number) => ({
+      id: 6,
+      name: 'Manifestation',
+      value,
+      base: 10,
+      max: 30,
+    });
+    const withPathSkill = (value: number, total: number): MagicTraining => ({
+      ...training,
+      total,
+      required_spend: total,
+      allocated: value,
+      skills: [pathSkill(value), { id: 5, name: 'Theology', value: 0, base: 0, max: 30 }],
+    });
+
+    it('reads 10 before anything is spent on it and cannot be lowered', () => {
+      renderBlock(draftWith(withPathSkill(0, 20)));
+
+      expect(screen.getByLabelText('Manifestation')).toHaveTextContent('10');
+      expect(screen.getByRole('button', { name: 'Lower Manifestation' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Raise Manifestation' })).toBeEnabled();
+      expect(screen.getByLabelText('Theology')).toHaveTextContent('0');
+    });
+
+    it('saves only the points spent when it is raised', async () => {
+      const user = userEvent.setup();
+      renderBlock(draftWith(withPathSkill(0, 20)));
+
+      await user.click(screen.getByRole('button', { name: 'Raise Manifestation' }));
+
+      await waitFor(() => {
+        expect(updateDraftMock).toHaveBeenCalledWith(1, {
+          draft_data: { magic_skills: { '6': 10 } },
+        });
+      });
+    });
+
+    it('reads its rating with the points spent and takes them back down to 10', async () => {
+      const user = userEvent.setup();
+      renderBlock(draftWith(withPathSkill(10, 20)));
+
+      expect(screen.getByLabelText('Manifestation')).toHaveTextContent('20');
+      await user.click(screen.getByRole('button', { name: 'Lower Manifestation' }));
+
+      await waitFor(() => {
+        expect(updateDraftMock).toHaveBeenCalledWith(1, { draft_data: { magic_skills: {} } });
+      });
+    });
+
+    it('stops at the cap 20 points above its start, with pool left over', () => {
+      renderBlock(draftWith(withPathSkill(20, 40)));
+
+      expect(screen.getByLabelText('Manifestation')).toHaveTextContent('30');
+      const raise = screen.getByRole('button', { name: 'Raise Manifestation' });
+      expect(raise).toBeDisabled();
+      expect(raise).toHaveAttribute('title', 'At 30, the most it can be');
+      expect(screen.getByRole('button', { name: 'Raise Theology' })).toBeEnabled();
     });
   });
 

@@ -5196,8 +5196,9 @@ export interface paths {
      * @description Grant a giftless sheet its magic, as CG's magic stage would (#4224).
      *
      *     The CG stage's structural rules hold (a gift the tradition offers on the sheet's
-     *     path, available finished techniques within the pick limit, a resonance, an anima
-     *     stat and skill); its costs do not. Changing magic that exists is out of scope.
+     *     path, available finished techniques within the pick limit, a resonance); its costs
+     *     do not. Staff pick no stat or skill: the character's magic check rolls her Path's
+     *     (#5394), and no anima ritual is made. Changing magic that exists is out of scope.
      */
     post: operations['character_sheets_staff_magic_create'];
     delete?: never;
@@ -41734,8 +41735,6 @@ export interface components {
       gifts: components['schemas']['StaffOption'][];
       techniques: components['schemas']['StaffOption'][];
       resonances: components['schemas']['StaffOption'][];
-      stats: components['schemas']['StaffOption'][];
-      skills: components['schemas']['StaffOption'][];
       technique_limit: number;
       paths: components['schemas']['StaffOption'][];
       all_stats: components['schemas']['StaffOption'][];
@@ -49419,6 +49418,8 @@ export interface components {
        *     to invalidate when needed.
        */
       readonly aspects: string[];
+      readonly stats: components['schemas']['PathTraitRef'][];
+      readonly skill: components['schemas']['PathTraitRef'] | null;
       /**
        * @description Get codex entry IDs granted by this path.
        *
@@ -49499,6 +49500,11 @@ export interface components {
       suggested_value: number;
       /** @description Order for display in CG */
       display_order?: number;
+    };
+    /** @description A stat or a skill named on a Path card: its id and its name. */
+    PathTraitRef: {
+      id: number;
+      name: string;
     };
     /** @description One resonance that could pay for a pulled thread, with its cost and balance (#5123). */
     PayerOption: {
@@ -53982,19 +53988,19 @@ export interface components {
       gifts: components['schemas']['StaffOption'][];
       techniques: components['schemas']['StaffOption'][];
       resonances: components['schemas']['StaffOption'][];
-      stats: components['schemas']['StaffOption'][];
-      skills: components['schemas']['StaffOption'][];
       technique_limit: number;
     };
-    /** @description Grant magic (#4224): the CG magic stage's picks, for a sheet with no gift. */
+    /**
+     * @description Grant magic (#4224): the CG magic stage's picks, for a sheet with no gift.
+     *
+     *     Staff pick no stat, skill or ritual name (#5394): the character's magic check rolls
+     *     her Path's stats and skill, and Grant magic makes no anima ritual.
+     */
     StaffMagicRequest: {
       tradition: number;
       gift: number;
       techniques: number[];
       resonance: number;
-      anima_stat: number;
-      anima_skill: number;
-      ritual_name?: string;
       /** @default  */
       glimpse: string;
     };

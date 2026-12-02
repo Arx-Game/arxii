@@ -26,9 +26,8 @@
  * "Skip for now" is gone: "Create Glimpse Post-CG" is that choice, recorded.
  *
  * Prose stays on the parent GiftStage's shared react-hook-form instance
- * (`register('glimpse_story')`, passed down — `AnimaCheckStep`'s
- * `ritualNameField` prop is the precedent) so it still saves via
- * `saveFormFields` on stage leave; answers and the way write immediately via
+ * (`register('glimpse_story')`, passed down) so it saves with the motif in the
+ * stage's one save (`useStageFormSave`); answers and the way write immediately via
  * `updateDraft`, like `GiftSelector`'s `selected_gift_id`.
  */
 
@@ -43,7 +42,7 @@ import { draftGlimpseMemory } from './glimpseParts';
 interface GlimpseSectionProps {
   draft: CharacterDraft;
   /** Registration for the prose field — owned by GiftStage's shared form so a
-   * single beforeLeave save covers ritual name + motif + glimpse. */
+   * single beforeLeave save covers motif + glimpse. */
   glimpseProseField: UseFormRegisterReturn<'glimpse_story'>;
 }
 

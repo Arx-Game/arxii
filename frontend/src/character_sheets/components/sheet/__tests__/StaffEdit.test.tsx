@@ -373,8 +373,6 @@ describe('staff edit mode', () => {
             ]
           : [],
         resonances: gift ? [{ id: 9, name: 'Warmth' }] : [],
-        stats: [{ id: 1, name: 'strength' }],
-        skills: [{ id: 2, name: 'Occult' }],
         technique_limit: 1,
       })
     );
@@ -387,8 +385,9 @@ describe('staff edit mode', () => {
     await user.click(await within(editor).findByRole('checkbox', { name: 'Kindle' }));
     expect(within(editor).getByRole('checkbox', { name: 'Smother' })).toBeDisabled();
     await user.selectOptions(within(editor).getByRole('combobox', { name: 'Resonance' }), '9');
-    await user.selectOptions(within(editor).getByRole('combobox', { name: 'Anima stat' }), '1');
-    await user.selectOptions(within(editor).getByRole('combobox', { name: 'Anima skill' }), '2');
+    // No stat, skill or ritual name is asked (#5394): the magic check rolls the Path's.
+    expect(within(editor).queryByRole('combobox', { name: /anima/i })).not.toBeInTheDocument();
+    expect(within(editor).queryByRole('textbox', { name: /ritual/i })).not.toBeInTheDocument();
     await user.type(within(editor).getByRole('textbox', { name: 'Glimpse' }), 'A spark.');
     await user.click(within(editor).getByRole('button', { name: 'Grant magic' }));
     await waitFor(() =>
@@ -400,9 +399,6 @@ describe('staff edit mode', () => {
           gift: 6,
           techniques: [7],
           resonance: 9,
-          anima_stat: 1,
-          anima_skill: 2,
-          ritual_name: '',
           glimpse: 'A spark.',
         },
       })
