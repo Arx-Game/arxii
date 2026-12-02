@@ -14,7 +14,7 @@ from world.worship.constants import InvocationPieceSource
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.pacts.types import PactOfferSummary
-    from world.worship.types import InvocationOption
+    from world.worship.types import InvocationBonusRow, InvocationOption
 
 _SWITCH_REVEAL = "reveal"
 _SWITCH_PRAYER = "prayer"
@@ -193,13 +193,17 @@ class CmdInvoke(ArxCommand):
         lines = ["|wCall on favor|n"]
         for option in options:
             lines.extend(_render_invocation_option(option, detailed=bool(name)))
-        bonuses = " · ".join(
-            f"{row.outcome_name} +{row.bonus}" if row.bonus else f"{row.outcome_name}: none"
-            for row in invocation_bonus_table()
-        )
+        bonuses = " · ".join(_bonus_text(row) for row in invocation_bonus_table(sheet))
         lines.append(f"Bonus to the next check, by result: {bonuses}")
         lines.append("Add '/invoke <being>[=<line>]' to a check to call on one.")
         self.msg("\n".join(lines))
+
+
+def _bonus_text(row: InvocationBonusRow) -> str:
+    """One result's bonus for ``invoke``: "Success: Large", or "Failure: none"."""
+    if not row.has_bonus:
+        return f"{row.outcome_name}: none"
+    return f"{row.outcome_name}: {row.size or 'a bonus'}"
 
 
 def _render_invocation_option(option: InvocationOption, *, detailed: bool) -> list[str]:

@@ -213,3 +213,31 @@ class SeededLevelLadderMixin:
 
         super().setUpTestData()  # ty: ignore[unresolved-attribute] - mixed in ahead of TestCase
         ensure_level_ladder()
+
+
+def set_size_worths() -> None:
+    """Make a modifier worth 5, 10 or 15 points read as Minor, Moderate or Large at level 1.
+
+    Replaces the check lane's baseline and size fraction rows. Two baseline rows give a
+    level width of 10 at every level, and the size fractions 0.5, 1 and 1.5 make the three
+    sizes worth 5, 10 and 15.
+    """
+    from decimal import Decimal
+
+    from world.checks.constants import ModifierLane, ModifierSize
+    from world.checks.modifier_models import ModifierLevelBaseline, ModifierSizeFraction
+
+    ModifierLevelBaseline.objects.filter(lane=ModifierLane.CHECK).delete()
+    ModifierSizeFraction.objects.filter(lane=ModifierLane.CHECK).delete()
+    for level, baseline in ((1, 10), (2, 20)):
+        ModifierLevelBaseline.objects.create(
+            lane=ModifierLane.CHECK, level=level, baseline=baseline
+        )
+    for size, fraction in (
+        (ModifierSize.MINOR, "0.5"),
+        (ModifierSize.MODERATE, "1"),
+        (ModifierSize.LARGE, "1.5"),
+    ):
+        ModifierSizeFraction.objects.create(
+            lane=ModifierLane.CHECK, size=size, fraction=Decimal(fraction)
+        )

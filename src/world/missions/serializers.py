@@ -1031,13 +1031,13 @@ class BeatViewSerializer(serializers.Serializer):
 class BeatInvocationSerializer(serializers.Serializer):
     """Read-only mirror of :class:`world.missions.types.BeatInvocation` (#4333).
 
-    The acting player's own view: their call line, the outcome line, the bonus and the
+    The acting player's own view: their call line, the outcome line, the bonus's size word and the
     favor roll's check line (the fields of ``CheckLineSerializer``). Never the d100 roll.
     """
 
     call_line = serializers.CharField()
     outcome_line = serializers.CharField()
-    bonus = serializers.IntegerField()
+    bonus_size = serializers.CharField(allow_blank=True)
     bonus_label = serializers.CharField(allow_blank=True)
     check_line = serializers.SerializerMethodField()
 

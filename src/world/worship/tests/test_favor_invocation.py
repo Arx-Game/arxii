@@ -17,7 +17,8 @@ from evennia_extensions.factories import CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.constants import ModifierSourceKind
 from world.checks.factories import CheckTypeFactory
-from world.checks.test_helpers import force_check_outcome
+from world.checks.modifier_models import ModifierSizeFraction
+from world.checks.test_helpers import force_check_outcome, set_size_worths
 from world.classes.factories import CharacterClassFactory, CharacterClassLevelFactory
 from world.conditions.factories import (
     ConditionInstanceFactory,
@@ -329,6 +330,7 @@ class InvocationTestBase(TestCase):
             )
         cls.being = WorshippedBeingFactory(name="Ombrin")
         ensure_being_modifier_targets(cls.being)
+        set_size_worths()
 
     def setUp(self) -> None:
         self.sheet = CharacterSheetFactory()
@@ -528,17 +530,27 @@ class InvocationBonusTableTests(InvocationTestBase):
         CheckOutcomeFactory(name="flee_partial", success_level=3)
         CheckOutcomeFactory(name="flee_failure", success_level=-3)
 
-        table = invocation_bonus_table()
+        table = invocation_bonus_table(self.sheet)
 
         self.assertEqual(
-            [(row.outcome_name, row.bonus) for row in table],
+            [(row.outcome_name, row.has_bonus, row.size) for row in table],
             [
-                ("Critical Success", 15),
-                ("Success", 10),
-                ("Partial Success", 5),
-                ("Failure", 0),
-                ("Critical Failure", 0),
+                ("Critical Success", True, "Large"),
+                ("Success", True, "Moderate"),
+                ("Partial Success", True, "Minor"),
+                ("Failure", False, ""),
+                ("Critical Failure", False, ""),
             ],
+        )
+
+    def test_a_bonus_the_value_table_cannot_size_has_no_word(self) -> None:
+        ModifierSizeFraction.objects.all().delete()
+
+        table = invocation_bonus_table(self.sheet)
+
+        self.assertEqual(
+            [(row.outcome_name, row.has_bonus, row.size) for row in table[:2]],
+            [("Critical Success", True, ""), ("Success", True, "")],
         )
 
 

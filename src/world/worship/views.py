@@ -105,7 +105,7 @@ class WorshippedBeingViewSet(ReadOnlyModelViewSet):
         # The cards read the scene the invocation would roll in: the one where she stands.
         scene = get_active_scene(character.location)
         picker = InvocationPicker(
-            beings=invocation_options(sheet, scene=scene), bonuses=invocation_bonus_table()
+            beings=invocation_options(sheet, scene=scene), bonuses=invocation_bonus_table(sheet)
         )
         return Response(InvocationOptionsSerializer(picker).data)
 

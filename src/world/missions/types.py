@@ -251,12 +251,13 @@ class BeatInvocation:
     faith). ``check_line`` is the favor roll's check line, built by
     ``world.checks.serializers.rolled_check_line``: its check name, the difficulty word and
     rank gap of the chart it was read on (None with no chart), and its success level with
-    that level's name and critical mark. Never the d100 roll.
+    that level's name and critical mark. Never the d100 roll. ``bonus_size`` is the size
+    word the favor bonus reads as for the player ("" when it gave none or has no word).
     """
 
     call_line: str
     outcome_line: str
-    bonus: int
+    bonus_size: str
     bonus_label: str
     check_line: dict[str, Any]
 

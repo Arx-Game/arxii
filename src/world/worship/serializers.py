@@ -254,7 +254,8 @@ class InvocationBonusRowSerializer(serializers.Serializer):
 
     outcome_name = serializers.CharField()
     success_level = serializers.IntegerField()
-    bonus = serializers.IntegerField()
+    has_bonus = serializers.BooleanField()
+    size = serializers.CharField(allow_blank=True)
 
 
 class InvocationOptionsSerializer(serializers.Serializer):

@@ -122,10 +122,14 @@ def declared_invocation_contribution(
 
 def invocation_private_lines(outcome: InvocationOutcome) -> list[str]:
     """What only the invoker sees: their own line when the room heard "calls on
-    something." (a secret faith), and the bonus the invocation added."""
+    something." (a secret faith), and the bonus the invocation added as a size word."""
+    from world.worship.invocation_services import favor_bonus_word  # noqa: PLC0415
+
     lines: list[str] = []
     if outcome.private_call_line != outcome.call_line:
         lines.append(outcome.private_call_line)
     if outcome.contribution is not None:
-        lines.append(f"{outcome.contribution.source_label}: +{outcome.contribution.value}")
+        label = outcome.contribution.source_label
+        size = favor_bonus_word(outcome.invocation.character_sheet, outcome.contribution.value)
+        lines.append(f"{label}: {size}" if size else label)
     return lines

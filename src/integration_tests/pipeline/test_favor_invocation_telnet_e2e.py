@@ -23,6 +23,7 @@ from commands.worship import CmdInvoke
 from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory, ConsequenceFactory
+from world.checks.test_helpers import set_size_worths
 from world.checks.types import CheckResult
 from world.missions.constants import OptionKind, OptionSource
 from world.missions.factories import (
@@ -82,6 +83,7 @@ def _result(check_type, outcome, total_points=0):
 
 class FavorInvocationTelnetTests(TestCase):
     def setUp(self) -> None:
+        set_size_worths()
         self.crit = CheckOutcomeFactory(name="Critical Success", success_level=2)
         self.success = CheckOutcomeFactory(name="Success", success_level=1)
         self.partial = CheckOutcomeFactory(name="Partial Success", success_level=0)
@@ -118,7 +120,8 @@ class FavorInvocationTelnetTests(TestCase):
         _run(CmdInvoke, self.ysmay, "")
         out = _said(self.ysmay)
         self.assertRegex(out, r"Ombrin \(favor 44\): \[[^\]]+\]; 3 of 3 left this week")
-        self.assertIn("Critical Success +15", out)
+        self.assertIn("Critical Success: Large", out)
+        self.assertNotIn("+15", out)
         self.assertIn("Failure: none", out)
 
         _run(CmdInvoke, self.ysmay, "omb")
@@ -212,8 +215,8 @@ class FavorInvocationTelnetTests(TestCase):
         self.assertIn(f"{name} calls on Ombrin: [player line]", heard)
         self.assertIn(f"{name}'s invocation: Success.", heard)
         self.assertTrue(any("Perception" in line for line in heard))
-        self.assertFalse(any("favor (invocation" in line or "+10" in line for line in heard))
-        self.assertIn("Ombrin's favor (invocation: Success): +10", _said(self.ysmay))
+        self.assertFalse(any("favor (invocation" in line or "Moderate" in line for line in heard))
+        self.assertIn("Ombrin's favor (invocation: Success): Moderate", _said(self.ysmay))
 
     def test_persuade_declares_the_invocation(self) -> None:
         ActionTemplateFactory(name="Persuade", check_type=CheckTypeFactory(name="Persuasion"))

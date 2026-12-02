@@ -214,8 +214,25 @@ def invocation_check_card(
     )
 
 
-def invocation_bonus_table() -> tuple[InvocationBonusRow, ...]:
-    """Each result a roll can land on and its invocation bonus, best first (0 where no row).
+def favor_bonus_word(sheet: CharacterSheet, bonus: int) -> str:
+    """The size word ``bonus`` reads as for ``sheet``, the one a modifier line gives it.
+
+    The same function the check card's modifier lines use (``modifier_size``) at the
+    character's level. "" when the bonus is 0 or the value table gives no size a worth.
+    """
+    from world.checks.display import modifier_size  # noqa: PLC0415
+    from world.checks.modifier_values import load_value_table  # noqa: PLC0415
+    from world.progression.services.skill_development import (  # noqa: PLC0415
+        get_character_path_level,
+    )
+
+    size = modifier_size(bonus, None, get_character_path_level(sheet.character), load_value_table())
+    return "" if size is None else size.label
+
+
+def invocation_bonus_table(sheet: CharacterSheet) -> tuple[InvocationBonusRow, ...]:
+    """Each result a roll can land on and its invocation bonus as a size word for ``sheet``,
+    best first (no bonus where no row).
 
     Only the five canonical results are listed: other outcome rows (the ones a flee roll
     uses) are never what an invoked check lands on.
@@ -230,15 +247,17 @@ def invocation_bonus_table() -> tuple[InvocationBonusRow, ...]:
             config=get_devotion_config(), kind=FavorAwardKind.INVOCATION
         )
     }
+    outcomes = CheckOutcome.objects.filter(name__in=CANONICAL_OUTCOME_LEVELS).order_by(
+        "-success_level", "name"
+    )
     return tuple(
         InvocationBonusRow(
             outcome_name=outcome.name,
             success_level=outcome.success_level,
-            bonus=amounts.get(outcome.pk, 0),
+            has_bonus=bool(amounts.get(outcome.pk, 0)),
+            size=favor_bonus_word(sheet, amounts.get(outcome.pk, 0)),
         )
-        for outcome in CheckOutcome.objects.filter(name__in=CANONICAL_OUTCOME_LEVELS).order_by(
-            "-success_level", "name"
-        )
+        for outcome in outcomes
     )
 
 

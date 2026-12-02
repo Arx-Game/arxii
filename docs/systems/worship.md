@@ -510,8 +510,15 @@ modifier: see "What she wears counts with her gods" below (#4520, which absorbed
   then "<name>'s invocation: <outcome>.". For a secret faith (the declaration's
   `secret_being`) the public call line is "<name> calls on something." with no line; the
   actor still gets their own. The bonus is never in a room line.
-- `invocation_options(sheet)` / `invocation_bonus_table()` — the picker's data; also
+- `invocation_options(sheet)` / `invocation_bonus_table(sheet)` — the picker's data; also
   served at `GET /api/worship/beings/invocation-options/` (`entry_id` names the character).
+  A bonus is never shown as a number. Each `bonuses` row carries `has_bonus` and `size`, the
+  size word (Minor to Paramount) the bonus reads as for the asking character, from
+  `favor_bonus_word(sheet, bonus)`, which calls the same `modifier_size` the check card's
+  modifier lines use; `size` is "" for no bonus or when the value table gives no size a
+  worth. The invoker's private line reads "<being>'s favor (invocation: <result>): <size>",
+  and a mission's `invocation.bonus_size` carries the same word. The `invoke` command prints
+  "Bonus to the next check, by result: Success: Large · Failure: none".
 
 **What she wears counts with her gods** (`worship/worn_services.py`, #4520, slice 3 of
 #4462; folds #4333's old slice 8) [BUILT & WIRED]

@@ -20,6 +20,7 @@ from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
 from world.checks.outcome_models import ConsequenceOutcome
+from world.checks.test_helpers import set_size_worths
 from world.checks.types import CheckResult
 from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 from world.scenes.action_constants import ActionRequestStatus, ConsentDecision, DifficultyChoice
@@ -78,6 +79,7 @@ def _pc_in_room(room, *, db_key: str):
 
 class SceneInvocationBase(TestCase):
     def setUp(self) -> None:
+        set_size_worths()
         self.success = CheckOutcomeFactory(name="Success", success_level=1)
         self.partial = CheckOutcomeFactory(name="Partial Success", success_level=0)
         self.failure = CheckOutcomeFactory(name="Failure", success_level=-1)
@@ -147,8 +149,8 @@ class SelfCheckInvocationTests(SceneInvocationBase):
         self.assertEqual(lines[1], f"{name}'s invocation: Partial Success.")
         self.assertIn("Perception", lines[2])
         # The bonus is in the roller's own result only, never in a room line.
-        self.assertIn("Fenwright Dead's favor (invocation: Partial Success): +5", result.message)
-        self.assertFalse(any("+5" in line for line in lines))
+        self.assertIn("Fenwright Dead's favor (invocation: Partial Success): Minor", result.message)
+        self.assertFalse(any("Minor" in line for line in lines))
         row = FavorInvocation.objects.get(character_sheet=self.sheet)
         self.assertEqual((row.scene, row.bonus), (self.scene, 5))
 
@@ -336,7 +338,7 @@ class InvokerPrivateLineTests(SceneInvocationBase):
 
     def test_the_invoker_sees_the_bonus(self) -> None:
         said = self._declare_and_accept([self.success, self.success])
-        self.assertIn("Fenwright Dead's favor (invocation: Success): +10", said)
+        self.assertIn("Fenwright Dead's favor (invocation: Success): Moderate", said)
 
     def test_a_refusal_at_accept_time_is_told(self) -> None:
         def _lose_favor() -> None:

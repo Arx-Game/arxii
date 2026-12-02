@@ -118,14 +118,16 @@ def format_invocation_breakdown(invocation: BeatInvocation) -> str:
 
 
 def beat_invocation(outcome: InvocationOutcome) -> BeatInvocation:
-    """The acting player's view of an invocation: its lines, its bonus and its roll."""
+    """The acting player's view of an invocation: its lines, its bonus word and its roll."""
     contribution = outcome.contribution
     from world.checks.serializers import rolled_check_line  # noqa: PLC0415
+    from world.worship.invocation_services import favor_bonus_word  # noqa: PLC0415
 
+    sheet = outcome.invocation.character_sheet
     return BeatInvocation(
         call_line=outcome.private_call_line,
         outcome_line=outcome.outcome_line,
-        bonus=outcome.bonus,
+        bonus_size=favor_bonus_word(sheet, outcome.bonus),
         bonus_label=contribution.source_label if contribution is not None else "",
-        check_line=rolled_check_line(outcome.check_result, outcome.invocation.character_sheet),
+        check_line=rolled_check_line(outcome.check_result, sheet),
     )

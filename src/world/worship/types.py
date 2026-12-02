@@ -167,11 +167,17 @@ class InvocationDifficulty:
 
 @dataclass(frozen=True)
 class InvocationBonusRow:
-    """The bonus one outcome tier gives, for the picker's bonus line."""
+    """The bonus one outcome tier gives, for the picker's bonus line.
+
+    ``size`` is the size word the bonus reads as for the asking character (the word a
+    modifier line gives it), or "" when the tier gives no bonus or the value table gives
+    no size a worth; ``has_bonus`` says which. The amount is never sent.
+    """
 
     outcome_name: str
     success_level: int
-    bonus: int
+    has_bonus: bool
+    size: str
 
 
 @dataclass(frozen=True)

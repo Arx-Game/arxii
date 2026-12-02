@@ -16,6 +16,7 @@ from django.test import TestCase
 from evennia_extensions.factories import CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory, ConsequenceFactory
+from world.checks.test_helpers import set_size_worths
 from world.checks.types import CheckResult
 from world.missions.constants import ConflictMode, JointCombine, OptionKind, OptionSource
 from world.missions.factories import (
@@ -73,6 +74,7 @@ def _result(check_type, outcome, *, total_points=0, roller_rank=None, target_ran
 
 class MissionInvocationBase(TestCase):
     def setUp(self) -> None:
+        set_size_worths()
         self.success = CheckOutcomeFactory(name="Success", success_level=1)
         self.partial = CheckOutcomeFactory(name="Partial Success", success_level=0)
         self.invocation_type = CheckTypeFactory(name="Invocation")
@@ -136,6 +138,8 @@ class SoloMissionInvocationTests(MissionInvocationBase):
 
         CheckRankFactory(name="Competent", rank=2, min_points=25)
         expert = CheckRankFactory(name="Expert", rank=3, min_points=50)
+        # The rank factory writes level baselines of its own; the size words need these.
+        set_size_worths()
         option_results = []
 
         def _option_check(character, check_type, **kwargs):
@@ -168,7 +172,7 @@ class SoloMissionInvocationTests(MissionInvocationBase):
             invocation.call_line, f"{self.character.key} calls on Ombrin: [player line]"
         )
         self.assertEqual(invocation.outcome_line, f"{self.character.key}'s invocation: Success.")
-        self.assertEqual(invocation.bonus, 10)
+        self.assertEqual(invocation.bonus_size, "Moderate")
         self.assertEqual(invocation.bonus_label, "Ombrin's favor (invocation: Success)")
         line = invocation.check_line
         self.assertEqual(
@@ -347,8 +351,10 @@ class FavorInvocationApiTests(MissionInvocationBase):
         self.assertIsNotNone(ombrin["check_card"])
         self.assertNotIn("difficulty", ombrin)
         self.assertEqual(ombrin["eased_by"], ["You are Ombrin's Chosen", "Your favor with Ombrin"])
-        bonuses = {row["outcome_name"]: row["bonus"] for row in response.json()["bonuses"]}
-        self.assertEqual(bonuses, {"Success": 10, "Partial Success": 5})
+        bonuses = {row["outcome_name"]: row["size"] for row in response.json()["bonuses"]}
+        self.assertEqual(bonuses, {"Success": "Moderate", "Partial Success": "Minor"})
+        self.assertTrue(all(row["has_bonus"] for row in response.json()["bonuses"]))
+        self.assertNotIn("bonus", response.json()["bonuses"][0])
 
     def test_resolve_endpoint_with_invocation(self) -> None:
         with (
@@ -369,7 +375,8 @@ class FavorInvocationApiTests(MissionInvocationBase):
             )
         self.assertEqual(response.status_code, 200, response.content)
         invocation = response.json()["invocation"]
-        self.assertEqual(invocation["bonus"], 10)
+        self.assertEqual(invocation["bonus_size"], "Moderate")
+        self.assertNotIn("bonus", invocation)
         self.assertEqual(invocation["bonus_label"], "Ombrin's favor (invocation: Success)")
         self.assertTrue(invocation["call_line"].endswith("calls on Ombrin: [player line]"))
         self.assertEqual(FavorInvocation.objects.get().mission_instance, self.instance)
