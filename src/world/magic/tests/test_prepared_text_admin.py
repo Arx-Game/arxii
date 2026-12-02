@@ -46,6 +46,9 @@ class PreparedTextAdminTest(TestCase):
         # list_select_related covers character_sheet__character -- the query
         # count for the changelist must not grow with the row count.
         CharacterCrossingTextFactory(character_sheet=CharacterSheetFactory())
+        # The first admin page in a process loads each one-row config table once (#5352);
+        # warm that before counting, so both counts are repeat loads.
+        self.client.get(CROSSING_CHANGELIST)
         with CaptureQueriesContext(connection) as one_row:
             self.client.get(CROSSING_CHANGELIST)
 

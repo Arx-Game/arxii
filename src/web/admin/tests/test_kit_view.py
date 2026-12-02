@@ -302,4 +302,6 @@ class KitViewStylingTest(KitPageCase):
 # development cost, fatigue and check scale configs).
 # #5124: one more, the Kindling config singleton's add check (a new settings singleton).
 # #4889: one more, the face placeholder config singleton's add check (a new settings singleton).
-PAGE_QUERIES = 83
+# #5352: 51 fewer. A config singleton's add check now reads the identity map, so the admin
+# chrome makes no query per singleton on a repeat load.
+PAGE_QUERIES = 32

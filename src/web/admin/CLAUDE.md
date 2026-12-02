@@ -1620,7 +1620,7 @@ the sheet facts beside them, the combat style among them (slice 7, #4932).
 - **Queries** - fixed however many techniques, added effects or picks (a styled sheet adds
   the style's own reads and one query per primary vow; an unstyled one adds none): 26 for
   the kit reads
-  (`tests/test_kit_view_live.py` `KIT_QUERIES`, four of them the preview frame), 78 for the
+  (`tests/test_kit_view_live.py` `KIT_QUERIES`, four of them the preview frame), 32 for the
   whole request (`tests/test_kit_view.py` `PAGE_QUERIES`, mostly admin chrome). A technique
   whose own or vow rows apply conditions costs the evaluator's per-row lookups. Function tags are read with
   one `values_list` (`function_tags_by_technique`), never prefetched onto the identity-mapped
