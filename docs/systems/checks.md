@@ -928,7 +928,11 @@ others that draws from a pool goes through `roll_and_announce(character, check_t
 consequences, pool=...)`, which rolls, selects and then calls `announce_pool_roll`. In a fight the
 roll's line is one Narrator outcome row in the fight's scene; in a room with an active scene it is
 one outcome row written for the character's persona; either row carries the roll recorded against
-it, so its check line and its wheel reach whoever the row reaches. With neither, the wheel reaches
+it, so its check line and its wheel reach whoever the row reaches. In a fight the wheel goes to
+the encounter's room, the room its row goes to, wherever the roller stands. In an ephemeral scene
+the line is sent to the room's telnet sessions and its web frame as the roll is made
+(`AnnouncedRoll.delivered`), so the roller reads it there and `unread_roll_line` gives nothing.
+With neither a row nor an ephemeral scene, the wheel reaches
 the roller alone and nothing is stored, and `unread_roll_line` gives the line for the caller to
 return in its own response (a trap's disarm message, `UseItemResult.check_line`, the web item-use
 answer's `check_line`). The acute-peril roll, a trap's disarm and its detection on entry, and an
@@ -1019,11 +1023,18 @@ no brackets; `check_line_text` prints a line payload). `card_text` adds a title 
 a rolled check, `[Athletics · Hard (-1)] <who>: Partial Success. <label>`. `call_text` prints a
 called check: each target's prompt carries their own word, and the room's line,
 `[Perception] <caller> calls for a check from <names>.`, names who was called and carries none.
-Telnet is sent a roll's line wherever the web shows it as a check line: ahead of a scene action's
-result row and ahead of a round challenge's narration (`tell_roll_lines_to_non_web`,
-`world/mechanics/reactions.py`). A fight's rolls (a Strike's hit and damage rolls, an opponent's
+Telnet is sent a roll's line wherever the web shows it as a check line: ahead of a round
+challenge's narration (`tell_roll_lines_to_non_web`, `world/mechanics/reactions.py`) and ahead of
+a scene action's result row, whose rolls are recorded on the row first and read back through
+`tell_recorded_rolls_to_non_web`, so the line carries the outcome label and names the roller by
+the face the row records. A group mission option's rolls write no row, so
+`resolve_group_node` (`world/missions/services/multiplayer.py`) sends each rolled option's line
+to every participant on commit as a story message, naming the roller by the face they present
+now. A fight's rolls (a Strike's hit and damage rolls, an opponent's
 blow's defence roll, a flee, a technique cast, a standoff verb, a fighter's aftermath roll) and a
-favor invocation are recorded on the row that prints them, and `tell_recorded_rolls_to_non_web`
+favor invocation are recorded on the row that prints them (a secret faith's invocation is
+recorded under the Devotion config's default invocation check, never the being's own, whose
+staff-written name could name the being; with no default it is not recorded), and `tell_recorded_rolls_to_non_web`
 reads each recorded roll back as its line (`recorded_roll_text`, named by the face it was rolled
 under) and sends it through the same sender: now, ahead of the narration, for a fight's synchronous
 round text (`immediate=True`), on commit for a row delivered on commit. A fighter's aftermath roll

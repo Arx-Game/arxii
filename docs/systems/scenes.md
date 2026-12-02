@@ -610,7 +610,10 @@ only in memory (`Interaction.unstored`): it has a negative id, it holds its rece
   line reaches only those who perceived it. The live frame says `availability: temporary` and
   carries the row's check lines. `reply_to` raises `InteractionThreadError`.
 - **A foreign key never points at it.** A writer that links to a row assigns
-  `Interaction.stored`, which is `None` for an unstored row. `add_interaction_receivers`,
+  `Interaction.stored`, which is `None` for an unstored row: the Durance receipt's and the
+  Audere Majora crossing's declaration row, the crossing result's `declaration_interaction_id`
+  and the cast response's `outcome_interaction` all hold the stored row's id or none, never the
+  negative stand-in. `add_interaction_receivers`,
   `write_target_personas`, the power ledger writers and the witness reaction window write no
   row for one.
 - **A fight keeps its numbers.** `record_consequence_outcome` stores the roll with its
