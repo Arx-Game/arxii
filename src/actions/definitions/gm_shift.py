@@ -114,5 +114,5 @@ def resolve_severity_shift(
             message=ERR_ALREADY_EASIEST if direction else ERR_ALREADY_HARDEST,
         )
     reason = edge_reason if direction else setback_reason
-    marker = "edge" if direction else "setback"
-    return adjustment, reason, f" [{marker} -> {challenge_level_label(shifted)}: {reason}]"
+    marker = "Edge" if direction else "Setback"
+    return adjustment, reason, f" [{marker} makes it {challenge_level_label(shifted)}: {reason}]"
