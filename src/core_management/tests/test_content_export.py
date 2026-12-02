@@ -899,13 +899,21 @@ class VowSituationalPerkContentExportTests(TestCase):
         situation_records = json.loads(situation_path.read_text(encoding="utf-8"))
         assert len(situation_records) == 1
         assert "pk" not in situation_records[0]
-        assert situation_records[0]["fields"]["perk"] == ["round-trip-scout", "Scout's Instinct"]
+        assert situation_records[0]["fields"]["perk"] == [
+            "round-trip-scout",
+            "Scout's Instinct",
+            None,
+        ]
         assert situation_records[0]["fields"]["situation"] == Situation.AT_RANGE
 
         rung_records = json.loads(rung_path.read_text(encoding="utf-8"))
         assert len(rung_records) == 1
         assert "pk" not in rung_records[0]
-        assert rung_records[0]["fields"]["perk"] == ["round-trip-scout", "Scout's Instinct"]
+        assert rung_records[0]["fields"]["perk"] == [
+            "round-trip-scout",
+            "Scout's Instinct",
+            None,
+        ]
         assert rung_records[0]["fields"]["rung_number"] == 1
         assert rung_records[0]["fields"]["extra_situation"] == Situation.ALLY_LOW_HEALTH
         assert rung_records[0]["fields"]["magnitude_tenths"] == 25
@@ -978,7 +986,9 @@ class VowSituationalPerkContentExportTests(TestCase):
         situation_path = self.root / "fixtures" / "covenants" / "vowsituationalperksituation.json"
         records = json.loads(situation_path.read_text(encoding="utf-8"))
         record = next(
-            r for r in records if r["fields"]["perk"] == ["round-trip-params", "Primal Warder"]
+            r
+            for r in records
+            if r["fields"]["perk"] == ["round-trip-params", "Primal Warder", None]
         )
         assert record["fields"]["situation"] == Situation.ATTACKER_AFFINITY
         assert record["fields"]["affinity"] == [primal.name]

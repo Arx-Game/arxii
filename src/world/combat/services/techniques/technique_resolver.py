@@ -732,8 +732,8 @@ class CombatTechniqueResolver:
 
     def _effective_damage_profiles(self) -> list[AbstractDamageProfile]:
         """Collect resolved technique and active signature rows for this cast."""
-        from world.magic.services.signature_effects import (  # noqa: PLC0415
-            signature_damage_profiles,
+        from world.magic.services.perk_casts import (  # noqa: PLC0415
+            perk_damage_profiles,
         )
         from world.magic.specialization.services import (  # noqa: PLC0415
             resolve_specialized_variant,
@@ -747,7 +747,7 @@ class CombatTechniqueResolver:
         )
         return [
             *technique.cached_damage_profiles,
-            *signature_damage_profiles(attacker, technique),
+            *perk_damage_profiles(attacker, technique),
         ]
 
     def _apply_damage(
@@ -764,14 +764,14 @@ class CombatTechniqueResolver:
         resistance applies independently).  SINGLE / SELF techniques are unchanged
         — only ``focused_opponent_target`` is used.
 
-        Combines the technique's own profiles with its signed
-        SignatureMotifBonus's profiles, if any (#1728) — both are
+        Combines the technique's own profiles with the damage profiles of the active
+        thread perks on its thread, if any (#1728, #4458) — both are
         ``AbstractDamageProfile`` subclasses, so weapon-augment, SL-multiplier,
         property-bonus, and multi-target all apply uniformly to both.
 
         ``profiles`` includes the fired vow added effects' damage profiles, each with
         its row's ``damage_bonus`` (``vow_damage_profiles``, #4581). They follow
-        the technique's and signature's profiles (which carry no bonus) through
+        the technique's and the perks' profiles (which carry no bonus) through
         the same per-target loop, so a technique with no damage of its own still
         deals a vow's.
 
@@ -1100,15 +1100,15 @@ class CombatTechniqueResolver:
             soulfray_consented=self.action.confirm_soulfray_risk,
             target_bonus=condition_bonus.for_target,
         )
-        # Signature-motif bonus (#1582): apply the signed technique's bonus conditions
-        # through the SAME shared seam, over the same resolved targets. No-op when the
-        # technique is not signed or the bonus carries no condition rows.
-        from world.magic.services.signature_effects import (  # noqa: PLC0415
-            apply_signature_bonus_conditions,
+        # Thread perks (#4458): apply every active perk's cast conditions through the SAME
+        # shared seam, over the same resolved targets. No-op when the thread holds no
+        # active perk or none carries a condition row.
+        from world.magic.services.perk_casts import (  # noqa: PLC0415
+            apply_perk_conditions,
         )
 
         applied.extend(
-            apply_signature_bonus_conditions(
+            apply_perk_conditions(
                 character=caster_od,
                 technique=technique,
                 success_level=check_result.success_level,

@@ -34,11 +34,11 @@ the caster's own vow, COVENANT_ALLIES and WHOLE_GROUP on an ally's.
 
 ## Focus picks
 
-A row whose ``focus_pick`` is set fires only for a holder who chose that pick
-(``CharacterVowFocusPick``, #4759). A row with no pick is the base vow and fires
-for every holder. The chosen picks are read in one query, and only when a
+A row whose ``focus_pick`` is set fires only for a holder who holds that perk on her vow
+thread while it is active (``ThreadPerkHolding``, #4458). A row with no pick is the base vow
+and fires for every holder. The active perks are read in one query, and only when a
 fetched row carries a pick, so a vow with no picks costs nothing extra. A pick
-row that a holder did not choose is not live, so a base row it ``upgrades``
+row that a holder does not hold is not live, so a base row it ``upgrades``
 stays in place for that holder.
 
 ## Scaling

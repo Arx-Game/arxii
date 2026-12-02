@@ -114,3 +114,5 @@ capability-grant cast seam exists anywhere yet, so `SignatureMotifBonusCapabilit
 rows remain inert (flagged as such in `SignatureMotifBonusAdmin`'s inline help text).
 
 > Status: accepted · Source: #1582 (2026-06-30) · Supersedes: ADR-0056
+
+> Superseded by ADR-4458: the signature bonus is now the cast payload of a thread perk (`ThreadPerk`), and the rule that it is additive and not a `TechniqueVariant` still holds.

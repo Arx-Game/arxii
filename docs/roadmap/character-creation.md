@@ -803,7 +803,7 @@ section for the full #2428/#2440/#2441/#2442 build record.
 
 - The Gift stage gained a "make it yours" panel (`PersonalizationPanel`) under each
   chosen technique: a free name and description, plus up to three priced picks, a
-  signature flourish, an early specialized form, and a price. Each priced pick is
+  thread perk (a signature flourish until #4458), an early specialized form, and a price. Each priced pick is
   offered only when its catalog row carries a `creation_point_cost`, backed by `GET
   drafts/{id}/personalization-options/` and validated/costed through
   `draft_data["technique_personalizations"]` (a new `"magic"` CG-points breakdown
@@ -813,12 +813,13 @@ section for the full #2428/#2440/#2441/#2442 build record.
   expands it to the picker beneath.
 - Picks are written at finalize onto the hold (`CharacterTechnique.custom_name`
   /`custom_description`/`price`/`early_form`), never onto the shared catalog
-  `Technique`; a flourish pick also weaves a TECHNIQUE thread (up to
+  `Technique`; a perk pick (draft key `perk_id`) also weaves a TECHNIQUE thread (up to
   `CREATION_PERSONALIZATION_MAX_LEVEL`, 10, a new character's level cap per #4585 in stored
-  thread levels since #5091) so an early flourish never skips a
-  crossing. A Motif is seeded for every new character at finalize so a flourish pick
-  (resonance-gated; a price or name/description pick carries no resonance of its own)
-  can qualify once the gift resonance resolves.
+  thread levels since #5091) so an early perk never skips a
+  crossing, and writes the holding at no perk points (`grant_creation_perk`). A Motif is seeded
+  for every new character at finalize so a perk pick that needs a facet (a price or
+  name/description pick carries no resonance of its own) can be offered once the gift
+  resonance resolves.
 - Personalization is creation-only this release (owner ruling, 2026-10-01); nothing
   in play lets a character rename or re-price a technique they already hold.
 - Play surfaces (the sheet, the castable list, cast and combat narration) now show

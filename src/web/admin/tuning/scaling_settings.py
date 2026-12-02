@@ -174,6 +174,7 @@ class PoolRow:
     has_rows: bool
     empty_note: str
     edit: AdminLink
+    note: str = ""
 
 
 @dataclass(frozen=True)
@@ -216,6 +217,7 @@ class _PoolSpec:
     label: str
     grows_with: str
     empty_note: str = NO_ROWS_YET
+    note: str = ""
 
 
 #: Every pool, cap and rung lane (#5093): what it is and what its row's level means.
@@ -241,6 +243,14 @@ _POOL_SPECS: tuple[_PoolSpec, ...] = (
     _PoolSpec(ModifierLane.VOW_EFFECT_SEVERITY, "Vow effect severity", "vow thread rung"),
     _PoolSpec(ModifierLane.VOW_EFFECT_DURATION, "Vow effect duration", "vow thread rung"),
     _PoolSpec(ModifierLane.VOW_EFFECT_DAMAGE, "Vow effect damage", "vow thread rung"),
+    _PoolSpec(
+        ModifierLane.THREAD_PERK_POINTS,
+        "Thread perk points",
+        "thread level",
+        "no rows yet, so a thread earns no perk points",
+        "A thread earns the points of the highest row at or below its level, and none below "
+        "the lowest row. A row at level 0 and one at every tenth level is enough.",
+    ),
 )
 
 #: The kinds of number a buff can add to, after rolls: (lane, table title, unit).
@@ -484,6 +494,7 @@ def _pool_rows(
                 has_rows=bool(table.levels),
                 empty_note=spec.empty_note,
                 edit=_baseline_link(spec.lane),
+                note=spec.note,
             )
         )
     return tuple(rows)

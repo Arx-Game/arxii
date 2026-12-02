@@ -3327,10 +3327,10 @@ class TestPrefetchCompleteness(TestCase):
         #      any call once a row has been found once, is free).
         #   (#4099 — re-pinned, not raised): the hold's own name/description/price
         #      ride the existing character_techniques prefetch (added select_related
-        #      columns, no new query), and next_signatures_by_technique shares query
-        #      (3)'s cached character.threads handler — this fixture's character
-        #      holds no TECHNIQUE thread, so it returns {} before reading any
-        #      catalog table.
+        #      columns, no new query), and next_perks_by_technique and
+        #      technique_perks_by_technique share query (3)'s cached character.threads
+        #      handler — this fixture's character holds no TECHNIQUE thread, so both
+        #      return {} before reading any catalog or holding table.
         #   5. Path.cached_stats (#5394) - the magic check line names the current Path's
         #      stats. The list is kept on the identity-mapped Path, so it costs this one
         #      query the first time a process reads that Path and nothing after, until

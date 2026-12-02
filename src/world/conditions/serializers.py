@@ -373,8 +373,8 @@ class ConditionInstanceSerializer(serializers.ModelSerializer):
         return obj.source_item.display_name
 
     def get_nudge_source(self, obj: ConditionInstance) -> str | None:
-        """For a held nudge, which part of the cast offers it: technique, signature or vow
-        (``NudgeSource``, #5347). None for a condition that is not waiting for an answer."""
+        """For a held nudge, which part of the cast offers it: technique, thread perk or vow
+        perk (``NudgeSource``, #5347). None for a condition that is not waiting for an answer."""
         if not obj.awaiting_consent:
             return None
         from world.conditions.consent import offer_of  # noqa: PLC0415
@@ -382,7 +382,7 @@ class ConditionInstanceSerializer(serializers.ModelSerializer):
         return offer_of(obj).source
 
     def get_nudge_source_name(self, obj: ConditionInstance) -> str | None:
-        """For a held nudge, the signature's or vow perk's name ("" for the technique itself).
+        """For a held nudge, the thread perk's or vow perk's name ("" for the technique itself).
         None for a condition that is not waiting for an answer (#5347)."""
         if not obj.awaiting_consent:
             return None

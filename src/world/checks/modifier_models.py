@@ -32,6 +32,7 @@ from django.db import models
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from world.checks.constants import (
+    LANES_READ_FROM_LEVEL_ZERO,
     SIZED_MODIFIER_LANES,
     ModifierLane,
     ModifierSize,
@@ -166,8 +167,11 @@ class ModifierLevelBaseline(SharedMemoryModel):
         help_text=_LANE_HELP,
     )
     level = models.PositiveSmallIntegerField(
-        validators=[MinValueValidator(1)],
-        help_text="The character level this baseline starts at.",
+        validators=[MinValueValidator(0)],
+        help_text=(
+            "The level this baseline starts at: 1 or higher. The thread perk points lane "
+            "also takes a row at level 0, because a thread starts at level 0."
+        ),
     )
     baseline = models.PositiveIntegerField(
         help_text="The typical total at this level, in the lane's units.",
@@ -186,6 +190,13 @@ class ModifierLevelBaseline(SharedMemoryModel):
 
     def __str__(self) -> str:
         return f"{self.get_lane_display()}: level {self.level} baseline {self.baseline}"
+
+    def clean(self) -> None:
+        super().clean()
+        if self.level == 0 and self.lane not in LANES_READ_FROM_LEVEL_ZERO:
+            label = ModifierLane(self.lane).label if self.lane in ModifierLane.values else self.lane
+            msg = f"The {label} lane is read from level 1 up, so it has no row at level 0."
+            raise ValidationError({"level": msg})
 
 
 class LevelTier(SharedMemoryModel):

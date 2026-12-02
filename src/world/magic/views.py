@@ -20,6 +20,7 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django_filters.rest_framework import DjangoFilterBackend
+from drf_spectacular.helpers import forced_singular_serializer
 from drf_spectacular.utils import OpenApiParameter, extend_schema, inline_serializer
 from evennia.accounts.models import AccountDB
 from evennia.objects.models import ObjectDB
@@ -34,6 +35,13 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.viewsets import GenericViewSet
 
+from actions.definitions.thread_perks import (
+    BuyThreadPerkAction,
+    RefundThreadPerkAction,
+    RenameThreadPerkAction,
+)
+from web.api.mixins import CharacterContextMixin
+from web.api.permissions import MayPlayCatalogSheet, query_character_sheet_id
 from world.character_sheets.models import CharacterSheet
 from world.conditions.models import ConditionInstance
 from world.distinctions.models import CharacterDistinction
@@ -75,6 +83,7 @@ from world.magic.filters import (
     ResonanceGrantFilterSet,
     RitualSessionFilterSet,
     ThreadFilter,
+    ThreadPerkFilter,
     ThreadWeavingTeachingOfferFilter,
 )
 from world.magic.models import (
@@ -149,8 +158,6 @@ from world.magic.serializers import (
     ChooseUltimateSerializer,
     ConsequencePoolCatalogSerializer,
     ConsequencePoolDetailSerializer,
-    CrossingRespondSerializer,
-    CrossingResultSerializer,
     CrossXPLockResponseSerializer,
     CrossXPLockSerializer,
     DissolveSerializer,
@@ -169,6 +176,7 @@ from world.magic.serializers import (
     GlimpseDistinctionLinkSerializer,
     GlimpseSetProseSerializer,
     GlimpseSetTagsSerializer,
+    HeldThreadPerksSerializer,
     LibraryEntrySerializer,
     PendingAlterationSerializer,
     PoseEndorsementSerializer,
@@ -201,6 +209,9 @@ from world.magic.serializers import (
     TechniqueStyleSerializer,
     ThreadApplicabilitySerializer,
     ThreadHubSummarySerializer,
+    ThreadPerkBuySerializer,
+    ThreadPerkListSerializer,
+    ThreadPerkRenameSerializer,
     ThreadPullPreviewRequestSerializer,
     ThreadPullPreviewResponseSerializer,
     ThreadResonanceOptionsSerializer,
@@ -223,6 +234,12 @@ from world.magic.services.gain import (
     decline_pose_proposal,
     withdraw_pose_endorsement,
 )
+from world.magic.services.perks import (
+    held_perks_for_sheet,
+    retire_threads,
+    sync_thread_perks,
+    thread_perk_listing,
+)
 from world.magic.services.pull_applicability import PullActionContext, compute_thread_applicability
 from world.magic.services.pull_payers import resolve_pull_payers
 from world.magic.services.technique_builder import (
@@ -233,6 +250,7 @@ from world.magic.services.technique_builder import (
 )
 from world.magic.services.undo import undo_resonance_grant, undoable_in_scenes
 from world.magic.types.burn import BurnPartRequest
+from world.magic.views_actor import PuppetActorMixin
 from world.roster.models import RosterEntry
 from world.scenes.models import Interaction, Scene, SceneParticipation
 from world.stories.pagination import StandardResultsSetPagination
@@ -1167,8 +1185,9 @@ class ThreadViewSet(viewsets.ModelViewSet):
         intact so historical journal references keep resolving.
         """
         thread = self.get_object()
-        thread.retired_at = timezone.now()
-        thread.save(update_fields=["retired_at"])
+        # A retired thread's perks go inactive and their conditions are suppressed (#4458).
+        retire_threads([thread], timezone.now())
+        sync_thread_perks(thread.owner)
         if thread.target_kind == TargetKind.MANTLE:
             # A retired mantle thread attunes to nothing: the worn conditions its levels
             # gave go with it (#5074).
@@ -1773,9 +1792,7 @@ class RitualPerformView(APIView):
                     asdict(imbue_result) if dataclasses.is_dataclass(imbue_result) else imbue_result
                 ),
                 "message": finisher_result.message,
-                # The vow's new focus pick levels (#4929), for the web's "Choose picks".
-                "opened_pick_levels": finisher_result.data.get("opened_pick_levels", []),
-                "new_picks": [asdict(row) for row in finisher_result.data.get("new_picks", [])],
+                "new_perks_open": bool(finisher_result.data.get("new_perks_open")),
             },
             status=status.HTTP_200_OK,
         )
@@ -1840,13 +1857,7 @@ class RitualPerformView(APIView):
             # The action's line, which a service result may extend (the thread retune does),
             # so the web shows what telnet prints.
             payload["message"] = action_result.message
-            if imbuing:
-                # A staff-authored SERVICE imbuing rite's new vow pick levels (#4929); the
-                # action's line already says them, as the canonical finisher's does.
-                payload["opened_pick_levels"] = action_result.data.get("opened_pick_levels", [])
-                payload["new_picks"] = [
-                    asdict(row) for row in action_result.data.get("new_picks", [])
-                ]
+            payload["new_perks_open"] = bool(action_result.data.get("new_perks_open"))
             payload["result"] = (
                 asdict(result, dict_factory=_model_ref_dict)
                 if dataclasses.is_dataclass(result)
@@ -3014,95 +3025,6 @@ class AcceptTechniqueOfferView(APIView):
 
 
 # =============================================================================
-# Trait crossing REST surface (#1989)
-# =============================================================================
-
-
-class PendingCrossingOfferViewSet(viewsets.ReadOnlyModelViewSet):
-    """Read-only inbox of pending crossing offers (#1989).
-
-    GET /api/magic/crossing/pending/
-    GET /api/magic/crossing/pending/{id}/
-    """
-
-    permission_classes = [IsAuthenticated]
-    pagination_class = StandardResultsSetPagination
-
-    def get_serializer_class(self):
-        from world.magic.serializers import (  # noqa: PLC0415
-            PendingCrossingOfferSerializer,
-        )
-
-        return PendingCrossingOfferSerializer
-
-    def get_queryset(self):
-        from world.magic.models.crossing import (  # noqa: PLC0415
-            PendingCrossingOffer,
-        )
-
-        sheets = CharacterSheet.objects.filter(
-            roster_entry__tenures__player_data__account=self.request.user,
-            roster_entry__tenures__end_date__isnull=True,
-        )
-        return (
-            PendingCrossingOffer.objects.filter(thread__owner__in=sheets)
-            .select_related(
-                "thread",
-                "thread__resonance",
-                "thread__target_trait",
-                "thread__target_facet",
-                "thread__target_relationship__target__character",
-                "thread__target_capstone__relationship__target__character",
-                "thread__target_sanctum_details",
-                "thread__target_sanctum_details__feature_instance__room_profile__objectdb",
-            )
-            .order_by("-created_at")
-            .distinct()
-        )
-
-
-class CrossingRespondView(APIView):
-    """Pick an option for a pending crossing offer (#1989).
-
-    POST /api/magic/crossing/respond/  {offer_id, option_id}
-    """
-
-    permission_classes = [IsAuthenticated]
-
-    @extend_schema(
-        request=CrossingRespondSerializer,
-        responses={200: CrossingResultSerializer},
-    )
-    def post(self, request: Request) -> Response:
-        from actions.definitions.crossing import (  # noqa: PLC0415
-            ResolveCrossingOfferAction,
-        )
-        from world.magic.models.crossing import (  # noqa: PLC0415
-            CrossingOption,
-            PendingCrossingOffer,
-        )
-
-        serializer = CrossingRespondSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        offer_id = serializer.validated_data["offer_id"]
-        option_id = serializer.validated_data["option_id"]
-
-        sheets = CharacterSheet.objects.filter(
-            roster_entry__tenures__player_data__account=request.user,
-            roster_entry__tenures__end_date__isnull=True,
-        )
-        offer = get_object_or_404(PendingCrossingOffer, pk=offer_id, thread__owner__in=sheets)
-        option = get_object_or_404(CrossingOption, pk=option_id)
-
-        actor = offer.thread.owner.character
-        result = ResolveCrossingOfferAction().run(actor=actor, offer=offer, option=option)
-        if not result.success:
-            return Response({"detail": result.message}, status=status.HTTP_400_BAD_REQUEST)
-        crossing_result = result.data["crossing_result"]
-        return Response(CrossingResultSerializer(crossing_result).data)
-
-
-# =============================================================================
 # Magic Progression Dashboard (GET /api/magic/progression/)
 # =============================================================================
 
@@ -3801,3 +3723,135 @@ class PreparedSurgeTextViewSet(_BatchedCharacterNameListMixin, viewsets.ModelVie
             )
             .distinct()
         )
+
+
+# =============================================================================
+# Thread perks (#4458): buy, refund and rename a perk, and read what a thread holds
+# =============================================================================
+
+
+#: The refusal when a request names no character the account plays and the account has no puppet.
+NO_ACTING_CHARACTER = "No active character."
+
+
+class ThreadPerkViewSet(CharacterContextMixin, PuppetActorMixin, GenericViewSet):
+    """A thread's perk screen and the three things a player does on it (#4458).
+
+    ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``, the
+    character's own thread). ``held`` reads every held perk across one character's live threads
+    (``?character_sheet=<id>``, owner only). ``buy``, ``refund`` and ``rename`` dispatch the
+    thread perk actions, and a refusal is a 400 carrying the error's own line.
+
+    Neither read is paginated: ``list`` answers one object about one thread, and ``held`` answers
+    the whole sheet at once in a constant number of queries. The acting character is the
+    ``X-Character-ID`` header's character, else the account's puppet.
+    """
+
+    permission_classes = [IsAuthenticated]
+    pagination_class = None
+    filter_backends = [DjangoFilterBackend]
+    filterset_class = ThreadPerkFilter
+    serializer_class = ThreadPerkListSerializer
+
+    def get_permissions(self):
+        if self.action == "held":
+            return [IsAuthenticated(), MayPlayCatalogSheet()]
+        return super().get_permissions()
+
+    def get_queryset(self):
+        """The live threads of the acting character; none when no character is acting."""
+        actor = self._acting_character(self.request)
+        if actor is None:
+            return Thread.objects.none()
+        return Thread.objects.filter(owner_id=actor.pk, retired_at__isnull=True).select_related(
+            "owner__character", *THREAD_LABEL_RELATED
+        )
+
+    def _acting_character(self, request: Request):
+        """The header's character when it names one the account plays, else the puppet."""
+        if request.headers.get("X-Character-ID"):
+            return self._get_character(request)
+        return self._resolve_actor(request)
+
+    def _actor_or_refusal(self, request: Request):
+        """``(actor, None)``, or ``(None, response)`` when no character can act."""
+        actor = self._acting_character(request)
+        if actor is None:
+            return None, Response(
+                {"detail": NO_ACTING_CHARACTER}, status=status.HTTP_400_BAD_REQUEST
+            )
+        return actor, None
+
+    @extend_schema(responses=forced_singular_serializer(ThreadPerkListSerializer))
+    def list(self, request: Request) -> Response:
+        thread = self.filter_queryset(self.get_queryset()).first()
+        if thread is None:
+            raise NotFound
+        listing = thread_perk_listing(thread)
+        return Response(ThreadPerkListSerializer(listing).data)
+
+    @extend_schema(
+        parameters=[OpenApiParameter("character_sheet", int, required=True)],
+        responses=HeldThreadPerksSerializer(many=True),
+    )
+    @action(detail=False, methods=["get"], url_path="held", filter_backends=[])
+    def held(self, request: Request) -> Response:
+        sheet = get_object_or_404(CharacterSheet, pk=query_character_sheet_id(request))
+        groups = held_perks_for_sheet(sheet)
+        return Response(HeldThreadPerksSerializer(groups, many=True).data)
+
+    def _dispatch(self, request: Request, action_class, success_status: int, **kwargs) -> Response:
+        actor, refusal = self._actor_or_refusal(request)
+        if refusal is not None:
+            return refusal
+        result = action_class().run(actor=actor, **kwargs)
+        if not result.success:
+            return Response({"detail": result.message}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({"detail": result.message, **result.data}, status=success_status)
+
+    @extend_schema(request=ThreadPerkBuySerializer, responses={201: dict})
+    @action(detail=False, methods=["post"], url_path="buy", filter_backends=[])
+    def buy(self, request: Request) -> Response:
+        body = ThreadPerkBuySerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        data = body.validated_data
+        return self._dispatch(
+            request,
+            BuyThreadPerkAction,
+            status.HTTP_201_CREATED,
+            thread_id=data["thread"],
+            perk_id=data["perk"],
+            custom_name=data["custom_name"],
+            custom_description=data["custom_description"],
+        )
+
+    @extend_schema(request=None, responses={200: dict})
+    @action(detail=True, methods=["post"], url_path="refund", filter_backends=[])
+    def refund(self, request: Request, pk: str) -> Response:
+        return self._dispatch(
+            request, RefundThreadPerkAction, status.HTTP_200_OK, holding_id=_holding_id(pk)
+        )
+
+    @extend_schema(request=ThreadPerkRenameSerializer, responses={200: dict})
+    @action(detail=True, methods=["post"], url_path="rename", filter_backends=[])
+    def rename(self, request: Request, pk: str) -> Response:
+        body = ThreadPerkRenameSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        # Only what the request names is passed on: a field left out keeps her text.
+        sent = {
+            name: body.validated_data[name]
+            for name in ("custom_name", "custom_description")
+            if name in request.data
+        }
+        return self._dispatch(
+            request,
+            RenameThreadPerkAction,
+            status.HTTP_200_OK,
+            holding_id=_holding_id(pk),
+            **sent,
+        )
+
+
+def _holding_id(raw: str) -> int | None:
+    """The holding id in the URL, or None when it is not digits (the action refuses it)."""
+    return int(raw) if raw.isascii() and raw.isdigit() else None

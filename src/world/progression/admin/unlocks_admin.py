@@ -154,6 +154,7 @@ class TraitRequirementAdmin(admin.ModelAdmin):
         "thread_crossing_threshold",
         "path",
         "technique",
+        "thread_perk",
         "is_active",
     ]
     list_filter = [
@@ -169,6 +170,7 @@ class TraitRequirementAdmin(admin.ModelAdmin):
         "class_level_unlock__character_class__name",
         "path__name",
         "technique__name",
+        "thread_perk__name",
     ]
 
     def minimum_value_display(self, obj):
@@ -181,7 +183,7 @@ class TraitRequirementAdmin(admin.ModelAdmin):
 class LevelRequirementAdmin(admin.ModelAdmin):
     """Admin interface for LevelRequirement."""
 
-    list_display = ["minimum_level", "class_level_unlock", "technique", "is_active"]
+    list_display = ["minimum_level", "class_level_unlock", "technique", "thread_perk", "is_active"]
     list_filter = ["minimum_level", "is_active", "class_level_unlock__character_class"]
     search_fields = ["description", "class_level_unlock__character_class__name"]
 
@@ -195,6 +197,7 @@ class ClassLevelRequirementAdmin(admin.ModelAdmin):
         "minimum_level",
         "class_level_unlock",
         "technique",
+        "thread_perk",
         "is_active",
     ]
     list_filter = [
@@ -222,7 +225,7 @@ class MultiClassLevelInline(admin.TabularInline):
 class MultiClassRequirementAdmin(admin.ModelAdmin):
     """Admin interface for MultiClassRequirement."""
 
-    list_display = ["__str__", "class_level_unlock", "technique", "is_active"]
+    list_display = ["__str__", "class_level_unlock", "technique", "thread_perk", "is_active"]
     list_filter = ["is_active", "class_level_unlock__character_class"]
     search_fields = [
         "description",
@@ -236,7 +239,7 @@ class MultiClassRequirementAdmin(admin.ModelAdmin):
 class AchievementRequirementAdmin(admin.ModelAdmin):
     """Admin interface for AchievementRequirement."""
 
-    list_display = ["achievement", "class_level_unlock", "technique", "is_active"]
+    list_display = ["achievement", "class_level_unlock", "technique", "thread_perk", "is_active"]
     list_filter = ["is_active", "class_level_unlock__character_class"]
     search_fields = [
         "achievement__name",
@@ -256,6 +259,7 @@ class RelationshipRequirementAdmin(admin.ModelAdmin):
         "minimum_count",
         "class_level_unlock",
         "technique",
+        "thread_perk",
         "is_active",
     ]
     list_filter = [
@@ -275,7 +279,7 @@ class RelationshipRequirementAdmin(admin.ModelAdmin):
 class TierRequirementAdmin(admin.ModelAdmin):
     """Admin interface for TierRequirement."""
 
-    list_display = ["minimum_tier", "class_level_unlock", "technique", "is_active"]
+    list_display = ["minimum_tier", "class_level_unlock", "technique", "thread_perk", "is_active"]
     list_filter = ["minimum_tier", "is_active", "class_level_unlock__character_class"]
     search_fields = ["description", "class_level_unlock__character_class__name"]
 
@@ -289,6 +293,7 @@ class LegendRequirementAdmin(admin.ModelAdmin):
         "counts_from_level_offset",
         "class_level_unlock",
         "technique",
+        "thread_perk",
         "is_active",
     ]
     list_filter = ["is_active", "class_level_unlock__character_class"]
@@ -299,7 +304,14 @@ class LegendRequirementAdmin(admin.ModelAdmin):
 class MajorGiftTechniqueRequirementAdmin(admin.ModelAdmin):
     """Admin interface for MajorGiftTechniqueRequirement (#2440)."""
 
-    list_display = ["minimum_techniques", "gift", "class_level_unlock", "technique", "is_active"]
+    list_display = [
+        "minimum_techniques",
+        "gift",
+        "class_level_unlock",
+        "technique",
+        "thread_perk",
+        "is_active",
+    ]
     list_filter = ["is_active", "gift", "class_level_unlock__character_class"]
     search_fields = ["description", "gift__name", "class_level_unlock__character_class__name"]
 
@@ -308,7 +320,7 @@ class MajorGiftTechniqueRequirementAdmin(admin.ModelAdmin):
 class GiftHeldRequirementAdmin(admin.ModelAdmin):
     """Admin interface for GiftHeldRequirement (#4097)."""
 
-    list_display = ["gift", "class_level_unlock", "path", "technique", "is_active"]
+    list_display = ["gift", "class_level_unlock", "path", "technique", "thread_perk", "is_active"]
     list_filter = ["is_active", "gift", "class_level_unlock__character_class", "path"]
     search_fields = [
         "gift__name",
@@ -316,6 +328,7 @@ class GiftHeldRequirementAdmin(admin.ModelAdmin):
         "class_level_unlock__character_class__name",
         "path__name",
         "technique__name",
+        "thread_perk__name",
     ]
 
 
@@ -328,6 +341,7 @@ class TechniqueKnownRequirementAdmin(admin.ModelAdmin):
         "class_level_unlock",
         "path",
         "technique",
+        "thread_perk",
         "is_active",
     ]
     list_filter = ["is_active", "class_level_unlock__character_class", "path"]
@@ -337,6 +351,7 @@ class TechniqueKnownRequirementAdmin(admin.ModelAdmin):
         "class_level_unlock__character_class__name",
         "path__name",
         "technique__name",
+        "thread_perk__name",
     ]
 
 
@@ -350,6 +365,7 @@ class CodexKnowledgeRequirementAdmin(admin.ModelAdmin):
         "class_level_unlock",
         "thread_crossing_threshold",
         "technique",
+        "thread_perk",
         "is_active",
     ]
     list_filter = [
@@ -363,6 +379,7 @@ class CodexKnowledgeRequirementAdmin(admin.ModelAdmin):
         "path__name",
         "class_level_unlock__character_class__name",
         "technique__name",
+        "thread_perk__name",
     ]
     autocomplete_fields = ["codex_entry", "path"]
 

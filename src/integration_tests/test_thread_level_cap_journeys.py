@@ -2,7 +2,7 @@
 level a player sees (#4585, #5091).
 
 A thread shows its stored level. Every authored thread threshold (the crossings at 30,
-60, 110, 160 and 210, a covenant sub-role's unlock level, a signature flourish's
+60, 110, 160 and 210, a covenant sub-role's unlock level, a thread perk's
 minimum) is a thread level, so a crossing is reached at 30, never at 3. And a thread
 never rises past ten times its owner's level: a level-4 character's threads stop at 40.
 
@@ -25,9 +25,12 @@ from world.magic.crossing.handlers import thread_display_name
 from world.magic.factories import (
     CharacterAuraFactory,
     CharacterResonanceFactory,
+    CharacterTechniqueFactory,
     ImbuingRitualFactory,
     ResonanceFactory,
+    TechniqueFactory,
     ThreadFactory,
+    ThreadPerkFactory,
 )
 from world.magic.models import (
     CharacterResonance,
@@ -35,7 +38,7 @@ from world.magic.models import (
     ThreadLevelUnlock,
     ThreadResonance,
 )
-from world.magic.models.crossing import CrossingChoice, PendingCrossingOffer
+from world.narrative.models import NarrativeMessageDelivery
 from world.progression.services.dev_cost import dp_cost_for_step
 
 
@@ -99,13 +102,17 @@ class _ThreadCase(JourneyCase):
         thread.refresh_from_db()
         return told
 
-    def crossing_list(self) -> str:
-        return self.telnet(self.ysmay, "threads crossing list")
+    def notices(self) -> list[str]:
+        return list(
+            NarrativeMessageDelivery.objects.filter(recipient_character_sheet=self.sheet)
+            .order_by("pk")
+            .values_list("message__body", flat=True)
+        )
 
 
 class ACrossingArrivesAtThirty(_ThreadCase):
-    def test_imbuing_to_thirty_offers_the_level_thirty_crossing(self) -> None:
-        """29 -> 30 crosses: the crossing catalog offers level 30."""
+    def test_imbuing_to_thirty_tells_her_the_level_thirty_crossing(self) -> None:
+        """29 -> 30 crosses: she is told the thread crossed level 30 and where its perks are."""
         self.her_level_is(3)
         thread = self.trait_thread(29)
         self.boundaries_paid(thread, 30)
@@ -114,36 +121,29 @@ class ACrossingArrivesAtThirty(_ThreadCase):
 
         self.assertIn(f"You complete the rite, imbuing {thread_display_name(thread)}.", told)
         self.assertEqual(thread.level, 30)
-        self.assertIn("Crossing level 30", self.crossing_list())
+        name = thread_display_name(thread)
         self.assertTrue(
-            PendingCrossingOffer.objects.filter(thread=thread, crossing_level=30).exists()
+            any(
+                "has crossed a threshold (level 30)" in body
+                and f"Use 'threads perks {name}' to see the perks it can hold." in body
+                for body in self.notices()
+            ),
+            self.notices(),
         )
 
-    def test_level_three_is_no_crossing_and_offers_nothing(self) -> None:
+    def test_level_three_is_no_crossing_and_tells_her_nothing(self) -> None:
         """2 -> 3 is not a crossing (the old shown 3 is now 30): no crossing fires."""
         thread = self.trait_thread(2)
 
         self.imbue(thread, imbue_cost(2, 3))
 
         self.assertEqual(thread.level, 3)
-        self.assertIn("You have no pending crossing offers.", self.crossing_list())
-        self.assertFalse(PendingCrossingOffer.objects.filter(thread=thread).exists())
+        self.assertFalse(any("has crossed a threshold" in body for body in self.notices()))
 
 
 class OneImbueAcrossTwoCrossings(_ThreadCase):
-    def test_the_skipped_crossing_auto_resolves_and_the_highest_is_offered(self) -> None:
-        """25 -> 62 passes 30 and 60: 30 takes its default, 60 is offered."""
-        from world.conditions.factories import ConditionTemplateFactory
-        from world.magic.models.crossing import CrossingOption
-
-        default_at_three = CrossingOption.objects.create(
-            target_kind=TargetKind.TRAIT,
-            resonance=self.resonance,
-            crossing_level=30,
-            name="Steady Hand",
-            condition_template=ConditionTemplateFactory(),
-            is_default=True,
-        )
+    def test_only_the_highest_crossing_is_told(self) -> None:
+        """25 -> 62 passes 30 and 60: one notice, for level 60."""
         self.her_level_is(7)
         thread = self.trait_thread(25)
         self.boundaries_paid(thread, 60)
@@ -151,11 +151,9 @@ class OneImbueAcrossTwoCrossings(_ThreadCase):
         self.imbue(thread, imbue_cost(25, 62))
 
         self.assertEqual(thread.level, 62)
-        choice = CrossingChoice.objects.get(thread=thread)
-        self.assertEqual((choice.crossing_level, choice.option), (30, default_at_three))
-        told = self.crossing_list()
-        self.assertIn("Crossing level 60", told)
-        self.assertNotIn("Crossing level 30", told)
+        crossings = [body for body in self.notices() if "has crossed a threshold" in body]
+        self.assertEqual(len(crossings), 1)
+        self.assertIn("(level 60)", crossings[0])
 
 
 class TheThreadStopsAtHerLevel(_ThreadCase):
@@ -303,22 +301,15 @@ class TheSubRoleTakesOverAtThirty(_ThreadCase):
         self.assertEqual(resolve_specialized_variant(entity=role, character=self.ysmay), sub_role)
 
 
-class ASignatureFlourishWaitsForThirty(_ThreadCase):
-    def test_a_level_three_flourish_is_locked_at_stored_five_and_open_at_thirty(self) -> None:
-        from world.magic.factories import (
-            CharacterTechniqueFactory,
-            SignatureMotifBonusFactory,
-            TechniqueFactory,
-        )
-        from world.magic.services.technique_personalization import (
-            seed_motif_from_gift_resonance,
-        )
-
+class AThreadPerkWaitsForThirty(_ThreadCase):
+    def test_a_level_thirty_perk_is_not_offered_at_stored_five_and_is_at_thirty(self) -> None:
+        """She types ``threads perks Rime Strand`` before and after the climb to 30."""
         technique = TechniqueFactory(level=3, name="Frost Lash")
         CharacterTechniqueFactory(character=self.sheet, technique=technique)
-        seed_motif_from_gift_resonance(self.sheet, self.resonance)
-        bonus = SignatureMotifBonusFactory(
-            name="Rime Trail", required_resonance=self.resonance, min_crossing_level=30
+        ThreadPerkFactory(
+            name="Rime Trail",
+            target_kind=TargetKind.TECHNIQUE,
+            min_thread_level=30,
         )
         self.her_level_is(3)
         thread = ThreadFactory(
@@ -328,20 +319,15 @@ class ASignatureFlourishWaitsForThirty(_ThreadCase):
             target_technique=technique,
             target_trait=None,
             level=5,
+            name="Rime Strand",
         )
         self.boundaries_paid(thread, 30)
         self.ysmay.threads.invalidate()
-        sign = "signature set technique=Frost Lash bonus=Rime Trail"
 
-        self.assertIn(
-            "That signature bonus requires a deeper thread. Keep imbuing.",
-            self.telnet(self.ysmay, sign),
-        )
+        self.assertNotIn("Rime Trail", self.telnet(self.ysmay, "threads perks Rime Strand"))
 
         self.imbue(thread, imbue_cost(5, 30))
         self.assertEqual(thread.level, 30)
         self.ysmay.threads.invalidate()
 
-        self.assertIn(f"Signature bonus '{bonus.name}' set on", self.telnet(self.ysmay, sign))
-        thread.refresh_from_db()
-        self.assertEqual(thread.signature_bonus, bonus)
+        self.assertIn("Rime Trail", self.telnet(self.ysmay, "threads perks Rime Strand"))

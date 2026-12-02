@@ -5685,3 +5685,522 @@ def seed_abyss_burn_spec(*, username: str) -> AbyssBurnSeed:
         covenant_resonance_name="Fellowship",
         untouched_resonance_name="Wonder",
     )
+
+
+if TYPE_CHECKING:
+    from world.conditions.models import ConditionTemplate
+    from world.magic.models import ThreadPerk
+    from world.traits.models import Trait
+
+
+@dataclass(frozen=True)
+class ThreadPerksSeed:
+    """What `frontend/e2e/evidence/thread-perks-4458.spec.ts` reads back (#4458).
+
+    Three characters of one account, each with a Stamina thread at level 22: the main one
+    (the account's selected character, with the full list of perks and the imbue), one standing
+    in a room where a scene is running (her refund is refused), and one holding a perk and its
+    upgrade (the perk's refund is refused). ``perk_*_id`` are the staff perks the screens list.
+    """
+
+    main_name: str
+    main_roster_entry_id: int
+    main_character_id: int
+    main_thread_id: int
+    #: The perk the main character owns with her own name and description.
+    owned_holding_id: int
+    #: The perk she owns that is inactive for lack of resonance points, and its refund.
+    inactive_holding_id: int
+    perk_small_id: int
+    perk_inactive_id: int
+    perk_capability_id: int
+    perk_upgrade_id: int
+    perk_resonance_three_id: int
+    perk_costly_id: int
+    perk_level_thirty_id: int
+    #: What the imbue panel is given to type: the climb from 22 stops at 30 with this much.
+    imbue_amount: int
+    scene_name: str
+    scene_character_id: int
+    scene_thread_id: int
+    scene_holding_id: int
+    upgrade_name: str
+    upgrade_character_id: int
+    upgrade_thread_id: int
+    upgrade_base_holding_id: int
+    upgrade_holding_id: int
+    staff_username: str
+    staff_password: str
+
+
+#: Invented names for the #4458 evidence run: no game character, trait name or place.
+THREAD_PERKS_MAIN = "Tamsin Vale"
+THREAD_PERKS_SCENE_CHARACTER = "Wren Holloway"
+THREAD_PERKS_UPGRADE_CHARACTER = "Odo Marsh"
+THREAD_PERKS_STAFF = "thread_perks_staff"
+THREAD_PERKS_STAT = "Stamina"
+#: The perk points table the demo's Screen 1 reads: what a thread earns at each level.
+THREAD_PERKS_BASELINES = {0: 0, 1: 2, 2: 4, 10: 14, 20: 28, 22: 30, 29: 40, 30: 50}
+#: The resonance amounts on the main thread: 65, 20 and 15 percent of 100.
+THREAD_PERKS_AMOUNTS = (65, 20, 15)
+#: What the perk of the second resonance costs: value 15 times its one limit's 8 tenths.
+THREAD_PERKS_INACTIVE_COST = 12
+#: The main character's class level, which caps her threads at 30.
+THREAD_PERKS_CLASS_LEVEL = 3
+#: Plus-or-minus clicks the imbue panel's stepper needs: the rest of the climb is already in the
+#: thread's bucket, so a spec presses "+" only this many times.
+THREAD_PERKS_IMBUE_CLICKS = 5
+THREAD_PERKS_DESCRIPTION = (
+    "‹What this perk usually looks like, in two or three sentences that staff write once "
+    "for everybody.›"
+)
+THREAD_PERKS_GUIDANCE = (
+    "‹Guidance for the description: what the perk can and cannot look like, written by "
+    "staff for this perk.›"
+)
+THREAD_PERKS_CUSTOM_NAME = "‹custom name›"
+THREAD_PERKS_CUSTOM_DESCRIPTION = "‹custom description, a paragraph or two›"
+
+
+def _perk_condition(  # noqa: PLR0913 - one condition: its name and each effect it carries
+    name: str,
+    *,
+    check_type: CheckType | None = None,
+    check_amount: int = 0,
+    capability_name: str = "",
+    damage_type_name: str = "",
+    resistance_amount: int = 0,
+) -> ConditionTemplate:
+    """The condition a perk puts on its holder, rebuilt from the rows named here.
+
+    One template per perk (the perk's condition is one-to-one), permanent, with a check
+    modifier, a capability effect and a damage resistance as asked. Rows an earlier run wrote
+    on it are cleared first, so a second run leaves exactly these.
+    """
+    from world.conditions.constants import DurationType  # noqa: PLC0415
+    from world.conditions.factories import (  # noqa: PLC0415
+        CapabilityTypeFactory,
+        ConditionCapabilityEffectFactory,
+        ConditionCategoryFactory,
+        ConditionCheckModifierFactory,
+        ConditionResistanceModifierFactory,
+        ConditionTemplateFactory,
+        DamageTypeFactory,
+    )
+    from world.conditions.models import (  # noqa: PLC0415
+        ConditionCapabilityEffect,
+        ConditionCheckModifier,
+        ConditionResistanceModifier,
+    )
+
+    template = ConditionTemplateFactory(
+        name=name,
+        category=ConditionCategoryFactory(name="Thread perks", is_negative=False),
+        default_duration_type=DurationType.PERMANENT,
+        default_duration_value=0,
+    )
+    ConditionCheckModifier.objects.filter(condition=template).delete()
+    ConditionCapabilityEffect.objects.filter(condition=template).delete()
+    ConditionResistanceModifier.objects.filter(condition=template).delete()
+    if check_type is not None:
+        ConditionCheckModifierFactory(
+            condition=template, check_type=check_type, modifier_value=check_amount
+        )
+    if capability_name:
+        ConditionCapabilityEffectFactory(
+            condition=template, capability=CapabilityTypeFactory(name=capability_name), value=1
+        )
+    if damage_type_name:
+        ConditionResistanceModifierFactory(
+            condition=template,
+            damage_type=DamageTypeFactory(name=damage_type_name),
+            modifier_value=resistance_amount,
+        )
+    return template
+
+
+def _thread_perks_thread(
+    sheet: CharacterSheet,
+    stat: Trait,
+    amounts: tuple[tuple[Resonance, int], ...],
+    *,
+    developed_points: int = 0,
+) -> Thread:
+    """The sheet's Stamina thread at level 22 with no name, holding exactly *amounts*.
+
+    Made once; a later run puts its level, bucket, name and resonance rows back. The leading
+    resonance is the one with the most imbued.
+    """
+    from world.magic.constants import TargetKind  # noqa: PLC0415
+    from world.magic.factories import ThreadFactory, ThreadResonanceFactory  # noqa: PLC0415
+    from world.magic.models import Thread, ThreadResonance  # noqa: PLC0415
+    from world.magic.services.thread_rows import refresh_leading_resonance  # noqa: PLC0415
+
+    thread = Thread.objects.filter(
+        owner=sheet, target_kind=TargetKind.TRAIT, target_trait=stat
+    ).first()
+    if thread is None:
+        thread = ThreadFactory(
+            owner=sheet,
+            resonance=amounts[0][0],
+            target_kind=TargetKind.TRAIT,
+            target_trait=stat,
+            level=22,
+            developed_points=developed_points,
+        )
+    else:
+        thread.level = 22
+        thread.developed_points = developed_points
+        thread.name = ""
+        thread.retired_at = None
+        thread.save(update_fields=["level", "developed_points", "name", "retired_at"])
+    ThreadResonance.objects.filter(thread=thread).exclude(
+        resonance__in=[resonance for resonance, _ in amounts]
+    ).delete()
+    for resonance, amount in amounts:
+        ThreadResonanceFactory(thread=thread, resonance=resonance, amount=amount)
+    refresh_leading_resonance(thread)
+    sheet.character.threads.invalidate()
+    return thread
+
+
+def _thread_perks_catalog(stat: Trait, resonances: dict[str, Resonance]) -> dict[str, ThreadPerk]:
+    """The seven staff perks of the demo's Screen 1, keyed by a short name.
+
+    Every perk fits Stamina threads. Each is written from explicit values and rewritten on a
+    second run, with its condition and, for the second perk, its one limit.
+    """
+    from world.checks.factories import CheckCategoryFactory, CheckTypeFactory  # noqa: PLC0415
+    from world.covenants.constants import FocusPickLimitKind  # noqa: PLC0415
+    from world.magic.constants import TargetKind  # noqa: PLC0415
+    from world.magic.models import ThreadPerk, ThreadPerkLimit  # noqa: PLC0415
+    from world.magic.services.perks import perk_cost  # noqa: PLC0415
+
+    check = CheckTypeFactory(name="‹check type›", category=CheckCategoryFactory(name="Magic"))
+
+    def perk(  # noqa: PLR0913 - one catalog row: its name, worth, level, text and effects
+        name: str,
+        *,
+        value: int,
+        min_level: int,
+        described: bool = True,
+        condition: ConditionTemplate | None = None,
+        resonance: Resonance | None = None,
+        needs_points: int = 0,
+        requires: ThreadPerk | None = None,
+    ) -> ThreadPerk:
+        row, _ = ThreadPerk.objects.update_or_create(
+            name=name,
+            defaults={
+                "description": THREAD_PERKS_DESCRIPTION if described else "",
+                "description_guidance": THREAD_PERKS_GUIDANCE,
+                "target_kind": TargetKind.TRAIT,
+                "target_trait": stat,
+                "min_thread_level": min_level,
+                "value": value,
+                "resonance": resonance,
+                "required_resonance_points": needs_points,
+                "requires": requires,
+                "condition_template": condition,
+            },
+        )
+        return row
+
+    small = perk(
+        "‹small Stamina perk›",
+        value=1,
+        min_level=1,
+        condition=_perk_condition(
+            "‹condition for small Stamina perk›", check_type=check, check_amount=2
+        ),
+    )
+    inactive = perk(
+        "‹perk of resonance two›",
+        value=15,
+        min_level=10,
+        resonance=resonances["two"],
+        needs_points=8,
+        condition=_perk_condition("‹condition for this perk›", check_type=check, check_amount=4),
+    )
+    ThreadPerkLimit.objects.filter(perk=inactive).exclude(kind=FocusPickLimitKind.SETTING).delete()
+    ThreadPerkLimit.objects.update_or_create(
+        perk=inactive,
+        kind=FocusPickLimitKind.SETTING,
+        defaults={
+            "frequency_tenths": 8,
+            "reduction": 0,
+            "description": "‹limit description›",
+        },
+    )
+    # The levels of the next four put them in the order the demo draws them (the list sorts by
+    # level, then name); they are all open to a level 22 thread.
+    capability = perk(
+        "‹capability perk›",
+        value=6,
+        min_level=2,
+        resonance=resonances["one"],
+        condition=_perk_condition(
+            "‹condition for capability perk›",
+            capability_name="‹capability›",
+            damage_type_name="‹damage type›",
+            resistance_amount=3,
+        ),
+    )
+    upgrade = perk(
+        "‹better small Stamina perk›",
+        value=3,
+        min_level=3,
+        described=False,
+        requires=small,
+        condition=_perk_condition(
+            "‹condition for better small Stamina perk›",
+            check_type=check,
+            check_amount=3,
+        ),
+    )
+    third = perk(
+        "‹perk of resonance three›",
+        value=5,
+        min_level=4,
+        described=False,
+        resonance=resonances["three"],
+        needs_points=10,
+        condition=_perk_condition(
+            "‹condition for perk of resonance three›", check_type=check, check_amount=3
+        ),
+    )
+    costly = perk("‹costly perk›", value=20, min_level=5, described=False)
+    thirty = perk("‹level 30 perk›", value=4, min_level=30)
+    if perk_cost(inactive) != THREAD_PERKS_INACTIVE_COST:
+        msg = f"{inactive.name} costs {perk_cost(inactive)}, not {THREAD_PERKS_INACTIVE_COST}."
+        raise RuntimeError(msg)
+    return {
+        "small": small,
+        "inactive": inactive,
+        "capability": capability,
+        "upgrade": upgrade,
+        "third": third,
+        "costly": costly,
+        "thirty": thirty,
+    }
+
+
+def _thread_perks_imbue_state(sheet: CharacterSheet, thread: Thread, resonance: Resonance) -> int:
+    """What the web imbue from 22 needs, and the amount the spec types to climb to 30 and stop.
+
+    The Rite of Imbuing is known, the level 30 boundary is unlocked, the character's Stamina
+    allows 30 (so does her class level 3), she holds plenty of the paying resonance and has
+    action points. The thread's bucket already holds all of the climb but
+    ``THREAD_PERKS_IMBUE_CLICKS`` points, so the stepper needs few clicks. Returns that amount.
+    """
+    from world.action_points.models import ActionPointPool  # noqa: PLC0415
+    from world.magic.constants import TargetKind  # noqa: PLC0415
+    from world.magic.factories import ImbuingRitualFactory  # noqa: PLC0415
+    from world.magic.models import (  # noqa: PLC0415
+        CharacterResonance,
+        PendingRitualEffect,
+        ThreadLevelUnlock,
+    )
+    from world.magic.services.aura import ensure_aura  # noqa: PLC0415
+    from world.magic.services.threads import get_imbue_cost_multiplier  # noqa: PLC0415
+    from world.progression.services.dev_cost import dp_cost_for_step  # noqa: PLC0415
+
+    ensure_aura(sheet)
+    PendingRitualEffect.objects.filter(character=sheet).delete()
+    ImbuingRitualFactory()
+    ThreadLevelUnlock.objects.get_or_create(
+        thread=thread, unlocked_level=30, defaults={"xp_spent": 0}
+    )
+    CharacterResonance.objects.update_or_create(
+        character_sheet=sheet,
+        resonance=resonance,
+        defaults={"balance": 500, "lifetime_earned": 500},
+    )
+    pool = ActionPointPool.get_or_create_for_character(sheet.character)
+    pool.current = pool.maximum
+    pool.save(update_fields=["current"])
+    multiplier = get_imbue_cost_multiplier(TargetKind.TRAIT)
+    needed = sum(dp_cost_for_step(level) * multiplier for level in range(22, 30))
+    amount = min(THREAD_PERKS_IMBUE_CLICKS, needed)
+    thread.developed_points = needed - amount
+    thread.save(update_fields=["developed_points"])
+    return amount
+
+
+def seed_thread_perks_spec(*, username: str) -> ThreadPerksSeed:  # noqa: PLR0915
+    """The thread perk screens' state for *username*: three characters and seven perks.
+
+    Run it again before every run of the evidence spec: each run deletes the perks the three
+    characters hold and writes them again, resets the three threads (level, bucket, resonance
+    rows) and the action points, and rewrites the perk points table and the refund cost.
+
+    *username* plays "Tamsin Vale" (class level 3, the account's selected character) with a
+    Stamina thread at level 22: 30 perk points earned, 13 spent (her first perk for 1, a perk
+    of the second resonance for 12) and 17 free. Her thread holds 65, 20 and 15 of three
+    resonances, which are 19, 6 and 4 of its points, so the perk of the second resonance
+    (needing 8) is inactive, and the perk of the third (needing 10) is listed without a buy.
+    "Wren Holloway" stands in a room where a scene is running and holds the first perk; "Odo
+    Marsh" is in no scene and holds the first perk and its upgrade. A staff superuser account
+    with a fresh password reads the admin pages.
+    """
+    from django.db import transaction  # noqa: PLC0415
+    from evennia.accounts.models import AccountDB  # noqa: PLC0415
+
+    from evennia_extensions.models import PlayerData  # noqa: PLC0415
+    from world.action_points.models import ActionPointPool  # noqa: PLC0415
+    from world.checks.constants import ModifierLane  # noqa: PLC0415
+    from world.checks.modifier_models import ModifierLevelBaseline  # noqa: PLC0415
+    from world.classes.factories import CharacterClassLevelFactory  # noqa: PLC0415
+    from world.classes.models import CharacterClassLevel  # noqa: PLC0415
+    from world.conditions.models import ConditionInstance  # noqa: PLC0415
+    from world.magic.factories import ThreadPerkHoldingFactory  # noqa: PLC0415
+    from world.magic.models import (  # noqa: PLC0415
+        CharacterResonance,
+        Resonance,
+        ThreadPerkConfig,
+        ThreadPerkHolding,
+    )
+    from world.magic.services.perks import sync_thread_perks  # noqa: PLC0415
+    from world.roster.services.selection import set_selected_entry  # noqa: PLC0415
+    from world.traits.models import CharacterTraitValue, Trait, TraitType  # noqa: PLC0415
+
+    with transaction.atomic():
+        account = AccountDB.objects.get(username=username)
+        _, staff_password = _attested_privileged_account(THREAD_PERKS_STAFF, staff=True)
+
+        for level, baseline in THREAD_PERKS_BASELINES.items():
+            ModifierLevelBaseline.objects.update_or_create(
+                lane=ModifierLane.THREAD_PERK_POINTS, level=level, defaults={"baseline": baseline}
+            )
+        ModifierLevelBaseline.objects.filter(lane=ModifierLane.THREAD_PERK_POINTS).exclude(
+            level__in=list(THREAD_PERKS_BASELINES)
+        ).delete()
+        ThreadPerkConfig.objects.update_or_create(pk=1, defaults={"refund_ap_cost": 1})
+
+        celestial, primal, abyssal = _canonical_affinities()
+        resonances = {
+            key: Resonance.objects.update_or_create(
+                name=f"‹resonance {key}›", defaults={"affinity": affinity}
+            )[0]
+            for key, affinity in (("one", primal), ("two", celestial), ("three", abyssal))
+        }
+        stat, _ = Trait.objects.get_or_create(
+            name=THREAD_PERKS_STAT,
+            defaults={"trait_type": TraitType.STAT, "description": "Endurance."},
+        )
+        perks = _thread_perks_catalog(stat, resonances)
+
+        main_room = _attested_room("The Quiet Loft")
+        scene_room = _attested_room("The Lamplit Hall")
+        upgrade_room = _attested_room("The Cold Cellar")
+        main = _played_character(account, THREAD_PERKS_MAIN, main_room)
+        scene_tenure = _played_character(account, THREAD_PERKS_SCENE_CHARACTER, scene_room)
+        upgrade_tenure = _played_character(account, THREAD_PERKS_UPGRADE_CHARACTER, upgrade_room)
+        scene = _attested_scene(
+            scene_room, ((account, False, True),), name="Supper in the Lamplit Hall"
+        )
+        sheets = [t.roster_entry.character_sheet for t in (main, scene_tenure, upgrade_tenure)]
+        main_sheet, scene_sheet, upgrade_sheet = sheets
+
+        # Clear what an earlier run left: the held perks and the conditions they put on each.
+        templates = [row.condition_template for row in perks.values() if row.condition_template]
+        ConditionInstance.objects.filter(
+            target__in=[sheet.character for sheet in sheets], condition__in=templates
+        ).delete()
+        ThreadPerkHolding.objects.filter(thread__owner__in=sheets).delete()
+        for sheet in sheets:
+            sheet.character.conditions.invalidate()
+            pool = ActionPointPool.get_or_create_for_character(sheet.character)
+            pool.current = pool.maximum
+            pool.save(update_fields=["current"])
+
+        existing_class_level = CharacterClassLevel.objects.filter(
+            character=main_sheet, is_primary=True
+        ).first()
+        if existing_class_level is None:
+            CharacterClassLevelFactory(
+                character=main_sheet, level=THREAD_PERKS_CLASS_LEVEL, is_primary=True
+            )
+        elif existing_class_level.level != THREAD_PERKS_CLASS_LEVEL:
+            existing_class_level.level = THREAD_PERKS_CLASS_LEVEL
+            existing_class_level.save(update_fields=["level"])
+        CharacterTraitValue.objects.update_or_create(
+            character=main_sheet, trait=stat, defaults={"value": 50}
+        )
+        for resonance in resonances.values():
+            CharacterResonance.objects.update_or_create(
+                character_sheet=main_sheet,
+                resonance=resonance,
+                defaults={"balance": 500, "lifetime_earned": 500},
+            )
+
+        main_thread = _thread_perks_thread(
+            main_sheet,
+            stat,
+            tuple(zip(resonances.values(), THREAD_PERKS_AMOUNTS, strict=True)),
+        )
+        imbue_amount = _thread_perks_imbue_state(main_sheet, main_thread, resonances["one"])
+        owned = ThreadPerkHoldingFactory(
+            thread=main_thread,
+            perk=perks["small"],
+            custom_name=THREAD_PERKS_CUSTOM_NAME,
+            custom_description=THREAD_PERKS_CUSTOM_DESCRIPTION,
+            points_spent=1,
+        )
+        inactive = ThreadPerkHoldingFactory(
+            thread=main_thread,
+            perk=perks["inactive"],
+            custom_name="‹second custom name›",
+            points_spent=12,
+        )
+
+        lead = ((resonances["one"], 100),)
+        scene_thread = _thread_perks_thread(scene_sheet, stat, lead)
+        scene_holding = ThreadPerkHoldingFactory(
+            thread=scene_thread,
+            perk=perks["small"],
+            custom_name=THREAD_PERKS_CUSTOM_NAME,
+            points_spent=1,
+        )
+        upgrade_name = "‹name of the upgrade›"
+        upgrade_thread = _thread_perks_thread(upgrade_sheet, stat, lead)
+        base_holding = ThreadPerkHoldingFactory(
+            thread=upgrade_thread,
+            perk=perks["small"],
+            custom_name=THREAD_PERKS_CUSTOM_NAME,
+            points_spent=1,
+        )
+        upgrade_holding = ThreadPerkHoldingFactory(
+            thread=upgrade_thread, perk=perks["upgrade"], custom_name=upgrade_name, points_spent=3
+        )
+        for sheet in sheets:
+            sync_thread_perks(sheet)
+        set_selected_entry(PlayerData.objects.get(account=account), main.roster_entry)
+
+    return ThreadPerksSeed(
+        main_name=THREAD_PERKS_MAIN,
+        main_roster_entry_id=main.roster_entry.pk,
+        main_character_id=main_sheet.pk,
+        main_thread_id=main_thread.pk,
+        owned_holding_id=owned.pk,
+        inactive_holding_id=inactive.pk,
+        perk_small_id=perks["small"].pk,
+        perk_inactive_id=perks["inactive"].pk,
+        perk_capability_id=perks["capability"].pk,
+        perk_upgrade_id=perks["upgrade"].pk,
+        perk_resonance_three_id=perks["third"].pk,
+        perk_costly_id=perks["costly"].pk,
+        perk_level_thirty_id=perks["thirty"].pk,
+        imbue_amount=imbue_amount,
+        scene_name=scene.name,
+        scene_character_id=scene_sheet.pk,
+        scene_thread_id=scene_thread.pk,
+        scene_holding_id=scene_holding.pk,
+        upgrade_name=upgrade_name,
+        upgrade_character_id=upgrade_sheet.pk,
+        upgrade_thread_id=upgrade_thread.pk,
+        upgrade_base_holding_id=base_holding.pk,
+        upgrade_holding_id=upgrade_holding.pk,
+        staff_username=THREAD_PERKS_STAFF,
+        staff_password=staff_password,
+    )

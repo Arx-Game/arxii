@@ -6579,7 +6579,7 @@ paths:
         Empty list until the draft has both a selected tradition and a selected path.
         Delegates availability resolution to ``world.magic.services.cg_catalog
         .get_gift_options`` — a gift with zero combined (path pool ∪ tradition
-        signature) techniques for this path is excluded.
+        grant) techniques for this path is excluded.
       parameters:
       - in: query
         name: draft_id
@@ -6610,7 +6610,7 @@ paths:
         Empty list until the draft has both a selected tradition and a selected path.
         Delegates availability resolution to ``world.magic.services.cg_catalog
         .get_gift_options`` — a gift with zero combined (path pool ∪ tradition
-        signature) techniques for this path is excluded.
+        grant) techniques for this path is excluded.
       parameters:
       - in: path
         name: id
@@ -7043,7 +7043,7 @@ paths:
     get:
       operationId: character_creation_technique_options_list
       description: |-
-        List technique options (pool U signature) for a draft's (path, gift, tradition)
+        List technique options (pool U tradition grant) for a draft's (path, gift, tradition)
         pick during CG (#2426).
 
         Query params:
@@ -7080,7 +7080,7 @@ paths:
     get:
       operationId: character_creation_technique_options_retrieve
       description: |-
-        List technique options (pool U signature) for a draft's (path, gift, tradition)
+        List technique options (pool U tradition grant) for a draft's (path, gift, tradition)
         pick during CG (#2426).
 
         Query params:
@@ -12711,54 +12711,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CharacterCovenantRole'
-          description: ''
-  /api/covenants/character-roles/reswear-options/:
-    get:
-      operationId: covenants_character_roles_reswear_options_retrieve
-      description: |-
-        GET /api/covenants/character-roles/reswear-options/?character_sheet=<id>
-
-        The Rite of Re-swearing for the sheet's Change picks dialog (#4940): the rite's
-        id, its action point and anima costs, the components it asks for, and the
-        character's carried items that pay them. Read-only and self-only, the same
-        ``MayPlayCatalogSheet`` rule as ``vow-picks``. Performing goes through
-        ``POST /api/magic/rituals/perform/`` with ``kwargs: {old_pick_id, new_pick_id,
-        covenant_id}`` and ``components: component_ids``.
-      tags:
-      - covenants
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ReswearOptions'
-          description: ''
-  /api/covenants/character-roles/vow-picks/:
-    get:
-      operationId: covenants_character_roles_vow_picks_list
-      description: |-
-        GET /api/covenants/character-roles/vow-picks/?character_sheet=<id>
-
-        Every focus pick each of the character's primary vows offers, by level, with
-        the chosen ones marked and the locked ones saying why (#4929). Read-only and
-        self-only: a player reads only a character they play now; staff read any.
-        Choosing goes through the action dispatch (``choose_vow_focus_pick``). Who may
-        read is ``MayPlayCatalogSheet`` (a 400 for a malformed id, a 404 for a sheet the
-        requester may not play).
-      tags:
-      - covenants
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/VowPickCatalog'
           description: ''
   /api/covenants/covenants/:
     get:
@@ -23581,87 +23533,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/ConsequencePoolDetail'
           description: ''
-  /api/magic/crossing/pending/:
-    get:
-      operationId: magic_crossing_pending_list
-      description: |-
-        Read-only inbox of pending crossing offers (#1989).
-
-        GET /api/magic/crossing/pending/
-        GET /api/magic/crossing/pending/{id}/
-      parameters:
-      - name: page
-        required: false
-        in: query
-        description: A page number within the paginated result set.
-        schema:
-          type: integer
-      - name: page_size
-        required: false
-        in: query
-        description: Number of results to return per page.
-        schema:
-          type: integer
-      tags:
-      - magic
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PaginatedPendingCrossingOfferList'
-          description: ''
-  /api/magic/crossing/pending/{id}/:
-    get:
-      operationId: magic_crossing_pending_retrieve
-      description: |-
-        Read-only inbox of pending crossing offers (#1989).
-
-        GET /api/magic/crossing/pending/
-        GET /api/magic/crossing/pending/{id}/
-      parameters:
-      - in: path
-        name: id
-        schema:
-          type: integer
-        required: true
-      tags:
-      - magic
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PendingCrossingOffer'
-          description: ''
-  /api/magic/crossing/respond/:
-    post:
-      operationId: magic_crossing_respond_create
-      description: |-
-        Pick an option for a pending crossing offer (#1989).
-
-        POST /api/magic/crossing/respond/  {offer_id, option_id}
-      tags:
-      - magic
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CrossingRespondRequest'
-        required: true
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CrossingResult'
-          description: ''
   /api/magic/dramatic-moment-tags/:
     get:
       operationId: magic_dramatic_moment_tags_list
@@ -26002,57 +25873,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/SettlingRiteResult'
           description: ''
-  /api/magic/signatures/:
-    get:
-      operationId: magic_signatures_retrieve
-      description: |-
-        List available bonuses and set/clear the signature bonus on a Thread.
-
-        ``list`` runs :class:`SignatureListAction`. ``set``/``clear`` resolve the
-        ``Thread`` (scoped to the actor's own threads) and, for ``set``, the
-        ``SignatureMotifBonus`` catalog row, then dispatch
-        :class:`SignatureSetAction` / :class:`SignatureClearAction`.
-      tags:
-      - magic
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          description: No response body
-  /api/magic/signatures/clear/:
-    post:
-      operationId: magic_signatures_clear_create
-      description: |-
-        List available bonuses and set/clear the signature bonus on a Thread.
-
-        ``list`` runs :class:`SignatureListAction`. ``set``/``clear`` resolve the
-        ``Thread`` (scoped to the actor's own threads) and, for ``set``, the
-        ``SignatureMotifBonus`` catalog row, then dispatch
-        :class:`SignatureSetAction` / :class:`SignatureClearAction`.
-      tags:
-      - magic
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          description: No response body
-  /api/magic/signatures/set/:
-    post:
-      operationId: magic_signatures_set_create
-      description: |-
-        List available bonuses and set/clear the signature bonus on a Thread.
-
-        ``list`` runs :class:`SignatureListAction`. ``set``/``clear`` resolve the
-        ``Thread`` (scoped to the actor's own threads) and, for ``set``, the
-        ``SignatureMotifBonus`` catalog row, then dispatch
-        :class:`SignatureSetAction` / :class:`SignatureClearAction`.
-      tags:
-      - magic
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          description: No response body
   /api/magic/sineating-options/:
     get:
       operationId: magic_sineating_options_list
@@ -26867,6 +26687,173 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ThreadHubSummary'
+          description: ''
+  /api/magic/thread-perks/:
+    get:
+      operationId: magic_thread_perks_list
+      description: |-
+        A thread's perk screen and the three things a player does on it (#4458).
+
+        ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``, the
+        character's own thread). ``held`` reads every held perk across one character's live threads
+        (``?character_sheet=<id>``, owner only). ``buy``, ``refund`` and ``rename`` dispatch the
+        thread perk actions, and a refusal is a 400 carrying the error's own line.
+
+        Neither read is paginated: ``list`` answers one object about one thread, and ``held`` answers
+        the whole sheet at once in a constant number of queries. The acting character is the
+        ``X-Character-ID`` header's character, else the account's puppet.
+      parameters:
+      - in: query
+        name: thread
+        schema:
+          type: number
+        required: true
+      tags:
+      - magic
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ThreadPerkList'
+          description: ''
+  /api/magic/thread-perks/{id}/refund/:
+    post:
+      operationId: magic_thread_perks_refund_create
+      description: |-
+        A thread's perk screen and the three things a player does on it (#4458).
+
+        ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``, the
+        character's own thread). ``held`` reads every held perk across one character's live threads
+        (``?character_sheet=<id>``, owner only). ``buy``, ``refund`` and ``rename`` dispatch the
+        thread perk actions, and a refusal is a 400 carrying the error's own line.
+
+        Neither read is paginated: ``list`` answers one object about one thread, and ``held`` answers
+        the whole sheet at once in a constant number of queries. The acting character is the
+        ``X-Character-ID`` header's character, else the account's puppet.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this thread.
+        required: true
+      tags:
+      - magic
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/magic/thread-perks/{id}/rename/:
+    post:
+      operationId: magic_thread_perks_rename_create
+      description: |-
+        A thread's perk screen and the three things a player does on it (#4458).
+
+        ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``, the
+        character's own thread). ``held`` reads every held perk across one character's live threads
+        (``?character_sheet=<id>``, owner only). ``buy``, ``refund`` and ``rename`` dispatch the
+        thread perk actions, and a refusal is a 400 carrying the error's own line.
+
+        Neither read is paginated: ``list`` answers one object about one thread, and ``held`` answers
+        the whole sheet at once in a constant number of queries. The acting character is the
+        ``X-Character-ID`` header's character, else the account's puppet.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this thread.
+        required: true
+      tags:
+      - magic
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ThreadPerkRenameRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/magic/thread-perks/buy/:
+    post:
+      operationId: magic_thread_perks_buy_create
+      description: |-
+        A thread's perk screen and the three things a player does on it (#4458).
+
+        ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``, the
+        character's own thread). ``held`` reads every held perk across one character's live threads
+        (``?character_sheet=<id>``, owner only). ``buy``, ``refund`` and ``rename`` dispatch the
+        thread perk actions, and a refusal is a 400 carrying the error's own line.
+
+        Neither read is paginated: ``list`` answers one object about one thread, and ``held`` answers
+        the whole sheet at once in a constant number of queries. The acting character is the
+        ``X-Character-ID`` header's character, else the account's puppet.
+      tags:
+      - magic
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ThreadPerkBuyRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/magic/thread-perks/held/:
+    get:
+      operationId: magic_thread_perks_held_list
+      description: |-
+        A thread's perk screen and the three things a player does on it (#4458).
+
+        ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``, the
+        character's own thread). ``held`` reads every held perk across one character's live threads
+        (``?character_sheet=<id>``, owner only). ``buy``, ``refund`` and ``rename`` dispatch the
+        thread perk actions, and a refusal is a 400 carrying the error's own line.
+
+        Neither read is paginated: ``list`` answers one object about one thread, and ``held`` answers
+        the whole sheet at once in a constant number of queries. The acting character is the
+        ``X-Character-ID`` header's character, else the account's puppet.
+      parameters:
+      - in: query
+        name: character_sheet
+        schema:
+          type: integer
+        required: true
+      tags:
+      - magic
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/HeldThreadPerks'
           description: ''
   /api/magic/thread-pull-preview/:
     post:
@@ -49229,6 +49216,94 @@ components:
       - soulfray_warning
       - technique_id
       - technique_name
+    AvailableThreadPerk:
+      type: object
+      description: |-
+        One perk a thread is offered: its cost, what stands in the way and any kept text.
+
+        ``refunded_custom_name`` and ``refunded_custom_description`` are what the player wrote the
+        last time this thread held the perk, so buying it again can bring the text back.
+        ``blocked_reason`` is the line a buy would refuse with when her Motif lacks the perk's facet
+        or the thread is not her primary vow, and empty otherwise. ``effects`` are the perk's effect
+        lines.
+      properties:
+        perk_id:
+          type: integer
+          readOnly: true
+        staff_name:
+          type: string
+          readOnly: true
+        staff_description:
+          type: string
+          readOnly: true
+        description_guidance:
+          type: string
+          readOnly: true
+        resonance:
+          allOf:
+          - $ref: '#/components/schemas/PerkTag'
+          nullable: true
+          readOnly: true
+        affinity:
+          allOf:
+          - $ref: '#/components/schemas/PerkTag'
+          nullable: true
+          readOnly: true
+        cost:
+          type: integer
+          readOnly: true
+        can_buy:
+          type: boolean
+          readOnly: true
+        blocked_reason:
+          type: string
+          readOnly: true
+        effects:
+          type: array
+          items:
+            type: string
+          readOnly: true
+        points_short:
+          type: integer
+          readOnly: true
+        resonance_points_needed:
+          type: integer
+          readOnly: true
+        resonance_points_have:
+          type: integer
+          readOnly: true
+        requires_name:
+          type: string
+          description: 'The required perk under the name its holder reads: hers when
+            held, else staff''s.'
+          readOnly: true
+        requires_held:
+          type: boolean
+          readOnly: true
+        refunded_custom_name:
+          type: string
+          readOnly: true
+        refunded_custom_description:
+          type: string
+          readOnly: true
+      required:
+      - affinity
+      - blocked_reason
+      - can_buy
+      - cost
+      - description_guidance
+      - effects
+      - perk_id
+      - points_short
+      - refunded_custom_description
+      - refunded_custom_name
+      - requires_held
+      - requires_name
+      - resonance
+      - resonance_points_have
+      - resonance_points_needed
+      - staff_description
+      - staff_name
     AwarenessEnum:
       enum:
       - private
@@ -52137,10 +52212,10 @@ components:
     CGPersonalizationOption:
       type: object
       description: |-
-        One flourish, form or price a CG pick can take (#4099). All text is authored.
+        One perk, form or price a CG pick can take (#4099). All text is authored.
 
         ``consumes`` / ``inflicts`` are a price's real cost (always empty / null for a
-        flourish or a form), so a player sees what a price spends before choosing it.
+        perk or a form), so a player sees what a price spends before choosing it.
       properties:
         id:
           type: integer
@@ -56603,14 +56678,14 @@ components:
           type: string
           nullable: true
           description: |-
-            For a held nudge, which part of the cast offers it: technique, signature or vow
-            (``NudgeSource``, #5347). None for a condition that is not waiting for an answer.
+            For a held nudge, which part of the cast offers it: technique, thread perk or vow
+            perk (``NudgeSource``, #5347). None for a condition that is not waiting for an answer.
           readOnly: true
         nudge_source_name:
           type: string
           nullable: true
           description: |-
-            For a held nudge, the signature's or vow perk's name ("" for the technique itself).
+            For a held nudge, the thread perk's or vow perk's name ("" for the technique itself).
             None for a condition that is not waiting for an answer (#5347).
           readOnly: true
         can_break_free:
@@ -58104,31 +58179,6 @@ components:
       - thread_id
       - unlocked_level
       - xp_spent
-    CrossingRespondRequest:
-      type: object
-      description: Request shape for the player's crossing option pick.
-      properties:
-        offer_id:
-          type: integer
-        option_id:
-          type: integer
-      required:
-      - offer_id
-      - option_id
-    CrossingResult:
-      type: object
-      description: Read serializer for CrossingResult (crossing.py dataclass).
-      properties:
-        option_name:
-          type: string
-        effect_kind:
-          type: string
-        crossing_level:
-          type: integer
-      required:
-      - crossing_level
-      - effect_kind
-      - option_name
     CrossoverInvite:
       type: object
       description: Read serializer for CrossoverInvite records (#2002).
@@ -66155,6 +66205,30 @@ components:
       required:
       - holder_names
       - position_id
+    HeldThreadPerks:
+      type: object
+      description: Every held perk on one live thread, for the character sheet's read-only
+        list.
+      properties:
+        thread_id:
+          type: integer
+          readOnly: true
+        thread_name:
+          type: string
+          readOnly: true
+        target_kind:
+          type: string
+          readOnly: true
+        owned:
+          type: array
+          items:
+            $ref: '#/components/schemas/OwnedThreadPerk'
+          readOnly: true
+      required:
+      - owned
+      - target_kind
+      - thread_id
+      - thread_name
     HelpEntryDetail:
       type: object
       description: One entry with its main text, the text telnet ``help`` prints.
@@ -77121,6 +77195,85 @@ components:
       - being_name
       - id
       - owed_favor
+    OwnedThreadPerk:
+      type: object
+      description: |-
+        One perk a thread holds: staff's text beside the player's own, and whether it works.
+
+        ``display_name`` and ``display_description`` are her own text, else the text she wrote for
+        the perk this one upgrades, else staff's. ``effects`` are the perk's effect lines.
+      properties:
+        holding_id:
+          type: integer
+          readOnly: true
+        perk_id:
+          type: integer
+          readOnly: true
+        staff_name:
+          type: string
+          readOnly: true
+        staff_description:
+          type: string
+          readOnly: true
+        description_guidance:
+          type: string
+          readOnly: true
+        custom_name:
+          type: string
+          readOnly: true
+        custom_description:
+          type: string
+          readOnly: true
+        display_name:
+          type: string
+          readOnly: true
+        display_description:
+          type: string
+          readOnly: true
+        resonance:
+          allOf:
+          - $ref: '#/components/schemas/PerkTag'
+          nullable: true
+          readOnly: true
+        affinity:
+          allOf:
+          - $ref: '#/components/schemas/PerkTag'
+          nullable: true
+          readOnly: true
+        effects:
+          type: array
+          items:
+            type: string
+          readOnly: true
+        points_spent:
+          type: integer
+          readOnly: true
+        active:
+          type: boolean
+          readOnly: true
+        inactive_reason:
+          type: string
+          readOnly: true
+        requires_name:
+          type: string
+          readOnly: true
+      required:
+      - active
+      - affinity
+      - custom_description
+      - custom_name
+      - description_guidance
+      - display_description
+      - display_name
+      - effects
+      - holding_id
+      - inactive_reason
+      - perk_id
+      - points_spent
+      - requires_name
+      - resonance
+      - staff_description
+      - staff_name
     OwnerModeEnum:
       enum:
       - PERSONAL
@@ -80856,29 +81009,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PendingAudereOffer'
-    PaginatedPendingCrossingOfferList:
-      type: object
-      required:
-      - count
-      - results
-      properties:
-        count:
-          type: integer
-          example: 123
-        next:
-          type: string
-          nullable: true
-          format: uri
-          example: http://api.example.org/accounts/?page=4
-        previous:
-          type: string
-          nullable: true
-          format: uri
-          example: http://api.example.org/accounts/?page=2
-        results:
-          type: array
-          items:
-            $ref: '#/components/schemas/PendingCrossingOffer'
     PaginatedPendingEntryFlourishOfferList:
       type: object
       required:
@@ -87635,41 +87765,6 @@ components:
       - reveal_framing_text
       - soulfray_stage_order
       - stages_lowered_by_control
-    PendingCrossingOffer:
-      type: object
-      description: Serializer for a pending crossing offer + nested options.
-      properties:
-        id:
-          type: integer
-          readOnly: true
-        thread:
-          type: integer
-        crossing_level:
-          type: integer
-          maximum: 32767
-          minimum: 0
-          description: PathStage crossing level (3, 6, 11, 16, 21).
-        created_at:
-          type: string
-          format: date-time
-          readOnly: true
-        target_kind:
-          type: string
-          readOnly: true
-        resonance_name:
-          type: string
-          readOnly: true
-        options:
-          type: string
-          readOnly: true
-      required:
-      - created_at
-      - crossing_level
-      - id
-      - options
-      - resonance_name
-      - target_kind
-      - thread
     PendingEntryFlourishOffer:
       type: object
       description: Player-facing view of a pending entry-flourish offer (#1140). Read-only.
@@ -87871,6 +87966,37 @@ components:
       required:
       - beat_id
       - treasured_subject_ids
+    PerkPoints:
+      type: object
+      description: 'A thread''s perk points: earned from its level, spent on held
+        perks, and what is free.'
+      properties:
+        earned:
+          type: integer
+          readOnly: true
+        spent:
+          type: integer
+          readOnly: true
+        free:
+          type: integer
+          readOnly: true
+      required:
+      - earned
+      - free
+      - spent
+    PerkTag:
+      type: object
+      description: 'A resonance or an affinity shown as a chip: its id and its name.'
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+      required:
+      - id
+      - name
     PermitEligibilityEnum:
       enum:
       - open
@@ -92661,45 +92787,6 @@ components:
       - id
       - name
       - power_bonus
-    ReswearOptions:
-      type: object
-      description: |-
-        The Rite of Re-swearing and its costs, for the sheet's dialog (#4940). Read-only.
-
-        ``ritual_id`` is null while no rite is authored (``unavailable_reason`` says so);
-        ``component_ids`` are the carried items that pay the rite's components, to send with
-        the perform.
-      properties:
-        ritual_id:
-          type: integer
-          readOnly: true
-          nullable: true
-        ap_cost:
-          type: integer
-          readOnly: true
-        anima_cost:
-          type: integer
-          readOnly: true
-        components:
-          type: array
-          items:
-            type: string
-          readOnly: true
-        component_ids:
-          type: array
-          items:
-            type: integer
-          readOnly: true
-        unavailable_reason:
-          type: string
-          readOnly: true
-      required:
-      - anima_cost
-      - ap_cost
-      - component_ids
-      - components
-      - ritual_id
-      - unavailable_reason
     RewardGroupRuleEnum:
       enum:
       - all_equal
@@ -102160,6 +102247,73 @@ components:
       required:
       - options
       - thread_id
+    ThreadPerkBuyRequest:
+      type: object
+      description: |-
+        The body of a buy: the thread, the perk and the player's own text for it.
+
+        The thread and the perk are named by id. The action refuses a thread that is not the
+        character's own, and a perk the thread is not offered, with the same line.
+      properties:
+        custom_name:
+          type: string
+          default: ''
+          maxLength: 80
+        custom_description:
+          type: string
+          default: ''
+          maxLength: 2000
+        thread:
+          type: integer
+          minimum: 1
+        perk:
+          type: integer
+          minimum: 1
+      required:
+      - perk
+      - thread
+    ThreadPerkList:
+      type: object
+      description: |-
+        One thread's perk screen: its points, the perks it holds and the perks it is offered.
+
+        ``refund_ap_cost`` is the action points one refund costs; 0 means it costs none.
+      properties:
+        points:
+          allOf:
+          - $ref: '#/components/schemas/PerkPoints'
+          readOnly: true
+        refund_ap_cost:
+          type: integer
+          readOnly: true
+        owned:
+          type: array
+          items:
+            $ref: '#/components/schemas/OwnedThreadPerk'
+          readOnly: true
+        available:
+          type: array
+          items:
+            $ref: '#/components/schemas/AvailableThreadPerk'
+          readOnly: true
+      required:
+      - available
+      - owned
+      - points
+      - refund_ap_cost
+    ThreadPerkRenameRequest:
+      type: object
+      description: 'The body of a rename: the player''s own name and description for
+        a held perk.'
+      properties:
+        custom_name:
+          type: string
+          default: ''
+          maxLength: 80
+        custom_description:
+          type: string
+          default: ''
+          maxLength: 2000
     ThreadPullPreviewRequestRequest:
       type: object
       description: |-
@@ -104902,123 +105056,6 @@ components:
       - object_name
       - position_id
       - position_name
-    VowPickCatalog:
-      type: object
-      description: Every focus pick one primary vow offers its holder, by level (#4929).
-        Read-only.
-      properties:
-        membership_id:
-          type: integer
-          readOnly: true
-        covenant_id:
-          type: integer
-          readOnly: true
-        covenant:
-          type: string
-          readOnly: true
-        vow:
-          type: string
-          readOnly: true
-        vow_level:
-          type: integer
-          readOnly: true
-        vows:
-          type: array
-          items:
-            type: string
-          readOnly: true
-        levels:
-          type: array
-          items:
-            $ref: '#/components/schemas/VowPickLevel'
-          readOnly: true
-      required:
-      - covenant
-      - covenant_id
-      - levels
-      - membership_id
-      - vow
-      - vow_level
-      - vows
-    VowPickEntry:
-      type: object
-      description: One focus pick in a vow holder's catalog (#4929). Read-only.
-      properties:
-        id:
-          type: integer
-          readOnly: true
-        vow:
-          type: string
-          readOnly: true
-        name:
-          type: string
-          readOnly: true
-        description:
-          type: string
-          readOnly: true
-        price:
-          type: integer
-          readOnly: true
-        effects:
-          type: array
-          items:
-            type: string
-          readOnly: true
-        limits:
-          type: string
-          readOnly: true
-        chosen:
-          type: boolean
-          readOnly: true
-        locked_reason:
-          type: string
-          readOnly: true
-        choosable:
-          type: boolean
-          readOnly: true
-      required:
-      - choosable
-      - chosen
-      - description
-      - effects
-      - id
-      - limits
-      - locked_reason
-      - name
-      - price
-      - vow
-    VowPickLevel:
-      type: object
-      description: 'One pick level of a vow holder''s catalog: budget, spend, what
-        is left, picks.'
-      properties:
-        level:
-          type: integer
-          readOnly: true
-        is_open:
-          type: boolean
-          readOnly: true
-        budget:
-          type: integer
-          readOnly: true
-        spent:
-          type: integer
-          readOnly: true
-        left:
-          type: integer
-          readOnly: true
-        picks:
-          type: array
-          items:
-            $ref: '#/components/schemas/VowPickEntry'
-          readOnly: true
-      required:
-      - budget
-      - is_open
-      - left
-      - level
-      - picks
-      - spent
     Voyage:
       type: object
       description: Serializer for Voyage — includes nested participants and invites.

@@ -40,7 +40,8 @@ HANDLED_HIDDEN_RELATIONS: frozenset[tuple[str, str]] = frozenset(
 HANDLED_RELATIONS: frozenset[str] = frozenset(
     {
         "motif_usages",  # MotifResonanceAssociation.facet, unique per motif resonance
-        "signature_bonuses",  # SignatureMotifBonus.required_facet
+        "thread_perks_requiring",  # ThreadPerk.required_facet
+        "thread_perks",  # ThreadPerk.target_facet
         "effect_bonuses",  # FacetEffectBonus.facet, unique per maneuver target (#4815)
         "anchored_threads",  # Thread.target_facet
         "inherent_on_templates",  # ItemTemplate.inherent_facets (M2M)
@@ -204,7 +205,8 @@ def merge_facets(winner: Facet, losers: Sequence[Facet]) -> FacetMerge:
     with transaction.atomic():
         for loser in losers:
             _move_unique_fk(loser, winner, "motif_usages", "motif_resonance", result)
-            _move_fk(loser, winner, "signature_bonuses", "required_facet", result)
+            _move_fk(loser, winner, "thread_perks_requiring", "required_facet", result)
+            _move_fk(loser, winner, "thread_perks", "target_facet", result)
             # A target both facets boost keeps the winner's amount.
             _move_unique_fk(loser, winner, "effect_bonuses", "target", result)
             _move_fk(loser, winner, "anchored_threads", "target_facet", result)

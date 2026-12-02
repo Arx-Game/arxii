@@ -472,7 +472,10 @@ them:
 4. **Development cost per step** by value band 0 to 59, with the Gift thread row multiplied by
    the gift `ThreadPullCost.imbue_cost_multiplier` (`get_imbue_cost_multiplier`).
 5. **Pools and caps**: every pool, cap and rung lane at the path levels, saying when a lane has no
-   rows.
+   rows. The Thread perk points lane (#4458, read at a thread's level, `_POOL_SPECS`) carries a
+   note that a thread earns the points of the highest row at or below its level and none below
+   the lowest row, and that a row at level 0 and one at every tenth level is enough
+   (`PoolRow.note`).
 6. **Buff sizes in points**: rolls (one "at any level" row while every level reads the same),
    then a small table each for stats, to-hit, damage and protection.
 
@@ -618,18 +621,22 @@ when the row is absent.
 - **Missing combat content flags (#4906, slice 4 of #4843)** - five `TUNING` rows from
   `web/admin/tuning/combat_role_flags.py` (`combat_role_declarations()`, folded into
   `_declarations()`): `combat_vow_no_picks` (a vow with no focus pick of its own, nor on
-  its anchor for a sub-role; links its vow page), `combat_holder_over_budget` (a live
-  primary membership whose chosen picks at one level cost more than
-  `focus_pick_budget()`, priced through `price_for`; links the `CharacterVowFocusPick`
-  changelist searched by the character), `combat_condition_never_read` (a condition
+  its anchor for a sub-role, that a holder could buy with perk points; links its vow page;
+  `combat_holder_over_budget`, which compared a holder's chosen picks with the budget per vow
+  level, was removed in #4458 with the budget), `combat_condition_never_read` (a condition
   carrying a property, landed by something, with no reader of any property it carries and
   none naming it), `combat_condition_set_by_nothing` (a condition carrying a property some
   row reads, landed by nothing; both condition flags link the condition's combo map and
   read the combo map's own batched lists in `web/admin/combo_map/live.py`, so the two
-  cannot disagree), and `combat_pick_blank_payload` (a pick with no stat scaling,
-  situational perk or added effect; links its vow page). Flags only: nothing is blocked
+  cannot disagree), `combat_pick_blank_payload` (a pick with no stat scaling,
+  situational perk, added effect or condition that a holder could buy; links its
+  vow page) and `combat_style_unused` (a style no Tradition teaches or that works with no vow). Flags only: nothing is blocked
   and no save refuses for them. The run is a fixed number of queries however many rows
-  there are (116 today, pinned in `tests/test_combat_role_flags.py`).
+  there are (pinned as `FLAG_QUERIES` in `tests/test_combat_role_flags.py`).
+  Two more rows cover thread perks (#4458, `required_content.py`): `thread-perk-points`
+  (`REQUIRED`: no row of the thread perk points lane gives a thread any points, so no player
+  can buy a perk; links the lane's baseline rows) and `thread-perks-that-do-nothing` (`TUNING`:
+  a perk that no vow row, condition mechanic or cast payload reaches, listed with its edit page).
   `collect_combat_role_flags()` resolves just these five for the **Missing combat
   content** page (`_combat_content/`, `admin_combat_content`, superuser-only,
   `combat_content_views.py`: Flag / What / Fix it, one row per open flag, each flagged
