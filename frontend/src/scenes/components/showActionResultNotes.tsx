@@ -1,7 +1,8 @@
 import { toast } from 'sonner';
 import { toastAfterWheel } from '@/checks/toastAfterWheel';
 import type { ActionResultData } from '../actionTypes';
-import { ActionResultNotes, hasActionResultNotes } from './ActionResultNotes';
+import { ActionResultNotes } from './ActionResultNotes';
+import { hasActionResultNotes } from './hasActionResultNotes';
 
 /**
  * Tells the player who acted what the action did to them besides the roll: the soulfray
