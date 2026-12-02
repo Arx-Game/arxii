@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from django.test import TestCase, override_settings
-from evennia.objects.models import ObjectDB
 
 from evennia_extensions.factories import AccountFactory
 from world.items.factories import ItemTemplateFactory
@@ -41,6 +40,7 @@ from world.magic.services import (
 )
 from world.magic.types import AlterationGateError
 from world.progression.models.rewards import ExperiencePointsData
+from world.roster.factories import RosterTenureFactory
 from world.traits.factories import TraitFactory
 
 # =============================================================================
@@ -170,12 +170,8 @@ class _CrossXpLockSetupMixin:
         """
         account = AccountFactory()
         sheet = CharacterSheetFactory(_class_level=class_level)
-        # Link the account to the character (Evennia pattern)
-        sheet.character.account = account
-        # Persist by adding to the M2M through AccountDB
-        ObjectDB.objects.filter(pk=sheet.character.pk).update()
-        # Use the Evennia API to link account to character
-        account.characters.add(sheet.character)
+        # The account plays the character through its current roster tenure (#5288)
+        RosterTenureFactory(roster_entry__character_sheet=sheet, player_data__account=account)
 
         thread = ThreadFactory(
             owner=sheet,
