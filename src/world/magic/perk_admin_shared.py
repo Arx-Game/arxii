@@ -209,6 +209,42 @@ VOW_PERK_FIELDSETS = (
 #: Fields the form draws as a large text box, wide enough to write a line in.
 _TEXT_BOXES = ("description", "description_guidance", "narrative_snippet")
 
+#: Every perk column staff can edit. Each admin page draws the ones its fieldsets name.
+PERK_FORM_FIELDS = (
+    "written_by",
+    "written_on",
+    "reviewed_by",
+    "reviewed_on",
+    "discovery_achievement",
+    "name",
+    "description",
+    "description_guidance",
+    "target_kind",
+    "target_trait",
+    "target_technique",
+    "target_gift",
+    "target_facet",
+    "target_covenant_role",
+    "target_mantle",
+    "target_organization",
+    "target_relationship_type",
+    "former_relationship_type",
+    "soul_tether_role",
+    "trait_type",
+    "resonance",
+    "affinity",
+    "min_thread_level",
+    "required_resonance_points",
+    "required_facet",
+    "value",
+    "requires",
+    "condition_template",
+    "flat_intensity_delta",
+    "narrative_snippet",
+    "creation_point_cost",
+    "codex_entry",
+)
+
 
 class ThreadPerkAdminForm(forms.ModelForm):
     """The perk form, refusing a target that does not fit and a ``requires`` loop.
@@ -221,7 +257,7 @@ class ThreadPerkAdminForm(forms.ModelForm):
 
     class Meta:
         model = ThreadPerk
-        fields = "__all__"  # noqa: DJ007 - the admin names the fields in its fieldsets
+        fields = PERK_FORM_FIELDS
         widgets = {name: forms.Textarea(attrs={"rows": 3}) for name in _TEXT_BOXES}
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:

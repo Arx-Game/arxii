@@ -341,7 +341,7 @@ extending `base_site.html` asks for it itself (#3667), and `widgets.css` with it
         later = other;
       }
     });
-    holder.insertBefore(section, later);
+    if (later) { later.before(section); } else { holder.append(section); }
     return container;
   }
 
@@ -350,8 +350,9 @@ extending `base_site.html` asks for it itself (#3667), and `widgets.css` with it
     button.addEventListener("click", function () {
       var level = button.dataset.level;
       if (button.id === "add-pick-other") {
-        level = String(parseInt(document.getElementById("add-pick-other-level").value, 10));
-        if (!(parseInt(level, 10) >= 1)) { return; }
+        var typed = parseInt(document.getElementById("add-pick-other-level").value, 10);
+        if (Number.isNaN(typed) || typed < 1) { return; }
+        level = String(typed);
       }
       var container = levelContainer(level);
       var empty = container.querySelector("[data-empty-level]");
