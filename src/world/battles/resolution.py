@@ -1207,10 +1207,8 @@ def _maybe_apply_surrounded(declaration: BattleActionDeclaration) -> bool:
         SURROUNDED_ENTRY_ISOLATED_MODIFIER,
         SURROUNDED_ENTRY_MOBILITY_MODIFIER,
     )
-    from world.checks.consequence_resolution import (  # noqa: PLC0415
-        resolve_pool_consequences,
-        select_consequence,
-    )
+    from world.checks.announce import roll_and_announce  # noqa: PLC0415
+    from world.checks.consequence_resolution import resolve_pool_consequences  # noqa: PLC0415
     from world.conditions.models import ConditionStage  # noqa: PLC0415
     from world.conditions.services import (  # noqa: PLC0415
         apply_condition,
@@ -1249,11 +1247,14 @@ def _maybe_apply_surrounded(declaration: BattleActionDeclaration) -> bool:
 
     character = participant.character_sheet.character
     candidates = resolve_pool_consequences(pool)
-    pending = select_consequence(
+    # Told through the shared announcer: the room the character stands in reads the roll's
+    # line and sees its wheel, like every other pool roll (#5373).
+    pending, _announced = roll_and_announce(
         character,
         entry_stage.resist_check_type,
         difficulty_points(entry_stage.resist_difficulty_level),
         candidates,
+        pool=pool,
         extra_modifiers=extra_modifiers,
         extra_traits=loss_of_self_terms(template),
     )

@@ -932,11 +932,16 @@ it, so its check line and its wheel reach whoever the row reaches. With neither,
 the roller alone and nothing is stored, and `unread_roll_line` gives the line for the caller to
 return in its own response (a trap's disarm message, `UseItemResult.check_line`, the web item-use
 answer's `check_line`). The acute-peril roll, a trap's disarm and its detection on entry, and an
-item's on-use roll go through it. A roll made alone (a dream's peril roll, a battle's
-Surrounded entry roll) stays on `select_consequence` or `perform_check`: the wheel is the roller's
-and the line returns in the roller's own message. A roll with no stored row returns its line as
-`rolled_check_line(result, sheet)` (`world/checks/serializers.py`), the `CheckLineSerializer` over
-an unsaved row; a mission option's own roll and its favor roll use it.
+item's on-use roll go through it, and so does the roll a battle makes when an isolated fighter
+may become Surrounded (the room the fighter stands in reads the line and sees the wheel). A roll
+made alone (a dream's peril roll) stays on `select_consequence` or `perform_check`: the wheel is
+the roller's and the line returns in the roller's own message. A roll with no stored row returns
+its line as `rolled_check_line(result, sheet)` (`world/checks/serializers.py`), the
+`CheckLineSerializer` over a plain `RolledLineRow` (never a model instance: an unsaved model row
+with an id comes back from the identity map as the first row cached under that id); a mission
+option's own roll and its favor roll use it. A fighter's own surge roll (a taunt, a dig deep, a
+hurt bonded ally) is recorded against the surge's Narrator row through `combat_roll_recorder`
+(`apply_rolled_surge(check_result=...)`), so the room reads its check line.
 
 ### The wheel (`world/checks/theater.py`)
 

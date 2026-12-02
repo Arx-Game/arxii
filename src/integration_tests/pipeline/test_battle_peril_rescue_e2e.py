@@ -16,6 +16,7 @@ from integration_tests.pipeline.test_battle_telnet_e2e import (
 )
 from world.battles.constants import BattleParticipantStatus, BattleSideRole
 from world.battles.services import add_place, add_side, add_unit, create_battle, enlist_participant
+from world.checks.test_helpers import force_check_outcome
 from world.conditions.factories import ConditionInstanceFactory
 from world.conditions.services import get_active_conditions
 from world.magic.factories import CharacterAnimaFactory, CharacterTechniqueFactory, TechniqueFactory
@@ -90,10 +91,8 @@ class BattlePerilRescueE2EJourneyTest(TestCase):
                 "world.battles.resolution.resolve_battle_technique",
                 return_value=_stub_check(-10),
             ),
-            patch(
-                "world.checks.consequence_resolution.perform_check",
-                return_value=MagicMock(outcome=failure_outcome, success_level=-1),
-            ),
+            # The entry roll is the next real roll; force it to the Failure tier.
+            force_check_outcome(failure_outcome),
             # A participant only reaches _resolve_failure by declaring, so without an
             # explicit exclusion _advance_surrounded_participants would tick this
             # brand-new stage-1 instance in this SAME resolve call (final-review
