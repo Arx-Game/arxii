@@ -2757,10 +2757,10 @@ def _finalize_species_codex(sheet: CharacterSheet) -> None:
 def _finalize_technique_personalizations(draft: CharacterDraft, sheet: CharacterSheet) -> None:
     """Step 1d (#4099): seed the Motif from the gift resonance, then write the picks.
 
-    The Motif seed is unconditional: any signature flourish (now or in play) needs the
+    The Motif seed is unconditional: any technique perk (now or in play) needs the
     character's Motif to carry their gift resonance. The draft's facet picks (#5021) are
-    tied to that resonance before the flourishes are signed, so a facet-gated flourish
-    bought in creation qualifies when ``set_signature_bonus`` checks it.
+    tied to that resonance before the flourishes are written, so a facet-gated flourish
+    bought in creation meets the facet check a perk's buy makes.
     """
     from world.character_creation.resonance_weights import (  # noqa: PLC0415
         draft_lead_resonance_id,

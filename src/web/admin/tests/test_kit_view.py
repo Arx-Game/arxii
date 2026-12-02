@@ -1,7 +1,7 @@
 """The kit view page through the test client (#4918, slice 5 of #4843).
 
-Staff open one character and read its techniques with what the vow adds, its chosen
-focus picks against the budget, and its path, gift, vow and defense. Read only: staff
+Staff open one character and read its techniques with what the vow adds, its held
+perks with the points spent on them, and its path, gift, vow and defense. Read only: staff
 who can view character sheets may open it. The character is ``KitLiveCase``'s.
 """
 
@@ -22,17 +22,15 @@ from web.admin.tests.test_distinction_builder import (
     reachable_css,
     stylesheet_hrefs,
 )
-from web.admin.tests.test_kit_view_live import KitLiveCase, _know, _technique
+from web.admin.tests.test_kit_view_live import KitLiveCase, _hold, _know, _technique
 from world.character_sheets.factories import CharacterSheetFactory
 from world.covenants.constants import DefenseStyle
 from world.covenants.factories import (
-    CharacterVowFocusPickFactory,
     CombatStyleFactory,
     VowAddedEffectFactory,
     VowFocusPickFactory,
     engage_vow_with_thread,
 )
-from world.covenants.models import CharacterVowFocusPick
 from world.magic.constants import TechniqueFunction
 
 
@@ -84,7 +82,7 @@ class KitPageTest(KitPageCase):
         self.assertIn('<td class="kv-num">n/a</td>', body)  # Bare carries no function tag
         self.assertRegex(body, r'<td class="kv-num">\d+ DE</td>')
 
-    def test_the_picks_module_marks_a_level_over_budget(self) -> None:
+    def test_the_picks_module_shows_the_held_picks_and_their_points(self) -> None:
         body = self.get(self.url())
         spark_url = reverse("admin:arxii_vowfocuspick_change", args=[self.spark.pk])
         gale_url = reverse("admin:arxii_vowfocuspick_change", args=[self.gale.pk])
@@ -92,11 +90,7 @@ class KitPageTest(KitPageCase):
             f'Level 10 &middot; <a href="{gale_url}">Gale</a>, <a href="{spark_url}">Spark</a>',
             body,
         )
-        self.assertIn('7 of 4 <span class="kv-chip kv-mark">over budget</span>', body)
-        changelist = reverse("admin:arxii_charactervowfocuspick_changelist")
-        self.assertIn(
-            f'href="{changelist}?q={self.sheet.character.db_key}">Edit chosen picks', body
-        )
+        self.assertIn('<td class="kv-num">7 points</td>', body)
         self.assertIn(
             f'href="{reverse("admin_vow_builder", args=[self.vow.pk])}">Tempest vow page', body
         )
@@ -134,7 +128,7 @@ class KitPageTest(KitPageCase):
     def test_a_character_with_nothing_says_what_is_absent(self) -> None:
         body = self.get(self.url(CharacterSheetFactory().pk))
         self.assertIn("Knows no techniques.", body)
-        self.assertIn("No primary vow, so no focus picks.", body)
+        self.assertIn("No primary vow, so no vow perks.", body)
         self.assertIn("No live vow", body)
         self.assertIn("No path &middot; no gift", body)
         self.assertIn('<th scope="col">Vow adds</th>', body)
@@ -149,16 +143,14 @@ class KitPageTest(KitPageCase):
         counts = []
         for techniques, picks in ((1, 1), (6, 4)):
             sheet = CharacterSheetFactory()
-            membership = engage_vow_with_thread(
-                sheet, self.vow, covenant=self.covenant, thread_level=20
-            )
+            engage_vow_with_thread(sheet, self.vow, covenant=self.covenant, thread_level=20)
             for index in range(techniques):
                 _know(sheet, _technique(f"Page {picks} {index}", TechniqueFunction.STRIKE))
             for index in range(picks):
                 pick = VowFocusPickFactory(
-                    covenant_role=self.vow, name=f"Page pick {picks} {index}"
+                    target_covenant_role=self.vow, name=f"Page pick {picks} {index}"
                 )
-                CharacterVowFocusPickFactory(character_role=membership, pick=pick)
+                _hold(sheet, self.vow, pick, 1)
                 VowAddedEffectFactory(
                     covenant_role=self.vow, function=TechniqueFunction.STRIKE, focus_pick=pick
                 )
@@ -200,17 +192,10 @@ class PickTest(KitPageCase):
 
 
 class ChangeFormLinkTest(KitPageCase):
-    def test_the_sheet_and_chosen_pick_change_forms_link_to_the_kit_view(self) -> None:
-        choice = CharacterVowFocusPick.objects.filter(pick=self.spark).first()
-        for change_url in (
-            reverse("admin:arxii_charactersheet_change", args=[self.sheet.pk]),
-            reverse("admin:arxii_charactervowfocuspick_change", args=[choice.pk]),
-        ):
-            with self.subTest(change_url=change_url):
-                body = self.get(change_url)
-                self.assertIn(
-                    f'<a href="{self.url()}" class="workbench-open-link">Kit view</a>', body
-                )
+    def test_the_sheet_change_form_links_to_the_kit_view(self) -> None:
+        change_url = reverse("admin:arxii_charactersheet_change", args=[self.sheet.pk])
+        body = self.get(change_url)
+        self.assertIn(f'<a href="{self.url()}" class="workbench-open-link">Kit view</a>', body)
         self.assertEqual(self.client.get(self.url()).status_code, 200)
 
     def test_other_change_forms_carry_no_kit_view_link(self) -> None:
@@ -302,4 +287,5 @@ class KitViewStylingTest(KitPageCase):
 # development cost, fatigue and check scale configs).
 # #5124: one more, the Kindling config singleton's add check (a new settings singleton).
 # #4889: one more, the face placeholder config singleton's add check (a new settings singleton).
+# #4458: one more, the held perks on threads that are not vow threads (the other-perks module).
 PAGE_QUERIES = 83

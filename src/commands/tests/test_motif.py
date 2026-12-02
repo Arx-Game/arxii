@@ -3,8 +3,8 @@
 Drives ``CmdMotif`` end-to-end through the three motif style-binding verbs
 (bindstyle / unbindstyle / list) over the shared ``dispatch_player_action``
 seam, asserting DB state after each step and telnet feedback via
-``caller.msg``. Mirrors ``integration_tests/pipeline/test_signature_telnet_e2e.py``'s
-real-dispatch style (not mocked) since these cases assert actual row creation/removal.
+``caller.msg``. Uses real dispatch (not mocked), since these cases assert actual row
+creation/removal.
 """
 
 from __future__ import annotations

@@ -43,7 +43,9 @@ class LeadingResonanceTests(TestCase):
         thread = ThreadFactory(resonance=self.fury, developed_points=10)
         ThreadResonanceFactory(thread=thread, resonance=self.domination, amount=3)
 
-        with self.assertNumQueries(1):
+        # One read of the leading row, and one read of the owner's held perks (#4458): the
+        # character holds none, so nothing is written.
+        with self.assertNumQueries(2):
             refresh_leading_resonance(thread)
 
     def test_refresh_without_rows_raises(self) -> None:

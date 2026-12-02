@@ -24,22 +24,15 @@ from evennia_extensions.mixins import RelatedCacheClearingMixin
 from world.battles.constants import BattleActionKind
 from world.contributors.models import CreditedContent
 from world.covenants.constants import (
-    FOCUS_PICK_FREQUENCY_LIMIT_KINDS,
-    FOCUS_PICK_LIMIT_FREQUENCY_FULL,
-    FOCUS_PICK_REDUCTION_LIMIT_KINDS,
     MENTOR_BOND_ADJACENCY_OFFSET,
     MENTOR_BOND_BAND_WIDTH,
     MENTOR_BOND_MAX_SIDEKICKS,
     SECONDARY_VOW_POTENCY_TENTHS_DEFAULT,
-    VOW_FOCUS_PICK_BUDGET_PER_LEVEL_DEFAULT,
     VOW_FOCUS_PICK_LEVELS,
-    VOW_FOCUS_PICK_RESPEC_AP_COST_DEFAULT,
-    VOW_FOCUS_PICK_VALUE_DEFAULT,
     BattleBinding,
     CommandTier,
     CovenantType,
     DefenseStyle,
-    FocusPickLimitKind,
     InsightTargetKind,
     MembershipStanding,
     MentorBondAdjusted,
@@ -58,7 +51,8 @@ from world.covenants.perks.constants import (
 )
 from world.covenants.perks.context import SituationParams
 from world.items.constants import ARMOR_ARCHETYPES, WEAPON_ARCHETYPES, GearArchetype
-from world.magic.constants import TechniqueFunction
+from world.magic.constants import TargetKind, TechniqueFunction
+from world.magic.models.perks import ThreadPerk
 from world.magic.models.techniques import (
     MEND_CAP_FRACTION_HELP,
     MEND_CAP_FRACTION_IN_RANGE,
@@ -1110,9 +1104,9 @@ def focus_pick_role_error(focus_pick_id: int | None, covenant_role_id: int | Non
     if focus_pick_id is None or covenant_role_id is None:
         return None
     pick = VowFocusPick.objects.get(pk=focus_pick_id)
-    if pick.covenant_role_id != covenant_role_id:
+    if pick.target_covenant_role_id != covenant_role_id:
         return (
-            f"The focus pick '{pick.name}' belongs to {pick.covenant_role.name}, not this "
+            f"The focus pick '{pick.name}' belongs to {pick.target_covenant_role.name}, not this "
             "row's role. Pick one from the same role."
         )
     return None
@@ -1175,278 +1169,54 @@ class CovenantRoleTechniqueSpecialty(NaturalKeyMixin, SharedMemoryModel):
 # =============================================================================
 
 
-class VowFocusPickManager(NaturalKeyManager):
-    """Manager for VowFocusPick with natural key support."""
-
-
 def validate_vow_focus_pick_level(value: int) -> None:
-    """A focus pick sits at one of ``VOW_FOCUS_PICK_LEVELS`` (10, 20 or 30, #5091)."""
+    """Retired validator, kept only because migration 0398 imports it by path (#4458).
+
+    Nothing validates a perk's level with it any more: a perk can sit at any thread level.
+    """
     if value not in VOW_FOCUS_PICK_LEVELS:
         levels = ", ".join(str(level) for level in VOW_FOCUS_PICK_LEVELS)
         msg = f"A pick level is one of {levels}."
         raise ValidationError(msg)
 
 
-class VowFocusPick(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
-    """One entry in a vow's focus pick catalog (#4759).
+class VowFocusPickManager(NaturalKeyManager):
+    """Only the perks made for a covenant role thread (#4458)."""
 
-    A focus pick is an option a vow holder chooses at pick level 1, 2 or 3. Its
-    payload is the existing vow rows (``VowAddedEffect``, ``VowSituationalPerk``,
-    ``VowStatScaling``) that point at it through their nullable
-    ``focus_pick``; a row with no pick is the base vow and applies to every
-    holder. It is its own table because one pick can bundle several payload rows
-    and a character's choice (``CharacterVowFocusPick``) needs one stable row to
-    point at.
+    def get_queryset(self) -> models.QuerySet:
+        return super().get_queryset().filter(target_kind=TargetKind.COVENANT_ROLE)
 
-    ``value`` is a placeholder point score for what the pick adds at its level,
-    until the simulator sets it. The price staff see is worked out from the
-    value and the pick's limits by ``world.covenants.focus_picks.pick_price``
-    and is never stored. Valid on both anchor roles and sub-roles: a sub-role
-    holder chooses from the anchor's catalog plus the sub-role's own.
+
+class VowFocusPick(ThreadPerk):
+    """One entry in a vow's focus pick catalog (#4759), seen through a proxy (#4458).
+
+    No table of its own: a focus pick is a ``ThreadPerk`` whose ``target_kind`` is
+    COVENANT_ROLE. A vow holder buys it with perk points on her vow thread, at any thread
+    level at or above its ``min_thread_level``. Its payload is the existing vow rows
+    (``VowAddedEffect``, ``VowSituationalPerk``, ``VowStatScaling``) that point at it through
+    their nullable ``focus_pick``; a row with no
+    pick is the base vow and applies to every holder. The identity map is ``ThreadPerk``'s,
+    so a row read through this class may be the cached ``ThreadPerk`` instance: put behaviour
+    a perk needs on ``ThreadPerk``, not here.
     """
-
-    covenant_role = models.ForeignKey(
-        COVENANT_ROLE_MODEL,
-        on_delete=models.CASCADE,
-        related_name="focus_picks",
-        help_text="The vow (covenant role) whose catalog this pick belongs to.",
-    )
-    pick_level = models.PositiveSmallIntegerField(
-        validators=[validate_vow_focus_pick_level],
-        help_text=(
-            "The pick level this pick sits at (10, 20 or 30). A character may choose it "
-            "once their vow thread level reaches this number."
-        ),
-    )
-    name = models.CharField(
-        max_length=80,
-        help_text="Name staff and players see for this pick. Unique within the vow.",
-    )
-    description = models.TextField(
-        blank=True,
-        help_text="What the pick does, in the words players read.",
-    )
-    value = models.PositiveIntegerField(
-        default=VOW_FOCUS_PICK_VALUE_DEFAULT,
-        validators=[MinValueValidator(1)],
-        help_text=(
-            "Points this pick is worth before its limits. A placeholder until the "
-            "simulator sets it. Its limits lower this to the price."
-        ),
-    )
 
     objects = VowFocusPickManager()
 
     class Meta:
-        ordering = ["covenant_role__slug", "pick_level", "name"]
-        constraints = [
-            models.UniqueConstraint(
-                fields=["covenant_role", "name"],
-                name="vow_focus_pick_unique_name_per_role",
-            ),
-        ]
+        proxy = True
 
-    class NaturalKeyConfig:
-        fields = ["covenant_role", "name"]
-        dependencies = [COVENANT_ROLE_MODEL]
-
-    def __str__(self) -> str:
-        return f"{self.covenant_role.name}: {self.name} (level {self.pick_level})"
-
-    @PrunedCachedProperty
-    def cached_limits(self) -> list[VowFocusPickLimit]:
-        """This pick's limits; a limit's save or delete clears it."""
-        return list(self.limits.all())
-
-
-class VowFocusPickLimitManager(NaturalKeyManager):
-    """Manager for VowFocusPickLimit with natural key support."""
-
-
-class VowFocusPickLimit(
-    RelatedCacheClearingMixin, NaturalKeyMixin, CreditedContent, SharedMemoryModel
-):
-    """One limit on a vow focus pick, which lowers the pick's price (#4759).
-
-    A SELF, TARGET, SETTING or TIMING limit multiplies the price by how often it
-    is met (``frequency_tenths / 10``). An EXPOSURE or COST limit costs something
-    on every use, so it takes a flat ``reduction`` off instead. Each kind reads
-    only its own column; ``clean()`` refuses the other. One limit of each kind
-    per pick: fold two target conditions into one limit whose frequency covers
-    both.
-    """
-
-    related_cache_fields: ClassVar[list[str]] = ["pick"]
-
-    pick = models.ForeignKey(
-        VOW_FOCUS_PICK_MODEL,
-        on_delete=models.CASCADE,
-        related_name="limits",
-        help_text="The focus pick this limit narrows.",
-    )
-    kind = models.CharField(
-        max_length=20,
-        choices=FocusPickLimitKind.choices,
-        help_text=(
-            "Self, Target, Setting or Timing: a condition on when the pick works, priced "
-            "by how often it is met. Exposure or Cost: something the pick costs on every "
-            "use, priced by a flat reduction."
-        ),
-    )
-    frequency_tenths = models.PositiveSmallIntegerField(
-        default=FOCUS_PICK_LIMIT_FREQUENCY_FULL,
-        validators=[MinValueValidator(1), MaxValueValidator(FOCUS_PICK_LIMIT_FREQUENCY_FULL)],
-        help_text=(
-            "How often the limit is met, in tenths (1 to 10). Common 6, uncommon 5, "
-            "rare 3. Self, Target, Setting and Timing limits only; leave at 10 otherwise."
-        ),
-    )
-    reduction = models.PositiveSmallIntegerField(
-        default=0,
-        help_text=(
-            "Points taken off the price. Exposure and Cost limits only; leave at 0 otherwise."
-        ),
-    )
-    description = models.TextField(
-        blank=True,
-        help_text="The limit in plain words, e.g. 'only against a target someone holds'.",
-    )
-
-    objects = VowFocusPickLimitManager()
-
-    class Meta:
-        ordering = ["pick", "kind"]
-        constraints = [
-            models.UniqueConstraint(
-                fields=["pick", "kind"],
-                name="vow_focus_pick_limit_one_per_kind",
-            ),
-        ]
-
-    class NaturalKeyConfig:
-        fields = ["pick", "kind"]
-        dependencies = [VOW_FOCUS_PICK_MODEL]
-
-    def __str__(self) -> str:
-        return f"{self.pick.name}: {self.get_kind_display()} limit"
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        # Only on create: the shared identity map can hand this class to the all-perks page
+        # retyping an existing row, and that change must stand.
+        if self._state.adding:
+            self.target_kind = TargetKind.COVENANT_ROLE
+        super().save(*args, **kwargs)
 
     def clean(self) -> None:
-        """Refuse a column the limit's kind does not read, so no limit is ignored."""
+        # Before the model's constraints are checked: a form-built pick has no kind yet.
+        if self.target_kind is None:
+            self.target_kind = TargetKind.COVENANT_ROLE
         super().clean()
-        if self.kind in FOCUS_PICK_FREQUENCY_LIMIT_KINDS and self.reduction:
-            raise ValidationError(
-                {
-                    "reduction": (
-                        f"A {self.get_kind_display()} limit is priced by its frequency, "
-                        "not a reduction. Leave the reduction at 0."
-                    )
-                }
-            )
-        if (
-            self.kind in FOCUS_PICK_REDUCTION_LIMIT_KINDS
-            and self.frequency_tenths is not None
-            and self.frequency_tenths != FOCUS_PICK_LIMIT_FREQUENCY_FULL
-        ):
-            raise ValidationError(
-                {
-                    "frequency_tenths": (
-                        f"A {self.get_kind_display()} limit is priced by its reduction, "
-                        f"not a frequency. Leave the frequency at "
-                        f"{FOCUS_PICK_LIMIT_FREQUENCY_FULL}."
-                    )
-                }
-            )
-
-
-class VowFocusPickConfig(SharedMemoryModel):
-    """Singleton (pk=1): the focus pick budget per pick level (#4759).
-
-    A character's chosen picks at one pick level may cost, added up, no more than
-    ``budget_per_level``. ``respec_ap_cost`` is what the Rite of Re-swearing, the one
-    way to change a chosen pick, takes from the weekly action points (#4940). Lazy-created through
-    ``world.covenants.focus_picks.vow_focus_pick_config()`` with the default, like
-    ``SecondaryVowConfig``. Updated in the Django admin.
-    """
-
-    objects = ArxSharedMemoryManager()
-
-    budget_per_level = models.PositiveIntegerField(
-        default=VOW_FOCUS_PICK_BUDGET_PER_LEVEL_DEFAULT,
-        help_text=(
-            "Points a character may spend on focus picks at each pick level. The prices "
-            "of their chosen picks at one level must add up to no more than this."
-        ),
-    )
-    respec_ap_cost = models.PositiveSmallIntegerField(
-        default=VOW_FOCUS_PICK_RESPEC_AP_COST_DEFAULT,
-        validators=[MinValueValidator(1)],
-        verbose_name="Respec AP cost",
-        help_text="Action points the Rite of Re-swearing takes from the weekly pool.",
-    )
-    updated_at = models.DateTimeField(auto_now=True)
-    updated_by = models.ForeignKey(
-        ACCOUNT_DB_MODEL,
-        null=True,
-        blank=True,
-        on_delete=models.SET_NULL,
-        related_name="vow_focus_pick_config_updates",
-        help_text="The staff account that last changed this config.",
-    )
-
-    class Meta:
-        ordering = ["pk"]
-
-    def __str__(self) -> str:
-        return f"VowFocusPickConfig(pk={self.pk}, budget_per_level={self.budget_per_level})"
-
-
-class CharacterVowFocusPick(SharedMemoryModel):
-    """A character's chosen focus pick on one vow membership (#4759).
-
-    Play state, so resettable. A holder chooses through
-    ``world.covenants.focus_picks.choose_vow_focus_pick`` (#4929); staff can also set
-    one in the admin. ``clean()`` runs the rules in
-    ``world.covenants.focus_picks.validate_character_focus_pick``: the pick
-    belongs to the held vow (or its anchor, for a sub-role), the membership is
-    not a secondary vow, the pick's level is no higher than the vow level,
-    and the level's picks fit the budget.
-    """
-
-    character_role = models.ForeignKey(
-        "arxii.CharacterCovenantRole",
-        on_delete=models.CASCADE,
-        related_name="focus_picks",
-        help_text="The character's vow membership this pick is chosen on.",
-    )
-    pick = models.ForeignKey(
-        VOW_FOCUS_PICK_MODEL,
-        on_delete=models.CASCADE,
-        related_name="character_choices",
-        help_text="The focus pick chosen.",
-    )
-    chosen_at = models.DateTimeField(auto_now_add=True)
-
-    class Meta:
-        ordering = ["character_role", "pick__pick_level", "pick__name"]
-        constraints = [
-            models.UniqueConstraint(
-                fields=["character_role", "pick"],
-                name="character_vow_focus_pick_unique",
-            ),
-        ]
-
-    def __str__(self) -> str:
-        return f"{self.character_role.character_sheet}: {self.pick.name}"
-
-    def clean(self) -> None:
-        super().clean()
-        if self.character_role_id is None or self.pick_id is None:
-            return
-        from world.covenants.focus_picks import (  # noqa: PLC0415
-            validate_character_focus_pick,
-        )
-
-        validate_character_focus_pick(self)
 
 
 class CombatStyleManager(NaturalKeyManager):
@@ -2326,7 +2096,13 @@ class VowSituationalPerk(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
     covenant_role = models.ForeignKey(
         COVENANT_ROLE_MODEL,
         on_delete=models.CASCADE,
+        null=True,
+        blank=True,
         related_name="situational_perks",
+        help_text=(
+            "The vow this perk belongs to. Blank when the perk belongs to its focus pick alone "
+            "(a thread perk): it fires for the holder of that perk on her own rolls."
+        ),
     )
     name = models.CharField(
         max_length=80,
@@ -2424,11 +2200,21 @@ class VowSituationalPerk(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
                 fields=["covenant_role", "name"],
                 name="vow_situational_perk_unique",
             ),
+            models.UniqueConstraint(
+                fields=["focus_pick", "name"],
+                condition=models.Q(covenant_role__isnull=True),
+                name="vow_situational_perk_unique_per_pick",
+            ),
+            models.CheckConstraint(
+                check=models.Q(covenant_role__isnull=False) | models.Q(focus_pick__isnull=False),
+                name="vow_situational_perk_has_role_or_pick",
+                violation_error_message="A situational perk names a vow or a focus pick.",
+            ),
         ]
 
     class NaturalKeyConfig:
-        fields = ["covenant_role", "name"]
-        dependencies = [COVENANT_ROLE_MODEL]
+        fields = ["covenant_role", "name", "focus_pick"]
+        dependencies = [COVENANT_ROLE_MODEL, VOW_FOCUS_PICK_MODEL]
 
     def clean(self) -> None:
         super().clean()
@@ -2490,7 +2276,19 @@ class VowSituationalPerk(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
             )
 
     def __str__(self) -> str:
+        if self.covenant_role_id is None:
+            return f"{self.focus_pick.name}: {self.name}"
         return f"{self.covenant_role.name}: {self.name}"
+
+    @PrunedCachedProperty
+    def cached_situations(self) -> list[VowSituationalPerkSituation]:
+        """This row's situations; a situation's save or delete clears the list."""
+        return list(VowSituationalPerkSituation.objects.filter(perk_id=self.pk))
+
+    @PrunedCachedProperty
+    def cached_rungs(self) -> list[VowSituationalPerkRung]:
+        """This row's rungs in rung order; a rung's save or delete clears the list."""
+        return list(VowSituationalPerkRung.objects.filter(perk_id=self.pk))
 
 
 class SituationRequirementMixin(models.Model):
@@ -2607,13 +2405,17 @@ class VowSituationalPerkSituationManager(NaturalKeyManager):
     """Manager for VowSituationalPerkSituation with natural key support."""
 
 
-class VowSituationalPerkSituation(SituationRequirementMixin, NaturalKeyMixin, SharedMemoryModel):
+class VowSituationalPerkSituation(
+    RelatedCacheClearingMixin, SituationRequirementMixin, NaturalKeyMixin, SharedMemoryModel
+):
     """One AND-composed situation attached to a ``VowSituationalPerk`` (#2536).
 
     ALL situations attached to a perk must hold simultaneously for the perk's
     base magnitude to apply (AND semantics — see
     ``perks.services.applicable_perks``, Task 3). Keyed by ``(perk, situation)``.
     """
+
+    related_cache_fields: ClassVar[list[str]] = ["perk"]
 
     perk = models.ForeignKey(
         VOW_SITUATIONAL_PERK_MODEL,
@@ -2645,7 +2447,9 @@ class VowSituationalPerkRungManager(NaturalKeyManager):
     """Manager for VowSituationalPerkRung with natural key support."""
 
 
-class VowSituationalPerkRung(SituationRequirementMixin, NaturalKeyMixin, SharedMemoryModel):
+class VowSituationalPerkRung(
+    RelatedCacheClearingMixin, SituationRequirementMixin, NaturalKeyMixin, SharedMemoryModel
+):
     """An escalation rung on a ``VowSituationalPerk`` (#2536, worked-example
     implication #2 — "perks can escalate in tiers").
 
@@ -2666,6 +2470,8 @@ class VowSituationalPerkRung(SituationRequirementMixin, NaturalKeyMixin, SharedM
     """
 
     SITUATION_FIELD = "extra_situation"
+    #: A rung's save or delete clears the row's ``cached_rungs`` (#4458).
+    related_cache_fields: ClassVar[list[str]] = ["perk"]
 
     perk = models.ForeignKey(
         VOW_SITUATIONAL_PERK_MODEL,
@@ -3189,7 +2995,7 @@ class VowAddedEffectDamageProfile(
 ):
     """A damage component a ``VowAddedEffect`` deals when it fires (#4581).
 
-    Mirrors ``SignatureMotifBonusDamageProfile``: one row per damage type, plus
+    Mirrors ``ThreadPerkDamageProfile``: one row per damage type, plus
     at most one untyped row.
     """
 

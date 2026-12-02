@@ -1,24 +1,27 @@
 """Journeys: tying imagery (facets) to your magic (#5021).
 
 Ysmay holds the Wildfire resonance. She ties Wolf to it with ``motif bindfacet``, and
-the game starts counting it: a flourish staff gated on Wolf shows in ``signature list``
-and can be signed, and a carried item bearing Wolf becomes an offering for Wildfire. She
-cannot untie Wolf while that signed flourish needs it; once she clears the flourish she
+the game starts counting it: a thread perk staff gated on Wolf is offered
+to her technique thread, and a carried item bearing Wolf becomes an offering for Wildfire. She
+cannot untie Wolf while a perk she holds needs it; once she refunds the perk she
 can. The web does the same through ``/api/magic/motif-styles/bind-facet/``, and staff set
 or fix the same rows on the Motif Resonance admin page.
 
 Every expected line comes from the issue's spec and the owner's rulings: up to five
 facets on one resonance, a facet may sit on several resonances, the resonance must be
-claimed, an alias reaches its facet, and removing a facet a signed flourish needs is
-refused until the flourish is cleared.
+claimed, an alias reaches its facet, and removing a facet a held perk needs is
+refused until the perk is refunded.
 """
 
 from __future__ import annotations
 
+from django.utils import timezone
 from evennia.accounts.models import AccountDB
 
 from integration_tests.harness import JourneyCase
 from world.character_creation.factories import single_resonance_weights
+from world.checks.constants import ModifierLane
+from world.checks.modifier_models import ModifierLevelBaseline
 from world.items.factories import ItemFacetFactory, ItemInstanceFactory
 from world.magic.constants import ComponentMode, TargetKind
 from world.magic.factories import (
@@ -27,14 +30,16 @@ from world.magic.factories import (
     FacetFactory,
     ResonanceFactory,
     TechniqueFactory,
+    ThreadPerkFactory,
+    ThreadPerkHoldingFactory,
     primal_resonance,
 )
 from world.magic.models import (
     FacetAlias,
     MotifResonance,
     MotifResonanceAssociation,
-    SignatureMotifBonus,
     Thread,
+    ThreadPerkHolding,
 )
 from world.magic.services.drift import qualifying_components
 
@@ -133,10 +138,17 @@ class AFacetGatedFlourishBecomesReachable(_FacetCase):
 
     def setUp(self) -> None:
         super().setUp()
+        # A level 30 thread earns 12 perk points here; the perk below costs 4.
+        ModifierLevelBaseline.objects.update_or_create(
+            lane=ModifierLane.THREAD_PERK_POINTS, level=30, defaults={"baseline": 12}
+        )
         technique = TechniqueFactory(name="Frost Lash", level=1, damage_profile=False)
         CharacterTechniqueFactory(character=self.sheet, technique=technique)
-        self.howl = SignatureMotifBonus.objects.create(
-            name="Howl of the Pack", required_facet=self.wolf
+        self.howl = ThreadPerkFactory(
+            name="Howl of the Pack",
+            required_facet=self.wolf,
+            target_kind=TargetKind.TECHNIQUE,
+            min_thread_level=30,
         )
         self.thread = Thread.objects.create(
             owner=self.sheet,
@@ -144,33 +156,33 @@ class AFacetGatedFlourishBecomesReachable(_FacetCase):
             target_kind=TargetKind.TECHNIQUE,
             target_technique=technique,
             name=technique.name,
-            level=30,  # the flourish's default minimum
+            level=30,  # the perk's minimum
         )
         self.ysmay.threads.invalidate()
 
-    def test_the_flourish_shows_only_once_wolf_is_tied(self) -> None:
-        self.assertNotIn("Howl of the Pack", self.telnet(self.ysmay, "signature list"))
+    def offered(self) -> list[str]:
+        from world.magic.services.perks import perks_open_to
+
+        return [row.perk.name for row in perks_open_to(self.thread) if row.can_buy]
+
+    def test_the_perk_is_buyable_only_once_wolf_is_tied(self) -> None:
+        self.assertNotIn("Howl of the Pack", self.offered())
 
         self.telnet(self.ysmay, "motif bindfacet Wolf=Wildfire")
 
-        self.assertIn("Howl of the Pack", self.telnet(self.ysmay, "signature list"))
-        told = self.telnet(self.ysmay, "signature set technique=Frost Lash bonus=Howl of the Pack")
-        self.assertIn("Signature bonus 'Howl of the Pack' set on Frost Lash.", told)
+        self.assertIn("Howl of the Pack", self.offered())
 
-    def test_wolf_cannot_be_untied_while_the_signed_flourish_needs_it(self) -> None:
+    def test_wolf_cannot_be_untied_while_a_held_perk_needs_it(self) -> None:
         self.telnet(self.ysmay, "motif bindfacet Wolf=Wildfire")
-        self.telnet(self.ysmay, "signature set technique=Frost Lash bonus=Howl of the Pack")
+        holding = ThreadPerkHoldingFactory(thread=self.thread, perk=self.howl)
 
         told = self.telnet(self.ysmay, "motif unbindfacet Wolf=Wildfire")
 
-        self.assertIn(
-            "Your Howl of the Pack flourish needs that facet. "
-            "Clear the flourish first with 'signature clear'.",
-            told,
-        )
+        self.assertIn("The perk Howl of the Pack needs that facet. Refund the perk first.", told)
         self.assertEqual(self.facets_on(self.wildfire), ["Wolf"])
 
-        self.telnet(self.ysmay, "signature clear technique=Frost Lash")
+        holding.refunded_at = timezone.now()
+        holding.save(update_fields=["refunded_at"])
         told = self.telnet(self.ysmay, "motif unbindfacet Wolf=Wildfire")
         self.assertIn("Wolf is no longer tied to your Wildfire resonance.", told)
         self.assertEqual(self.facets_on(self.wildfire), [])
@@ -179,12 +191,12 @@ class AFacetGatedFlourishBecomesReachable(_FacetCase):
         CharacterResonanceFactory(character_sheet=self.sheet, resonance=self.tidewater)
         self.telnet(self.ysmay, "motif bindfacet Wolf=Wildfire")
         self.telnet(self.ysmay, "motif bindfacet Wolf=Tidewater")
-        self.telnet(self.ysmay, "signature set technique=Frost Lash bonus=Howl of the Pack")
+        ThreadPerkHoldingFactory(thread=self.thread, perk=self.howl)
 
         told = self.telnet(self.ysmay, "motif unbindfacet Wolf=Tidewater")
 
         self.assertIn("Wolf is no longer tied to your Tidewater resonance.", told)
-        self.assertIn("Howl of the Pack", self.telnet(self.ysmay, "signature list"))
+        self.assertEqual(self.facets_on(self.wildfire), ["Wolf"])
 
 
 class AFacetedItemBecomesAnOffering(_FacetCase):
@@ -335,7 +347,7 @@ class PickingFacetsInCreation(JourneyCase):
         from world.character_creation.factories import CharacterDraftFactory
         from world.magic.factories import (
             GiftFactory,
-            SignatureMotifBonusFactory,
+            ThreadPerkFactory,
             ensure_canonical_affinities,
         )
 
@@ -345,11 +357,10 @@ class PickingFacetsInCreation(JourneyCase):
         self.silk = FacetFactory(name="Silk")
         gift = GiftFactory(name="Ember")
         self.technique = TechniqueFactory(gift=gift, name="Scorch Lash", level=1)
-        self.howl = SignatureMotifBonusFactory(
+        self.howl = ThreadPerkFactory(
             name="Howl of the Pack",
             required_facet=self.wolf,
-            required_resonance=None,
-            min_crossing_level=10,
+            min_thread_level=10,
             creation_point_cost=3,
         )
         self.account = AccountFactory()
@@ -396,11 +407,12 @@ class PickingFacetsInCreation(JourneyCase):
             f"{self.DRAFTS}{self.draft.pk}/", {"draft_data": draft_data}, format="json"
         )
 
-    def test_picking_wolf_offers_the_wolf_flourish_and_finalize_ties_and_signs_it(self) -> None:
+    def test_picking_wolf_offers_the_wolf_flourish_and_finalize_ties_and_holds_it(self) -> None:
         from world.character_creation.constants import TECHNIQUE_PERSONALIZATIONS_KEY
         from world.character_creation.services import finalize_magic_data
         from world.character_sheets.factories import CharacterSheetFactory
         from world.magic.factories import TraditionFactory
+        from world.roster.factories import RosterEntryFactory
 
         self.assertNotIn("Howl of the Pack", self.offered_flourishes())
 
@@ -408,7 +420,7 @@ class PickingFacetsInCreation(JourneyCase):
         self.assertEqual(response.status_code, 200, response.content)
         self.assertIn("Howl of the Pack", self.offered_flourishes())
 
-        pick = {str(self.technique.pk): {"signature_bonus_id": self.howl.pk}}
+        pick = {str(self.technique.pk): {"perk_id": self.howl.pk}}
         response = self.patch_draft({TECHNIQUE_PERSONALIZATIONS_KEY: pick})
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(self.pick_errors(), [])
@@ -418,6 +430,8 @@ class PickingFacetsInCreation(JourneyCase):
         self.draft.save()
         sheet = CharacterSheetFactory()
         finalize_magic_data(self.draft, sheet)
+        # The sheet page reads the roster entry a finished character always has.
+        RosterEntryFactory(character_sheet=sheet)
 
         self.assertEqual(
             list(
@@ -428,21 +442,29 @@ class PickingFacetsInCreation(JourneyCase):
             [("Frost", "Wolf")],
         )
         thread = Thread.objects.get(owner=sheet, target_technique=self.technique)
-        self.assertEqual(thread.signature_bonus, self.howl)
+        holding = ThreadPerkHolding.objects.filter(thread=thread, perk=self.howl).held().get()
+        # Creation points paid for it, so the thread spent no perk points.
+        self.assertEqual(holding.points_spent, 0)
+        # The character sheet lists the perk on the technique, under the perk's own name.
+        from evennia_extensions.factories import AccountFactory
+
+        staff = self.api(AccountFactory(is_staff=True))
+        response = staff.get(f"/api/character-sheets/{sheet.pk}/")
+        self.assertEqual(response.status_code, 200, response.content)
+        (technique_entry,) = response.json()["magic"]["gifts"][0]["techniques"]
+        self.assertEqual([p["name"] for p in technique_entry["perks"]], ["Howl of the Pack"])
 
     def test_dropping_wolf_makes_the_flourish_pick_stale(self) -> None:
         from world.character_creation.constants import TECHNIQUE_PERSONALIZATIONS_KEY
 
-        pick = {str(self.technique.pk): {"signature_bonus_id": self.howl.pk}}
+        pick = {str(self.technique.pk): {"perk_id": self.howl.pk}}
         self.patch_draft(
             {"selected_gift_facet_ids": [self.wolf.pk], TECHNIQUE_PERSONALIZATIONS_KEY: pick}
         )
         self.patch_draft({"selected_gift_facet_ids": [self.silk.pk]})
 
         self.assertNotIn("Howl of the Pack", self.offered_flourishes())
-        self.assertEqual(
-            self.pick_errors(), ["A chosen signature flourish is no longer available."]
-        )
+        self.assertEqual(self.pick_errors(), ["A chosen perk is no longer available."])
 
     def test_six_facets_or_an_unknown_one_are_refused(self) -> None:
         many = [FacetFactory(name=n).pk for n in ("A", "B", "C", "D", "E", "F")]

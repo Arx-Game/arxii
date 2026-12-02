@@ -130,14 +130,11 @@ def resolve_combat_technique(
         source_technique=action.focused_action,
     )
 
-    # Signature-motif bonus (#1582): a flat intensity delta on the signed technique's
-    # thread folds into power derivation, exactly as in the standalone cast path
-    # (no-op / 0 when unsigned).
-    from world.magic.services.signature_effects import signature_intensity_delta  # noqa: PLC0415
+    # Thread perks (#4458): the active perks' flat intensity deltas on the technique's thread
+    # fold into power derivation, exactly as in the standalone cast path (0 with none).
+    from world.magic.services.perk_casts import perk_intensity_delta  # noqa: PLC0415
 
-    sig_intensity_delta = signature_intensity_delta(
-        participant.character_sheet.character, action.focused_action
-    )
+    perk_delta = perk_intensity_delta(participant.character_sheet.character, action.focused_action)
 
     technique_use_result = use_technique(
         character=participant.character_sheet.character,
@@ -155,7 +152,7 @@ def resolve_combat_technique(
         surplus_waived=not encounter.is_lethal,
         cast_check=cast_check,
         fury=fury,
-        power_intensity_bonus=sig_intensity_delta + _vulnerability_intensity_bonus(action),
+        power_intensity_bonus=perk_delta + _vulnerability_intensity_bonus(action),
         # #2536 Task 4: thread the live round context so situational-perk
         # POWER_BONUS providers can read combat-positioning situations
         # (AT_RANGE/IN_MELEE/SURROUNDED/...). Cheap to build — CombatRoundContext

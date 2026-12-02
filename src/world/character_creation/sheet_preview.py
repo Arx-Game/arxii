@@ -30,8 +30,8 @@ failing validation) leaves its part empty and never raises. ``draft_data["crime"
 read: the crime note it becomes is staff-only.
 
 Also mirrored, each through the read half finalize itself calls: the Glimpse's nudge on the
-settled self (``glimpse_nudged_shares``), an early form and a flourish bought in creation
-(``creation_technique_forms``, ``creation_next_signature``), the species' gifts, drawback
+settled self (``glimpse_nudged_shares``), an early form and a perk bought in creation
+(``creation_technique_forms``, ``creation_next_perk``), the species' gifts, drawback
 cards and natural weapons with their inherent facets (``species_gift_grants``). A property
 house a Beginnings grants (``grant_property``) adds no key-holding row, so the keyring has
 nothing for it in play either. Not mirrored: a species drawback *condition*, which changes
@@ -134,7 +134,7 @@ if TYPE_CHECKING:
     from world.checks.modifier_values import ValueTable
     from world.distinctions.models import Distinction
     from world.magic.models import Gift, GlimpseTag, Resonance, Technique
-    from world.magic.types.technique_effects import TechniqueSignaturePayload
+    from world.magic.types.technique_effects import TechniquePerkPayload
     from world.mechanics.models import ModifierTarget
     from world.mechanics.services import DerivedAmountReader
     from world.mechanics.types import HeldEffect, HeldEffectsValuation
@@ -1957,7 +1957,7 @@ class _TechniquePicks:
     style: str
     personal: dict[int, Any]
     prices: dict[int, Any]
-    bonuses: dict[int, Any]
+    perks: dict[int, Any]
     early_forms: dict[int, Any]
     components: Any
     resonance_ids: list[int]
@@ -1989,8 +1989,8 @@ def _gifts(plan: _Plan, picks: MagicPicks) -> list[GiftEntry]:
 
 def _technique_picks(plan: _Plan, picks: MagicPicks) -> _TechniquePicks:
     """The personalization picks ``apply_creation_personalizations`` writes, and the
-    prices, flourishes and early forms they name, each read once."""
-    from world.magic.models import Restriction, SignatureMotifBonus  # noqa: PLC0415
+    prices, perks and early forms they name, each read once."""
+    from world.magic.models import Restriction, ThreadPerk  # noqa: PLC0415
     from world.magic.services.creation_personalization import (  # noqa: PLC0415
         parse_personalization_picks,
     )
@@ -2012,9 +2012,7 @@ def _technique_picks(plan: _Plan, picks: MagicPicks) -> _TechniquePicks:
         style=path.style.name if path is not None and path.style_id is not None else "",
         personal=personal,
         prices=prices,
-        bonuses=SignatureMotifBonus.objects.in_bulk(
-            [p.signature_bonus_id for p in personal.values() if p.signature_bonus_id]
-        ),
+        perks=ThreadPerk.objects.in_bulk([p.perk_id for p in personal.values() if p.perk_id]),
         early_forms=TechniqueVariant.objects.in_bulk(
             [p.early_form_id for p in personal.values() if p.early_form_id]
         ),
@@ -2031,10 +2029,10 @@ def _picked(rows: dict[int, Any], row_id: int | None) -> Any:
 
 def _technique_entry(tech: Technique, context: _TechniquePicks) -> TechniqueEntry:
     """One technique as the new character's spellbook lists it: the hold its pick
-    personalizes, the forms its gift thread reaches, and a flourish's signature."""
+    personalizes, the forms its gift thread reaches, and the perk a pick adds."""
     from world.magic.models import CharacterTechnique  # noqa: PLC0415
     from world.magic.services.technique_forms import (  # noqa: PLC0415
-        creation_next_signature,
+        creation_next_perk,
         creation_technique_forms,
         technique_price_payload,
     )
@@ -2048,8 +2046,8 @@ def _technique_entry(tech: Technique, context: _TechniquePicks) -> TechniqueEntr
         price=_picked(context.prices, pick.price_id) if pick else None,
     )
     lead = context.lead
-    # A flourish weaves its TECHNIQUE thread in the lead resonance; without one, none.
-    bonus = _picked(context.bonuses, pick.signature_bonus_id) if pick and lead else None
+    # A perk weaves its TECHNIQUE thread in the lead resonance; without one, none.
+    perk = _picked(context.perks, pick.perk_id) if pick and lead else None
     early = _picked(context.early_forms, pick.early_form_id) if pick else None
     return TechniqueEntry(
         name=hold_display_name(hold, fallback=tech.name),
@@ -2059,28 +2057,36 @@ def _technique_entry(tech: Technique, context: _TechniquePicks) -> TechniqueEntr
         description=hold.custom_description or tech.description,
         effect_summary=tech.cached_effect_summary,
         forms=creation_technique_forms(tech, context.resonance_ids, early_form=early),
-        signature=_signature_payload(bonus),
+        perks=_perk_payloads(perk),
         price=technique_price_payload(hold, components=context.components),
-        # The next flourish is read off that thread, at the flourish's own level.
-        next_signature=(
-            creation_next_signature(lead.pk, bonus.min_crossing_level)
-            if bonus is not None and lead is not None
+        # The next perk is read off that thread, at the picked perk's own level.
+        next_perk=(
+            creation_next_perk(lead.pk, perk.min_thread_level)
+            if perk is not None and lead is not None
             else None
         ),
     )
 
 
-def _signature_payload(bonus: Any) -> TechniqueSignaturePayload | None:
-    """A signed flourish as the spellbook shows it (``technique_signature_payload``)."""
-    from world.magic.types.technique_effects import TechniqueSignaturePayload  # noqa: PLC0415
+def _perk_payloads(perk: Any) -> list[TechniquePerkPayload]:
+    """The perk a creation pick writes, as the spellbook lists a held perk.
 
-    if bonus is None:
-        return None
-    return TechniqueSignaturePayload(
-        name=bonus.name,
-        narrative_snippet=bonus.narrative_snippet,
-        intensity_delta=bonus.flat_intensity_delta,
-    )
+    Creation writes the holding with no text of its own, so both custom fields are blank.
+    """
+    from world.magic.types.technique_effects import TechniquePerkPayload  # noqa: PLC0415
+
+    if perk is None:
+        return []
+    return [
+        TechniquePerkPayload(
+            name=perk.name,
+            description=perk.description,
+            custom_name="",
+            custom_description="",
+            narrative_snippet=perk.narrative_snippet,
+            intensity_delta=perk.flat_intensity_delta,
+        )
+    ]
 
 
 def _gift_entry(gift: Gift, techniques: list[TechniqueEntry]) -> GiftEntry:
