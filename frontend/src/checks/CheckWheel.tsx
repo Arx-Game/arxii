@@ -260,7 +260,7 @@ function LevelRows({
               className={cn('mt-1.5 size-[9px] rounded-sm', levelColor(level.success_level).bg)}
             />
             <span className="flex flex-col gap-1">
-              <span>
+              <span className="whitespace-nowrap">
                 {level.name}
                 {level.can_kill ? <CanKillTag /> : null}
               </span>

@@ -6,7 +6,7 @@ const COLOUR_OF_WORD: [string, number | null, string][] = [
   ['Trivial', 5, 'teal'],
   ['Easy', 3, 'teal'],
   ['Normal', 1, 'sky'],
-  ['Hard', -1, 'yellow'],
+  ['Hard', -1, 'amber'],
   ['Daunting', -2, 'orange'],
   ['Harrowing', -5, 'red'],
   ['Impossible', -9, 'red'],
