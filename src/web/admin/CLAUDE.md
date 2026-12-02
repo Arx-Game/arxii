@@ -1476,7 +1476,10 @@ that pair a capability with it, on one page in one save. `web/admin/volatile_kin
 - **A default challenge lists the property** - saving an application with a default template
   also get-or-creates a `ChallengeTemplateProperty` (value 1, the plain "acts on this
   property" link the seeders write) for that template and property: the combat path offers
-  and re-validates a set-off only when the template lists the property.
+  and re-validates a set-off only when the template lists the property. The builder never
+  removes an old `ChallengeTemplateProperty` link when an application's default template
+  changes, because the template may be shared or the link may have been authored by hand; remove
+  a stale one in the existing admin.
 - **Credit** - the property and each application the save wrote are `stamp_written` to the
   operator's contributor; an unlinked operator sees the setup guidance and nothing saves.
 - **Ways in** - the "Open in the Volatile object kind builder" object tool on a

@@ -104,6 +104,24 @@ outcome** (a closed issue or a "SHIPPED" line is not proof). See the ledger's go
   Web: the Guard panel's technique picker no longer excludes `redirect`; picking one
   reveals a destination select sourced from `EncounterDetailSerializer.
   volatile_objects` + `encounter.opponents`.
+- **Setting off a volatile object in a fight (#4154, ADR-4154-A, amends ADR-0124),
+  SQLite tier, journey-proven** (`integration_tests/test_setting_off_volatile_objects_
+  journeys.py`, `test_volatile_object_kind_builder_journeys.py`). Any character whose
+  capability has an `Application` on a volatile object's property can set it off: a
+  trait- or condition-based attempt is declared as the round's action
+  (`_declare_world_interaction`) and, when the round resolves, a winning check fires the
+  detonation pool for its outcome tier; a technique that grants such a capability can be
+  cast at the object (`CombatRoundAction.volatile_object_target`) for the cast's own damage
+  times `PropertyDetonation.amplify_percent` / 100. Both triggers need the character at the
+  object's spot or one step away (a cast uses the technique's reach, checked at declaration
+  and at resolution). The blast catches only active enemies at the spot, never the setter's
+  own side (the guardian redirect follows the same rule), the blast counts for spectacle
+  and the room line names the setter. A failed attempt sets nothing off. Telnet `setoff
+  <object>` and `cast <technique> at <object>`; the combat screen lists "Set off" rows and
+  draws volatile objects on the battle map; staff author a kind on the Volatile object
+  kind builder page. Not built: equipment as a capability source (#4445, so a carried torch
+  or crowbar cannot yet set an object off), hidden volatile objects revealed by a check,
+  chain reactions.
 - **Telegraphed enemy wind-ups + reaction economy (#2637, #2639, ADR-0161),
   SQLite tier, journey-proven.** A `ThreatPoolEntry.windup_rounds > 0` entry telegraphs
   instead of landing same-round — declares a `PendingOpponentAttack` (dual-dispatch

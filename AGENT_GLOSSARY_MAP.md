@@ -57,7 +57,7 @@ term is chosen and the rest are listed under `_Avoid_`.
 - [mechanics](src/world/mechanics/AGENT_GLOSSARY.md) - also holds the favor categories and
   `ModifierTarget.target_being` (#4333), and maneuver effects and effect kinds (#4783), and
   Application (way of moving, dodges), movement source, strength and reach band (#5066), and the botch_immunity
-  category's scope fields (#4386)
+  category's scope fields (#4386), and Volatile, PropertyDetonation and Set off (#4154)
 - [progression](src/world/progression/AGENT_GLOSSARY.md) - also holds the development cost curve, the one geometric scale every levelling trait pays on (#5093)
 - [classes](src/world/classes/AGENT_GLOSSARY.md)
 - [societies](src/world/societies/AGENT_GLOSSARY.md) - also holds the Almanach de Catenys, and title station, chartered fief, claim and pledged liege (#4983), layout and place-name bank (#4986), and Domain (land at barony and county only), hinterland, rural pool, Capacity, Dormant and Regional event (#5069)

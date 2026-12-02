@@ -7642,6 +7642,20 @@ Unified modifier system — categories, types, sources, and per-character modifi
   `TechniqueDamageBonus.read_opponent` / `for_type(type, opponent)` cache per (damage type,
   opponent). Not built: opponent scopes on a single maneuver effect, to hit, or derived and sized
   amounts. See `mechanics.md` "Opponent scopes".
+- **Volatile objects set off in a fight (#4154):** one service,
+  `world.combat.services.detonation.detonate_volatile_object`, serves the guardian redirect,
+  a capability attempt and a technique cast; it catches only active ENEMY-allegiance
+  opponents at the object's spot, spends the object and posts one line. A technique trigger
+  deals the cast's damage times `PropertyDetonation.amplify_percent` / 100; any other trigger
+  applies the pool's damage for the check's outcome tier. Equipment as a capability source
+  stays open as #4445. See `mechanics.md` "Volatile objects" and `magic.md` "Cast at a
+  volatile object".
+- **Volatile object kind builder (#4154):** a superuser admin page per volatile `Property`
+  (`web/admin/volatile_kind_builder/`, `_volatile_kind/<property_pk>/`, `/new/`, `/pick/`):
+  edits the property, its `PropertyDetonation` (pool and `amplify_percent`) and the
+  `Application` rows for it on one page in one save, and links each default challenge
+  template to the property through `ChallengeTemplateProperty`. See
+  `src/web/admin/CLAUDE.md`.
 - **Power Builder (#5066 item 8):** a superuser admin page per `Application`
   (`web/admin/power_builder/`, `_power_builder/<pk>/`): edits the application, compares every
   technique and other source of its capability at a reference character, lists near misses and
@@ -7660,7 +7674,7 @@ Unified modifier system — categories, types, sources, and per-character modifi
 - **Levers (#4394):** five `ModifierCategory` rows (`income`, `reputation_gain`,
   `relationship_gain`, `comfort`, `fatigue_cost`) read at one seam each through
   `world/mechanics/levers.py`; see `mechanics.md` "Levers".
-- **Models:** `ModifierCategory`, `ModifierTarget`, `ModifierSource`, `CharacterModifier`, `ConsequenceEffect`, `ObjectProperty`, `ChallengeTemplateProperty`, `PropertyDamageModifier` (#1793), `PropertyDetonation` (#2210), `SituationTemplate`, `SituationChallengeLink`, `SituationTrapLink` (#1625), `SituationInstance`
+- **Models:** `ModifierCategory`, `ModifierTarget`, `ModifierSource`, `CharacterModifier`, `ConsequenceEffect`, `ObjectProperty`, `ChallengeTemplateProperty`, `PropertyDamageModifier` (#1793), `PropertyDetonation` (#2210; `amplify_percent`, #4154), `SituationTemplate`, `SituationChallengeLink`, `SituationTrapLink` (#1625), `SituationInstance`
 - **Key Functions:**
   - `instantiate_situation(template, location) -> SituationInstance` (#1625) — mints
     a SituationInstance + materializes its SituationTrapLink rows into Trap rows.
@@ -7672,7 +7686,8 @@ Unified modifier system — categories, types, sources, and per-character modifi
     `ObjectProperty` row making `target` "volatile" (its `Property` carries a
     `PropertyDetonation`), or `None`. Consumed by combat redirect resolution
     (`world/combat/services/`'s `_try_technique_interpose` REDIRECT branch) — see
-    combat.md's Redirect section.
+    combat.md's Redirect section — and, since #4154, by the declared-challenge post-pass
+    and the technique resolver when a capability attempt or a cast sets the object off.
   - `get_modifier_total(sheet, modifier_target) -> int` — Spec D PR1: invokes equipment
     walk (`passive_facet_bonuses` + `covenant_role_bonus`) when category is in
     `EQUIPMENT_RELEVANT_CATEGORIES`
@@ -9005,7 +9020,9 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   target/pair for position-consuming techniques, #2206, see "Cast-position targeting" below;
   `redirect_opponent_target` (FK `CombatOpponent`, SET_NULL) / `redirect_object_target`
   (FK `objects.ObjectDB`, SET_NULL) — mutually exclusive declared REDIRECT-flavor
-  destinations, #2210, see the Redirect section above),
+  destinations, #2210, see the Redirect section above; `volatile_object_target` (FK
+  `objects.ObjectDB`, SET_NULL) — the volatile object a declared cast is aimed at, #4154, see
+  "Setting off a volatile object" below),
   `CombatOpponentAction`, `CombatOpponentMove` (#4607 - one opponent's movement plan for
   one round: `kind` `OpponentMoveKind` ADVANCE/SHELTER/BASH/RETREAT/WAIT, `goal_position`
   hint (SET_NULL), `barrier_edge` (CASCADE, required for BASH), `threat_entry` (required for
@@ -9739,6 +9756,32 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
     `ObjectProperty` (one-shot). Any destination no longer valid at resolution time
     (opponent defeated, object moved/consumed/no Position) degrades to
     `_redirect_away`.
+  - **Setting off a volatile object (#4154, ADR-4154-A):**
+    `world/combat/services/detonation.py` — `detonate_volatile_object(encounter,
+    obj_property, *, outcome_tier, actor_label, pool_damage=True, cast_damage=None) ->
+    DetonationResult` is the one detonation for the guardian redirect, a capability attempt
+    and a technique cast. `outcome_tier=None` fires every pool consequence (the redirect);
+    a tier keeps that tier's. Pool DEAL_DAMAGE goes to each caught enemy through
+    `apply_damage_to_opponent` (`pool_damage=True`), or the cast's own per-enemy damage is
+    used (`pool_damage=False`, `cast_damage` callback). APPLY_CONDITION lands on each caught
+    enemy; other effects apply once at the object's spot; the object's `ObjectProperty` is
+    deleted and active `ChallengeInstance` rows aimed at it are deactivated, in one
+    transaction; one room line, "<persona> sets off <object>: <n> caught."
+    `caught_by_detonation(encounter, position)` / `caught_by_detonation_at(encounter,
+    positions)` — ACTIVE ENEMY-allegiance opponents at a spot (the batch form is one query).
+    `drop_unreachable_object_actions(participant, available)` — object actions need the
+    character at the object's spot or one step away. `volatile_cast_targets(participant,
+    techniques)` / `techniques_that_set_off(character, property_ids)` /
+    `refuse_unsettable_volatile_target(participant, technique, obj)` — which objects a
+    technique can be cast at. `upsert_round_action(participant, round_number, *, defaults)`
+    (`declarations/round_action.py`) — the one write every declaration makes to a round row;
+    it clears `volatile_object_target`. `_set_off_volatile_object`
+    (`rounds/declared_challenges.py`) sets the object off after a winning challenge check;
+    `CombatTechniqueResolver._set_off_volatile_object` does it for a cast, and
+    `_maybe_apply_spectacle_for_blast` (`techniques/spectacle.py`) gives the blast the
+    devastating-action test. `finds_no_one_in_reach` fizzles a cast at an object whose spot
+    left reach. New `ActionDispatchError` codes `VOLATILE_TARGET_INVALID` and
+    `VOLATILE_TARGET_CONFLICT`.
   - `apply_interpose_outcome(pre_payload, result, *, interposer_sheet)` — SUCCESS zeroes payload,
     PARTIAL stops the interposer's "Interpose: partial protection" share (base 50, so the amount
     halves by default), FAILURE is a no-op
@@ -10382,8 +10425,21 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   `registry_key: "combat_interpose"`, `actions/definitions/combat_maneuvers.py`), the
   same seam bespoke-verb-less maneuvers already use. **Redirect picker data (#2210):**
   `EncounterDetailSerializer.volatile_objects` — objects in the encounter room carrying
-  a detonatable `ObjectProperty` (`{id, name, position_id, position_name}`), single
-  query with `select_related` across the Position OneToOne link.
+  a detonatable `ObjectProperty` (`{id, name, position_id, position_name, description,
+  caught_names}` — since #4154 `description` is the property's short description and
+  `caught_names` the presented names of the active enemies at its spot, read by
+  `caught_by_detonation_at` in one extra query), one query with `select_related` across
+  the Position OneToOne link and the property. `EncounterDetailSerializer.declared_set_off`
+  (#4154) is `{object_id, object_name}` for the viewer's own `RoundChallengeDeclaration`
+  this round, or null; `RoundActionSerializer` carries `volatile_object_target`.
+- **Web (#4154):** `YourTurn` lists "Set off" rows (`frontend/src/actions/SetOffRow.tsx`,
+  `frontend/src/combat/setOff.ts`) for each volatile object, both as an action
+  (`PlayerAction.target_object_id` names the object a challenge or world-interaction action is
+  aimed at) and as a cast target (`PlayerAction.volatile_object_options`, sent back as
+  `volatile_object_target_id`); the declared set-off shows pressed and named from
+  `declared_set_off`; `BattleMap` draws volatile objects at their spots with their
+  description. Telnet: `setoff <object> [= <action>]` (`commands/set_off.py`) and
+  `cast <technique> at <object>`.
 - **Web (#2207/#2210):** a "Guard" panel in `YourTurn` (`frontend/src/combat/sections/
   YourTurn.tsx`) — a ward select (any-ally default or a named participant) plus an
   optional protective-technique select sourced from `PlayerAction.protective_flavor`
@@ -11521,7 +11577,12 @@ Self-contained game actions that own prerequisites, execution, and events.
   second source (see the Mechanics section). `ActionRef` carries `application_id` +
   `target_object_id` instead of `challenge_instance_id`; `dispatch_player_action` re-validates
   the pair, mints a `ChallengeInstance` via `instantiate_challenge`, then resolves through the
-  unchanged `resolve_challenge()`. See `docs/architecture/action-template-pipeline.md`.
+  unchanged `resolve_challenge()`. Since #4154, in a fight with the declaration window open
+  it is instead declared as the round's action (`_declare_world_interaction`: gets or mints
+  the challenge instance and records a `RoundChallengeDeclaration`; returns deferred), and
+  `_reachable_available_actions` drops object actions beyond one step from the object.
+  `PlayerAction` gains `target_object_id` and `volatile_object_options`. See
+  `docs/architecture/action-template-pipeline.md`.
 - **Pattern:** `action.run(actor, **kwargs)` → applies enhancements → emits `EventName.ACTION_INTENT` (cancellable, skipped when `actor is None`) → **enforces prerequisites (hard gate)** → charges AP/fatigue → executes → runs post-effects → emits `EventName.ACTION_RESULT` → returns `ActionResult` (#3418, ADR-0243)
 - **Prerequisites:** `get_prerequisites()` is load-bearing; `run()` calls `check_availability()` against post-enhancement kwargs. Prerequisites read action-specific kwargs via `context["kwargs"]`. Shipped: `StaffOnlyPrerequisite`, `MinimumGMLevelPrerequisite` (#2117 — staff bypass + `GMProfile.level` >= a configured `GMLevel` tier, generalizing `world.combat.scaling.validate_stakes_requirement`'s pattern; gates `SetTheStageAction`/`PemitAction` at STARTING and `SetSituationAction`/`GrantItemAction` at JUNIOR), `HoldsItemPrerequisite`, `ItemUsablePrerequisite`, `OnUseTargetPrerequisite`.
 - **Two built-in gates run BEFORE `get_prerequisites()`** (`Action.check_availability`, `base.py`): the dead gate (#2287 — a dead actor is refused every action key except `DEAD_ALLOWED_ACTION_KEYS`'s spectator/off-ramp whitelist), then the offscreen-act gate (#3412, ADR-0246 — `actions.offscreen_gate.offscreen_act_state(sheet, action_key)`, consulted only when the dead gate didn't already refuse; a character in a degraded lifecycle state — CAPTURED/unconscious/DEAD/RETIRED/UNKNOWN — gets ROUTED or BLOCKED instead of ALLOWED for the narrow `OFFSCREEN_ACT_KEYS` set of "2.5 acts": journal entries, character goals, persona swaps, proclamations; every other key resolves ALLOWED with zero lifecycle read). Neither is opt-in — both apply to every action automatically.

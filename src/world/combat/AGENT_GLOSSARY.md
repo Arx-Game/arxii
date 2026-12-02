@@ -114,8 +114,10 @@ object moved or already detonated) means "away," the universal fallback: the sav
 amount (`amount_before - payload.amount` after grading) simply vanishes with a
 deflection broadcast. A chosen-enemy redirect applies the saved amount via
 `apply_damage_to_opponent(..., bypass_pre_apply=True)` (the ADR-0060 loop guard); a
-volatile-object redirect fires the object's `PropertyDetonation.consequence_pool` at
-every combatant positioned there, then deletes the triggering `ObjectProperty` —
+volatile-object redirect sets the object off through the shared detonation service
+(#4154): every consequence of its `PropertyDetonation.consequence_pool` fires, the damage
+reaches the active enemy-allegiance opponents at its spot only (player characters and ally
+opponents there take nothing), then the triggering `ObjectProperty` is deleted —
 one-shot, never reusable.
 _Avoid_: reflect target, bounce destination, deflection target
 

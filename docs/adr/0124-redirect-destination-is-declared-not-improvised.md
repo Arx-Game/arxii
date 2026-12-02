@@ -25,3 +25,5 @@ commitment" invariant every other interpose flavor (barrier, blink) already reli
 > Status: accepted · Source: issue #2210 · Confidence: built & tested (
 > `world/combat/tests/test_redirect_resolution.py`, `actions/tests/
 > test_combat_maneuvers.py::InterposeRedirectDispatchSeamTest`)
+
+> **Amended by #4154 (2026-12-02):** the one-shot, own-spot rule above now covers every trigger of a volatile object, not only the guardian redirect: a capability attempt and a technique cast set it off through the same service (`detonate_volatile_object`), each spends its `ObjectProperty`, and each catches only what stands at the object's own `Position`. A detonation catches enemies only (owner ruling, 2026-10-18): the redirect, like every other trigger, hurts active ENEMY-allegiance opponents at the spot and never player characters or ally opponents. See ADR-4154-A for how the damage is worked out.

@@ -64,24 +64,38 @@ _Avoid_: trait, flag, tag (generic), attribute
 A runtime attachment of a `Property` to a specific game object — the instance binding that gives an individual object its descriptive tags.
 _Avoid_: object flag, object tag, attribute row
 
-**PropertyDetonation** (#2210):
-A `Property`'s one-shot detonation sidecar (OneToOne) carrying a `consequence_pool` to
-fire against everyone positioned at the object's `Position` when it goes off. Marks the
-`Property` — not an individual object — as "the kind of thing that can detonate";
+**PropertyDetonation** (#2210, #4154):
+A `Property`'s one-shot detonation sidecar (OneToOne) carrying a `consequence_pool` that
+the enemies at the object's `Position` catch when it goes off, and an `amplify_percent`
+(default 100) that multiplies each enemy's damage when a technique sets the object off.
+Marks the `Property` — not an individual object — as "the kind of thing that can detonate";
 whether a *specific* object actually can is a separate question (see **Volatile**,
 below). Mirrors how `room_features.Trap.consequence_pool` is declared.
 _Avoid_: detonation profile, blast config, explosion template
 
-**Volatile** (#2210):
+**Volatile** (#2210, #4154):
 Said of a game object carrying an `ObjectProperty` whose `Property` has a
-`PropertyDetonation` row (`world.mechanics.services.volatile_object_property`).
-Redirecting a guardian's saved damage into a volatile object (`world/combat/
-AGENT_GLOSSARY.md`'s **Redirect**) fires its `PropertyDetonation.consequence_pool`
-against every combatant at the object's `Position`, then deletes the triggering
-`ObjectProperty` — the volatility is spent, not reusable. An object with no `Position`
-is never volatile in practice for redirect purposes (position-anchored only, no
-room-wide fallback).
+`PropertyDetonation` row (`world.mechanics.services.volatile_object_property`). In a
+fight three things set it off, all through one service
+(`world.combat.services.detonation.detonate_volatile_object`): a guardian's redirect of
+saved damage into it (`world/combat/AGENT_GLOSSARY.md`'s **Redirect**), a character whose
+capability has an `Application` on its property (a bare-object attempt declared as the
+round's action), and a technique cast at it. A detonation catches only the active
+enemy-allegiance opponents at the object's `Position`; player characters and ally
+opponents there take nothing. A technique trigger deals the cast's own damage times
+`amplify_percent` / 100; any other trigger applies the pool's damage effects for the
+check's outcome tier. A failed attempt sets nothing off. A successful one deletes the
+triggering `ObjectProperty` and deactivates any `ChallengeInstance` aimed at the object:
+the volatility is spent, not reusable. An object with no `Position` is never volatile in
+practice for a fight (position-anchored only, no room-wide fallback).
 _Avoid_: explosive, detonatable (prefer "volatile" as the canonical adjective), primed
+
+**Set off** (#4154):
+The player-facing word for detonating a volatile object: the label on the combat screen's
+"Set off" rows, the telnet `setoff` command and the room line "<persona> sets off
+<object>: <n> caught." In code and in the glossary's other entries the same act is
+"detonate" (`detonate_volatile_object`, `PropertyDetonation`).
+_Avoid_: blow up, ignite, trigger (in player copy)
 
 **Approach**:
 A way to resolve a challenge (`ChallengeApproach`), connecting what a character can do (an `Application`) with how it is rolled (a `CheckType`) for a specific challenge template, optionally gated by a required effect property.
