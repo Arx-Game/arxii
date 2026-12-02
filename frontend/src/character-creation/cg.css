@@ -1448,28 +1448,39 @@
   margin-top: 0.3rem;
 }
 /* Career-point pips (#4829): a ranked card's ranks, top right, where the card is picked.
-   On = held; off = past the points left in the block. */
-.interview .stances.grid > li .stance {
+   On = held; off = past the points left in the block. Each pip is a 1.5rem square to
+   press (#5202) around a dot drawn by `::before`, so the marks stay small circles. */
+.interview .stances.grid > li .stance,
+.interview .stance.ranked {
   position: relative;
 }
 .interview .stance .pips {
   position: absolute;
-  top: 0.8rem;
-  right: 0.85rem;
+  z-index: 1;
+  top: 0.35rem;
+  right: 0.4rem;
   display: flex;
-  gap: 0.32rem;
   align-items: center;
 }
 .interview .stance .pip {
-  width: 0.62rem;
-  height: 0.62rem;
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
   padding: 0;
-  border: 1px solid var(--cg-hairline-strong);
-  border-radius: 50%;
+  border: 0;
   background: transparent;
   cursor: pointer;
 }
-.interview .stance .pip.on {
+.interview .stance .pip::before {
+  content: '';
+  width: 0.62rem;
+  height: 0.62rem;
+  border: 1px solid var(--cg-hairline-strong);
+  border-radius: 50%;
+  background: transparent;
+}
+.interview .stance .pip.on::before {
   background: var(--cg-accent);
   border-color: var(--cg-accent);
 }
@@ -1477,13 +1488,29 @@
   opacity: 0.3;
   cursor: not-allowed;
 }
+.interview .stance .pip:focus-visible {
+  outline: 2px solid var(--cg-accent);
+  outline-offset: -2px;
+  border-radius: 0.3rem;
+}
+/* The title leaves room for every pip, whatever the card's own max rank is (`--pips`). */
 .interview .stances.grid .stance.ranked > span:nth-child(2) > b {
   display: block;
-  padding-right: 3.6rem;
+  padding-right: calc(var(--pips, 4) * 1.5rem + 0.2rem);
 }
 @media (max-width: 40rem) {
   .interview .stances.grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  /* Two narrow columns leave no room beside the title: the pips sit under the card. */
+  .interview .stances.grid .stance .pips {
+    position: static;
+    grid-column: 1 / -1;
+    margin-top: 0.3rem;
+    margin-left: -0.35rem;
+  }
+  .interview .stances.grid .stance.ranked > span:nth-child(2) > b {
+    padding-right: 0;
   }
 }
 /* The life as an accordion (#4874, slice 9 of #4813), built against the demo. The life is
