@@ -189,6 +189,23 @@ class SelfCheckInvocationTests(SceneInvocationBase):
         self.assertEqual(recorder.rolls[1][2], 0)
         self.assertIn(f"{name} calls on Fenwright Dead: [player line]", result.message)
 
+    @tag("regression")
+    def test_a_secret_faiths_row_records_the_roll_under_the_default_check(self) -> None:
+        """Regression for #5373. A being's own invocation check is named by staff, and the
+        room row's check line read that name, which a secret faith withholds."""
+        self._make_secret_faith()
+        self.being.invocation_check_type = CheckTypeFactory(name="Fenwright Rite")
+        self.being.save(update_fields=["invocation_check_type"])
+        recorder = _RollRecorder([self.partial, self.success])
+
+        self._self_check(recorder, invoke_being_id=self.being.pk)
+
+        row = Interaction.objects.get(
+            mode=InteractionMode.OUTCOME, content__contains="invocation: Partial Success"
+        )
+        recorded = ConsequenceOutcome.objects.get(action_interaction=row)
+        self.assertEqual(recorded.check_type, self.invocation_type)
+
     def test_refusal_rolls_nothing(self) -> None:
         stranger = WorshippedBeingFactory(name="River Spirit")
         recorder = _RollRecorder([])
