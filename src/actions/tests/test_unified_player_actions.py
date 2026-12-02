@@ -114,9 +114,13 @@ class UnifiedPlayerActionsQueryBudgetTests(TestCase):
     # the service-layer-only budget of 12 documented for
     # get_player_actions (test_get_player_actions_enhancements.py).
     #
-    # 30 is a generous initial ceiling that still catches an N+1
-    # regression. Tighten only with a documented justification.
-    QUERY_BUDGET = 30
+    # The listing gives each social action a check card (#5373), and a card gathers its
+    # check's modifiers: three reads per card (the character's active conditions, the item
+    # modifiers of that check, the taper rules). With three social templates that is nine
+    # reads on top of the 30 the listing had before cards. 42 keeps two spare and still
+    # catches a read per technique or per enhancement. Tighten only with a documented
+    # justification.
+    QUERY_BUDGET = 42
 
     @classmethod
     def setUpTestData(cls) -> None:
