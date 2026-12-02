@@ -201,6 +201,7 @@ class CombatRoundActionAdmin(admin.ModelAdmin):
         "interaction",
         "item_instance",
         "redirect_object_target",
+        "volatile_object_target",
     ]
     list_display = [
         "participant",

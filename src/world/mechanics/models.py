@@ -1413,10 +1413,11 @@ class PropertyDetonation(SharedMemoryModel):
 
     An object is volatile when it holds an ``ObjectProperty`` whose ``property``
     has a ``PropertyDetonation`` row (see ``Property.detonation``, the OneToOne
-    reverse accessor). Combat redirect resolution (#2210) fires
-    ``consequence_pool`` against everyone positioned at the volatile object's
-    Position when a guardian redirects saved damage into it, then deletes the
-    triggering ``ObjectProperty`` row — the volatility is spent, not reusable.
+    reverse accessor). When the object goes off, ``consequence_pool`` catches the
+    enemy opponents positioned at the volatile object's Position, for every
+    trigger (a guardian's redirect of saved damage, a technique cast, a capability
+    attempt), then the triggering ``ObjectProperty`` row is deleted: the volatility
+    is spent, not reusable.
     """
 
     property = models.OneToOneField(
@@ -1428,7 +1429,14 @@ class PropertyDetonation(SharedMemoryModel):
         _CONSEQUENCE_POOL_MODEL,
         on_delete=models.PROTECT,
         related_name="property_detonations",
-        help_text="Graded/deterministic payload fired against everyone at the object's position.",
+        help_text="Graded/deterministic payload caught by the enemies at the object's position.",
+    )
+    amplify_percent = models.PositiveSmallIntegerField(
+        default=100,
+        help_text=(
+            "For a technique trigger only: the multiplier on each enemy's cast damage. "
+            "100 is the cast's own damage; 150 is one and a half times."
+        ),
     )
     description = models.TextField(blank=True)
 
