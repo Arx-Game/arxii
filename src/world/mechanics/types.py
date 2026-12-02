@@ -129,6 +129,9 @@ class BonusSource:
 
     label: str
     value: int
+    #: A secret card's flat source (a path aspect grant, #5316): its line is shown only to
+    #: the owner and staff, while its value still counts in the total, as for a card.
+    secret: bool = False
 
 
 @dataclass(frozen=True)

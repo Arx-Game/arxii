@@ -68,6 +68,7 @@ from world.magic.factories import (
 from world.magic.models import Affinity
 from world.mechanics.constants import STAT_CATEGORY_NAME
 from world.mechanics.factories import ModifierCategoryFactory, ModifierTargetFactory
+from world.mechanics.services import ensure_aspect_target
 from world.societies.factories import OrganizationFactory, VacancyFactory
 from world.species.factories import SpeciesGiftGrantFactory
 from world.traits.models import Trait
@@ -200,9 +201,11 @@ class WaitingSheetParityTest(FinalizationTestMixin, TestCase):
         # A card that lands on the Path's stronger Aspect.
         mentor = self._card("Parity Mentor")
         DistinctionPathAspectGrantFactory(distinction=mentor, value=5)
-        PathAspectFactory(
-            character_path=self.path, aspect=AspectFactory(name="Parity Martial"), weight=2
-        )
+        martial = AspectFactory(name="Parity Martial")
+        PathAspectFactory(character_path=self.path, aspect=martial, weight=2)
+        # Production makes an Aspect's target when staff save the Aspect (#4827), so it
+        # exists before any draft is submitted; the waiting sheet only reads it (#5316).
+        ensure_aspect_target(martial)
         # A card that is secret by default, and one that pays a starting purse.
         secret = self._card("Parity Hidden Shame", secret_by_default=True)
         wealthy = self._card("Parity Savings")
@@ -394,10 +397,14 @@ class WaitingSheetParityTest(FinalizationTestMixin, TestCase):
         picked = waiting_in_pick_order(draft)
         self.assertNotEqual(picked, sorted(picked, key=str.casefold))
         self.assertEqual(held, sorted(held, key=str.casefold))
-        self.assertEqual(
-            [s["label"] for s in in_game["bonuses"][0]["rows"][0]["sources"]],
-            ["Parity Charming (Rank 2)"],
-        )
+        band = {
+            row["target"]: [s["label"] for s in row["sources"]]
+            for group in in_game["bonuses"]
+            for row in group["rows"]
+        }
+        self.assertIn(["Parity Charming (Rank 2)"], band.values())
+        # Capable Mentor's bonus on the Path's stronger Aspect shows, named like a card.
+        self.assertIn(["Parity Mentor"], band.values())
         # The striking features (#5283): the described trait keeps its value, the block
         # lists each feature once, and each quality's bonus names the feature.
         self.assertEqual(
