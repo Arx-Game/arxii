@@ -89,7 +89,7 @@ from world.standoffs.factories import StandoffApproachFactory
 from world.standoffs.models import StandoffConfig
 from world.standoffs.services.state import open_standoff
 from world.traits.factories import CheckOutcomeFactory, CheckSystemSetupFactory, StatTraitFactory
-from world.traits.models import ResultChart
+from world.traits.models import CheckOutcome, ResultChart
 from world.traits.services import ensure_canonical_check_outcome
 from world.vitals.models import CharacterVitals
 
@@ -492,9 +492,19 @@ class ABystanderReadsAPersuasionAgain(_TheFeed):
             target_type=ActionTargetType.SINGLE,
             check_type=CheckTypeFactory(name="<Persuasion>"),
             consent_category=SocialConsentCategoryFactory(key="antagonism", name="<Antagonism>"),
+            consequence_pool=self.pool_labelled_for_every_result("<The captain nods>"),
         )
         template.category = SocialActionCategory.SOCIAL
         template.save(update_fields=["category"])
+
+    @staticmethod
+    def pool_labelled_for_every_result(label: str) -> ConsequencePoolFactory:
+        pool = ConsequencePoolFactory()
+        for outcome in CheckOutcome.objects.all():
+            ConsequencePoolEntryFactory(
+                pool=pool, consequence=ConsequenceFactory(outcome_tier=outcome, label=label)
+            )
+        return pool
 
     def persuade(self) -> None:
         asked = self.api(self.account_of(self.ysmay)).post(
@@ -515,6 +525,19 @@ class ABystanderReadsAPersuasionAgain(_TheFeed):
                 format="json",
             )
         self.assertEqual(answered.status_code, 200, answered.content)
+
+    @tag("regression")
+    def test_telnet_reads_the_roll_line_with_the_outcome_the_web_line_has(self) -> None:
+        """Regression for #5373. Telnet's line for a scene action left out the label of the
+        outcome the roll led to, which the web's check line carries."""
+        self.connect_telnet(self.wren)
+
+        self.persuade()
+
+        self.assertRegex(
+            self.said(self.wren),
+            r"\[<Persuasion>[^\]]*\] Ysmay: [A-Za-z ]+\. <The captain nods>",
+        )
 
     @tag("regression")
     def test_the_row_the_bystander_was_pushed_is_still_there_on_a_refetch(self) -> None:
