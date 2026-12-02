@@ -64,17 +64,20 @@ export function SoulfrayAcceptGate({
       </h3>
       <p className="mb-1 text-xs text-gray-700 dark:text-gray-300">{warning.stage_description}</p>
       <p className="mb-2 text-xs text-gray-700 dark:text-gray-400">
-        {body ?? (
-          <>
-            Casting <strong>{techniqueName}</strong>{' '}
-            {animaCost !== null && (
-              <>
-                will cost <strong>{animaCost} anima</strong> and{' '}
-              </>
-            )}
-            may worsen your condition.
-          </>
-        )}
+        {body ??
+          (warning.shortfall_line ? (
+            warning.shortfall_line
+          ) : (
+            <>
+              Casting <strong>{techniqueName}</strong>{' '}
+              {animaCost !== null && (
+                <>
+                  will cost <strong>{animaCost} anima</strong> and{' '}
+                </>
+              )}
+              may worsen your condition.
+            </>
+          ))}
       </p>
       <label className="flex items-center gap-2 text-xs">
         <input

@@ -31858,6 +31858,7 @@ export interface components {
       readonly control: number;
       readonly effective_anima_cost: number;
       readonly surroundings: components['schemas']['SurroundingsLine'][];
+      readonly soulfray_warning: components['schemas']['SoulfrayWarning'] | null;
     };
     /** @description Nested pull declaration on the cast endpoint (#854). */
     CastPullRequestRequest: {
@@ -53712,6 +53713,8 @@ export interface components {
       readonly stage_name: string;
       readonly stage_description: string;
       readonly has_death_risk: boolean;
+      readonly anima_shortfall: number;
+      readonly shortfall_line: string;
     };
     SpeakerQueue: {
       readonly id: number;

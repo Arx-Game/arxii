@@ -59,6 +59,7 @@ import {
 } from '../actionTypes';
 import type { SceneDetail, SceneParticipant } from '../types';
 import { SoulfrayWarning } from './SoulfrayWarning';
+import { SoulfrayAcceptGate } from '@/combat/components/SoulfrayAcceptGate';
 import { StrainSlider } from './StrainSlider';
 import { TargetPicker, type TargetCandidate } from './TargetPicker';
 import { BoonAskForm } from './BoonAskForm';
@@ -221,6 +222,9 @@ export function ActionPanel({ sceneId }: Props) {
   // when selectedTechnique.reactive_anima_cost != null; reset whenever the
   // selected technique changes (handleTechniqueSelect).
   const [castWardSoulfrayAccepted, setCastWardSoulfrayAccepted] = useState(false);
+  // Her acceptance of the Soulfray stage a cast's anima shortfall would leave her in (#5397);
+  // reset with the selected technique.
+  const [castShortfallAccepted, setCastShortfallAccepted] = useState(false);
 
   const queryClient = useQueryClient();
 
@@ -552,6 +556,7 @@ export function ActionPanel({ sceneId }: Props) {
     setCastTargetPersonaIds([]);
     setCastLedgerResult(null);
     setCastWardSoulfrayAccepted(false);
+    setCastShortfallAccepted(false);
     performCast.reset();
     pull.reset();
   }
@@ -1154,12 +1159,27 @@ export function ActionPanel({ sceneId }: Props) {
                           </div>
                         )}
 
+                      {selectedTechnique.cast_preview?.soulfray_warning && (
+                        <SoulfrayAcceptGate
+                          warning={selectedTechnique.cast_preview.soulfray_warning}
+                          techniqueName={selectedTechnique.name}
+                          animaCost={selectedTechnique.cast_preview.effective_anima_cost}
+                          accepted={castShortfallAccepted}
+                          onAcceptChange={setCastShortfallAccepted}
+                          disabled={performCast.isPending}
+                          testId="cast-shortfall-gate"
+                          checkboxTestId="cast-shortfall-checkbox"
+                        />
+                      )}
+
                       <Button
                         size="sm"
                         className="w-full"
                         disabled={
                           performCast.isPending ||
                           initiatorPersonaId === null ||
+                          (!!selectedTechnique.cast_preview?.soulfray_warning &&
+                            !castShortfallAccepted) ||
                           ((selectedTechnique.target_spec?.cardinality ??
                             selectedTechnique.target_type) === 'filtered_group' &&
                             castTargetPersonaIds.length === 0)
