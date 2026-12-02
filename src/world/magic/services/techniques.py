@@ -1226,7 +1226,10 @@ def cast_pull_context(
     skills, or on the technique skill, is in this action. So is the caster's room
     (``location_id``), which a SANCTUM thread anchors to.
     """
-    from world.magic.services.magic_skills import cast_involved_trait_ids  # noqa: PLC0415
+    from world.magic.services.magic_skills import (  # noqa: PLC0415
+        cast_involved_trait_ids,
+        cast_term_stat,
+    )
     from world.magic.types.pull import PullActionContext, involved_rooms  # noqa: PLC0415
 
     return PullActionContext(
@@ -1236,6 +1239,7 @@ def cast_pull_context(
         involved_traits=cast_involved_trait_ids(cast_check),
         target=target,
         check_type=cast_check.check_type if cast_check is not None else None,
+        stat=cast_term_stat(cast_check),
     )
 
 
@@ -2071,7 +2075,9 @@ def _cast_resonance_worth(  # noqa: PLR0913 - one roll's inputs, all keyword
         return rolled_worth[cast_resonance.affinity_id]
     if cast_check is None:
         cast_check = resolve_cast_check(character, technique)
-    stat = act_stat(cast_check.check_type) if cast_check is not None else None
+    stat = (
+        act_stat(cast_check.check_type, cast_check.extra_traits) if cast_check is not None else None
+    )
     return roll_spend_worth(sheet, cast_resonance.affinity, stat=stat)
 
 
@@ -2124,7 +2130,11 @@ def _build_cast_edge(  # noqa: PLR0913 - one edge's inputs, all keyword
     resolved_check = (
         cast_check if cast_check is not None else resolve_cast_check(character, technique)
     )
-    stat = act_stat(resolved_check.check_type) if resolved_check is not None else None
+    stat = (
+        act_stat(resolved_check.check_type, resolved_check.extra_traits)
+        if resolved_check is not None
+        else None
+    )
     worth = roll_edge_worths(
         sheet=sheet, parts=parts, target_affinity=target_affinity, known=known, stat=stat
     )

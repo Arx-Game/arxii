@@ -282,11 +282,11 @@ def commit_to_clash(  # noqa: PLR0913, PLR0915
         character_sheet=character_sheet,
     ).first()
 
-    # 1. Resolve the check via the shared cast-check rule (ADR-0096): the
-    #    caster's personal magic check when provisioned, else the template's.
+    # 1. Resolve the check via the shared magic check rule (#5394): the shared
+    #    "Magic Check" type for a caster with a Path, else the template's.
     from world.magic.services.magic_skills import resolve_cast_check  # noqa: PLC0415
 
-    # A template-less technique is refused even for a caster with a personal check: it has
+    # A template-less technique is refused even for a caster with a Path: it has
     # not been configured for combat use.
     cast_check = (
         resolve_cast_check(objectdb, technique) if technique.action_template is not None else None

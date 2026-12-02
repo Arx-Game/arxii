@@ -17,6 +17,7 @@ if TYPE_CHECKING:
     from world.magic.constants import PlaceStage, PowerLineKind
     from world.magic.models import KindledStrengthTier, Resonance, Thread
     from world.magic.types.burn import BurnPartRequest, BurnPreview, SafeAmount
+    from world.traits.models import Trait
 
 
 def involved_rooms(location_id: int | None) -> tuple[int, ...]:
@@ -67,6 +68,10 @@ class PullActionContext:
     # pull rolls (``act_stat``); None when the action rolls no one check (a pull declared on
     # its own), and the worth check then uses its own stat.
     check_type: CheckType | None = None
+    # #5394: the stat of the action's own roll, set when that roll adds a stat as a call-time
+    # term, which ``check_type`` alone cannot show (a magic check adds its Path's stats that
+    # way). When set, the worth check uses it; None means the stat is read off ``check_type``.
+    stat: Trait | None = None
 
     @cached_property
     def involved_technique_closure(self) -> frozenset[int]:

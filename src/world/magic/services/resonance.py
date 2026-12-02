@@ -1465,7 +1465,8 @@ def _pull_worth_by_affinity(
     """The worth in percent of each affinity paying for this pull (#5308).
 
     One check per distinct paying affinity, rolled with the stat of the action's own roll
-    (``action_context.check_type``). An affinity the caller already rolled for, such as a
+    (``action_context.stat`` when the action set it, else the heaviest stat on
+    ``action_context.check_type``). An affinity the caller already rolled for, such as a
     cast that also scales its kindled power by the same check, is taken from
     ``worth_by_affinity`` and never rolled again.
     """
@@ -1478,7 +1479,9 @@ def _pull_worth_by_affinity(
             continue
         if not stat_read:
             check_type = action_context.check_type
-            stat = act_stat(check_type) if check_type is not None else None
+            stat = action_context.stat
+            if stat is None and check_type is not None:
+                stat = act_stat(check_type)
             stat_read = True
         worth[affinity.pk] = roll_spend_worth(character_sheet, affinity, stat=stat)
     return worth

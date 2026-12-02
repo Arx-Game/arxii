@@ -344,8 +344,9 @@ def character_magic_check_type_name(character_sheet: Any) -> str:
 def ensure_character_magic_check_type(character_sheet: Any, *, stat: Any, skill: Any):
     """Synthesize/return a per-character magic CheckType from stat + skill (+ Arcana).
 
-    The character's signature check: rolled by their Anima Ritual AND their
-    technique casts. Idempotent; weights are tuning placeholders (staff-tunable).
+    The character's signature check: rolled by their Anima Ritual only. No magic
+    check rolls it; that rolls the Path's stats and the technique's skill (#5394).
+    Idempotent; weights are tuning placeholders (staff-tunable).
 
     Not part of the #2698 gating itself (see module docstring): unlike
     ``ensure_magic_check_category``/``ensure_magic_check_types`` (which author
@@ -353,7 +354,7 @@ def ensure_character_magic_check_type(character_sheet: Any, *, stat: Any, skill:
     ``CheckCategory`` dependency is resolved via a plain ``get_or_create`` — a
     per-character CheckType can never be pre-authored (it's parametrized by the
     character's own pk), so blocking it behind unauthored content would silently
-    break every character's magic casting in a real deploy with no content repo
+    break every character's anima ritual in a real deploy with no content repo
     yet seeded. ``get_or_create`` still finds an authored "Magic" category if
     the content repo provides one — no duplicate row, no divergent values. The
     Arcana aspect wiring stays optional and is skipped gracefully when missing.
