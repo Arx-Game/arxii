@@ -135,7 +135,7 @@ const RESOLVED: ResolvedBeat = {
       can_kill: false,
       is_critical: true,
     },
-  } as unknown as ResolvedBeat['invocation'], // `bonus_size` joins the generated type on the next API regeneration
+  },
   check_line: {
     outcome_id: 0,
     roller_persona_id: 3,
