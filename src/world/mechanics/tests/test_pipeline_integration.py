@@ -1624,13 +1624,14 @@ class SoulfrayProgressionTests(PipelineTestMixin, TestCase):
         assert soulfray.severity > 0
 
     # ------------------------------------------------------------------
-    # Test 3: First Soulfray is unwarned
+    # Test 3: A cast past her anima is warned ahead (#5397)
     # ------------------------------------------------------------------
 
     @tag("postgres")
-    def test_first_soulfray_is_unwarned(self) -> None:
-        """No existing Soulfray => no warning checkpoint, but Soulfray can still
-        accumulate from low anima on this cast.
+    def test_first_soulfray_is_warned_ahead(self) -> None:
+        """No existing Soulfray, but the cast costs 5 against her 1 anima: the result carries a
+        warning that she lacks 4, and the cast still goes through because confirmation is on
+        by default, accumulating Soulfray.
 
         PG-only: same DISTINCT ON path as
         ``test_soulfray_accumulation_from_low_anima``.
@@ -1644,10 +1645,11 @@ class SoulfrayProgressionTests(PipelineTestMixin, TestCase):
             resolve_fn=lambda *, power, ledger, extra_modifiers=0: "ok",  # noqa: ARG005
         )
 
-        # No warning was raised (no pre-existing Soulfray condition)
-        assert result.soulfray_warning is None
+        # Cost 5 (anima_cost 2, control 3 below intensity) against 1 anima: 4 short.
+        assert result.soulfray_warning is not None
+        assert result.soulfray_warning.anima_shortfall == 4
         assert result.confirmed is True
-        # But Soulfray was accumulated
+        # And Soulfray was accumulated
         assert result.soulfray_result is not None
         assert result.soulfray_result.severity_added > 0
 
