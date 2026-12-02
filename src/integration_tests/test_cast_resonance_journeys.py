@@ -759,3 +759,74 @@ class ACastStoppedAtTheSoulfrayWarning(_AYsmayWithATwoResonanceGift):
         request = SceneActionRequest.objects.get(technique=self.flame)
         self.assertTrue(request.cast_openly)
         self.assertEqual(request.strain_commitment, 2)
+
+
+class ACastPastHerAnimaIsWarnedAhead(_AYsmayWithATwoResonanceGift):
+    """Ysmay has 3 of 50 anima and no Soulfray. A cast that costs more than she has says so.
+
+    Hand-worked: Quiet Flame's own cost of 1 is wiped out by its control (40 over its 20
+    intensity), so a bare cast costs 0 and she keeps her 3 anima. Adding 8 strain makes it
+    cost 8, which is 5 more anima than she has. At 5 severity per point she lacked that is 25
+    severity, which reaches Fraying (first at 1).
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.flame = TechniqueFactory(
+            name="Quiet Flame",
+            gift=self.gift,
+            intensity=20,
+            control=40,
+            anima_cost=1,
+            effect_type=BinaryEffectTypeFactory(),
+            damage_profile=False,
+            action_template=ActionTemplateFactory(),
+        )
+        self.ysmay = self.caster("Ysmay", primal="80", abyssal="20")
+        sheet = self.ysmay.sheet_data
+        grant_technique(sheet.primary_persona, self.flame)
+        CharacterAnima.objects.filter(character=sheet).update(current=3)
+        template = SoulfrayTemplateFactory(has_progression=True)
+        ensure_soulfray_config()
+        ConditionStageFactory(
+            condition=template,
+            stage_order=1,
+            name="Fraying",
+            description=SOULFRAY_WARNING,
+            severity_threshold=1,
+        )
+        pending_actions._LAST_ACTED.clear()
+        self.addCleanup(pending_actions._LAST_ACTED.clear)
+
+    def type_line(self, line: str) -> str:
+        with (
+            force_check_outcome(CheckOutcome.objects.get(name="Success")),
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            return self.telnet(self.ysmay, line)
+
+    def anima(self) -> int:
+        return CharacterAnima.objects.get(character=self.ysmay.sheet_data).current
+
+    def test_a_cast_inside_her_anima_goes_through_unwarned(self) -> None:
+        told = self.type_line("cast Quiet Flame")
+
+        self.assertNotIn("accept soulfray", told)
+        self.assertNotIn("more anima than you have", told)
+        self.assertEqual(self.anima(), 3)
+
+    def test_a_cast_past_her_anima_names_the_stage_and_waits_for_her(self) -> None:
+        told = self.type_line("cast Quiet Flame strain=8")
+
+        self.assertIn(
+            "This costs 5 more anima than you have, so it will leave you in Fraying.", told
+        )
+        self.assertIn("accept soulfray", told)
+        # Nothing was charged and nothing was cast while the warning stands.
+        self.assertEqual(self.anima(), 3)
+        self.assertFalse(SceneActionRequest.objects.filter(technique=self.flame).exists())
+
+        told = self.type_line("accept soulfray")
+
+        self.assertIn("Your technique resolves.", told)
+        self.assertEqual(self.anima(), 0)
