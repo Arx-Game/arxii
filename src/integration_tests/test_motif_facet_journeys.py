@@ -20,6 +20,8 @@ from evennia.accounts.models import AccountDB
 
 from integration_tests.harness import JourneyCase
 from world.character_creation.factories import single_resonance_weights
+from world.checks.constants import ModifierLane
+from world.checks.modifier_models import ModifierLevelBaseline
 from world.items.factories import ItemFacetFactory, ItemInstanceFactory
 from world.magic.constants import ComponentMode, TargetKind
 from world.magic.factories import (
@@ -136,6 +138,10 @@ class AFacetGatedFlourishBecomesReachable(_FacetCase):
 
     def setUp(self) -> None:
         super().setUp()
+        # A level 30 thread earns 12 perk points here; the perk below costs 4.
+        ModifierLevelBaseline.objects.update_or_create(
+            lane=ModifierLane.THREAD_PERK_POINTS, level=30, defaults={"baseline": 12}
+        )
         technique = TechniqueFactory(name="Frost Lash", level=1, damage_profile=False)
         CharacterTechniqueFactory(character=self.sheet, technique=technique)
         self.howl = ThreadPerkFactory(
@@ -168,8 +174,7 @@ class AFacetGatedFlourishBecomesReachable(_FacetCase):
 
     def test_wolf_cannot_be_untied_while_a_held_perk_needs_it(self) -> None:
         self.telnet(self.ysmay, "motif bindfacet Wolf=Wildfire")
-        perk = ThreadPerkFactory(name="Howl of the Pack", required_facet=self.wolf)
-        holding = ThreadPerkHoldingFactory(thread=self.thread, perk=perk)
+        holding = ThreadPerkHoldingFactory(thread=self.thread, perk=self.howl)
 
         told = self.telnet(self.ysmay, "motif unbindfacet Wolf=Wildfire")
 
@@ -407,6 +412,7 @@ class PickingFacetsInCreation(JourneyCase):
         from world.character_creation.services import finalize_magic_data
         from world.character_sheets.factories import CharacterSheetFactory
         from world.magic.factories import TraditionFactory
+        from world.roster.factories import RosterEntryFactory
 
         self.assertNotIn("Howl of the Pack", self.offered_flourishes())
 
@@ -424,6 +430,8 @@ class PickingFacetsInCreation(JourneyCase):
         self.draft.save()
         sheet = CharacterSheetFactory()
         finalize_magic_data(self.draft, sheet)
+        # The sheet page reads the roster entry a finished character always has.
+        RosterEntryFactory(character_sheet=sheet)
 
         self.assertEqual(
             list(

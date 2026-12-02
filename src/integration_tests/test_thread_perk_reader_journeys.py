@@ -211,17 +211,20 @@ class AVowEffectRowAppliesOnlyWhileItsPerkIsActive(VowHoldFixture):
     def test_the_row_is_off_again_once_the_perk_is_refunded(self) -> None:
         ThreadPerkHoldingFactory(thread=self.ysmays_holding.thread, perk=self.bracing)
         ThreadPerkConfig.objects.update_or_create(pk=1, defaults={"refund_ap_cost": 0})
-        # A refund is refused while she is in a fight, so she steps out of it, refunds the
-        # way a player does, and steps back in for the round.
+        # A refund is refused while she is in a fight or in a room where a scene runs, so
+        # she steps out of the fight and the yard, refunds the way a player does, and comes
+        # back for the round.
         fighter = CombatParticipant.objects.get(
             encounter=self.encounter, character_sheet=self.ysmay.sheet_data
         )
         fighter.status = ParticipantStatus.REMOVED
         fighter.save()
+        self.ysmay.location = self.make_room("The Lane")
         refunded = self.web(
             self.ysmay, "refund_thread_perk", holding_id=self.ysmays_holding.pk
         ).detail
         self.assertTrue(refunded.success, refunded.message)
+        self.ysmay.location = self.yard
         fighter.status = ParticipantStatus.ACTIVE
         fighter.save()
 

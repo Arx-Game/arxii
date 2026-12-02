@@ -10,8 +10,9 @@ one level's width on the check ladder: the example ladder is 8 points wide at ev
 
 He plays the same thrown Strike three times, every roll forced to Success: before he buys the
 perk, after he buys it through ``buy_thread_perk``, and after he refunds it through
-``refund_thread_perk``. A refund is refused while he is in a fight, so he steps out of it to
-refund, as a player would, and steps back in for the round. The refund is free here
+``refund_thread_perk``. A refund is refused while he is in a fight or in a room where a scene
+runs, so he steps out of the fight and the room to refund and comes back for the round. The
+refund is free here
 (``refund_ap_cost`` 0), so no action point pool is needed. These journeys run on the Postgres
 tier, so CI runs them.
 """
@@ -63,18 +64,21 @@ class AThreadPerkBoughtAndRefundedChangesTheRoll(_AttackRollPerkField):
         return self.said(self.hobb).count(PERK_ANSWERS)
 
     def refund(self):
-        """Hobb steps out of the fight, refunds the perk the way a player does, and steps
-        back in."""
+        """Hobb steps out of the fight and its room, refunds the perk the way a player
+        does, and comes back."""
         fighter = CombatParticipant.objects.get(
             encounter=self.encounter, character_sheet=self.sheet
         )
         fighter.status = ParticipantStatus.REMOVED
         fighter.save()
+        field = self.hobb.location
+        self.hobb.location = self.make_room("The Lane")
         refunded = self.web(
             self.hobb,
             "refund_thread_perk",
             holding_id=ThreadPerkHolding.objects.get(thread=self.strand, perk=self.thread_perk).pk,
         ).detail
+        self.hobb.location = field
         fighter.status = ParticipantStatus.ACTIVE
         fighter.save()
         return refunded

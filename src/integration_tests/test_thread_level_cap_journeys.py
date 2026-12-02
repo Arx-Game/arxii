@@ -121,11 +121,14 @@ class ACrossingArrivesAtThirty(_ThreadCase):
 
         self.assertIn(f"You complete the rite, imbuing {thread_display_name(thread)}.", told)
         self.assertEqual(thread.level, 30)
+        name = thread_display_name(thread)
         self.assertTrue(
             any(
-                "has crossed a threshold (level 30)" in body and "threads perks <thread>" in body
+                "has crossed a threshold (level 30)" in body
+                and f"Use 'threads perks {name}' to see the perks it can hold." in body
                 for body in self.notices()
-            )
+            ),
+            self.notices(),
         )
 
     def test_level_three_is_no_crossing_and_tells_her_nothing(self) -> None:
