@@ -73,29 +73,39 @@ const SESSIONS_URL = '/api/magic/rituals/sessions';
 // Anima ritual edit (PATCH)
 // ---------------------------------------------------------------------------
 
+/** The check part of an edit: the roll follows `stat_id` and `skill_id` (#5222). */
+export interface AnimaRitualCheckConfigPatch {
+  /** FK pk for traits.Trait (stat) */
+  stat_id?: number;
+  /** FK pk for skills.Skill; never a Magic-category skill */
+  skill_id?: number;
+  /** FK pk for skills.Specialization */
+  specialization_id?: number | null;
+  target_difficulty_level?: number;
+}
+
 export interface AnimaRitualPatchBody {
   name?: string;
   description?: string;
   narrative_prose?: string;
-  /** FK pk for traits.Trait (stat) */
-  stat_id?: number | null;
-  /** FK pk for skills.Skill */
-  skill_id?: number | null;
-  /** FK pk for skills.Specialization */
-  specialization_id?: number | null;
-  /** FK pk for checks.CheckType */
-  check_type_id?: number | null;
-  target_difficulty_level?: number;
+  check_config?: AnimaRitualCheckConfigPatch;
+}
+
+/** The sentences a refused PATCH put under `check_config`, or null when it put none. */
+function checkConfigRefusal(data: unknown): string | null {
+  if (!data || typeof data !== 'object') return null;
+  const nested = (data as { check_config?: unknown }).check_config;
+  if (!nested || typeof nested !== 'object') return null;
+  const sentences = Object.values(nested).flatMap((value) =>
+    Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []
+  );
+  return sentences.length > 0 ? sentences.join(' ') : null;
 }
 
 /**
  * PATCH /api/magic/rituals/{id}/
  *
  * Partially updates a player-authored anima ritual and its sidecar config.
- *
- * NOTE (Phase 9 gap): The backend RitualViewSet is currently ReadOnlyModelViewSet
- * and does not accept PATCH. This function will return a 405 until the backend
- * is upgraded to support partial updates. Flag for Phase 10.
  */
 export async function patchRitual(id: number, body: AnimaRitualPatchBody): Promise<Ritual> {
   const res = await apiFetch(`${RITUALS_URL}/${id}/`, {
@@ -104,7 +114,17 @@ export async function patchRitual(id: number, body: AnimaRitualPatchBody): Promi
     body: JSON.stringify(body),
   });
 
-  if (!res.ok) await throwApiError(res, 'Failed to update ritual');
+  if (!res.ok) {
+    // A refused statistic or skill arrives nested: {check_config: {skill_id: ["..."]}}.
+    const refusal = checkConfigRefusal(
+      await res
+        .clone()
+        .json()
+        .catch(() => null)
+    );
+    if (refusal) throw new Error(refusal);
+    await throwApiError(res, 'Failed to update ritual');
+  }
 
   return res.json() as Promise<Ritual>;
 }

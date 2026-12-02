@@ -436,7 +436,9 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     `AnimaRitualResonanceAward`, `GainSource.ANIMA_RITUAL`, `Affinity.ritual_partner_fatigue`; telnet
     `ritual anima <partner>`; `PersonaMenu.anima_ritual_available`), its two resonance picks
     (`RitualCheckConfig.primal_resonance` and `outward_resonance`; `anima_ritual_choices`,
-    `set_up_anima_ritual_resonances`; `/api/magic/anima-ritual/`), the partner's answer
+    `set_up_anima_ritual_resonances`; `/api/magic/anima-ritual/`), the edit of its statistic and skill
+    (`change_anima_check`, #5222: rebuilds the character's own check type so the roll follows; refuses a
+    Magic skill with `AnimaCheckChangeError`), the partner's answer
     (`AnimaRitualPerformance.endorsement`, `answer_anima_ritual`, `lapse_pending_endorsements`,
     `EndorseAnimaRitualAction`; `/api/magic/anima-ritual-endorsements/`; telnet `ritual endorse` and
     `ritual withhold`), and attunement (`attune_anima_ritual`, `AttuneAnimaRitualAction`,

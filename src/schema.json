@@ -92924,7 +92924,9 @@ components:
       description: |-
         Write serializer for the nested check_config on a PATCH.
 
-        Only fields that players can meaningfully update are included.
+        Only fields that players can meaningfully update are included. ``check_type_id`` is
+        deliberately absent (#5222): the roll's check type is built from ``stat_id`` and
+        ``skill_id`` by ``change_anima_check``, and a client that sends it has it dropped.
         All are optional (partial update semantics). FK fields accept integer PKs
         and are resolved to model instances in validate().
       properties:
@@ -92933,9 +92935,6 @@ components:
         skill_id:
           type: integer
         specialization_id:
-          type: integer
-          nullable: true
-        check_type_id:
           type: integer
           nullable: true
         target_difficulty_level:
@@ -92946,7 +92945,9 @@ components:
       description: |-
         Write serializer for the nested check_config on a PATCH.
 
-        Only fields that players can meaningfully update are included.
+        Only fields that players can meaningfully update are included. ``check_type_id`` is
+        deliberately absent (#5222): the roll's check type is built from ``stat_id`` and
+        ``skill_id`` by ``change_anima_check``, and a client that sends it has it dropped.
         All are optional (partial update semantics). FK fields accept integer PKs
         and are resolved to model instances in validate().
       properties:
@@ -92955,9 +92956,6 @@ components:
         skill_id:
           type: integer
         specialization_id:
-          type: integer
-          nullable: true
-        check_type_id:
           type: integer
           nullable: true
         target_difficulty_level:

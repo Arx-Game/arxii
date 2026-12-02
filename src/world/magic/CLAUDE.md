@@ -363,6 +363,18 @@ casting never hard-fails with "no template." The resolution chain:
   points the anima ritual's `RitualCheckConfig.check_type` at the same per-character
   check type, so the anima ritual and technique casts always roll the same personal check.
   Use `get_character_anima_ritual(character)` to retrieve the anima ritual row.
+- **Editing the anima check (#5222)** — `change_anima_check(config, *, stat=None, skill=None)`
+  (`services/anima.py`) is the only way to change a ritual's statistic or skill. Casts and the
+  ritual roll the per-character check type, not the config's `stat`/`skill` columns, so the
+  service sets the columns and then rebuilds that check type through
+  `ensure_character_magic_check_type` and deletes its old STAT and SKILL `CheckTypeTrait` rows
+  (exactly one of each remains, the Arcana aspect and any other check type untouched). A config
+  whose check type has no `owner_sheet` (a staff-made ritual) gets its columns updated and
+  nothing else. It raises `AnimaCheckChangeError(user_message, field=)` for a Magic skill
+  (`magic_category_skills()`, as creation) or a non-STAT trait; `RitualPatchSerializer` turns it
+  into a 400 under `check_config`. `RitualCheckConfigPatchSerializer` takes no `check_type_id`:
+  staff change check types in admin. Never write `config.stat`/`config.skill` directly for a
+  character's ritual.
 - **Graded consequence pool** — a single "Magic: Technique Cast" `ConsequencePool`
   (seeded by `seeds_cast.py`) routes graded outcomes (failure / partial success / success)
   through the shared consequence machinery. No per-technique pool is required.

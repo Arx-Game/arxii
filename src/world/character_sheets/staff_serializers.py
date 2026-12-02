@@ -49,6 +49,13 @@ def _tradition_queryset() -> Any:
     return Tradition.objects.all()
 
 
+def _anima_skill_queryset() -> Any:
+    """Active skills outside the Magic category: a magical roll adds those itself (#5222)."""
+    from world.magic.services.magic_skills import magic_category_skills  # noqa: PLC0415
+
+    return Skill.objects.filter(is_active=True).exclude(pk__in=magic_category_skills())
+
+
 def _gift_queryset() -> Any:
     from world.magic.models import Gift  # noqa: PLC0415
 
@@ -276,7 +283,7 @@ class StaffMagicSerializer(serializers.Serializer):
     anima_stat = serializers.PrimaryKeyRelatedField(
         queryset=Trait.objects.filter(trait_type=TraitType.STAT)
     )
-    anima_skill = serializers.PrimaryKeyRelatedField(queryset=Skill.objects.filter(is_active=True))
+    anima_skill = serializers.PrimaryKeyRelatedField(queryset=_anima_skill_queryset())
     ritual_name = serializers.CharField(max_length=200, required=False, allow_blank=True)
     glimpse = serializers.CharField(required=False, allow_blank=True, default="")
 
