@@ -31,7 +31,7 @@ from world.magic.factories import (
 )
 from world.magic.models import CharacterResonance
 from world.roster.factories import RosterTenureFactory
-from world.scenes.factories import SceneFactory
+from world.scenes.factories import InteractionFactory, SceneFactory
 
 # Patch the function at the module it lives in; EntranceAction imports it
 # locally via ``from actions.services import start_action_resolution``.
@@ -177,11 +177,13 @@ class CmdEnterTechniqueGrammarTests(TestCase):
         self.target_persona.name = "Fighter"
         self.target_persona.save()
 
-        SceneFactory(
+        scene = SceneFactory(
             is_active=True,
             room=self.room,
             participants=[self.caller_account, self.target_account],
         )
+        # A target is in the scene once she has posed in it (#5288).
+        InteractionFactory(persona=self.target_persona, scene=scene)
         if hasattr(self.room, "_active_scene_cache"):
             del self.room._active_scene_cache
 
