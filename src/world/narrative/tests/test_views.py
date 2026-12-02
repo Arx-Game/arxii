@@ -1,5 +1,6 @@
 """Tests for narrative read API — my-messages and acknowledge endpoints."""
 
+from django.test import tag
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
@@ -12,15 +13,16 @@ from world.narrative.factories import (
     NarrativeMessageDeliveryFactory,
     NarrativeMessageFactory,
 )
+from world.stories.tests.played_by import play_as
 
 MY_MESSAGES_URL = reverse("narrative-my-messages")
 
 
 def _sheet_for_account(account):
-    char = CharacterFactory()
-    char.db_account = account
-    char.save()
-    return CharacterSheetFactory(character=char)
+    """A sheet the account plays through a current tenure, with nobody logged in as it."""
+    sheet = CharacterSheetFactory(character=CharacterFactory())
+    play_as(account, sheet)
+    return sheet
 
 
 class MyNarrativeMessagesAuthTest(APITestCase):
@@ -56,6 +58,23 @@ class MyNarrativeMessagesListTest(APITestCase):
         assert response.status_code == status.HTTP_200_OK
         assert response.data["count"] == 1
         assert response.data["results"][0]["id"] == my_delivery.pk
+
+    @tag("regression")
+    def test_lists_deliveries_of_every_character_the_account_plays(self):
+        """Regression for #5288. Deliveries are found through the roster tenure, so a
+        character nobody is logged in as keeps its messages."""
+        user = AccountFactory()
+        first = _sheet_for_account(user)
+        second = _sheet_for_account(user)
+        assert first.character.db_account is None
+        deliveries = [
+            NarrativeMessageDeliveryFactory(recipient_character_sheet=sheet)
+            for sheet in (first, second)
+        ]
+        self.client.force_authenticate(user=user)
+        response = self.client.get(MY_MESSAGES_URL)
+        assert response.status_code == status.HTTP_200_OK
+        assert {row["id"] for row in response.data["results"]} == {d.pk for d in deliveries}
 
     def test_excludes_ooc_note_from_player_payload(self):
         user = AccountFactory()
@@ -96,6 +115,18 @@ class AcknowledgeDeliveryTest(APITestCase):
         assert response.status_code == status.HTTP_200_OK
         delivery.refresh_from_db()
         assert delivery.acknowledged_at is not None
+
+    @tag("regression")
+    def test_recipient_nobody_is_logged_in_as_can_acknowledge(self):
+        """Regression for #5288. Ownership is checked through the roster tenure, so the
+        player of a character with no puppeting session is not refused."""
+        user = AccountFactory()
+        sheet = _sheet_for_account(user)
+        assert sheet.character.db_account is None
+        delivery = NarrativeMessageDeliveryFactory(recipient_character_sheet=sheet)
+        url = reverse("narrative-delivery-acknowledge", kwargs={"pk": delivery.pk})
+        self.client.force_authenticate(user=user)
+        assert self.client.post(url).status_code == status.HTTP_200_OK
 
     def test_acknowledge_is_idempotent(self):
         user = AccountFactory()

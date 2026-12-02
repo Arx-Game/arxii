@@ -60,7 +60,9 @@ class MyNarrativeMessagesView(ListAPIView):
         user = self.request.user
         return (
             NarrativeMessageDelivery.objects.filter(
-                recipient_character_sheet__character__db_account=user,
+                # Through the roster tenure: a character nobody is logged in as keeps
+                # its messages (#5288).
+                recipient_character_sheet__roster_entry__in=RosterEntry.objects.for_account(user),
             )
             .select_related(
                 "message",
