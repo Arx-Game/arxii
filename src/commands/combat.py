@@ -816,6 +816,25 @@ class CmdDeclareTechnique(_CombatCommandMixin, DispatchCommand):
             raise CommandError(msg)
         return matches[0].pk
 
+    def _resolve_volatile_object_id(self) -> int | None:
+        """The pk of the volatile object in the caller's room named by ``self._target_name``.
+
+        Reached only when no opponent or ally has the name. Evennia's own search finds the
+        object (so ``keg-2`` picks the second keg); only a volatile one counts. Returns
+        ``None`` when none matches, so the caller keeps its "no opponent named" refusal.
+
+        Raises:
+            CommandError: If several volatile objects match the name.
+        """
+        from world.mechanics.services import volatile_object_property  # noqa: PLC0415
+
+        found = self.caller.search(self._target_name, location=self.caller.location, quiet=True)
+        volatile = [obj for obj in found if volatile_object_property(obj) is not None]
+        if len(volatile) > 1:
+            msg = f"More than one object named '{self._target_name}' — be more specific."
+            raise CommandError(msg)
+        return volatile[0].pk if volatile else None
+
     def _resolve_target_persona_id(self) -> int | None:
         """Return the pk of the Persona named by ``self._target_name``, or None.
 
@@ -1072,15 +1091,22 @@ class CmdDeclareTechnique(_CombatCommandMixin, DispatchCommand):
             # Use the technique's authored relationship to route target resolution.
             technique = self._resolve_technique()
             relationship = derive_target_relationship(technique)
-            if relationship == ConditionTargetKind.ENEMY:
-                opp_id = self._resolve_opponent_target_id()
-                if opp_id is not None:
-                    kwargs["focused_opponent_target_id"] = opp_id
-            else:
-                # ALLY or SELF: resolve as a CombatParticipant in this encounter.
-                ally_id = self._resolve_ally_target_id(participant)
-                if ally_id is not None:
-                    kwargs["focused_ally_target_id"] = ally_id
+            try:
+                if relationship == ConditionTargetKind.ENEMY:
+                    opp_id = self._resolve_opponent_target_id()
+                    if opp_id is not None:
+                        kwargs["focused_opponent_target_id"] = opp_id
+                else:
+                    # ALLY or SELF: resolve as a CombatParticipant in this encounter.
+                    ally_id = self._resolve_ally_target_id(participant)
+                    if ally_id is not None:
+                        kwargs["focused_ally_target_id"] = ally_id
+            except CommandError:
+                # No opponent or ally by that name: it may name a volatile object (#4154).
+                object_id = self._resolve_volatile_object_id()
+                if object_id is None:
+                    raise
+                kwargs["volatile_object_target_id"] = object_id
         else:
             persona_id = self._resolve_target_persona_id()
             if persona_id is not None:

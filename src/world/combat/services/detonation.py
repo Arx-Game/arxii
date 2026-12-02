@@ -9,7 +9,7 @@ object" is one answer.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -30,6 +30,7 @@ if TYPE_CHECKING:
     from world.checks.models import Consequence
     from world.combat.models import CombatParticipant
     from world.conditions.models import DamageType
+    from world.magic.models import Technique
     from world.mechanics.models import ObjectProperty
     from world.mechanics.types import AvailableAction
     from world.traits.models import CheckOutcome
@@ -103,6 +104,162 @@ def drop_unreachable_object_actions(
     return reachable
 
 
+@dataclass(frozen=True)
+class VolatileCastTarget:
+    """A volatile object a technique can be cast at: what a target picker row shows."""
+
+    object_id: int
+    object_name: str
+    position_id: int
+    position_name: str
+
+
+def volatile_objects_in_room(encounter: CombatEncounter) -> list[ObjectProperty]:
+    """Every volatile object's ``ObjectProperty`` in the encounter's room, in one query."""
+    from world.mechanics.models import ObjectProperty  # noqa: PLC0415
+
+    return list(
+        ObjectProperty.objects.filter(
+            object__db_location_id=encounter.room_id, property__detonation__isnull=False
+        )
+        .select_related("object", "property__detonation__consequence_pool")
+        .order_by("pk")
+    )
+
+
+def techniques_that_set_off(
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - the capability walk takes the character's body
+    volatile_property_ids: Iterable[int],
+) -> dict[int, set[int]]:
+    """For each technique *character* knows, the volatile properties it can set off.
+
+    A technique can set off a property when one of the capability sources the technique
+    itself grants reaches an ``Application`` on that property, by the same test every
+    capability use shares (``source_matches_application``). A capability the character gets
+    from a trait, a condition or anywhere else is not the technique's: it sets the object
+    off by its own door, not by a cast.
+    """
+    from world.mechanics.constants import CapabilitySourceType  # noqa: PLC0415
+    from world.mechanics.models import Application  # noqa: PLC0415
+    from world.mechanics.services import (  # noqa: PLC0415
+        get_capability_sources_for_character,
+        source_matches_application,
+    )
+
+    property_ids = set(volatile_property_ids)
+    if not property_ids:
+        return {}
+    sources = [
+        source
+        for source in get_capability_sources_for_character(character)
+        if source.source_type == CapabilitySourceType.TECHNIQUE
+    ]
+    if not sources:
+        return {}
+    applications = list(Application.objects.filter(target_property_id__in=property_ids))
+    settable: dict[int, set[int]] = {}
+    for source in sources:
+        for application in applications:
+            if source_matches_application(source, application):
+                settable.setdefault(source.source_id, set()).add(application.target_property_id)
+    return settable
+
+
+def _spot_in_reach(
+    participant: CombatParticipant,
+    technique: Technique,
+    obj: ObjectDB,  # noqa: OBJECTDB_PARAM
+) -> Position | None:
+    """The object's spot when the technique reaches it from where the caster stands, else None.
+
+    An object with no spot has nothing for a blast to be centred on, so it is never in
+    reach. A caster with no spot is not held back (the same leniency every cast has).
+    """
+    from world.combat.reach import technique_can_reach  # noqa: PLC0415
+
+    spot = position_of(obj)
+    if spot is None:
+        return None
+    if not technique_can_reach(participant.character_sheet.character, technique, obj):
+        return None
+    return spot
+
+
+def volatile_cast_targets(
+    participant: CombatParticipant, techniques: Iterable[Technique]
+) -> dict[int, list[VolatileCastTarget]]:
+    """The volatile objects each technique can be cast at, from where *participant* stands.
+
+    One entry per technique that has at least one: the object is in the fight's room, the
+    technique grants a capability with an ``Application`` on its volatile property, and the
+    technique's reach covers the object's spot. The combat screen lists these as "Set off"
+    rows under the technique.
+    """
+    volatile = volatile_objects_in_room(participant.encounter)
+    if not volatile:
+        return {}
+    settable = techniques_that_set_off(
+        participant.character_sheet.character, {row.property_id for row in volatile}
+    )
+    options: dict[int, list[VolatileCastTarget]] = {}
+    for technique in techniques:
+        property_ids = settable.get(technique.pk)
+        if not property_ids:
+            continue
+        for row in volatile:
+            if row.property_id not in property_ids:
+                continue
+            spot = _spot_in_reach(participant, technique, row.object)
+            if spot is not None:
+                options.setdefault(technique.pk, []).append(
+                    VolatileCastTarget(
+                        object_id=row.object_id,
+                        object_name=row.object.db_key,
+                        position_id=spot.pk,
+                        position_name=spot.name,
+                    )
+                )
+    return options
+
+
+def refuse_unsettable_volatile_target(
+    participant: CombatParticipant,
+    technique: Technique,
+    obj: ObjectDB,  # noqa: OBJECTDB_PARAM - the declared object can be any object
+) -> None:
+    """Refuse a cast aimed at *obj* unless *technique* can set it off from where she stands.
+
+    One answer for "can this cast be aimed at that object": it is in the fight's room, it is
+    volatile, the technique grants a capability with an ``Application`` on its volatile
+    property, and the technique's reach covers its spot. The first three refuse with
+    ``VOLATILE_TARGET_INVALID`` (one player-safe line, whichever failed), the last with
+    ``TARGET_OUT_OF_REACH``.
+    """
+    from actions.errors import ActionDispatchError  # noqa: PLC0415
+    from world.combat.services.declarations.declaration_validation import (  # noqa: PLC0415
+        DeclarationRefusedError,
+    )
+    from world.mechanics.services import volatile_object_property  # noqa: PLC0415
+
+    invalid_msg = "That technique cannot set that object off."
+    invalid = DeclarationRefusedError(invalid_msg, code=ActionDispatchError.VOLATILE_TARGET_INVALID)
+    if obj.db_location_id != participant.encounter.room_id:
+        raise invalid
+    obj_property = volatile_object_property(obj)
+    if obj_property is None or position_of(obj) is None:
+        raise invalid
+    settable = techniques_that_set_off(
+        participant.character_sheet.character, [obj_property.property_id]
+    )
+    if obj_property.property_id not in settable.get(technique.pk, set()):
+        raise invalid
+    if _spot_in_reach(participant, technique, obj) is None:
+        out_of_reach_msg = "That object is out of reach for this technique."
+        raise DeclarationRefusedError(
+            out_of_reach_msg, code=ActionDispatchError.TARGET_OUT_OF_REACH
+        )
+
+
 def _object_action_target(action: AvailableAction) -> ObjectDB | None:  # noqa: OBJECTDB_PARAM
     """The object an availability entry is aimed at: a bare target, or its challenge's."""
     if action.target_object is not None:
@@ -154,9 +311,13 @@ def _damage_each_caught(
     consequences: list[Consequence],
     *,
     pool_damage: bool,
-    cast_damage: Callable[[CombatOpponent], OpponentDamageResult | None] | None,
+    cast_damage: Callable[[CombatOpponent], list[OpponentDamageResult]] | None,
 ) -> list[OpponentDamageResult]:
-    """Damage every caught enemy: the pool's DEAL_DAMAGE effects, or the cast's own damage."""
+    """Damage every caught enemy: the pool's DEAL_DAMAGE effects, or the cast's own damage.
+
+    A cast can hurt one enemy more than once (a technique with several damage profiles), so
+    ``cast_damage`` returns every result it landed on that enemy.
+    """
     from world.combat.services import apply_damage_to_opponent  # noqa: PLC0415
 
     if pool_damage:
@@ -169,8 +330,7 @@ def _damage_each_caught(
         ]
     if cast_damage is None:
         return []
-    results = (cast_damage(opponent) for opponent in caught)
-    return [result for result in results if result is not None]
+    return [result for opponent in caught for result in cast_damage(opponent)]
 
 
 def detonate_volatile_object(  # noqa: PLR0913 - keyword-only trigger options
@@ -180,7 +340,7 @@ def detonate_volatile_object(  # noqa: PLR0913 - keyword-only trigger options
     outcome_tier: CheckOutcome | None,
     actor_label: str,
     pool_damage: bool = True,
-    cast_damage: Callable[[CombatOpponent], OpponentDamageResult | None] | None = None,
+    cast_damage: Callable[[CombatOpponent], list[OpponentDamageResult]] | None = None,
 ) -> DetonationResult:
     """Set off the object carrying *obj_property*: damage who is caught, spend it, report it.
 

@@ -243,6 +243,8 @@ def render_action_declaration_label(
         persona = ally_persona or target_persona_for_round_action(action)
         target_name = persona.name if persona is not None else "an ally"
         return f"{display_name} at {target_name}"
+    if action.volatile_object_target_id is not None:
+        return f"{display_name} at {action.volatile_object_target.db_key}"
     return display_name
 
 

@@ -820,6 +820,7 @@ def _combat_actions(
     # Soulfray + fury declaration context (#1543). One soulfray lookup per
     # character; fury tiers are a small authored catalog; anchors are the
     # caster's consented relationships with a non-zero bond.
+    from world.combat.services.detonation import volatile_cast_targets  # noqa: PLC0415
     from world.magic.services.anima import get_character_cast_check  # noqa: PLC0415
     from world.magic.services.capability_requirements import (  # noqa: PLC0415
         technique_performable,
@@ -861,6 +862,10 @@ def _combat_actions(
     result: list[PlayerAction] = []
     # #5125: the Primum lines of one gift in this room, read once for all its techniques.
     lines_cache: dict = {}
+    # #4154: the volatile objects each technique can be cast at, read once for every technique.
+    volatile_options = (
+        volatile_cast_targets(combat_round.participant, techniques) if combat_round else {}
+    )
     for technique in techniques:
         if not technique_performable(character, technique):
             continue
@@ -918,6 +923,7 @@ def _combat_actions(
                     )
                 ),
                 is_ultimate=technique.is_ultimate,
+                volatile_object_options=tuple(volatile_options.get(technique.pk, ())),
                 cast_preview=_cast_preview(
                     character,
                     technique,

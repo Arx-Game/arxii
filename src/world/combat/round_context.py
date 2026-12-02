@@ -348,6 +348,37 @@ class CombatRoundContext(RoundContext):
             cast_positions,
         )
 
+    @staticmethod
+    def _merge_volatile_target(
+        slot: str,
+        focused: Any,
+        existing: CombatRoundAction | None,
+        kwargs: dict[str, Any],
+    ) -> ObjectDB | None:
+        """The volatile object the merged declaration is aimed at (#4154), if any.
+
+        Like the opponent and ally targets it belongs to the focused slot: a FOCUSED
+        dispatch re-supplies it from ``volatile_object_target_id`` (absent means none, so
+        re-aiming the cast at an opponent forgets the object), and a passive dispatch keeps
+        the row's own while a focused technique is still declared.
+
+        Raises:
+            ActionDispatchError: ``VOLATILE_TARGET_INVALID`` if the id names no object.
+        """
+        from actions.constants import CombatActionSlot  # noqa: PLC0415
+
+        if slot != CombatActionSlot.FOCUSED:
+            return existing.volatile_object_target if existing and focused is not None else None
+        object_id = kwargs.get("volatile_object_target_id")
+        if object_id is None:
+            return None
+        from evennia.objects.models import ObjectDB  # noqa: PLC0415
+
+        try:
+            return ObjectDB.objects.get(pk=int(object_id))
+        except (TypeError, ValueError, ObjectDB.DoesNotExist) as exc:
+            raise ActionDispatchError(ActionDispatchError.VOLATILE_TARGET_INVALID) from exc
+
     def _resolve_cast_positions(
         self,
         technique: Any,
@@ -593,6 +624,7 @@ class CombatRoundContext(RoundContext):
             aoe_opponents,
             cast_positions,
         ) = self._merge_slot_into_existing(slot, technique, existing, kwargs)
+        volatile_object_target = self._merge_volatile_target(slot, focused, existing, kwargs)
 
         # The focused cast and each passive arrive as separate calls; a passive call names
         # no resonance and must not wipe the one the focused cast chose. The Gift's thread may
@@ -636,6 +668,7 @@ class CombatRoundContext(RoundContext):
                 cast_position_a=cast_positions["cast_position_a"],
                 cast_position_b=cast_positions["cast_position_b"],
                 cast_resonance=cast_resonance,
+                volatile_object_target=volatile_object_target,
             )
         except DeclarationRefusedError as exc:
             # A refusal the player can meet comes back as a 400 with its reason (#4796).

@@ -44,6 +44,8 @@ class ActionDispatchError(Exception):
     CAST_INTO_STRIKE = "cast_into_strike"
     RESONANCE_NOT_ON_GIFT_THREAD = "resonance_not_on_gift_thread"
     RESONANCE_NOT_FOUND = "resonance_not_found"
+    VOLATILE_TARGET_INVALID = "volatile_target_invalid"
+    VOLATILE_TARGET_CONFLICT = "volatile_target_conflict"
 
     _SAFE_MESSAGES = {
         TECHNIQUE_NOT_COMBAT_READY: "That technique cannot be used in combat.",
@@ -75,6 +77,8 @@ class ActionDispatchError(Exception):
         CAST_INTO_STRIKE: "That technique enchants a Strike: pick Strike, then enchant with it.",
         RESONANCE_NOT_ON_GIFT_THREAD: ResonanceNotOnGiftThread.user_message,
         RESONANCE_NOT_FOUND: "Resonance not found.",
+        VOLATILE_TARGET_INVALID: "That technique cannot set that off.",
+        VOLATILE_TARGET_CONFLICT: "Choose an opponent or an object to set off, not both.",
     }
     _FALLBACK = "That action could not be completed."
 

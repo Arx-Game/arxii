@@ -21,6 +21,7 @@ if TYPE_CHECKING:
     from flows.scene_data_manager import SceneDataManager
     from world.checks.models import CheckType, Consequence
     from world.checks.types import CheckResult, ExtraTraitTerm
+    from world.combat.services.detonation import VolatileCastTarget
     from world.magic.types.substance import SurroundingsLine
     from world.mechanics.types import ChallengeResolutionResult
     from world.scenes.action_availability import AvailableEnhancement
@@ -367,6 +368,11 @@ class PlayerAction:
     cast_resonance_options: tuple[CastResonanceOption, ...] = ()
     # Runtime stats and cost the cast card shows (#4799); None for non-cast actions.
     cast_preview: CastPreview | None = None
+    # #4154: the volatile objects in the fight's room this cast can be aimed at, as "Set off"
+    # rows: the technique grants a capability with an Application on the object's volatile
+    # property and its reach covers the object's spot. The picker sends the chosen
+    # ``object_id`` back as ``volatile_object_target_id``. Empty for any other action.
+    volatile_object_options: tuple[VolatileCastTarget, ...] = ()
 
     # #4098: a readied Audere ultimate (only ever a COMBAT action)
     is_ultimate: bool = False

@@ -317,8 +317,12 @@ def finds_no_one_in_reach(
     the declare-time reach gate is re-checked live. A single opponent or ally target
     fizzles when out of reach. An AREA / FILTERED_GROUP cast fizzles only when it had
     opponents to act on and none of them is still in reach. Unplaced combatants and
-    self-targeted casts never fizzle.
+    self-targeted casts never fizzle. A cast at a volatile object (#4154) never fizzles
+    either: its blast reaches whoever is at the object's spot, and an empty spot is a
+    blast that catches no one, not a cast with nothing to hit.
     """
+    if action.volatile_object_target_id is not None:
+        return False
     if technique.target_type in (ActionTargetType.AREA, ActionTargetType.FILTERED_GROUP):
         candidates = aoe_opponent_candidates(participant, action, technique)
         return bool(candidates) and not opponents_in_reach(

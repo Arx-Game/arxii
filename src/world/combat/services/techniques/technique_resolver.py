@@ -109,6 +109,14 @@ def _charge_effect(
     return max(0, (base * 2 if lance else base) + modifiers)
 
 
+def _amplified(amount: int, percent: int) -> int:
+    """``amount`` scaled by ``percent`` / 100 as a whole number, halves rounding up (#4154).
+
+    100 leaves the amount as it is, so a cast that is not amplified takes no detour.
+    """
+    return (amount * percent + 50) // 100
+
+
 def _profile_hit_type(
     profile: AbstractDamageProfile, weapon: WeaponContribution | None
 ) -> DamageType | None:
@@ -563,9 +571,14 @@ class CombatTechniqueResolver:
         AREA and FILTERED_GROUP finally keep only the opponents ``technique_can_reach``
         allows from the caster's live position (#4607); an opponent with no game object
         or either side unplaced stays (lenient).
+
+        A cast at a volatile object (#4154) acts on no opponent directly: the blast reaches
+        the enemies at the object's spot, through ``_set_off_volatile_object``.
         """
         from actions.constants import ActionTargetType  # noqa: PLC0415
 
+        if self.action.volatile_object_target_id is not None:
+            return []
         technique = self.action.focused_action
         if technique is None:
             primary = self.action.focused_opponent_target
@@ -595,6 +608,7 @@ class CombatTechniqueResolver:
         multiplier: Decimal,
         eff_intensity: int,
         technique_bonus: TechniqueDamageBonus,
+        amplify_percent: int = 100,
     ) -> tuple[list[OpponentDamageResult], bool]:
         """Apply each damage profile to a single target, returning results and weapon-hit flag.
 
@@ -604,6 +618,10 @@ class CombatTechniqueResolver:
 
         ``technique_bonus`` is the cast's technique-scoped damage modifiers (#4822), built
         once per cast by ``_apply_damage``.
+
+        ``amplify_percent`` scales every amount the cast deals to this target, the weapon's
+        part included, before the target's soak and resistance come off (#4154: a blast the
+        object's own kind amplifies). 100 leaves the cast's damage as it is.
 
         Skips profiles that deal zero damage and aborts early if the target is
         defeated mid-loop (can happen when a preceding profile triggers a kill).
@@ -628,7 +646,9 @@ class CombatTechniqueResolver:
                 weapon_part_due = False
                 # A typed weapon profile deals the weapon's damage as the weapon's own type,
                 # its own part apart (#5026): each meets the soak and resistance for its type.
-                weapon_result = self._apply_weapon_part(target, profile, weapon, multiplier)
+                weapon_result = self._apply_weapon_part(
+                    target, profile, weapon, multiplier, amplify_percent
+                )
                 if weapon_result is not None:
                     results.append(weapon_result)
                     weapon_landed = True
@@ -646,6 +666,7 @@ class CombatTechniqueResolver:
                 technique_bonus=technique_bonus,
                 target_soak=target_soak_of(target, _profile_hit_type(profile, weapon)),
             )
+            scaled = _amplified(scaled, amplify_percent)
             if scaled <= 0:
                 continue
             target.refresh_from_db()
@@ -674,6 +695,7 @@ class CombatTechniqueResolver:
         profile: AbstractDamageProfile,
         weapon: WeaponContribution,
         multiplier: Decimal,
+        amplify_percent: int = 100,
     ) -> OpponentDamageResult | None:
         """Deal the equipped weapon's part of a typed weapon profile (#5026): the weapon's
         damage and the weapon-damage bonus, scaled by the cast's success multiplier, as the
@@ -684,10 +706,15 @@ class CombatTechniqueResolver:
         )
 
         weapon_type = resolved_damage_type(weapon.damage_type)
-        amount = scaled_outgoing_damage(
-            self.participant.character_sheet.character,
-            int(weapon_damage_with_bonus(weapon, self.participant.character_sheet) * multiplier),
-            weapon_type,
+        amount = _amplified(
+            scaled_outgoing_damage(
+                self.participant.character_sheet.character,
+                int(
+                    weapon_damage_with_bonus(weapon, self.participant.character_sheet) * multiplier
+                ),
+                weapon_type,
+            ),
+            amplify_percent,
         )
         if amount <= 0:
             return None
@@ -758,6 +785,10 @@ class CombatTechniqueResolver:
         """
         from world.conditions.services import get_damage_multiplier  # noqa: PLC0415
 
+        if self.action.volatile_object_target_id is not None:
+            return self._set_off_volatile_object(
+                check_result, eff_intensity=eff_intensity, profiles=profiles
+            )
         targets = self._resolved_opponent_targets()
         if not targets:
             return []
@@ -771,16 +802,8 @@ class CombatTechniqueResolver:
         multiplier = get_damage_multiplier(sl)
         if multiplier <= 0:
             return []
-
-        weapon = effective_weapon_profile(attacker)
+        weapon, technique_bonus = self._cast_damage_inputs()
         any_weapon_landed = False
-        # The cast's technique-scoped damage modifiers (#4822), worked out once per damage
-        # type however many profiles and opponents the cast has.
-        technique_bonus = TechniqueDamageBonus.for_cast(
-            self.participant.character_sheet,
-            self.action.focused_action,
-            cast_resonance=self.cast_resonance,
-        )
 
         results: list[OpponentDamageResult] = []
         for target in targets:
@@ -802,6 +825,95 @@ class CombatTechniqueResolver:
         if any_weapon_landed:
             _wear_equipped_weapon(attacker)
         return results
+
+    def _cast_damage_inputs(self) -> tuple[WeaponContribution | None, TechniqueDamageBonus]:
+        """What every target of this cast is hit with besides the success-level multiplier:
+        the attacker's equipped weapon, and the cast's technique-scoped damage modifiers
+        (#4822), worked out once per damage type however many profiles and opponents the cast
+        has."""
+        return (
+            effective_weapon_profile(self.participant.character_sheet.character),
+            TechniqueDamageBonus.for_cast(
+                self.participant.character_sheet,
+                self.action.focused_action,
+                cast_resonance=self.cast_resonance,
+            ),
+        )
+
+    def _set_off_volatile_object(
+        self,
+        check_result: CheckResult,
+        *,
+        eff_intensity: int,
+        profiles: list[tuple[AbstractDamageProfile, int]] | None,
+    ) -> list[OpponentDamageResult]:
+        """A cast aimed at a volatile object sets it off when the cast succeeds (#4154).
+
+        The shared detonation service catches the enemies at the object's spot, applies the
+        pool tier's non-damage effects and spends the object. The damage each caught enemy
+        takes is this cast's own, worked out by the cast's own profile path for that enemy
+        (same budget, weapon part, target property bonus and success-level multiplier) and
+        multiplied by the object kind's ``amplify_percent``, then dealt through
+        ``apply_damage_to_opponent`` so the enemy's soak and resistance apply. The charge
+        bonus never applies: a cast at an object is never a charge. A failed cast sets
+        nothing off and the object stays; an object already spent this round (an earlier
+        cast, or the guardian redirect, went first) leaves a cast with no target.
+
+        The pool's tier is picked by the cast's own outcome. Returns the damage results, so
+        spectacle counts the blast as the cast's damage.
+        """
+        from world.combat.services.detonation import detonate_volatile_object  # noqa: PLC0415
+        from world.conditions.services import get_damage_multiplier  # noqa: PLC0415
+        from world.magic.services.technique_personalization import (  # noqa: PLC0415
+            technique_display_name,
+        )
+        from world.mechanics.services import volatile_object_property  # noqa: PLC0415
+        from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+        sl = check_result.success_level or 0
+        if sl < 1:
+            return []
+        obj_property = volatile_object_property(self.action.volatile_object_target)
+        if obj_property is None:
+            return []
+        if profiles is None:
+            profiles = [(profile, 0) for profile in self._effective_damage_profiles()]
+        multiplier = get_damage_multiplier(sl)
+        weapon, technique_bonus = self._cast_damage_inputs()
+        amplify_percent = obj_property.property.detonation.amplify_percent
+        weapon_landed: list[bool] = []
+
+        def cast_damage(opponent: CombatOpponent) -> list[OpponentDamageResult]:
+            opponent.refresh_from_db()
+            if opponent.status == OpponentStatus.DEFEATED or multiplier <= 0 or not profiles:
+                return []
+            results, landed = self._apply_profiles_to_target(
+                opponent,
+                profiles,
+                weapon,
+                sl=sl,
+                multiplier=multiplier,
+                eff_intensity=eff_intensity,
+                technique_bonus=technique_bonus,
+                amplify_percent=amplify_percent,
+            )
+            weapon_landed.append(landed)
+            return results
+
+        attacker = self.participant.character_sheet.character
+        persona = active_persona_for_sheet(self.participant.character_sheet).name
+        technique_name = technique_display_name(attacker, self.action.focused_action)
+        detonation = detonate_volatile_object(
+            self.participant.encounter,
+            obj_property,
+            outcome_tier=check_result.outcome,
+            actor_label=f"{persona}'s {technique_name}",
+            pool_damage=False,
+            cast_damage=cast_damage,
+        )
+        if any(weapon_landed):
+            _wear_equipped_weapon(attacker)
+        return detonation.damage_results
 
     def _profile_damage(  # noqa: PLR0913
         self,
