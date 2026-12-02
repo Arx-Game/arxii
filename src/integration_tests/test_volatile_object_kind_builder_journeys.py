@@ -143,7 +143,7 @@ class VolatileObjectKindBuilder(JourneyCase):
         self.assertIn("<div>Partial: Deal Damage 6</div>", body)
         self.assertIn("The oil goes up in one roar.", body)
         self.assertIn("Ignite", body)
-        self.assertIn("2 objects in 1 room · 1 situation template", body)
+        self.assertIn("2 objects in 1 room · 1 mission situation", body)
         self.assertIn("Home", body)
         self.assertIn("Volatile object kinds", body)
         for label in ("Save", "Save and add another", "Save and continue editing"):

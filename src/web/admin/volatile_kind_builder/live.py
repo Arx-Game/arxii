@@ -111,8 +111,8 @@ def _count(number: int, noun: str) -> str:
 
 
 def placed_text(placed: PlacedNow) -> str:
-    """ "2 objects in 1 room - 1 situation template" (a middle dot between the parts)."""
+    """ "2 objects in 1 room - 1 mission situation" (a middle dot between the parts)."""
     return (
         f"{_count(placed.objects, 'object')} in {_count(placed.rooms, 'room')}"
-        f" · {_count(placed.situations, 'situation template')}"
+        f" · {_count(placed.situations, 'mission situation')}"
     )
