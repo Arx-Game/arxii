@@ -585,9 +585,14 @@ export interface CharacterDraft {
   resonance_creation_points: number;
   /** The Magic-skill training pool, its fit bonuses and the allocation against it (#4659). */
   magic_training: MagicTraining;
-  /** The age range CG accepts for this draft; the server composes every cap (#3663). */
+  /**
+   * The age range CG accepts for this draft; the server composes every cap (#3663). The
+   * minimum rises with the career points spent on Lineage (#5202).
+   */
   age_min: number;
   age_max: number;
+  /** The career points the chosen age holds but the career picks do not spend (#5202). */
+  career_points_unspent: number;
   /** The game calendar's month names in order, January's first (#4185). */
   ic_month_names: string[];
   /** Distinctions the draft's visible, picked Upbringing answers grant (#3660). */

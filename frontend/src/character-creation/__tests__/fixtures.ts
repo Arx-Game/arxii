@@ -815,6 +815,7 @@ export const mockEmptyDraft: CharacterDraft = {
   },
   age_min: 18,
   age_max: 65,
+  career_points_unspent: 0,
   ic_month_names: [
     'Dreaming',
     'Choosing',
