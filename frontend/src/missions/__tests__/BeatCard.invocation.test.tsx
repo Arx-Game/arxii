@@ -102,11 +102,11 @@ const OPTIONS: InvocationOptions = {
     },
   ],
   bonuses: [
-    { outcome_name: 'Critical Success', success_level: 2, bonus: 15 },
-    { outcome_name: 'Success', success_level: 1, bonus: 10 },
-    { outcome_name: 'Partial Success', success_level: 0, bonus: 5 },
-    { outcome_name: 'Failure', success_level: -1, bonus: 0 },
-    { outcome_name: 'Critical Failure', success_level: -2, bonus: 0 },
+    { outcome_name: 'Critical Success', success_level: 2, has_bonus: true, size: 'Large' },
+    { outcome_name: 'Success', success_level: 1, has_bonus: true, size: 'Moderate' },
+    { outcome_name: 'Partial Success', success_level: 0, has_bonus: true, size: '' },
+    { outcome_name: 'Failure', success_level: -1, has_bonus: false, size: '' },
+    { outcome_name: 'Critical Failure', success_level: -2, has_bonus: false, size: '' },
   ],
 };
 
@@ -120,7 +120,7 @@ const RESOLVED: ResolvedBeat = {
   invocation: {
     call_line: 'Ysmay Dunhollow calls on Ombrin: [player line]',
     outcome_line: "Ysmay Dunhollow's invocation: Success.",
-    bonus: 10,
+    bonus_size: 'Moderate',
     bonus_label: "Ombrin's favor (invocation: Success)",
     check_line: {
       outcome_id: 0,
@@ -218,7 +218,7 @@ describe('BeatCard Call on favor', () => {
     );
     expect(within(dialog).getByText('3 of 3 left this week')).toBeInTheDocument();
     expect(within(dialog).getByTestId('invocation-bonuses')).toHaveTextContent(
-      'Critical Success +15 · Success +10 · Partial Success +5 · Failure and Critical Failure: none'
+      'Critical Success: Large bonus · Success: Moderate bonus · Partial Success: a bonus · Failure and Critical Failure: none'
     );
     expect(within(dialog).getByTestId('invocation-being-refused')).toHaveTextContent(
       'River Spirit: You have no favor with River Spirit to call on.'

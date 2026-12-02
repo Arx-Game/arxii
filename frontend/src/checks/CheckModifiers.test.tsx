@@ -50,6 +50,19 @@ describe('CheckModifiers', () => {
     expect(row).toHaveTextContent(/^<Watched>$/);
   });
 
+  // Regression for #5373.
+  it('shows a bonus or penalty with no size word as its label alone', async () => {
+    mockOutcome([
+      { label: '<Training>', size: '', direction: 'bonus' },
+      { label: '<Fatigue>', size: '', direction: 'penalty' },
+    ]);
+    renderModifiers();
+
+    const rows = await screen.findAllByTestId('check-modifier');
+    expect(rows[0]).toHaveTextContent(/^<Training>$/);
+    expect(rows[1]).toHaveTextContent(/^<Fatigue>$/);
+  });
+
   it('draws no number in the list', async () => {
     mockOutcome([
       { label: '<Training>', size: 'Large', direction: 'bonus' },

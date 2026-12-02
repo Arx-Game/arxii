@@ -65,7 +65,7 @@ const OPTIONS: InvocationOptions = {
       },
     },
   ],
-  bonuses: [{ outcome_name: 'Success', success_level: 1, bonus: 10 }],
+  bonuses: [{ outcome_name: 'Success', success_level: 1, has_bonus: true, size: 'Moderate' }],
 };
 
 vi.mock('../queries', () => ({

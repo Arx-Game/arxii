@@ -10,9 +10,17 @@ export type Vision = components['schemas']['Vision'];
 export type VisionCreate = components['schemas']['VisionCreateRequest'];
 
 /** The Call on favor picker (#4333): the beings the character can call on, and the bonuses. */
-export type InvocationOptions = components['schemas']['InvocationOptions'];
 export type InvocationOption = components['schemas']['InvocationOption'];
-export type InvocationBonusRow = components['schemas']['InvocationBonusRow'];
+/** One result's bonus: a size word, or none (`has_bonus` false), or a bonus with no word yet. */
+export interface InvocationBonusRow {
+  outcome_name: string;
+  success_level: number;
+  has_bonus: boolean;
+  size: string;
+}
+export type InvocationOptions = Omit<components['schemas']['InvocationOptions'], 'bonuses'> & {
+  bonuses: InvocationBonusRow[];
+};
 /** The worn pieces that count with a being (#4520): what each means, and the ease it gives. */
 export type WornMeaning = components['schemas']['WornMeaning'];
 export type WornPiece = components['schemas']['WornPiece'];
