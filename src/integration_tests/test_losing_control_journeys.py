@@ -154,7 +154,7 @@ def _berserk_of(character):
 # pending attacks, turn order, held places, volatile objects, pending selections, sustained
 # actions and protections. The check ladder, the modifier tables and each check type's,
 # chart's, condition's and sheet's own rows are served from memory.
-COMPELLED_READ_QUERIES = 31
+COMPELLED_READ_QUERIES = 32
 
 
 def rolled(check: str, who: str, outcome: str) -> str:
