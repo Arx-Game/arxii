@@ -1137,15 +1137,32 @@ class OneActionARound(_OilOnTheLanding):
     def test_a_ready_pace_fight_accepts_ready_with_only_a_set_off(self) -> None:
         self.encounter.pace_mode = PaceMode.READY
         self.encounter.save(update_fields=["pace_mode"])
-        self._grant_force_through_strength(self.wren)
         self.set_off(self.ysmay)
-        self.set_off(self.wren)
 
         readied = self.web(self.ysmay, "combat_ready")
 
         self.assertTrue(readied.detail.success, readied.detail.message)
         self.assertEqual(readied.detail.message, "You are ready.")
+        self.assertEqual(self.health_of(self.hunter), 100, "Wren is not ready: nothing resolved")
+
+    @tag("regression")
+    def test_the_last_setter_in_a_ready_pace_fight_resolves_the_round(self) -> None:
+        """Regression for #4154: a set-off counts as ready, but declaring it never asked
+        whether the round could resolve, so a READY-pace fight waited on nobody."""
+        self.encounter.pace_mode = PaceMode.READY
+        self.encounter.save(update_fields=["pace_mode"])
+        self._grant_force_through_strength(self.wren)
+        self.set_off(self.wren)
+        self.assertEqual(self.health_of(self.hunter), 100, "Ysmay has not declared yet")
+
+        with force_every_check_outcome(self.success):
+            self.set_off(self.ysmay)
+
         self.assertEqual(self.health_of(self.hunter), 100 - BLAST, "everyone ready: it resolved")
+        self.encounter.refresh_from_db()
+        self.assertNotEqual(
+            (self.encounter.round_number, self.encounter.status), (1, RoundStatus.DECLARING)
+        )
 
     def test_a_setter_does_not_hold_back(self) -> None:
         self.watch(self.wren)
@@ -1244,6 +1261,69 @@ class ACompelledSetter(_OilOnTheLanding):
         self.assertFalse(
             CombatRoundAction.objects.filter(participant=self.ysmay_in_fight),
             "the rage declared nothing on top of it",
+        )
+
+
+@override_settings(SEED_SAMPLE_CONTENT=True)
+class AConjuredBarrierInAFight(_OilOnTheLanding):
+    """Wren knows Spider Climb, which grants the climb capability, and nothing else gives
+    her climb. A conjured barrier with a climbing challenge stands at her spot mid-fight."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        climb = CapabilityTypeFactory(name="climb", innate_baseline=0)
+        spider_climb = TechniqueFactory(
+            name="Spider Climb", gift=GiftFactory(name="Spider gift"), damage_profile=False
+        )
+        TechniqueCapabilityGrantFactory(technique=spider_climb, capability=climb, base_value=10)
+        CharacterTechniqueFactory(character=self.wren.sheet_data, technique=spider_climb)
+
+        barrier_property = PropertyFactory(name="Conjured barrier property")
+        template = ChallengeTemplateFactory(name="Climb the barrier", severity_level=0)
+        ChallengeTemplatePropertyFactory(challenge_template=template, property=barrier_property)
+        ChallengeApproachFactory(
+            challenge_template=template,
+            application=ApplicationFactory(
+                name="Climb over", capability=climb, target_property=barrier_property
+            ),
+            check_type=self.set_off_check,
+            display_name="Climb the barrier",
+        )
+        self.barrier = create_object(
+            "typeclasses.objects.Object", key="Conjured barrier", location=self.house
+        )
+        ObjectProperty.objects.create(object=self.barrier, property=barrier_property)
+        place_in_position(self.barrier, self.landing)
+        self.climb_challenge = ChallengeInstanceFactory(
+            template=template,
+            location=self.house,
+            target_object=self.barrier,
+            is_active=True,
+            is_revealed=True,
+        )
+
+    def climb_actions(self, character) -> list:
+        return [
+            action
+            for action in get_player_actions(character)
+            if action.display_name == "Climb the barrier"
+        ]
+
+    @tag("regression")
+    def test_a_technique_climb_over_a_barrier_is_offered_and_declared_mid_fight(self) -> None:
+        """Regression for #4154: a fight dropped every technique capability source from
+        every challenge, so a technique-granted climb over a barrier vanished mid-fight."""
+        (climb,) = self.climb_actions(self.wren)
+
+        result = dispatch_player_action(self.wren, climb.ref, {})
+
+        self.assertTrue(result.deferred, "in a fight the climb is the round's action")
+        self.assertTrue(
+            RoundChallengeDeclaration.objects.filter(
+                participant=self.wren_in_fight,
+                round_number=1,
+                challenge_instance=self.climb_challenge,
+            ).exists()
         )
 
 

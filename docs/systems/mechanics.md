@@ -658,8 +658,11 @@ default 100), the multiplier a technique trigger puts on each enemy's cast damag
 player-facing word is "set off"; in code it is "detonate". Equipment as a capability
 source is not built and stays open as #4445, so a torch or crowbar cannot yet set an
 object off; traits and conditions can, and a technique does by being cast at the object
-(in a fight a technique's capability is never offered as a bare object action:
-`fight_available_actions` drops TECHNIQUE capability sources).
+(in a fight a technique's capability never sets a volatile object off as an object action:
+`fight_available_actions` drops TECHNIQUE capability sources for an application whose
+property has a `PropertyDetonation`; every other challenge, such as a climb over a
+conjured barrier, keeps them). Declaring an object action in a READY-pace fight runs
+`maybe_resolve_on_ready`, so the last setter to act resolves the round.
 
 - **One service for every trigger** - `world.combat.services.detonation.
   detonate_volatile_object(encounter, obj_property, *, outcome_tier, actor_label,

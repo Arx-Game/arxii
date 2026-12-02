@@ -81,7 +81,8 @@ fight three things set it off, all through one service
 saved damage into it (`world/combat/AGENT_GLOSSARY.md`'s **Redirect**), a character whose
 capability from a trait or condition has an `Application` on its property (a bare-object
 attempt declared as the round's one action, within one step of the object), and a
-technique cast at it (a technique's capability is used only by casting it). A detonation catches only the active
+technique cast at it (a technique's capability sets a volatile object off only by casting
+it). A detonation catches only the active
 enemy-allegiance opponents at the object's `Position`; player characters and ally
 opponents there take nothing. A technique trigger deals the cast's own damage times
 `amplify_percent` / 100; any other trigger applies the pool's damage effects for the

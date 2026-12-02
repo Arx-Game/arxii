@@ -366,9 +366,11 @@ class CombatRoundContext(RoundContext):
             ActionDispatchError: ``VOLATILE_TARGET_INVALID`` if the id names no object.
         """
         from actions.constants import CombatActionSlot  # noqa: PLC0415
+        from world.combat.services.detonation import volatile_target_of  # noqa: PLC0415
 
         if slot != CombatActionSlot.FOCUSED:
-            return existing.volatile_object_target if existing and focused is not None else None
+            # A deleted object leaves a stale id on a resident row: read it by id.
+            return volatile_target_of(existing) if existing and focused is not None else None
         object_id = kwargs.get("volatile_object_target_id")
         if object_id is None:
             return None

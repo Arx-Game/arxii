@@ -852,7 +852,9 @@ class CombatTechniqueResolver:
         The shared detonation service catches the enemies at the object's spot, applies the
         pool tier's non-damage effects and spends the object. The damage each caught enemy
         takes is this cast's own, worked out by the cast's own profile path for that enemy
-        (same budget, weapon part, target property bonus and success-level multiplier) and
+        (same budget, target property bonus and success-level multiplier; a technique that
+        uses the equipped weapon is a strike and is refused before it can aim at an object,
+        so no weapon part ever reaches here) and
         multiplied by the object kind's ``amplify_percent``, then dealt through
         ``apply_damage_to_opponent`` so the enemy's soak and resistance apply. The charge
         bonus never applies: a cast at an object is never a charge. A failed cast sets
@@ -895,25 +897,23 @@ class CombatTechniqueResolver:
         if profiles is None:
             profiles = [(profile, 0) for profile in self._effective_damage_profiles()]
         multiplier = get_damage_multiplier(sl)
-        weapon, technique_bonus = self._cast_damage_inputs()
+        _weapon, technique_bonus = self._cast_damage_inputs()
         amplify_percent = obj_property.property.detonation.amplify_percent
-        weapon_landed: list[bool] = []
 
         def cast_damage(opponent: CombatOpponent) -> list[OpponentDamageResult]:
             opponent.refresh_from_db()
             if opponent.status == OpponentStatus.DEFEATED or multiplier <= 0 or not profiles:
                 return []
-            results, landed = self._apply_profiles_to_target(
+            results, _landed = self._apply_profiles_to_target(
                 opponent,
                 profiles,
-                weapon,
+                None,
                 sl=sl,
                 multiplier=multiplier,
                 eff_intensity=eff_intensity,
                 technique_bonus=technique_bonus,
                 amplify_percent=amplify_percent,
             )
-            weapon_landed.append(landed)
             return results
 
         persona = active_persona_for_sheet(self.participant.character_sheet).name
@@ -930,8 +930,6 @@ class CombatTechniqueResolver:
             # attributed line; the lower tiers read the blast with no one named.
             audience=_resolve_combat_cast_audience(self.participant, self.action.focused_action),
         )
-        if any(weapon_landed):
-            _wear_equipped_weapon(attacker)
         return detonation.damage_results
 
     def _profile_damage(  # noqa: PLR0913

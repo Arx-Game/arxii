@@ -209,6 +209,7 @@ def dispatch_player_action(
         # Attempt presence-gated resolution: once every present ACTIVE participant has
         # declared, the social round resolves automatically.
         _maybe_resolve_scene_round(ctx)
+        _maybe_resolve_combat_round_on_ready(ctx)
         return DispatchResult(backend=ref.backend, deferred=True)
 
     return _dispatch_immediate_challenge(character, avail, ctx)
@@ -493,6 +494,7 @@ def _declare_world_interaction(
                 resolved_challenge_instance=instance,
             )
         ctx.record_declaration(sheet, _avail_to_player_action(avail), {})
+    _maybe_resolve_combat_round_on_ready(ctx)
     return DispatchResult(backend=ActionBackend.WORLD_INTERACTION, deferred=True)
 
 
@@ -599,6 +601,22 @@ def _maybe_resolve_scene_round(ctx: RoundContext | None) -> None:
         from world.scenes.round_services import maybe_resolve_scene_round  # noqa: PLC0415
 
         maybe_resolve_scene_round(ctx.scene_round)
+
+
+def _maybe_resolve_combat_round_on_ready(ctx: RoundContext | None) -> None:
+    """Resolve a READY-pace fight now if this object action was the last to be ready (#4154).
+
+    A declared object action (a set-off) counts as ready, so the setter may be the last
+    participant the round waits on; this runs the same check ``ReadyAction`` does.
+    """
+    from world.combat.round_context import CombatRoundContext  # noqa: PLC0415
+
+    if isinstance(ctx, CombatRoundContext):
+        from world.combat.services.encounter.readiness import (  # noqa: PLC0415
+            maybe_resolve_on_ready,
+        )
+
+        maybe_resolve_on_ready(ctx.participant.encounter)
 
 
 def get_player_actions(character: ObjectDB) -> list[PlayerAction]:

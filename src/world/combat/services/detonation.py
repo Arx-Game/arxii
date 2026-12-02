@@ -111,28 +111,40 @@ def fight_available_actions(
     ``get_available_actions`` with two fight rules on top, the one availability every reader
     in a fight uses (the action list, dispatch, and the round's re-check at resolution):
 
-    - A capability a technique grants is not used here: the technique's door is the cast
-      (aimed at the object), so its sources are dropped before each action picks the
-      strongest source it rolls with. One row per application and object remains.
+    - A capability a technique grants does not set a volatile object off here: the
+      technique's door is the cast (aimed at the object), so for an application on a
+      volatile property (one with a ``PropertyDetonation``) the technique sources are
+      dropped before the action picks the strongest source it rolls with. Every other
+      challenge (a climb over a conjured barrier) keeps its technique sources.
     - The character has to reach the object (``drop_unreachable_object_actions``).
     """
     from world.mechanics.constants import CapabilitySourceType  # noqa: PLC0415
+    from world.mechanics.models import Application  # noqa: PLC0415
     from world.mechanics.services import (  # noqa: PLC0415
         get_available_actions,
         get_capability_sources_for_character,
     )
 
     character = participant.character_sheet.character
-    sources = [
-        source
-        for source in get_capability_sources_for_character(character)
-        if source.source_type != CapabilitySourceType.TECHNIQUE
-    ]
-    if not sources:
-        return []
-    return drop_unreachable_object_actions(
-        participant, get_available_actions(character, location, sources)
+    sources = get_capability_sources_for_character(character)
+    available = get_available_actions(character, location, sources)
+    volatile_application_ids = set(
+        Application.objects.filter(
+            pk__in={action.application_id for action in available},
+            target_property__detonation__isnull=False,
+        ).values_list("pk", flat=True)
     )
+    if volatile_application_ids:
+        # Re-pick a volatile set-off's source from the non-technique ones only.
+        other_sources = [s for s in sources if s.source_type != CapabilitySourceType.TECHNIQUE]
+        available = [
+            action for action in available if action.application_id not in volatile_application_ids
+        ] + [
+            action
+            for action in get_available_actions(character, location, other_sources)
+            if action.application_id in volatile_application_ids
+        ]
+    return drop_unreachable_object_actions(participant, available)
 
 
 def object_in_reach(

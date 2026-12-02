@@ -9775,7 +9775,7 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
     `caught_by_detonation(encounter, position)` / `caught_by_detonation_at(encounter,
     positions)` — ACTIVE ENEMY-allegiance opponents at a spot (the batch form is one query).
     `fight_available_actions(participant, location)` — the fight's action list (no TECHNIQUE
-    capability sources, unreachable object actions dropped);
+    capability source for a volatile set-off, unreachable object actions dropped);
     `drop_unreachable_object_actions(participant, available)` / `object_in_reach(participant,
     obj)` — object actions need the character at the object's spot or one step away.
     `volatile_target_of(action)` / `volatile_target_name(action)` read a cast's object
