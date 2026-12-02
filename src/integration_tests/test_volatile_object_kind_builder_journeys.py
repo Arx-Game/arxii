@@ -146,6 +146,8 @@ class VolatileObjectKindBuilder(JourneyCase):
         self.assertIn("2 objects in 1 room · 1 mission situation", body)
         self.assertIn("Home", body)
         self.assertIn("Volatile object kinds", body)
+        # The default challenge's help line shows under the table, not on each row.
+        self.assertIn("also apply when the object is set off, on top of the detonation pool.", body)
         for label in ("Save", "Save and add another", "Save and continue editing"):
             self.assertIn(f'value="{label}"', body)
 
