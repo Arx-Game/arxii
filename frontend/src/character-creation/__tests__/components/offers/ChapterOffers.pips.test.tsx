@@ -143,6 +143,12 @@ describe('career-point pips', () => {
     expect(screen.queryByRole('button', { name: 'Sailor' })).toBeNull();
   });
 
+  it('a card with a rank reads picked, so its box is filled', () => {
+    draftDistinctions = [entry(41, 401, 2)];
+    renderGrid(7);
+    expect(screen.getByRole('group', { name: 'Sailor' })).toHaveClass('picked');
+  });
+
   it('moves a point to a pressed card from the lowest-ranked pick, in one save', async () => {
     const user = userEvent.setup();
     // Seven points: Sailor at four, Soldier at three. Soldier is the lowest.

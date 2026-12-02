@@ -849,7 +849,14 @@ export function ChapterOffers({
       <li key={offer.offer_id}>
         {ranked ? (
           <div
-            className={cn('stance', pips && 'ranked', pickable && 'pickable', isCover && 'cover')}
+            className={cn(
+              'stance',
+              pips && 'ranked',
+              pickable && 'pickable',
+              // A card with a rank is picked: its box is filled, as an unranked card's is.
+              selected && 'picked',
+              isCover && 'cover'
+            )}
             style={pips ? ({ '--pips': offer.max_rank } as CSSProperties) : undefined}
             role="group"
             aria-label={offer.name}
