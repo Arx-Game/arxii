@@ -10,8 +10,7 @@ A payload row (``VowAddedEffect``, ``VowSituationalPerk``, ``VowStatScaling``) w
 ``active_perk_ids_by_holder`` answers "which perks does each holder have active" for every
 reader in a constant number of queries, and ``holder_has_pick`` is the gate each reader
 applies per row. ``choosable_role_ids`` names the roles whose perks a membership may hold,
-and ``limit_line``, ``limits_line`` and ``pick_effect_lines`` write a perk's limits and
-effects in plain words.
+and ``pick_effect_lines`` writes the effects the payload rows add in plain words.
 """
 
 from __future__ import annotations
@@ -20,11 +19,6 @@ from collections import defaultdict
 from collections.abc import Iterable
 from typing import TYPE_CHECKING
 
-from world.covenants.constants import (
-    FOCUS_PICK_FREQUENCY_LIMIT_KINDS,
-    FOCUS_PICK_LIMIT_FREQUENCY_FULL,
-)
-from world.magic.models.perks import ThreadPerkLimit
 from world.magic.services.perks import (
     MIN_PERK_COST as MIN_PICK_PRICE,
     active_perk_ids_by_sheet,
@@ -42,12 +36,9 @@ __all__ = [
     "choosable_role_ids",
     "chosen_pick_ids_by_holder",
     "holder_has_pick",
-    "limit_line",
-    "limits_line",
     "pick_effect_lines",
     "pick_price",
     "price_for",
-    "vow_level",
 ]
 
 
@@ -80,19 +71,6 @@ def holder_has_pick(focus_pick_id: int | None, holder_id: int, chosen: dict[int,
     return focus_pick_id is None or focus_pick_id in chosen.get(holder_id, ())
 
 
-def vow_level(membership: CharacterCovenantRole) -> int:
-    """The COVENANT_ROLE thread level behind a membership (#4759).
-
-    Threads key on the anchor role, so a sub-role membership reads its parent's
-    thread.
-    """
-    from world.covenants.services import _covenant_role_thread_level  # noqa: PLC0415
-
-    role = membership.covenant_role
-    anchor = role.parent_role if role.parent_role_id is not None else role
-    return _covenant_role_thread_level(membership.character_sheet, anchor)
-
-
 def choosable_role_ids(membership: CharacterCovenantRole) -> set[int]:
     """Roles whose catalogs this membership may choose from (#4759).
 
@@ -111,23 +89,6 @@ def choosable_role_ids(membership: CharacterCovenantRole) -> set[int]:
     if effective.parent_role_id is not None:
         role_ids.add(effective.parent_role_id)
     return role_ids
-
-
-def limit_line(limit: ThreadPerkLimit) -> str:
-    """One limit as a holder reads it: "Target limit: a boss, met 3 times in 10"."""
-    head = f"{limit.get_kind_display()} limit"
-    if limit.description:
-        head += f": {limit.description}"
-    if limit.kind in FOCUS_PICK_FREQUENCY_LIMIT_KINDS:
-        tail = f"met {limit.frequency_tenths} times in {FOCUS_PICK_LIMIT_FREQUENCY_FULL}"
-    else:
-        tail = f"price less {limit.reduction}"
-    return f"{head}, {tail}"
-
-
-def limits_line(limits: Iterable[ThreadPerkLimit]) -> str:
-    """Every limit of a pick in one line, or "no limits"."""
-    return " · ".join(limit_line(limit) for limit in limits) or "no limits"
 
 
 def pick_effect_lines(pick_ids: set[int]) -> dict[int, list[str]]:

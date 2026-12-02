@@ -4912,7 +4912,11 @@ def _perk_tag(row) -> dict[str, object] | None:
 
 
 class OwnedThreadPerkSerializer(serializers.Serializer):
-    """One perk a thread holds: staff's text beside the player's own, and whether it works."""
+    """One perk a thread holds: staff's text beside the player's own, and whether it works.
+
+    ``display_name`` and ``display_description`` are her own text, else the text she wrote for
+    the perk this one upgrades, else staff's. ``effects`` are the perk's effect lines.
+    """
 
     holding_id = serializers.IntegerField(source="holding.pk", read_only=True)
     perk_id = serializers.IntegerField(source="holding.perk_id", read_only=True)
@@ -4923,8 +4927,11 @@ class OwnedThreadPerkSerializer(serializers.Serializer):
     )
     custom_name = serializers.CharField(source="holding.custom_name", read_only=True)
     custom_description = serializers.CharField(source="holding.custom_description", read_only=True)
+    display_name = serializers.CharField(read_only=True)
+    display_description = serializers.CharField(read_only=True)
     resonance = serializers.SerializerMethodField()
     affinity = serializers.SerializerMethodField()
+    effects = serializers.ListField(child=serializers.CharField(), read_only=True)
     points_spent = serializers.IntegerField(source="holding.points_spent", read_only=True)
     active = serializers.BooleanField(read_only=True)
     inactive_reason = serializers.CharField(read_only=True)
@@ -4944,6 +4951,9 @@ class AvailableThreadPerkSerializer(serializers.Serializer):
 
     ``refunded_custom_name`` and ``refunded_custom_description`` are what the player wrote the
     last time this thread held the perk, so buying it again can bring the text back.
+    ``blocked_reason`` is the line a buy would refuse with when her Motif lacks the perk's facet
+    or the thread is not her primary vow, and empty otherwise. ``effects`` are the perk's effect
+    lines.
     """
 
     perk_id = serializers.IntegerField(source="perk.pk", read_only=True)
@@ -4954,6 +4964,8 @@ class AvailableThreadPerkSerializer(serializers.Serializer):
     affinity = serializers.SerializerMethodField()
     cost = serializers.IntegerField(read_only=True)
     can_buy = serializers.BooleanField(read_only=True)
+    blocked_reason = serializers.CharField(read_only=True)
+    effects = serializers.ListField(child=serializers.CharField(), read_only=True)
     points_short = serializers.IntegerField(read_only=True)
     resonance_points_needed = serializers.IntegerField(read_only=True)
     resonance_points_have = serializers.IntegerField(read_only=True)
@@ -4989,9 +5001,13 @@ class PerkPointsSerializer(serializers.Serializer):
 
 
 class ThreadPerkListSerializer(serializers.Serializer):
-    """One thread's perk screen: its points, the perks it holds and the perks it is offered."""
+    """One thread's perk screen: its points, the perks it holds and the perks it is offered.
+
+    ``refund_ap_cost`` is the action points one refund costs; 0 means it costs none.
+    """
 
     points = PerkPointsSerializer(read_only=True)
+    refund_ap_cost = serializers.IntegerField(read_only=True)
     owned = OwnedThreadPerkSerializer(many=True, read_only=True)
     available = serializers.SerializerMethodField()
 

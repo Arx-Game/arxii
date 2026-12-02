@@ -12,7 +12,7 @@ perk's condition and the one place that reconciles it with that derived state.
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from math import prod
 from typing import TYPE_CHECKING
 
@@ -56,6 +56,7 @@ from world.magic.models.perks import (
     ThreadPerkLimit,
 )
 from world.magic.models.threads import Thread, ThreadResonance
+from world.magic.services.perk_effects import perk_effect_lines
 from world.magic.types.perks import (
     HeldPerkState,
     OpenPerk,
@@ -429,6 +430,19 @@ class _OpenContext:
     limits: dict[int, list[ThreadPerkLimit]]
 
 
+def _blocked_reason(perk: ThreadPerk, *, facet_ok: bool, vow_blocked: bool) -> str:
+    """The line a buy would refuse with for a missing facet or a vow that is not primary.
+
+    The same two refusals ``buy_thread_perk`` raises, in its order (the facet first), so the
+    row and the refusal read alike. Empty when neither stands in the way.
+    """
+    if not facet_ok:
+        return PerkNeedsFacet(perk.required_facet.name).user_message
+    if vow_blocked:
+        return PerkNeedsPrimaryVow.user_message
+    return ""
+
+
 def _open_row(perk: ThreadPerk, ctx: _OpenContext) -> OpenPerk:
     cost = price_for(perk.value, ctx.limits.get(perk.pk, ()))
     needed = perk.required_resonance_points
@@ -451,6 +465,7 @@ def _open_row(perk: ThreadPerk, ctx: _OpenContext) -> OpenPerk:
             and not ctx.vow_blocked
         ),
         points_short=points_short,
+        blocked_reason=_blocked_reason(perk, facet_ok=facet_ok, vow_blocked=ctx.vow_blocked),
     )
 
 
@@ -479,7 +494,7 @@ def perks_open_to(thread: Thread) -> list[OpenPerk]:
         ThreadPerk.objects.filter(min_thread_level__lte=thread.level)
         .filter(Q(target_kind__isnull=True) | Q(target_kind=thread.target_kind))
         .exclude(pk__in=taken)
-        .select_related("requires", "resonance", "affinity")
+        .select_related("requires", "resonance", "affinity", "required_facet")
     )
     fitting = [
         perk
@@ -1057,14 +1072,16 @@ def _inactive_reason(
 def _held_states(
     thread: Thread,
     held: Sequence[ThreadPerkHolding],
+    effects: dict[int, list[str]],
     rows: Sequence[_ResonanceRow] | None = None,
     table: BaselineTable | None = None,
 ) -> list[HeldPerkState]:
     """Each held row of one thread with whether it works, why not, and the words to show.
 
     ``held`` carries its perk, the perk's required perk, resonance and affinity already loaded;
-    no query runs per row. ``rows`` and ``table`` are the thread's resonance rows and the
-    baseline table when the caller read them for many threads at once.
+    no query runs per row. ``effects`` is ``perk_effect_lines`` for every perk the caller lists,
+    read once. ``rows`` and ``table`` are the thread's resonance rows and the baseline table
+    when the caller read them for many threads at once.
     """
     active = _active_perk_ids(thread, held, rows, table)
     texts = display_texts(held)
@@ -1086,6 +1103,7 @@ def _held_states(
                 display_name=name,
                 display_description=description,
                 requires_name=perk.requires.name if perk.requires is not None else "",
+                effects=effects.get(perk.pk, []),
             )
         )
     return states
@@ -1103,7 +1121,8 @@ def thread_perk_listing(thread: Thread) -> ThreadPerkListing:
 
     The offered list is ``perks_open_to``; nothing it leaves out is read here. Held rows are read
     through ``held()``. A refund keeps the text the player wrote, so ``refunded_text`` carries it
-    for each offered perk the thread once held.
+    for each offered perk the thread once held. The effect lines of every perk listed, held or
+    offered, are read together in one call, so the list costs the same queries for any catalog.
     """
     held = list(_display_queryset().filter(thread=thread))
     kept_text = {
@@ -1111,11 +1130,16 @@ def thread_perk_listing(thread: Thread) -> ThreadPerkListing:
         for row in ThreadPerkHolding.objects.filter(thread=thread).exclude(refunded_at__isnull=True)
         if row.custom_name or row.custom_description
     }
+    available = perks_open_to(thread)
+    effects = perk_effect_lines(
+        {holding.perk_id for holding in held} | {row.perk.pk for row in available}
+    )
     return ThreadPerkListing(
         points=perk_points(thread),
-        owned=_held_states(thread, held),
-        available=perks_open_to(thread),
+        owned=_held_states(thread, held, effects),
+        available=[replace(row, effects=effects.get(row.perk.pk, [])) for row in available],
         refunded_text=kept_text,
+        refund_ap_cost=thread_perk_config().refund_ap_cost,
     )
 
 
@@ -1123,8 +1147,9 @@ def held_perks_for_sheet(sheet: CharacterSheet) -> list[ThreadHeldPerks]:
     """Every held perk on the character's live threads, grouped by thread, in constant queries.
 
     One query each for the threads, the open relationship labels their names read, the held rows,
-    the threads' resonance rows and the points baselines, however many threads there are. A
-    thread holding nothing is left out.
+    the threads' resonance rows and the points baselines, plus one fixed set of reads for the
+    held perks' effect lines, however many threads there are. A thread holding nothing is left
+    out.
     """
     from world.magic.crossing.handlers import (  # noqa: PLC0415
         THREAD_LABEL_RELATED,
@@ -1157,6 +1182,7 @@ def held_perks_for_sheet(sheet: CharacterSheet) -> list[ThreadHeldPerks]:
             resonance_rows.setdefault(thread_id, []).append((resonance_id, affinity_id, amount))
     table = load_baselines(ModifierLane.THREAD_PERK_POINTS) if needy else None
     labels = open_labels_by_relationship_id(threads)
+    effects = perk_effect_lines({row.perk_id for rows in held_by_thread.values() for row in rows})
     return [
         ThreadHeldPerks(
             thread=thread,
@@ -1164,6 +1190,7 @@ def held_perks_for_sheet(sheet: CharacterSheet) -> list[ThreadHeldPerks]:
             perks=_held_states(
                 thread,
                 held_by_thread[thread.pk],
+                effects,
                 resonance_rows.get(thread.pk, []) if thread.pk in needy else None,
                 table,
             ),

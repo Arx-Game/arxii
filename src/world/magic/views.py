@@ -1787,7 +1787,7 @@ class RitualPerformView(APIView):
                     asdict(imbue_result) if dataclasses.is_dataclass(imbue_result) else imbue_result
                 ),
                 "message": finisher_result.message,
-                # Task 6 of #4458 adds ``new_perks_open`` here, built from ``perks_open_to``.
+                "new_perks_open": bool(finisher_result.data.get("new_perks_open")),
             },
             status=status.HTTP_200_OK,
         )
@@ -1852,7 +1852,7 @@ class RitualPerformView(APIView):
             # The action's line, which a service result may extend (the thread retune does),
             # so the web shows what telnet prints.
             payload["message"] = action_result.message
-            # Task 6 of #4458 adds ``new_perks_open`` for a SERVICE imbuing rite here too.
+            payload["new_perks_open"] = bool(action_result.data.get("new_perks_open"))
             payload["result"] = (
                 asdict(result, dict_factory=_model_ref_dict)
                 if dataclasses.is_dataclass(result)
