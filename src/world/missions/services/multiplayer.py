@@ -34,7 +34,7 @@ combined routing decision via the Phase-3 routing/terminal helpers
 from __future__ import annotations
 
 import random
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from django.db import transaction
 from django.db.models import Sum
@@ -51,6 +51,7 @@ from world.missions.services.resolution import (
     tier_is_success,
 )
 from world.missions.services.rewards import emit_candidate_rewards, emit_terminal_rewards
+from world.missions.types import OptionRollReport
 from world.narrative.constants import NarrativeCategory
 from world.narrative.services import emit_ambient_room_stir, send_narrative_message
 from world.worship.types import InvocationRequest
@@ -66,6 +67,14 @@ if TYPE_CHECKING:
         MissionParticipant,
     )
     from world.missions.types import PresentedOption
+
+
+class RolledPick(NamedTuple):
+    """One participant's resolved pick and what it rolled."""
+
+    participant: MissionParticipant
+    option: MissionOption
+    report: OptionRollReport
 
 
 def _banked_easing_for_node(instance: MissionInstance, node: MissionNode) -> int:
@@ -173,6 +182,7 @@ def resolve_group_node(
     # creates a fresh (non-idempotent) deed, so a mid-resolution raise must roll
     # back any partial deeds rather than leave the node wedged with stale ballots
     # that a retry would double-resolve.
+    reports: list[RolledPick] = []
     with transaction.atomic():
         presented = build_group_option_list(instance, node)
         easing = _banked_easing_for_node(instance, node)
@@ -186,6 +196,7 @@ def resolve_group_node(
                 attempts,
                 extra_modifiers=easing,
                 invocations=invocations,
+                reports=reports,
             )
         else:
             option, actor = _tally_group_winner(ballots)
@@ -197,6 +208,7 @@ def resolve_group_node(
                 actor,
                 extra_modifiers=easing,
                 invocation=invocations.get(actor.pk),
+                reports=reports,
             )
         MissionGroupBallot.objects.filter(instance=instance, node=node).delete()
     # Per-actor STORY + ambient stir (#887). Emitted OUTSIDE the atomic block
@@ -204,7 +216,56 @@ def resolve_group_node(
     # both the play surface and the cron sweep (``resolve_expired_group_votes``)
     # reach here, so timed-out resolutions emit the same prose.
     _emit_group_resolution_narrative(instance, presented, deeds)
+    _tell_party_the_rolls(instance, presented, reports)
     return deeds
+
+
+def _tell_party_the_rolls(
+    instance: MissionInstance,
+    presented: list[PresentedOption],
+    reports: list[RolledPick],
+) -> None:
+    """On commit, tell every participant the check line of each option roll the node made.
+
+    A group option's roll writes no Interaction and has no single response to ride (the cron
+    sweep resolves a timed-out node with nobody asking), so each rolled option's line goes to
+    every participant as a story message, in the order rolled, naming the roller by the face
+    they present now. An option that rolled nothing has no line.
+    """
+    from world.checks.serializers import rolled_check_line  # noqa: PLC0415
+    from world.checks.text import check_line_text  # noqa: PLC0415
+    from world.missions.services.invocation import option_rolls_check  # noqa: PLC0415
+
+    lines: list[str] = []
+    for pick in reports:
+        entry = next(
+            (
+                p
+                for p in presented
+                if p.owner.pk == pick.participant.character_id and p.option.pk == pick.option.pk
+            ),
+            None,
+        )
+        if pick.report.check_result is None or entry is None or not option_rolls_check(entry):
+            continue
+        line = rolled_check_line(pick.report.check_result, pick.participant.character)
+        lines.append(check_line_text(line, who=line["roller_name"]))
+    if not lines:
+        return
+
+    def _send() -> None:
+        recipients = [
+            member.character for member in instance.participants.select_related("character")
+        ]
+        for text in lines:
+            send_narrative_message(
+                recipients=recipients,
+                body=text,
+                category=NarrativeCategory.STORY,
+                ooc_note=f"Mission group roll (instance #{instance.pk}).",
+            )
+
+    transaction.on_commit(_send)
 
 
 def _ballot_invocations(ballots: list[MissionGroupBallot]) -> dict[int, InvocationRequest]:
@@ -403,6 +464,7 @@ def _resolve_single_winner(  # noqa: PLR0913
     *,
     extra_modifiers: int = 0,
     invocation: InvocationRequest | None = None,
+    reports: list[RolledPick] | None = None,
 ) -> list[MissionDeedRecord]:
     """Resolve ONE winning option once, as ``actor`` (the GROUP_VOTE path).
 
@@ -414,6 +476,7 @@ def _resolve_single_winner(  # noqa: PLR0913
     Moral consequence follows ``actor`` (a picker of the winning option).
     """
     approach = _approach_for_pick(presented, actor, option)
+    report = OptionRollReport()
     deed = resolve_option(
         instance,
         node,
@@ -422,7 +485,10 @@ def _resolve_single_winner(  # noqa: PLR0913
         chosen_approach=approach,
         extra_modifiers=extra_modifiers,
         invocation=invocation,
+        roll_report=report,
     )
+    if reports is not None:
+        reports.append(RolledPick(actor, option, report))
     return [deed]
 
 
@@ -434,6 +500,7 @@ def _resolve_joint(  # noqa: PLR0913 - the per-participant invocations ride with
     *,
     extra_modifiers: int = 0,
     invocations: dict[int, InvocationRequest] | None = None,
+    reports: list[RolledPick] | None = None,
 ) -> list[MissionDeedRecord]:
     """JOINT: every participant runs their OWN pick; combined result routes once.
 
@@ -463,6 +530,7 @@ def _resolve_joint(  # noqa: PLR0913 - the per-participant invocations ride with
     for participant, option in attempts:
         attempt_option[participant.pk] = option
         approach = _approach_for_pick(presented, participant, option)
+        report = OptionRollReport()
         deeds.append(
             resolve_option(
                 instance,
@@ -474,8 +542,11 @@ def _resolve_joint(  # noqa: PLR0913 - the per-participant invocations ride with
                 extra_modifiers=extra_modifiers,
                 # #4333: each participant's own Call on favor lands on their own check.
                 invocation=(invocations or {}).get(participant.pk),
+                roll_report=report,
             )
         )
+        if reports is not None:
+            reports.append(RolledPick(participant, option, report))
 
     # The combined decision routes through one anchor participant's option
     # route-set. Normally that's the contract holder; on a timeout/partial
