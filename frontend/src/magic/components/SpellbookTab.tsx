@@ -165,9 +165,7 @@ function TechniqueForms({ technique }: { technique: CharacterSheetTechnique }) {
             {perk.intensity_delta >= 0 ? '+' : ''}
             {perk.intensity_delta} intensity)
           </p>
-          {perk.description && (
-            <p className="text-xs text-muted-foreground">{perk.description}</p>
-          )}
+          {perk.description && <p className="text-xs text-muted-foreground">{perk.description}</p>}
           {perk.custom_name && (
             <p className="text-xs" data-testid="technique-perk-custom-name">
               <span className="font-medium">Named:</span> {perk.custom_name}
