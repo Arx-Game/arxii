@@ -100,7 +100,8 @@ class PathAdminForm(forms.ModelForm):
 
     class Meta:
         model = Path
-        fields = "__all__"  # noqa: DJ007 - admin form mirrors the model
+        # The two fields the rule reads. PathAdmin's fieldsets add the rest of the page.
+        fields = ["stage", "stats"]
 
     def clean(self) -> dict:
         cleaned = super().clean()
