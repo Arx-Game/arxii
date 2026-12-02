@@ -25,9 +25,12 @@ from world.magic.crossing.handlers import thread_display_name
 from world.magic.factories import (
     CharacterAuraFactory,
     CharacterResonanceFactory,
+    CharacterTechniqueFactory,
     ImbuingRitualFactory,
     ResonanceFactory,
+    TechniqueFactory,
     ThreadFactory,
+    ThreadPerkFactory,
 )
 from world.magic.models import (
     CharacterResonance,
@@ -297,16 +300,10 @@ class TheSubRoleTakesOverAtThirty(_ThreadCase):
 
 class AThreadPerkWaitsForThirty(_ThreadCase):
     def test_a_level_thirty_perk_is_not_offered_at_stored_five_and_is_at_thirty(self) -> None:
-        from world.magic.factories import (
-            CharacterTechniqueFactory,
-            TechniqueFactory,
-            ThreadPerkFactory,
-        )
-        from world.magic.services.perks import perks_open_to
-
+        """She types ``threads perks Rime Strand`` before and after the climb to 30."""
         technique = TechniqueFactory(level=3, name="Frost Lash")
         CharacterTechniqueFactory(character=self.sheet, technique=technique)
-        perk = ThreadPerkFactory(
+        ThreadPerkFactory(
             name="Rime Trail",
             target_kind=TargetKind.TECHNIQUE,
             min_thread_level=30,
@@ -319,14 +316,15 @@ class AThreadPerkWaitsForThirty(_ThreadCase):
             target_technique=technique,
             target_trait=None,
             level=5,
+            name="Rime Strand",
         )
         self.boundaries_paid(thread, 30)
         self.ysmay.threads.invalidate()
 
-        self.assertNotIn(perk, [row.perk for row in perks_open_to(thread)])
+        self.assertNotIn("Rime Trail", self.telnet(self.ysmay, "threads perks Rime Strand"))
 
         self.imbue(thread, imbue_cost(5, 30))
         self.assertEqual(thread.level, 30)
         self.ysmay.threads.invalidate()
 
-        self.assertIn(perk, [row.perk for row in perks_open_to(thread)])
+        self.assertIn("Rime Trail", self.telnet(self.ysmay, "threads perks Rime Strand"))
