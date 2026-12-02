@@ -2083,8 +2083,8 @@ export function YourTurn({
   const strainMax = availableStrain ?? 10;
   const queryClient = useQueryClient();
   // The challenge and world-interaction actions are the "Set off" rows (#4154); everything
-  // below reads only the combat techniques and moves.
-  const availableActions = listedActions.filter((a) => !isSetOffBackend(a));
+  // below reads only the combat techniques and moves (a gated move is a challenge, #4667).
+  const availableActions = listedActions.filter((a) => !isSetOffBackend(a) || isMoveAction(a));
   const setOffRows = setOffActions(listedActions, encounter);
   // ---------------------------------------------------------------------------
   // Round-scoped state (#2423 finding 4) — consolidated into one object,
