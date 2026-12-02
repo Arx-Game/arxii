@@ -911,8 +911,8 @@ back to the played characters standing in its room. Scene end's scene-scoped con
 expiry and attraction clearing, and the combat and entrance-flourish `at <name>` lookups,
 read these. Deed witnesses follow the same rule through `scene_witness_personas`
 (`world/societies/knowledge_services.py`), the personas that wrote an interaction: a silent
-watcher is no longer a witness, and a deed done in an ephemeral scene, which stores no
-interactions, has none.
+watcher is no longer a witness. An ephemeral scene stores no interactions, so its witnesses
+are the faces of the played characters standing in its room (`took_part_personas`).
 
 ## The entrance (#904, #2183, #3867)
 
