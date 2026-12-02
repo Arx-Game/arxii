@@ -893,6 +893,37 @@ class CastEndpointTestCase(APITestCase):
         assert response.status_code == status.HTTP_201_CREATED
         assert mock_resolve.call_args.kwargs["soulfray_consented"] is True
 
+    @tag("regression")
+    def test_an_ephemeral_scene_cast_response_names_no_stored_row(self) -> None:
+        """Regression for #5373.
+
+        An ephemeral scene stores no outcome row, so the cast response carries no
+        ``outcome_interaction`` id (the row's id is a negative stand-in, not a stored pk).
+        """
+        from evennia_extensions.factories import RoomProfileFactory
+        from world.scenes.constants import ScenePrivacyMode
+
+        room_profile = RoomProfileFactory(is_public=False)
+        room = room_profile.objectdb
+        scene = SceneFactory(location=room_profile, privacy_mode=ScenePrivacyMode.EPHEMERAL)
+        home = self.character.db_location
+        self.addCleanup(setattr, self.character, "db_location", home)
+        self.character.db_location = room
+        self.character.save(update_fields=["db_location"])
+        technique = make_castable_technique()
+        CharacterTechniqueFactory(character=self.identity, technique=technique)
+        data = {
+            "scene": scene.pk,
+            "initiator_persona": self.persona.pk,
+            "technique_id": technique.pk,
+        }
+
+        response = self.client.post(self._cast_url(), data, format="json")
+
+        assert response.status_code == status.HTTP_201_CREATED
+        assert response.data["status"] == ActionRequestStatus.RESOLVED
+        assert "outcome_interaction" not in response.data
+
     def test_a_charm_cast_at_another_pc_resolves_at_once(self) -> None:
         """A cast carrying a behaviour-changing condition at another PC resolves now (#5347).
 
