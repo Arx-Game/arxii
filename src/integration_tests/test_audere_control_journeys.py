@@ -283,7 +283,7 @@ class ControlNeverAsksBelowTheFirstStage(_HighControlOpensAudere):
 
 
 class SoulfrayStartsOnlyBelowZeroAnima(_AFightWithAFrayedSoul):
-    """Ripping is the anima-0 stage. Ember Lash costs 10 anima a cast (#5397).
+    """Ripping is the anima-0 stage. Ember Lash costs 15 anima a cast (#5397).
 
     Soulfray grows only when a cast takes her below 0 anima, by `deficit_scale` for each
     point she lacked. The game tells her nothing about her Soulfray stage here: the round
@@ -309,13 +309,13 @@ class SoulfrayStartsOnlyBelowZeroAnima(_AFightWithAFrayedSoul):
 
         self.cast_in_the_round(self.lash)
 
-        self.assertEqual(self.anima_left(), 10)
+        self.assertEqual(self.anima_left(), 5)
         soulfray = self.soulfray()
         self.assertEqual(soulfray.current_stage, self.fraying)
         self.assertEqual(soulfray.severity, FRAYING_SEVERITY)
 
     def test_a_cast_that_spends_her_last_point_adds_no_soulfray(self) -> None:
-        CharacterAnimaFactory(character=self.sheet, current=10, maximum=100)
+        CharacterAnimaFactory(character=self.sheet, current=15, maximum=100)
 
         self.cast_in_the_round(self.lash)
 
@@ -325,7 +325,7 @@ class SoulfrayStartsOnlyBelowZeroAnima(_AFightWithAFrayedSoul):
         self.assertEqual(soulfray.severity, FRAYING_SEVERITY)
 
     def test_a_cast_that_takes_her_below_zero_reaches_ripping(self) -> None:
-        CharacterAnimaFactory(character=self.sheet, current=6, maximum=100)
+        CharacterAnimaFactory(character=self.sheet, current=10, maximum=100)
 
         self.cast_in_the_round(self.lash)
 

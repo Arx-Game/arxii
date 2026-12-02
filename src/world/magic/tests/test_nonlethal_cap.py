@@ -209,6 +209,25 @@ class SoulfrayNonLethalTests(_SoulfrayCapTestBase):
             self.assertIsNone(result.soulfray_result.stage_consequence)
 
 
+class SoulfraySeverityCeilingTests(_SoulfrayCapTestBase):
+    """Severity from a deficit is bounded below the death-risk stage only when non-lethal."""
+
+    def test_non_lethal_severity_stops_below_the_death_risk_stage(self) -> None:
+        from world.magic.services import calculate_soulfray_severity
+        from world.magic.services.soulfray import nonlethal_severity_ceiling
+
+        ceiling = nonlethal_severity_ceiling()
+        self.assertEqual(ceiling, 1)  # the death-risk stage starts at severity 2
+
+        bounded = calculate_soulfray_severity(deficit=50, config=self.soulfray_config, lethal=False)
+        unbounded = calculate_soulfray_severity(
+            deficit=50, config=self.soulfray_config, lethal=True
+        )
+
+        self.assertEqual(bounded, ceiling)
+        self.assertEqual(unbounded, 250)  # 50 x deficit_scale 5
+
+
 class SoulfrayRevealCastTests(_SoulfrayCapTestBase):
     """A real cast's Soulfray stage draw spins the #924 wheel once, on commit (#4089).
 
