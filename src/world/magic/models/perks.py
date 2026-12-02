@@ -505,7 +505,7 @@ class ThreadPerkConfig(SharedMemoryModel):
         ordering = ["pk"]
 
     def __str__(self) -> str:
-        return f"ThreadPerkConfig(pk={self.pk}, refund_ap_cost={self.refund_ap_cost})"
+        return "Thread perk settings"
 
 
 class ThreadPerkHoldingQuerySet(ArxSharedMemoryQuerySet):

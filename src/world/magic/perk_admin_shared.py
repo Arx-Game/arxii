@@ -34,6 +34,7 @@ from world.magic.models.perks import (
     ThreadPerkDamageProfile,
     ThreadPerkLimit,
 )
+from world.magic.services.perk_effects import condition_effect_lines
 from world.magic.services.perks import perk_cost, resync_perk_holders
 from world.progression.models import (
     AchievementRequirement,
@@ -492,13 +493,19 @@ class ThreadPerkAdminBase(admin.ModelAdmin):
 
     @admin.display(description="This condition's effects")
     def condition_effects(self, obj: ThreadPerk | None) -> str:
-        """What the perk's condition does, by kind, with the link to edit the condition."""
+        """What the perk's condition does, with the link to edit the condition.
+
+        Each effect row reads as the player's chip does ("Stamina checks +2"), so staff see
+        the target and the amount here. A condition whose effects have no such line (a
+        property, a trigger) lists the kinds of effect it has.
+        """
         if obj is None or obj.condition_template_id is None:
             return "No condition."
         template = obj.condition_template
-        channels = inspect_condition_template(template).channels
         edit = reverse("admin:arxii_conditiontemplate_change", args=[template.pk])
-        listed = ", ".join(condition_channel_label(channel) for channel in channels)
+        lines = condition_effect_lines({template.pk}).get(template.pk, [])
+        channels = inspect_condition_template(template).channels
+        listed = ", ".join(lines or [condition_channel_label(channel) for channel in channels])
         return format_html(
             '{} <a href="{}">Edit this condition</a>',
             listed or "Nothing yet.",

@@ -94,7 +94,7 @@ def _modifier_lines(template_ids: set[int]) -> list[tuple[int, str]]:
     return found
 
 
-def _condition_lines(template_ids: set[int]) -> dict[int, list[str]]:
+def condition_effect_lines(template_ids: set[int]) -> dict[int, list[str]]:
     """One line per condition-level effect row, keyed by condition template id.
 
     Only rows on the template itself count; a row on one of the condition's stages depends on
@@ -131,7 +131,7 @@ def perk_effect_lines(perk_ids: set[int]) -> dict[int, list[str]]:
             "pk", "condition_template_id"
         )
     )
-    by_template = _condition_lines(set(templates.values()))
+    by_template = condition_effect_lines(set(templates.values()))
     by_pick = pick_effect_lines(perk_ids)
     result: dict[int, list[str]] = {}
     for perk_id in perk_ids:
