@@ -61,11 +61,29 @@ class AnimaCostResult:
 
 @dataclass
 class SoulfrayWarning:
-    """Warning information for the safety checkpoint based on current Soulfray stage."""
+    """Warning information for the safety checkpoint: the Soulfray stage a cast leaves her in.
+
+    ``anima_shortfall`` is the anima the cast costs beyond what she has (#5397); 0 means the
+    warning only names the stage she is already in.
+    """
 
     stage_name: str
     stage_description: str
     has_death_risk: bool
+    anima_shortfall: int = 0
+
+    @property
+    def shortfall_line(self) -> str:
+        """The one sentence every surface shows when the cast costs more anima than she has.
+
+        Empty when the warning only names the stage she is already in.
+        """
+        if self.anima_shortfall <= 0:
+            return ""
+        return (
+            f"This costs {self.anima_shortfall} more anima than you have, "
+            f"so it will leave you in {self.stage_name}."
+        )
 
 
 @dataclass(frozen=True)

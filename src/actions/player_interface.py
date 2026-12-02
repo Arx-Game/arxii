@@ -799,7 +799,6 @@ def _combat_actions(
         kindling_by_resonance,
     )
     from world.magic.services.magic_skills import cast_check_type  # noqa: PLC0415
-    from world.magic.services.soulfray import get_soulfray_warning  # noqa: PLC0415
     from world.magic.services.targeting import (  # noqa: PLC0415
         position_target_shape,
         protective_condition_and_flavor,
@@ -814,7 +813,6 @@ def _combat_actions(
 
     fury_ladder = _fury_ladder()
     fury_tiers = _fury_tier_options(fury_ladder)
-    soulfray_warning = get_soulfray_warning(character)
     eligible_fury_resonances = _eligible_fury_resonances(sheet, fury_ladder)
 
     # The caster's Path decides what her magic check rolls, and it is the same for every
@@ -856,6 +854,15 @@ def _combat_actions(
         # to a batched form, this traversal would need batching too.
         protective = protective_condition_and_flavor(technique)
         protective_template, protective_flavor = protective or (None, None)
+        # Priced once: the card's cost and the Soulfray warning it carries (#5397).
+        preview = _cast_preview(
+            character,
+            technique,
+            lethal=lethal,
+            lines_cache=lines_cache,
+            sheet=sheet,
+            alt_resonance=alt_resonance,
+        )
         result.append(
             PlayerAction(
                 backend=ActionBackend.COMBAT,
@@ -870,7 +877,7 @@ def _combat_actions(
                     protective_template.reactive_anima_cost if protective_template else None
                 ),
                 position_target_shape=position_target_shape(technique),
-                soulfray_warning=soulfray_warning,
+                soulfray_warning=preview.soulfray_warning,
                 available_fury_tiers=fury_tiers,
                 eligible_fury_resonances=eligible_fury_resonances,
                 # A Strike names no resonance, so a technique that enchants one is always worked
@@ -890,14 +897,7 @@ def _combat_actions(
                     )
                 ),
                 is_ultimate=technique.is_ultimate,
-                cast_preview=_cast_preview(
-                    character,
-                    technique,
-                    lethal=lethal,
-                    lines_cache=lines_cache,
-                    sheet=sheet,
-                    alt_resonance=alt_resonance,
-                ),
+                cast_preview=preview,
                 enchants_strike=technique.enchants_strike,
                 enchant_damage_types=_enchant_damage_types(technique),
             )
@@ -936,10 +936,11 @@ def _cast_preview(  # noqa: PLR0913 - the caller hands in what it reads once per
     a caller also passes the ``sheet`` and worn alternate self's resonance it read once, so no
     technique costs a sheet or alternate-self query (#3771).
     """
+    from world.magic.services.soulfray import get_soulfray_warning  # noqa: PLC0415
     from world.magic.services.surroundings import cast_surroundings_lines  # noqa: PLC0415
     from world.magic.services.techniques import _calculate_technique_cost  # noqa: PLC0415
 
-    stats, _anima, cost, _strain, plan = _calculate_technique_cost(
+    stats, anima, cost, _strain, plan = _calculate_technique_cost(
         character=character,
         technique=technique,
         strain_commitment=0,
@@ -952,6 +953,10 @@ def _cast_preview(  # noqa: PLR0913 - the caller hands in what it reads once per
         intensity=stats.intensity,
         control=stats.control,
         effective_anima_cost=cost.effective_cost,
+        # The cast costs more than she has: name the stage the shortfall would leave her in.
+        soulfray_warning=get_soulfray_warning(
+            character, requested_cost=cost.cost_before_clamp, anima=anima, lethal=lethal
+        ),
         surroundings=tuple(
             cast_surroundings_lines(
                 character,
@@ -2164,7 +2169,6 @@ def _build_enhancement_index(
     if not rows:
         return by_action_key
 
-    soulfray_warning = get_soulfray_warning(character) if rows else None
     stats_cache: dict[int, tuple[int, int, int]] = {}
 
     for row in rows:
@@ -2197,7 +2201,15 @@ def _build_enhancement_index(
         else:
             effective_cost = 0
 
-        warning = soulfray_warning if effective_cost > 0 else None
+        # A cast that costs more than she has names the stage its shortfall would leave her in
+        # (#5397); a scene cast is never lethal, so the shortfall is bounded as the charge is.
+        warning = (
+            get_soulfray_warning(
+                character, requested_cost=effective_cost, anima=anima, lethal=False
+            )
+            if effective_cost > 0
+            else None
+        )
         available = AvailableEnhancement(
             enhancement=row,
             technique=technique,

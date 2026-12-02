@@ -86,6 +86,8 @@ class SoulfrayWarningSerializer(serializers.Serializer):
     stage_name = serializers.CharField(read_only=True)
     stage_description = serializers.CharField(read_only=True)
     has_death_risk = serializers.BooleanField(read_only=True)
+    anima_shortfall = serializers.IntegerField(read_only=True)
+    shortfall_line = serializers.CharField(read_only=True)
 
 
 class FuryTierOptionSerializer(serializers.Serializer):
@@ -176,6 +178,7 @@ class CastPreviewSerializer(serializers.Serializer):
     control = serializers.IntegerField(read_only=True)
     effective_anima_cost = serializers.IntegerField(read_only=True)
     surroundings = SurroundingsLineSerializer(many=True, read_only=True)
+    soulfray_warning = SoulfrayWarningSerializer(read_only=True, allow_null=True)
 
 
 class StrainAvailabilitySerializer(serializers.Serializer):

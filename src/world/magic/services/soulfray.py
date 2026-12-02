@@ -136,8 +136,21 @@ def calculate_soulfray_severity(
     return severity
 
 
-def get_soulfray_warning(character: ObjectDB) -> SoulfrayWarning | None:
-    """Return the current Soulfray stage warning for the safety checkpoint."""
+def get_soulfray_warning(
+    character: ObjectDB,
+    *,
+    requested_cost: int | None = None,
+    anima: CharacterAnima | None = None,
+    lethal: bool = True,
+) -> SoulfrayWarning | None:
+    """Return the Soulfray stage warning for the safety checkpoint.
+
+    With no ``requested_cost`` this names the stage she is in now. With the cost a cast
+    asks for (before any non-lethal clamp) and her ``anima``, a cast that costs more than
+    she has names the stage that shortfall would leave her in, and ``anima_shortfall``
+    carries the anima she lacks (#5397). A cast inside her anima falls back to the stage
+    she is in now, as before.
+    """
     from world.conditions.models import ConditionInstance  # noqa: PLC0415
 
     soulfray_instance = (
@@ -148,6 +161,16 @@ def get_soulfray_warning(character: ObjectDB) -> SoulfrayWarning | None:
         .select_related("current_stage", "current_stage__consequence_pool")
         .first()
     )
+
+    if requested_cost is not None and anima is not None:
+        projected = _projected_stage_warning(
+            soulfray_instance=soulfray_instance,
+            requested_cost=requested_cost,
+            anima=anima,
+            lethal=lethal,
+        )
+        if projected is not None:
+            return projected
 
     if soulfray_instance is None or soulfray_instance.current_stage is None:
         return None
@@ -165,6 +188,53 @@ def get_soulfray_warning(character: ObjectDB) -> SoulfrayWarning | None:
         stage_name=stage.name,
         stage_description=stage.description,
         has_death_risk=has_death_risk,
+    )
+
+
+def _projected_stage_warning(
+    *,
+    soulfray_instance: object | None,
+    requested_cost: int,
+    anima: CharacterAnima,
+    lethal: bool,
+) -> SoulfrayWarning | None:
+    """The stage a cast's anima shortfall would leave her in, or ``None`` when it adds none.
+
+    Reads what the cast itself will do: the shortfall past her anima and glut, the severity
+    that earns at ``deficit_scale`` per point (bounded below the first death-risk stage when
+    ``lethal`` is False), added to the severity she already carries. The stage is the one
+    ``advance_condition_severity`` would resolve: the highest threshold at or below the new
+    total, else the first stage a new condition starts in.
+    """
+    shortfall = max(requested_cost - anima.current - anima.glut, 0)
+    if shortfall == 0:
+        return None
+    config = SoulfrayConfig.objects.cached_singleton()
+    if config is None:
+        return None
+    severity = calculate_soulfray_severity(shortfall, config, lethal=lethal)
+    ceiling = None if lethal else nonlethal_severity_ceiling()
+    added, _short_circuit = _bounded_advance(severity, soulfray_instance, ceiling)
+    if added <= 0:
+        return None
+    carried = soulfray_instance.severity if soulfray_instance is not None else 0
+    summaries = soulfray_ladder_summary()
+    if not summaries:
+        return None
+    reached = [
+        summary
+        for summary in summaries
+        if summary.stage.severity_threshold is not None
+        and summary.stage.severity_threshold <= carried + added
+    ]
+    summary = (
+        max(reached, key=lambda item: item.stage.severity_threshold) if reached else summaries[0]
+    )
+    return SoulfrayWarning(
+        stage_name=summary.stage.name,
+        stage_description=summary.stage.description,
+        has_death_risk=summary.can_kill,
+        anima_shortfall=shortfall,
     )
 
 
