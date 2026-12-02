@@ -197,7 +197,7 @@ def grade_preview(template: CreatureTemplate, level: int) -> list[PreviewLine]:
         lines.append(
             PreviewLine(
                 f"Terms: {terms.name}",
-                grade or "no terms check set",
+                grade or "No terms check is set.",
                 grade_class(gap),
                 "listed once its drive is read" if terms.required_drive_id else "",
             )

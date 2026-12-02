@@ -128,7 +128,7 @@ def fire_first_discoveries(
             first_body=(
                 first_body.format(name=name)
                 if first_body is not None
-                else f"For the first time in recorded history, a character has manifested {name}."
+                else f"A character has manifested {name} for the first time."
             ),
             personal_body=(
                 personal_body.format(name=name)
