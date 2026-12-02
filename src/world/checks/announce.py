@@ -96,6 +96,8 @@ def announce_pool_roll(
     line = result_text(check_result, who=who, outcome_label=label)
 
     encounter = encounter_for_character(character)
+    # The wheel reaches the room its row reaches: the fight's room, wherever she stands.
+    location = encounter.room if encounter is not None else character.location
     delivered = False
     if encounter is not None:
         interaction = _write_fight_line(
@@ -114,7 +116,7 @@ def announce_pool_roll(
         hidden_ids=pending.hidden_ids,
         roller=character,
         interaction=interaction,
-        location=character.location,
+        location=location,
         to_room=interaction is None and ephemeral_scene_in(character.location) is not None,
     )
     return AnnouncedRoll(line=line, interaction=interaction, delivered=delivered)
