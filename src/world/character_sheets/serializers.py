@@ -22,6 +22,7 @@ from evennia.objects.models import ObjectDB
 from rest_framework import serializers
 from rest_framework.request import Request
 
+from world.character_creation.magic_training import path_magic_skill
 from world.character_sheets.models import (
     CharacterSheet,
     Gender,
@@ -58,6 +59,7 @@ from world.character_sheets.types import (
     KeyringEntry,
     KnownUltimateEntry,
     LookEntry,
+    MagicCheckSection,
     MagicSection,
     MentorBondEntry,
     MotifResonanceEntry,
@@ -100,7 +102,7 @@ from world.character_sheets.types import (
     VacancyRef,
     WornEntry,
 )
-from world.classes.models import PathStage
+from world.classes.models import Path, PathStage
 from world.conditions.models import ConditionInstance
 from world.conditions.thumbnail_services import persona_face_url, placeholder_portrait_url
 from world.covenants.models import CharacterCovenantRole, MentorBond
@@ -254,9 +256,10 @@ def _id_name_or_null(obj: Model | None, name_field: str = "name") -> IdNameRef |
 
 _SHARED_PATH_HISTORY_PREFETCH = Prefetch(
     "path_history",
-    queryset=CharacterPathHistory.objects.select_related("path", "path__style").order_by(
-        "-selected_at"
-    ),
+    # The style's skill is the one the character's magic check adds (#5394).
+    queryset=CharacterPathHistory.objects.select_related(
+        "path", "path__style", "path__style__skill"
+    ).order_by("-selected_at"),
     to_attr="cached_path_history",
 )
 
@@ -1177,6 +1180,33 @@ def _build_magic_motif(sheet: CharacterSheet) -> MotifSection | None:
     return MotifSection(description=motif.description, resonances=resonances)
 
 
+def magic_check_section(path: Path | None) -> MagicCheckSection | None:
+    """What a character on ``path`` rolls for her magic check, or None with no Path.
+
+    The Path's stats in name order (``Path.cached_stats``) and the active skill of the
+    Path's casting style (#5394). A Path whose stat staff have not set yet lists none,
+    and a Path whose style names no active skill reads None for the skill; the roll
+    then goes without that term. The waiting sheet builds the same entry from the
+    draft's Path (``world.character_creation.sheet_preview``).
+    """
+    if path is None:
+        return None
+    return MagicCheckSection(
+        stats=[_id_name(stat) for stat in path.cached_stats],
+        skill=_id_name_or_null(path_magic_skill(path)),
+    )
+
+
+def _build_magic_check(sheet: CharacterSheet) -> MagicCheckSection | None:
+    """The magic check sub-section, from the character's current Path.
+
+    Read from the already-prefetched path history (ordered -selected_at), as
+    ``_build_magic_gifts`` reads the style.
+    """
+    path_history: list = sheet.cached_path_history
+    return magic_check_section(path_history[0].path if path_history else None)
+
+
 def _build_magic_anima_ritual(sheet: CharacterSheet) -> AnimaRitualSection | None:
     """Build the anima ritual sub-section from the character's own SCENE_ACTION Ritual.
 
@@ -1342,6 +1372,8 @@ def _build_magic(sheet: CharacterSheet, *, privileged: bool = False) -> MagicSec
 
     Returns ``None`` when the character has no magic data at all (no gifts,
     no motif, no anima ritual, no aura, no claimed resonances, and no ultimates).
+    The magic check entry comes from the Path, which a character with no magic holds
+    too, so it does not count as magic data and never opens the section by itself.
     """
     character = sheet.character
 
@@ -1366,6 +1398,7 @@ def _build_magic(sheet: CharacterSheet, *, privileged: bool = False) -> MagicSec
     return MagicSection(
         gifts=gifts,
         motif=motif_data,
+        magic_check=_build_magic_check(sheet),
         anima_ritual=anima_ritual_data,
         aura=aura_data,
         resonances=resonances,

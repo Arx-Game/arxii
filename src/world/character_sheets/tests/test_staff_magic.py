@@ -34,8 +34,6 @@ from world.magic.models.ritual_check_config import RitualCheckConfig
 from world.magic.services.glimpse import set_glimpse_prose
 from world.progression.factories import CharacterPathHistoryFactory
 from world.roster.factories import PlayerDataFactory, RosterEntryFactory, RosterTenureFactory
-from world.skills.factories import MagicSkillFactory, SkillFactory
-from world.traits.factories import StatTraitFactory
 
 
 class GrantMagicTests(TestCase):
@@ -59,8 +57,6 @@ class GrantMagicTests(TestCase):
         cls.stray = TechniqueFactory(name="Stray Step", action_template=ActionTemplateFactory())
         grant = TraditionGiftGrantFactory(tradition=cls.tradition, gift=cls.gift)
         grant.special_techniques.add(cls.finished, cls.unfinished, cls.second)
-        cls.stat = StatTraitFactory(name="staff_grant_focus")
-        cls.skill = SkillFactory()
 
     def setUp(self) -> None:
         ensure_canonical_affinities()
@@ -81,9 +77,6 @@ class GrantMagicTests(TestCase):
             "gift": self.gift.pk,
             "techniques": [self.finished.pk],
             "resonance": self.resonance.pk,
-            "anima_stat": self.stat.pk,
-            "anima_skill": self.skill.pk,
-            "ritual_name": "Dawn Vigil",
             "glimpse": "The lamp went out and I could still see.",
         }
         payload.update(overrides)
@@ -107,16 +100,11 @@ class GrantMagicTests(TestCase):
         ).exists()
         aura = CharacterAura.objects.get(character=self.sheet)
         assert aura.glimpse_story == "The lamp went out and I could still see."
-        config = RitualCheckConfig.objects.get(ritual__name="Dawn Vigil")
-        # Staff pick one resonance; its affinity is not Primal, so it is the outward pick.
-        assert (config.stat, config.skill, config.outward_resonance) == (
-            self.stat,
-            self.skill,
-            self.resonance,
-        )
-        assert config.primal_resonance is None
-        # The ritual belongs to the player, never the staff member who granted it.
-        assert config.ritual.author_account == self.player.account
+        # Grant magic makes no anima ritual (#5394): the character's magic check rolls
+        # her Path's stats and skill, and the ritual is defined in play (#5210).
+        assert not RitualCheckConfig.objects.filter(
+            ritual__author_account__in=[self.player.account, self.staff]
+        ).exists()
 
     def test_the_glimpse_versions_with_the_other_prose(self) -> None:
         self.client.post(f"{self.base}/staff-magic/", self._payload(), format="json")
@@ -148,20 +136,12 @@ class GrantMagicTests(TestCase):
         assert offered == {self.finished.pk, self.second.pk}
         assert [row["id"] for row in picked.data["resonances"]] == [self.resonance.pk]
 
-    def test_the_skill_choices_leave_out_a_magic_skill(self) -> None:
-        """#5222: a magical roll adds a Magic skill itself, so it is never the anima check."""
-        magic_skill = MagicSkillFactory(name="Staff Grant Weft")
+    def test_the_options_offer_no_stat_or_skill(self) -> None:
+        """#5394: staff pick no stat or skill, since the magic check rolls the Path's."""
         options = self.client.get(f"{self.base}/staff-magic-options/")
-        offered = {row["id"] for row in options.data["skills"]}
-        assert self.skill.pk in offered
-        assert magic_skill.pk not in offered
-        grant = self.client.post(
-            f"{self.base}/staff-magic/",
-            self._payload(anima_skill=magic_skill.pk),
-            format="json",
-        )
-        assert grant.status_code == 400, grant.content[:400]
-        assert not CharacterGift.objects.filter(character=self.sheet).exists()
+        assert options.status_code == 200, options.content[:400]
+        assert "stats" not in options.data
+        assert "skills" not in options.data
 
     def test_structural_rules_refuse_and_write_nothing(self) -> None:
         refusals = [

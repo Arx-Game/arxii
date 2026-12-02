@@ -55,6 +55,10 @@ CG_MODIFIER_CATEGORY = "character_creation"
 # Magic training points (slice 2 of #4659): the pool a draft spends on Magic skills,
 # read by CharacterDraft.magic_training_pool via the same distinction-bonus seam.
 MAGIC_TRAINING_POINTS_TARGET = "magic_training_points"
+# Where a new character's rating in her Path's skill starts (#5394): "The Path skill
+# starts at 10, they can raise it higher if they wish" (owner, 2026-12-01). The training
+# pool above is what raises it; a draft with no pool finishes creation at exactly this.
+PATH_SKILL_START = 10
 # Taller height bands (#5315): a card's effect on this target opens that many height
 # bands above the tallest band players may normally pick, read by
 # CharacterDraft.height_band_bonus through the same distinction-bonus seam.

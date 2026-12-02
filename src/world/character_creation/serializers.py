@@ -30,6 +30,7 @@ from world.character_creation.constants import (
     OFFICIALLY_DEAD_KEY,
     OPTIONAL_STAGES,
     ORGANIZATIONS_KEY,
+    PATH_SKILL_START,
     PERSONALIZATION_COPY_KEYS,
     PRESTIGE_STORIES_KEY,
     PRESTIGE_STORY_MAX_LENGTH,
@@ -46,7 +47,11 @@ from world.character_creation.constants import (
     schooling_max_rank,
 )
 from world.character_creation.glimpse import GLIMPSE_MEMORY_KEY, GLIMPSE_TAG_IDS_KEY
-from world.character_creation.magic_training import reconcile_magic_training
+from world.character_creation.magic_training import (
+    path_magic_skill,
+    path_skill,
+    reconcile_magic_training,
+)
 from world.character_creation.models import (
     AGE_MAX,
     AGE_MIN,
@@ -376,10 +381,19 @@ class CGPointBudgetSerializer(serializers.ModelSerializer):
         read_only_fields = ["id"]
 
 
+class PathTraitRefSerializer(serializers.Serializer):
+    """A stat or a skill named on a Path card: its id and its name."""
+
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+
+
 class PathSerializer(serializers.ModelSerializer):
     """Serializer for Path in CG context."""
 
     aspects = serializers.SerializerMethodField()
+    stats = serializers.SerializerMethodField()
+    skill = serializers.SerializerMethodField()
     codex_entry_ids = serializers.SerializerMethodField()
     not_yet_implemented = serializers.SerializerMethodField()
 
@@ -394,9 +408,27 @@ class PathSerializer(serializers.ModelSerializer):
             "icon_url",
             "icon_name",
             "aspects",
+            "stats",
+            "skill",
             "codex_entry_ids",
             "not_yet_implemented",
         ]
+
+    @extend_schema_field(PathTraitRefSerializer(many=True))
+    def get_stats(self, obj: Path) -> list[dict[str, Any]]:
+        """The stats a character on this Path rolls for a magic check, in name order."""
+        # "The Path's stat should show on the Path card, with no minimum" (owner,
+        # 2026-12-01, #5394). Empty until staff set the Path's stat. Read from
+        # ``cached_stats``, which the identity-mapped Path keeps after its first read.
+        return [{"id": stat.pk, "name": stat.name} for stat in obj.cached_stats]
+
+    @extend_schema_field(PathTraitRefSerializer(allow_null=True))
+    def get_skill(self, obj: Path) -> dict[str, Any] | None:
+        """The magic skill of this Path, which a new character starts with at 10."""
+        # The active skill of the Path's casting style (``path_magic_skill``); None when
+        # the style names none.
+        skill = path_magic_skill(obj)
+        return {"id": skill.pk, "name": skill.name} if skill is not None else None
 
     def get_not_yet_implemented(self, obj: Path) -> bool:
         """Whether no Tradition offers a new character a gift on this Path yet."""
@@ -1894,8 +1926,18 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
             value = allocation.get(str(skill_id), 0)
             return value if isinstance(value, int) and not isinstance(value, bool) else 0
 
+        # ``value`` is the pool points spent on the skill and ``base`` the rating it
+        # starts at before any are spent: PATH_SKILL_START for the Path's skill, 0 for
+        # the rest (#5394). The character's rating is base + value, up to ``max``.
+        start = path_skill(obj)
         skills = [
-            {"id": skill.pk, "name": skill.name, "value": value_of(skill.pk), "max": max_value}
+            {
+                "id": skill.pk,
+                "name": skill.name,
+                "value": value_of(skill.pk),
+                "base": PATH_SKILL_START if start is not None and start.pk == skill.pk else 0,
+                "max": max_value,
+            }
             for skill in training_skills(obj).order_by("name")
         ]
         return {
@@ -2291,13 +2333,18 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
             for retired in RETIRED_BACKGROUND_KEYS:
                 merged.pop(retired, None)
             validated_data["draft_data"] = merged
-        restyled = {"selected_tradition", "selected_combat_style"} & validated_data.keys()
+        restyled = {
+            "selected_tradition",
+            "selected_combat_style",
+            "selected_path",
+        } & validated_data.keys()
         left_stage = instance.current_stage
         instance = super().update(instance, validated_data)
         self._record_stage_move(instance, left_stage)
         if restyled:
             # A style the Tradition does not teach is cleared, and another style's
-            # skill drops out of the training allocation (#4921).
+            # skill drops out of the training allocation (#4921). A new Path has its own
+            # skill starting at 10, so the points spent on it are trimmed to fit (#5394).
             reconcile_magic_training(instance)
         return instance
 
