@@ -9,7 +9,6 @@ setup in a LETHAL encounter (``lethal=True``, the default) keeps everything live
 
 from __future__ import annotations
 
-from decimal import Decimal
 from unittest.mock import patch
 
 from django.test import TestCase, tag
@@ -67,8 +66,6 @@ class _SoulfrayCapTestBase(TestCase):
     def setUpTestData(cls) -> None:
         cls.resilience_check_type = CheckTypeFactory(name="Resilience (nonlethal cap test)")
         cls.soulfray_config = SoulfrayConfigFactory(
-            soulfray_threshold_ratio=Decimal("0.30"),
-            severity_scale=10,
             deficit_scale=5,
             resilience_check_type=cls.resilience_check_type,
             base_check_difficulty_level=1,

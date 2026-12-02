@@ -4295,7 +4295,19 @@ cast's deduction, `_handle_soulfray_accumulation` keeps the cumulative severity 
 first-creation and the advance branch, through the same bound the non-lethal cap uses
 (`_bounded_advance`); when both caps apply, the lower wins. At anima 0, or with the field
 unset, there is no anima cap. `accumulate_soulfray` passes the refreshed `anima.current`;
-a direct caller that passes none gets no anima cap.
+a direct caller that passes none gets no anima cap. Since #5397 a cast adds severity only
+when it takes her below 0 anima, and a cast that does always leaves her at 0, so the cap
+cannot bind on a cast's own severity. It still bounds severity that arrives by another
+route while she has anima left.
+
+**Soulfray starts below 0 anima (#5397).** `calculate_soulfray_severity(deficit, config, *,
+lethal)` returns `ceil(SoulfrayConfig.deficit_scale * deficit)`, and 0 for no deficit: the
+size of her pool and what she has left play no part. Until #5397 severity also ramped with
+depletion once her anima fell below `soulfray_threshold_ratio` (0.30 in production) of her
+pool, which gave a new character at 10 of 100 anima Soulfray on a cast that cost nothing.
+Both `soulfray_threshold_ratio` and `severity_scale` were removed (migration 0500; the two
+production numbers were discarded on purpose, the maintainer's ruling of 2026-12-02). A
+non-lethal cast clamps to the anima she has, so it has no deficit and adds no Soulfray.
 
 **A surplus of the Abyss changes the draw (#5347, ADR-5347-A) [BUILT & WIRED].** When a cast burns Abyss past
 its safe amount, `use_technique` rolls one containment roll (`roll_containment`: the Soulfray resilience check,

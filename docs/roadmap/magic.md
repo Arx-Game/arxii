@@ -1636,6 +1636,15 @@ content row "Intensity tiers never lower control". Audere Majora is unchanged. S
 set the step and the anima-0 stage; both default off. Journeys in
 `integration_tests/test_audere_control_journeys.py`.
 
+**Soulfray starts below 0 anima (#5397, BUILT 2026-12-02).** Soulfray used to start once
+anima fell below 30% of her pool, so a new character at 10 of 100 anima took it on a cast
+that cost nothing. `calculate_soulfray_severity(deficit, config)` now returns
+`ceil(deficit_scale * deficit)`, and `SoulfrayConfig.soulfray_threshold_ratio` and
+`severity_scale` are removed (migration 0500). A cast that stays inside her anima adds no
+Soulfray, and a non-lethal cast, which clamps to the anima she has, adds none either. A
+cast always leaves her at 0 when it adds severity, so the anima-0 stage's cap no longer
+binds on a cast's own severity.
+
 ## Deeper design & history
 
 - Scope-by-scope build record: [`magic-build-history.md`](magic-build-history.md)

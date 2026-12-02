@@ -1454,8 +1454,6 @@ class SoulfrayProgressionTests(PipelineTestMixin, TestCase):
 
         # === 5. SoulfrayConfig ===
         cls.soulfray_config = SoulfrayConfigFactory(
-            soulfray_threshold_ratio=Decimal("0.30"),
-            severity_scale=10,
             deficit_scale=5,
             resilience_check_type=cls.resilience_check_type,
             base_check_difficulty_level=1,
@@ -1568,7 +1566,7 @@ class SoulfrayProgressionTests(PipelineTestMixin, TestCase):
     # ------------------------------------------------------------------
 
     def test_no_soulfray_above_threshold(self) -> None:
-        """With full anima (ratio=1.0 > 0.30), no Soulfray is created."""
+        """With full anima (no deficit), no Soulfray is created."""
         result = use_technique(
             character=self.character,
             technique=self.soulfray_technique,

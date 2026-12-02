@@ -2170,8 +2170,6 @@ class MagicActivitySkillAdmin(admin.ModelAdmin):
 class SoulfrayConfigAdmin(admin.ModelAdmin):
     list_display = [
         "condition",
-        "soulfray_threshold_ratio",
-        "severity_scale",
         "deficit_scale",
         "resilience_check_type",
         "base_check_difficulty_level",

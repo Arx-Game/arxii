@@ -1,7 +1,5 @@
 """Tests for anima cost calculation and deduction services."""
 
-from decimal import Decimal
-
 from django.test import TestCase, tag
 
 from world.conditions.factories import SoulfrayTemplateFactory
@@ -135,7 +133,10 @@ class DeductAnimaTests(TestCase):
         assert deficit == 0
 
 
+@tag("regression")
 class CalculateSoulfraySeverityTests(TestCase):
+    """Regression for #5397. Soulfray starts below 0 anima and depends only on the deficit."""
+
     @classmethod
     def setUpTestData(cls) -> None:
         super().setUpTestData()
@@ -143,54 +144,17 @@ class CalculateSoulfraySeverityTests(TestCase):
 
         cls.check_type = CheckTypeFactory()
         cls.config = SoulfrayConfigFactory(
-            soulfray_threshold_ratio=Decimal("0.30"),
-            severity_scale=10,
             deficit_scale=5,
             resilience_check_type=cls.check_type,
             base_check_difficulty_level=1,
         )
 
-    def test_above_threshold_no_severity(self) -> None:
-        result = calculate_soulfray_severity(
-            current_anima=50, max_anima=100, deficit=0, config=self.config
-        )
-        assert result == 0
+    def test_no_deficit_adds_no_severity(self) -> None:
+        """A cast that takes her below no anima adds no Soulfray, however low her pool is."""
+        assert calculate_soulfray_severity(deficit=0, config=self.config) == 0
 
-    def test_at_threshold_no_severity(self) -> None:
-        result = calculate_soulfray_severity(
-            current_anima=30, max_anima=100, deficit=0, config=self.config
-        )
-        assert result == 0
-
-    def test_below_threshold_produces_severity(self) -> None:
-        result = calculate_soulfray_severity(
-            current_anima=15, max_anima=100, deficit=0, config=self.config
-        )
-        assert result > 0
-
-    def test_empty_anima_max_depletion_severity(self) -> None:
-        result = calculate_soulfray_severity(
-            current_anima=0, max_anima=100, deficit=0, config=self.config
-        )
-        assert result == 10  # ceil(10 * 1.0)
-
-    def test_deficit_adds_severity(self) -> None:
-        no_deficit = calculate_soulfray_severity(
-            current_anima=0, max_anima=100, deficit=0, config=self.config
-        )
-        with_deficit = calculate_soulfray_severity(
-            current_anima=0, max_anima=100, deficit=10, config=self.config
-        )
-        assert with_deficit == no_deficit + 50  # ceil(5 * 10)
-
-    def test_severity_scales_with_depletion(self) -> None:
-        mild = calculate_soulfray_severity(
-            current_anima=20, max_anima=100, deficit=0, config=self.config
-        )
-        severe = calculate_soulfray_severity(
-            current_anima=5, max_anima=100, deficit=0, config=self.config
-        )
-        assert severe > mild
+    def test_each_point_below_zero_adds_deficit_scale(self) -> None:
+        assert calculate_soulfray_severity(deficit=2, config=self.config) == 10
 
 
 class GetSoulfrayWarningTests(TestCase):

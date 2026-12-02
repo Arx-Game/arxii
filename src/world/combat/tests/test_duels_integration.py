@@ -367,7 +367,7 @@ class PvpNonLethalCapFastTierTests(TestCase):
 
 @tag("postgres")
 class PvpNonLethalCapSoulfrayTests(TestCase):
-    """Non-lethal cast: soulfray severity stays below death-risk stage.
+    """Non-lethal cast: it never goes below 0 anima, so it adds no Soulfray (#5397).
 
     Tagged postgres because apply_condition uses DISTINCT ON (Postgres-only)
     when advancing a progressive condition.
@@ -389,8 +389,6 @@ class PvpNonLethalCapSoulfrayTests(TestCase):
 
         cls.resilience_check_type = CheckTypeFactory(name="Resilience (duel nonlethal test)")
         cls.soulfray_config = SoulfrayConfigFactory(
-            soulfray_threshold_ratio=Decimal("0.30"),
-            severity_scale=10,
             deficit_scale=5,
             resilience_check_type=cls.resilience_check_type,
             base_check_difficulty_level=1,
@@ -466,37 +464,26 @@ class PvpNonLethalCapSoulfrayTests(TestCase):
         result = self._run_non_lethal()
         self.assertEqual(result.anima_cost.deficit, 0)
 
-    def test_non_lethal_cast_severity_clamped_below_death_stage(self):
-        """Non-lethal soulfray: severity ceiling prevents reaching the death-risk stage.
+    def test_non_lethal_cast_adds_no_soulfray(self):
+        """Non-lethal casts never take her below 0 anima, so they add no Soulfray (#5397).
 
-        With a single death-risk stage at severity_threshold=2, the ceiling is 1.
-        After the first cast the character sits at severity 1 (the ceiling).  A
-        second non-lethal cast hits the ``_nonlethal_bounded_advance`` short-circuit
-        (bounded=0) and returns immediately — the character never advances to the
-        death stage and ``stage_consequence`` is guaranteed None.
-
-        The ``_fire_stage_consequence_pool`` character_loss FILTER (which evaluates
-        the pool and strips ``character_loss`` entries before selection) is exercised
-        by the dedicated ``test_nonlethal_cap.py`` unit tests; this test covers the
-        upstream ceiling-clamp guard.
+        Soulfray grows only by the anima a cast takes below 0, and a non-lethal cast clamps
+        to the anima she has. Even from an empty pool, two casts in a row add nothing.
         """
-        # First cast creates soulfray at severity 1 (the non-lethal ceiling).
+        from world.conditions.models import ConditionInstance
+
         self._run_non_lethal()
         self.anima.refresh_from_db()
         self.anima.current = 0
         self.anima.save(update_fields=["current"])
 
-        # Second cast: already at ceiling → _nonlethal_bounded_advance returns
-        # bounded=0 and short-circuits before the consequence pool is reached.
         result = self._run_non_lethal()
 
-        # The soulfray result must exist (the condition was already created) and
-        # must carry no stage_consequence — the ceiling clamp guarantees this
-        # unconditionally (no conditional skip).
-        self.assertIsNotNone(result.soulfray_result)
-        self.assertIsNone(
-            result.soulfray_result.stage_consequence,
-            "Non-lethal PvP cast at severity ceiling must not fire any stage consequence",
+        self.assertIsNone(result.soulfray_result)
+        self.assertFalse(
+            ConditionInstance.objects.filter(
+                target=self.sheet.character, condition=self.soulfray_template
+            ).exists()
         )
 
 

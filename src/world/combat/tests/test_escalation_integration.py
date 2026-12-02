@@ -65,8 +65,8 @@ class BuildToClimaxTests(TestCase):
     - Tiers (gate fixture): Minor threshold=1 (+0 control), Major threshold=15
       (+0 control; no tier lowers control, #4740). AudereThreshold: minimum
       tier=Major, minimum Soulfray stage=3 ("Ripping").
-    - Soulfray stage severity thresholds: 10 / 80 / 160.
-    - SoulfrayConfig: threshold ratio 0.30, severity_scale 10, deficit_scale 5.
+    - Soulfray stage severity thresholds: 10 / 70 / 150.
+    - SoulfrayConfig: deficit_scale 5 (severity comes from the deficit alone, #5397).
     - Technique: intensity=10, control=4, anima_cost=3. Anima: 5/50.
     - Curve: start_round=2, intensity_step=3, ALL control steps 0 (control
       never keeps pace, so runtime control is fully deterministic regardless
@@ -74,11 +74,11 @@ class BuildToClimaxTests(TestCase):
 
     Per-round arc:
     - Round 1 (below start_round): modifier 0, intensity 10, control 4,
-      cost 9, deficit 4, severity +30 -> total 30 -> stage 1.
-    - Round 2: modifier 3, intensity 13, cost 12, deficit 12, severity +70
-      -> total 100 -> stage 2. Gate still closed (13 < Major's 15).
+      cost 9, deficit 4, severity +20 -> total 20 -> stage 1.
+    - Round 2: modifier 3, intensity 13, cost 12, deficit 12, severity +60
+      -> total 80 -> stage 2. Gate still closed (13 < Major's 15).
     - Round 3: modifier 6, intensity 16 (crosses Major: control -5 -> -1),
-      cost 20, deficit 20, severity +110 -> total 210 -> stage 3. The same
+      cost 15, deficit 15, severity +75 -> total 155 -> stage 3. The same
       cast's Audere hook sees intensity tier + stage + engagement all open
       and creates the PendingAudereOffer.
     """
@@ -113,7 +113,7 @@ class BuildToClimaxTests(TestCase):
         thresholds (its callers set current_stage directly); this arc reaches
         stage 3 through advance_condition_severity instead.
         """
-        thresholds = {1: 10, 2: 80, 3: 160}
+        thresholds = {1: 10, 2: 70, 3: 150}
         for stage in ConditionStage.objects.filter(condition=self.gate.soulfray_template):
             stage.severity_threshold = thresholds[stage.stage_order]
             stage.save(update_fields=["severity_threshold"])
@@ -169,15 +169,15 @@ class BuildToClimaxTests(TestCase):
 
         # --- Round 1: below start_round -> NO tick. ---
         stats1 = self._begin_round_and_assert(modifier=0, intensity=10)
-        # cost 9 = 3 - (4 - 10); deficit 4 = 9 vs 5 anima; severity 30 = 10 + ceil(5*4)
-        result1 = self._cast_and_assert(cost=9, deficit=4, severity=30, stage=1)
+        # cost 9 = 3 - (4 - 10); deficit 4 = 9 vs 5 anima; severity 20 = ceil(5*4)
+        result1 = self._cast_and_assert(cost=9, deficit=4, severity=20, stage=1)
         self.assertFalse(PendingAudereOffer.objects.filter(character_sheet=self.sheet).exists())
 
         # --- Round 2: first tick. ---
         stats2 = self._begin_round_and_assert(modifier=3, intensity=13)  # 1 tick * step 3
-        # cost 12 = 3 - (4 - 13); anima already at 0; severity 70 = 10 + ceil(5*12);
-        # total 100 >= stage-2 threshold 80.
-        result2 = self._cast_and_assert(cost=12, deficit=12, severity=70, stage=2)
+        # cost 12 = 3 - (4 - 13); anima already at 0; severity 60 = ceil(5*12);
+        # total 80 >= stage-2 threshold 70.
+        result2 = self._cast_and_assert(cost=12, deficit=12, severity=60, stage=2)
         # Gate still closed: intensity 13 resolves below the Major tier (15).
         self.assertFalse(check_audere_eligibility(self.character, stats2.intensity))
         self.assertFalse(PendingAudereOffer.objects.filter(character_sheet=self.sheet).exists())
@@ -187,8 +187,8 @@ class BuildToClimaxTests(TestCase):
         # No tier lowers control (#4740, #4727 decision 5), so control stays 4 (control
         # steps authored to 0, so the pace check cannot perturb this).
         self.assertEqual(stats3.control, 4)
-        # cost 15 = 3 - (4 - 16); severity 85 = 10 + ceil(5*15); total 185 >= 160.
-        result3 = self._cast_and_assert(cost=15, deficit=15, severity=85, stage=3)
+        # cost 15 = 3 - (4 - 16); severity 75 = ceil(5*15); total 155 >= 150.
+        result3 = self._cast_and_assert(cost=15, deficit=15, severity=75, stage=3)
 
         # --- Climax: the qualifying cast itself opened the Audere gate. ---
         self.assertTrue(check_audere_eligibility(self.character, stats3.intensity))
@@ -202,7 +202,7 @@ class BuildToClimaxTests(TestCase):
         severities = [r.soulfray_result.severity_added for r in (result1, result2, result3)]
         self.assertEqual(intensities, [10, 13, 16])
         self.assertEqual(costs, [9, 12, 15])
-        self.assertEqual(severities, [30, 70, 85])
+        self.assertEqual(severities, [20, 60, 75])
         self.assertTrue(all(a < b for a, b in pairwise(intensities)))
         self.assertTrue(all(a < b for a, b in pairwise(costs)))
 

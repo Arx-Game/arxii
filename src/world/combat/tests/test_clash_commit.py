@@ -261,9 +261,7 @@ class CommitToClashTests(TestCase):
         fire (#1182 threads lethal=clash.encounter.is_lethal into use_technique).
         """
         # SoulfrayConfig and ConditionTemplate needed for the soulfray accumulation path.
-        SoulfrayConfigFactory(
-            soulfray_threshold_ratio=Decimal("0.10"), severity_scale=5, deficit_scale=5
-        )
+        SoulfrayConfigFactory(deficit_scale=5)
         SoulfrayTemplateFactory()
 
         lethal_clash = ClashFactory(encounter__risk_level=RiskLevel.LETHAL)

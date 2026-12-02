@@ -161,8 +161,8 @@ marked **[POWER]** read the derived power (landed-effect side).
    - **Clash:** a check-only resolve function; power is captured for `outcome_to_delta`
      → `ClashRound` progress (no damage applied here). **[POWER]**
 10. **Consequences** — fired after the effect resolves, all reading **intensity**:
-    Soulfray accumulation (`calculate_soulfray_severity`, scales with anima ratio and
-    deficit), the control mishap rider when `control_deficit = intensity − control > 0`
+    Soulfray accumulation (`calculate_soulfray_severity`, scales with the anima deficit
+    alone: Soulfray starts below 0 anima, #5397), the control mishap rider when `control_deficit = intensity − control > 0`
     (`select_mishap_pool` → consequence-pool roll), technique fatigue, Audere /
     Audere Majora offer gating (`maybe_create_audere_offer`), resonance attribution
     (intensity split across the gift's resonances), per-cast corruption accrual, and the

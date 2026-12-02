@@ -13,8 +13,8 @@ alterations — that fire on every subsequent cast.
 ## Key Design Principles
 
 - **Soulfray is the danger axis, not anima.** Low anima is a precursor to
-  danger, not danger itself. Anima depletion drives Soulfray accumulation;
-  Soulfray stage drives consequences and warnings. Players are warned because
+  danger, not danger itself. Going below 0 anima drives Soulfray accumulation
+  (#5397); Soulfray stage drives consequences and warnings. Players are warned because
   their soul is damaged, not because of resource math.
 - **Three distinct consequence streams.** Control mishaps (imprecision),
   Soulfray stage consequences (soul damage), and the intended effect are
@@ -132,64 +132,51 @@ with escalating DC.
 
 ### 4. Soulfray Severity Accumulation
 
-#### Anima Ratio Threshold
+#### Soulfray Configuration
 
 Single-row global configuration table (SharedMemoryModel), same pattern
 as `AudereThreshold` — queried with `.first()`:
 
-- `soulfray_threshold_ratio` — `DecimalField`. The anima ratio (current/max)
-  below which technique use starts accumulating Soulfray severity. Example:
-  0.30 means Soulfray starts accumulating when anima drops below 30%.
-- `severity_scale` — `PositiveIntegerField`. Base scaling factor for
-  converting depletion into severity.
-- `deficit_scale` — `PositiveIntegerField`. Additional scaling factor
-  for the deficit portion (anima spent beyond zero).
+- `deficit_scale` — `PositiveIntegerField`. Soulfray severity added for each
+  point of anima a cast takes below 0.
 - `resilience_check_type` — FK to `checks.CheckType`. The check used
   for Soulfray resilience (e.g., "magical endurance"). Constant across all
   stages.
 - `base_check_difficulty` — `PositiveIntegerField`. Base difficulty for
   the resilience check before stage-specific modifiers.
 
+Until #5397 the table also held `soulfray_threshold_ratio` and `severity_scale`,
+which started Soulfray once anima fell below a share of her pool (30% in
+production). Both were removed: Soulfray now starts only below 0 anima, so a
+character's pool size and what she has left play no part. The maintainer ruled on
+2026-12-02 (#5397): "start at 0 and be about how negative someone goes".
+
 #### Severity Calculation
 
-After anima is deducted (Step 4), the post-deduction anima ratio
-determines Soulfray severity contribution:
+After anima is deducted (Step 4), the deficit (the anima the cast needed
+and she lacked) alone sets the severity contribution:
 
 ```
-ratio = current_anima / max_anima  (0.0 when empty, negative not possible)
+severity = 0                          if deficit <= 0
+severity = ceil(deficit_scale * deficit)   otherwise
 ```
 
-- **ratio >= threshold** — no Soulfray severity. Magic is safe with reserves.
-- **ratio < threshold** — severity increases as ratio decreases. The
-  further below the threshold, the more severity per cast.
-- **Deficit casting** (anima was insufficient, current is now 0) — the
-  deficit amount adds additional severity on top of the zero-ratio
-  contribution. Spending anima you don't have translates directly into
-  severity at some scale.
+- **No deficit** — no Soulfray severity, however low her pool is. A cast that
+  costs nothing, or spends exactly her last point, adds none.
+- **Deficit casting** (anima was insufficient, current is now 0) — each point
+  she lacked adds `deficit_scale` severity. Spending anima you don't have
+  translates directly into severity at some scale.
+- A non-lethal cast clamps to the anima she has, so it has no deficit and adds no
+  Soulfray.
 
-The exact formula shape is determined by authored data. For the initial
-implementation, a linear interpolation from threshold to zero plus deficit
-scaling:
-
-```
-if ratio >= threshold:
-    severity = 0
-else:
-    # How far below the threshold (0.0 = empty, 1.0 = at threshold)
-    depletion = (threshold - ratio) / threshold
-    severity = ceil(severity_scale * depletion)
-    if deficit > 0:
-        severity += ceil(deficit_scale * deficit)
-```
-
-Production can tune via the config values. The function signature:
+Production can tune the scale through `deficit_scale`. The function signature:
 
 ```python
 def calculate_soulfray_severity(
-    current_anima: int,
-    max_anima: int,
     deficit: int,
     config: SoulfrayConfig,
+    *,
+    lethal: bool = True,
 ) -> int:
 ```
 
@@ -344,7 +331,7 @@ non-lethal imprecision consequences.
 - **`warp_multiplier` on AudereThreshold** — field can remain but is no
   longer used in Soulfray severity calculation. Audere naturally drives high
   costs because of the massive intensity boost, which increases anima cost,
-  which depletes anima faster, which increases Soulfray severity through the
+  which takes her further below 0 anima, which increases Soulfray severity through the
   normal formula. No artificial multiplier needed.
 - **`_get_warp_multiplier()` function** — removed.
 - **`TechniqueUseResult.warp_multiplier_applied` field** — removed.
@@ -389,7 +376,7 @@ non-lethal imprecision consequences.
 | Model | App | Purpose |
 |-------|-----|---------|
 | `MishapPoolTier` | `world/magic` | Maps control deficit ranges to consequence pools |
-| `SoulfrayConfig` | `world/magic` | Anima ratio threshold and severity scaling for Soulfray accumulation |
+| `SoulfrayConfig` | `world/magic` | Severity per point of anima below 0, resilience check and difficulty for Soulfray accumulation |
 | `TechniqueOutcomeModifier` | `world/magic` | Maps technique check outcome tiers to signed modifier values for the Soulfray resilience check |
 
 ## Modified Models Summary
@@ -418,10 +405,10 @@ fills in the real resolution logic.
 
 The pipeline integration tests grow to cover:
 
-- **Soulfray accumulation from low anima** — technique use below threshold
-  ratio creates/advances Soulfray condition with correct severity
-- **No Soulfray above threshold** — technique use with plenty of anima
-  produces no Soulfray
+- **Soulfray accumulation below zero anima** — a technique use that takes her
+  below 0 anima creates/advances Soulfray condition with correct severity
+- **No Soulfray within her anima** — technique use that stays at or above 0
+  anima produces no Soulfray, even from a low pool
 - **Severity-driven stage advancement** — accumulated severity crossing
   threshold advances stage; large severity can skip stages
 - **Soulfray resilience check drives consequence selection** — technique use
@@ -467,7 +454,7 @@ Scope #3 revisions to use_technique():
 
   Step 7: Soulfray accumulation + resilience check
     Was: commented-out stub
-    Now: calculate severity from anima ratio → advance Soulfray →
+    Now: calculate severity from the anima deficit → advance Soulfray →
          resilience check (modified by technique outcome) → fire stage pool
 
   Step 8: Control mishap

@@ -105,37 +105,28 @@ def _bounded_advance(
 
 
 def calculate_soulfray_severity(
-    current_anima: int,
-    max_anima: int,
     deficit: int,
     config: SoulfrayConfig,
     *,
     lethal: bool = True,
 ) -> int:
-    """Compute Soulfray severity contribution from post-deduction anima state.
+    """Compute the Soulfray severity a cast adds from how far below 0 anima it left her.
+
+    Soulfray starts only below 0 anima (#5397): each point of ``deficit`` (the anima she
+    lacked) adds ``config.deficit_scale``, and a cast that costs nothing, or spends exactly
+    her last point, adds none. The size of her pool and what she has left play no part.
 
     ``lethal`` defaults to ``True`` so existing callers are unaffected. In a
     NON-LETHAL encounter (``lethal=False``) the returned severity is bounded below
     the first death-risk Soulfray stage (see ``nonlethal_severity_ceiling``), so a
     cast can never accumulate into stages that can kill.
     """
-    from decimal import Decimal  # noqa: PLC0415
     from math import ceil  # noqa: PLC0415
 
-    if max_anima <= 0:
+    if deficit <= 0:
         return 0
 
-    ratio = Decimal(current_anima) / Decimal(max_anima)
-    threshold = config.soulfray_threshold_ratio
-
-    if ratio >= threshold:
-        return 0
-
-    depletion = float((threshold - ratio) / threshold)
-    severity = ceil(config.severity_scale * depletion)
-
-    if deficit > 0:
-        severity += ceil(config.deficit_scale * deficit)
+    severity = ceil(config.deficit_scale * deficit)
 
     if not lethal:
         ceiling = nonlethal_severity_ceiling()
@@ -409,8 +400,6 @@ def accumulate_soulfray(  # noqa: PLR0913
         return None
     anima.refresh_from_db()
     soulfray_severity = calculate_soulfray_severity(
-        current_anima=anima.current,
-        max_anima=anima.maximum,
         deficit=deficit,
         config=soulfray_config,
         lethal=lethal,
