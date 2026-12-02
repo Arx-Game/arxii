@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, NamedTuple
 from django.db.models import Q
 
 from world.character_creation.constants import (
+    AGE_MIN,
     AGE_PICKS_CAP_AGE,
     AGE_PICKS_FROM_AGE,
     AGE_PICKS_YEARS_PER_PICK,
@@ -205,7 +206,9 @@ def age_pick_allowance(age: int | None) -> int:
     ``AGE_PICKS_YEARS_PER_PICK`` full years lived past it, and no more past
     ``AGE_PICKS_CAP_AGE``: nineteen is one, twenty-four two, fifty seven, fifty-nine and
     older nine. A point buys a card on the beat or a rank on one, so the beat counts
-    ranks (``beat_pick_conflicts``). No age yet reads as the floor.
+    ranks (``beat_pick_conflicts``). No age yet reads as the floor. A beat reads this of
+    the draft's oldest age (``draft_max_age``), and the draft's own age of the points it
+    holds but has not spent (``career_points_unspent``), #5202.
     """
     if age is None or age <= AGE_PICKS_FROM_AGE:
         return 1
@@ -225,11 +228,72 @@ def youngest_age_for_points(points: int) -> int:
     return min(AGE_PICKS_FROM_AGE + (points - 1) * AGE_PICKS_YEARS_PER_PICK, AGE_PICKS_CAP_AGE)
 
 
+def draft_max_age(draft: CharacterDraft) -> int:
+    """The oldest age the draft may reach: ``age_bounds`` for its species and heritage (#5202).
+
+    A career beat allows the points of this age, not of the age entered on Appearance, so
+    careers come first and set the minimum age (``career_minimum_age``). Called by
+    ``beats_for`` and the distinctions sync, which both read the allowance from it.
+    """
+    # Imported here: ``services`` imports this module.
+    from world.character_creation.services import age_bounds  # noqa: PLC0415
+    from world.game_clock.services import get_ic_now  # noqa: PLC0415
+
+    return age_bounds(draft.selected_species, draft.selected_beginnings, get_ic_now()).maximum
+
+
+def career_points_spent(draft: CharacterDraft) -> int:
+    """The career points the draft's picks on career beats hold: the sum of their ranks."""
+    return sum(rank for _, rank in age_scaled_points_spent(draft))
+
+
+def career_minimum_age(draft: CharacterDraft) -> int:
+    """The youngest age the draft's careers allow (#5202): ``AGE_MIN`` with one point or
+    none, else ``youngest_age_for_points`` of the points spent (two make 24, seven 49).
+
+    Called by the draft serializer's ``age_min`` and its age validation, and by
+    ``raise_age_to_career_minimum``.
+    """
+    spent = career_points_spent(draft)
+    if spent <= 1:
+        return AGE_MIN
+    return youngest_age_for_points(spent)
+
+
+def career_points_unspent(draft: CharacterDraft) -> int:
+    """The career points the draft's age holds but its picks do not spend (#5202).
+
+    Zero while the draft has no age or is offered no beat that spends career points.
+    Called by the draft serializer, so Review can name them.
+    """
+    if draft.age is None:
+        return 0
+    if not any(entry.allowance_is_points for entry in beats_for(draft)):
+        return 0
+    return max(0, age_pick_allowance(draft.age) - career_points_spent(draft))
+
+
+def raise_age_to_career_minimum(draft: CharacterDraft) -> bool:
+    """Raise the draft's age to its careers' minimum when it is under it (#5202), saving
+    the draft. Called by the distinctions sync after the picks are saved. Returns whether
+    the age changed.
+    """
+    if draft.age is None:
+        return False
+    minimum = career_minimum_age(draft)
+    if draft.age >= minimum:
+        return False
+    draft.age = minimum
+    draft.save(update_fields=["age", "updated_at"])
+    return True
+
+
 def beat_allowance(beat: LifeBeat, age: int | None) -> int | None:
     """How many answers ``beat`` allows a character of ``age``; None is any number (#4395).
 
     A beat whose picks scale with age reads ``age_pick_allowance``; otherwise one-of
-    allows one and any-that-apply allows any.
+    allows one and any-that-apply allows any. Callers pass the draft's oldest age
+    (``draft_max_age``), not the age typed on Appearance (#5202).
     """
     if beat.picks_scale_with_age:
         return age_pick_allowance(age)
@@ -307,6 +371,8 @@ def beats_for(draft: CharacterDraft) -> list[BeatPoolEntry]:
     pool = beat_pool(draft)
     states = _draft_beat_states(draft)
     picked = picked_offer_ids(draft)
+    # A career beat allows the points of the oldest age the draft may reach (#5202).
+    oldest = draft_max_age(draft)
     out: list[BeatPoolEntry] = []
     for beat in pool:
         state = states.get(beat.pk, {})
@@ -333,7 +399,7 @@ def beats_for(draft: CharacterDraft) -> list[BeatPoolEntry]:
                 unknown=unknown,
                 line=line,
                 answer_offer_ids=answer_ids,
-                allowance=beat_allowance(beat, draft.age),
+                allowance=beat_allowance(beat, oldest),
                 allowance_is_points=bool(beat.picks_scale_with_age),
             )
         )
@@ -370,9 +436,10 @@ def beat_pick_conflicts(
 
     Called by the distinctions sync view before it saves (#4124, #4395): a one-of beat
     takes one answer, so two distinct cards on it conflict; an age-scaled beat allows
-    ``age_pick_allowance(age)`` career points, and a point buys a card or a rank
-    (#4829), so the ranks of its cards are summed (``ranks`` maps a distinction id to the
-    rank the payload asks for; a missing entry is rank one). Offers on an unbounded
+    ``age_pick_allowance(age)`` career points (the sync passes ``draft_max_age``, #5202),
+    and a point buys a card or a rank (#4829), so the ranks of its cards are summed
+    (``ranks`` maps a distinction id to the rank the payload asks for; a missing entry is
+    rank one). Offers on an unbounded
     any-that-apply beat never conflict.
     """
     by_beat: dict[int, set[int]] = defaultdict(set)
@@ -401,8 +468,8 @@ def age_scaled_points_spent(draft: CharacterDraft) -> list[tuple[str, int]]:
     """``(card name, rank)`` for each pick the draft holds on a beat that spends career
     points (#4829), read the way the leaf and finalize read a pick: its entry's rank.
 
-    Called by the draft serializer's age validation, so lowering the age under the points
-    already spent is refused and names what to unpick.
+    Called by ``career_points_spent`` and the draft serializer's age validation, so
+    lowering the age under the minimum the careers set is refused and names what to unpick.
     """
     entries = [
         e
@@ -674,9 +741,10 @@ def load_default_life(draft: CharacterDraft) -> list[DraftDistinctionEntry]:
     The draft's visible Backgrounds offers whose pin for its beginning is ``preselected``,
     in the grid's own order (``offers_for``, so the route's closed list and the
     beginning's strikes already apply): a one-of beat takes the first of its starred
-    cards, an age-scaled beat as many as ``age_pick_allowance(draft.age)`` points buy, an
-    any beat all of them; a card the draft already holds from another chapter, or one
-    excluded by a card held or taken, is left out. The draft's Backgrounds picks are
+    cards, an age-scaled beat one (the one career point every character holds, whatever
+    age is set later: careers set the minimum age, #5202), an any beat all of them; a card
+    the draft already holds from another chapter, or one excluded by a card held or taken,
+    is left out. The draft's Backgrounds picks are
     replaced by those entries (the sync's own shape), every other chapter's pick kept,
     the carried and bundled picks reconciled after, and
     ``draft_data[LIFE_LOADED_FOR_KEY]`` stamped with the beginning's id. Called by the
@@ -709,7 +777,7 @@ def load_default_life(draft: CharacterDraft) -> list[DraftDistinctionEntry]:
             continue
         if exclusions.get(offer.distinction_id, set()) & held:
             continue
-        allowance = beat_allowance(offer.beat, draft.age) if offer.beat_id else None
+        allowance = beat_allowance(offer.beat, None) if offer.beat_id else None
         if allowance is not None and taken_per_beat[offer.beat_id] >= allowance:
             continue
         taken_per_beat[offer.beat_id] += 1

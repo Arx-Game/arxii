@@ -120,7 +120,16 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
   const cgRemaining = cgPoints.data?.remaining ?? draft.cg_points_remaining;
   const conversionRate = cgPoints.data?.xp_conversion_rate ?? 2;
   const bonusXP = cgRemaining * conversionRate;
-  const hasUnspentPoints = cgRemaining > 0;
+  const hasUnspentCgPoints = cgRemaining > 0;
+  // The career points the age holds that no career spends (#5202).
+  const careerUnspent = draft.career_points_unspent;
+  const careerPointsWord = `career point${careerUnspent === 1 ? '' : 's'}`;
+  const hasUnspentCareerPoints = careerUnspent > 0;
+  const hasUnspentPoints = hasUnspentCgPoints || hasUnspentCareerPoints;
+  let unspentTitle = 'Unspent CG Points';
+  if (hasUnspentCareerPoints) {
+    unspentTitle = hasUnspentCgPoints ? 'Unspent Points' : 'Unspent Career Points';
+  }
 
   const handleSubmit = () => {
     if (hasUnspentPoints) {
@@ -256,10 +265,15 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
               </div>
             ))}
           </dl>
-          {hasUnspentPoints && (
+          {hasUnspentCgPoints && (
             <p className="frame-ledger">
               {cgRemaining} CG points remain unspent; they convert to {bonusXP} XP when the
               character is approved.
+            </p>
+          )}
+          {hasUnspentCareerPoints && (
+            <p className="frame-ledger">
+              {careerUnspent} {careerPointsWord} unspent.
             </p>
           )}
         </div>
@@ -406,11 +420,24 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
       <Dialog open={showConversionModal} onOpenChange={setShowConversionModal}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Unspent CG Points</DialogTitle>
+            <DialogTitle>{unspentTitle}</DialogTitle>
             <DialogDescription>
-              You have <strong>{cgRemaining} unspent CG points</strong> that will convert to{' '}
-              <strong>{bonusXP} bonus XP</strong> locked to this character. Are you sure you want to
-              submit?
+              {hasUnspentCgPoints && (
+                <>
+                  You have <strong>{cgRemaining} unspent CG points</strong> that will convert to{' '}
+                  <strong>{bonusXP} bonus XP</strong> locked to this character.{' '}
+                </>
+              )}
+              {hasUnspentCareerPoints && (
+                <>
+                  You have{' '}
+                  <strong>
+                    {careerUnspent} unspent {careerPointsWord}
+                  </strong>
+                  .{' '}
+                </>
+              )}
+              Are you sure you want to submit?
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

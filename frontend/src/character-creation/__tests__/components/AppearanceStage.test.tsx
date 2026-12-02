@@ -262,6 +262,31 @@ describe('AppearanceStage (folio)', () => {
     );
   });
 
+  it('starts the age at the minimum the careers set and saves it when none is set (#5202)', () => {
+    const careered = createMockDraft({ ...draft, age: null, age_min: 24, age_max: 65 });
+    renderWithCharacterCreationProviders(<AppearanceStage {...props} draft={careered} />);
+    const age = screen.getByLabelText('Age');
+    expect(age).toHaveValue(24);
+    expect(age).toHaveAttribute('min', '24');
+    expect(mutate).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ age: 24 }) })
+    );
+  });
+
+  it('clamps a typed age up to the minimum the careers set (#5202)', async () => {
+    const user = userEvent.setup();
+    const careered = createMockDraft({ ...draft, age: 24, age_min: 24, age_max: 65 });
+    renderWithCharacterCreationProviders(<AppearanceStage {...props} draft={careered} />);
+    const age = screen.getByLabelText('Age');
+    await user.clear(age);
+    await user.type(age, '20');
+    await user.tab();
+    expect(age).toHaveValue(24);
+    expect(mutate).not.toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ age: 20 }) })
+    );
+  });
+
   it("offers this chapter's distinctions between the height line and the features (#3675 Task 15)", () => {
     renderWithCharacterCreationProviders(<AppearanceStage {...props} />);
     const heading = screen.getByRole('heading', { name: /What people notice first/ });

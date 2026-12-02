@@ -1129,7 +1129,7 @@ first-look pins (`OfferFirstLook.preselected`, authored on the Beginning admin's
 the cards a newcomer starts with. `offers.load_default_life(draft)` takes the draft's
 visible Backgrounds offers whose pin for its beginning is starred, in the grid's order
 (`offers_for`, so the route's closed list and the strikes apply), one per one-of beat, as
-many on an age-scaled beat as `age_pick_allowance(draft.age)` points buy, a card excluded
+one on an age-scaled beat (a career point, whatever age is set later, #5202), a card excluded
 by one already taken left out; the draft's Backgrounds picks are replaced by those entries
 (`build_distinction_entry` with the offer, the sync's shape), every other chapter's pick
 kept, `reconcile_offer_picks` run, and `draft_data.life_loaded_for` stamped with the
@@ -1142,23 +1142,37 @@ pin save is a diff (a kept pin keeps its flag; it used to `set()` the through ro
 leaf (#4867) `LifeGrids` calls the load once the beats have loaded for a beginning the stamp
 does not name (`useLoadDefaultLife`; a ref stops a second call per mount) and a "Start
 blank" button in its footer calls `useClearLife`; both replace the draft cache and refetch
-the distinctions, beats, Backgrounds offers and CG points. **Allowance (#4395, career points since #4829):**
+the distinctions, beats, Backgrounds offers and CG points. **Allowance (#4395, career points since #4829, re-ruled #5202):**
 `beat_allowance` is one answer on a one-of beat, any number on any-that-apply, and on a
 beat whose `picks_scale_with_age` is on `age_pick_allowance(age)` career points: one at or
 under `AGE_PICKS_FROM_AGE` (19), one more per `AGE_PICKS_YEARS_PER_PICK` (5) full years
 lived past it, none past `AGE_PICKS_CAP_AGE` (59), so nineteen is one point, fifty seven,
-fifty-nine and older nine. A point buys a card on the beat or a rank on one, so the beat
+fifty-nine and older nine. The age the beat reads is the oldest the draft may reach
+(`offers.draft_max_age`, `age_bounds(...).maximum`: nine points, three for an
+eternal-youth species), not the age typed on Appearance: careers come first and set the
+age. A point buys a card on the beat or a rank on one, so the beat
 counts ranks: `beat_pick_conflicts(offers, age=, ranks=)` sums the ranks the payload asks
 for on such a beat (a one-of beat still counts cards) and returns `BeatConflict(name,
-allowance, points)`; the sync's refusal reads "At most 7 career points on Past Careers".
-`BeatPoolEntry.allowance_is_points` tells the leaf which it is. **The age floor:**
-`CharacterDraftSerializer.validate_age` refuses an age whose points are fewer than the
-ranks already held on such a beat (`age_scaled_points_spent`) and names the youngest age
-that fits (`youngest_age_for_points`): "Sailor at rank 4 and Soldier at rank 3 need 7
-career points; the youngest age with 7 is 49. Unpick a career or a rank first." On the
-leaf a ranked card in a career-point grid shows its ranks as pips in its top right
-(`ChapterOffers` `pointsPicks`; a pip sets the rank, the pips past the points left are
-dimmed). The section prints no pick line of its own: the beat's authored prompt says the
+allowance, points)`; the sync's refusal reads "At most 9 career points on Past Careers".
+`BeatPoolEntry.allowance_is_points` tells the leaf which it is. **The minimum age
+(#5202):** `offers.career_minimum_age(draft)` is `AGE_MIN` for one point or none and
+`youngest_age_for_points(spent)` for more (two make 24, seven make 49), the points being
+the ranks held on career beats (`career_points_spent`, over `age_scaled_points_spent`).
+`CharacterDraftSerializer.age_min` is the larger of that and the general floor, and
+`validate_age` refuses an age under it, naming the careers and the youngest age that fits:
+"Sailor at rank 4 and Soldier at rank 3 need 7 career points; the youngest age with 7 is
+49. Unpick a career or a rank first." The distinctions sync calls
+`raise_age_to_career_minimum(draft)` after it saves, so an age already set rises with the
+careers. `career_points_unspent` on the draft is the points the chosen age holds less
+those spent (zero with no age or no career beat offered); Review and its submit dialog
+name them. On Appearance the age starts at `age_min` and clamps up to it. On the Lineage
+leaf the "Life So Far" column prints "Minimum age N" under the stage that holds a
+career-point beat. A ranked card in a career-point grid shows its ranks as pips in its top
+right (`ChapterOffers` `pointsPicks`; a pip sets the rank, the pips past the points left
+are dimmed; each pip is a 1.5rem press target around its dot). A press on a card with no
+rank takes rank one, and on a block whose points are all spent it moves a point in one save
+from the lowest-ranked pick (the first in the grid's order on a tie; a rank-one pick is
+removed), so no card is greyed while a swap is possible. The section prints no pick line of its own: the beat's authored prompt says the
 allowance, and a second line said it twice (#5331; the copy key `beats_pick_points` is not
 read). Finalize writes the entry's
 rank (`_create_distinctions`), so a rank-four career lands as rank four. Journeys:

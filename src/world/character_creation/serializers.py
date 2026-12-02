@@ -74,8 +74,9 @@ from world.character_creation.models import (
     TraditionStateLine,
 )
 from world.character_creation.offers import (
-    age_pick_allowance,
     age_scaled_points_spent,
+    career_minimum_age,
+    career_points_unspent,
     schooling_training_points,
     youngest_age_for_points,
 )
@@ -1722,6 +1723,9 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
     # appearance stage clamps to these instead of knowing the rule.
     age_min = serializers.SerializerMethodField()
     age_max = serializers.SerializerMethodField()
+    # The career points the age holds but the picks do not spend (#5202), so Review can
+    # name them as it names unspent CG points.
+    career_points_unspent = serializers.SerializerMethodField()
     # The birthday picker's month names in calendar order (#4185), so the folio
     # never keeps its own copy of the game's calendar.
     ic_month_names = serializers.SerializerMethodField()
@@ -1814,6 +1818,7 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
             "magic_training",
             "age_min",
             "age_max",
+            "career_points_unspent",
             "ic_month_names",
             "bundled_distinctions",
             "derived_anchors",
@@ -1831,6 +1836,7 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
             "id",
             "age_min",
             "age_max",
+            "career_points_unspent",
             "ic_month_names",
             "enemy_offers",
             "enemy_price_tables",
@@ -2011,7 +2017,12 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
         return get_drift_config().creation_points
 
     def get_age_min(self, obj: CharacterDraft) -> int:
-        return age_bounds(obj.selected_species, obj.selected_beginnings, get_ic_now()).minimum
+        # The general floor, raised by the career points the draft has spent (#5202).
+        general = age_bounds(obj.selected_species, obj.selected_beginnings, get_ic_now()).minimum
+        return max(general, career_minimum_age(obj))
+
+    def get_career_points_unspent(self, obj: CharacterDraft) -> int:
+        return career_points_unspent(obj)
 
     def get_age_max(self, obj: CharacterDraft) -> int:
         return age_bounds(obj.selected_species, obj.selected_beginnings, get_ic_now()).maximum
@@ -2259,16 +2270,15 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
         raise serializers.ValidationError(msg)
 
     def _refuse_age_under_career_points(self, age: int) -> None:
-        """The age floor (#4829): an age whose career points are fewer than the ranks the
-        draft already holds on a career-point beat is refused, naming the youngest age
-        that fits, so a player unpicks a career or a rank before growing younger.
+        """The age floor (#4829, #5202): an age under the minimum the draft's careers set is
+        refused, naming the careers and the youngest age that fits, so a player unpicks a
+        career or a rank before growing younger. One point leaves the minimum at the general
+        floor, so it refuses nothing.
         """
-        if self.instance is None:
+        if self.instance is None or age >= career_minimum_age(self.instance):
             return
         spent = age_scaled_points_spent(self.instance)
         total = sum(rank for _, rank in spent)
-        if total <= age_pick_allowance(age):
-            return
         held = " and ".join(f"{name} at rank {rank}" for name, rank in spent)
         points = "career point" if total == 1 else "career points"
         msg = (
