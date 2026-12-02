@@ -16,9 +16,9 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from world.roster.selectors import puppeted_sheet_for
 from world.roster.serializers.settings import VisibilitySettingsSerializer
 from world.roster.services.display import set_appear_offline
+from world.roster.services.selection import selected_character
 
 if TYPE_CHECKING:
     from rest_framework.request import Request
@@ -32,17 +32,17 @@ class VisibilitySettingsView(APIView):
     ``GET  /api/roster/visibility-settings/``  → current ``appear_offline``.
     ``PATCH /api/roster/visibility-settings/`` → set it (reuses ``set_appear_offline``).
 
-    Scoped to the requesting player's currently-played character (its current tenure); a request
-    with no played character is rejected uniformly. A player can only ever read/write their own
+    Scoped to the character the requesting account has selected (its current tenure); a request
+    with no selected character is rejected uniformly. A player can only ever read/write their own
     character's settings — there is no cross-character access.
     """
 
     permission_classes = [IsAuthenticated]
 
     def _current_tenure(self, request: Request) -> RosterTenure:
-        """The played character's current tenure, or raise a uniform validation error."""
-        sheet = puppeted_sheet_for(request.user)
-        entry = sheet.roster_entry_or_none if sheet is not None else None
+        """The selected character's current tenure, or raise a uniform validation error."""
+        character = selected_character(request.user)
+        entry = character.sheet_data.roster_entry_or_none if character is not None else None
         tenure = entry.current_tenure if entry is not None else None
         if tenure is None:
             msg = "You must be playing a character to change its visibility."
