@@ -46,8 +46,8 @@ extending `base_site.html` asks for it itself (#3667).
       {% include "admin/volatile_kind_builder/_form_row.html" with field=detonation_form.consequence_pool %}
       <div class="form-row">
         <div>
-          <div class="flex-container"><label>Pool entries:</label>
-            <div class="readonly vk-entries">
+          <div class="flex-container"><div class="vk-label" id="vk-entries-label">Pool entries:</div>
+            <div class="readonly vk-entries" role="group" aria-labelledby="vk-entries-label">
               {% for line in pool_lines %}
                 <div>{{ line.tier }}: {% for effect in line.effects %}{{ effect }}{% if not forloop.last or line.narration %} &middot; {% endif %}{% endfor %}{{ line.narration }}</div>
               {% empty %}
@@ -65,8 +65,8 @@ extending `base_site.html` asks for it itself (#3667).
       <h2 class="fieldset-heading">Which capabilities can set it off (applications)</h2>
       <div class="form-row">
         <div>
-          <div class="flex-container"><label>Applications:</label>
-            <div class="vk-apps">
+          <div class="flex-container"><div class="vk-label" id="vk-apps-label">Applications:</div>
+            <div class="vk-apps" role="group" aria-labelledby="vk-apps-label">
               {{ applications.management_form }}
               <table class="vk-table">
                 <thead><tr><th>Capability</th><th></th><th>Name</th><th>Default challenge</th></tr></thead>
@@ -90,8 +90,8 @@ extending `base_site.html` asks for it itself (#3667).
       <h2 class="fieldset-heading">Where it is used (read-only context)</h2>
       <div class="form-row">
         <div>
-          <div class="flex-container"><label>Placed now:</label>
-            <div class="readonly">{{ placed_text }}</div>
+          <div class="flex-container"><div class="vk-label" id="vk-placed-label">Placed now:</div>
+            <div class="readonly" role="group" aria-labelledby="vk-placed-label">{{ placed_text }}</div>
           </div>
         </div>
       </div>

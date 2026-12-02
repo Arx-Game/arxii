@@ -1,9 +1,26 @@
 {% comment %}
-What admin has no class for: the applications table inside its aligned row, and the
-read-only pool entries. Form rows, help lines and the submit row are admin's own
+What admin has no class for: the applications table inside its aligned row, the
+read-only pool entries, and the name of a row that holds no single input. Admin draws
+a row name as a `<label>`, which needs a control to point at; `.vk-label` is a `<div>`
+with the rules admin gives `.aligned label` (`forms.css` and `responsive.css`). Form rows, help lines and the submit row are admin's own
 (`forms.css`, linked by `page.html`).
 {% endcomment %}
 <style>
+  #volatile-kind-root .vk-label {
+    display: block; padding: 4px 10px 0 0; min-width: 160px; width: 160px;
+    word-wrap: break-word; font-weight: normal; color: var(--body-quiet-color);
+    font-size: 0.8125rem;
+  }
+  #volatile-kind-root .vk-label + div.readonly {
+    padding: 6px 0; margin: 0; overflow-wrap: break-word;
+  }
+  @media (max-width: 1024px) {
+    #volatile-kind-root .vk-label { font-size: 1rem; padding-top: 6px; }
+  }
+  @media (max-width: 767px) {
+    #volatile-kind-root .vk-label { width: 100%; min-width: auto; padding: 0 0 10px; }
+    #volatile-kind-root .vk-label + div.readonly { padding: 0; }
+  }
   #volatile-kind-root .vk-apps { flex: 1 1 auto; min-width: 0; }
   #volatile-kind-root .vk-table { width: 100%; }
   #volatile-kind-root .vk-table th { text-align: left; }
