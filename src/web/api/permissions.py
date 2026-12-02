@@ -31,7 +31,7 @@ def account_may_play(user: Any, character_id: int) -> bool:
     """Whether a non-staff ``user`` may play the character ``character_id`` now (#4418).
 
     ``IsCharacterOwner``'s rule, shared with a read that must answer the same
-    question for a character named in its query (the vow picks catalog, #4929).
+    question for a character named in its query (#4929).
     """
     try:
         entries = user.cached_roster_entries

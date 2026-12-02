@@ -60,9 +60,6 @@ NO_RITE_MESSAGE = "No ritual can change a thread's resonance yet."
 SANCTUM_THREAD_MESSAGE = (
     f"A sanctum thread channels its sanctum's resonance; the {PURGING_RITUAL_NAME} changes it."
 )
-SIGNATURE_THREAD_MESSAGE = (
-    "This thread's signature flourish is tied to a resonance; clear the signature before moving it."
-)
 
 
 def _id_from(raw: object) -> int | None:
@@ -128,18 +125,14 @@ def scaled_thread_points(points: int, multiplier: Decimal) -> int:
 def thread_resonance_refusal(thread: Thread) -> str:
     """Why ``thread`` cannot move to any resonance at all, or "" when it may.
 
-    Two anchors hold a thread's resonance in place (ruled on the final review of slice 6):
-    a SANCTUM thread channels its sanctum's consecrated resonance, which the Ritual of
-    Purging changes; a TECHNIQUE thread whose signature bonus requires a resonance would
-    keep a flourish it no longer qualifies for, so the signature is cleared first.
+    One anchor holds a thread's resonance in place (ruled on the final review of slice 6): a
+    SANCTUM thread channels its sanctum's consecrated resonance, which the Ritual of Purging
+    changes. A thread perk made for a resonance holds nothing in place: when the thread has
+    too few points of that resonance the perk goes inactive and applies nothing
+    (``world.magic.services.perks.sync_thread_perks``).
     """
     if thread.target_kind == TargetKind.SANCTUM:
         return SANCTUM_THREAD_MESSAGE
-    if (
-        thread.signature_bonus_id is not None
-        and thread.signature_bonus.required_resonance_id is not None
-    ):
-        return SIGNATURE_THREAD_MESSAGE
     return ""
 
 

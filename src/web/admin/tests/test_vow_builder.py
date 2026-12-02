@@ -2,11 +2,12 @@
 
 Staff open one vow, edit its fields, specialties, focus picks and limits, and save once.
 A save that moves the price of a pick live characters hold stops first with each
-holder's old and new total, and writes nothing until confirmed.
+holder and the points they paid, and writes nothing until confirmed. A pick a thread holds
+cannot be deleted.
 
 Built in ``setUp``: the holder memberships create Evennia objects, which
-``setUpTestData`` cannot deepcopy. Holder rows come straight from factories, since
-``CharacterVowFocusPick`` runs its rules in ``clean()`` only.
+``setUpTestData`` cannot deepcopy. A holder is a vow thread holding the perk
+(``ThreadPerkHolding``, #4458), built straight from factories.
 """
 
 from __future__ import annotations
@@ -40,7 +41,6 @@ from world.contributors.factories import ContentContributorFactory
 from world.covenants.constants import FocusPickLimitKind
 from world.covenants.factories import (
     CharacterCovenantRoleFactory,
-    CharacterVowFocusPickFactory,
     CombatStyleFactory,
     CovenantRoleFactory,
     CovenantRoleTechniqueSpecialtyFactory,
@@ -50,18 +50,16 @@ from world.covenants.factories import (
     VowFocusPickFactory,
     VowFocusPickLimitFactory,
 )
-from world.covenants.models import (
-    CharacterVowFocusPick,
-    CovenantRole,
-    VowFocusPick,
-    VowFocusPickLimit,
-)
-from world.magic.constants import TechniqueFunction
+from world.covenants.models import CovenantRole, VowFocusPick
+from world.magic.constants import TargetKind, TechniqueFunction
 from world.magic.factories import (
     TechniqueDamageProfileFactory,
     TechniqueFactory,
     TechniqueFunctionTagFactory,
+    ThreadFactory,
+    ThreadPerkHoldingFactory,
 )
+from world.magic.models.perks import ThreadPerk, ThreadPerkLimit
 from world.skills.factories import SkillFactory
 from world.traits.factories import (
     CheckOutcomeFactory,
@@ -87,16 +85,16 @@ class VowPageCase(TestCase):
             covenant_role=self.role, function=TechniqueFunction.BARRIER, multiplier_tenths=15
         )
         self.charge = VowFocusPickFactory(
-            covenant_role=self.role, pick_level=10, name="Arcing Charge", value=4
+            target_covenant_role=self.role, min_thread_level=10, name="Arcing Charge", value=4
         )
         self.kneel = VowFocusPickFactory(
-            covenant_role=self.role, pick_level=30, name="Kneel", value=4
+            target_covenant_role=self.role, min_thread_level=30, name="Kneel", value=4
         )
         self.kneel_limit = VowFocusPickLimitFactory(
-            pick=self.kneel, kind=FocusPickLimitKind.TARGET, frequency_tenths=5
+            perk=self.kneel, kind=FocusPickLimitKind.TARGET, frequency_tenths=5
         )  # Kneel costs 2
         self.halo = VowFocusPickFactory(
-            covenant_role=self.role, pick_level=30, name="Static Halo", value=2
+            target_covenant_role=self.role, min_thread_level=30, name="Static Halo", value=2
         )
         self.ysolde = CharacterCovenantRoleFactory(
             covenant_role=self.role, character_sheet__character__db_key="Ysolde Marrow"
@@ -104,9 +102,17 @@ class VowPageCase(TestCase):
         self.corvin = CharacterCovenantRoleFactory(
             covenant_role=self.role, character_sheet__character__db_key="Corvin Ashe"
         )
-        CharacterVowFocusPickFactory(character_role=self.ysolde, pick=self.kneel)
-        CharacterVowFocusPickFactory(character_role=self.corvin, pick=self.kneel)
-        CharacterVowFocusPickFactory(character_role=self.corvin, pick=self.halo)
+        for membership in (self.ysolde, self.corvin):
+            membership.thread = ThreadFactory(
+                owner=membership.character_sheet,
+                target_kind=TargetKind.COVENANT_ROLE,
+                target_trait=None,
+                target_covenant_role=self.role,
+                level=30,
+            )
+        ThreadPerkHoldingFactory(thread=self.ysolde.thread, perk=self.kneel, points_spent=2)
+        ThreadPerkHoldingFactory(thread=self.corvin.thread, perk=self.kneel, points_spent=2)
+        ThreadPerkHoldingFactory(thread=self.corvin.thread, perk=self.halo, points_spent=2)
 
     @property
     def url(self) -> str:
@@ -138,14 +144,18 @@ class VowPageCase(TestCase):
             "specialties-0-function": self.specialty.function,
             "specialties-0-multiplier_tenths": str(self.specialty.multiplier_tenths),
         }
-        picks = list(VowFocusPick.objects.filter(covenant_role=role).order_by("pick_level", "name"))
+        picks = list(
+            VowFocusPick.objects.filter(target_covenant_role=role).order_by(
+                "min_thread_level", "name"
+            )
+        )
         data["picks-TOTAL_FORMS"] = str(len(picks))
         data["picks-INITIAL_FORMS"] = str(len(picks))
         for index, pick in enumerate(picks):
             prefix = f"picks-{index}"
             data[f"{prefix}-id"] = str(pick.pk)
             data[f"{prefix}-covenant_role"] = str(role.pk)
-            data[f"{prefix}-pick_level"] = str(pick.pick_level)
+            data[f"{prefix}-min_thread_level"] = str(pick.min_thread_level)
             data[f"{prefix}-name"] = pick.name
             data[f"{prefix}-value"] = str(pick.value)
             data[f"{prefix}-description"] = pick.description
@@ -165,7 +175,9 @@ class VowPageCase(TestCase):
 
     def _pick_key(self, pick: VowFocusPick, field: str) -> str:
         picks = list(
-            VowFocusPick.objects.filter(covenant_role=self.role).order_by("pick_level", "name")
+            VowFocusPick.objects.filter(target_covenant_role=self.role).order_by(
+                "min_thread_level", "name"
+            )
         )
         return f"picks-{picks.index(pick)}-{field}"
 
@@ -181,12 +193,24 @@ class VowPageGetTests(VowPageCase):
         self.assertIn("Fulmination", body)
         for text in ("Level 1", "Level 2", "Level 3", "Arcing Charge", "Kneel", "Static Halo"):
             self.assertIn(text, body)
-        self.assertIn("Budget by level", body)
+        self.assertNotIn("Budget by level", body)
         self.assertIn("Techniques this vow rides", body)
-        for header in ("Level", "Pick", "Value", "Limits", "Price", "Payload", "Held by"):
+        for header in ("Level", "Pick", "Value", "Limits", "Cost", "Payload", "Held by"):
             self.assertIn(f"<span>{header}</span>", body)
         self.assertIn('data-stored-price="2"', body)  # Kneel, the price the script compares to
         self.assertIn('href="/admin/_vow_builder/', body)
+
+    def test_a_perk_at_any_level_gets_its_own_section_in_order_and_a_level_control(self) -> None:
+        VowFocusPickFactory(
+            target_covenant_role=self.role, min_thread_level=15, name="Between Rungs", value=2
+        )
+        self.client.force_login(self.author)
+        body = self._get()
+        sections = re.findall(r'data-level-section data-level="(\d+)"', body)
+        self.assertEqual(sections, ["10", "15", "20", "30"])
+        self.assertIn("+ Add perk at level 10", body)
+        self.assertIn('id="add-pick-other-level"', body)
+        self.assertIn("+ Add perk at that level", body)
 
     def test_header_chip_sub_roles_and_specialty_rides(self) -> None:
         self.role.description = "Ranged damage. Strikes from afar."
@@ -278,6 +302,26 @@ class VowPageSaveTests(VowPageCase):
         self.assertTrue(LogEntry.objects.filter(object_id=str(self.role.pk)).exists())
         self.assertIn("<span data-pick-value>5</span>", self._get())
 
+    def test_a_new_perk_at_a_level_that_was_never_a_choice_saves_as_a_vow_perk(self) -> None:
+        self.client.force_login(self.author)
+        response = self.client.post(
+            self.url,
+            self._payload(
+                **{
+                    "picks-TOTAL_FORMS": "4",
+                    "picks-3-min_thread_level": "15",
+                    "picks-3-name": "Between Rungs",
+                    "picks-3-value": "3",
+                    "picks-3-description": "",
+                }
+            ),
+        )
+        self.assertRedirects(response, self.url, fetch_redirect_response=False)
+        saved = ThreadPerk.objects.get(name="Between Rungs")
+        self.assertEqual(saved.min_thread_level, 15)
+        self.assertEqual(saved.target_kind, TargetKind.COVENANT_ROLE)
+        self.assertEqual(saved.target_covenant_role, self.role)
+
     def test_raising_a_held_pick_warns_with_each_holder_and_saves_nothing(self) -> None:
         self.client.force_login(self.author)
         response = self.client.post(
@@ -287,14 +331,13 @@ class VowPageSaveTests(VowPageCase):
         body = response.content.decode()
         self.assertIn("Before you save", body)
         self.assertIn("unsaved changes: 1", body)
-        self.assertIn("Kneel&#x27;s price goes from 2 to 3. Two characters hold it.", body)
-        self.assertRegex(
-            body, r"Ysolde Marrow</a>\s+stays within level 30&#x27;s budget \(3 of 4\)\."
+        self.assertIn(
+            "Kneel&#x27;s cost goes from 2 to 3 perk points. Two characters hold it.", body
         )
+        self.assertRegex(body, r"Ysolde Marrow</a>\s+2 points paid stay spent\.")
         self.assertRegex(
             body,
-            r"Corvin Ashe</a>\s+<span class=\"vb-over\">also holds Static Halo and goes over "
-            r"level 30&#x27;s budget \(5 of 4\)\.",
+            r"Corvin Ashe</a>\s+also holds Static Halo\. 2 points paid stay spent\.",
         )
         self.assertIn('name="confirm_holders" value="Save anyway"', body)
         self.assertNotIn('name="save" value="Save"', body)
@@ -310,22 +353,17 @@ class VowPageSaveTests(VowPageCase):
         self.assertRedirects(response, self.url, fetch_redirect_response=False)
         self.assertEqual(self._stored_value(self.kneel), 6)
 
-    def test_deleting_a_held_pick_warns_then_removes_its_holder_rows(self) -> None:
+    def test_deleting_a_held_pick_is_refused_and_removes_nothing(self) -> None:
         self.client.force_login(self.author)
         key = self._pick_key(self.kneel, "DELETE")
-        body = self.client.post(self.url, self._payload(**{key: "on"})).content.decode()
-        self.assertIn("Deleting Kneel returns its price to 2 holders.", body)
-        self.assertRegex(
-            body,
-            r"Corvin Ashe</a>\s+also holds Static Halo and stays within level 30&#x27;s budget "
-            r"\(2 of 4\)",
+        response = self.client.post(self.url, self._payload(**{key: "on", "confirm_holders": "1"}))
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(
+            "Kneel cannot be deleted while a thread holds or has held it.",
+            response.content.decode(),
         )
         self.assertTrue(VowFocusPick.objects.filter(pk=self.kneel.pk).exists())
-        response = self.client.post(self.url, self._payload(**{key: "on", "confirm_holders": "1"}))
-        self.assertRedirects(response, self.url, fetch_redirect_response=False)
-        self.assertFalse(VowFocusPick.objects.filter(pk=self.kneel.pk).exists())
-        self.assertFalse(CharacterVowFocusPick.objects.filter(pick_id=self.kneel.pk).exists())
-        self.assertTrue(CharacterVowFocusPick.objects.filter(pick=self.halo).exists())
+        self.assertTrue(self.ysolde.thread.perk_holdings.filter(perk=self.kneel).exists())
 
     def test_deleting_a_pick_with_payload_rows_is_refused(self) -> None:
         VowAddedEffectFactory(covenant_role=self.role, focus_pick=self.charge)
@@ -358,10 +396,8 @@ class VowPageSaveTests(VowPageCase):
         self.client.force_login(self.author)
         key = f"l{self.kneel.pk}-0-frequency_tenths"
         body = self.client.post(self.url, self._payload(**{key: "3"})).content.decode()
-        self.assertIn("Kneel&#x27;s price goes from 2 to 1.", body)
-        self.assertRegex(
-            body, r"Ysolde Marrow</a>\s+stays within level 30&#x27;s budget \(1 of 4\)"
-        )
+        self.assertIn("Kneel&#x27;s cost goes from 2 to 1 perk points.", body)
+        self.assertRegex(body, r"Ysolde Marrow</a>\s+2 points paid stay spent\.")
 
     def test_a_refused_edit_leaves_the_cached_pick_as_stored(self) -> None:
         self.client.force_login(self.author)
@@ -439,7 +475,7 @@ class VowPageRestoreTests(VowPageCase):
         )
         self.assertEqual(response.status_code, 200)
         self._assert_stored_everywhere()
-        limit = VowFocusPickLimit.objects.get(pk=self.kneel_limit.pk)
+        limit = ThreadPerkLimit.objects.get(pk=self.kneel_limit.pk)
         self.assertEqual(limit.frequency_tenths, 5)
         self.assertEqual(self.kneel_limit.frequency_tenths, 5)
 
@@ -461,7 +497,7 @@ class VowPageRestoreTests(VowPageCase):
             **{
                 "picks-TOTAL_FORMS": "4",
                 "picks-3-covenant_role": str(self.role.pk),
-                "picks-3-pick_level": "20",
+                "picks-3-min_thread_level": "20",
                 "picks-3-name": "Under Open Sky",
                 "picks-3-value": "4",
                 "picks-3-description": "",

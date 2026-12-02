@@ -94,7 +94,7 @@ describe('NudgeConsentPrompt', () => {
     expect(card).not.toHaveTextContent('vow perk');
   });
 
-  it('names the signature when the caster signature offers the nudge', async () => {
+  it('names the perk when a thread perk offers the nudge', async () => {
     vi.mocked(useDispatchPlayerAction).mockReturnValue({
       mutate: vi.fn(),
       isPending: false,
@@ -106,7 +106,7 @@ describe('NudgeConsentPrompt', () => {
         source_character_name: 'Ysmay',
         source_technique_name: 'Honeyed Words',
         source_technique_is_mend: false,
-        nudge_source: 'signature',
+        nudge_source: 'thread_perk',
         nudge_source_name: "Wolf's Hunger",
       } as unknown as ConditionInstance,
     ]);
@@ -115,7 +115,7 @@ describe('NudgeConsentPrompt', () => {
 
     const card = await screen.findByTestId('nudge-consent-41');
     expect(card).toHaveTextContent(
-      "Ysmay's Honeyed Words reached you. Their signature Wolf's Hunger also offers Hungry for Her."
+      "Ysmay's Honeyed Words reached you. Their perk Wolf's Hunger also offers Hungry for Her."
     );
   });
 

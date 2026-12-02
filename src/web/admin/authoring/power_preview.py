@@ -209,7 +209,7 @@ def simulator_url(technique: Technique, role: CovenantRole) -> str:
 def _preview_level(picks: Sequence[VowFocusPick]) -> tuple[int, str]:
     if not picks:
         return 10, "Level 10: the vow has no focus picks."
-    level = max(pick.pick_level for pick in picks)
+    level = max(pick.min_thread_level for pick in picks)
     return level, f"Level {level}: the vow's highest pick level."
 
 
@@ -253,7 +253,9 @@ def vow_power_preview(role: CovenantRole) -> VowPreview:
         .select_related("focus_pick")
         .prefetch_related(*payload_prefetches())
     )
-    picks = list(VowFocusPick.objects.filter(covenant_role=role).order_by("pick_level", "name"))
+    picks = list(
+        VowFocusPick.objects.filter(target_covenant_role=role).order_by("min_thread_level", "name")
+    )
     level, note = _preview_level(picks)
     ridden, functions = _ridden(effects)
     shown = ridden[:PREVIEW_TECHNIQUES]

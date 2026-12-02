@@ -584,9 +584,7 @@ def equipment_walk_parts(
     return EquipmentWalkParts(
         item_part=(
             passive_facet_bonuses(character, target)
-            + passive_facet_crossing_bonuses(character, target)
             + passive_mantle_bonuses(character, target)
-            + passive_mantle_crossing_bonuses(character, target)
             + passive_motif_style_bonuses(character, target)
         ),
         vow_part=(
@@ -607,21 +605,17 @@ def equipment_walk_target_ids(sheet: CharacterSheet) -> set[int]:
     * worn facets' and mantles' tier-0 pulls, and the motif's style coherence, reach only a
       target whose ``target_resonance`` is one of those threads' or the motif's resonances;
     * a worn facet's ``FacetEffectBonus`` rows name their own targets;
-    * a facet or mantle thread's crossing choices reach the targets of their conditions'
-      ``ConditionModifierEffect`` rows;
     * engaged primary covenant roles reach the targets of their ``CovenantRoleBonus`` and
       ``VowStatScaling`` rows (the anchor role's too) and of any ``CovenantLevelBonus`` row.
 
     The cached thread, equipment and covenant handlers decide which of these reads run, so a
     character with no thread, worn style or engaged role runs none.
     """
-    from world.conditions.models import ConditionModifierEffect  # noqa: PLC0415
     from world.covenants.models import (  # noqa: PLC0415
         CovenantLevelBonus,
         CovenantRoleBonus,
         VowStatScaling,
     )
-    from world.magic.models.crossing import CrossingChoice  # noqa: PLC0415
 
     char = sheet.character
     if not isinstance(char, Character):  # threads/equipped_items are Character-only
@@ -645,14 +639,6 @@ def equipment_walk_target_ids(sheet: CharacterSheet) -> set[int]:
             FacetEffectBonus.objects.filter(
                 facet_id__in={thread.target_facet_id for thread in facet_threads}
             ).values_list("target_id", flat=True)
-        )
-    if threads:
-        target_ids.update(
-            ConditionModifierEffect.objects.filter(
-                condition_id__in=CrossingChoice.objects.filter(thread__in=threads).values(
-                    "option__condition_template"
-                )
-            ).values_list("modifier_target_id", flat=True)
         )
     roles = char.covenant_roles.currently_engaged_primary_roles()
     if roles:
@@ -775,43 +761,6 @@ def _facet_effect_bonus_total(
     return total
 
 
-def passive_facet_crossing_bonuses(sheet: object, target: ModifierTarget) -> int:
-    """Sum ConditionModifierEffect from FACET thread crossing choices (wear-gated).
-
-    For each FACET-kind thread with crossing choices, checks if the character
-    is wearing an item with the anchor facet. If so, reads the choice's
-    option.condition_template's ConditionModifierEffect rows for ``target``
-    and sums them.
-
-    Composes with ``passive_facet_bonuses`` in ``equipment_walk_total`` —
-    the crossing buff is a personal layer on top of the global tier-0 passive.
-    """
-    from world.conditions.models import ConditionModifierEffect  # noqa: PLC0415
-    from world.magic.constants import TargetKind  # noqa: PLC0415
-    from world.magic.models.crossing import CrossingChoice  # noqa: PLC0415
-
-    char = sheet.character
-    if not isinstance(char, Character):  # threads/equipped_items are Character-only
-        return 0
-    total = 0
-    for thread in char.threads.threads_of_kind(TargetKind.FACET):
-        matching = char.equipped_items.item_facets_for(thread.target_facet)
-        if not matching:
-            continue
-        choices = CrossingChoice.objects.filter(thread=thread).select_related(
-            "option__condition_template"
-        )
-        for choice in choices:
-            template = choice.option.condition_template
-            effects = ConditionModifierEffect.objects.filter(
-                condition=template,
-                modifier_target=target,
-            )
-            for effect in effects:
-                total += effect.value
-    return total
-
-
 def passive_mantle_bonuses(sheet: object, target: ModifierTarget) -> int:
     """Sum tier-0 FLAT_BONUS contributions from attuned mantle threads (Spec D §5.2).
 
@@ -845,40 +794,6 @@ def passive_mantle_bonuses(sheet: object, target: ModifierTarget) -> int:
         for effect in effects:
             base = effect.flat_bonus_amount or 0
             total += base * max(1, thread.level)
-    return total
-
-
-def passive_mantle_crossing_bonuses(sheet: object, target: ModifierTarget) -> int:
-    """Sum ConditionModifierEffect from MANTLE thread crossing choices (always-on).
-
-    For each MANTLE-kind thread with crossing choices, reads the choice's
-    option.condition_template's ConditionModifierEffect rows for ``target``
-    and sums them. Always-on -- the thread IS the attunement bond, so the
-    crossing buff is active regardless of whether the mantle item is equipped.
-
-    Composes with ``passive_mantle_bonuses`` in ``equipment_walk_total`` --
-    the crossing buff is a personal layer on top of the global tier-0 passive.
-    """
-    from world.conditions.models import ConditionModifierEffect  # noqa: PLC0415
-    from world.magic.constants import TargetKind  # noqa: PLC0415
-    from world.magic.models.crossing import CrossingChoice  # noqa: PLC0415
-
-    char = sheet.character
-    if not isinstance(char, Character):  # threads/equipped_items are Character-only
-        return 0
-    total = 0
-    for thread in char.threads.threads_of_kind(TargetKind.MANTLE):
-        choices = CrossingChoice.objects.filter(thread=thread).select_related(
-            "option__condition_template"
-        )
-        for choice in choices:
-            template = choice.option.condition_template
-            effects = ConditionModifierEffect.objects.filter(
-                condition=template,
-                modifier_target=target,
-            )
-            for effect in effects:
-                total += effect.value
     return total
 
 
@@ -1300,7 +1215,6 @@ def equipment_walk_total_unblended(sheet: object, target: ModifierTarget) -> int
         + covenant_level_bonus(sheet, target)
         + vow_stat_scaling_bonus(sheet, target)
         + passive_mantle_bonuses(sheet, target)
-        + passive_mantle_crossing_bonuses(sheet, target)
         + passive_motif_style_bonuses(sheet, target)
     )
 

@@ -12,7 +12,6 @@ from world.contributors.admin import CREDIT_FIELDSET
 from world.covenants.added_effect_summary import summarize_vow_added_effect
 from world.covenants.focus_picks import pick_price
 from world.covenants.models import (
-    CharacterVowFocusPick,
     CombatStyle,
     CombatStyleGear,
     CourtGrantConfig,
@@ -34,8 +33,6 @@ from world.covenants.models import (
     VowAddedEffectRemovedCondition,
     VowAddedEffectTreatment,
     VowFocusPick,
-    VowFocusPickConfig,
-    VowFocusPickLimit,
     VowSituationalPerk,
     VowSituationalPerkRung,
     VowSituationalPerkSituation,
@@ -43,6 +40,14 @@ from world.covenants.models import (
     WeaknessPoolEntry,
 )
 from world.covenants.perks.constants import KINDLING_ONLY_SITUATIONS
+from world.magic.perk_admin_shared import (
+    PERK_REQUIREMENT_INLINES,
+    VOW_PERK_FIELDSETS,
+    PerkSituationalBonusInline,
+    ThreadPerkAdminBase,
+    ThreadPerkLimitInline,
+    VowPerkAdminForm,
+)
 
 
 class _VowSituationChoices:
@@ -71,10 +76,10 @@ class CovenantRoleTechniqueSpecialtyInline(admin.TabularInline):
 
 
 def _price_display(obj: VowFocusPick | None) -> str:
-    """A focus pick's computed price, or a note that it shows once saved (#4759)."""
+    """A vow perk's computed cost, or a note that it shows once saved (#4759)."""
     if obj is None or obj.pk is None:
         return "Shown once saved."
-    return str(pick_price(obj))
+    return f"{pick_price(obj)} perk points"
 
 
 class VowFocusPickInline(admin.TabularInline):
@@ -86,14 +91,14 @@ class VowFocusPickInline(admin.TabularInline):
 
     model = VowFocusPick
     formset = OneRowPerFormSet
-    fk_name = "covenant_role"
+    fk_name = "target_covenant_role"
     extra = 0
     show_change_link = True
-    fields = ("pick_level", "name", "value", "price")
-    readonly_fields = ("price",)
+    fields = ("min_thread_level", "name", "value", "cost")
+    readonly_fields = ("cost",)
 
-    @admin.display(description="Price")
-    def price(self, obj: VowFocusPick | None) -> str:
+    @admin.display(description="Cost")
+    def cost(self, obj: VowFocusPick | None) -> str:
         return _price_display(obj)
 
 
@@ -521,74 +526,23 @@ class VowAddedEffectAdmin(_VowSituationChoices, admin.ModelAdmin):
 # ---------------------------------------------------------------------------
 
 
-class VowFocusPickLimitInline(admin.TabularInline):
-    """The limits that lower a focus pick's price (#4759)."""
-
-    model = VowFocusPickLimit
-    formset = OneRowPerFormSet
-    extra = 0
-    fields = ("kind", "frequency_tenths", "reduction", "description")
-
-
 @admin.register(VowFocusPick)
-class VowFocusPickAdmin(admin.ModelAdmin):
-    """One focus pick on a vow, with its limits and computed price (#4759).
+class VowFocusPickAdmin(ThreadPerkAdminBase):
+    """The perks made for one vow: the Thread perk form with the thread kind fixed (#4458).
 
-    Payload rows (added effects, situational perks, vow stat scaling) join a pick
-    through their own Focus pick field.
+    A vow perk is a Thread perk whose thread kind is the covenant role, so this page and the
+    Thread perk page edit the same rows through the same form. Payload rows (added effects,
+    vow stat scaling, situational perks naming a vow) join a perk through their own Focus
+    pick field.
     """
 
-    list_display = ("name", "covenant_role", "pick_level", "value", "price")
-    list_filter = ("pick_level",)
-    list_select_related = ("covenant_role",)
-    search_fields = ("name", "covenant_role__name")
-    autocomplete_fields = ("covenant_role",)
-    readonly_fields = ("price",)
-    inlines = [VowFocusPickLimitInline]
-
-    @admin.display(description="Price")
-    def price(self, obj: VowFocusPick | None) -> str:
-        return _price_display(obj)
-
-
-@admin.register(VowFocusPickConfig)
-class VowFocusPickConfigAdmin(admin.ModelAdmin):
-    """Singleton focus pick budget per pick level (#4759)."""
-
-    list_display = ("pk", "budget_per_level", "respec_ap_cost", "updated_at", "updated_by")
-    autocomplete_fields = ["updated_by"]
-
-    def has_add_permission(self, request: object) -> bool:  # noqa: ARG002
-        """Prevent adding a second row; this is a pk=1 singleton."""
-        return not VowFocusPickConfig.objects.exists()
-
-    def has_delete_permission(
-        self,
-        request: object,  # noqa: ARG002
-        obj: object = None,  # noqa: ARG002
-    ) -> bool:
-        """Prevent deleting the config."""
-        return False
-
-
-@admin.register(CharacterVowFocusPick)
-class CharacterVowFocusPickAdmin(admin.ModelAdmin):
-    """A character's chosen focus picks (#4759); players choose their own since #4929.
-
-    A save that breaks the level, budget, role or secondary-vow rule is refused
-    with the reason (``world.covenants.focus_picks``).
-    """
-
-    list_display = ("character_role", "pick", "chosen_at")
-    list_select_related = (
-        "character_role__character_sheet__character",
-        "character_role__covenant_role",
-        "pick__covenant_role",
-    )
-    search_fields = ("character_role__character_sheet__character__db_key", "pick__name")
-    raw_id_fields = ("character_role",)
-    autocomplete_fields = ("pick",)
-    readonly_fields = ("chosen_at",)
+    form = VowPerkAdminForm
+    fieldsets = VOW_PERK_FIELDSETS
+    list_display = ("name", "target_covenant_role", "min_thread_level", "value", "cost")
+    list_filter = ("min_thread_level",)
+    list_select_related = ("target_covenant_role",)
+    search_fields = ("name", "target_covenant_role__name")
+    inlines = [ThreadPerkLimitInline, PerkSituationalBonusInline, *PERK_REQUIREMENT_INLINES]
 
 
 class CombatStyleGearInline(admin.TabularInline):

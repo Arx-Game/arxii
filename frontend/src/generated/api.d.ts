@@ -4223,7 +4223,7 @@ export interface paths {
      *     Empty list until the draft has both a selected tradition and a selected path.
      *     Delegates availability resolution to ``world.magic.services.cg_catalog
      *     .get_gift_options`` — a gift with zero combined (path pool ∪ tradition
-     *     signature) techniques for this path is excluded.
+     *     grant) techniques for this path is excluded.
      */
     get: operations['character_creation_gifts_list'];
     put?: never;
@@ -4250,7 +4250,7 @@ export interface paths {
      *     Empty list until the draft has both a selected tradition and a selected path.
      *     Delegates availability resolution to ``world.magic.services.cg_catalog
      *     .get_gift_options`` — a gift with zero combined (path pool ∪ tradition
-     *     signature) techniques for this path is excluded.
+     *     grant) techniques for this path is excluded.
      */
     get: operations['character_creation_gifts_retrieve'];
     put?: never;
@@ -4599,7 +4599,7 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * @description List technique options (pool U signature) for a draft's (path, gift, tradition)
+     * @description List technique options (pool U tradition grant) for a draft's (path, gift, tradition)
      *     pick during CG (#2426).
      *
      *     Query params:
@@ -4628,7 +4628,7 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * @description List technique options (pool U signature) for a draft's (path, gift, tradition)
+     * @description List technique options (pool U tradition grant) for a draft's (path, gift, tradition)
      *     pick during CG (#2426).
      *
      *     Query params:
@@ -8604,58 +8604,6 @@ export interface paths {
     put?: never;
     /** @description POST /api/covenants/character-roles/{id}/leave/ — voluntary self-leave. */
     post: operations['covenants_character_roles_leave_create'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/covenants/character-roles/reswear-options/': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * @description GET /api/covenants/character-roles/reswear-options/?character_sheet=<id>
-     *
-     *     The Rite of Re-swearing for the sheet's Change picks dialog (#4940): the rite's
-     *     id, its action point and anima costs, the components it asks for, and the
-     *     character's carried items that pay them. Read-only and self-only, the same
-     *     ``MayPlayCatalogSheet`` rule as ``vow-picks``. Performing goes through
-     *     ``POST /api/magic/rituals/perform/`` with ``kwargs: {old_pick_id, new_pick_id,
-     *     covenant_id}`` and ``components: component_ids``.
-     */
-    get: operations['covenants_character_roles_reswear_options_retrieve'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/covenants/character-roles/vow-picks/': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * @description GET /api/covenants/character-roles/vow-picks/?character_sheet=<id>
-     *
-     *     Every focus pick each of the character's primary vows offers, by level, with
-     *     the chosen ones marked and the locked ones saying why (#4929). Read-only and
-     *     self-only: a player reads only a character they play now; staff read any.
-     *     Choosing goes through the action dispatch (``choose_vow_focus_pick``). Who may
-     *     read is ``MayPlayCatalogSheet`` (a 400 for a malformed id, a 404 for a sheet the
-     *     requester may not play).
-     */
-    get: operations['covenants_character_roles_vow_picks_list'];
-    put?: never;
-    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -15280,71 +15228,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/magic/crossing/pending/': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * @description Read-only inbox of pending crossing offers (#1989).
-     *
-     *     GET /api/magic/crossing/pending/
-     *     GET /api/magic/crossing/pending/{id}/
-     */
-    get: operations['magic_crossing_pending_list'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/magic/crossing/pending/{id}/': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * @description Read-only inbox of pending crossing offers (#1989).
-     *
-     *     GET /api/magic/crossing/pending/
-     *     GET /api/magic/crossing/pending/{id}/
-     */
-    get: operations['magic_crossing_pending_retrieve'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/magic/crossing/respond/': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * @description Pick an option for a pending crossing offer (#1989).
-     *
-     *     POST /api/magic/crossing/respond/  {offer_id, option_id}
-     */
-    post: operations['magic_crossing_respond_create'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   '/api/magic/dramatic-moment-tags/': {
     parameters: {
       query?: never;
@@ -16977,78 +16860,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/magic/signatures/': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * @description List available bonuses and set/clear the signature bonus on a Thread.
-     *
-     *     ``list`` runs :class:`SignatureListAction`. ``set``/``clear`` resolve the
-     *     ``Thread`` (scoped to the actor's own threads) and, for ``set``, the
-     *     ``SignatureMotifBonus`` catalog row, then dispatch
-     *     :class:`SignatureSetAction` / :class:`SignatureClearAction`.
-     */
-    get: operations['magic_signatures_retrieve'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/magic/signatures/clear/': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * @description List available bonuses and set/clear the signature bonus on a Thread.
-     *
-     *     ``list`` runs :class:`SignatureListAction`. ``set``/``clear`` resolve the
-     *     ``Thread`` (scoped to the actor's own threads) and, for ``set``, the
-     *     ``SignatureMotifBonus`` catalog row, then dispatch
-     *     :class:`SignatureSetAction` / :class:`SignatureClearAction`.
-     */
-    post: operations['magic_signatures_clear_create'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/magic/signatures/set/': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * @description List available bonuses and set/clear the signature bonus on a Thread.
-     *
-     *     ``list`` runs :class:`SignatureListAction`. ``set``/``clear`` resolve the
-     *     ``Thread`` (scoped to the actor's own threads) and, for ``set``, the
-     *     ``SignatureMotifBonus`` catalog row, then dispatch
-     *     :class:`SignatureSetAction` / :class:`SignatureClearAction`.
-     */
-    post: operations['magic_signatures_set_create'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   '/api/magic/sineating-options/': {
     parameters: {
       query?: never;
@@ -17643,6 +17454,146 @@ export interface paths {
     };
     /** @description Return the Thread Hub summary for the acting character. */
     get: operations['magic_thread_hub_summary_retrieve'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/magic/thread-perks/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * @description A thread's perk screen and the three things a player does on it (#4458).
+     *
+     *     ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``, the
+     *     character's own thread). ``held`` reads every held perk across one character's live threads
+     *     (``?character_sheet=<id>``, owner only). ``buy``, ``refund`` and ``rename`` dispatch the
+     *     thread perk actions, and a refusal is a 400 carrying the error's own line.
+     *
+     *     Neither read is paginated: ``list`` answers one object about one thread, and ``held`` answers
+     *     the whole sheet at once in a constant number of queries. The acting character is the
+     *     ``X-Character-ID`` header's character, else the account's puppet.
+     */
+    get: operations['magic_thread_perks_list'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/magic/thread-perks/{id}/refund/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * @description A thread's perk screen and the three things a player does on it (#4458).
+     *
+     *     ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``, the
+     *     character's own thread). ``held`` reads every held perk across one character's live threads
+     *     (``?character_sheet=<id>``, owner only). ``buy``, ``refund`` and ``rename`` dispatch the
+     *     thread perk actions, and a refusal is a 400 carrying the error's own line.
+     *
+     *     Neither read is paginated: ``list`` answers one object about one thread, and ``held`` answers
+     *     the whole sheet at once in a constant number of queries. The acting character is the
+     *     ``X-Character-ID`` header's character, else the account's puppet.
+     */
+    post: operations['magic_thread_perks_refund_create'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/magic/thread-perks/{id}/rename/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * @description A thread's perk screen and the three things a player does on it (#4458).
+     *
+     *     ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``, the
+     *     character's own thread). ``held`` reads every held perk across one character's live threads
+     *     (``?character_sheet=<id>``, owner only). ``buy``, ``refund`` and ``rename`` dispatch the
+     *     thread perk actions, and a refusal is a 400 carrying the error's own line.
+     *
+     *     Neither read is paginated: ``list`` answers one object about one thread, and ``held`` answers
+     *     the whole sheet at once in a constant number of queries. The acting character is the
+     *     ``X-Character-ID`` header's character, else the account's puppet.
+     */
+    post: operations['magic_thread_perks_rename_create'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/magic/thread-perks/buy/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * @description A thread's perk screen and the three things a player does on it (#4458).
+     *
+     *     ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``, the
+     *     character's own thread). ``held`` reads every held perk across one character's live threads
+     *     (``?character_sheet=<id>``, owner only). ``buy``, ``refund`` and ``rename`` dispatch the
+     *     thread perk actions, and a refusal is a 400 carrying the error's own line.
+     *
+     *     Neither read is paginated: ``list`` answers one object about one thread, and ``held`` answers
+     *     the whole sheet at once in a constant number of queries. The acting character is the
+     *     ``X-Character-ID`` header's character, else the account's puppet.
+     */
+    post: operations['magic_thread_perks_buy_create'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/magic/thread-perks/held/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * @description A thread's perk screen and the three things a player does on it (#4458).
+     *
+     *     ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``, the
+     *     character's own thread). ``held`` reads every held perk across one character's live threads
+     *     (``?character_sheet=<id>``, owner only). ``buy``, ``refund`` and ``rename`` dispatch the
+     *     thread perk actions, and a refusal is a 400 carrying the error's own line.
+     *
+     *     Neither read is paginated: ``list`` answers one object about one thread, and ``held`` answers
+     *     the whole sheet at once in a constant number of queries. The acting character is the
+     *     ``X-Character-ID`` header's character, else the account's puppet.
+     */
+    get: operations['magic_thread_perks_held_list'];
     put?: never;
     post?: never;
     delete?: never;
@@ -30122,6 +30073,35 @@ export interface components {
       readonly soulfray_warning: components['schemas']['SoulfrayWarning'] | null;
     };
     /**
+     * @description One perk a thread is offered: its cost, what stands in the way and any kept text.
+     *
+     *     ``refunded_custom_name`` and ``refunded_custom_description`` are what the player wrote the
+     *     last time this thread held the perk, so buying it again can bring the text back.
+     *     ``blocked_reason`` is the line a buy would refuse with when her Motif lacks the perk's facet
+     *     or the thread is not her primary vow, and empty otherwise. ``effects`` are the perk's effect
+     *     lines.
+     */
+    AvailableThreadPerk: {
+      readonly perk_id: number;
+      readonly staff_name: string;
+      readonly staff_description: string;
+      readonly description_guidance: string;
+      readonly resonance: components['schemas']['PerkTag'] | null;
+      readonly affinity: components['schemas']['PerkTag'] | null;
+      readonly cost: number;
+      readonly can_buy: boolean;
+      readonly blocked_reason: string;
+      readonly effects: string[];
+      readonly points_short: number;
+      readonly resonance_points_needed: number;
+      readonly resonance_points_have: number;
+      /** @description The required perk under the name its holder reads: hers when held, else staff's. */
+      readonly requires_name: string;
+      readonly requires_held: boolean;
+      readonly refunded_custom_name: string;
+      readonly refunded_custom_description: string;
+    };
+    /**
      * @description * `private` - Private
      *     * `clandestine` - Clandestine
      *     * `public` - Public
@@ -31560,10 +31540,10 @@ export interface components {
       readonly slots: components['schemas']['OriginTemplateSlot'][];
     };
     /**
-     * @description One flourish, form or price a CG pick can take (#4099). All text is authored.
+     * @description One perk, form or price a CG pick can take (#4099). All text is authored.
      *
      *     ``consumes`` / ``inflicts`` are a price's real cost (always empty / null for a
-     *     flourish or a form), so a player sees what a price spends before choosing it.
+     *     perk or a form), so a player sees what a price spends before choosing it.
      */
     CGPersonalizationOption: {
       id: number;
@@ -33526,12 +33506,12 @@ export interface components {
        */
       readonly source_description: string;
       /**
-       * @description For a held nudge, which part of the cast offers it: technique, signature or vow
-       *     (``NudgeSource``, #5347). None for a condition that is not waiting for an answer.
+       * @description For a held nudge, which part of the cast offers it: technique, thread perk or vow
+       *     perk (``NudgeSource``, #5347). None for a condition that is not waiting for an answer.
        */
       readonly nudge_source: string | null;
       /**
-       * @description For a held nudge, the signature's or vow perk's name ("" for the technique itself).
+       * @description For a held nudge, the thread perk's or vow perk's name ("" for the technique itself).
        *     None for a condition that is not waiting for an answer (#5347).
        */
       readonly nudge_source_name: string | null;
@@ -34214,17 +34194,6 @@ export interface components {
       thread_id: number;
       unlocked_level: number;
       xp_spent: number;
-    };
-    /** @description Request shape for the player's crossing option pick. */
-    CrossingRespondRequest: {
-      offer_id: number;
-      option_id: number;
-    };
-    /** @description Read serializer for CrossingResult (crossing.py dataclass). */
-    CrossingResult: {
-      option_name: string;
-      effect_kind: string;
-      crossing_level: number;
     };
     /** @description Read serializer for CrossoverInvite records (#2002). */
     CrossoverInvite: {
@@ -37929,6 +37898,13 @@ export interface components {
     HeldPosition: {
       readonly position_id: number;
       readonly holder_names: string[];
+    };
+    /** @description Every held perk on one live thread, for the character sheet's read-only list. */
+    HeldThreadPerks: {
+      readonly thread_id: number;
+      readonly thread_name: string;
+      readonly target_kind: string;
+      readonly owned: components['schemas']['OwnedThreadPerk'][];
     };
     /** @description One entry with its main text, the text telnet ``help`` prints. */
     HelpEntryDetail: {
@@ -43271,6 +43247,30 @@ export interface components {
       readonly owed_favor: number;
     };
     /**
+     * @description One perk a thread holds: staff's text beside the player's own, and whether it works.
+     *
+     *     ``display_name`` and ``display_description`` are her own text, else the text she wrote for
+     *     the perk this one upgrades, else staff's. ``effects`` are the perk's effect lines.
+     */
+    OwnedThreadPerk: {
+      readonly holding_id: number;
+      readonly perk_id: number;
+      readonly staff_name: string;
+      readonly staff_description: string;
+      readonly description_guidance: string;
+      readonly custom_name: string;
+      readonly custom_description: string;
+      readonly display_name: string;
+      readonly display_description: string;
+      readonly resonance: components['schemas']['PerkTag'] | null;
+      readonly affinity: components['schemas']['PerkTag'] | null;
+      readonly effects: string[];
+      readonly points_spent: number;
+      readonly active: boolean;
+      readonly inactive_reason: string;
+      readonly requires_name: string;
+    };
+    /**
      * @description * `PERSONAL` - Personal (Persona-owned home)
      *     * `COVENANT` - Covenant (Organization-owned sacred ground)
      * @enum {string}
@@ -45614,21 +45614,6 @@ export interface components {
        */
       previous?: string | null;
       results: components['schemas']['PendingAudereOffer'][];
-    };
-    PaginatedPendingCrossingOfferList: {
-      /** @example 123 */
-      count: number;
-      /**
-       * Format: uri
-       * @example http://api.example.org/accounts/?page=4
-       */
-      next?: string | null;
-      /**
-       * Format: uri
-       * @example http://api.example.org/accounts/?page=2
-       */
-      previous?: string | null;
-      results: components['schemas']['PendingCrossingOffer'][];
     };
     PaginatedPendingEntryFlourishOfferList: {
       /** @example 123 */
@@ -49659,18 +49644,6 @@ export interface components {
       /** Format: date-time */
       readonly created_at: string;
     };
-    /** @description Serializer for a pending crossing offer + nested options. */
-    PendingCrossingOffer: {
-      readonly id: number;
-      thread: number;
-      /** @description PathStage crossing level (3, 6, 11, 16, 21). */
-      crossing_level: number;
-      /** Format: date-time */
-      readonly created_at: string;
-      readonly target_kind: string;
-      readonly resonance_name: string;
-      readonly options: string;
-    };
     /** @description Player-facing view of a pending entry-flourish offer (#1140). Read-only. */
     PendingEntryFlourishOffer: {
       readonly id: number;
@@ -49759,6 +49732,17 @@ export interface components {
     PendingTreasuredSignoffs: {
       readonly beat_id: number;
       readonly treasured_subject_ids: number[];
+    };
+    /** @description A thread's perk points: earned from its level, spent on held perks, and what is free. */
+    PerkPoints: {
+      readonly earned: number;
+      readonly spent: number;
+      readonly free: number;
+    };
+    /** @description A resonance or an affinity shown as a chip: its id and its name. */
+    PerkTag: {
+      readonly id: number;
+      readonly name: string;
     };
     /**
      * @description * `open` - Open — anyone with a permit
@@ -52008,21 +51992,6 @@ export interface components {
       readonly power_bonus: number;
       /** @description Get effect type IDs, using cached property if available. */
       readonly allowed_effect_type_ids: number[];
-    };
-    /**
-     * @description The Rite of Re-swearing and its costs, for the sheet's dialog (#4940). Read-only.
-     *
-     *     ``ritual_id`` is null while no rite is authored (``unavailable_reason`` says so);
-     *     ``component_ids`` are the carried items that pay the rite's components, to send with
-     *     the perform.
-     */
-    ReswearOptions: {
-      readonly ritual_id: number | null;
-      readonly ap_cost: number;
-      readonly anima_cost: number;
-      readonly components: string[];
-      readonly component_ids: number[];
-      readonly unavailable_reason: string;
     };
     /**
      * @description * `all_equal` - All Equal
@@ -56414,6 +56383,38 @@ export interface components {
       options: components['schemas']['PayerOption'][];
     };
     /**
+     * @description The body of a buy: the thread, the perk and the player's own text for it.
+     *
+     *     The thread and the perk are named by id. The action refuses a thread that is not the
+     *     character's own, and a perk the thread is not offered, with the same line.
+     */
+    ThreadPerkBuyRequest: {
+      /** @default  */
+      custom_name: string;
+      /** @default  */
+      custom_description: string;
+      thread: number;
+      perk: number;
+    };
+    /**
+     * @description One thread's perk screen: its points, the perks it holds and the perks it is offered.
+     *
+     *     ``refund_ap_cost`` is the action points one refund costs; 0 means it costs none.
+     */
+    ThreadPerkList: {
+      readonly points: components['schemas']['PerkPoints'];
+      readonly refund_ap_cost: number;
+      readonly owned: components['schemas']['OwnedThreadPerk'][];
+      readonly available: components['schemas']['AvailableThreadPerk'][];
+    };
+    /** @description The body of a rename: the player's own name and description for a held perk. */
+    ThreadPerkRenameRequest: {
+      /** @default  */
+      custom_name: string;
+      /** @default  */
+      custom_description: string;
+    };
+    /**
      * @description Request serializer for POST /api/magic/thread-pull-preview/.
      *
      *     ``character_sheet_id`` is required and must identify a CharacterSheet the
@@ -57843,38 +57844,6 @@ export interface components {
       readonly name: string;
       readonly position_id: number | null;
       readonly position_name: string | null;
-    };
-    /** @description Every focus pick one primary vow offers its holder, by level (#4929). Read-only. */
-    VowPickCatalog: {
-      readonly membership_id: number;
-      readonly covenant_id: number;
-      readonly covenant: string;
-      readonly vow: string;
-      readonly vow_level: number;
-      readonly vows: string[];
-      readonly levels: components['schemas']['VowPickLevel'][];
-    };
-    /** @description One focus pick in a vow holder's catalog (#4929). Read-only. */
-    VowPickEntry: {
-      readonly id: number;
-      readonly vow: string;
-      readonly name: string;
-      readonly description: string;
-      readonly price: number;
-      readonly effects: string[];
-      readonly limits: string;
-      readonly chosen: boolean;
-      readonly locked_reason: string;
-      readonly choosable: boolean;
-    };
-    /** @description One pick level of a vow holder's catalog: budget, spend, what is left, picks. */
-    VowPickLevel: {
-      readonly level: number;
-      readonly is_open: boolean;
-      readonly budget: number;
-      readonly spent: number;
-      readonly left: number;
-      readonly picks: components['schemas']['VowPickEntry'][];
     };
     /** @description Serializer for Voyage — includes nested participants and invites. */
     Voyage: {
@@ -69289,44 +69258,6 @@ export interface operations {
       };
     };
   };
-  covenants_character_roles_reswear_options_retrieve: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ReswearOptions'];
-        };
-      };
-    };
-  };
-  covenants_character_roles_vow_picks_list: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['VowPickCatalog'][];
-        };
-      };
-    };
-  };
   covenants_covenants_list: {
     parameters: {
       query?: {
@@ -78416,74 +78347,6 @@ export interface operations {
       };
     };
   };
-  magic_crossing_pending_list: {
-    parameters: {
-      query?: {
-        /** @description A page number within the paginated result set. */
-        page?: number;
-        /** @description Number of results to return per page. */
-        page_size?: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['PaginatedPendingCrossingOfferList'];
-        };
-      };
-    };
-  };
-  magic_crossing_pending_retrieve: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: number;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['PendingCrossingOffer'];
-        };
-      };
-    };
-  };
-  magic_crossing_respond_create: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['CrossingRespondRequest'];
-      };
-    };
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['CrossingResult'];
-        };
-      };
-    };
-  };
   magic_dramatic_moment_tags_list: {
     parameters: {
       query?: {
@@ -80357,60 +80220,6 @@ export interface operations {
       };
     };
   };
-  magic_signatures_retrieve: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description No response body */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  magic_signatures_clear_create: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description No response body */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  magic_signatures_set_create: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description No response body */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
   magic_sineating_options_list: {
     parameters: {
       query?: {
@@ -81087,6 +80896,125 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ThreadHubSummary'];
+        };
+      };
+    };
+  };
+  magic_thread_perks_list: {
+    parameters: {
+      query: {
+        thread: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ThreadPerkList'];
+        };
+      };
+    };
+  };
+  magic_thread_perks_refund_create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description A unique integer value identifying this thread. */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            [key: string]: unknown;
+          };
+        };
+      };
+    };
+  };
+  magic_thread_perks_rename_create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description A unique integer value identifying this thread. */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': components['schemas']['ThreadPerkRenameRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            [key: string]: unknown;
+          };
+        };
+      };
+    };
+  };
+  magic_thread_perks_buy_create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ThreadPerkBuyRequest'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            [key: string]: unknown;
+          };
+        };
+      };
+    };
+  };
+  magic_thread_perks_held_list: {
+    parameters: {
+      query: {
+        character_sheet: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HeldThreadPerks'][];
         };
       };
     };

@@ -1,4 +1,4 @@
-"""Vow focus pick prices and the rules a character's choice must pass (#4759 slice 1)."""
+"""Vow focus pick prices, limits, payload rules and the roles a membership offers (#4759)."""
 
 from __future__ import annotations
 
@@ -10,12 +10,10 @@ from evennia.accounts.models import AccountDB
 from world.covenants.constants import FocusPickLimitKind
 from world.covenants.factories import (
     CharacterCovenantRoleFactory,
-    CharacterVowFocusPickFactory,
     CovenantFactory,
     CovenantRoleFactory,
     SubroleCovenantRoleFactory,
     VowAddedEffectFactory,
-    VowFocusPickConfigFactory,
     VowFocusPickFactory,
     VowFocusPickLimitFactory,
     VowFocusPickReductionLimitFactory,
@@ -23,11 +21,11 @@ from world.covenants.factories import (
     VowSituationalPerkSituationFactory,
     VowStatScalingFactory,
 )
-from world.covenants.focus_picks import pick_price
-from world.covenants.models import CharacterVowFocusPick, VowFocusPickLimit
+from world.covenants.focus_picks import choosable_role_ids, pick_price
 from world.covenants.perks.constants import Situation
 from world.magic.constants import TargetKind
 from world.magic.factories import ResonanceFactory, ThreadFactory
+from world.magic.models.perks import ThreadPerkLimit
 from world.mechanics.factories import PropertyFactory
 
 
@@ -39,31 +37,31 @@ class PickPriceTests(TestCase):
         cls.role = CovenantRoleFactory()
 
     def test_value_four_with_no_limit_costs_four(self) -> None:
-        pick = VowFocusPickFactory(covenant_role=self.role, value=4)
+        pick = VowFocusPickFactory(target_covenant_role=self.role, value=4)
         self.assertEqual(pick_price(pick), 4)
 
     def test_value_four_with_a_target_limit_at_five_costs_two(self) -> None:
-        pick = VowFocusPickFactory(covenant_role=self.role, value=4)
-        VowFocusPickLimitFactory(pick=pick, kind=FocusPickLimitKind.TARGET, frequency_tenths=5)
+        pick = VowFocusPickFactory(target_covenant_role=self.role, value=4)
+        VowFocusPickLimitFactory(perk=pick, kind=FocusPickLimitKind.TARGET, frequency_tenths=5)
         self.assertEqual(pick_price(pick), 2)
 
     def test_frequencies_multiply_and_floor(self) -> None:
         # 5 x 0.6 x 0.5 = 1.5, floored to 1.
-        pick = VowFocusPickFactory(covenant_role=self.role, value=5)
-        VowFocusPickLimitFactory(pick=pick, kind=FocusPickLimitKind.TARGET, frequency_tenths=6)
-        VowFocusPickLimitFactory(pick=pick, kind=FocusPickLimitKind.TIMING, frequency_tenths=5)
+        pick = VowFocusPickFactory(target_covenant_role=self.role, value=5)
+        VowFocusPickLimitFactory(perk=pick, kind=FocusPickLimitKind.TARGET, frequency_tenths=6)
+        VowFocusPickLimitFactory(perk=pick, kind=FocusPickLimitKind.TIMING, frequency_tenths=5)
         self.assertEqual(pick_price(pick), 1)
 
     def test_a_cost_limit_takes_its_reduction_off(self) -> None:
-        pick = VowFocusPickFactory(covenant_role=self.role, value=6)
-        VowFocusPickLimitFactory(pick=pick, kind=FocusPickLimitKind.SETTING, frequency_tenths=5)
-        VowFocusPickReductionLimitFactory(pick=pick, kind=FocusPickLimitKind.EXPOSURE, reduction=1)
+        pick = VowFocusPickFactory(target_covenant_role=self.role, value=6)
+        VowFocusPickLimitFactory(perk=pick, kind=FocusPickLimitKind.SETTING, frequency_tenths=5)
+        VowFocusPickReductionLimitFactory(perk=pick, kind=FocusPickLimitKind.EXPOSURE, reduction=1)
         self.assertEqual(pick_price(pick), 2)
 
     def test_price_never_falls_below_one(self) -> None:
-        pick = VowFocusPickFactory(covenant_role=self.role, value=4)
-        VowFocusPickLimitFactory(pick=pick, kind=FocusPickLimitKind.TARGET, frequency_tenths=3)
-        VowFocusPickReductionLimitFactory(pick=pick, reduction=5)
+        pick = VowFocusPickFactory(target_covenant_role=self.role, value=4)
+        VowFocusPickLimitFactory(perk=pick, kind=FocusPickLimitKind.TARGET, frequency_tenths=3)
+        VowFocusPickReductionLimitFactory(perk=pick, reduction=5)
         self.assertEqual(pick_price(pick), 1)
 
 
@@ -75,13 +73,13 @@ class FocusPickLimitCleanTests(TestCase):
         cls.pick = VowFocusPickFactory()
 
     def test_a_reduction_on_a_frequency_limit_is_refused(self) -> None:
-        limit = VowFocusPickLimit(pick=self.pick, kind=FocusPickLimitKind.TARGET, reduction=1)
+        limit = ThreadPerkLimit(perk=self.pick, kind=FocusPickLimitKind.TARGET, reduction=1)
         with self.assertRaises(ValidationError) as caught:
             limit.full_clean()
         self.assertIn("reduction", caught.exception.message_dict)
 
     def test_a_frequency_on_a_cost_limit_is_refused(self) -> None:
-        limit = VowFocusPickLimit(pick=self.pick, kind=FocusPickLimitKind.COST, frequency_tenths=5)
+        limit = ThreadPerkLimit(perk=self.pick, kind=FocusPickLimitKind.COST, frequency_tenths=5)
         with self.assertRaises(ValidationError) as caught:
             limit.full_clean()
         self.assertIn("frequency_tenths", caught.exception.message_dict)
@@ -93,8 +91,8 @@ class PayloadFocusPickRoleTests(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         cls.role = CovenantRoleFactory()
-        cls.other_pick = VowFocusPickFactory(covenant_role=CovenantRoleFactory())
-        cls.own_pick = VowFocusPickFactory(covenant_role=cls.role)
+        cls.other_pick = VowFocusPickFactory(target_covenant_role=CovenantRoleFactory())
+        cls.own_pick = VowFocusPickFactory(target_covenant_role=cls.role)
 
     def test_an_added_effect_with_another_roles_pick_is_refused(self) -> None:
         effect = VowAddedEffectFactory.build(covenant_role=self.role, focus_pick=self.other_pick)
@@ -174,80 +172,20 @@ class PropertySituationTests(TestCase):
         self.assertIn("condition_property", caught.exception.message_dict)
 
 
-class CharacterFocusPickValidationTests(TestCase):
-    """CharacterVowFocusPick.clean() refuses each broken rule, with the reason."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        VowFocusPickConfigFactory(budget_per_level=4)
-        cls.resonance = ResonanceFactory()
-        cls.role = CovenantRoleFactory()
-        cls.covenant = CovenantFactory(covenant_type=cls.role.covenant_type)
-        cls.membership = CharacterCovenantRoleFactory(
-            covenant=cls.covenant, covenant_role=cls.role, engaged=True
-        )
-        # Vow level 10.
-        ThreadFactory(
-            owner=cls.membership.character_sheet,
-            resonance=cls.resonance,
-            target_kind=TargetKind.COVENANT_ROLE,
-            target_covenant_role=cls.role,
-            target_trait=None,
-            level=10,
-        )
-        cls.level_one = VowFocusPickFactory(covenant_role=cls.role, pick_level=10, value=4)
-        cls.second_level_one = VowFocusPickFactory(covenant_role=cls.role, pick_level=10, value=4)
-        cls.level_two = VowFocusPickFactory(covenant_role=cls.role, pick_level=20, value=4)
-        cls.other_vow_pick = VowFocusPickFactory(covenant_role=CovenantRoleFactory(), pick_level=10)
-
-    def _clean(self, pick, membership=None) -> None:
-        CharacterVowFocusPick(character_role=membership or self.membership, pick=pick).full_clean()
-
-    def test_a_level_one_pick_at_vow_level_one_is_accepted(self) -> None:
-        self._clean(self.level_one)
-
-    def test_a_level_two_pick_at_vow_level_one_is_refused(self) -> None:
-        with self.assertRaisesMessage(ValidationError, "level 20 pick"):
-            self._clean(self.level_two)
-
-    def test_a_second_level_one_pick_past_the_budget_is_refused(self) -> None:
-        CharacterVowFocusPickFactory(character_role=self.membership, pick=self.level_one)
-        with self.assertRaisesMessage(ValidationError, "already spent 4 of the 4 points"):
-            self._clean(self.second_level_one)
-
-    def test_two_limited_picks_fit_one_budget(self) -> None:
-        for pick in (self.level_one, self.second_level_one):
-            VowFocusPickLimitFactory(pick=pick, kind=FocusPickLimitKind.TARGET, frequency_tenths=5)
-        CharacterVowFocusPickFactory(character_role=self.membership, pick=self.level_one)
-        self._clean(self.second_level_one)
-
-    def test_a_pick_from_another_vow_is_refused(self) -> None:
-        with self.assertRaisesMessage(ValidationError, "not this character's vow"):
-            self._clean(self.other_vow_pick)
-
-    def test_a_secondary_vow_gets_no_picks(self) -> None:
-        secondary = CharacterCovenantRoleFactory(
-            covenant=CovenantFactory(covenant_type=self.role.covenant_type),
-            covenant_role=self.role,
-            is_secondary=True,
-        )
-        with self.assertRaisesMessage(ValidationError, "secondary vow"):
-            self._clean(self.level_one, membership=secondary)
-
-
 class SubRoleFocusPickTests(TestCase):
-    """A sub-role holder chooses from the anchor vow's catalog and the sub-role's own."""
+    """A sub-role holder is offered the anchor vow's perks and the sub-role's own."""
 
     @classmethod
     def setUpTestData(cls) -> None:
-        VowFocusPickConfigFactory(budget_per_level=8)
         cls.resonance = ResonanceFactory()
         cls.anchor = CovenantRoleFactory()
         cls.sub_role = SubroleCovenantRoleFactory(
             parent_role=cls.anchor, resonance=cls.resonance, unlock_thread_level=10
         )
-        cls.anchor_pick = VowFocusPickFactory(covenant_role=cls.anchor, pick_level=10)
-        cls.sub_role_pick = VowFocusPickFactory(covenant_role=cls.sub_role, pick_level=10)
+        cls.anchor_pick = VowFocusPickFactory(target_covenant_role=cls.anchor, min_thread_level=10)
+        cls.sub_role_pick = VowFocusPickFactory(
+            target_covenant_role=cls.sub_role, min_thread_level=10
+        )
 
     def _membership(self, role):
         membership = CharacterCovenantRoleFactory(
@@ -265,25 +203,27 @@ class SubRoleFocusPickTests(TestCase):
         )
         return membership
 
-    def test_a_sub_role_membership_takes_the_anchor_vows_pick(self) -> None:
+    def test_a_sub_role_membership_is_offered_the_anchor_vows_pick(self) -> None:
         membership = self._membership(self.sub_role)
-        CharacterVowFocusPick(character_role=membership, pick=self.anchor_pick).full_clean()
+        offered = choosable_role_ids(membership)
+        self.assertIn(self.anchor_pick.target_covenant_role_id, offered)
+        self.assertIn(self.sub_role_pick.target_covenant_role_id, offered)
 
-    def test_an_anchor_holder_grown_into_the_sub_role_takes_its_pick(self) -> None:
+    def test_an_anchor_holder_grown_into_the_sub_role_is_offered_its_pick(self) -> None:
         membership = self._membership(self.anchor)
-        CharacterVowFocusPick(character_role=membership, pick=self.sub_role_pick).full_clean()
+        self.assertIn(self.sub_role_pick.target_covenant_role_id, choosable_role_ids(membership))
 
 
 class CovenantRoleAdminFocusPickTests(TestCase):
-    """The CovenantRole page lists the vow's picks with their computed prices."""
+    """The CovenantRole page lists the vow's picks with their computed costs."""
 
     @classmethod
     def setUpTestData(cls) -> None:
         cls.staff = AccountDB.objects.create_superuser("pickstaff", "ps@example.com", "pw-123456")
         cls.role = CovenantRoleFactory(name="Pick Vow")
-        VowFocusPickFactory(covenant_role=cls.role, name="Open Hand", value=4)
-        limited = VowFocusPickFactory(covenant_role=cls.role, name="Held Strike", value=4)
-        VowFocusPickLimitFactory(pick=limited, kind=FocusPickLimitKind.TARGET, frequency_tenths=5)
+        VowFocusPickFactory(target_covenant_role=cls.role, name="Open Hand", value=4)
+        limited = VowFocusPickFactory(target_covenant_role=cls.role, name="Held Strike", value=4)
+        VowFocusPickLimitFactory(perk=limited, kind=FocusPickLimitKind.TARGET, frequency_tenths=5)
 
     def test_change_page_shows_each_pick_and_its_price(self) -> None:
         self.client.force_login(self.staff)
@@ -292,52 +232,5 @@ class CovenantRoleAdminFocusPickTests(TestCase):
         content = response.content.decode()
         self.assertIn("Open Hand", content)
         self.assertIn("Held Strike", content)
-        self.assertInHTML('<td class="field-price"><p>2</p></td>', content)
-        self.assertInHTML('<td class="field-price"><p>4</p></td>', content)
-
-
-class CharacterFocusPickAdminTests(TestCase):
-    """Staff setting a character's pick in the admin see a refused save's reason."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        cls.staff = AccountDB.objects.create_superuser("pickstaff2", "p2@example.com", "pw-123456")
-        VowFocusPickConfigFactory(budget_per_level=4)
-        cls.role = CovenantRoleFactory()
-        cls.membership = CharacterCovenantRoleFactory(
-            covenant=CovenantFactory(covenant_type=cls.role.covenant_type),
-            covenant_role=cls.role,
-            engaged=True,
-        )
-        ThreadFactory(
-            owner=cls.membership.character_sheet,
-            resonance=ResonanceFactory(),
-            target_kind=TargetKind.COVENANT_ROLE,
-            target_covenant_role=cls.role,
-            target_trait=None,
-            level=10,
-        )
-        cls.level_one = VowFocusPickFactory(covenant_role=cls.role, pick_level=10)
-        cls.level_two = VowFocusPickFactory(covenant_role=cls.role, pick_level=20)
-
-    def _post(self, pick):
-        self.client.force_login(self.staff)
-        return self.client.post(
-            reverse("admin:arxii_charactervowfocuspick_add"),
-            {"character_role": str(self.membership.pk), "pick": str(pick.pk)},
-        )
-
-    def test_a_level_two_pick_is_refused_with_the_reason(self) -> None:
-        response = self._post(self.level_two)
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "is a level 20 pick")
-        self.assertFalse(CharacterVowFocusPick.objects.filter(pick=self.level_two).exists())
-
-    def test_a_level_one_pick_saves(self) -> None:
-        response = self._post(self.level_one)
-        self.assertEqual(response.status_code, 302)
-        self.assertTrue(
-            CharacterVowFocusPick.objects.filter(
-                character_role=self.membership, pick=self.level_one
-            ).exists()
-        )
+        self.assertInHTML('<td class="field-cost"><p>2 perk points</p></td>', content)
+        self.assertInHTML('<td class="field-cost"><p>4 perk points</p></td>', content)

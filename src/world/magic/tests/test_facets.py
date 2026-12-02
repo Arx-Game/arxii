@@ -19,7 +19,7 @@ from world.magic.factories import (
     FacetFactory,
     MotifResonanceAssociationFactory,
     MotifResonanceFactory,
-    SignatureMotifBonusFactory,
+    ThreadPerkFactory,
 )
 from world.magic.models import Facet, FacetAlias
 from world.magic.services import facets as svc
@@ -177,7 +177,7 @@ class MergeFacetsTests(TestCase):
         # One of each relation on the loser.
         motif_resonance = MotifResonanceFactory()
         MotifResonanceAssociationFactory(motif_resonance=motif_resonance, facet=self.loser)
-        bonus = SignatureMotifBonusFactory(required_facet=self.loser)
+        bonus = ThreadPerkFactory(required_facet=self.loser)
         template = ItemTemplateFactory()
         template.inherent_facets.add(self.loser)
         item = ItemInstanceFactory()

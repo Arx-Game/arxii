@@ -1707,9 +1707,9 @@ class TestPersonalizationRows(TestCase):
         self.assertTrue(_probe_for("creation-prices").resolve(None).present)
 
     def test_offered_flourish_and_form_are_present(self) -> None:
-        from world.magic.factories import SignatureMotifBonusFactory, TechniqueVariantFactory
+        from world.magic.factories import TechniqueVariantFactory, ThreadPerkFactory
 
-        SignatureMotifBonusFactory(creation_point_cost=2)
+        ThreadPerkFactory(creation_point_cost=2)
         TechniqueVariantFactory(unlock_thread_level=10, creation_point_cost=3)
         self.assertTrue(_probe_for("creation-flourishes").resolve(None).present)
         self.assertTrue(_probe_for("creation-forms").resolve(None).present)
@@ -2612,3 +2612,163 @@ class FavorAwardProbeTests(TestCase):
     def test_the_invocation_check_type_probe_says_intervention_stops_too(self) -> None:
         dep = next(d for d in rc._declarations() if d.key == "favor-invocation-check-type")
         self.assertIn("divine intervention", dep.consequence)
+
+
+class ThreadPerkProbeTests(TestCase):
+    """The two thread perk rows count what a player's screen would use, on both sides (#4458)."""
+
+    @staticmethod
+    def _flagged_names(result: rc.ProbeResult) -> list[str]:
+        return [row.text for row in result.flagged]
+
+    def _nothing(self) -> rc.ProbeResult:
+        return _probe_for("thread-perks-that-do-nothing").resolve(None)
+
+    def _flagged(self, name: str) -> bool:
+        return name in self._flagged_names(self._nothing())
+
+    def test_the_declarations_say_what_a_player_cannot_do(self) -> None:
+        by_key = {dep.key: dep for dep in rc._declarations()}
+        points = by_key["thread-perk-points"]
+        self.assertEqual(points.tier, rc.DependencyTier.REQUIRED)
+        self.assertEqual(
+            points.consequence,
+            "No thread earns perk points, so a player cannot buy any thread perk.",
+        )
+        nothing = by_key["thread-perks-that-do-nothing"]
+        self.assertEqual(nothing.tier, rc.DependencyTier.TUNING)
+        self.assertEqual(
+            nothing.consequence,
+            "A player can buy this perk and gains nothing from it: no condition with an "
+            "effect, vow row or cast payload reaches her.",
+        )
+
+    def test_the_points_lane_with_no_row_is_missing_and_links_to_the_lane(self) -> None:
+        result = _probe_for("thread-perk-points").resolve(None)
+        self.assertFalse(result.present)
+        self.assertIn("lane__exact=thread_perk_points", result.admin_url or "")
+        self.assertEqual(
+            result.detail, "No row of the thread perk points lane gives a thread any points."
+        )
+
+    def test_the_points_lane_with_only_zero_rows_is_missing(self) -> None:
+        from world.checks.constants import ModifierLane
+        from world.checks.modifier_models import ModifierLevelBaseline
+
+        ModifierLevelBaseline.objects.create(
+            lane=ModifierLane.THREAD_PERK_POINTS, level=1, baseline=0
+        )
+        ModifierLevelBaseline.objects.create(lane=ModifierLane.ANIMA_POOL, level=1, baseline=50)
+        self.assertFalse(_probe_for("thread-perk-points").resolve(None).present)
+
+    def test_the_points_lane_with_a_row_giving_points_is_present(self) -> None:
+        from world.checks.constants import ModifierLane
+        from world.checks.modifier_models import ModifierLevelBaseline
+
+        ModifierLevelBaseline.objects.create(
+            lane=ModifierLane.THREAD_PERK_POINTS, level=1, baseline=4
+        )
+        self.assertTrue(_probe_for("thread-perk-points").resolve(None).present)
+
+    def test_a_perk_nothing_reads_is_flagged_with_its_edit_page(self) -> None:
+        from django.urls import reverse
+
+        from world.magic.factories import ThreadPerkFactory
+
+        perk = ThreadPerkFactory(name="Idle perk")
+        result = self._nothing()
+        self.assertFalse(result.present)
+        self.assertEqual(
+            result.flagged[0].url, reverse("admin:arxii_threadperk_change", args=[perk.pk])
+        )
+
+    def test_a_condition_with_no_mechanic_does_not_save_a_perk(self) -> None:
+        from world.magic.factories import ThreadPerkFactory
+
+        ThreadPerkFactory(name="Empty condition", condition_template=ConditionTemplateFactory())
+        self.assertTrue(self._flagged("Empty condition"))
+
+    def test_a_condition_with_a_mechanic_means_the_perk_does_something(self) -> None:
+        from world.magic.factories import ThreadPerkFactory
+
+        template = ConditionTemplateFactory()
+        ConditionCheckModifierFactory(condition=template)
+        ThreadPerkFactory(name="Wired condition", condition_template=template)
+        self.assertFalse(self._flagged("Wired condition"))
+
+    def test_each_vow_row_naming_the_perk_means_it_does_something(self) -> None:
+        from world.covenants.factories import (
+            VowAddedEffectFactory,
+            VowFocusPickFactory,
+            VowSituationalPerkFactory,
+            VowStatScalingFactory,
+        )
+
+        role_less = VowFocusPickFactory(name="Situational only")
+        VowSituationalPerkFactory(covenant_role=None, focus_pick=role_less, name="Bonus")
+        effect = VowFocusPickFactory(name="Effect only")
+        VowAddedEffectFactory(covenant_role=effect.target_covenant_role, focus_pick=effect)
+        scaling = VowFocusPickFactory(name="Scaling only")
+        VowStatScalingFactory(covenant_role=scaling.target_covenant_role, focus_pick=scaling)
+        VowFocusPickFactory(name="Bare vow perk")
+        self.assertEqual(self._flagged_names(self._nothing()), ["Bare vow perk"])
+
+    def test_a_cast_payload_counts_on_a_perk_that_can_sit_on_a_technique_thread(self) -> None:
+        from world.magic.constants import TargetKind
+        from world.magic.factories import (
+            ThreadPerkAppliedConditionFactory,
+            ThreadPerkDamageProfileFactory,
+            ThreadPerkFactory,
+        )
+
+        ThreadPerkFactory(name="Any thread intensity", flat_intensity_delta=2)
+        ThreadPerkFactory(
+            name="Technique line", target_kind=TargetKind.TECHNIQUE, narrative_snippet="Sparks."
+        )
+        ThreadPerkDamageProfileFactory(perk=ThreadPerkFactory(name="Any thread damage"))
+        ThreadPerkAppliedConditionFactory(
+            perk=ThreadPerkFactory(name="Technique condition", target_kind=TargetKind.TECHNIQUE)
+        )
+        self.assertTrue(self._nothing().present)
+
+    def test_a_cast_payload_on_a_perk_that_never_sits_on_a_technique_thread_does_not_count(
+        self,
+    ) -> None:
+        from world.covenants.factories import VowFocusPickFactory
+        from world.magic.constants import TargetKind
+        from world.magic.factories import (
+            ThreadPerkAppliedConditionFactory,
+            ThreadPerkDamageProfileFactory,
+            ThreadPerkFactory,
+        )
+
+        VowFocusPickFactory(name="Vow intensity", flat_intensity_delta=3)
+        ThreadPerkFactory(name="Trait line", target_kind=TargetKind.TRAIT, narrative_snippet="Hm.")
+        ThreadPerkDamageProfileFactory(
+            perk=ThreadPerkFactory(name="Facet damage", target_kind=TargetKind.FACET)
+        )
+        ThreadPerkAppliedConditionFactory(
+            perk=ThreadPerkFactory(name="Gift condition", target_kind=TargetKind.GIFT)
+        )
+        self.assertEqual(
+            sorted(self._flagged_names(self._nothing())),
+            ["Facet damage", "Gift condition", "Trait line", "Vow intensity"],
+        )
+
+    def test_the_reads_do_not_grow_with_the_number_of_perks(self) -> None:
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        from world.magic.factories import ThreadPerkFactory
+
+        def reads() -> int:
+            with CaptureQueriesContext(connection) as queries:
+                self._nothing()
+            return len(queries)
+
+        template = ConditionTemplateFactory()
+        ThreadPerkFactory(condition_template=template)
+        one = reads()
+        for _ in range(4):
+            ThreadPerkFactory(condition_template=ConditionTemplateFactory())
+        self.assertEqual(reads(), one)

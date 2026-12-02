@@ -154,10 +154,38 @@ export interface ImbueResponse {
    * NONE | XP_LOCK | ANCHOR_CAP | LEVEL_CAP | INSUFFICIENT_BUCKET
    */
   blocked_by?: string;
-  /** Vow pick levels this imbue of a vow thread opened (#4929); empty for any other. */
-  opened_pick_levels?: number[];
-  /** Each opened pick level and the points it gives, drawn "Vow level 2: **4 pts** of new picks". */
-  new_picks?: { level: number; points: number }[];
+  /** True when the thread's new level opened a perk the old level did not (#4458). */
+  new_perks_open?: boolean;
+}
+
+// ---------------------------------------------------------------------------
+// Thread perks (#4458)
+//
+// GET /api/magic/thread-perks/?thread=<id> answers one object (not paginated);
+// GET .../held/?character_sheet=<id> answers one group per live thread; buy, refund
+// and rename answer `{ detail, ...ids }` on success and `{ detail }` on a refusal.
+// ---------------------------------------------------------------------------
+
+export type ThreadPerkList = components['schemas']['ThreadPerkList'];
+export type PerkPoints = components['schemas']['PerkPoints'];
+export type PerkTag = components['schemas']['PerkTag'];
+export type OwnedThreadPerk = components['schemas']['OwnedThreadPerk'];
+export type AvailableThreadPerk = components['schemas']['AvailableThreadPerk'];
+export type HeldThreadPerks = components['schemas']['HeldThreadPerks'];
+export type BuyThreadPerkRequest = components['schemas']['ThreadPerkBuyRequest'];
+export type RenameThreadPerkRequest = components['schemas']['ThreadPerkRenameRequest'];
+
+/** The success body of buy, refund and rename (the endpoints answer a plain dict). */
+export interface ThreadPerkResult {
+  /** The action's line, for example "Bought Quicksilver Veins." */
+  detail: string;
+  holding_id: number;
+  perk_id: number;
+  thread_id: number;
+  /** Buy only: the points the thread paid. */
+  points_spent?: number;
+  /** Refund only: the points that came back. */
+  points_returned?: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -680,12 +708,16 @@ export interface TechniqueForm {
 }
 
 /**
- * The signature flourish riding whichever form is chosen. Additive, never a
- * sibling form (ADR-0072), so render it as a delta beside the list rather than
- * as another row in it.
+ * One active thread perk held on a technique's thread (#4458). Additive, never
+ * a sibling form (ADR-0072), so render it beside the form list rather than as
+ * another row in it. The staff name and description always travel with the
+ * player's own; a blank custom field means the player wrote nothing.
  */
-export interface TechniqueSignature {
+export interface TechniquePerk {
   name: string;
+  description: string;
+  custom_name: string;
+  custom_description: string;
   narrative_snippet: string;
   intensity_delta: number;
 }
@@ -708,8 +740,8 @@ export interface TechniquePrice {
   inflicts: string | null;
 }
 
-/** The next flourish weaving a technique's thread will unlock (#4099). */
-export interface TechniqueNextSignature {
+/** The next perk a technique's thread will reach (#4099, #4458). */
+export interface TechniqueNextPerk {
   name: string;
   min_level: number;
   thread_level: number;

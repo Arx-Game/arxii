@@ -1,4 +1,4 @@
-"""A payload row on a focus pick applies only to holders who chose it (#4806, slice 2 of #4759).
+"""A payload row on a focus pick applies only to holders whose thread holds it (#4806, #4458).
 
 The cast seam is covered end to end in
 ``integration_tests.test_vow_focus_picks_in_combat_journeys``. These tests cover
@@ -19,7 +19,6 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.covenants.added_effects import vow_added_effects_on_technique
 from world.covenants.constants import CovenantType
 from world.covenants.factories import (
-    CharacterVowFocusPickFactory,
     CovenantFactory,
     CovenantRoleFactory,
     VowAddedEffectFactory,
@@ -31,8 +30,13 @@ from world.covenants.factories import (
 from world.covenants.focus_picks import chosen_pick_ids_by_holder
 from world.covenants.perks.constants import PerkBeneficiary, PerkEffectKind
 from world.covenants.perks.services import applicable_perks
-from world.magic.constants import TechniqueFunction
-from world.magic.factories import TechniqueFactory, TechniqueFunctionTagFactory
+from world.magic.constants import TargetKind, TechniqueFunction
+from world.magic.factories import (
+    TechniqueFactory,
+    TechniqueFunctionTagFactory,
+    ThreadPerkHoldingFactory,
+)
+from world.magic.models import Thread
 from world.mechanics.constants import MANEUVER_EFFECT_CATEGORY_NAME, ManeuverEffectKey
 from world.mechanics.effect_targets import effect_value
 from world.mechanics.factories import ModifierCategoryFactory, ModifierTargetFactory
@@ -42,19 +46,24 @@ from world.mechanics.services import vow_stat_scaling_bonus
 
 
 class FocusPickFilterBase(TestCase):
-    """Two holders of one vow at thread level 20; only the chooser chose the pick."""
+    """Two holders of one vow at thread level 20; only the chooser's thread holds the pick."""
 
     def setUp(self) -> None:
         self.covenant = CovenantFactory(covenant_type=CovenantType.DURANCE)
         self.vow = CovenantRoleFactory(covenant_type=CovenantType.DURANCE)
-        self.pick = VowFocusPickFactory(covenant_role=self.vow, name="Steady Shield")
+        self.pick = VowFocusPickFactory(target_covenant_role=self.vow, name="Steady Shield")
         self.chooser = CharacterSheetFactory()
         self.other = CharacterSheetFactory()
-        chooser_vow = engage_vow_with_thread(
-            self.chooser, self.vow, covenant=self.covenant, thread_level=20
-        )
+        engage_vow_with_thread(self.chooser, self.vow, covenant=self.covenant, thread_level=20)
         engage_vow_with_thread(self.other, self.vow, covenant=self.covenant, thread_level=20)
-        CharacterVowFocusPickFactory(character_role=chooser_vow, pick=self.pick)
+        self.holding = ThreadPerkHoldingFactory(
+            thread=Thread.objects.get(
+                owner=self.chooser,
+                target_kind=TargetKind.COVENANT_ROLE,
+                target_covenant_role=self.vow,
+            ),
+            perk=self.pick,
+        )
 
 
 class ChosenPickIdsTests(FocusPickFilterBase):
@@ -63,10 +72,9 @@ class ChosenPickIdsTests(FocusPickFilterBase):
             chosen = chosen_pick_ids_by_holder({self.chooser.pk, self.other.pk})
         self.assertEqual(chosen, {self.chooser.pk: {self.pick.pk}})
 
-    def test_a_pick_on_a_vow_the_holder_left_does_not_count(self) -> None:
-        membership = self.chooser.character.covenant_roles.active_memberships[0]
-        membership.left_at = membership.joined_at
-        membership.save()
+    def test_a_refunded_pick_does_not_count(self) -> None:
+        self.holding.refunded_at = self.holding.acquired_at
+        self.holding.save()
         self.assertEqual(chosen_pick_ids_by_holder({self.chooser.pk}), {})
 
 

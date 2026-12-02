@@ -139,29 +139,31 @@ extending `base_site.html` asks for it itself (#3667), and `widgets.css` with it
         </div>
 
         <div class="module" id="picks-module">
-          <h2>Focus picks
-            <span class="vb-chips"><span class="vb-chip">budget {{ budget }} per level</span></span>
-          </h2>
+          <h2>Vow perks</h2>
           {{ picks.management_form }}
           {% if picks.non_form_errors %}<p class="errornote">{{ picks.non_form_errors }}</p>{% endif %}
           <div class="vb-pick-head">
             <span>Level</span><span>Pick</span><span>Value</span><span>Limits</span>
-            <span>Price</span><span>Payload</span><span>Held by</span>
+            <span>Cost</span><span>Payload</span><span>Held by</span>
           </div>
+          <div id="picks-sections">
           {% for section in level_sections %}
-          <div class="vb-level">Level {{ section.level }}</div>
-          <div id="picks-level-{{ section.level }}">
-            {% for entry in section.entries %}
-              {% include "admin/vow_builder/_pick.html" %}
-            {% empty %}
-            <p class="help" data-empty-level>No picks at this level.</p>
-            {% endfor %}
+          <div data-level-section data-level="{{ section.level }}">
+            <div class="vb-level">Level {{ section.level }}</div>
+            <div id="picks-level-{{ section.level }}">
+              {% for entry in section.entries %}
+                {% include "admin/vow_builder/_pick.html" %}
+              {% empty %}
+              <p class="help" data-empty-level>No perks at this level.</p>
+              {% endfor %}
+            </div>
           </div>
           {% endfor %}
+          </div>
           <template id="empty-pick-template">
             <details class="vb-pick" data-pick-row open>
               <summary class="vb-pick-summary">
-                <span></span><span class="vb-pick-name"><b>New pick</b></span>
+                <span></span><span class="vb-pick-name"><b>New perk</b></span>
                 <span data-pick-value></span><span>none</span>
                 <span class="vb-price" data-pick-price data-stored-price=""></span>
                 <span></span><span></span>
@@ -170,8 +172,8 @@ extending `base_site.html` asks for it itself (#3667), and `widgets.css` with it
                 {% for hidden in picks.empty_form.hidden_fields %}{{ hidden }}{% endfor %}
                 <table class="tuning-table vb-table">
                   <tbody>
-                    <tr><th scope="row">{{ picks.empty_form.pick_level.label_tag }}</th>
-                      <td>{{ picks.empty_form.pick_level }}</td>
+                    <tr><th scope="row">{{ picks.empty_form.min_thread_level.label_tag }}</th>
+                      <td>{{ picks.empty_form.min_thread_level }}</td>
                       <th scope="row">{{ picks.empty_form.value.label_tag }}</th>
                       <td>{{ picks.empty_form.value }}</td></tr>
                     <tr><th scope="row">{{ picks.empty_form.name.label_tag }}</th>
@@ -180,15 +182,19 @@ extending `base_site.html` asks for it itself (#3667), and `widgets.css` with it
                       <td colspan="3">{{ picks.empty_form.description }}</td></tr>
                   </tbody>
                 </table>
-                <p class="help">Save the pick first to add limits and payload rows.</p>
+                <p class="help">Save the perk first to add limits and payload rows.</p>
               </div>
             </details>
           </template>
           <div class="vb-addrow">
-            {% for section in level_sections %}
-            <button type="button" class="button" data-add-pick data-level="{{ section.level }}"
-                    data-prefix="{{ picks.prefix }}">+ Add pick at level {{ section.level }}</button>
+            {% for level in quick_add_levels %}
+            <button type="button" class="button" data-add-pick data-level="{{ level }}"
+                    data-prefix="{{ picks.prefix }}">+ Add perk at level {{ level }}</button>
             {% endfor %}
+            <label for="add-pick-other-level">Another level</label>
+            <input type="number" min="1" id="add-pick-other-level" class="vb-level-input">
+            <button type="button" class="button" id="add-pick-other" data-add-pick
+                    data-prefix="{{ picks.prefix }}">+ Add perk at that level</button>
           </div>
         </div>
 
@@ -205,7 +211,7 @@ extending `base_site.html` asks for it itself (#3667), and `widgets.css` with it
             <ul>
               {% for line in change.holders %}
               <li><a href="{{ line.impact.picks_url }}">{{ line.impact.holder_name }}</a>
-                {% if line.impact.over %}<span class="vb-over">{{ line.text }}</span>{% else %}{{ line.text }}{% endif %}</li>
+                {{ line.text }}</li>
               {% endfor %}
             </ul>
           </div>
@@ -313,15 +319,46 @@ extending `base_site.html` asks for it itself (#3667), and `widgets.css` with it
     });
   });
 
+  // A perk may sit at any thread level. The level's section is made when the first perk
+  // goes into it, placed in numeric order among the sections already on the page.
+  function levelContainer(level) {
+    var existing = document.getElementById("picks-level-" + level);
+    if (existing) { return existing; }
+    var section = document.createElement("div");
+    section.dataset.levelSection = "";
+    section.dataset.level = level;
+    var heading = document.createElement("div");
+    heading.className = "vb-level";
+    heading.textContent = "Level " + level;
+    var container = document.createElement("div");
+    container.id = "picks-level-" + level;
+    section.appendChild(heading);
+    section.appendChild(container);
+    var holder = document.getElementById("picks-sections");
+    var later = null;
+    holder.querySelectorAll("[data-level-section]").forEach(function (other) {
+      if (later === null && parseInt(other.dataset.level, 10) > parseInt(level, 10)) {
+        later = other;
+      }
+    });
+    if (later) { later.before(section); } else { holder.append(section); }
+    return container;
+  }
+
   document.querySelectorAll("[data-add-pick]").forEach(function (button) {
     button.dataset.template = "empty-pick-template";
     button.addEventListener("click", function () {
       var level = button.dataset.level;
-      var container = document.getElementById("picks-level-" + level);
+      if (button.id === "add-pick-other") {
+        var typed = parseInt(document.getElementById("add-pick-other-level").value, 10);
+        if (Number.isNaN(typed) || typed < 1) { return; }
+        level = String(typed);
+      }
+      var container = levelContainer(level);
       var empty = container.querySelector("[data-empty-level]");
       if (empty) { empty.remove(); }
       var row = cloneInto(button, "picks-level-" + level);
-      var levelInput = row.querySelector('[name$="-pick_level"]');
+      var levelInput = row.querySelector('[name$="-min_thread_level"]');
       if (levelInput) { levelInput.value = level; }
     });
   });

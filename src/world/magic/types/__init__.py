@@ -12,6 +12,7 @@ Submodules:
 - ``kindling``    — KindlingAct, KindlingEvidence, KindledResonance (#5124)
 - ``drift``       — QualifyingComponent: an item counting toward a drift-correction offering (#4733)
 - ``magic_skills`` — CastCheck: a cast's check type plus its skill terms (#4450)
+- ``perks``       — PerkPoints and OpenPerk: a thread's perk points and open perk list (#4458)
 - ``pull``        — resonance-pull action context and resolved / preview results
 - ``ultimates``   — Audere ultimate reveal cards/groups and owner-facing state (#4098)
 """
@@ -37,6 +38,7 @@ from world.magic.types.kindling import (
     PendingReach,
 )
 from world.magic.types.magic_skills import CastCheck
+from world.magic.types.perks import OpenPerk, PerkPoints
 from world.magic.types.pull import (
     PayerOption,
     PullActionContext,
@@ -97,10 +99,12 @@ __all__ = [
     "KindlingAct",
     "KindlingEvidence",
     "MishapResult",
+    "OpenPerk",
     "PayerOption",
     "PendingAlterationResult",
     "PendingAlterationTierReduction",
     "PendingReach",
+    "PerkPoints",
     "PullActionContext",
     "PullPreviewResult",
     "QualifyingComponent",

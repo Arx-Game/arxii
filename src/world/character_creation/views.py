@@ -606,7 +606,7 @@ class CGGiftOptionViewSet(viewsets.ReadOnlyModelViewSet):
     Empty list until the draft has both a selected tradition and a selected path.
     Delegates availability resolution to ``world.magic.services.cg_catalog
     .get_gift_options`` — a gift with zero combined (path pool ∪ tradition
-    signature) techniques for this path is excluded.
+    grant) techniques for this path is excluded.
     """
 
     serializer_class = CGGiftOptionSerializer
@@ -723,7 +723,7 @@ class CGCombatStyleOptionViewSet(viewsets.ReadOnlyModelViewSet):
 
 class CGTechniqueOptionViewSet(viewsets.ReadOnlyModelViewSet):
     """
-    List technique options (pool U signature) for a draft's (path, gift, tradition)
+    List technique options (pool U tradition grant) for a draft's (path, gift, tradition)
     pick during CG (#2426).
 
     Query params:

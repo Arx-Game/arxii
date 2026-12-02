@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from world.magic.models.threads import ThreadResonance
+from world.magic.services.perks import sync_thread_perks
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -36,6 +37,9 @@ def refresh_leading_resonance(thread: Thread) -> Resonance:
     if thread.resonance_id != leading.resonance_id:
         thread.resonance = leading.resonance
         thread.save(update_fields=["resonance", "updated_at"])
+    # A leading resonance that moved changes each perk's resonance points; one query when the
+    # character holds no perk (#4458).
+    sync_thread_perks(thread.owner)
     return leading.resonance
 
 

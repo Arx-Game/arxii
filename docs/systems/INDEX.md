@@ -410,25 +410,37 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     `UnbindMotifFacetAction`. Telnet: `motif bindfacet|unbindfacet <facet>=<resonance>`.
     Web: `MotifStyleViewSet` `bind-facet/` / `unbind-facet/`; admin facet inline on
     `MotifResonanceAdmin`. CG: `draft_data.selected_gift_facet_ids` opens facet-gated
-    flourishes in `creation_personalization_options(facet_ids=)`. See
+    perks in `creation_personalization_options(facet_ids=)`. See
     `docs/systems/magic.md`.
-  - **Signature Motif Bonus (ADR-0072 — #1582):** `SignatureMotifBonus` (staff-authored
-    catalog; `required_facet` FK, `required_resonance` FK, `flat_intensity_delta`,
-    `narrative_snippet`; `qualifies_for(character_sheet)` gate predicate),
-    `SignatureMotifBonusDamageProfile` /
-    `SignatureMotifBonusAppliedCondition` (payload children inheriting the abstract bases;
-    the capability-grant sibling was stripped per ADR-0248).
-    `Thread.signature_bonus` (nullable FK, TECHNIQUE-kind only). Selection service
-    (`services/signature.py`): `available_signature_bonuses`, `set_signature_bonus`,
-    `clear_signature_bonus`, `signature_bonus_for`. Cast wiring
-    (`services/signature_effects.py`): `signature_intensity_delta` + `apply_signature_bonus_conditions`
-    (uses shared `apply_technique_conditions` seam) + (#1728) `signature_damage_profiles`
-    (combat `_apply_damage` fold) + `resolve_signature_snippet` (shared non-combat/combat
-    cosmetic narration). Narration: `signature_clause` in `narration.py`. Actions:
-    `SignatureSetAction` / `SignatureClearAction` / `SignatureListAction` (REGISTRY).
-    Telnet: `CmdSignature` (`commands/signature.py`, key `"signature"`). Web (#1728):
-    `SignatureViewSet` (`views_signature.py`, routes under `/api/magic/signatures/`).
-    E2E: `test_signature_motif_e2e.py`.
+  - **Thread perks (ADR-4458, #4458) [BUILT & WIRED]:** one staff-authored catalog, `ThreadPerk`
+    (`models/perks.py`; the vow pick table renamed and widened; `name` unique, `target_kind`
+    plus seven nullable target FKs, `target_relationship_type` / `former_relationship_type`,
+    `soul_tether_role`, `trait_type`, `resonance` / `affinity`, `min_thread_level`,
+    `required_resonance_points`, `required_facet`, `value`, `requires`, `condition_template`,
+    `flat_intensity_delta`, `narrative_snippet`, `creation_point_cost`), `ThreadPerkLimit`,
+    `ThreadPerkConfig` (`refund_ap_cost`), `ThreadPerkHolding` (`held()` leaves refunded rows
+    out; `points_spent`, `custom_name`, `custom_description`), `ThreadPerkDamageProfile` /
+    `ThreadPerkAppliedCondition` (the cast payload). It replaces the vow pick budget and the
+    Rite of Re-swearing, the signature bonus (`SignatureMotifBonus`, `Thread.signature_bonus`)
+    and the crossing option offer (`CrossingOption`, `CrossingChoice`, `PendingCrossingOffer`);
+    `VowFocusPick` is a proxy over the perks made for a vow. Points:
+    `ModifierLane.THREAD_PERK_POINTS` read by `level_baseline` (the one lane with a row at
+    level 0). Service module `services/perks.py`: `perks_open_to`, `buy_thread_perk`,
+    `refund_thread_perk`, `rename_thread_perk`, `grant_creation_perk`, `sync_thread_perks`
+    (the only writer of perk conditions), `perk_points`, `resonance_points`,
+    `active_perk_holdings`, `thread_perk_listing`, `held_perks_for_sheet`. Cast wiring
+    (`services/perk_casts.py`): `perk_intensity_delta`, `apply_perk_conditions` (shared
+    `apply_technique_conditions` seam), `perk_damage_profiles`, `resolve_perk_snippet`.
+    Effect lines: `services/perk_effects.py` `perk_effect_lines`. Requirements: a fifth unlock
+    target `thread_perk`, `check_requirements_for_thread_perk`. Actions: `buy_thread_perk` /
+    `refund_thread_perk` / `rename_thread_perk` (`actions/definitions/thread_perks.py`).
+    Web: `ThreadPerkViewSet` (`/api/magic/thread-perks/`: list by thread, `held/`, `buy/`,
+    `<id>/refund/`, `<id>/rename/`); `ThreadPerksPanel` on the thread page and `HeldPerksList`
+    on the sheet. Telnet: `threads perks <thread>`, `threads perk buy|refund|rename`. Admin:
+    `ThreadPerkAdmin`, `ThreadPerkConfigAdmin` (shared form in `perk_admin_shared.py`).
+    Required content: `thread-perk-points`, `thread-perks-that-do-nothing`. Crossing beats
+    (ADR-0094) stay and point to `threads perks <thread>`. See `docs/systems/magic.md`
+    "Thread perks".
   - **Specialization engine (ADR-0055 — #1578):** `AbstractSpecializedVariant`
     (shared abstract base — the "one specialization engine"), `TechniqueVariant`
     (concrete — resonance-specialized form of a parent `Technique`, `unlock_thread_level`≥30, a stored thread level since #5091);
@@ -620,8 +632,8 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     returns the base form, each unlocked `TechniqueVariant` (at most one per GIFT
     thread resonance — `matching_variant` shadows lower tiers), and the next
     locked form per resonance as a visible goal.
-    `technique_signature_payload` returns the signature flourish beside it, never
-    inside it (ADR-0072). Every entry is derived by **calling
+    `technique_perks_by_technique` returns the active thread perks beside it, never
+    inside it (ADR-0072; it replaced `technique_signature_payload`, #4458). Every entry is derived by **calling
     `resolve_specialized_variant`**, never by re-implementing its selection rule;
     the `is_default` marker comes from the `preferred_resonance=None` call, the
     path that folds in the active alt-self resonance override.
@@ -631,7 +643,7 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     `invalidate_variant_payload_caches`). Serialized by
     `TechniqueFormSerializer`; embedded as `forms` on `CastableTechniqueSerializer`
     (unlocked only — the scene shows what you can work now) and on `TechniqueEntry`
-    via `_build_magic_gifts` (the full catalogue plus `signature`).
+    via `_build_magic_gifts` (the full catalogue plus `perks` and `next_perk`).
     `preferred_resonance_id` on the cast request is the web counterpart to
     telnet's `cast <tech> variant=<resonance>` (#1619); before #2901 the web had
     `use_base_form` alone and could not reach a specialized form at all.
@@ -901,7 +913,7 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     and `docs/systems/character_creation.md` for the CG stage/endpoint detail.
   - **Technique personalization at creation (#4099, ADR-4099) [BUILT & WIRED]:** CG's
     Gift stage offers, per chosen technique, a free name/description plus a priced
-    flourish (`SignatureMotifBonus`), early form (`TechniqueVariant`), and price
+    perk (`ThreadPerk` with a `creation_point_cost`), early form (`TechniqueVariant`), and price
     (`Restriction`, `kind=PRICE`) whenever staff set that row's `creation_point_cost`.
     A price may consume carried items (`PriceComponentRequirement`) and inflict a
     condition (`Restriction.inflicted_condition`) on each cast that pays it;
@@ -909,12 +921,12 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     once in `use_technique`, is the one decision, and a caster lacking a component casts
     without the price. Picks live on `CharacterTechnique` (the hold), never the catalog, and are written at
     finalize by `apply_creation_personalizations`
-    (`world/magic/services/creation_personalization.py`); the flourish pick also weaves a
+    (`world/magic/services/creation_personalization.py`); the perk pick (draft key `perk_id`) writes a holding at no perk points and also weaves a
     TECHNIQUE thread up to `CREATION_PERSONALIZATION_MAX_LEVEL` (10, a new character's level cap in stored thread
     levels, #4585/#5091) via
     `weave_creation_technique_thread`, so creation never skips a crossing. The old hard
-    level-30 floor on signing is gone; `SignatureMotifBonus.min_crossing_level` is the only
-    gate, so flourishes keep unlocking in play as the thread is imbued. Endpoint: `GET
+    level-30 floor on signing is gone; `ThreadPerk.min_thread_level` is the only
+    gate, so perks keep opening in play as the thread is imbued. Endpoint: `GET
     drafts/{id}/personalization-options/`. Supersedes part of ADR-0136 ("personalization
     starts at level 3"). See `docs/systems/magic.md`'s "Technique personalization"
     section and `docs/systems/character_creation.md`'s Magic API section.
@@ -3354,10 +3366,11 @@ XP, kudos, development points, and unlock system. Contains the most explicit pre
   - `CodexKnowledgeRequirement` — checks `CharacterCodexKnowledge` at `KNOWN` status for a specific `CodexEntry`; gates Path selection behind codex knowledge (#2603)
   - `GiftHeldRequirement` (#4097): holds a gift; named is lineage-aware, blank means any held gift
   - `TechniqueKnownRequirement` (#4097): already knows a specific technique; the row `world.magic.services.technique_prerequisites.prerequisite_technique_ids` walks to build the thread-carry closure (see `docs/systems/magic.md`'s "Thread Carry" section)
-  - **Technique learning gate (#4097):** `AbstractUnlockRequirement` grew a fourth polymorphic target, `technique`, so any requirement type can gate learning a `Technique` directly (not just a class-level/thread-crossing/path unlock); `LegendRequirement`/`ItemRequirement` reject it. `concrete_requirement_types()` (below) replaced a hand-maintained requirement-type list with discovery over `apps.get_models()`, so a new type is picked up the moment its model is defined
+  - **Technique learning gate (#4097):** `AbstractUnlockRequirement` grew a fourth polymorphic target, `technique`, so any requirement type can gate learning a `Technique` directly (not just a class-level/thread-crossing/path unlock); `LegendRequirement`/`ItemRequirement` reject it. A fifth target, `thread_perk` (#4458), gates buying a thread perk (`check_requirements_for_thread_perk`; every kind accepts it, and `exclude_unmet_requirements(character, candidates, target_field)` is the batched filter). `concrete_requirement_types()` (below) replaced a hand-maintained requirement-type list with discovery over `apps.get_models()`, so a new type is picked up the moment its model is defined
 - **Key Functions:**
   - `check_requirements_for_unlock(character, unlock) -> tuple[bool, list[str]]`
   - `check_requirements_for_technique(character, technique) -> tuple[bool, list[str]]` (#4097): the technique-learning-gate checker; called by `world.magic.services.gift_acquisition.charge_and_learn`, which raises `TechniqueRequirementsNotMet` on failure
+  - `check_requirements_for_thread_perk(character, perk) -> tuple[bool, list[str]]` (#4458): the thread-perk-buying-gate checker; called by `world.magic.services.perks.buy_thread_perk`, which raises `PerkRequirementsUnmet` on failure
   - `concrete_requirement_types() -> list[type[AbstractUnlockRequirement]]` (#4097): every concrete requirement subclass, discovered rather than hand-listed; shared by every `_check_requirements` caller
   - `get_available_unlocks_for_character(character) -> AvailableUnlocks`
   - `ExperiencePointsData.can_spend(amount) -> bool`
@@ -3627,7 +3640,7 @@ services on a live sheet (`sheet_writers.py`, #4221), shared with staff edit mod
   the builder both call (`whisper_lines`, `planned_introductions`, `starting_locked_xp`,
   `origin_story_state_for`, `magic_writer.creation_affinity_base` / `creation_seed_amounts`,
   and outside the app `starting_grant_for`, `item_grants_for`, `starting_languages`,
-  `species_gift_grants`, `creation_technique_forms`, `creation_next_signature`,
+  `species_gift_grants`, `creation_technique_forms`, `creation_next_perk`,
   `glimpse_nudged_shares`, `rounded_aura_shares`). `tests/test_waiting_sheet_parity.py`
   approves a full draft and compares the two sheets key by key. The page is
   `/characters/create/sheet` (`WaitingSheetPage.tsx`), linked "Review Sheet" from the Review
@@ -8579,11 +8592,14 @@ weights, speed_rank, Thread pulls). `CovenantRank` = administrative authority
     (labelled "Mitigation" since #4759) / `EVASION`/`BARRIER`, how a character
     defends (read through `CombatStyle.defense_style`). Code-defined vocabulary (Layer 4's situational perks, #2536, key on these
     labels).
-  - **Vow focus picks and combat styles (#4759 slice 1, ADR-4759) [BUILT, NOT WIRED]:**
-    `VowFocusPick` (NK `(covenant_role, name)`, `pick_level` 10/20/30 (`VOW_FOCUS_PICK_LEVELS`, #5091), `value`),
-    `VowFocusPickLimit` (NK `(pick, kind)`, `FocusPickLimitKind`, `frequency_tenths`,
-    `reduction`), `VowFocusPickConfig` (singleton, `budget_per_level`),
-    `CharacterVowFocusPick` (`character_role` x `pick`, play state) and `CombatStyle`
+  - **Vow focus picks and combat styles (#4759 slice 1, ADR-4759) [BUILT & WIRED]:**
+    `VowFocusPick` is now a proxy over `ThreadPerk` for the covenant role kind (#4458, ADR-4458;
+    NK `name`, `min_thread_level` any level, `value`; it was a table of its own with `pick_level`
+    10/20/30), with `ThreadPerkLimit` (NK `(perk, kind)`, `FocusPickLimitKind`,
+    `frequency_tenths`, `reduction`) and `ThreadPerkConfig` (singleton, `refund_ap_cost`)
+    instead of `VowFocusPickLimit` and `VowFocusPickConfig` (`budget_per_level` was
+    dropped), and a held pick is a `ThreadPerkHolding` on her vow thread instead of
+    `CharacterVowFocusPick`. `CombatStyle`
     (NK `name`, `defense_style`, `armor_share_tenths`; `CharacterSheet.combat_style`;
     since #4884 `skill`, `hit_stat`, `taught_by`, `compatible_roles` and
     `CombatStyleGear` (NK `(style, gear_archetype)`)). `world.covenants.style_fit`
@@ -8596,22 +8612,23 @@ weights, speed_rank, Thread pulls). `CovenantRank` = administrative authority
     `SphinxVerdict.style` (`SphinxStyleLine`, `style_fit.style_lists_vow`) says whether it
     suits a vow [BUILT & WIRED].
     Nullable `focus_pick` on `VowAddedEffect` / `VowSituationalPerk` /
-    `VowStatScaling`. `SituationRequirementMixin.condition_property` (FK
+    `VowStatScaling`; `VowSituationalPerk.covenant_role` is nullable (#4458: a row with no role
+    belongs to its pick alone). `SituationRequirementMixin.condition_property` (FK
     `Property`) and Situations `TARGET_HAS_CONDITION_PROPERTY`,
     `ENEMIES_WITH_CONDITION_PROPERTY_NEARBY`, `TARGET_LOW_HEALTH` (evaluators stubbed
-    False until slice 3). Services in `world.covenants.focus_picks`: `pick_price`,
-    `price_for`, `vow_level`, `validate_character_focus_pick`, `vow_focus_pick_config`,
-    `focus_pick_budget`, `choosable_role_ids`. Players choose their own picks since #4929
-    [BUILT & WIRED]: `choose_vow_focus_pick`, `resolve_pick_for_choice`,
-    `vow_pick_catalogs` (`VowPickCatalog`/`VowPickLevel`/`VowPickEntry`), `pick_effect_lines`,
-    `limits_line`, `new_picks_lines`, `picks_opened_by_imbuing`, `announce_open_vow_picks`;
-    `VowFocusPickRefusedError`; `ChooseVowFocusPickAction` (`choose_vow_focus_pick`); `GET
-    /api/covenants/character-roles/vow-picks/`; telnet `vow picks` / `vow pick`. The Rite of
-    Re-swearing since #4940 [BUILT & WIRED]: `reswear_vow_pick` (SERVICE ritual,
-    `RESWEAR_SERVICE_PATH`), `check_reswear`, `reswear_ritual`, `reswear_options`
-    (`ReswearOptions`, `ReswearResult`), `VowFocusPickConfig.respec_ap_cost`; `GET
-    /api/covenants/character-roles/reswear-options/`; telnet `vow reswear`. See
-    `covenants.md` "Vow focus picks and combat styles".
+    False until slice 3). Services in `world.covenants.focus_picks` (now a thin module over
+    `world.magic.services.perks`): `pick_price`, `price_for`, `MIN_PICK_PRICE`,
+    `active_perk_ids_by_holder` (also `chosen_pick_ids_by_holder`), `holder_has_pick`,
+    `choosable_role_ids`, `pick_effect_lines`. Players buy and refund picks as thread perks
+    (see "Thread perks" above). Removed in #4458: `vow_level`, `validate_character_focus_pick`,
+    `vow_focus_pick_config`, `focus_pick_budget`, `choose_vow_focus_pick`,
+    `resolve_pick_for_choice`, `vow_pick_catalogs` (`VowPickCatalog`/`VowPickLevel`/
+    `VowPickEntry`), `limits_line`, `new_picks_lines`, `picks_opened_by_imbuing`,
+    `announce_open_vow_picks`, `VowFocusPickRefusedError`, `ChooseVowFocusPickAction`, `GET
+    /api/covenants/character-roles/vow-picks/`, the telnet `vow` command, and the Rite of
+    Re-swearing (`reswear_vow_pick`, `check_reswear`, `reswear_ritual`, `reswear_options`, `GET
+    /api/covenants/character-roles/reswear-options/`). See `covenants.md` "Vow focus picks and
+    combat styles".
   - `CovenantRoleDefenseProfile` (#2533) — **removed in #4975** (slice 3 of #4844,
     ADR-4975). A character's defense style and armor share now come from their
     `CombatStyle` only; migration 0365 carried each profile onto a placeholder style.
@@ -9689,7 +9706,7 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   - `ConditionInstance.soulfray_consented` (bool, default False, #3573) - the caster
     consented at cast time to keep this condition's reactive cost/upkeep firing past zero
     anima at the price of Soulfray; stamped by `_create_instance_from_context` from both
-    `apply_technique_conditions` and `apply_signature_bonus_conditions`, never changes
+    `apply_technique_conditions` and `apply_perk_conditions`, never changes
     after creation. Read by `_try_spend_reactive` and `drain_reactive_upkeep`.
 - **Key Services (`world/combat/services/`):**
   - `resolve_round(encounter)` — full round orchestrator: passives → refresh triggers →

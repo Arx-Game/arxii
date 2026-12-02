@@ -119,13 +119,18 @@ from world.progression.types import (
 
 All requirements inherit from `AbstractUnlockRequirement` (the former
 `AbstractClassLevelRequirement` name is now a backwards-compat alias to it), which
-provides `description`, `is_active`, and a **four-way polymorphic unlock target**:
+provides `description`, `is_active`, and a **five-way polymorphic unlock target**:
 exactly one of `class_level_unlock` (Durance path), `thread_crossing_threshold`
-(thread crossing gate), `path` (hybrid path entry gate, #2538), or `technique`
-(technique learning gate, #4097) is set, enforced by a `CheckConstraint`.
-`LegendRequirement` and `ItemRequirement` deliberately narrow this to only the
-first two targets (never `path`/`technique`), enforced by their own
-`Meta.constraints` rather than the base constraint (#4097 fix round 1). Each
+(thread crossing gate), `path` (hybrid path entry gate, #2538), `technique`
+(technique learning gate, #4097) or `thread_perk` (thread perk buying gate, #4458) is
+set, enforced by a `CheckConstraint` built by `exactly_one_target_q`.
+`LegendRequirement` and `ItemRequirement` deliberately narrow this to only
+`class_level_unlock`, `thread_crossing_threshold` and `thread_perk` (never
+`path`/`technique`), enforced by their own `Meta.constraints` rather than the base
+constraint (#4097 fix round 1, #4458). `check_requirements_for_thread_perk` is the
+`thread_perk` check, and `exclude_unmet_requirements(character, candidates, fk_name)`
+is the batched filter (one query per requirement kind) that
+`exclude_unmet_technique_requirements` calls with `"technique"`. Each
 concrete type implements `is_met_by_character(character)` returning `(bool, str)`.
 See "Path and Technique Requirements" below for the per-target check functions.
 
@@ -496,7 +501,8 @@ when the player stops puppeting, #4132) — both from
 
 `AbstractUnlockRequirement` supports a `path` target FK (#2538) alongside
 `class_level_unlock` and `thread_crossing_threshold` (ADR-0090 pattern), and a
-fourth `technique` target FK (#4097) for gating technique learning directly.
+fourth `technique` target FK (#4097) for gating technique learning directly, and a fifth
+`thread_perk` target FK (#4458) for gating a thread perk's purchase.
 `TraitRequirement` and `CodexKnowledgeRequirement` rows authored against a `Path`
 gate hybrid path entry.
 
@@ -504,6 +510,7 @@ gate hybrid path entry.
 from world.progression.services.spends import (
     check_requirements_for_path,
     check_requirements_for_technique,
+    check_requirements_for_thread_perk,
 )
 
 # Check if a character meets a path's requirements
@@ -512,7 +519,18 @@ all_met, failed_messages = check_requirements_for_path(character, path)
 
 # Check if a character meets a technique's learning requirements (#4097)
 all_met, failed_messages = check_requirements_for_technique(character, technique)
+
+# Check if a character meets a thread perk's purchase requirements (#4458)
+all_met, failed_messages = check_requirements_for_thread_perk(character, perk)
 ```
+
+**Thread perk gate (#4458):** `buy_thread_perk` (`world.magic.services.perks`) calls
+`check_requirements_for_thread_perk` last of its checks and raises `PerkRequirementsUnmet`
+(naming each unmet requirement) when an active requirement on the perk is unmet. Every
+requirement kind gates a perk: achievement, relationship, legend, codex knowledge, item, gift
+held, technique known, trait, and the level and class kinds. `perks_open_to` hides a perk with an
+unmet requirement from the player, using `exclude_unmet_requirements(character, perks,
+"thread_perk")`, one query per requirement kind however many perks fit.
 
 **Hybrid path entry:** `cross_into_path` calls `check_requirements_for_path`
 before switching, raising `PathRequirementsNotMet` when unmet. The semi-crossing

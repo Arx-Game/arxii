@@ -173,12 +173,10 @@ CONTENT_MODELS: frozenset[str] = frozenset(
         "covenants.covenantrolebonus",
         "covenants.covenantrolegiftgrant",
         "covenants.covenantroletechniquespecialty",
-        # #4759: a vow's focus pick catalog and its limits, and combat styles.
+        # #4759: combat styles.
         "covenants.combatstyle",
         # #4884: the weapon and armor kinds a style fights with.
         "covenants.combatstylegear",
-        "covenants.vowfocuspick",
-        "covenants.vowfocuspicklimit",
         "covenants.insighttableentry",
         "covenants.weaknesspoolentry",
         "covenants.vowaddedeffect",
@@ -243,6 +241,12 @@ CONTENT_MODELS: frozenset[str] = frozenset(
         "magic.magicalalterationtemplate",
         "magic.pathgiftgrant",
         "magic.portalanchorkind",
+        # #4458: the thread perk catalog (was the vow focus picks and their limits, #4759).
+        "magic.threadperk",
+        "magic.threadperklimit",
+        # A perk's cast payload, authored on the perk's own admin form.
+        "magic.threadperkappliedcondition",
+        "magic.threadperkdamageprofile",
         "magic.resonance",
         "magic.restriction",
         "magic.resonanceconversion",
@@ -390,6 +394,13 @@ EXPORT_FILTERS: dict[str, dict[str, object]] = {
     # room/area-scoped rows are tied to concrete grid rooms and ride the grid-import bundle.
     "narrative.ambientemit": {"area__isnull": True, "room_profile__isnull": True},
     "magic.ritual": {"author_account__isnull": True},
+    # #4458: a perk for one Mantle names an item in this database (a Mantle has no natural
+    # key), so it and its rows stay out of the corpus. Exported, it would name whichever item
+    # holds that id elsewhere; exported without the column, it would fit every Mantle thread.
+    "magic.threadperk": {"target_mantle__isnull": True},
+    "magic.threadperklimit": {"perk__target_mantle__isnull": True},
+    "magic.threadperkappliedcondition": {"perk__target_mantle__isnull": True},
+    "magic.threadperkdamageprofile": {"perk__target_mantle__isnull": True},
     # #3034: a player's "author from scratch" Mage Scar (authored_by set) is
     # player data, not lore; only staff/system-seed rows (authored_by NULL,
     # per the model's own docstring) are content.
