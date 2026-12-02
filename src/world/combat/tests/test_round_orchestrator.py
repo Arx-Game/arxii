@@ -1134,7 +1134,7 @@ class ResolveDeclaredChallengesTests(TestCase):
 
 
 class OffenseCheckSourceTests(TestCase):
-    """#2014: the offense check is the caster's personal check when provisioned."""
+    """#2014, #5394: the offense check is the shared magic check when the caster has a Path."""
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -1225,35 +1225,23 @@ class OffenseCheckSourceTests(TestCase):
 
         return check_fn
 
-    def test_unprovisioned_pc_rolls_template_check(self) -> None:
+    def test_pc_with_no_path_rolls_template_check(self) -> None:
         encounter, _participant, _opponent, action, _npc_action = self._setup_encounter()
         technique = action.focused_action
         captured = []
         resolve_round(encounter, offense_check_fn=self._recording_check_fn(captured))
         self.assertEqual(captured, [technique.action_template.check_type])
 
-    def test_provisioned_pc_rolls_personal_check(self) -> None:
-        from evennia.accounts.models import AccountDB
-
-        from world.magic.constants import RitualExecutionKind
-        from world.magic.factories import RitualCheckConfigFactory, teach_ritual
-        from world.magic.models.rituals import Ritual
+    def test_pc_with_a_path_rolls_the_magic_check(self) -> None:
+        from world.classes.factories import PathFactory
+        from world.magic.seeds_cast import get_magic_check_type
+        from world.progression.factories import CharacterPathHistoryFactory
 
         encounter, participant, _opponent, action, _npc_action = self._setup_encounter()
         technique = action.focused_action
-        character = participant.character_sheet.character
-        account = AccountDB.objects.create(username=f"combat_cc_{id(self)}")
-        ritual = Ritual.objects.create(
-            name=f"combat_cc_ritual_{id(self)}",
-            author_account=account,
-            execution_kind=RitualExecutionKind.SCENE_ACTION,
-        )
-        config = RitualCheckConfigFactory(ritual=ritual)
-        character.db_account = account
-        character.save(update_fields=["db_account"])
-        teach_ritual(ritual, participant.character_sheet)
+        CharacterPathHistoryFactory(character=participant.character_sheet, path=PathFactory())
 
         captured = []
         resolve_round(encounter, offense_check_fn=self._recording_check_fn(captured))
-        self.assertEqual(captured, [config.check_type])
-        self.assertNotEqual(config.check_type, technique.action_template.check_type)
+        self.assertEqual(captured, [get_magic_check_type()])
+        self.assertNotEqual(get_magic_check_type(), technique.action_template.check_type)

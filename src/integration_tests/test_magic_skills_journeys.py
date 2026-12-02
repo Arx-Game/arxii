@@ -1,7 +1,8 @@
 """Journeys for magical skills (#4450): a technique's skill joins the roll its cast makes.
 
 A caster on a Path whose casting style's staff-set skill (#5002) is, say, Occult rolls her
-cast with that skill added to the check the cast already used. These journeys cast the way
+cast with that skill added as a term. Since #5394 the check a caster on a Path rolls is the
+shared "Magic Check", never the technique's template check. These journeys cast the way
 the web client does (``dispatch_player_action`` on ``cast_technique``, or a declared combat
 technique) and read back the roll the cast made.
 """
@@ -79,6 +80,7 @@ from world.magic.factories import (
 )
 from world.magic.models import CharacterResonance
 from world.magic.models.threads import Thread
+from world.magic.seeds_cast import get_magic_check_type
 from world.magic.services.threads import weave_thread
 from world.magic.specialization.services import grant_gift_to_character
 from world.magic.types.pull import CastPullDeclaration
@@ -484,7 +486,11 @@ class FightingWithATechniqueSkill(JourneyCase):
             if roll["character"] == self.ysmay and roll.get("effort_level") == EffortLevel.MEDIUM
         ]
         self.assertEqual(len(casts), 1)
-        self.assertEqual(casts[0]["check_type"], self.technique.action_template.check_type)
+        # She has a Path, so the round rolls the shared Magic Check and never the
+        # technique's template check (#5394). The Path has no stat, so the skill is the
+        # only term.
+        self.assertEqual(casts[0]["check_type"], get_magic_check_type())
+        self.assertNotEqual(casts[0]["check_type"], self.technique.action_template.check_type)
         self.assertEqual(tuple(casts[0]["extra_traits"]), (term,))
         usage = WeeklySkillUsage.objects.get(
             character_sheet=self.ysmay.sheet_data, trait=self.skill

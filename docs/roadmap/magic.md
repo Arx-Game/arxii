@@ -26,7 +26,7 @@ the one specialization engine, fall/redemption, Covenant of the Court.
 | Logging — `SceneActionRequest` + `Interaction` + power ledger | ✅ wired | `world/scenes/action_models.py`; `cast_services.py:persist_power_ledger` |
 | Resonance / progression feedback | ✅ by design | earned from RP perception (endorsements), **not** from casting — see "By design" below |
 | Distinctions grant/shape resonance (standing + potency) | ✅ built | `#1834` — `DistinctionResonanceGrant` + `reconcile_distinction_resonance_grants`; see `magic-build-history.md` |
-| **A real character actually being able to cast** | ✅ wired | `#1306` — shared template + per-character check; see below |
+| **A real character actually being able to cast** | ✅ wired | `#1306` — shared template; `#5394` — the magic check rolls the Path's stats and skill (the per-character check is the anima ritual's only); see below |
 | **A player being able to find out what a technique does** | ✅ built | `#2898` — one derived `effect_summary` block (plain-words line + structured effects) on all four surfaces + telnet; see below. `#3682` folded in the fifth payload family (treatments — a treatment-only technique used to report no effect at all) and made capability grants read as standing possession ("Knowing it grants X", ADR-0248) rather than as something the cast does |
 | **A player being able to find out which forms of it they can work** | ✅ built | `#2901` — `available_technique_forms`: base + each unlocked variant + one step ahead, on the sheet and the cast list; see below |
 
@@ -79,12 +79,13 @@ magic." Each is a filed issue — work these, not micro-hardening tickets.
    (`TechniqueCapabilityGrant` is the floor, an applied condition carrying a
    `ConditionCapabilityEffect` is the activated tier, scaled by `compute_severity` off the
    `effective_power` a pull raises). So all 306 need a template and no staff judgement
-   picks which — that is #3713's bulk action, not a decision. Cast
-   resolution rolls the **caster's own per-character magic check**
-   (`ensure_character_magic_check_type` / `get_character_cast_check` in
-   `seeds_checks.py` / `services/anima.py`); the same check is used by the anima ritual
-   (wired via `provision_player_anima_ritual`). A graded **"Magic: Technique Cast"**
-   `ConsequencePool` routes outcomes. No schema migration required.
+   picks which — that is #3713's bulk action, not a decision. Since #5394 the
+   magic check of a character with a Path rolls the shared **"Magic Check"** check type
+   with her Path's stats and the technique skill as terms (`resolve_cast_check` in
+   `services/magic_skills.py`); #1306's per-character check
+   (`ensure_character_magic_check_type`) is now rolled by the anima ritual only, and
+   `get_character_cast_check` is gone. A graded **"Magic: Technique Cast"**
+   `ConsequencePool` routes outcomes.
    **Follow-ups from #1306:** the targeting model gaps (listed below) were closed by
    #1321; the technique-designer consequence-pool catalog was closed by #1320 (see
    below).
@@ -223,12 +224,16 @@ per effect-type/style, or authored staff content?
 
 **Resolved:** A single shared **Technique Cast** `ActionTemplate` is seeded by
 `seeds_cast.ensure_technique_cast_content()`. `create_technique` defaults `action_template`
-to it; the per-technique FK remains as a staff-only override. Cast resolution rolls the
-**caster's own per-character magic check** (synthesized from their stat + skill via
-`ensure_character_magic_check_type`), not a technique-level authored check. Outcomes route
-through a graded **"Magic: Technique Cast"** `ConsequencePool`. The anima ritual and
-technique casts always share the same personal check (`provision_player_anima_ritual`
-in `services/anima.py`).
+to it; the per-technique FK remains as a staff-only override. Outcomes route
+through a graded **"Magic: Technique Cast"** `ConsequencePool`.
+
+*What the roll is has changed since (#5394, ADR-5394).* #1306 had every caster roll her own
+per-character magic check, synthesized from the stat and skill she chose in creation, and the
+anima ritual shared it. The owner abandoned that design on 2026-12-01. The magic check of a
+character with a Path now rolls the shared "Magic Check" check type with her Path's stats and
+the technique skill as terms, and a character with no Path rolls the template's check. The
+per-character check type remains as the anima ritual's own roll. See "The magic check rolls
+the Path's stats and skill" below.
 
 A player can perform the anima ritual itself (#4451, reshaped by #5280): it is never done alone, so
 the web dispatch, telnet `ritual anima` and the ritual's own name all refuse and ask
@@ -333,6 +338,8 @@ staff-authored catalog content instead:
   with an explicit stat + skill pick (`provision_player_anima_ritual` gained
   parameters instead of hardcoding Willpower + highest skill) and a ritual
   name — see the glossary entry (not "Signature"; ADR-0072 owns that term).
+  **Removed by #5394 (ADR-5394):** the Gift stage has no Anima Check step, creation
+  writes no anima ritual, and the magic check rolls the Path's stats and skill.
 - **Removed:** `Cantrip` model + full stack, CG facet selection, custom gift
   name/description, and the CG Outcome Flavor pick.
 - Rationale + rejected alternative: ADR-0136. Stage/flow detail:
@@ -1063,6 +1070,9 @@ caster's personal Anima Check.
 - Admin changelists and fields for every mapping; three Required content probes (unmapped
   activities, Paths and Minor Gifts).
 
+*Changed since by #5394:* creation has no Anima Check at all, no magic check rolls the caster's
+personal check, and the terms of a magic check are the technique skill and the Path's stats.
+
 **Follow-ups, filed separately:** #4456 (fixed-value magic becomes checks that scale a cost or
 benefit by result tier), #4457 (Traditions train the magical skills; Orphans lack them, built as
 slice 3 below), #4458 (resonance-flavoured options on threads in magical skills). **Open tuning
@@ -1235,6 +1245,54 @@ the skill how good they are at it.
   no active skill, each linked to its edit page) replaces the Path and Minor Gift rows.
 - Admin: the skill picker is on the Technique style form; the Path and Gift forms carry only the
   style.
+
+## The magic check rolls the Path's stats and skill (#5394, ADR-5394, BUILT 2026-12-02)
+
+Previously every new character chose a stat and a skill in character creation (the Anima Check),
+and every technique she used rolled that pair. Now the magic check rolls the stats of her Path
+and the Path's magic skill. The owner retired the word "cast" for the roll ("'Casts' is really a
+bad term now and dated"), so new text says "magic check"; code names keep their spelling.
+
+**Built:**
+- `Path.stats` (M2M to `Trait`, stats only, schema-only migration `0498_path_stats`, no rows
+  written) and `Path.cached_stats`. The Path admin form refuses more stats than the Path's stage
+  number and allows fewer. Staff set each starting Path's stat in admin: Steel gets Stamina,
+  Whispers Composure, Voice Charm, Tomes Intellect and Chosen Stability (the production entry is
+  on the running list in #5341).
+- One shared check type, "Magic Check" (`seeds_cast.get_magic_check_type()`, created by code on
+  first use and ensured before a content load by `world/seeds/config_prerequisites.py`). It
+  holds no trait row and no aspect row.
+- `resolve_cast_check` reads the caster's current Path once. With a Path it returns the shared
+  check type, the technique skill term (the technique's own skill, else its casting style's, as
+  before) and one term at full weight for each Path stat. With no Path it returns the technique's
+  template check and the skill term, as before. `get_character_cast_check` is deleted, and the
+  anima ritual's check no longer feeds any magic check.
+- The check engine's stat override (a mapped weapon) replaces the roll's one stat whether it is a
+  row on the check type or a STAT-type term, so a weapon's stat replaces the Path's stat.
+- Resonance bonus checks borrow the stat a magic check rolled as a term: `act_stat` reads the
+  terms, pulls carry them on `PullActionContext.extra_traits`, and a recorded act stores the stat
+  (`RecordedAct.stat`, migration `0499_recorded_act_stat`) for the mark that comes later.
+- Character creation: the Magic stage has no Anima Check step, finalize and staff Grant magic make
+  no anima ritual, the Path card names the Path's stat and skill, and the Path's skill starts at
+  10 with the training pool raising it. The sheet and the waiting sheet name what the magic check
+  rolls (`magic.magic_check`, one "Magic check" line on the Spellbook tab).
+- Required content: `path-stat-counts` lists every active Path whose number of stats is not its
+  stage number, and says a Path with no stat rolls its magic check without one.
+
+**What changed for a player:** a magic check rolls one trait fewer than before (the Path's stat
+and the Path's skill, where it rolled the chosen stat, the chosen skill and the Path's skill),
+and the Path of Tomes loses the Arcana aspect bonus the old personal check gave it.
+
+**Left open, each in its own issue:**
+- The anima ritual is defined after creation (#5210, not built). Until then a new character has
+  no ritual, daily regen is her only anima recovery (feeding, for a character with an
+  appetite), and her waiting resonance trickles are not harvested. `provision_player_anima_ritual` stays for that work and has no production caller
+  today.
+- The magic check counts no aspect: "let's not have any of the magic skills sit under these
+  aspects yet" (owner, 2026-12-02). How aspects and magic skills meet is part of the subpath
+  design (#5384), which also adds a stat at each stage.
+- Where a technique's skill is stored (#5385), and how the magic check sits beside a weapon
+  attack, a spell or a social roll in one action (#5386).
 
 ## Changing a thread's resonance (#4735, slice 6 of #4672, BUILT 2026-10-27; reshaped by #5123)
 

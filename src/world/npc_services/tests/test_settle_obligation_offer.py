@@ -155,7 +155,6 @@ class SettleObligationLoopEndToEndTests(TestCase):
         from world.societies.models import OrganizationObligation
         from world.societies.obligation_services import has_open_obligation
         from world.tarot.models import TarotCard
-        from world.traits.models import Trait, TraitType
 
         # The starter Gift/Technique/PathGiftGrant/Tradition catalog is real
         # lore-repo content, loaded via load_world_content() — the enriched
@@ -211,10 +210,6 @@ class SettleObligationLoopEndToEndTests(TestCase):
         cg_technique = next(t for t in available_techniques if t.pk != train_technique.pk)
 
         resonance = Resonance.objects.filter(affinity__name=AFFINITY_PRIMAL).first()
-        stat = Trait.objects.filter(trait_type=TraitType.STAT).first()
-        from world.skills.models import Skill
-
-        skill = Skill.objects.filter(is_active=True).first()
 
         account = AccountDB.objects.create(username="settle_loop_probe")
         draft_data = {
@@ -227,8 +222,6 @@ class SettleObligationLoopEndToEndTests(TestCase):
             "selected_gift_id": gift.id,
             "selected_technique_ids": [cg_technique.id],
             "gift_resonance_weights": single_resonance_weights(resonance),
-            "anima_check_stat_id": stat.id,
-            "anima_check_skill_id": skill.id,
         }
         draft = CharacterDraft.objects.create(
             account=account,

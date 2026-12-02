@@ -3,9 +3,10 @@
 ``provision_magic`` is what character creation's ``finalize_magic_data`` does, taking
 explicit picks instead of a draft, so finalize and staff edit mode's Grant magic share
 one writer and one ordering. The ordering matters: the gift thread holds the CG picks
-(heaviest leading), species gifts hold the same picks, the picks are seeded as lifetime
-resonance so the aura and the settled self come from their weights, and the anima ritual
-(the character's magical identity) carries the heaviest pick. Finalize's draft-only
+(heaviest leading), species gifts hold the same picks, and the picks are seeded as
+lifetime resonance so the aura and the settled self come from their weights. No anima
+ritual is made here: a character defines hers after creation, during onboarding (#5394,
+#5210), and her magic check rolls her Path's stats and skill. Finalize's draft-only
 steps (technique personalizations, the Glimpse-born distinction links, the codex grants
 of the other CG choices) ride hooks at the exact points they always ran.
 """
@@ -29,9 +30,7 @@ if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.classes.models import Path
     from world.magic.models import CharacterAura, Gift, Resonance, Technique, Tradition
-    from world.skills.models import Skill
     from world.species.models import Species
-    from world.traits.models import Trait
 
 
 @dataclass(frozen=True)
@@ -54,9 +53,9 @@ class MagicPicks:
     gift: Gift | None
     techniques: Sequence[Technique]
     resonances: Sequence[WeightedResonance]
-    anima_stat: Trait | None
-    anima_skill: Skill | None
-    ritual_name: str
+    #: Read by nothing since creation stopped writing an anima ritual (#5394). Kept, with
+    #: ``primal_resonance`` and ``outward_resonance``, in case the ritual's setup after
+    #: creation (#5210, not yet designed) starts from the creation picks.
     account: AccountDB
     origin: str
     species: Species | None = None
@@ -86,6 +85,8 @@ class MagicPicks:
         ordered = self.ordered_resonances
         return ordered[0].resonance if ordered else None
 
+    # The two picks below have no reader in creation since it stopped writing an anima ritual
+    # (#5394). They are kept in case the ritual's setup after creation (#5210) starts from them.
     @property
     def primal_resonance(self) -> Resonance | None:
         """The heaviest Primal pick: what the anima ritual grows for its performer, or None."""
@@ -193,8 +194,8 @@ def validate_staff_magic(sheet: CharacterSheet, picks: MagicPicks) -> None:
 
     The gift must be one the tradition offers on the sheet's path; each technique from
     that gift's pool, the tradition's signatures or the species' gifts, finished (an
-    action template), and no more than the pick limit; a resonance; an anima stat and
-    skill (a ritual without both cannot be shown on the sheet). A sheet that already
+    action template), and no more than the pick limit; a resonance. Staff pick no stat
+    or skill: the character's magic check rolls her Path's (#5394). A sheet that already
     holds a gift is refused: changing magic is out of scope.
     """
     from world.magic.models import CharacterGift  # noqa: PLC0415
@@ -217,12 +218,6 @@ def validate_staff_magic(sheet: CharacterSheet, picks: MagicPicks) -> None:
     _check_techniques(sheet, picks, path, gift)
     if not picks.resonances:
         refuse("Choose the gift's resonance.")
-    if picks.anima_stat is None or picks.anima_skill is None:
-        refuse("Choose the stat and skill the character's magic rolls.")
-    from world.magic.services.magic_skills import magic_category_skills  # noqa: PLC0415
-
-    if magic_category_skills().filter(pk=picks.anima_skill.pk).exists():
-        refuse("Choose a skill outside the Magic category for the character's magic rolls.")
 
 
 def link_gift_and_techniques(sheet: CharacterSheet, picks: MagicPicks) -> None:
@@ -309,34 +304,20 @@ def _glimpse(sheet: CharacterSheet, picks: MagicPicks) -> CharacterAura:
     return aura
 
 
-def _anima(sheet: CharacterSheet, picks: MagicPicks) -> None:
-    """Anima and fatigue pools, max anima by level, and the player anima ritual."""
-    from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415
+def _anima(sheet: CharacterSheet) -> None:
+    """Anima and fatigue pools, and max anima by level.
 
+    No anima ritual is made (#5394): "we have an anima ritual that players will define
+    post CG as part of an onboarding tutorial for magic" (owner, 2026-12-01; the ritual
+    itself is #5210). A character with no ritual still has her pool and can spend from it.
+    """
     from world.fatigue.services import get_or_create_fatigue_pool  # noqa: PLC0415
     from world.magic.models import CharacterAnima  # noqa: PLC0415
-    from world.magic.services.anima import (  # noqa: PLC0415
-        provision_player_anima_ritual,
-        recompute_max_anima,
-    )
+    from world.magic.services.anima import recompute_max_anima  # noqa: PLC0415
 
     CharacterAnima.objects.get_or_create(character=sheet, defaults={"current": 10, "maximum": 10})
     get_or_create_fatigue_pool(sheet)
     recompute_max_anima(sheet)
-    try:
-        roster_entry = sheet.roster_entry
-    except ObjectDoesNotExist:
-        return
-    provision_player_anima_ritual(
-        account=picks.account,
-        character_sheet=sheet,
-        roster_entry=roster_entry,
-        ritual_name=picks.ritual_name,
-        stat=picks.anima_stat,
-        skill=picks.anima_skill,
-        primal_resonance=picks.primal_resonance,
-        outward_resonance=picks.outward_resonance,
-    )
 
 
 def _split_by_weight(total: int, weights: list[int]) -> list[int]:
@@ -494,7 +475,7 @@ def provision_magic(
     if hooks.after_aura:
         hooks.after_aura(aura)
     _seed_resonances(sheet, picks, aura)
-    _anima(sheet, picks)
+    _anima(sheet)
     codex_entry_ids = [
         pick.resonance.codex_entry_id
         for pick in picks.ordered_resonances

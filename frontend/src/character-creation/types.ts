@@ -372,10 +372,23 @@ export interface Path {
   icon_url: string | null;
   icon_name: string; // Lucide icon name (e.g., 'swords', 'eye')
   aspects: string[]; // Aspect names only (weights are staff-only)
+  /**
+   * The stats a character on this Path rolls for a magic check, in name order (#5394):
+   * one for a starting Path, none until staff set it.
+   */
+  stats: PathTraitRef[];
+  /** The Path's magic skill, which a new character starts with at 10; null when it names none. */
+  skill: PathTraitRef | null;
   codex_entry_ids: number[];
   /** No content behind this choice yet (#5197): listed and selectable, marked on the page. */
   not_yet_implemented: boolean;
   skill_suggestions?: PathSkillSuggestion[];
+}
+
+/** A stat or a skill named on a Path card. */
+export interface PathTraitRef {
+  id: number;
+  name: string;
 }
 
 export interface Pronouns {
@@ -770,11 +783,16 @@ export interface MagicTrainingSource {
   show_rank: boolean;
 }
 
-/** A Magic skill the training pool is spent on, with its allocated value (#4659). */
+/**
+ * A Magic skill the training pool is spent on (#4659). `value` is the pool points spent
+ * on it and `base` the rating it starts at before any are spent: 10 for the Path's
+ * skill, 0 for the rest (#5394). The rating is `base + value`, up to `max`.
+ */
 export interface MagicTrainingSkill {
   id: number;
   name: string;
   value: number;
+  base: number;
   max: number;
 }
 
@@ -1206,10 +1224,6 @@ export interface DraftData {
   // Magic skill allocation of the training pool: skill id -> value (#4659). The
   // whole map is sent on every save.
   magic_skills?: Record<string, number>;
-  // Magic fields - Anima Check (the stat + skill every cast rolls, #2426)
-  anima_check_stat_id?: number | null;
-  anima_check_skill_id?: number | null;
-  anima_ritual_name?: string;
   motif_description?: string;
   // The Glimpse guided flow (#2427)
   glimpse_story?: string;

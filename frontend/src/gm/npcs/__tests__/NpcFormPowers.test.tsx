@@ -32,8 +32,6 @@ const OPTIONS = {
     { id: 7, name: 'Kindle' },
   ],
   resonances: [{ id: 8, name: 'Warmth' }],
-  stats: [{ id: 11, name: 'Presence' }],
-  skills: [{ id: 12, name: 'Persuasion' }],
   technique_limit: 1,
   all_stats: [
     { id: 11, name: 'Presence' },
@@ -103,8 +101,6 @@ async function fillPowers(user: ReturnType<typeof userEvent.setup>) {
   await user.selectOptions(await screen.findByLabelText('Gift'), '5');
   await user.selectOptions(await screen.findByLabelText('Resonance'), '8');
   await user.click(await screen.findByLabelText('Spark'));
-  await user.selectOptions(screen.getByLabelText('Anima stat'), '11');
-  await user.selectOptions(screen.getByLabelText('Anima skill'), '12');
   await user.type(screen.getByLabelText('Stats: Strength'), '40');
   await user.type(screen.getByLabelText('Skills: Persuasion'), '60');
 }
@@ -143,9 +139,11 @@ describe('NpcForm Powers', () => {
     const user = userEvent.setup();
     renderForm();
     await user.selectOptions(await screen.findByLabelText('Tradition'), '4');
+    // No stat or skill is asked (#5394): the NPC's magic check rolls its Path's.
     expect(screen.getByTestId('powers-magic-incomplete')).toHaveTextContent(
-      'gift, a technique, resonance, anima stat, anima skill'
+      'Magic still needs: gift, a technique, resonance.'
     );
+    expect(screen.queryByLabelText(/anima/i)).not.toBeInTheDocument();
   });
 
   it('applies the typed powers after the mint: path, magic, stats, skills', async () => {
@@ -166,8 +164,6 @@ describe('NpcForm Powers', () => {
           gift: 5,
           techniques: [6],
           resonance: 8,
-          anima_stat: 11,
-          anima_skill: 12,
         },
       },
       {

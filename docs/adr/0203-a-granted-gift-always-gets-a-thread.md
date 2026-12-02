@@ -36,3 +36,11 @@ caller's explicit pick is therefore used whatever the list holds, and the list s
 the default the claimed-or-first step reaches for when a grant names none. This supersedes the
 "supported set" readings of ADR-0052 and the explicit-pick rule in the decision above;
 `UnsupportedGiftResonanceError` and the `allowed_resonance_ids` API field are deleted.
+
+## Addendum (2026-12-02, #5394, owner ruling): creation writes no anima ritual
+
+The decision above says that character creation writes the resolved pick onto the character's
+anima ritual at finalize. Creation no longer makes an anima ritual at all: the player defines it
+after creation, during onboarding (#5210, ADR-5394). A new character therefore has no ritual
+resonance, and the last step of the resolver (the anima-ritual resonance) finds nothing for her
+until she has a ritual. The earlier steps are unchanged.

@@ -294,9 +294,9 @@ character's ACTIVE `BattleParticipant` whose `battle.scene.is_active=True`, orde
 `resolve_battle_technique(*, declaration) -> CheckResult | None` casts `declaration.technique`
 through the real magic envelope (`world.magic.services.use_technique`) rather than a generic
 shared check. Routing through `use_technique` means the check is sourced from
-`resolve_cast_check(character, technique)` (`world/magic/services/magic_skills.py`, ADR-0096, #4450) —
-the caster's provisioned personal magic check when they have one, falling back to the
-technique's `action_template.check_type` only for an unprovisioned caster, plus the technique skill as an added roll term (`CastCheck.extra_traits`) — anima cost /
+`resolve_cast_check(character, technique)` (`world/magic/services/magic_skills.py`, #4450, #5394, ADR-5394) —
+the shared "Magic Check" check type for a caster with a Path, falling back to the
+technique's `action_template.check_type` only for a caster with none, plus the technique skill and the Path's stats as added roll terms (`CastCheck.extra_traits`) — anima cost /
 Soulfray accumulation apply normally, and the Audere / Audere Majora escalation hook fires
 automatically (it's wired inside `use_technique` itself — no separate battle-side call site
 is needed). `confirm_soulfray_risk=True` because a batch round-resolve cannot pause mid-batch
@@ -1560,9 +1560,10 @@ data already on the page:
   (#1794), implemented by both `BattleUnit` and `character_sheets.CharacterSheet` — the
   modifier stack's `_property_affinity_modifier`/`_terrain_property_modifier` read either
   kind of holder with no `isinstance` branching.
-- **Checks** — `perform_check`, sourced from `resolve_cast_check` (ADR-0096: the
-  caster's provisioned personal magic check, falling back to the cast technique's
-  `action_template.check_type` only when unprovisioned) via `use_technique`, not a generic
+- **Checks** — `perform_check`, sourced from `resolve_cast_check` (ADR-5394: the shared
+  "Magic Check" with the Path's stats and the technique skill as terms for a caster with a
+  Path, falling back to the technique's `action_template.check_type` only for a caster with
+  none) via `use_technique`, not a generic
   battle-wide `CheckType`; the Surrounded entry roll and per-round resist checks are
   dispatched through
   `world.checks.consequence_resolution.select_consequence` against authored

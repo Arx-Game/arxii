@@ -78,7 +78,7 @@ expands seed data in this public repo (TehomCD ruling, 2026-07-17).
 | `CharacterDraft` | In-progress creation state | `account`, `current_stage`, `selected_area`, `selected_beginnings`, `selected_species`, `selected_gender`, `age`, `selected_origin_template` (FK `OriginTemplate`, the chosen Upbringing, #3617), `family_path` (`FamilyPath`: claimed/named/none, #3617), `family`, `selected_path`, `selected_tradition`, `height_band`, `height_inches`, `build`, `draft_data` (JSON) |
 | `CharacterOriginSlot` | A character's authored answer to an Upbringing prompt, or a beat taken (instance data, not content) | `sheet` (FK), `slot` (FK `OriginTemplateSlot`, nullable), `beat` (FK `LifeBeat`, nullable, #4124) + `unknown` (a row is exactly one of slot or beat; the third shape, a paragraph for a whole life stage, was removed by #5178), `value`, `choice` (FK `OriginTemplateSlotChoice`, nullable; the picked answer on a pick-list prompt, null for a pure write-in, #3617), `organization` (FK `Organization`, nullable; a GROUP question's resolved anchor, or the group a PERSON's named figure belongs to, #3660), `figure_name` (the named person, #3660) |
 
-**Note:** Magic selections during CG (gift, techniques, gift resonance, Anima Check stat/skill, aura distribution) are stored in `draft_data` JSON, not in separate Draft* models. The old DraftGift, DraftTechnique, DraftMotif, DraftMotifResonance, DraftMotifResonanceAssociation, DraftAnimaRitual, TraditionTemplate, TraditionTemplateTechnique, and TraditionTemplateFacet models have been removed.
+**Note:** Magic selections during CG (gift, techniques, gift resonance, the magic training allocation, aura distribution) are stored in `draft_data` JSON, not in separate Draft* models. Creation asks for no Anima Check since #5394: the keys `anima_check_stat_id`, `anima_check_skill_id` and `anima_ritual_name` are no longer read or written, and a draft that still holds them is unaffected. The old DraftGift, DraftTechnique, DraftMotif, DraftMotifResonance, DraftMotifResonanceAssociation, DraftAnimaRitual, TraditionTemplate, TraditionTemplateTechnique, and TraditionTemplateFacet models have been removed.
 
 ### Application/Review
 
@@ -96,8 +96,8 @@ expands seed data in this public repo (TehomCD ruling, 2026-07-17).
 | 1 | Origin | `selected_area` is set |
 | 2 | Heritage | Beginnings, species, gender selected; family/tarot complete; CG points >= 0; species allowed by beginnings |
 | 3 | Lineage | The beginning's route exists (assigned with the beginning, #4395; none authored names the staff gap); family path resolved (claim: playable family of an offered kind in the area's realm; name: unique name; none: tarot card; with claim and name both offered and nothing chosen, the path resolves to name, #4024); every required shown prompt on that path answered (`get_lineage_errors`, #3617; a general write-in never shows, #4395). The life grids (#4124, #4395) and the kin rows are never required: a stage with nothing picked is a quiet one |
-| 5 | Path | Path selected (`get_path_errors`) |
-| 6 | Gift | Tradition, gift, >=1 technique(s), gift resonance, and Anima Check stat/skill all selected and valid (`compute_magic_errors`, 5-branch return-first gate); renders the `GiftStage` funnel component (#2426 Task 10) |
+| 5 | Path | Path selected (`get_path_errors`). Each Path card names the stats and the skill the Path's magic check rolls (`PathSerializer.stats`, `skill`, #5394). The stat has no minimum, so nothing about it can fail the stage |
+| 6 | Gift | Tradition, gift, >=1 technique(s) and gift resonance all selected and valid, a combat style chosen when the Tradition teaches one, and the magic training pool spent (`compute_magic_errors`, a return-first gate); renders the `GiftStage` funnel component (#2426 Task 10). The stage asks for no stat, skill or ritual name: the Anima Check step was removed in #5394 |
 | 7 | Attributes & Skills | All 12 primary stats present, each 10-50 in steps of 10 (`STAT_MIN_VALUE`/`STAT_MAX_VALUE`/`STAT_ALLOCATION_STEP`, checked by `validators.stat_value_error`, #5091), points remaining = 0; skill point allocation validated against budget (moved in from Path, #2426 Task 9). No points in a Magic skill or one of its specializations (#4457). Draft allocations are in stored units and finalization writes stats as allocated (`sheet_writers.set_stat_values`, ADR-5091), and bridges each CG skill into a matching `CharacterTraitValue` row so checks and DP progression read them (#2894) |
 | 8 | Appearance | Age (within `age_bounds`, below), height band, height inches, build all set. The bands offered are the selectable ones plus as many taller bands as the held cards give on `max_height_band_bonus` (`CharacterDraft.height_band_bonus`, `offered_height_bands`, the draft API's `height_bands`, #5315); a save of any other band is refused, and a band a dropped card had opened reads "<band> is not open to you; pick another height" |
 | 9 | Identity | `first_name` in draft_data; the Personality block offers the `identity` chapter's cards (#5255), all optional |
@@ -202,10 +202,14 @@ delegate to them. A staff write raises `SheetWriteError` (with `user_message`) o
 hooks, require_roster_entry)` gives a sheet its magic in finalize's order from a `MagicPicks`
 of rows: gift and technique links, species gifts, languages, tradition and Academy
 obligation, tradition codex, aura and Glimpse, aura recompute and affinity nudge, anima
-pools and the player anima ritual, resonance codex (#5123: the aura row, then the settled
-shares and the seeded starting resonance, `_seed_resonances`). `finalize_magic_data` builds the picks
+and fatigue pools, resonance codex (#5123: the aura row, then the settled
+shares and the seeded starting resonance, `_seed_resonances`). It makes no anima ritual
+(#5394): no `Ritual`, `RitualCheckConfig` or ritual knowledge row is written, and the
+character defines her ritual after creation (#5210). `MagicPicks` carries no `anima_stat`,
+`anima_skill` or `ritual_name` any more. `finalize_magic_data` builds the picks
 from the draft and passes its draft-only steps as `MagicHooks`; staff edit mode calls
-`validate_staff_magic` (the stage's structural rules, without costs) first.
+`validate_staff_magic` (the stage's structural rules, without costs) first, and Grant magic
+asks staff for no stat or skill, because the character's magic check rolls her Path's.
 `technique_pick_limit(sheet)` reads the starting-technique bonus from held distinctions.
 
 **Kinship, estate and reputation (#4226, `world.character_creation.estate_writer`).**
@@ -375,10 +379,36 @@ Gift resonance's affinity), only when `base > 0`, and rounds the total down to a
 `SkillPointBudget.points_per_tier`. Fit comes from `world.magic.services.teaching_fit.teaching_fit`,
 given the picked resonance's `affinity` (the `Resonance.affinity` foreign key; the fit compares
 `Affinity` rows, never names). A Magic skill value costs its own value in points,
-the ordinary 10 per step. `required_spend` is `min(total, active Magic skill count x
-max_skill_value)`, counting the Magic skills `magic_training.training_skills(draft)` returns, so a Tradition that
+the ordinary 10 per step. `required_spend` is `min(total, training_capacity(draft, max_skill_value))`:
+the room the Magic skills `magic_training.training_skills(draft)` returns can still take, which is
+`max_skill_value` for each and 10 less for the Path's skill (#5394, below). A Tradition that
 teaches fewer affinity skills offers a shorter list and a lower required spend, and a draft can always be
 finished (#5326).
+
+**The Path's stats and skill, and the skill's start at 10 (#5394, ADR-5394).** A character's magic
+check rolls her Path's stats and the Path's magic skill, so creation shows them and asks for
+nothing:
+
+- *The Path card.* `PathSerializer` (the CG one, `world/character_creation/serializers.py`) returns
+  `stats` (a list of `{id, name}` from `Path.cached_stats`, in name order, empty until staff set the
+  stat) and `skill` (`{id, name}` or null, from `path_magic_skill(path)`: the active skill of the
+  Path's casting style). The owner ruled "The Path's stat should show on the Path card, with no
+  minimum", so no number stands beside either and no stat value fails the stage. `PathViewSet`
+  joins `style__skill`.
+- *The start at 10.* "The Path skill starts at 10, they can raise it higher if they wish."
+  `PATH_SKILL_START = 10` (`constants.py`). `draft_data["magic_skills"]` still holds only the pool
+  points spent. `magic_training.magic_skill_ratings(draft)` is the one place the start and the spend
+  are added: finalize writes it and the waiting sheet shows it. A draft with an empty pool finishes
+  creation with the Path's skill at exactly 10.
+- *The cap.* `_magic_skill_allocation_errors` refuses more points on the Path's skill than
+  `max_skill_value - 10`: "<skill> starts at 10 and goes up to <max>: spend at most <room> on it".
+- *A change of Path.* The draft PATCH runs `reconcile_magic_training` when `selected_path` changes,
+  which trims points on the new Path's skill to what it can still take.
+- *The payload.* Each row of `magic_training.skills` carries `base` (10 for the Path's skill, 0 for
+  the rest) beside `value` (points spent). The rating a player reads is `base + value`.
+- *No Anima Check.* `_anima_check_error`, the `AnimaCheckStep` component and the seeded copy rows
+  `anima_check_heading` and `anima_check_intro` are removed. Production rows for that copy are left
+  in place; nothing reads them.
 
 **Which affinity skills a Tradition offers (#5326, ADR-5326).** Every Tradition teaches Reflection (the Primal
 affinity's skill); Heroism and Villainy are offered only when staff ticked them on `Tradition.taught_skills`; a
@@ -401,11 +431,12 @@ resonance check when the Tradition teaches one, and skips it when it teaches non
 `training_skills(draft)` (the active Magic skills less every style's skill but the chosen
 style's, and less every affinity skill the draft's own Tradition does not teach (#5326): the
 training list, the allocation check and `required_spend` read it, while the
-skills-stage no-points rule and the Anima Check exclusion keep `magic_category_skills()`), and
+skills-stage no-points rule keeps `magic_category_skills()`), and
 `reconcile_magic_training(draft)` (renamed from `reconcile_combat_style`), run by `select-tradition` and by the draft PATCH when the
-Tradition or style changes: it clears a style the Tradition does not teach and drops
+Tradition, style or Path changes: it clears a style the Tradition does not teach, drops
 `magic_skills` points on any skill the draft is no longer offered (another style's skill, or an affinity
-skill the new Tradition does not teach). Finalize (`_finalize_combat_style`, after
+skill the new Tradition does not teach), and trims points on the Path's skill to what it can take above
+its start of 10 (#5394). Finalize (`_finalize_combat_style`, after
 `provision_magic`) writes `CharacterSheet.combat_style`; the style skill's value rides
 `magic_skills` through `_create_skill_values` into both skill stores. Switching style after
 creation is not built (#4844 non-goal).
@@ -422,8 +453,11 @@ allocation fails the stage and the draft cannot submit; the funnel step reopens 
 `favored_gift_names` and `favored_affinity_names`; Gift options carry `favored` (any Tradition may
 teach any Major Gift, ADR-4659-A).
 
-Finalize: `_create_skill_values` writes exactly the allocated Magic skills (CHARACTER_CREATION
-provenance), replacing the floor write. `magic_writer._glimpse` makes the `CharacterAura` row only; the shares come from the picked
+Finalize: `_create_skill_values` writes `magic_skill_ratings(draft)` (CHARACTER_CREATION
+provenance), replacing the floor write: each allocated Magic skill at the points spent on it, and
+the Path's skill at 10 plus the points spent, which is written even with an empty pool (#5394).
+No other unallocated Magic skill is written. `_skill_allocation` in `sheet_preview.py` reads the
+same function, so the waiting sheet shows the ratings finalize will write. `magic_writer._glimpse` makes the `CharacterAura` row only; the shares come from the picked
 resonances (#5123, "Starting aura" in magic.md): `_seed_resonances` settles the weights, applies the Glimpse
 nudge and seeds each pick's lifetime. The skills stage
 refuses points in a Magic skill or one of its specializations (`CharacterDraft._check_no_magic_points`,
@@ -785,8 +819,11 @@ it: `whisper_lines`, `planned_introductions`, `starting_locked_xp` and
 `item_grants_for` (items), `starting_languages` and `species_gift_grants` (species),
 `creation_technique_forms` and `creation_next_signature` (magic technique forms),
 `glimpse_nudged_shares` (the Glimpse's nudge on the settled self), `rounded_aura_shares`
-(aura) and `ANIMA_RITUAL_DESCRIPTION` (anima). `strongest_path_aspect` was already a pure
-read. The Bonuses band on the waiting sheet comes from `world.mechanics.bonuses.bonus_groups`,
+(aura), `magic_skill_ratings` (the Magic skill ratings, with the Path's skill at 10 plus the
+spend, #5394) and `magic_check_section` (`world.character_sheets.serializers`: the Path's stats
+and skill as the sheet's `magic.magic_check`). `strongest_path_aspect` was already a pure
+read. The waiting sheet's `magic.anima_ritual` is always null since #5394, because approval
+makes no ritual; the old `_anima_ritual` preview builder is removed. The Bonuses band on the waiting sheet comes from `world.mechanics.bonuses.bonus_groups`,
 fed with the draft's cards and the home's comfort and valued at the level approval gives a new
 character; see `docs/systems/mechanics.md`.
 
@@ -940,9 +977,12 @@ offers no gift on the Path named by `?path_id=`, or on any Path when none is nam
   one point, checked by `resonance_weights_error` with "Pick the feeling that gives you strength.",
   "Pick one feeling." and "Pick one resonance for what you do to others, or none."; a draft saved
   under the old rule reads the Gift stage incomplete),
-  `anima_check_stat_id`, `anima_check_skill_id`, `anima_ritual_name`, `motif_description`,
+  `magic_skills` (skill id to the training points spent), `motif_description`,
   `glimpse_story`) are stored in `draft_data` JSON via draft PATCH — see `GiftStage` (frontend)
-  and `compute_magic_errors` (validation)
+  and `compute_magic_errors` (validation). The three Anima Check keys (`anima_check_stat_id`,
+  `anima_check_skill_id`, `anima_ritual_name`) were retired in #5394
+- `GET /api/character-creation/paths/` rows carry `stats` and `skill` (#5394): the stats and the
+  magic skill a character on that Path rolls for a magic check, shown on the Path card
 - `draft_data["technique_personalizations"]` (#4099): a dict keyed by technique id (as a
   string), one entry per technique the player chose to personalize:
   `{"<technique_id>": {"custom_name": str, "custom_description": str,

@@ -109,9 +109,7 @@ class TestSeededCharacterCreation(TestCase):
         from world.magic.constants import AFFINITY_PRIMAL
         from world.magic.models import Resonance, Tradition
         from world.magic.services.cg_catalog import get_gift_options, get_technique_options
-        from world.skills.models import Skill
         from world.tarot.models import TarotCard
-        from world.traits.models import Trait, TraitType
 
         seed_dev_database_with_sample_topup()
 
@@ -158,10 +156,6 @@ class TestSeededCharacterCreation(TestCase):
         # seeder may create one since #2967 (the stub root authors three).
         resonance = Resonance.objects.filter(affinity__name=AFFINITY_PRIMAL).first()
         self.assertIsNotNone(resonance, "the content repo must author a resonance")
-        stat = Trait.objects.filter(trait_type=TraitType.STAT).first()
-        self.assertIsNotNone(stat, "character-creation cluster must seed STAT traits")
-        skill = Skill.objects.filter(is_active=True).first()
-        self.assertIsNotNone(skill, "checks cluster must seed an active skill")
 
         account = AccountDB.objects.create(username="seeded_cg_player")
         draft_data = {
@@ -174,8 +168,6 @@ class TestSeededCharacterCreation(TestCase):
             "selected_gift_id": gift.id,
             "selected_technique_ids": [technique.id],
             "gift_resonance_weights": single_resonance_weights(resonance),
-            "anima_check_stat_id": stat.id,
-            "anima_check_skill_id": skill.id,
         }
 
         draft = CharacterDraft.objects.create(

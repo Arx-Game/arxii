@@ -1,35 +1,32 @@
-"""A cast's thread pulls see the traits the cast rolls (#4450).
+"""A magic check's thread pulls see the traits the magic check rolls (#4450, #5394).
 
-A TRAIT thread is in a cast's action when its trait is one the roll uses: the check type's stat
-and skill, and the technique skill the cast adds. Both the passive tier-0 list and a declared
-paid pull read the same trait ids.
+A TRAIT thread is in a magic check's action when its trait is one the roll uses: the stats
+the caster's Path adds, the technique skill, and any trait on the check type rolled. Both the
+passive tier-0 list and a declared paid pull read the same trait ids.
 """
 
 from decimal import Decimal
 from unittest.mock import patch
 
 from django.test import TestCase
-from evennia.accounts.models import AccountDB
 
 from actions.factories import ActionTemplateFactory
 from world.character_sheets.factories import CharacterSheetFactory
-from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
+from world.checks.factories import CheckTypeFactory
 from world.checks.types import ExtraTraitTerm
 from world.classes.factories import PathFactory
 from world.combat.constants import ParticipantStatus
 from world.combat.factories import CombatEncounterFactory, CombatParticipantFactory
 from world.combat.pull_helpers import commit_combat_pull
-from world.magic.constants import GiftKind, RitualExecutionKind, TargetKind
+from world.magic.constants import GiftKind, TargetKind
 from world.magic.factories import (
     GiftFactory,
     ResonanceFactory,
-    RitualCheckConfigFactory,
     TechniqueFactory,
     TechniqueStyleFactory,
     ThreadFactory,
-    teach_ritual,
 )
-from world.magic.models.rituals import Ritual
+from world.magic.seeds_cast import get_magic_check_type
 from world.magic.services.cast_threads import (
     applicable_threads_for_cast,
     build_cast_applicable_threads,
@@ -50,10 +47,13 @@ class CastThreadTraitsBase(TestCase):
         cls.resonance = ResonanceFactory()
         cls.stat = StatTraitFactory()
         cls.technique_skill = SkillFactory()
-        cls.path = PathFactory(style=TechniqueStyleFactory(skill=cls.technique_skill))
+        # The caster's Path gives the magic check its stat and its skill (#5394).
+        cls.path = PathFactory(
+            style=TechniqueStyleFactory(skill=cls.technique_skill), stats=[cls.stat]
+        )
         CharacterPathHistoryFactory(character=cls.sheet, path=cls.path)
+        # The technique's template check: a caster with a Path does not roll it.
         cls.check_type = CheckTypeFactory()
-        CheckTypeTraitFactory(check_type=cls.check_type, trait=cls.stat, weight=1)
         cls.technique = TechniqueFactory(
             gift=GiftFactory(kind=GiftKind.MAJOR),
             action_template=ActionTemplateFactory(check_type=cls.check_type),
@@ -79,22 +79,12 @@ class ApplicableOnCastTests(CastThreadTraitsBase):
 
         self.assertEqual([(a.thread.pk, a.pull_tier) for a in result], [(thread.pk, 0)])
 
-    def test_trait_thread_on_personal_stat_applicable_on_cast(self):
-        account = AccountDB.objects.create(username="cast_thread_traits_personal")
-        ritual = Ritual.objects.create(
-            name="cast_thread_traits_personal_ritual",
-            author_account=account,
-            execution_kind=RitualExecutionKind.SCENE_ACTION,
-        )
-        personal_stat = StatTraitFactory()
-        config = RitualCheckConfigFactory(ritual=ritual)
-        CheckTypeTraitFactory(check_type=config.check_type, trait=personal_stat, weight=1)
-        self.sheet.character.db_account = account
-        self.sheet.character.save(update_fields=["db_account"])
-        teach_ritual(ritual, self.sheet)
-        thread = self.trait_thread(personal_stat)
+    def test_trait_thread_on_path_stat_applicable_on_cast(self):
+        thread = self.trait_thread(self.stat)
         cast_check = resolve_cast_check(self.sheet.character, self.technique)
-        self.assertEqual(cast_check.check_type, config.check_type)
+        # Premise: the stat is a term the Path adds, not a row on the check type rolled.
+        self.assertEqual(cast_check.check_type, get_magic_check_type())
+        self.assertFalse(cast_check.check_type.traits.exists())
 
         result = applicable_threads_for_cast(
             self.sheet.character, self.technique, cast_check=cast_check

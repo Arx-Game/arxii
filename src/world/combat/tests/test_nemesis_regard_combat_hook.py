@@ -37,7 +37,7 @@ from world.vitals.models import CharacterVitals
 def _build_technique():
     """A minimal combat-ready technique — action_template is required by
     _resolve_pc_action (resolve_cast_check falls back to
-    template.check_type for an unprovisioned caster, ADR-0096)."""
+    template.check_type for a caster with no Path, #5394)."""
     return TechniqueFactory(
         gift=GiftFactory(),
         effect_type=EffectTypeFactory(base_power=20),

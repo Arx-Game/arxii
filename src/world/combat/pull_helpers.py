@@ -271,7 +271,8 @@ def pull_action_context(
     thread on the technique (or a prerequisite of it). ``commit_combat_pull`` decides
     which threads may be pulled with this context, and ``round_pull_bonus`` decides
     which committed pull effects reach a use with the same one, so a pull is matched
-    by one test at both ends.
+    by one test at both ends. The roll's terms go with it, so a pull's worth check can
+    borrow the Path's stat (#5394).
     """
     from world.magic.services.magic_skills import cast_involved_trait_ids  # noqa: PLC0415
     from world.magic.types.pull import (  # noqa: PLC0415
@@ -289,6 +290,7 @@ def pull_action_context(
         ),
         target=target,
         check_type=cast_check.check_type if cast_check is not None else None,
+        extra_traits=cast_check.extra_traits if cast_check is not None else (),
     )
 
 
@@ -303,20 +305,23 @@ def pull_alone_context(participant: CombatParticipant) -> PullActionContext:
     from world.magic.models import CharacterTechnique  # noqa: PLC0415
     from world.magic.services.magic_skills import (  # noqa: PLC0415
         cast_involved_trait_ids,
-        resolve_cast_check,
+        resolve_cast_check_for_path,
     )
     from world.magic.types.pull import (  # noqa: PLC0415
         PullActionContext as _PullActionContext,
         involved_rooms,
     )
+    from world.progression.selectors import current_path_for_character  # noqa: PLC0415
 
     sheet = participant.character_sheet
     character = sheet.character
+    # Her Path is the same for every technique: read it once (#5394).
+    path = current_path_for_character(character)
     technique_ids: list[int] = []
     trait_ids: set[int] = set()
     for hold in CharacterTechnique.objects.filter(character=sheet).select_related("technique"):
         technique_ids.append(hold.technique_id)
-        trait_ids.update(cast_involved_trait_ids(resolve_cast_check(character, hold.technique)))
+        trait_ids.update(cast_involved_trait_ids(resolve_cast_check_for_path(hold.technique, path)))
     return _PullActionContext(
         combat_encounter=participant.encounter,
         participant=participant,
