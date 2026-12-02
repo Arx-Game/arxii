@@ -87,12 +87,7 @@ export function CheckCard({
                       ) : (
                         <span
                           key={index}
-                          className={cn(
-                            'max-w-full break-words rounded-[5px] border bg-muted px-1.5 text-[12.5px]',
-                            outcome.can_kill
-                              ? 'border-red-600 font-semibold text-red-700 dark:border-red-700 dark:text-red-300'
-                              : 'border-border'
-                          )}
+                          className="max-w-full break-words rounded-[5px] border border-border bg-muted px-1.5 text-[12.5px]"
                         >
                           {outcome.label}
                         </span>
