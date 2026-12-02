@@ -106,7 +106,9 @@ class CombatRoleFlagsCase(TestCase):
 
     @classmethod
     def _holder(cls, *picks, **membership):
-        role = CharacterCovenantRoleFactory(covenant_role=picks[0].covenant_role, **membership)
+        role = CharacterCovenantRoleFactory(
+            covenant_role=picks[0].target_covenant_role, **membership
+        )
         for pick in picks:
             CharacterVowFocusPickFactory(character_role=role, pick=pick)
         return role

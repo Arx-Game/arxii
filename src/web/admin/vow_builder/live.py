@@ -215,7 +215,7 @@ def role_picks(role: CovenantRole) -> list[VowFocusPick]:
 def holders_by_pick(role: CovenantRole) -> dict[int, int]:
     """How many live memberships chose each of the vow's picks, in one query."""
     pick_ids = CharacterVowFocusPick.objects.filter(
-        pick__covenant_role=role, character_role__left_at__isnull=True
+        pick__target_covenant_role=role, character_role__left_at__isnull=True
     ).values_list("pick_id", flat=True)
     return dict(Counter(pick_ids))
 
