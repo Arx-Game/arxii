@@ -3857,7 +3857,8 @@ gating technique acquisition:
   consumed by thread carry (see "Thread Carry Through Technique Prerequisites" below).
 
 `LegendRequirement` and `ItemRequirement` deliberately reject the `technique` (and
-`path`) target; they only ever gate `class_level_unlock`/`thread_crossing_threshold`.
+`path`) target; they only ever gate `class_level_unlock`, `thread_crossing_threshold` or
+`thread_perk` (#4458).
 
 **Gate wiring:** `check_requirements_for_technique(character, technique)`
 (`world.progression.services.spends`) mirrors the Path/thread-crossing/unlock

@@ -2147,7 +2147,13 @@ class VowSituationalPerk(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
     covenant_role = models.ForeignKey(
         COVENANT_ROLE_MODEL,
         on_delete=models.CASCADE,
+        null=True,
+        blank=True,
         related_name="situational_perks",
+        help_text=(
+            "The vow this perk belongs to. Blank when the perk belongs to its focus pick alone "
+            "(a thread perk): it fires for the holder of that perk on her own rolls."
+        ),
     )
     name = models.CharField(
         max_length=80,
@@ -2245,11 +2251,21 @@ class VowSituationalPerk(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
                 fields=["covenant_role", "name"],
                 name="vow_situational_perk_unique",
             ),
+            models.UniqueConstraint(
+                fields=["focus_pick", "name"],
+                condition=models.Q(covenant_role__isnull=True),
+                name="vow_situational_perk_unique_per_pick",
+            ),
+            models.CheckConstraint(
+                check=models.Q(covenant_role__isnull=False) | models.Q(focus_pick__isnull=False),
+                name="vow_situational_perk_has_role_or_pick",
+                violation_error_message="A situational perk names a vow or a focus pick.",
+            ),
         ]
 
     class NaturalKeyConfig:
-        fields = ["covenant_role", "name"]
-        dependencies = [COVENANT_ROLE_MODEL]
+        fields = ["covenant_role", "name", "focus_pick"]
+        dependencies = [COVENANT_ROLE_MODEL, VOW_FOCUS_PICK_MODEL]
 
     def clean(self) -> None:
         super().clean()
@@ -2311,6 +2327,8 @@ class VowSituationalPerk(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
             )
 
     def __str__(self) -> str:
+        if self.covenant_role_id is None:
+            return f"{self.focus_pick.name}: {self.name}"
         return f"{self.covenant_role.name}: {self.name}"
 
 

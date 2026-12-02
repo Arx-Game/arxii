@@ -35,9 +35,9 @@ An authored gate attached to an Unlock (or, as of #4097, a Technique), evaluated
 character through `is_met_by_character(character) -> (bool, str)`. Concrete kinds
 include Trait, Level, ClassLevel, MultiClass, Tier, Achievement, Relationship, Legend,
 Item, MajorGiftTechnique, GiftHeld, and TechniqueKnown requirements.
-`AbstractUnlockRequirement` carries four polymorphic unlock targets
-(`class_level_unlock` / `thread_crossing_threshold` / `path` / `technique`), exactly
-one set per row. New requirement kinds are picked up automatically by
+`AbstractUnlockRequirement` carries five polymorphic unlock targets
+(`class_level_unlock` / `thread_crossing_threshold` / `path` / `technique` /
+`thread_perk`), exactly one set per row. New requirement kinds are picked up automatically by
 `concrete_requirement_types()` (`services/spends.py`), which discovers every concrete
 subclass via `apps.get_models()`; this replaced a hand-maintained list where an
 omitted entry silently never evaluated (#4097; see

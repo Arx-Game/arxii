@@ -21,7 +21,7 @@ from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import F, Q
 
-from core.managers import ArxSharedMemoryManager
+from core.managers import ArxSharedMemoryManager, ArxSharedMemoryQuerySet
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
 from evennia_extensions.cached_property import PrunedCachedProperty
@@ -38,9 +38,11 @@ from world.covenants.constants import (
     FocusPickLimitKind,
 )
 from world.magic.constants import SoulTetherRole, TargetKind
+from world.magic.models.techniques import AbstractAppliedCondition, AbstractDamageProfile
 from world.traits.models import TraitType
 
 ACCOUNT_DB_MODEL = "accounts.AccountDB"
+THREAD_MODEL = "arxii.Thread"
 THREAD_PERK_MODEL = "arxii.ThreadPerk"
 
 #: Each target column of a perk and the thread kind it belongs to. A perk names at most one of
@@ -496,9 +498,125 @@ class ThreadPerkConfig(SharedMemoryModel):
         return f"ThreadPerkConfig(pk={self.pk}, budget_per_level={self.budget_per_level})"
 
 
+class ThreadPerkHoldingQuerySet(ArxSharedMemoryQuerySet):
+    """Queryset for ThreadPerkHolding. ``held()`` is the one way to tell held from refunded."""
+
+    def held(self) -> ThreadPerkHoldingQuerySet:
+        """Rows that are still held: a refund sets ``refunded_at`` and the row stays."""
+        return self.filter(refunded_at__isnull=True)
+
+
+class ThreadPerkHolding(SharedMemoryModel):
+    """One perk a thread holds (#4458): a purchase, the owner's own text and a refund date.
+
+    ``points_spent`` is what the thread paid on the day it bought the perk. Staff can change
+    a perk's value later, so the amount cannot be worked out again. A creation pick is paid in
+    creation points, so its ``points_spent`` is 0. A refund sets ``refunded_at`` and keeps the
+    row, so the game never deletes the name and description the player wrote. A refunded row is
+    not a held perk: it spends no points, applies nothing and does not meet another perk's
+    ``requires``. Every reader of held perks goes through ``ThreadPerkHolding.objects.held()``
+    (or ``.held()`` on a filtered queryset). Whether the perk is active is not stored: the
+    perk's condition is the one stored consequence, and ``sync_thread_perks`` is its only
+    writer.
+    """
+
+    thread = models.ForeignKey(
+        THREAD_MODEL,
+        on_delete=models.CASCADE,
+        related_name="perk_holdings",
+        help_text="The thread that holds the perk.",
+    )
+    perk = models.ForeignKey(
+        THREAD_PERK_MODEL,
+        on_delete=models.PROTECT,
+        related_name="holdings",
+        help_text="The perk held.",
+    )
+    custom_name = models.CharField(
+        max_length=80,
+        blank=True,
+        help_text="The name the player gave this perk. Blank shows the perk's own name.",
+    )
+    custom_description = models.TextField(
+        blank=True,
+        help_text="The description the player wrote. Blank shows the perk's own description.",
+    )
+    points_spent = models.PositiveIntegerField(
+        default=0,
+        help_text="Perk points the thread paid when it bought this perk. 0 for a creation pick.",
+    )
+    acquired_at = models.DateTimeField(auto_now_add=True)
+    refunded_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="When the perk was refunded. Empty while the perk is held.",
+    )
+
+    objects = ThreadPerkHoldingQuerySet.as_manager()
+
+    class Meta:
+        ordering = ["thread_id", "acquired_at", "pk"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["thread", "perk"],
+                name="thread_perk_holding_one_per_thread_and_perk",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        state = "refunded" if self.refunded_at is not None else "held"
+        return f"{self.custom_name or self.perk.name} ({state})"
+
+
+class ThreadPerkDamageProfile(AbstractDamageProfile):
+    """Damage a thread perk adds to a cast (mirrors ``SignatureMotifBonusDamageProfile``)."""
+
+    perk = models.ForeignKey(
+        THREAD_PERK_MODEL,
+        on_delete=models.CASCADE,
+        related_name="damage_profiles",
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["perk", "damage_type"],
+                condition=models.Q(damage_type__isnull=False),
+                name="thread_perk_damage_profile_per_type",
+            ),
+            models.UniqueConstraint(
+                fields=["perk"],
+                condition=models.Q(damage_type__isnull=True),
+                name="thread_perk_untyped_damage_profile",
+            ),
+        ]
+
+
+class ThreadPerkAppliedCondition(AbstractAppliedCondition):
+    """A condition a thread perk applies on a cast (mirrors the signature bonus's)."""
+
+    perk = models.ForeignKey(
+        THREAD_PERK_MODEL,
+        on_delete=models.CASCADE,
+        related_name="condition_applications",
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["perk", "condition", "target_kind"],
+                name="thread_perk_applied_condition_unique",
+            ),
+        ]
+
+
 __all__ = [
     "PERK_TARGET_COLUMNS",
     "ThreadPerk",
+    "ThreadPerkAppliedCondition",
     "ThreadPerkConfig",
+    "ThreadPerkDamageProfile",
+    "ThreadPerkHolding",
+    "ThreadPerkHoldingQuerySet",
     "ThreadPerkLimit",
 ]

@@ -119,13 +119,18 @@ from world.progression.types import (
 
 All requirements inherit from `AbstractUnlockRequirement` (the former
 `AbstractClassLevelRequirement` name is now a backwards-compat alias to it), which
-provides `description`, `is_active`, and a **four-way polymorphic unlock target**:
+provides `description`, `is_active`, and a **five-way polymorphic unlock target**:
 exactly one of `class_level_unlock` (Durance path), `thread_crossing_threshold`
-(thread crossing gate), `path` (hybrid path entry gate, #2538), or `technique`
-(technique learning gate, #4097) is set, enforced by a `CheckConstraint`.
-`LegendRequirement` and `ItemRequirement` deliberately narrow this to only the
-first two targets (never `path`/`technique`), enforced by their own
-`Meta.constraints` rather than the base constraint (#4097 fix round 1). Each
+(thread crossing gate), `path` (hybrid path entry gate, #2538), `technique`
+(technique learning gate, #4097) or `thread_perk` (thread perk buying gate, #4458) is
+set, enforced by a `CheckConstraint` built by `exactly_one_target_q`.
+`LegendRequirement` and `ItemRequirement` deliberately narrow this to only
+`class_level_unlock`, `thread_crossing_threshold` and `thread_perk` (never
+`path`/`technique`), enforced by their own `Meta.constraints` rather than the base
+constraint (#4097 fix round 1, #4458). `check_requirements_for_thread_perk` is the
+`thread_perk` check, and `exclude_unmet_requirements(character, candidates, fk_name)`
+is the batched filter (one query per requirement kind) that
+`exclude_unmet_technique_requirements` calls with `"technique"`. Each
 concrete type implements `is_met_by_character(character)` returning `(bool, str)`.
 See "Path and Technique Requirements" below for the per-target check functions.
 
