@@ -15,6 +15,7 @@ from world.conditions.factories import ConditionTemplateFactory
 from world.conditions.models import ConditionInstance
 from world.covenants.factories import (
     VowSituationalPerkFactory,
+    VowSituationalPerkRungFactory,
     VowSituationalPerkSituationFactory,
 )
 from world.covenants.perks.constants import PerkEffectKind, Situation
@@ -79,6 +80,29 @@ class ASituationAddedAfterARollGatesTheRowTests(TestCase):
         VowSituationalPerkSituationFactory(perk=row, situation=Situation.AT_RANGE)
 
         self.assertEqual(fired(), [])
+
+
+@tag("regression")
+class ARungAddedAfterARollIsReadByTheNextRollTests(TestCase):
+    def test_the_row_lists_a_rung_added_after_it_was_rolled(self) -> None:
+        """Regression for #4458. A roll parked the row's old rungs on it for good."""
+        thread = ThreadFactory(level=20)
+        perk = ThreadPerkFactory()
+        ThreadPerkHoldingFactory(thread=thread, perk=perk)
+        row = VowSituationalPerkFactory(
+            covenant_role=None, focus_pick=perk, effect_kind=PerkEffectKind.POWER_BONUS
+        )
+        found = applicable_perks(
+            thread.owner, effect_kind=PerkEffectKind.POWER_BONUS, resolution=None, target=None
+        )
+        self.assertEqual([firing.perk for firing in found], [row])
+        self.assertEqual(row.cached_rungs, [])
+
+        VowSituationalPerkRungFactory(
+            perk=row, rung_number=1, extra_situation=Situation.AT_RANGE, magnitude_tenths=30
+        )
+
+        self.assertEqual([rung.rung_number for rung in row.cached_rungs], [1])
 
 
 @tag("regression")

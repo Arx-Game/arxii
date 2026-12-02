@@ -215,7 +215,7 @@ class SubRoleFocusPickTests(TestCase):
 
 
 class CovenantRoleAdminFocusPickTests(TestCase):
-    """The CovenantRole page lists the vow's picks with their computed prices."""
+    """The CovenantRole page lists the vow's picks with their computed costs."""
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -232,5 +232,5 @@ class CovenantRoleAdminFocusPickTests(TestCase):
         content = response.content.decode()
         self.assertIn("Open Hand", content)
         self.assertIn("Held Strike", content)
-        self.assertInHTML('<td class="field-price"><p>2</p></td>', content)
-        self.assertInHTML('<td class="field-price"><p>4</p></td>', content)
+        self.assertInHTML('<td class="field-cost"><p>2 perk points</p></td>', content)
+        self.assertInHTML('<td class="field-cost"><p>4 perk points</p></td>', content)

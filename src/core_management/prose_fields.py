@@ -17,9 +17,10 @@ a configured Django.
 A second, independent "what counts as prose" list is ``PROSE_KEYS`` in
 ``tools/lint_identifier_dashes.py`` - that one is a fast substring check guarding
 the em-dash-in-identifiers linter, this one is exhaustive per content model field
-and drives the credit backlog report. They already disagree in one spot
-(``narration_snippet`` here vs ``narrative_snippet`` there); do not assume they
-agree, and do not merge them - they serve different callers.
+and drives the credit backlog report. They disagree in one spot: this list holds
+both ``narration_snippet`` and ``narrative_snippet``, and that one holds only
+``narrative_snippet``. Do not assume they agree, and do not merge them - they
+serve different callers.
 
 ``prose_fields_for`` (below) is the one function in this module that touches
 Django, and it defers the import inside the function body so the module as a
@@ -49,6 +50,9 @@ PROSE_FIELD_NAMES = frozenset(
         "default_description_template",
         "departure_verb",
         "description",
+        # #4458: what a player's own description of a thread perk should keep to;
+        # staff write it and the player reads it in the buy dialog.
+        "description_guidance",
         "description_reversed",
         "description_template",
         "epilogue",
@@ -76,6 +80,8 @@ PROSE_FIELD_NAMES = frozenset(
         "mechanical_description",
         "mechanics_content",
         "narration_snippet",
+        # #4458: the clause a thread perk adds to a cast line the room reads.
+        "narrative_snippet",
         "hit_narration",
         "miss_narration",
         "narrative_prose",

@@ -2470,6 +2470,8 @@ class VowSituationalPerkRung(
     """
 
     SITUATION_FIELD = "extra_situation"
+    #: A rung's save or delete clears the row's ``cached_rungs`` (#4458).
+    related_cache_fields: ClassVar[list[str]] = ["perk"]
 
     perk = models.ForeignKey(
         VOW_SITUATIONAL_PERK_MODEL,
