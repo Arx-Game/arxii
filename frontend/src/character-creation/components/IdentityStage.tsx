@@ -136,7 +136,7 @@ export function IdentityStage({ draft, onRegisterBeforeLeave }: IdentityStagePro
           id="quote"
           type="text"
           {...register('quote')}
-          placeholder="A favorite quote or motto..."
+          placeholder="A signature quote or motto..."
           maxLength={500}
         />
       </Field>
