@@ -55,24 +55,27 @@ export function CheckCard({
                 key={result.success_level}
                 className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]"
               >
-                <span
-                  className={cn(
-                    'h-[9px] w-[9px] shrink-0 rounded-sm',
-                    levelColor(result.success_level).bg
-                  )}
-                />
-                <span className="min-w-24">
-                  {result.name}
-                  {showChances && result.chance_percent !== null ? (
-                    <span className="ml-1.5 font-mono text-xs text-muted-foreground">
-                      {result.chance_percent}%
-                    </span>
-                  ) : null}
-                  {result.can_kill ? (
-                    <span className="ml-1.5">
-                      <CanKillMark />
-                    </span>
-                  ) : null}
+                <span className="flex min-w-24 max-w-full items-baseline gap-2">
+                  <span
+                    data-testid="result-dot"
+                    className={cn(
+                      'h-[9px] w-[9px] shrink-0 rounded-sm',
+                      levelColor(result.success_level).bg
+                    )}
+                  />
+                  <span className="min-w-0">
+                    {result.name}
+                    {showChances && result.chance_percent !== null ? (
+                      <span className="ml-1.5 font-mono text-xs text-muted-foreground">
+                        {result.chance_percent}%
+                      </span>
+                    ) : null}
+                    {result.can_kill ? (
+                      <span className="ml-1.5">
+                        <CanKillMark />
+                      </span>
+                    ) : null}
+                  </span>
                 </span>
                 {result.outcomes.length > 0 ? (
                   <span className="flex min-w-0 flex-1 basis-40 flex-wrap gap-1.5">

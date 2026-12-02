@@ -71,4 +71,27 @@ describe('CheckCard', () => {
     expect(screen.getByText('60%')).toBeInTheDocument();
     expect(screen.getByText('40%')).toBeInTheDocument();
   });
+
+  it('keeps each result dot in one box with its label so a narrow row cannot split them', async () => {
+    const user = userEvent.setup();
+    const card = makeCard();
+    card.results[1].can_kill = true;
+    render(<CheckCard card={card} />);
+    await user.tab();
+
+    const dots = screen.getAllByTestId('result-dot');
+    expect(dots).toHaveLength(2);
+    dots.forEach((dot, index) => {
+      const row = dot.parentElement?.parentElement;
+      const box = dot.parentElement;
+      // The row wraps its direct children onto new lines; the dot is not one of them.
+      expect(box).not.toBe(row);
+      expect(box).toHaveTextContent(card.results[index].name);
+      // The box shrinks to the row's width, so the label wraps inside it.
+      expect(box).toHaveClass('max-w-full');
+      expect(box?.lastElementChild).toHaveClass('min-w-0');
+    });
+    expect(dots[1].parentElement).toHaveTextContent('40%');
+    expect(dots[1].parentElement).toHaveTextContent('Can kill');
+  });
 });
