@@ -66,7 +66,8 @@ from world.vitals.services import (
     tick_round_for_targets,
 )
 
-_CONSEQUENCE_RESOLUTION_PERFORM_CHECK = "world.checks.consequence_resolution.perform_check"
+_ANNOUNCE_PERFORM_CHECK = "world.checks.announce.perform_check"
+_SELECT_PERFORM_CHECK = "world.checks.consequence_resolution.perform_check"
 
 
 def _wire_knockout_pool(*, failure_outcome):
@@ -205,9 +206,9 @@ class TrapHitKnockoutTests(SeededLevelLadderMixin, TestCase):
     """Trap hit crossing the knockout threshold (0–20%) applies Unconscious.
 
     SQLite-safe: Unconscious is non-progressive.  Both the trap detection check
-    and the vitals knockout check are forced to fail by patching perform_check in
-    the consequence_resolution module — the single path used by both select_consequence
-    calls (trap pool and knockout pool).
+    and the vitals knockout check are forced to fail by patching perform_check where each
+    is called: the announce module (the trap pool roll) and the consequence_resolution
+    module (the knockout pool's select_consequence).
     """
 
     def setUp(self) -> None:
@@ -256,7 +257,10 @@ class TrapHitKnockoutTests(SeededLevelLadderMixin, TestCase):
         )
 
     def test_trap_hit_crossing_knockout_threshold_applies_unconscious(self) -> None:
-        with patch(_CONSEQUENCE_RESOLUTION_PERFORM_CHECK, side_effect=self._always_fail):
+        with (
+            patch(_ANNOUNCE_PERFORM_CHECK, side_effect=self._always_fail),
+            patch(_SELECT_PERFORM_CHECK, side_effect=self._always_fail),
+        ):
             check_room_traps_on_entry(self.character, self.room)
 
         self.vitals.refresh_from_db()
@@ -330,7 +334,10 @@ class TrapHitBleedOutTests(SeededLevelLadderMixin, TestCase):
         )
 
     def test_trap_hit_crossing_death_threshold_applies_bleeding_out(self) -> None:
-        with patch(_CONSEQUENCE_RESOLUTION_PERFORM_CHECK, side_effect=self._always_fail):
+        with (
+            patch(_ANNOUNCE_PERFORM_CHECK, side_effect=self._always_fail),
+            patch(_SELECT_PERFORM_CHECK, side_effect=self._always_fail),
+        ):
             check_room_traps_on_entry(self.character, self.room)
 
         self.vitals.refresh_from_db()
