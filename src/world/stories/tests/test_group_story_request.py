@@ -123,6 +123,40 @@ class RequestGMForCovenantServiceTest(TestCase):
             request_gm_for_covenant(covenant=covenant, requested_by_account=account)
 
 
+class RequestGMForCovenantActionAuthorityTest(TestCase):
+    @tag("regression")
+    def test_the_acting_characters_rank_decides(self):
+        """Regression for #5288. Any of the account's characters holding a rank that may
+        request a GM let every one of them post the request; only the acting
+        character's own rank counts."""
+        from actions.definitions.gm_stories import RequestGMForCovenantAction
+        from evennia_extensions.factories import CharacterFactory
+        from world.covenants.factories import CovenantManagerRankFactory, CovenantRankFactory
+
+        covenant = CovenantFactory()
+        account = AccountFactory()
+        officer = CharacterSheetFactory(character=CharacterFactory(db_key="Officer"))
+        recruit = CharacterSheetFactory(character=CharacterFactory(db_key="Recruit"))
+        play_as(account, officer)
+        play_as(account, recruit)
+        CharacterCovenantRoleFactory(
+            character_sheet=officer,
+            covenant=covenant,
+            rank=CovenantManagerRankFactory(covenant=covenant),
+        )
+        CharacterCovenantRoleFactory(
+            character_sheet=recruit,
+            covenant=covenant,
+            rank=CovenantRankFactory(covenant=covenant),
+        )
+
+        refused = RequestGMForCovenantAction().run(recruit.character, covenant_id=covenant.pk)
+        assert not refused.success
+
+        posted = RequestGMForCovenantAction().run(officer.character, covenant_id=covenant.pk)
+        assert posted.success, posted.message
+
+
 class ClaimGroupStoryRequestServiceTest(TestCase):
     @classmethod
     def setUpTestData(cls):

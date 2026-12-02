@@ -1240,8 +1240,9 @@ service layer does not pre-check it — `IntegrityError` is the contract (mirror
 **Authoring gate:** `covenants.CovenantRank.can_request_gm` (new rank flag, mirrors
 `can_lead_rituals`) — deliberately a separate authority from `can_invite`, since admitting
 a member and petitioning an outside GM for oversight are different decisions. Checked via
-`covenants.services.can_request_gm_for_covenant(covenant, *, character_sheet=None,
-account=None)`, the same shape as `can_invite_to_covenant`.
+`covenants.services.can_request_gm_for_covenant(covenant, *, character_sheet)`, the same
+shape as `can_invite_to_covenant`. The request and the withdrawal pass the acting
+character's sheet: a rank another of the account's characters holds grants nothing (#5288).
 
 **Services** (`world.stories.services.tables`):
 - `request_gm_for_covenant(*, covenant, requested_by_account, message="") ->

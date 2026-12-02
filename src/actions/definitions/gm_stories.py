@@ -12,6 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from django.core.exceptions import ObjectDoesNotExist
 from django.db.models import Model
 
 from actions.base import Action
@@ -544,6 +545,18 @@ class DeclareStakesAction(Action):
 # ---------------------------------------------------------------------------
 
 
+def _acting_sheet_or_none(actor: ObjectDB) -> CharacterSheet | None:
+    """The sheet of the character taking the action, or None (#5288).
+
+    Covenant authority is the acting character's rank, never a rank another of the
+    account's characters holds.
+    """
+    try:
+        return actor.sheet_data
+    except (AttributeError, ObjectDoesNotExist):
+        return None
+
+
 @dataclass
 class RequestGMForCovenantAction(Action):
     """Post an open, broadcast ask for a GM to run a story for a covenant."""
@@ -569,8 +582,10 @@ class RequestGMForCovenantAction(Action):
         if error:
             return error
 
+        sheet = _acting_sheet_or_none(actor)
         allowed = account is not None and (
-            account.is_staff or can_request_gm_for_covenant(covenant, account=account)
+            account.is_staff
+            or (sheet is not None and can_request_gm_for_covenant(covenant, character_sheet=sheet))
         )
         if not allowed:
             return ActionResult(success=False, message=_NO_REQUEST_GM_PERMISSION)
@@ -677,8 +692,9 @@ class WithdrawGroupStoryRequestAction(Action):
 
         is_author = account is not None and request.requested_by_account_id == account.id
         is_staff = account is not None and account.is_staff
-        has_authority = account is not None and can_request_gm_for_covenant(
-            request.covenant, account=account
+        sheet = _acting_sheet_or_none(actor)
+        has_authority = sheet is not None and can_request_gm_for_covenant(
+            request.covenant, character_sheet=sheet
         )
         if not (is_author or is_staff or has_authority):
             return ActionResult(success=False, message=_NO_WITHDRAW_REQUEST_PERMISSION)
