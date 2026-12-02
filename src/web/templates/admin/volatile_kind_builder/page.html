@@ -1,0 +1,121 @@
+{% extends "admin/base_site.html" %}
+{% load i18n static %}
+
+{% block title %}{{ title }} | {% translate 'Site administration' %}{% endblock %}
+
+{% block extrastyle %}
+{{ block.super }}
+{% comment %}
+`admin/base.html` links base.css, dark_mode.css and responsive.css only. `forms.css`
+(form rows, help lines, `.submit-row`) is linked by `change_form.html`, so a page
+extending `base_site.html` asks for it itself (#3667).
+{% endcomment %}
+<link rel="stylesheet" href="{% static 'admin/css/forms.css' %}">
+{% endblock %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+  <a href="{% url 'admin:index' %}">{% translate 'Home' %}</a>
+  &rsaquo; <a href="{% url 'admin:app_list' app_label='arxii' %}">Arxii</a>
+  &rsaquo; <a href="{% url 'admin:arxii_propertydetonation_changelist' %}">Volatile object kinds</a>
+  &rsaquo; {{ title }}
+</div>
+{% endblock %}
+
+{% block content %}
+{% include "admin/volatile_kind_builder/_css.html" %}
+<div id="volatile-kind-root">
+  {% if needs_setup %}
+    {% include "admin/upbringing_builder/_setup.html" %}
+  {% else %}
+  <form method="post" id="vk-form">
+    {% csrf_token %}
+    {% if property_form.non_field_errors %}<p class="errornote">{{ property_form.non_field_errors }}</p>{% endif %}
+    {% if detonation_form.non_field_errors %}<p class="errornote">{{ detonation_form.non_field_errors }}</p>{% endif %}
+    {% if applications.non_form_errors %}<p class="errornote">{{ applications.non_form_errors }}</p>{% endif %}
+
+    <fieldset class="module aligned" id="vk-property">
+      <h2 class="fieldset-heading">The property</h2>
+      {% include "admin/volatile_kind_builder/_form_row.html" with field=property_form.name %}
+      {% include "admin/volatile_kind_builder/_form_row.html" with field=property_form.category %}
+      {% include "admin/volatile_kind_builder/_form_row.html" with field=property_form.description %}
+    </fieldset>
+
+    <fieldset class="module aligned" id="vk-detonation">
+      <h2 class="fieldset-heading">When it goes off</h2>
+      {% include "admin/volatile_kind_builder/_form_row.html" with field=detonation_form.consequence_pool %}
+      <div class="form-row">
+        <div>
+          <div class="flex-container"><label>Pool entries:</label>
+            <div class="readonly vk-entries">
+              {% for line in pool_lines %}
+                <div>{{ line.tier }}: {% for effect in line.effects %}{{ effect }}{% if not forloop.last or line.narration %} &middot; {% endif %}{% endfor %}{{ line.narration }}</div>
+              {% empty %}
+                <div>{% if detonation_form.consequence_pool.value %}This pool has no consequences yet.{% else %}Choose a pool and save to see its consequences.{% endif %}</div>
+              {% endfor %}
+            </div>
+          </div>
+          <div class="help">The pool's consequences by outcome tier, read-only here. Edit them on the pool.</div>
+        </div>
+      </div>
+      {% include "admin/volatile_kind_builder/_form_row.html" with field=detonation_form.amplify_percent %}
+    </fieldset>
+
+    <fieldset class="module aligned" id="vk-applications">
+      <h2 class="fieldset-heading">Which capabilities can set it off (applications)</h2>
+      <div class="form-row">
+        <div>
+          <div class="flex-container"><label>Applications:</label>
+            <div class="vk-apps">
+              {{ applications.management_form }}
+              <table class="vk-table">
+                <thead><tr><th>Capability</th><th></th><th>Name</th><th>Default challenge</th></tr></thead>
+                <tbody id="vk-apps-body">
+                  {% for form in applications %}{% include "admin/volatile_kind_builder/_application_row.html" %}{% endfor %}
+                </tbody>
+              </table>
+              <template id="vk-empty-application">
+                {% include "admin/volatile_kind_builder/_application_row.html" with form=applications.empty_form %}
+              </template>
+              <button type="button" class="button" id="vk-add-application"
+                      data-prefix="{{ applications.prefix }}">+ add another</button>
+            </div>
+          </div>
+          <div class="help">Any source of the capability qualifies: a technique, a trait, a condition, or a carried item. The default challenge sets the check type and difficulty for non-technique triggers, and its failure consequence. Saving also lists this property on each default challenge, so the set-off is offered.</div>
+        </div>
+      </div>
+    </fieldset>
+
+    <fieldset class="module aligned" id="vk-used">
+      <h2 class="fieldset-heading">Where it is used (read-only context)</h2>
+      <div class="form-row">
+        <div>
+          <div class="flex-container"><label>Placed now:</label>
+            <div class="readonly">{{ placed_text }}</div>
+          </div>
+        </div>
+      </div>
+    </fieldset>
+
+    <div class="submit-row">
+      <input type="submit" value="{% translate 'Save' %}" class="default" name="_save">
+      <input type="submit" value="{% translate 'Save and add another' %}" name="{{ save_add_another }}">
+      <input type="submit" value="{% translate 'Save and continue editing' %}" name="{{ save_continue }}">
+    </div>
+  </form>
+  {% endif %}
+</div>
+<script src="{% static 'admin/js/builder_formsets.js' %}"></script>
+<script>
+(function () {
+  var button = document.getElementById("vk-add-application");
+  if (!button) { return; }
+  button.addEventListener("click", function () {
+    var formsets = window.arxBuilderFormsets;
+    var index = formsets.nextFormIndex(button.dataset.prefix);
+    var row = formsets.cloneFromTemplate("vk-empty-application", index, "tbody");
+    document.getElementById("vk-apps-body").appendChild(row);
+  });
+})();
+</script>
+{% endblock %}

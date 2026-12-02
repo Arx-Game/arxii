@@ -1,0 +1,14 @@
+{% comment %}
+What admin has no class for: the applications table inside its aligned row, and the
+read-only pool entries. Form rows, help lines and the submit row are admin's own
+(`forms.css`, linked by `page.html`).
+{% endcomment %}
+<style>
+  #volatile-kind-root .vk-apps { flex: 1 1 auto; min-width: 0; }
+  #volatile-kind-root .vk-table { width: 100%; }
+  #volatile-kind-root .vk-table th { text-align: left; }
+  #volatile-kind-root .vk-table td { vertical-align: top; }
+  #volatile-kind-root .vk-fixed { white-space: nowrap; color: var(--body-quiet-color); }
+  #volatile-kind-root .vk-entries > div + div { margin-top: 0.25rem; }
+  #volatile-kind-root #vk-add-application { margin-top: 0.5rem; }
+</style>
