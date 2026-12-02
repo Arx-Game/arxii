@@ -49,9 +49,10 @@ class AnimaCostResult:
     # The cost before a non-lethal clamp to her anima. Equal to ``effective_cost`` unless set.
     requested_cost: int | None = None
 
-    def __post_init__(self) -> None:
-        if self.requested_cost is None:
-            self.requested_cost = self.effective_cost
+    @property
+    def cost_before_clamp(self) -> int:
+        """What the cast asks of her pool, before a non-lethal fight caps it at her anima."""
+        return self.effective_cost if self.requested_cost is None else self.requested_cost
 
     @property
     def is_overburn(self) -> bool:

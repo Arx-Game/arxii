@@ -891,8 +891,10 @@ def calculate_effective_anima_cost(  # noqa: PLR0913
 
     ``lethal`` defaults to ``True`` so existing callers are unaffected. In a NON-LETHAL
     encounter (``lethal=False``) the effective cost is clamped to the caster's available
-    anima, so the deficit is always ``0`` (no overburn / life-force draw). This mirrors
-    the clamp in ``deduct_anima`` so the surfaced cost and the actual deduction agree.
+    anima, so the deficit here is always ``0`` (no overburn / life-force draw): it is the
+    life-force draw, not Soulfray's shortfall. The charge takes the cost before this clamp
+    (``AnimaCostResult.requested_cost``), and ``deduct_anima`` clamps the spend itself and
+    reports the shortfall (#5397).
     """
     control_delta = runtime_control - runtime_intensity
     effective_cost = max(base_cost - control_delta, 0) + max(strain_commitment, 0)
@@ -2436,7 +2438,7 @@ def _complete_technique_cast(  # noqa: PLR0913
     """Deduct anima, resolve the cast, and emit all post-cast effects."""
     # The cost before a non-lethal clamp: deduct_anima clamps the spend itself and reports the
     # shortfall, which Soulfray counts (#5397).
-    deficit = deduct_anima(character, cost.requested_cost, lethal=lethal)
+    deficit = deduct_anima(character, cost.cost_before_clamp, lethal=lethal)
     # #5125: the call-up's anima rode the one deduct above; now its call-up row and the
     # room's line, before the cast resolves.
     substance_call_up = None

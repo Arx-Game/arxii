@@ -5,7 +5,7 @@ from __future__ import annotations
 from decimal import Decimal
 from unittest.mock import patch
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from actions.factories import ActionTemplateFactory
 from world.character_sheets.factories import CharacterSheetFactory
@@ -252,6 +252,7 @@ class CommitToClashTests(TestCase):
     # 3. Overburn when strain exceeds anima pool
     # -------------------------------------------------------------------------
 
+    @tag("postgres")  # Soulfray is progressive: apply_condition uses DISTINCT ON (PG-only)
     def test_overburn_when_strain_exceeds_pool(self) -> None:
         """Committing more strain than the anima pool → was_overburn=True and soulfray fires.
 

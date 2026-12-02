@@ -1774,14 +1774,13 @@ class SoulfrayProgressionTests(PipelineTestMixin, TestCase):
             severity=10,
         )
 
-        # Set anima so post-deduction stays above stage-3 threshold.
+        # A cast adds Soulfray only for the anima it takes below 0 (#5397), at
+        # deficit_scale 5 per point.
         # soulfray_technique: anima_cost=2, intensity=10, control=7
         # effective_cost = max(2-(-3), 0) = 5
-        # current=7 => post-deduction=2, deficit=0
-        # ratio=2/10=0.20, depletion=(0.30-0.20)/0.30=0.333
-        # severity=ceil(10*0.333)=4, no deficit component
-        # total severity: 10+4=14, stays in stage 2 (threshold 10-24)
-        self.anima.current = 7
+        # current=4 => deficit 1, severity added 5
+        # total severity: 10+5=15, stays in stage 2 (threshold 10-24)
+        self.anima.current = 4
         self.anima.save(update_fields=["current"])
 
         # Simulate a botch on the main technique check
