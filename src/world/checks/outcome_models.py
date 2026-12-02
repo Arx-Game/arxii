@@ -57,10 +57,10 @@ class ConsequenceOutcome(SharedMemoryModel):
     )
     roller_persona = models.ForeignKey(
         "arxii.Persona",
-        on_delete=models.SET_NULL,
+        on_delete=models.RESTRICT,
         null=True,
         blank=True,
-        related_name="rolls_made",
+        related_name="+",
         help_text="The face the roll was made under, which names it to every reader (#5373).",
     )
     check_type = models.ForeignKey(
