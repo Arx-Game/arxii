@@ -1053,15 +1053,25 @@ def declare_support_play(
     )
 
 
-def settle_mission_pause(character_sheet: CharacterSheet) -> None:
+def settle_mission_pause(
+    character_sheet: CharacterSheet, *, leaving_session: object = None
+) -> None:
     """Pause or resume every active MissionInstance ``character_sheet`` takes part in, by who
     is present (#1899, #5373).
 
     The one rule for a pause that follows presence: a run is paused while any member of its
-    party has no session, and resumes once every member has one. It runs when a character
-    connects and when one disconnects, so a reload (a connection dropping and returning) never
-    leaves a run paused. A run a scenario fight holds paused (``_fight_pause_on``) is left as
-    it is: the fight's end lifts that one (``encounter_option``).
+    party is away, and resumes once every member is here. A member is here when the account
+    that plays the character (``current_player_of``: the borrower of a lent NPC, else the
+    holder of its tenure) has a session, whichever of its characters that session is on, and
+    an account counts once however many of its characters are in the party. A character
+    nobody plays is away. It runs when a character connects and when one disconnects, so a
+    reload (a connection dropping and returning) never leaves a run paused.
+    The runs settled are those any character that account plays takes part in, since one
+    of them connecting or leaving changes whether the player is here.
+    ``leaving_session`` is the session an unpuppeting hook was called for: the Server still
+    lists it on the account, and it no longer counts. A run a scenario fight holds paused
+    (``_fight_pause_on``) is left as it is: the fight's end lifts that one
+    (``encounter_option``).
 
     All matching instances are settled, not just the first: nothing in
     world/missions/services/run.py prevents a character being an ACTIVE participant in more
@@ -1075,16 +1085,54 @@ def settle_mission_pause(character_sheet: CharacterSheet) -> None:
     from world.missions.models import MissionInstance, MissionParticipant  # noqa: PLC0415
 
     instance_ids = MissionParticipant.objects.filter(
-        character=character_sheet,
+        character_id__in=_sheet_ids_played_with(character_sheet),
         instance__status=MissionStatus.ACTIVE,
     ).values_list("instance_id", flat=True)
     for instance in MissionInstance.objects.filter(pk__in=list(instance_ids)):
         if _fight_pause_on(instance):
             continue
         absent = any(
-            not member.character.character.sessions.all()
+            not _is_here(member.character, leaving_session)
             for member in instance.participants.select_related("character")
         )
         if instance.is_paused != absent:
             instance.is_paused = absent
             instance.save(update_fields=["is_paused"])
+
+
+def _is_here(sheet: CharacterSheet, leaving_session: object) -> bool:
+    """Whether the account that plays ``sheet`` has a session other than ``leaving_session``."""
+    from world.roster.services.npc_lending import current_player_of  # noqa: PLC0415
+
+    account = current_player_of(sheet)
+    if account is None:
+        return False
+    return any(session is not leaving_session for session in account.sessions.all())
+
+
+def _sheet_ids_played_with(sheet: CharacterSheet) -> set[int]:
+    """``sheet`` and every character the account that plays it plays now.
+
+    The characters whose tenure the account holds, and the lent NPCs it borrows.
+    """
+    from world.roster.models import RosterTenure  # noqa: PLC0415
+    from world.roster.services.npc_lending import (  # noqa: PLC0415
+        active_loans_touching,
+        current_player_of,
+    )
+
+    ids = {sheet.pk}
+    account = current_player_of(sheet)
+    if account is None:
+        return ids
+    ids.update(
+        RosterTenure.objects.filter(
+            player_data__account=account, end_date__isnull=True
+        ).values_list("roster_entry__character_sheet_id", flat=True)
+    )
+    ids.update(
+        loan.roster_entry.character_sheet_id
+        for loan in active_loans_touching(account, [])
+        if loan.borrower_id == account.pk
+    )
+    return ids

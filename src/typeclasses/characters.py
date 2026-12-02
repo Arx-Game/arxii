@@ -1324,7 +1324,7 @@ class Character(ObjectParent, DefaultCharacter):
 
                 maybe_pause_encounter_for_disconnect(sheet)
                 maybe_pause_battle_for_disconnect(sheet)
-                settle_mission_pause(sheet)
+                settle_mission_pause(sheet, leaving_session=session)
 
 
 def _guard_encounter_line(encounter) -> str:
