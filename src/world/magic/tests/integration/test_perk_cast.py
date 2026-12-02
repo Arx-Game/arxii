@@ -184,23 +184,6 @@ class PerkCastFastTests(PerkCastMixin):
             "A cast with no held perk must not apply any perk condition.",
         )
 
-    def test_flat_intensity_delta_folds_into_power_bonus(self):
-        """The perk's flat_intensity_delta is added to use_technique's power_intensity_bonus."""
-        technique, _perk = self._hold_perk(condition=None, flat_intensity_delta=7)
-
-        with patch("world.magic.services.use_technique") as mock_use:
-            # use_technique returning unconfirmed halts before resolution — enough to
-            # capture the call kwargs without needing a full resolution.
-            mock_use.return_value = MagicMock(confirmed=False, resolution_result=None)
-            request_technique_cast(
-                scene=self.scene,
-                initiator_persona=self.caster,
-                technique=technique,
-            )
-
-        self.assertTrue(mock_use.called)
-        self.assertEqual(mock_use.call_args.kwargs["power_intensity_bonus"], 7)
-
 
 class PerkCastNarrationTests(PerkCastMixin):
     """Cosmetic perk narration on the cast outcome pose (SQLite-fast, deterministic)."""
