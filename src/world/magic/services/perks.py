@@ -958,6 +958,49 @@ def rename_thread_perk(
 # Conditions
 
 
+def retire_threads(threads: Sequence[Thread], when: datetime) -> list[CharacterSheet]:
+    """Retire each thread on its own row and return the owners, for a perk sync.
+
+    A queryset ``update`` writes the table and leaves the identity-mapped ``Thread`` saying it
+    is live, so ``sync_thread_perks`` would keep the thread's perks active until a restart.
+    Saving each row keeps the cached thread true, and each owner's thread handler is cleared
+    so pulls and passives stop listing the retired threads. The caller syncs the owners.
+    """
+    owners: dict[int, CharacterSheet] = {}
+    for thread in threads:
+        thread.retired_at = when
+        thread.save(update_fields=["retired_at"])
+        owners[thread.owner_id] = thread.owner
+    for owner in owners.values():
+        owner.character.threads.invalidate()
+    return list(owners.values())
+
+
+def resync_perk_holders(perk: ThreadPerk, previous_template_id: int | None = None) -> None:
+    """Bring every holder's condition in line after staff edit a perk.
+
+    Staff can change what makes a perk active (its resonance points, the perk it requires) or
+    swap its condition. ``previous_template_id`` is the condition the perk carried before the
+    edit: when it differs from the perk's condition now, each holder's instance of the old one
+    is removed, since the sync only looks at the condition a perk carries today.
+    """
+    from world.conditions.models import ConditionTemplate  # noqa: PLC0415
+    from world.conditions.services import remove_condition  # noqa: PLC0415
+
+    holders = {
+        row.thread.owner_id: row.thread.owner
+        for row in ThreadPerkHolding.objects.filter(perk=perk).select_related("thread__owner")
+    }
+    swapped = previous_template_id is not None and (
+        previous_template_id != perk.condition_template_id
+    )
+    old_template = ConditionTemplate.objects.get(pk=previous_template_id) if swapped else None
+    for sheet in holders.values():
+        if old_template is not None:
+            remove_condition(sheet.character, old_template, include_suppressed=True)
+        sync_thread_perks(sheet)
+
+
 def _active_by_thread(holdings: Sequence[ThreadPerkHolding]) -> dict[int, set[int]]:
     """Active perk ids per thread id, over the held rows among ``holdings``."""
     held_by_thread: dict[int, list[ThreadPerkHolding]] = {}

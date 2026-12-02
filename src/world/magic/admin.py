@@ -2636,6 +2636,20 @@ class ThreadAdmin(admin.ModelAdmin):
         # Threads are created by the weave and creation services, which write their rows.
         return False
 
+    def save_related(self, request, form, formsets, change) -> None:
+        """After the thread and its resonance rows are saved, bring its perks in line (#4458).
+
+        A staff edit can retire the thread, lower its level or change its resonance rows, and
+        each of those can make a held perk inactive. The sync is the only writer of the
+        condition a perk puts on its holder.
+        """
+        from world.magic.services.perks import sync_thread_perks  # noqa: PLC0415
+
+        super().save_related(request, form, formsets, change)
+        thread = form.instance
+        thread.owner.character.threads.invalidate()
+        sync_thread_perks(thread.owner)
+
 
 @admin.register(ThreadLevelUnlock)
 class ThreadLevelUnlockAdmin(admin.ModelAdmin):

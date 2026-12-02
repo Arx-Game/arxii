@@ -34,7 +34,7 @@ from world.magic.models.perks import (
     ThreadPerkDamageProfile,
     ThreadPerkLimit,
 )
-from world.magic.services.perks import perk_cost
+from world.magic.services.perks import perk_cost, resync_perk_holders
 from world.progression.models import (
     AchievementRequirement,
     ClassLevelRequirement,
@@ -455,6 +455,13 @@ class ThreadPerkAdminBase(admin.ModelAdmin):
         "codex_entry",
     )
     readonly_fields = ("cost", "condition_effects", "held_by")
+
+    def save_model(self, request: HttpRequest, obj: Any, form: Any, change: bool) -> None:
+        """Save the perk, then bring its holders' conditions in line with the edit."""
+        previous_template_id = form.initial.get("condition_template") if change else None
+        super().save_model(request, obj, form, change)
+        if change:
+            resync_perk_holders(obj, previous_template_id)
 
     def get_queryset(self, request: HttpRequest):
         """Each perk's limits come with it, which is what its cost reads."""
