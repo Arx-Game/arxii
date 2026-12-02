@@ -16,6 +16,7 @@ from actions.types import WeightedConsequence
 from integration_tests import test_standoff_ending_journeys as standoff_base
 from integration_tests.harness import JourneyCase
 from integration_tests.test_handling_your_things_journeys import held_item
+from world.areas.services import get_room_profile
 from world.checks.announce import announce_pool_roll
 from world.checks.consequence_resolution import (
     select_consequence,
@@ -295,9 +296,8 @@ class AHiddenTrapSprungOnEntryIsSeenByEveryoneInTheRoom(_ARollThatCanKill):
         self.assert_onlooker_saw_it()
 
 
-@tag("regression")
-class AnItemUsedInARoomIsSeenByEveryoneThere(_ARollThatCanKill):
-    """Kell drinks a draught whose use rolls a check that can kill, with Hobb looking on."""
+class _ADraughtThatCanKill(_ARollThatCanKill):
+    """Kell holds a draught whose use rolls a check that can kill."""
 
     def setUp(self) -> None:
         super().setUp()
@@ -315,6 +315,11 @@ class AnItemUsedInARoomIsSeenByEveryoneThere(_ARollThatCanKill):
     def drink(self) -> str:
         with self.captureOnCommitCallbacks(execute=True), force_check_outcome(self.failure):
             return self.telnet(self.kell, "use Doubtful Draught")
+
+
+@tag("regression")
+class AnItemUsedInARoomIsSeenByEveryoneThere(_ADraughtThatCanKill):
+    """Kell drinks the draught with Hobb looking on."""
 
     def test_the_wheel_and_the_line_reach_the_onlooker(self) -> None:
         """Regression for #5373. The wheel went to the roller alone and no line was stored."""
@@ -341,6 +346,40 @@ class AnItemUsedInARoomIsSeenByEveryoneThere(_ARollThatCanKill):
     def test_with_no_scene_the_roller_is_told_the_line(self) -> None:
         """Regression for #5373. A draught drunk outside any scene told the roller no line."""
         self.assertRegex(self.drink(), ROLL_LINE)
+
+
+@tag("regression")
+class AnItemUsedInAnEphemeralSceneTellsTheRollerTheLineOnce(_ADraughtThatCanKill):
+    """Kell drinks a draught in an ephemeral scene on a telnet client, with Hobb looking on."""
+
+    def start_scene(self) -> None:
+        profile = get_room_profile(self.room)
+        profile.is_public = False
+        profile.save(update_fields=["is_public"])
+        SceneFactory(room=self.room, privacy_mode=ScenePrivacyMode.EPHEMERAL)
+
+    def test_the_roller_reads_the_line_once(self) -> None:
+        """Regression for #5373. The room's line and the roller's answer both held it."""
+        self.start_scene()
+        self.connect_telnet(self.kell)
+
+        self.drink()
+
+        self.assertEqual(len(ROLL_LINE.findall(self.said(self.kell))), 1)
+
+    def test_the_web_answer_carries_no_second_copy(self) -> None:
+        """Regression for #5373. The web answer held the line the room's frame already showed."""
+        from world.items.models import ItemInstance
+
+        self.start_scene()
+        item = ItemInstance.objects.get(template__name="Doubtful Draught")
+        with self.captureOnCommitCallbacks(execute=True), force_check_outcome(self.failure):
+            response = self.api(self.account_of(self.kell)).post(
+                f"/api/items/inventory/{item.pk}/use/"
+            )
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertIsNone(response.json()["check_line"])
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)
