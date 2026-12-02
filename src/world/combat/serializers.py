@@ -47,6 +47,7 @@ from world.combat.models import (
     DuelChallenge,
     EscalationCurve,
     PendingSelection,
+    RoundChallengeDeclaration,
     SurgeTuning,
     SustainedAction,
     ThreatPool,
@@ -1681,6 +1682,13 @@ class VolatileObjectSerializer(serializers.Serializer):
     caught_names = serializers.ListField(child=serializers.CharField(), read_only=True)
 
 
+class DeclaredSetOffSerializer(serializers.Serializer):
+    """The volatile object the viewer's own declared challenge is aimed at (#4154)."""
+
+    object_id = serializers.IntegerField(read_only=True)
+    object_name = serializers.CharField(read_only=True)
+
+
 class CombatMarkSerializer(serializers.Serializer):
     """Schema-only shape of get_marks rows on EncounterDetailSerializer (#4603).
 
@@ -1904,6 +1912,7 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
     position_nodes = serializers.SerializerMethodField()
     position_edges = serializers.SerializerMethodField()
     held_positions = serializers.SerializerMethodField()
+    declared_set_off = serializers.SerializerMethodField()
     volatile_objects = serializers.SerializerMethodField()
     objective = serializers.SerializerMethodField(required=False)
     pending_selections = serializers.SerializerMethodField(required=False)
@@ -1978,6 +1987,7 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
             "position_edges",
             "held_positions",
             "volatile_objects",
+            "declared_set_off",
             "objective",
             "pending_selections",
             "sustained_actions",
@@ -2513,6 +2523,38 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
             {"position_id": position_id, "holder_names": names}
             for position_id, names in sorted(held.items())
         ]
+
+    @extend_schema_field(DeclaredSetOffSerializer(allow_null=True))
+    def get_declared_set_off(self, obj: CombatEncounter) -> dict[str, object] | None:
+        """The object the viewer's own challenge declaration this round is aimed at (#4154).
+
+        Read from the participant's ``RoundChallengeDeclaration``, so a set-off that is not a
+        cast (which has no round action to carry it) still shows what was declared, and it
+        survives a refetch or a reload. None for a viewer with no participant here, and for
+        a participant who declared no challenge. Never another participant's declaration.
+        A user playing two characters in the encounter gets the first one's.
+        """
+        viewer_ids = self.context.get("viewer_character_ids", set())
+        participant_ids = [
+            participant.pk
+            for participant in obj.participants_cached
+            if participant.character_sheet.character_id in viewer_ids
+        ]
+        if not participant_ids:
+            return None
+        declaration = (
+            RoundChallengeDeclaration.objects.filter(
+                encounter=obj,
+                round_number=obj.round_number,
+                participant_id__in=participant_ids,
+            )
+            .select_related("challenge_instance__target_object")
+            .first()
+        )
+        if declaration is None:
+            return None
+        target = declaration.challenge_instance.target_object
+        return {"object_id": target.pk, "object_name": target.db_key}
 
     @extend_schema_field(VolatileObjectSerializer(many=True))
     def get_volatile_objects(self, obj: CombatEncounter) -> list[dict[str, object]]:

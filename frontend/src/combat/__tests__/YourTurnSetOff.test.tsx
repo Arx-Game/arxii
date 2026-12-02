@@ -5,6 +5,7 @@
  * the real ones, and the assertions read the request bodies sent.
  */
 
+import { useState } from 'react';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -88,7 +89,10 @@ const FIREBALL = {
   ],
 } as unknown as PlayerAction;
 
-function encounterWith(caughtNames: string[]): EncounterDetail {
+function encounterWith(
+  caughtNames: string[],
+  declaredSetOff: { object_id: number; object_name: string } | null = null
+): EncounterDetail {
   return {
     id: 1,
     status: 'declaring',
@@ -115,6 +119,7 @@ function encounterWith(caughtNames: string[]): EncounterDetail {
         caught_names: caughtNames,
       },
     ],
+    declared_set_off: declaredSetOff,
     current_round_actions: [],
     clashes: [],
     engagement_locks: [],
@@ -148,6 +153,31 @@ function renderTurn(availableActions: PlayerAction[], encounter: EncounterDetail
       encounter={encounter}
       readOnly={false}
     />
+  );
+}
+
+/**
+ * The turn panel as the app feeds it: after the dispatch the lists are refetched, and the
+ * world_interaction action has become the minted challenge. The button stands for the refetch.
+ */
+function RefetchingTurn() {
+  const [refetched, setRefetched] = useState(false);
+  return (
+    <>
+      <button type="button" data-testid="refetch" onClick={() => setRefetched(true)} />
+      <YourTurn
+        encounterId={1}
+        characterId={10}
+        characterSheetId={100}
+        roundNumber={1}
+        availableActions={[refetched ? CHALLENGE_SET_OFF : WORLD_INTERACTION_SET_OFF]}
+        encounter={encounterWith(
+          ['Hunter'],
+          refetched ? { object_id: OIL, object_name: 'Spilled lamp oil' } : null
+        )}
+        readOnly={false}
+      />
+    </>
   );
 }
 
@@ -216,5 +246,20 @@ describe('YourTurn: Set off rows', () => {
     const { kwargs } = sentDispatches()[0];
     expect(kwargs).toMatchObject({ volatile_object_target_id: OIL });
     expect(kwargs).not.toHaveProperty('focused_opponent_target_id');
+  });
+
+  it('keeps the declared set-off pressed, and named, once the refetch swaps in the challenge', async () => {
+    renderWithProviders(<RefetchingTurn />);
+    const row = await screen.findByRole('button', { name: /Set off Spilled lamp oil/ });
+    expect(row).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByTestId('declared-set-off')).not.toBeInTheDocument();
+
+    await userEvent.click(row);
+    await waitFor(() => expect(sentDispatches()).toHaveLength(1));
+    await userEvent.click(screen.getByTestId('refetch'));
+
+    const pressed = await screen.findByRole('button', { name: /Set off Spilled lamp oil/ });
+    expect(pressed).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('declared-set-off')).toHaveTextContent('Set off Spilled lamp oil');
   });
 });

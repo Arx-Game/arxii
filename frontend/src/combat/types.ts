@@ -41,7 +41,9 @@ export type EncounterDetail = Omit<
   | 'sustained_actions'
   | 'protection_commitments'
   | 'marks'
+  | 'declared_set_off'
 > & {
+  declared_set_off?: components['schemas']['EncounterDetail']['declared_set_off'];
   marks?: components['schemas']['EncounterDetail']['marks'];
   pending_selections?: components['schemas']['EncounterDetail']['pending_selections'];
   sustained_actions?: components['schemas']['EncounterDetail']['sustained_actions'];

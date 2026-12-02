@@ -34436,6 +34436,11 @@ export interface components {
      * @enum {string}
      */
     DeclaredRiskEnum: 'none' | 'low' | 'moderate' | 'high' | 'extreme';
+    /** @description The volatile object the viewer's own declared challenge is aimed at (#4154). */
+    DeclaredSetOff: {
+      readonly object_id: number;
+      readonly object_name: string;
+    };
     /** @description An INTERIOR_DESIGN ProjectTemplate row from the admin-authored catalog. */
     DecorationTemplate: {
       readonly id: number;
@@ -35454,6 +35459,7 @@ export interface components {
       readonly position_edges: components['schemas']['PositionEdge'][];
       readonly held_positions: components['schemas']['HeldPosition'][];
       readonly volatile_objects: components['schemas']['VolatileObject'][];
+      readonly declared_set_off: components['schemas']['DeclaredSetOff'] | null;
       readonly objective: components['schemas']['ObjectiveSnapshot'] | null;
       readonly pending_selections: components['schemas']['PendingSelection'][];
       readonly sustained_actions: components['schemas']['SustainedAction'][];

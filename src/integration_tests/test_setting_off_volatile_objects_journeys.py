@@ -835,3 +835,27 @@ class TheListedSetOffNamesItsObject(_OilOnTheLanding):
 
         self.assertEqual(listed["backend"], ActionBackend.CHALLENGE)
         self.assertEqual(listed["target_object_id"], self.oil.pk)
+
+
+@override_settings(SEED_SAMPLE_CONTENT=True)
+class TheDeclaredSetOffIsInThePayload(_OilOnTheLanding):
+    """The combat screen reads the viewer's own declared set-off from the encounter payload."""
+
+    def declared_set_off_seen_by(self, character) -> dict | None:
+        response = self.api(self.account_of(character)).get(f"/api/combat/{self.encounter.pk}/")
+        self.assertEqual(response.status_code, 200)
+        return response.data["declared_set_off"]
+
+    def test_nothing_is_declared_until_the_setter_declares(self) -> None:
+        self.assertIsNone(self.declared_set_off_seen_by(self.ysmay))
+
+    def test_the_setter_sees_the_oil_and_a_bystander_sees_nothing(self) -> None:
+        self.set_off(self.ysmay)
+
+        with self.subTest("the setter's own declaration names the object"):
+            self.assertEqual(
+                self.declared_set_off_seen_by(self.ysmay),
+                {"object_id": self.oil.pk, "object_name": "Spilled lamp oil"},
+            )
+        with self.subTest("another participant's declaration is not theirs to see"):
+            self.assertIsNone(self.declared_set_off_seen_by(self.wren))

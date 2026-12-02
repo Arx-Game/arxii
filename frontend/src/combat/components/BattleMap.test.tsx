@@ -156,6 +156,28 @@ describe('BattleMap', () => {
     expect(screen.getByTestId('tactical-map-node-2')).toHaveAttribute('data-held', 'true');
   });
 
+  it('draws a volatile object at its place with its description beneath', () => {
+    renderMap({
+      nodes: [
+        place(8, 'Landing', { area_x: 0, area_y: 0, area_w: 8, area_h: 3 }),
+        place(9, 'Stair', { area_x: 8, area_y: 0, area_w: 8, area_h: 3 }),
+      ],
+      edges: [],
+      occupantsByPosition: new Map(),
+      heldPositions: [],
+      moveActions: [],
+      volatileObjects: [
+        { id: 77, name: 'Lamp oil', position_id: 8, description: 'Slick and pooled.' },
+      ],
+    });
+    const landing = screen.getByTestId('tactical-map-node-8');
+    expect(within(landing).getByText('Lamp oil · volatile')).toBeInTheDocument();
+    expect(within(landing).getByText('Slick and pooled.')).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId('tactical-map-node-9')).queryByText(/volatile/)
+    ).not.toBeInTheDocument();
+  });
+
   it('fills a place with its terrain art and names a gate on its route', () => {
     renderMap();
     // Art of any shape covers its tile: no letterbox bands.

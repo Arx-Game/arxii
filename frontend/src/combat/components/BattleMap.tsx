@@ -43,6 +43,7 @@ import {
   TARGET_OUTLINE_HOVER,
   TARGET_OUTLINE_PICKING,
   TERRAIN_TILE,
+  VOLATILE_TEXT,
   center,
   chipWidth,
   fitChipText,
@@ -64,11 +65,21 @@ export interface HeldPlace {
   holder_names: readonly string[];
 }
 
+/** A volatile object at a place (#4154): its name and staff-authored short description. */
+export interface VolatileSpot {
+  id: number;
+  name: string;
+  position_id: number | null;
+  description: string;
+}
+
 export interface BattleMapProps {
   nodes: PositionNodeLike[];
   edges: PositionEdgeLike[];
   occupantsByPosition: Map<number, BattleOccupant[]>;
   heldPositions: readonly HeldPlace[];
+  /** Volatile objects, drawn at their place with their description beneath (#4154). */
+  volatileObjects?: readonly VolatileSpot[];
   moveActions: PlayerAction[];
   /** The place the viewer stands in; a square there is a free step. */
   ownPositionId: number | null;
@@ -129,6 +140,7 @@ function PlaceArea({
   area,
   tokens,
   holders,
+  volatiles,
   canMove,
   picking,
   ariaLabel,
@@ -140,6 +152,7 @@ function PlaceArea({
   area: MapArea;
   tokens: PlacedToken<BattleOccupant>[];
   holders: readonly string[] | undefined;
+  volatiles: readonly VolatileSpot[];
   canMove: boolean;
   picking: boolean;
   ariaLabel: string;
@@ -153,7 +166,15 @@ function PlaceArea({
   const nameText = fitChipText(node.name, chipRoom);
   const heldFull = held ? `Held by ${holders!.join(', ')}` : null;
   const heldText = heldFull ? fitChipText(heldFull, chipRoom) : null;
-  const cut = nameText !== node.name || heldText !== heldFull;
+  // Each volatile object: its name with a "volatile" tag, then its description beneath.
+  const volatileLines = volatiles.flatMap((object) =>
+    [`${object.name} · volatile`, object.description].filter((text) => text !== '')
+  );
+  const volatileTexts = volatileLines.map((full) => ({ full, text: fitChipText(full, chipRoom) }));
+  const cut =
+    nameText !== node.name ||
+    heldText !== heldFull ||
+    volatileTexts.some((line) => line.text !== line.full);
   const squares = placeSquares(node, area, onPlace);
   return (
     <g
@@ -228,7 +249,11 @@ function PlaceArea({
           onClick={() => onPlace(node.id, null)}
         />
       ))}
-      {cut && <title>{heldFull ? `${node.name}. ${heldFull}` : node.name}</title>}
+      {cut && (
+        <title>
+          {[node.name, heldFull, ...volatileLines].filter((line) => line !== null).join('. ')}
+        </title>
+      )}
       <LabelChip
         x={area.x * CELL + 6}
         y={area.y * CELL + 15}
@@ -239,6 +264,15 @@ function PlaceArea({
       {heldText && (
         <LabelChip x={area.x * CELL + 6} y={area.y * CELL + 32} text={heldText} color="#ff9aa6" />
       )}
+      {volatileTexts.map((line, index) => (
+        <LabelChip
+          key={`volatile-${node.id}-${index}`}
+          x={area.x * CELL + 6}
+          y={area.y * CELL + 32 + 17 * ((heldText ? 1 : 0) + index)}
+          text={line.text}
+          color={VOLATILE_TEXT}
+        />
+      ))}
     </g>
   );
 }
@@ -339,6 +373,7 @@ export function BattleMap({
   edges,
   occupantsByPosition,
   heldPositions,
+  volatileObjects,
   telegraphs,
   moveActions,
   ownPositionId,
@@ -368,6 +403,15 @@ export function BattleMap({
     }
     return map;
   }, [moveActions]);
+
+  const volatilesAt = useMemo(() => {
+    const map = new Map<number, VolatileSpot[]>();
+    for (const object of volatileObjects ?? []) {
+      if (object.position_id === null) continue;
+      map.set(object.position_id, [...(map.get(object.position_id) ?? []), object]);
+    }
+    return map;
+  }, [volatileObjects]);
 
   const heldBy = useMemo(
     () => new Map(heldPositions.map((h) => [h.position_id, h.holder_names])),
@@ -593,6 +637,7 @@ export function BattleMap({
             area={areas.get(node.id)!}
             tokens={groundTokens.get(node.id) ?? []}
             holders={heldBy.get(node.id)}
+            volatiles={volatilesAt.get(node.id) ?? []}
             canMove={moveActionByPositionId.has(node.id)}
             picking={picking}
             ariaLabel={placeAriaLabel(node.name, occupantsByPosition.get(node.id) ?? [])}

@@ -321,8 +321,6 @@ interface RoundScopedState {
   joustError: string | null;
   /** Strike is the focused pick this round (#4858), in place of a technique. */
   strikePicked: boolean;
-  /** The key of the "Set off" action declared this round (#4154); null for none. */
-  setOffDeclared: string | null;
 }
 
 /** Everything a new round must wipe — reset WHOLESALE so a missed atom is impossible (#2423). */
@@ -365,7 +363,6 @@ function initialRoundState(): RoundScopedState {
     joustTechniqueId: '',
     strikePicked: false,
     joustError: null,
-    setOffDeclared: null,
   };
 }
 
@@ -2127,7 +2124,6 @@ export function YourTurn({
     joustTechniqueId,
     joustError,
     strikePicked,
-    setOffDeclared,
   } = roundState;
 
   // Per-field setter preserving React.SetStateAction semantics so every
@@ -2204,7 +2200,6 @@ export function YourTurn({
   const setJoustTechniqueId = useMemo(() => makeFieldSetter('joustTechniqueId'), []);
   const setJoustError = useMemo(() => makeFieldSetter('joustError'), []);
   const setStrikePicked = useMemo(() => makeFieldSetter('strikePicked'), []);
-  const setSetOffDeclared = useMemo(() => makeFieldSetter('setOffDeclared'), []);
 
   // Cast-time position selection for the focused technique (#2206). Controlled
   // by the caller when castPositionProp/onCastPositionChangeProp are supplied
@@ -2941,7 +2936,7 @@ export function YourTurn({
     }
   }
 
-  async function handleSetOff(key: string, action: PlayerAction) {
+  async function handleSetOff(action: PlayerAction) {
     setSetOffError(null);
     try {
       // The action's own ref goes back unchanged; the server knows what it is.
@@ -2950,7 +2945,6 @@ export function YourTurn({
         setSetOffError(result.message ?? 'Failed to set it off.');
         return;
       }
-      setSetOffDeclared(key);
       queryClient
         .invalidateQueries({ queryKey: availableActionsKeys.forCharacter(characterId) })
         .catch(() => {});
@@ -3017,20 +3011,23 @@ export function YourTurn({
       label: setOffLabel(object.name),
       detail: setOffDetail(object.position_name, object.caught_names),
       meta: SET_OFF_META,
-      selected: setOffDeclared === key,
+      // Read from the server's payload, so it holds through a refetch and a reload.
+      selected: encounter?.declared_set_off?.object_id === object.id,
       disabled: isLocked || !isDeclaringPhase || dispatchPending || !action.prerequisite_met,
       title: action.prerequisite_reasons.length > 0 ? action.prerequisite_reasons.join('; ') : '',
       onSelect: () => {
-        handleSetOff(key, action).catch(() => {});
+        handleSetOff(action).catch(() => {});
       },
     };
   });
-  // The object a declared cast is aimed at, named where the declaration is shown.
+  // The object this round's declaration sets off, named where the declaration is shown: a
+  // cast aimed at it (the round action) or an attempt against it (the challenge declaration).
   const declaredSetOffName =
-    ownRoundAction?.volatile_object_target != null
+    encounter?.declared_set_off?.object_name ??
+    (ownRoundAction?.volatile_object_target != null
       ? (volatileObjectById(encounter, ownRoundAction.volatile_object_target)?.name ??
         `object #${ownRoundAction.volatile_object_target}`)
-      : null;
+      : null);
 
   const renderDispatch = () => {
     if (dispatchPending) {

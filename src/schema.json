@@ -58552,6 +58552,20 @@ components:
         * `moderate` - Moderate
         * `high` - High
         * `extreme` - Extreme
+    DeclaredSetOff:
+      type: object
+      description: The volatile object the viewer's own declared challenge is aimed
+        at (#4154).
+      properties:
+        object_id:
+          type: integer
+          readOnly: true
+        object_name:
+          type: string
+          readOnly: true
+      required:
+      - object_id
+      - object_name
     DecorationTemplate:
       type: object
       description: An INTERIOR_DESIGN ProjectTemplate row from the admin-authored
@@ -60791,6 +60805,11 @@ components:
           items:
             $ref: '#/components/schemas/VolatileObject'
           readOnly: true
+        declared_set_off:
+          allOf:
+          - $ref: '#/components/schemas/DeclaredSetOff'
+          nullable: true
+          readOnly: true
         objective:
           allOf:
           - $ref: '#/components/schemas/ObjectiveSnapshot'
@@ -60840,6 +60859,7 @@ components:
       - completed_at
       - created_at
       - current_round_actions
+      - declared_set_off
       - duel_winner
       - engagement_locks
       - escalation_curve_name
