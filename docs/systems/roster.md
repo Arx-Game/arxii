@@ -215,7 +215,7 @@ memoized on a view or a request: `cached_roster_entries` (current tenures),
 `selected_character` reads, cleared by the `PlayerData` save that changes it),
 `cached_persona_ids` (every persona type on those sheets), `cached_codex_knowledge`
 (`roster_entry_id -> entry_id -> CharacterKnowledge`), `cached_covenant_memberships`
-(`covenant_id -> own active membership`), beside the older `cached_primary_persona_ids`
+(`covenant_id -> the selected character's active membership`), beside the older `cached_primary_persona_ids`
 and `played_character_sheet_ids`. Invalidation is `related_cache_fields`: any
 `RosterTenure` save clears them all; `CharacterCodexKnowledge`, `Persona` and
 `CharacterCovenantRole` each walk `... -> current_tenure -> player_data -> account` on

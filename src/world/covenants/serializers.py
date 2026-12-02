@@ -146,7 +146,10 @@ class ViewerCapabilitiesSerializer(serializers.Serializer):
 def _resolve_viewer_membership(
     context: dict[str, Any], covenant_id: int
 ) -> CharacterCovenantRole | None:
-    """The requesting user's own active membership in ``covenant_id``, or None.
+    """The acting character's active membership in ``covenant_id``, or None.
+
+    "Acting" is the account's selected character (#5288); a second character on the
+    account in the same covenant is not read.
 
     Shared by ``CharacterCovenantRoleSerializer.get_viewer_capabilities`` and
     ``CovenantSerializer.get_treasury_balance`` (#2992). Reads the Account's
@@ -236,8 +239,8 @@ class CharacterCovenantRoleSerializer(serializers.ModelSerializer):
 
     @extend_schema_field(ViewerCapabilitiesSerializer)
     def get_viewer_capabilities(self, obj: CharacterCovenantRole) -> dict:
-        """Return can_invite/can_kick/can_manage_ranks for the REQUESTING user's own
-        active membership in the same covenant, or all-False when not a member.
+        """Return can_invite/can_kick/can_manage_ranks for the character the request acts
+        as (the selected character) in the same covenant, or all-False when not a member.
 
         The viewer's membership comes from ``Account.cached_covenant_memberships``
         (#3597), so a list response of N memberships costs no extra queries here
