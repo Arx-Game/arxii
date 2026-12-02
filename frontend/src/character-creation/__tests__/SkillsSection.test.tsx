@@ -280,8 +280,8 @@ describe('SkillsSection', () => {
           required_spend: 40,
           allocated: 40,
           skills: [
-            { id: 3, name: 'Occult', value: 30, max: 30 },
-            { id: 4, name: 'Ritualism', value: 10, max: 30 },
+            { id: 3, name: 'Occult', value: 30, base: 0, max: 30 },
+            { id: 4, name: 'Ritualism', value: 10, base: 0, max: 30 },
           ],
         },
       });
@@ -304,6 +304,42 @@ describe('SkillsSection', () => {
       expect(screen.queryByText('From your Tradition training')).not.toBeInTheDocument();
     });
 
+    // #5394: the Path's skill starts at 10 with nothing spent on it, so the group lists
+    // it and neither calls the Magic skills untrained nor credits training.
+    it("lists the Path's skill at 10 when no training is spent", () => {
+      renderSkillsSection({
+        ...draft,
+        magic_training: {
+          ...mockEmptyDraft.magic_training,
+          skills: [
+            { id: 3, name: 'Occult', value: 0, base: 10, max: 30 },
+            { id: 4, name: 'Ritualism', value: 0, base: 0, max: 30 },
+          ],
+        },
+      });
+
+      expect(screen.getByLabelText('Occult')).toHaveTextContent('10');
+      expect(screen.getByLabelText('Ritualism')).toHaveTextContent('0');
+      expect(screen.queryByText(/your magic skills start untrained/i)).not.toBeInTheDocument();
+      expect(screen.queryByText('From your Tradition training')).not.toBeInTheDocument();
+    });
+
+    it("adds the training spent on the Path's skill to its 10", () => {
+      renderSkillsSection({
+        ...draft,
+        magic_training: {
+          ...mockEmptyDraft.magic_training,
+          total: 10,
+          required_spend: 10,
+          allocated: 10,
+          skills: [{ id: 3, name: 'Occult', value: 10, base: 10, max: 30 }],
+        },
+      });
+
+      expect(screen.getByLabelText('Occult')).toHaveTextContent('20');
+      expect(screen.getByText('From your Tradition training')).toBeInTheDocument();
+    });
+
     it('reads both lines from the explanation copy when staff wrote them', () => {
       mockCopy = {
         skills_magic_granted_heading: 'Schooling',
@@ -317,8 +353,8 @@ describe('SkillsSection', () => {
           required_spend: 40,
           allocated: 40,
           skills: [
-            { id: 3, name: 'Occult', value: 30, max: 30 },
-            { id: 4, name: 'Ritualism', value: 10, max: 30 },
+            { id: 3, name: 'Occult', value: 30, base: 0, max: 30 },
+            { id: 4, name: 'Ritualism', value: 10, base: 0, max: 30 },
           ],
         },
       });

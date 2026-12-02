@@ -27,6 +27,7 @@ import { useCharacterSheetQuery, useStaffRowMutation } from '@/character_sheets/
 import {
   Entries,
   Entry,
+  Glance,
   Ledger,
   Prose,
   Stack,
@@ -35,9 +36,11 @@ import {
 } from '@/character_sheets/components/sheet/primitives';
 import type {
   CharacterSheetAura,
+  CharacterSheetMagicCheck,
   CharacterSheetPayload,
   CharacterSheetTechnique,
 } from '@/character_sheets/api';
+import { capitalize } from '@/character-creation/utils';
 import { priceCostParts } from '@/magic/priceCost';
 import type { TechniqueForm } from '@/magic/types';
 import { MotifFacetPanel } from './MotifFacetPanel';
@@ -189,6 +192,18 @@ function TechniqueForms({ technique }: { technique: CharacterSheetTechnique }) {
 }
 
 /**
+ * What the character's magic check rolls, as "Stamina + Manifestation" (#5394): her
+ * Path's stats, then its skill. Blank when the Path names neither, and the row is then
+ * left out.
+ */
+function magicCheckLine(check: CharacterSheetMagicCheck | null | undefined): string {
+  if (!check) return '';
+  const terms = check.stats.map((stat) => capitalize(stat.name));
+  if (check.skill) terms.push(check.skill.name);
+  return terms.join(' + ');
+}
+
+/**
  * What anyone who can read the Glimpse is told when there is none to read (#5292).
  * PLACEHOLDER: Apostate rewrite.
  */
@@ -234,6 +249,7 @@ export function SpellbookTab({ characterId, isMyCharacter, slot = 'all', payload
   const magic = payload?.magic ?? null;
   const drawsMain = slot !== 'rail';
   const drawsRail = slot !== 'main';
+  const checkLine = magicCheckLine(magic?.magic_check);
 
   return (
     <Stack wide>
@@ -241,6 +257,14 @@ export function SpellbookTab({ characterId, isMyCharacter, slot = 'all', payload
         <p className="refsheet-ledger" data-testid="spellbook-empty-state">
           Nothing is known of their magic.
         </p>
+      )}
+
+      {/* What her magic check rolls (#5394): her Path's stat and skill. A technique that
+          names its own skill rolls that skill in the Path skill's place. */}
+      {drawsMain && checkLine && (
+        <div data-testid="spellbook-magic-check">
+          <Glance rows={[{ label: 'Magic check', value: checkLine }]} />
+        </div>
       )}
 
       {drawsMain && magic && magic.gifts.length > 0 && (

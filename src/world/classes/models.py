@@ -9,7 +9,7 @@ Following Arx II design principles:
 - Clean separation between class definitions and character assignments
 """
 
-from typing import ClassVar
+from typing import TYPE_CHECKING, ClassVar
 
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
@@ -19,8 +19,13 @@ from django.utils.functional import cached_property
 from actions.constants import ActionCategory
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
+from evennia_extensions.cached_property import PrunedCachedProperty
 from evennia_extensions.mixins import RelatedCacheClearingMixin
 from world.contributors.models import CreditedContent
+from world.traits.models import TraitType
+
+if TYPE_CHECKING:
+    from world.traits.models import Trait
 
 
 class PathStage(models.IntegerChoices):
@@ -77,6 +82,23 @@ class Path(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
             "a Path of Steel one. Drives the style's StyleCapabilityRequirement rows at "
             "cast time, and its skill is the one a cast on this Path adds (#5002). Null = "
             "the path imposes no style and adds no skill (pathless/NPC casters likewise)."
+        ),
+    )
+    # A list, not one FK: a Path gains a stat at each stage (#5384), so a Prospect Path
+    # holds one and a Transcendent Path six. The count cannot be a database constraint
+    # or a Model.clean() rule, because an M2M is saved after its row; the Path admin
+    # form refuses more stats than the stage number, and fewer means "not set yet".
+    stats = models.ManyToManyField(
+        "arxii.Trait",
+        blank=True,
+        limit_choices_to={"trait_type": TraitType.STAT},
+        related_name="paths_rolling_stat",
+        help_text=(
+            "The stats a cast on this Path rolls, each in full, beside the Path's skill "
+            "(#5394). A Path holds as many stats as its stage number: one for a Prospect "
+            "Path, six for a Transcendent one. Leave it empty until the stat is decided; "
+            "a cast on a Path with no stat rolls without one. This is not an entry "
+            "minimum, which is a trait requirement below."
         ),
     )
 
@@ -144,6 +166,16 @@ class Path(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         Authored content: negligible staleness on the identity-mapped row.
         """
         return list(self.codex_grants.all())
+
+    @PrunedCachedProperty
+    def cached_stats(self) -> list["Trait"]:
+        """The stats a cast on this path rolls, in name order (#5394).
+
+        The prefetch target for ``stats`` (ADR-0298): a Prefetch fills it, and a read
+        with no prefetch runs one query. The Path admin drops it when staff save the
+        list; any other writer drops it with ``del instance.cached_stats``.
+        """
+        return list(self.stats.order_by("name"))
 
     @cached_property
     def cached_parent_paths(self) -> list["Path"]:

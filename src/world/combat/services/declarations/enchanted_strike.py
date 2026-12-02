@@ -10,14 +10,15 @@ Order (spec Decision 8): pay the cast (the ``use_technique`` envelope), roll the
 roll the hit with the technique's to-hit line in it, then on a hit roll the Strike's damage
 and apply each part.
 
-Two rolls (owner ruling). The **technique roll** is the technique's cast check (its check
-type and its technique skill, plus the combat pull), unopposed, and nothing else: no
-intensity, bond, wind, effort, fatigue, style or compulsion term, which all belong to the
-hit roll. Its power and success level set every addition through the formulas techniques
-already use: the to-hit line (``Technique.strike_to_hit_size`` valued from the to-hit lane
-at the cast's level) and each typed damage part (its profile's own budget, the technique
-roll's damage multiplier, the technique-scoped damage modifiers). The **hit roll** is the
-Strike's own, unchanged, plus that one labelled line.
+Two rolls (owner ruling). The **technique roll** is the technique's magic check (its check
+type, its technique skill and the caster's Path stats (#5394), plus the combat pull),
+unopposed, and nothing else: no intensity, bond, wind, effort, fatigue, style or
+compulsion term, which all belong to the hit roll. Its power and success level set every
+addition through the formulas techniques already use: the to-hit line
+(``Technique.strike_to_hit_size`` valued from the to-hit lane at the cast's level) and each
+typed damage part (its profile's own budget, the technique roll's damage multiplier, the
+technique-scoped damage modifiers). The **hit roll** is the Strike's own, unchanged, plus
+that one labelled line.
 
 A failed technique roll still pays; the additions that need a success do not appear, and
 the Strike goes on as a plain Strike.
@@ -31,6 +32,7 @@ from typing import TYPE_CHECKING
 from world.checks.constants import CombatRollKind, ModifierLane, ModifierSourceKind
 from world.checks.types import ModifierBreakdown, ModifierContribution
 from world.combat.constants import ActionCategory, PullBurnAction
+from world.traits.constants import TraitType
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
@@ -192,12 +194,23 @@ class StrikeEnchantment:
 
 
 def _technique_skill(sheet: object, cast_check: CastCheck) -> tuple[str, int | None]:
-    """The technique skill the cast adds (its name and the caster's rating), or ("", None)."""
+    """The technique skill the cast adds (its name and the caster's rating), or ("", None).
+
+    The skill is the SKILL-type term, wherever it sits: a magic check's terms also carry
+    the Path's stats (#5394), so it is never read by position.
+    """
     from world.traits.models import CharacterTraitValue  # noqa: PLC0415
 
-    if not cast_check.extra_traits:
+    trait = next(
+        (
+            term.trait
+            for term in cast_check.extra_traits
+            if term.trait.trait_type == TraitType.SKILL
+        ),
+        None,
+    )
+    if trait is None:
         return "", None
-    trait = cast_check.extra_traits[0].trait
     rating = (
         CharacterTraitValue.objects.filter(character=sheet, trait=trait)
         .values_list("value", flat=True)
@@ -411,8 +424,9 @@ class EnchantedStrikeCast:
     def _roll_technique(
         self, resolver: CombatTechniqueResolver, *, place_penalty: int
     ) -> CheckResult:
-        """The technique roll: the cast check, unopposed, with the combat pull, the
-        technique skill and the caster's place condition penalty (#3771) only (the
+        """The technique roll: the magic check, unopposed, with the combat pull, the
+        check's own terms (the technique skill and the caster's Path stats, #5394) and
+        the caster's place condition penalty (#3771) only (the
         "Counted once" table: every other term is the hit roll's).
 
         It is this attack's attack roll for a perk's "Applies to" (#5092), so a perk

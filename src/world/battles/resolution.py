@@ -17,10 +17,10 @@ This module also provides ``BattleTechniqueResolver`` and
 ``resolve_battle_technique``, which cast a declaration's ``technique`` through
 the real magic envelope (``use_technique``). Routing through ``use_technique``
 (rather than a generic shared check) means the check is sourced from
-``resolve_cast_check`` — the caster's provisioned personal magic check
-when they have one, falling back to the technique's
-``action_template.check_type`` only for an unprovisioned caster (ADR-0096),
-plus the technique skill as an added term (#4450) —
+``resolve_cast_check`` — the shared "Magic Check" check type for a caster
+with a Path, falling back to the technique's ``action_template.check_type``
+only for a caster with none, plus the technique skill (#4450) and the Path's
+stats (#5394) as added terms —
 anima/Soulfray/mishap apply normally, and Audere/Audere Majora escalation
 fires automatically (it's wired inside ``use_technique`` itself, Step 8c — no
 separate call site is needed here). ``resolve_battle_round`` calls

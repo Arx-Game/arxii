@@ -34,6 +34,8 @@ from world.character_creation.constants import (
     CG_HEADING_KEY_SUFFIX,
     CG_MODIFIER_CATEGORY,
     ENEMY_MARKING_DEGREES,
+    HEIGHT_BAND_BONUS_TARGET,
+    HEIGHT_BAND_CATEGORY,
     MAGIC_SKILL_POINTS_REFUSAL,
     MAGIC_TRAINING_POINTS_TARGET,
     REPUTATION_SEED_MAX,
@@ -90,7 +92,10 @@ from world.societies.houses.constants import TitleTier
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
+    from django.db.models import QuerySet
+
     from world.character_creation.questionnaire import BundledDistinction, DerivedAnchor
+    from world.forms.models import HeightBand
     from world.skills.models import SkillPointBudget
     from world.societies.houses.models import HouseTemplate
 
@@ -834,7 +839,7 @@ class OriginTemplate(CachedPropertiesMixin, NaturalKeyMixin, CreditedContent, Sh
         choices=TitleTier.choices,
         blank=True,
         default="",
-        help_text="Highest seat tier a founder raised here may define (#3983); blank = any.",
+        help_text="Highest seat tier a player may define on this Upbringing (#3983); blank = any.",
     )
     claimable_kinds = models.ManyToManyField(
         "arxii.FamilyKind",
@@ -2025,7 +2030,7 @@ class CharacterDraft(SharedMemoryModel):
         Computed on every call, never memoised (drafts are idmapper-shared). The fit
         bonuses only apply on top of some training (``base > 0``).
         """
-        from world.character_creation.magic_training import training_skills  # noqa: PLC0415
+        from world.character_creation.magic_training import training_capacity  # noqa: PLC0415
         from world.character_creation.resonance_weights import (  # noqa: PLC0415
             draft_lead_resonance_id,
         )
@@ -2060,7 +2065,8 @@ class CharacterDraft(SharedMemoryModel):
         total = base + gift_bonus + affinity_bonus
         total -= total % budget.points_per_tier
         # The skills it can go on: a style skill only when it is the chosen style's (#4921).
-        required_spend = min(total, training_skills(self).count() * budget.max_skill_value)
+        # The Path's skill starts above 0 and so takes that much less of the pool (#5394).
+        required_spend = min(total, training_capacity(self, budget.max_skill_value))
         return MagicTrainingPool(
             base=base,
             gift_bonus=gift_bonus,
@@ -2082,6 +2088,22 @@ class CharacterDraft(SharedMemoryModel):
         return 1 + self._get_distinction_bonus(
             STARTING_TECHNIQUE_PICKS_TARGET, CG_MODIFIER_CATEGORY
         )
+
+    @property
+    def height_band_bonus(self) -> int:
+        """How many height bands above the normal tallest the held cards open (#5315).
+
+        The sum of the cards' effects on the ``max_height_band_bonus`` target in the
+        ``height_band`` category; 0 without one.
+        """
+        return self._get_distinction_bonus(HEIGHT_BAND_BONUS_TARGET, HEIGHT_BAND_CATEGORY)
+
+    def offered_height_bands(self) -> QuerySet[HeightBand]:
+        """The height bands this draft may pick: the selectable ones, plus the next
+        ``height_band_bonus`` taller bands (#5315)."""
+        from world.forms.services import get_cg_height_bands  # noqa: PLC0415
+
+        return get_cg_height_bands(self.height_band_bonus)
 
     def calculate_stat_budget(self) -> int:
         """Total stat points: the creation budget plus net bonuses (#5223)."""

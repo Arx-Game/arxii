@@ -77,8 +77,9 @@ weight a Magic skill directly. The journey is
 
 - Test code that names skills (`SkillFactory(trait__name="occult")`); tests may.
 - The Anima Check pick (`RitualCheckConfig.skill` on a character's anima ritual):
-  it deliberately excludes Magic skills, the opposite rule, enforced in character
-  creation.
+  it deliberately excludes Magic skills, the opposite rule, enforced by
+  `validate_anima_check_picks` when the ritual is edited. Character creation no longer
+  asks for it (#5394).
 - `RitualCheckConfig.skill` on a SERVICE sanctum ritual: an authoring hint the roll
   does not read; the seeder takes it from the `RITUAL_WORKING` mapping.
 - Existing production rows that weight a Magic skill: they are listed on the

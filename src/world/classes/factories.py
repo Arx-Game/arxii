@@ -56,6 +56,19 @@ class PathFactory(factory.django.DjangoModelFactory):
     sort_order = 0
     action_category = ActionCategory.PHYSICAL
 
+    @factory.post_generation
+    def stats(self, create: bool, extracted: list | None, **kwargs: object) -> None:
+        """Set the Path's cast stats: ``PathFactory(stats=[stamina])`` (#5394).
+
+        Omitted, the Path keeps whatever stats it already has, so a second call that
+        gets an existing row by name does not clear them.
+        """
+        if not create or extracted is None:
+            return
+        self.stats.set(extracted)
+        # cached_stats is a cached_property on an identity-mapped row.
+        self.__dict__.pop("cached_stats", None)
+
 
 class AspectFactory(factory.django.DjangoModelFactory):
     """Factory for Aspect."""

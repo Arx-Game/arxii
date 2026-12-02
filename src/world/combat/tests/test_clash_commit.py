@@ -400,36 +400,28 @@ class CommitToClashTests(TestCase):
         self.assertIsNone(result.clash_interaction)
 
     # -------------------------------------------------------------------------
-    # 7. #2014 — the caster's personal check wins over the template's fallback
+    # 7. #2014, #5394: a caster with a Path rolls the shared magic check with the
+    #    Path's stat, not the template's fallback
     # -------------------------------------------------------------------------
 
-    def test_commit_rolls_personal_check_when_provisioned(self) -> None:
-        """#2014: a provisioned caster's clash contribution rolls THEIR check."""
-        from evennia.accounts.models import AccountDB
-
-        from world.magic.constants import RitualExecutionKind
-        from world.magic.factories import RitualCheckConfigFactory, teach_ritual
-        from world.magic.models.rituals import Ritual
+    def test_commit_rolls_the_magic_check_for_a_caster_with_a_path(self) -> None:
+        """#2014, #5394: a clash contribution of a caster with a Path rolls the magic check."""
+        from world.classes.factories import PathFactory
+        from world.magic.seeds_cast import get_magic_check_type
+        from world.progression.factories import CharacterPathHistoryFactory
+        from world.traits.factories import StatTraitFactory
 
         character_sheet, _anima = self._make_character_with_anima()
         technique = self._make_technique_with_template(anima_cost=3)
 
-        account = AccountDB.objects.create(username=f"clash_cc_{id(self)}")
-        ritual = Ritual.objects.create(
-            name=f"clash_cc_ritual_{id(self)}",
-            author_account=account,
-            execution_kind=RitualExecutionKind.SCENE_ACTION,
-        )
-        config = RitualCheckConfigFactory(ritual=ritual)
-        character_sheet.character.db_account = account
-        character_sheet.character.save(update_fields=["db_account"])
-        teach_ritual(ritual, character_sheet)
+        path_stat = StatTraitFactory()
+        CharacterPathHistoryFactory(character=character_sheet, path=PathFactory(stats=[path_stat]))
 
         captured = []
         from world.checks.services import perform_check as real_perform_check
 
         def recording_perform_check(objectdb, check_type, **kwargs):
-            captured.append(check_type)
+            captured.append((check_type, [term.trait for term in kwargs["extra_traits"]]))
             return real_perform_check(objectdb, check_type, **kwargs)
 
         with (
@@ -449,8 +441,8 @@ class CommitToClashTests(TestCase):
                 config_strain=self.config_strain,
             )
 
-        self.assertEqual(captured, [config.check_type])
-        self.assertNotEqual(config.check_type, technique.action_template.check_type)
+        self.assertEqual(captured, [(get_magic_check_type(), [path_stat])])
+        self.assertNotEqual(get_magic_check_type(), technique.action_template.check_type)
 
     # -------------------------------------------------------------------------
     # 8. #4099 fix round: the clash interaction label uses the caster's own

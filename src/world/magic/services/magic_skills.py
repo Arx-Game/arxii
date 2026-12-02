@@ -1,9 +1,12 @@
-"""Skill terms for magical rolls (#4450).
+"""Skill terms for magical rolls (#4450), and what a magic check rolls (#5394).
 
 A magical roll keeps its own check type and adds skills as ``ExtraTraitTerm`` rows.
 Two sources feed them: staff-mapped ``MagicActivitySkill`` rows (per kind of roll) and
 the technique skill (the override, else the casting style's skill, #5002). Nothing here
 names a skill; unmapped configuration means no term.
+
+The magic check of a character with a Path rolls the shared "Magic Check" check type,
+the technique skill and each of the Path's stats, all as terms (``resolve_cast_check``).
 """
 
 from __future__ import annotations
@@ -15,7 +18,7 @@ from typing import TYPE_CHECKING
 from world.checks.types import ExtraTraitTerm
 from world.magic.constants import MagicActivity
 from world.magic.models.magic_activity import MagicActivitySkill
-from world.magic.services.anima import get_character_cast_check
+from world.magic.seeds_cast import get_magic_check_type
 from world.magic.services.casting_style import casting_style, casting_style_for_path
 from world.magic.skill_choices import MAGIC_SKILL_CHOICES
 from world.magic.types.magic_skills import CastCheck
@@ -30,6 +33,8 @@ if TYPE_CHECKING:
     from world.magic.models import Technique
 
 TECHNIQUE_SKILL_WEIGHT = Decimal("1.00")
+# Each of a Path's stats counts in full in a magic check (#5394).
+PATH_STAT_WEIGHT = Decimal("1.00")
 
 
 def magic_category_skills() -> QuerySet[Skill]:
@@ -56,6 +61,24 @@ def activity_skill_terms(activity: MagicActivity) -> tuple[ExtraTraitTerm, ...]:
         activity=activity, skill__is_active=True
     ).select_related("skill")
     return tuple(ExtraTraitTerm(trait=row.skill, weight=row.weight) for row in rows)
+
+
+def path_magic_skill(path: Path | None) -> Skill | None:
+    """The magic skill of ``path``: the active skill of its casting style, or None (#5394).
+
+    The one home for "the magic skill of a Path" (``Path.style.skill``, ADR-5002). None
+    when there is no Path, the Path has no style, the style names no skill or the skill is
+    inactive. The Path card, the creation training pool (which starts this skill at 10)
+    and the sheet's magic check line all read it here.
+
+    This is the Path's own skill and takes no technique. What one technique adds to its
+    magic check can differ, because the technique's own skill and its Gift's own style
+    come first (:func:`technique_skill_term_for_path`).
+    """
+    if path is None or path.style_id is None:
+        return None
+    skill = path.style.skill
+    return skill if skill is not None and skill.is_active else None
 
 
 def _skill_for_path(technique: Technique, path: Path | None) -> Skill | None:
@@ -133,34 +156,60 @@ def technique_learning_terms(
     return (*mapped, technique_term)
 
 
-def cast_check_type(personal_check: CheckType | None, technique: Technique) -> CheckType | None:
-    """The check type a cast of ``technique`` rolls, given the caster's personal check.
+def cast_check_type(path: Path | None, technique: Technique) -> CheckType | None:
+    """The check type a magic check of ``technique`` rolls for a caster on ``path`` (#5394).
 
-    ADR-0096 precedence, held in one place: the caster's personal magic check, else the
-    technique's action template check, else None. A caller resolving many techniques for
-    one caster reads ``get_character_cast_check`` once and passes it in.
+    Held in one place: a caster with a current Path rolls the shared "Magic Check" check
+    type; a caster with none rolls the technique's action template check, else None. A
+    caller resolving many techniques for one caster reads the Path once and passes it in.
     """
-    if personal_check is not None:
-        return personal_check
+    if path is not None:
+        return get_magic_check_type()
     template = technique.action_template
     return template.check_type if template is not None else None
+
+
+def path_stat_terms(path: Path | None) -> tuple[ExtraTraitTerm, ...]:
+    """Each stat of ``path`` as a term of a magic check, in name order (#5394).
+
+    Empty for no Path and for a Path staff have given no stat yet: that magic check rolls
+    without a stat. Reads ``Path.cached_stats``, so a Path already read costs no query.
+    """
+    if path is None:
+        return ()
+    return tuple(ExtraTraitTerm(trait=stat, weight=PATH_STAT_WEIGHT) for stat in path.cached_stats)
+
+
+def resolve_cast_check_for_path(technique: Technique, path: Path | None) -> CastCheck | None:
+    """What a magic check of ``technique`` rolls for a caster whose current Path is ``path``.
+
+    Same rule as :func:`resolve_cast_check` with the Path already in hand, so a caller
+    resolving many techniques for one caster reads the Path once. The terms are in a fixed
+    order: the technique skill first, when one resolves, then the Path's stats by name.
+    """
+    check_type = cast_check_type(path, technique)
+    if check_type is None:
+        return None
+    skill_term = technique_skill_term_for_path(technique, path)
+    skill_terms = (skill_term,) if skill_term is not None else ()
+    return CastCheck(check_type=check_type, extra_traits=(*skill_terms, *path_stat_terms(path)))
 
 
 def resolve_cast_check(
     character: ObjectDB,  # noqa: OBJECTDB_PARAM — Evennia character
     technique: Technique,
 ) -> CastCheck | None:
-    """The check type and skill terms a cast of ``technique`` rolls, or None.
+    """The check type and the terms a magic check of ``technique`` rolls, or None (#5394).
 
-    Check type precedence is unchanged (ADR-0096): the caster's personal magic check,
-    else the technique's action template check. None when neither exists; callers that
-    require a concrete check guard on that.
+    A caster with a current Path rolls the shared "Magic Check" check type, the technique
+    skill (the technique's own, else its casting style's) and each of the Path's stats. A
+    caster with no Path rolls the technique's action template check and the technique
+    skill. None when the caster has no Path and the technique has no template; callers
+    that require a concrete check guard on that. The Path is read once.
     """
-    check_type = cast_check_type(get_character_cast_check(character), technique)
-    if check_type is None:
-        return None
-    term = technique_skill_term(character, technique)
-    return CastCheck(check_type=check_type, extra_traits=(term,) if term is not None else ())
+    from world.progression.selectors import current_path_for_character  # noqa: PLC0415
+
+    return resolve_cast_check_for_path(technique, current_path_for_character(character))
 
 
 def involved_trait_ids(
@@ -175,8 +224,9 @@ def involved_trait_ids(
 def cast_involved_trait_ids(cast_check: CastCheck | None) -> tuple[int, ...]:
     """Trait ids a cast rolls, for the thread pulls that cast can use; empty without a check.
 
-    A TRAIT thread is in a cast's action when its trait is one of these, so the cast's stat,
-    its skills and its technique skill all count. One query: call it once per cast.
+    A TRAIT thread is in a cast's action when its trait is one of these, so the Path's
+    stats, the technique skill and any trait on the check type all count. One query: call
+    it once per cast.
     """
     if cast_check is None:
         return ()

@@ -202,9 +202,10 @@ def _resolve_cast(  # noqa: PLR0913 - cohesive cast-resolution params
     action_template = technique.action_template
     context = ResolutionContext(character=character, target=target)
 
-    # The cast rolls the CASTER'S personal magic check, falling back to the
-    # template's own check — the shared rule every cast path uses (ADR-0096) — plus
-    # the technique's skill term, when one resolves (#4450).
+    # A caster with a Path rolls the shared "Magic Check" type with the Path's stats
+    # as terms, and one with no Path falls back to the template's own check — the
+    # shared rule every cast path uses (#5394) — plus the technique's skill term,
+    # when one resolves (#4450).
     cast_check = resolve_cast_check(character, technique)
 
     # Fold condition / rollmod / scene / equipment / fashion modifiers into the
@@ -610,6 +611,8 @@ def _apply_cast_effects(  # noqa: PLR0913 - one cast's effects, bound once by it
             technique,
             resolution.main_result.check_result.outcome,
             check_type=resolution.main_result.check_result.check_type,
+            # #5394: a magic check carries its Path's stats as terms of the roll.
+            extra_traits=resolution.extra_traits,
         )
 
     # Apply technique-authored conditions to resolved targets.

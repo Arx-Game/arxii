@@ -343,6 +343,7 @@ def get_modifier_breakdown(
         )
         .select_related(
             "source__distinction_effect__distinction",
+            "source__character_distinction__distinction__path_aspect_grant",
             "source__feature_marking",
             "source__feature_trait",
         )
@@ -356,12 +357,15 @@ def get_modifier_breakdown(
     # ``distinction_effect``); *recognized* non-distinction sources — residence comfort,
     # achievement rewards, future equipment — contribute a flat value. Rows that are neither
     # (an UNKNOWN source: an orphaned distinction whose effect was SET_NULL, or a bare marker-less
-    # source) still contribute nothing, preserving #909 — they're in neither list.
+    # source) still contribute nothing, preserving #909 — they're in neither list. A path
+    # aspect grant's row (Capable Mentor, #5316) names its pick and no effect, like an
+    # orphan, and is a flat addend because its card carries the grant.
     distinction_mods = [mod for mod in modifiers if mod.source.distinction_effect is not None]
     other_mods = [
         mod
         for mod in modifiers
         if mod.source.source_type not in (SOURCE_TYPE_DISTINCTION, SOURCE_TYPE_UNKNOWN)
+        or mod.source.is_path_aspect_grant
     ]
 
     if not distinction_mods and not other_mods:

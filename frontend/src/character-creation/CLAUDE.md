@@ -125,18 +125,30 @@ character-creation/
     │                        #   (`head_relation` + the response's `head_name`), then its
     │                        #   description; a changeable name carries an asterisk, a
     │                        #   fixed one nothing; a second press clears the pick.
-    │                        #   HouseFoundingPanel retired (#3983 Plan B
-    │                        #   Task 6) — claim-path house founding is
-    │                        #   `almanach/founder/FounderAlmanach.tsx`, mounted from
+    │                        #   HouseDefiningPanel retired (#3983 Plan B
+    │                        #   Task 6) — claim-path house defining is
+    │                        #   `almanach/definer/DefinerAlmanach.tsx`, mounted from
     │                        #   `FamilyPathSection.tsx`.
     ├── PathStage.tsx        # Stage 5: Path selection. The "Paths" note shows only when
     │                        #   the chosen path has skill suggestions (#5206, call 14),
     │                        #   and names the stage skills are allocated on by
     │                        #   `STAGE_LABELS`, never "the stage that follows" (#5331:
-    │                        #   the magic stage follows Path)
+    │                        #   the magic stage follows Path). A Path's card names what
+    │                        #   its magic check rolls (#5394): the Path's `stats` and
+    │                        #   `skill` as "Statistic" and "Skill" lines in the entry's
+    │                        #   `profile` slot, read while the entry is closed, beside
+    │                        #   the aspects in its tag. No number stands beside either
+    │                        #   (the stat has no minimum); a Path whose stat staff have
+    │                        #   not set shows the skill alone, and one with neither
+    │                        #   draws no lines
     ├── SkillsSection.tsx    # Skill point allocation, mounted inside AttributesStage. The
     │                        #   `path_skills_desc` paragraph shows only when the path has
-    │                        #   skill suggestions (#5206)
+    │                        #   skill suggestions (#5206). The read-only Magic group
+    │                        #   lists each skill's rating, `base + value` from
+    │                        #   `draft.magic_training.skills`, once any is above 0: the
+    │                        #   Path's skill starts at 10 (#5394), so it is listed with
+    │                        #   no training spent. The "From your Tradition training"
+    │                        #   gloss shows only once training is spent
     ├── AttributesStage.tsx  # Stage 7: Attributes & Skills (mounts SkillsSection). A draft
     │                        #   with no saved statistics has the spread on screen saved when
     │                        #   the stage opens, once (#5198), so the even spread needs no click.
@@ -149,7 +161,7 @@ character-creation/
     │                        #   under "Statistics" (SkillsSection reports through
     │                        #   `onPointsChange`). The side panel's row is "Beginning", singular
     ├── GiftStage.tsx        # Stage 6 (Gift): vertical funnel — Tradition → Gift →
-    │                        #   [magical training, #4659] → Techniques → Gift Resonance
+    │                        #   Techniques → Gift Resonance
     │                        #   (a feeling, a side and a balance, #5231: `StrengthStep`
     │                        #   asks which Primal feeling gives strength, whether helping
     │                        #   or hurting others does too and which resonance on that
@@ -161,9 +173,14 @@ character-creation/
     │                        #   slider is disabled), and a stored list that breaks the rule
     │                        #   shows nothing chosen so the player picks again;
     │                        #   `resonanceWeights.ts` holds the pure helpers)
-    │                        #   → Anima Check, plus an
-    │                        #   always-visible Motif textarea and the guided Glimpse
-    │                        #   flow (#2426 Task 10; Glimpse redesign #2427)
+    │                        #   → [fighting style, #4921] → [magical training, #4659],
+    │                        #   plus an always-visible Motif textarea and the guided
+    │                        #   Glimpse flow (#2426 Task 10; Glimpse redesign #2427).
+    │                        #   The Resonance is the fourth step and the last one every
+    │                        #   draft has. There is no Anima Check step (#5394): the
+    │                        #   stage asks for no stat, skill or ritual name, because
+    │                        #   the magic check rolls the Path's stat and skill and the
+    │                        #   anima ritual is defined after creation (#5210)
     ├── AppearanceStage.tsx  # Stage 8: Appearance, in compact controls (#5241, owner
     │                        #   rulings 2026-11-21). Age and the birthday share a line: the
     │                        #   birthday is two numbers, month then day, saved once both are
@@ -171,7 +188,10 @@ character-creation/
     │                        #   Height band and build are dropdowns on one line with the
     │                        #   inches; the chosen band's own authored `cg_hint` column
     │                        #   (forms.HeightBand, #3675 fix round 1) reads under it, never
-    │                        #   a name match against a literal band name. No control on the
+    │                        #   a name match against a literal band name. A player's band
+    │                        #   list is `draft.height_bands`, the server's offer, which a
+    │                        #   taller height band card widens (#5315); staff see every
+    │                        #   band. No control on the
     │                        #   stage is a row of a button per option. Then this chapter's
     │                        #   own offered distinctions (ChapterOffers chapter="appearance",
     │                        #   #3675 Task 15), one block per authored section. Then the
@@ -289,8 +309,14 @@ character-creation/
     │   │                        #   `show_rank`; "Fits:" bonuses,
     │   │                        #   total), a "Spend all of it" ledger flagged when under or
     │   │                        #   over, and a StatRow per Magic skill writing
-    │   │                        #   draft_data.magic_skills. The step is absent with no
-    │   │                        #   training and nothing allocated (`magicTraining.ts`)
+    │   │                        #   draft_data.magic_skills. A row reads the skill's rating,
+    │   │                        #   `base + value` (#5394): `value` is the points spent and
+    │   │                        #   `base` where the skill starts, 10 for the Path's skill
+    │   │                        #   and 0 for the rest. The Path's skill reads 10 before any
+    │   │                        #   spend, cannot go under it, and takes `max - base`
+    │   │                        #   points; only the points spent are saved. The step is
+    │   │                        #   absent with no training and nothing allocated
+    │   │                        #   (`magicTraining.ts`)
     │   ├── StyleStep.tsx        # The fighting style step (#4921), after the Resonance and
     │   │                        #   only for a Tradition that teaches a style (GET
     │   │                        #   .../combat-styles/?draft_id=): each style's defense style,
@@ -299,11 +325,6 @@ character-creation/
     │   │                        #   `styleLines.ts`), never its vows; saves
     │   │                        #   selected_combat_style_id. The training step waits on it
     │   ├── TechniqueSelector.tsx # Technique catalog, grouped by category, budget-capped
-    │   ├── AnimaCheckStep.tsx   # Anima Check stat/skill pick + ritual name. Each pick is one
-    │   │                        #   dropdown in the Field style (#5220, owner ruling 2026-11-20;
-    │   │                        #   they were a button per statistic and per skill): the
-    │   │                        #   suggested option first, the rest under category headings
-    │   │                        #   (`optgroup`), never a Magic skill
     │   ├── GlimpseSection.tsx   # CG state binder for the Glimpse (#2427, #5292): draft
     │   │                        #   reads, updateDraft writes (draft_data.glimpse_tag_ids,
     │   │                        #   draft_data.glimpse_memory), the copy query. Under
@@ -452,7 +473,7 @@ character-creation/
         ├── FamilyTemplateForm.tsx # Aspect-pick + features form for a Family Template,
         │                         #   used by the name path (#3648); the claim path's
         │                         #   own charter form is
-        │                         #   `almanach/founder/FounderHouseChapter.tsx` (#3983
+        │                         #   `almanach/definer/DefinerHouseChapter.tsx` (#3983
         │                         #   Plan B)
         ├── VacancyPicker.tsx     # Renders reachable Vacancies (description, importance,
         │                         #   presumed importance, price, remaining) for pick
@@ -659,10 +680,10 @@ field waits for the field's save, then finds nothing left to send. A stage's sav
 its own dirty state after it answers (`reset(getValues())`), or every later blur would
 send the same values again.
 
-The Anima Check step stays open once either of its lists is set in this visit
-(`animaPicked` in `GiftStage`, as `resonancePicked` does for the Resonance step): the two
-lists complete the step, and it folded on the second pick with the ritual name under them
-still to type.
+The Gift stage's typed fields are the motif and the Glimpse story. The Resonance step
+stays open once the player picks in it this visit (`resonancePicked` in `GiftStage`): one
+feeling completes the step, with its second question and slider still to answer. The
+Anima Check step, which did the same for its ritual name, is gone (#5394).
 
 ## A stage opens at its top (#5198)
 

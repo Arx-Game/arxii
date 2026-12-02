@@ -328,7 +328,7 @@ def finalize_character(
     _grant_property_house_if_eligible(draft, primary_persona)
 
     # House claim materialization (#1884 Phase D): an approved CG-defined
-    # house builds its full package now, BEFORE the kinship bind (the founder
+    # house builds its full package now, BEFORE the kinship bind (the definer
     # node must land in the new family). Runs before draft deletion (the
     # claim rides the draft).
     _bind_house_claim(draft, sheet)
@@ -409,7 +409,7 @@ def _bind_house_claim(draft: CharacterDraft, sheet: CharacterSheet) -> None:
 
     Pending or rejected claims materialize nothing: the character enters play
     houseless (the claim dies with the draft). A refusal from the build (#3983) must
-    not hand the founder a 500 at the last step of character creation, so it is
+    not hand the definer a 500 at the last step of character creation, so it is
     logged and finalize continues houseless; ``bind_house_claim`` restores the
     identity-mapped sheet's family on the way out.
     """
@@ -2540,6 +2540,7 @@ def _create_skill_values(character: ObjectDB, draft: CharacterDraft) -> None:
     reads (#2894). CG validated its picks already, so caps are not re-checked here; an
     unknown id is skipped with a warning, as before.
     """
+    from world.character_creation.magic_training import magic_skill_ratings  # noqa: PLC0415
     from world.character_creation.sheet_writers import set_skill_values  # noqa: PLC0415
     from world.skills.models import Skill, Specialization  # noqa: PLC0415
     from world.traits.models import TraitChangeSource  # noqa: PLC0415
@@ -2552,9 +2553,12 @@ def _create_skill_values(character: ObjectDB, draft: CharacterDraft) -> None:
         return {found[pk]: value for pk, value in wanted.items() if pk in found}
 
     skills = by_id(Skill.objects.all(), draft.draft_data.get("skills", {}))
-    # The Gift stage's Magic skill allocation (validated there) is written as given; a
-    # Magic skill the draft did not allocate to is not written (#4659).
-    skills |= by_id(Skill.objects.all(), draft.draft_data.get("magic_skills", {}))
+    # The Gift stage's Magic skill allocation (validated there) is the pool points spent
+    # on each skill. A Magic skill is written at what was spent on it, and the Path's
+    # skill at PATH_SKILL_START plus what was spent, so it is written even with an empty
+    # pool (#5394). Any other Magic skill the draft did not allocate to is not written
+    # (#4659).
+    skills |= by_id(Skill.objects.all(), magic_skill_ratings(draft))
     set_skill_values(
         character.sheet_data,
         skills,
@@ -2668,9 +2672,6 @@ def _finalize_gift_and_techniques(draft: CharacterDraft, sheet: CharacterSheet) 
             gift=Gift.objects.get(pk=gift_id),
             techniques=resolve_rows(Technique, data.get("selected_technique_ids") or []),
             resonances=resolve_weighted_resonances(data),
-            anima_stat=None,
-            anima_skill=None,
-            ritual_name="",
             account=draft.account,
             origin=AcquisitionOrigin.CHARACTER_CREATION,
             species=draft.selected_species,
@@ -2792,11 +2793,15 @@ def finalize_magic_data(draft: CharacterDraft, sheet: CharacterSheet) -> None:
 
     Called during finalize_character() after the CharacterSheet exists. The shared
     writer links the catalog Gift and Techniques, the species gifts and languages, the
-    tradition and its Academy obligation and codex, the aura and Glimpse, the anima and
-    fatigue pools and the anima ritual, in finalize's order. The draft-only steps run
-    as hooks where they always ran: the technique personalizations after the languages,
-    the other CG choices' codex grants after the tradition's, and the Glimpse-born
-    distinction links once the aura exists.
+    tradition and its Academy obligation and codex, the aura and Glimpse, and the anima
+    and fatigue pools, in finalize's order. The draft-only steps run as hooks where they
+    always ran: the technique personalizations after the languages, the other CG choices'
+    codex grants after the tradition's, and the Glimpse-born distinction links once the
+    aura exists.
+
+    No ``Ritual``, ``RitualCheckConfig`` or ritual knowledge row is written (#5394): the
+    anima ritual is defined after creation, during onboarding (#5210), and the
+    character's magic check rolls her Path's stats and skill.
     """
     from world.character_creation.magic_writer import (  # noqa: PLC0415
         MagicHooks,
@@ -2807,27 +2812,17 @@ def finalize_magic_data(draft: CharacterDraft, sheet: CharacterSheet) -> None:
     )
     from world.magic.constants import AcquisitionOrigin  # noqa: PLC0415
     from world.magic.models import Gift, Technique  # noqa: PLC0415
-    from world.skills.models import Skill  # noqa: PLC0415
-    from world.traits.models import Trait  # noqa: PLC0415
 
     data = draft.draft_data
-
-    def by_id(model: Any, key: str) -> Any:
-        pk = data.get(key)
-        return model.objects.filter(pk=pk).first() if pk else None
 
     # A stale gift id fails loudly, as it always has: the stage validated it, so a
     # missing row means the catalog changed under the draft.
     gift_id = data.get("selected_gift_id")
-    character_name = data.get("first_name", "Character")
     picks = MagicPicks(
         tradition=draft.selected_tradition,
         gift=Gift.objects.get(pk=gift_id) if gift_id else None,
         techniques=resolve_rows(Technique, data.get("selected_technique_ids") or []),
         resonances=resolve_weighted_resonances(data),
-        anima_stat=by_id(Trait, "anima_check_stat_id"),
-        anima_skill=by_id(Skill, "anima_check_skill_id"),
-        ritual_name=data.get("anima_ritual_name") or f"{character_name}'s Anima Ritual",
         account=draft.account,
         origin=AcquisitionOrigin.CHARACTER_CREATION,
         species=draft.selected_species,

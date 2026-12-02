@@ -791,7 +791,6 @@ def _combat_actions(
     # Soulfray + fury declaration context (#1543). One soulfray lookup per
     # character; fury tiers are a small authored catalog; anchors are the
     # caster's consented relationships with a non-zero bond.
-    from world.magic.services.anima import get_character_cast_check  # noqa: PLC0415
     from world.magic.services.capability_requirements import (  # noqa: PLC0415
         technique_performable,
     )
@@ -807,6 +806,7 @@ def _combat_actions(
     )
     from world.magic.services.technique_personalization import hold_display_name  # noqa: PLC0415
     from world.magic.specialization.services import active_alt_self_resonance  # noqa: PLC0415
+    from world.progression.selectors import current_path_for_character  # noqa: PLC0415
 
     holds, techniques = _combat_techniques(sheet)
     if not techniques:
@@ -817,8 +817,9 @@ def _combat_actions(
     soulfray_warning = get_soulfray_warning(character)
     eligible_fury_resonances = _eligible_fury_resonances(sheet, fury_ladder)
 
-    # The caster's personal magic check is the same for every technique: read it once.
-    personal_check = get_character_cast_check(character)
+    # The caster's Path decides what her magic check rolls, and it is the same for every
+    # technique: read it once (#5394).
+    path = current_path_for_character(character)
     # The cast is priced as its encounter will charge it (#4799); lethal unless told otherwise.
     from world.combat.round_context import CombatRoundContext  # noqa: PLC0415
 
@@ -836,9 +837,9 @@ def _combat_actions(
         if not technique_performable(character, technique):
             continue
         template = technique.action_template  # guaranteed non-None: filtered above
-        # #2014: the caster's own provisioned magic check wins over the template's
-        # fallback (ADR-0096), the same rule resolve_cast_check rolls at dispatch.
-        check_type = cast_check_type(personal_check, technique)
+        # #2014, #5394: a caster with a Path rolls the shared magic check, and one with
+        # none rolls the template's, the same rule resolve_cast_check rolls at dispatch.
+        check_type = cast_check_type(path, technique)
         ref = ActionRef(
             backend=ActionBackend.COMBAT,
             technique_id=technique.pk,

@@ -102,6 +102,12 @@ export async function mockRestRoutes(
       await route.fulfill({ json: [CHARACTER] });
     } else if (path === '/api/interactions/') {
       await route.fulfill({ json: { results: [], next: null } });
+    } else if (path === '/api/narrative/my-messages/') {
+      // The header's unread badge throws to the error screen on a failed load.
+      await route.fulfill({ json: { count: 0, next: null, previous: null, results: [] } });
+    } else if (path === '/api/magic/rituals/sessions/') {
+      // The header's ritual invitations throw to the error screen on a failed load.
+      await route.fulfill({ json: [] });
     } else if (path === '/api/magic/character-resonances/') {
       // RoomAuraPicker/StatusPanel's useCharacterResonances sets
       // throwOnError:true (it backs an always-present read) - an unmocked

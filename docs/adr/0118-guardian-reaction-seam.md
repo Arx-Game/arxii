@@ -29,3 +29,5 @@ a cast-event fan-out into a round that isn't the guardian's own declared cast.
 > `_try_technique_interpose` in `world/combat/services.py`.
 
 > **Amended by ADR-4450 (#4450, 2026-10-18):** `resolve_cast_check_type` is now `resolve_cast_check` (`world/magic/services/magic_skills.py`), which keeps the ADR-0096 precedence and also returns the technique skill term.
+
+> **Amended by ADR-5394 (#5394, 2026-12-02):** the guardian's reaction still rolls what `resolve_cast_check` returns. For a guardian with a Path that is now the shared "Magic Check" check type with her Path's stats and the technique skill as terms, and no longer her personal check (ADR-0096 is superseded).

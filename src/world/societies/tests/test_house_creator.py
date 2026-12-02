@@ -81,7 +81,7 @@ class HouseCreatorTestData(TestCase):
         )
         cls.template.holdings.add(cls.farmland)
         # A real seat chain (#3983 Plan B): the crown holds a county, and an
-        # unclaimed barony sits beneath it. The founder gates (chain top,
+        # unclaimed barony sits beneath it. The definer gates (chain top,
         # containment liege) need a real ancestor rung to walk to.
         cls.crown_county = plant_rung(
             realm=cls.realm, tier=TitleTier.COUNTY, name="Thornshire", held_by=cls.crown
@@ -98,7 +98,7 @@ class HouseCreatorTestData(TestCase):
         cls.draft.selected_origin_template = OriginTemplateFactory()
         cls.draft.save(update_fields=["selected_origin_template"])
 
-        # Founder finalize fixtures (#3983 Plan B Task 2): Fervor's own
+        # Definer finalize fixtures (#3983 Plan B Task 2): Fervor's own
         # top-level duchy chain (a duchy can't nest inside the county above,
         # #3983's containment rule — the org's fealty to the crown comes
         # from the template's own ``liege``, not area containment), a loose
@@ -118,7 +118,7 @@ class HouseCreatorTestData(TestCase):
         cls.capital = AreaFactory(
             name="Piropa City", level=AreaLevel.BARONY, realm=cls.realm, is_capital=True
         )
-        cls.starting_area = StartingAreaFactory(name="Founder Start", realm=cls.realm)
+        cls.starting_area = StartingAreaFactory(name="Definer Start", realm=cls.realm)
         cls.draft.selected_area = cls.starting_area
         cls.draft.save(update_fields=["selected_area"])
 
@@ -256,11 +256,11 @@ class GateTests(HouseCreatorTestData):
         with self.assertRaises(HousesServiceError):
             self._submit()
 
-    def test_head_founder_refuses_a_kin_head_row(self):
-        """#3983 Plan B fold-in: a founder writing HEAD for themselves who
+    def test_head_definer_refuses_a_kin_head_row(self):
+        """#3983 Plan B fold-in: a definer writing HEAD for themselves who
         ALSO writes a kin row for the head of house is refused — that
         second row would otherwise be silently orphaned at materialize
-        (``materialize_house_claim`` always places the founder as the head
+        (``materialize_house_claim`` always places the definer as the head
         node and never looks at a written HEAD row in that branch)."""
         with self.assertRaises(HousesServiceError):
             self._submit(
@@ -358,15 +358,15 @@ class MaterializationTests(HouseCreatorTestData):
         # Fealty to the template's liege.
         self.assertEqual(FealtyEdge.objects.get(vassal=org).liege, self.crown)
 
-        # Title seated on the founder, no longer claimable.
+        # Title seated on the definer, no longer claimable.
         own_title.refresh_from_db()
-        founder = Kinsperson.objects.get(sheet=sheet)
+        definer = Kinsperson.objects.get(sheet=sheet)
         self.assertEqual(own_title.house, org)
-        self.assertEqual(own_title.holder, founder)
+        self.assertEqual(own_title.holder, definer)
         self.assertFalse(own_title.is_claimable)
         self.assertTrue(
             FamilyMembership.objects.filter(
-                kinsperson=founder, family=family, basis="founding"
+                kinsperson=definer, family=family, basis="founding"
             ).exists()
         )
 
@@ -386,7 +386,7 @@ class MaterializationTests(HouseCreatorTestData):
         self.assertEqual(OrganizationMembership.objects.filter(organization=org).count(), 0)
 
     def test_observances_materialize_onto_the_house(self):
-        """#4206: the founder's days of remembrance copy onto the org in the
+        """#4206: the definer's days of remembrance copy onto the org in the
         order they were written, the way the words and sigil do."""
         own_title = plant_rung(
             realm=self.realm,
@@ -460,12 +460,12 @@ class MaterializationTests(HouseCreatorTestData):
         self.assertTrue(template.features.exists())
 
 
-class FounderJourneyTests(HouseCreatorTestData):
-    """The founder claims Fervor (#3983 Plan B): kin placement service,
+class DefinerJourneyTests(HouseCreatorTestData):
+    """The definer claims Fervor (#3983 Plan B): kin placement service,
     claim grants, nested submit rows, and materialize writing the whole
     rows table."""
 
-    def test_founder_claims_fervor(self) -> None:  # noqa: PLR0915 — one full journey, one test
+    def test_definer_claims_fervor(self) -> None:  # noqa: PLR0915 — one full journey, one test
         reviewer = AccountFactory()
         sheet = CharacterSheetFactory()
 
@@ -582,13 +582,13 @@ class FounderJourneyTests(HouseCreatorTestData):
         house_membership = FamilyMembership.objects.get(kinsperson=dario, family=org.family)
         assert house_membership.basis == MembershipBasis.MARRIED_IN
 
-        # The founder is placed as Estuosa and Dario's child (founder_relation=CHILD).
-        founder = Kinsperson.objects.get(sheet=sheet)
-        assert ParentageEdge.objects.filter(child=founder, parent=head).exists()
-        assert ParentageEdge.objects.filter(child=founder, parent=dario).exists()
+        # The definer is placed as Estuosa and Dario's child (founder_relation=CHILD).
+        definer = Kinsperson.objects.get(sheet=sheet)
+        assert ParentageEdge.objects.filter(child=definer, parent=head).exists()
+        assert ParentageEdge.objects.filter(child=definer, parent=dario).exists()
 
         # The unnamed child row materializes as an appable slot.
-        # The founder is ALSO name="" (a PC node never carries a display
+        # The definer is ALSO name="" (a PC node never carries a display
         # name of its own — it reads the sheet), so disambiguate on
         # ``sheet__isnull`` exactly as ``open_slots_for`` does.
         slot = Kinsperson.objects.get(name="", family=org.family, sheet__isnull=True)
@@ -605,11 +605,11 @@ class FounderJourneyTests(HouseCreatorTestData):
         assert vacancy.is_open
         assert vacancy.count_remaining == 1
 
-        # The founder came in BORN, not LEGITIMIZED: they are the head's own
+        # The definer came in BORN, not LEGITIMIZED: they are the head's own
         # child, and a legitimized basis would style their own name with the
         # taken-in particle (#3983 ruling I1).
-        founder_membership = FamilyMembership.objects.get(kinsperson=founder, family=org.family)
-        assert founder_membership.basis == MembershipBasis.BORN
+        definer_membership = FamilyMembership.objects.get(kinsperson=definer, family=org.family)
+        assert definer_membership.basis == MembershipBasis.BORN
 
         # The estate planted under the realm's capital.
         estate = Area.objects.get(name="Casa Candela")
@@ -621,8 +621,8 @@ class FounderJourneyTests(HouseCreatorTestData):
         assert KinSlotPool.objects.filter(family=org.family).exists()
 
 
-class FounderLiegeTests(HouseCreatorTestData):
-    """#3983 C1: whom a founder's new house actually swears to."""
+class DefinerLiegeTests(HouseCreatorTestData):
+    """#3983 C1: whom a definer's new house actually swears to."""
 
     def _claim_and_materialize(self, title, name="Solfataran"):
         claim = submit_house_claim(
@@ -664,7 +664,7 @@ class FounderLiegeTests(HouseCreatorTestData):
 
     def test_a_superiors_loose_barony_under_the_claim_stays_held_not_sworn(self) -> None:
         """#3983 C2 at finalize: the crown keeps one barony inside the county
-        a founder claims. Re-homing it would swear the crown to its own new
+        a definer claims. Re-homing it would swear the crown to its own new
         vassal, and the cycle guard would roll the entire claim back."""
         vampa = plant_rung(realm=self.realm, tier=TitleTier.DUCHY, name="Vampa", held_by=self.crown)
         ardor = plant_rung(

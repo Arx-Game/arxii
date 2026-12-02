@@ -135,8 +135,11 @@ def perform_check(  # noqa: PLR0913 - optional effort/fatigue params extend exis
             path), raising the outcome to the effective floor when it landed
             below one and announcing only when a guarantee actually altered
             the outcome — see ``_apply_outcome_guarantees``.
-        stat_override: (#2757; ``int`` form #2879) substitutes for the check's STAT
-            trait when the check has at most one STAT-type trait. A ``str`` names a
+        stat_override: (#2757; ``int`` form #2879) substitutes for the roll's STAT
+            trait when the roll has at most one. The roll's stat is a STAT-type row on
+            the check type or a STAT-type term in ``extra_traits`` (#5394: the magic
+            check's Path stat is a term), and rows and terms are counted together.
+            A ``str`` names a
             single trait to substitute directly. An ``int`` (0-10) instead blends
             strength/agility by that weight in tenths — 10 = pure strength, 0 = pure
             agility — via ``(strength * w + agility * (10 - w)) / 10``. ``None``
@@ -1327,37 +1330,37 @@ def _calculate_trait_points(
     For each CheckTypeTrait, multiply raw trait value by weight (truncated to int),
     then convert the weighted value to points via PointConversionRange, and sum.
 
-    When ``stat_override`` is set (#2757), STAT-type CheckTypeTrait rows are
-    skipped and the override stat's value is substituted in their place —
-    borrowing the weight from the check's first STAT-type trait so authored
-    stat weighting is preserved regardless of which stat is selected.
+    When ``stat_override`` is set (#2757), the roll's one stat is skipped and the
+    override stat's value is substituted in its place, at that stat's own weight, so
+    authored stat weighting is preserved regardless of which stat is selected. The
+    roll's stat is a STAT-type CheckTypeTrait row or a STAT-type term in
+    ``extra_traits`` (#5394: the magic check carries its Path's stat as a term).
+    A roll with no stat takes the override as its only stat at weight 1.0.
     SKILL-type traits always contribute. ``None`` (the default) is
-    byte-identical to the pre-#2757 behavior. A check with 2+ STAT-type
-    traits logs a warning and ignores the override (the substitution would
-    lose a stat). An ``int`` (0-10, #2879) blends strength/agility at that
+    byte-identical to the pre-#2757 behavior. A roll with 2+ stats, counting rows
+    and terms together, logs a warning and ignores the override (the substitution
+    would lose a stat). An ``int`` (0-10, #2879) blends strength/agility at that
     strength weight instead of naming a single trait — see
     :func:`_calculate_trait_points_with_override`.
 
-    ``extra_traits`` (#4450) are call-time skill terms scored like extra rows: the same
-    value x weight conversion, added after the check type's own rows (and after any
-    stat override, which only ever substitutes the check's STAT row). A trait that is
-    both on the check type and a term is counted twice, by design.
+    ``extra_traits`` (#4450) are call-time terms scored like extra rows: the same
+    value x weight conversion, added after the check type's own rows. A trait that is
+    both on the check type and a term is counted twice, by design. A STAT-type term
+    that an override replaces adds nothing of its own.
     """
     check_type_traits = check_type.cached_trait_rows
-    extra_points = sum(_weighted_trait_points(handler, term) for term in extra_traits)
 
     if stat_override is not None:
         overridden = _calculate_trait_points_with_override(
-            handler, check_type, check_type_traits, stat_override
+            handler, check_type, check_type_traits, stat_override, extra_traits=extra_traits
         )
         if overridden is not None:
-            return overridden + extra_points
+            return overridden
         # stat_count > 1: warning already logged, fall through to default.
 
     # Default path: stat_override is None or was ignored — byte-identical to pre-#2757.
-    return (
-        sum(_weighted_trait_points(handler, ct_trait) for ct_trait in check_type_traits)
-        + extra_points
+    return sum(_weighted_trait_points(handler, ct_trait) for ct_trait in check_type_traits) + sum(
+        _weighted_trait_points(handler, term) for term in extra_traits
     )
 
 
@@ -1377,12 +1380,25 @@ def _weighted_trait_points(handler: "TraitHandler", ct_trait) -> int:
     return PointConversionRange.calculate_points(trait.trait_type, weighted_value)
 
 
-def _stat_trait_count_and_weight(check_type_traits) -> tuple[int, Decimal]:
-    """How many STAT-type rows the check has, and the first one's weight (1.0 if none)."""
+def _is_stat_term(ct_trait) -> bool:
+    """Whether a ``CheckTypeTrait`` row or an ``ExtraTraitTerm`` carries a STAT-type trait."""
+    return cast(Trait, ct_trait.trait).trait_type == TraitType.STAT
+
+
+def _stat_trait_count_and_weight(
+    check_type_traits,
+    extra_traits: "Sequence[ExtraTraitTerm]" = (),
+) -> tuple[int, Decimal]:
+    """How many stats the roll has, and the first one's weight (1.0 if none).
+
+    A stat is a STAT-type row on the check type or a STAT-type term in ``extra_traits``
+    (#5394). Rows are read before terms, and a term's weight is its own. With no terms
+    the answer is the check type's rows alone.
+    """
     stat_weight: Decimal = Decimal("1.0")
     stat_count = 0
-    for ct_trait in check_type_traits:
-        if cast(Trait, ct_trait.trait).trait_type == TraitType.STAT:
+    for ct_trait in (*check_type_traits, *extra_traits):
+        if _is_stat_term(ct_trait):
             stat_count += 1
             if stat_count == 1:
                 stat_weight = ct_trait.weight
@@ -1407,23 +1423,30 @@ def _calculate_trait_points_with_override(
     check_type: "CheckType",
     check_type_traits,
     stat_override: str | int,
+    extra_traits: "Sequence[ExtraTraitTerm]" = (),
 ) -> int | None:
     """Compute trait points when a stat_override is active (#2757).
 
     Returns the substituted total, or ``None`` when the override should be
-    ignored (the check has 2+ STAT-type traits — the substitution would lose
+    ignored (the roll has 2+ stats — the substitution would lose
     a stat). In the latter case a warning is logged and the caller falls
     through to the default path. An ``int`` (0-10, #2879) blends
     ``"strength"``/``"agility"`` at that strength weight instead of naming a
     single trait via the ``str`` path.
+
+    The roll's stats are the check type's STAT-type rows plus the STAT-type terms in
+    ``extra_traits`` (#5394), so the override replaces the magic check's Path stat,
+    which arrives as a term, the same way it replaces a row. The returned total
+    counts every non-STAT row and every non-STAT term; the replaced stat, row or
+    term, adds nothing of its own. With no terms the total is the rows' alone.
     """
-    # Count STAT traits and borrow the first STAT weight for the override.
-    stat_count, stat_weight = _stat_trait_count_and_weight(check_type_traits)
+    # Count the roll's stats and borrow the first one's weight for the override.
+    stat_count, stat_weight = _stat_trait_count_and_weight(check_type_traits, extra_traits)
 
     if stat_count > 1:
         logger.warning(
-            "stat_override=%r passed for check %r with %d STAT-type traits — "
-            "override ignored (would lose a stat).",
+            "stat_override=%r passed for check %r with %d STAT-type traits "
+            "(rows plus call-time terms) — override ignored (would lose a stat).",
             stat_override,
             check_type.name,
             stat_count,
@@ -1431,18 +1454,18 @@ def _calculate_trait_points_with_override(
         return None
 
     total = 0
-    # Substitute the override stat (borrowed weight if a STAT trait existed,
-    # or weight 1.0 if the check had no STAT traits).
+    # Substitute the override stat (borrowed weight if the roll had a stat,
+    # or weight 1.0 if it had none).
     override_value = _override_stat_value(handler, stat_override)
     if override_value > 0:
         weighted_value = int(override_value * stat_weight)
         if weighted_value > 0:
             total += PointConversionRange.calculate_points(TraitType.STAT, weighted_value)
-    # Add all non-STAT (SKILL) traits from the check's own composition.
+    # Add every non-STAT (SKILL) trait: the check's own rows, then the call-time terms.
     total += sum(
         _weighted_trait_points(handler, ct_trait)
-        for ct_trait in check_type_traits
-        if cast(Trait, ct_trait.trait).trait_type != TraitType.STAT
+        for ct_trait in (*check_type_traits, *extra_traits)
+        if not _is_stat_term(ct_trait)
     )
     return total
 

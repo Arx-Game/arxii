@@ -65,7 +65,7 @@ if TYPE_CHECKING:
 
     from world.areas.positioning.models import Rampart
     from world.character_sheets.models import CharacterSheet
-    from world.checks.models import CheckType, Consequence
+    from world.checks.models import Consequence
     from world.checks.types import ModifierBreakdown, ModifierContribution
     from world.combat.models import (
         Clash,
@@ -165,12 +165,14 @@ def _award_clash_contribution(  # noqa: PLR0913 - the clash, who, the roll's out
     participant: CombatParticipant | None,
     outcome: CheckOutcome,
     technique: Technique,
-    check_type: CheckType | None = None,
+    cast_check: CastCheck,
 ) -> None:
     """Earn what a clash contribution feeds (#5124), scaled by its roll.
 
     Contributing to a lock clash the NPC holds someone in is freeing them: an aid aimed at
-    the held PC. Any other contribution is a technique act.
+    the held PC. Any other contribution is a technique act. ``cast_check`` is what the
+    contribution rolled: its check type and the terms added to it, a Path's stats among
+    them (#5394), so the bonus resonance check borrows the stat of that roll.
     """
     from world.combat.constants import ClashFlavor, LockPcRole  # noqa: PLC0415
     from world.combat.round_context import CombatRoundContext  # noqa: PLC0415
@@ -200,7 +202,8 @@ def _award_clash_contribution(  # noqa: PLR0913 - the clash, who, the roll's out
                 else act_label(technique.name)
             ),
             category=technique.action_category,
-            check_type=check_type,
+            check_type=cast_check.check_type,
+            extra_traits=cast_check.extra_traits,
         ),
         outcome=outcome,
         resolution=CombatRoundContext(participant) if participant is not None else None,
@@ -282,11 +285,11 @@ def commit_to_clash(  # noqa: PLR0913, PLR0915
         character_sheet=character_sheet,
     ).first()
 
-    # 1. Resolve the check via the shared cast-check rule (ADR-0096): the
-    #    caster's personal magic check when provisioned, else the template's.
+    # 1. Resolve the check via the shared magic check rule (#5394): the shared
+    #    "Magic Check" type for a caster with a Path, else the template's.
     from world.magic.services.magic_skills import resolve_cast_check  # noqa: PLC0415
 
-    # A template-less technique is refused even for a caster with a personal check: it has
+    # A template-less technique is refused even for a caster with a Path: it has
     # not been configured for combat use.
     cast_check = (
         resolve_cast_check(objectdb, technique) if technique.action_template is not None else None
@@ -435,7 +438,7 @@ def commit_to_clash(  # noqa: PLR0913, PLR0915
         raise ValueError(msg)
     check_outcome: CheckOutcome = check_result.outcome
     _award_clash_contribution(
-        clash, character_sheet, participant, check_outcome, technique, check_result.check_type
+        clash, character_sheet, participant, check_outcome, technique, cast_check
     )
 
     # 7. Convert outcome to progress delta (power-scaled formula).

@@ -991,6 +991,25 @@ class ModifierSource(SharedMemoryModel):
         return SOURCE_TYPE_UNKNOWN
 
     @property
+    def is_path_aspect_grant(self) -> bool:
+        """The source of a path aspect grant's bonus (#4852, #5316): it names the pick and
+        no effect template, and the pick's card carries a ``DistinctionPathAspectGrant``.
+
+        A card row whose effect was deleted has the same shape and counts for nothing
+        (#909); the grant on the card is what tells the two apart. Select
+        ``source__character_distinction__distinction__path_aspect_grant`` when reading rows
+        in a loop.
+        """
+        if self.distinction_effect_id or not self.character_distinction_id:
+            return False
+        from world.classes.models import DistinctionPathAspectGrant  # noqa: PLC0415
+
+        try:
+            return self.character_distinction.distinction.path_aspect_grant is not None
+        except DistinctionPathAspectGrant.DoesNotExist:
+            return False
+
+    @property
     def modifier_target(self) -> ModifierTarget | None:
         """Get the modifier target from the effect template."""
         if self.distinction_effect:

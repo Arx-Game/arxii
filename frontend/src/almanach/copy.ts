@@ -34,9 +34,9 @@ export const REVIEW_NOTE = 'Houses will be reviewed by staff before approval';
 
 export const DISTRICT = 'district';
 
-/** Founder Almanach (#3983 Plan B) — the CG-mounted `.bar` crumb (plates
+/** Definer Almanach (#3983 Plan B) — the CG-mounted `.bar` crumb (plates
  * F-I onward) and the Seat's Claim button label. */
-export const FOUNDER_CRUMB = ['Character creation', 'Lineage', 'Define a house'];
+export const DEFINER_CRUMB = ['Character creation', 'Lineage', 'Define a house'];
 
 export const CLAIM = 'Claim';
 

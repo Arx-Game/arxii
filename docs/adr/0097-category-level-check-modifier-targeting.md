@@ -36,3 +36,14 @@ condition would have been invisible. The combat path already called it.
 - Exact-FK and category-targeted rows stack additively.
 - Sibling models (`ItemCheckModifier`, `SceneCheckModifier`) share the same
   gap but are deferred to follow-up issues.
+
+## Amendment (2026-12-02, #5394, ADR-5394)
+
+The magic check of a character with a Path now rolls one shared `CheckType` named
+"Magic Check", which is close to the Option 3 this ADR set aside. The reason is new:
+the owner abandoned the personal stat and skill pair, and the Path's stats and the
+technique skill join the roll as call-time terms. The category-level match decided
+here stays. The shared check type sits in the Magic category, so a category-targeted
+row still reaches every magic check, and it still reaches the per-character check
+types, which the anima ritual alone rolls now. A row may also name "Magic Check"
+by exact FK to reach the magic check of every character with a Path.

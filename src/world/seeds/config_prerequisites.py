@@ -80,6 +80,17 @@ def _technique_cast_rows() -> None:
     ensure_technique_cast_content()
 
 
+def _magic_check_rows() -> None:
+    """The shared "Magic Check" CheckType a Path's magic check rolls by name (#5394).
+
+    Ensured before the content load so an authored fixture row for it wins over the
+    code default, as ADR-0171 asks of a row code names by string literal.
+    """
+    from world.magic.seeds_cast import ensure_magic_check_type  # noqa: PLC0415
+
+    ensure_magic_check_type()
+
+
 def _vitals_rows() -> None:
     """Survival CheckCategory/CheckType rows `process_damage_consequences` rolls by name.
 
@@ -322,6 +333,7 @@ CONFIG_PREREQUISITES: dict[str, Callable[[], None]] = {
     # FIRST: lore-repo Technique fixtures FK this ActionTemplate by natural key, and
     # load_world_content's deferred-retry loop cannot conjure config rows (#2474).
     "technique_cast": _technique_cast_rows,
+    "magic_check": _magic_check_rows,
     "house_charter": _house_charter_anchors,
     "fatigue": _fatigue_rows,
     "fury": _fury_rows,

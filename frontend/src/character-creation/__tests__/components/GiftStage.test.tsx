@@ -4,8 +4,8 @@
  * Covers the funnel-as-entries shell: step names/tags always render, later
  * steps stay gated (and their pickers unmounted) until the step before them
  * is done, and the motif field is present. The individual pickers
- * (TraditionPicker, GiftSelector, TechniqueSelector, AnimaCheckStep,
- * GlimpseSection) have their own test files.
+ * (TraditionPicker, GiftSelector, TechniqueSelector, GlimpseSection) have their
+ * own test files. The funnel has no Anima Check step (#5394).
  */
 
 import { screen, within } from '@testing-library/react';
@@ -70,9 +70,6 @@ vi.mock('../../queries', async (importOriginal) => ({
     isLoading: false,
     isFetching: glimpseOffersFetching,
   }),
-  useSkills: () => ({ data: [] }),
-  useStatDefinitions: () => ({ data: [] }),
-  usePathSkillSuggestions: () => ({ data: [] }),
   useCGPointBudget: () => ({ data: { starting_points: 100 } }),
 }));
 vi.mock('@/hooks/useDistinctions', () => ({
@@ -95,17 +92,43 @@ beforeEach(() => {
 });
 
 describe('GiftStage (folio)', () => {
-  it('shows the five steps as entries, later steps gated until the earlier is done', () => {
+  it('shows the four steps as entries, later steps gated until the earlier is done', () => {
     const draft = createMockDraft({ selected_path: mockPath, selected_tradition: null });
     renderWithCharacterCreationProviders(
       <GiftStage draft={draft} onRegisterBeforeLeave={vi.fn()} />
     );
     const steps = screen.getByRole('list', { name: 'Gift steps' });
     expect(steps).toBeInTheDocument();
-    expect(screen.getByText('Step 1 of 5')).toBeInTheDocument();
+    expect(steps.children).toHaveLength(4);
+    expect(screen.getByText('Step 1 of 4')).toBeInTheDocument();
     expect(screen.getByText('Choose a tradition first')).toBeInTheDocument();
     // A gated step's picker never mounts, so it never fires its queries.
     expect(screen.queryByRole('list', { name: 'Gifts' })).not.toBeInTheDocument();
+  });
+
+  // #5394: the magic check rolls the Path's stat and skill, and the anima ritual is
+  // defined after creation, so the stage asks for no stat, skill or ritual name.
+  it('asks for no Anima Check: no step, no side-panel row, no ritual name', () => {
+    const draft = createMockDraft({
+      selected_path: mockPath,
+      selected_tradition: mockTradition,
+      draft_data: {
+        selected_gift_id: 1,
+        selected_technique_ids: [1],
+        gift_resonance_weights: [{ resonance_id: 2, weight: 10 }],
+      },
+    });
+    const { container } = renderWithCharacterCreationProviders(
+      <GiftStage draft={draft} onRegisterBeforeLeave={vi.fn()} />
+    );
+    // Every step is done, and the Resonance is the last of them.
+    const steps = Array.from(screen.getByRole('list', { name: 'Gift steps' }).children);
+    expect(steps).toHaveLength(4);
+    expect(steps[3]).toHaveTextContent('Your Resonance');
+    expect(steps[3]).toHaveTextContent('Step 4 of 4');
+    expect(container).not.toHaveTextContent(/anima/i);
+    expect(screen.queryByLabelText(/ritual name/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Statistic')).not.toBeInTheDocument();
   });
 
   it('offers the motif as a field', () => {
@@ -175,6 +198,7 @@ describe('GiftStage (folio)', () => {
   });
 
   describe('the resonance step (#5231)', () => {
+    // The draft has training, so a step follows the Resonance and waits on it.
     const pickedDraft = (weights: { resonance_id: number; weight: number }[]) =>
       createMockDraft({
         selected_path: mockPath,
@@ -183,6 +207,12 @@ describe('GiftStage (folio)', () => {
           selected_gift_id: 1,
           selected_technique_ids: [1],
           gift_resonance_weights: weights,
+        },
+        magic_training: {
+          ...createMockDraft().magic_training,
+          total: 20,
+          required_spend: 20,
+          skills: [{ id: 3, name: 'Occult', value: 0, base: 0, max: 30 }],
         },
       });
     const resonanceStepRows = () =>
@@ -311,7 +341,7 @@ describe('GiftStage (folio)', () => {
           required_spend: 20,
           step: 10,
           allocated,
-          skills: [{ id: 3, name: 'Occult', value: allocated, max: 30 }],
+          skills: [{ id: 3, name: 'Occult', value: allocated, base: 0, max: 30 }],
         },
       });
 
@@ -324,19 +354,18 @@ describe('GiftStage (folio)', () => {
         <GiftStage draft={trainedDraft(0)} onRegisterBeforeLeave={vi.fn()} />
       );
       const steps = funnelSteps();
-      expect(steps).toHaveLength(6);
+      // The training is the last step: nothing follows it (#5394).
+      expect(steps).toHaveLength(5);
       // Its affinity bonus reads the resonance, so it comes after that step.
       expect(steps[3]).toHaveTextContent('Resonance');
       expect(steps[3]).not.toHaveTextContent('taught you');
       const training = steps[4];
       expect(training).toHaveTextContent('What The Whispering Path taught you');
-      expect(training).toHaveTextContent('Step 5 of 6');
+      expect(training).toHaveTextContent('Step 5 of 5');
       expect(training.querySelector('details')).toHaveAttribute('open');
       // The Tradition step above it is closed once chosen; the block is not inside it.
       expect(steps[0].querySelector('details')).not.toHaveAttribute('open');
       expect(steps[0]).not.toHaveTextContent('taught you');
-      expect(steps[5]).toHaveTextContent('Step 6 of 6');
-      expect(steps[5]).toHaveTextContent('Anima Check');
       expect(screen.getByText(/Remaining/)).toHaveTextContent('Remaining 20');
     });
 
@@ -416,7 +445,7 @@ describe('GiftStage (folio)', () => {
           required_spend: 20,
           step: 10,
           allocated,
-          skills: [{ id: 3, name: 'The Daring Dance', value: allocated, max: 30 }],
+          skills: [{ id: 3, name: 'The Daring Dance', value: allocated, base: 0, max: 30 }],
         },
       });
     const funnelSteps = () =>
@@ -428,10 +457,10 @@ describe('GiftStage (folio)', () => {
         <GiftStage draft={styledDraft(null)} onRegisterBeforeLeave={vi.fn()} />
       );
       const steps = funnelSteps();
-      expect(steps).toHaveLength(7);
+      expect(steps).toHaveLength(6);
       const step = steps[4];
       expect(step).toHaveTextContent('Fighting style');
-      expect(step).toHaveTextContent('Step 5 of 7');
+      expect(step).toHaveTextContent('Step 5 of 6');
       expect(step.querySelector('details')).toHaveAttribute('open');
       const list = within(step).getByRole('list', { name: 'Fighting styles' });
       expect(list).toHaveTextContent('one-handed melee, thrown · hits with Agility');
@@ -441,7 +470,6 @@ describe('GiftStage (folio)', () => {
       expect(list).not.toHaveTextContent(/vow/i);
       // The training waits on the style, whose skill its list holds.
       expect(steps[5]).toHaveTextContent('Choose a style first');
-      expect(steps[6]).toHaveTextContent('Step 7 of 7');
     });
 
     it('saves the chosen style', async () => {
@@ -474,7 +502,7 @@ describe('GiftStage (folio)', () => {
         <GiftStage draft={styledDraft(null)} onRegisterBeforeLeave={vi.fn()} />
       );
       expect(screen.queryByText('Fighting style')).not.toBeInTheDocument();
-      expect(funnelSteps()).toHaveLength(6);
+      expect(funnelSteps()).toHaveLength(5);
     });
   });
 
@@ -484,7 +512,7 @@ describe('GiftStage (folio)', () => {
       <GiftStage draft={draft} onRegisterBeforeLeave={vi.fn()} />
     );
     expect(screen.queryByText(/taught you/)).not.toBeInTheDocument();
-    expect(screen.getByText('Step 1 of 5')).toBeInTheDocument();
+    expect(screen.getByText('Step 1 of 4')).toBeInTheDocument();
   });
 
   it('mounts the schooling stances under a chosen living-masters tradition', () => {

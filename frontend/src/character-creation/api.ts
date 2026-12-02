@@ -1007,7 +1007,7 @@ export interface HouseCharterPick {
   options: number[];
 }
 
-/** One founder-written kin row on the nested claim payload (#3983 Plan B
+/** One definer-written kin row on the nested claim payload (#3983 Plan B
  * Task 3's `ClaimKinDraftSerializer`). `gender`/`born_into` are FK ids. */
 export interface ClaimKinDraft {
   name: string;
@@ -1020,7 +1020,7 @@ export interface ClaimKinDraft {
   is_household: boolean;
 }
 
-/** One founder-written land holding row on the nested claim payload (#3983
+/** One definer-written land holding row on the nested claim payload (#3983
  * Plan B Task 3's `ClaimLandDraftSerializer`). `title` is the held title's
  * id (the claimed seat itself, or a county/barony beneath it); `land_shapes`
  * are shape names, not ids (`ClaimLandDraftSerializer`'s `ListField`). */
@@ -1032,7 +1032,7 @@ export interface ClaimLandDraft {
   land_shapes: string[];
 }
 
-/** One founder-written day of remembrance (#4206): an IC month and day, a name,
+/** One definer-written day of remembrance (#4206): an IC month and day, a name,
  * the house's prose. Mirrors `ClaimObservanceDraftSerializer`. */
 export interface ClaimObservanceDraft {
   ic_month: number;
@@ -1058,12 +1058,12 @@ export interface HouseClaimPayload {
   allegiance: number;
   power: number;
   /**
-   * The founder's own relation to the house's head, the household, and the
+   * The definer's own relation to the house's head, the household, and the
    * lands/estate the claim carries (#3983 Plan B Task 3's nested payload).
-   * Required: `LineageStage.tsx`'s old `HouseFoundingPanel` (the only
+   * Required: `LineageStage.tsx`'s old `HouseDefiningPanel` (the only
    * caller that ever posted a claim without these five) was retired
    * outright by Plan B Task 6 — every remaining caller
-   * (`founder/founderDraft.ts`'s `toClaimPayload`) always sets all five.
+   * (`definer/definerDraft.ts`'s `toClaimPayload`) always sets all five.
    */
   founder_relation: ClaimKinRelation;
   founder_is_heir: boolean;

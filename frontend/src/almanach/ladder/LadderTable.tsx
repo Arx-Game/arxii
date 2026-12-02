@@ -28,7 +28,7 @@
  * whichever rung is selected as their `under` context.
  *
  * `trailingCell` (#3983 Plan B Task 4) lets a caller append one more column
- * without forking the table — the Founder Almanach's Seat picker (plates
+ * without forking the table — the Definer Almanach's Seat picker (plates
  * F-I/F-I b) uses it for the per-row Claim button/`held`/`—` cell. Omitted,
  * the table renders exactly as it did before (Plan A's own tests rely on
  * this staying the default).
@@ -52,7 +52,7 @@ export interface LadderTableProps {
   /**
    * Where a rung's name (or its `Undefined` chip) leads. When given, the name is a
    * link to that page and the row is selected from its tier label instead; omitted,
-   * the name itself is the selection button (the Founder Almanach's gesture).
+   * the name itself is the selection button (the Definer Almanach's gesture).
    */
   rowHref?: (row: LadderRow) => string;
   /** An extra trailing column per row, rendered after `vassals` — see above. */

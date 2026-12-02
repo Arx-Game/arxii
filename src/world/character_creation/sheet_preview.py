@@ -80,7 +80,6 @@ from world.character_creation.types import (
 )
 from world.character_sheets.types import (
     ActorSheetSection,
-    AnimaRitualSection,
     AppearanceSection,
     AuraData,
     AuraShareEntry,
@@ -593,8 +592,6 @@ def _magic_picks(draft: CharacterDraft) -> MagicPicks | None:
     )
     from world.magic.constants import AcquisitionOrigin  # noqa: PLC0415
     from world.magic.models import Gift, Technique  # noqa: PLC0415
-    from world.skills.models import Skill  # noqa: PLC0415
-    from world.traits.models import Trait  # noqa: PLC0415
 
     data = draft.draft_data
     gift_id = data.get("selected_gift_id")
@@ -602,19 +599,11 @@ def _magic_picks(draft: CharacterDraft) -> MagicPicks | None:
     if gift is None or draft.selected_tradition is None:
         return None
 
-    def by_id(model: Any, key: str) -> Any:
-        pk = data.get(key)
-        return model.objects.filter(pk=pk).first() if pk else None
-
-    character_name = data.get("first_name", "Character")
     return MagicPicks(
         tradition=draft.selected_tradition,
         gift=gift,
         techniques=resolve_rows(Technique, data.get("selected_technique_ids") or []),
         resonances=resolve_weighted_resonances(data),
-        anima_stat=by_id(Trait, "anima_check_stat_id"),
-        anima_skill=by_id(Skill, "anima_check_skill_id"),
-        ritual_name=data.get("anima_ritual_name") or f"{character_name}'s Anima Ritual",
         account=draft.account,
         origin=AcquisitionOrigin.CHARACTER_CREATION,
         species=draft.selected_species,
@@ -900,9 +889,7 @@ def _new_character_level(table: ValueTable | None) -> int | None:
 
 def _bonuses(plan: _Plan) -> list[BonusGroupEntry]:
     """The Bonuses band through the in-game builder (``bonus_groups``), from the cards, the
-    striking features and the home's comfort. Capable Mentor's path-aspect row has no
-    effect template, and the in-game band leaves such a row out (bug #5316), so it is left
-    out here too."""
+    striking features, the home's comfort and a path aspect grant's bonus (#5316)."""
     from world.character_sheets.serializers import bonus_group_entries  # noqa: PLC0415
     from world.mechanics.bonuses import bonus_groups  # noqa: PLC0415
 
@@ -912,7 +899,7 @@ def _bonuses(plan: _Plan) -> list[BonusGroupEntry]:
     for target, flat in comfort:
         targets[target.pk] = target
         flats[target.pk] = [flat]
-    for target, flat in _striking_flats(plan):
+    for target, flat in [*_striking_flats(plan), *_path_aspect_flats(plan)]:
         targets[target.pk] = target
         flats.setdefault(target.pk, []).append(flat)
     return bonus_group_entries(
@@ -925,6 +912,44 @@ def _bonuses(plan: _Plan) -> list[BonusGroupEntry]:
             derived_reader=_draft_derived_reader(),
         )
     )
+
+
+def _path_aspect_flats(plan: _Plan) -> list[tuple[ModifierTarget, Any]]:
+    """The modifiers ``_grant_path_aspect_bonuses`` writes at approval (#4852, #5316): each
+    held card with a path aspect grant gives its value on the aspect target of the Path's
+    stronger Aspect, named like a card. Nothing without a Path or an aspect target (finalize
+    makes a missing target; reading only, the waiting sheet does not)."""
+    from world.character_creation.offers import strongest_path_aspect  # noqa: PLC0415
+    from world.classes.models import DistinctionPathAspectGrant  # noqa: PLC0415
+    from world.mechanics.bonuses import card_label  # noqa: PLC0415
+    from world.mechanics.models import ModifierTarget  # noqa: PLC0415
+    from world.mechanics.types import BonusSource  # noqa: PLC0415
+
+    real = [h for h in plan.holdings if not h.is_cover]
+    grants = {
+        grant.distinction_id: grant
+        for grant in DistinctionPathAspectGrant.objects.filter(
+            distinction_id__in={h.distinction.pk for h in real}
+        )
+    }
+    if not grants:
+        return []
+    aspect = strongest_path_aspect(plan.draft.selected_path)
+    target = ModifierTarget.get_for_aspect(aspect.pk) if aspect is not None else None
+    if target is None:
+        return []
+    return [
+        (
+            target,
+            BonusSource(
+                label=card_label(holding.distinction.name, rank=holding.rank),
+                value=grants[holding.distinction.pk].value,
+                secret=holding.is_secret,
+            ),
+        )
+        for holding in real
+        if holding.distinction.pk in grants
+    ]
 
 
 def _striking_flats(plan: _Plan) -> list[tuple[ModifierTarget, Any]]:
@@ -1072,15 +1097,16 @@ def _stat_sections(plan: _Plan) -> tuple[dict[str, int], dict[str, int]]:
 
 def _skill_allocation(plan: _Plan) -> dict[int, int]:
     """Skill pk to rating as ``_create_skill_values`` writes it: the skills, then the
-    Magic skills, each above 0 and still a skill."""
+    Magic skills (``magic_skill_ratings``: the Path's skill starts at 10, #5394), each
+    above 0 and still a skill."""
+    from world.character_creation.magic_training import magic_skill_ratings  # noqa: PLC0415
     from world.skills.models import Skill  # noqa: PLC0415
 
-    data = plan.draft.draft_data
+    raw = plan.draft.draft_data.get("skills") or {}
     wanted: dict[int, int] = {}
-    for key in ("skills", "magic_skills"):
-        raw = data.get(key) or {}
-        if isinstance(raw, dict):
-            wanted.update({int(pk): int(v) for pk, v in raw.items() if int(v) > 0})
+    if isinstance(raw, dict):
+        wanted.update({int(pk): int(v) for pk, v in raw.items() if int(v) > 0})
+    wanted.update(magic_skill_ratings(plan.draft))
     found = set(Skill.objects.filter(pk__in=list(wanted)).values_list("pk", flat=True))
     return {pk: value for pk, value in wanted.items() if pk in found}
 
@@ -1743,7 +1769,14 @@ def _secrets(plan: _Plan) -> list[OwnSecretEntry]:
 
 
 def _magic(plan: _Plan) -> MagicSection | None:
-    """Mirrors ``_build_magic`` for the owner, from the picks ``provision_magic`` writes."""
+    """Mirrors ``_build_magic`` for the owner, from the picks ``provision_magic`` writes.
+
+    The magic check is the draft Path's stats and skill, as the new character's sheet
+    reads them. There is no anima ritual to show: approval makes none, and the character
+    defines hers after creation (#5394, #5210).
+    """
+    from world.character_sheets.serializers import magic_check_section  # noqa: PLC0415
+
     picks = plan.picks
     if picks is None:
         return None
@@ -1752,7 +1785,8 @@ def _magic(plan: _Plan) -> MagicSection | None:
     return MagicSection(
         gifts=_gifts(plan, picks),
         motif=_motif(plan, picks),
-        anima_ritual=_anima_ritual(plan, picks),
+        magic_check=magic_check_section(plan.draft.selected_path),
+        anima_ritual=None,
         aura=_aura(plan, seeds, settled, tags),
         resonances=sorted(
             (
@@ -2078,39 +2112,6 @@ def _motif(plan: _Plan, picks: MagicPicks) -> MotifSection | None:
                 styles=[],
             )
         ],
-    )
-
-
-def _anima_ritual(plan: _Plan, picks: MagicPicks) -> AnimaRitualSection | None:
-    """Mirrors ``_build_magic_anima_ritual``: the ritual ``provision_player_anima_ritual``
-    creates from the Anima Check picks (Willpower, else the highest skill, as it falls
-    back), the two resonance picks and its placeholder description."""
-    from world.magic.services.anima import ANIMA_RITUAL_DESCRIPTION  # noqa: PLC0415
-    from world.skills.models import Skill  # noqa: PLC0415
-    from world.traits.models import Trait, TraitType  # noqa: PLC0415
-
-    stat = (
-        picks.anima_stat
-        or Trait.objects.filter(name="willpower", trait_type=TraitType.STAT).first()
-    )
-    skill = picks.anima_skill
-    if skill is None:
-        allocation = _skill_allocation(plan)
-        if allocation:
-            best = max(allocation, key=lambda pk: allocation[pk])
-            skill = Skill.objects.filter(pk=best).first()
-        if skill is None:
-            skill = Skill.objects.filter(is_active=True).first()
-    if stat is None or skill is None:
-        return None
-    primal = picks.primal_resonance
-    outward = picks.outward_resonance
-    return AnimaRitualSection(
-        stat=stat.name,
-        skill=skill.name,
-        primal_resonance=primal.name if primal is not None else "",
-        outward_resonance=outward.name if outward is not None else "",
-        description=ANIMA_RITUAL_DESCRIPTION,
     )
 
 

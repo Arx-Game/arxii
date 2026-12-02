@@ -421,9 +421,12 @@ none, so a Magic allocation whose mentor has not agreed (and whose student lacks
   scores, develops once per roll, and counts for thread matching like a check type's own skill.
 - **Magic** (#4450): `MagicActivitySkill`, `TechniqueStyle.skill` (the casting style's skill,
   #5002) and `Technique.skill` point at `Skill` (PROTECT for the activity table, SET_NULL for the others), so
-  staff choose which skills magical rolls add. A skill in the MAGIC trait category is not offered as
-  a character's Anima Check skill (the cast would count it twice). See `docs/systems/magic.md`,
-  "Magical skills".
+  staff choose which skills magical rolls add. The magic skill of a Path is the skill of its casting
+  style (`path_magic_skill(path)`), and the magic check of a character on that Path adds it beside
+  the Path's stats (#5394, ADR-5394). A new character starts with her Path's skill at 10
+  (`PATH_SKILL_START`), and the Tradition training pool raises it. Character creation no longer
+  asks for an Anima Check skill. The anima ritual's own check still refuses a skill in the MAGIC
+  trait category (`validate_anima_check_picks`). See `docs/systems/magic.md`, "Magical skills".
 - **NPC services** (#4457): an Academy skill course (`SKILL_COURSE` offer) develops a skill through
   `train_skill(..., stop_at_boundary=True)`, so development that would run past an XP boundary stays
   in the course rather than dissipating as weekly training's does. See `docs/systems/magic.md`,

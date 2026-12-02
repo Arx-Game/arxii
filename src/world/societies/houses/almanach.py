@@ -1153,8 +1153,8 @@ def record_kin(  # noqa: PLR0913 — keyword-only public service API
 
     The shared kin-writing engine: moved verbatim off the staff
     ``almanach_edit_kin`` action's own create branch and generalized so
-    founder finalize (``materialize_house_claim``) can place a founder-
-    written kin tree through the same seam, including placing the founder's
+    definer finalize (``materialize_house_claim``) can place a definer-
+    written kin tree through the same seam, including placing the definer's
     OWN already-existing node (pass it as ``node`` instead of a bare name).
 
     A blank ``name`` on a freshly created node marks a future app-in slot —
@@ -1170,7 +1170,7 @@ def record_kin(  # noqa: PLR0913 — keyword-only public service API
     (``recognize_birth``) and, when no rule enrolls them, joins as BORN all
     the same (#5114); any relation WITH an explicit ``basis``
     (the materialize path, for MOTHER/FATHER/GRANDPARENT/SIBLING/CHILD rows
-    the founder wrote in directly) joins the house's family on that basis.
+    the definer wrote in directly) joins the house's family on that basis.
     WARD rows never get a family membership — household retainers are
     staff/service-placed, not family (#3983 Decision 1) — so callers placing
     one must leave ``basis`` empty. A POSITION is refused outright: an open

@@ -1,0 +1,3 @@
+# Specs that need a live server but are run by hand, never by CI: each needs a seed the
+# real-test workflow does not write. The fixture job skips them too (#5156).
+e2e/charged-rooms.spec.ts
