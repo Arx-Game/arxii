@@ -1,6 +1,6 @@
 """Tests for GMTable and GMTableMembership ViewSets."""
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from django.urls import reverse
 from rest_framework.test import APIClient
 
@@ -15,20 +15,44 @@ from world.gm.factories import (
 from world.scenes.constants import PersonaType
 from world.scenes.factories import PersonaFactory
 from world.stories.factories import StoryFactory, StoryParticipationFactory
+from world.stories.tests.played_by import play_as
 
 
 def _linked_persona(account):
-    """Create a Persona linked to account via character_sheet -> character -> db_account.
+    """Create a Persona for a character that account plays through a roster tenure.
 
-    This is the canonical chain for GMTableMembership visibility checks:
-    GMTableMembership.persona -> Persona.character_sheet
-    -> CharacterSheet.character (ObjectDB) -> ObjectDB.db_account
+    Nobody is logged in as the character (``db_account`` stays None), which is the state a
+    player's offline character is in. GMTableMembership visibility follows the tenure (#5288).
     """
-    char = CharacterSheetFactory().character
-    char.db_account = account
-    char.save()
-    sheet = CharacterSheetFactory(character=char)
-    return PersonaFactory(character_sheet=sheet), char
+    sheet = CharacterSheetFactory()
+    play_as(account, sheet)
+    return PersonaFactory(character_sheet=sheet), sheet.character
+
+
+class LoggedOutMemberTableTest(TestCase):
+    """A member whose character nobody is logged in as still sees their table (#5288)."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        cls.table = GMTableFactory()
+        cls.member_account = AccountFactory()
+        cls.first_persona, cls.first_char = _linked_persona(cls.member_account)
+        cls.second_persona, cls.second_char = _linked_persona(cls.member_account)
+        GMTableMembershipFactory(table=cls.table, persona=cls.second_persona)
+
+    def setUp(self) -> None:
+        self.client = APIClient()
+        self.client.force_authenticate(user=self.member_account)
+
+    @tag("regression")
+    def test_member_sees_the_table_and_the_member_role(self) -> None:
+        """Regression for #5288. The seated character has no db_account, and the other
+        character on the account is the one that is not seated."""
+        assert self.second_char.db_account is None
+        listing = self.client.get(reverse("gm:gm-table-list"))
+        assert self.table.pk in {row["id"] for row in listing.data["results"]}
+        detail = self.client.get(reverse("gm:gm-table-detail", args=[self.table.pk]))
+        assert detail.data["viewer_role"] == "member"
 
 
 class GMTableListPermissionTest(TestCase):
@@ -283,8 +307,7 @@ class GMTableComputedFieldsTest(TestCase):
         # Guest: story participant at this table but NOT a table member
         cls.guest_account = AccountFactory()
         cls.guest_char = CharacterSheetFactory().character
-        cls.guest_char.db_account = cls.guest_account
-        cls.guest_char.save()
+        play_as(cls.guest_account, cls.guest_char.sheet_data)
         cls.guest_story = StoryFactory(primary_table=cls.table)
         cls.guest_participation = StoryParticipationFactory(
             story=cls.guest_story,

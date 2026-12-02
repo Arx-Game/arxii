@@ -6,7 +6,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta
 import logging
 import secrets
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, cast
 
 from django.contrib.auth.models import AbstractBaseUser, AnonymousUser
 from django.core.exceptions import ValidationError
@@ -112,6 +112,19 @@ def touch_gm_activity(gm_profile: GMProfile) -> None:
     """
     gm_profile.last_active_at = timezone.now()
     gm_profile.save(update_fields=["last_active_at"])
+
+
+def played_sheet_ids(user: AbstractBaseUser | AnonymousUser) -> QuerySet[RosterEntry]:
+    """The sheet ids of the characters ``user`` plays now, as a lazy subquery (#5288).
+
+    A GM table belongs to the account, so every character the account plays through a
+    roster tenure (an active NPC loan counts) is a table member's character, whether or
+    not anyone is logged in as it. ``db_account`` is not read: Evennia clears it when a
+    character is unpuppeted.
+    """
+    from world.roster.models import RosterEntry  # noqa: PLC0415
+
+    return RosterEntry.objects.playable_by(cast(Any, user)).values("character_sheet_id")
 
 
 def get_notification_target_for_gm(gm_profile: GMProfile) -> CharacterSheet | None:

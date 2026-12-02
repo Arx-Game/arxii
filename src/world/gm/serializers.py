@@ -377,6 +377,7 @@ class GMTableSerializer(serializers.ModelSerializer):
         the sets fall back to lazy ``.exists()`` queries — keeps the test
         ergonomics while letting the viewset path stay query-free per-row.
         """
+        from world.gm.services import played_sheet_ids  # noqa: PLC0415
         from world.stories.models import StoryParticipation  # noqa: PLC0415
 
         request = self.context.get("request")
@@ -391,13 +392,13 @@ class GMTableSerializer(serializers.ModelSerializer):
             return GMTableViewerRole.STAFF
         # Active table member via any persona.
         # Chain: GMTableMembership.persona → Persona.character_sheet
-        #        → CharacterSheet.character (ObjectDB) → ObjectDB.db_account
+        #        → the roster tenure the viewer's account holds on that sheet (#5288)
         viewer_member_table_ids = self.context.get("viewer_member_table_ids")
         if viewer_member_table_ids is not None:
             is_member = table.id in viewer_member_table_ids
         else:
             is_member = table.memberships.filter(
-                persona__character_sheet__character__db_account=user,
+                persona__character_sheet_id__in=played_sheet_ids(user),
                 left_at__isnull=True,
             ).exists()
         if is_member:
@@ -409,7 +410,7 @@ class GMTableSerializer(serializers.ModelSerializer):
         else:
             is_guest = StoryParticipation.objects.filter(
                 story__primary_table=table,
-                character__character__db_account=user,
+                character_id__in=played_sheet_ids(user),
                 is_active=True,
             ).exists()
         if is_guest:

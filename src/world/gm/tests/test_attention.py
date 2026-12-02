@@ -26,14 +26,13 @@ from world.stories.factories import (
     StoryGMOfferFactory,
 )
 from world.stories.models import CrossoverInvite
+from world.stories.tests.played_by import play_as
 
 
 def _membership_at(table, account):
     """An ACTIVE membership at ``table`` for a persona whose character ``account`` plays."""
-    character = CharacterFactory()
-    character.db_account = account
-    character.save()
-    sheet = CharacterSheetFactory(character=character)
+    sheet = CharacterSheetFactory(character=CharacterFactory())
+    play_as(account, sheet)
     return GMTableMembershipFactory(table=table, persona=PersonaFactory(character_sheet=sheet))
 
 

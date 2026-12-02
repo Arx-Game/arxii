@@ -27,6 +27,7 @@ from world.gm.serializers import (
     StoryAreaManagerSerializer,
     StoryInstanceSerializer,
 )
+from world.gm.services import played_sheet_ids
 from world.instances.constants import InstanceStatus
 from world.instances.models import InstancedRoom
 from world.stories.pagination import LargeResultsSetPagination
@@ -128,7 +129,7 @@ class MyStoryGrantsViewSet(viewsets.ReadOnlyModelViewSet):
 
     def get_queryset(self) -> QuerySet[StoryRoomGrant]:
         return (
-            StoryRoomGrant.objects.filter(character__character__db_account=self.request.user)
+            StoryRoomGrant.objects.filter(character_id__in=played_sheet_ids(self.request.user))
             .select_related("room__objectdb", "character__character")
             .order_by("-created_at")
         )
