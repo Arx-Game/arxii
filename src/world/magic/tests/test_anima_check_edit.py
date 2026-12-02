@@ -1,8 +1,9 @@
 """Changing an anima ritual's statistic or skill changes what the character rolls (#5222).
 
-The edit is ``PATCH /api/magic/rituals/<id>/``. Casts and the anima ritual roll the
-character's own ``CheckType`` (``ensure_character_magic_check_type``), so an edit that
-only rewrote the config's ``stat``/``skill`` columns left the roll on the old pair.
+The edit is ``PATCH /api/magic/rituals/<id>/``. The anima ritual rolls the character's
+own ``CheckType`` (``ensure_character_magic_check_type``), so an edit that only rewrote
+the config's ``stat``/``skill`` columns left the roll on the old pair. Only the ritual
+rolls that check type: a magic check rolls the Path's stat and skill (#5394).
 """
 
 from __future__ import annotations

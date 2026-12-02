@@ -5,7 +5,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("arxii", "0498_thread_perk_rename_and_widen"),
+        ("arxii", "0500_thread_perk_rename_and_widen"),
     ]
 
     operations = [

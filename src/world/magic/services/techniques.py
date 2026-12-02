@@ -1224,7 +1224,8 @@ def cast_pull_context(
     The one builder the charge, the cast's applicable threads and the pull picker all use.
     The traits the cast rolls (#4450) are in it: a TRAIT thread on the caster's stat or
     skills, or on the technique skill, is in this action. So is the caster's room
-    (``location_id``), which a SANCTUM thread anchors to.
+    (``location_id``), which a SANCTUM thread anchors to. The roll's terms go with it, so
+    a pull's worth check can borrow the Path's stat (#5394).
     """
     from world.magic.services.magic_skills import cast_involved_trait_ids  # noqa: PLC0415
     from world.magic.types.pull import PullActionContext, involved_rooms  # noqa: PLC0415
@@ -1236,6 +1237,7 @@ def cast_pull_context(
         involved_traits=cast_involved_trait_ids(cast_check),
         target=target,
         check_type=cast_check.check_type if cast_check is not None else None,
+        extra_traits=cast_check.extra_traits if cast_check is not None else (),
     )
 
 
@@ -2071,7 +2073,9 @@ def _cast_resonance_worth(  # noqa: PLR0913 - one roll's inputs, all keyword
         return rolled_worth[cast_resonance.affinity_id]
     if cast_check is None:
         cast_check = resolve_cast_check(character, technique)
-    stat = act_stat(cast_check.check_type) if cast_check is not None else None
+    stat = (
+        act_stat(cast_check.check_type, cast_check.extra_traits) if cast_check is not None else None
+    )
     return roll_spend_worth(sheet, cast_resonance.affinity, stat=stat)
 
 
@@ -2124,7 +2128,11 @@ def _build_cast_edge(  # noqa: PLR0913 - one edge's inputs, all keyword
     resolved_check = (
         cast_check if cast_check is not None else resolve_cast_check(character, technique)
     )
-    stat = act_stat(resolved_check.check_type) if resolved_check is not None else None
+    stat = (
+        act_stat(resolved_check.check_type, resolved_check.extra_traits)
+        if resolved_check is not None
+        else None
+    )
     worth = roll_edge_worths(
         sheet=sheet, parts=parts, target_affinity=target_affinity, known=known, stat=stat
     )

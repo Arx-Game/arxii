@@ -5,7 +5,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("arxii", "0505_refund_cost_may_be_zero"),
+        ("arxii", "0507_refund_cost_may_be_zero"),
     ]
 
     operations = [

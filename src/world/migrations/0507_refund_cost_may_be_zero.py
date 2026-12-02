@@ -5,7 +5,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("arxii", "0504_baseline_rows_accept_level_zero"),
+        ("arxii", "0506_baseline_rows_accept_level_zero"),
     ]
 
     operations = [

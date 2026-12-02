@@ -1,5 +1,35 @@
 # Character Creation & Identity
 
+## Built (2026-12-02, #5394: the Path card names the stat and skill of the magic check, the Path's skill starts at 10, and the Anima Check leaves creation)
+
+Owner rulings 2026-12-01 and 2026-12-02. Previously the Magic stage ended with the Anima Check:
+the player chose a stat and a skill and named a ritual, and every technique she used rolled that
+pair. Now creation asks for none of the three. "the anima check that is in CG is dated and is no
+longer used", and "someone in CG would pick Path of Steel which has stamina as the path's stat,
+and manifestation as its skill."
+
+- **The Path card.** Each Path card on the Path stage names the Path's statistic and its skill
+  as two lines, beside the aspects it already showed. No number stands beside either, because
+  the stat has no minimum. A Path whose stat staff have not set shows the skill alone.
+- **The Path's skill starts at 10.** "The Path skill starts at 10, they can raise it higher if
+  they wish." The Tradition training pool is what raises it. The training step reads the skill at
+  10 before any point is spent, it cannot go under 10, and a draft with an empty pool finishes
+  creation with it at exactly 10. Changing the Path trims points that no longer fit on the new
+  Path's skill.
+- **No Anima Check and no ritual.** The Magic stage has no Anima Check step, the draft's three
+  Anima Check keys are retired, and finalize writes no anima ritual. The Resonance is the last
+  step every draft has, followed by the fighting style and the training steps when they apply.
+- **The sheet.** The waiting sheet and the character sheet read "Magic check: Stamina +
+  Manifestation" on the Spellbook tab, and show no anima ritual for a new character.
+- **Staff.** Grant magic and the NPC powers form ask for no stat or skill.
+
+Owed on production (in #5341): set the stat of each of the five starting Paths in admin. Until
+then the Required content dashboard lists them, and a magic check on that Path rolls without a
+stat. Not built: the onboarding step where a player defines her anima ritual and motif (#5210),
+and the rest of the trimmed Magic stage (#5204). The roll itself is in `docs/roadmap/magic.md`,
+"The magic check rolls the Path's stats and skill"; details in
+`docs/systems/character_creation.md` and ADR-5394.
+
 ## Built (2026-11-29, #5346: a heading or label explains itself through a help entry, and staff edit the page in place)
 
 Owner rulings 2026-11-28 and 29. An out-of-character explanation of a mechanic is a help
@@ -746,6 +776,8 @@ section for the full #2428/#2440/#2441/#2442 build record.
   **Anima Check** (the stat + skill pair every cast rolls, replacing a silent
   Willpower + highest-skill default) — all against staff-authored catalogs instead
   of per-character cantrip creation. Skills moved in with Attributes as Stage 7.
+  (The Anima Check step was removed by #5394: the magic check rolls the Path's
+  stats and skill. See the 2026-12-02 entry at the top.)
 - Every character has exactly one Tradition, including the self-taught `Unbound`
   tradition (no more NULL-tradition special-casing). `TraditionGiftGrant`
   (tradition × gift → signature technique extras) drives the CG gift list; the
@@ -882,7 +914,7 @@ The 11-stage character creation flow that takes a player from concept to approve
 ## What Exists
 - **Models:** Full stage models, CharacterDraft with stage tracking, DraftApplication with review workflow, CGExplanation KV store, CGPointBudget, `BeginningTradition` (tradition-per-beginning slate row, `state`/`own_wording`, #3675), `TraditionStateLine`, `SchoolingLine`, `DistinctionOffer`
 - **APIs:** Complete viewsets and serializers for all stages, including the Gift-stage catalog reads (`gifts`, `technique-options`, #2426)
-- **Frontend:** Full React components for all 11 stages — OriginStage, HeritageStage, LineageStage, DistinctionsStage, PathStage, GiftStage, AttributesStage, AppearanceStage, IdentityStage, FinalTouchesStage, ReviewStage. GiftStage runs the Tradition → Gift → Technique → Resonance → Anima Check funnel; CG Points widget, Species cards, Tarot selection
+- **Frontend:** Full React components for all 11 stages — OriginStage, HeritageStage, LineageStage, DistinctionsStage, PathStage, GiftStage, AttributesStage, AppearanceStage, IdentityStage, FinalTouchesStage, ReviewStage. GiftStage runs the Tradition → Gift → Technique → Resonance funnel, then the fighting style and the magical training steps when they apply (the Anima Check step was removed by #5394); CG Points widget, Species cards, Tarot selection
 - CG perspective panels (#3281): see the codex roadmap for what was built.
 - Lineage step is per-beginning Upbringings (#3617): costed options, family paths, typed
   prompts with costed choices; family kinds are rows; recipe doc + ADR-0268/0269

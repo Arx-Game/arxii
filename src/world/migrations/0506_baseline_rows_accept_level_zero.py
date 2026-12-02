@@ -6,7 +6,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("arxii", "0503_remove_vow_pick_choice_and_budget"),
+        ("arxii", "0505_remove_vow_pick_choice_and_budget"),
     ]
 
     operations = [

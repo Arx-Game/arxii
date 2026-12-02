@@ -6,7 +6,7 @@ import django.db.models.deletion
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("arxii", "0501_thread_perk_requirement_constraints"),
+        ("arxii", "0503_thread_perk_requirement_constraints"),
     ]
 
     operations = [

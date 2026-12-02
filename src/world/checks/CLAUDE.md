@@ -61,10 +61,18 @@ The checks app defines types of checks (Stealth, Diplomacy, Perception, etc.) an
 ## Resolution Pipeline
 
 1. Weighted trait points from CheckTypeTrait entries, plus one term per `extra_traits` entry
-   (#4450): the same `value x weight`, skill conversion path (`_weighted_trait_points`), added
-   after the check type's rows and after any `stat_override`, which only ever replaces the
-   check's STAT row. A trait on the check type AND in a term, or in two terms, adds its points
-   once per occurrence. A caller drops a term whose skill is inactive before passing it.
+   (#4450): the same `value x weight` through the conversion table for the trait's type
+   (`_weighted_trait_points`), added after the check type's rows. A trait on the check type AND
+   in a term, or in two terms, adds its points once per occurrence. A caller drops a term whose
+   skill is inactive before passing it.
+   **`stat_override` and a stat term (#5394, ADR-5394).** A term may carry a stat: the magic
+   check adds each stat of the roller's Path this way, on a check type with no trait row. A
+   `stat_override` replaces the roll's ONE stat, and that stat is a STAT-type row on the check
+   type or a STAT-type term. Rows and terms are counted together
+   (`_stat_trait_count_and_weight`). With one stat the override takes that stat's own weight and
+   the replaced row or term adds nothing; with none it is the only stat at weight 1.0; with two
+   or more it is ignored and a warning is logged. Skill rows and skill terms always count. Do
+   not write a caller that assumes the override only touches a `CheckTypeTrait` row.
 2. Aspect bonus from PathAspect weights * CheckTypeAspect weights * character level
 3. Level points (#2707, ADR-0166, #5093): `level_points(level)` = `CheckScaleConfig.level_share`
    x the CHECK baseline at the character's level, on EVERY check —
@@ -124,7 +132,9 @@ The checks app defines types of checks (Stealth, Diplomacy, Perception, etc.) an
 A roll keeps its check type as the base and a caller may add skills to that one roll with
 `extra_traits=(ExtraTraitTerm(trait, weight), ...)`. Magic is the first user: every magical roll
 adds the skills staff mapped in admin (`world/magic/services/magic_skills.py`), so no check type
-is synthesized per character and skill.
+is synthesized per character and skill. Since #5394 the magic check also adds the stats of the
+roller's Path as terms, onto the shared "Magic Check" check type, which holds no trait row and
+no aspect row (`world.magic.seeds_cast.get_magic_check_type()`).
 
 - **Who takes it** (keyword-only, default `()`): `perform_check`, `perform_check_with_modifiers`,
   `select_consequence`, `compute_check_rating`,

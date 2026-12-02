@@ -351,11 +351,29 @@ class KnownUltimateEntry(TypedDict):
     label: str
 
 
+class MagicCheckSection(TypedDict):
+    """What the character's magic check rolls (#5394).
+
+    ``stats`` are the stats of her current Path, in name order, each rolled in full: one
+    for a starting Path, none while staff have not set it. ``skill`` is the skill of the
+    Path's casting style, or None when the style names no active skill. A technique that
+    names its own skill, or a Gift with its own style, rolls that skill in its place.
+    """
+
+    stats: list[IdNameRef]
+    skill: IdNameRef | None
+
+
 class MagicSection(TypedDict):
-    """The magic section of the character sheet API response."""
+    """The magic section of the character sheet API response.
+
+    ``magic_check`` is None for a character with no Path. ``anima_ritual`` is None until
+    the character defines her ritual, which happens after creation (#5394, #5210).
+    """
 
     gifts: list[GiftEntry]
     motif: MotifSection | None
+    magic_check: MagicCheckSection | None
     anima_ritual: AnimaRitualSection | None
     aura: AuraData | None
     resonances: list[ResonanceBalanceEntry]

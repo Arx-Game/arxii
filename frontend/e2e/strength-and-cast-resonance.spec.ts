@@ -364,7 +364,8 @@ test.describe('what gives a character strength', () => {
       .filter({ has: page.locator('.entry-name', { hasText: 'Your Resonance' }) });
     await expect(frame.locator('details.entry')).toHaveAttribute('open', '');
     await expect(frame.locator('.entry-name')).toHaveText('Your Resonance');
-    await expect(frame.locator('.entry-tag')).toContainText('Step 4 of 5');
+    // The Resonance is the last step: creation asks for no Anima Check (#5394).
+    await expect(frame.locator('.entry-tag')).toContainText('Step 4 of 4');
     await expect(frame.locator('.strength-step')).toBeVisible();
     await shot(frame, 'built-stage-frame.png');
     await frame.scrollIntoViewIfNeeded();

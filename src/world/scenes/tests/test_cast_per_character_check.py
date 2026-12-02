@@ -1,18 +1,18 @@
 """End-to-end regression for #1306: a CG-finalized character can cast a starter
-technique standalone, and the cast rolls the CASTER'S per-character magic check.
+technique standalone, and the roll is the magic check of the caster's Path (#5394).
 
 Issue #1306: standalone casts previously raised "Technique is not castable
 standalone" because starter-catalog techniques carried no action_template, and
-even once they did, the cast rolled the template's fallback check rather than the
-character's personal anima-ritual check.
+even once they did, the cast rolled the template's fallback check.
 
-This suite proves both halves of the fix on a real finalized character:
+This suite proves both halves on a real finalized character:
 
 1. ``request_technique_cast`` for a self-target cast RESOLVES (no ValidationError).
-2. The resolution rolls ``get_character_cast_check(character)`` — the per-character
-   CheckType named ``character_magic_check_type_name(sheet)`` — NOT the shared
-   "Technique Cast" fallback. Verified by spying the ``check_type`` argument passed
-   into ``start_action_resolution``.
+2. The resolution rolls the shared "Magic Check" check type with the Path's skill
+   and the Path's stat as terms, NOT the shared "Technique Cast" fallback and NOT a
+   check of the character's own (the anima check left creation in #5394). Verified
+   by spying the ``check_type`` and ``extra_traits`` arguments passed into
+   ``start_action_resolution``.
 """
 
 from __future__ import annotations
@@ -45,9 +45,12 @@ from world.magic.factories import (
     primal_resonance,
 )
 from world.magic.models import CharacterTechnique
-from world.magic.seeds_cast import TECHNIQUE_CAST_CHECK_TYPE_NAME, get_standalone_cast_template
-from world.magic.seeds_checks import character_magic_check_type_name
-from world.magic.services.anima import get_character_cast_check
+from world.magic.seeds_cast import (
+    MAGIC_CHECK_TYPE_NAME,
+    TECHNIQUE_CAST_CHECK_TYPE_NAME,
+    get_magic_check_type,
+    get_standalone_cast_template,
+)
 from world.magic.services.cg_catalog import get_technique_options
 from world.realms.models import Realm
 from world.roster.seeds import ensure_rosters
@@ -55,7 +58,7 @@ from world.scenes import cast_services
 from world.scenes.cast_services import castable_technique_links_for_sheet, request_technique_cast
 from world.scenes.factories import PersonaFactory, SceneFactory
 from world.seeds.modifier_values import seed_pool_and_cap_lanes
-from world.skills.factories import SkillFactory
+from world.skills.factories import MagicSkillFactory, SkillFactory
 from world.species.models import Species
 from world.tarot.constants import ArcanaType
 from world.tarot.models import TarotCard
@@ -66,8 +69,8 @@ from world.traits.models import CharacterTraitValue, Trait, TraitType
 _STATS = dict(DEFAULT_STATS)
 
 
-class CastUsesPerCharacterCheckTests(TestCase):
-    """A finalized character casts a starter technique using their personal check."""
+class CastUsesPathMagicCheckTests(TestCase):
+    """A finalized character casts a starter technique with their Path's magic check."""
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -83,7 +86,7 @@ class CastUsesPerCharacterCheckTests(TestCase):
                 name=stat_name,
                 defaults={"trait_type": TraitType.STAT, "description": stat_name},
             )
-        cls.anima_stat = Trait.objects.get(name="willpower")
+        cls.path_stat = Trait.objects.get(name="stamina")
 
         realm = Realm.objects.create(name="CastPC Realm", description="Test")
         cls.area = StartingArea.objects.create(
@@ -127,13 +130,20 @@ class CastUsesPerCharacterCheckTests(TestCase):
             weight_factor=Decimal("1.0"),
             is_cg_selectable=True,
         )
-        cls.path = PathFactory(name="CastPC Path", stage=PathStage.PROSPECT, minimum_level=1)
-        TechniqueStyleFactory()
+        # The Path names what its magic check rolls: one stat, and its style's skill.
+        cls.path_skill = MagicSkillFactory(name="CastPCManifestation")
+        cls.path = PathFactory(
+            name="CastPC Path",
+            stage=PathStage.PROSPECT,
+            minimum_level=1,
+            style=TechniqueStyleFactory(name="CastPC Style", skill=cls.path_skill),
+            stats=[cls.path_stat],
+        )
         EffectTypeFactory()
         ResonanceFactory()
         cls.resonance = primal_resonance()
         cls.tradition = TraditionFactory()
-        # Skill so provision_player_anima_ritual finds a default and doesn't skip.
+        # An ordinary skill the draft spends points on.
         cls.skill = SkillFactory(name="CastPCRitualism")
 
         # Gift-stage draft contract (#2426): a catalog Gift + Technique the player
@@ -158,9 +168,8 @@ class CastUsesPerCharacterCheckTests(TestCase):
     def _finalize_caster(self) -> tuple[object, CharacterSheet, AccountDB]:
         """Run a full CG finalization, returning (character, sheet, account).
 
-        Sets ``character.db_account`` to model the logged-in/runtime state — the
-        cast-check resolver keys on ``character.db_account`` and ``finalize_character``
-        does not puppet the character (Task 3 finding).
+        Sets ``character.db_account`` to model the logged-in/runtime state, since
+        ``finalize_character`` does not puppet the character.
         """
         account = AccountDB.objects.create(username=f"castpc_run_{id(self)}")
         draft = CharacterDraft.objects.create(
@@ -187,27 +196,24 @@ class CastUsesPerCharacterCheckTests(TestCase):
                 "selected_gift_id": self.gift.id,
                 "selected_technique_ids": [self.technique.id],
                 "gift_resonance_weights": single_resonance_weights(self.resonance),
-                "anima_check_stat_id": self.anima_stat.id,
-                "anima_check_skill_id": self.skill.id,
                 "skills": {str(self.skill.pk): 20},
             },
         )
         character = finalize_character(draft, add_to_roster=True)
         sheet = character.sheet_data
-        # Model the runtime/logged-in state (the resolver itself reads the character's
-        # own ritual knowledge row, #5280).
+        # Model the runtime/logged-in state.
         character.db_account = account
         character.save(update_fields=["db_account"])
         return character, sheet, account
 
-    def test_finalized_character_casts_with_personal_check(self) -> None:
+    def test_finalized_character_casts_with_path_magic_check(self) -> None:
         """A ready CG pick finalizes, appears in the cast list, and resolves."""
         options = get_technique_options(self.path, self.gift, self.tradition)
         offered_ids = {technique.id for technique in [*options.pool, *options.tradition]}
         self.assertIn(self.technique.pk, offered_ids)
         self.assertNotIn(self.unready_technique.pk, offered_ids)
 
-        character, sheet, _account = self._finalize_caster()
+        _character, sheet, _account = self._finalize_caster()
 
         # The catalog pick finalized into a linked CharacterTechnique with the
         # default cast template.
@@ -228,13 +234,8 @@ class CastUsesPerCharacterCheckTests(TestCase):
             "Starter-catalog technique must carry the default cast template (Task 6)",
         )
 
-        # The personal check exists and is what we expect the cast to roll.
-        personal_check = get_character_cast_check(character)
-        self.assertIsNotNone(
-            personal_check, "Finalized character must have a per-character cast check"
-        )
-        expected_name = character_magic_check_type_name(sheet)
-        self.assertEqual(personal_check.name, expected_name)
+        # The shared magic check is what we expect the cast to roll.
+        magic_check = get_magic_check_type()
 
         # A persona on this finalized sheet, in an active scene, to cast through.
         room = create_object("typeclasses.rooms.Room", key="CastPC Room", nohome=True)
@@ -242,8 +243,8 @@ class CastUsesPerCharacterCheckTests(TestCase):
         caster_persona = PersonaFactory(character_sheet=sheet)
 
         # Spy the real start_action_resolution (``wraps`` keeps the cast resolving)
-        # to capture the check_type forwarded — proving the per-character override
-        # was applied rather than the template fallback.
+        # to capture the check_type and terms forwarded, proving the Path's magic
+        # check was rolled rather than the template fallback.
         with patch.object(
             cast_services,
             "start_action_resolution",
@@ -261,10 +262,16 @@ class CastUsesPerCharacterCheckTests(TestCase):
         self.assertIsNotNone(cast_result)
         self.assertIsNotNone(cast_result.result, "Immediate self-cast should return a result")
 
-        # The cast rolled the CASTER'S per-character check, not the shared fallback.
+        # The cast rolled the shared magic check, not the template's fallback.
         spy.assert_called_once()
         rolled = spy.call_args.kwargs.get("check_type")
-        self.assertIsNotNone(rolled, "cast must forward an explicit per-character check_type")
-        self.assertEqual(rolled.pk, personal_check.pk)
-        self.assertEqual(rolled.name, expected_name)
+        self.assertIsNotNone(rolled, "cast must forward an explicit check_type")
+        self.assertEqual(rolled.pk, magic_check.pk)
+        self.assertEqual(rolled.name, MAGIC_CHECK_TYPE_NAME)
         self.assertNotEqual(rolled.name, TECHNIQUE_CAST_CHECK_TYPE_NAME)
+        # Its terms are the Path's skill, then the Path's stat, each in full.
+        terms = spy.call_args.kwargs.get("extra_traits")
+        self.assertEqual(
+            [(term.trait.pk, term.weight) for term in terms],
+            [(self.path_skill.pk, Decimal("1.00")), (self.path_stat.pk, Decimal("1.00"))],
+        )

@@ -5,7 +5,7 @@ from django.db import migrations
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("arxii", "0502_remove_signatures_and_crossing_choices"),
+        ("arxii", "0504_remove_signatures_and_crossing_choices"),
     ]
 
     operations = [

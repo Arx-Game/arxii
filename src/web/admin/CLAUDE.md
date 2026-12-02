@@ -982,6 +982,20 @@ forms, `base_site.html`, a page-owned `extrastyle` link to `forms.css`.
   that without a course characters raise those skills only through a mentor whose Tradition teaches them,
   unless a distinction lets them teach themselves. Tests:
   `web/admin/tests/test_tradition_slate.py`, `test_magic_skill_probes.py`.
+- **Stats on each active Path (#5394, ADR-5394)** - the TUNING row `path-stat-counts`
+  (`_probe_path_stat_counts`, label "Stats on each active Path", admin model `Path`) lists every
+  active Path whose number of stats (`Path.stats`) is not its stage number. A magic check adds
+  every stat of the roller's Path, and the ruled count is the stage number (1 for a Prospect
+  Path, up to 6 for a Transcendent one). The list is a many-to-many saved after its row, so no
+  database constraint holds the count: the Path admin form refuses more stats than the stage
+  number and allows fewer, and a fixture load checks neither, which is why the probe exists.
+  Each flagged row links the Path's edit page and says what to do (`_path_stat_count_text`:
+  "<Path> has no stat: choose 1", "<Path> has 1 stat: choose 1 more", "<Path> has 2 stats:
+  remove 1"). A Path with no stat is a legal state while staff decide it, and its magic check
+  rolls with the technique's skill alone, so the Path stays listed until its count matches.
+  The shared "Magic Check" check type has no row here: it is created by code and ensured by
+  `world/seeds/config_prerequisites.py` (`magic_check`). Tests:
+  `web/admin/tests/test_required_content.py`.
 - **Credit** - `web/admin/authoring/credit.py:stamp_written`/`stamp_reviewed`
   take a single `CreditedContent` row rather than a whole route; the
   Upbringing Builder's own `credit.py` was generalised to loop its route's

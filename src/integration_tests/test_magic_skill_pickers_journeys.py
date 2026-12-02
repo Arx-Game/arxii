@@ -8,11 +8,12 @@ never counts one skill twice.
   skill, a casting style's skill, a technique's own skill, the harvest roll's skill)
   offers Magic skills only and refuses any other skill on save. The Path and Gift forms
   carry no skill since #5002.
-- A caster on a Path whose style's skill is a Magic skill casts through
+- A caster with no Path, whose Gift's own style names a Magic skill, casts through
   ``cast_technique`` against the seeded "Technique Cast" fallback check: the roll is
   the check type's stat plus the technique skill once. The seed used to weight an
   "occult" trait into that check as well, so a staff Magic skill called occult
-  counted twice.
+  counted twice. A caster on a Path rolls the shared "Magic Check" instead (#5394),
+  which weights no trait at all.
 - A harvest whose check type already weights the harvest skill counts the skill once.
 - Staff open the Required content dashboard and see each check type that weights a
   Magic skill directly, with a link to those check types in admin.
@@ -59,7 +60,7 @@ from world.magic.models import (
 from world.magic.models.magic_activity import MagicActivitySkill
 from world.magic.seeds_cast import TECHNIQUE_CAST_CHECK_TYPE_NAME, ensure_technique_cast_content
 from world.magic.services.resonance_environment import get_resonance_environment_config
-from world.progression.factories import CharacterPathHistoryFactory
+from world.progression.selectors import current_path_for_character
 from world.scenes.factories import SceneFactory
 from world.scenes.tests.cast_test_helpers import grant_technique
 from world.skills.factories import SkillFactory
@@ -375,10 +376,15 @@ class AnAffinitySkillIsNoOtherRollsSkill(JourneyCase):
 
 
 class ACastCountsItsMagicSkillOnce(JourneyCase):
-    """Ysmay and Hobb walk the same Path; only Ysmay has trained its Occult skill.
+    """Ysmay and Hobb hold the same Gift and walk no Path; only Ysmay has trained Occult.
 
     The technique rolls the seeded "Technique Cast" fallback check. Staff named their
-    Magic skill Occult, the name the seed used to weight into that check itself.
+    Magic skill Occult, the name the seed used to weight into that check itself, and set
+    it on the Gift's own casting style.
+
+    Neither caster has a Path, because only a caster with no Path still rolls the
+    technique's template check: a caster on a Path rolls the shared "Magic Check", which
+    weights no trait (#5394, ADR-5394).
     """
 
     def setUp(self) -> None:
@@ -391,23 +397,21 @@ class ACastCountsItsMagicSkillOnce(JourneyCase):
         )
         self.template = ensure_technique_cast_content()
         self.occult = _magic_skill("occult")
-        self.path = PathFactory(style=TechniqueStyleFactory(skill=self.occult))
         self.lantern = self.make_room("The Lantern")
         SceneFactory(room=self.lantern)
         self.technique = TechniqueFactory(
-            gift=GiftFactory(),
+            gift=GiftFactory(style=TechniqueStyleFactory(skill=self.occult)),
             anima_cost=1,
             effect_type=BinaryEffectTypeFactory(),
             damage_profile=False,
             action_template=self.template,
         )
-        self.ysmay = self.caster_on_the_path("Ysmay", skill_value=SKILL_VALUE)
-        self.hobb = self.caster_on_the_path("Hobb", skill_value=0)
+        self.ysmay = self.caster_with_no_path("Ysmay", skill_value=SKILL_VALUE)
+        self.hobb = self.caster_with_no_path("Hobb", skill_value=0)
 
-    def caster_on_the_path(self, name: str, *, skill_value: int):
+    def caster_with_no_path(self, name: str, *, skill_value: int):
         character = self.make_player(name, room=self.lantern)
         sheet = character.sheet_data
-        CharacterPathHistoryFactory(character=sheet, path=self.path)
         grant_technique(sheet.primary_persona, self.technique)
         CharacterAnimaFactory(character=sheet, current=20, maximum=30)
         CharacterVitals.objects.create(
@@ -441,6 +445,9 @@ class ACastCountsItsMagicSkillOnce(JourneyCase):
         return check_type, capture.extra_traits, result
 
     def test_the_technique_skill_counts_once(self) -> None:
+        self.assertIsNone(current_path_for_character(self.ysmay))
+        self.assertIsNone(current_path_for_character(self.hobb))
+
         check_type, terms, trained = self.cast(self.ysmay)
 
         self.assertEqual(check_type.name, TECHNIQUE_CAST_CHECK_TYPE_NAME)

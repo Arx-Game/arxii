@@ -308,6 +308,7 @@ function makeMagic(overrides: Partial<CharacterSheetMagic> = {}): CharacterSheet
       description: 'Smoke and cinders.',
       resonances: [{ name: 'Ember', facets: ['Fire', 'Ash'], styles: ['Sardonic'] }],
     },
+    magic_check: null,
     anima_ritual: null,
     aura: makeAura(),
     resonances: [],
@@ -707,6 +708,84 @@ describe('SpellbookTab', () => {
 
     expect(drawn.size).toBeGreaterThan(4);
     for (const name of drawn) expect(css).toContain(`.${name}`);
+  });
+
+  // #5394: the magic check rolls the Path's stat and skill, and the sheet says which.
+  describe('the magic check line', () => {
+    const line = () => screen.queryByTestId('spellbook-magic-check');
+
+    it("reads the Path's stat and skill, with no anima ritual on the sheet", () => {
+      mockPayload(
+        makeMagic({
+          magic_check: {
+            stats: [{ id: 11, name: 'stamina' }],
+            skill: { id: 31, name: 'Manifestation' },
+          },
+        })
+      );
+      renderWithProviders(<SpellbookTab characterId={1} isMyCharacter={false} />);
+
+      expect(line()).toHaveTextContent('Magic checkStamina + Manifestation');
+      expect(screen.queryByTestId('spellbook-anima-ritual')).not.toBeInTheDocument();
+    });
+
+    it('names every stat of a Path that rolls more than one', () => {
+      mockPayload(
+        makeMagic({
+          magic_check: {
+            stats: [
+              { id: 12, name: 'composure' },
+              { id: 11, name: 'stamina' },
+            ],
+            skill: { id: 31, name: 'Manifestation' },
+          },
+        })
+      );
+      renderWithProviders(<SpellbookTab characterId={1} isMyCharacter={false} />);
+
+      expect(line()).toHaveTextContent('Composure + Stamina + Manifestation');
+    });
+
+    it('reads the skill alone while the stat is not set', () => {
+      mockPayload(
+        makeMagic({ magic_check: { stats: [], skill: { id: 31, name: 'Manifestation' } } })
+      );
+      renderWithProviders(<SpellbookTab characterId={1} isMyCharacter={false} />);
+
+      expect(line()).toHaveTextContent(/^Magic checkManifestation$/);
+    });
+
+    it('is absent with no Path, and for a Path that names neither', () => {
+      mockPayload(makeMagic({ magic_check: null }));
+      const { unmount } = renderWithProviders(
+        <SpellbookTab characterId={1} isMyCharacter={false} />
+      );
+      expect(line()).not.toBeInTheDocument();
+      unmount();
+
+      mockPayload(makeMagic({ magic_check: { stats: [], skill: null } }));
+      renderWithProviders(<SpellbookTab characterId={1} isMyCharacter={false} />);
+      expect(line()).not.toBeInTheDocument();
+    });
+
+    it('is drawn once when the section is split into its main column and its rail', () => {
+      mockPayload(
+        makeMagic({
+          magic_check: {
+            stats: [{ id: 11, name: 'stamina' }],
+            skill: { id: 31, name: 'Manifestation' },
+          },
+        })
+      );
+      renderWithProviders(
+        <>
+          <SpellbookTab characterId={1} isMyCharacter={false} slot="main" />
+          <SpellbookTab characterId={1} isMyCharacter={false} slot="rail" />
+        </>
+      );
+
+      expect(screen.getAllByTestId('spellbook-magic-check')).toHaveLength(1);
+    });
   });
 
   it('draws the anima ritual, which the payload carried and nothing rendered (#3898)', () => {

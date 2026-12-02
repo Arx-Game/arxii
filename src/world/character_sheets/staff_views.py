@@ -340,8 +340,9 @@ class StaffSheetRowsMixin:
         """Grant a giftless sheet its magic, as CG's magic stage would (#4224).
 
         The CG stage's structural rules hold (a gift the tradition offers on the sheet's
-        path, available finished techniques within the pick limit, a resonance, an anima
-        stat and skill); its costs do not. Changing magic that exists is out of scope.
+        path, available finished techniques within the pick limit, a resonance); its costs
+        do not. Staff pick no stat or skill: the character's magic check rolls her Path's
+        (#5394), and no anima ritual is made. Changing magic that exists is out of scope.
         """
         from world.character_creation.magic_writer import (  # noqa: PLC0415
             MagicPicks,
@@ -363,10 +364,7 @@ class StaffSheetRowsMixin:
             techniques=data["techniques"],
             # Staff pick one resonance: it takes all the creation points.
             resonances=[WeightedResonance(data["resonance"], get_drift_config().creation_points)],
-            anima_stat=data["anima_stat"],
-            anima_skill=data["anima_skill"],
-            ritual_name=data.get("ritual_name") or f"{sheet.character.db_key}'s Anima Ritual",
-            # The ritual is the player's; staff author it only for a character nobody plays.
+            # The character's player, else the staff member granting it.
             account=tenure.player_data.account if tenure else cast("AccountDB", request.user),
             origin=AcquisitionOrigin.CHARACTER_CREATION,
             species=sheet.species,
@@ -831,7 +829,8 @@ def magic_options(
     technique_limit: int,
 ) -> dict:
     """Traditions; the tradition's gifts on ``path``; the gift's techniques and
-    resonances (plus ``species``' own); the anima stats and skills; the limit.
+    resonances (plus ``species``' own); the limit. No stat or skill is offered: a
+    character's magic check rolls her Path's (#5394).
 
     Needs no sheet, so the NPC form's power options (``/api/roster/npcs/power-options/``,
     #4418) read the same catalog before the NPC exists.
@@ -842,8 +841,6 @@ def magic_options(
         get_species_technique_options,
         get_technique_options,
     )
-    from world.magic.services.magic_skills import magic_category_skills  # noqa: PLC0415
-    from world.skills.models import Skill  # noqa: PLC0415
 
     tradition = Tradition.objects.filter(pk=tradition_id).first() if tradition_id else None
     gifts = get_gift_options(tradition, path) if tradition and path else []
@@ -867,13 +864,6 @@ def magic_options(
         "gifts": _named(gifts),
         "techniques": _named(list({t.pk: t for t in techniques}.values())),
         "resonances": _named(gift.resonances.order_by("name")) if gift else [],
-        "stats": stat_options(),
-        # A Magic skill is never the anima check: a magical roll adds those itself (#5222).
-        "skills": _named(
-            Skill.objects.filter(is_active=True)
-            .exclude(pk__in=magic_category_skills())
-            .order_by("name")
-        ),
         "technique_limit": technique_limit,
     }
 

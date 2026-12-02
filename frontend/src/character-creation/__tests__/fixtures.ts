@@ -1163,6 +1163,9 @@ export const mockPath: Path = {
   icon_url: null,
   icon_name: 'compass',
   aspects: ['Wanderlust'],
+  // What a magic check on the Path rolls (#5394); the server sends a stat's name in lower case.
+  stats: [{ id: 11, name: 'stamina' }],
+  skill: { id: 31, name: 'Manifestation' },
   codex_entry_ids: [],
 };
 
@@ -1393,8 +1396,6 @@ export const mockCGExplanations: Record<string, string> = {
   magic_intro: 'Configure your magical abilities.',
   magic_gift_heading: 'Gift',
   magic_gift_desc: 'Select your magical gift.',
-  magic_anima_heading: 'Anima Ritual',
-  magic_anima_desc: 'Define your anima recovery ritual.',
   magic_motif_heading: 'Motif',
   magic_motif_desc: 'Choose your magical motif.',
   magic_glimpse_heading: 'Glimpse',

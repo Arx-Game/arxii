@@ -345,7 +345,11 @@ export function SkillsSection({ draft, onPointsChange }: SkillsSectionProps) {
   const canIncrease = remaining >= 10;
   const appliedSuggestions = (suggestions ?? []).filter((s) => !magicSkillIds.has(s.skill_id));
   // The Magic group reads the Gift stage's training allocation, never the point pool (#4659).
-  const magicTrained = (draft.magic_training?.skills ?? []).filter((skill) => skill.value > 0);
+  // A row reads the skill's rating: where it starts (10 for the Path's skill, #5394) plus
+  // the training spent on it. The "from your training" gloss shows only once some is spent.
+  const magicRows = draft.magic_training?.skills ?? [];
+  const magicRated = magicRows.some((skill) => skill.base + skill.value > 0);
+  const magicTrained = magicRows.filter((skill) => skill.value > 0);
   const magicTooltip = new Map(magicSkills.map((skill) => [skill.id, skill.tooltip]));
 
   return (
@@ -429,14 +433,14 @@ export function SkillsSection({ draft, onPointsChange }: SkillsSectionProps) {
                 : undefined
             }
           >
-            {magicTrained.length > 0 ? (
-              draft.magic_training.skills.map((skill) => (
+            {magicRated ? (
+              magicRows.map((skill) => (
                 <StatRow
                   key={skill.id}
                   id={`lbl-skill-${skill.id}`}
                   name={skill.name}
                   sub={magicTooltip.get(skill.id)}
-                  value={skill.value}
+                  value={skill.base + skill.value}
                   step={10}
                   readOnly
                 />

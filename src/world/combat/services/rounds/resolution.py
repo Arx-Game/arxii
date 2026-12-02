@@ -132,10 +132,11 @@ def resolve_round(  # noqa: PLR0915 - orchestration function; already at the
         defense_check_fn: Optional ``perform_check`` override for PC defense.
         defense_check_type: The CheckType used for defensive rolls.
         offense_check_fn: Optional ``perform_check`` override for PC offense.
-            The offense check is now sourced from ``resolve_cast_check``
-            (the caster's personal check, falling back to the declared technique's
-            action_template.check_type only when unprovisioned, ADR-0096) — it is
-            no longer passed externally.
+            The offense check is the magic check ``resolve_cast_check`` returns
+            (the shared "Magic Check" check type with the Path's stats and the
+            technique's skill for a character with a Path, else the declared
+            technique's action_template.check_type, #5394). It is not passed
+            externally.
 
     Returns:
         ``RoundResolutionResult`` with outcomes and phase transitions.

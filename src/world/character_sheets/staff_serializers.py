@@ -49,13 +49,6 @@ def _tradition_queryset() -> Any:
     return Tradition.objects.all()
 
 
-def _anima_skill_queryset() -> Any:
-    """Active skills outside the Magic category: a magical roll adds those itself (#5222)."""
-    from world.magic.services.magic_skills import magic_category_skills  # noqa: PLC0415
-
-    return Skill.objects.filter(is_active=True).exclude(pk__in=magic_category_skills())
-
-
 def _gift_queryset() -> Any:
     from world.magic.models import Gift  # noqa: PLC0415
 
@@ -274,17 +267,16 @@ class StaffOptionsSerializer(serializers.Serializer):
 
 
 class StaffMagicSerializer(serializers.Serializer):
-    """Grant magic (#4224): the CG magic stage's picks, for a sheet with no gift."""
+    """Grant magic (#4224): the CG magic stage's picks, for a sheet with no gift.
+
+    Staff pick no stat, skill or ritual name (#5394): the character's magic check rolls
+    her Path's stats and skill, and Grant magic makes no anima ritual.
+    """
 
     tradition = serializers.PrimaryKeyRelatedField(queryset=_tradition_queryset())
     gift = serializers.PrimaryKeyRelatedField(queryset=_gift_queryset())
     techniques = serializers.PrimaryKeyRelatedField(queryset=_technique_queryset(), many=True)
     resonance = serializers.PrimaryKeyRelatedField(queryset=_resonance_queryset())
-    anima_stat = serializers.PrimaryKeyRelatedField(
-        queryset=Trait.objects.filter(trait_type=TraitType.STAT)
-    )
-    anima_skill = serializers.PrimaryKeyRelatedField(queryset=_anima_skill_queryset())
-    ritual_name = serializers.CharField(max_length=200, required=False, allow_blank=True)
     glimpse = serializers.CharField(required=False, allow_blank=True, default="")
 
 
@@ -295,8 +287,6 @@ class StaffMagicOptionsSerializer(serializers.Serializer):
     gifts = StaffOptionSerializer(many=True)
     techniques = StaffOptionSerializer(many=True)
     resonances = StaffOptionSerializer(many=True)
-    stats = StaffOptionSerializer(many=True)
-    skills = StaffOptionSerializer(many=True)
     technique_limit = serializers.IntegerField()
 
 

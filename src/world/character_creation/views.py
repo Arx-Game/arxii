@@ -403,8 +403,13 @@ class PathViewSet(viewsets.ReadOnlyModelViewSet):
             queryset=PathCodexGrant.objects.all(),
             to_attr="cached_codex_grants",
         )
+        # The card names the stats and the skill a magic check on the Path rolls (#5394).
+        # The skill rides the style join. The stats are read from ``Path.cached_stats``
+        # with no prefetch here: a Path is identity-mapped, so each Path's list is
+        # queried once per process (until staff save the Path) and costs nothing after.
         return (
             Path.objects.filter(stage=PathStage.PROSPECT, is_active=True)
+            .select_related("style__skill")
             .prefetch_related(path_aspects_prefetch, codex_grants_prefetch)
             .order_by("sort_order", "name")
         )

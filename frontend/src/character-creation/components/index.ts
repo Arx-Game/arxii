@@ -15,7 +15,6 @@ export { StageErrorBoundary } from './StageErrorBoundary';
 export { TraditionPicker } from './TraditionPicker';
 
 // Gift funnel components (#2426 Task 10)
-export { AnimaCheckStep } from './gift/AnimaCheckStep';
 export { GiftSelector } from './gift/GiftSelector';
 export { TechniqueSelector } from './gift/TechniqueSelector';
 export { TraditionStep } from './gift/TraditionStep';

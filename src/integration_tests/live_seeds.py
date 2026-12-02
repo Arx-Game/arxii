@@ -1640,8 +1640,6 @@ _STRENGTH_SPEC_DRAFT_KEYS = frozenset(
         "tarot_reversed",
         "selected_gift_id",
         "selected_technique_ids",
-        "anima_check_stat_id",
-        "anima_check_skill_id",
     }
 )
 
@@ -1649,9 +1647,9 @@ _STRENGTH_SPEC_DRAFT_KEYS = frozenset(
 def _strength_spec_draft(account: AccountDB) -> int:
     """The account's creation draft at the Gift stage, tradition, gift and techniques chosen.
 
-    Everything the stages before the resonance step ask for is filled, and the anima check is
-    picked, so the draft's only open question is the resonance. Its picks are cleared on every
-    run, so a second run starts the step from nothing.
+    Everything the stages before the resonance step ask for is filled, so the draft's only
+    open question is the resonance. Its picks are cleared on every run, so a second run
+    starts the step from nothing.
     """
     from decimal import Decimal  # noqa: PLC0415
 
@@ -1681,7 +1679,6 @@ def _strength_spec_draft(account: AccountDB) -> int:
     from world.realms.models import Realm  # noqa: PLC0415
     from world.roster.seeds import ensure_rosters  # noqa: PLC0415
     from world.seeds.modifier_values import seed_pool_and_cap_lanes  # noqa: PLC0415
-    from world.skills.factories import SkillFactory  # noqa: PLC0415
     from world.species.models import Species  # noqa: PLC0415
     from world.tarot.constants import ArcanaType  # noqa: PLC0415
     from world.tarot.models import TarotCard  # noqa: PLC0415
@@ -1782,7 +1779,6 @@ def _strength_spec_draft(account: AccountDB) -> int:
     )
     path_grant.starter_techniques.set([technique])
     TraditionGiftGrantFactory(tradition=tradition, gift=gift)
-    skill = SkillFactory(name="Strength Skill")
 
     draft = CharacterDraft.objects.create(
         account=account,
@@ -1808,8 +1804,6 @@ def _strength_spec_draft(account: AccountDB) -> int:
             "tarot_reversed": False,
             "selected_gift_id": gift.pk,
             "selected_technique_ids": [technique.pk],
-            "anima_check_stat_id": Trait.objects.get(name="strength").pk,
-            "anima_check_skill_id": skill.pk,
         },
     )
     return draft.pk
@@ -2685,8 +2679,7 @@ def _teaching_skills() -> dict[str, object]:
     """Heroism, Reflection and Villainy as Magic skills linked to their affinities, and Occult.
 
     Explicit rows: Heroism to Celestial, Reflection to Primal, Villainy to Abyssal; Occult is
-    an ordinary Magic skill every Tradition offers. Observation is a General skill for the
-    Anima Check, which never takes a Magic skill.
+    an ordinary Magic skill every Tradition offers.
     """
     from world.magic.models import Affinity  # noqa: PLC0415
     from world.skills.models import Skill  # noqa: PLC0415
@@ -2699,7 +2692,6 @@ def _teaching_skills() -> dict[str, object]:
         ("Reflection", TraitCategory.MAGIC, primal, "Magic worked from what the caster feels."),
         ("Villainy", TraitCategory.MAGIC, abyssal, "Magic worked at another's cost."),
         ("Occult", TraitCategory.MAGIC, None, "The ordinary study of hidden things."),
-        ("Observation", TraitCategory.GENERAL, None, "Noticing what is in front of you."),
         (
             TEACHING_STYLE,
             TraitCategory.MAGIC,
@@ -3330,8 +3322,6 @@ def _teaching_draft(  # noqa: PLR0915 - the whole Gift stage world, one row afte
         "tarot_reversed": False,
         "selected_gift_id": gift.pk,
         "selected_technique_ids": [technique.pk],
-        "anima_check_stat_id": Trait.objects.get(name="strength").pk,
-        "anima_check_skill_id": skills["Observation"].pk,
         "gift_resonance_weights": single_resonance_weights(resonance),
         "distinctions": [build_distinction_entry(training, 1)],
         "magic_skills": {str(skills["Reflection"].pk): 10, str(skills["Heroism"].pk): 10},

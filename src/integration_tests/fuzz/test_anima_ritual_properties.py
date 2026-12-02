@@ -161,9 +161,10 @@ class _AnimaRitualWorld:
 
         ``picks`` are ``(resonance key, creation weight)`` pairs in the order creation was
         given them. Each is held (a ``CharacterResonance`` row), and the ritual is written by
-        the service creation uses, from the ``MagicPicks`` properties, so what a property
-        reads back is what character creation would have written. ``account`` seats a player
-        who already plays another character; by default a new player is seated.
+        ``provision_player_anima_ritual`` from the ``MagicPicks`` properties. Character
+        creation makes no ritual since #5394; this is the service that writes one, with the
+        picks creation holds. ``account`` seats a player who already plays another character;
+        by default a new player is seated.
         """
         celestial, primal, abyssal = split
         sheet = CharacterSheetFactory()
@@ -217,9 +218,6 @@ class _AnimaRitualWorld:
             gift=None,
             techniques=(),
             resonances=resonances,
-            anima_stat=None,
-            anima_skill=None,
-            ritual_name="",
             account=account,
             origin="",
         )
@@ -283,7 +281,7 @@ class CreationSetsBothPicks(_AnimaRitualWorld, HypothesisTestCase):
         locked in unless the ritual itself changes."
 
         Given any picks (two Primal, a Celestial and an Abyssal resonance, each picked or not,
-        with creation weights) and any aura, the ritual that creation writes carries the
+        with creation weights) and any aura, the ritual written from them carries the
         heaviest Primal pick in its Primal slot and the heaviest Celestial or Abyssal pick in
         its outward slot, or nothing in a slot with no pick. Equal weights go to the pick given
         first.

@@ -9,7 +9,7 @@ import django.db.models.deletion
 class Migration(migrations.Migration):
     dependencies = [
         ("accounts", "__first__"),
-        ("arxii", "0497_alter_domain_description_and_more"),
+        ("arxii", "0499_recorded_act_stat"),
     ]
 
     operations = [

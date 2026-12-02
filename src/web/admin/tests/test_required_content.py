@@ -1352,6 +1352,75 @@ class TestPathMajorGiftUltimatesProbe(TestCase):
         self.assertTrue(_probe_path_major_gift_ultimates().present)
 
 
+class TestPathStatCountsProbe(TestCase):
+    """#5394: an active Path whose stat count is not its stage number is a dashboard row."""
+
+    def _resolve(self) -> rc.ProbeResult:
+        return _probe_for("path-stat-counts").resolve(None)
+
+    def test_the_row_is_a_tuning_row_with_a_path_admin_link(self) -> None:
+        dep = next(d for d in rc._declarations() if d.key == "path-stat-counts")
+        self.assertEqual(dep.tier, rc.DependencyTier.TUNING)
+        row = rc.DependencyRow(dep, dep.probe.resolve(None))
+        self.assertIsNotNone(row.admin_url)
+
+    def test_lists_each_active_path_whose_count_differs_from_its_stage(self) -> None:
+        from django.urls import reverse
+
+        from world.classes.factories import PathFactory
+        from world.classes.models import PathStage
+        from world.traits.factories import StatTraitFactory
+
+        stamina = StatTraitFactory(name="stamina")
+        charm = StatTraitFactory(name="charm")
+        composure = StatTraitFactory(name="composure")
+        unset = PathFactory(name="Path of Ash")
+        short = PathFactory(name="Path of Brass", stage=PathStage.PUISSANT, stats=[stamina])
+        over = PathFactory(name="Path of Coal", stage=PathStage.PROSPECT, stats=[stamina, charm])
+        over_by_two = PathFactory(
+            name="Path of Dusk", stage=PathStage.PROSPECT, stats=[stamina, charm, composure]
+        )
+        PathFactory(name="Path of Steel", stats=[stamina])
+        PathFactory(name="Path of Two", stage=PathStage.POTENTIAL, stats=[stamina, charm])
+        PathFactory(name="Path Retired", is_active=False)
+
+        result = self._resolve()
+
+        self.assertFalse(result.present)
+        self.assertEqual(
+            result.missing,
+            (
+                "Path of Ash has no stat: choose 1",
+                "Path of Brass has 1 stat: choose 2 more",
+                "Path of Coal has 2 stats: remove 1",
+                "Path of Dusk has 3 stats: remove 2",
+            ),
+        )
+        self.assertEqual(
+            [row.url for row in result.flagged],
+            [
+                reverse("admin:arxii_path_change", args=[path.pk])
+                for path in (unset, short, over, over_by_two)
+            ],
+        )
+        self.assertEqual([row.text for row in result.flagged], list(result.missing))
+        self.assertIn("4 active Path(s)", result.detail)
+        self.assertIn("rolls its magic check without one", result.detail)
+
+    def test_present_once_every_active_path_holds_its_stage_number(self) -> None:
+        from world.classes.factories import PathFactory
+        from world.traits.factories import StatTraitFactory
+
+        path = PathFactory(name="Path of Steel")
+        self.assertFalse(self._resolve().present)
+
+        path.stats.set([StatTraitFactory(name="stamina")])
+
+        result = self._resolve()
+        self.assertTrue(result.present)
+        self.assertEqual(result.missing, ())
+
+
 class TestResonanceColourProbe(TestCase):
     """#5231: a resonance still on the default grey is a dashboard row."""
 

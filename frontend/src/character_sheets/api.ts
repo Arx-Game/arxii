@@ -137,10 +137,23 @@ export interface CharacterSheetUltimate {
   label: string;
 }
 
+/**
+ * Mirrors `world.character_sheets.types.MagicCheckSection` (#5394): what the character's
+ * magic check rolls. `stats` are her Path's, in name order, none while staff have not set
+ * it; `skill` is the Path's magic skill, null when it names none.
+ */
+export interface CharacterSheetMagicCheck {
+  stats: { id: number; name: string }[];
+  skill: { id: number; name: string } | null;
+}
+
 /** Mirrors `world.character_sheets.types.MagicSection`. */
 export interface CharacterSheetMagic {
   gifts: CharacterSheetGift[];
   motif: CharacterSheetMotif | null;
+  /** Null for a character with no Path. */
+  magic_check: CharacterSheetMagicCheck | null;
+  /** Null until the character defines her ritual, which happens after creation. */
   anima_ritual: CharacterSheetAnimaRitual | null;
   aura: CharacterSheetAura | null;
   /** Claimed-resonance spendable balances (#2032/#3042) — sorted by name server-side. */
@@ -1136,9 +1149,6 @@ export interface StaffMagicBody {
   gift: number;
   techniques: number[];
   resonance: number;
-  anima_stat: number;
-  anima_skill: number;
-  ritual_name?: string;
   glimpse?: string;
 }
 
@@ -1148,8 +1158,6 @@ export interface StaffMagicOptions {
   gifts: StaffOption[];
   techniques: StaffOption[];
   resonances: StaffOption[];
-  stats: StaffOption[];
-  skills: StaffOption[];
   technique_limit: number;
 }
 
