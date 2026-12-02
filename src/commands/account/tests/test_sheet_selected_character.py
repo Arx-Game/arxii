@@ -48,3 +48,19 @@ class SheetOutOfCharacterTests(TestCase):
         play_as(account, CharacterSheetFactory())
 
         self.assertIn("don't have any characters", _type_sheet(account))
+
+    @tag("regression")
+    def test_a_sheet_section_out_of_character_reads_the_selected_character(self) -> None:
+        """Regression for #5288. ``sheet/<section>`` read ``caller.puppet.sheet_data``; out of
+        character ``puppet`` is a list under multisession mode, so every section refused."""
+        account = AccountFactory()
+        play_as(account, CharacterSheetFactory(), select=True)
+
+        account.msg = MagicMock()
+        try:
+            account.execute_cmd("sheet/secrets")
+            told = "\n".join(str(call.args[0]) for call in account.msg.call_args_list if call.args)
+        finally:
+            del account.msg
+
+        self.assertNotIn("no active character", told)

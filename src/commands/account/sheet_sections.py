@@ -42,9 +42,21 @@ _NO_IDENTITY = "You have no active character to view sections with."
 
 
 def _viewer_sheet(command: Command) -> CharacterSheet:
-    """The active character's sheet (the viewer). Raises ``CommandError`` if there's no puppet."""
+    """The viewing character's sheet: the puppet when the command runs as one, else the
+    character the account has selected (#5288; ``account.puppet`` is a list under
+    multisession mode). Raises ``CommandError`` when there is neither."""
+    from evennia.objects.models import ObjectDB  # noqa: PLC0415
+
+    from world.roster.services.selection import selected_character  # noqa: PLC0415
+
+    caller = command.caller
+    if isinstance(caller, ObjectDB):
+        character = caller
+    else:
+        account = command.account if command.account is not None else caller
+        character = selected_character(account)
     try:
-        return command.caller.puppet.sheet_data
+        return character.sheet_data
     except (AttributeError, ObjectDoesNotExist) as exc:
         raise CommandError(_NO_IDENTITY) from exc
 
