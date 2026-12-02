@@ -356,4 +356,34 @@ describe('BeatCard result while a wheel spins', () => {
     expect(within(result).getByText('[staff-authored outcome text]')).toBeInTheDocument();
     expect(screen.getByTestId('invocation-outcome-line')).toBeInTheDocument();
   });
+
+  // Regression for #5373. The wheel here is shaped differently from the result's own line, as
+  // a mission's wheel can be; the card still names no result while any wheel is to land.
+  it("shows the option's own check line without its result until the wheel lands", async () => {
+    resolveMutate.mockImplementation(
+      (_vars: unknown, opts?: { onSuccess?: (r: ResolvedBeat) => void }) =>
+        opts?.onSuccess?.(RESOLVED)
+    );
+    const user = userEvent.setup();
+    act(() => {
+      store.dispatch(
+        enqueueRoulette({ ...WHEEL, check_name: '<Other check>', roller_persona_id: 99 })
+      );
+    });
+    render(withProviders(<BeatCard instanceId={7} roomKey="Gate" />));
+
+    await user.click(screen.getByText('[option label]'));
+
+    const own = () =>
+      within(screen.getByTestId('beat-result'))
+        .getAllByTestId('check-line')
+        .find((el) => el.textContent?.includes('Climb'));
+    expect(own()).toBeDefined();
+    expect(own()).not.toHaveTextContent('Critical Failure');
+
+    act(() => {
+      store.dispatch(setRouletteLanded(true));
+    });
+    expect(own()).toHaveTextContent('Critical Failure');
+  });
 });

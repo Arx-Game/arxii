@@ -263,6 +263,7 @@ def _tell_party_the_rolls(
                 body=text,
                 category=NarrativeCategory.STORY,
                 ooc_note=f"Mission group roll (instance #{instance.pk}).",
+                frame_tags={"roll_result": True},
             )
 
     transaction.on_commit(_send)
@@ -308,6 +309,7 @@ def _emit_group_resolution_narrative(
                 body=story_text,
                 category=NarrativeCategory.STORY,
                 ooc_note=f"Mission group beat resolved (instance #{instance.pk}).",
+                frame_tags={"roll_result": True},
             )
     anchor_room = instance.anchor_room
     if anchor_room is not None:

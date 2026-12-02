@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from unittest import mock
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from rest_framework.test import APIClient
 
 from evennia_extensions.factories import (
@@ -368,6 +368,21 @@ class PlayServiceTests(TestCase):
         self.assertTrue(any(cat == "story" for _, cat in actor_bodies))
         self.assertTrue(all(body != "PLACEHOLDER something stirs." for body, _ in actor_bodies))
         self.assertEqual(bystander_bodies, [("PLACEHOLDER something stirs.", "happenstance")])
+
+    @tag("regression")
+    def test_story_frame_is_tagged_as_a_roll_result(self) -> None:
+        """Regression for #5373. The feed line named the result while the wheel was open."""
+        instance, character, entry_option, _ = self._start("story-frame-tag")
+        with (
+            mock.patch.object(character.sessions, "all", return_value=[mock.Mock()]),
+            mock.patch.object(character, "msg") as msg_mock,
+        ):
+            result = resolve_beat_option(instance, character, option_id=entry_option.pk)
+
+        frames = [call.args[0] for call in msg_mock.call_args_list if call.args]
+        story = [options for text, options in frames if result.story_text in text]
+        self.assertEqual(len(story), 1)
+        self.assertIs(story[0].get("roll_result"), True)
 
     def test_empty_ambient_pool_is_silent(self) -> None:
         instance, character, entry_option, _ = self._start("silent-pool")

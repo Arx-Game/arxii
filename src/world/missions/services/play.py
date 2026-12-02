@@ -608,6 +608,7 @@ def resolve_beat_option(
             body=story_text,
             category=NarrativeCategory.STORY,
             ooc_note=f"Mission beat resolved (instance #{instance.pk}).",
+            frame_tags={"roll_result": True},
         )
     location = character.location
     if location is not None:

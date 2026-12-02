@@ -95,6 +95,7 @@ def deliver_invocation_to_mission_log(
             body=private_body,
             category=NarrativeCategory.STORY,
             ooc_note=note,
+            frame_tags={"roll_result": True},
         )
         if others:
             send_narrative_message(
@@ -102,6 +103,7 @@ def deliver_invocation_to_mission_log(
                 body=public_body,
                 category=NarrativeCategory.STORY,
                 ooc_note=note,
+                frame_tags={"roll_result": True},
             )
 
     transaction.on_commit(_post)

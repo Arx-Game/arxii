@@ -6,7 +6,7 @@ import { CheckModifiers } from './CheckModifiers';
 import { DifficultyWord } from './DifficultyWord';
 import { levelColor } from './levelColors';
 import type { CheckLineData } from './types';
-import { useHeldLine } from './wheelHold';
+import { useHeldLine, withoutResult } from './wheelHold';
 
 type Standout = 'gold' | 'red' | null;
 
@@ -30,13 +30,17 @@ export function CheckLine({
   line: rolled,
   who,
   isMine,
+  held = false,
 }: {
   line: CheckLineData;
   who: string;
   isMine: boolean;
+  /** The caller already knows a wheel is still to land for this roll (a mission result). */
+  held?: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const line = useHeldLine(rolled);
+  const matched = useHeldLine(rolled);
+  const line = held ? withoutResult(rolled) : matched;
   const mark = standout(line);
   const border =
     mark !== null && line.success_level !== null

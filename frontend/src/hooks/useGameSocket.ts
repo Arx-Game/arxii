@@ -1222,6 +1222,7 @@ function legacyFeedNote(
     ...(subject ? { subject } : {}),
     ...(from ? { from } : {}),
     ...(from && kwargs?.outgoing === true ? { outgoing: true } : {}),
+    ...(kwargs?.roll_result === true ? { rollResult: true } : {}),
     timestamp: new Date().toISOString(),
   };
 }

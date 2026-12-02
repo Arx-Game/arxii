@@ -50,7 +50,7 @@ function FavorRoll({
           {invocation.outcome_line}
         </div>
       )}
-      <CheckLine line={line} who={line.roller_name || 'You'} isMine={false} />
+      <CheckLine line={line} who={line.roller_name || 'You'} isMine={false} held={held} />
     </div>
   );
 }
@@ -82,6 +82,7 @@ export function BeatCard({ instanceId, roomKey }: BeatCardProps) {
             line={result.check_line}
             who={result.check_line.roller_name || 'You'}
             isMine={false}
+            held={held}
           />
         ) : null}
         {held ? null : (

@@ -56,7 +56,7 @@ function isHeldLine(line: CheckLineData, wheels: readonly CheckWheelPayload[]): 
 }
 
 /** The roll with its result taken off: what it is and how hard, nothing of how it went. */
-function withoutResult(line: CheckLineData): CheckLineData {
+export function withoutResult(line: CheckLineData): CheckLineData {
   return {
     ...line,
     success_level: null,
