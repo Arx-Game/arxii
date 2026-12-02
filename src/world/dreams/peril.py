@@ -129,7 +129,7 @@ def resolve_dream_peril_collapse(
         return DreamPerilResult(
             died=True,
             outcome_label=selected.label,
-            message=_with_line(line, "Your body fails. You die in the dream."),
+            message=_with_line(line, "Your body fails. The dream takes you forever."),
         )
 
     label = selected.label if selected is not None else "wake_shaken"
