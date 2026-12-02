@@ -1608,14 +1608,18 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
     )
     # Appearance fields
     height_band = HeightBandSerializer(read_only=True)
+    # Any band resolves here; ``validate`` refuses one the draft is not offered (#5315).
     height_band_id = serializers.PrimaryKeyRelatedField(
-        queryset=HeightBand.objects.filter(is_cg_selectable=True),
+        queryset=HeightBand.objects.all(),
         source="height_band",
         write_only=True,
         required=False,
         allow_null=True,
     )
     height_inches = serializers.IntegerField(required=False, allow_null=True)
+    # The bands the Appearance stage offers this draft: the selectable ones plus any a
+    # taller height band card opens (#5315).
+    height_bands = serializers.SerializerMethodField()
     build = BuildSerializer(read_only=True)
     build_id = serializers.PrimaryKeyRelatedField(
         queryset=Build.objects.filter(is_cg_selectable=True),
@@ -1745,6 +1749,7 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
             "second_parent_species_id",
             "height_band",
             "height_band_id",
+            "height_bands",
             "height_inches",
             "build",
             "build_id",
@@ -1823,6 +1828,11 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
             "bundled_distinctions",
             "derived_anchors",
         ]
+
+    @extend_schema_field(HeightBandSerializer(many=True))
+    def get_height_bands(self, obj: CharacterDraft) -> list[dict]:
+        """The bands this draft may pick, tallest-opening cards included (#5315)."""
+        return HeightBandSerializer(obj.offered_height_bands(), many=True).data
 
     def get_has_existing_characters(self, obj: CharacterDraft) -> bool:
         """True if account has any active roster tenure (for advanced CG options)."""
@@ -2975,9 +2985,18 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         """Cross-field validation."""
-        height_band = attrs.get("height_band") or (
-            self.instance.height_band if self.instance else None
-        )
+        picked_band = attrs.get("height_band")
+        if picked_band is not None:
+            offered = (
+                self.instance.offered_height_bands()
+                if self.instance
+                else HeightBand.objects.filter(is_cg_selectable=True)
+            )
+            if not offered.filter(pk=picked_band.pk).exists():
+                raise serializers.ValidationError(
+                    {"height_band_id": f"{picked_band.display_name} is not open to you."}
+                )
+        height_band = picked_band or (self.instance.height_band if self.instance else None)
         height_inches = attrs.get("height_inches")
 
         if (

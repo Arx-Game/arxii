@@ -552,6 +552,9 @@ def get_appearance_errors(draft: CharacterDraft) -> list[str]:
         errors.append("Pick your character's birthday")
     if draft.height_band is None:
         errors.append("Select a height band")
+    elif not draft.offered_height_bands().filter(pk=draft.height_band_id).exists():
+        # A band a card opened, and the card has since been dropped (#5315).
+        errors.append(f"{draft.height_band.display_name} is not open to you; pick another height")
     if draft.height_inches is None:
         errors.append("Set exact height")
     if draft.build is None:

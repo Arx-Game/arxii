@@ -530,6 +530,9 @@ export interface CharacterDraft {
   /** Species id of the invented non-dominant parent when cross-species (#2815). */
   second_parent_species: number | null;
   height_band: HeightBand | null;
+  /** The bands this draft may pick: the selectable ones plus any a taller height band
+   *  card opens (#5315). */
+  height_bands: HeightBand[];
   height_inches: number | null;
   build: Build | null;
   selected_path: Path | null;

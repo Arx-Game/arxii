@@ -55,6 +55,11 @@ CG_MODIFIER_CATEGORY = "character_creation"
 # Magic training points (slice 2 of #4659): the pool a draft spends on Magic skills,
 # read by CharacterDraft.magic_training_pool via the same distinction-bonus seam.
 MAGIC_TRAINING_POINTS_TARGET = "magic_training_points"
+# Taller height bands (#5315): a card's effect on this target opens that many height
+# bands above the tallest band players may normally pick, read by
+# CharacterDraft.height_band_bonus through the same distinction-bonus seam.
+HEIGHT_BAND_BONUS_TARGET = "max_height_band_bonus"
+HEIGHT_BAND_CATEGORY = "height_band"
 
 # Canonical fallback starting room (#2121). Seeded by
 # ``world.seeds.character_creation.ensure_canonical_fallback_room`` and wired onto

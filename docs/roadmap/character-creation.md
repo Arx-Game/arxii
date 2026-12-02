@@ -103,7 +103,8 @@ stale cached tenure list; a tenure's save now clears it. Each fix added a review
 (`identity-map-write-reviewer`, `player-facing-label-reviewer`).
 
 **Owed on production:** nothing to author. `max_height_band_bonus` is marked
-`spent_at_creation` but no code reads it yet (#5315).
+`spent_at_creation`, and since #5315 the Appearance stage reads it: each point opens one more
+height band above the tallest selectable one.
 
 ## Built (2026-11-21, #5255: the enemy is asked only of a card that starts with one; personality cards are picked on Identity)
 

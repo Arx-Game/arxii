@@ -171,7 +171,10 @@ character-creation/
     │                        #   Height band and build are dropdowns on one line with the
     │                        #   inches; the chosen band's own authored `cg_hint` column
     │                        #   (forms.HeightBand, #3675 fix round 1) reads under it, never
-    │                        #   a name match against a literal band name. No control on the
+    │                        #   a name match against a literal band name. A player's band
+    │                        #   list is `draft.height_bands`, the server's offer, which a
+    │                        #   taller height band card widens (#5315); staff see every
+    │                        #   band. No control on the
     │                        #   stage is a row of a button per option. Then this chapter's
     │                        #   own offered distinctions (ChapterOffers chapter="appearance",
     │                        #   #3675 Task 15), one block per authored section. Then the
