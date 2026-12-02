@@ -173,6 +173,7 @@ function CheckLines({
           line={line}
           who={line.roller_name}
           isMine={isOwnRoll(line.roller_persona_id, viewerPersonaIds)}
+          interactionId={interaction.id}
         />
       ))}
     </div>

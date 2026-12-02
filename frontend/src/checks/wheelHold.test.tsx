@@ -53,11 +53,11 @@ function makeLine(overrides: Partial<CheckLineData> = {}): CheckLineData {
   };
 }
 
-function renderLine(line: CheckLineData) {
+function renderLine(line: CheckLineData, interactionId?: number) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <CheckLine line={line} who="<Mara>" isMine={false} />
+      <CheckLine line={line} who="<Mara>" isMine={false} interactionId={interactionId} />
     </QueryClientProvider>
   );
 }
@@ -133,5 +133,19 @@ describe('a roll held until its wheel lands', () => {
     renderLine(makeLine());
 
     expect(screen.getByText('<Good>')).toBeInTheDocument();
+  });
+
+  // Regression for #5373.
+  it('holds only the line on the row the wheel decides, not older lines of the same shape', () => {
+    act(() => {
+      store.dispatch(enqueueRoulette(makeWheel({ interaction_id: 50 })));
+    });
+
+    const older = renderLine(makeLine({ outcome_id: 1 }), 49);
+    expect(screen.getByText('<Good>')).toBeInTheDocument();
+    older.unmount();
+
+    renderLine(makeLine({ outcome_id: 2 }), 50);
+    expect(screen.queryByText('<Good>')).toBeNull();
   });
 });

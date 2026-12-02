@@ -65,6 +65,7 @@ export function isCheckWheelPayload(value: unknown): value is CheckWheelPayload 
   return (
     isString(value.title) &&
     isString(value.roller_name) &&
+    (value.interaction_id === undefined || isNullable(value.interaction_id, isNumber)) &&
     isNullable(value.roller_persona_id, isNumber) &&
     isString(value.check_name) &&
     isNullable(value.difficulty_word, isString) &&

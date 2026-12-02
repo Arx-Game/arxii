@@ -56,6 +56,8 @@ export interface CheckWheelLevel {
 export interface CheckWheelPayload {
   title: string;
   roller_name: string;
+  /** The feed row the roll is recorded against, or null when it has none. */
+  interaction_id?: number | null;
   /** The face the roll was made under, or null when the roller has none. */
   roller_persona_id: number | null;
   check_name: string;

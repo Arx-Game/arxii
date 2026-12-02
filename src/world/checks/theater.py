@@ -241,6 +241,7 @@ def build_wheel_payload(  # noqa: PLR0913 - the wheel's fields are explicit
     landed_outcome: CheckOutcome,
     hidden_ids: frozenset[int],
     roller: Persona | None,
+    interaction: Interaction | None = None,
 ) -> dict:
     """The two-level ``roulette_result`` payload for a resolved check.
 
@@ -253,7 +254,9 @@ def build_wheel_payload(  # noqa: PLR0913 - the wheel's fields are explicit
 
     ``roller`` is the face the roll was made under. The payload carries its id and name and
     never the roller's character sheet id, which would tie a mask to the same character's
-    other faces.
+    other faces. ``interaction`` is the feed row the roll is recorded against; the payload
+    carries its id as ``interaction_id`` (None when the roll has no row), so a viewer can tell
+    that row's check line from older lines of the same shape.
     """
     rows_by_level: dict[int, list[WeightedConsequence]] = {}
     for row in rows:
@@ -264,6 +267,7 @@ def build_wheel_payload(  # noqa: PLR0913 - the wheel's fields are explicit
     check_name, word, rank_gap = result_head_parts(check_result)
     return {
         "title": title,
+        "interaction_id": None if interaction is None else interaction.pk,
         "roller_persona_id": None if roller is None else roller.pk,
         "roller_name": "" if roller is None else str(roller.name),
         "check_name": check_name,
@@ -352,6 +356,7 @@ def deliver_wheel(  # noqa: PLR0913 - the wheel's sources are explicit keywords
             landed_outcome=landed_outcome,
             hidden_ids=hidden_ids,
             roller=face,
+            interaction=interaction,
         )
         if interaction is not None:
             recipients = outcome_recipients(interaction, location=location)

@@ -45,10 +45,23 @@ function wheelLandedName(wheel: CheckWheelPayload): string | null {
   return level ? level.name : null;
 }
 
-/** Whether a wheel the viewer has not seen land is the one that shows this roll's result. */
-function isHeldLine(line: CheckLineData, wheels: readonly CheckWheelPayload[]): boolean {
+/**
+ * Whether a wheel the viewer has not seen land is the one that shows this roll's result.
+ * A wheel that names its feed row (`interaction_id`) is never the wheel of a line on another
+ * row, so older lines of the same roller, check and result keep their words.
+ */
+function isHeldLine(
+  line: CheckLineData,
+  interactionId: number | undefined,
+  wheels: readonly CheckWheelPayload[]
+): boolean {
   return wheels.some(
     (wheel) =>
+      !(
+        wheel.interaction_id != null &&
+        interactionId !== undefined &&
+        wheel.interaction_id !== interactionId
+      ) &&
       wheel.roller_persona_id === line.roller_persona_id &&
       wheel.check_name === line.check_name &&
       wheelLandedName(wheel) === line.success_level_name
@@ -70,11 +83,12 @@ export function withoutResult(line: CheckLineData): CheckLineData {
 /**
  * A roll's check line as the viewer may read it now. While the wheel that decides the
  * roll is open or queued the line carries no result; once that wheel lands, or is
- * dismissed, the whole line is returned.
+ * dismissed, the whole line is returned. ``interactionId`` is the feed row the line sits on,
+ * when it sits on one.
  */
-export function useHeldLine(line: CheckLineData): CheckLineData {
+export function useHeldLine(line: CheckLineData, interactionId?: number): CheckLineData {
   const wheels = usePendingWheels();
-  return isHeldLine(line, wheels) ? withoutResult(line) : line;
+  return isHeldLine(line, interactionId, wheels) ? withoutResult(line) : line;
 }
 
 /**

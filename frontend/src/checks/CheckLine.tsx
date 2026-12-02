@@ -31,15 +31,18 @@ export function CheckLine({
   who,
   isMine,
   held = false,
+  interactionId,
 }: {
   line: CheckLineData;
   who: string;
   isMine: boolean;
   /** The caller already knows a wheel is still to land for this roll (a mission result). */
   held?: boolean;
+  /** The feed row this line sits on, so a wheel for another row does not hold it. */
+  interactionId?: number;
 }) {
   const [open, setOpen] = useState(false);
-  const matched = useHeldLine(rolled);
+  const matched = useHeldLine(rolled, interactionId);
   const line = held ? withoutResult(rolled) : matched;
   const mark = standout(line);
   const border =
