@@ -415,6 +415,37 @@ function CardText({
   );
 }
 
+/** What a card's block lends it: whether it is full, saving, spends career points and how
+ * many are left, and whether a full block can move a point to an unpicked card. */
+interface BlockState {
+  full: boolean;
+  saving: boolean;
+  pointsPicks: boolean;
+  pointsLeft: number | null;
+  canSwap: boolean;
+}
+
+/** How one card stands in its block (#4829, #5202). */
+function cardState(offer: VisibleOffer, rank: number, block: BlockState) {
+  const selected = rank > 0;
+  const ranked = offer.max_rank > 1;
+  // A full career-point block does not grey the cards it could still swap into: a press
+  // moves a point from the lowest pick to this card (#5202).
+  const swapsIn = block.canSwap && !selected && !offer.held;
+  const waiting = block.full && !selected && !swapsIn;
+  const busy = offer.is_locked || block.saving || waiting;
+  // On a career-point grid a ranked card's rank is its pips (`RankPips`, #4829).
+  const pips = block.pointsPicks && ranked && !offer.held;
+  // A swap gives the card one point, so a full block leaves an unpicked card its first pip.
+  const roomLeft = block.pointsLeft === null ? offer.max_rank : rank + block.pointsLeft;
+  const reach = swapsIn ? 1 : roomLeft;
+  // An unranked card nobody holds is picked by its name (`PickName`); so is a ranked card
+  // on a career-point grid until it has a rank, and the name's cover makes the whole card
+  // press for rank one (#5202).
+  const pickable = !offer.held && (!ranked || (pips && !selected));
+  return { selected, ranked, swapsIn, busy, pips, reach, pickable };
+}
+
 /** A ranked card's ranks as pips (#4829), in the card's top right on a career-point grid.
  * A pip at or under the held rank is on; one past the points this card could still take
  * is off; a click sets that rank (the first pip of an unpicked card picks it; the held
@@ -738,18 +769,13 @@ export function ChapterOffers({
 
   const renderOffer = (offer: VisibleOffer) => {
     const rank = rankOf(offer.offer_id);
-    const selected = rank > 0;
-    const ranked = offer.max_rank > 1;
-    // A full career-point block does not grey the cards it could still swap into: a press
-    // moves a point from the lowest pick to this card (#5202).
-    const swapsIn = lowestPick !== null && !selected && !offer.held;
-    const waiting = full && !selected && !swapsIn;
-    const busy = offer.is_locked || saving || waiting;
-    // On a career-point grid a ranked card's rank is its pips (`RankPips`, #4829).
-    const pips = pointsPicks && ranked && !offer.held;
-    // A swap gives the card one point, so a full block leaves an unpicked card its first pip.
-    const roomLeft = pointsLeft === null ? offer.max_rank : rank + pointsLeft;
-    const reach = swapsIn ? 1 : roomLeft;
+    const { selected, ranked, swapsIn, busy, pips, reach, pickable } = cardState(offer, rank, {
+      full,
+      saving,
+      pointsPicks,
+      pointsLeft,
+      canSwap: lowestPick !== null,
+    });
     const isCover = coverOfferId !== null && coverOfferId === offer.offer_id;
     // The card's own press takes rank one, or swaps a point in when the block is full.
     const takeOne = () => {
@@ -761,10 +787,6 @@ export function ChapterOffers({
       if (selected) applyRank(offer, 0);
       else takeOne();
     };
-    // An unranked card nobody holds is picked by its name (`PickName`); so is a ranked
-    // card on a career-point grid until it has a rank, and the name's cover makes the whole
-    // card press for rank one (#5202).
-    const pickable = !offer.held && (!ranked || (pips && !selected));
     const setRank = (next: number) => {
       if (rank === 0 && next === 1) takeOne();
       else applyRank(offer, next);
