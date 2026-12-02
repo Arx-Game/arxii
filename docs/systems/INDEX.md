@@ -2582,7 +2582,9 @@ Noble/merchant/crime houses as first-class play — a house IS an `Organization`
   `age_pick_allowance` (#4829: career points, 19 / every 5 years / cap 59,
   `AGE_PICKS_FROM_AGE`/`AGE_PICKS_YEARS_PER_PICK`/`AGE_PICKS_CAP_AGE`),
   `youngest_age_for_points` and `age_scaled_points_spent` behind the serializer's age
-  floor), `beat_pick_conflicts(offers, age=, ranks=) -> list[BeatConflict]` in the
+  floor; #5202: `draft_max_age` (the age a beat reads), `career_minimum_age`,
+  `career_points_spent`, `career_points_unspent` and `raise_age_to_career_minimum`),
+  `beat_pick_conflicts(offers, age=, ranks=) -> list[BeatConflict]` in the
   distinctions sync (ranks summed on a career-point beat), the named parents' fates
   (`ParentFate`; kin rows retired, ADR-5102-A),
   `_finalize_beats`, the prose composed from answers and beats for the Durance testament

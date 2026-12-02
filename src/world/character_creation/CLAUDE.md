@@ -22,8 +22,10 @@ Character creation is a multi-stage process that guides players through creating
    creates the nodes and pins back-inference). No spouse, child or twin is built here
    (ADR-5102-A: a player's own family comes after creation). Then the life as grids by
    stage (#4124 beats, #4395 grids: a beginning strikes stages out, an age-scaled beat
-   allows career points, one at 19 and one more every five years to 59, spent by rank
-   (#4829: pips on the card, the age cannot drop under the points held), a general
+   allows career points, one at 19 and one more every five years to 59, of the oldest age
+   the draft may reach, spent by rank (#4829: pips on the card; #5202: the points held set
+   the draft's minimum age, which `age_min` and the age validation read and the sync raises
+   a set age to), a general
    write-in prompt never shows; #4865: the beginning's suggested life, its starred
    first-look pins (`OfferFirstLook.preselected`), loads as picks through
    `offers.load_default_life` behind the draft's `load-default-life` action, once per
