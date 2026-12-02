@@ -9728,10 +9728,14 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
     the declared destination (`_redirect_away` / `_redirect_to_opponent` /
     `_redirect_to_object`, each broadcasting via `broadcast_action_outcome`) —
     `_redirect_to_opponent` calls `apply_damage_to_opponent(..., bypass_pre_apply=True)`
-    (ADR-0060's loop guard); `_redirect_to_object` fires the volatile object's
-    `PropertyDetonation.consequence_pool` at every combatant positioned there via the
-    new `world.room_features.trap_services.fire_pool_at_characters` (reuses
-    `apply_pool_deterministically`, no roll), then deletes the triggering
+    (ADR-0060's loop guard); `_redirect_to_object` sets off the volatile object through the shared
+    `world.combat.services.detonation.detonate_volatile_object` (#4154; every trigger uses
+    it). `caught_by_detonation` returns only ACTIVE ENEMY-allegiance opponents at the
+    object's spot (player characters and ally opponents take nothing). The redirect is
+    untiered: every consequence of `PropertyDetonation.consequence_pool` fires; each
+    DEAL_DAMAGE goes to each caught enemy through `apply_damage_to_opponent`, an
+    APPLY_CONDITION effect to each caught enemy, any other effect once against the object's
+    spot. It then deletes the triggering
     `ObjectProperty` (one-shot). Any destination no longer valid at resolution time
     (opponent defeated, object moved/consumed/no Position) degrades to
     `_redirect_away`.

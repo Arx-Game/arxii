@@ -41,6 +41,7 @@ from world.magic.effect_palette_content import REFLECT_TECHNIQUE_NAME, ensure_re
 from world.magic.factories import CharacterAnimaFactory
 from world.magic.models import CharacterTechnique, Technique
 from world.mechanics.models import ObjectProperty
+from world.mechanics.services import volatile_object_property
 from world.scenes.constants import RoundStatus
 from world.scenes.models import PendingSuddenHarm, Persona
 from world.vitals.models import CharacterVitals
@@ -276,20 +277,12 @@ class RedirectVolatileObjectResolutionTest(_RedirectResolutionTestBase):
         place_in_position(self.keg, self.position)
         place_in_position(self.ally, self.position)
 
-    def test_detonation_consumes_property_and_hurts_no_character(self) -> None:
+    def test_detonation_consumes_property(self) -> None:
         self._declare(redirect_object_target=self.keg)
 
-        with (
-            patch("world.combat.services.perform_check", side_effect=_fake_perform_check(2)),
-            patch("world.room_features.trap_services.fire_pool_at_characters") as mock_fire,
-        ):
+        with patch("world.combat.services.perform_check", side_effect=_fake_perform_check(2)):
             apply_damage_to_participant(self.ally_participant, 40)
 
-        self.assertEqual(
-            mock_fire.call_count,
-            0,
-            "a detonation never fires its pool at characters (enemies only)",
-        )
         self.assertFalse(
             ObjectProperty.objects.filter(pk=self.object_property.pk).exists(),
             "the volatile ObjectProperty must be consumed (deleted) — one-shot",
@@ -309,12 +302,8 @@ class RedirectVolatileObjectResolutionTest(_RedirectResolutionTestBase):
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)  # the "Fire" DamageType is sample-gated (#2698)
-class RedirectVolatileObjectEnemyDamageTest(_RedirectResolutionTestBase):
-    """A detonation hurts enemies at the object's position, not only PCs (#4376).
-
-    Real path, no mocked pool: the enemy's objectdb has no character vitals, so
-    the pool's DEAL_DAMAGE must reach the enemy through ``apply_damage_to_opponent``.
-    """
+class _VolatileEnemyBase(_RedirectResolutionTestBase):
+    """A keg, a guardian, an ally PC and one enemy, all at one spot."""
 
     def setUp(self) -> None:
         super().setUp()
@@ -343,6 +332,15 @@ class RedirectVolatileObjectEnemyDamageTest(_RedirectResolutionTestBase):
         for opponent in opponents:
             opponent.refresh_from_db()
         return [c.kwargs.get("narration", "") for c in mock_broadcast.call_args_list]
+
+
+@override_settings(SEED_SAMPLE_CONTENT=True)  # the "Fire" DamageType is sample-gated (#2698)
+class RedirectVolatileObjectEnemyDamageTest(_VolatileEnemyBase):
+    """A detonation hurts the enemies at the object's position only (#4376, #4154).
+
+    Real path, no mocked pool: the enemy's objectdb has no character vitals, so
+    the pool's DEAL_DAMAGE must reach the enemy through ``apply_damage_to_opponent``.
+    """
 
     def test_detonation_damages_enemy_not_pc_or_ally(self) -> None:
         # Expected, written before the run: the authored blast is 15 Fire damage.
@@ -391,6 +389,151 @@ class RedirectVolatileObjectEnemyDamageTest(_RedirectResolutionTestBase):
             [n for n in narrations if "caught in the blast" in n],
             f"no per-enemy damage lines; broadcasts={narrations}",
         )
+
+
+@override_settings(SEED_SAMPLE_CONTENT=True)  # the "Fire" DamageType is sample-gated (#2698)
+class RedirectVolatileObjectNonDamageEffectsTest(_VolatileEnemyBase):
+    """The pool's non-damage effects and the shared service's tier and spending rules (#4154).
+
+    Reuses the enemy-damage setup: a keg, a guardian, an ally PC and one enemy, all at one
+    spot. Each test swaps the keg's detonation pool for the consequences it needs.
+    """
+
+    def _use_pool(self, *consequences) -> None:
+        from actions.factories import ConsequencePoolEntryFactory, ConsequencePoolFactory
+
+        pool = ConsequencePoolFactory()
+        for consequence in consequences:
+            ConsequencePoolEntryFactory(pool=pool, consequence=consequence)
+        detonation = self.volatile_property.detonation
+        detonation.consequence_pool = pool
+        detonation.save(update_fields=["consequence_pool"])
+
+    def test_add_property_lands_on_the_room_not_on_enemy_or_pc(self) -> None:
+        from world.checks.constants import EffectTarget, EffectType
+        from world.checks.factories import ConsequenceEffectFactory, ConsequenceFactory
+        from world.mechanics.factories import PropertyFactory
+
+        scorched = PropertyFactory(name="Scorched ground")
+        consequence = ConsequenceFactory()
+        ConsequenceEffectFactory(
+            consequence=consequence,
+            effect_type=EffectType.ADD_PROPERTY,
+            target=EffectTarget.LOCATION,
+            property=scorched,
+        )
+        self._use_pool(consequence)
+
+        self._detonate_and_read([self.opponent])
+
+        holders = set(
+            ObjectProperty.objects.filter(property=scorched).values_list("object_id", flat=True)
+        )
+        self.assertEqual(holders, {self.room.pk}, "once, on the room, and nowhere else")
+
+    def test_sever_edge_cuts_the_path_at_the_spot(self) -> None:
+        from world.areas.positioning.services import connect_positions, edge_between
+        from world.checks.constants import EffectType
+        from world.checks.factories import ConsequenceEffectFactory, ConsequenceFactory
+
+        bridge = PositionFactory(room=self.room, name="bridge")
+        far_bank = PositionFactory(room=self.room, name="far bank")
+        connect_positions(bridge, far_bank)
+        consequence = ConsequenceFactory()
+        ConsequenceEffectFactory(
+            consequence=consequence,
+            effect_type=EffectType.SEVER_EDGE,
+            position_name="bridge",
+            position_name_b="far bank",
+        )
+        self._use_pool(consequence)
+
+        self._detonate_and_read([self.opponent])
+
+        self.assertIsNone(edge_between(bridge, far_bank))
+
+    def test_condition_goes_to_the_caught_enemy_only(self) -> None:
+        from world.checks.constants import EffectType
+        from world.checks.factories import ConsequenceEffectFactory, ConsequenceFactory
+        from world.conditions.factories import ConditionTemplateFactory
+        from world.conditions.services import has_condition
+
+        singed = ConditionTemplateFactory(name="Singed by the blast")
+        consequence = ConsequenceFactory()
+        ConsequenceEffectFactory(
+            consequence=consequence,
+            effect_type=EffectType.APPLY_CONDITION,
+            condition_template=singed,
+        )
+        self._use_pool(consequence)
+
+        self._detonate_and_read([self.opponent])
+
+        with self.subTest("the caught enemy has it"):
+            self.assertTrue(has_condition(self.opponent.objectdb, singed))
+        for label, bearer in (
+            ("the ally PC", self.ally),
+            ("the guardian", self.guardian),
+            ("the keg", self.keg),
+        ):
+            with self.subTest(f"{label} does not"):
+                self.assertFalse(has_condition(bearer, singed))
+
+    def test_tiered_detonation_fires_only_that_tiers_consequence(self) -> None:
+        from world.checks.constants import EffectType
+        from world.checks.factories import ConsequenceEffectFactory, ConsequenceFactory
+        from world.combat.services.detonation import detonate_volatile_object
+        from world.conditions.models import DamageType
+        from world.traits.factories import CheckOutcomeFactory
+
+        fire = DamageType.objects.get(name="Fire")
+        success = CheckOutcomeFactory(name="Detonation success", success_level=1)
+        great = CheckOutcomeFactory(name="Detonation great", success_level=2)
+        modest = ConsequenceFactory(outcome_tier=success, label="A modest blast")
+        huge = ConsequenceFactory(outcome_tier=great, label="A huge blast")
+        for consequence, amount in ((modest, 7), (huge, 30)):
+            ConsequenceEffectFactory(
+                consequence=consequence,
+                effect_type=EffectType.DEAL_DAMAGE,
+                damage_amount=amount,
+                damage_type=fire,
+            )
+        self._use_pool(modest, huge)
+
+        with patch("world.combat.interaction_services.broadcast_action_outcome") as mock_broadcast:
+            result = detonate_volatile_object(
+                self.encounter,
+                volatile_object_property(self.keg),
+                outcome_tier=success,
+                actor_label="Ash",
+            )
+
+        self.opponent.refresh_from_db()
+        narrations = [c.kwargs.get("narration", "") for c in mock_broadcast.call_args_list]
+        self.assertEqual(self.opponent.health, 93, "only the success tier's 7 damage")
+        self.assertEqual(result.consequence, modest)
+        self.assertEqual(
+            narrations, ["Ash sets off PowderKeg: 1 caught.", "A modest blast"], narrations
+        )
+
+    def test_spent_object_deactivates_challenges_aimed_at_it(self) -> None:
+        from world.combat.services.detonation import detonate_volatile_object
+        from world.mechanics.factories import ChallengeInstanceFactory
+        from world.mechanics.models import ChallengeInstance
+
+        aimed = ChallengeInstanceFactory(location=self.room, target_object=self.keg)
+        elsewhere = ChallengeInstanceFactory(location=self.room)
+
+        detonate_volatile_object(
+            self.encounter,
+            volatile_object_property(self.keg),
+            outcome_tier=None,
+            actor_label="Ash",
+        )
+
+        self.assertFalse(ChallengeInstance.objects.get(pk=aimed.pk).is_active)
+        self.assertTrue(ChallengeInstance.objects.get(pk=elsewhere.pk).is_active)
+        self.assertIsNone(volatile_object_property(self.keg), "the object is spent")
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)  # gates on #2698

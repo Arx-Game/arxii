@@ -13,13 +13,10 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from django.db import transaction
+
 from world.areas.positioning.services import position_of
-from world.checks.consequence_resolution import (
-    apply_pool_deterministically,
-    apply_pool_for_tier,
-    consequences_for_tier,
-    resolve_pool_consequences,
-)
+from world.checks.consequence_resolution import resolve_pool_consequences
 from world.checks.constants import EffectType
 from world.checks.types import ResolutionContext
 from world.combat.constants import CombatAllegiance, OpponentStatus
@@ -27,6 +24,8 @@ from world.combat.models import CombatEncounter, CombatOpponent
 from world.combat.types import OpponentDamageResult
 
 if TYPE_CHECKING:
+    from evennia.objects.models import ObjectDB
+
     from world.areas.positioning.models import Position
     from world.checks.models import Consequence
     from world.conditions.models import DamageType
@@ -75,6 +74,34 @@ def _damage_effects(consequences: list[Consequence]) -> list[tuple[int, DamageTy
     ]
 
 
+def _apply_non_damage_effects(
+    obj: ObjectDB,  # noqa: OBJECTDB_PARAM - the volatile object can be any object
+    consequences: list[Consequence],
+    caught: list[CombatOpponent],
+) -> None:
+    """Apply every non-damage effect: conditions to each caught enemy, the rest at the spot.
+
+    DEAL_DAMAGE is left to :func:`_damage_each_caught`, so the normal handler never hurts a
+    character at the spot. An APPLY_CONDITION effect lands on each caught enemy's objectdb
+    (never the object, a player character or an ally). Every other effect applies once with
+    the object as actor and target, so a LOCATION effect lands on its room and a
+    position-anchored one (SEVER_EDGE) starts from its spot.
+    """
+    from world.mechanics.effect_handlers import apply_effect  # noqa: PLC0415
+
+    spot_context = ResolutionContext(character=obj, target=obj)
+    for consequence in consequences:
+        for effect in consequence.effects.order_by("execution_order", "pk"):
+            if effect.effect_type == EffectType.DEAL_DAMAGE:
+                continue
+            if effect.effect_type != EffectType.APPLY_CONDITION:
+                apply_effect(effect, spot_context)
+                continue
+            for opponent in caught:
+                enemy = opponent.objectdb
+                apply_effect(effect, ResolutionContext(character=enemy, target=enemy))
+
+
 def _damage_each_caught(
     caught: list[CombatOpponent],
     consequences: list[Consequence],
@@ -116,8 +143,9 @@ def detonate_volatile_object(  # noqa: PLR0913 - keyword-only trigger options
     characters at the spot; this service applies them to each caught enemy through
     ``apply_damage_to_opponent`` instead (``pool_damage=True``), or skips them and takes
     each enemy's damage from ``cast_damage`` (``pool_damage=False``, the technique
-    trigger, where the cast supplies the damage). The consequences' other effects (cut a
-    path, add a property) apply once, against the object's own spot.
+    trigger, where the cast supplies the damage). A condition effect applies to each caught
+    enemy; the other effects (cut a path, add a property to the spot) apply once, against
+    the object's own spot. Effects, damage and spending the object share one transaction.
 
     The object is spent: its ``ObjectProperty`` row is deleted and any active
     ``ChallengeInstance`` aimed at it is deactivated. An object with no ``Position``
@@ -132,26 +160,17 @@ def detonate_volatile_object(  # noqa: PLR0913 - keyword-only trigger options
         return DetonationResult(caught=[], damage_results=[], consequence=None)
 
     caught = caught_by_detonation(encounter, position)
-    pool = obj_property.property.detonation.consequence_pool
+    # The pool is read once: the same list is applied, damaged from and narrated.
+    consequences = resolve_pool_consequences(obj_property.property.detonation.consequence_pool)
+    if outcome_tier is not None:
+        consequences = [c for c in consequences if c.outcome_tier_id == outcome_tier.pk]
 
-    # The object is both the acting and the target context, so a LOCATION effect lands on
-    # its room and a position-anchored effect starts from its spot.
-    context = ResolutionContext(character=obj, target=obj)
-    skip_damage = frozenset({EffectType.DEAL_DAMAGE})
-    if outcome_tier is None:
-        consequences = resolve_pool_consequences(pool)
-        apply_pool_deterministically(pool=pool, context=context, skip_effect_types=skip_damage)
-    else:
-        consequences = consequences_for_tier(pool, outcome_tier)
-        apply_pool_for_tier(
-            pool=pool, outcome_tier=outcome_tier, context=context, skip_effect_types=skip_damage
+    with transaction.atomic():
+        _apply_non_damage_effects(obj, consequences, caught)
+        damage_results = _damage_each_caught(
+            caught, consequences, pool_damage=pool_damage, cast_damage=cast_damage
         )
-
-    damage_results = _damage_each_caught(
-        caught, consequences, pool_damage=pool_damage, cast_damage=cast_damage
-    )
-
-    _spend(obj_property)
+        _spend(obj_property)
 
     broadcast_action_outcome(
         encounter=encounter,

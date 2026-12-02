@@ -171,17 +171,11 @@ def apply_pool_deterministically(
     return applied
 
 
-def consequences_for_tier(pool: ConsequencePool, outcome_tier: CheckOutcome) -> list[Consequence]:
-    """The Consequence rows in *pool* (parent included) authored at exactly *outcome_tier*."""
-    return [c for c in resolve_pool_consequences(pool) if c.outcome_tier_id == outcome_tier.pk]
-
-
 def apply_pool_for_tier(
     *,
     pool: ConsequencePool,
     outcome_tier: CheckOutcome,
     context: ResolutionContext,
-    skip_effect_types: frozenset[str] = frozenset(),
 ) -> list[AppliedEffect]:
     """Run only the Consequence rows in *pool* whose outcome_tier matches.
 
@@ -192,16 +186,15 @@ def apply_pool_for_tier(
     No weighted selection: every matching row fires, same deterministic-authorship
     semantics as apply_pool_deterministically, just tier-filtered first.
 
-    ``skip_effect_types``: forwarded to apply_all_effects() for every matching
-    Consequence, as apply_pool_deterministically does.
-
     Returns the flattened list of applied effects for caller introspection/audit.
     """
     from world.mechanics.effect_handlers import apply_all_effects  # noqa: PLC0415
 
+    consequences = resolve_pool_consequences(pool)
+    matching = [c for c in consequences if c.outcome_tier_id == outcome_tier.pk]
     applied: list[AppliedEffect] = []
-    for c in consequences_for_tier(pool, outcome_tier):
-        applied.extend(apply_all_effects(c, context, skip_effect_types=skip_effect_types))
+    for c in matching:
+        applied.extend(apply_all_effects(c, context))
     return applied
 
 
