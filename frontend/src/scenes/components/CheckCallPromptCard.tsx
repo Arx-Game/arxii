@@ -56,7 +56,7 @@ function CheckCallRow({ call, characterId }: { call: CheckCallTargetEntry; chara
       <p className="text-sm">
         <span className="font-medium">{call.caller_display_name}</span> calls for a check
       </p>
-      <CheckCard card={call.check_card}>
+      <CheckCard card={call.check_card} hideBareResults>
         <div className="flex gap-2">
           <Button
             size="sm"
