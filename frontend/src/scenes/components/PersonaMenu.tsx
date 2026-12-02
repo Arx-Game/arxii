@@ -94,6 +94,7 @@ import { WhisperReceiverPicker } from './WhisperReceiverPicker';
 import { TreatActionPanel } from '@/conditions/components/TreatActionPanel';
 import { GiveMissionDialog } from './GiveMissionDialog';
 import { RallyDialog } from './RallyDialog';
+import { showActionResultNotes } from './showActionResultNotes';
 import { useRally } from './useRally';
 import { refreshActionOutcome } from '@/scenes/actionOutcome';
 
@@ -332,7 +333,10 @@ export function PersonaMenu({
         initiator_persona: initiatorPersonaId ?? undefined,
       }),
     onError: (error: Error) => toast.error(error.message),
-    onSuccess: () => refreshActionOutcome(queryClient, sceneId, characterId),
+    onSuccess: (data) => {
+      showActionResultNotes(data.result);
+      refreshActionOutcome(queryClient, sceneId, characterId);
+    },
   });
 
   function handleLook() {

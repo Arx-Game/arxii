@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Swords, ChevronDown, ChevronUp, Sparkles } from 'lucide-react';
-import type { ActionResultData, AnimaRecoveryData } from '../actionTypes';
+import { Swords, ChevronDown, ChevronUp } from 'lucide-react';
+import type { ActionResultData } from '../actionTypes';
 import { getOutcomeTextColor } from '../lib/outcomeColor';
+import { ActionResultNotes } from './ActionResultNotes';
 import { ContainmentPanel } from './ContainmentPanel';
 
 interface Props {
@@ -16,34 +17,6 @@ function getOutcomeColor(outcome: string | null | undefined): string {
   if (lower.includes('fail') || lower.includes('disaster')) return 'border-l-red-500';
   if (lower.includes('partial') || lower.includes('mixed')) return 'border-l-yellow-500';
   return 'border-l-blue-500';
-}
-
-// ---------------------------------------------------------------------------
-// Anima Recovery Panel
-// ---------------------------------------------------------------------------
-
-function AnimaRecoveryPanel({ data }: { data: AnimaRecoveryData }) {
-  return (
-    <div
-      className="mt-2 flex items-center gap-2 rounded-md bg-indigo-950/40 px-3 py-2 text-sm"
-      data-testid="anima-recovery-panel"
-    >
-      <Sparkles className="h-4 w-4 shrink-0 text-indigo-400" />
-      <span className="text-indigo-300">
-        Recovered {data.recovered} anima
-        {data.patron_bonus ? (
-          <span className="text-indigo-200" data-testid="anima-patron-share">
-            {' '}
-            (+{data.patron_bonus} from {data.patron_name})
-          </span>
-        ) : null}
-        {data.soulfray_reduced > 0 && (
-          <span className="ml-2 text-emerald-400">· {data.soulfray_reduced} soulfray reduced</span>
-        )}
-        <span className="ml-2 text-muted-foreground">· Pool now {data.new_pool}</span>
-      </span>
-    </div>
-  );
 }
 
 // ---------------------------------------------------------------------------
@@ -76,22 +49,16 @@ export function ActionResult({ content, result }: Props) {
           </div>
 
           {techniqueInfo && (
-            <div className="mt-1 text-sm text-gray-400">
-              <span>{techniqueInfo.anima_spent} anima spent</span>
-              {techniqueInfo.soulfray_stage && (
-                <span className="ml-2 text-amber-400">
-                  Soulfray: {techniqueInfo.soulfray_stage}
-                </span>
-              )}
-              {techniqueInfo.mishap_label && (
-                <span className="ml-2 text-red-400">Mishap: {techniqueInfo.mishap_label}</span>
-              )}
+            <div className="mt-1 text-sm text-muted-foreground">
+              {techniqueInfo.anima_spent} anima spent
             </div>
           )}
 
-          <ContainmentPanel technique={techniqueInfo} />
+          <div className="mt-1">
+            <ActionResultNotes technique={techniqueInfo} animaRecovery={result.anima_recovery} />
+          </div>
 
-          {result.anima_recovery && <AnimaRecoveryPanel data={result.anima_recovery} />}
+          <ContainmentPanel technique={techniqueInfo} />
 
           <button
             className="mt-1 flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"

@@ -26,7 +26,9 @@ import { SurroundingsLines } from '@/magic/components/SurroundingsLines';
 import { surroundingsForPick } from '@/magic/surroundingsForPick';
 import { CastResonancePicker } from '@/magic/components/CastResonancePicker';
 import { GiftCallUpRow } from './GiftCallUpRow';
+import { ActionResultNotes } from './ActionResultNotes';
 import { CastPowerRows, ContainmentPanel } from './ContainmentPanel';
+import { showActionResultNotes } from './showActionResultNotes';
 import {
   CastFocusLines,
   CastKindledLine,
@@ -360,6 +362,7 @@ export function ActionPanel({ sceneId }: Props) {
       }
       invalidateActionOutcomeQueries();
       toastDispositionMessage(data);
+      showActionResultNotes(data.result);
       setOpen(false);
       setTargetingAction(null);
       setStrainByAction({});
@@ -894,6 +897,7 @@ export function ActionPanel({ sceneId }: Props) {
                         total={castLedgerResult.result.technique_result?.power_total}
                         testId="cast-power"
                       />
+                      <ActionResultNotes technique={castLedgerResult.result.technique_result} />
                       <ContainmentPanel
                         technique={castLedgerResult.result.technique_result}
                         showPower={false}
