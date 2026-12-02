@@ -9,7 +9,7 @@ oil offers her "Set off the oil" as her action for the round.
 Expected values are written from the spec, never read back from the code: the oil's pool
 authors one Success-tier consequence that deals 15 fire damage, so the hunter (100 health)
 drops to 85; only enemy-allegiance opponents are ever caught, so Wren and the hired hand take
-nothing; the room is told "<persona> sets off Spilled lamp oil: 1 caught."; the oil is spent
+nothing; the room is told "<persona> sets off Spilled lamp oil: 1 enemy caught."; the oil is spent
 once it goes off; a failed check sets nothing off.
 """
 
@@ -281,7 +281,7 @@ class SettingOffTheOil(_OilOnTheLanding):
         with self.subTest("the oil is spent"):
             self.assertIsNone(volatile_object_property(self.oil))
         with self.subTest("the room is told who set it off and how many were caught"):
-            line = f"{self.persona_of(self.ysmay)} sets off Spilled lamp oil: 1 caught."
+            line = f"{self.persona_of(self.ysmay)} sets off Spilled lamp oil: 1 enemy caught."
             self.assertShownRow(self.wren, line)
             self.assertShownRow(self.wren, "The landing is ablaze")
 
@@ -397,7 +397,7 @@ class SettingOffTheOil(_OilOnTheLanding):
         self.assertEqual(self.health_of(self.hunter), 100)
         self.assertIsNone(volatile_object_property(self.oil), "the oil still goes up")
         self.assertShownRow(
-            self.wren, f"{self.persona_of(self.ysmay)} sets off Spilled lamp oil: 0 caught."
+            self.wren, f"{self.persona_of(self.ysmay)} sets off Spilled lamp oil: 0 enemies caught."
         )
 
 
@@ -417,7 +417,7 @@ class SettingOffTheOilByTyping(_OilOnTheLanding):
         self.assertIn("Could not find 'moon'", self.telnet(self.ysmay, "setoff moon"))
         place_in_position(self.ysmay, self.street)
         self.assertIn(
-            "You have no way to set off Spilled lamp oil.",
+            "No available action sets off Spilled lamp oil.",
             self.telnet(self.ysmay, "setoff Spilled lamp oil"),
         )
 
@@ -533,7 +533,10 @@ class CastingAtTheOil(_FireballAtTheOil):
         with self.subTest("the oil is spent"):
             self.assertIsNone(volatile_object_property(self.oil))
         with self.subTest("the room hears whose cast set it off, and the pool's line"):
-            line = f"{self.persona_of(self.ysmay)}'s Fireball sets off Spilled lamp oil: 1 caught."
+            line = (
+                f"{self.persona_of(self.ysmay)} sets off Spilled lamp oil with Fireball: "
+                "1 enemy caught."
+            )
             self.assertShownRow(self.wren, line)
             self.assertShownRow(self.wren, "The landing is ablaze")
 
@@ -576,7 +579,9 @@ class CastingAtTheOil(_FireballAtTheOil):
             self.cast(self.fireball, volatile_object_target_id=self.plain_crate.pk)
 
         self.assertEqual(refused.exception.code, ActionDispatchError.VOLATILE_TARGET_INVALID)
-        self.assertEqual(refused.exception.user_message, "That technique cannot set that off.")
+        self.assertEqual(
+            refused.exception.user_message, "Fireball cannot be used to set off Plain crate."
+        )
         self.assertFalse(CombatRoundAction.objects.filter(participant=self.ysmay_in_fight))
 
     def test_cast_at_object_in_another_room_refused(self) -> None:
@@ -588,14 +593,19 @@ class CastingAtTheOil(_FireballAtTheOil):
             self.cast(self.fireball, volatile_object_target_id=barrel.pk)
 
         self.assertEqual(refused.exception.code, ActionDispatchError.VOLATILE_TARGET_INVALID)
-        self.assertEqual(refused.exception.user_message, "That technique cannot set that off.")
+        self.assertEqual(
+            refused.exception.user_message, "Fireball cannot be used to set off Barrel."
+        )
 
     def test_a_technique_with_no_capability_for_it_is_refused(self) -> None:
         with self.assertRaises(ActionDispatchError) as refused:
             self.cast_at_the_oil(self.sparkle)
 
         self.assertEqual(refused.exception.code, ActionDispatchError.VOLATILE_TARGET_INVALID)
-        self.assertEqual(refused.exception.user_message, "That technique cannot set that off.")
+        self.assertEqual(
+            refused.exception.user_message,
+            "Sparkle cannot be used to set off Spilled lamp oil.",
+        )
         self.assertIsNotNone(volatile_object_property(self.oil))
 
     def test_an_object_and_an_opponent_together_are_refused(self) -> None:
@@ -609,7 +619,7 @@ class CastingAtTheOil(_FireballAtTheOil):
         self.assertEqual(refused.exception.code, ActionDispatchError.VOLATILE_TARGET_CONFLICT)
         self.assertEqual(
             refused.exception.user_message,
-            "Choose an opponent or an object to set off, not both.",
+            "Pick one: an opponent, or an object to set off.",
         )
 
     def test_a_second_cast_at_oil_already_spent_this_round_resolves_with_no_target(self) -> None:
@@ -1236,7 +1246,7 @@ class ObjectActionsNeedReach(_OilOnTheLanding):
 
         told = self.telnet(self.ysmay, "setoff loose plank")
 
-        self.assertIn("You have no way to set off loose plank.", told)
+        self.assertIn("No available action sets off loose plank.", told)
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)
@@ -1403,8 +1413,8 @@ class CastingAtTheOilMore(_FireballAtTheOil):
         self.resolve_succeeding()
 
         self.assertEqual(self.health_of(self.hunter), 100 - 30)
-        self.assertShownRow(self.wren, "Spilled lamp oil goes up: 1 caught.")
-        attributed = f"{self.persona_of(self.ysmay)}'s Fireball sets off"
+        self.assertShownRow(self.wren, "Spilled lamp oil goes up: 1 enemy caught.")
+        attributed = f"{self.persona_of(self.ysmay)} sets off"
         self.assertFalse([r for r in self.mailbox(self.wren).rows if attributed in r])
 
     def test_amplify_multiplies_the_cast_before_each_enemys_soak(self) -> None:
@@ -1465,7 +1475,9 @@ class CastingAtTheOilMore(_FireballAtTheOil):
         with self.assertRaises(ActionDispatchError) as refused:
             self.cast(self.fireball, volatile_object_target_id=float("inf"))
 
-        self.assertEqual(refused.exception.user_message, "That technique cannot set that off.")
+        self.assertEqual(
+            refused.exception.user_message, "That technique cannot be used to set that off."
+        )
         self.assertFalse(CombatRoundAction.objects.filter(participant=self.ysmay_in_fight))
 
 
@@ -1495,4 +1507,4 @@ class CastingAtTheOilByTypingMore(_FireballAtTheOil):
 
         told = self.telnet(self.ysmay, "setoff spilled lamp oil")
 
-        self.assertIn("You have no way to set off spilled lamp oil.", told)
+        self.assertIn("No available action sets off spilled lamp oil.", told)

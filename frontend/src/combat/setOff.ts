@@ -17,6 +17,11 @@ export function setOffLabel(objectName: string): string {
   return `Set off ${objectName}`;
 }
 
+/** What a failed set-off says when the server gave no reason of its own. */
+export function setOffFailureLine(objectName: string): string {
+  return `Could not send the set-off for ${objectName}.`;
+}
+
 /** The second line of a "Set off" row: the enemies at the object's spot, or that none is. */
 export function setOffDetail(positionName: string | null, caughtNames: string[]): string {
   if (positionName === null) return '';

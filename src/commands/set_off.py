@@ -50,11 +50,11 @@ class CmdSetOff(DispatchCommand):
         if wanted:
             offered = [a for a in offered if a.display_name.lower() == wanted]
         if not offered:
-            msg = f"You have no way to set off {typed}."
+            msg = f"No available action sets off {typed}."
             raise CommandError(msg)
         if len(offered) > 1:
             options = ", ".join(sorted(a.display_name for a in offered))
-            msg = f"Several things you can do to {typed}: {options}. {_USAGE}"
+            msg = f"Available actions for {typed}: {options}. {_USAGE}"
             raise CommandError(msg)
         return offered[0].ref
 

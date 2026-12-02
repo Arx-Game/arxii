@@ -97,7 +97,7 @@ _Avoid_: explosive, detonatable (prefer "volatile" as the canonical adjective), 
 **Set off** (#4154):
 The player-facing word for detonating a volatile object: the label on the combat screen's
 "Set off" rows, the telnet `setoff` command and the room line "<persona> sets off
-<object>: <n> caught." (or "<object> goes up: <n> caught." to a viewer the caster is
+<object>: <n> enemy caught." (or "<object> goes up: <n> enemies caught." to a viewer the caster is
 concealed from). In code and in the glossary's other entries the same act is
 "detonate" (`detonate_volatile_object`, `PropertyDetonation`).
 _Avoid_: blow up, ignite, trigger (in player copy)

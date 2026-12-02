@@ -20,11 +20,16 @@ class DeclarationRefusedError(ValueError):
     ``code`` is an ``ActionDispatchError`` code; the web dispatch turns it into a 400
     with that code's fixed message. It stays a ``ValueError`` so callers that already
     catch one keep working.
+
+    ``user_message`` is an optional player-safe line the raiser composed from names it
+    knows (a technique, an object); the web dispatch shows it instead of the code's fixed
+    message.
     """
 
-    def __init__(self, msg: str, *, code: str) -> None:
+    def __init__(self, msg: str, *, code: str, user_message: str | None = None) -> None:
         super().__init__(msg)
         self.code = code
+        self.user_message = user_message
 
 
 def _validate_no_pending_sustained(

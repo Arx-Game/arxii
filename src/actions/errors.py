@@ -77,15 +77,20 @@ class ActionDispatchError(Exception):
         CAST_INTO_STRIKE: "That technique enchants a Strike: pick Strike, then enchant with it.",
         RESONANCE_NOT_ON_GIFT_THREAD: ResonanceNotOnGiftThread.user_message,
         RESONANCE_NOT_FOUND: "Resonance not found.",
-        VOLATILE_TARGET_INVALID: "That technique cannot set that off.",
-        VOLATILE_TARGET_CONFLICT: "Choose an opponent or an object to set off, not both.",
+        VOLATILE_TARGET_INVALID: "That technique cannot be used to set that off.",
+        VOLATILE_TARGET_CONFLICT: "Pick one: an opponent, or an object to set off.",
     }
     _FALLBACK = "That action could not be completed."
 
-    def __init__(self, code: str) -> None:
+    def __init__(self, code: str, *, user_message: str | None = None) -> None:
+        """*user_message* is a player-safe line the raiser composed from names it knows
+        (a technique, an object); without one the code's fixed line is used."""
         super().__init__(code)
         self.code = code
+        self._user_message = user_message
 
     @property
     def user_message(self) -> str:
+        if self._user_message is not None:
+            return self._user_message
         return self._SAFE_MESSAGES.get(self.code, self._FALLBACK)

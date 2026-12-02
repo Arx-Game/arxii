@@ -9760,8 +9760,8 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
     `_redirect_away`.
   - **Setting off a volatile object (#4154, ADR-4154-A):**
     `world/combat/services/detonation.py` — `detonate_volatile_object(encounter,
-    obj_property, *, outcome_tier, actor_label, setter_sheet=None, from_redirect=False,
-    pool_damage=True, cast_damage=None, audience=None) -> DetonationResult` is the one
+    obj_property, *, outcome_tier, actor_label, with_technique=None, setter_sheet=None,
+    from_redirect=False, pool_damage=True, cast_damage=None, audience=None) -> DetonationResult` is the one
     detonation for the guardian redirect, a capability attempt and a technique cast.
     `outcome_tier=None` fires every pool consequence (the redirect); a tier keeps the pool
     tier it lands on (`clamp_tier_to_pool`). `setter_sheet` is the damage source and, by its
@@ -9771,7 +9771,7 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
     SEVER_EDGE, CONNECT_EDGE, LEGEND_AWARD, or a LOCATION target) applies once at the
     object's spot; every other effect lands on each caught enemy; the object's `ObjectProperty` is
     deleted and active `ChallengeInstance` rows aimed at it are deactivated, in one
-    transaction; one room line, "<persona> sets off <object>: <n> caught."
+    transaction; one room line, "<persona> sets off <object>: <n> enemies caught."
     `caught_by_detonation(encounter, position)` / `caught_by_detonation_at(encounter,
     positions)` — ACTIVE ENEMY-allegiance opponents at a spot (the batch form is one query).
     `fight_available_actions(participant, location)` — the fight's action list (no TECHNIQUE
@@ -9795,7 +9795,8 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
     `_maybe_apply_spectacle_for_blast` (`techniques/spectacle.py`) gives the blast the
     devastating-action test. `finds_no_one_in_reach` fizzles a cast at an object whose spot
     left reach. New `ActionDispatchError` codes `VOLATILE_TARGET_INVALID` and
-    `VOLATILE_TARGET_CONFLICT`.
+    `VOLATILE_TARGET_CONFLICT`; `ActionDispatchError(code, user_message=...)` carries a line the
+    raiser composed from names it knows (the refused technique and object).
   - `apply_interpose_outcome(pre_payload, result, *, interposer_sheet)` — SUCCESS zeroes payload,
     PARTIAL stops the interposer's "Interpose: partial protection" share (base 50, so the amount
     halves by default), FAILURE is a no-op

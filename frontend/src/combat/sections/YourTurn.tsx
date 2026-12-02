@@ -64,6 +64,7 @@ import {
   isSetOffBackend,
   setOffActions,
   setOffDetail,
+  setOffFailureLine,
   setOffLabel,
   volatileObjectById,
 } from '../setOff';
@@ -2944,13 +2945,13 @@ export function YourTurn({
     }
   }
 
-  async function handleSetOff(action: PlayerAction) {
+  async function handleSetOff(action: PlayerAction, objectName: string) {
     setSetOffError(null);
     try {
       // The action's own ref goes back unchanged; the server knows what it is.
       const result = await dispatchAction({ ref: action.ref, kwargs: {} });
       if (isDispatchFailure(result)) {
-        setSetOffError(result.message ?? 'Failed to set it off.');
+        setSetOffError(result.message ?? setOffFailureLine(objectName));
         return;
       }
       queryClient
@@ -2960,7 +2961,7 @@ export function YourTurn({
         .invalidateQueries({ queryKey: combatKeys.encounter(encounterId) })
         .catch(() => {});
     } catch (err) {
-      setSetOffError(err instanceof Error ? err.message : 'Failed to set it off.');
+      setSetOffError(err instanceof Error ? err.message : setOffFailureLine(objectName));
     }
   }
 
@@ -3026,7 +3027,7 @@ export function YourTurn({
       disabled: isLocked || !isDeclaringPhase || dispatchPending || !action.prerequisite_met,
       title: action.prerequisite_reasons.length > 0 ? action.prerequisite_reasons.join('; ') : '',
       onSelect: () => {
-        handleSetOff(action).catch(() => {});
+        handleSetOff(action, object.name).catch(() => {});
       },
     };
   });

@@ -1652,7 +1652,8 @@ refused (`VOLATILE_TARGET_CONFLICT`).
   (`TechniqueCapabilityGrant`) with an `Application` on the object's property
   (`techniques_that_set_off`), and the technique's reach covers the object's spot.
   An object out of reach refuses with `TARGET_OUT_OF_REACH`; every other failure refuses
-  with `VOLATILE_TARGET_INVALID`. A capability the character gets from a trait or condition is not the
+  with `VOLATILE_TARGET_INVALID`, whose line names them: "<technique> cannot be used to set
+  off <object>." A capability the character gets from a trait or condition is not the
   technique's, and sets the object off by its own door. The focused pull checks the object
   the same way before the pull is committed.
 - **Where it is stored** - `CombatRoundAction.volatile_object_target` (nullable FK to
@@ -1677,9 +1678,9 @@ refused (`VOLATILE_TARGET_CONFLICT`).
   object and the weapon part is never part of a set-off. The pool's tier is picked by the
   cast's outcome and its DEAL_DAMAGE effects are skipped. A failed cast pays its cost,
   posts its ordinary failure line and sets nothing off.
-- **Report** - The room line reads "<persona>'s <technique> sets off <object>: <n>
-  caught."; a viewer the cast's concealment hides the caster from reads "<object> goes up:
-  <n> caught." The resolver returns the damage results, so spectacle counts the blast like any
+- **Report** - The room line reads "<persona> sets off <object> with <technique>: <n>
+  enemies caught." ("1 enemy caught." for one); a viewer the cast's concealment hides the
+  caster from reads "<object> goes up: <n> enemies caught." The resolver returns the damage results, so spectacle counts the blast like any
   cast's damage.
 - **Declaring** - The web action list carries `PlayerAction.volatile_object_options`
   (`VolatileCastTarget`: object id and name, spot id and name; built by

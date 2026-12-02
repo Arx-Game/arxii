@@ -675,7 +675,7 @@ class CombatRoundContext(RoundContext):
             )
         except DeclarationRefusedError as exc:
             # A refusal the player can meet comes back as a 400 with its reason (#4796).
-            raise ActionDispatchError(exc.code) from exc
+            raise ActionDispatchError(exc.code, user_message=exc.user_message) from exc
 
         # #3771: a pull the cast's own door paid before this declaration is tested now that
         # the declaration is accepted. A client cannot send the instance the check asks for.
@@ -722,7 +722,7 @@ class CombatRoundContext(RoundContext):
             if volatile_target is not None:
                 refuse_unsettable_volatile_target(participant, technique, volatile_target)
         except DeclarationRefusedError as exc:
-            raise ActionDispatchError(exc.code) from exc
+            raise ActionDispatchError(exc.code, user_message=exc.user_message) from exc
         self._commit_focused_pull(participant, technique, kwargs)
 
     def _resolve_aoe_opponents(

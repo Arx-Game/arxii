@@ -835,7 +835,10 @@ class CmdDeclareTechnique(_CombatCommandMixin, DispatchCommand):
         found = self.caller.search(self._target_name, location=self.caller.location, quiet=True)
         volatile = [obj for obj in found if volatile_object_property(obj) is not None]
         if len(volatile) > 1:
-            msg = f"More than one object named '{self._target_name}' — be more specific."
+            msg = (
+                f"More than one object is named {self._target_name}. "
+                "Type more of the name to pick one."
+            )
             raise CommandError(msg)
         return volatile[0].pk if volatile else None
 

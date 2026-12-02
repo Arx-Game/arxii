@@ -122,7 +122,7 @@ class ApplicationRowForm(forms.Form):
         empty_label="No default challenge",
         label="Default challenge",
         help_text=(
-            "Effects authored on this challenge's own success also apply when the object "
+            "Effects written for this challenge's success also apply when the object "
             "is set off, on top of the detonation pool."
         ),
     )

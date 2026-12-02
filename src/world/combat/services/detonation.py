@@ -59,7 +59,16 @@ ALREADY_GONE_LINE = "{object} has already gone up."
 #: What a setter is told privately when they can no longer reach the object (#4154).
 OUT_OF_REACH_LINE = "{object} is out of reach."
 #: The blast line a lower concealment tier reads: the event, never who caused it (#4154).
-UNATTRIBUTED_LINE = "{object} goes up: {n} caught."
+UNATTRIBUTED_LINE = "{object} goes up: {caught}."
+#: The blast line when a person set it off by hand (#4154).
+ATTRIBUTED_LINE = "{persona} sets off {object}: {caught}."
+#: The blast line when a person set it off with a technique (#4154).
+ATTRIBUTED_TECHNIQUE_LINE = "{persona} sets off {object} with {technique}: {caught}."
+
+
+def _caught_phrase(n: int) -> str:
+    """ "1 enemy caught" or "2 enemies caught": the count the blast lines end on."""
+    return f"{n} {'enemy' if n == 1 else 'enemies'} caught"
 
 
 @dataclass(frozen=True)
@@ -361,10 +370,18 @@ def refuse_unsettable_volatile_target(
     from world.combat.services.declarations.declaration_validation import (  # noqa: PLC0415
         DeclarationRefusedError,
     )
+    from world.magic.services.technique_personalization import (  # noqa: PLC0415
+        technique_display_name,
+    )
     from world.mechanics.services import volatile_object_property  # noqa: PLC0415
 
     invalid_msg = "That technique cannot set that object off."
-    invalid = DeclarationRefusedError(invalid_msg, code=ActionDispatchError.VOLATILE_TARGET_INVALID)
+    technique_name = technique_display_name(participant.character_sheet.character, technique)
+    invalid = DeclarationRefusedError(
+        invalid_msg,
+        code=ActionDispatchError.VOLATILE_TARGET_INVALID,
+        user_message=f"{technique_name} cannot be used to set off {obj.db_key}.",
+    )
     if obj.db_location_id != participant.encounter.room_id:
         raise invalid
     obj_property = volatile_object_property(obj)
@@ -580,6 +597,7 @@ def detonate_volatile_object(  # noqa: PLR0913 - keyword-only trigger options
     *,
     outcome_tier: CheckOutcome | None,
     actor_label: str,
+    with_technique: str | None = None,
     setter_sheet: CharacterSheet | None = None,
     from_redirect: bool = False,
     pool_damage: bool = True,
@@ -597,6 +615,9 @@ def detonate_volatile_object(  # noqa: PLR0913 - keyword-only trigger options
     trigger, where the cast supplies the damage). The other effects are routed by their own
     target (:func:`_apply_non_damage_effects`). Effects, damage and spending the object
     share one transaction.
+
+    *actor_label* is the persona who set it off; *with_technique* names the technique they
+    used, when they used one, and the room line says so.
 
     *setter_sheet* is who set it off: the damage is credited to them, they are the effects'
     source and a legend award's participant. *from_redirect* is the guardian redirect: its
@@ -638,13 +659,25 @@ def detonate_volatile_object(  # noqa: PLR0913 - keyword-only trigger options
         )
         _spend(obj_property)
 
+    caught_phrase = _caught_phrase(len(caught))
+    if with_technique is None:
+        narration = ATTRIBUTED_LINE.format(
+            persona=actor_label, object=obj.db_key, caught=caught_phrase
+        )
+    else:
+        narration = ATTRIBUTED_TECHNIQUE_LINE.format(
+            persona=actor_label,
+            object=obj.db_key,
+            technique=with_technique,
+            caught=caught_phrase,
+        )
     # Posted inside the round's own transaction, like every round outcome line (#4091
     # ordering): a round that rolls back would leave this line behind, as it would theirs.
     broadcast_action_outcome(
         encounter=encounter,
-        narration=f"{actor_label} sets off {obj.db_key}: {len(caught)} caught.",
+        narration=narration,
         audience=audience,
-        unattributed_narration=UNATTRIBUTED_LINE.format(object=obj.db_key, n=len(caught)),
+        unattributed_narration=UNATTRIBUTED_LINE.format(object=obj.db_key, caught=caught_phrase),
     )
     for consequence in consequences:
         if consequence.label:

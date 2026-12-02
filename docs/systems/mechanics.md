@@ -666,7 +666,7 @@ conjured barrier, keeps them). Declaring an object action in a READY-pace fight 
 
 - **One service for every trigger** - `world.combat.services.detonation.
   detonate_volatile_object(encounter, obj_property, *, outcome_tier, actor_label,
-  setter_sheet=None, from_redirect=False, pool_damage=True, cast_damage=None,
+  with_technique=None, setter_sheet=None, from_redirect=False, pool_damage=True, cast_damage=None,
   audience=None) -> DetonationResult` is the only detonation. The guardian redirect, a
   capability attempt and a technique cast all call it. `setter_sheet` is the character who
   set it off: the source of each enemy's damage and, through their active persona, a legend
@@ -692,9 +692,11 @@ conjured barrier, keeps them). Declaring an object action in a READY-pace fight 
   target. A skipped effect is logged.
   Effects, damage and spending the object share one transaction. The object is spent:
   its `ObjectProperty` is deleted and every active `ChallengeInstance` aimed at it is
-  deactivated. The room gets one line, "<persona> sets off <object>: <n> caught.", then
-  each fired consequence's label. A viewer the cast's concealment hides the caster from
-  (`audience`) reads "<object> goes up: <n> caught." instead.
+  deactivated. The room gets one line, "<persona> sets off <object>: <n> enemy caught." (or
+  "<persona> sets off <object> with <technique>: <n> enemies caught." when `with_technique`
+  names the technique; the noun is "enemy" for one and "enemies" otherwise), then each fired
+  consequence's label. A viewer the cast's concealment hides the caster from (`audience`)
+  reads "<object> goes up: <n> enemies caught." instead.
 - **The setter is told why nothing went off** - `tell_setter` sends the setter, on commit,
   "<object> has already gone up." when another setter got there first, and "<object> is
   out of reach." when the object's spot left reach before the round resolved.

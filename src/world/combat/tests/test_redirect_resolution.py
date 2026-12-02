@@ -383,7 +383,7 @@ class RedirectVolatileObjectEnemyDamageTest(_VolatileEnemyBase):
         self.assertEqual(self.opponent.health, 85)
         self.assertEqual(second.health, 85)
         persona_name = Persona.objects.get(character_sheet=self.guardian_sheet).name
-        self.assertIn(f"{persona_name} sets off PowderKeg: 2 caught.", narrations)
+        self.assertIn(f"{persona_name} sets off PowderKeg: 2 enemies caught.", narrations)
         self.assertFalse(
             [n for n in narrations if "caught in the blast" in n],
             f"no per-enemy damage lines; broadcasts={narrations}",

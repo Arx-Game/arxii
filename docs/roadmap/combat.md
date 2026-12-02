@@ -96,7 +96,7 @@ outcome** (a closed issue or a "SHIPPED" line is not proof). See the ledger's go
   fires, each DEAL_DAMAGE through `apply_damage_to_opponent` per caught enemy, and the
   other effects apply once against the object's spot. Then the triggering `ObjectProperty`
   is deleted (one-shot) and the room gets one line, "<persona> sets off <object>: <n>
-  caught."
+  enemies caught."
   Journey-proven end-to-end (`world/combat/tests/test_redirect_resolution.py`,
   `actions/tests/test_combat_maneuvers.py::InterposeRedirectDispatchSeamTest` —
   the last one drives the real `InterposeAction.run()` seam, not just the service
