@@ -391,11 +391,16 @@ class RollingAtTheTable(JourneyCase):
     def test_a_signature_working_is_hers_alone(self) -> None:
         # A check synthesized for one character resolves for her and for nobody else,
         # and a GM's call never reaches it.
-        CheckTypeFactory(name="Ysmay's Signature Working", owner_sheet=self.ysmay.sheet_data)
+        working = CheckTypeFactory(
+            name="Ysmay's Signature Working", owner_sheet=self.ysmay.sheet_data
+        )
         CheckTypeFactory(name="Hobb's Signature Working", owner_sheet=self.hobb.sheet_data)
         with ROLL_WELL:
             told = self.telnet(self.ysmay, "check Ysmay's Signature Working at normal")
-        self.assertIn("[Ysmay's Signature Working", told)
+        # The line is the one every reader of the roll sees, so it names the working by its
+        # category (``public_name``), never by the name made for her.
+        self.assertIn(f"[{working.category.name}", told)
+        self.assertNotIn("Signature Working", told)
         self.assertIn("] Ysmay: ", told)
         self.assertIn(
             "No such check -- try `check find <term>`.",
