@@ -223,9 +223,11 @@ class UpgradeNeedsItsRequiredPerkTests(ThreadPerkJourneyCase):
         self.assertFalse(refused.success)
         self.assertEqual(refused.message, "Requires <perk one>.")
 
-        self.assertTrue(self.buy_on_web(self.perk_one).success)
+        self.assertTrue(self.buy_on_web(self.perk_one, custom_name="<her name>").success)
         self.assertTrue(self.read_list()["available"])
         again = {row["perk_id"]: row for row in self.read_list()["available"]}
+        # Once she holds the required perk, the row names it as she named it.
+        self.assertEqual(again[self.upgrade.pk]["requires_name"], "<her name>")
         self.assertTrue(again[self.upgrade.pk]["requires_held"])
         self.assertTrue(again[self.upgrade.pk]["can_buy"])
         self.assertTrue(self.buy_on_web(self.upgrade).success)

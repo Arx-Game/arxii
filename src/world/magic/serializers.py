@@ -4983,7 +4983,10 @@ class AvailableThreadPerkSerializer(serializers.Serializer):
         return _perk_tag(row.perk.affinity)
 
     def get_requires_name(self, row) -> str:
-        return row.requires.name if row.requires is not None else ""
+        """The required perk under the name its holder reads: hers when held, else staff's."""
+        if row.requires is None:
+            return ""
+        return self.context["held_names"].get(row.requires.pk, row.requires.name)
 
     def get_refunded_custom_name(self, row) -> str:
         return self.context["refunded_text"].get(row.perk.pk, ("", ""))[0]
@@ -5013,8 +5016,11 @@ class ThreadPerkListSerializer(serializers.Serializer):
 
     @extend_schema_field(AvailableThreadPerkSerializer(many=True))
     def get_available(self, listing) -> list[dict[str, object]]:
+        held_names = {state.holding.perk_id: state.display_name for state in listing.owned}
         return AvailableThreadPerkSerializer(
-            listing.available, many=True, context={"refunded_text": listing.refunded_text}
+            listing.available,
+            many=True,
+            context={"refunded_text": listing.refunded_text, "held_names": held_names},
         ).data
 
 
