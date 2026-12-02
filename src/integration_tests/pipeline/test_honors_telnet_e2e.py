@@ -35,6 +35,7 @@ from django.utils import timezone
 
 from commands.account.sheet import CmdSheet
 from commands.ritual import CmdRitual
+from evennia_extensions.factories import AccountFactory
 from world.achievements.models import PersonaTitle
 from world.battles import conclusion_hooks
 from world.battles.conclusion_hooks import (
@@ -71,6 +72,7 @@ from world.stories.factories import (
     StakeOutcomeFactory,
 )
 from world.stories.models import StakeContractActivation
+from world.stories.tests.played_by import play_as
 from world.vitals.constants import CharacterLifeState
 from world.vitals.factories import CharacterVitalsFactory
 
@@ -272,11 +274,13 @@ class RiteOfHonorsJourneyE2ETest(TestCase):
         title = PersonaTitle.objects.get(persona=honoree_persona, legend_entry=deed)
         assert title.display_name == deed.title
 
+        honoree_account = AccountFactory()
+        play_as(honoree_account, honoree_sheet, select=True)
         honoree_caller = MagicMock()
         honoree_caller.is_staff = False
-        honoree_caller.puppet = honoree_sheet.character
         titles_cmd = CmdSheet()
         titles_cmd.caller = honoree_caller
+        titles_cmd.account = honoree_account
         titles_cmd.args = ""
         titles_cmd.switches = ["titles"]
         titles_cmd.func()
