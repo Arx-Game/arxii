@@ -958,7 +958,10 @@ def _resolve_scene_declarations(scene_round: SceneRound) -> None:
             character=decl.participant.character_sheet.character,
             challenge_instance=decl.challenge_instance,
             approach=decl.challenge_approach,
-            actor_label=persona_names[decl.participant.character_sheet_id],
+            actor_label=persona_names.get(
+                decl.participant.character_sheet_id,
+                decl.participant.character_sheet.character.key,
+            ),
         )
         for decl in declarations
     ]
