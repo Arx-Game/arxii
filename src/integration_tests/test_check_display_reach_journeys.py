@@ -93,6 +93,49 @@ class StandoffTermsThatWinReadBeforeTheEnding(standoff_base.StandoffEndingBase):
 
 
 @tag("regression")
+class AFightRollIsSeenWhereTheFightIsHeld(_Wheels):
+    """Kell fights at the Arena while standing at the Gate; Hobb watches from the Arena."""
+
+    def test_the_wheel_reaches_the_room_the_fights_row_reaches(self) -> None:
+        """Regression for #5373. The wheel went to the roller's own room, the row to the
+        fight's."""
+        from django.contrib.contenttypes.models import ContentType
+
+        from world.combat.factories import CombatEncounterFactory
+        from world.combat.models import CombatEncounter
+        from world.mechanics.constants import EngagementType
+        from world.mechanics.factories import CharacterEngagementFactory
+
+        CheckSystemSetupFactory.create()
+        ResultChart.clear_cache()
+        self.addCleanup(ResultChart.clear_cache)
+        arena = self.make_room("The Arena")
+        gate = self.make_room("The Gate")
+        kell = self.make_player("Kell", room=gate)
+        hobb = self.make_player("Hobb", room=arena)
+        self.watch(kell, hobb)
+        encounter = CombatEncounterFactory(room=arena)
+        CharacterEngagementFactory(
+            character=kell.sheet_data,
+            engagement_type=EngagementType.COMBAT,
+            source_content_type=ContentType.objects.get_for_model(CombatEncounter),
+            source_id=encounter.pk,
+        )
+        failure = CheckOutcome.objects.get(name="Failure")
+        deadly = ConsequenceFactory(outcome_tier=failure, label="<Fall>", character_loss=True)
+        check = CheckTypeFactory(name="<Nerve>")
+        pending = select_consequence_from_result(
+            kell, make_check_result(-1, check_type=check), [deadly]
+        )
+
+        with self.captureOnCommitCallbacks(execute=True):
+            announce_pool_roll(kell.sheet_data, check, ConsequencePoolFactory(), pending)
+
+        (wheel,) = self.wheels_sent_to(hobb)
+        self.assertEqual(wheel["roller_name"], "Kell")
+
+
+@tag("regression")
 class AnOwnedCheckIsNamedByItsCategory(_Wheels):
     """Kell rolls a check made for her character; Hobb is in the room and reads its name."""
 
