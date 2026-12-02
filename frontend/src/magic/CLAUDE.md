@@ -411,15 +411,23 @@ gets every resonance the character holds from `useCharacterResonances` (#5123).
 ### `components/ThreadPerksPanel.tsx`, `ThreadPerkBuyDialog.tsx`, `ThreadPerkRefundDialog.tsx` (#4458)
 
 The Perks panel on `ThreadDetailPage` (a live thread only): the counters line, the Owned section
-and the Available section. An owned row shows the staff name with its points, the staff
-description, the player's Custom name and Custom description when written, the resonance chip,
-the inactive reason, and Edit name and look / Refund. An available row shows the name, cost,
-`Requires {name}`, the description, the chip and whichever of "This perk needs {n} points of {x}.
-This thread has {m} points." and "{n} perk points short." applies; a row with a named blocker has
-no Buy. `ThreadPerkBuyDialog` buys (`target.kind === 'buy'`, starting on `refunded_custom_*`) or,
-opened on a held perk (`'edit'`), renames; field errors show under their fields and a refusal's
-`detail` in the dialog. `ThreadPerkRefundDialog` says "{n} perk points come back" and shows the
-server's refusal in its place. The character sheet's `HeldPerksList`
+and the Available section. An owned row is titled `display_name` (her own text, else the text she
+wrote for the perk this one upgrades, else staff's). Under it the staff line reads
+`{staff name} · {n} point(s)`, or just `{n} point(s)` when `display_name` equals the staff name;
+then the staff description, her description (`display_description`, shown only when it differs
+from the staff description), the chips, the inactive reason, and Edit name and look / Refund. The
+chips (`components/PerkChips.tsx`, `PerkTags`) are the resonance and affinity chips, then one chip
+per `effects` line; the same chips sit in the buy and edit dialog and in `HeldPerksList`. An
+available row shows the name, cost, `Requires {name}`, the description, the chips and whichever of
+"This perk needs {n} points of {x}. This thread has {m} points.", "{n} perk points short." and
+`blocked_reason` (a missing Motif facet or a vow that is not primary, the buy's own refusal)
+applies. Buy shows only while `can_buy` is true. `ThreadPerkBuyDialog` buys (`target.kind ===
+'buy'`, starting on `refunded_custom_*`) or, opened on a held perk (`'edit'`), renames; its two
+fields stay bound to the holding's own `custom_name` and `custom_description`, never the borrowed
+text. Field errors show under their fields and a refusal's `detail` in the dialog.
+`ThreadPerkRefundDialog` says "{n} perk points come back", then "Costs {n} action point(s)" from the
+list's `refund_ap_cost` (no line at 0), and shows the server's refusal in their place. The
+character sheet's `HeldPerksList`
 (`character_sheets/components/sheet/HeldPerksList.tsx`, mounted in the Ties section for the owner
 only, where `VowPicksPanel` was) reads `useHeldPerks` and lists held perks by thread, read-only.
 Tests: `components/__tests__/ThreadPerks.test.tsx`,

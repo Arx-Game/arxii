@@ -707,6 +707,21 @@ gate on which perks open at which thread depth.
   (`perks_open_to`, `buy_thread_perk`, `active_perk_holdings`, `sync_thread_perks`). A perk is
   ACTIVE under the rule in that module; a refunded, inactive or retired-thread perk adds
   nothing to a cast.
+- **The list payload (#4458).** `thread_perk_listing` and `held_perks_for_sheet` carry, per perk,
+  `effects`: plain-words lines from `services/perk_effects.perk_effect_lines(perk_ids)`, one call
+  for every perk a read lists, a fixed number of queries. In order per perk: the perk's condition
+  template rows (flat check modifiers as "<check> checks +N", resistance as "<damage type>
+  resistance +N", a capability by name, modifier effects through `world.mechanics.terms.term_label`;
+  a row whose amount derives from an input or scales with severity prints its label with no number;
+  stage rows are left out), then the situational bonuses, added effects and stat scalings that
+  name the perk, written by `world.covenants.focus_picks.pick_effect_lines` (the one writer of
+  those lines; import it inside the function, `covenants` imports `perks` at module level). A
+  TECHNIQUE perk's cast payload (intensity delta, damage profiles, applied conditions) has no
+  chip line yet. The list also carries `refund_ap_cost` (from `thread_perk_config`), each held
+  perk's `display_name` and `display_description`, and each offered perk's `blocked_reason`
+  (empty unless her Motif lacks the perk's facet or the thread is not her primary vow, then the
+  `user_message` of the exception `buy_thread_perk` raises for it). The web imbue response
+  carries `new_perks_open` beside `result`.
 - **Creation can hold a perk too (#4099).** `ThreadPerk.creation_point_cost` (nullable; blank =
   not offered in creation) is a separate authored decision from `min_thread_level`: creation
   weaves the TECHNIQUE thread no higher than `CREATION_PERSONALIZATION_MAX_LEVEL` (10) via

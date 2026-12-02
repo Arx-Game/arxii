@@ -30076,6 +30076,9 @@ export interface components {
      *
      *     ``refunded_custom_name`` and ``refunded_custom_description`` are what the player wrote the
      *     last time this thread held the perk, so buying it again can bring the text back.
+     *     ``blocked_reason`` is the line a buy would refuse with when her Motif lacks the perk's facet
+     *     or the thread is not her primary vow, and empty otherwise. ``effects`` are the perk's effect
+     *     lines.
      */
     AvailableThreadPerk: {
       readonly perk_id: number;
@@ -30086,6 +30089,8 @@ export interface components {
       readonly affinity: components['schemas']['PerkTag'] | null;
       readonly cost: number;
       readonly can_buy: boolean;
+      readonly blocked_reason: string;
+      readonly effects: string[];
       readonly points_short: number;
       readonly resonance_points_needed: number;
       readonly resonance_points_have: number;
@@ -43239,7 +43244,12 @@ export interface components {
       /** @description Favor owed to the being after a weaker answer to divine intervention (#4349). While any is owed the being ignores this character's intervention rolls; base favor the character earns pays it first, before the earning rate. */
       readonly owed_favor: number;
     };
-    /** @description One perk a thread holds: staff's text beside the player's own, and whether it works. */
+    /**
+     * @description One perk a thread holds: staff's text beside the player's own, and whether it works.
+     *
+     *     ``display_name`` and ``display_description`` are her own text, else the text she wrote for
+     *     the perk this one upgrades, else staff's. ``effects`` are the perk's effect lines.
+     */
     OwnedThreadPerk: {
       readonly holding_id: number;
       readonly perk_id: number;
@@ -43248,8 +43258,11 @@ export interface components {
       readonly description_guidance: string;
       readonly custom_name: string;
       readonly custom_description: string;
+      readonly display_name: string;
+      readonly display_description: string;
       readonly resonance: components['schemas']['PerkTag'] | null;
       readonly affinity: components['schemas']['PerkTag'] | null;
+      readonly effects: string[];
       readonly points_spent: number;
       readonly active: boolean;
       readonly inactive_reason: string;
@@ -56372,9 +56385,14 @@ export interface components {
       thread: number;
       perk: number;
     };
-    /** @description One thread's perk screen: its points, the perks it holds and the perks it is offered. */
+    /**
+     * @description One thread's perk screen: its points, the perks it holds and the perks it is offered.
+     *
+     *     ``refund_ap_cost`` is the action points one refund costs; 0 means it costs none.
+     */
     ThreadPerkList: {
       readonly points: components['schemas']['PerkPoints'];
+      readonly refund_ap_cost: number;
       readonly owned: components['schemas']['OwnedThreadPerk'][];
       readonly available: components['schemas']['AvailableThreadPerk'][];
     };

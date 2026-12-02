@@ -5,7 +5,7 @@
  * (OwnedThreadPerkSerializer, AvailableThreadPerkSerializer); the hooks and components are real.
  */
 
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
@@ -33,8 +33,11 @@ const owned = (overrides: Partial<OwnedThreadPerk> = {}): OwnedThreadPerk => ({
   description_guidance: '',
   custom_name: '',
   custom_description: '',
+  display_name: 'Small Stamina Perk',
+  display_description: 'What the perk usually looks like.',
   resonance: null,
   affinity: null,
+  effects: [],
   points_spent: 1,
   active: true,
   inactive_reason: '',
@@ -51,6 +54,8 @@ const available = (overrides: Partial<AvailableThreadPerk> = {}): AvailableThrea
   affinity: null,
   cost: 6,
   can_buy: true,
+  blocked_reason: '',
+  effects: [],
   points_short: 0,
   resonance_points_needed: 0,
   resonance_points_have: 0,
@@ -63,6 +68,7 @@ const available = (overrides: Partial<AvailableThreadPerk> = {}): AvailableThrea
 
 const listing = (overrides: Partial<ThreadPerkList> = {}): ThreadPerkList => ({
   points: { earned: 30, spent: 13, free: 17 },
+  refund_ap_cost: 1,
   owned: [],
   available: [],
   ...overrides,
@@ -95,6 +101,8 @@ describe('ThreadPerksPanel', () => {
           owned({
             custom_name: 'Ember Marrow',
             custom_description: 'Her own account of it.',
+            display_name: 'Ember Marrow',
+            display_description: 'Her own account of it.',
             resonance: { id: 2, name: 'Wildfire' },
             points_spent: 12,
             active: false,
@@ -111,9 +119,8 @@ describe('ThreadPerksPanel', () => {
     expect(screen.getByTestId('thread-perk-staff-description')).toHaveTextContent(
       'What the perk usually looks like.'
     );
-    expect(screen.getByTestId('thread-perk-custom-name')).toHaveTextContent('Custom name');
     expect(screen.getByTestId('thread-perk-custom-description')).toHaveTextContent(
-      'Custom description Her own account of it.'
+      'Her own account of it.'
     );
     expect(row).toHaveTextContent('Inactive');
     expect(screen.getByTestId('thread-perk-inactive-reason')).toHaveTextContent(
@@ -162,6 +169,78 @@ describe('ThreadPerksPanel', () => {
     expect(screen.queryByRole('button', { name: 'Buy' })).not.toBeInTheDocument();
   });
 
+  it('draws effect chips after the resonance chip on owned and available rows', async () => {
+    await renderPanel(
+      listing({
+        owned: [owned({ effects: ['<check type> checks +2'] })],
+        available: [
+          available({
+            resonance: { id: 4, name: 'Tides' },
+            effects: ['<capability>', '<damage type> resistance +3'],
+          }),
+        ],
+      })
+    );
+    const ownedRow = screen.getByTestId('thread-perk-owned-11');
+    expect(within(ownedRow).getByTestId('perk-effect-chip')).toHaveTextContent(
+      '<check type> checks +2'
+    );
+    const row = screen.getByTestId('thread-perk-available-7');
+    const chips = within(row)
+      .getAllByTestId(/perk-(tag|effect)-chip/)
+      .map((chip) => chip.textContent);
+    expect(chips).toEqual(['Tides', '<capability>', '<damage type> resistance +3']);
+  });
+
+  it('says why a perk is blocked and draws no Buy on it', async () => {
+    await renderPanel(
+      listing({
+        available: [
+          available({
+            can_buy: false,
+            blocked_reason: 'The Motif needs the Wolf facet for this perk.',
+          }),
+        ],
+      })
+    );
+    expect(screen.getByTestId('thread-perk-blocked')).toHaveTextContent(
+      'The Motif needs the Wolf facet for this perk.'
+    );
+    expect(screen.queryByRole('button', { name: 'Buy' })).not.toBeInTheDocument();
+  });
+
+  it('titles an upgrade with the text she wrote for the perk under it, without repeating staff', async () => {
+    await renderPanel(
+      listing({
+        owned: [
+          owned({
+            holding_id: 21,
+            staff_name: 'Better Small Perk',
+            staff_description: 'Staff text for the upgrade.',
+            display_name: 'Ember Marrow',
+            display_description: 'She wrote this for the perk under it.',
+          }),
+          owned({ holding_id: 22 }),
+        ],
+      })
+    );
+    const upgrade = screen.getByTestId('thread-perk-owned-21');
+    expect(within(upgrade).getByTestId('thread-perk-owned-title')).toHaveTextContent(
+      'Ember Marrow'
+    );
+    expect(within(upgrade).getByTestId('thread-perk-staff-name')).toHaveTextContent(
+      'Better Small Perk · 1 point'
+    );
+    expect(within(upgrade).getByTestId('thread-perk-custom-description')).toHaveTextContent(
+      'She wrote this for the perk under it.'
+    );
+    // A perk with no text of her own titles itself with the staff name once, with no repeat
+    // line for the staff description.
+    const plain = screen.getByTestId('thread-perk-owned-22');
+    expect(within(plain).getByTestId('thread-perk-staff-name')).toHaveTextContent(/^1 point$/);
+    expect(within(plain).queryByTestId('thread-perk-custom-description')).not.toBeInTheDocument();
+  });
+
   it('offers Buy on a perk that can be bought, with its cost', async () => {
     await renderPanel(listing({ available: [available()] }));
     const row = screen.getByTestId('thread-perk-available-7');
@@ -203,6 +282,15 @@ describe('ThreadPerkBuyDialog', () => {
     expect(screen.getByText('Capability Perk')).toBeInTheDocument();
     expect(screen.getByRole('dialog')).toHaveTextContent('Costs 6 perk points');
     expect(screen.getByRole('dialog')).toHaveTextContent('17 perk points free');
+  });
+
+  it('draws the perk effects as chips above her two fields', () => {
+    renderDialog({
+      kind: 'buy',
+      perk: available({ effects: ['<capability>', '<damage type> resistance +3'] }),
+    });
+    const chips = screen.getAllByTestId('perk-effect-chip').map((chip) => chip.textContent);
+    expect(chips).toEqual(['<capability>', '<damage type> resistance +3']);
   });
 
   it('buys with the typed text and closes', async () => {
@@ -279,13 +367,14 @@ describe('ThreadPerkBuyDialog', () => {
 });
 
 describe('ThreadPerkRefundDialog', () => {
-  function renderRefund() {
+  function renderRefund(refundApCost = 1) {
     const onOpenChange = vi.fn();
     renderWithProviders(
       <ThreadPerkRefundDialog
         threadId={3}
         characterSheetId={100}
-        perk={owned({ custom_name: 'Ember Marrow', points_spent: 12 })}
+        perk={owned({ display_name: 'Ember Marrow', points_spent: 12 })}
+        refundApCost={refundApCost}
         open
         onOpenChange={onOpenChange}
       />
@@ -309,6 +398,40 @@ describe('ThreadPerkRefundDialog', () => {
     await userEvent.click(screen.getByTestId('thread-perk-refund-confirm'));
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
     expect(api.refundThreadPerk).toHaveBeenCalledWith(100, 11);
+  });
+
+  it('shows the action point cost with its singular and plural, and no line at zero', () => {
+    const { unmount } = renderWithProviders(
+      <ThreadPerkRefundDialog
+        threadId={3}
+        characterSheetId={100}
+        perk={owned()}
+        refundApCost={1}
+        open
+        onOpenChange={vi.fn()}
+      />
+    );
+    expect(screen.getByTestId('thread-perk-refund-cost')).toHaveTextContent('Costs 1 action point');
+    unmount();
+    renderWithProviders(
+      <ThreadPerkRefundDialog
+        threadId={3}
+        characterSheetId={100}
+        perk={owned()}
+        refundApCost={2}
+        open
+        onOpenChange={vi.fn()}
+      />
+    );
+    expect(screen.getByTestId('thread-perk-refund-cost')).toHaveTextContent(
+      'Costs 2 action points'
+    );
+  });
+
+  it('draws no cost line when a refund costs no action points', () => {
+    renderRefund(0);
+    expect(screen.queryByTestId('thread-perk-refund-cost')).not.toBeInTheDocument();
+    expect(screen.getByTestId('thread-perk-refund-points')).toBeInTheDocument();
   });
 
   it("shows the server's refusal line in place of the points", async () => {

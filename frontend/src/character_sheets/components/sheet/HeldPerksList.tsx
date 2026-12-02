@@ -14,17 +14,27 @@ function PerkRow({ perk }: { perk: OwnedThreadPerk }) {
   return (
     <div className="refsheet-entry" data-testid="held-perk">
       <div className="refsheet-entry-head">
-        <span className="refsheet-entry-name">{perk.custom_name || perk.staff_name}</span>
+        <span className="refsheet-entry-name">{perk.display_name}</span>
         {!perk.active && <Tag tone="down">Inactive</Tag>}
       </div>
-      {(perk.custom_name || perk.resonance || perk.affinity) && (
+      {(perk.display_name !== perk.staff_name ||
+        perk.resonance ||
+        perk.affinity ||
+        perk.effects.length > 0) && (
         <div className="refsheet-tags">
-          {perk.custom_name && <span className="refsheet-note">{perk.staff_name}</span>}
+          {perk.display_name !== perk.staff_name && (
+            <span className="refsheet-note">{perk.staff_name}</span>
+          )}
           {perk.resonance && <Tag accent>{perk.resonance.name}</Tag>}
           {perk.affinity && <Tag accent>{perk.affinity.name}</Tag>}
+          {perk.effects.map((effect) => (
+            <Tag key={effect}>{effect}</Tag>
+          ))}
         </div>
       )}
-      {perk.custom_description && <p className="refsheet-entry-gloss">{perk.custom_description}</p>}
+      {perk.display_description !== perk.staff_description && (
+        <p className="refsheet-entry-gloss">{perk.display_description}</p>
+      )}
     </div>
   );
 }

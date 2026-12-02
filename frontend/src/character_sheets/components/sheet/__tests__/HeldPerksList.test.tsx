@@ -24,8 +24,11 @@ const perk = (overrides: Partial<OwnedThreadPerk> = {}): OwnedThreadPerk => ({
   description_guidance: '',
   custom_name: '',
   custom_description: '',
+  display_name: 'Small Stamina Perk',
+  display_description: 'What it usually looks like.',
   resonance: null,
   affinity: null,
+  effects: [],
   points_spent: 1,
   active: true,
   inactive_reason: '',
@@ -53,7 +56,9 @@ describe('HeldPerksList', () => {
           perk({
             holding_id: 1,
             custom_name: 'Ember Marrow',
+            display_name: 'Ember Marrow',
             resonance: { id: 2, name: 'Wildfire' },
+            effects: ['<check type> checks +2'],
           }),
           perk({ holding_id: 2, staff_name: 'Second Perk', active: false }),
         ],
@@ -72,12 +77,32 @@ describe('HeldPerksList', () => {
     expect(stamina).toHaveTextContent('Ember Marrow');
     expect(stamina).toHaveTextContent('Small Stamina Perk');
     expect(stamina).toHaveTextContent('Wildfire');
+    expect(stamina).toHaveTextContent('<check type> checks +2');
     expect(stamina).toHaveTextContent('Second Perk');
     expect(stamina).toHaveTextContent('Inactive');
     const quicksilver = screen.getByTestId('held-perks-thread-2');
     expect(quicksilver).toHaveTextContent('Technique Perk');
     expect(quicksilver).not.toHaveTextContent('Ember Marrow');
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('titles an upgrade with the text she wrote for the perk under it and shows that text', async () => {
+    vi.mocked(api.getHeldPerks).mockResolvedValue([
+      group({
+        owned: [
+          perk({
+            staff_name: 'Better Small Perk',
+            display_name: 'Ember Marrow',
+            display_description: 'She wrote this for the perk under it.',
+          }),
+        ],
+      }),
+    ]);
+    renderWithProviders(<HeldPerksList sheetId={100} />);
+    const row = await screen.findByTestId('held-perk');
+    expect(row).toHaveTextContent('Ember Marrow');
+    expect(row).toHaveTextContent('Better Small Perk');
+    expect(row).toHaveTextContent('She wrote this for the perk under it.');
   });
 
   it('renders nothing when no thread holds a perk', async () => {

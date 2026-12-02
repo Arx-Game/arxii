@@ -49224,6 +49224,9 @@ components:
 
         ``refunded_custom_name`` and ``refunded_custom_description`` are what the player wrote the
         last time this thread held the perk, so buying it again can bring the text back.
+        ``blocked_reason`` is the line a buy would refuse with when her Motif lacks the perk's facet
+        or the thread is not her primary vow, and empty otherwise. ``effects`` are the perk's effect
+        lines.
       properties:
         perk_id:
           type: integer
@@ -49253,6 +49256,14 @@ components:
         can_buy:
           type: boolean
           readOnly: true
+        blocked_reason:
+          type: string
+          readOnly: true
+        effects:
+          type: array
+          items:
+            type: string
+          readOnly: true
         points_short:
           type: integer
           readOnly: true
@@ -49276,9 +49287,11 @@ components:
           readOnly: true
       required:
       - affinity
+      - blocked_reason
       - can_buy
       - cost
       - description_guidance
+      - effects
       - perk_id
       - points_short
       - refunded_custom_description
@@ -77167,8 +77180,11 @@ components:
       - owed_favor
     OwnedThreadPerk:
       type: object
-      description: 'One perk a thread holds: staff''s text beside the player''s own,
-        and whether it works.'
+      description: |-
+        One perk a thread holds: staff's text beside the player's own, and whether it works.
+
+        ``display_name`` and ``display_description`` are her own text, else the text she wrote for
+        the perk this one upgrades, else staff's. ``effects`` are the perk's effect lines.
       properties:
         holding_id:
           type: integer
@@ -77191,6 +77207,12 @@ components:
         custom_description:
           type: string
           readOnly: true
+        display_name:
+          type: string
+          readOnly: true
+        display_description:
+          type: string
+          readOnly: true
         resonance:
           allOf:
           - $ref: '#/components/schemas/PerkTag'
@@ -77200,6 +77222,11 @@ components:
           allOf:
           - $ref: '#/components/schemas/PerkTag'
           nullable: true
+          readOnly: true
+        effects:
+          type: array
+          items:
+            type: string
           readOnly: true
         points_spent:
           type: integer
@@ -77219,6 +77246,9 @@ components:
       - custom_description
       - custom_name
       - description_guidance
+      - display_description
+      - display_name
+      - effects
       - holding_id
       - inactive_reason
       - perk_id
@@ -102211,12 +102241,17 @@ components:
       - thread
     ThreadPerkList:
       type: object
-      description: 'One thread''s perk screen: its points, the perks it holds and
-        the perks it is offered.'
+      description: |-
+        One thread's perk screen: its points, the perks it holds and the perks it is offered.
+
+        ``refund_ap_cost`` is the action points one refund costs; 0 means it costs none.
       properties:
         points:
           allOf:
           - $ref: '#/components/schemas/PerkPoints'
+          readOnly: true
+        refund_ap_cost:
+          type: integer
           readOnly: true
         owned:
           type: array
@@ -102232,6 +102267,7 @@ components:
       - available
       - owned
       - points
+      - refund_ap_cost
     ThreadPerkRenameRequest:
       type: object
       description: 'The body of a rename: the player''s own name and description for

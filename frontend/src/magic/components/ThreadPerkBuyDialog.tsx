@@ -3,7 +3,7 @@
  *
  * Opened on an available perk it buys the perk (POST thread-perks/buy/); opened on a held perk
  * it edits the player's own name and description (POST thread-perks/<id>/rename/). Either way
- * the staff name, staff description and staff guidance sit above her two fields. A refunded
+ * the staff name, staff description, effect chips and staff guidance sit above her two fields. A refunded
  * perk bought again starts with the text she wrote before (`refunded_custom_*`). A too-long
  * field is a 400 field error shown under its field; a refusal's `detail` shows in the dialog.
  */
@@ -23,6 +23,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { ApiError, extractErrorMessage } from '@/lib/errors';
 import { useBuyThreadPerk, useRenameThreadPerk } from '../queries';
+import { PerkTags } from './PerkChips';
 import type { AvailableThreadPerk, OwnedThreadPerk } from '../types';
 
 export type PerkDialogTarget =
@@ -118,6 +119,8 @@ export function ThreadPerkBuyDialog({
               {staff.staff_description}
             </p>
           )}
+
+          <PerkTags effects={staff.effects} />
 
           <div className="space-y-1.5">
             <Label htmlFor="thread-perk-custom-name">Custom name</Label>

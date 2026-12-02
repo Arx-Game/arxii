@@ -134,6 +134,7 @@ const makeCharacterResonance = (
 
 const makePerkList = (): ThreadPerkList => ({
   points: { earned: 30, spent: 1, free: 29 },
+  refund_ap_cost: 0,
   owned: [],
   available: [],
 });
