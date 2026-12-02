@@ -9045,8 +9045,8 @@ export interface paths {
     /**
      * @description GET /api/covenants/roles/sphinx/?role=<id-or-slug>
      *
-     *     The Sphinx of Black Quartz's verdict (#2640) on the requesting
-     *     account's own active character taking up ``role``'s vow.
+     *     The Sphinx of Black Quartz's verdict (#2640) on the character the request
+     *     acts as (the account's selected character) taking up ``role``'s vow.
      *     Self-character only, read-only — the Sphinx never gates, it informs.
      */
     get: operations['covenants_roles_sphinx_retrieve'];
@@ -11985,7 +11985,7 @@ export interface paths {
      *     for tables they belong to.
      *
      *     Persona-to-account chain: GMTableMembership.persona → Persona.character_sheet
-     *     → CharacterSheet.character (ObjectDB) → ObjectDB.db_account.
+     *     → the roster tenure the account holds on that sheet (#5288).
      *
      *     Creation uses the join_table service to apply temporary-persona validation.
      *     Destroy is a soft-leave — the record remains with left_at set.
@@ -12001,7 +12001,7 @@ export interface paths {
      *     for tables they belong to.
      *
      *     Persona-to-account chain: GMTableMembership.persona → Persona.character_sheet
-     *     → CharacterSheet.character (ObjectDB) → ObjectDB.db_account.
+     *     → the roster tenure the account holds on that sheet (#5288).
      *
      *     Creation uses the join_table service to apply temporary-persona validation.
      *     Destroy is a soft-leave — the record remains with left_at set.
@@ -12029,7 +12029,7 @@ export interface paths {
      *     for tables they belong to.
      *
      *     Persona-to-account chain: GMTableMembership.persona → Persona.character_sheet
-     *     → CharacterSheet.character (ObjectDB) → ObjectDB.db_account.
+     *     → the roster tenure the account holds on that sheet (#5288).
      *
      *     Creation uses the join_table service to apply temporary-persona validation.
      *     Destroy is a soft-leave — the record remains with left_at set.
@@ -12044,7 +12044,7 @@ export interface paths {
      *     for tables they belong to.
      *
      *     Persona-to-account chain: GMTableMembership.persona → Persona.character_sheet
-     *     → CharacterSheet.character (ObjectDB) → ObjectDB.db_account.
+     *     → the roster tenure the account holds on that sheet (#5288).
      *
      *     Creation uses the join_table service to apply temporary-persona validation.
      *     Destroy is a soft-leave — the record remains with left_at set.
@@ -12060,7 +12060,7 @@ export interface paths {
      *     for tables they belong to.
      *
      *     Persona-to-account chain: GMTableMembership.persona → Persona.character_sheet
-     *     → CharacterSheet.character (ObjectDB) → ObjectDB.db_account.
+     *     → the roster tenure the account holds on that sheet (#5288).
      *
      *     Creation uses the join_table service to apply temporary-persona validation.
      *     Destroy is a soft-leave — the record remains with left_at set.
@@ -12077,7 +12077,7 @@ export interface paths {
      *     for tables they belong to.
      *
      *     Persona-to-account chain: GMTableMembership.persona → Persona.character_sheet
-     *     → CharacterSheet.character (ObjectDB) → ObjectDB.db_account.
+     *     → the roster tenure the account holds on that sheet (#5288).
      *
      *     Creation uses the join_table service to apply temporary-persona validation.
      *     Destroy is a soft-leave — the record remains with left_at set.
@@ -12182,7 +12182,8 @@ export interface paths {
      *     of their personas has an active GMTableMembership (left_at__isnull=True).
      *
      *     Persona-to-account chain: GMTableMembership.persona → Persona.character_sheet
-     *     → CharacterSheet.character (ObjectDB) → ObjectDB.db_account.
+     *     → the roster tenure the account holds on that sheet (not ``db_account``, which Evennia
+     *     clears when nobody is logged in as the character, #5288).
      *
      *     Archive and transfer ownership are staff-only lifecycle actions.
      */
@@ -12195,7 +12196,8 @@ export interface paths {
      *     of their personas has an active GMTableMembership (left_at__isnull=True).
      *
      *     Persona-to-account chain: GMTableMembership.persona → Persona.character_sheet
-     *     → CharacterSheet.character (ObjectDB) → ObjectDB.db_account.
+     *     → the roster tenure the account holds on that sheet (not ``db_account``, which Evennia
+     *     clears when nobody is logged in as the character, #5288).
      *
      *     Archive and transfer ownership are staff-only lifecycle actions.
      */
@@ -12220,7 +12222,8 @@ export interface paths {
      *     of their personas has an active GMTableMembership (left_at__isnull=True).
      *
      *     Persona-to-account chain: GMTableMembership.persona → Persona.character_sheet
-     *     → CharacterSheet.character (ObjectDB) → ObjectDB.db_account.
+     *     → the roster tenure the account holds on that sheet (not ``db_account``, which Evennia
+     *     clears when nobody is logged in as the character, #5288).
      *
      *     Archive and transfer ownership are staff-only lifecycle actions.
      */
@@ -12232,7 +12235,8 @@ export interface paths {
      *     of their personas has an active GMTableMembership (left_at__isnull=True).
      *
      *     Persona-to-account chain: GMTableMembership.persona → Persona.character_sheet
-     *     → CharacterSheet.character (ObjectDB) → ObjectDB.db_account.
+     *     → the roster tenure the account holds on that sheet (not ``db_account``, which Evennia
+     *     clears when nobody is logged in as the character, #5288).
      *
      *     Archive and transfer ownership are staff-only lifecycle actions.
      */
@@ -12245,7 +12249,8 @@ export interface paths {
      *     of their personas has an active GMTableMembership (left_at__isnull=True).
      *
      *     Persona-to-account chain: GMTableMembership.persona → Persona.character_sheet
-     *     → CharacterSheet.character (ObjectDB) → ObjectDB.db_account.
+     *     → the roster tenure the account holds on that sheet (not ``db_account``, which Evennia
+     *     clears when nobody is logged in as the character, #5288).
      *
      *     Archive and transfer ownership are staff-only lifecycle actions.
      */
@@ -12259,7 +12264,8 @@ export interface paths {
      *     of their personas has an active GMTableMembership (left_at__isnull=True).
      *
      *     Persona-to-account chain: GMTableMembership.persona → Persona.character_sheet
-     *     → CharacterSheet.character (ObjectDB) → ObjectDB.db_account.
+     *     → the roster tenure the account holds on that sheet (not ``db_account``, which Evennia
+     *     clears when nobody is logged in as the character, #5288).
      *
      *     Archive and transfer ownership are staff-only lifecycle actions.
      */
@@ -12282,7 +12288,8 @@ export interface paths {
      *     of their personas has an active GMTableMembership (left_at__isnull=True).
      *
      *     Persona-to-account chain: GMTableMembership.persona → Persona.character_sheet
-     *     → CharacterSheet.character (ObjectDB) → ObjectDB.db_account.
+     *     → the roster tenure the account holds on that sheet (not ``db_account``, which Evennia
+     *     clears when nobody is logged in as the character, #5288).
      *
      *     Archive and transfer ownership are staff-only lifecycle actions.
      */
@@ -12345,7 +12352,8 @@ export interface paths {
      *     of their personas has an active GMTableMembership (left_at__isnull=True).
      *
      *     Persona-to-account chain: GMTableMembership.persona → Persona.character_sheet
-     *     → CharacterSheet.character (ObjectDB) → ObjectDB.db_account.
+     *     → the roster tenure the account holds on that sheet (not ``db_account``, which Evennia
+     *     clears when nobody is logged in as the character, #5288).
      *
      *     Archive and transfer ownership are staff-only lifecycle actions.
      */
@@ -26242,7 +26250,7 @@ export interface paths {
      * @description POST /api/stories/{id}/detach-from-table/ — clear a story's primary_table.
      *
      *     Allowed by: current Lead GM (story.primary_table.gm), the story's
-     *     character-scope owner (character_sheet.character.db_account == user),
+     *     character-scope owner (the user plays character_sheet),
      *     or staff. Story history and participations are preserved; the story
      *     enters 'seeking GM' state. Returns 200 with the updated Story.
      */
@@ -26300,7 +26308,7 @@ export interface paths {
      *     The serializer enforces:
      *     - story.scope == CHARACTER
      *     - story.primary_table is None
-     *     - story.character_sheet.character.db_account == request.user (or staff)
+     *     - the requesting user plays story.character_sheet (or is staff)
      *
      *     Returns 201 with the StoryGMOffer on success.
      */
@@ -27759,7 +27767,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** @description List PENDING voyage invites targeting the requesting user's personas. */
+    /** @description List PENDING voyage invites targeting the selected character's personas. */
     get: operations['travel_invites_list'];
     put?: never;
     post?: never;
@@ -27776,7 +27784,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** @description List PENDING voyage invites targeting the requesting user's personas. */
+    /** @description List PENDING voyage invites targeting the selected character's personas. */
     get: operations['travel_invites_retrieve'];
     put?: never;
     post?: never;
@@ -27827,7 +27835,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** @description List voyages the requesting user's personas participate in. */
+    /** @description List voyages the selected character's personas participate in. */
     get: operations['travel_voyages_list'];
     put?: never;
     post?: never;
@@ -27844,7 +27852,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** @description List voyages the requesting user's personas participate in. */
+    /** @description List voyages the selected character's personas participate in. */
     get: operations['travel_voyages_retrieve'];
     put?: never;
     post?: never;
@@ -73706,6 +73714,7 @@ export interface operations {
         page?: number;
         /** @description Number of results to return per page. */
         page_size?: number;
+        room?: number;
       };
       header?: never;
       path?: never;
@@ -73728,7 +73737,8 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
-        id: string;
+        /** @description A unique integer value identifying this Story Room Grant. */
+        id: number;
       };
       cookie?: never;
     };
@@ -83857,10 +83867,35 @@ export interface operations {
   narrative_my_messages_list: {
     parameters: {
       query?: {
+        acknowledged?: boolean;
+        /**
+         * @description * `story` - Story update
+         *     * `atmosphere` - Atmosphere
+         *     * `visions` - Visions
+         *     * `happenstance` - Happenstance
+         *     * `system` - System
+         *     * `covenant` - Covenant
+         *     * `renown` - Renown
+         *     * `weather` - Weather
+         *     * `ability` - Ability access
+         *     * `justice` - Justice
+         */
+        category?:
+          | 'ability'
+          | 'atmosphere'
+          | 'covenant'
+          | 'happenstance'
+          | 'justice'
+          | 'renown'
+          | 'story'
+          | 'system'
+          | 'visions'
+          | 'weather';
         /** @description A page number within the paginated result set. */
         page?: number;
         /** @description Number of results to return per page. */
         page_size?: number;
+        related_story?: number;
       };
       header?: never;
       path?: never;
