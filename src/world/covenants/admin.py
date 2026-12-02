@@ -40,7 +40,14 @@ from world.covenants.models import (
     WeaknessPoolEntry,
 )
 from world.covenants.perks.constants import KINDLING_ONLY_SITUATIONS
-from world.magic.models.perks import ThreadPerkConfig, ThreadPerkLimit
+from world.magic.perk_admin_shared import (
+    PERK_REQUIREMENT_INLINES,
+    VOW_PERK_FIELDSETS,
+    PerkSituationalBonusInline,
+    ThreadPerkAdminBase,
+    ThreadPerkLimitInline,
+    VowPerkAdminForm,
+)
 
 
 class _VowSituationChoices:
@@ -69,10 +76,10 @@ class CovenantRoleTechniqueSpecialtyInline(admin.TabularInline):
 
 
 def _price_display(obj: VowFocusPick | None) -> str:
-    """A focus pick's computed price, or a note that it shows once saved (#4759)."""
+    """A vow perk's computed cost, or a note that it shows once saved (#4759)."""
     if obj is None or obj.pk is None:
         return "Shown once saved."
-    return str(pick_price(obj))
+    return f"{pick_price(obj)} perk points"
 
 
 class VowFocusPickInline(admin.TabularInline):
@@ -87,11 +94,11 @@ class VowFocusPickInline(admin.TabularInline):
     fk_name = "target_covenant_role"
     extra = 0
     show_change_link = True
-    fields = ("min_thread_level", "name", "value", "price")
-    readonly_fields = ("price",)
+    fields = ("min_thread_level", "name", "value", "cost")
+    readonly_fields = ("cost",)
 
-    @admin.display(description="Price")
-    def price(self, obj: VowFocusPick | None) -> str:
+    @admin.display(description="Cost")
+    def cost(self, obj: VowFocusPick | None) -> str:
         return _price_display(obj)
 
 
@@ -519,70 +526,23 @@ class VowAddedEffectAdmin(_VowSituationChoices, admin.ModelAdmin):
 # ---------------------------------------------------------------------------
 
 
-class ThreadPerkLimitInline(admin.TabularInline):
-    """The limits that lower a focus pick's price (#4759)."""
-
-    model = ThreadPerkLimit
-    formset = OneRowPerFormSet
-    extra = 0
-    fields = ("kind", "frequency_tenths", "reduction", "description")
-
-
 @admin.register(VowFocusPick)
-class VowFocusPickAdmin(admin.ModelAdmin):
-    """One focus pick on a vow, with its limits and computed price (#4759).
+class VowFocusPickAdmin(ThreadPerkAdminBase):
+    """The perks made for one vow: the Thread perk form with the thread kind fixed (#4458).
 
-    Payload rows (added effects, situational perks, vow stat scaling) join a pick
-    through their own Focus pick field.
+    A vow perk is a Thread perk whose thread kind is the covenant role, so this page and the
+    Thread perk page edit the same rows through the same form. Payload rows (added effects,
+    vow stat scaling, situational perks naming a vow) join a perk through their own Focus
+    pick field.
     """
 
-    list_display = ("name", "target_covenant_role", "min_thread_level", "value", "price")
+    form = VowPerkAdminForm
+    fieldsets = VOW_PERK_FIELDSETS
+    list_display = ("name", "target_covenant_role", "min_thread_level", "value", "cost")
     list_filter = ("min_thread_level",)
     list_select_related = ("target_covenant_role",)
     search_fields = ("name", "target_covenant_role__name")
-    autocomplete_fields = ("target_covenant_role",)
-    fieldsets = (
-        (
-            None,
-            {
-                "fields": (
-                    "name",
-                    "description",
-                    "target_covenant_role",
-                    "min_thread_level",
-                    "value",
-                    "price",
-                )
-            },
-        ),
-        CREDIT_FIELDSET,
-    )
-    readonly_fields = ("price",)
-    inlines = [ThreadPerkLimitInline]
-
-    @admin.display(description="Price")
-    def price(self, obj: VowFocusPick | None) -> str:
-        return _price_display(obj)
-
-
-@admin.register(ThreadPerkConfig)
-class ThreadPerkConfigAdmin(admin.ModelAdmin):
-    """Singleton perk tuning: the action points a refund takes (#4759, #4458)."""
-
-    list_display = ("pk", "refund_ap_cost", "updated_at", "updated_by")
-    autocomplete_fields = ["updated_by"]
-
-    def has_add_permission(self, request: object) -> bool:  # noqa: ARG002
-        """Prevent adding a second row; this is a pk=1 singleton."""
-        return not ThreadPerkConfig.objects.exists()
-
-    def has_delete_permission(
-        self,
-        request: object,  # noqa: ARG002
-        obj: object = None,  # noqa: ARG002
-    ) -> bool:
-        """Prevent deleting the config."""
-        return False
+    inlines = [ThreadPerkLimitInline, PerkSituationalBonusInline, *PERK_REQUIREMENT_INLINES]
 
 
 class CombatStyleGearInline(admin.TabularInline):

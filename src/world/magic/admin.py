@@ -211,7 +211,17 @@ from world.magic.models.dramatic_moment import (
     DramaticMomentType,
 )
 from world.magic.models.kindling import THREAD_KINDLING_SITUATIONS
+from world.magic.models.perks import ThreadPerk, ThreadPerkConfig
 from world.magic.models.resonance_environment import ResonanceAlignmentBoonTier
+from world.magic.perk_admin_shared import (
+    PERK_REQUIREMENT_INLINES,
+    PerkSituationalBonusInline,
+    ThreadPerkAdminBase,
+    ThreadPerkAppliedConditionInline,
+    ThreadPerkDamageProfileInline,
+    ThreadPerkLimitInline,
+    points_lane_link,
+)
 from world.magic.services.facets import merge_facets
 from world.magic.services.glimpse import refresh_glimpse_state
 from world.magic.services.modifier_sizing import applied_condition_size_warnings
@@ -4564,3 +4574,55 @@ class SettlingRiteAdmin(PlayRowAdmin):
     list_select_related = ["character_sheet", "scene", "outcome"]
     raw_id_fields = ["character_sheet", "scene"]
     date_hierarchy = "performed_at"
+
+
+@admin.register(ThreadPerk)
+class ThreadPerkAdmin(ThreadPerkAdminBase):
+    """The one catalog of thread perks, for every kind of thread (#4458).
+
+    A perk says which threads it fits, when a thread can buy it, what it costs and what it
+    does. The cost is worked out from the value and the limits and is never typed in. The
+    form refuses a target that does not match the thread kind, a second target, and a
+    perk that requires itself.
+    """
+
+    inlines = [
+        ThreadPerkLimitInline,
+        ThreadPerkDamageProfileInline,
+        ThreadPerkAppliedConditionInline,
+        PerkSituationalBonusInline,
+        *PERK_REQUIREMENT_INLINES,
+    ]
+
+
+@admin.register(ThreadPerkConfig)
+class ThreadPerkConfigAdmin(admin.ModelAdmin):
+    """Singleton perk tuning: the action points a refund takes (#4759, #4458)."""
+
+    list_display = ("pk", "refund_ap_cost", "updated_at", "updated_by")
+    autocomplete_fields = ["updated_by"]
+    fields = ("refund_ap_cost", "perk_points_note", "updated_by")
+    readonly_fields = ("perk_points_note",)
+
+    @admin.display(description="Perk points")
+    def perk_points_note(self, obj: ThreadPerkConfig | None) -> str:  # noqa: ARG002
+        """Where the points a thread earns are set: they are not a number on this page."""
+        return format_html(
+            "Perk points are set in the Thread perk points lane on the "
+            '<a href="{}#panel-scaling">Scaling settings page</a>. '
+            '<a href="{}">Open the lane rows</a>.',
+            reverse("admin_tuning"),
+            points_lane_link(),
+        )
+
+    def has_add_permission(self, request: object) -> bool:  # noqa: ARG002
+        """Prevent adding a second row; this is a pk=1 singleton."""
+        return not ThreadPerkConfig.objects.exists()
+
+    def has_delete_permission(
+        self,
+        request: object,  # noqa: ARG002
+        obj: object = None,  # noqa: ARG002
+    ) -> bool:
+        """Prevent deleting the config."""
+        return False
