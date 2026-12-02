@@ -24,6 +24,7 @@ from world.items.market.services import (
 )
 from world.npc_services.factories import NpcRegardFactory
 from world.roster.factories import RosterEntryFactory, RosterFactory, RosterTenureFactory
+from world.roster.services.selection import set_selected_entry
 from world.scenes.factories import PersonaFactory
 
 
@@ -187,7 +188,8 @@ def _played_persona(*, account):
     sheet = CharacterSheetFactory()
     RosterEntryFactory(character_sheet=sheet, roster=RosterFactory())
     player_data, _ = PlayerData.objects.get_or_create(account=account)
-    RosterTenureFactory(player_data=player_data, roster_entry=sheet.roster_entry)
+    tenure = RosterTenureFactory(player_data=player_data, roster_entry=sheet.roster_entry)
+    set_selected_entry(player_data, tenure.roster_entry)
     return sheet.primary_persona
 
 

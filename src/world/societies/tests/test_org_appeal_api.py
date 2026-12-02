@@ -9,6 +9,7 @@ from evennia_extensions.factories import AccountFactory, CharacterFactory
 from evennia_extensions.models import PlayerData
 from world.character_sheets.factories import CharacterSheetFactory
 from world.roster.factories import RosterEntryFactory, RosterFactory, RosterTenureFactory
+from world.roster.services.selection import set_selected_entry
 from world.societies.constants import OrgAppealState
 from world.societies.factories import (
     OrganizationFactory,
@@ -36,6 +37,7 @@ def _active_primary_persona(*, account):
     player_data = PlayerData.objects.create(account=account)
     RosterTenureFactory(player_data=player_data, roster_entry=entry)
     entry.invalidate_tenure_cache()
+    set_selected_entry(player_data, entry)
     return sheet.primary_persona
 
 

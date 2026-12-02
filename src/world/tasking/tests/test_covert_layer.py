@@ -11,6 +11,7 @@ from world.assets.services import OrgTransferError, transfer_asset_to_org
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.test_helpers import force_check_outcome
 from world.roster.factories import RosterEntryFactory, RosterTenureFactory
+from world.roster.services.selection import set_selected_entry
 from world.societies.constants import SPYMASTER_OFFICE
 from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
 from world.societies.models import OrganizationRank
@@ -75,6 +76,7 @@ class OversightBoardTests(EvenniaTestCase):
         self.entry = RosterEntryFactory(character_sheet=self.sheet)
         self.tenure = RosterTenureFactory(roster_entry=self.entry, player_number=1)
         self.account = self.tenure.player_data.account
+        set_selected_entry(self.tenure.player_data, self.entry)
         self.persona = self.sheet.primary_persona
         self.parent = OrganizationFactory()
         self.child = OrganizationFactory(is_covert=True, parent_org=self.parent)

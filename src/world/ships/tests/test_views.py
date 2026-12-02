@@ -11,6 +11,7 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.covenants.factories import CovenantFactory
 from world.locations.services import transfer_ownership
 from world.roster.factories import PlayerDataFactory, RosterEntryFactory, RosterTenureFactory
+from world.roster.services.selection import set_selected_entry
 from world.ships.factories import ShipDetailsFactory, ShipTypeFactory
 from world.societies.factories import OrganizationMembershipFactory
 
@@ -20,6 +21,7 @@ def _bind_account_to_sheet(account, sheet):
     player_data = PlayerDataFactory(account=account)
     roster_entry = RosterEntryFactory(character_sheet=sheet)
     RosterTenureFactory(player_data=player_data, roster_entry=roster_entry, end_date=None)
+    set_selected_entry(player_data, roster_entry)
 
 
 class ShipViewSetTests(TestCase):

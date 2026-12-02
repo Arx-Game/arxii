@@ -8,6 +8,7 @@ from rest_framework.test import APIClient
 from world.assets.factories import NPCAssetFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.roster.factories import RosterEntryFactory, RosterTenureFactory
+from world.roster.services.selection import set_selected_entry
 from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
 from world.societies.models import OrganizationRank
 from world.tasking.constants import TaskStatus
@@ -20,6 +21,7 @@ class OrgTaskBoardTestBase(EvenniaTestCase):
         self.entry = RosterEntryFactory(character_sheet=self.sheet)
         self.tenure = RosterTenureFactory(roster_entry=self.entry, player_number=1)
         self.account = self.tenure.player_data.account
+        set_selected_entry(self.tenure.player_data, self.entry)
         self.persona = self.sheet.primary_persona
         self.org = OrganizationFactory()
         self.client = APIClient()
