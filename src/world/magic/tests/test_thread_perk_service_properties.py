@@ -26,13 +26,14 @@ from hypothesis.extra.django import TestCase as HypothesisTestCase
 from world.achievements.factories import AchievementFactory
 from world.checks.constants import ModifierLane
 from world.checks.modifier_models import ModifierLevelBaseline
-from world.conditions.factories import ConditionTemplateFactory
+from world.conditions.factories import ConditionCheckModifierFactory, ConditionTemplateFactory
 from world.conditions.models import ConditionInstance
 from world.covenants.factories import VowSituationalPerkFactory
 from world.covenants.perks.constants import PerkEffectKind
 from world.covenants.perks.services import applicable_perks
 from world.magic.exceptions import (
     FacetNeededByFlourish,
+    PerkNeedsFacet,
     PerkPointsShort,
     PerkRefundBlockedByUpgrade,
     ThreadPerkError,
@@ -62,6 +63,7 @@ from world.magic.services.perks import (
     refund_thread_perk,
     resonance_points,
     sync_thread_perks,
+    thread_perk_listing,
 )
 from world.progression.models import AchievementRequirement
 
@@ -415,6 +417,51 @@ class PerkServiceExampleTests(HypothesisTestCase):
 
         assert (len(first), len(second)) == (3, 12)
         assert len(large) == len(small)
+
+    def test_the_list_carries_effect_lines_at_the_same_queries_for_any_catalog(self):
+        _write_baselines((10, EARNED_AT_10))
+        thread = ThreadFactory(level=10)
+
+        def add_perk(*, held: bool) -> None:
+            template = ConditionTemplateFactory()
+            ConditionCheckModifierFactory(condition=template, modifier_value=2)
+            perk = ThreadPerkFactory(value=1, min_thread_level=10, condition_template=template)
+            VowSituationalPerkFactory(covenant_role=None, focus_pick=perk)
+            if held:
+                ThreadPerkHoldingFactory(thread=thread, perk=perk, points_spent=1)
+
+        add_perk(held=True)
+        for _ in range(2):
+            add_perk(held=False)
+        # The first reads create and then cache the refund cost singleton; measure after both.
+        thread_perk_listing(thread)
+        thread_perk_listing(thread)
+        with CaptureQueriesContext(connection) as small:
+            first = thread_perk_listing(thread)
+        for _ in range(9):
+            add_perk(held=False)
+        with CaptureQueriesContext(connection) as large:
+            second = thread_perk_listing(thread)
+
+        assert (len(first.available), len(second.available)) == (2, 11)
+        assert len(large) == len(small)
+        for row in [*first.owned, *first.available, *second.available]:
+            assert len(row.effects) == 2
+            assert row.effects[0].endswith("checks +2")
+
+    def test_a_perk_her_motif_lacks_the_facet_for_is_listed_with_the_buys_own_refusal(self):
+        _write_baselines((10, EARNED_AT_10))
+        thread = ThreadFactory(level=10)
+        facet = FacetFactory(name="<facet>")
+        ThreadPerkFactory(value=1, min_thread_level=10, required_facet=facet)
+        ThreadPerkFactory(value=1, min_thread_level=10)
+
+        blocked, open_row = sorted(thread_perk_listing(thread).available, key=lambda r: r.can_buy)
+
+        assert not blocked.can_buy
+        assert blocked.blocked_reason == PerkNeedsFacet("<facet>").user_message
+        assert open_row.can_buy
+        assert open_row.blocked_reason == ""
 
     def test_a_facet_cannot_be_untied_while_a_held_perk_needs_it_and_can_once_it_is_refunded(self):
         thread = ThreadFactory(level=20)
