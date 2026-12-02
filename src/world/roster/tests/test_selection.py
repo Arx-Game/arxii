@@ -8,7 +8,8 @@ side effects.
 
 from __future__ import annotations
 
-from django.test import RequestFactory, TestCase
+from django.test import RequestFactory, TestCase, tag
+from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied
 
 from evennia_extensions.factories import CharacterFactory
@@ -23,6 +24,7 @@ from world.roster.models import RosterTenure
 from world.roster.services.selection import (
     SelectionError,
     character_for_request,
+    selected_character,
     set_selected_entry,
 )
 
@@ -139,3 +141,18 @@ class CharacterForRequestTests(TestCase):
 
     def test_absent_entry_id_with_no_selection_is_none(self):
         self.assertIsNone(character_for_request(self.request, entry_id=None))
+
+
+class SelectionOfAnEndedTenureTests(TestCase):
+    @tag("regression")
+    def test_selection_of_an_ended_tenure_is_no_character(self):
+        """Regression for #5288. A selection left on an entry whose tenure has ended
+        names no character, so the next player's character is never acted as."""
+        player = PlayerDataFactory()
+        entry = _entry_for(player)
+        set_selected_entry(player, entry)
+        tenure = RosterTenure.objects.get(player_data=player, roster_entry=entry)
+        tenure.end_date = timezone.now()
+        tenure.save()
+
+        self.assertIsNone(selected_character(player.account))

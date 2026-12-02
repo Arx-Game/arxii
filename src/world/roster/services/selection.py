@@ -56,6 +56,10 @@ def selected_character(account: AbstractBaseUser | AnonymousUser) -> ObjectDB | 
     entry = account.cached_selected_entry
     if entry is None:
         return None
+    # The selection outlives the tenure it was made under (#5288): a character the
+    # account no longer plays is never "who I am acting as".
+    if not any(owned.pk == entry.pk for owned in account.cached_roster_entries):
+        return None
     return entry.character_sheet.character
 
 
