@@ -972,7 +972,10 @@ can see the roll's Interaction. A failure to deliver never breaks resolution.
   outcome, `hidden_ids`, the roller, the Interaction and the location. On commit, as a robust
   callback, it applies `should_spin` and sends the payload to `outcome_recipients(interaction,
   location=...)` (the audience the Interaction itself reaches). With no Interaction it sends to the
-  roller alone, or to everyone in `location` when `to_room` is set. In an ephemeral scene no row
+  roller alone, or to everyone in `location` when `to_room` is set. A viewer whose feed hides the
+  roller's face is left out (`_accounts_hiding`: `account_ids_hiding_persona` for a block either
+  way, `ic_muter_account_ids` for an IC mute of that face); the roller always gets their own. In
+  an ephemeral scene no row
   carries a roll's line, so a declared challenge pushes the line to the room ahead of its
   narration, and a scene round's fallback outcome line (`broadcast_scene_outcome`) is pushed and
   stored nowhere. Every caller goes through it: `select_consequence`, challenge resolution, the

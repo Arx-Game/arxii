@@ -293,6 +293,18 @@ def _roller_persona(
     return roll_face(sheet, interaction)
 
 
+def _accounts_hiding(face: Persona | None) -> set[int]:
+    """The accounts whose feed hides ``face``'s rows: those that blocked it (or were blocked by
+    it) and those that IC-muted it. The same viewers' live wheel is not sent (the roller always
+    gets their own, whatever they hold)."""
+    from world.scenes.block_services import account_ids_hiding_persona  # noqa: PLC0415
+    from world.scenes.mute_services import ic_muter_account_ids  # noqa: PLC0415
+
+    if face is None:
+        return set()
+    return account_ids_hiding_persona(face) | ic_muter_account_ids(persona=face)
+
+
 def deliver_wheel(  # noqa: PLR0913 - the wheel's sources are explicit keywords
     *,
     title: str,
@@ -313,7 +325,9 @@ def deliver_wheel(  # noqa: PLR0913 - the wheel's sources are explicit keywords
     ``location``). With no Interaction it reaches the roller alone, or, when ``to_room`` is
     set and ``location`` is given, everyone in that room: the audience an ephemeral scene's
     push uses (``location.contents``), for a roll that has no feed row. The work runs as a
-    robust commit callback, so a failure is logged and never reaches the caller.
+    robust commit callback, so a failure is logged and never reaches the caller. A viewer
+    whose feed hides the roller's face (they blocked it, were blocked by it, or muted it) is
+    not sent the wheel; the roller always is.
     """
 
     def _send() -> None:
@@ -329,6 +343,7 @@ def deliver_wheel(  # noqa: PLR0913 - the wheel's sources are explicit keywords
             roller_sheet=sheet,
         ):
             return
+        face = _roller_persona(roller, interaction)
         payload = build_wheel_payload(
             title=title,
             check_result=check_result,
@@ -336,7 +351,7 @@ def deliver_wheel(  # noqa: PLR0913 - the wheel's sources are explicit keywords
             selected=selected,
             landed_outcome=landed_outcome,
             hidden_ids=hidden_ids,
-            roller=_roller_persona(roller, interaction),
+            roller=face,
         )
         if interaction is not None:
             recipients = outcome_recipients(interaction, location=location)
@@ -344,7 +359,10 @@ def deliver_wheel(  # noqa: PLR0913 - the wheel's sources are explicit keywords
             recipients = list(location.contents)
         else:
             recipients = [roller]
+        hiding = _accounts_hiding(face)
         for recipient in recipients:
+            if recipient.pk != roller.pk and recipient.db_account_id in hiding:
+                continue
             recipient.msg(roulette_result=((), payload))
 
     transaction.on_commit(_send, robust=True)
