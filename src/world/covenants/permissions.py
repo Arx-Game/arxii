@@ -2,20 +2,20 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, cast
-
 from rest_framework import permissions
 from rest_framework.request import Request
 
 from world.covenants.models import CharacterCovenantRole
 
-if TYPE_CHECKING:
-    from evennia.accounts.models import AccountDB
-
 
 class IsOwnMembership(permissions.BasePermission):
     """Permits action on a CharacterCovenantRole only if the requesting user
     currently plays the membership's character_sheet (active RosterTenure).
+
+    This is ownership, not authority: leaving, engaging or disengaging one's own
+    membership is a player's say over any character they play, so it reads the tenure
+    and not the selection. Kick and rank authority are the acting character's alone
+    (``CanKickFromCovenant``, ``CanManageCovenantRanks``, #5288).
 
     Mirrors the Slice A list-view scoping predicate exactly:
         character_sheet__roster_entry__tenures__end_date__isnull=True
@@ -40,12 +40,16 @@ class IsOwnMembership(permissions.BasePermission):
 
 
 class CanKickFromCovenant(permissions.BasePermission):
-    """Permits kicking ``obj`` (a target CharacterCovenantRole) only if the requester
-    plays an active character in the same covenant whose rank has can_kick=True.
+    """Permits kicking ``obj`` (a target CharacterCovenantRole) only if the character the
+    request acts as is an active member of the same covenant whose rank has can_kick=True.
+
+    Only the acting character (the account's selected character) holds the authority; a
+    second character on the account with a kick rank does not lend it (#5288). The
+    acting membership is ``request.user.cached_covenant_memberships``.
 
     Tier precedence (equal/higher-rank target) is enforced by the service layer
     (kick_member raises CannotKickEqualOrHigherRankError → 400), not here.
-    This permission answers only: "is this user a kicker at all?"
+    This permission answers only: "is the acting character a kicker at all?"
     """
 
     def has_object_permission(
@@ -56,27 +60,17 @@ class CanKickFromCovenant(permissions.BasePermission):
     ) -> bool:
         if request.user.is_staff:
             return True
-        # The actor must be: active, in the same covenant, can_kick=True.
+        actor = request.user.cached_covenant_memberships.get(obj.covenant_id)
         # Exclude the target's own membership (can't kick yourself via this path).
-        return (
-            CharacterCovenantRole.objects.filter(
-                covenant_id=obj.covenant_id,
-                left_at__isnull=True,
-                rank__can_kick=True,
-                character_sheet__roster_entry__tenures__end_date__isnull=True,
-                character_sheet__roster_entry__tenures__player_data__account=request.user,
-            )
-            .exclude(pk=obj.pk)
-            .exists()
-        )
+        return actor is not None and actor.pk != obj.pk and actor.rank.can_kick
 
 
 class CanInviteToCovenant(permissions.BasePermission):
-    """Permits inviting to ``obj`` (a Covenant) only if the requester plays an
-    active member whose rank has can_invite=True.
+    """Permits inviting to ``obj`` (a Covenant) only if the character the request acts as
+    is an active member whose rank has can_invite=True.
 
-    Object-level: ``obj`` is a Covenant instance; checks the requester's active
-    membership in that covenant.
+    Object-level: ``obj`` is a Covenant instance; checks the acting character's
+    membership in that covenant (the account's selected character, #5288).
 
     Retained permission seam delegating to ``can_invite_to_covenant``; currently NOT
     attached to any ViewSet. Induction-draft authorization is enforced by
@@ -98,12 +92,16 @@ class CanInviteToCovenant(permissions.BasePermission):
             return False
         if request.user.is_staff:
             return True
-        return can_invite_to_covenant(obj, account=cast("AccountDB", request.user))
+        actor = request.user.cached_covenant_memberships.get(obj.pk)
+        if actor is None:
+            return False
+        return can_invite_to_covenant(obj, character_sheet=actor.character_sheet)
 
 
 class CanManageCovenantRanks(permissions.BasePermission):
-    """Permits rank-management actions only if the requester plays an active member
-    in the relevant covenant whose rank has can_manage_ranks=True.
+    """Permits rank-management actions only if the character the request acts as is an
+    active member of the relevant covenant whose rank has can_manage_ranks=True (the
+    account's selected character, #5288).
 
     When used on a CovenantRank detail action the covenant is obtained from
     ``obj.covenant``; when used on a Covenant action it is ``obj`` directly.
@@ -130,10 +128,5 @@ class CanManageCovenantRanks(permissions.BasePermission):
             covenant = obj
         else:
             return False
-        return CharacterCovenantRole.objects.filter(
-            covenant=covenant,
-            left_at__isnull=True,
-            rank__can_manage_ranks=True,
-            character_sheet__roster_entry__tenures__end_date__isnull=True,
-            character_sheet__roster_entry__tenures__player_data__account=request.user,
-        ).exists()
+        actor = request.user.cached_covenant_memberships.get(covenant.pk)
+        return actor is not None and actor.rank.can_manage_ranks

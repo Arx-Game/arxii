@@ -77,6 +77,7 @@ from world.covenants.services import (
     transfer_top,
 )
 from world.covenants.sphinx import judge_vow
+from world.relationships.reads import resolve_viewer_sheet
 
 
 class CovenantsPagination(PageNumberPagination):
@@ -248,18 +249,11 @@ class CharacterCovenantRoleViewSet(viewsets.ReadOnlyModelViewSet):
             pk=pk,
         )
         self.check_object_permissions(request, target)
-        actor = (
-            CharacterCovenantRole.objects.filter(
-                covenant_id=target.covenant_id,
-                left_at__isnull=True,
-                rank__can_kick=True,
-                character_sheet__roster_entry__tenures__end_date__isnull=True,
-                character_sheet__roster_entry__tenures__player_data__account=request.user,
-            )
-            .exclude(pk=target.pk)
-            .select_related("rank")
-            .first()
-        )
+        # Kick authority is the acting character's alone (#5288): the permission class
+        # already proved her rank, this reads the same membership for the service call.
+        actor = request.user.cached_covenant_memberships.get(target.covenant_id)
+        if actor is not None and (actor.pk == target.pk or not actor.rank.can_kick):
+            actor = None
         if actor is None:
             return Response(
                 {"detail": NotAuthorizedToKickError.user_message},
@@ -271,24 +265,6 @@ class CharacterCovenantRoleViewSet(viewsets.ReadOnlyModelViewSet):
             # CannotKickEqualOrHigherRankError (and CannotKickSelfError) arrive here → 400.
             return Response({"detail": exc.user_message}, status=status.HTTP_400_BAD_REQUEST)
         return Response(self.get_serializer(target).data)
-
-
-def _caller_character_sheet(request: Request) -> CharacterSheet | None:
-    """The requesting account's active character sheet, or None (#2640).
-
-    Mirrors ``CovenantRankViewSet._get_actor``'s ``user_sheets`` construction
-    (the tenure-chain scoping every covenants view uses) resolved to a single
-    row — the Sphinx judges "the" active character, not every character the
-    account has ever played.
-    """
-    return (
-        CharacterSheet.objects.filter(
-            roster_entry__tenures__end_date__isnull=True,
-            roster_entry__tenures__player_data__account=request.user,
-        )
-        .distinct()
-        .first()
-    )
 
 
 class CovenantRoleViewSet(viewsets.ReadOnlyModelViewSet):
@@ -310,8 +286,8 @@ class CovenantRoleViewSet(viewsets.ReadOnlyModelViewSet):
     def sphinx(self, request: Request) -> Response:
         """GET /api/covenants/roles/sphinx/?role=<id-or-slug>
 
-        The Sphinx of Black Quartz's verdict (#2640) on the requesting
-        account's own active character taking up ``role``'s vow.
+        The Sphinx of Black Quartz's verdict (#2640) on the character the request
+        acts as (the account's selected character) taking up ``role``'s vow.
         Self-character only, read-only — the Sphinx never gates, it informs.
         """
         # A FilterSet narrows a listable queryset; this action resolves ONE role by
@@ -321,7 +297,7 @@ class CovenantRoleViewSet(viewsets.ReadOnlyModelViewSet):
             return Response({"detail": "role is required."}, status=status.HTTP_400_BAD_REQUEST)
         role_lookup = {"pk": int(role_param)} if role_param.isdigit() else {"slug": role_param}
         role = get_object_or_404(CovenantRole, **role_lookup)
-        sheet = _caller_character_sheet(request)
+        sheet = resolve_viewer_sheet(request)
         if sheet is None:
             return Response({"detail": "No active character."}, status=status.HTTP_400_BAD_REQUEST)
         verdict = judge_vow(sheet, role)
@@ -635,16 +611,15 @@ class CovenantRankViewSet(viewsets.ModelViewSet):
         ).distinct()
 
     def _get_actor(self, covenant: Covenant) -> CharacterCovenantRole | None:
-        """Return the requesting user's active can_manage_ranks membership, or None."""
-        user_sheets = CharacterSheet.objects.filter(
-            roster_entry__tenures__end_date__isnull=True,
-            roster_entry__tenures__player_data__account=self.request.user,
-        )
-        return resolve_actor_membership(
-            covenant=covenant,
-            character_sheets=user_sheets,
-            capability="can_manage_ranks",
-        )
+        """Return the acting character's active can_manage_ranks membership, or None.
+
+        Rank authority is the selected character's alone; another character on the
+        account who manages ranks does not lend it (#5288).
+        """
+        actor = self.request.user.cached_covenant_memberships.get(covenant.pk)
+        if actor is None or not actor.rank.can_manage_ranks:
+            return None
+        return actor
 
     def _any_manager(self, covenant: Covenant) -> CharacterCovenantRole | None:
         """Return any active can_manage_ranks member (for staff bypass). Or None."""

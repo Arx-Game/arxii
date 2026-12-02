@@ -7,7 +7,7 @@ setUpTestData (mirrors test_engagement_views.py).
 
 from __future__ import annotations
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from rest_framework import status
 from rest_framework.test import APIClient
 
@@ -20,11 +20,8 @@ from world.covenants.factories import (
     CovenantRankFactory,
     CovenantRoleFactory,
 )
-from world.roster.factories import (
-    PlayerDataFactory,
-    RosterEntryFactory,
-    RosterTenureFactory,
-)
+from world.roster.services.selection import set_selected_entry
+from world.stories.tests.played_by import play_as
 
 
 def _make_user(username: str, *, is_staff: bool = False) -> object:
@@ -37,14 +34,12 @@ def _make_user(username: str, *, is_staff: bool = False) -> object:
 
 
 def _setup_user_with_sheet(user: object) -> object:
-    """Create a CharacterSheet with an active RosterTenure for *user*.
+    """Create a CharacterSheet *user* plays and has selected as their acting character.
 
     Returns the CharacterSheet.
     """
     sheet = CharacterSheetFactory()
-    entry = RosterEntryFactory(character_sheet=sheet)
-    player_data = PlayerDataFactory(account=user)
-    RosterTenureFactory(roster_entry=entry, player_data=player_data, end_date=None)
+    play_as(user, sheet, select=True)
     return sheet
 
 
@@ -208,6 +203,28 @@ class KickActionTests(TestCase):
         self.assertEqual(response.data["detail"], "You can only remove members ranked below you.")
         second_leader_membership.refresh_from_db()
         self.assertIsNone(second_leader_membership.left_at)
+
+    @tag("regression")
+    def test_only_the_acting_character_holds_kick_authority(self) -> None:
+        """Regression for #5288. The account's other character holds the kick rank, but
+        the request acts as a second character with no kick rank, so the kick is refused.
+        """
+        alt_sheet = CharacterSheetFactory()
+        alt_entry = play_as(self.nonleader_user, alt_sheet)
+        CharacterCovenantRoleFactory(
+            character_sheet=alt_sheet,
+            covenant=self.cov,
+            covenant_role=self.role,
+            rank=self.leader_rank,
+        )
+        url = f"/api/covenants/character-roles/{self.target_membership.pk}/kick/"
+
+        # The nonleader's selected character is the member with no kick rank.
+        self.assertEqual(self.nonleader_client.post(url).status_code, status.HTTP_403_FORBIDDEN)
+
+        # Selecting the character who holds the rank hands the authority over.
+        set_selected_entry(self.nonleader_user.player_data, alt_entry)
+        self.assertEqual(self.nonleader_client.post(url).status_code, status.HTTP_200_OK)
 
     def test_kick_nonexistent_target_404(self) -> None:
         """Kicking a nonexistent pk returns 404 (get_object_or_404)."""
