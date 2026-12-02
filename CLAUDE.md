@@ -18,9 +18,10 @@ a reply through `python3 tools/hooks/prose_complexity.py -` when it carries a
 question or a decision or runs past a few sentences. The script takes under a
 second and costs no tokens. Rewrite each sentence it lists if a plainer version
 exists, and never chop one into fragments to lower its score. Short status lines,
-Fable-family sessions and subagents skip it. Text that lasts (issue bodies,
-specs, PR bodies and demos) also goes to the `plain-prose-reviewer` agent (Haiku,
-`tools/agents/`); see `issue-to-merged-pr` Step 2 and `demoing-a-feature`. A
+Fable-family sessions and subagents skip it. Text that lasts (issue titles and
+bodies, specs, PR bodies and demos) also goes to the `plain-prose-reviewer` agent
+(Haiku, `tools/agents/`) in every session. A Fable-family session runs it too. See
+`issue-to-merged-pr` Step 2 and `demoing-a-feature`. A
 PreToolUse hook runs the same script on every `gh issue`/`gh pr` create, edit or
 comment and shows its advice; it never blocks the command.
 
@@ -30,7 +31,11 @@ person or thing does something. Do not use a clipped phrase that packs a clause,
 such as "a rule hinted at instead of stated", which leaves the reader to rebuild
 the missing subject and verb. Do not coin a label or code ("Ruling 1", "Slice A3")
 and then use it as shorthand: say what the thing is, or define the label where it
-is first used. Names, numbers and issue or PR numbers stay short.
+is first used. Names, numbers and issue or PR numbers stay short. Do not hang a
+clause on a comma with a participle ("one catalog, bought with points a thread
+earns"): write the sentence in which something does something. Do not address
+the reader or the player where nobody else is in the picture ("Yours", "yours
+to spend"): name the state or the thing ("Owned").
 
 **A title says what kind of change it is, and a change is told as before and
 now** ("Character creation fixes and cleanup"; "Previously X. Now Y."). Examples
