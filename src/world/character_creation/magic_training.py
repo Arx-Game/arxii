@@ -29,7 +29,7 @@ from typing import TYPE_CHECKING
 
 from django.db.models import Q
 
-from world.character_creation.constants import PATH_SKILL_START
+from world.character_creation.constants import PATH_SKILL_START, skill_headroom
 from world.magic.services.magic_skills import magic_category_skills, path_magic_skill
 
 if TYPE_CHECKING:
@@ -70,23 +70,26 @@ def path_skill(draft: CharacterDraft) -> Skill | None:
     return path_magic_skill(draft.selected_path)
 
 
-def skill_start(draft: CharacterDraft, skill_id: int) -> int:
+def skill_start(start: Skill | None, skill_id: int) -> int:
     """The rating a new character holds in ``skill_id`` before any training is spent.
 
     ``PATH_SKILL_START`` for the Path's skill and 0 for every other Magic skill.
+    ``start`` is the draft's Path skill as ``path_skill(draft)`` gave it, so a caller
+    that asks about many skills reads it once.
     """
-    start = path_skill(draft)
     return PATH_SKILL_START if start is not None and start.pk == skill_id else 0
 
 
-def training_room(draft: CharacterDraft, maximum: int) -> int:
+def training_capacity(draft: CharacterDraft, maximum: int) -> int:
     """The most pool points the Magic skills offered to the draft can take.
 
-    Each offered skill takes ``maximum`` less the rating it starts at, so the Path's
-    skill takes ``PATH_SKILL_START`` less than the others.
+    Each offered skill takes ``maximum`` less the rating it starts at
+    (``skill_headroom``), so the Path's skill takes ``PATH_SKILL_START`` less than the
+    others.
     """
+    start = path_skill(draft)
     offered = training_skills(draft).values_list("pk", flat=True)
-    return sum(max(maximum - skill_start(draft, skill_id), 0) for skill_id in offered)
+    return sum(skill_headroom(maximum, skill_start(start, skill_id)) for skill_id in offered)
 
 
 def magic_skill_ratings(draft: CharacterDraft) -> dict[int, int]:
@@ -146,8 +149,7 @@ def reconcile_magic_training(draft: CharacterDraft) -> None:
         start = path_skill(draft)
         if start is not None and str(start.pk) in kept:
             budget = SkillPointBudget.get_active_budget()
-            room = max(budget.max_skill_value - PATH_SKILL_START, 0)
-            room -= room % budget.points_per_tier
+            room = skill_headroom(budget.max_skill_value, PATH_SKILL_START, budget.points_per_tier)
             spent = kept[str(start.pk)]
             if isinstance(spent, int) and not isinstance(spent, bool) and spent > room:
                 kept[str(start.pk)] = room

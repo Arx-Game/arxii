@@ -286,8 +286,12 @@ for the five-branch validation gate this data must satisfy before submission.
   with no minimum. `PATH_SKILL_START = 10` (`constants.py`) is where a new character's
   rating in that skill starts. `draft_data["magic_skills"]` holds only the pool points
   spent, and `magic_training.py` holds the rest: `path_skill(draft)`,
-  `skill_start(draft, skill_id)`, `training_room(draft, maximum)` (what `required_spend`
-  reads) and `magic_skill_ratings(draft)`, the ONE place the start and the spend are added.
+  `skill_start(start, skill_id)` (the Path's skill and a skill id; the training payload's
+  `base` reads it), `training_capacity(draft, maximum)` (what `required_spend` reads) and
+  `magic_skill_ratings(draft)`, the ONE place the start and the spend are added.
+  `skill_headroom(maximum, start, step=1)` (`constants.py`) is the one place that works out
+  how many points a skill can take above its start: `training_capacity`, the validator and
+  `reconcile_magic_training` all call it.
   Finalize (`_create_skill_values`) and the waiting sheet (`sheet_preview._skill_allocation`)
   both read `magic_skill_ratings`; never add the 10 anywhere else. The validator caps the
   spend on the Path's skill at `max_skill_value - 10`, the training payload's rows carry

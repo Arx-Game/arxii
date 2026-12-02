@@ -1049,13 +1049,14 @@ that 10. `draft_data["magic_skills"]` still holds only the pool points spent, an
 | Function | What it answers |
 |---|---|
 | `path_skill(draft)` | The magic skill of the draft's Path (`path_magic_skill(draft.selected_path)`), or None |
-| `skill_start(draft, skill_id)` | 10 for the Path's skill, 0 for every other Magic skill |
-| `training_room(draft, maximum)` | The most pool points the offered skills can take: each takes `maximum` less its start |
+| `skill_start(start, skill_id)` | 10 for the Path's skill (`start`, as `path_skill(draft)` gave it), 0 for every other Magic skill. The training payload's `base` reads it |
+| `training_capacity(draft, maximum)` | The most pool points the offered skills can take: each takes `maximum` less its start |
+| `skill_headroom(maximum, start, step=1)` (`constants.py`) | How many points a skill that starts at `start` can take up to `maximum`, rounded down to whole tiers when `step` is given. `training_capacity`, the validator and `reconcile_magic_training` call it |
 | `magic_skill_ratings(draft)` | Skill pk to the rating a new character starts with: the points spent on top of the start. The Path's skill is in it even with nothing spent |
 
 Finalize writes `magic_skill_ratings(draft)` (`_create_skill_values`), so a draft with an empty
 pool finishes creation with the Path's skill at exactly 10, and the waiting sheet shows the same
-numbers. `required_spend` is `min(total, training_room(draft, max_skill_value))`, so the Path's
+numbers. `required_spend` is `min(total, training_capacity(draft, max_skill_value))`, so the Path's
 skill takes 10 fewer points than the others. The validator refuses more points on the Path's skill
 than `max_skill_value - 10`, with "<skill> starts at 10 and goes up to <max>: spend at most <room>
 on it". Each row of `magic_training.skills` carries `base` (10 for the Path's skill, 0 for the
@@ -1176,7 +1177,7 @@ picked and `join_tradition` sheds it when she joins a living one, so the excepti
 
 **Creation.** `training_skills(draft)` (`world/character_creation/magic_training.py`) leaves out every
 affinity skill the draft's own Tradition does not teach, and all three with no Tradition picked.
-`required_spend` follows the shorter list (`min(total, training_room(draft, max_skill_value))`), so a draft can always be
+`required_spend` follows the shorter list (`min(total, training_capacity(draft, max_skill_value))`), so a draft can always be
 finished. `reconcile_magic_training(draft)` (renamed from `reconcile_combat_style`; run by `select-tradition`
 and by the draft PATCH when the Tradition, style or Path changes, #5394) also drops allocated points on a skill the new
 Tradition does not teach. `TraditionSerializer.taught_skill_names` carries the one-line "Teaches Reflection

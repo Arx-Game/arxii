@@ -30,7 +30,6 @@ from world.character_creation.constants import (
     OFFICIALLY_DEAD_KEY,
     OPTIONAL_STAGES,
     ORGANIZATIONS_KEY,
-    PATH_SKILL_START,
     PERSONALIZATION_COPY_KEYS,
     PRESTIGE_STORIES_KEY,
     PRESTIGE_STORY_MAX_LENGTH,
@@ -50,6 +49,7 @@ from world.character_creation.glimpse import GLIMPSE_MEMORY_KEY, GLIMPSE_TAG_IDS
 from world.character_creation.magic_training import (
     path_skill,
     reconcile_magic_training,
+    skill_start,
 )
 from world.character_creation.models import (
     AGE_MAX,
@@ -1935,7 +1935,7 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
                 "id": skill.pk,
                 "name": skill.name,
                 "value": value_of(skill.pk),
-                "base": PATH_SKILL_START if start is not None and start.pk == skill.pk else 0,
+                "base": skill_start(start, skill.pk),
                 "max": max_value,
             }
             for skill in training_skills(obj).order_by("name")

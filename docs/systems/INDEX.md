@@ -3565,7 +3565,7 @@ services on a live sheet (`sheet_writers.py`, #4221), shared with staff edit mod
   finalize writes no anima ritual (the character defines it after creation, #5210). The Path card
   names the stats and the skill the Path's magic check rolls (`PathSerializer.stats`, `skill`). The
   Path's skill starts at 10 (`PATH_SKILL_START`; `magic_training.path_skill`, `skill_start`,
-  `training_room`, `magic_skill_ratings`), the training pool raises it, and
+  `training_capacity`, `magic_skill_ratings`; `constants.skill_headroom`), the training pool raises it, and
   `magic_training.skills` rows carry `base` beside `value`. The sheet and the waiting sheet carry
   `magic.magic_check` (`character_sheets.serializers.magic_check_section`). Staff Grant magic and
   the NPC powers form ask for no stat or skill.

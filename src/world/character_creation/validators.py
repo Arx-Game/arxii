@@ -26,6 +26,7 @@ from world.character_creation.constants import (
     Parentage,
     QuestionKind,
     Stage,
+    skill_headroom,
 )
 from world.character_creation.resonance_weights import ResonanceWeight, parse_resonance_weights
 from world.character_creation.types import StageValidationErrors
@@ -831,7 +832,7 @@ def _magic_skill_allocation_errors(draft: CharacterDraft) -> list[str]:
     # it takes that much less before it reaches the most a skill can hold (#5394).
     start = path_skill(draft)
     if start is not None:
-        room = max(maximum - PATH_SKILL_START, 0)
+        room = skill_headroom(maximum, PATH_SKILL_START)
         if allocation.get(start.pk, 0) > room:
             return [
                 f"{start.name} starts at {PATH_SKILL_START} and goes up to {maximum}: "

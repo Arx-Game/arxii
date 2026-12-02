@@ -2030,7 +2030,7 @@ class CharacterDraft(SharedMemoryModel):
         Computed on every call, never memoised (drafts are idmapper-shared). The fit
         bonuses only apply on top of some training (``base > 0``).
         """
-        from world.character_creation.magic_training import training_room  # noqa: PLC0415
+        from world.character_creation.magic_training import training_capacity  # noqa: PLC0415
         from world.character_creation.resonance_weights import (  # noqa: PLC0415
             draft_lead_resonance_id,
         )
@@ -2066,7 +2066,7 @@ class CharacterDraft(SharedMemoryModel):
         total -= total % budget.points_per_tier
         # The skills it can go on: a style skill only when it is the chosen style's (#4921).
         # The Path's skill starts above 0 and so takes that much less of the pool (#5394).
-        required_spend = min(total, training_room(self, budget.max_skill_value))
+        required_spend = min(total, training_capacity(self, budget.max_skill_value))
         return MagicTrainingPool(
             base=base,
             gift_bonus=gift_bonus,

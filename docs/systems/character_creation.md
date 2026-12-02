@@ -379,7 +379,7 @@ Gift resonance's affinity), only when `base > 0`, and rounds the total down to a
 `SkillPointBudget.points_per_tier`. Fit comes from `world.magic.services.teaching_fit.teaching_fit`,
 given the picked resonance's `affinity` (the `Resonance.affinity` foreign key; the fit compares
 `Affinity` rows, never names). A Magic skill value costs its own value in points,
-the ordinary 10 per step. `required_spend` is `min(total, training_room(draft, max_skill_value))`:
+the ordinary 10 per step. `required_spend` is `min(total, training_capacity(draft, max_skill_value))`:
 the room the Magic skills `magic_training.training_skills(draft)` returns can still take, which is
 `max_skill_value` for each and 10 less for the Path's skill (#5394, below). A Tradition that
 teaches fewer affinity skills offers a shorter list and a lower required spend, and a draft can always be
