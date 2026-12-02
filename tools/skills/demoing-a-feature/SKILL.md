@@ -107,7 +107,7 @@ recommendation first, and in the spec's Decisions section as pending.
    before the owner sees it. Run it in every session, a Fable-family one
    included: the #4458 demo came from a Fable session and reached the owner with
    38 such lines (2026-12-02). A heading or label drawn on a screen never
-   addresses the player ("Yours", "Your name for it") when her character is the
+   addresses the player ("Yours", "Your name for it") when the player's character is the
    only one acting on that screen; it names the state or the thing ("Owned",
    "Custom name").
 5. **Publish** with no capabilities; the page is read-only.

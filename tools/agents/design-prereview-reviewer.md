@@ -74,7 +74,7 @@ which are the signature of agent prose:
 - metaphorical field or label names where a plain name would do;
 - a section heading, a label or a status line on a screen that addresses the
   player ("Yours", "Your name for it", "You earned 10 points", "yours to
-  spend") where her character is the only one acting and nothing of hers is set
+  spend") where the player's character is the only one acting and nothing is set
   beside anyone else's. The conventional label names the state or the thing
   ("Owned", "Available", "Custom name"). Owner, on the #4458 demo (2026-12-02):
   "It's owned vs not";
