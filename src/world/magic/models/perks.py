@@ -467,9 +467,8 @@ class ThreadPerkConfig(SharedMemoryModel):
 
     refund_ap_cost = models.PositiveSmallIntegerField(
         default=VOW_FOCUS_PICK_RESPEC_AP_COST_DEFAULT,
-        validators=[MinValueValidator(1)],
         verbose_name="Refund AP cost",
-        help_text="Action points refunding a perk takes from the weekly pool.",
+        help_text=("A player spends this many action points to refund a perk. Zero makes it free."),
     )
     updated_at = models.DateTimeField(auto_now=True)
     updated_by = models.ForeignKey(

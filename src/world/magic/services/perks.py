@@ -879,6 +879,8 @@ def _spend_refund_action_points(sheet: CharacterSheet) -> None:
     from world.action_points.models import ActionPointPool  # noqa: PLC0415
 
     cost = thread_perk_config().refund_ap_cost
+    if cost == 0:
+        return
     pool = ActionPointPool.get_or_create_for_character(sheet.character)
     if pool is None or not pool.spend(cost):
         raise PerkRefundNeedsActionPoints(cost, pool.current if pool is not None else 0)
