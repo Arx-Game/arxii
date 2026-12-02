@@ -203,6 +203,11 @@ SIZED_MODIFIER_LANES: frozenset[str] = frozenset(
     }
 )
 
+#: The lanes whose level baselines may start at level 0 (#4458). A thread starts at level 0
+#: and earns perk points from there, so that lane reads a row at 0. Every other lane is read
+#: from level 1 or rung 1 up, where a row at 0 would stand in for every missing level above it.
+LANES_READ_FROM_LEVEL_ZERO: frozenset[str] = frozenset({ModifierLane.THREAD_PERK_POINTS})
+
 
 class ModifierSize(models.IntegerChoices):
     """How big a modifier is for its level (#4551 section 5.3, #4594).

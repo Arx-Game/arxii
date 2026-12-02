@@ -249,7 +249,7 @@ _POOL_SPECS: tuple[_PoolSpec, ...] = (
         "thread level",
         "no rows yet, so a thread earns no perk points",
         "A thread earns the points of the highest row at or below its level, and none below "
-        "the lowest row. A row at level 1 and one at every tenth level is enough.",
+        "the lowest row. A row at level 0 and one at every tenth level is enough.",
     ),
 )
 

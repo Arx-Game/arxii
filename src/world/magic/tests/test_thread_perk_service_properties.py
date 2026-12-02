@@ -16,6 +16,7 @@ Rules from the spec:
 
 from __future__ import annotations
 
+from django.core.exceptions import ValidationError
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
@@ -247,6 +248,18 @@ class PerkServiceExampleTests(HypothesisTestCase):
         assert listed[0].points_short == 1
         with self.assertRaises(PerkPointsShort):
             buy_thread_perk(thread, perk)
+
+    def test_a_thread_at_level_zero_earns_the_points_of_a_row_at_level_zero(self):
+        ModifierLevelBaseline(
+            lane=ModifierLane.THREAD_PERK_POINTS, level=0, baseline=2
+        ).full_clean()
+        with self.assertRaises(ValidationError):
+            ModifierLevelBaseline(lane=ModifierLane.ANIMA_POOL, level=0, baseline=2).full_clean()
+        _write_baselines((0, 2), (10, EARNED_AT_10))
+
+        assert perk_points(ThreadFactory(level=0)).earned == 2
+        assert perk_points(ThreadFactory(level=9)).earned == 2
+        assert perk_points(ThreadFactory(level=10)).earned == EARNED_AT_10
 
     def test_a_baseline_lowered_after_a_buy_takes_nothing_away_and_refunds_what_was_paid(self):
         _write_baselines((10, EARNED_AT_10))

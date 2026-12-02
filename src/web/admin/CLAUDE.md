@@ -1983,8 +1983,9 @@ nothing persistent (isolation contract in `world/combat/simulation.py`'s module 
 rank-means-level row (baselines, tiers, level share, size fractions, development cost, fatigue,
 pools and caps, buff sizes) with an edit link each. A pool row can carry a note under it: the
 Thread perk points row says a thread earns the points of the highest row at or below its level
-and none below the lowest row, so a row at level 1 and one at every tenth level is enough (level
-0 cannot be entered: `ModifierLevelBaseline.level` is at least 1).
+and none below the lowest row, so a row at level 0 and one at every tenth level is enough (a thread
+starts at level 0; `ModifierLevelBaseline.clean()` accepts a row at level 0 in this lane only,
+`LANES_READ_FROM_LEVEL_ZERO`, since #4458).
 `web/admin/tuning/scaling_settings.py`;
 details in `docs/systems/tuning.md`.
 
