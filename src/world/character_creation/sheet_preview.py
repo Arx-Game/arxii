@@ -900,9 +900,7 @@ def _new_character_level(table: ValueTable | None) -> int | None:
 
 def _bonuses(plan: _Plan) -> list[BonusGroupEntry]:
     """The Bonuses band through the in-game builder (``bonus_groups``), from the cards, the
-    striking features and the home's comfort. Capable Mentor's path-aspect row has no
-    effect template, and the in-game band leaves such a row out (bug #5316), so it is left
-    out here too."""
+    striking features, the home's comfort and a path aspect grant's bonus (#5316)."""
     from world.character_sheets.serializers import bonus_group_entries  # noqa: PLC0415
     from world.mechanics.bonuses import bonus_groups  # noqa: PLC0415
 
@@ -912,7 +910,7 @@ def _bonuses(plan: _Plan) -> list[BonusGroupEntry]:
     for target, flat in comfort:
         targets[target.pk] = target
         flats[target.pk] = [flat]
-    for target, flat in _striking_flats(plan):
+    for target, flat in [*_striking_flats(plan), *_path_aspect_flats(plan)]:
         targets[target.pk] = target
         flats.setdefault(target.pk, []).append(flat)
     return bonus_group_entries(
@@ -925,6 +923,44 @@ def _bonuses(plan: _Plan) -> list[BonusGroupEntry]:
             derived_reader=_draft_derived_reader(),
         )
     )
+
+
+def _path_aspect_flats(plan: _Plan) -> list[tuple[ModifierTarget, Any]]:
+    """The modifiers ``_grant_path_aspect_bonuses`` writes at approval (#4852, #5316): each
+    held card with a path aspect grant gives its value on the aspect target of the Path's
+    stronger Aspect, named like a card. Nothing without a Path or an aspect target (finalize
+    makes a missing target; reading only, the waiting sheet does not)."""
+    from world.character_creation.offers import strongest_path_aspect  # noqa: PLC0415
+    from world.classes.models import DistinctionPathAspectGrant  # noqa: PLC0415
+    from world.mechanics.bonuses import card_label  # noqa: PLC0415
+    from world.mechanics.models import ModifierTarget  # noqa: PLC0415
+    from world.mechanics.types import BonusSource  # noqa: PLC0415
+
+    real = [h for h in plan.holdings if not h.is_cover]
+    grants = {
+        grant.distinction_id: grant
+        for grant in DistinctionPathAspectGrant.objects.filter(
+            distinction_id__in={h.distinction.pk for h in real}
+        )
+    }
+    if not grants:
+        return []
+    aspect = strongest_path_aspect(plan.draft.selected_path)
+    target = ModifierTarget.get_for_aspect(aspect.pk) if aspect is not None else None
+    if target is None:
+        return []
+    return [
+        (
+            target,
+            BonusSource(
+                label=card_label(holding.distinction.name, rank=holding.rank),
+                value=grants[holding.distinction.pk].value,
+                secret=holding.is_secret,
+            ),
+        )
+        for holding in real
+        if holding.distinction.pk in grants
+    ]
 
 
 def _striking_flats(plan: _Plan) -> list[tuple[ModifierTarget, Any]]:

@@ -1,0 +1,18 @@
+# Specs that run against a live server (`--config e2e.backend.config.ts`), one per line.
+# .github/workflows/real-test.yml runs every spec listed here after seeding its database;
+# the fixture job (e2e.fixture.config.ts) skips them. Add a live spec here, not in the
+# workflow, so the two lists cannot drift apart (#5156).
+e2e/account-settings.spec.ts
+e2e/user-journey.spec.ts
+e2e/motif-facets.spec.ts
+e2e/gift-substance.spec.ts
+e2e/thrown-and-enchanted-strike.spec.ts
+e2e/missives.spec.ts
+e2e/channels.spec.ts
+e2e/one-scale.spec.ts
+e2e/family-seats.spec.ts
+e2e/home-while-connected.spec.ts
+e2e/life-points.spec.ts
+e2e/strength-and-cast-resonance.spec.ts
+e2e/glimpse-cards.spec.ts
+e2e/striking-features.spec.ts

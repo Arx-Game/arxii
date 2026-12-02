@@ -1,12 +1,13 @@
 /**
  * AnimaRitualEditDialog tests
  *
- * Covers: field rendering, required-field validation, PATCH body on submit,
+ * Covers: field rendering, the statistic and skill dropdowns (listed by name, Magic skills
+ * hidden, the ritual's current picks selected), PATCH body on submit (no check_type_id),
  * onSuccess callback, typed error display, and the two resonance picks (#5280): the pickers
  * and "Set resonances" while the ritual has none, the locked view and the Attune dialog after.
  */
 
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import type { ReactNode } from 'react';
@@ -15,6 +16,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AnimaRitualEditDialog } from '../components/AnimaRitualEditDialog';
 import type { RitualWithSchema } from '@/rituals/types';
 import * as ritualQueries from '@/rituals/queries';
+import * as cgQueries from '@/character-creation/queries';
 import type { AnimaRitualChoices } from '@/rituals/api';
 
 // ---------------------------------------------------------------------------
@@ -94,6 +96,45 @@ function mockChoices(data: AnimaRitualChoices | undefined) {
 }
 
 vi.mock('@/rituals/queries');
+vi.mock('@/character-creation/queries');
+
+const stats = [
+  { id: 1, name: 'willpower', trait_type: 'stat', category: 'meta', description: '' },
+  { id: 2, name: 'presence', trait_type: 'stat', category: 'social', description: '' },
+];
+
+function skill(id: number, name: string, category: string) {
+  return {
+    id,
+    name,
+    category,
+    category_display: capitalizeWord(category),
+    description: '',
+    tooltip: '',
+    display_order: id,
+    is_active: true,
+    specializations: [],
+  };
+}
+
+function capitalizeWord(word: string): string {
+  return word.charAt(0).toUpperCase() + word.slice(1);
+}
+
+const skillList = [
+  skill(10, 'Ritualism', 'general'),
+  skill(11, 'Persuasion', 'social'),
+  skill(12, 'Weaving the Weft', 'magic'),
+];
+
+function mockLists() {
+  vi.mocked(cgQueries.useStatDefinitions).mockReturnValue({
+    data: stats,
+  } as unknown as ReturnType<typeof cgQueries.useStatDefinitions>);
+  vi.mocked(cgQueries.useSkills).mockReturnValue({
+    data: skillList,
+  } as unknown as ReturnType<typeof cgQueries.useSkills>);
+}
 vi.mocked(ritualQueries.usePatchRitual).mockReturnValue(makeMutationIdle());
 
 // ---------------------------------------------------------------------------
@@ -118,6 +159,17 @@ const baseRitual: RitualWithSchema = {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
 } as any;
 
+/** A ritual whose check config names willpower and Ritualism, as the payload carries it. */
+const configuredRitual: RitualWithSchema = {
+  ...baseRitual,
+  check_config: {
+    stat: 1,
+    skill: 10,
+    specialization_id: null,
+    target_difficulty_level: 2,
+  },
+};
+
 const defaultProps = {
   ritual: baseRitual,
   characterSheetId: 12,
@@ -141,6 +193,7 @@ describe('AnimaRitualEditDialog', () => {
       makeIdle(mockAttune) as unknown as ReturnType<typeof ritualQueries.useAttuneAnimaRitual>
     );
     mockChoices(unsetChoices);
+    mockLists();
   });
 
   // 1. Renders the form with all expected fields
@@ -155,12 +208,14 @@ describe('AnimaRitualEditDialog', () => {
     expect(screen.getByTestId('field-name')).toBeInTheDocument();
     expect(screen.getByTestId('field-description')).toBeInTheDocument();
     expect(screen.getByTestId('field-narrative-prose')).toBeInTheDocument();
-    expect(screen.getByTestId('field-stat-id')).toBeInTheDocument();
-    expect(screen.getByTestId('field-skill-id')).toBeInTheDocument();
+    expect(screen.getByLabelText('Statistic')).toBeInTheDocument();
+    expect(screen.getByLabelText('Skill')).toBeInTheDocument();
     expect(screen.getByTestId('field-specialization-id')).toBeInTheDocument();
-    expect(screen.queryByTestId('field-resonance-id')).not.toBeInTheDocument();
-    expect(screen.getByTestId('field-check-type-id')).toBeInTheDocument();
     expect(screen.getByTestId('field-target-difficulty')).toBeInTheDocument();
+    // The check type is staff's to edit: no box for it.
+    expect(screen.queryByTestId('field-check-type-id')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('field-stat-id')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('field-skill-id')).not.toBeInTheDocument();
   });
 
   // 2. Pre-populates name/description/narrative_prose from ritual prop
@@ -179,8 +234,8 @@ describe('AnimaRitualEditDialog', () => {
     );
   });
 
-  // 3. Save button disabled until all required fields are filled
-  it('disables Save button until required fields are filled', async () => {
+  // 3. Statistics and skills are listed by name, and no Magic skill is offered
+  it('lists statistics and skills by name and leaves out Magic skills', () => {
     const Wrapper = createWrapper();
     render(
       <Wrapper>
@@ -188,52 +243,58 @@ describe('AnimaRitualEditDialog', () => {
       </Wrapper>
     );
 
-    const saveBtn = screen.getByTestId('anima-ritual-save-button');
-    // name is filled, but stat_id, skill_id, check_type_id are empty → disabled
-    expect(saveBtn).toBeDisabled();
-
-    // Fill required FK fields
-    await userEvent.type(screen.getByTestId('field-stat-id'), '1');
-    await userEvent.type(screen.getByTestId('field-skill-id'), '2');
-    await userEvent.type(screen.getByTestId('field-check-type-id'), '3');
-
-    await waitFor(() => {
-      expect(screen.getByTestId('anima-ritual-save-button')).not.toBeDisabled();
-    });
+    const statOptions = within(screen.getByLabelText('Statistic')).getAllByRole('option');
+    expect(statOptions.map((o) => o.textContent)).toEqual(['Select', 'Willpower', 'Presence']);
+    const skillOptions = within(screen.getByLabelText('Skill')).getAllByRole('option');
+    expect(skillOptions.map((o) => o.textContent)).toEqual(['Select', 'Ritualism', 'Persuasion']);
+    expect(screen.queryByRole('option', { name: 'Weaving the Weft' })).not.toBeInTheDocument();
   });
 
-  // 4. PATCHes correct body on submit
-  it('calls mutate with correct body on submit', async () => {
+  // 4. The ritual's current picks are selected
+  it("selects the ritual's current statistic and skill", () => {
     const Wrapper = createWrapper();
     render(
       <Wrapper>
-        <AnimaRitualEditDialog {...defaultProps} />
+        <AnimaRitualEditDialog {...defaultProps} ritual={configuredRitual} />
       </Wrapper>
     );
 
-    await userEvent.type(screen.getByTestId('field-stat-id'), '1');
-    await userEvent.type(screen.getByTestId('field-skill-id'), '2');
-    await userEvent.type(screen.getByTestId('field-check-type-id'), '3');
+    expect(screen.getByLabelText('Statistic')).toHaveValue('1');
+    expect(screen.getByLabelText('Skill')).toHaveValue('10');
+    expect(screen.getByTestId('field-target-difficulty')).toHaveValue(2);
+  });
 
-    await waitFor(() => expect(screen.getByTestId('anima-ritual-save-button')).not.toBeDisabled());
+  // 5. PATCHes a body with the new ids and no check_type_id
+  it('sends stat_id and skill_id without check_type_id on submit', async () => {
+    const Wrapper = createWrapper();
+    render(
+      <Wrapper>
+        <AnimaRitualEditDialog {...defaultProps} ritual={configuredRitual} />
+      </Wrapper>
+    );
 
+    await userEvent.selectOptions(screen.getByLabelText('Statistic'), 'Presence');
+    await userEvent.selectOptions(screen.getByLabelText('Skill'), 'Persuasion');
     await userEvent.click(screen.getByTestId('anima-ritual-save-button'));
 
-    expect(mockMutate).toHaveBeenCalledWith(
-      expect.objectContaining({
-        id: 7,
-        body: expect.objectContaining({
-          name: 'My Anima Ritual',
-          stat_id: 1,
-          skill_id: 2,
-          check_type_id: 3,
-        }),
-      }),
-      expect.any(Object)
-    );
+    expect(mockMutate).toHaveBeenCalledTimes(1);
+    const sent = mockMutate.mock.calls[0][0] as {
+      id: number;
+      body: { name: string; check_config: Record<string, unknown> };
+    };
+    expect(sent.id).toBe(7);
+    expect(sent.body.name).toBe('My Anima Ritual');
+    expect(sent.body.check_config).toEqual({
+      stat_id: 2,
+      skill_id: 11,
+      target_difficulty_level: 2,
+      specialization_id: null,
+    });
+    expect(sent.body.check_config).not.toHaveProperty('check_type_id');
+    expect(sent.body).not.toHaveProperty('check_type_id');
   });
 
-  // 5. calls onSuccess and closes on 200
+  // 5b. calls onSuccess and closes on 200
   it('calls onSuccess and onOpenChange(false) on successful submission', async () => {
     const onSuccess = vi.fn();
     const onOpenChange = vi.fn();
@@ -248,17 +309,12 @@ describe('AnimaRitualEditDialog', () => {
       <Wrapper>
         <AnimaRitualEditDialog
           {...defaultProps}
+          ritual={configuredRitual}
           onSuccess={onSuccess}
           onOpenChange={onOpenChange}
         />
       </Wrapper>
     );
-
-    await userEvent.type(screen.getByTestId('field-stat-id'), '1');
-    await userEvent.type(screen.getByTestId('field-skill-id'), '2');
-    await userEvent.type(screen.getByTestId('field-check-type-id'), '3');
-
-    await waitFor(() => expect(screen.getByTestId('anima-ritual-save-button')).not.toBeDisabled());
 
     await userEvent.click(screen.getByTestId('anima-ritual-save-button'));
 

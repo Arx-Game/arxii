@@ -200,7 +200,7 @@ class PlantRungTests(TestCase):
         holds one barony inside a county that is later granted away. The new
         count must not become the crown's liege — ``swear_fealty``'s cycle
         guard would raise and roll the whole seating back, and at CG finalize
-        that surfaces as a founder losing their house at the last step."""
+        that surfaces as a definer losing their house at the last step."""
         ardor_county = plant_rung(
             realm=self.realm, tier=TitleTier.COUNTY, name="Ardor", parent_title=self.kingdom
         )

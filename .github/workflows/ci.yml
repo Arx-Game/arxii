@@ -548,6 +548,50 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
 
+  # #5156: every fixture-backed Playwright spec, on the production build served by
+  # `vite preview` with REST and the socket answered by each spec's fixtures
+  # (e2e.fixture.config.ts). The live-server specs are e2e/live-specs.txt, run by
+  # real-test.yml. Not part of the required `frontend` aggregator below: making it
+  # required is a branch-protection decision for the maintainer once it is green on main.
+  frontend-e2e:
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true' || github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 9
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.23.4
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Install Chromium
+        # The download is sometimes refused for a while (#5310): three tries, 20 s apart.
+        run: |
+          for attempt in 1 2 3; do
+            pnpm exec playwright install --with-deps chromium && exit 0
+            echo "::warning::Chromium install attempt ${attempt} failed; retrying in 20 s"
+            sleep 20
+          done
+          exit 1
+      - name: Run the fixture-backed Playwright specs
+        run: pnpm exec playwright test --config e2e.fixture.config.ts --workers=1 --reporter=list
+      - name: Upload the failure traces
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: frontend-e2e-results
+          path: frontend/test-results
+          retention-days: 7
+
   # Aggregator mirroring `backend`: the REQUIRED check named "frontend" always
   # runs and reports success when the frontend jobs were skipped (no frontend
   # changes), so a backend-only PR never leaves this check pending. The three

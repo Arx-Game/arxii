@@ -936,6 +936,15 @@ class TestRequiredContentFragmentView(TestCase):
         resp = self.client.get(reverse("admin_ops_required_content"))
         self.assertEqual(resp.status_code, 200)
 
+    def test_the_claimable_titles_row_says_define_a_house(self) -> None:
+        """#4982: staff read 'defining a house', never 'house founding'."""
+        from django.urls import reverse
+
+        self.client.force_login(self.super)
+        page = self.client.get(reverse("admin_ops_required_content")).content.decode()
+        self.assertIn("Claimable titles for defining a house", page)
+        self.assertNotIn("house founding", page)
+
     def test_ops_dashboard_includes_the_panel_section(self) -> None:
         from django.urls import reverse
 

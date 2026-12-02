@@ -19,6 +19,7 @@ if TYPE_CHECKING:
 
     from world.character_sheets.models import CharacterSheet
     from world.magic.models.affinity import Resonance
+    from world.magic.models.ritual_check_config import RitualCheckConfig
     from world.magic.models.rituals import Ritual
     from world.roster.models import RosterEntry
     from world.scenes.models import Persona, Scene
@@ -474,6 +475,72 @@ def provision_player_anima_ritual(  # noqa: PLR0913
     )
 
     return ritual
+
+
+MAGIC_SKILL_REFUSAL = (
+    "Choose a skill outside the Magic category. Your magic already adds its own skill to "
+    "every roll."
+)
+NOT_A_STAT_REFUSAL = "Choose one of the statistics."
+
+
+def validate_anima_check_picks(stat: Trait | None, skill: Skill | None) -> None:
+    """Refuse a stat that is not a STAT trait and a Magic-category skill (#5222).
+
+    A Magic skill is refused for the reason character creation refuses it (see
+    ``_anima_check_error``): a magical roll adds those skills as terms of its own, so
+    picking one here would count it twice.
+    """
+    from world.magic.exceptions import AnimaCheckChangeError  # noqa: PLC0415
+    from world.magic.services.magic_skills import magic_category_skills  # noqa: PLC0415
+    from world.traits.models import TraitType  # noqa: PLC0415
+
+    if stat is not None and stat.trait_type != TraitType.STAT:
+        raise AnimaCheckChangeError(NOT_A_STAT_REFUSAL, field="stat_id")
+    if skill is not None and magic_category_skills().filter(pk=skill.pk).exists():
+        raise AnimaCheckChangeError(MAGIC_SKILL_REFUSAL, field="skill_id")
+
+
+@transaction.atomic
+def change_anima_check(
+    config: RitualCheckConfig, *, stat: Trait | None = None, skill: Skill | None = None
+) -> RitualCheckConfig:
+    """Set a new statistic and/or skill on an anima ritual and make the roll follow (#5222).
+
+    Casts and the ritual roll the character's own ``CheckType``, not the config's ``stat``
+    and ``skill`` columns, so writing the columns alone changes only what the sheet shows.
+    When the config points at a per-character check type (``owner_sheet`` set), this
+    rebuilds it through ``ensure_character_magic_check_type`` (the one builder) and then
+    removes the old STAT and SKILL trait rows, so it keeps exactly one of each. The Arcana
+    aspect and every row of any other check type are untouched. A config on a shared,
+    authored check type (a staff-made ritual) has only its columns updated.
+
+    Raises ``AnimaCheckChangeError`` for a stat that is not a STAT trait or a Magic skill.
+    """
+    from world.checks.models import CheckTypeTrait  # noqa: PLC0415
+    from world.magic.seeds_checks import ensure_character_magic_check_type  # noqa: PLC0415
+    from world.traits.models import TraitType  # noqa: PLC0415
+
+    validate_anima_check_picks(stat, skill)
+    if stat is not None:
+        config.stat = stat
+    if skill is not None:
+        config.skill = skill
+    config.save(update_fields=[name for name, value in (("stat", stat), ("skill", skill)) if value])
+
+    check_type = config.check_type
+    if check_type is None or check_type.owner_sheet_id is None:
+        return config
+    check_type = ensure_character_magic_check_type(
+        check_type.owner_sheet, stat=config.stat, skill=config.skill
+    )
+    CheckTypeTrait.objects.filter(
+        check_type=check_type, trait__trait_type__in=[TraitType.STAT, TraitType.SKILL]
+    ).exclude(trait__in=[config.stat, config.skill]).delete()
+    if config.check_type_id != check_type.pk:
+        config.check_type = check_type
+        config.save(update_fields=["check_type"])
+    return config
 
 
 def has_performed_anima_ritual_in_scene(

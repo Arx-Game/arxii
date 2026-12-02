@@ -58,28 +58,28 @@ export interface FamilyChapterProps {
    * Replaces the built-in `PersonPanel` for BOTH a selected tree node and a
    * selected household row (#3983 Plan B Task 5) — a household row is
    * repackaged as an `AlmanachFamilyNode`-shaped stand-in
-   * (`nodeFromHousehold`) so the founder Almanach's `FounderPersonPanel` has
+   * (`nodeFromHousehold`) so the definer Almanach's `DefinerPersonPanel` has
    * one override surface for both. Omitted (the default): every other
    * caller keeps the built-in `PersonPanel`/`onEdit` wiring unchanged.
    */
   renderPanel?: (node: AlmanachFamilyNode) => ReactNode;
-  /** Narrows `AddKinDialog`'s relation choices (the founder dialog offers
+  /** Narrows `AddKinDialog`'s relation choices (the definer dialog offers
    * only head-relative relations, never `grandparent` — see
-   * `founder/familyShape.ts`). Omitted keeps `AddKinDialog`'s own default
+   * `definer/familyShape.ts`). Omitted keeps `AddKinDialog`'s own default
    * (every relation). */
   relations?: KinRelation[];
-  /** Forwarded to `AddKinDialog` (final review I4) — the founder chapter
+  /** Forwarded to `AddKinDialog` (final review I4) — the definer chapter
    * passes `true` so a child/sibling row can be left "to be defined";
    * every staff caller omits it and keeps requiring a name. */
   allowEmptyKinName?: boolean;
   /** Forwarded to `AddKinDialog` (final review I3/deferred item 8) — the
-   * founder chapter passes `false` (its submit path never reaches
+   * definer chapter passes `false` (its submit path never reaches
    * `almanach_edit_kin`); every staff caller omits it and keeps the "of
    * whom" requirement. */
   requireRelativeAnchor?: boolean;
   /**
    * Replaces the built-in `.row3` stat fields (#3983 Plan B Task 5) — the
-   * founder plate's own "family you may define"/"household" counts have no
+   * definer plate's own "family you may define"/"household" counts have no
    * relationship to this component's "on record"/"open positions"/"hidden
    * truths" trio, which stays hardcoded for every other (staff) caller.
    * Omitted keeps the built-in three fields.
@@ -87,25 +87,25 @@ export interface FamilyChapterProps {
   row3?: ReactNode;
   /** Node id -> `.who .rel` text, overriding the structural depth-based
    * `relationLabel`/outsider-spouse "consort" this component would
-   * otherwise compute (the founder tree's vocabulary is head-relative, not
-   * depth-relative — see `founder/familyShape.ts`). Omitted keeps the
+   * otherwise compute (the definer tree's vocabulary is head-relative, not
+   * depth-relative — see `definer/familyShape.ts`). Omitted keeps the
    * built-in structural words. */
   relationOverrides?: Record<number, string>;
   /** Node id -> `.who .st` text/class, overriding the structural
    * deceased/hidden-truth/tier status this component would otherwise
-   * compute — only the founder's own row needs one ("your character",
+   * compute — only the definer's own row needs one ("your character",
    * `st you`). Omitted keeps the built-in status text. */
   statusOverrides?: Record<number, { text: string; className: string }>;
   /** Rendered at the end of the `<main className="chapter">` this component
    * owns, after the add-kin dialog (#3983 Plan B Task 5) — this component
-   * draws no savebar of its own (see the module docstring), but the founder
+   * draws no savebar of its own (see the module docstring), but the definer
    * Almanach's own chapters always need a Next savebar, and that savebar
    * has to sit INSIDE the same `<main>` element
    * the plate's CSS grid expects, not as a trailing sibling. Omitted keeps
    * today's no-footer shape. */
   footer?: ReactNode;
   /** The staff house document passes `true` (#4239): tier words on the status
-   * column and a link from every row to the person's own page. The founder
+   * column and a link from every row to the person's own page. The definer
    * (a player surface) leaves it off. */
   staff?: boolean;
 }
@@ -188,8 +188,8 @@ interface TreeIndex {
  * INCOMING parentage edge (`childIds`), not by the old `bloodIds` (anyone
  * EVER a `parent_id` OR `child_id`). The old criterion meant a union member
  * who parents a shared child but is never anyone's own recorded child (the
- * founder's own head+spouse+child scenario — `founder/familyShape.ts`'s
- * `case 'child'` gives the founder a parentage edge to BOTH the head and
+ * definer's own head+spouse+child scenario — `definer/familyShape.ts`'s
+ * `case 'child'` gives the definer a parentage edge to BOTH the head and
  * the head's spouse) got wrongly counted as "blood" purely for being a
  * parent, which excluded it from outsider-spouse nesting and left it as a
  * spurious second root instead. `family.nodes` order is root-line,
@@ -199,7 +199,7 @@ interface TreeIndex {
  * ever being considered for root status itself — this also covers the
  * original "married in with zero parentage edges at all" case, since
  * having no incoming edge is a superset that includes it. A union whose
- * members ALL lack an incoming edge (e.g. a founder who IS the head, with
+ * members ALL lack an incoming edge (e.g. a definer who IS the head, with
  * no recorded parents of her own, plus her equally parent-less spouse) has
  * nobody naturally "in line" to anchor on — the member born to the name
  * (`anchorRank`, #5114), or failing that the first member encountered
@@ -208,7 +208,7 @@ interface TreeIndex {
  * placed at all).
  *
  * `renderNode` (below) separately dedupes a node reachable via more than
- * one `childrenByParent` entry (the same founder/head+spouse scenario
+ * one `childrenByParent` entry (the same definer/head+spouse scenario
  * above also gives the shared child TWO parent edges) — that's the other
  * half of I1: even with the spouse correctly nested rather than rooted,
  * the child would still render once under each parent's own subtree
@@ -257,7 +257,7 @@ function buildTreeIndex(family: AlmanachFamily): TreeIndex {
   // Of a couple with no parents on record, the one born to the name anchors
   // the tree and the one who married in sits beside them (#5114). Before, it
   // was whoever had been entered first. The sort is stable, so people the
-  // payload says nothing about (a founder's draft) keep their order.
+  // payload says nothing about (a definer's draft) keep their order.
   const bornFirst = [...family.nodes].sort((a, b) => anchorRank(a) - anchorRank(b));
   for (const node of bornFirst) {
     if (childIds.has(node.id) || claimed.has(node.id)) continue;
@@ -329,7 +329,7 @@ export function FamilyChapter({
   const nodeById = new Map(family.nodes.map((n) => [n.id, n]));
 
   // A node reachable through more than one `childrenByParent` entry (the
-  // founder's own head+spouse+child scenario gives a child two parent
+  // definer's own head+spouse+child scenario gives a child two parent
   // edges — #3983 Plan B Task 5 fix round 1, Finding I1) renders exactly
   // once, at the first encounter in this root-line depth-first walk — every
   // later attempt (from the second parent) is a no-op. One `Set` shared

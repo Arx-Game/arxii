@@ -61,14 +61,15 @@ test.describe('#3761 encounter reachability', () => {
 
     // Click the TOP-BAR banner (Task 2) — assert it jumps the sidebar to
     // Here mode's Room tab, where CombatRail (Task 5's prop wiring) renders.
-    await banner.click();
+    await banner.getByRole('button', { name: 'In combat' }).click();
 
     await expect(sidebarNav.getByRole('button', { name: 'Here', exact: true })).toHaveAttribute(
       'aria-current',
       'page'
     );
     await expect(page.getByTestId('combat-rail')).toBeVisible();
-    await expect(page.getByRole('tab', { name: /your turn/i })).toBeVisible();
+    // A player's rail is the turn panel alone: the Your Turn and GM tabs show only to a GM.
+    await expect(page.getByTestId('combat-rail').getByTestId('rail-tab-turn')).toHaveCount(0);
   });
 
   test('clicking the sidebar Combat nav icon also routes to the rail', async ({ page }) => {
@@ -85,13 +86,16 @@ test.describe('#3761 encounter reachability', () => {
       'page'
     );
     await expect(page.getByTestId('combat-rail')).toBeVisible();
-    await expect(page.getByRole('tab', { name: /your turn/i })).toBeVisible();
+    // A player's rail is the turn panel alone: the Your Turn and GM tabs show only to a GM.
+    await expect(page.getByTestId('combat-rail').getByTestId('rail-tab-turn')).toHaveCount(0);
   });
 
   test('ordinary conversation keeps flowing while the rail is open', async ({ page }) => {
     const connections = await bootWithActiveEncounter(page);
-    await page.getByTestId('combat-banner').click();
-    await expect(page.getByRole('tab', { name: /your turn/i })).toBeVisible();
+    await page.getByTestId('combat-banner').getByRole('button', { name: 'In combat' }).click();
+    await expect(page.getByTestId('combat-rail')).toBeVisible();
+    // A player's rail is the turn panel alone: the Your Turn and GM tabs show only to a GM.
+    await expect(page.getByTestId('combat-rail').getByTestId('rail-tab-turn')).toHaveCount(0);
 
     // A foreign persona's pose arrives over the WS while the rail is open in
     // the sidebar — the exact concern the human raised during design.
@@ -104,7 +108,8 @@ test.describe('#3761 encounter reachability', () => {
     // reader and the rail are genuinely independent surfaces, not one
     // replacing the other.
     await expect(page.getByTestId('combat-rail')).toBeVisible();
-    await expect(page.getByRole('tab', { name: /your turn/i })).toBeVisible();
+    // A player's rail is the turn panel alone: the Your Turn and GM tabs show only to a GM.
+    await expect(page.getByTestId('combat-rail').getByTestId('rail-tab-turn')).toHaveCount(0);
   });
 
   test('the composer stays enabled and accepts an ordinary pose during an active encounter', async ({
@@ -125,7 +130,8 @@ test.describe('#3761 encounter reachability', () => {
       await route.fulfill({ json: { id: 555 } });
     });
 
-    const editor = page.getByRole('textbox');
+    // The composer, not the History sidebar's search and date fields.
+    const editor = page.locator('textarea');
     const sendButton = page.getByRole('button', { name: 'Send', exact: true });
     // Nothing about an active encounter disables the room composer — the
     // real regression this test guards: if a future change ever gated

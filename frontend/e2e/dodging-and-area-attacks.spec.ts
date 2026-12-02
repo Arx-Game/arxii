@@ -92,6 +92,13 @@ const PLAN = {
     { id: 3, name: 'Stage' },
   ],
   cost_line: 'Each dodge costs 1 fatigue. Each dodge after the first this round is harder.',
+  // The serializer's other fields (#5066): no technique answers her dodges here.
+  techniques: [],
+  technique_id: null,
+  into_soulfray: false,
+  auto_pull: false,
+  auto_pull_tier: null,
+  soulfray_check_in: null,
 };
 
 async function openFight(page: Page, sent: unknown[]): Promise<void> {
@@ -180,7 +187,8 @@ test.describe('#4676 dodging and area attacks', () => {
     await expect(warning.getByRole('button', { name: 'Brace' })).toBeVisible();
 
     const plan = page.getByTestId('dodge-plan');
-    await expect(plan).toContainText("If you're attacked this round");
+    // The panel's own heading went with #4862; it now sits under the Reactions section.
+    await expect(plan).toBeVisible();
     await expect(plan.getByRole('button', { name: 'Dodge in place' })).toHaveAttribute(
       'aria-pressed',
       'true'

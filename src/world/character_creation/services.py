@@ -328,7 +328,7 @@ def finalize_character(
     _grant_property_house_if_eligible(draft, primary_persona)
 
     # House claim materialization (#1884 Phase D): an approved CG-defined
-    # house builds its full package now, BEFORE the kinship bind (the founder
+    # house builds its full package now, BEFORE the kinship bind (the definer
     # node must land in the new family). Runs before draft deletion (the
     # claim rides the draft).
     _bind_house_claim(draft, sheet)
@@ -409,7 +409,7 @@ def _bind_house_claim(draft: CharacterDraft, sheet: CharacterSheet) -> None:
 
     Pending or rejected claims materialize nothing: the character enters play
     houseless (the claim dies with the draft). A refusal from the build (#3983) must
-    not hand the founder a 500 at the last step of character creation, so it is
+    not hand the definer a 500 at the last step of character creation, so it is
     logged and finalize continues houseless; ``bind_house_claim`` restores the
     identity-mapped sheet's family on the way out.
     """

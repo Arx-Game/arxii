@@ -43,7 +43,7 @@ export interface StartingArea {
   /**
    * The Almanach realm id the area's ladder lives under (#3983 Plan B),
    * once Task 3 adds it to the API — optional so a draft fetched before
-   * that lands still typechecks. The Founder Almanach's realm switcher
+   * that lands still typechecks. The Definer Almanach's realm switcher
    * falls back to the first realm `useRealms()` returns when this is
    * absent, per Task 4's controller-verified decision.
    */
@@ -530,6 +530,9 @@ export interface CharacterDraft {
   /** Species id of the invented non-dominant parent when cross-species (#2815). */
   second_parent_species: number | null;
   height_band: HeightBand | null;
+  /** The bands this draft may pick: the selectable ones plus any a taller height band
+   *  card opens (#5315). */
+  height_bands: HeightBand[];
   height_inches: number | null;
   build: Build | null;
   selected_path: Path | null;
@@ -1388,9 +1391,9 @@ export interface OriginTemplateSlotChoice {
 export type FamilyPath = 'claimed' | 'named' | 'none';
 
 /**
- * A founder-written kin's relation to the head of the claimed house (#3983
+ * A definer-written kin's relation to the head of the claimed house (#3983
  * Plan B; mirrors `world.societies.houses.constants.ClaimKinRelation`).
- * The founder dialog (Plan B Task 5) offers every value but `grandparent`.
+ * The definer dialog (Plan B Task 5) offers every value but `grandparent`.
  */
 export type ClaimKinRelation =
   | 'head'
@@ -1514,7 +1517,7 @@ export interface OriginTemplate {
   family_templates: FamilyTemplate[];
   slots: OriginTemplateSlot[];
   /**
-   * The highest House tier this Upbringing may found (#3983 Plan B), a
+   * The highest House tier this Upbringing may define (#3983 Plan B), a
    * `TitleTier` value (e.g. `'duchy'`) or `''` for no ceiling. Required as
    * of Plan B Task 6 (the backend field itself is non-optional,
    * `src/generated/api.d.ts`'s `OriginTemplate.max_claim_tier`) —

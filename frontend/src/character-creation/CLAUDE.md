@@ -125,9 +125,9 @@ character-creation/
     │                        #   (`head_relation` + the response's `head_name`), then its
     │                        #   description; a changeable name carries an asterisk, a
     │                        #   fixed one nothing; a second press clears the pick.
-    │                        #   HouseFoundingPanel retired (#3983 Plan B
-    │                        #   Task 6) — claim-path house founding is
-    │                        #   `almanach/founder/FounderAlmanach.tsx`, mounted from
+    │                        #   HouseDefiningPanel retired (#3983 Plan B
+    │                        #   Task 6) — claim-path house defining is
+    │                        #   `almanach/definer/DefinerAlmanach.tsx`, mounted from
     │                        #   `FamilyPathSection.tsx`.
     ├── PathStage.tsx        # Stage 5: Path selection. The "Paths" note shows only when
     │                        #   the chosen path has skill suggestions (#5206, call 14),
@@ -171,7 +171,10 @@ character-creation/
     │                        #   Height band and build are dropdowns on one line with the
     │                        #   inches; the chosen band's own authored `cg_hint` column
     │                        #   (forms.HeightBand, #3675 fix round 1) reads under it, never
-    │                        #   a name match against a literal band name. No control on the
+    │                        #   a name match against a literal band name. A player's band
+    │                        #   list is `draft.height_bands`, the server's offer, which a
+    │                        #   taller height band card widens (#5315); staff see every
+    │                        #   band. No control on the
     │                        #   stage is a row of a button per option. Then this chapter's
     │                        #   own offered distinctions (ChapterOffers chapter="appearance",
     │                        #   #3675 Task 15), one block per authored section. Then the
@@ -452,7 +455,7 @@ character-creation/
         ├── FamilyTemplateForm.tsx # Aspect-pick + features form for a Family Template,
         │                         #   used by the name path (#3648); the claim path's
         │                         #   own charter form is
-        │                         #   `almanach/founder/FounderHouseChapter.tsx` (#3983
+        │                         #   `almanach/definer/DefinerHouseChapter.tsx` (#3983
         │                         #   Plan B)
         ├── VacancyPicker.tsx     # Renders reachable Vacancies (description, importance,
         │                         #   presumed importance, price, remaining) for pick

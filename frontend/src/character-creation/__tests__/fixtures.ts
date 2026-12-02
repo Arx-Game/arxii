@@ -762,6 +762,7 @@ export const mockEmptyDraft: CharacterDraft = {
   served_house: null,
   defer_parents: false,
   height_band: null,
+  height_bands: [mockHeightBandAverage, mockHeightBandTall],
   height_inches: null,
   build: null,
   selected_path: null,
@@ -941,6 +942,7 @@ export const mockCompleteDraft: CharacterDraft = {
   id: 5,
   current_stage: 11 as Stage, // Stage.REVIEW
   height_band: mockHeightBandAverage,
+  height_bands: [mockHeightBandAverage, mockHeightBandTall],
   height_inches: 68,
   build: mockBuildAverage,
   draft_data: mockCompleteDraftData,

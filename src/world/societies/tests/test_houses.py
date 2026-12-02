@@ -767,9 +767,9 @@ class HousesSeedTests(TestCase):
         house = Organization.objects.get(name=HOUSE_ORG_NAME)
         self.assertIsNotNone(house.family)
         self.assertEqual(house.fealty.liege.name, CROWN_ORG_NAME)
-        # `house.titles`/`house.domains` also carry the demo founder ladder's
+        # `house.titles`/`house.domains` also carry the demo definer ladder's
         # own Kingdom-tier anchor + its bundled seat chain (#3983 Plan B Task
-        # 7, `_seed_demo_founder_ladder`) — scope to the original ducal title
+        # 7, `_seed_demo_definer_ladder`) — scope to the original ducal title
         # and domain by name rather than asserting a bare total count.
         title = house.titles.get(name=DUCAL_TITLE_NAME)
         self.assertIsNotNone(title.holder)

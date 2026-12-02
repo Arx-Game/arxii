@@ -28,6 +28,21 @@ class MagicError(Exception):
             self.user_message = args[0]
 
 
+class AnimaCheckChangeError(MagicError):
+    """A change to an anima ritual's statistic or skill was refused (#5222).
+
+    ``field`` names the request field the refusal belongs to (``stat_id`` or
+    ``skill_id``), so a serializer can put the player-facing ``user_message`` on it.
+    """
+
+    user_message = "That is not a valid choice for your anima check."
+
+    def __init__(self, user_message: str, *, field: str) -> None:
+        super().__init__(user_message)
+        self.field = field
+        self.user_message = user_message
+
+
 class ResonanceNotOnGiftThread(MagicError):
     """A cast named a resonance that the Gift's thread holds no row for (#5231)."""
 

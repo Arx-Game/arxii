@@ -151,7 +151,7 @@ TIER_TO_AREA_LEVEL: dict[str, int] = {
 
 
 class ClaimKinRelation(models.TextChoices):
-    """A founder-written kin's relation to the head of the claimed house (#3983)."""
+    """A definer-written kin's relation to the head of the claimed house (#3983)."""
 
     HEAD = "head", "Head of house"
     MOTHER = "mother", "Mother"
@@ -323,7 +323,7 @@ class CrisisIntelSource(models.TextChoices):
 
 
 class HouseClaimStatus(models.TextChoices):
-    """Lifecycle of a CG house-founding claim (#1884 Phase D)."""
+    """Lifecycle of a CG house-defining claim (#1884 Phase D)."""
 
     PENDING = "pending", "Pending Review"
     APPROVED = "approved", "Approved"

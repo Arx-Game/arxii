@@ -1,21 +1,15 @@
 /**
- * AnimaRitualEditDialog — Dialog for authoring/editing a player's anima ritual.
+ * AnimaRitualEditDialog — Dialog for editing a player's anima ritual.
  *
- * Submits via PATCH to /api/magic/rituals/{id}/ (usePatchRitual).
- *
- * Backend gap (Phase 9): RitualViewSet is ReadOnlyModelViewSet — PATCH returns
- * 405 until the backend is updated to accept partial updates. The RitualSerializer
- * does expose check_config fields (stat, skill, check_type, etc.) but pre-population
- * from server data was deferred. The form still submits FK ids for these fields via
- * AnimaRitualPatchBody.
- *
- * Stat/Skill/CheckType pickers are plain number inputs for now — dedicated FK
- * picker components do not yet exist for these model types. Flag for follow-up.
+ * Submits via PATCH to /api/magic/rituals/{id}/ (usePatchRitual). The Anima Check is
+ * two dropdowns, a statistic and a skill, listed by name from the same endpoints
+ * character creation reads (useStatDefinitions, useSkills). Magic skills are not
+ * offered: a magical roll adds those itself, and the server refuses one (#5222).
  *
  * Pattern mirrors RitualPerformDialog.tsx.
  */
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -25,6 +19,9 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
+import { MAGIC_SKILL_CATEGORY } from '@/character-creation/constants';
+import { useSkills, useStatDefinitions } from '@/character-creation/queries';
+import { capitalize } from '@/character-creation/utils';
 import { extractErrorMessage } from '@/lib/errors';
 import { useAnimaRitualChoices, usePatchRitual, useSetUpAnimaRitual } from '@/rituals/queries';
 import type { RitualWithSchema } from '@/rituals/types';
@@ -53,27 +50,34 @@ interface FormState {
   name: string;
   description: string;
   narrative_prose: string;
-  /** FK id for traits.Trait (stat) — pending proper picker (Phase 10) */
+  /** Id of the chosen statistic, or '' while none is chosen. */
   stat_id: string;
-  /** FK id for skills.Skill — pending proper picker (Phase 10) */
+  /** Id of the chosen skill, or '' while none is chosen. */
   skill_id: string;
   /** FK id for skills.Specialization — optional */
   specialization_id: string;
-  /** FK id for checks.CheckType */
-  check_type_id: string;
   target_difficulty_level: string;
 }
 
+/** What the ritual's own check config carries; the payload types it as an open object. */
+function readCheckConfig(ritual: RitualWithSchema): Record<string, unknown> {
+  return ritual.check_config ?? {};
+}
+
+function idText(value: unknown): string {
+  return typeof value === 'number' ? String(value) : '';
+}
+
 function initFormState(ritual: RitualWithSchema): FormState {
+  const config = readCheckConfig(ritual);
   return {
     name: ritual.name ?? '',
     description: ritual.description ?? '',
     narrative_prose: ritual.narrative_prose ?? '',
-    stat_id: '',
-    skill_id: '',
-    specialization_id: '',
-    check_type_id: '',
-    target_difficulty_level: '0',
+    stat_id: idText(config.stat),
+    skill_id: idText(config.skill),
+    specialization_id: idText(config.specialization_id),
+    target_difficulty_level: idText(config.target_difficulty_level) || '0',
   };
 }
 
@@ -81,13 +85,13 @@ function initFormState(ritual: RitualWithSchema): FormState {
 // Validation
 // ---------------------------------------------------------------------------
 
+/** Whether `id` names one of the listed rows, so the select can show it as chosen. */
+function selectable(rows: { id: number }[] | undefined, id: string): boolean {
+  return (rows ?? []).some((row) => String(row.id) === id);
+}
+
 function isValid(form: FormState): boolean {
-  return (
-    form.name.trim().length > 0 &&
-    form.stat_id.trim().length > 0 &&
-    form.skill_id.trim().length > 0 &&
-    form.check_type_id.trim().length > 0
-  );
+  return form.name.trim().length > 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -220,6 +224,14 @@ export function AnimaRitualEditDialog({
   const [form, setForm] = useState<FormState>(() => initFormState(ritual));
 
   const patchMutation = usePatchRitual();
+  const { data: statDefinitions } = useStatDefinitions();
+  const { data: skills } = useSkills();
+
+  // A magical roll adds Magic-category skills itself, so none is offered (#5222).
+  const pickableSkills = useMemo(
+    () => (skills ?? []).filter((skill) => skill.category !== MAGIC_SKILL_CATEGORY),
+    [skills]
+  );
 
   function resetForm() {
     setForm(initFormState(ritual));
@@ -240,7 +252,6 @@ export function AnimaRitualEditDialog({
 
     const statId = parseInt(form.stat_id, 10);
     const skillId = parseInt(form.skill_id, 10);
-    const checkTypeId = parseInt(form.check_type_id, 10);
     const difficulty = parseInt(form.target_difficulty_level, 10);
     const specializationId = form.specialization_id ? parseInt(form.specialization_id, 10) : null;
 
@@ -251,11 +262,12 @@ export function AnimaRitualEditDialog({
           name: form.name.trim(),
           description: form.description.trim(),
           narrative_prose: form.narrative_prose.trim(),
-          stat_id: Number.isNaN(statId) ? undefined : statId,
-          skill_id: Number.isNaN(skillId) ? undefined : skillId,
-          check_type_id: Number.isNaN(checkTypeId) ? undefined : checkTypeId,
-          target_difficulty_level: Number.isNaN(difficulty) ? 0 : difficulty,
-          specialization_id: Number.isNaN(specializationId) ? null : specializationId,
+          check_config: {
+            stat_id: Number.isNaN(statId) ? undefined : statId,
+            skill_id: Number.isNaN(skillId) ? undefined : skillId,
+            target_difficulty_level: Number.isNaN(difficulty) ? 0 : difficulty,
+            specialization_id: Number.isNaN(specializationId) ? null : specializationId,
+          },
         },
       },
       {
@@ -348,49 +360,59 @@ export function AnimaRitualEditDialog({
               />
             </div>
 
-            {/* Stat (FK id) — TODO Phase 10: replace with TraitPicker component */}
+            {/* Statistic */}
             <div>
-              <label htmlFor="anima-ritual-stat-id" className="mb-1 block text-sm font-medium">
-                Stat ID *{' '}
-                <span className="text-xs text-muted-foreground">
-                  (pending proper picker: enter the Trait PK for now)
-                </span>
+              <label htmlFor="anima-ritual-stat" className="mb-1 block text-sm font-medium">
+                Statistic
               </label>
-              <input
-                id="anima-ritual-stat-id"
-                type="number"
-                min={1}
-                value={form.stat_id}
+              <select
+                id="anima-ritual-stat"
+                value={selectable(statDefinitions, form.stat_id) ? form.stat_id : ''}
                 onChange={(e) => handleChange('stat_id', e.target.value)}
                 disabled={patchMutation.isPending}
-                data-testid="field-stat-id"
+                data-testid="field-stat"
                 className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-                required
-              />
+              >
+                {!selectable(statDefinitions, form.stat_id) && (
+                  <option value="" disabled>
+                    Select
+                  </option>
+                )}
+                {(statDefinitions ?? []).map((stat) => (
+                  <option key={stat.id} value={stat.id}>
+                    {capitalize(stat.name)}
+                  </option>
+                ))}
+              </select>
             </div>
 
-            {/* Skill (FK id) — TODO Phase 10: replace with SkillPicker component */}
+            {/* Skill */}
             <div>
-              <label htmlFor="anima-ritual-skill-id" className="mb-1 block text-sm font-medium">
-                Skill ID *{' '}
-                <span className="text-xs text-muted-foreground">
-                  (pending proper picker: enter the Skill PK for now)
-                </span>
+              <label htmlFor="anima-ritual-skill" className="mb-1 block text-sm font-medium">
+                Skill
               </label>
-              <input
-                id="anima-ritual-skill-id"
-                type="number"
-                min={1}
-                value={form.skill_id}
+              <select
+                id="anima-ritual-skill"
+                value={selectable(pickableSkills, form.skill_id) ? form.skill_id : ''}
                 onChange={(e) => handleChange('skill_id', e.target.value)}
                 disabled={patchMutation.isPending}
-                data-testid="field-skill-id"
+                data-testid="field-skill"
                 className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-                required
-              />
+              >
+                {!selectable(pickableSkills, form.skill_id) && (
+                  <option value="" disabled>
+                    Select
+                  </option>
+                )}
+                {pickableSkills.map((skill) => (
+                  <option key={skill.id} value={skill.id}>
+                    {skill.name}
+                  </option>
+                ))}
+              </select>
             </div>
 
-            {/* Specialization (optional FK id) — TODO Phase 10 */}
+            {/* Specialization (optional FK id) */}
             <div>
               <label
                 htmlFor="anima-ritual-specialization-id"
@@ -407,30 +429,6 @@ export function AnimaRitualEditDialog({
                 disabled={patchMutation.isPending}
                 data-testid="field-specialization-id"
                 className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-              />
-            </div>
-
-            {/* Check type (FK id) — TODO Phase 10: replace with CheckTypePicker */}
-            <div>
-              <label
-                htmlFor="anima-ritual-check-type-id"
-                className="mb-1 block text-sm font-medium"
-              >
-                Check Type ID *{' '}
-                <span className="text-xs text-muted-foreground">
-                  (pending proper picker: enter the CheckType PK for now)
-                </span>
-              </label>
-              <input
-                id="anima-ritual-check-type-id"
-                type="number"
-                min={1}
-                value={form.check_type_id}
-                onChange={(e) => handleChange('check_type_id', e.target.value)}
-                disabled={patchMutation.isPending}
-                data-testid="field-check-type-id"
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-                required
               />
             </div>
 

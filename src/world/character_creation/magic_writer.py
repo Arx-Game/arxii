@@ -219,6 +219,10 @@ def validate_staff_magic(sheet: CharacterSheet, picks: MagicPicks) -> None:
         refuse("Choose the gift's resonance.")
     if picks.anima_stat is None or picks.anima_skill is None:
         refuse("Choose the stat and skill the character's magic rolls.")
+    from world.magic.services.magic_skills import magic_category_skills  # noqa: PLC0415
+
+    if magic_category_skills().filter(pk=picks.anima_skill.pk).exists():
+        refuse("Choose a skill outside the Magic category for the character's magic rolls.")
 
 
 def link_gift_and_techniques(sheet: CharacterSheet, picks: MagicPicks) -> None:

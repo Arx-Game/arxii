@@ -53,9 +53,9 @@ climb. See `docs/systems/houses.md`'s Almanach de Catenys section for the full l
 A realm's one designated CITY-level `Area` (`areas_one_capital_per_realm`, a
 `UniqueConstraint(fields=["realm"], condition=Q(is_capital=True))` — a realm may have
 zero, never more than one). Read by `almanach_reads.charter_for_realm`'s `capital_name`
-and gated on by the founder claim's estate pitch (`creator._validate_kin_and_lands`
+and gated on by the definer claim's estate pitch (`creator._validate_kin_and_lands`
 refuses `estate_name` with "That realm has no capital yet" when absent);
-`almanach.plan_estate` plants a founder's or staff member's estate `Area` under it (or
+`almanach.plan_estate` plants a definer's or staff member's estate `Area` under it (or
 under a named district within it — a WARD-level `Area`, `HouseClaim.estate_district`).
 Distinct from a title's own **Seat** (`docs/systems/houses.md` — a landed title's own
 barony-level demesne; see `world.societies.AGENT_GLOSSARY.md`'s Capital entry, the

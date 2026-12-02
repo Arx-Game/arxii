@@ -10,8 +10,8 @@ _Avoid_: faction, guild (guild is one OrganizationType, not the general term).
 
 **Patron** (`Organization.patron`, #5110, ADR-5110):
 The god an organization stands behind: a nullable FK straight to
-`worship.WorshippedBeing`, shown by the god's own name. A house's is written once, at
-founding, from the god picked on its charter's patron question, and changed afterwards
+`worship.WorshippedBeing`, shown by the god's own name. A house's is written once, when
+the house is defined, from the god picked on its charter's patron question, and changed afterwards
 only by staff (`almanach_edit_house`'s `patron_being_id`, or the org admin).
 _Avoid_: patron nickname (the per-house name for a god, #3776, is gone), patron deity FK
 on Family (ADR-0268).
@@ -189,7 +189,7 @@ _Avoid_: family (that's the kinship-graph concept — `world.roster.AGENT_GLOSSA
 roster (no separate model exists — a household member IS a `Vacancy` row); household as a loose
 synonym for Upbringing (a stale sense from CG vocabulary predating #3983 — see roster glossary's
 Upbringing entry); "Ward" as a place — `world.areas.AGENT_GLOSSARY.md`'s Ward entry is a
-DIFFERENT concept (`AreaLevel.WARD`, a city subdivision the founder UI calls "district") that
+DIFFERENT concept (`AreaLevel.WARD`, a city subdivision the definer UI calls "district") that
 happens to share this word; a house's Ward is a household position, never a location; a phantom
 person named after a post (a `Kinsperson` called "Master-at-arms") — that is an **open position**,
 a `Vacancy` with nobody in it.
@@ -378,11 +378,36 @@ The pull feed of a household's own deeds and revealed scandals (`house_feed_for`
 _Avoid_: org informs, house inbox, notifications (it is not push).
 
 **House Claim**:
-The CG-only application defining the house behind a set-aside claimable `Title` (#1884 Phase D) — the character enters play as a representative of a house that has always existed. Automated thematic gates at submission, staff review in admin, materialization at CG finalization only. Founding a new house *in play* is a different, future loop.
+The CG-only application defining the house behind a set-aside claimable `Title` (#1884 Phase D) — the character enters play as a representative of a house that has always existed. Automated thematic gates at submission, staff review in admin, materialization at CG finalization only. Creating a new house *in play* is a different, future loop.
 Materialization shares `world.societies.houses.creator.build_family_org` with the plain (name-path) family builder (#3648): the title path calls it, then additionally seats the title, reassigns the seat domain and holdings, and re-checks the house's ORG player channel (the builder already provisions it, #3299).
 A claim on an undefined house *defines* it (writes its lore); it never *founds* one (owner
-ruling 2026-11-03; the founder vocabulary rename is #4982).
-_Avoid_: house founding (in-play), ennoblement (future loop), house application (ambiguous with roster apps).
+ruling 2026-11-03; the vocabulary rename is #4982).
+_Avoid_: house founding, founding a house (a CG claim never founds anything), ennoblement (future
+loop), house application (ambiguous with roster apps).
+
+**Undefined House**:
+A house that already exists in the world's history, with centuries behind it, whose lore nobody has
+written yet: a vacant, seated, ducal-or-lower `Title` with `is_claimable` set, plus its seat chain.
+A player in character creation takes one and defines it; it is never new in character.
+_Avoid_: founding a house, new house, vacant house, empty slot, unclaimed house (`unclaimed` is a
+ladder rung state, not this).
+
+**Define (a house)**:
+What a player in character creation does with an undefined house: writes its lore (name, words,
+colors, sigil, history, kin, lands, days of remembrance) and submits it as a House Claim, which staff
+review and CG finalization materializes. The house is not new in character, and the player is never
+its creator.
+_Avoid_: found, found a house, founding, create a house, build a house.
+
+**Definer**:
+The player character defining an undefined house in character creation. A word for code and docs
+(`DefinerAlmanach`, `definerDraft.ts`, `for_definer`); player-facing copy says "you" and "your house".
+Some old spellings stay because they are wire, storage or database names, not words a player reads:
+`HouseClaim.founder_relation` and `founder_is_heir` (database columns, mirrored by the API and the
+TS types), the ladder's `?for=founder` query value, the browser draft's `almanach-founder-<id>`
+localStorage key (renaming it would drop in-progress drafts, ADR-0314), and `MembershipBasis.FOUNDING`
+(a roster basis for a family's first member, a different concept).
+_Avoid_: founder, founding member (that is `MembershipBasis.FOUNDING`, the roster's basis), claimant.
 
 **Claim Grants** (`claim_grants`, #3983 Plan B, ADR-0315):
 Everything a claim on a `Title` seats the house on: the title's own seat chain, top first
@@ -395,38 +420,38 @@ _Avoid_: the chain (that's `_require_chain_top`'s own narrower list — grants i
 loose extras it swallows); everything beneath (rejected, ADR-0315 — that would swallow a vassal's
 own held seat, not just houseless spares).
 
-**Founder Place** (`HouseClaim.founder_relation`/`founder_is_heir`, #3983 Plan B):
-Where the CG founder's own already-existing kinsperson node lands in the house's newly-written kin
+**Definer Place** (`HouseClaim.founder_relation`/`founder_is_heir`, #3983 Plan B):
+Where the CG definer's own already-existing kinsperson node lands in the house's newly-written kin
 tree — a `ClaimKinRelation` (HEAD/MOTHER/FATHER/SPOUSE/SIBLING/CHILD/GRANDPARENT/WARD/POSITION),
-defaulting to HEAD. `materialize_house_claim` places the founder's node LAST, through the same
-`record_kin` engine every founder-written kin row goes through, passing the founder's own node
-(`node=founder`) instead of minting a fresh one. `founder_is_heir` is a claim fact only — `Title`
+defaulting to HEAD. `materialize_house_claim` places the definer's node LAST, through the same
+`record_kin` engine every definer-written kin row goes through, passing the definer's own node
+(`node=definer`) instead of minting a fresh one. `founder_is_heir` is a claim fact only — `Title`
 carries no heir field of its own (`SuccessionLaw.chosen_heir` is a different, law-level concept),
 so nothing writes it anywhere.
 _Avoid_: role (too generic); relation (bare — that's `ClaimKinRelation`, the choice set itself,
-not this specific "where the founder goes" field).
+not this specific "where the definer goes" field).
 
 **Capital** (`Area.is_capital`, #3983 Plan B):
 The realm's one designated CITY-level `Area` (`areas_one_capital_per_realm`, one per realm). The
-gate a founder's estate pitch needs (`_validate_kin_and_lands` refuses `estate_name` with "That
+gate a definer's estate pitch needs (`_validate_kin_and_lands` refuses `estate_name` with "That
 realm has no capital yet" when absent) and where `plan_estate` plants the estate `Area`
-(`charter_for_realm`'s `capital_name` echoes it to the founder before they write anything).
+(`charter_for_realm`'s `capital_name` echoes it to the definer before they write anything).
 Distinct from **Seat** above — see that entry's own `_Avoid_` line, which already calls out
 "capital" as the wrong word for a title's own barony-level demesne; a realm has exactly one
 capital, but every landed title has its own seat.
 _Avoid_: seat (see **Seat** above — a title's own demesne, never the realm's one capital city);
-capital city (redundant — `is_capital` is always a CITY-level Area by the founder Estate leaf's
+capital city (redundant — `is_capital` is always a CITY-level Area by the definer Estate leaf's
 own gate, never enforced as a DB constraint on level).
 
 **Claim Tier** (`OriginTemplate.max_claim_tier`, #3983 Plan B):
-The highest `TitleTier` a CG founder raised on a given `character_creation.OriginTemplate`
-(Upbringing) may define a house on — blank means unbounded. `world.societies.houses.creator
+The highest `TitleTier` an undefined house may sit at for a player whose given
+`character_creation.OriginTemplate` (Upbringing) they came from — blank means unbounded. `world.societies.houses.creator
 .permitted_tier_rank(template)` converts it to a `TITLE_TIER_RANK` integer ceiling (99 when
 unbounded); `_validate_seat_gates` refuses a title outranking it server-side ("Your upbringing
-does not reach that seat"), and the founder Seat picker (`SeatPicker.tsx`'s `permittedRank`) reads
-the same ceiling to grey out a row before the founder ever tries. This field lives on the Upbringing
+does not reach that seat"), and the definer Seat picker (`SeatPicker.tsx`'s `permittedRank`) reads
+the same ceiling to grey out a row before the definer ever tries. This field lives on the Upbringing
 itself (`character_creation`), not on a `Title` or `HouseTemplate` — a realm's own charter says
-what a house of a given seat looks like; the founder's Upbringing says how high they may reach.
+what a house of a given seat looks like; the definer's Upbringing says how high they may reach.
 _Avoid_: max tier (too generic — this is specifically the Upbringing's own ceiling, not a realm or
 template property); rank (bare — that's `TITLE_TIER_RANK`'s own integer scale, the thing this
 converts to, not the field itself).
@@ -443,7 +468,7 @@ A required, normalized catalog choice on a house template (#2079, ADR-0101): `Ho
 _Avoid_: trait, flaw, house perk, custom aspect (there is no free-text path).
 
 **Feature (house)**:
-A structural cultural fact about houses of a template (#2079): `HouseFeature` (unique slug = stable code anchor) stamped as `OrganizationFeature` at materialization. No player input; orients the founder at CG and anchors future systems (a ledger UI checks slug `black-ledger`). Also the recipe for a FLAT culture-specific family fact (a Letter of Marque, #3617): see `docs/systems/family-authoring-recipes.md` Recipe 7.
+A structural cultural fact about houses of a template (#2079): `HouseFeature` (unique slug = stable code anchor) stamped as `OrganizationFeature` at materialization. No player input; orients the definer at CG and anchors future systems (a ledger UI checks slug `black-ledger`). Also the recipe for a FLAT culture-specific family fact (a Letter of Marque, #3617): see `docs/systems/family-authoring-recipes.md` Recipe 7.
 _Avoid_: perk, ability, house power (features may be flavor-only), aspect (that's the choice concept).
 
 **Propaganda Campaign** (`PropagandaCampaignTier` / `PropagandaDetails`, #1621):
@@ -546,7 +571,7 @@ The `OrganizationRank` capability flag gating who may grant or decline an Appeal
 _Avoid_: appeal permission, resolver flag.
 
 **Day of Remembrance** (`OrganizationObservance`, #4206):
-A house's own recurring IC date (month and day, a name, the house's prose), the same shape as a god's feast day. One of the stylings, written by the founder beside the words and sigil (`HouseClaimObservance` on the claim until finalize), edited on the Almanach document, authorable in admin for staff-built houses. Free prose, no catalog, no mechanic on the day.
+A house's own recurring IC date (month and day, a name, the house's prose), the same shape as a god's feast day. One of the stylings, written by the definer beside the words and sigil (`HouseClaimObservance` on the claim until finalize), edited on the Almanach document, authorable in admin for staff-built houses. Free prose, no catalog, no mechanic on the day.
 _Avoid_: house feast day (that is a god's), founding aspect (an aspect is a catalog pick, ADR-0101), holiday (a realm's, #3638).
 
 **Prestige grant** (`DistinctionPrestigeGrant`, #4852, slice 6 of #4813):

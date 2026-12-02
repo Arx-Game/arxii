@@ -45,7 +45,7 @@ from world.character_creation.types import (
 | `CGPointBudget` | Global CG point budget config | `name`, `starting_points`, `is_active`, `xp_conversion_rate` |
 | `StartingArea` | Selectable origin locations | `name`, `realm` (FK), `description`, `crest_image`, `default_starting_room`, `is_active`, `sort_order`, `access_level` (ALL or STAFF_ONLY) |
 | `Beginnings` | Worldbuilding paths per area; since #4395 a frame, a station and a strike-list | `name`, `starting_area` (FK), `description`, `frame` (the prose every character who starts here shares, shown at the pick; carried from the route's `frame_narrative` by migration 0244), `station` (one line of standing), `strikes_childhood`/`strikes_youth`/`strikes_adulthood` (a struck stage is absent from the life grids, `struck_stages()`), `struck_stages_text` (#4830: what the life page shows in place of the stage rows when every stage is struck; the Sleeper's), `allowed_species` (M2M), `starting_languages` (M2M), `societies` (M2M), `traditions` (M2M via `BeginningTradition`), `cg_point_cost`, `social_rank`, `beat_mode` |
-| `OriginTemplate` | The beginning's family route (#3617; since #4395 assigned with the beginning, `services.route_for_beginning`/`assign_route`, never a player pick: "Upbringing" is retired as a player term) | `beginning` (FK), `name`, `frame_narrative`, `is_active`, `sort_order`, `cg_point_cost`, `allows_claim_family`, `allows_name_family`, `allows_no_family`, `parentage` (`Parentage`: known/unknown/adoptive, #4024; `clean()` ties it to the family flags: unknown offers only no family, adoptive needs claim or name and no no-family path; finalize writes no parents for unknown, and for adoptive turns the PC's BORN membership into ADOPTED and every parent edge into ADOPTIVE, so the #3261 name display wears the taken-in particle), `parentage_note` (prose the player reads about their parents; blank shows nothing), `claimable_kinds` (M2M `FamilyKind`; empty = every kind), `max_claim_tier` (`TitleTier`, blank = any: the highest seat a founder raised here may define, #3983; editable in the Upbringing Builder's Family paths since #4202), `family_templates` (M2M `HouseTemplate`; the name path's offered templates, #3648), `closed_distinctions` (M2M `Distinction`; this route never offers these, in any chapter, #3675; a closed one is absent for the player and named nowhere, #4979) |
+| `OriginTemplate` | The beginning's family route (#3617; since #4395 assigned with the beginning, `services.route_for_beginning`/`assign_route`, never a player pick: "Upbringing" is retired as a player term) | `beginning` (FK), `name`, `frame_narrative`, `is_active`, `sort_order`, `cg_point_cost`, `allows_claim_family`, `allows_name_family`, `allows_no_family`, `parentage` (`Parentage`: known/unknown/adoptive, #4024; `clean()` ties it to the family flags: unknown offers only no family, adoptive needs claim or name and no no-family path; finalize writes no parents for unknown, and for adoptive turns the PC's BORN membership into ADOPTED and every parent edge into ADOPTIVE, so the #3261 name display wears the taken-in particle), `parentage_note` (prose the player reads about their parents; blank shows nothing), `claimable_kinds` (M2M `FamilyKind`; empty = every kind), `max_claim_tier` (`TitleTier`, blank = any: the highest seat a definer raised here may define, #3983; editable in the Upbringing Builder's Family paths since #4202), `family_templates` (M2M `HouseTemplate`; the name path's offered templates, #3648), `closed_distinctions` (M2M `Distinction`; this route never offers these, in any chapter, #3675; a closed one is absent for the player and named nowhere, #4979) |
 | `OriginTemplateSlot` | An authored prompt within an Upbringing (#2478, #3617, #3660) | `template` (FK), `name`, `prompt`, `example`, `sort_order`, `is_required`, `applies_to` (`FamilyPath`: claimed/named/none/any), `allows_text`, `kind` (`QuestionKind`: text/pick/group/person), `connection_kind` (`ConnectionKind`, GROUP tag), `life_stage` (`LifeStage`, GROUP tag), `anchor_source` (`AnchorSource`: pool/listed/same_as/served_house/own_family), `anchor_org_type` (FK `OrganizationType`, POOL), `anchor_society` (FK `Society`, POOL), `anchor_orgs` (M2M `Organization`, LISTED), `exclude_covert`, `same_anchor_as` (FK self; SAME_AS's source question, or a PERSON's group), `follow_up_to` (FK self), `shown_for_choices` (M2M `OriginTemplateSlotChoice`; empty = any answer) |
 | `OriginTemplateSlotChoice` | One authored pick-list answer, with its price (#3617, #3660) and, optionally, how a new family starts (`family_standing`, #4060) | `slot` (FK), `name`, `description`, `cg_point_cost`, `cost_per_influence`, `reputation_seed` (int, -1000 to 1000; GROUP only), `is_active`, `sort_order`. A choice bundles a Distinction via a `DistinctionOffer` row pointed at it (#3675), not a field of its own -- see `DistinctionOffer` below. |
 
@@ -99,7 +99,7 @@ expands seed data in this public repo (TehomCD ruling, 2026-07-17).
 | 5 | Path | Path selected (`get_path_errors`) |
 | 6 | Gift | Tradition, gift, >=1 technique(s), gift resonance, and Anima Check stat/skill all selected and valid (`compute_magic_errors`, 5-branch return-first gate); renders the `GiftStage` funnel component (#2426 Task 10) |
 | 7 | Attributes & Skills | All 12 primary stats present, each 10-50 in steps of 10 (`STAT_MIN_VALUE`/`STAT_MAX_VALUE`/`STAT_ALLOCATION_STEP`, checked by `validators.stat_value_error`, #5091), points remaining = 0; skill point allocation validated against budget (moved in from Path, #2426 Task 9). No points in a Magic skill or one of its specializations (#4457). Draft allocations are in stored units and finalization writes stats as allocated (`sheet_writers.set_stat_values`, ADR-5091), and bridges each CG skill into a matching `CharacterTraitValue` row so checks and DP progression read them (#2894) |
-| 8 | Appearance | Age (within `age_bounds`, below), height band, height inches, build all set |
+| 8 | Appearance | Age (within `age_bounds`, below), height band, height inches, build all set. The bands offered are the selectable ones plus as many taller bands as the held cards give on `max_height_band_bonus` (`CharacterDraft.height_band_bonus`, `offered_height_bands`, the draft API's `height_bands`, #5315); a save of any other band is refused, and a band a dropped card had opened reads "<band> is not open to you; pick another height" |
 | 9 | Identity | `first_name` in draft_data; the Personality block offers the `identity` chapter's cards (#5255), all optional |
 | 10 | Final Touches | Complete when CG points are in balance (`get_purse_errors`); the Actor's Sheet, goals, the enemy (asked only of a draft holding a card that starts with one, #5255), the Officially dead door (#4396), the card-unlocked chapter (#4846) and Introductions are all optional (#3621), and the Distinctions stage is retired -- #3675, distinctions are offered per CG chapter now, see `world.character_creation.offers` |
 | 11 | Review | Never "complete" -- final submission step |
@@ -640,7 +640,11 @@ finalize. *Capable Mentor*: `classes.DistinctionPathAspectGrant` (`value`, non-z
 heaviest `PathAspect`, ties by aspect name); `_grant_path_aspect_bonuses` writes one
 `CharacterModifier` on that Aspect's target (`ensure_aspect_target`, #4827) sourced to a
 `ModifierSource(character_distinction=pick)` with no effect template, so `source_display`
-reads "Distinction: Capable Mentor" and losing the card cascades it. All three run from
+reads "Distinction: Capable Mentor" and losing the card cascades it. Rolls count that row
+because the card carries the grant (`ModifierSource.is_path_aspect_grant`, #5316): the same
+shape without a grant on the card is an orphaned card row and counts for nothing (#909). The
+Bonuses band and the waiting sheet (`sheet_preview._path_aspect_flats`) name it like a card,
+and a secret card's line reaches only the owner and staff. All three run from
 `_write_final_touches_doors` on both finalize paths. The paste's `+150 prestige` /
 `-300 prestige` effect token makes the prestige sidecar; the other two are authored in the
 plain admin. The card's `effects_summary` prices each in words ("Starts with -300
@@ -1296,12 +1300,12 @@ the `<field>_id` a PATCH writes across to the `<field>` the draft reads. **Defin
 Plan B) is folded into this same path rather than a fourth one: when the Upbringing's
 family template has no `claimable_kind_ids` at all, or at least one open house family
 exists to claim, and the draft has no `family` yet, `FamilyPathSection.tsx` mounts
-`almanach/founder/FounderAlmanach.tsx` inline alongside the ordinary family-claim list
-(`showHouseFounding`) — no separate "define a house" toggle, the panel is simply there
-whenever founding is eligible. `HouseFoundingPanel` (the pre-Plan-B, title-only version)
-is retired; the whole founder journey (pick a seat off the realm ladder, write the
+`almanach/definer/DefinerAlmanach.tsx` inline alongside the ordinary family-claim list
+(`showHouseDefining`) — no separate "define a house" toggle, the panel is simply there
+whenever defining is eligible. `HouseDefiningPanel` (the pre-Plan-B, title-only version)
+is retired; the whole definer journey (pick a seat off the realm ladder, write the
 house's charter/kin/lands/estate, submit) is documented in
-[houses.md](houses.md)'s "Founder mode" section. The Upbringing's own
+[houses.md](houses.md)'s "Definer mode" section. The Upbringing's own
 `max_claim_tier` (`OriginTemplate`, `houses.creator.permitted_tier_rank`) caps how
 high a seat this Upbringing may reach — see that doc and the societies glossary's
 Claim Tier entry.

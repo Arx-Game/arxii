@@ -842,6 +842,7 @@ def magic_options(
         get_species_technique_options,
         get_technique_options,
     )
+    from world.magic.services.magic_skills import magic_category_skills  # noqa: PLC0415
     from world.skills.models import Skill  # noqa: PLC0415
 
     tradition = Tradition.objects.filter(pk=tradition_id).first() if tradition_id else None
@@ -867,7 +868,12 @@ def magic_options(
         "techniques": _named(list({t.pk: t for t in techniques}.values())),
         "resonances": _named(gift.resonances.order_by("name")) if gift else [],
         "stats": stat_options(),
-        "skills": _named(Skill.objects.filter(is_active=True).order_by("name")),
+        # A Magic skill is never the anima check: a magical roll adds those itself (#5222).
+        "skills": _named(
+            Skill.objects.filter(is_active=True)
+            .exclude(pk__in=magic_category_skills())
+            .order_by("name")
+        ),
         "technique_limit": technique_limit,
     }
 

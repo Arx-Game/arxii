@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { performRitual } from '../api';
+import { patchRitual, performRitual } from '../api';
 import type { PerformRitualRequest } from '../types';
 
 // Mock apiFetch
@@ -18,6 +18,20 @@ import { apiFetch } from '@/evennia_replacements/api';
 describe('Rituals API', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  describe('patchRitual', () => {
+    it('shows the sentence a refused skill came back with, not the nested object', async () => {
+      const sentence = 'Choose a skill outside the Magic category.';
+      vi.mocked(apiFetch).mockResolvedValue(
+        new Response(JSON.stringify({ check_config: { skill_id: [sentence] } }), {
+          status: 400,
+          statusText: 'Bad Request',
+        })
+      );
+
+      await expect(patchRitual(7, { check_config: { skill_id: 12 } })).rejects.toThrow(sentence);
+    });
   });
 
   describe('performRitual', () => {

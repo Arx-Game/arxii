@@ -16,6 +16,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
+    "test:e2e:fixtures": "playwright test --config e2e.fixture.config.ts",
     "test:e2e:headed": "playwright test --headed",
     "generate:types": "openapi-typescript ../src/schema.json -o src/generated/api.d.ts"
   },
