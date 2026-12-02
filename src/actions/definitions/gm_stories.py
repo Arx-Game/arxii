@@ -431,20 +431,15 @@ def _actor_may_declare_stakes(account: AccountDB | None, beat: Beat, scene: Scen
 def _present_participant_sheets(scene: Scene) -> list[CharacterSheet]:
     """Sheets of scene participants whose characters are physically present.
 
-    Filters ``active_participant_personas()`` (which expands EVERY available
-    character of each participating account) down to characters standing in
-    the scene's location — an account's off-scene alts must not skew the
-    activation's ``party_average_level``. Deduped, order-preserving.
+    ``active_participant_personas()`` already keeps only the characters standing in the
+    scene's room (#5288), so an account's off-scene alts never skew the activation's
+    ``party_average_level``. A scene with no room has no one present here, unlike the
+    handler, which keeps everyone for a battle scene. Deduped, order-preserving.
     """
-    location = scene.room
-    if location is None:
+    if scene.room is None:
         return []
-    present_ids = {obj.pk for obj in location.contents}
-    personas = scene.persona_handler.active_participant_personas()
     sheets = [
-        persona.character_sheet
-        for persona in personas
-        if persona.character_sheet.character_id in present_ids
+        persona.character_sheet for persona in scene.persona_handler.active_participant_personas()
     ]
     return list(dict.fromkeys(sheets))
 
