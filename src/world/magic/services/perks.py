@@ -977,6 +977,40 @@ def retire_threads(threads: Sequence[Thread], when: datetime) -> list[CharacterS
     return list(owners.values())
 
 
+def drop_perk_conditions(threads: Sequence[Thread]) -> list[CharacterSheet]:
+    """Remove the conditions the perks on ``threads`` gave, before the threads are deleted.
+
+    Deleting a thread deletes its holdings, and ``sync_thread_perks`` reads holdings, so no
+    later sync could find a condition left behind. Call this, delete the threads, then sync
+    each owner returned: a perk on another thread that gives the same condition puts it back.
+    """
+    from world.conditions.services import remove_condition  # noqa: PLC0415
+
+    owners: dict[int, CharacterSheet] = {}
+    rows = ThreadPerkHolding.objects.filter(
+        thread__in=threads, perk__condition_template__isnull=False
+    ).select_related("thread__owner", "perk__condition_template")
+    for row in rows:
+        owner = row.thread.owner
+        owners[owner.pk] = owner
+        remove_condition(owner.character, row.perk.condition_template, include_suppressed=True)
+    return list(owners.values())
+
+
+def resync_all_perk_holders() -> None:
+    """Bring every perk holder's conditions in line, after staff edit the perk points table.
+
+    The points a thread has earned decide whether a perk that needs resonance points is
+    active, so a changed row can turn a held perk on or off for anyone.
+    """
+    holders = {
+        row.thread.owner_id: row.thread.owner
+        for row in ThreadPerkHolding.objects.held().select_related("thread__owner")
+    }
+    for sheet in holders.values():
+        sync_thread_perks(sheet)
+
+
 def resync_perk_holders(perk: ThreadPerk, previous_template_id: int | None = None) -> None:
     """Bring every holder's condition in line after staff edit a perk.
 

@@ -369,8 +369,12 @@ class ThreadPerk(NaturalKeyMixin, DiscoverableContent, CreditedContent, SharedMe
 
     @PrunedCachedProperty
     def cached_limits(self) -> list[ThreadPerkLimit]:
-        """This perk's limits; a limit's save or delete clears it."""
-        return list(self.limits.all())
+        """This perk's limits; a limit's save or delete clears it.
+
+        Read with a query of its own and never through ``self.limits.all()``, which would
+        hand back a list an earlier ``prefetch_related("limits")`` parked on this row.
+        """
+        return list(ThreadPerkLimit.objects.filter(perk_id=self.pk))
 
 
 class ThreadPerkLimitManager(NaturalKeyManager):

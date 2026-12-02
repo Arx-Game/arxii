@@ -346,6 +346,24 @@ class ModifierLevelBaselineAdmin(admin.ModelAdmin):
     list_filter = ["lane"]
     ordering = ["lane", "level"]
 
+    def save_model(self, request, obj, form, change) -> None:
+        super().save_model(request, obj, form, change)
+        self._resync_perks(obj.lane)
+
+    def delete_model(self, request, obj) -> None:
+        lane = obj.lane
+        super().delete_model(request, obj)
+        self._resync_perks(lane)
+
+    @staticmethod
+    def _resync_perks(lane: str) -> None:
+        """A changed perk points row can turn held perks on or off, so sync their holders."""
+        if lane != ModifierLane.THREAD_PERK_POINTS:
+            return
+        from world.magic.services.perks import resync_all_perk_holders  # noqa: PLC0415
+
+        resync_all_perk_holders()
+
 
 @admin.register(LevelTier)
 class LevelTierAdmin(admin.ModelAdmin):

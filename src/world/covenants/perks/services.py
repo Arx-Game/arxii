@@ -107,7 +107,7 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from django.core.exceptions import ObjectDoesNotExist
-from django.db.models import Q
+from django.db.models import Prefetch, Q
 from django.utils import timezone
 
 from world.covenants.perks.constants import PerkBeneficiary
@@ -810,13 +810,26 @@ def _fetch_candidate_perks(
     that have no vow role (#4458), under the key ``None``; the caller decides whom they
     fire for.
     """
-    from world.covenants.models import VowSituationalPerk  # noqa: PLC0415
+    from world.covenants.models import (  # noqa: PLC0415
+        VowSituationalPerk,
+        VowSituationalPerkRung,
+        VowSituationalPerkSituation,
+    )
 
     role_filter = Q(covenant_role_id__in=role_ids)
     if with_perk_only:
         role_filter |= Q(covenant_role__isnull=True)
     perks = VowSituationalPerk.objects.filter(role_filter, effect_kind__in=effect_kinds)
-    perks = perks.prefetch_related("situations", "rungs")  # noqa: PREFETCH_STRING
+    # Each list fills a cached list on the row, which a situation's or rung's save or
+    # delete clears (ADR-0298). A plain prefetch would park the first list read for good.
+    perks = perks.prefetch_related(
+        Prefetch(
+            "situations",
+            queryset=VowSituationalPerkSituation.objects.all(),
+            to_attr="cached_situations",
+        ),
+        Prefetch("rungs", queryset=VowSituationalPerkRung.objects.all(), to_attr="cached_rungs"),
+    )
 
     by_role: dict[int | None, list[VowSituationalPerk]] = {}
     for perk in perks:
@@ -948,7 +961,7 @@ class _PerkResolver:
         ``FiredPerk`` — this resolver doesn't scale magnitude itself, it just
         tags provenance for the caller's magnitude/guarantee seam to read.
         """
-        base_requirements = [(row.situation, row.params) for row in perk.situations.all()]
+        base_requirements = [(row.situation, row.params) for row in perk.cached_situations]
         if not all(
             self._holds(situation, params, holder) for situation, params in base_requirements
         ):
@@ -958,7 +971,7 @@ class _PerkResolver:
         rung_number: int | None = None
         cumulative_requirements = list(base_requirements)
         held_requirements = list(base_requirements)
-        for rung in perk.rungs.all():  # Meta.ordering = ["perk", "rung_number"]
+        for rung in perk.cached_rungs:  # Meta.ordering = ["perk", "rung_number"]
             cumulative_requirements.append((rung.extra_situation, rung.params))
             if not all(
                 self._holds(situation, params, holder)

@@ -2280,6 +2280,16 @@ class VowSituationalPerk(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
             return f"{self.focus_pick.name}: {self.name}"
         return f"{self.covenant_role.name}: {self.name}"
 
+    @PrunedCachedProperty
+    def cached_situations(self) -> list[VowSituationalPerkSituation]:
+        """This row's situations; a situation's save or delete clears the list."""
+        return list(VowSituationalPerkSituation.objects.filter(perk_id=self.pk))
+
+    @PrunedCachedProperty
+    def cached_rungs(self) -> list[VowSituationalPerkRung]:
+        """This row's rungs in rung order; a rung's save or delete clears the list."""
+        return list(VowSituationalPerkRung.objects.filter(perk_id=self.pk))
+
 
 class SituationRequirementMixin(models.Model):
     """Typed parameter columns shared by perk situation + rung rows (#2623).
@@ -2395,13 +2405,17 @@ class VowSituationalPerkSituationManager(NaturalKeyManager):
     """Manager for VowSituationalPerkSituation with natural key support."""
 
 
-class VowSituationalPerkSituation(SituationRequirementMixin, NaturalKeyMixin, SharedMemoryModel):
+class VowSituationalPerkSituation(
+    RelatedCacheClearingMixin, SituationRequirementMixin, NaturalKeyMixin, SharedMemoryModel
+):
     """One AND-composed situation attached to a ``VowSituationalPerk`` (#2536).
 
     ALL situations attached to a perk must hold simultaneously for the perk's
     base magnitude to apply (AND semantics — see
     ``perks.services.applicable_perks``, Task 3). Keyed by ``(perk, situation)``.
     """
+
+    related_cache_fields: ClassVar[list[str]] = ["perk"]
 
     perk = models.ForeignKey(
         VOW_SITUATIONAL_PERK_MODEL,
@@ -2433,7 +2447,9 @@ class VowSituationalPerkRungManager(NaturalKeyManager):
     """Manager for VowSituationalPerkRung with natural key support."""
 
 
-class VowSituationalPerkRung(SituationRequirementMixin, NaturalKeyMixin, SharedMemoryModel):
+class VowSituationalPerkRung(
+    RelatedCacheClearingMixin, SituationRequirementMixin, NaturalKeyMixin, SharedMemoryModel
+):
     """An escalation rung on a ``VowSituationalPerk`` (#2536, worked-example
     implication #2 — "perks can escalate in tiers").
 

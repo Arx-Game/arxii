@@ -358,10 +358,11 @@ class PerkSituationalBonusInline(admin.TabularInline):
             .get_queryset(request)
             .filter(covenant_role__isnull=True)
             .prefetch_related(
-                # The page reads ``situations.all()``, which this fills; no to_attr, so no
-                # stale list is parked on a shared instance.
-                Prefetch(  # noqa: PREFETCH_STRING
-                    "situations", queryset=VowSituationalPerkSituation.objects.all()
+                # Fills ``cached_situations``, which a situation's save or delete clears.
+                Prefetch(
+                    "situations",
+                    queryset=VowSituationalPerkSituation.objects.all(),
+                    to_attr="cached_situations",
                 )
             )
         )
@@ -370,7 +371,7 @@ class PerkSituationalBonusInline(admin.TabularInline):
     def situations(self, obj: VowSituationalPerk | None) -> str:
         if obj is None or obj.pk is None:
             return "Save the perk, then add situations on the row's own page."
-        names = [(row.get_situation_display(),) for row in obj.situations.all()]
+        names = [(row.get_situation_display(),) for row in obj.cached_situations]
         return format_html_join(" and ", "{}", names) if names else "None yet."
 
 
@@ -469,9 +470,9 @@ class ThreadPerkAdminBase(admin.ModelAdmin):
             super()
             .get_queryset(request)
             .prefetch_related(
-                # ``cached_limits`` falls back to ``limits.all()``, which this fills. No to_attr:
-                # a list parked on an identity-mapped perk would outlive the request.
-                Prefetch("limits", queryset=ThreadPerkLimit.objects.all())  # noqa: PREFETCH_STRING
+                # Fills ``cached_limits``, the list a perk's cost reads. A limit's save or
+                # delete clears that list (ADR-0298), so the next read loads it again.
+                Prefetch("limits", queryset=ThreadPerkLimit.objects.all(), to_attr="cached_limits")
             )
         )
 

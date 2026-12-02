@@ -2650,6 +2650,38 @@ class ThreadAdmin(admin.ModelAdmin):
         thread.owner.character.threads.invalidate()
         sync_thread_perks(thread.owner)
 
+    def delete_model(self, request, obj) -> None:
+        """Delete the thread and the conditions its perks gave (#4458)."""
+        self._drop_perk_conditions([obj])
+        super().delete_model(request, obj)
+        self._sync_owners([obj])
+
+    def delete_queryset(self, request, queryset) -> None:
+        """Delete the threads and the conditions their perks gave (#4458)."""
+        threads = list(queryset.select_related("owner"))
+        self._drop_perk_conditions(threads)
+        super().delete_queryset(request, queryset)
+        self._sync_owners(threads)
+
+    @staticmethod
+    def _drop_perk_conditions(threads: list[Thread]) -> None:
+        """Remove the conditions the threads' perks gave, before the threads are deleted.
+
+        The holdings go with their thread, so afterwards nothing names the conditions.
+        """
+        from world.magic.services.perks import drop_perk_conditions  # noqa: PLC0415
+
+        drop_perk_conditions(threads)
+
+    @staticmethod
+    def _sync_owners(threads: list[Thread]) -> None:
+        """Refresh each owner's thread list, and restore a condition another thread still gives."""
+        from world.magic.services.perks import sync_thread_perks  # noqa: PLC0415
+
+        for owner in {thread.owner_id: thread.owner for thread in threads}.values():
+            owner.character.threads.invalidate()
+            sync_thread_perks(owner)
+
 
 @admin.register(ThreadLevelUnlock)
 class ThreadLevelUnlockAdmin(admin.ModelAdmin):

@@ -1929,6 +1929,19 @@ active until a restart. A staff save of a Thread in admin syncs the owner, and a
 perk calls `resync_perk_holders`, which syncs every holder and removes the condition the perk
 carried before the edit.
 
+**Deleting a thread.** A thread's holdings are deleted with it, and `sync_thread_perks` reads
+holdings, so code that deletes threads calls `drop_perk_conditions(threads)` first and syncs
+the owners afterwards. The Thread admin and the beta reset wipe both do. A staff edit of a row
+in the thread perk points lane calls `resync_all_perk_holders`, because the points a thread
+has earned decide whether a perk that needs resonance points is active.
+
+**Lists cached on a perk or a vow row.** `ThreadPerk.cached_limits`,
+`VowSituationalPerk.cached_situations` and `VowSituationalPerk.cached_rungs` are
+`PrunedCachedProperty` lists (ADR-0298). A prefetch fills them with `to_attr`, and the child
+row's save or delete clears them. Read these lists, never `perk.limits.all()` or
+`row.situations.all()` after a plain `prefetch_related`: that parks the first list read on the
+shared row until a restart.
+
 **A held perk** (`ThreadPerkHolding`): `thread`, `perk`, `custom_name` (80 characters),
 `custom_description`, `points_spent`, `acquired_at`, `refunded_at`; unique per thread and
 perk. `points_spent` is what the thread paid on the day it bought the perk, so a later change
