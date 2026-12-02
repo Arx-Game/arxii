@@ -20,13 +20,13 @@ Postgres tier, so CI runs them.
 
 from __future__ import annotations
 
-from django.utils import timezone
-
 from actions.factories import ActionTemplateFactory
 from integration_tests.harness import JourneyCase
 from integration_tests.test_vow_added_effects_in_combat_journeys import every_check_succeeds
 from integration_tests.test_vow_focus_picks_in_combat_journeys import VowHoldFixture
 from world.checks.test_helpers import force_check_outcome
+from world.combat.constants import ParticipantStatus
+from world.combat.models import CombatParticipant
 from world.combat.services import resolve_round
 from world.conditions.factories import ConditionTemplateFactory
 from world.conditions.services import get_active_conditions
@@ -46,6 +46,7 @@ from world.magic.factories import (
     ensure_canonical_affinities,
 )
 from world.magic.models import Affinity
+from world.magic.models.perks import ThreadPerkConfig
 from world.magic.models.techniques import ConditionTargetKind
 from world.scenes.factories import SceneFactory
 from world.scenes.models import Interaction
@@ -209,8 +210,20 @@ class AVowEffectRowAppliesOnlyWhileItsPerkIsActive(VowHoldFixture):
 
     def test_the_row_is_off_again_once_the_perk_is_refunded(self) -> None:
         ThreadPerkHoldingFactory(thread=self.ysmays_holding.thread, perk=self.bracing)
-        self.ysmays_holding.refunded_at = timezone.now()
-        self.ysmays_holding.save()
+        ThreadPerkConfig.objects.update_or_create(pk=1, defaults={"refund_ap_cost": 0})
+        # A refund is refused while she is in a fight, so she steps out of it, refunds the
+        # way a player does, and steps back in for the round.
+        fighter = CombatParticipant.objects.get(
+            encounter=self.encounter, character_sheet=self.ysmay.sheet_data
+        )
+        fighter.status = ParticipantStatus.REMOVED
+        fighter.save()
+        refunded = self.web(
+            self.ysmay, "refund_thread_perk", holding_id=self.ysmays_holding.pk
+        ).detail
+        self.assertTrue(refunded.success, refunded.message)
+        fighter.status = ParticipantStatus.ACTIVE
+        fighter.save()
 
         self.hold_round()
 
