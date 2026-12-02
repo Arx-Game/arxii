@@ -61,11 +61,9 @@ def players_served_for_scope(
         if gm_table is None:
             return 0
         from world.gm.models import GMTableMembership  # noqa: PLC0415
-        from world.roster.models import RosterEntry  # noqa: PLC0415
+        from world.gm.services import played_sheet_ids  # noqa: PLC0415
 
-        gm_own_sheets = RosterEntry.objects.for_account(gm_profile.account).values(
-            "character_sheet_id"
-        )
+        gm_own_sheets = played_sheet_ids(gm_profile.account)
         count = (
             GMTableMembership.objects.filter(table=gm_table, left_at__isnull=True)
             .exclude(persona__character_sheet_id__in=gm_own_sheets)

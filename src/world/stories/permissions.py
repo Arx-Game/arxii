@@ -2,7 +2,7 @@ from typing import Any, cast
 
 from django.contrib.auth.base_user import AbstractBaseUser
 from django.contrib.auth.models import AnonymousUser
-from django.db.models import Model, QuerySet
+from django.db.models import Model
 from evennia.objects.models import ObjectDB
 from rest_framework import permissions
 from rest_framework.request import Request
@@ -10,7 +10,7 @@ from rest_framework.views import APIView
 
 from web.api.permissions import account_may_play
 from world.gm.models import GMProfile, GMTable
-from world.roster.models import RosterEntry
+from world.gm.services import played_sheet_ids
 from world.stories.constants import AssistantClaimStatus, StoryScope
 from world.stories.models import (
     AssistantGMClaim,
@@ -25,18 +25,6 @@ from world.stories.models import (
     TableBulletinPost,
 )
 from world.stories.types import AnyStoryProgress, StoryPrivacy
-
-
-def _played_sheet_ids(user: AbstractBaseUser | AnonymousUser) -> "QuerySet[Any]":
-    """The sheet ids of the characters ``user`` plays now, as a lazy subquery (#5288).
-
-    Ownership follows the roster tenure (an active NPC loan counts, a lent-away NPC and an
-    ended tenure do not), not ``db_account``: Evennia clears ``db_account`` when nobody is
-    logged in as a character, so a player's offline character would otherwise be refused.
-    """
-    if not user.is_authenticated:
-        return RosterEntry.objects.none().values("character_sheet_id")
-    return RosterEntry.objects.playable_by(cast(Any, user)).values("character_sheet_id")
 
 
 class IsStoryOwnerOrStaff(permissions.BasePermission):
@@ -90,7 +78,7 @@ class IsStoryOwnerOrStaff(permissions.BasePermission):
             return (
                 story.owners.filter(id=user.id).exists()
                 or story.participants.filter(
-                    character_id__in=_played_sheet_ids(user),
+                    character_id__in=played_sheet_ids(user),
                     is_active=True,
                 ).exists()
             )
@@ -100,7 +88,7 @@ class IsStoryOwnerOrStaff(permissions.BasePermission):
             return (
                 story.owners.filter(id=user.id).exists()
                 or story.participants.filter(
-                    character_id__in=_played_sheet_ids(user),
+                    character_id__in=played_sheet_ids(user),
                     is_active=True,
                     trusted_by_owner=True,
                 ).exists()
@@ -498,7 +486,7 @@ class IsGroupProgressMemberOrStaff(permissions.BasePermission):
         if request.method in permissions.SAFE_METHODS:
             # Any active member of this table (left_at is null = active membership).
             return gm_table.memberships.filter(
-                persona__character_sheet_id__in=_played_sheet_ids(request.user),
+                persona__character_sheet_id__in=played_sheet_ids(request.user),
                 left_at__isnull=True,
             ).exists()
 
@@ -622,7 +610,7 @@ class IsSessionRequestParticipantOrStaff(permissions.BasePermission):
             return True
         # Players with story participation
         return story.participants.filter(
-            character_id__in=_played_sheet_ids(request.user),
+            character_id__in=played_sheet_ids(request.user),
             is_active=True,
         ).exists()
 
@@ -1287,7 +1275,7 @@ def _story_log_user_has_access(
             return (
                 cast(Any, gm_table)
                 .memberships.filter(
-                    persona__character_sheet_id__in=_played_sheet_ids(user),
+                    persona__character_sheet_id__in=played_sheet_ids(user),
                     left_at__isnull=True,
                 )
                 .exists()
@@ -1303,7 +1291,7 @@ def _story_log_user_has_access(
     return (
         cast(Any, story)
         .participants.filter(
-            character_id__in=_played_sheet_ids(user),
+            character_id__in=played_sheet_ids(user),
             is_active=True,
         )
         .exists()
@@ -1342,7 +1330,7 @@ def _user_can_read_bulletin_post(
 
     # Active member of the table.
     is_active_member = post.table.memberships.filter(
-        persona__character_sheet_id__in=_played_sheet_ids(user),
+        persona__character_sheet_id__in=played_sheet_ids(user),
         left_at__isnull=True,
     ).exists()
 
@@ -1355,7 +1343,7 @@ def _user_can_read_bulletin_post(
         cast(Any, StoryParticipation)
         .objects.filter(
             story_id=post.story_id,
-            character_id__in=_played_sheet_ids(user),
+            character_id__in=played_sheet_ids(user),
             is_active=True,
         )
         .exists()

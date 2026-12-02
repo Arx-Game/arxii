@@ -1351,9 +1351,9 @@ actions, backends, and service functions.
   GM subverbs (`complete <story-id>` / `resolve <episode-id> ...` / `promote <episode-id> ...` /
   `mark <beat-id> ...`) delegate to `Action().run()` and are gated by the story's Lead GM or staff
   status in the backing action layer — unchanged from #1495. Player subverbs are self-scoped, no
-  GM/staff gate: bare `story` / `story list` shows the caller's active stories
-  (`world.stories.services.dashboards.active_stories_for_account` — the same service
-  `MyActiveStoriesView` calls); `story beats <episode-id>` lists one of the caller's own active
+  GM/staff gate: bare `story` / `story list` shows the active stories of the character
+  typing it (`world.stories.services.dashboards.active_stories_for_sheet_ids`, the same
+  service `MyActiveStoriesView` calls with the selected character, #5288); `story beats <episode-id>` lists one of the caller's own active
   episode's beats, flagging any staked-without-signoff treasured subject inline
   (`player_pending_treasured_signoffs`); `story signoff <beat-id> <subject> [withdraw]`
   grants/withdraws via `grant_treasured_signoff`/`withdraw_treasured_signoff` — the same service

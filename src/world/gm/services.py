@@ -120,10 +120,13 @@ def played_sheet_ids(user: AbstractBaseUser | AnonymousUser) -> QuerySet[RosterE
     A GM table belongs to the account, so every character the account plays through a
     roster tenure (an active NPC loan counts) is a table member's character, whether or
     not anyone is logged in as it. ``db_account`` is not read: Evennia clears it when a
-    character is unpuppeted.
+    character is unpuppeted. An anonymous user plays nothing. The one "which characters
+    does this account play" subquery: stories' permissions, feedback and GM rewards read it.
     """
     from world.roster.models import RosterEntry  # noqa: PLC0415
 
+    if not user.is_authenticated:
+        return RosterEntry.objects.none().values("character_sheet_id")
     return RosterEntry.objects.playable_by(cast(Any, user)).values("character_sheet_id")
 
 
