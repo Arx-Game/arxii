@@ -19,6 +19,7 @@ from world.items.gems.buckets import material_value
 from world.items.materials_models import OrgMaterialStock
 from world.scenes.factories import PersonaFactory
 from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
+from world.stories.tests.played_by import play_as
 
 
 def _pilot(persona, *, days_ago: int) -> None:
@@ -26,9 +27,7 @@ def _pilot(persona, *, days_ago: int) -> None:
     account = AccountFactory()
     account.last_login = timezone.now() - timedelta(days=days_ago)
     account.save(update_fields=["last_login"])
-    character = persona.character_sheet.character
-    character.db_account = account
-    character.save(update_fields=["db_account"])
+    play_as(account, persona.character_sheet)
 
 
 class DistributeMaterialAllowanceTests(TestCase):

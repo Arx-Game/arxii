@@ -1,7 +1,7 @@
 """Currency core (#925): formatting, transfers, authority, instruments."""
 
 from django.core.exceptions import ValidationError
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from world.character_sheets.factories import CharacterSheetFactory
 from world.currency.constants import Denomination, format_coppers
@@ -701,6 +701,29 @@ class ProfessionTests(TestCase):
         assert paid == 400  # 40 AP × 10c = 4 silver... = 4g/wk at weekly scale
         pool = ActionPointPool.get_or_create_for_character(self.sheet.character)
         assert pool.current == 160  # the week's allotment is gone
+        purse = get_or_create_purse(self.sheet)
+        purse.refresh_from_db()
+        assert purse.balance == 400
+
+    @tag("regression")
+    def test_weekly_wages_reach_a_character_nobody_is_logged_in_as(self) -> None:
+        """Regression for #5288. A player who logged in this week is paid for a character
+        nobody is puppeting: the account comes from the roster tenure, not ``db_account``."""
+        from django.utils import timezone
+
+        from evennia_extensions.factories import AccountFactory
+        from world.currency.services import get_or_create_purse, run_weekly_economy
+        from world.stories.tests.played_by import play_as
+
+        account = AccountFactory()
+        account.last_login = timezone.now()
+        account.save(update_fields=["last_login"])
+        play_as(account, self.sheet)
+        assert self.sheet.character.db_account is None
+        self._pool(200)
+
+        run_weekly_economy()
+
         purse = get_or_create_purse(self.sheet)
         purse.refresh_from_db()
         assert purse.balance == 400

@@ -91,20 +91,23 @@ def _active_allowance_sheets(
 
     Shared by ``distribute_allowance`` (coin) and ``distribute_material_allowance``
     (materials, #2540 slice 2) — same population, same activity cutoff. A member is
-    counted once even across multiple member personas; pure NPCs have no ``db_account``
-    and are excluded for free. Keyed by ``CharacterSheet.pk``.
+    counted once even across multiple member personas; pure NPCs have no tenure holder
+    and are excluded for free. The member's account is the holder of the character's
+    current roster tenure, so a character nobody is logged in as still counts (#5288).
+    Keyed by ``CharacterSheet.pk``.
     """
+    from world.magic.services.gain import account_for_sheet  # noqa: PLC0415
     from world.societies.models import OrganizationMembership  # noqa: PLC0415
 
     active_sheets: dict[int, CharacterSheet] = {}
     memberships = OrganizationMembership.objects.filter(
         organization=organization, left_at__isnull=True, exiled_at__isnull=True
-    ).select_related("persona__character_sheet__character__db_account")
+    ).select_related("persona__character_sheet")
     for membership in memberships:
         sheet = membership.persona.character_sheet
         if sheet is None or sheet.pk in active_sheets:
             continue
-        if _account_active_since(sheet.character.db_account, cutoff):
+        if _account_active_since(account_for_sheet(sheet), cutoff):
             active_sheets[sheet.pk] = sheet
     return active_sheets
 
@@ -796,7 +799,7 @@ def distribute_allowance(*, organization: Organization, surplus: int) -> Allowan
     collection event (the future domain dispatch calls ``collect_org_income`` then this with the
     net as ``surplus``), so the baseline reaches players without anyone having to coerce the head.
     A PLACEHOLDER share (``ALLOWANCE_SURPLUS_PCT``) of surplus splits equally among members whose
-    account logged in within ``ACTIVE_WEEK_LOGIN_DAYS`` — pure NPCs have no ``db_account`` and are
+    account logged in within ``ACTIVE_WEEK_LOGIN_DAYS`` — pure NPCs have no tenure holder and are
     excluded for free, and a member is paid once even across multiple member personas. Paid from
     the treasury (where the collected surplus sits); the pool is capped at the treasury balance so
     it never overdraws. Whole-copper division; the remainder simply stays in the treasury.
@@ -1927,13 +1930,15 @@ def _weekly_contract_settlement() -> int:
 def _weekly_wages() -> int:
     from django.utils import timezone as dj_timezone  # noqa: PLC0415
 
+    from world.magic.services.gain import account_for_sheet  # noqa: PLC0415
+
     count = 0
     cutoff = dj_timezone.now() - timedelta(days=ACTIVE_WEEK_LOGIN_DAYS)
     for employment in CharacterEmployment.objects.filter(active=True).select_related(
         "character_sheet", "profession"
     ):
         try:
-            account = employment.character_sheet.character.db_account
+            account = account_for_sheet(employment.character_sheet)
             run_weekly_employment(employment, was_active=_account_active_since(account, cutoff))
             count += 1
         except Exception:
