@@ -538,7 +538,24 @@ class Character(ObjectParent, DefaultCharacter):
                     fallback.key,
                 )
                 self.home = fallback
-        super().at_pre_puppet(account, session=session, **kwargs)
+        prelogout = self.db.prelogout_location
+        try:
+            super().at_pre_puppet(account, session=session, **kwargs)
+        except AttributeError:
+            # #5314: Evennia's restore once set a truthy location and read None back.
+            # The cause is unknown; this records what the restore had to work with.
+            logger.exception(
+                "Character %s (#%s) could not be restored on entry: prelogout %r (pk %s), "
+                "home %r (pk %s), location now %r.",
+                self.key,
+                self.pk,
+                prelogout,
+                prelogout.pk if prelogout is not None else None,
+                self.home,
+                self.home.pk if self.home is not None else None,
+                self.location,
+            )
+            raise
 
     def _entry_error(self, session, code: str) -> None:
         """Tell the joining client why entry did not become ready."""
