@@ -3001,10 +3001,12 @@ export function YourTurn({
   // #4154: the highlighted "Set off" rows in the Your action list, one per action that sets off
   // a volatile object. Choosing one declares it as the round's action.
   const setOffRowPicks: RowPick[] = setOffRows.map(({ action, object }) => {
+    // One row per application and object: the object's id keeps two objects' rows apart.
     const key = [
       action.ref.backend,
       action.ref.challenge_instance_id ?? action.ref.application_id ?? 0,
       action.ref.approach_id ?? 0,
+      object.id,
     ].join('-');
     return {
       key,
@@ -3025,8 +3027,7 @@ export function YourTurn({
   const declaredSetOffName =
     encounter?.declared_set_off?.object_name ??
     (ownRoundAction?.volatile_object_target != null
-      ? (volatileObjectById(encounter, ownRoundAction.volatile_object_target)?.name ??
-        `object #${ownRoundAction.volatile_object_target}`)
+      ? (volatileObjectById(encounter, ownRoundAction.volatile_object_target)?.name ?? null)
       : null);
 
   const renderDispatch = () => {
