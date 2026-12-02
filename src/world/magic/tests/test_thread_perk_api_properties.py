@@ -46,6 +46,7 @@ from world.magic.services.perks import (
     buy_thread_perk,
     held_perks_for_sheet,
     new_perks_open,
+    perk_lines_after_imbue,
     thread_perk_listing,
 )
 
@@ -200,3 +201,26 @@ class NewPerksOpenTests(HypothesisTestCase):
         crossed = any(old < level <= new for level in levels)
 
         assert new_perks_open(thread, old) == crossed
+
+    @given(
+        per_ten=st.integers(0, 9),
+        old=st.integers(0, 30),
+        new=st.integers(0, 30),
+    )
+    @settings(max_examples=40, deadline=None)
+    def test_the_imbue_line_names_the_points_the_climb_earned(
+        self, per_ten: int, old: int, new: int
+    ) -> None:
+        """The demo's imbue result reads "10 perk points earned." for a climb that earned 10."""
+        _write_baselines((0, 0), (10, per_ten), (20, 2 * per_ten), (30, 3 * per_ten))
+        thread = ThreadFactory(level=new)
+
+        gained = max(0, (new // 10 - old // 10) * per_ten)
+        _opened, text = perk_lines_after_imbue(thread, old)
+
+        if gained == 0:
+            assert "earned" not in text
+        elif gained == 1:
+            assert text.startswith("1 perk point earned.")
+        else:
+            assert text.startswith(f"{gained} perk points earned.")

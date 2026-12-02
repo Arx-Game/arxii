@@ -4,8 +4,9 @@ Requires a PendingRitualEffect for 'Rite of Imbuing' (created by
 PerformRitualAction when the player performs that CEREMONY-kind ritual).
 On success, calls spend_resonance_for_imbuing and consumes the pending effect.
 A climb says where the thread now stands ("Quicksilver is now level 23."): the level
-players read is the stored one (#5091). The result carries ``new_perks_open`` and the message says
-so when the new level opens a perk the old level did not (#4458).
+players read is the stored one (#5091). The message names the perk points the climb earned, and
+the result carries ``new_perks_open`` and the message says so when the new level opens a perk the
+old level did not (#4458).
 """
 
 from __future__ import annotations
@@ -55,10 +56,7 @@ class ImbueAction(Action):
             UnknownResonance,
         )
         from world.magic.models import PendingRitualEffect  # noqa: PLC0415
-        from world.magic.services.perks import (  # noqa: PLC0415
-            NEW_PERKS_OPEN_LINE,
-            new_perks_open,
-        )
+        from world.magic.services.perks import perk_lines_after_imbue  # noqa: PLC0415
         from world.magic.services.resonance import spend_resonance_for_imbuing  # noqa: PLC0415
         from world.magic.services.thread_resonance import (  # noqa: PLC0415
             resolve_target_resonance,
@@ -95,7 +93,7 @@ class ImbueAction(Action):
         thread_name = thread_display_name(thread)
         shown = result.new_level
         rose = result.levels_gained > 0
-        perks_open = new_perks_open(thread, shown - result.levels_gained)
+        perks_open, perk_text = perk_lines_after_imbue(thread, shown - result.levels_gained)
         data = {"result": result, "new_perks_open": perks_open}
         if result.blocked_by == "CROSSING_REQUIREMENT" and result.blocked_requirement_messages:  # noqa: STRING_LITERAL
             req_list = "; ".join(result.blocked_requirement_messages)
@@ -104,8 +102,8 @@ class ImbueAction(Action):
                 f"{shown}. The thread's resonance cannot cross further "
                 f"until you meet the crossing requirements: {req_list}"
             )
-            if perks_open:
-                message += f" {NEW_PERKS_OPEN_LINE}"
+            if perk_text:
+                message += f" {perk_text}"
             return ActionResult(success=True, message=message, data=data)
 
         message = f"You complete the rite, imbuing {thread_name}."
@@ -117,6 +115,6 @@ class ImbueAction(Action):
         if cap_refusal is not None:
             # The cap stopped the climb partway (#4585); the rest stays in the thread.
             message += f" {cap_refusal.user_message} The rest stays banked in the thread."
-        if perks_open:
-            message += f" {NEW_PERKS_OPEN_LINE}"
+        if perk_text:
+            message += f" {perk_text}"
         return ActionResult(success=True, message=message, data=data)

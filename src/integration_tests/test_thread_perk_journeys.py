@@ -377,12 +377,19 @@ class TheSheetReadsEveryHeldPerkInOneGoTests(ThreadPerkJourneyCase):
 
 
 class NewPerksOpenAfterAnImbueTests(JourneyCase):
-    """Imbuing a thread from 29 with 2000 points says so when a perk opens at 30."""
+    """Imbuing a thread from 29 with 2000 points says so when a perk opens at 30.
+
+    The points table gives 40 at level 29 and 50 from level 30 up, so the climb earns 10.
+    """
 
     def imbue(self, perk_level: int):
         from actions.definitions.imbue import ImbueAction
         from world.magic.models import PendingRitualEffect, ThreadLevelUnlock
 
+        for level, baseline in ((29, 40), (30, 50)):
+            ModifierLevelBaseline.objects.update_or_create(
+                lane=ModifierLane.THREAD_PERK_POINTS, level=level, defaults={"baseline": baseline}
+            )
         sheet = CharacterSheetFactory(_class_level=5)
         resonance = ResonanceFactory()
         CharacterResonanceFactory(character_sheet=sheet, resonance=resonance, balance=9999)
@@ -400,11 +407,12 @@ class NewPerksOpenAfterAnImbueTests(JourneyCase):
         self.assertTrue(result.success, result.message)
         self.assertTrue(result.data["new_perks_open"])
         self.assertGreaterEqual(result.data["result"].new_level, 30)
-        self.assertIn("New perks are open on this thread.", result.message)
+        self.assertIn("10 perk points earned. New perks are open on this thread.", result.message)
 
     def test_the_result_is_silent_when_the_perk_opens_further_up(self) -> None:
         result = self.imbue(perk_level=45)
 
         self.assertTrue(result.success, result.message)
         self.assertFalse(result.data["new_perks_open"])
+        self.assertIn("10 perk points earned.", result.message)
         self.assertNotIn("New perks are open", result.message)

@@ -80,10 +80,7 @@ class PerformRitualAction(Action):
             UltimateNotLearnable,
             XPInsufficient,
         )
-        from world.magic.services.perks import (  # noqa: PLC0415
-            NEW_PERKS_OPEN_LINE,
-            new_perks_open,
-        )
+        from world.magic.services.perks import perk_lines_after_imbue  # noqa: PLC0415
         from world.magic.services.ritual_dispatch import dispatch_ritual  # noqa: PLC0415
         from world.magic.types.threads import ThreadImbueResult  # noqa: PLC0415
         from world.societies.honors import HonorRefused  # noqa: PLC0415
@@ -175,11 +172,14 @@ class PerformRitualAction(Action):
             "spectacular": bool(pool_gate is not None and pool_gate.spectacular),
         }
         if isinstance(result, ThreadImbueResult) and kwargs.get("thread") is not None:
-            # An imbuing rite: say so when the thread's new level opens a perk (#4458).
-            opened = new_perks_open(kwargs["thread"], result.new_level - result.levels_gained)
+            # An imbuing rite: name the perk points the climb earned, and say so when the
+            # thread's new level opens a perk (#4458).
+            opened, perk_text = perk_lines_after_imbue(
+                kwargs["thread"], result.new_level - result.levels_gained
+            )
             data["new_perks_open"] = opened
-            if opened:
-                msg = f"{msg} {NEW_PERKS_OPEN_LINE}"
+            if perk_text:
+                msg = f"{msg} {perk_text}"
         return ActionResult(success=True, message=msg, data=data)
 
     # ------------------------------------------------------------------

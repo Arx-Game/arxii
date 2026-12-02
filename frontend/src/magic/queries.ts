@@ -427,7 +427,8 @@ export function useThreadResonanceOptions(
 
 /**
  * Perform the retune rite (POST /api/magic/rituals/perform/) and refresh what it moves:
- * the threads, the hub summary and the resonance balances.
+ * the threads, their perk lists (a perk goes inactive when its resonance leaves the
+ * thread), the hub summary and the resonance balances.
  */
 export function useRetuneThread() {
   const qc = useQueryClient();
@@ -435,6 +436,7 @@ export function useRetuneThread() {
     mutationFn: (body: PerformRitualRequest) => performRitual(body),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: magicKeys.threads() }).catch(() => {});
+      qc.invalidateQueries({ queryKey: magicKeys.threadPerksAll() }).catch(() => {});
       qc.invalidateQueries({
         queryKey: [...magicKeys.all, 'thread-hub-summary'],
       }).catch(() => {});
@@ -485,6 +487,11 @@ export function useImbueThread() {
     }) => api.imbueThreadAuto(characterSheetId, threadId, amount, resonanceId),
     onSuccess: (_data, variables) => {
       qc.invalidateQueries({ queryKey: magicKeys.thread(variables.threadId) }).catch(() => {});
+      // An imbue earns perk points and can change a perk's resonance standing (#4458).
+      qc.invalidateQueries({ queryKey: magicKeys.threadPerksAll() }).catch(() => {});
+      qc.invalidateQueries({
+        queryKey: magicKeys.heldPerks(variables.characterSheetId),
+      }).catch(() => {});
       qc.invalidateQueries({
         queryKey: [...magicKeys.all, 'thread-hub-summary'],
       }).catch(() => {});

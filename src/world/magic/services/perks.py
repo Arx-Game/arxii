@@ -1047,6 +1047,25 @@ def new_perks_open(thread: Thread, old_level: int) -> bool:
     return any(row.perk.min_thread_level > old_level for row in perks_open_to(thread))
 
 
+def perk_lines_after_imbue(thread: Thread, old_level: int) -> tuple[bool, str]:
+    """What an imbue result says about perks: whether perks opened, and the sentences to add.
+
+    The text names the perk points the climb from ``old_level`` earned ("10 perk points
+    earned."), and adds ``NEW_PERKS_OPEN_LINE`` when the new level opened a perk she can see.
+    It is empty when the climb earned nothing and opened nothing. Telnet and the web both add
+    this one text to their result line.
+    """
+    opened = new_perks_open(thread, old_level)
+    gained = _earned(thread.level) - _earned(old_level) if thread.level > old_level else 0
+    parts = []
+    if gained > 0:
+        noun = "perk point" if gained == 1 else "perk points"
+        parts.append(f"{gained} {noun} earned.")
+    if opened:
+        parts.append(NEW_PERKS_OPEN_LINE)
+    return opened, " ".join(parts)
+
+
 def _inactive_reason(
     thread: Thread,
     holding: ThreadPerkHolding,
