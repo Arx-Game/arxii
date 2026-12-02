@@ -157,6 +157,39 @@ class CalculateSoulfraySeverityTests(TestCase):
         assert calculate_soulfray_severity(deficit=2, config=self.config) == 10
 
 
+@tag("regression")
+class CastFromALowPoolTakesNoSoulfrayTests(TestCase):
+    """Regression for #5397. A new character at 10 of 100 anima casts for free and takes none."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        cls.soulfray_template = SoulfrayTemplateFactory(has_progression=True)
+        cls.config = SoulfrayConfigFactory(condition=cls.soulfray_template)
+        # Control well above intensity, so the cast costs 0 anima.
+        cls.technique = TechniqueFactory(intensity=1, control=10, anima_cost=0)
+
+    def test_a_cast_that_costs_nothing_adds_no_soulfray(self) -> None:
+        from world.conditions.models import ConditionInstance
+        from world.magic.services import use_technique
+
+        anima = CharacterAnimaFactory(current=10, maximum=100)
+        character = anima.character.character
+
+        result = use_technique(
+            character=character,
+            technique=self.technique,
+            resolve_fn=lambda *, power, ledger, extra_modifiers=0: "resolved",  # noqa: ARG005
+        )
+
+        assert result.anima_cost.effective_cost == 0
+        assert result.anima_cost.deficit == 0
+        assert result.soulfray_result is None
+        assert not ConditionInstance.objects.filter(
+            target=character, condition=self.soulfray_template
+        ).exists()
+
+
 class GetSoulfrayWarningTests(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
