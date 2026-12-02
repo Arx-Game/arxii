@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 from integration_tests.harness import JourneyCase
 from world.checks.factories import CheckTypeFactory, ConsequenceFactory
-from world.missions.constants import OptionKind, OptionSource
+from world.missions.constants import ConflictMode, OptionKind, OptionSource
 from world.missions.factories import (
     MissionNodeFactory,
     MissionOptionFactory,
@@ -21,7 +21,7 @@ from world.missions.factories import (
     MissionTemplateFactory,
 )
 from world.missions.services.play import settle_mission_pause
-from world.missions.services.run import staff_assign_mission
+from world.missions.services.run import share_mission, staff_assign_mission
 from world.seeds.checks import seed_check_resolution_tables
 from world.traits.models import CheckOutcome, ResultChart
 
@@ -146,3 +146,58 @@ class AMissionOptionWhoseFailureCanKill(JourneyCase):
             told = self.telnet(self.ysmay, f"mission resolve {self.instance.pk} 1")
 
         self.assertRegex(told, re.compile(r"\[<Climb> · [^()\]]+ \([+-]?\d+\)\] You: [A-Za-z ]+\."))
+
+
+class AGroupMissionOptionRolledByOneOfTheParty(JourneyCase):
+    """Ysmay and Hobb pick and vote for the climb; Ysmay, a picker, performs it."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        seed_check_resolution_tables()
+        ResultChart.clear_cache()
+        self.addCleanup(ResultChart.clear_cache)
+        room = self.make_room("The Quarry")
+        self.ysmay = self.make_player("Ysmay", room=room)
+        self.hobb = self.make_player("Hobb", room=room)
+        template = MissionTemplateFactory(name="The Quarry Climb Together")
+        entry = MissionNodeFactory(
+            template=template, key="entry", is_entry=True, conflict_mode=ConflictMode.GROUP_VOTE
+        )
+        dest = MissionNodeFactory(template=template, key="dest")
+        option = MissionOptionFactory(
+            node=entry,
+            order=0,
+            option_kind=OptionKind.CHECK,
+            source_kind=OptionSource.AUTHORED,
+            authored_check_type=CheckTypeFactory(name="<Climb>"),
+            authored_ic_framing="[Climb the face]",
+        )
+        for outcome in CheckOutcome.objects.all():
+            MissionOptionRouteFactory(
+                option=option,
+                outcome_tier=outcome,
+                target_node=dest,
+                consequence=ConsequenceFactory(outcome_tier=outcome, label="<Landing>"),
+            )
+        self.instance = staff_assign_mission(template, self.ysmay)
+        share_mission(self.instance, self.hobb)
+
+    def climb_together(self) -> None:
+        for player in (self.ysmay, self.hobb):
+            self.telnet(player, f"mission pick {self.instance.pk} 1")
+        with patch("world.checks.services.random.randint", return_value=95):
+            for player in (self.ysmay, self.hobb):
+                self.telnet(player, f"mission vote {self.instance.pk} 1")
+
+    def test_every_member_of_the_party_reads_the_roll_naming_who_rolled(self) -> None:
+        """Regression for #5373. A group option's roll showed no check line to anyone."""
+        self.connect_telnet(self.hobb)
+        self.connect_telnet(self.ysmay)
+
+        with self.captureOnCommitCallbacks(execute=True):
+            self.climb_together()
+
+        for player in (self.ysmay, self.hobb):
+            self.assertRegex(
+                self.said(player), r"\[<Climb>[^\]]*\] Ysmay: [A-Za-z ]+\.", player.key
+            )
