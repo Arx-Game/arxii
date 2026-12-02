@@ -202,8 +202,7 @@ class CallUpSubstanceAction(Action):
                         f"Calling up {label} will cost {offer.effective_cost} anima and may "
                         "worsen your condition."
                     )
-                )
-                + " Confirm to call it up anyway.",
+                ),
                 data={"needs_soulfray_confirm": True, "cost": offer.effective_cost},
             )
         return _charge_and_apply(actor, offer, participant, lethal=lethal)
