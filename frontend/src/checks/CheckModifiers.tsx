@@ -33,7 +33,7 @@ export function CheckModifiers({ outcomeId }: { outcomeId: number }) {
               className="flex justify-between gap-3"
             >
               <span>{modifier.label}</span>
-              {modifier.direction === 'note' ? null : (
+              {modifier.direction === 'note' || modifier.size === '' ? null : (
                 <span
                   className={cn(
                     'font-semibold',
