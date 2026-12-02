@@ -84,6 +84,10 @@ which are the signature of agent prose:
 - a title or heading built as a noun phrase, a comma and a participle clause
   ("one catalog, bought with points a thread earns");
 - lyrical phrasing in a rules or UI label.
+Do not flag screen copy for being short. A heading, a label or a status line
+drawn on a screen is terse by convention: "3 perk points short." is fine, and
+it is never rewritten into a longer sentence or into one that starts with
+"You".
 Also flag any described situation that does not begin with "Example:" when it
 is a situation a reader is meant to picture. Quote the sentence you flag. The fuller prose-voice check, including the
 noun-verb-preposition shape and the dangling trailing clause, belongs to
