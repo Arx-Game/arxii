@@ -32,7 +32,6 @@ from world.covenants.constants import (
     FOCUS_PICK_FREQUENCY_LIMIT_KINDS,
     FOCUS_PICK_LIMIT_FREQUENCY_FULL,
     FOCUS_PICK_REDUCTION_LIMIT_KINDS,
-    VOW_FOCUS_PICK_BUDGET_PER_LEVEL_DEFAULT,
     VOW_FOCUS_PICK_RESPEC_AP_COST_DEFAULT,
     VOW_FOCUS_PICK_VALUE_DEFAULT,
     FocusPickLimitKind,
@@ -460,21 +459,12 @@ class ThreadPerkConfig(SharedMemoryModel):
     """Singleton (pk=1): the perk tuning that is not per perk (#4458; was #4759's config).
 
     ``refund_ap_cost`` is what refunding a perk takes from the weekly action points (#4940).
-    ``budget_per_level`` is the vow focus pick budget per pick level; it stays until the
-    points that thread levels earn replace it. Lazy-created through
-    ``world.covenants.focus_picks.vow_focus_pick_config()`` with the default, like
-    ``SecondaryVowConfig``. Updated in the Django admin.
+    Lazy-created through ``world.magic.services.perks.thread_perk_config()`` with the default,
+    like ``SecondaryVowConfig``. Updated in the Django admin.
     """
 
     objects = ArxSharedMemoryManager()
 
-    budget_per_level = models.PositiveIntegerField(
-        default=VOW_FOCUS_PICK_BUDGET_PER_LEVEL_DEFAULT,
-        help_text=(
-            "Points a character may spend on focus picks at each pick level. The prices "
-            "of their chosen picks at one level must add up to no more than this."
-        ),
-    )
     refund_ap_cost = models.PositiveSmallIntegerField(
         default=VOW_FOCUS_PICK_RESPEC_AP_COST_DEFAULT,
         validators=[MinValueValidator(1)],
@@ -495,7 +485,7 @@ class ThreadPerkConfig(SharedMemoryModel):
         ordering = ["pk"]
 
     def __str__(self) -> str:
-        return f"ThreadPerkConfig(pk={self.pk}, budget_per_level={self.budget_per_level})"
+        return f"ThreadPerkConfig(pk={self.pk}, refund_ap_cost={self.refund_ap_cost})"
 
 
 class ThreadPerkHoldingQuerySet(ArxSharedMemoryQuerySet):

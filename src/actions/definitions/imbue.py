@@ -3,10 +3,6 @@
 Requires a PendingRitualEffect for 'Rite of Imbuing' (created by
 PerformRitualAction when the player performs that CEREMONY-kind ritual).
 On success, calls spend_resonance_for_imbuing and consumes the pending effect.
-When the thread is a vow's and its level rose into a new focus pick level,
-the result says so ("Vow level 20: 4 pts of new picks.", #4929) and carries the
-opened levels in ``data["opened_pick_levels"]`` (and ``data["new_picks"]``, level and
-points, which the web draws with the points in bold) for the web's "Choose picks".
 A climb says where the thread now stands ("Quicksilver is now level 23."): the level
 players read is the stored one (#5091).
 """
@@ -49,10 +45,6 @@ class ImbueAction(Action):
         """Validate eligibility (in the service) and advance the thread."""
         from django.db import transaction  # noqa: PLC0415
 
-        from world.covenants.focus_picks import (  # noqa: PLC0415
-            new_picks,
-            picks_opened_by_imbuing,
-        )
         from world.magic.crossing.handlers import thread_display_name  # noqa: PLC0415
         from world.magic.exceptions import (  # noqa: PLC0415
             AnchorCapExceeded,
@@ -96,13 +88,8 @@ class ImbueAction(Action):
             return ActionResult(success=False, message=exc.user_message)
 
         thread_name = thread_display_name(thread)
-        opened = new_picks(picks_opened_by_imbuing(sheet, thread, result))
-        lines = [row.line for row in opened]
-        data = {
-            "result": result,
-            "opened_pick_levels": [row.level for row in opened],
-            "new_picks": opened,
-        }
+        # Task 6 of #4458 adds ``new_perks_open`` to this data, built from ``perks_open_to``.
+        data = {"result": result}
         shown = result.new_level
         rose = result.levels_gained > 0
         if result.blocked_by == "CROSSING_REQUIREMENT" and result.blocked_requirement_messages:  # noqa: STRING_LITERAL
@@ -112,7 +99,7 @@ class ImbueAction(Action):
                 f"{shown}. The thread's resonance cannot cross further "
                 f"until you meet the crossing requirements: {req_list}"
             )
-            return ActionResult(success=True, message=_with_lines(message, lines), data=data)
+            return ActionResult(success=True, message=message, data=data)
 
         message = f"You complete the rite, imbuing {thread_name}."
         if rose:
@@ -123,9 +110,4 @@ class ImbueAction(Action):
         if cap_refusal is not None:
             # The cap stopped the climb partway (#4585); the rest stays in the thread.
             message += f" {cap_refusal.user_message} The rest stays banked in the thread."
-        return ActionResult(success=True, message=_with_lines(message, lines), data=data)
-
-
-def _with_lines(message: str, lines: list[str]) -> str:
-    """The rite's line, then each new-picks line on a line of its own."""
-    return "\n".join([message, *lines])
+        return ActionResult(success=True, message=message, data=data)

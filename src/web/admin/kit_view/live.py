@@ -3,9 +3,9 @@
 One real character's techniques, each with what its vows add (the static view,
 ``vow_added_effects_on_techniques``, which ignores the unlock level, context, situation
 and frequency by design) and its power preview (#4930), the focus picks it chose with
-each level's spend against the budget, and the sheet facts a reader needs beside them:
-path, gifts, vows, the style's defense type and the combat style (#4932, #4975). The budget is
-read without creating the config row, the rule every Combat roles page keeps on a GET.
+the points spent on them at each level, and the sheet facts a reader needs beside them:
+path, gifts, vows, the style's defense type and the combat style (#4932, #4975). The picks are
+the perks held on the character's vow threads (``ThreadPerkHolding``, #4458).
 
 The page's query count is fixed however many added effects or picks the character has;
 it grows with the character's live vow memberships, and by the power evaluator's own
@@ -16,24 +16,21 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
-from urllib.parse import urlencode
 
 from django.urls import reverse
 
 from web.admin.authoring.combat_styles import StyleOnVow, style_change_url, style_on_vow
 from web.admin.authoring.power_preview import PreviewFrame, preview_de, preview_frame
-from web.admin.vow_builder.live import focus_pick_budget
 from world.covenants.added_effect_summary import summarize_vow_added_effect
 from world.covenants.added_effects import (
     function_tags_by_technique,
     vow_added_effects_on_techniques,
 )
-from world.covenants.focus_picks import spent_by_membership_level
-from world.covenants.models import CharacterVowFocusPick
 from world.covenants.perks.services import _SELF_BENEFICIARIES
 from world.covenants.style_fit import style_vow_ids
 from world.magic.constants import TargetKind, TechniqueFunction
 from world.magic.models import CharacterGift, Technique, Thread
+from world.magic.models.perks import ThreadPerkHolding
 from world.magic.services.technique_effects import technique_payload_prefetches
 
 if TYPE_CHECKING:
@@ -100,17 +97,12 @@ class TechniqueLine:
 
 @dataclass(frozen=True)
 class PickLevel:
-    """The picks one primary vow chose at one pick level, and their price against the budget."""
+    """The perks one primary vow's thread holds at one perk level, and the points they cost."""
 
     vow: str
     level: int
     picks: list[Link]
     spent: int
-    budget: int
-
-    @property
-    def over(self) -> bool:
-        return self.spent > self.budget
 
 
 @dataclass(frozen=True)
@@ -157,7 +149,6 @@ class Kit:
     sheet_url: str
     techniques: list[TechniqueLine]
     picks: list[PickLevel]
-    picks_url: str
     sheet: SheetFacts
 
     @property
@@ -294,38 +285,44 @@ def technique_lines(
     return lines
 
 
-def pick_levels(memberships: list[CharacterCovenantRole]) -> list[PickLevel]:
-    """Each live primary vow's chosen picks, one entry per level that has one.
+def pick_levels(sheet: CharacterSheet, memberships: list[CharacterCovenantRole]) -> list[PickLevel]:
+    """Each live primary vow's held perks, one entry per perk level that has one.
 
-    One query for the choices and one for their limits (none with no primary vow).
+    One query for the held perks (none with no primary vow). The thread of a vow keys on
+    the anchor role, so a sub-role membership reads its anchor's thread.
     """
-    primary = {m.pk: m for m in memberships if not m.is_secondary}
+    primary = {_anchor_id(m.covenant_role): m for m in memberships if not m.is_secondary}
     if not primary:
         return []
-    choices = list(
-        CharacterVowFocusPick.objects.filter(character_role_id__in=primary)
-        .select_related("pick")
-        .order_by("pick__min_thread_level", "pick__name")
-    )
-    spent = spent_by_membership_level(choices)
-    budget = focus_pick_budget()
-    by_level: dict[tuple[int, int], list[Link]] = {}
-    for choice in choices:
-        by_level.setdefault((choice.character_role_id, choice.pick.min_thread_level), []).append(
-            Link(
-                label=choice.pick.name,
-                url=reverse("admin:arxii_vowfocuspick_change", args=[choice.pick_id]),
-            )
+    holdings = list(
+        ThreadPerkHolding.objects.held()
+        .filter(
+            thread__owner=sheet,
+            thread__target_kind=TargetKind.COVENANT_ROLE,
+            thread__target_covenant_role_id__in=primary,
+            thread__retired_at__isnull=True,
         )
+        .select_related("perk", "thread")
+        .order_by("perk__min_thread_level", "perk__name")
+    )
+    by_level: dict[tuple[int, int], list[ThreadPerkHolding]] = {}
+    for holding in holdings:
+        key = (holding.thread.target_covenant_role_id, holding.perk.min_thread_level)
+        by_level.setdefault(key, []).append(holding)
     return [
         PickLevel(
-            vow=primary[membership_id].covenant_role.name,
+            vow=primary[anchor_id].covenant_role.name,
             level=level,
-            picks=links,
-            spent=spent[(membership_id, level)],
-            budget=budget,
+            picks=[
+                Link(
+                    label=holding.perk.name,
+                    url=reverse("admin:arxii_vowfocuspick_change", args=[holding.perk_id]),
+                )
+                for holding in rows
+            ],
+            spent=sum(holding.points_spent for holding in rows),
         )
-        for (membership_id, level), links in sorted(
+        for (anchor_id, level), rows in sorted(
             by_level.items(),
             key=lambda item: (primary[item[0][0]].covenant_role.name, item[0][1]),
         )
@@ -408,12 +405,10 @@ def kit_for(sheet: CharacterSheet) -> Kit:
     name = sheet.character.db_key
     memberships = list(sheet.character.covenant_roles.active_memberships)
     levels = vow_levels(sheet) if memberships else {}
-    changelist = reverse("admin:arxii_charactervowfocuspick_changelist")
     return Kit(
         name=name,
         sheet_url=reverse("admin:arxii_charactersheet_change", args=[sheet.pk]),
         techniques=technique_lines(sheet, memberships, levels),
-        picks=pick_levels(memberships),
-        picks_url=f"{changelist}?{urlencode({'q': name})}",
+        picks=pick_levels(sheet, memberships),
         sheet=sheet_facts(sheet, memberships, levels),
     )

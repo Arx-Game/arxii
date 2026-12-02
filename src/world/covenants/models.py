@@ -1170,7 +1170,10 @@ class CovenantRoleTechniqueSpecialty(NaturalKeyMixin, SharedMemoryModel):
 
 
 def validate_vow_focus_pick_level(value: int) -> None:
-    """A focus pick sits at one of ``VOW_FOCUS_PICK_LEVELS`` (10, 20 or 30, #5091)."""
+    """Retired validator, kept only because migration 0398 imports it by path (#4458).
+
+    Nothing validates a perk's level with it any more: a perk can sit at any thread level.
+    """
     if value not in VOW_FOCUS_PICK_LEVELS:
         levels = ", ".join(str(level) for level in VOW_FOCUS_PICK_LEVELS)
         msg = f"A pick level is one of {levels}."
@@ -1188,13 +1191,13 @@ class VowFocusPick(ThreadPerk):
     """One entry in a vow's focus pick catalog (#4759), seen through a proxy (#4458).
 
     No table of its own: a focus pick is a ``ThreadPerk`` whose ``target_kind`` is
-    COVENANT_ROLE. A pick is an option a vow holder chooses at pick level 1, 2 or 3. Its
-    payload is the existing vow rows (``VowAddedEffect``, ``VowSituationalPerk``,
-    ``VowStatScaling``) that point at it through their nullable ``focus_pick``; a row with no
+    COVENANT_ROLE. A vow holder buys it with perk points on her vow thread, at any thread
+    level at or above its ``min_thread_level``. Its payload is the existing vow rows
+    (``VowAddedEffect``, ``VowSituationalPerk``, ``VowStatScaling``) that point at it through
+    their nullable ``focus_pick``; a row with no
     pick is the base vow and applies to every holder. The identity map is ``ThreadPerk``'s,
     so a row read through this class may be the cached ``ThreadPerk`` instance: put behaviour
-    a perk needs on ``ThreadPerk``, not here. A pick keeps the vow's three pick levels
-    (``min_thread_level`` is one of 10, 20 or 30), which ``clean()`` checks here only.
+    a perk needs on ``ThreadPerk``, not here.
     """
 
     objects = VowFocusPickManager()
@@ -1214,60 +1217,6 @@ class VowFocusPick(ThreadPerk):
         if self.target_kind is None:
             self.target_kind = TargetKind.COVENANT_ROLE
         super().clean()
-        if self.min_thread_level is not None:
-            try:
-                validate_vow_focus_pick_level(self.min_thread_level)
-            except ValidationError as exc:
-                raise ValidationError({"min_thread_level": exc.messages}) from exc
-
-
-class CharacterVowFocusPick(SharedMemoryModel):
-    """A character's chosen focus pick on one vow membership (#4759).
-
-    Play state, so resettable. A holder chooses through
-    ``world.covenants.focus_picks.choose_vow_focus_pick`` (#4929); staff can also set
-    one in the admin. ``clean()`` runs the rules in
-    ``world.covenants.focus_picks.validate_character_focus_pick``: the pick
-    belongs to the held vow (or its anchor, for a sub-role), the membership is
-    not a secondary vow, the pick's level is no higher than the vow level,
-    and the level's picks fit the budget.
-    """
-
-    character_role = models.ForeignKey(
-        "arxii.CharacterCovenantRole",
-        on_delete=models.CASCADE,
-        related_name="focus_picks",
-        help_text="The character's vow membership this pick is chosen on.",
-    )
-    pick = models.ForeignKey(
-        VOW_FOCUS_PICK_MODEL,
-        on_delete=models.CASCADE,
-        related_name="character_choices",
-        help_text="The focus pick chosen.",
-    )
-    chosen_at = models.DateTimeField(auto_now_add=True)
-
-    class Meta:
-        ordering = ["character_role", "pick__min_thread_level", "pick__name"]
-        constraints = [
-            models.UniqueConstraint(
-                fields=["character_role", "pick"],
-                name="character_vow_focus_pick_unique",
-            ),
-        ]
-
-    def __str__(self) -> str:
-        return f"{self.character_role.character_sheet}: {self.pick.name}"
-
-    def clean(self) -> None:
-        super().clean()
-        if self.character_role_id is None or self.pick_id is None:
-            return
-        from world.covenants.focus_picks import (  # noqa: PLC0415
-            validate_character_focus_pick,
-        )
-
-        validate_character_focus_pick(self)
 
 
 class CombatStyleManager(NaturalKeyManager):

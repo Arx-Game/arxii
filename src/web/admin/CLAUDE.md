@@ -170,7 +170,7 @@ part of.
 `RowPicker` select of every vow and an Open button, GET to `admin_vow_builder_pick`,
 superusers only, #4880), Covenant roles,
 Vow focus picks, Vow added effects, Vow situational perks, Combat styles, Conditions and
-Properties (each with its row count), the focus pick budget (the `ThreadPerkConfig`
+Properties (each with its row count), the perk refund cost (the `ThreadPerkConfig`
 singleton's change page, or its list with the default before the row exists; a GET never
 creates it), and Missing combat content (`admin_combat_content`, superusers only, its note
 "N open flags", #4906). A row whose page would refuse the viewer (no view or change permission on its model) is left out. A row holds any number of
@@ -1265,8 +1265,8 @@ slice 7 (#4932).
   `vow_builder_review`), `forms.py` (`VowForm`, `SpecialtyFormSet`, `PickFormSet`,
   `LimitFormSet` and `limit_formset_for`, the per-pick `l<pick.pk>`-prefixed formset, like
   the Upbringing Builder's answers), `live.py` (pure reads: `picks_by_level`,
-  `budget_rows`, `holders_by_pick`, `rides_summary`, `payload_summaries`, `stored_picks`,
-  `holder_impact`, `pick_changes`, `description_clause`, `focus_pick_budget`; dataclasses
+  `holders_by_pick`, `undeletable_pick_names`, `rides_summary`, `payload_summaries`,
+  `stored_picks`, `holder_impact`, `pick_changes`, `description_clause`; dataclasses
   only). Templates in
   `web/templates/admin/vow_builder/`: `page.html`, `_pick.html` (one pick as a `<details>`),
   `_styles.html` (the combat styles module, #4932), `_rail.html`, `_css.html`.
@@ -1303,16 +1303,17 @@ slice 7 (#4932).
   (validation writes the posted values onto the identity-mapped picks and limits), then,
   once every form is valid, works out each saved pick's new price from the bound forms
   (`views._new_prices`, unsaved `ThreadPerkLimit` rows through `price_for`; a deleted pick
-  is `None`). `live.holder_impact` lists every live membership (`left_at` null) holding a
-  changed pick: its holder (the character's key), the level, the old and new total of
-  everything chosen at that level (a sub-role holder's anchor picks too) and the budget.
+  is `None`). `live.holder_impact` lists every live holder of a changed pick: a vow thread
+  (not retired) that holds it (`ThreadPerkHolding.objects.held()`), with the holder's key and
+  every perk the thread holds with the points spent on each.
   `live.pick_changes` groups that by pick for the "Before you save" block (header chip
-  "unsaved changes: N"): "Kneel's price goes from 2 to 3. Two characters hold it." or
-  "Deleting Kneel returns its price to 2 holders.", then per holder "stays within" or "goes
-  over" level N's budget with the new total, naming the other picks they hold there. While
+  "unsaved changes: N"): "Kneel's price goes from 2 to 3. Two characters hold it.", then per
+  holder "<N> points paid stay spent.", naming the other perks the thread holds. While
   it shows, the submit row's Save becomes "Save anyway" (`confirm_holders`); a POST without
-  that field writes nothing. Nobody's picks are changed by the save: a deleted pick's `CharacterVowFocusPick`
-  rows CASCADE with it and the budget is derived on read.
+  that field writes nothing. Nobody's perks are changed by the save: what a holder paid is
+  stored on the holding (`points_spent`). A pick that a thread holds or once held cannot be
+  deleted (`ThreadPerkHolding.perk` is PROTECT): `live.undeletable_pick_names` names them
+  and the page refuses the save with that message. Task 9 of #4458 redesigns this page.
 - **Refused and warned saves** - the vow page restores in place, like the Soulfray Stage
   Builder, rather than flushing: `_VowForms.cache_guard()` keeps the vow, every specialty,
   pick and limit a form is bound to (a `CacheGuard`, plus `watch_created` on the three
@@ -1329,8 +1330,7 @@ slice 7 (#4932).
   changed pick (a pick whose limits changed counts) and every saved limit, and writes one
   admin `LogEntry` (CHANGE) for the vow. "Mark reviewed" stamps the vow, its picks and their
   limits in a separate POST.
-- **Rail** - "Budget by level" (each level's offered prices against `budget_per_level`, read
-  from the `ThreadPerkConfig` singleton without creating it) and "Techniques this vow
+- **Rail** - "Techniques this vow
   rides" (each specialty, which rides every catalog technique carrying its function, then
   the vow's added effects grouped by function and narrowing; a count and three names linked
   to their admin change pages, from one `world.covenants.added_effects
@@ -1390,7 +1390,7 @@ slice 7 (#4932).
   refused and warned saves leaving the cached pick as stored, `VowBuilderStylingTest`: in
   both states every class under `#vow-builder-root`, `<template>` contents included, has a
   rule reaching the page, no bare `<button>` in a `.submit-row`, one `<h1>` in `#content`)
-  and `test_vow_builder_live.py` (budget rows, holder impact, pick changes).
+  and `test_vow_builder_live.py` (holders by pick, holder impact, pick changes).
   `VowPageRestoreTests` checks each refusal shape and a save that raises through a fresh
   read, a membership the handler loaded before the POST and a sub-role's `parent_role`.
   Deliberate no-ADR: the page layout and the warn-then-confirm save follow the approved
@@ -1504,16 +1504,14 @@ Demo screen 3 of the #4843 spec.
 
 ## Missing combat content (#4906, slice 4 of #4843)
 
-**Purpose:** demo screen 6. Six Required content flags on a vow's combat kit, on their
+**Purpose:** demo screen 6. Five Required content flags on a vow's combat kit, on their
 own page with a link to fix each flagged row. Flags only: nothing is blocked, no save
 path changes.
 
 - **Flags** - `web/admin/tuning/combat_role_flags.py`, each a `CustomProbe` on a `TUNING`
   `ContentDependency` in `combat_role_declarations()` (also in the Ops Required content
   panel): Vow with no picks (none of its own, nor on its anchor for a sub-role; vow page),
-  Holder over budget (live primary memberships only, priced with `price_for`, against
-  `vow_builder.live.focus_pick_budget()`; the `CharacterVowFocusPick` changelist `?q=` the
-  character), Condition set, never read and Condition carrying a read property, set by
+  Condition set, never read and Condition carrying a read property, set by
   nothing (both through the combo map's batched reads; the condition's combo map), Pick
   with a blank payload (vow page), and Style nothing uses (#4932: a `CombatStyle` no
   `Tradition` teaches, "<style> (taught by no Tradition)", or with no `compatible_roles`,
@@ -1543,8 +1541,8 @@ path changes.
 ## Kit view (#4918, slice 5 of #4843)
 
 **Purpose:** demo screen 4. One real character's combat kit on one read-only page: each
-technique it knows with what its vows add, its chosen focus picks against the budget, and
-the sheet facts beside them, the combat style among them (slice 7, #4932).
+technique it knows with what its vows add, the focus picks its vow threads hold with the
+points spent on them, and the sheet facts beside them, the combat style among them (slice 7, #4932).
 
 - **Files** - `web/admin/kit_view/`: `live.py` (pure reads, frozen dataclasses: `kit_for(sheet)
   -> Kit`, built from `known_techniques`, `vow_levels`, `technique_lines`, `pick_levels`,
@@ -1565,12 +1563,10 @@ the sheet facts beside them, the combat style among them (slice 7, #4932).
   (`power_preview.preview_de`) at the highest thread level among their vows (a secondary
   vow's lines are priced at full potency), the technique's own DE with no line, and "n/a"
   for a technique with no function tag.
-- **Focus picks chosen** - per live primary vow and pick level with a chosen pick: "Level N
-  . <picks>" (each linked to its `VowFocusPick` change page) and "<spent> of <budget>",
-  chipped "over budget" when spent is more. Spent is
-  `focus_picks.spent_by_membership_level` (shared with the Holder over budget flag), budget
-  `vow_builder.live.focus_pick_budget()`. Links to the vow page and the
-  `CharacterVowFocusPick` changelist searched by the character's key.
+- **Focus picks held** - per live primary vow and perk level with a held perk: "Level N
+  . <picks>" (each linked to its `VowFocusPick` change page) and "<spent> points", the sum of
+  `points_spent` over the held perks on the vow's thread (`ThreadPerkHolding.objects.held()`,
+  one query). Links to the vow page.
 - **Sheet** - Path . Gift (newest path history row, gift names), each live vow (linked to its
   vow page, thread level, "not engaged" chip; secondary vows labelled), and Defense: the
   defense type of the sheet's combat style (#4975, the same for every vow held), or "No combat
@@ -1584,9 +1580,9 @@ the sheet facts beside them, the combat style among them (slice 7, #4932).
   character
   with no vow, no technique or a secondary vow only renders and says what is absent.
 - **Queries** - fixed however many techniques, added effects or picks (a styled sheet adds
-  the style's own reads and one query per primary vow; an unstyled one adds none): 26 for
+  the style's own reads and one query per primary vow; an unstyled one adds none): 24 for
   the kit reads
-  (`tests/test_kit_view_live.py` `KIT_QUERIES`, four of them the preview frame), 78 for the
+  (`tests/test_kit_view_live.py` `KIT_QUERIES`, four of them the preview frame), 82 for the
   whole request (`tests/test_kit_view.py` `PAGE_QUERIES`, mostly admin chrome). A technique
   whose own or vow rows apply conditions costs the evaluator's per-row lookups. Function tags are read with
   one `values_list` (`function_tags_by_technique`), never prefetched onto the identity-mapped
@@ -1596,13 +1592,12 @@ the sheet facts beside them, the combat style among them (slice 7, #4932).
   `_kit_view/pick/` -> `admin_kit_view_pick` (`?pk=`, redirect, 400 on a missing or unknown
   pk).
 - **Ways in** - the Combat roles panel's Kit view row, and a "Kit view" object tool on the
-  `CharacterSheet` change form and on the `CharacterVowFocusPick` change form (to the pick's
-  character; `CharacterCovenantRole` has no admin page), through `links.kit_view_url` and the
+  `CharacterSheet` change form, through `links.kit_view_url` and the
   `authoring_tags.kit_view_url` filter in `change_form.html`.
 - Tests: `tests/test_kit_view_live.py` (base and pick lines, an unchosen pick absent, the
-  unlock and rider marks, nothing added, over budget, no vow, secondary only, a sub-role
+  unlock and rider marks, nothing added, held points, no vow, secondary only, a sub-role
   holder's anchor picks, the query pin), `tests/test_kit_view.py` (each module through the
-  client, the gate, the pick route, both change-form links, the request query pin, and the
+  client, the gate, the pick route, the sheet change-form link, the request query pin, and the
   styling test: every class under `#kit-view-root` has a rule reaching the page, with and
   without a vow), `tests/test_combat_roles_panel.py` (the row and its picker). Deliberate
   no-ADR: the page follows the approved #4843 spec.

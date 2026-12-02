@@ -12,7 +12,6 @@ from world.contributors.admin import CREDIT_FIELDSET
 from world.covenants.added_effect_summary import summarize_vow_added_effect
 from world.covenants.focus_picks import pick_price
 from world.covenants.models import (
-    CharacterVowFocusPick,
     CombatStyle,
     CombatStyleGear,
     CourtGrantConfig,
@@ -568,9 +567,9 @@ class VowFocusPickAdmin(admin.ModelAdmin):
 
 @admin.register(ThreadPerkConfig)
 class ThreadPerkConfigAdmin(admin.ModelAdmin):
-    """Singleton focus pick budget per pick level (#4759)."""
+    """Singleton perk tuning: the action points a refund takes (#4759, #4458)."""
 
-    list_display = ("pk", "budget_per_level", "refund_ap_cost", "updated_at", "updated_by")
+    list_display = ("pk", "refund_ap_cost", "updated_at", "updated_by")
     autocomplete_fields = ["updated_by"]
 
     def has_add_permission(self, request: object) -> bool:  # noqa: ARG002
@@ -584,26 +583,6 @@ class ThreadPerkConfigAdmin(admin.ModelAdmin):
     ) -> bool:
         """Prevent deleting the config."""
         return False
-
-
-@admin.register(CharacterVowFocusPick)
-class CharacterVowFocusPickAdmin(admin.ModelAdmin):
-    """A character's chosen focus picks (#4759); players choose their own since #4929.
-
-    A save that breaks the level, budget, role or secondary-vow rule is refused
-    with the reason (``world.covenants.focus_picks``).
-    """
-
-    list_display = ("character_role", "pick", "chosen_at")
-    list_select_related = (
-        "character_role__character_sheet__character",
-        "character_role__covenant_role",
-        "pick__target_covenant_role",
-    )
-    search_fields = ("character_role__character_sheet__character__db_key", "pick__name")
-    raw_id_fields = ("character_role",)
-    autocomplete_fields = ("pick",)
-    readonly_fields = ("chosen_at",)
 
 
 class CombatStyleGearInline(admin.TabularInline):

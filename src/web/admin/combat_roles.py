@@ -64,22 +64,22 @@ def _counted(model: type[Model], label: str, noun: str) -> CombatRolesLink:
     return CombatRolesLink(label=label, url=url, note=f"{count} {plural}")
 
 
-def _budget_link() -> CombatRolesLink:
-    """The focus pick budget row: the singleton's change page, or its list until it exists."""
+def _perk_config_link() -> CombatRolesLink:
+    """The perk refund cost row: the singleton's change page, or its list until it exists."""
     from world.magic.models.perks import ThreadPerkConfig  # noqa: PLC0415
 
     config = ThreadPerkConfig.objects.cached_singleton()
     if config is None:
-        default = ThreadPerkConfig().budget_per_level
+        default = ThreadPerkConfig().refund_ap_cost
         return CombatRolesLink(
-            label="Focus pick budget",
+            label="Perk refund cost",
             url=_changelist("threadperkconfig"),
-            note=f"{default} points per level (default)",
+            note=f"{default} action points (default)",
         )
     return CombatRolesLink(
-        label="Focus pick budget",
+        label="Perk refund cost",
         url=reverse("admin:arxii_threadperkconfig_change", args=[config.pk]),
-        note=f"{config.budget_per_level} points per level",
+        note=f"{config.refund_ap_cost} action points",
     )
 
 
@@ -211,7 +211,7 @@ def combat_roles_links(user: AbstractBaseUser | AnonymousUser) -> list[CombatRol
     if can_view(user, CharacterSheet):
         links.append(_kit_view_link())
     if can_view(user, ThreadPerkConfig):
-        links.append(_budget_link())
+        links.append(_perk_config_link())
     if user.is_superuser:
         links.append(_missing_combat_content_link())
     return links

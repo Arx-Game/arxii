@@ -67,7 +67,6 @@ class PerformRitualAction(Action):
         from django.db import transaction  # noqa: PLC0415
 
         from world.combat.services import try_declare_sustained_ritual  # noqa: PLC0415
-        from world.covenants.exceptions import VowFocusPickRefusedError  # noqa: PLC0415
         from world.magic.constants import RitualExecutionKind  # noqa: PLC0415
         from world.magic.exceptions import (  # noqa: PLC0415
             AnchorCapExceeded,
@@ -154,7 +153,6 @@ class PerformRitualAction(Action):
             HonorRefused,
             UltimateNotLearnable,
             ThreadResonanceChangeError,
-            VowFocusPickRefusedError,
         ) as exc:
             return ActionResult(success=False, message=exc.user_message)
 
@@ -166,11 +164,7 @@ class PerformRitualAction(Action):
         result_line = _service_result_line(result)
         if result_line:
             msg = f"{msg} {result_line}"
-        from world.covenants.focus_picks import new_picks  # noqa: PLC0415
-
-        opened = new_picks(_picks_opened(sheet, kwargs.get("thread"), result))
-        if opened:
-            msg = "\n".join([msg, *(row.line for row in opened)])
+        # Task 6 of #4458 adds ``new_perks_open`` to this data for an imbuing rite.
         return ActionResult(
             success=True,
             message=msg,
@@ -178,8 +172,6 @@ class PerformRitualAction(Action):
                 "execution_kind": ritual.execution_kind,
                 "result": result,
                 "spectacular": bool(pool_gate is not None and pool_gate.spectacular),
-                "opened_pick_levels": [row.level for row in opened],
-                "new_picks": opened,
             },
         )
 
@@ -207,27 +199,15 @@ class PerformRitualAction(Action):
     def _precheck(self, ritual: Any, performer_sheet: Any, kwargs: dict[str, Any]) -> None:
         """Refuse a ritual whose service would refuse, before components or anima are spent.
 
-        The thread retune (slice 6 of #4672) and the Rite of Re-swearing (#4940) have such a
-        check; each is found by its service path, the way the Rite of Honors is. Raises
-        ``ThreadResonanceChangeError`` or ``VowFocusPickRefusedError``.
+        The thread retune (slice 6 of #4672) has such a check; it is found by its service path,
+        the way the Rite of Honors is. Raises ``ThreadResonanceChangeError``.
         """
-        from world.covenants.focus_picks import (  # noqa: PLC0415
-            RESWEAR_SERVICE_PATH,
-            check_reswear,
-        )
         from world.magic.services.thread_resonance import (  # noqa: PLC0415
             THREAD_RESONANCE_SERVICE_PATH,
             check_thread_resonance_change,
         )
 
-        if ritual.service_function_path == RESWEAR_SERVICE_PATH:
-            check_reswear(
-                performer_sheet,
-                old_pick_id=kwargs.get("old_pick_id"),
-                new_pick_id=kwargs.get("new_pick_id"),
-                covenant_id=kwargs.get("covenant_id"),
-            )
-        elif ritual.service_function_path == THREAD_RESONANCE_SERVICE_PATH:
+        if ritual.service_function_path == THREAD_RESONANCE_SERVICE_PATH:
             check_thread_resonance_change(
                 performer_sheet,
                 thread=kwargs.get("thread"),
@@ -316,28 +296,11 @@ def _spend_restored_on_raise(components: list[Any], anima: Any) -> Iterator[None
 def _service_result_line(result: Any) -> str:
     """The line a SERVICE ritual's result adds to "You perform X.", or "" when it adds none.
 
-    The thread retune (slice 6 of #4672) and the Rite of Re-swearing (#4940) carry one; the
-    web response returns the same message, so telnet and web read the same words.
+    The thread retune (slice 6 of #4672) carries one; the web response returns the same
+    message, so telnet and web read the same words.
     """
-    from world.covenants.types import ReswearResult  # noqa: PLC0415
     from world.magic.types.threads import ThreadResonanceChangeResult  # noqa: PLC0415
 
-    if isinstance(result, ThreadResonanceChangeResult | ReswearResult):
+    if isinstance(result, ThreadResonanceChangeResult):
         return result.message
     return ""
-
-
-def _picks_opened(sheet: Any, thread: Any, result: Any) -> list[int]:
-    """The vow pick levels a staff-authored SERVICE imbuing rite opened (#4929).
-
-    The canonical Rite of Imbuing says so through its ``imbue`` finisher; a SERVICE
-    variant returns the imbue result here, so telnet and the web read the same lines.
-    """
-    from world.magic.models import Thread  # noqa: PLC0415
-    from world.magic.types.threads import ThreadImbueResult  # noqa: PLC0415
-
-    if not isinstance(result, ThreadImbueResult) or not isinstance(thread, Thread):
-        return []
-    from world.covenants.focus_picks import picks_opened_by_imbuing  # noqa: PLC0415
-
-    return picks_opened_by_imbuing(sheet, thread, result)

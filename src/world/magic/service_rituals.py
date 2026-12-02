@@ -8,7 +8,7 @@ that adds the function.
 
 Paths are plain strings so this module imports nothing; ``world/magic/tests`` checks each
 one imports to a callable and that the constants the services find their rites by
-(``RESWEAR_SERVICE_PATH``, ``THREAD_RESONANCE_SERVICE_PATH`` and the rest) are listed.
+(``THREAD_RESONANCE_SERVICE_PATH`` and the rest) are listed.
 """
 
 from __future__ import annotations
@@ -16,7 +16,6 @@ from __future__ import annotations
 #: path -> the label the admin shows. Ordered by system, then label.
 SERVICE_RITUAL_FUNCTIONS: dict[str, str] = {
     # Covenants
-    "world.covenants.focus_picks.reswear_vow_pick": "Covenants: Rite of Re-swearing",
     "world.covenants.services.create_covenant_via_session": "Covenants: found a covenant",
     "world.covenants.services.establish_mentor_bond_via_session": (
         "Covenants: establish a mentor bond"

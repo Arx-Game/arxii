@@ -6,10 +6,11 @@ Pattern: the Distinction Builder. One vow here is a ``CovenantRole`` plus its
 linked ``ContentContributor``. Payload rows (added effects, situational perks, stat
 scalings) are summarised here and edited on their stock admin forms in the popup.
 
-A save that changes the price of a pick live characters hold, or deletes one, first
-re-renders with each holder's old and new total for that level against the budget and
-a confirm button; nothing is written until the operator confirms. Nobody's picks are
-changed by the save: a deleted pick's holder rows go with it (CASCADE).
+A save that changes the price of a pick live characters hold first re-renders with each
+holder and the points they paid, and a confirm button; nothing is written until the
+operator confirms. Nobody's perks are changed by the save: what a holder paid is stored on
+the holding. A pick a thread holds, or once held, cannot be deleted (the holding keeps its
+perk), and the page says so instead of saving.
 """
 
 from __future__ import annotations
@@ -264,8 +265,6 @@ def _render_page(
             "sub_roles": [
                 (sub.name, reverse("admin_vow_builder", args=[sub.pk])) for sub in sub_roles
             ],
-            "budget_rows": live.budget_rows(role),
-            "budget": live.focus_pick_budget(),
             "rides": rides.rows,
             "power_preview": vow_power_preview(role),
             "styles": styles_for_vow(role),
@@ -316,6 +315,13 @@ def vow_builder(request: HttpRequest, pk: int) -> HttpResponse:
         if contributor is None:
             return _render_page(request, role, forms, needs_setup=True)
         if not forms.is_valid():
+            return _render_page(request, role, forms)
+        held_names = live.undeletable_pick_names(forms.deleted_pick_ids())
+        if held_names:
+            messages.error(
+                request,
+                f"{', '.join(held_names)} cannot be deleted while a thread holds or has held it.",
+            )
             return _render_page(request, role, forms)
         changes = live.pick_changes(role, _new_prices(forms), forms.stored)
         if changes and CONFIRM_FIELD not in request.POST:

@@ -60,22 +60,22 @@
       </div>
 
       <div class="module" id="kit-view-picks">
-        <h2>Focus picks chosen</h2>
+        <h2>Focus picks held</h2>
         <table class="tuning-table kv-table">
           <tbody>
             {% for level in kit.picks %}
               <tr>
                 <th scope="row">{% if kit.primary_vows|length > 1 %}{{ level.vow }}, {% endif %}Level {{ level.level }} &middot; {% for pick in level.picks %}<a href="{{ pick.url }}">{{ pick.label }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</th>
-                <td class="kv-num">{{ level.spent }} of {{ level.budget }}{% if level.over %} <span class="kv-chip kv-mark">over budget</span>{% endif %}</td>
+                <td class="kv-num">{{ level.spent }} points</td>
               </tr>
             {% empty %}
-              <tr><td colspan="2" class="kv-muted">{% if kit.primary_vows %}No focus picks chosen.{% else %}No primary vow, so no focus picks.{% endif %}</td></tr>
+              <tr><td colspan="2" class="kv-muted">{% if kit.primary_vows %}No focus picks held.{% else %}No primary vow, so no focus picks.{% endif %}</td></tr>
             {% endfor %}
           </tbody>
         </table>
         {% if kit.primary_vows %}
           <p class="kv-links">
-            {% for vow in kit.primary_vows %}<a href="{{ vow.vow.url }}">{{ vow.vow.label }} vow page</a> &middot; {% endfor %}<a href="{{ kit.picks_url }}">Edit chosen picks</a>
+            {% for vow in kit.primary_vows %}<a href="{{ vow.vow.url }}">{{ vow.vow.label }} vow page</a>{% if not forloop.last %} &middot; {% endif %}{% endfor %}
           </p>
         {% endif %}
       </div>

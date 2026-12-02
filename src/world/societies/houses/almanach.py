@@ -447,11 +447,11 @@ def move_rung(title: Title, new_parent: Title, *, force: bool = False) -> Title:
     own_area.parent = parent_area
     own_area.save()
     if held.exists():
-        _reswear_after_move(title, old_liege)
+        _swear_again_after_move(title, old_liege)
     return title
 
 
-def _reswear_after_move(title: Title, old_liege: Organization | None) -> None:
+def _swear_again_after_move(title: Title, old_liege: Organization | None) -> None:
     """After a forced move: every held chain top under ``title`` (``title`` itself
     included) whose oath pointed at ``old_liege`` by containment swears to the new
     containment liege instead; a pledged or foreign oath stays (#4983)."""
@@ -467,10 +467,10 @@ def _reswear_after_move(title: Title, old_liege: Organization | None) -> None:
         if not family:
             continue
         edge = FealtyEdge.objects.filter(vassal_id=org_id).select_related("liege").first()
-        _reswear_one_family(_family_top(family), edge, old_liege)
+        _swear_one_family_again(_family_top(family), edge, old_liege)
 
 
-def _reswear_one_family(
+def _swear_one_family_again(
     family_top: Title, edge: FealtyEdge | None, old_liege: Organization | None
 ) -> None:
     """One moved house: a pledged or foreign oath stays; an oath to the old containment

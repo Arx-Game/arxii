@@ -139,9 +139,7 @@ extending `base_site.html` asks for it itself (#3667), and `widgets.css` with it
         </div>
 
         <div class="module" id="picks-module">
-          <h2>Focus picks
-            <span class="vb-chips"><span class="vb-chip">budget {{ budget }} per level</span></span>
-          </h2>
+          <h2>Focus picks</h2>
           {{ picks.management_form }}
           {% if picks.non_form_errors %}<p class="errornote">{{ picks.non_form_errors }}</p>{% endif %}
           <div class="vb-pick-head">
@@ -205,7 +203,7 @@ extending `base_site.html` asks for it itself (#3667), and `widgets.css` with it
             <ul>
               {% for line in change.holders %}
               <li><a href="{{ line.impact.picks_url }}">{{ line.impact.holder_name }}</a>
-                {% if line.impact.over %}<span class="vb-over">{{ line.text }}</span>{% else %}{{ line.text }}{% endif %}</li>
+                {{ line.text }}</li>
               {% endfor %}
             </ul>
           </div>

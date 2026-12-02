@@ -1,10 +1,9 @@
 """What the vow page reads about one vow, never writing (#4880, slice 2 of #4843).
 
-Every function here is a read: the picks grouped by level, the budget per level,
-who holds each pick, which techniques the vow's added effects ride, a one-line
-summary of every payload row, and, for an edit not yet saved, which holders'
-totals it moves. The budget is read from the ``ThreadPerkConfig`` singleton
-without creating it, the same rule the Combat roles panel keeps on a GET.
+Every function here is a read: the picks grouped by level, who holds each pick, which
+techniques the vow's added effects ride, a one-line summary of every payload row, and, for
+an edit not yet saved, which holders it touches. A holder is a thread that holds the pick
+(``ThreadPerkHolding``, #4458); there is no budget per level any more.
 """
 
 from __future__ import annotations
@@ -32,9 +31,8 @@ from world.covenants.constants import (
     FOCUS_PICK_LIMIT_FREQUENCY_FULL,
     VOW_FOCUS_PICK_LEVELS,
 )
-from world.covenants.focus_picks import focus_pick_budget, pick_price
+from world.covenants.focus_picks import pick_price
 from world.covenants.models import (
-    CharacterVowFocusPick,
     CovenantRole,
     CovenantRoleTechniqueSpecialty,
     VowAddedEffect,
@@ -44,7 +42,7 @@ from world.covenants.models import (
     VowSituationalPerkSituation,
     VowStatScaling,
 )
-from world.magic.models.perks import ThreadPerkLimit
+from world.magic.models.perks import ThreadPerkHolding, ThreadPerkLimit
 
 #: How many technique names the rail lists under a group before "N more".
 RIDES_SAMPLE = 3
@@ -66,15 +64,6 @@ class LevelGroup:
 
     level: int
     picks: list[PickRow] = field(default_factory=list)
-
-
-@dataclass(frozen=True)
-class BudgetRow:
-    """One pick level's offered prices against the budget a holder may spend there."""
-
-    level: int
-    offered: int
-    budget: int
 
 
 @dataclass(frozen=True)
@@ -121,38 +110,29 @@ class PayloadLine:
 
 @dataclass(frozen=True)
 class HolderImpact:
-    """What an unsaved edit does to one holder's spend at one pick level."""
+    """One live holder of a pick an unsaved edit changes: what was paid and what else is held."""
 
     holder_name: str
     picks_url: str
-    level: int
-    old_total: int
-    new_total: int
-    budget: int
-    #: Every pick the holder chose at this level, as (pk, stored name).
-    chosen: tuple[tuple[int, str], ...] = ()
-
-    @property
-    def over(self) -> bool:
-        return self.new_total > self.budget
+    #: Every perk the holder's thread holds, as (pk, stored name, points spent on it).
+    chosen: tuple[tuple[int, str, int], ...] = ()
 
 
 @dataclass(frozen=True)
 class HolderLine:
-    """One holder under one changed pick: the other picks they hold there, and the result."""
+    """One holder under one changed pick: the other picks they hold, and what they paid."""
 
     impact: HolderImpact
     others: list[str]
+    points_spent: int
 
     @property
     def text(self) -> str:
-        """What follows the holder's name, e.g. "also holds Static Halo and goes over ..."."""
-        impact = self.impact
-        verb = "goes over" if impact.over else "stays within"
-        result = f"{verb} level {impact.level}'s budget ({impact.new_total} of {impact.budget})."
+        """What follows the holder's name, e.g. "also holds Static Halo. 2 points stay spent."."""
+        paid = f"{self.points_spent} points paid stay spent."
         if self.others:
-            return f"also holds {_and_list(self.others)} and {result}"
-        return result
+            return f"also holds {_and_list(self.others)}. {paid}"
+        return paid
 
 
 #: Spelled-out counts for the warning's opening sentence.
@@ -173,7 +153,7 @@ class PickChange:
         count = len(self.holders)
         if self.new_price is None:
             noun = "holder" if count == 1 else "holders"
-            return f"Deleting {self.name} returns its price to {count} {noun}."
+            return f"Deleting {self.name} reaches {count} {noun}."
         word = _COUNT_WORDS[count] if count < len(_COUNT_WORDS) else str(count)
         holds = "character holds it" if count == 1 else "characters hold it"
         return (
@@ -213,11 +193,28 @@ def role_picks(role: CovenantRole) -> list[VowFocusPick]:
 
 
 def holders_by_pick(role: CovenantRole) -> dict[int, int]:
-    """How many live memberships chose each of the vow's picks, in one query."""
-    pick_ids = CharacterVowFocusPick.objects.filter(
-        pick__target_covenant_role=role, character_role__left_at__isnull=True
-    ).values_list("pick_id", flat=True)
+    """How many live threads hold each of the vow's picks, in one query.
+
+    A holding counts while it is held (never refunded) and its thread is not retired.
+    """
+    pick_ids = (
+        ThreadPerkHolding.objects.held()
+        .filter(perk__target_covenant_role=role, thread__retired_at__isnull=True)
+        .values_list("perk_id", flat=True)
+    )
     return dict(Counter(pick_ids))
+
+
+def undeletable_pick_names(pick_ids: set[int]) -> list[str]:
+    """Names of picks a thread holds or once held: a holding row keeps its perk (PROTECT)."""
+    if not pick_ids:
+        return []
+    return list(
+        VowFocusPick.objects.filter(pk__in=pick_ids, holdings__isnull=False)
+        .distinct()
+        .order_by("name")
+        .values_list("name", flat=True)
+    )
 
 
 def limits_text(limits: list[ThreadPerkLimit]) -> str:
@@ -247,15 +244,6 @@ def picks_by_level(role: CovenantRole) -> list[LevelGroup]:
             )
         )
     return [groups[level] for level in sorted(groups)]
-
-
-def budget_rows(role: CovenantRole) -> list[BudgetRow]:
-    """Each pick level's total offered price against the budget per level."""
-    budget = focus_pick_budget()
-    offered: dict[int, int] = dict.fromkeys(VOW_FOCUS_PICK_LEVELS, 0)
-    for pick in role_picks(role):
-        offered[pick.min_thread_level] = offered.get(pick.min_thread_level, 0) + pick_price(pick)
-    return [BudgetRow(level=level, offered=offered[level], budget=budget) for level in offered]
 
 
 def _rides_label(effect: VowAddedEffect) -> str:
@@ -395,32 +383,19 @@ def stored_picks(role: CovenantRole) -> dict[int, StoredPick]:
     }
 
 
-def _choices_of_holders_of(pick_ids: set[int]) -> list[CharacterVowFocusPick]:
-    """Every chosen pick of each live holder of any of ``pick_ids``, in one query."""
-    return list(
-        CharacterVowFocusPick.objects.filter(
-            character_role__left_at__isnull=True,
-            character_role__focus_picks__pick_id__in=pick_ids,
-        )
-        .distinct()
-        .select_related("character_role__character_sheet__character", "pick")
-        .order_by("character_role__character_sheet__character__db_key", "pick__min_thread_level")
+def _holdings_of_holders_of(pick_ids: set[int]) -> list[ThreadPerkHolding]:
+    """Every held perk of this vow on each live thread that holds any of ``pick_ids``."""
+    thread_ids = (
+        ThreadPerkHolding.objects.held()
+        .filter(perk_id__in=pick_ids, thread__retired_at__isnull=True)
+        .values("thread_id")
     )
-
-
-def _group_by_membership_level(
-    choices: list[CharacterVowFocusPick], stored: Mapping[int, StoredPick]
-) -> dict[tuple[int, int], list[CharacterVowFocusPick]]:
-    """Chosen picks grouped by (membership, level), the level read as stored."""
-    grouped: dict[tuple[int, int], list[CharacterVowFocusPick]] = {}
-    for choice in choices:
-        level = (
-            stored[choice.pick_id].level
-            if choice.pick_id in stored
-            else choice.pick.min_thread_level
-        )
-        grouped.setdefault((choice.character_role_id, level), []).append(choice)
-    return grouped
+    return list(
+        ThreadPerkHolding.objects.held()
+        .filter(thread_id__in=thread_ids)
+        .select_related("thread__owner__character", "perk")
+        .order_by("thread__owner__character__db_key", "perk__min_thread_level", "perk__name")
+    )
 
 
 def holder_impact(
@@ -428,14 +403,13 @@ def holder_impact(
     new_prices: Mapping[int, int | None],
     stored: Mapping[int, StoredPick] | None = None,
 ) -> list[HolderImpact]:
-    """Each live holder whose spend at a level an edit moves, with old and new totals.
+    """Each live holder of a pick an edit reprices or deletes, with what they paid.
 
     ``new_prices`` maps a pick of ``role`` to the price the edit leaves it at, or
     ``None`` for a pick the edit deletes. A pick whose price does not change moves
-    nothing. A holder's total at a level counts every pick they chose there, a sub-role
-    holder's picks from the anchor's catalog too; a deleted pick drops out of it.
-    ``stored`` is ``stored_picks(role)`` read before any form bound; without it the
-    picks are read now.
+    nothing. What a holder paid is stored on the holding (``points_spent``), so a price
+    change never alters it. ``stored`` is ``stored_picks(role)`` read before any form
+    bound; without it the picks are read now.
     """
     stored = dict(stored) if stored is not None else stored_picks(role)
     changed = {
@@ -445,44 +419,23 @@ def holder_impact(
     }
     if not changed:
         return []
-    choices = _choices_of_holders_of(changed)
-
-    def old_price(choice: CharacterVowFocusPick) -> int:
-        if choice.pick_id in stored:
-            return stored[choice.pick_id].price
-        return pick_price(choice.pick)
-
-    def new_price(choice: CharacterVowFocusPick) -> int:
-        if choice.pick_id in new_prices:
-            return new_prices[choice.pick_id] or 0
-        return old_price(choice)
-
-    by_membership_level = _group_by_membership_level(choices, stored)
-    budget = focus_pick_budget()
+    by_thread: dict[int, list[ThreadPerkHolding]] = {}
+    for holding in _holdings_of_holders_of(changed):
+        by_thread.setdefault(holding.thread_id, []).append(holding)
     impacts: list[HolderImpact] = []
-    for (membership_id, level), level_choices in by_membership_level.items():
-        if not any(choice.pick_id in changed for choice in level_choices):
-            continue
-        sheet = level_choices[0].character_role.character_sheet
+    for holdings in by_thread.values():
+        sheet = holdings[0].thread.owner
         impacts.append(
             HolderImpact(
                 holder_name=sheet.character.db_key,
-                picks_url=(
-                    f"{reverse('admin:arxii_charactervowfocuspick_changelist')}"
-                    f"?character_role__id__exact={membership_id}"
-                ),
-                level=level,
-                old_total=sum(old_price(choice) for choice in level_choices),
-                new_total=sum(new_price(choice) for choice in level_choices),
-                budget=budget,
+                picks_url=reverse("admin_kit_view", args=[sheet.pk]),
                 chosen=tuple(
                     (
-                        choice.pick_id,
-                        stored[choice.pick_id].name
-                        if choice.pick_id in stored
-                        else choice.pick.name,
+                        h.perk_id,
+                        stored[h.perk_id].name if h.perk_id in stored else h.perk.name,
+                        h.points_spent,
                     )
-                    for choice in level_choices
+                    for h in holdings
                 ),
             )
         )
@@ -494,10 +447,10 @@ def pick_changes(
     new_prices: Mapping[int, int | None],
     stored: Mapping[int, StoredPick] | None = None,
 ) -> list[PickChange]:
-    """Each held pick an edit reprices or deletes, with every holder it moves (#4880).
+    """Each held pick an edit reprices or deletes, with every holder it reaches (#4880).
 
-    Built on ``holder_impact``: a pick with no live holder is left out, since its
-    price change moves nobody. Ordered by level, then name, as the page lists picks.
+    Built on ``holder_impact``: a pick with no live holder is left out. Ordered by level,
+    then name, as the page lists picks.
     """
     stored = dict(stored) if stored is not None else stored_picks(role)
     impacts = holder_impact(role, new_prices, stored)
@@ -509,10 +462,13 @@ def pick_changes(
         holders = [
             HolderLine(
                 impact=impact,
-                others=[name for chosen_id, name in impact.chosen if chosen_id != pick_id],
+                others=[name for chosen_id, name, _ in impact.chosen if chosen_id != pick_id],
+                points_spent=next(
+                    paid for chosen_id, _, paid in impact.chosen if chosen_id == pick_id
+                ),
             )
             for impact in impacts
-            if any(chosen_id == pick_id for chosen_id, _ in impact.chosen)
+            if any(chosen_id == pick_id for chosen_id, _, _ in impact.chosen)
         ]
         if holders:
             changes.append(

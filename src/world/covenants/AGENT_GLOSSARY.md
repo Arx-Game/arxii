@@ -98,20 +98,19 @@ shine-situation in that perk set (2026-07-20 niche ruling; exact tuning numbers 
 _Avoid_: defense type, defense mode, archetype.
 
 **Focus pick**:
-One option in a vow's catalog that a holder chooses at pick level 10, 20 or 30 (`VowFocusPick`,
-#4759; thread levels since #5091). Its payload is the existing vow rows (added effects, situational perks, vow stat scaling)
-that point at it through `focus_pick`; a row with no pick is the base vow and applies to every
-holder. Every reader of those rows (the cast-time added effects, the situational perk collector and
-`world.mechanics.services.vow_stat_scaling_bonus`) skips a pick row for a holder who did not choose
-that pick. A pick's price comes from its `value` and its limits (`ThreadPerkLimit`, priced by
-`world.covenants.focus_picks.pick_price`) and must fit the per-level budget
-(`ThreadPerkConfig`). A character's choice is a `CharacterVowFocusPick` on their membership,
-which the holder makes themselves (`choose_vow_focus_pick`, #4929) from the sheet or with `vow
-pick`; budget left unspent at a level waits for a later pick, and a chosen pick changes only
-through the **Rite of Re-swearing** (a SERVICE ritual, `reswear_vow_pick`, #4940: one pick for
-another of the same level, for `refund_ap_cost` action points plus its anima and components,
-never in a fight); a
-secondary vow gets none. A sub-role holder chooses from the anchor's catalog and the sub-role's.
+A thread perk made for a vow (`VowFocusPick`, a proxy of `ThreadPerk` whose kind is covenant role;
+#4759, widened by #4458). A vow holder buys it with the perk points her vow thread earns from its
+level, through `world.magic.services.perks.buy_thread_perk`, and the purchase is a
+`ThreadPerkHolding` on that thread. Its payload is the existing vow rows (added effects,
+situational perks, vow stat scaling) that point at it through `focus_pick`; a row with no pick is
+the base vow and applies to every holder. Every reader of those rows (the cast-time added
+effects, the situational perk collector and `world.mechanics.services.vow_stat_scaling_bonus`)
+skips a pick row for a holder whose thread does not hold that perk while it is active. A pick's
+price comes from its `value` and its limits (`ThreadPerkLimit`, priced by
+`world.covenants.focus_picks.pick_price`) and is paid from the thread's free perk points. A pick
+has no fixed level of its own: its `min_thread_level` can be any thread level. Refunding the perk
+changes it again, and the game refuses a refund in a scene. A secondary vow gets none. A
+sub-role holder is offered the anchor's perks and the sub-role's (`choosable_role_ids`).
 _Avoid_: talent, feat, perk (a situational perk is one kind of payload a pick can carry),
 specialization (that is the resonance sub-role).
 

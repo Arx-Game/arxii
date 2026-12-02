@@ -4,8 +4,8 @@ Tempest is a vow at thread level 20. Its holder knows
 Bolt (a strike), Watch (perception, which the vow adds nothing to) and Bare (no function
 tag). The vow adds to strikes: a base row, a base row that unlocks at level 50, a row
 riding covenant allies' casts, a row on the chosen Spark pick, and a row on Unchosen, a
-pick the holder did not choose. At pick level 10 the holder chose Spark (4) and Gale (3):
-7 of a budget of 4.
+pick the holder does not hold. At perk level 10 the holder's vow thread holds Spark (4 points
+spent) and Gale (3): 7 points.
 """
 
 from __future__ import annotations
@@ -21,26 +21,26 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.classes.factories import PathFactory
 from world.covenants.constants import CovenantType, DefenseStyle, VowEffectFrequency
 from world.covenants.factories import (
-    CharacterVowFocusPickFactory,
     CombatStyleFactory,
     CovenantFactory,
     CovenantRoleFactory,
     SubroleCovenantRoleFactory,
     VowAddedEffectDamageProfileFactory,
     VowAddedEffectFactory,
-    VowFocusPickConfigFactory,
     VowFocusPickFactory,
     engage_vow_with_thread,
 )
 from world.covenants.perks.constants import PerkBeneficiary
-from world.magic.constants import TechniqueFunction
+from world.magic.constants import TargetKind, TechniqueFunction
 from world.magic.factories import (
     CharacterGiftFactory,
     CharacterTechniqueFactory,
     GiftFactory,
     TechniqueFactory,
     TechniqueFunctionTagFactory,
+    ThreadPerkHoldingFactory,
 )
+from world.magic.models import Thread
 from world.progression.factories import CharacterPathHistoryFactory
 from world.seeds.modifier_values import seed_pool_and_cap_lanes
 from world.skills.factories import SkillFactory
@@ -53,6 +53,15 @@ def _technique(name: str, *functions: str):
     return technique
 
 
+def _hold(sheet, role, pick, points: int):
+    """The perk ``pick`` held on the sheet's vow thread on ``role``'s anchor."""
+    anchor = role.parent_role if role.parent_role_id is not None else role
+    thread = Thread.objects.get(
+        owner=sheet, target_kind=TargetKind.COVENANT_ROLE, target_covenant_role=anchor
+    )
+    return ThreadPerkHoldingFactory(thread=thread, perk=pick, points_spent=points)
+
+
 def _know(sheet, *techniques) -> None:
     for technique in techniques:
         CharacterTechniqueFactory(character=sheet, technique=technique)
@@ -62,7 +71,6 @@ class KitLiveCase(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         seed_pool_and_cap_lanes()
-        VowFocusPickConfigFactory(budget_per_level=4)
         cls.covenant = CovenantFactory(covenant_type=CovenantType.DURANCE)
         cls.vow = CovenantRoleFactory(name="Tempest", covenant_type=CovenantType.DURANCE)
         cls.spark = VowFocusPickFactory(target_covenant_role=cls.vow, name="Spark", value=4)
@@ -92,11 +100,9 @@ class KitLiveCase(TestCase):
         cls.bare = _technique("Bare")
 
         cls.sheet = CharacterSheetFactory()
-        membership = engage_vow_with_thread(
-            cls.sheet, cls.vow, covenant=cls.covenant, thread_level=20
-        )
-        for pick in (cls.spark, cls.gale):
-            CharacterVowFocusPickFactory(character_role=membership, pick=pick)
+        engage_vow_with_thread(cls.sheet, cls.vow, covenant=cls.covenant, thread_level=20)
+        _hold(cls.sheet, cls.vow, cls.spark, 4)
+        _hold(cls.sheet, cls.vow, cls.gale, 3)
         _know(cls.sheet, cls.watch, cls.bolt, cls.bare)
         CharacterPathHistoryFactory(character=cls.sheet, path=PathFactory(name="Tomes"))
         CharacterGiftFactory(character=cls.sheet, gift=GiftFactory(name="Storms"))
@@ -197,19 +203,13 @@ class PreviewTest(KitLiveCase):
 
 
 class PicksAndSheetTest(KitLiveCase):
-    def test_the_chosen_picks_by_level_with_the_spend_over_budget(self) -> None:
+    def test_the_held_picks_by_level_with_the_points_spent(self) -> None:
         (level,) = live.kit_for(self.sheet).picks
-        self.assertEqual((level.vow, level.level, level.spent, level.budget), ("Tempest", 10, 7, 4))
-        self.assertTrue(level.over)
+        self.assertEqual((level.vow, level.level, level.spent), ("Tempest", 10, 7))
         self.assertEqual([pick.label for pick in level.picks], ["Gale", "Spark"])
         self.assertEqual(
             level.picks[1].url, reverse("admin:arxii_vowfocuspick_change", args=[self.spark.pk])
         )
-
-    def test_the_picks_link_searches_the_changelist_by_character(self) -> None:
-        kit = live.kit_for(self.sheet)
-        changelist = reverse("admin:arxii_charactervowfocuspick_changelist")
-        self.assertEqual(kit.picks_url, f"{changelist}?q={self.sheet.character.db_key}")
 
     def test_the_sheet_names_path_gift_vow_level_and_defense(self) -> None:
         self.sheet.combat_style = CombatStyleFactory(
@@ -266,11 +266,11 @@ class AbsentPartsTest(KitLiveCase):
                 name="Kit Choir Evasion", defense_style=DefenseStyle.EVASION
             )
         )
-        membership = engage_vow_with_thread(sheet, choir, covenant=self.covenant, thread_level=30)
-        CharacterVowFocusPickFactory(character_role=membership, pick=self.gale)
+        engage_vow_with_thread(sheet, choir, covenant=self.covenant, thread_level=30)
+        _hold(sheet, choir, self.gale, 3)
         kit = live.kit_for(sheet)
         (level,) = kit.picks
-        self.assertEqual((level.vow, level.spent, level.over), ("Tempest Choir", 3, False))
+        self.assertEqual((level.vow, level.spent), ("Tempest Choir", 3))
         (vow,) = kit.sheet.vows
         # The thread keys on the anchor; the defense comes from the character's style.
         self.assertEqual((vow.level, vow.defense), (30, "Evasion"))
@@ -346,9 +346,7 @@ class QueryCountTest(KitLiveCase):
         QueryCountTest._made += 1
         run = QueryCountTest._made
         sheet = CharacterSheetFactory()
-        membership = engage_vow_with_thread(
-            sheet, self.vow, covenant=self.covenant, thread_level=20
-        )
+        engage_vow_with_thread(sheet, self.vow, covenant=self.covenant, thread_level=20)
         for index in range(techniques):
             technique = _technique(f"Count {run} {index}", TechniqueFunction.STRIKE)
             _know(sheet, technique)
@@ -356,7 +354,7 @@ class QueryCountTest(KitLiveCase):
             pick = VowFocusPickFactory(
                 target_covenant_role=self.vow, name=f"Count pick {run} {index}", min_thread_level=10
             )
-            CharacterVowFocusPickFactory(character_role=membership, pick=pick)
+            _hold(sheet, self.vow, pick, 1)
             VowAddedEffectFactory(
                 covenant_role=self.vow, function=TechniqueFunction.STRIKE, focus_pick=pick
             )
@@ -377,8 +375,8 @@ class QueryCountTest(KitLiveCase):
 
 #: One primary vow with picks and techniques the vow adds to: the memberships, thread
 #: levels, the techniques with six payload prefetches, their function tags, the
-#: sub-role resolve, the added effects with four payload prefetches, the chosen picks
+#: sub-role resolve, the added effects with four payload prefetches, the held picks
 #: (twice: the filter and the picks module), the pick limits, path and gifts,
 #: and the power preview's frame (#4930: two check ranks, the result charts and the
 #: blend config, read once; the Preview column reads nothing per technique here).
-KIT_QUERIES = 25
+KIT_QUERIES = 24

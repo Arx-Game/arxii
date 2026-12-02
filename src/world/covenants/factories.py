@@ -22,7 +22,6 @@ from world.covenants.constants import (
 )
 from world.covenants.models import (
     CharacterCovenantRole,
-    CharacterVowFocusPick,
     CombatStyle,
     CombatStyleGear,
     CourtPact,
@@ -1533,20 +1532,6 @@ class VowFocusPickConfigFactory(factory_django.DjangoModelFactory):
         django_get_or_create = ("pk",)
 
     pk = 1
-    budget_per_level = 4
-
-
-class CharacterVowFocusPickFactory(factory_django.DjangoModelFactory):
-    """Factory for CharacterVowFocusPick (#4759). Saves without running clean()."""
-
-    class Meta:
-        model = CharacterVowFocusPick
-
-    character_role = factory.SubFactory(CharacterCovenantRoleFactory)
-    pick = factory.SubFactory(
-        VowFocusPickFactory,
-        target_covenant_role=factory.SelfAttribute("..character_role.covenant_role"),
-    )
 
 
 class CombatStyleFactory(factory_django.DjangoModelFactory):

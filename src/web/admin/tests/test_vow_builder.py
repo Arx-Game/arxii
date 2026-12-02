@@ -2,11 +2,12 @@
 
 Staff open one vow, edit its fields, specialties, focus picks and limits, and save once.
 A save that moves the price of a pick live characters hold stops first with each
-holder's old and new total, and writes nothing until confirmed.
+holder and the points they paid, and writes nothing until confirmed. A pick a thread holds
+cannot be deleted.
 
 Built in ``setUp``: the holder memberships create Evennia objects, which
-``setUpTestData`` cannot deepcopy. Holder rows come straight from factories, since
-``CharacterVowFocusPick`` runs its rules in ``clean()`` only.
+``setUpTestData`` cannot deepcopy. A holder is a vow thread holding the perk
+(``ThreadPerkHolding``, #4458), built straight from factories.
 """
 
 from __future__ import annotations
@@ -40,7 +41,6 @@ from world.contributors.factories import ContentContributorFactory
 from world.covenants.constants import FocusPickLimitKind
 from world.covenants.factories import (
     CharacterCovenantRoleFactory,
-    CharacterVowFocusPickFactory,
     CombatStyleFactory,
     CovenantRoleFactory,
     CovenantRoleTechniqueSpecialtyFactory,
@@ -50,12 +50,14 @@ from world.covenants.factories import (
     VowFocusPickFactory,
     VowFocusPickLimitFactory,
 )
-from world.covenants.models import CharacterVowFocusPick, CovenantRole, VowFocusPick
-from world.magic.constants import TechniqueFunction
+from world.covenants.models import CovenantRole, VowFocusPick
+from world.magic.constants import TargetKind, TechniqueFunction
 from world.magic.factories import (
     TechniqueDamageProfileFactory,
     TechniqueFactory,
     TechniqueFunctionTagFactory,
+    ThreadFactory,
+    ThreadPerkHoldingFactory,
 )
 from world.magic.models.perks import ThreadPerkLimit
 from world.skills.factories import SkillFactory
@@ -100,9 +102,17 @@ class VowPageCase(TestCase):
         self.corvin = CharacterCovenantRoleFactory(
             covenant_role=self.role, character_sheet__character__db_key="Corvin Ashe"
         )
-        CharacterVowFocusPickFactory(character_role=self.ysolde, pick=self.kneel)
-        CharacterVowFocusPickFactory(character_role=self.corvin, pick=self.kneel)
-        CharacterVowFocusPickFactory(character_role=self.corvin, pick=self.halo)
+        for membership in (self.ysolde, self.corvin):
+            membership.thread = ThreadFactory(
+                owner=membership.character_sheet,
+                target_kind=TargetKind.COVENANT_ROLE,
+                target_trait=None,
+                target_covenant_role=self.role,
+                level=30,
+            )
+        ThreadPerkHoldingFactory(thread=self.ysolde.thread, perk=self.kneel, points_spent=2)
+        ThreadPerkHoldingFactory(thread=self.corvin.thread, perk=self.kneel, points_spent=2)
+        ThreadPerkHoldingFactory(thread=self.corvin.thread, perk=self.halo, points_spent=2)
 
     @property
     def url(self) -> str:
@@ -183,7 +193,7 @@ class VowPageGetTests(VowPageCase):
         self.assertIn("Fulmination", body)
         for text in ("Level 1", "Level 2", "Level 3", "Arcing Charge", "Kneel", "Static Halo"):
             self.assertIn(text, body)
-        self.assertIn("Budget by level", body)
+        self.assertNotIn("Budget by level", body)
         self.assertIn("Techniques this vow rides", body)
         for header in ("Level", "Pick", "Value", "Limits", "Price", "Payload", "Held by"):
             self.assertIn(f"<span>{header}</span>", body)
@@ -290,13 +300,10 @@ class VowPageSaveTests(VowPageCase):
         self.assertIn("Before you save", body)
         self.assertIn("unsaved changes: 1", body)
         self.assertIn("Kneel&#x27;s price goes from 2 to 3. Two characters hold it.", body)
-        self.assertRegex(
-            body, r"Ysolde Marrow</a>\s+stays within level 30&#x27;s budget \(3 of 4\)\."
-        )
+        self.assertRegex(body, r"Ysolde Marrow</a>\s+2 points paid stay spent\.")
         self.assertRegex(
             body,
-            r"Corvin Ashe</a>\s+<span class=\"vb-over\">also holds Static Halo and goes over "
-            r"level 30&#x27;s budget \(5 of 4\)\.",
+            r"Corvin Ashe</a>\s+also holds Static Halo\. 2 points paid stay spent\.",
         )
         self.assertIn('name="confirm_holders" value="Save anyway"', body)
         self.assertNotIn('name="save" value="Save"', body)
@@ -312,22 +319,17 @@ class VowPageSaveTests(VowPageCase):
         self.assertRedirects(response, self.url, fetch_redirect_response=False)
         self.assertEqual(self._stored_value(self.kneel), 6)
 
-    def test_deleting_a_held_pick_warns_then_removes_its_holder_rows(self) -> None:
+    def test_deleting_a_held_pick_is_refused_and_removes_nothing(self) -> None:
         self.client.force_login(self.author)
         key = self._pick_key(self.kneel, "DELETE")
-        body = self.client.post(self.url, self._payload(**{key: "on"})).content.decode()
-        self.assertIn("Deleting Kneel returns its price to 2 holders.", body)
-        self.assertRegex(
-            body,
-            r"Corvin Ashe</a>\s+also holds Static Halo and stays within level 30&#x27;s budget "
-            r"\(2 of 4\)",
+        response = self.client.post(self.url, self._payload(**{key: "on", "confirm_holders": "1"}))
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(
+            "Kneel cannot be deleted while a thread holds or has held it.",
+            response.content.decode(),
         )
         self.assertTrue(VowFocusPick.objects.filter(pk=self.kneel.pk).exists())
-        response = self.client.post(self.url, self._payload(**{key: "on", "confirm_holders": "1"}))
-        self.assertRedirects(response, self.url, fetch_redirect_response=False)
-        self.assertFalse(VowFocusPick.objects.filter(pk=self.kneel.pk).exists())
-        self.assertFalse(CharacterVowFocusPick.objects.filter(pick_id=self.kneel.pk).exists())
-        self.assertTrue(CharacterVowFocusPick.objects.filter(pick=self.halo).exists())
+        self.assertTrue(self.ysolde.thread.perk_holdings.filter(perk=self.kneel).exists())
 
     def test_deleting_a_pick_with_payload_rows_is_refused(self) -> None:
         VowAddedEffectFactory(covenant_role=self.role, focus_pick=self.charge)
@@ -361,9 +363,7 @@ class VowPageSaveTests(VowPageCase):
         key = f"l{self.kneel.pk}-0-frequency_tenths"
         body = self.client.post(self.url, self._payload(**{key: "3"})).content.decode()
         self.assertIn("Kneel&#x27;s price goes from 2 to 1.", body)
-        self.assertRegex(
-            body, r"Ysolde Marrow</a>\s+stays within level 30&#x27;s budget \(1 of 4\)"
-        )
+        self.assertRegex(body, r"Ysolde Marrow</a>\s+2 points paid stay spent\.")
 
     def test_a_refused_edit_leaves_the_cached_pick_as_stored(self) -> None:
         self.client.force_login(self.author)

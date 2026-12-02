@@ -622,7 +622,7 @@ class AlmanachActionTests(TestCase):
             area__in=[t.seat_domain.area for t in chain], owner_org__isnull=False
         ).exists()
 
-    def test_vacate_holder_reswears_a_vassal_to_the_next_liege_up(self) -> None:
+    def test_vacate_holder_swears_a_vassal_again_to_the_next_liege_up(self) -> None:
         katta, duchy = self._duchy_held_by("Katta")
         vassal = OrganizationFactory(name="Vampa", family=FamilyFactory(name="Vampa"))
         plant_rung(
