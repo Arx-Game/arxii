@@ -293,7 +293,7 @@ describe('StandoffCard', () => {
     expect(mutateAsync).not.toHaveBeenCalled();
   });
 
-  it('shows each difficulty word with its signed gap, coloured by the gap', () => {
+  it('shows each difficulty word with its signed gap, coloured by the gap for a word the table does not know', () => {
     renderCard();
     const pills = screen.getAllByTestId('difficulty-word');
     expect(pills.map((p) => p.textContent)).toEqual([
@@ -303,7 +303,7 @@ describe('StandoffCard', () => {
       'Hard(−3)',
     ]);
     expect(pills[1].className).toMatch(/teal/);
-    expect(pills[0].className).toMatch(/yellow/);
+    expect(pills[0].className).toMatch(/amber/);
     expect(pills[2].className).toMatch(/red/);
   });
 

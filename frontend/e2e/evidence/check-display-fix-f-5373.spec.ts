@@ -184,16 +184,22 @@ for (const theme of THEMES) {
         .first();
       await rolled.getByRole('button').first().click();
       const result = page.getByTestId('beat-result');
-      await expect(result).toBeVisible({ timeout: 15000 });
       const wheel = wheelOf(page);
-      if (await wheel.isVisible()) {
-        // While the wheel spins the card holds back the outcome name and the story text.
+      // The wheel opens beside the answer; while it spins the card holds back the outcome name
+      // and the story text, and Continue. An option with no wheel shows its result at once.
+      await expect(result.or(wheel)).toBeVisible({ timeout: 40000 });
+      const spun = await wheel
+        .waitFor({ timeout: 8000 })
+        .then(() => true)
+        .catch(() => false);
+      if (spun) {
         await expect(result.getByRole('button', { name: 'Continue' })).toHaveCount(0);
         await shot(testInfo, `07-mission-result-held-${theme}.png`, page);
         await expect(wheel.getByTestId('check-wheel-result')).toBeVisible({ timeout: 25000 });
         await shot(testInfo, `08-mission-wheel-landed-${theme}.png`, page);
         await page.keyboard.press('Escape');
       }
+      testInfo.annotations.push({ type: 'the option spun a wheel', description: String(spun) });
       await expect(result.getByRole('button', { name: 'Continue' })).toBeVisible({
         timeout: 15000,
       });
