@@ -962,8 +962,10 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
                 "status": cast_result.encounter.status,
             }
 
-        if cast_result.outcome_interaction is not None:
-            response_data["outcome_interaction"] = cast_result.outcome_interaction.pk
+        # An ephemeral scene keeps no row: its stand-in id is not a pk anyone can fetch.
+        outcome = cast_result.outcome_interaction
+        if outcome is not None and outcome.stored is not None:
+            response_data["outcome_interaction"] = outcome.stored.pk
 
         if cast_result.combat_seated:
             response_data["combat_seated"] = True
