@@ -575,7 +575,7 @@ class ThreadPerkHolding(SharedMemoryModel):
         return f"{self.custom_name or self.perk.name} ({state})"
 
 
-class ThreadPerkDamageProfile(AbstractDamageProfile):
+class ThreadPerkDamageProfile(NaturalKeyMixin, AbstractDamageProfile):
     """Damage a thread perk adds to a cast (the cast payload signatures once carried)."""
 
     perk = models.ForeignKey(
@@ -583,6 +583,12 @@ class ThreadPerkDamageProfile(AbstractDamageProfile):
         on_delete=models.CASCADE,
         related_name="damage_profiles",
     )
+
+    objects = NaturalKeyManager()
+
+    class NaturalKeyConfig:
+        fields = ["perk", "damage_type"]
+        dependencies = [THREAD_PERK_MODEL, "arxii.DamageType"]
 
     class Meta:
         constraints = [
@@ -599,7 +605,7 @@ class ThreadPerkDamageProfile(AbstractDamageProfile):
         ]
 
 
-class ThreadPerkAppliedCondition(AbstractAppliedCondition):
+class ThreadPerkAppliedCondition(NaturalKeyMixin, AbstractAppliedCondition):
     """A condition a thread perk applies on a cast (mirrors the signature bonus's)."""
 
     perk = models.ForeignKey(
@@ -607,6 +613,12 @@ class ThreadPerkAppliedCondition(AbstractAppliedCondition):
         on_delete=models.CASCADE,
         related_name="condition_applications",
     )
+
+    objects = NaturalKeyManager()
+
+    class NaturalKeyConfig:
+        fields = ["perk", "condition", "target_kind"]
+        dependencies = [THREAD_PERK_MODEL, "arxii.ConditionTemplate"]
 
     class Meta:
         constraints = [

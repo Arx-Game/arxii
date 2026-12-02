@@ -1915,6 +1915,20 @@ are the renamed
 a row with no role belongs to its `focus_pick` alone, fires for that perk's holder and scales
 by the level of the thread that holds the perk.
 
+**The catalog is content.** `ThreadPerk` (natural key `name`), `ThreadPerkLimit`,
+`ThreadPerkDamageProfile` (natural key `(perk, damage_type)`) and `ThreadPerkAppliedCondition`
+(natural key `(perk, condition, target_kind)`) are in `CONTENT_MODELS`. A perk for one Mantle
+(`target_mantle` set) stays out of the export with its rows, because a Mantle is an item in one
+database and has no natural key. A perk for one organization exports the organization's natural
+key, and a database without that organization skips the row on load.
+
+**Retiring a thread.** A service that retires threads calls `retire_threads(threads, when)` in
+`services/perks.py`, then `sync_thread_perks` for each owner it returns. It saves each row, so
+the cached `Thread` is retired too; a bulk `update` leaves the cached row live and the perks
+active until a restart. A staff save of a Thread in admin syncs the owner, and a staff save of a
+perk calls `resync_perk_holders`, which syncs every holder and removes the condition the perk
+carried before the edit.
+
 **A held perk** (`ThreadPerkHolding`): `thread`, `perk`, `custom_name` (80 characters),
 `custom_description`, `points_spent`, `acquired_at`, `refunded_at`; unique per thread and
 perk. `points_spent` is what the thread paid on the day it bought the perk, so a later change
