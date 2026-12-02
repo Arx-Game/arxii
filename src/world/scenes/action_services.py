@@ -2115,7 +2115,8 @@ def _resolve_enhanced_action(  # noqa: PLR0913
     from world.magic.types.magic_skills import CastCheck  # noqa: PLC0415
 
     # The pull context follows what this action rolls: the template's check traits plus the
-    # technique skill term, not the caster's personal check (#4450).
+    # technique skill term, not the magic check her Path gives a technique used on its own
+    # (#4450, #5394).
     action_cast_check = CastCheck(
         check_type=action_template.check_type, extra_traits=tuple(extra_traits)
     )
@@ -2166,7 +2167,7 @@ def _resolve_enhanced_action(  # noqa: PLR0913
         applicable_threads=applicable_threads,
         cast_pull=cast_pull,
         pull_target=context.target,
-        # The pull's involved traits follow this action's roll, not the personal check.
+        # The pull's involved traits follow this action's roll, not her Path's magic check.
         cast_check=action_cast_check,
         strain_power_enabled=False,
         # #4089: the Soulfray wheel is played by _create_result_interaction, after

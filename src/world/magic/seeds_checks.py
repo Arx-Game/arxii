@@ -378,7 +378,10 @@ def ensure_character_magic_check_type(character_sheet: Any, *, stat: Any, skill:
         name=name,
         category=category,
         defaults={
-            "description": "A character's personal magic check (anima ritual + casting).",
+            "description": (
+                "The check this character's anima ritual rolls. No magic check rolls it: "
+                "a magic check rolls the Path's stats and the technique's skill."
+            ),
             "is_active": True,
             "owner_sheet": character_sheet,
         },
