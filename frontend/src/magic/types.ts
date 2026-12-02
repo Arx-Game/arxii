@@ -680,12 +680,16 @@ export interface TechniqueForm {
 }
 
 /**
- * The signature flourish riding whichever form is chosen. Additive, never a
- * sibling form (ADR-0072), so render it as a delta beside the list rather than
- * as another row in it.
+ * One active thread perk held on a technique's thread (#4458). Additive, never
+ * a sibling form (ADR-0072), so render it beside the form list rather than as
+ * another row in it. The staff name and description always travel with the
+ * player's own; a blank custom field means the player wrote nothing.
  */
-export interface TechniqueSignature {
+export interface TechniquePerk {
   name: string;
+  description: string;
+  custom_name: string;
+  custom_description: string;
   narrative_snippet: string;
   intensity_delta: number;
 }
@@ -708,8 +712,8 @@ export interface TechniquePrice {
   inflicts: string | null;
 }
 
-/** The next flourish weaving a technique's thread will unlock (#4099). */
-export interface TechniqueNextSignature {
+/** The next perk a technique's thread will reach (#4099, #4458). */
+export interface TechniqueNextPerk {
   name: string;
   min_level: number;
   thread_level: number;

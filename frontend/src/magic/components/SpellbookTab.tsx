@@ -90,7 +90,7 @@ interface Props {
 function TechniqueForms({ technique }: { technique: CharacterSheetTechnique }) {
   const unlocked = technique.forms.filter((form) => !form.is_locked);
   const locked = technique.forms.filter((form) => form.is_locked);
-  const { signature } = technique;
+  const { perks } = technique;
   const priceCost = technique.price
     ? priceCostParts(technique.price.consumes, technique.price.inflicts)
     : [];
@@ -98,9 +98,9 @@ function TechniqueForms({ technique }: { technique: CharacterSheetTechnique }) {
   if (
     unlocked.length <= 1 &&
     locked.length === 0 &&
-    !signature &&
+    perks.length === 0 &&
     !technique.price &&
-    !technique.next_signature
+    !technique.next_perk
   )
     return null;
 
@@ -136,7 +136,7 @@ function TechniqueForms({ technique }: { technique: CharacterSheetTechnique }) {
         </div>
       )}
 
-      {(locked.length > 0 || technique.next_signature) && (
+      {(locked.length > 0 || technique.next_perk) && (
         <div className="space-y-1">
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
             Not yet yours
@@ -150,26 +150,41 @@ function TechniqueForms({ technique }: { technique: CharacterSheetTechnique }) {
               {label(form)}, at thread level {form.unlock_thread_level}
             </p>
           ))}
-          {technique.next_signature && (
-            <p className="text-sm text-muted-foreground" data-testid="technique-next-signature">
-              {technique.next_signature.name}, at thread level {technique.next_signature.min_level}
+          {technique.next_perk && (
+            <p className="text-sm text-muted-foreground" data-testid="technique-next-perk">
+              {technique.next_perk.name}, at thread level {technique.next_perk.min_level}
             </p>
           )}
         </div>
       )}
 
-      {signature && (
-        <p className="text-sm" data-testid="technique-signature">
-          <span className="font-medium">Signature:</span> {signature.name} (
-          {signature.intensity_delta >= 0 ? '+' : ''}
-          {signature.intensity_delta} intensity)
-          {signature.narrative_snippet && (
+      {perks.map((perk) => (
+        <div key={perk.name} className="text-sm" data-testid="technique-perk">
+          <p>
+            <span className="font-medium">Perk:</span> {perk.name} (
+            {perk.intensity_delta >= 0 ? '+' : ''}
+            {perk.intensity_delta} intensity)
+          </p>
+          {perk.description && (
+            <p className="text-xs text-muted-foreground">{perk.description}</p>
+          )}
+          {perk.custom_name && (
+            <p className="text-xs" data-testid="technique-perk-custom-name">
+              <span className="font-medium">Named:</span> {perk.custom_name}
+            </p>
+          )}
+          {perk.custom_description && (
+            <p className="text-xs" data-testid="technique-perk-custom-description">
+              <span className="font-medium">Described as:</span> {perk.custom_description}
+            </p>
+          )}
+          {perk.narrative_snippet && (
             <span className="block text-xs italic text-muted-foreground">
-              {signature.narrative_snippet}
+              {perk.narrative_snippet}
             </span>
           )}
-        </p>
-      )}
+        </div>
+      ))}
 
       {technique.price && (
         <p className="text-sm" data-testid="technique-price">

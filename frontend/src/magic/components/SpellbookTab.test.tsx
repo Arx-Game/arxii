@@ -33,7 +33,7 @@ import type {
 } from '@/character_sheets/api';
 import { StaffEditContext } from '@/character_sheets/components/sheet/staffEditContext';
 import type { GlimpseTagOption } from './glimpse/glimpseTypes';
-import type { TechniqueEffectSummary, TechniqueForm, TechniqueSignature } from '../types';
+import type { TechniqueEffectSummary, TechniqueForm, TechniquePerk } from '../types';
 
 /** Minimal mock effect_summary (#2898). */
 const mockEffectSummary: TechniqueEffectSummary = {
@@ -297,9 +297,9 @@ function makeMagic(overrides: Partial<CharacterSheetMagic> = {}): CharacterSheet
             description: 'A burst of fire.',
             effect_summary: mockEffectSummary,
             forms: [mockBaseForm],
-            signature: null,
+            perks: [],
             price: null,
-            next_signature: null,
+            next_perk: null,
           },
         ],
       },
@@ -1114,10 +1114,10 @@ describe('SpellbookTab technique forms (#2901)', () => {
     mockGlimpseQueries();
   });
 
-  function renderWithForms(forms: TechniqueForm[], signature: TechniqueSignature | null = null) {
+  function renderWithForms(forms: TechniqueForm[], perks: TechniquePerk[] = []) {
     const magic = makeMagic();
     magic.gifts[0].techniques[0].forms = forms;
-    magic.gifts[0].techniques[0].signature = signature;
+    magic.gifts[0].techniques[0].perks = perks;
     mockPayload(magic);
     renderWithProviders(<SpellbookTab characterId={1} isMyCharacter={false} />);
   }
@@ -1144,15 +1144,39 @@ describe('SpellbookTab technique forms (#2901)', () => {
     expect(screen.getByText('Cinderfall Rite (Cinder), at thread level 60')).toBeInTheDocument();
   });
 
-  it('renders the signature as a delta, not another form row', () => {
-    renderWithForms([mockBaseForm], {
-      name: 'Sparks Answer Her Name',
-      narrative_snippet: 'the sparks answer her name',
-      intensity_delta: 1,
-    });
+  it('renders each perk as a delta, not another form row', () => {
+    renderWithForms(
+      [mockBaseForm],
+      [
+        {
+          name: '<perk one>',
+          description: '<perk one description>',
+          custom_name: '<own name>',
+          custom_description: '<own description>',
+          narrative_snippet: 'the sparks answer her name',
+          intensity_delta: 1,
+        },
+        {
+          name: '<perk two>',
+          description: '',
+          custom_name: '',
+          custom_description: '',
+          narrative_snippet: '',
+          intensity_delta: -2,
+        },
+      ]
+    );
 
-    expect(screen.getByTestId('technique-signature')).toBeInTheDocument();
-    expect(screen.getByText(/\+1 intensity/)).toBeInTheDocument();
+    const perks = screen.getAllByTestId('technique-perk');
+    expect(perks).toHaveLength(2);
+    expect(perks[0]).toHaveTextContent('<perk one>');
+    expect(perks[0]).toHaveTextContent('<perk one description>');
+    expect(perks[0]).toHaveTextContent('+1 intensity');
+    expect(screen.getByTestId('technique-perk-custom-name')).toHaveTextContent('<own name>');
+    expect(screen.getByTestId('technique-perk-custom-description')).toHaveTextContent(
+      '<own description>'
+    );
+    expect(perks[1]).toHaveTextContent('-2 intensity');
     expect(screen.queryAllByTestId('technique-form')).toHaveLength(0);
   });
 });
@@ -1192,9 +1216,9 @@ describe('SpellbookTab personalization (#4099)', () => {
       description: 'A burst of fire.',
       effect_summary: mockEffectSummary,
       forms: [baseForm()],
-      signature: null,
+      perks: [],
       price: null,
-      next_signature: null,
+      next_perk: null,
       ...overrides,
     };
   }
@@ -1226,7 +1250,7 @@ describe('SpellbookTab personalization (#4099)', () => {
             consumes: [{ name: 'Shard of rime', quantity: 2 }],
             inflicts: 'Frostbitten fingers',
           },
-          next_signature: { name: 'Rime walks with you', min_level: 30, thread_level: 10 },
+          next_perk: { name: 'Rime walks with you', min_level: 30, thread_level: 10 },
         }),
       ],
     });
@@ -1238,7 +1262,7 @@ describe('SpellbookTab personalization (#4099)', () => {
     expect(within(entry).getByTestId('technique-price-cost')).toHaveTextContent(
       'Consumes 2× Shard of rime · Inflicts Frostbitten fingers'
     );
-    expect(within(entry).getByTestId('technique-next-signature')).toHaveTextContent(
+    expect(within(entry).getByTestId('technique-next-perk')).toHaveTextContent(
       'Rime walks with you, at thread level 30'
     );
   });

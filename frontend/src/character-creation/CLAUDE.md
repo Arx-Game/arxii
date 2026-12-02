@@ -705,7 +705,7 @@ whether by Next, Back or the stage list. A refetch of the same stage does not sc
   `useCGGifts(draftId, pathId, traditionId)` keys the cached list on all three
   (`characterCreationKeys.cgGiftsFor`, which starts with `cgGifts(draftId)`), so a change of
   path or tradition asks again (#5198)
-- `GET /api/character-creation/technique-options/?draft_id=X&gift_id=Y` - List technique options (pool ∪ signature) for the chosen gift
+- `GET /api/character-creation/technique-options/?draft_id=X&gift_id=Y` - List technique options (pool ∪ tradition grant) for the chosen gift
 - `GET /api/character-creation/combat-styles/?draft_id=X` - The combat styles the draft's Tradition teaches, with how each attacks and defends (#4921)
 - `GET /api/magic/resonances/` - Every Resonance with its `affinity_name`, unpaginated (the Gift
   stage's Resonance step; `GET /api/magic/affinities/` lists the Affinities, #4665)
