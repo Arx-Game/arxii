@@ -92,19 +92,6 @@ export type DiscoveryCheckFit = components['schemas']['DiscoveryCheckFit'];
 export type DiscoveryDifficultyGuide = components['schemas']['DiscoveryDifficultyGuide'];
 export type DiscoveryPoolGuide = components['schemas']['DiscoveryPoolGuide'];
 
-/** Mirrors `world.scenes.action_constants.DifficultyChoice` — the only bands
- *  `gm_invoke_check` accepts (never a free integer). */
-export const DIFFICULTY_BANDS = [
-  { value: 'trivial', label: 'Trivial' },
-  { value: 'easy', label: 'Easy' },
-  { value: 'normal', label: 'Normal' },
-  { value: 'hard', label: 'Hard' },
-  { value: 'daunting', label: 'Daunting' },
-  { value: 'harrowing', label: 'Harrowing' },
-] as const;
-
-export type DifficultyBand = (typeof DIFFICULTY_BANDS)[number]['value'];
-
 /** Mirrors `GMAwardAction`'s `award_type` dispatch (`_AWARD_TYPES`). */
 export const AWARD_KINDS = [
   { value: 'xp', label: 'XP' },

@@ -46,7 +46,7 @@ from world.scenes.action_services import (
     respond_to_action_target,
 )
 from world.scenes.cast_services import request_technique_cast
-from world.scenes.constants import InteractionVisibility
+from world.scenes.constants import InteractionVisibility, ScenePrivacyMode
 from world.scenes.interaction_permissions import get_account_personas
 from world.scenes.models import Persona, Scene
 from world.scenes.place_models import InteractionReceiver
@@ -174,6 +174,17 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
         # Exists() collapses "did any receiver row match persona_ids" to a single
         # per-request boolean, sidestepping the multi-valued-relation trap and the
         # duplicate-row risk that would otherwise require a trailing .distinct().
+        # An ephemeral scene stores no result pose (#5373), so nothing records who
+        # perceived a resolved cast that was not declared open: it is listed to its
+        # initiator alone.
+        unrecorded_cast = Q(
+            scene__privacy_mode=ScenePrivacyMode.EPHEMERAL,
+            status=ActionRequestStatus.RESOLVED,
+            technique__isnull=False,
+            action_template__isnull=True,
+            cast_openly=False,
+            result_interaction__isnull=True,
+        )
         viewer_perceived_result = InteractionReceiver.objects.filter(
             interaction_id=OuterRef("result_interaction_id"),
             persona_id__in=persona_ids,
@@ -188,6 +199,7 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
                 & Q(viewer_perceived_result=False)
                 & ~Q(initiator_persona_id__in=persona_ids)
             )
+            .exclude(unrecorded_cast & ~Q(initiator_persona_id__in=persona_ids))
             # perf: technique, technique__effect_type, and
             # target_persona__character_sheet must stay in select_related —
             # SceneActionRequestSerializer.get_combat_risk_level walks them per row.
@@ -207,6 +219,9 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
                 "action_template",
                 "action_template__consent_category",
                 "action_template__resist_check_type",
+                # get_check_card builds the initiator's card from the template's check and pool.
+                "action_template__check_type",
+                "action_template__consequence_pool",
                 # get_boon reads the ask riding the request, one row per request.
                 "boon",
                 "boon__material_category",
@@ -567,7 +582,9 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
             return action_request_or_error
         action_request = action_request_or_error
 
-        response_data = SceneActionRequestSerializer(action_request).data
+        response_data = SceneActionRequestSerializer(
+            action_request, context={"request": request}
+        ).data
         auto_resolve_result = action_request._auto_resolve_result  # noqa: SLF001
         if auto_resolve_result is not None:
             response_data["result"] = EnhancedSceneActionResultSerializer(
@@ -781,7 +798,9 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
             return Response({"detail": exc.user_message}, status=status.HTTP_400_BAD_REQUEST)
 
         action_request.refresh_from_db()
-        response_data = SceneActionRequestSerializer(action_request).data
+        response_data = SceneActionRequestSerializer(
+            action_request, context={"request": request}
+        ).data
         if result is not None:
             response_data["result"] = EnhancedSceneActionResultSerializer(
                 result,
@@ -920,7 +939,9 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        response_data = SceneActionRequestSerializer(cast_result.request).data
+        response_data = SceneActionRequestSerializer(
+            cast_result.request, context={"request": request}
+        ).data
         self._populate_cast_response_extras(response_data, cast_result, request)
 
         return Response(response_data, status=status.HTTP_201_CREATED)
@@ -941,8 +962,10 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
                 "status": cast_result.encounter.status,
             }
 
-        if cast_result.outcome_interaction is not None:
-            response_data["outcome_interaction"] = cast_result.outcome_interaction.pk
+        # An ephemeral scene keeps no row: its stand-in id is not a pk anyone can fetch.
+        outcome = cast_result.outcome_interaction
+        if outcome is not None and outcome.stored is not None:
+            response_data["outcome_interaction"] = outcome.stored.pk
 
         if cast_result.combat_seated:
             response_data["combat_seated"] = True

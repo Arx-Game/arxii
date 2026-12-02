@@ -18,6 +18,7 @@ from unittest.mock import patch
 from django.test import override_settings
 
 from integration_tests.harness import JourneyCase
+from world.checks.factories import CheckTypeFactory
 from world.checks.types import CheckResult
 from world.combat.constants import ParticipantStatus
 from world.combat.factories import (
@@ -63,7 +64,7 @@ STOPPED_WITH_TEN_MORE = 24
 def _partial_check_result() -> CheckResult:
     """A Succor roll that lands as a partial: success level 0, neither clean nor failed."""
     return CheckResult(
-        check_type=None,
+        check_type=CheckTypeFactory(),
         outcome=CheckOutcomeFactory(name="Partial shelter", success_level=0),
         chart=None,
         roller_rank=None,

@@ -36,6 +36,7 @@ from unittest.mock import MagicMock
 
 from integration_tests.harness import JourneyCase
 from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import make_check_result
 from world.classes.factories import CharacterClassFactory, CharacterClassLevelFactory
 from world.combat.constants import (
     OpponentTier,
@@ -95,11 +96,11 @@ class RollsInTurn:
         name = character.db_key
         self.calls[name] = self.calls.get(name, 0) + 1
         queue = self.levels.get(name, [])
-        return MagicMock(success_level=queue.pop(0) if queue else 0, outcome=None)
+        return make_check_result(queue.pop(0) if queue else 0)
 
 
 def _clean_hit(*_args: object, **_kwargs: object) -> MagicMock:
-    return MagicMock(success_level=2, outcome=None)
+    return make_check_result(2)
 
 
 class _TheYard(JourneyCase):

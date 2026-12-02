@@ -355,7 +355,7 @@ class ServingThePact(PactJourneyBase):
         told = self.telnet(self.corwen, "invoke Hesk")
 
         self.assertIn("Hesk (favor 5)", told)
-        self.assertIn("Favor invocation modifiers for Hesk: -15", told)
+        self.assertIn("What eases this roll: Favor invocation modifiers for Hesk.", told)
         self.assertNotIn("Chosen", told)
 
     def fight(self) -> tuple[CombatEncounter, CombatOpponent]:
@@ -514,7 +514,9 @@ class AChosenAndAPactHolder(PactJourneyBase):
         bump_devotion(ilse.sheet_data, self.hesk, 2)
         self.sign_corwen()
 
-        self.assertIn("You are Morrow's Chosen: -30", self.telnet(ilse, "invoke Morrow"))
+        self.assertIn(
+            "What eases this roll: You are Morrow's Chosen", self.telnet(ilse, "invoke Morrow")
+        )
         self.assertEqual(
             self.terms(ilse, morrow),
             {"base": 100, "chosen_bonus": 100, "modifiers": 0, "worn_bonus": 0, "total": 200},
@@ -525,7 +527,7 @@ class AChosenAndAPactHolder(PactJourneyBase):
         for character in (ilse, self.corwen):
             with self.subTest(character=character.key):
                 told = self.telnet(character, "invoke Hesk")
-                self.assertIn("Favor invocation modifiers for Hesk: -15", told)
+                self.assertIn("What eases this roll: Favor invocation modifiers for Hesk.", told)
                 self.assertNotIn("Chosen", told)
                 self.assertEqual(
                     self.terms(character, self.hesk),

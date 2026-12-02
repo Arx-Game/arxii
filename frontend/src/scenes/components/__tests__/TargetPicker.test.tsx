@@ -112,4 +112,31 @@ describe('TargetPicker', () => {
     await user.click(screen.getByRole('button', { name: /cancel/i }));
     expect(onCancel).toHaveBeenCalled();
   });
+
+  it('titles the check card with the action and names the confirm button for it', async () => {
+    const onConfirm = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <TargetPicker
+        spec={makeSpec({ cardinality: 'area' })}
+        card={{
+          check_name: '<Check>',
+          difficulty_word: 'Normal',
+          rank_gap: 1,
+          can_kill: false,
+          results: [],
+          modifiers: [],
+        }}
+        actionName="<Persuade>"
+        candidates={CANDIDATES}
+        onConfirm={onConfirm}
+        onCancel={vi.fn()}
+      />
+    );
+    expect(screen.getByText('<Persuade>', { selector: 'div.font-serif' })).toBeInTheDocument();
+    await user.click(screen.getByText('Alice'));
+    await user.click(screen.getByRole('button', { name: '<Persuade>' }));
+    expect(onConfirm).toHaveBeenCalledWith([1]);
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
+  });
 });

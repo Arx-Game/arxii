@@ -223,8 +223,7 @@ class InterposeReducesAllyDamageTest(TestCase):
         ensure_interpose_content()
 
         # Seed the check-resolution pipeline (ResultCharts + outcomes for rank diffs).
-        # Without this, _get_difficulty_indicator_for_check finds no chart for
-        # the interpose's Reflexes roll → IMPOSSIBLE → the approach is dropped.
+        # Without this, no chart is found for the interpose's Reflexes roll.
         CheckSystemSetupFactory.create()
         ResultChart.clear_cache()
 

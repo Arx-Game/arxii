@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from integration_tests.harness import JourneyCase
 from world.checks.factories import CheckTypeFactory
+from world.checks.outcome_models import ConsequenceOutcome
 from world.checks.test_helpers import force_check_outcome
 from world.combat.constants import EncounterType, ParticipantStatus
 from world.combat.factories import (
@@ -89,6 +90,11 @@ class MiraFleesThenComesBack(_MiraInAnOpenFight):
 
         self.seat.refresh_from_db()
         self.assertEqual(self.seat.status, ParticipantStatus.FLED)
+        # A clean escape with no consequence pool still records its roll, so the feed has a
+        # check line for it: the roll's result, and no selected consequence.
+        roll = ConsequenceOutcome.objects.get(character=self.mira.sheet_data, check_type=flee_check)
+        self.assertEqual(roll.outcome, escape)
+        self.assertIsNone(roll.selected_consequence)
         self.assertFalse(
             CharacterEngagement.objects.filter(
                 character=self.mira.sheet_data, engagement_type=EngagementType.COMBAT

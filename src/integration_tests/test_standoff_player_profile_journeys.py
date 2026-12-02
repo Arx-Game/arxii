@@ -5,11 +5,13 @@ asserts what the game told them and what rows now exist."""
 
 from __future__ import annotations
 
-from types import SimpleNamespace
+from dataclasses import replace
 from unittest.mock import patch
 
 from integration_tests.harness import JourneyCase
 from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import make_check_result
+from world.checks.types import CheckResult
 from world.combat.constants import CauseKind
 from world.combat.factories import (
     CombatEncounterFactory,
@@ -39,9 +41,9 @@ from world.traits.factories import CheckOutcomeFactory
 CHECK = "world.standoffs.services.verbs.perform_check"
 
 
-def forced(level: int) -> SimpleNamespace:
+def forced(level: int) -> CheckResult:
     outcome = CheckOutcomeFactory(name=f"Profile tier {level}", success_level=level)
-    return SimpleNamespace(success_level=level, outcome=outcome, chart=None)
+    return replace(make_check_result(level), outcome=outcome)
 
 
 class PlayersReadAndPressEachOther(JourneyCase):

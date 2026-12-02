@@ -11,7 +11,7 @@ from actions.factories import ActionTemplateFactory
 from actions.types import PendingActionResolution, StepResult
 from evennia_extensions.factories import AccountFactory, CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
-from world.checks.test_helpers import SeededLevelLadderMixin
+from world.checks.test_helpers import SeededLevelLadderMixin, make_check_double_recordable
 from world.consent.factories import SocialConsentCategoryFactory
 from world.consent.models import SocialConsentBlacklist
 from world.progression.factories import seed_kudos_difficulty_weights
@@ -51,6 +51,7 @@ def _make_pending_resolution(success: bool = True) -> PendingActionResolution:
     check_result.outcome = None
     check_result.outcome = None  # a hand-built double rolls no outcome tier
     check_result.outcome_name = "Success" if success else "Failure"
+    make_check_double_recordable(check_result)
     main_result = StepResult(
         step_label="main",
         check_result=check_result,
@@ -157,10 +158,12 @@ class TestRespondToActionRequest(TestCase):
         assert request.resolved_at is not None
         assert request.result_interaction is not None
 
-        # Result interaction should have the target as receiver
-        receivers = InteractionReceiver.objects.filter(interaction=request.result_interaction)
-        assert receivers.count() == 1
-        assert receivers.first().persona == self.target
+        # The room heard the row: the target is its target persona, not a receiver.
+        interaction = request.result_interaction
+        assert not InteractionReceiver.objects.filter(interaction=interaction).exists()
+        assert [
+            t.persona for t in InteractionTargetPersona.objects.filter(interaction=interaction)
+        ] == [self.target]
 
     def test_respond_to_non_pending_returns_none(self) -> None:
         request = create_action_request(

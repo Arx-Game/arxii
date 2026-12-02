@@ -25,6 +25,7 @@ from actions.factories import ActionTemplateFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.types import LifecycleState
 from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import make_check_result
 from world.classes.factories import CharacterClassFactory, CharacterClassLevelFactory
 from world.combat.constants import (
     BreakContributionKind,
@@ -655,8 +656,8 @@ class BridgeEvacuationAcceptanceTests(TestCase):
         with patch(
             "world.combat.services.perform_check",
             # perform_check's result always names the check it rolled
-            side_effect=lambda _character, check_type, *_args, **_kwargs: SimpleNamespace(
-                success_level=2, outcome=None, check_type=check_type
+            side_effect=lambda _character, check_type, *_args, **_kwargs: make_check_result(
+                2, check_type=check_type
             ),
         ):
             resolve_round(encounter)

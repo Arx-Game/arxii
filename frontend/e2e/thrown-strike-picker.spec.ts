@@ -14,6 +14,7 @@ import { mockRestRoutes, reachReadySession } from './support/gameHarness';
 
 const ENCOUNTER_ID = 92;
 const ME = 18; // the harness character's sheet id
+const MY_FACE = 7; // the harness character's primary and worn persona
 const SCREENSHOTS = process.env.EVIDENCE_DIR;
 
 function place(id: number, name: string, area: [number, number, number, number]) {
@@ -177,16 +178,30 @@ const ARCHER = {
 function line(label: string, value: string, detail: string) {
   return { label, value, detail, lapsed: false };
 }
-function outcome(id: number, summary: string, breakdown: Record<string, unknown>) {
+function outcome(
+  id: number,
+  checkName: string,
+  summary: string,
+  breakdown: Record<string, unknown>
+) {
   return {
     id,
+    outcome_id: id,
+    roller_persona_id: MY_FACE,
+    roller_name: 'Malvaine',
+    check_name: checkName,
+    difficulty_word: 'Hard',
+    rank_gap: -1,
+    success_level: 1,
+    success_level_name: 'Success',
+    outcome_label: '',
+    can_kill: false,
+    is_critical: false,
     character: ME,
     check_type: 1,
     pool: null,
     selected_consequence: null,
-    modifier_total: 0,
     summary,
-    outcome_display: [],
     modifiers: [],
     combat_interaction_id: 300,
     challenge_record_id: null,
@@ -197,7 +212,7 @@ function outcome(id: number, summary: string, breakdown: Record<string, unknown>
   };
 }
 const ROUND_ROWS = [
-  outcome(3, '12 damage: 5 physical, 7 fire', {
+  outcome(3, 'Thrown Damage', '12 damage: 5 physical, 7 fire', {
     heading: 'Damage roll',
     lines: [
       line('Parrying dagger, thrown', '', 'weapon damage and quality, at the thrown share'),
@@ -207,7 +222,7 @@ const ROUND_ROWS = [
     result: '12 damage: 5 physical, 7 fire',
     result_note: '',
   }),
-  outcome(2, 'Hit, fair', {
+  outcome(2, 'Thrown Attack', 'Hit, fair', {
     heading: "Hit roll against Bandit archer's defense",
     lines: [
       line('Thrown Combat', '30', 'strike skill for thrown'),
@@ -217,7 +232,7 @@ const ROUND_ROWS = [
     result: 'Hit, fair',
     result_note: 'then the damage roll',
   }),
-  outcome(1, 'Success: +2 to hit, 4 fire', {
+  outcome(1, 'Fire Magic Cast', 'Success: +2 to hit, 4 fire', {
     heading: 'Technique roll: Wreathe the blade',
     lines: [
       line('Fire Magic', '30', 'technique skill'),
@@ -278,9 +293,14 @@ async function openFight(
     })
   );
   if (resolved) {
-    await page.route('**/api/checks/consequence-outcomes/**', (route) =>
-      route.fulfill({ json: { count: 3, next: null, previous: null, results: ROUND_ROWS } })
-    );
+    await page.route('**/api/checks/consequence-outcomes/**', (route) => {
+      const one = /consequence-outcomes\/(\d+)\/$/.exec(new URL(route.request().url()).pathname);
+      return route.fulfill({
+        json: one
+          ? ROUND_ROWS.find((row) => row.id === Number(one[1]))
+          : { count: 3, next: null, previous: null, results: ROUND_ROWS },
+      });
+    });
   }
   await page.route(`**/api/actions/characters/${ME}/dispatch/`, async (route) => {
     sent.push(route.request().postDataJSON());
@@ -367,6 +387,12 @@ test.describe('#5026 the Strike picker: throw and enchant', () => {
     await openFight(page, [], false, true);
 
     const section = page.getByTestId('outcome-roulette-section');
+    await expect(section.getByTestId('check-line')).toHaveCount(3);
+    // Each roll's rows sit under its line until the roller opens them.
+    await expect(section.getByTestId('roll-breakdown')).toHaveCount(0);
+    for (const line of await section.getByTestId('check-line').all()) {
+      await line.getByRole('button', { name: 'Modifiers' }).click();
+    }
     await expect(section).toContainText('Technique roll: Wreathe the blade');
     await expect(section).toContainText('paid for this attack, hit or miss');
     await expect(section).toContainText('from the technique roll');

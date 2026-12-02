@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from django.test import TestCase, override_settings, tag
 
@@ -16,6 +16,7 @@ from integration_tests.pipeline.test_battle_telnet_e2e import (
 )
 from world.battles.constants import BattleParticipantStatus, BattleSideRole
 from world.battles.services import add_place, add_side, add_unit, create_battle, enlist_participant
+from world.checks.test_helpers import force_check_outcome, make_check_result
 from world.conditions.factories import ConditionInstanceFactory
 from world.conditions.services import get_active_conditions
 from world.magic.factories import CharacterAnimaFactory, CharacterTechniqueFactory, TechniqueFactory
@@ -90,10 +91,8 @@ class BattlePerilRescueE2EJourneyTest(TestCase):
                 "world.battles.resolution.resolve_battle_technique",
                 return_value=_stub_check(-10),
             ),
-            patch(
-                "world.checks.consequence_resolution.perform_check",
-                return_value=MagicMock(outcome=failure_outcome, success_level=-1),
-            ),
+            # The entry roll is the next real roll; force it to the Failure tier.
+            force_check_outcome(failure_outcome),
             # A participant only reaches _resolve_failure by declaring, so without an
             # explicit exclusion _advance_surrounded_participants would tick this
             # brand-new stage-1 instance in this SAME resolve call (final-review
@@ -153,8 +152,8 @@ class BattlePerilRescueE2EJourneyTest(TestCase):
         # ---- Enemy-sourced: no opposing PC at self.place -> surrounded_terminal_enemy. ----
         self._apply_condition_at_terminal_stage(self.pc_char)
         with patch(
-            "world.checks.consequence_resolution.perform_check",
-            return_value=MagicMock(outcome=failure_outcome, success_level=-1),
+            "world.checks.services.perform_check",
+            return_value=make_check_result(-1, outcome=failure_outcome),
         ):
             from world.vitals.services import advance_surrounded
 
@@ -193,8 +192,8 @@ class BattlePerilRescueE2EJourneyTest(TestCase):
         self._apply_condition_at_terminal_stage(victim2_char)
 
         with patch(
-            "world.checks.consequence_resolution.perform_check",
-            return_value=MagicMock(outcome=failure_outcome, success_level=-1),
+            "world.checks.services.perform_check",
+            return_value=make_check_result(-1, outcome=failure_outcome),
         ):
             from world.vitals.services import advance_surrounded
 

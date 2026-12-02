@@ -30,10 +30,11 @@ the rows built here.
 from __future__ import annotations
 
 from typing import Any
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from integration_tests.test_dodging_journeys import RecordingRoll, _clean_hit, _TheCellar
 from world.checks.factories import CheckTypeTraitFactory
+from world.checks.test_helpers import make_check_result
 from world.combat.models import CombatPull
 from world.combat.services import begin_declaration_phase, resolve_round
 from world.magic.constants import EffectKind, TargetKind
@@ -60,7 +61,7 @@ class TechniqueRolls:
 
     def __call__(self, _character: Any, _cast_check: Any, *, extra_modifiers: int = 0) -> Any:
         self.extras.append(extra_modifiers)
-        return MagicMock(success_level=1, outcome=None)
+        return make_check_result(1)
 
 
 class _PullsInTheCellar(_TheCellar):

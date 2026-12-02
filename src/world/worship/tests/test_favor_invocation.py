@@ -11,13 +11,14 @@ from __future__ import annotations
 from decimal import Decimal
 
 from django.db import IntegrityError, transaction
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from evennia_extensions.factories import CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.constants import ModifierSourceKind
 from world.checks.factories import CheckTypeFactory
-from world.checks.test_helpers import force_check_outcome
+from world.checks.modifier_models import ModifierSizeFraction
+from world.checks.test_helpers import force_check_outcome, set_size_worths
 from world.classes.factories import CharacterClassFactory, CharacterClassLevelFactory
 from world.conditions.factories import (
     ConditionInstanceFactory,
@@ -57,6 +58,7 @@ from world.worship.favor_services import (
     favor_modifier_total,
 )
 from world.worship.invocation_services import (
+    invocation_bonus_table,
     invocation_difficulty,
     invocation_options,
     invoke_favor,
@@ -328,6 +330,7 @@ class InvocationTestBase(TestCase):
             )
         cls.being = WorshippedBeingFactory(name="Ombrin")
         ensure_being_modifier_targets(cls.being)
+        set_size_worths()
 
     def setUp(self) -> None:
         self.sheet = CharacterSheetFactory()
@@ -349,7 +352,7 @@ class InvocationDifficultyTests(InvocationTestBase):
             [(e.label, e.points) for e in difficulty.eases],
             [
                 ("You are Ombrin's Chosen", 30),
-                ("Favor 44 (30 or more)", 15),
+                ("Your favor with Ombrin", 15),
                 ("Favor invocation modifiers for Ombrin", 0),
             ],
         )
@@ -511,9 +514,61 @@ class InvokeFavorTests(InvocationTestBase):
         self.assertEqual([o.being for o in options], [self.being, cold])
         self.assertTrue(options[0].can_invoke)
         self.assertEqual((options[0].uses_left, options[0].uses_per_week), (3, 3))
-        self.assertEqual(options[0].difficulty.points, 30)
+        self.assertIsNotNone(options[0].check_card)
+        self.assertEqual(
+            [(line.label, line.size, line.direction) for line in options[0].eased_by],
+            [
+                ("You are Ombrin's Chosen", "Large", "bonus"),
+                ("Your favor with Ombrin", "Large", "bonus"),
+            ],
+        )
         self.assertFalse(options[1].can_invoke)
-        self.assertIsNone(options[1].difficulty)
+        self.assertIsNone(options[1].check_card)
+        self.assertEqual(options[1].eased_by, ())
+
+    def test_an_ease_the_value_table_cannot_size_has_no_word(self) -> None:
+        _make_chosen(self.sheet, self.being, favor=44)
+        ModifierSizeFraction.objects.all().delete()
+
+        (option,) = invocation_options(self.sheet)
+
+        self.assertEqual(
+            [(line.label, line.size) for line in option.eased_by],
+            [("You are Ombrin's Chosen", ""), ("Your favor with Ombrin", "")],
+        )
+
+
+class InvocationBonusTableTests(InvocationTestBase):
+    @tag("regression")
+    def test_the_table_lists_only_the_results_a_roll_can_land_on(self) -> None:
+        """Regression for #5373. Every outcome row staff authored was listed, including the
+        ones a flee roll uses, so the favor panel and ``invoke`` named results nobody can
+        invoke on."""
+        CheckOutcomeFactory(name="flee_partial", success_level=3)
+        CheckOutcomeFactory(name="flee_failure", success_level=-3)
+
+        table = invocation_bonus_table(self.sheet)
+
+        self.assertEqual(
+            [(row.outcome_name, row.has_bonus, row.size) for row in table],
+            [
+                ("Critical Success", True, "Large"),
+                ("Success", True, "Moderate"),
+                ("Partial Success", True, "Minor"),
+                ("Failure", False, ""),
+                ("Critical Failure", False, ""),
+            ],
+        )
+
+    def test_a_bonus_the_value_table_cannot_size_has_no_word(self) -> None:
+        ModifierSizeFraction.objects.all().delete()
+
+        table = invocation_bonus_table(self.sheet)
+
+        self.assertEqual(
+            [(row.outcome_name, row.has_bonus, row.size) for row in table[:2]],
+            [("Critical Success", True, ""), ("Success", True, "")],
+        )
 
 
 class FavorTargetCleanTests(TestCase):

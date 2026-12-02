@@ -1026,12 +1026,11 @@ page, and nothing told staff a stage had nothing to draw or that no stage could 
   from &lt;stage&gt;" prefills a new stage from a neighbor's own rows. Two
   Required-content rows ("Soulfray stage consequence pools", "Some Soulfray stage can
   kill") link straight into the stage with the gap.
-- **The outcome wheel reaches Soulfray.** A dramatic stage draw (any option ticked
-  `theater` or Can-kill) now spins the same #924 roulette wheel every other dramatic
-  check outcome does, built from the drawn tier's UNFILTERED options so a row a
-  non-lethal cast's own filter removed still shows and is spun past; delivered to the
-  caster only, after the triggering action's own wheel(s) on the scene path, never to
-  telnet.
+- **The outcome wheel reaches Soulfray.** A Soulfray stage draw hands the stage pool's rows and
+  the selected row to the one check wheel (`deliver_wheel`, rewritten by #5373), and the one rule
+  `should_spin` decides whether it spins. It is delivered to the caster alone on the plain path.
+  On the scene path it is delivered to everyone who can see the action's Interaction, after the
+  action's own wheel. Telnet receives no wheel.
 - **ADR-4089-A** records that the Crossing gate's climax comes from the encounter's
   intensity, never from a Required-content row demanding authored high-tier threat
   content; **ADR-4089-B** records the wheel rules above.

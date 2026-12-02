@@ -92,9 +92,10 @@ from actions.types import (
     TargetType,
 )
 from world.areas.positioning.constants import CreatureTraversal
+from world.checks.text import card_text, head_label
 from world.magic.models import CharacterTechnique, FuryTier
 from world.magic.specialization.services import ALT_RESONANCE_UNSET, SHEET_UNSET
-from world.mechanics.services import get_available_actions
+from world.mechanics.services import attach_check_cards, get_available_actions
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -120,11 +121,15 @@ _UNSET = object()
 # Action kwargs only server code may set (see ``dispatch_player_action``).
 SERVER_SUPPLIED_KWARGS = frozenset({"account"})
 
+_TELNET_CONFIRM_LINE = "Send the command again to go ahead."
+
 
 def dispatch_player_action(
     character: ObjectDB,
     ref: ActionRef,
     kwargs: dict[str, Any],
+    *,
+    from_telnet: bool = False,
 ) -> DispatchResult:
     """Route a chosen action to the correct backend, declaration-gated when a round is active.
 
@@ -137,6 +142,10 @@ def dispatch_player_action(
         character: The character's ``ObjectDB`` instance performing the action.
         ref: The typed dispatch reference echoed from the client.
         kwargs: Backend-specific dispatch parameters (e.g. ``effort_level`` for COMBAT).
+        from_telnet: True when a telnet command (``DispatchCommand``) made the call. A
+            CHALLENGE approach whose check card can kill is then shown first and rolls on
+            the second send (see ``_telnet_challenge_confirmation``); the web does not
+            pass it and rolls at once.
 
     Returns:
         A ``DispatchResult`` indicating whether the action was deferred (round
@@ -177,6 +186,12 @@ def dispatch_player_action(
     # Step 2: recover authoritative resolution inputs (validates ref against current availability).
     if ref.backend == ActionBackend.CHALLENGE:
         avail = _find_available_action_for_ref(character, ref)
+        if from_telnet:
+            # The confirmation reads the card, so it is built for this one match.
+            attach_check_cards(character, [avail], character.db_location)
+            confirmation = _telnet_challenge_confirmation(sheet, avail)
+            if confirmation is not None:
+                return confirmation
         player_action = _avail_to_player_action(avail)
 
     else:
@@ -206,6 +221,41 @@ def dispatch_player_action(
         return DispatchResult(backend=ref.backend, deferred=True)
 
     return _dispatch_immediate_challenge(character, avail, ctx)
+
+
+def _telnet_challenge_confirmation(
+    sheet: CharacterSheet | None,
+    avail: AvailableAction,
+) -> DispatchResult | None:
+    """The first telnet send of a challenge approach that can kill: show the card, roll nothing.
+
+    Returns None when the send goes ahead: the card has no can-kill mark, or this approach on
+    this challenge was already shown to the character and is now sent again (the waiting
+    confirmation is removed). Otherwise registers the confirmation, replacing whatever the
+    character had waiting, and returns the card line with the instruction to send again.
+    """
+    from commands.pending_actions import (  # noqa: PLC0415
+        PendingChallenge,
+        pop_pending_challenge,
+        register_pending,
+    )
+
+    card = avail.check_card
+    instance_id = avail.challenge_instance_id
+    approach_id = avail.approach_id
+    if sheet is None or card is None or not card.can_kill:
+        return None
+    if instance_id is None or approach_id is None:
+        return None
+    if pop_pending_challenge(sheet.pk, instance_id, approach_id):
+        return None
+    register_pending(sheet.pk, PendingChallenge(instance_id, approach_id))
+    message = f"{card_text(card, title=avail.challenge_name)}\n{_TELNET_CONFIRM_LINE}"
+    return DispatchResult(
+        backend=ActionBackend.CHALLENGE,
+        deferred=False,
+        detail=ActionResult(success=False, message=message),
+    )
 
 
 def _dispatch_registry(
@@ -500,7 +550,7 @@ def _maybe_resolve_scene_round(ctx: RoundContext | None) -> None:
         maybe_resolve_scene_round(ctx.scene_round)
 
 
-def get_player_actions(character: ObjectDB) -> list[PlayerAction]:
+def get_player_actions(character: ObjectDB, *, with_cards: bool = True) -> list[PlayerAction]:
     """Return all available ``PlayerAction`` descriptors for *character*.
 
     Merges the challenge, combat, and registry backends into a single homogeneous
@@ -522,6 +572,9 @@ def get_player_actions(character: ObjectDB) -> list[PlayerAction]:
         character: The character's ``ObjectDB`` instance (the game object, not
             ``CharacterSheet``).  The character's ``db_location`` is used to look
             up active challenges.
+        with_cards: Build each challenge entry's ``check_card`` and put the roll's
+            difficulty word on stunt entries. A caller that only matches an entry, and
+            shows none of that, passes False and reads nothing for cards.
 
     Returns:
         A list of ``PlayerAction`` instances sorted by backend then by their
@@ -536,11 +589,11 @@ def get_player_actions(character: ObjectDB) -> list[PlayerAction]:
     sheet = _get_character_sheet(character)
     ctx = get_active_round_context(sheet) if sheet is not None else None
 
-    actions.extend(_challenge_actions(character))
+    actions.extend(_challenge_actions(character, with_cards=with_cards))
     actions.extend(_combat_actions(character, ctx=ctx))
     actions.extend(_clash_contribution_actions(character, ctx=ctx))
     actions.extend(_scene_actions(character))
-    actions.extend(_positioning_actions(character))
+    actions.extend(_positioning_actions(character, with_cards=with_cards))
     actions.extend(_set_the_stage_actions(character))
     actions.extend(_gm_place_in_position_actions(character))
     actions.extend(_battle_staging_actions(character))
@@ -568,13 +621,13 @@ def get_player_actions(character: ObjectDB) -> list[PlayerAction]:
 # ---------------------------------------------------------------------------
 
 
-def _challenge_actions(character: ObjectDB) -> list[PlayerAction]:
+def _challenge_actions(character: ObjectDB, *, with_cards: bool = False) -> list[PlayerAction]:
     """Adapt ``AvailableAction`` list from the mechanics service into ``PlayerAction``s."""
     location = character.db_location  # ObjectDB.db_location (FK)
     if location is None:
         return []
 
-    available = get_available_actions(character, location)
+    available = get_available_actions(character, location, with_cards=with_cards)
     result: list[PlayerAction] = []
 
     for avail in available:
@@ -1214,7 +1267,7 @@ def _avail_to_player_action(avail: AvailableAction) -> PlayerAction:
             ref=ref,
             action_template=avail.resolved_action_template,
             description=avail.custom_description,
-            difficulty=avail.difficulty_indicator,
+            check_card=avail.check_card,
             prerequisite_met=avail.prerequisite_met,
             prerequisite_reasons=avail.prerequisite_reasons,
         )
@@ -1231,7 +1284,7 @@ def _avail_to_player_action(avail: AvailableAction) -> PlayerAction:
         ref=ref,
         action_template=avail.resolved_action_template,
         description=avail.custom_description,
-        difficulty=avail.difficulty_indicator,
+        check_card=avail.check_card,
         prerequisite_met=avail.prerequisite_met,
         prerequisite_reasons=avail.prerequisite_reasons,
     )
@@ -1269,7 +1322,7 @@ def _find_combat_player_action_for_ref(character: ObjectDB, ref: ActionRef) -> P
     # Calls get_player_actions (which also computes challenge actions via _challenge_actions).
     # The redundant challenge computation on this dispatch path is acceptable; flag if it
     # becomes a measurable bottleneck.
-    all_actions = get_player_actions(character)
+    all_actions = get_player_actions(character, with_cards=False)
     for action in all_actions:
         if action.backend == ActionBackend.COMBAT and action.ref.technique_id == ref.technique_id:
             return action
@@ -1441,21 +1494,26 @@ def _pass_entry(  # noqa: PLR0913 - the list's shared refusal state rides along
     return [entry]
 
 
-def _stunt_entries(character: ObjectDB, move_met: bool, move_reason: str) -> list[PlayerAction]:
+def _stunt_entries(
+    character: ObjectDB, move_met: bool, move_reason: str, *, with_cards: bool = False
+) -> list[PlayerAction]:
     """One "<Feature> to <Place>" entry per stunt she could make from her place (#4675).
 
     Read from ``stunts.stunt_options``: nothing when no feature in her place pairs with a
-    capability she holds. The note names the capability she qualifies with and the difficulty.
+    capability she holds. The note names the capability she qualifies with and, when
+    ``with_cards``, the roll's difficulty word with its rank gap.
     A stunt costs one hop, so it carries the step's refusal (``move_met``/``move_reason``).
     """
     from world.areas.positioning.stunts import stunt_options  # noqa: PLC0415
-    from world.mechanics.constants import DifficultyIndicator  # noqa: PLC0415
 
     entries = []
-    for option in stunt_options(character):
+    for option in stunt_options(character, with_cards=with_cards):
         approach = option.approach
         capability_name = approach.application.capability.name
-        difficulty = DifficultyIndicator(option.difficulty).label
+        card = option.check_card
+        description = capability_name
+        if card is not None:
+            description = head_label(capability_name, card.difficulty_word, card.rank_gap)
         entries.append(
             PlayerAction(
                 backend=ActionBackend.REGISTRY,
@@ -1467,7 +1525,7 @@ def _stunt_entries(character: ObjectDB, move_met: bool, move_reason: str) -> lis
                     feature_id=option.feature.pk,
                     approach_id=approach.pk,
                 ),
-                description=f"{capability_name} · {difficulty}",
+                description=description,
                 action_category=ActionCategory.PHYSICAL,
                 prerequisite_met=move_met,
                 prerequisite_reasons=[] if move_met else [move_reason],
@@ -1657,7 +1715,7 @@ def _gated_position_entries(current: Position, context: _PositionMoveContext) ->
     return result
 
 
-def _positioning_actions(character: ObjectDB) -> list[PlayerAction]:
+def _positioning_actions(character: ObjectDB, *, with_cards: bool = False) -> list[PlayerAction]:
     """Surface a move_to_position ``PlayerAction`` for each directly adjacent open position.
 
     "Directly adjacent" means a single-hop edge a walker can cross
@@ -1739,7 +1797,7 @@ def _positioning_actions(character: ObjectDB) -> list[PlayerAction]:
     }
     result.extend(_blink_entries(character, walkable, move_context))
 
-    result.extend(_stunt_entries(character, move_met, move_reason))
+    result.extend(_stunt_entries(character, move_met, move_reason, with_cards=with_cards))
     return result
 
 
@@ -2045,13 +2103,18 @@ def _enrich_player_actions(
     if strain_config is None:
         strain_config = StrainConfig(conversion_base=0, diminishing_step=1, diminishing_floor=0)
 
+    # The consent sweep depends on the actor and the template's consent category only, so
+    # it runs once per category however many social templates are listed.
+    consent_exclusions: dict[int | None, frozenset[int]] = {}
     for action in actions:
         enhancements = _enhancements_for_action(
             action=action,
             enhancements_by_action_key=enhancements_by_action_key,
         )
         action.enhancements = enhancements
-        action.target_spec = _target_spec_for_action(action, character=character)
+        action.target_spec = _target_spec_for_action(
+            action, character=character, consent_exclusions=consent_exclusions
+        )
         action.action_category = _action_category_for_action(action)
         if enhancements and strain_cap is not None:
             action.strain = StrainAvailability(
@@ -2557,7 +2620,9 @@ def _social_consent_exclusions(
 
 
 def _target_spec_for_action(
-    action: PlayerAction, character: ObjectDB | None = None
+    action: PlayerAction,
+    character: ObjectDB | None = None,
+    consent_exclusions: dict[int | None, frozenset[int]] | None = None,
 ) -> TargetSpec | None:
     """Synthesize a ``TargetSpec`` for *action* by inspecting available metadata.
 
@@ -2570,6 +2635,10 @@ def _target_spec_for_action(
        the technique's ``target_type`` and derived relationship. Returns ``None``
        for SELF-targeting techniques (no frontend picker needed).
     4. Anything else: ``None`` (self-action or shape we don't know yet).
+
+    ``consent_exclusions`` is a caller's dict, by consent category id, that holds each
+    category's consent sweep once the sweep has run, so a listing of many social templates
+    sweeps once per category. Without one, each call sweeps for itself.
     """
     if action.ref.registry_key:
         registry_action = get_action(action.ref.registry_key)
@@ -2582,11 +2651,15 @@ def _target_spec_for_action(
 
     template = action.action_template
     if template is not None and _template_is_social(template):
-        excluded = (
-            _social_consent_exclusions(character, template.consent_category)
-            if character is not None
-            else frozenset()
-        )
+        excluded: frozenset[int] = frozenset()
+        if character is not None:
+            category_id = template.consent_category_id
+            if consent_exclusions is not None and category_id in consent_exclusions:
+                excluded = consent_exclusions[category_id]
+            else:
+                excluded = _social_consent_exclusions(character, template.consent_category)
+                if consent_exclusions is not None:
+                    consent_exclusions[category_id] = excluded
         return TargetSpec(
             kind=TargetKind.PERSONA,
             cardinality=TargetType.SINGLE,

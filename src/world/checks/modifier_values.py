@@ -1,8 +1,8 @@
 """Read modifier values, level baselines and tapers (#4551, #4594, #5093).
 
-Pure readers over ``ModifierSizeFraction``, ``ModifierValue``, ``ModifierLevelBaseline``
-and ``ModifierTaper``. Each loads a lane's rows once, so a caller valuing many modifiers
-loads once and looks up in memory.
+Pure readers over ``ModifierSizeFraction``, ``ModifierValue``, ``ModifierLevelBaseline``,
+``LevelTier`` and ``ModifierTaper``. Each reads a lane's rows through
+``core.table_cache``: loaded once per process and again after a write to that table.
 
 A modifier's value is derived: its size's fraction times one level's width at the level
 it was applied at. A ``ModifierValue`` row at exactly that level and size overrides the
@@ -23,6 +23,7 @@ from bisect import bisect_right
 from dataclasses import dataclass, field
 from decimal import Decimal
 
+from core.table_cache import cached_table_rows
 from world.checks.constants import ModifierLane
 from world.checks.exceptions import ModifierConfigError
 from world.checks.modifier_models import (
@@ -159,33 +160,47 @@ class ValueTable:
 
 
 def load_value_table(lane: str = ModifierLane.CHECK) -> ValueTable:
-    """Load ``lane``'s overrides, size fractions and level baselines in three queries."""
+    """``lane``'s overrides, size fractions and level baselines (each cached until written)."""
     overrides = {
         (level, size): value
-        for size, level, value in ModifierValue.objects.filter(lane=lane).values_list(
-            "size", "level", "value"
+        for size, level, value in cached_table_rows(
+            ModifierValue,
+            lane,
+            lambda: ModifierValue.objects.filter(lane=lane).values_list("size", "level", "value"),
         )
     }
-    fractions = dict(ModifierSizeFraction.objects.filter(lane=lane).values_list("size", "fraction"))
+    fractions = dict(
+        cached_table_rows(
+            ModifierSizeFraction,
+            lane,
+            lambda: ModifierSizeFraction.objects.filter(lane=lane).values_list("size", "fraction"),
+        )
+    )
     return ValueTable(overrides=overrides, fractions=fractions, baselines=load_baselines(lane))
 
 
 def load_taper_rules(lane: str = ModifierLane.CHECK) -> dict[str, TaperRule]:
-    """``lane``'s taper rules by source kind, in one query. Empty means no taper."""
-    return {
-        kind: TaperRule(ratio=ratio, floor=floor)
-        for kind, ratio, floor in ModifierTaper.objects.filter(lane=lane).values_list(
+    """``lane``'s taper rules by source kind, cached until written. Empty means no taper."""
+    rows = cached_table_rows(
+        ModifierTaper,
+        lane,
+        lambda: ModifierTaper.objects.filter(lane=lane).values_list(
             "source_kind", "ratio", "floor"
-        )
-    }
+        ),
+    )
+    return {kind: TaperRule(ratio=ratio, floor=floor) for kind, ratio, floor in rows}
 
 
 def load_baselines(lane: str = ModifierLane.CHECK) -> BaselineTable:
-    """Load ``lane``'s ``ModifierLevelBaseline`` rows in one query."""
-    rows = list(
-        ModifierLevelBaseline.objects.filter(lane=lane)
-        .order_by("level")
-        .values_list("level", "baseline")
+    """``lane``'s ``ModifierLevelBaseline`` rows, cached until written."""
+    rows = cached_table_rows(
+        ModifierLevelBaseline,
+        lane,
+        lambda: (
+            ModifierLevelBaseline.objects.filter(lane=lane)
+            .order_by("level")
+            .values_list("level", "baseline")
+        ),
     )
     return BaselineTable(
         lane=lane,
@@ -195,13 +210,18 @@ def load_baselines(lane: str = ModifierLane.CHECK) -> BaselineTable:
 
 
 def load_tier_table() -> TierTable:
-    """Load every ``LevelTier`` row in one query."""
+    """Every ``LevelTier`` row, cached until written."""
+    rows = cached_table_rows(
+        LevelTier,
+        None,
+        lambda: LevelTier.objects.order_by("start_level").values_list(
+            "start_level", "bonus_points"
+        ),
+    )
     starts: list[int] = []
     totals: list[int] = []
     running = 0
-    for start_level, bonus_points in LevelTier.objects.order_by("start_level").values_list(
-        "start_level", "bonus_points"
-    ):
+    for start_level, bonus_points in rows:
         running += bonus_points
         starts.append(start_level)
         totals.append(running)

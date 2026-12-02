@@ -48,7 +48,7 @@ from world.areas.positioning.services import (
     raise_rampart,
 )
 from world.checks.services import perform_check
-from world.checks.test_helpers import force_check_outcome
+from world.checks.test_helpers import force_check_outcome, make_check_result
 from world.combat.clash import run_clash_round
 from world.combat.constants import ParticipantStatus, TargetingMode, TargetSelection
 from world.combat.factories import (
@@ -103,12 +103,12 @@ GATED = f"Crossing that requires getting past {CONJURED_BARRIER_CHALLENGE_NAME}.
 
 def _full_swing(*args: object, **kwargs: object) -> MagicMock:
     """A defence roll at success level 0, which takes the swing at full strength."""
-    return MagicMock(success_level=0, outcome=None)
+    return make_check_result(0)
 
 
 def _clean_cast(*args: object, **kwargs: object) -> MagicMock:
     """An offence roll at success level 2, which lands the Barricade."""
-    return MagicMock(success_level=2, outcome=None)
+    return make_check_result(2)
 
 
 class _TheYard(JourneyCase):

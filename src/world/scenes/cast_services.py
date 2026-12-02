@@ -810,7 +810,7 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
         power_ledger=power_ledger,
         technique_name=resolved_name,
     )
-    request.result_interaction = pose
+    request.result_interaction = pose.stored
     request.save(update_fields=["result_interaction"])
     # #3771: after the pose, which was registered to go out on commit first.
     tell_deferred_place_resists(character, result.technique_result)
@@ -832,7 +832,7 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
         ledger=power_ledger,
         parts=result.technique_result.power_parts if result.technique_result else (),
     )
-    request.action_interaction = action_interaction
+    request.action_interaction = action_interaction.stored
     request.save(update_fields=["action_interaction"])
 
     # #2646: an out-of-combat PERCEPTION-tagged cast by a ground-preparing role

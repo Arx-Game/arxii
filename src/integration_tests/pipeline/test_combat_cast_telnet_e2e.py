@@ -23,7 +23,7 @@ so no @tag("postgres") is required.
 from __future__ import annotations
 
 from decimal import Decimal
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from django.test import TestCase, tag
 from evennia.objects.models import ObjectDB
@@ -33,6 +33,7 @@ from commands.combat import CmdDeclareTechnique
 from commands.combat_maneuvers import CmdCombat
 from evennia_extensions.factories import ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import recordable_check_double
 from world.combat.constants import (
     ActionCategory,
     OpponentTier,
@@ -207,7 +208,7 @@ class CombatCastTelnetE2ETests(TestCase):
 
         # Step 3: resolve the round (patching perform_check to return SL=2).
         with patch("world.combat.services.perform_check") as mock_perform:
-            mock_perform.return_value = MagicMock(success_level=2, outcome=None)
+            mock_perform.return_value = recordable_check_double(success_level=2, outcome=None)
             resolve_round(self.encounter)
 
         # Step 4a: anima was spent (current < before).
@@ -424,7 +425,7 @@ class CombatCastTelnetE2ETests(TestCase):
         )
 
         with patch("world.combat.services.perform_check") as mock_perform:
-            mock_perform.return_value = MagicMock(success_level=2, outcome=None)
+            mock_perform.return_value = recordable_check_double(success_level=2, outcome=None)
             resolve_round(self.encounter)
 
         self.anima.refresh_from_db()
@@ -469,8 +470,8 @@ class CombatCastTelnetE2ETests(TestCase):
             patch("world.combat.services.perform_check") as mock_offense,
             patch("world.checks.services.perform_check") as mock_control,
         ):
-            mock_offense.return_value = MagicMock(success_level=2, outcome=None)
-            mock_control.return_value = MagicMock(success_level=2, outcome=None)
+            mock_offense.return_value = recordable_check_double(success_level=2, outcome=None)
+            mock_control.return_value = recordable_check_double(success_level=2, outcome=None)
             resolve_round(self.encounter)
 
         self.anima.refresh_from_db()
@@ -525,9 +526,9 @@ class CombatCastTelnetE2ETests(TestCase):
             patch("world.combat.services.perform_check") as mock_offense,
             patch("world.checks.services.perform_check") as mock_control,
         ):
-            mock_offense.return_value = MagicMock(success_level=2, outcome=None)
+            mock_offense.return_value = recordable_check_double(success_level=2, outcome=None)
             # A strong control roll: Berserk is chosen, not rolled into.
-            mock_control.return_value = MagicMock(success_level=3, outcome=None)
+            mock_control.return_value = recordable_check_double(success_level=3, outcome=None)
             resolve_round(self.encounter)
 
         self.assertTrue(
@@ -636,8 +637,8 @@ class CombatCastTelnetE2ETests(TestCase):
             patch("world.combat.services.perform_check") as mock_offense,
             patch("world.checks.services.perform_check") as mock_control,
         ):
-            mock_offense.return_value = MagicMock(success_level=2, outcome=None)
-            mock_control.return_value = MagicMock(success_level=1, outcome=None)
+            mock_offense.return_value = recordable_check_double(success_level=2, outcome=None)
+            mock_control.return_value = recordable_check_double(success_level=1, outcome=None)
             resolve_round(self.encounter)
 
         # The encounter left DECLARING after resolve_round. Open a fresh

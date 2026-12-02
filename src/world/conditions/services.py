@@ -309,6 +309,18 @@ def _not_suppressed_q() -> Q:
     )
 
 
+def _lazily_expired(instances: "Sequence[ConditionInstance]") -> list[ConditionInstance]:
+    """The in-game-time instances among ``instances`` whose expiry has passed (#2537)."""
+    now = timezone.now()
+    return [
+        inst
+        for inst in instances
+        if inst.expires_at is not None
+        and now >= inst.expires_at
+        and inst.condition.default_duration_type == DurationType.INGAME_TIME
+    ]
+
+
 def get_active_conditions(
     target: "ObjectDB",  # noqa: OBJECTDB_PARAM
     *,
@@ -363,14 +375,7 @@ def get_active_conditions(
     # can process the guaranteed-wake deadline (#2287).
     instances = list(qs)
     if instances:
-        now = timezone.now()
-        expired = [
-            inst
-            for inst in instances
-            if inst.expires_at is not None
-            and now >= inst.expires_at
-            and inst.condition.default_duration_type == DurationType.INGAME_TIME
-        ]
+        expired = _lazily_expired(instances)
         if expired:
             for inst in expired:
                 _teardown_removed_condition_instance(inst.target, inst)
@@ -1179,11 +1184,16 @@ def apply_condition(  # noqa: PLR0913
     source_technique: "Technique | None" = None,
     source_description: str = "",
     source_item: "ItemInstance | None" = None,
+    discovery_fallback: "ObjectDB | None" = None,  # noqa: OBJECTDB_PARAM
 ) -> ApplyConditionResult:
     """Apply a condition to a target, handling stacking and interactions.
 
     ``source_item`` is the worn item that gives the condition (#5074); only
     ``reconcile_worn_conditions`` passes it.
+
+    ``discovery_fallback`` is the character who receives a discoverable condition's
+    discovery when the target cannot earn achievements; it defaults to
+    ``source_character``.
 
     Thin wrapper around _apply_single — builds a single-item context
     and delegates. For applying multiple conditions, use bulk_apply_conditions.
@@ -1243,6 +1253,7 @@ def apply_condition(  # noqa: PLR0913
 
     if result.success and result.instance is not None:
         _notify_stories_condition_applied(target, result.instance)
+        _fire_condition_discovery(target, condition, discovery_fallback or source_character)
         _install_reactive_side_effects(target, condition, result.instance)
         _make_just_installed_triggers_live(target)
         _register_unseen_observer_if_concealing(target, condition)
@@ -1359,6 +1370,7 @@ def _bulk_apply_one(  # noqa: PLR0913
 
     if result.success and result.instance is not None:
         _notify_stories_condition_applied(app.target, result.instance)
+        _fire_condition_discovery(app.target, app.template, source_character)
         _install_reactive_side_effects(app.target, app.template, result.instance)
         _make_just_installed_triggers_live(app.target)
         _register_unseen_observer_if_concealing(app.target, app.template)
@@ -1712,6 +1724,45 @@ def _notify_stories_condition_applied(
     except CharacterSheet.DoesNotExist:
         return
     on_condition_applied(sheet, instance)
+
+
+def _fire_condition_discovery(
+    target: "ObjectDB",  # noqa: OBJECTDB_PARAM
+    template: ConditionTemplate,
+    fallback: "ObjectDB | None",  # noqa: OBJECTDB_PARAM
+) -> None:
+    """Fire the discovery ceremony for a discoverable condition that was just gained.
+
+    The target's sheet receives it when that sheet can earn achievements, else the
+    fallback character's sheet does, else no discovery is made.
+    """
+    if template.discovery_achievement_id is None:
+        return
+    from world.achievements.discovery import fire_first_discoveries  # noqa: PLC0415
+    from world.achievements.services import can_earn_achievements  # noqa: PLC0415
+
+    for character in (target, fallback):
+        sheet = _sheet_or_none(character)
+        if sheet is not None and can_earn_achievements(sheet):
+            fire_first_discoveries(
+                sheet,
+                [template],
+                first_body="{name} has been discovered for the first time.",
+                personal_body="You have discovered {name}.",
+            )
+            return
+
+
+def _sheet_or_none(character: "ObjectDB | None") -> "CharacterSheet | None":  # noqa: OBJECTDB_PARAM
+    """Return ``character``'s sheet, or None when it has none."""
+    from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
+
+    if character is None:
+        return None
+    try:
+        return character.sheet_data
+    except CharacterSheet.DoesNotExist:
+        return None
 
 
 def _notify_stories_condition_expired(
@@ -3299,6 +3350,7 @@ def tapered_condition_total(contributions: Sequence[ModifierContribution]) -> in
 def _check_modifier_for_target(
     target: "ObjectDB",  # noqa: OBJECTDB_PARAM
     check_type: CheckType,
+    active_instances: "Sequence[ConditionInstance] | None" = None,
 ) -> CheckModifierResult:
     """
     Get the total modifier for a check type from active conditions on *target*.
@@ -3315,15 +3367,18 @@ def _check_modifier_for_target(
     Args:
         target: The ObjectDB instance
         check_type: CheckType instance
+        active_instances: The target's active instances (``get_active_conditions``'
+            rows with ``condition`` and ``current_stage`` loaded) when the caller
+            already holds them. They are read again here when any has lapsed, so the
+            expiry removal still happens.
 
     Returns:
         CheckModifierResult with total and breakdown
     """
-    ctype = check_type
-
     result = CheckModifierResult(total_modifier=0, breakdown=[])
 
-    active_instances = get_active_conditions(target)
+    if active_instances is None or _lazily_expired(active_instances):
+        active_instances = get_active_conditions(target)
 
     # #4594: a sized instance (a technique buff with a resolved level) reads the value
     # table instead of its flat authored values. Loaded once, only when needed.
@@ -3336,17 +3391,7 @@ def _check_modifier_for_target(
     for instance in active_instances:
         if instance.condition_id in withheld:
             continue
-        # Get modifiers: condition-level OR stage-specific (if at a stage)
-        query = Q(condition=instance.condition)
-        if instance.current_stage:
-            query |= Q(stage=instance.current_stage)
-        modifiers = (
-            ConditionCheckModifier.objects.filter(query)
-            .filter(Q(check_type=ctype) | Q(check_category=ctype.category, check_type__isnull=True))
-            .select_related("check_category")
-        )
-
-        for mod in modifiers:
+        for mod in _instance_check_modifiers(instance, check_type):
             modifier_value = mod.modifier_value
             vow_part = 0
             priced = _priced_sized_modifier(instance, mod.modifier_value, value_table)
@@ -3371,9 +3416,35 @@ def _check_modifier_for_target(
     return result
 
 
+def _instance_check_modifiers(
+    instance: ConditionInstance, check_type: CheckType
+) -> "list[ConditionCheckModifier]":
+    """The rows of ``instance``'s condition and current stage that reach ``check_type``.
+
+    A row names the check type itself, or (with no check type) the check type's category.
+    Both lists are cached on their owners (``cached_check_modifiers``).
+    """
+    rows = list(instance.condition.cached_check_modifiers)
+    if instance.current_stage:
+        rows.extend(instance.current_stage.cached_check_modifiers)
+    return sorted(
+        (
+            row
+            for row in rows
+            if (
+                row.check_type_id == check_type.pk
+                if row.check_type_id is not None
+                else row.check_category_id == check_type.category_id
+            )
+        ),
+        key=lambda row: row.pk,
+    )
+
+
 def get_check_modifier(
     character_sheet: "CharacterSheet",
     check_type: CheckType,
+    active_instances: "Sequence[ConditionInstance] | None" = None,
 ) -> CheckModifierResult:
     """
     Get the total modifier for a check type from active conditions.
@@ -3381,11 +3452,13 @@ def get_check_modifier(
     Args:
         character_sheet: The CharacterSheet whose bearer's active conditions are read
         check_type: CheckType instance
+        active_instances: The bearer's active instances when the caller holds them
+            (see ``_check_modifier_for_target``).
 
     Returns:
         CheckModifierResult with total and breakdown
     """
-    return _check_modifier_for_target(character_sheet.character, check_type)
+    return _check_modifier_for_target(character_sheet.character, check_type, active_instances)
 
 
 def held_step_points(instance: ConditionInstance, tenths: int) -> int:
@@ -3484,6 +3557,7 @@ def opponent_condition_opposition(
 def condition_contributions(
     character_sheet: "CharacterSheet",
     check_type: CheckType,
+    active_instances: "Sequence[ConditionInstance] | None" = None,
 ) -> list[ModifierContribution]:
     """
     Adapt get_check_modifier's breakdown into a list of ModifierContribution.
@@ -3494,9 +3568,10 @@ def condition_contributions(
     when the instance is at a stage (e.g. "Paralytic Poison (Numbness)").
 
     This function does NOT reimplement get_check_modifier's logic — it
-    delegates entirely to that function and maps the result.
+    delegates entirely to that function and maps the result. ``active_instances`` is
+    passed through to it.
     """
-    result = get_check_modifier(character_sheet, check_type)
+    result = get_check_modifier(character_sheet, check_type, active_instances)
     contributions: list[ModifierContribution] = []
     for instance, modifier_value, vow_part in result.breakdown:
         label = instance.condition.name
@@ -4993,6 +5068,21 @@ def _place_break_free_result(instance: ConditionInstance) -> BreakFreeResult:
     )
 
 
+def rally_bonus_contributions(bonus: int) -> list[ModifierContribution]:
+    """The rows a pending rally bonus adds to a Break Free roll and to its card."""
+    from world.checks.constants import ModifierSourceKind  # noqa: PLC0415
+
+    if bonus <= 0:
+        return []
+    return [
+        ModifierContribution(
+            source_kind=ModifierSourceKind.EFFORT,
+            source_label="Rally bonus",
+            value=bonus,
+        )
+    ]
+
+
 def attempt_break_free(
     instance: ConditionInstance,
     *,
@@ -5071,14 +5161,7 @@ def attempt_break_free(
                 value=caller_total,
             )
         )
-    if rally_bonus > 0:
-        contributions.append(
-            ModifierContribution(
-                source_kind=ModifierSourceKind.EFFORT,
-                source_label="Rally bonus",
-                value=rally_bonus,
-            )
-        )
+    contributions.extend(rally_bonus_contributions(rally_bonus))
     result = perform_check_with_modifiers(
         instance.target,
         check_type,

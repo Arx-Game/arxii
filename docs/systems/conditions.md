@@ -66,6 +66,14 @@ from world.conditions.types import (
 target, since charm on an NPC alters a non-player's behavior). See ADR-0058 for the two-tier
 NPC disposition model.
 
+**Discovery (#5373, ADR-5373-C).** `ConditionTemplate` takes the `DiscoverableContent` mixin, so it has a
+nullable `discovery_achievement` (migration `0497`; null means the condition is not discoverable). An
+outcome that applies a condition whose discovery achievement has no discovery yet is shown as hidden on
+a check card and its wheel. When a character first gains the condition, `_fire_condition_discovery`
+(`world/conditions/services.py`) fires the discovery for the target's sheet when that sheet can earn
+achievements, else for the fallback character's sheet (the roller), else for nobody. See "One check
+display" in [checks.md](checks.md).
+
 **Allegiance fields (#4091, ADR-4091, amending ADR-0059).** `ConditionTemplate.sets_allegiance`
 (blank, or an `Allegiance` value other than `ENEMY`) names the effective allegiance a condition
 puts its bearer on while it holds; it is read by this field, never by the condition's name, so

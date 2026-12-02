@@ -11,8 +11,6 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from actions.base import Action
-from actions.constants import Pipeline
-from actions.models import ActionTemplate, ActionTemplateGate, ConsequencePool, ConsequencePoolEntry
 from evennia_extensions.factories import AccountFactory, ObjectDBFactory, RoomProfileFactory
 from flows.object_states.base_state import BaseState
 from flows.scene_data_manager import SceneDataManager
@@ -27,7 +25,6 @@ from world.magic.factories import (
     TechniqueCapabilityGrantFactory,
     TechniqueFactory,
 )
-from world.mechanics.constants import DifficultyIndicator
 from world.mechanics.factories import (
     ApplicationFactory,
     ChallengeApproachFactory,
@@ -194,7 +191,6 @@ class TargetMenuAPITests(TestCase):
                 "candidates",
                 "next_candidate_cursor",
                 "action",
-                "risk",
             }
             assert entry["kwargs"] == (
                 {"menu_target": entry["kwargs"]["menu_target"]}
@@ -506,7 +502,7 @@ class TargetMenuAPITests(TestCase):
         )
         use = self.entries(self.read(target=source))["use_item"]
         assert use["available"]
-        assert use["risk"] is None
+        assert use["action"] is None
         assert [(row["name"], row["required"]) for row in use["inputs"]] == [
             ("option_id", True),
             ("descriptor", False),
@@ -672,155 +668,81 @@ class TargetMenuAPITests(TestCase):
 
     def test_authored_association_tier_override_and_stale_capability(self):
         known, template, approach, tier, _ = self.authored_fixture()
-        with patch(
-            "world.mechanics.services._get_difficulty_indicator_for_check",
-            return_value=DifficultyIndicator.MODERATE,
-        ):
-            before = ChallengeInstance.objects.count()
-            payload = self.read("objects", self.obj)
-            rows = [row for row in payload["entries"] if row["group"] == "authored"]
-            assert len(rows) == 1
-            assert ChallengeInstance.objects.count() == before
-            entry = rows[0]
-            assert entry["ref"]["backend"] == "world_interaction"
-            assert entry["ref"]["target_object_id"] == self.obj.pk
-            assert entry["action"]["difficulty"] == "moderate"
-            assert entry["risk"]["known"]
-            assert entry["risk"]["character_loss_possible"]
-            assert all(
-                set(row) == {"stage", "tier", "character_loss"} for row in entry["risk"]["outcomes"]
-            )
-            assert "PRIVATE-MECHANICAL-DETAIL" not in json.dumps(payload)
-            assert "PRIVATE-LABEL" not in json.dumps(payload)
-            assert not any(
-                row["group"] == "authored" for row in self.read("exits", self.exit)["entries"]
-            )
-            assert not any(
-                row["group"] == "authored" for row in self.read("places", self.place)["entries"]
-            )
-            safe = ConsequenceFactory(outcome_tier=tier, character_loss=False)
-            ApproachConsequence.objects.create(approach=approach, consequence=safe)
-            assert not next(
-                row
-                for row in self.read("objects", self.obj)["entries"]
-                if row["group"] == "authored"
-            )["risk"]["character_loss_possible"]
-            other_loss = ConsequenceFactory(
-                outcome_tier=CheckOutcomeFactory(success_level=-2), character_loss=True
-            )
-            ChallengeTemplateConsequence.objects.create(
-                challenge_template=template, consequence=other_loss
-            )
-            assert next(
-                row
-                for row in self.read("objects", self.obj)["entries"]
-                if row["group"] == "authored"
-            )["risk"]["character_loss_possible"]
-            instance = ChallengeInstance.objects.create(
-                template=template,
-                location=self.room,
-                target_object=self.obj,
-                is_active=True,
-                is_revealed=True,
-            )
-            authored = next(
-                row
-                for row in self.read("objects", self.obj)["entries"]
-                if row["group"] == "authored"
-            )
-            assert authored["ref"]["backend"] == "challenge"
-            assert authored["ref"]["challenge_instance_id"] == instance.pk
-            instance.is_revealed = False
-            instance.save(update_fields=["is_revealed"])
-            assert not any(
-                row["ref"]["backend"] == "challenge"
-                for row in self.read("objects", self.obj)["entries"]
-            )
-            known.delete()
-            assert self.dispatch(entry).status_code == 400
+        before = ChallengeInstance.objects.count()
+        payload = self.read("objects", self.obj)
+        rows = [row for row in payload["entries"] if row["group"] == "authored"]
+        assert len(rows) == 1
+        assert ChallengeInstance.objects.count() == before
+        entry = rows[0]
+        assert entry["ref"]["backend"] == "world_interaction"
+        assert entry["ref"]["target_object_id"] == self.obj.pk
+        assert "risk" not in entry
+        assert entry["action"]["check_card"]["can_kill"]
+        assert "PRIVATE-MECHANICAL-DETAIL" not in json.dumps(payload)
+        assert not any(
+            row["group"] == "authored" for row in self.read("exits", self.exit)["entries"]
+        )
+        assert not any(
+            row["group"] == "authored" for row in self.read("places", self.place)["entries"]
+        )
+        safe = ConsequenceFactory(outcome_tier=tier, character_loss=False)
+        ApproachConsequence.objects.create(approach=approach, consequence=safe)
+        assert not next(
+            row for row in self.read("objects", self.obj)["entries"] if row["group"] == "authored"
+        )["action"]["check_card"]["can_kill"]
+        other_loss = ConsequenceFactory(
+            outcome_tier=CheckOutcomeFactory(success_level=-2), character_loss=True
+        )
+        ChallengeTemplateConsequence.objects.create(
+            challenge_template=template, consequence=other_loss
+        )
+        assert next(
+            row for row in self.read("objects", self.obj)["entries"] if row["group"] == "authored"
+        )["action"]["check_card"]["can_kill"]
+        instance = ChallengeInstance.objects.create(
+            template=template,
+            location=self.room,
+            target_object=self.obj,
+            is_active=True,
+            is_revealed=True,
+        )
+        authored = next(
+            row for row in self.read("objects", self.obj)["entries"] if row["group"] == "authored"
+        )
+        assert authored["ref"]["backend"] == "challenge"
+        assert authored["ref"]["challenge_instance_id"] == instance.pk
+        instance.is_revealed = False
+        instance.save(update_fields=["is_revealed"])
+        assert not any(
+            row["ref"]["backend"] == "challenge"
+            for row in self.read("objects", self.obj)["entries"]
+        )
+        known.delete()
+        assert self.dispatch(entry).status_code == 400
 
-    def test_authored_template_pools_null_target_and_unknown_risk(self):
+    def test_authored_entries_skip_a_null_target_and_keep_keys_distinct(self):
         from dataclasses import replace
 
-        from actions.services import get_effective_consequences
-        from actions.target_menu import _risk
         from world.mechanics.services import get_available_actions
 
-        _, _, approach, tier, death = self.authored_fixture()
-        pool = ConsequencePool.objects.create(name=f"Menu main {self.actor.pk}")
-        ConsequencePoolEntry.objects.create(
-            pool=pool, consequence=ConsequenceFactory(outcome_tier=tier, character_loss=False)
+        self.authored_fixture()
+        actual = next(
+            row
+            for row in get_available_actions(self.actor, self.room)
+            if row.target_object == self.obj
         )
-        template = ActionTemplate.objects.create(
-            name=f"Menu template {self.actor.pk}",
-            check_type=approach.check_type,
-            consequence_pool=pool,
-            pipeline=Pipeline.SINGLE,
-        )
-        approach.action_template = template
-        approach.save(update_fields=["action_template"])
+        null = replace(actual, target_object=None, challenge_instance_id=999991)
         with patch(
-            "world.mechanics.services._get_difficulty_indicator_for_check",
-            return_value=DifficultyIndicator.MODERATE,
+            "actions.target_menu.get_available_actions",
+            return_value=[null, actual, actual],
         ):
-            row = next(
+            rows = [
                 row
                 for row in self.read("objects", self.obj)["entries"]
                 if row["group"] == "authored"
-            )
-            assert row["risk"]["known"]
-            assert not row["risk"]["character_loss_possible"]
-            gate_pool = ConsequencePool.objects.create(name=f"Menu gate {self.actor.pk}")
-            ConsequencePoolEntry.objects.create(pool=gate_pool, consequence=death)
-            ActionTemplateGate.objects.create(
-                action_template=template,
-                check_type=approach.check_type,
-                consequence_pool=gate_pool,
-                gate_role="activation",
-                step_order=-1,
-            )
-            template.pipeline = Pipeline.GATED
-            template.save(update_fields=["pipeline"])
-            row = next(
-                row
-                for row in self.read("objects", self.obj)["entries"]
-                if row["group"] == "authored"
-            )
-            assert row["risk"]["character_loss_possible"]
-            assert {outcome["stage"] for outcome in row["risk"]["outcomes"]} == {
-                "main",
-                "gate:activation",
-            }
-            actual = next(
-                row
-                for row in get_available_actions(self.actor, self.room)
-                if row.target_object == self.obj
-            )
-            null = replace(actual, target_object=None, challenge_instance_id=999991)
-            with (
-                patch(
-                    "actions.target_menu.get_available_actions",
-                    return_value=[null, actual, actual],
-                ),
-                patch(
-                    "actions.target_menu.get_effective_consequences",
-                    wraps=get_effective_consequences,
-                ) as effective_pool_reads,
-            ):
-                rows = [
-                    row
-                    for row in self.read("objects", self.obj)["entries"]
-                    if row["group"] == "authored"
-                ]
-            assert len(rows) == 2
-            assert effective_pool_reads.call_count == 2
-            assert rows[0]["key"] != rows[1]["key"]
-            actual.resolved_challenge_approach = None
-            assert _risk(actual) == {
-                "known": False,
-                "character_loss_possible": None,
-                "outcomes": [],
-            }
+            ]
+        assert len(rows) == 2
+        assert rows[0]["key"] != rows[1]["key"]
 
     def test_account_throttle_headers_retry_after_and_recomposition(self):
         from actions.target_menu import build_target_menu
@@ -948,28 +870,22 @@ class TargetMenuAPITests(TestCase):
             property=lit,
             property_value=1,
         )
-        with patch(
-            "world.mechanics.services._get_difficulty_indicator_for_check",
-            return_value=DifficultyIndicator.MODERATE,
-        ):
-            entry = next(
-                row
-                for row in self.read("objects", self.obj)["entries"]
-                if row["group"] == "authored"
-            )
-            check = CheckResult(
-                check_type=approach.check_type,
-                outcome=success,
-                chart=None,
-                roller_rank=None,
-                target_rank=None,
-                rank_difference=0,
-                trait_points=0,
-                aspect_bonus=0,
-                total_points=0,
-            )
-            with patch("world.mechanics.challenge_resolution.perform_check", return_value=check):
-                response = self.dispatch(entry)
+        entry = next(
+            row for row in self.read("objects", self.obj)["entries"] if row["group"] == "authored"
+        )
+        check = CheckResult(
+            check_type=approach.check_type,
+            outcome=success,
+            chart=None,
+            roller_rank=None,
+            target_rank=None,
+            rank_difference=0,
+            trait_points=0,
+            aspect_bonus=0,
+            total_points=0,
+        )
+        with patch("world.mechanics.challenge_resolution.perform_check", return_value=check):
+            response = self.dispatch(entry)
         assert response.status_code == 200, response.data
         assert ObjectProperty.objects.filter(object=self.obj, property=lit).exists()
         assert ChallengeInstance.objects.filter(target_object=self.obj).exists()

@@ -26,6 +26,13 @@ Modern React application with TypeScript, Vite, and Tailwind CSS powering the Ar
   ABOVE `BrowserRouter`, the route-level one in `App.tsx` inside it. A fallback rendered
   by the root boundary may consume nothing mounted below it (no `useNavigate`, no app
   context); "Go home" there is `window.location.assign('/')` (#4195)
+- **A screen that shows a check uses the components in `frontend/src/checks/`** (`CheckCard`
+  before the roll, `CheckLine` and `CheckWheel` after it, `CheckModifiers` for the roller's own
+  list). It knows a roll is the viewer's own by its `roller_persona_id`
+  (`useViewerPersonaIds` and `isOwnRoll`), never by a character sheet id. It writes no difficulty
+  text, modifier list or wheel of its own (#5373, ADR-5373-A). Those components take their colours from the theme tokens (`bg-card`, `border-border`,
+  `text-muted-foreground`) and give every status colour a `dark:` variant, so a button placed inside
+  a card reads in the light theme too; a fixed dark surface makes it unreadable there.
 
 ### Copy
 

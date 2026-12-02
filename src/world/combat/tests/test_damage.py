@@ -618,7 +618,13 @@ class NpcActionInteractionLazyCreationTests(SeededLevelLadderMixin, TestCase):
         )
 
         # The ConsequenceOutcome must reference that interaction.
-        outcomes = list(ConsequenceOutcome.objects.filter(character=participant.character_sheet))
+        # The PC's own cast is recorded too (it has no pool); the tier's roll is the one
+        # drawn from the knockout pool.
+        outcomes = list(
+            ConsequenceOutcome.objects.filter(
+                character=participant.character_sheet, pool__isnull=False
+            )
+        )
         self.assertEqual(len(outcomes), 1, "Exactly one ConsequenceOutcome should be recorded")
         npc_action_interaction = self._npc_action_interactions().order_by("-timestamp").first()
         self.assertIsNotNone(npc_action_interaction)

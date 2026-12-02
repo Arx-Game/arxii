@@ -88,18 +88,18 @@ class SoulfrayStageSummary:
 
 @dataclass(frozen=True)
 class SoulfrayReveal:
-    """The #924 outcome wheel for one Soulfray stage draw (#4089).
+    """The outcome wheel for one Soulfray stage draw (#4089).
 
-    ``faces`` is the drawn tier as authored, UNFILTERED: a row a modifier removed
-    from the draw (a Can kill row on a non-lethal cast) is still a face, so the
-    wheel spins past it and the player never learns it was removed. ``selected``
-    is always a face the filtered draw actually picked.
+    ``check_result`` is the resilience roll with its resolved success level. ``rows`` is
+    the stage pool's rows and ``selected`` is the row the draw selected. ``hidden_ids``
+    holds the ids of the rows whose condition has not been discovered yet.
     """
 
     title: str
-    stage_label: str
-    faces: tuple[Consequence, ...]
-    selected: Consequence
+    check_result: CheckResult
+    rows: tuple[WeightedConsequence, ...]
+    selected: WeightedConsequence | Consequence
+    hidden_ids: frozenset[int]
 
 
 @dataclass

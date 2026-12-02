@@ -20,7 +20,7 @@ on this path, so no @tag("postgres") is required.
 from __future__ import annotations
 
 from decimal import Decimal
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from django.test import TestCase
 from evennia.objects.models import ObjectDB
@@ -29,6 +29,7 @@ from evennia.utils.idmapper import models as idmapper_models
 from commands.combat import CmdClashCommit
 from evennia_extensions.factories import ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import make_check_result
 from world.combat.constants import (
     ActionCategory,
     ClashStatus,
@@ -249,9 +250,7 @@ class CombatClashTelnetE2ETests(TestCase):
         # Resolve the round — mock perform_check at the source module to return
         # a real CheckOutcome so aggregate_clash_round can assign it to the
         # ClashContribution.check_outcome FK (which requires a CheckOutcome instance).
-        mock_check_result = MagicMock()
-        mock_check_result.success_level = 2
-        mock_check_result.outcome = self.check_outcome
+        mock_check_result = make_check_result(2, outcome=self.check_outcome)
         with patch("world.checks.services.perform_check", return_value=mock_check_result):
             resolve_round(self.encounter)
 

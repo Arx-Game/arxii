@@ -1,15 +1,13 @@
 """Tests for ConsequenceOutcome read API endpoint.
 
 Covers:
-- Roulette recomputed on read from pool + selected_consequence
-- Modifier breakdown rows included
+- Modifier rows included as size words
 - Pagination present
 - Filtering by character_id
 - Queryset scoped to the requesting user's own characters; non-owner gets
   an empty list, staff bypass returns all rows
 - List endpoint query count does NOT scale with the number of
   ConsequenceOutcome rows (prefetch cache is hit, not bypassed)
-- Roulette reconstructed from authored consequence links when pool is None
 """
 
 from __future__ import annotations
@@ -25,16 +23,8 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.constants import ModifierSourceKind
 from world.checks.factories import CheckTypeFactory, ConsequenceFactory
 from world.checks.outcome_models import ConsequenceOutcome, ConsequenceOutcomeModifier
-from world.checks.serializers import ConsequenceOutcomeSerializer
 from world.combat.factories import CombatEncounterFactory
-from world.mechanics.factories import (
-    ApproachConsequenceFactory,
-    ChallengeApproachFactory,
-    ChallengeInstanceFactory,
-    ChallengeTemplateConsequenceFactory,
-    ChallengeTemplateFactory,
-)
-from world.mechanics.models import CharacterChallengeRecord
+from world.roster.factories import RosterTenureFactory
 from world.scenes.factories import InteractionFactory, SceneFactory, SceneParticipationFactory
 
 
@@ -86,6 +76,11 @@ class ConsequenceOutcomeAPISetupMixin:
         # Owner account — character's db_account links the sheet to this user.
         cls.owner_account = _make_user()
         cls.sheet = _character_with_account(cls.owner_account)
+        # The roll detail is the roster player's, not just the puppeting account's.
+        RosterTenureFactory(
+            roster_entry__character_sheet__character=cls.sheet.character,
+            player_data__account=cls.owner_account,
+        )
 
         # Create the outcome — consequence_b was selected
         cls.outcome = ConsequenceOutcome.objects.create(
@@ -131,50 +126,17 @@ class ConsequenceOutcomeAPIReadTest(ConsequenceOutcomeAPISetupMixin, TestCase):
         self.assertIn("results", data)
         self.assertGreaterEqual(data["count"], 1)
 
-    def test_outcome_display_recomputed_from_pool(self) -> None:
-        """outcome_display is a list of {label, tier_name, weight, is_selected} items."""
-        response = self.client.get("/api/checks/consequence-outcomes/")
-        self.assertEqual(response.status_code, 200)
-        results = response.json()["results"]
-        self.assertEqual(len(results), 1)
-
-        row = results[0]
-        display = row["outcome_display"]
-        # Pool has two consequences → two display items
-        self.assertEqual(len(display), 2)
-
-        # Verify required fields exist on each display item
-        for item in display:
-            self.assertIn("label", item)
-            self.assertIn("tier_name", item)
-            self.assertIn("weight", item)
-            self.assertIn("is_selected", item)
-
-        # Exactly one is_selected=True
-        selected = [d for d in display if d["is_selected"]]
-        self.assertEqual(len(selected), 1)
-        self.assertEqual(selected[0]["label"], "Knockback")
-
     def test_modifiers_breakdown_included(self) -> None:
-        """modifiers list carries the non-staff-visible snapshotted rows."""
+        """modifiers list carries the roller-visible snapshotted rows as size words."""
         response = self.client.get("/api/checks/consequence-outcomes/")
         row = response.json()["results"][0]
         modifiers = row["modifiers"]
         self.assertEqual(len(modifiers), 1)
-        self.assertEqual(modifiers[0]["source_kind"], ModifierSourceKind.CONDITION.value)
-        for mod in modifiers:
-            self.assertIn("source_kind", mod)
-            self.assertIn("source_label", mod)
-            self.assertIn("value", mod)
+        self.assertEqual(modifiers[0]["label"], "Inspired")
+        self.assertEqual(set(modifiers[0]), {"label", "size", "direction"})
 
-    def test_modifier_total_matches_visible_rows(self) -> None:
-        """modifier_total equals the sum of the rows the requester can see."""
-        response = self.client.get("/api/checks/consequence-outcomes/")
-        row = response.json()["results"][0]
-        self.assertEqual(row["modifier_total"], 1)
-
-    def test_staff_sees_all_modifier_rows_and_full_total(self) -> None:
-        """Staff reads include every snapshotted row and the stored total."""
+    def test_staff_sees_all_modifier_rows(self) -> None:
+        """Staff reads include every snapshotted row."""
         staff = AccountFactory()
         staff.is_staff = True
         staff.save()
@@ -183,7 +145,6 @@ class ConsequenceOutcomeAPIReadTest(ConsequenceOutcomeAPISetupMixin, TestCase):
         response = client.get("/api/checks/consequence-outcomes/")
         row = response.json()["results"][0]
         self.assertEqual(len(row["modifiers"]), 2)
-        self.assertEqual(row["modifier_total"], 3)
 
     def test_summary_and_character_present(self) -> None:
         """summary and character fields present."""
@@ -213,7 +174,7 @@ class ConsequenceOutcomeAPIReadTest(ConsequenceOutcomeAPISetupMixin, TestCase):
         """GET /api/checks/consequence-outcomes/<pk>/ returns the detail row."""
         response = self.client.get(f"/api/checks/consequence-outcomes/{self.outcome.pk}/")
         self.assertEqual(response.status_code, 200)
-        self.assertIn("outcome_display", response.json())
+        self.assertIn("check_name", response.json())
 
     def test_filter_by_character(self) -> None:
         """Filtering by character_id returns only matching rows."""
@@ -318,7 +279,10 @@ class ConsequenceOutcomeQueryCountTest(ConsequenceOutcomeAPISetupMixin, TestCase
         With 3 ConsequenceOutcome rows and properly prefetched relations,
         the total query count should be a small constant (auth + pagination +
         main queryset + prefetches), not 3 × N per-row queries.  We assert
-        fewer than 15 queries — far below the naive 3-per-row ceiling.
+        fewer than 25 queries (the roller's modifier lines add the value table and the
+        roller's level once for the page, and naming each roller's face adds the rows'
+        Interactions, their targets and one persona read once for the page) — far below the
+        naive per-row ceiling.
         """
         client = APIClient()
         client.force_authenticate(user=self.owner_account)
@@ -331,95 +295,15 @@ class ConsequenceOutcomeQueryCountTest(ConsequenceOutcomeAPISetupMixin, TestCase
 
         query_count = len(ctx.captured_queries)
         # 3 rows × naive-3-queries-per-row = 9 queries minimum for the N+1 case.
-        # With prefetch the constant overhead is well under 15.
+        # With prefetch the constant overhead is under 25.
         self.assertLess(
             query_count,
-            15,
+            25,
             msg=(
-                f"Expected <15 queries for 3 outcomes (prefetch should be active), "
+                f"Expected <25 queries for 3 outcomes (prefetch should be active), "
                 f"got {query_count}. Prefetch cache may not be hit."
             ),
         )
-
-
-class ConsequenceOutcomePoollessDisplayTest(TestCase):
-    """Serializer reconstructs roulette display from authored links when pool is None.
-
-    Covers the branch in get_outcome_display() for ConsequenceOutcome rows
-    written by resolve_challenge (pool=None, challenge_record set).
-    """
-
-    def setUp(self) -> None:
-        from world.traits.factories import CheckOutcomeFactory
-
-        self.owner_account = AccountFactory()
-        char = CharacterFactory()
-        char.db_account = self.owner_account
-        char.save()
-        self.sheet = CharacterSheetFactory(character=char)
-
-        self.check_type = CheckTypeFactory()
-        self.outcome_tier = CheckOutcomeFactory(name="Partial Success")
-
-        # Two consequences: one template-level, one approach-level.
-        self.template_consequence = ConsequenceFactory(
-            label="Template Wound",
-            outcome_tier=self.outcome_tier,
-            weight=4,
-        )
-        self.approach_consequence = ConsequenceFactory(
-            label="Approach Stumble",
-            outcome_tier=self.outcome_tier,
-            weight=6,
-        )
-
-        # Wire up the challenge hierarchy
-        self.template = ChallengeTemplateFactory()
-        self.approach = ChallengeApproachFactory(
-            challenge_template=self.template,
-            check_type=self.check_type,
-        )
-        ChallengeTemplateConsequenceFactory(
-            challenge_template=self.template,
-            consequence=self.template_consequence,
-        )
-        ApproachConsequenceFactory(
-            approach=self.approach,
-            consequence=self.approach_consequence,
-        )
-
-        self.challenge_instance = ChallengeInstanceFactory(template=self.template)
-
-        self.challenge_record = CharacterChallengeRecord.objects.create(
-            character=char.sheet_data,
-            challenge_instance=self.challenge_instance,
-            approach=self.approach,
-            consequence=self.approach_consequence,
-        )
-
-        # pool=None — the resolution did not use a ConsequencePool
-        self.pool_less_outcome = ConsequenceOutcome.objects.create(
-            character=self.sheet,
-            check_type=self.check_type,
-            pool=None,
-            selected_consequence=self.approach_consequence,
-            modifier_total=0,
-            summary="Poolless test",
-            challenge_record=self.challenge_record,
-        )
-
-    def test_outcome_display_reconstructed_when_pool_is_none(self) -> None:
-        """Serializer builds outcome_display from authored links, not from pool."""
-        data = ConsequenceOutcomeSerializer(self.pool_less_outcome).data
-        self.assertGreater(len(data["outcome_display"]), 0)
-        selected = [row for row in data["outcome_display"] if row["is_selected"]]
-        self.assertEqual(len(selected), 1)
-        self.assertEqual(selected[0]["label"], "Approach Stumble")
-        # The display is the UNION of approach- and template-level links — assert
-        # the template consequence is present too, so a regression that drops the
-        # template side would fail here rather than pass silently.
-        labels = {row["label"] for row in data["outcome_display"]}
-        self.assertIn("Template Wound", labels)
 
 
 class ConsequenceOutcomeSceneVisibilityTest(ConsequenceOutcomeAPISetupMixin, TestCase):
@@ -531,33 +415,3 @@ class ConsequenceOutcomeEncounterFilterTest(ConsequenceOutcomeAPISetupMixin, Tes
         response = self.client.get("/api/checks/consequence-outcomes/?encounter=999999")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["count"], 0)
-
-
-class ConsequenceOutcomeNoRouletteTest(ConsequenceOutcomeAPISetupMixin, TestCase):
-    """A roll with no pool and no challenge (a Strike roll, #4858) shows no roulette."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        cls.bare_roll = ConsequenceOutcome.objects.create(
-            character=cls.sheet,
-            check_type=cls.check_type,
-            pool=None,
-            selected_consequence=None,
-            summary="Hit, good",
-            combat_interaction=cls.interaction,
-            combat_interaction_timestamp=cls.interaction.timestamp,
-        )
-
-    def test_outcome_display_is_empty_not_the_unknown_placeholder(self) -> None:
-        client = APIClient()
-        client.force_authenticate(user=self.owner_account)
-
-        response = client.get(f"/api/checks/consequence-outcomes/{self.bare_roll.pk}/")
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["outcome_display"], [])
-
-    def test_a_pooled_outcome_still_shows_its_roulette(self) -> None:
-        display = ConsequenceOutcomeSerializer(self.outcome).data["outcome_display"]
-        self.assertEqual({row["label"] for row in display}, {"Minor Wound", "Knockback"})

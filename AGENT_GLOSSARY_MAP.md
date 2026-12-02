@@ -53,7 +53,7 @@ term is chosen and the rest are listed under `_Avoid_`.
   Backfire, Lesser answer, Intervention pool, Owed favor, Minimum wait
 - [ceremonies](src/world/ceremonies/AGENT_GLOSSARY.md)
 - [estates](src/world/estates/AGENT_GLOSSARY.md)
-- [checks](src/world/checks/AGENT_GLOSSARY.md) - also holds Favor as a modifier source (#4333); band position, the slide and own standing (#4601; the hopeless pin was removed by #4723); and modifier level, size, value table, level baseline, taper and lane (#4594), and size fraction, level width, level tier and tier bonus (#5093), with worn items' level from quality (#4628) and distinctions' from their holder (#4638); the stat lane (#4726); niche and botch immunity (#4386)
+- [checks](src/world/checks/AGENT_GLOSSARY.md) - also holds Favor as a modifier source (#4333); band position, the slide and own standing (#4601; the hopeless pin was removed by #4723); and modifier level, size, value table, level baseline, taper and lane (#4594), and size fraction, level width, level tier and tier bonus (#5093), with worn items' level from quality (#4628) and distinctions' from their holder (#4638); the stat lane (#4726); niche and botch immunity (#4386); and check card, difficulty word and rank gap (#5373)
 - [mechanics](src/world/mechanics/AGENT_GLOSSARY.md) - also holds the favor categories and
   `ModifierTarget.target_being` (#4333), and maneuver effects and effect kinds (#4783), and
   Application (way of moving, dodges), movement source, strength and reach band (#5066), and the botch_immunity
@@ -298,6 +298,14 @@ per-opponent level axis (distinct from tier) has its full entry in [combat
 AGENT_GLOSSARY](src/world/combat/AGENT_GLOSSARY.md). `rank_difference = roller_rank -
 target_rank`, positive favors the roller (ADR-0165). _Avoid_: difficulty class, DC,
 pass/fail.
+
+**Check card / Difficulty word / Rank gap** (#5373, ADR-5373-A):
+A **check card** is what a screen shows about a check before it is rolled; its **difficulty word**
+is the name of the result chart the check is read on (Trivial to Impossible), shown with the
+**rank gap**, the whole number of ranks between the roller and the difficulty (`Hard (-1)`). A
+difficulty is never shown as a number of points. See [checks
+AGENT_GLOSSARY](src/world/checks/AGENT_GLOSSARY.md). _Avoid_: difficulty number, DC, grade,
+difficulty indicator.
 
 **Extra trait term** (#4450, ADR-4450):
 A trait and weight a caller adds to one roll on top of its **CheckType**, scored like an extra

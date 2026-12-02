@@ -11,6 +11,8 @@ import { markMatches, useFeedFind } from '../feedFind';
 import { Button } from '@/components/ui/button';
 import { requestSettleAura } from '@/magic/settleAuraRequest';
 import { placeHintTone } from '@/magic/placeHintTone';
+import { useResultHeld } from '@/checks/wheelHold';
+import type { ReactNode } from 'react';
 
 interface FeedNoteBlockProps {
   note: FeedNote;
@@ -58,7 +60,7 @@ export function FeedNoteBlock({ note, allKeys }: FeedNoteBlockProps) {
   });
   // Any block minimizes or dismisses, per viewer (#3856 PR 2); the stub names
   // the kind and the time, the way a pose's stub names its author.
-  return (
+  const block = (
     <FeedBlockFrame
       itemKey={feedItemKey('note', note.id)}
       stub={`${note.channel?.name ?? KIND_LABELS[note.kind]} · ${time}`}
@@ -67,6 +69,17 @@ export function FeedNoteBlock({ note, allKeys }: FeedNoteBlockProps) {
       <FeedNoteBody note={note} time={time} />
     </FeedBlockFrame>
   );
+  // A line that names a roll's result is not shown while the wheel that decides it is open.
+  return note.rollResult ? (
+    <RollResultGate timestamp={note.timestamp}>{block}</RollResultGate>
+  ) : (
+    block
+  );
+}
+
+function RollResultGate({ timestamp, children }: { timestamp: string; children: ReactNode }) {
+  const held = useResultHeld(timestamp);
+  return held ? null : <>{children}</>;
 }
 
 function ChannelLine({ note, time }: { note: FeedNote; time: string }) {

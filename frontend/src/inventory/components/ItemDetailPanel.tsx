@@ -39,6 +39,7 @@ import {
 import { Separator } from '@/components/ui/separator';
 import { cn } from '@/lib/utils';
 import { markdownProse } from '@/lib/markdownProse';
+import { CheckLine } from '@/checks/CheckLine';
 import { useFacets } from '@/character-creation/queries';
 import type { ContainerAccessPolicy, ItemInstance, UseItemResult } from '../types';
 import { useItemFacets, useQualityTiers, useRemoveItemFacet } from '../hooks/useItemFacets';
@@ -403,6 +404,15 @@ function ItemContent({
           className="mx-4 mb-2 rounded-md border bg-muted/40 p-3 text-sm text-foreground"
         >
           {renderUseOutcome(useResult)}
+          {useResult.check_line ? (
+            <div className="mb-2">
+              <CheckLine
+                line={useResult.check_line}
+                who={useResult.check_line.roller_name || 'You'}
+                isMine={false}
+              />
+            </div>
+          ) : null}
           {useResult.applied_effect_count > 0 && (
             <span className="ml-1 text-muted-foreground">
               {useResult.applied_effect_count} effect(s) applied.

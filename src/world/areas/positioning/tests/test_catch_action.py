@@ -43,6 +43,7 @@ from world.areas.positioning.plummet import (
 )
 from world.areas.positioning.plummet_content import ensure_fall_content
 from world.areas.positioning.services import force_move_to_position, position_of
+from world.checks.factories import CheckTypeFactory
 from world.checks.types import CheckResult
 from world.conditions.models import CapabilityType
 from world.conditions.services import apply_condition, get_active_conditions
@@ -69,9 +70,8 @@ class CatchActionTests(TestCase):
         ensure_fall_content()
 
         # Seed the check-resolution pipeline (ResultCharts + success outcomes for
-        # rank diffs -2..2). Without it, ``_get_difficulty_indicator_for_check`` finds
-        # no chart for the catch's Reflexes roll → IMPOSSIBLE, and the catch approach
-        # is dropped from ``get_available_actions`` (the gate that surfaces it).
+        # rank diffs -2..2). Without it, no chart is found for the catch's Reflexes roll and
+        # the catch approach's card has no word.
         CheckSystemSetupFactory.create()
         ResultChart.clear_cache()
 
@@ -241,7 +241,7 @@ class CatchActionTests(TestCase):
     def test_dispatch_catch_success_ends_plummet(self, mock_check) -> None:
         success = CheckOutcomeFactory(name="DispatchSuccess", success_level=2)
         mock_check.return_value = CheckResult(
-            check_type=None,
+            check_type=CheckTypeFactory(),
             outcome=success,
             chart=None,
             roller_rank=None,
@@ -266,7 +266,7 @@ class CatchActionTests(TestCase):
     def test_dispatch_catch_failure_lets_plummet_continue(self, mock_check) -> None:
         failure = CheckOutcomeFactory(name="DispatchFailure", success_level=-2)
         mock_check.return_value = CheckResult(
-            check_type=None,
+            check_type=CheckTypeFactory(),
             outcome=failure,
             chart=None,
             roller_rank=None,

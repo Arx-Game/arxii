@@ -1036,6 +1036,7 @@ def run_crafting_recipe(  # noqa: PLR0913
         for r in rows
     ]
     pending = select_consequence_from_result(crafter_character, check_result, weighted)
+    check_result = pending.check_result
     selected = pending.selected_consequence
     row_for_selected = rows_by_id.get(selected.pk)
     consumption = (

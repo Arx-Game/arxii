@@ -1737,11 +1737,11 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * @description Read-only GM staging catalog of reusable unit stat blocks (#2010).
+     * @description List a page of templates, reading each one's properties from one query.
      *
-     *     JUNIOR-trust GMs (or staff) browse this catalog rather than authoring
-     *     strength/morale/property/capability values from scratch when staging a
-     *     Battle; see ``world.battles.models.BattleUnitTemplate``.
+     *     Properties are identity-mapped rows that templates share, so a ``Prefetch`` of
+     *     them would hand one row's prefetch bookkeeping to every template that lists it.
+     *     The through rows are read once for the page instead and handed to the serializer.
      */
     get: operations['battles_unit_templates_list'];
     put?: never;
@@ -5782,6 +5782,52 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/checks/call-preview/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * @description A called check as each named roller will see it, for the GM's picker (#5373).
+     *
+     *     GM or staff only, as ``CallForCheckAction`` and the GM catalog are. The query serializer
+     *     ``CheckCallPreviewQuerySerializer`` then asks that the requester run the named scene, or be
+     *     staff. It writes nothing and rolls nothing.
+     */
+    get: operations['checks_call_preview_retrieve'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/checks/card/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * @description A catalog check at a GM word, as one of the requester's own characters would roll it
+     *     (#5373).
+     *
+     *     The query is validated by ``CheckCardQuerySerializer``, which holds ``character_id`` to the
+     *     characters the requester plays. It writes nothing and rolls nothing.
+     */
+    get: operations['checks_card_retrieve'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/checks/check-call-targets/': {
     parameters: {
       query?: never;
@@ -5902,17 +5948,18 @@ export interface paths {
     /**
      * @description Read-only endpoint for ConsequenceOutcome records.
      *
-     *     Returns the roulette display recomputed on every read — from the persisted
-     *     pool + selected_consequence, or, when pool is None (#865), reconstructed from
-     *     the authored approach/template consequence links.
+     *     Each row carries the check line (check, difficulty word, rank gap and result) and,
+     *     for the roller and staff, the roll's modifiers as size words.
      *
      *     Queryset scoping:
      *     - Staff users see all outcomes.
      *     - Non-staff users see outcomes for characters they own
      *       (chain: ConsequenceOutcome.character → CharacterSheet.character →
      *       ObjectDB.db_account == request.user), AND outcomes whose scene they
-     *       participate in (#866) — reached via combat_interaction.scene or
-     *       challenge_record.challenge_instance.situation_instance.scene.
+     *       participate in (#866) — reached via combat_interaction.scene,
+     *       challenge_record.challenge_instance.situation_instance.scene, or an
+     *       action_interaction in a scene they participate in that they can read in the
+     *       Interaction feed (``Interaction.objects.readable_by``).
      *
      *     Write operations are intentionally absent — outcomes are append-only and
      *     written by the resolution pipeline.
@@ -5936,22 +5983,45 @@ export interface paths {
     /**
      * @description Read-only endpoint for ConsequenceOutcome records.
      *
-     *     Returns the roulette display recomputed on every read — from the persisted
-     *     pool + selected_consequence, or, when pool is None (#865), reconstructed from
-     *     the authored approach/template consequence links.
+     *     Each row carries the check line (check, difficulty word, rank gap and result) and,
+     *     for the roller and staff, the roll's modifiers as size words.
      *
      *     Queryset scoping:
      *     - Staff users see all outcomes.
      *     - Non-staff users see outcomes for characters they own
      *       (chain: ConsequenceOutcome.character → CharacterSheet.character →
      *       ObjectDB.db_account == request.user), AND outcomes whose scene they
-     *       participate in (#866) — reached via combat_interaction.scene or
-     *       challenge_record.challenge_instance.situation_instance.scene.
+     *       participate in (#866) — reached via combat_interaction.scene,
+     *       challenge_record.challenge_instance.situation_instance.scene, or an
+     *       action_interaction in a scene they participate in that they can read in the
+     *       Interaction feed (``Interaction.objects.readable_by``).
      *
      *     Write operations are intentionally absent — outcomes are append-only and
      *     written by the resolution pipeline.
      */
     get: operations['checks_consequence_outcomes_retrieve'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/checks/difficulty-words/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * @description The six words a GM picks a difficulty from, each with the rank gap it stands for (#5373).
+     *
+     *     A fixed list of six, so it carries no filters or pagination (the shape of
+     *     ``CharacterPurseView``: an ``APIView`` for a read that is not a list of rows).
+     */
+    get: operations['checks_difficulty_words_list'];
     put?: never;
     post?: never;
     delete?: never;
@@ -29842,8 +29912,7 @@ export interface components {
       approach_id: number;
       group_id: number;
       name: string;
-      grade: string;
-      grade_label: string;
+      card: components['schemas']['CheckCard'];
       check_caption: string;
       levers: components['schemas']['LeverView'][];
       hits_revealed_drive: boolean;
@@ -30461,21 +30530,15 @@ export interface components {
     /**
      * @description Read-only mirror of :class:`world.missions.types.BeatInvocation` (#4333).
      *
-     *     The acting player's own view: their call line, the outcome line, the bonus
-     *     and the check's points and ranks before and after it. Never the d100 roll.
+     *     The acting player's own view: their call line, the outcome line, the bonus's size word and the
+     *     favor roll's check line (the fields of ``CheckLineSerializer``). Never the d100 roll.
      */
     BeatInvocation: {
       call_line: string;
       outcome_line: string;
-      bonus: number;
+      bonus_size: string;
       bonus_label: string;
-      check_type_name: string;
-      points_before_bonus: number;
-      total_points: number;
-      roller_rank: string | null;
-      target_rank: string | null;
-      rank_difference: number;
-      rank_difference_without_bonus: number | null;
+      readonly check_line: components['schemas']['CheckLine'];
     };
     /**
      * @description * `situation` - Situation
@@ -30590,6 +30653,7 @@ export interface components {
       readonly reasons: string[];
       rolls_check: boolean;
       readonly feeds: components['schemas']['KindledFeed'][];
+      check_card: components['schemas']['CheckCard'] | null;
     };
     /**
      * @description * `success` - Success
@@ -31720,6 +31784,21 @@ export interface components {
       readonly name: string;
       readonly description: string;
     };
+    /** @description One outcome inside a check card's result; read-only. */
+    CardOutcome: {
+      label: string | null;
+      hidden: boolean;
+      can_kill: boolean;
+      weight_percent: number;
+    };
+    /** @description One success level of a check card; read-only. */
+    CardResult: {
+      success_level: number;
+      name: string;
+      chance_percent: number | null;
+      can_kill: boolean;
+      outcomes: components['schemas']['CardOutcome'][];
+    };
     /**
      * @description One row of a scene's cast list (#4418): a named NPC or a crowd, and who plays it.
      *
@@ -32770,23 +32849,68 @@ export interface components {
       spent: number;
       locked: number;
     };
+    /** @description A called check as each named roller will see it (``gm_words.CheckCallPreview``). */
+    CheckCallPreview: {
+      story_level: number | null;
+      rollers: components['schemas']['CheckCallPreviewRoller'][];
+    };
+    /** @description One roller of a called check: their level and the word and gap they will see. */
+    CheckCallPreviewRoller: {
+      sheet_id: number;
+      name: string;
+      level: number;
+      difficulty_word: string | null;
+      rank_gap: number | null;
+    };
     /**
      * @description Read-only payload for one of the requesting player's pending check calls (#3295).
      *
      *     Mirrors ``GMSummonOfferSerializer``'s shape: answer/decline dispatch through
      *     the generic REGISTRY action-dispatch endpoint (``answer_check_call``/
-     *     ``decline_check_call``) rather than a DRF action here.
+     *     ``decline_check_call``) rather than a DRF action here. ``check_card`` is the called
+     *     check as the target's own character will roll it: the GM's word measured from the
+     *     scene's story level, or from the character's own level when the story has none.
      */
     CheckCallTarget: {
       readonly id: number;
       readonly call_id: number;
       readonly check_type_name: string;
-      readonly band: string;
-      readonly band_label: string;
+      readonly check_card: components['schemas']['CheckCard'];
       readonly caller_display_name: string;
       readonly scene_id: number;
       /** Format: date-time */
       readonly created_at: string;
+    };
+    /** @description A check described before the roll (``world.checks.display.CheckCard``); read-only. */
+    CheckCard: {
+      check_name: string;
+      difficulty_word: string | null;
+      rank_gap: number | null;
+      can_kill: boolean;
+      results: components['schemas']['CardResult'][];
+      modifiers: components['schemas']['ModifierLine'][];
+    };
+    /**
+     * @description The public part of a recorded roll: its check, word, gap and result; read-only.
+     *
+     *     Carries no modifier field and no character sheet id, so it is the same for everyone who
+     *     receives it. The roller is named by the face the roll was made under. ``roller_personas``
+     *     in the serializer context, built once per page by ``roller_personas``, holds that face;
+     *     a line serialized alone builds it for its own row.
+     */
+    CheckLine: {
+      readonly outcome_id: number;
+      readonly roller_persona_id: number | null;
+      readonly roller_name: string;
+      readonly check_name: string;
+      readonly difficulty_word: string | null;
+      /** @description The whole rank gap the roll was read on. Null for a contest or a roll with no chart. */
+      readonly rank_gap: number | null;
+      readonly success_level: number | null;
+      readonly success_level_name: string;
+      readonly outcome_label: string;
+      readonly can_kill: boolean;
+      readonly is_critical: boolean;
     };
     /** @description Frontend supplies ``submitted_by_persona``; the account is server-derived (#3295). */
     CheckProposalCreate: {
@@ -33397,8 +33521,8 @@ export interface components {
       break_free_mode: string;
       /** @description The check Break Free rolls; null when it cannot be shaken off. */
       break_free_check_name: string | null;
-      /** @description The Break Free check's difficulty in points; null when it cannot be shaken off. */
-      break_free_difficulty: number | null;
+      /** @description The Break Free check as the bearer rolls it; null when it cannot be shaken off. */
+      break_free_card: components['schemas']['CheckCard'] | null;
     };
     /** @description One action's cost under a compulsion (#4802). Schema-only. */
     CompulsionActionCost: {
@@ -33406,10 +33530,9 @@ export interface components {
       action_key: string;
       /** @description The action's display label; null when it has none. */
       label: string | null;
-      difficulty: number;
+      /** @description The resist roll for this action, at the difficulty it needs. */
+      check_card: components['schemas']['CheckCard'];
       forbidden: boolean;
-      /** @description What is added to the difficulty because the compulsion forbids the action. */
-      extra_difficulty: number;
     };
     /** @description Serializer for condition categories. */
     ConditionCategory: {
@@ -33670,31 +33793,33 @@ export interface components {
       blacklist_actor: boolean;
     };
     /**
-     * @description Read serializer for ConsequenceOutcome.
+     * @description Read serializer for ConsequenceOutcome: the check line plus the roller's detail.
      *
-     *     Recomputes the roulette display on every read from the persisted pool +
-     *     selected_consequence so the frontend always receives the full weighted
-     *     roulette (outcome_display) rather than storing it.
-     *
-     *     When pool is None (challenge-based resolution), the roulette is
-     *     reconstructed from the authored consequence links on the approach and
-     *     challenge template — no pool is stored; no denormalization occurs.
-     *
-     *     Interaction sources are exposed as plain integer ids to avoid touching the
-     *     range-partitioned arxii_interaction table at serialization time.
+     *     ``modifiers`` lists the roll's modifiers as size words for the roller and staff, and is
+     *     empty for everyone else. Interaction sources are exposed as plain integer ids; the table
+     *     is read only to name the face each roll was made under (``roller_personas``).
      */
     ConsequenceOutcome: {
+      readonly outcome_id: number;
+      readonly roller_persona_id: number | null;
+      readonly roller_name: string;
+      readonly check_name: string;
+      readonly difficulty_word: string | null;
+      /** @description The whole rank gap the roll was read on. Null for a contest or a roll with no chart. */
+      readonly rank_gap: number | null;
+      readonly success_level: number | null;
+      readonly success_level_name: string;
+      readonly outcome_label: string;
+      readonly can_kill: boolean;
+      readonly is_critical: boolean;
       readonly id: number;
-      /** @description The character this sheet belongs to */
-      readonly character: number;
+      readonly character: number | null;
       readonly check_type: number;
       /** @description The ConsequencePool used for roulette selection. Null for plain (non-template) challenge resolutions whose roulette is reconstructed on read from the authored consequence links rather than persisted as a derived pool. */
       readonly pool: number | null;
       readonly selected_consequence: number | null;
-      readonly modifier_total: number;
       readonly summary: string;
-      readonly outcome_display: components['schemas']['OutcomeDisplayRow'][];
-      readonly modifiers: components['schemas']['ConsequenceOutcomeModifier'][];
+      readonly modifiers: components['schemas']['ModifierLine'][];
       readonly combat_interaction_id: number;
       readonly challenge_record_id: number;
       readonly action_interaction_id: number | null;
@@ -33704,50 +33829,6 @@ export interface components {
       /** Format: date-time */
       readonly created_at: string;
     };
-    /** @description Serializes a single snapshotted modifier contribution. */
-    ConsequenceOutcomeModifier: {
-      source_kind: components['schemas']['ConsequenceOutcomeModifierSourceKindEnum'];
-      source_label: string;
-      value: number;
-    };
-    /**
-     * @description * `condition` - Condition
-     *     * `rollmod` - Roll Modifier
-     *     * `scene` - Surroundings
-     *     * `equipment` - Equipment
-     *     * `fashion` - Fashion
-     *     * `character` - Character
-     *     * `effort` - Effort
-     *     * `fatigue` - Fatigue
-     *     * `strain` - Strain
-     *     * `affinity` - Affinity
-     *     * `pull` - Combat Pull
-     *     * `relationship` - Relationship
-     *     * `capability` - Capability
-     *     * `soulfray` - Soulfray
-     *     * `favor` - Favor
-     *     * `technique` - Technique roll
-     *     * `botch_immunity` - Cannot botch
-     * @enum {string}
-     */
-    ConsequenceOutcomeModifierSourceKindEnum:
-      | 'condition'
-      | 'rollmod'
-      | 'scene'
-      | 'equipment'
-      | 'fashion'
-      | 'character'
-      | 'effort'
-      | 'fatigue'
-      | 'strain'
-      | 'affinity'
-      | 'pull'
-      | 'relationship'
-      | 'capability'
-      | 'soulfray'
-      | 'favor'
-      | 'technique'
-      | 'botch_immunity';
     /** @description Read-only serializer for the curated technique-cast consequence-pool catalog. */
     ConsequencePoolCatalog: {
       readonly id: number;
@@ -37289,6 +37370,12 @@ export interface components {
      * @enum {string}
      */
     GMTableStatusEnum: 'active' | 'archived';
+    /** @description One word a GM can pick: its stored key, the chart name at its gap and the gap. */
+    GMWord: {
+      key: string;
+      word: string;
+      rank_gap: number;
+    };
     /**
      * @description One picture as a viewer's Gallery shows it.
      *
@@ -37831,8 +37918,7 @@ export interface components {
       drives: components['schemas']['DriveView'][];
       revealed_faction_rules: string[];
       read_check: string;
-      read_grade: string;
-      read_grade_label: string;
+      read_card: components['schemas']['CheckCard'] | null;
       morale_state: string;
       terms_morale_ease: number;
       emboldened: boolean;
@@ -38671,6 +38757,7 @@ export interface components {
       readonly dramatic_moment_tags: {
         [key: string]: unknown;
       }[];
+      readonly check_lines: components['schemas']['CheckLine'][];
       /**
        * @description The event this row narrates (#4101), e.g. "part of X's Crossing".
        *
@@ -38938,6 +39025,7 @@ export interface components {
       readonly dramatic_moment_tags: {
         [key: string]: unknown;
       }[];
+      readonly check_lines: components['schemas']['CheckLine'][];
       /**
        * @description The event this row narrates (#4101), e.g. "part of X's Crossing".
        *
@@ -39137,22 +39225,8 @@ export interface components {
     InvocationBonusRow: {
       outcome_name: string;
       success_level: number;
-      bonus: number;
-    };
-    /** @description How hard an invocation check is for the acting character, and why (#4333). */
-    InvocationDifficulty: {
-      base_points: number;
-      base_band: string;
-      readonly base_band_label: string;
-      eases: components['schemas']['InvocationEase'][];
-      points: number;
-      band: string;
-      readonly band_label: string;
-    };
-    /** @description One labelled ease on the invocation check (#4333). */
-    InvocationEase: {
-      label: string;
-      points: number;
+      has_bonus: boolean;
+      size: string;
     };
     /**
      * @description One being the acting character could call on (#4333). ``refusal`` is the
@@ -39166,7 +39240,8 @@ export interface components {
       refusal: string;
       uses_left: number;
       uses_per_week: number;
-      difficulty: components['schemas']['InvocationDifficulty'] | null;
+      check_card: components['schemas']['CheckCard'] | null;
+      eased_by: components['schemas']['ModifierLine'][];
       worn: components['schemas']['WornMeaning'] | null;
     };
     /** @description The Call on favor picker's data: the beings and the bonus by result. */
@@ -40166,7 +40241,6 @@ export interface components {
       }[];
       next_candidate_cursor: string | null;
       action: components['schemas']['PlayerAction'] | null;
-      risk: components['schemas']['MenuRisk'] | null;
     };
     MenuGroup: {
       key: components['schemas']['KeyDbaEnum'];
@@ -40197,16 +40271,6 @@ export interface components {
       option_id?: number;
       descriptor?: string;
       blend?: boolean;
-    };
-    MenuRisk: {
-      known: boolean;
-      character_loss_possible: boolean | null;
-      outcomes: components['schemas']['MenuRiskOutcome'][];
-    };
-    MenuRiskOutcome: {
-      stage: string;
-      tier: string;
-      character_loss: boolean;
     };
     MenuTarget: {
       kind: components['schemas']['MenuTargetKindEnum'];
@@ -41356,6 +41420,19 @@ export interface components {
       /** @description Order for display purposes (lower values appear first) */
       display_order?: number;
     };
+    /** @description One modifier line of a check card: its label, size word and direction; read-only. */
+    ModifierLine: {
+      label: string;
+      size: string;
+      direction: components['schemas']['ModifierLineDirectionEnum'];
+    };
+    /**
+     * @description * `bonus` - bonus
+     *     * `penalty` - penalty
+     *     * `note` - note
+     * @enum {string}
+     */
+    ModifierLineDirectionEnum: 'bonus' | 'penalty' | 'note';
     /** @description Lighter serializer for source in list views. */
     ModifierSourceList: {
       readonly id: number;
@@ -43141,18 +43218,6 @@ export interface components {
       strain_power_bonus?: number | null;
       power?: number | null;
       progress_delta?: number | null;
-    };
-    /**
-     * @description Schema-only shape of get_outcome_display rows (world.checks.types.OutcomeDisplay).
-     *
-     *     Never instantiated for serialization — exists so drf-spectacular emits a
-     *     concrete component instead of {[key: string]: unknown} (#2423).
-     */
-    OutcomeDisplayRow: {
-      label: string;
-      tier_name: string;
-      weight: number;
-      is_selected: boolean;
     };
     /**
      * @description A check outcome tier an authored route can key on (read-only, #4558).
@@ -50119,8 +50184,7 @@ export interface components {
       readonly backend: string;
       readonly display_name: string;
       readonly description: string;
-      /** @description Return the difficulty enum value string, or None. */
-      readonly difficulty: string | null;
+      readonly check_card: components['schemas']['CheckCard'] | null;
       readonly prerequisite_met: boolean;
       readonly prerequisite_reasons: string[];
       readonly check_type: components['schemas']['CheckTypeMinimal'];
@@ -51771,6 +51835,7 @@ export interface components {
       readonly next_beat: components['schemas']['BeatView'] | null;
       epilogue: string;
       readonly invocation: components['schemas']['BeatInvocation'] | null;
+      readonly check_line: components['schemas']['CheckLine'] | null;
     };
     /** @description Wire shape for a single ResolvedPullEffect row. */
     ResolvedPullEffect: {
@@ -52633,8 +52698,6 @@ export interface components {
        *     * `harrowing` - Harrowing
        */
       difficulty_choice?: components['schemas']['DifficultyChoiceEnum'];
-      /** @description Numeric difficulty used for resolution. */
-      readonly resolved_difficulty: number | null;
       /** @description The interaction recording the result of this action */
       readonly result_interaction: number | null;
       /** @description ACTION-mode Interaction for this cast (carries the power ledger). */
@@ -52677,6 +52740,7 @@ export interface components {
        *     that does nothing to the partner.
        */
       readonly ritual_partner_effect: string;
+      readonly check_card: components['schemas']['CheckCard'] | null;
       /** Format: date-time */
       readonly created_at: string;
       /**
@@ -55508,7 +55572,7 @@ export interface components {
       control_change?: number;
       /** @description Name of the condition the surge actually applied. */
       condition?: string | null;
-      /** @description The roll caption the surged player was shown, e.g. 'Composure check vs taunt potency 14 · Partial · Intensity +5'. */
+      /** @description The roll caption the surged player was shown, e.g. '[Composure · Hard (-1)] · Partial · Intensity +5'. */
       roll?: string;
       /** @description What caused the surge, e.g. 'Mira taunts Tomas.'. Only the surged player, GMs and staff get it; everyone else reads the generic narration. */
       cause?: string;
@@ -56170,8 +56234,7 @@ export interface components {
     };
     TechniqueGrade: {
       technique_id: number;
-      grade: string;
-      grade_label: string;
+      card: components['schemas']['CheckCard'];
     };
     /**
      * @description * `same` - Same position
@@ -56256,8 +56319,7 @@ export interface components {
       name: string;
       group_id: number;
       description: string;
-      grade: string;
-      grade_label: string;
+      card: components['schemas']['CheckCard'];
       critical_label: string;
       levers: components['schemas']['LeverView'][];
       refusal: string;
@@ -57688,6 +57750,7 @@ export interface components {
       destroyed: boolean;
       soft_deleted: boolean;
       applied_effect_count: number;
+      readonly check_line: components['schemas']['CheckLine'] | null;
     };
     /** @description Full UserCategoryMute representation. */
     UserCategoryMute: {
@@ -58250,20 +58313,18 @@ export interface components {
       is_transit_stop: boolean;
     };
     /**
-     * @description What the worn pieces do for one being: the pieces, the capped ease and the earning
-     *     bonus (#4520).
+     * @description What the worn pieces do for one being: the pieces and the earning bonus (#4520). The
+     *     ease they give the check is not sent (#5373).
      */
     WornMeaning: {
       pieces: components['schemas']['WornPiece'][];
-      ease: number;
-      raw_ease: number;
-      ease_cap: number;
       items_counted_max: number;
       earning_percent: number;
     };
     /**
      * @description A worn piece carrying a facet the being favors, as the wearer sees it in the Call on
-     *     favor picker: what it means, whether it counts and the ease it gives (#4520).
+     *     favor picker: what it means and whether it counts (#4520). It carries no ease or
+     *     difficulty points (#5373).
      */
     WornPiece: {
       source: string;
@@ -58271,8 +58332,6 @@ export interface components {
       facet_name: string;
       signals: components['schemas']['WornSignal'][];
       points: number;
-      ease_per_point: number;
-      ease: number;
       earning_percent: number;
       counted: boolean;
     };
@@ -58438,7 +58497,8 @@ export interface components {
       dev_points_to_boundary: number;
     };
     _Odds: {
-      difficulty_points: number;
+      difficulty_word: string;
+      rank_gap: number;
       reference_rank_name: string;
       lines: components['schemas']['_OddsLine'][];
     };
@@ -58506,8 +58566,6 @@ export interface components {
       facet_name: string;
       counted: boolean;
       outcome_name: string;
-      ease_points: number;
-      difficulty_points: number | null;
       odds: components['schemas']['_Odds'] | null;
     };
     _SacrificeSignal: {
@@ -65902,6 +65960,70 @@ export interface operations {
       };
     };
   };
+  checks_call_preview_retrieve: {
+    parameters: {
+      query: {
+        check_type: number;
+        /**
+         * @description * `trivial` - Trivial
+         *     * `easy` - Easy
+         *     * `normal` - Normal
+         *     * `hard` - Hard
+         *     * `daunting` - Daunting
+         *     * `harrowing` - Harrowing
+         */
+        difficulty: 'trivial' | 'easy' | 'normal' | 'hard' | 'daunting' | 'harrowing';
+        scene: number;
+        targets: number[];
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CheckCallPreview'];
+        };
+      };
+    };
+  };
+  checks_card_retrieve: {
+    parameters: {
+      query: {
+        character_id: number;
+        check_type: number;
+        /**
+         * @description * `trivial` - Trivial
+         *     * `easy` - Easy
+         *     * `normal` - Normal
+         *     * `hard` - Hard
+         *     * `daunting` - Daunting
+         *     * `harrowing` - Harrowing
+         */
+        difficulty: 'trivial' | 'easy' | 'normal' | 'hard' | 'daunting' | 'harrowing';
+        scene?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CheckCard'];
+        };
+      };
+    };
+  };
   checks_check_call_targets_list: {
     parameters: {
       query?: never;
@@ -66038,6 +66160,25 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ConsequenceOutcome'];
+        };
+      };
+    };
+  };
+  checks_difficulty_words_list: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['GMWord'][];
         };
       };
     };

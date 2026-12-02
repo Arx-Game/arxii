@@ -24,6 +24,7 @@ from django.test.utils import tag
 
 from actions.constants import ResolutionPhase
 from actions.types import PendingActionResolution, StepResult
+from world.checks.test_helpers import make_check_double_recordable
 from world.conditions.factories import ConditionCategoryFactory, ConditionTemplateFactory
 from world.conditions.services import get_active_conditions
 from world.magic.constants import TargetKind
@@ -51,6 +52,7 @@ def _make_success_resolution() -> PendingActionResolution:
     check_result.success_level = 1
     check_result.outcome_name = "Success"
     check_result.outcome = None
+    make_check_double_recordable(check_result)
     main_result = StepResult(step_label="main", check_result=check_result, consequence_id=None)
     return PendingActionResolution(
         template_id=1,

@@ -7,9 +7,37 @@ import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { CheckCardData } from '@/checks/types';
 import type { components } from '@/generated/api';
 
 type StandoffView = components['schemas']['StandoffView'];
+
+/** A check card with its difficulty word, rank gap and two results. */
+function checkCard(word: string, gap: number): CheckCardData {
+  return {
+    check_name: 'Test check',
+    difficulty_word: word,
+    rank_gap: gap,
+    can_kill: false,
+    results: [
+      {
+        success_level: 1,
+        name: 'Test success',
+        chance_percent: 60,
+        can_kill: false,
+        outcomes: [],
+      },
+      {
+        success_level: -1,
+        name: 'Test failure',
+        chance_percent: 40,
+        can_kill: false,
+        outcomes: [],
+      },
+    ],
+    modifiers: [],
+  };
+}
 
 const mutateAsync = vi.fn();
 vi.mock('@/combat/queries', async (importOriginal) => {
@@ -44,8 +72,7 @@ const STANDOFF: StandoffView = {
       drives: [{ label: 'Test drive', strength: 'minor' }],
       revealed_faction_rules: [],
       read_check: 'Test read check',
-      read_grade: 'moderate',
-      read_grade_label: 'Moderate',
+      read_card: checkCard('Moderate', 0),
       morale_state: 'steady',
       terms_morale_ease: 0,
       emboldened: false,
@@ -56,8 +83,7 @@ const STANDOFF: StandoffView = {
       approach_id: 21,
       group_id: 11,
       name: 'Test approach',
-      grade: 'easy',
-      grade_label: 'Easy',
+      card: checkCard('Easy', 2),
       check_caption: 'Test check + Test sway',
       levers: [
         { text: 'hits Test drive (Minor)', is_angle: false },
@@ -72,8 +98,7 @@ const STANDOFF: StandoffView = {
       approach_id: 22,
       group_id: 11,
       name: 'Plain approach',
-      grade: 'very_hard',
-      grade_label: 'Very Hard',
+      card: checkCard('Very Hard', -5),
       check_caption: 'Plain check',
       levers: [],
       hits_revealed_drive: false,
@@ -88,8 +113,7 @@ const STANDOFF: StandoffView = {
       name: 'Test terms',
       group_id: 11,
       description: 'Test terms outcome.',
-      grade: 'hard',
-      grade_label: 'Hard',
+      card: checkCard('Hard', -3),
       critical_label: 'Turn',
       levers: [],
       refusal: '',
@@ -169,12 +193,121 @@ describe('StandoffCard', () => {
     renderCard();
     expect(screen.getByText('hits Test drive (Minor)')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Test approach/ }));
+    await user.click(screen.getByRole('button', { name: 'Roll' }));
     expect(mutateAsync).toHaveBeenCalledWith({
       ref: { backend: 'registry', registry_key: 'standoff_press' },
       kwargs: { group_id: 11, approach_id: 21 },
     });
     await waitFor(() => expect(spy).toHaveBeenCalledWith({ queryKey: combatKeys.encounter(5) }));
     expect(toastSuccess).toHaveBeenCalledWith('Done.', { className: 'whitespace-pre-line' });
+  });
+
+  it('shows the approach result card and presses only on the Roll click after it', async () => {
+    const user = userEvent.setup();
+    renderCard();
+    await user.click(screen.getByRole('button', { name: /Test approach/ }));
+    expect(mutateAsync).not.toHaveBeenCalled();
+    const card = screen.getByTestId('standoff-approach-card');
+    expect(within(card).getByText('Test success')).toBeInTheDocument();
+    await user.click(within(card).getByRole('button', { name: 'Roll' }));
+    expect(mutateAsync).toHaveBeenCalledWith({
+      ref: { backend: 'registry', registry_key: 'standoff_press' },
+      kwargs: { group_id: 11, approach_id: 21 },
+    });
+  });
+
+  it('holds the result toast while a wheel spins and shows it when the wheel lands', async () => {
+    const { store } = await import('@/store/store');
+    const { enqueueRoulette, setRouletteLanded, dismissRoulette } =
+      await import('@/store/rouletteSlice');
+    store.dispatch(
+      enqueueRoulette({
+        title: '<Wheel>',
+        roller_name: '<Roller>',
+        roller_persona_id: 1,
+        check_name: '<Check>',
+        difficulty_word: null,
+        rank_gap: null,
+        levels: [
+          {
+            success_level: 1,
+            name: 'Success',
+            weight: 1000,
+            percent: 100,
+            can_kill: false,
+            outcomes: [],
+          },
+        ],
+        landed_level: 1,
+        landed_outcome_index: null,
+        revealed_label: null,
+        discovery: null,
+      })
+    );
+    const user = userEvent.setup();
+    renderCard();
+    await user.click(screen.getByRole('button', { name: /Test approach/ }));
+    await user.click(screen.getByRole('button', { name: 'Roll' }));
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalled());
+
+    expect(toastSuccess).not.toHaveBeenCalled();
+    store.dispatch(setRouletteLanded(true));
+    expect(toastSuccess).toHaveBeenCalledWith('Done.', { className: 'whitespace-pre-line' });
+    store.dispatch(dismissRoulette());
+  });
+
+  it('holds the toast of a roll that went badly until the wheel lands', async () => {
+    const { store } = await import('@/store/store');
+    const { enqueueRoulette, setRouletteLanded, dismissRoulette } =
+      await import('@/store/rouletteSlice');
+    store.dispatch(
+      enqueueRoulette({
+        title: '<Wheel>',
+        roller_name: '<Roller>',
+        roller_persona_id: 1,
+        check_name: '<Check>',
+        difficulty_word: null,
+        rank_gap: null,
+        levels: [
+          {
+            success_level: -1,
+            name: 'Failure',
+            weight: 1000,
+            percent: 100,
+            can_kill: false,
+            outcomes: [],
+          },
+        ],
+        landed_level: -1,
+        landed_outcome_index: null,
+        revealed_label: null,
+        discovery: null,
+      })
+    );
+    mutateAsync.mockResolvedValue({
+      backend: 'registry',
+      deferred: false,
+      message: 'Failure.',
+      success: false,
+    });
+    const user = userEvent.setup();
+    renderCard();
+    await user.click(screen.getByRole('button', { name: /Test approach/ }));
+    await user.click(screen.getByRole('button', { name: 'Roll' }));
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalled());
+
+    expect(toastError).not.toHaveBeenCalled();
+    store.dispatch(setRouletteLanded(true));
+    expect(toastError).toHaveBeenCalledWith('Failure.', { className: 'whitespace-pre-line' });
+    store.dispatch(dismissRoulette());
+  });
+
+  it('shows the terms result card in the confirm step', async () => {
+    const user = userEvent.setup();
+    renderCard();
+    await user.click(screen.getByRole('button', { name: /Test terms/ }));
+    const confirm = screen.getByTestId('standoff-terms-confirm');
+    expect(within(confirm).getByText('Test failure')).toBeInTheDocument();
   });
 
   it('opens a confirm step for terms and spins only on the spin button', async () => {
@@ -206,15 +339,18 @@ describe('StandoffCard', () => {
     expect(mutateAsync).not.toHaveBeenCalled();
   });
 
-  it('shows grade labels, never the raw enum value', () => {
+  it('shows each difficulty word with its signed gap, coloured by the gap for a word the table does not know', () => {
     renderCard();
-    const grades = screen.getAllByTestId('standoff-grade').map((g) => g.textContent);
-    expect(grades).toEqual(['Moderate', 'Easy', 'Very Hard', 'Hard']);
-    expect(document.body.textContent).not.toMatch(/very_hard/);
-    const colours = screen.getAllByTestId('standoff-grade').map((g) => g.className);
-    expect(colours[1]).toMatch(/emerald/);
-    expect(colours[0]).toMatch(/amber/);
-    expect(colours[2]).toMatch(/red/);
+    const pills = screen.getAllByTestId('difficulty-word');
+    expect(pills.map((p) => p.textContent)).toEqual([
+      'Moderate(0)',
+      'Easy(+2)',
+      'Very Hard(−5)',
+      'Hard(−3)',
+    ]);
+    expect(pills[1].className).toMatch(/teal/);
+    expect(pills[0].className).toMatch(/amber/);
+    expect(pills[2].className).toMatch(/red/);
   });
 
   it('shows each approach check caption and the read check', () => {
@@ -433,20 +569,20 @@ describe('StandoffCard', () => {
     standoff.approaches[0] = {
       ...standoff.approaches[0],
       technique_grades: [
-        { technique_id: 77, grade: 'easy', grade_label: 'Easy' },
-        { technique_id: 78, grade: 'hard', grade_label: 'Hard' },
+        { technique_id: 77, card: checkCard('Easy', 2) },
+        { technique_id: 78, card: checkCard('Hard', -3) },
       ],
     };
     renderCard(standoff);
     const button = screen.getByRole('button', { name: /Plain approach/ });
-    expect(within(button).getByTestId('standoff-grade')).toHaveTextContent('Very Hard');
+    expect(within(button).getByTestId('difficulty-word')).toHaveTextContent('Very Hard(−5)');
     await user.click(button);
     await user.click(screen.getByRole('combobox', { name: 'Technique to display' }));
     await user.click(await screen.findByRole('option', { name: 'Test technique' }));
-    expect(within(button).getByTestId('standoff-grade')).toHaveTextContent('Easy');
+    expect(within(button).getByTestId('difficulty-word')).toHaveTextContent('Easy(+2)');
     await user.click(screen.getByRole('combobox', { name: 'Technique to display' }));
     await user.click(await screen.findByRole('option', { name: 'Other technique' }));
-    expect(within(button).getByTestId('standoff-grade')).toHaveTextContent('Hard');
+    expect(within(button).getByTestId('difficulty-word')).toHaveTextContent('Hard(−3)');
   });
 
   it('shows a Soulfray refusal in the picker and re-presses accepting the risk', async () => {

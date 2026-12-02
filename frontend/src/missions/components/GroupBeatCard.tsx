@@ -16,15 +16,17 @@ import { useEffect, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 
+import { CheckCard } from '@/checks/CheckCard';
+import { useResultHeld } from '@/checks/wheelHold';
 import { CallOnFavor } from '@/worship/components/CallOnFavor';
 import type { InvocationChoice } from '@/worship/types';
 
 import { ApiValidationError, flattenErrorMessage } from '../api';
 import { useCastGroupVote, useGroupBeat, useSubmitGroupPick } from '../queries';
 import type { GroupBeatView, ResolvedBeat } from '../types';
-import { OptionLabel } from './BeatCard';
 import { BeatTrack } from './BeatTrack';
 import { InvitePicker } from './InvitePicker';
+import { OptionButtonLabel } from './OptionButtonLabel';
 
 interface GroupBeatCardProps {
   instanceId: number;
@@ -85,6 +87,9 @@ function ResolvedView({
   resolved: ResolvedBeat;
   onContinue: () => void;
 }) {
+  // The result's prose names the outcome, so it waits for the wheel that decides it.
+  const held = useResultHeld();
+  if (held) return null;
   return (
     <div className="space-y-2 rounded border bg-card p-3" data-testid="group-beat-result">
       {resolved.outcome_name ? <Badge variant="outline">{resolved.outcome_name}</Badge> : null}
@@ -234,22 +239,19 @@ function GroupOptionButton({
 }) {
   const pending = phase === 'vote' ? votePending : pickPending;
   return (
-    <Button
-      size="sm"
-      variant="outline"
-      className="h-auto w-full justify-between whitespace-normal py-1.5 text-left"
-      disabled={pending}
-      onClick={phase === 'vote' ? onVote : onPick}
-      data-testid={`group-option-${option.option_id}`}
-    >
-      <OptionLabel option={option} />
-      {option.check_type_name ? (
-        <span className="ml-2 shrink-0 text-xs text-muted-foreground">
-          {option.check_type_name}
-          {option.base_risk > 0 ? ` · risk ${option.base_risk}` : ''}
-        </span>
-      ) : null}
-    </Button>
+    <>
+      <Button
+        size="sm"
+        variant="outline"
+        className="h-auto w-full justify-between whitespace-normal py-1.5 text-left"
+        disabled={pending}
+        onClick={phase === 'vote' ? onVote : onPick}
+        data-testid={`group-option-${option.option_id}`}
+      >
+        <OptionButtonLabel option={option} />
+      </Button>
+      {option.check_card ? <CheckCard card={option.check_card} /> : null}
+    </>
   );
 }
 

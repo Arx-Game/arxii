@@ -42,6 +42,7 @@ from actions.definitions.combat_maneuvers import ParleyAction
 from actions.factories import ConsequencePoolFactory
 from commands.combat import CmdDeclareTechnique
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import recordable_check_double
 from world.combat.constants import (
     FALTER_MORALE_THRESHOLD,
     PARLEY_DECISIVE_SUCCESS_LEVEL,
@@ -212,7 +213,7 @@ class SocialVictoryTelnetE2ETests(TestCase):
         )
 
         with patch("world.combat.services.perform_check") as mock_offense:
-            mock_offense.return_value = MagicMock(success_level=2, outcome=None)
+            mock_offense.return_value = recordable_check_double(success_level=2, outcome=None)
             resolve_round(self.encounter)
 
         # Bandit A's stored status/allegiance are untouched by the charm (D4) —
@@ -244,7 +245,7 @@ class SocialVictoryTelnetE2ETests(TestCase):
             _patch_sessions({self.character.pk: [telnet_session]}),
             self.captureOnCommitCallbacks(execute=True),
         ):
-            mock_social.return_value = MagicMock(
+            mock_social.return_value = recordable_check_double(
                 success_level=PARLEY_DECISIVE_SUCCESS_LEVEL, outcome=None
             )
             resolve_round(self.encounter)

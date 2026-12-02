@@ -233,7 +233,8 @@ def resolve_npc_attack(
             to ``world.checks.services.perform_check``.
         interaction_factory: The NPC action's Narrator ACTION interaction (#4884). Given,
             the defender's roll is recorded on it as a ``ConsequenceOutcome`` with its
-            breakdown (``world.combat.services.npc.defense_roll``).
+            breakdown (``world.combat.services.npc.defense_roll``). The row is pushed
+            after the NPC action has recorded every target's roll on it.
 
     Returns:
         A ``DefenseResult`` containing the check outcome and damage applied.
@@ -415,8 +416,10 @@ def resolve_npc_attack(
             summary=defense_result_line(result, damage_result.damage_dealt),
             interaction=interaction_factory(),
             combat_round=opponent_action.round_number,
+            check_result=result,
             dodge_modifier=dodge_modifier,
             dodge_line=dodge_label(dodge) if dodge is not None else "",
+            dodge_roll=dodge.use.roll if dodge is not None and dodge.use is not None else None,
         )
 
     return DefenseResult(

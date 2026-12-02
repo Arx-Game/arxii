@@ -23,6 +23,8 @@ from world.mechanics.constants import EngagementType
 from world.mechanics.services import begin_engagement
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from evennia.objects.models import ObjectDB
 
     from world.character_sheets.models import CharacterSheet
@@ -34,6 +36,7 @@ if TYPE_CHECKING:
     )
     from world.combat.types import PerformCheckFn
     from world.companions.models import Companion
+    from world.scenes.models import Interaction
     from world.traits.models import CheckOutcome
 
 logger = logging.getLogger(__name__)
@@ -297,6 +300,8 @@ def apply_dramatic_surge(  # noqa: PLR0913 - keyword-only surge fields, cohesive
     narrate: bool = True,
     cause: str = "",
     vow_scaling: int = 0,
+    rank_gap: int | None = None,
+    on_created: Callable[[Interaction], None] | None = None,
 ) -> DramaticSurgeBeat | None:
     """Write one dramatic-surge event (#2013): the shared seam every trigger leg uses.
 
@@ -329,7 +334,14 @@ def apply_dramatic_surge(  # noqa: PLR0913 - keyword-only surge fields, cohesive
     announce a power surge that added none). ``cause`` is stored on the record for the
     surged player, GMs and staff to read (#4737); it is never broadcast. ``vow_scaling``
     is the part of ``amount`` the giver's Rally surge intensity added above 100% (#4783),
-    written with the record.
+    written with the record. ``rank_gap`` is the whole rank gap of the roll's chart (#5373),
+    written with the record so the roll line can name the difficulty word.
+
+    ``on_created`` (#5373) is for a surge a roll picked. The narration is then written as a
+    Narrator OUTCOME row in the fight's scene, with this callback run on it before it is
+    pushed (``combat_roll_recorder`` records the roll against it), so the row's audience
+    reads the roll's check line and telnet is told it. Without it the narration is a
+    plain ``msg_contents`` line to the room and nothing is stored.
     """
     from world.combat.models import (  # noqa: PLC0415
         CombatEncounter as _CombatEncounter,
@@ -363,8 +375,10 @@ def apply_dramatic_surge(  # noqa: PLR0913 - keyword-only surge fields, cohesive
             "outcome": outcome,
             "potency": potency,
             "control_change": control_change,
-            "cause": cause,
+            # An ephemeral scene stores no line about the fight.
+            "cause": "" if encounter.scene.is_ephemeral else cause,
             "vow_scaling": vow_scaling,
+            "rank_gap": rank_gap,
         },
     )
     if not created:
@@ -385,9 +399,16 @@ def apply_dramatic_surge(  # noqa: PLR0913 - keyword-only surge fields, cohesive
     narration = (
         _render_surge_narration(curve, character_name) if curve is not None and narrate else ""
     )
-    room = encounter.room
-    if room is not None and narration:
-        room.msg_contents(narration)
+    if narration and on_created is not None:
+        from world.combat.interaction_services import (  # noqa: PLC0415
+            broadcast_action_outcome,
+        )
+
+        broadcast_action_outcome(
+            encounter=encounter, narration=narration, target_personas=[], on_created=on_created
+        )
+    elif narration and encounter.room is not None:
+        encounter.room.msg_contents(narration)
 
     return DramaticSurgeBeat(
         participant=participant,
@@ -764,6 +785,8 @@ def apply_ally_hurt_surge(
                 intensity_scale=wound,
                 tuning=tuning,
                 cause=cause,
+                rank_gap=result.rank_difference if result.chart is not None else None,
+                check_result=result,
             )
 
 

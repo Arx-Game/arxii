@@ -24,7 +24,7 @@ from __future__ import annotations
 
 from contextlib import nullcontext
 from decimal import Decimal
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from django.urls import reverse
 
@@ -35,6 +35,7 @@ from actions.player_interface import dispatch_player_action
 from actions.types import ActionRef
 from integration_tests.harness import JourneyCase
 from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
+from world.checks.test_helpers import make_check_result
 from world.combat.constants import ActionCategory, OpponentTier, RiskLevel
 from world.combat.factories import (
     CombatEncounterFactory,
@@ -174,7 +175,7 @@ class _AtTheFord(JourneyCase):
         ``use_technique``, so nothing about the cast is stubbed).
         """
         outcome = ensure_canonical_check_outcome(outcome_name)
-        rolled = MagicMock(success_level=outcome.success_level, outcome=outcome)
+        rolled = make_check_result(outcome.success_level, outcome=outcome)
         real_use_technique = magic_services.use_technique
         cast_intensities: list[int] = []
 

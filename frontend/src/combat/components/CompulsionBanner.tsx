@@ -3,10 +3,12 @@
  *
  * The server sends `compulsion` to the character's own player only. The banner says what
  * the compulsion wants; the mark outlines each declarable action that goes against it and
- * shows the difficulty of the resist check it needs.
+ * shows the difficulty word of the resist check it needs.
  */
 
 import type { ReactNode } from 'react';
+import { CheckCard } from '@/checks/CheckCard';
+import { DifficultyWord } from '@/checks/DifficultyWord';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { components } from '@/generated/api';
@@ -26,9 +28,15 @@ export function compulsionCost(
   return compulsion.against.find((cost) => cost.action_key === actionKey) ?? null;
 }
 
-/** "Forbidden, difficulty 36" or "Difficulty 31": the cost on a marked action. */
-export function costLabel(cost: ActionCost): string {
-  return `${cost.forbidden ? 'Forbidden, difficulty' : 'Difficulty'} ${cost.difficulty}`;
+/** The cost on a marked action: "Forbidden" when it is, and the check's difficulty word. */
+function CompulsionCostLabel({ cost }: { cost: ActionCost }) {
+  const { difficulty_word: word, rank_gap: gap } = cost.check_card;
+  return (
+    <>
+      {cost.forbidden ? <span>Forbidden</span> : null}
+      {word !== null ? <DifficultyWord word={word} gap={gap} /> : null}
+    </>
+  );
 }
 
 function lowerFirst(text: string): string {
@@ -52,8 +60,7 @@ function ResonanceCompulsionBanner({
   onBreakFree,
   breakFreePending,
 }: { compulsion: Compulsion } & BreakFreeProps) {
-  const canBreakFree =
-    compulsion.break_free_check_name !== null && compulsion.break_free_difficulty !== null;
+  const breakFreeCard = compulsion.break_free_card;
   return (
     <output
       data-testid="compulsion-banner"
@@ -66,27 +73,26 @@ function ResonanceCompulsionBanner({
       <span className="block text-red-900 dark:text-red-200" data-testid="compulsion-forced-burn">
         Each cast with a pulled thread needs a {compulsion.check_name} check.
       </span>
-      {canBreakFree && (
-        <span
-          className="flex flex-wrap items-center justify-between gap-2 text-red-900 dark:text-red-200"
+      {breakFreeCard !== null && (
+        <div
+          className="space-y-1.5 text-red-900 dark:text-red-200"
           data-testid="compulsion-break-free"
         >
-          <span>
-            Break Free: a {compulsion.break_free_check_name} check. Pass, and it stays off until
-            this scene ends.
-          </span>
-          {onBreakFree && (
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={breakFreePending}
-              onClick={onBreakFree}
-              data-testid="compulsion-break-free-button"
-            >
-              Break Free
-            </Button>
-          )}
-        </span>
+          <span className="block">Break Free</span>
+          <CheckCard card={breakFreeCard}>
+            {onBreakFree && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={breakFreePending}
+                onClick={onBreakFree}
+                data-testid="compulsion-break-free-button"
+              >
+                Break Free
+              </Button>
+            )}
+          </CheckCard>
+        </div>
       )}
     </output>
   );
@@ -141,12 +147,12 @@ export function CompulsionMark({
       )}
     >
       {children}
-      <p
-        className="px-2 pb-1 text-xs font-medium text-red-700 dark:text-red-300"
+      <div
+        className="flex flex-wrap items-center gap-1.5 px-2 pb-1 text-xs font-medium text-red-700 dark:text-red-300"
         data-testid={`compulsion-difficulty-${actionKey}`}
       >
-        {costLabel(cost)}
-      </p>
+        <CompulsionCostLabel cost={cost} />
+      </div>
     </div>
   );
 }
@@ -157,15 +163,15 @@ export const COMPULSION_ITEM_CLASS = 'ring-1 ring-red-500/70';
 export function CompulsionCostTag({ cost }: { cost: ActionCost }) {
   return (
     <span
-      className="ml-auto pl-3 text-xs font-medium text-red-700 dark:text-red-300"
+      className="ml-auto flex items-center gap-1.5 pl-3 text-xs font-medium text-red-700 dark:text-red-300"
       data-testid="compulsion-cost-tag"
     >
-      {costLabel(cost)}
+      <CompulsionCostLabel cost={cost} />
     </span>
   );
 }
 
-/** The amber box under the chosen action: what the check is and what makes it hard. */
+/** The amber box under the chosen action: the check card for its resist roll. */
 export function CompulsionChosenLine({
   compulsion,
   actionKey,
@@ -175,22 +181,21 @@ export function CompulsionChosenLine({
 }) {
   const cost = compulsionCost(compulsion, actionKey);
   if (cost === null) return null;
-  const { condition_name: name, check_name: check } = compulsion;
+  const { condition_name: name } = compulsion;
   return (
-    <p
-      className="rounded-md border border-amber-500/60 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
+    <div
+      className="space-y-2 rounded-md border border-amber-500/60 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
       data-testid="compulsion-chosen-line"
     >
-      <span className="font-semibold">Against {name}.</span>{' '}
-      {cost.forbidden
-        ? `${name} forbids ${cost.label}: ${check} check, difficulty ${cost.difficulty} ` +
-          `(${cost.difficulty - cost.extra_difficulty} to resist, +${cost.extra_difficulty} ` +
-          'because it is forbidden).'
-        : `${check} check, difficulty ${cost.difficulty}.`}{' '}
-      {compulsion.attack_target_name
-        ? `If the check fails, you strike ${compulsion.attack_target_name} with your simplest attack, as things stand.`
-        : 'If the check fails, you do not act, as things stand.'}
-    </p>
+      <p>
+        <span className="font-semibold">Against {name}.</span>{' '}
+        {cost.forbidden ? `${name} forbids ${cost.label}. ` : ''}
+        {compulsion.attack_target_name
+          ? `You strike ${compulsion.attack_target_name} with your simplest attack if you fail the check.`
+          : 'You do not act if you fail the check.'}
+      </p>
+      <CheckCard card={cost.check_card} />
+    </div>
   );
 }
 

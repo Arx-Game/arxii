@@ -1,6 +1,7 @@
 import { render, screen, waitFor, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
+import type { ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { PersonaMenuData, PersonaMenuItemData } from '@/game/persona-menu/personaMenuApi';
 
@@ -713,6 +714,35 @@ describe('PersonaMenu', () => {
         expect.objectContaining({ action_key: 'anima_ritual', target_persona_id: 10 })
       );
     });
+  });
+
+  // Regression for #5373.
+  it('tells the performer what the anima ritual recovered', async () => {
+    vi.mocked(createActionRequest).mockResolvedValueOnce({
+      status: 'resolved',
+      result: {
+        interaction_id: 1,
+        action_key: 'anima_ritual',
+        action_resolution: { current_phase: 'resolved', main_result: null, gate_results: [] },
+        technique_result: null,
+        technique_name: null,
+        check_result: null,
+        selected_consequence: null,
+        applied_effects: [],
+        anima_recovery: { recovered: 3, soulfray_reduced: 2, new_pool: 8 },
+      },
+    } as never);
+    const user = userEvent.setup();
+    mockMenu({ scene_id: 7, anima_ritual_available: true });
+    renderMenu({ personaId: 10 });
+    fireEvent.contextMenu(screen.getByText('Cassia Vell'));
+    const menu = await screen.findByRole('menu');
+    await user.click(within(menu).getByText('Anima ritual'));
+
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    const [shown] = vi.mocked(toast.success).mock.calls[0];
+    render(<>{shown as ReactNode}</>);
+    expect(screen.getByTestId('anima-recovery-panel')).toHaveTextContent('Recovered 3 anima');
   });
 
   it('renders "Attach to Pose" from scene_actions and calls onAttachAction', async () => {

@@ -120,7 +120,7 @@ class StagingASituation(JourneyCase):
             "setsituation challenge Barred Gate=the far gate setback=they braced it",
         )
         self.assertIn("Barred Gate placed on the far gate (level 5)", told)
-        self.assertIn("setback", told)
+        self.assertIn("Setback makes it level 5: they braced it", told)
         braced = ChallengeInstance.objects.get(target_object__db_key="the far gate")
         self.assertEqual(braced.severity_adjustment_tenths, DIFFICULTY_BAND_SHIFT_TENTHS)
         self.assertEqual(braced.adjustment_reason, "they braced it")

@@ -54,6 +54,7 @@ from commands.combat import CmdDeclareTechnique
 from evennia_extensions.factories import AccountFactory, ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory, ConsequenceFactory
+from world.checks.test_helpers import recordable_check_double
 from world.checks.types import CheckResult
 from world.combat.constants import (
     ActionCategory,
@@ -236,7 +237,9 @@ class _AudereCombatFixture(APITestCase):
 
     def _resolve(self, encounter: CombatEncounter) -> None:
         with patch("world.combat.services.perform_check") as mock_perform:
-            mock_perform.return_value = MagicMock(success_level=2, outcome=self.combat_outcome)
+            mock_perform.return_value = recordable_check_double(
+                success_level=2, outcome=self.combat_outcome
+            )
             resolve_round(encounter)
         encounter.refresh_from_db()
 

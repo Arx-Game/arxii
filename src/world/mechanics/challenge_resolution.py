@@ -2,23 +2,25 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING
 
 from django.core.exceptions import ObjectDoesNotExist
+from django.db import transaction
 
-from world.checks.consequence_resolution import apply_resolution
+from world.checks.consequence_resolution import (
+    apply_resolution,
+    select_consequence_from_result,
+)
 from world.checks.constants import ModifierSourceKind
 from world.checks.models import Consequence
-from world.checks.outcome_utils import (
-    build_outcome_display,
-    filter_character_loss,
-    select_weighted,
-)
+from world.checks.outcome_utils import build_outcome_display
 from world.checks.services import collect_check_modifiers, perform_check
+from world.checks.text import result_text
+from world.checks.theater import deliver_wheel
 from world.checks.types import (
     ModifierBreakdown,
     ModifierContribution,
-    PendingResolution,
     ResolutionContext,
 )
 from world.mechanics.constants import CapabilitySourceType, DiscoveryType, ResolutionType
@@ -29,24 +31,34 @@ from world.mechanics.models import (
     CharacterChallengeRecord,
     ObjectProperty,
 )
+from world.mechanics.reactions import (
+    ephemeral_scene_in,
+    tell_roll_lines_to_non_web,
+    tell_room_non_web,
+)
 from world.mechanics.types import (
     ChallengeResolutionError,
     ChallengeResolutionResult,
 )
 
 if TYPE_CHECKING:
+    from decimal import Decimal
+
     from evennia.objects.models import ObjectDB
 
-    from actions.types import PendingActionResolution
+    from actions.types import PendingActionResolution, StepResult, WeightedConsequence
     from world.character_sheets.models import CharacterSheet
     from world.checks.models import CheckType
-    from world.checks.types import CheckResult, ExtraTraitTerm
+    from world.checks.types import CheckResult, ExtraTraitTerm, PendingResolution
     from world.mechanics.models import (
         ChallengeApproach,
         ChallengeTemplate,
     )
     from world.mechanics.types import CapabilitySource
-    from world.traits.models import CheckOutcome
+    from world.scenes.models import Interaction, Persona
+
+    # What gathered challenge modifiers differ by: check type, scene and skill terms.
+    BreakdownKey = tuple[int, int | None, tuple[tuple[int, Decimal], ...]]
 
 _ERR_NOT_ACTIVE = "Challenge is not active."
 _ERR_NOT_REVEALED = "Challenge has not been revealed."
@@ -81,13 +93,14 @@ def instantiate_challenge(
     )
 
 
-def resolve_challenge(
+def resolve_challenge(  # noqa: PLR0913 - keyword-only roll options
     character: ObjectDB,
     challenge_instance: ChallengeInstance,
     approach: ChallengeApproach,
     capability_source: CapabilitySource,
     *,
     extra_modifiers: int = 0,
+    outcome_text: Callable[[CheckResult], str] | None = None,
 ) -> ChallengeResolutionResult:
     """
     Resolve a character's action against a challenge.
@@ -98,8 +111,9 @@ def resolve_challenge(
     4. Select consequence
     5. Apply effects
     6. Update challenge state
-    7. Create record, storing the breakdown the roll used
-    8. Return result
+    7. Create record, then announce the roll: one outcome line and the wheel (see
+       :func:`_announce_roll`), storing the breakdown the roll used
+    8. Return result, carrying the roll's line
 
     The roll counts what any other check counts: worn items, buffs, conditions,
     distinctions and the active scene's modifiers, gathered by
@@ -107,7 +121,10 @@ def resolve_challenge(
     capability source's ``value`` (the one capability instance that opened this
     approach, ADR-0145) is added once, as before; authored ``CheckTypeCapabilityModifier``
     points are added once, by ``perform_check`` itself. ``extra_modifiers`` is the
-    caller's own bonus (the bond bonus on Interpose and Succor).
+    caller's own bonus (the bond bonus on Interpose and Succor). ``outcome_text``, when
+    given, is called with the roll's result and returns the text the outcome Interaction
+    carries in place of the roll's own line; it is called only when an Interaction is
+    written, and ``roll_line`` on the result is still the roll's own line.
     """
     _validate(character, challenge_instance, approach)
     extra_traits = capability_skill_terms(character, capability_source)
@@ -120,6 +137,7 @@ def resolve_challenge(
             capability_source,
             extra_modifiers=extra_modifiers,
             extra_traits=extra_traits,
+            outcome_text=outcome_text,
         )
 
     template = challenge_instance.template
@@ -148,9 +166,10 @@ def resolve_challenge(
         spend_contributing_conditions(breakdown)
 
     # 4. Select consequence and resolution metadata
-    consequence, resolution_type = _select_consequence(
-        approach, template, check_result.outcome, character
+    pending, consequence, resolution_type = _select_consequence(
+        approach, template, check_result, character
     )
+    check_result = pending.check_result
 
     # 5. Apply effects
     # target=challenge_instance.target_object (#2503): ChallengeInstance.target_object
@@ -162,10 +181,6 @@ def resolve_challenge(
         character=character,
         challenge_instance=challenge_instance,
         target=challenge_instance.target_object,
-    )
-    pending = PendingResolution(
-        check_result=check_result,
-        selected_consequence=consequence,
     )
     applied_effects = apply_resolution(pending, context)
 
@@ -194,13 +209,19 @@ def resolve_challenge(
         consequence=consequence if consequence.pk else None,
     )
 
-    _record_challenge_outcome(
-        record=record,
+    roll_line = _announce_roll(
         character=character,
-        pool=None,
+        record=record,
+        title=template.name,
+        check_result=check_result,
         check_type=approach.check_type,
+        pool=None,
         consequence=consequence,
         breakdown=breakdown,
+        rows=pending.rows,
+        selected=pending.selected_consequence,
+        hidden_ids=pending.hidden_ids,
+        outcome_text=outcome_text,
     )
 
     # 8. Build display consequences and return
@@ -221,6 +242,7 @@ def resolve_challenge(
         resolution_type=resolution_type,
         challenge_deactivated=challenge_deactivated,
         display_consequences=display_consequences,
+        roll_line=roll_line,
     )
 
 
@@ -274,13 +296,14 @@ def _capability_source_contribution(
     ]
 
 
-def _gather_challenge_modifiers(
+def _gather_challenge_modifiers(  # noqa: PLR0913 - the roll's inputs plus a listing's cache
     character: ObjectDB,
     check_type: CheckType,
     challenge_instance: ChallengeInstance,
     capability_source: CapabilitySource,
     *,
     extra_traits: tuple[ExtraTraitTerm, ...] = (),
+    bases: dict[BreakdownKey, ModifierBreakdown] | None = None,
 ) -> ModifierBreakdown | None:
     """The character's modifiers for a challenge roll, gathered once, before it (#4629).
 
@@ -291,19 +314,37 @@ def _gather_challenge_modifiers(
     shows it. This one breakdown feeds the roll and is the one stored on the
     ``ConsequenceOutcome``; nothing rebuilds it afterwards. None for a sheet-less
     actor, which rolls without gathered modifiers.
+
+    A listing building several cards for one character passes ``bases``: what
+    ``collect_check_modifiers`` gathers for a check type, scene and skill terms is read
+    once into it, and the source's row is appended to a copy, where the seam puts a
+    caller's contributions. A roll passes none.
     """
     sheet = _sheet_or_none(character)
     if sheet is None:
         return None
     from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
 
-    return collect_check_modifiers(
-        sheet,
-        check_type,
-        scene=get_active_scene(challenge_instance.location),
-        extra_contributions=_capability_source_contribution(capability_source),
-        extra_traits=extra_traits,
+    scene = get_active_scene(challenge_instance.location)
+    source_rows = _capability_source_contribution(capability_source)
+    key: BreakdownKey = (
+        check_type.pk,
+        scene.pk if scene is not None else None,
+        tuple((term.trait.pk, term.weight) for term in extra_traits),
     )
+    base = bases.get(key) if bases is not None else None
+    if base is None:
+        base = collect_check_modifiers(
+            sheet,
+            check_type,
+            scene=scene,
+            extra_contributions=source_rows if bases is None else None,
+            extra_traits=extra_traits,
+        )
+        if bases is None:
+            return base
+        bases[key] = base
+    return ModifierBreakdown(contributions=[*base.contributions, *source_rows], tapers=base.tapers)
 
 
 def _roll_modifiers(
@@ -322,6 +363,187 @@ def _roll_modifiers(
     return extra_modifiers + capability_source.value + gathered
 
 
+def _template_wheel_rows(
+    pool,  # actions.ConsequencePool | None — no import to avoid a cross-app cycle
+    main: StepResult | None,
+) -> tuple[list[WeightedConsequence], WeightedConsequence | None]:
+    """The pool's rows, and the row the main step landed on, for the wheel."""
+    from world.checks.display import pool_rows  # noqa: PLC0415
+
+    rows = pool_rows(pool)
+    if main is None or main.consequence_id is None:
+        return rows, None
+    return rows, next((row for row in rows if row.pk == main.consequence_id), None)
+
+
+def _announce_roll(  # noqa: PLR0913 - keyword-only roll context
+    *,
+    character: ObjectDB,
+    record: CharacterChallengeRecord,
+    title: str,
+    check_result: CheckResult | None,
+    check_type: CheckType | None,
+    pool,  # actions.ConsequencePool | None — no import to avoid a cross-app cycle
+    consequence: Consequence,
+    breakdown: ModifierBreakdown | None,
+    rows: Sequence[WeightedConsequence],
+    selected: WeightedConsequence | Consequence | None,
+    hidden_ids: frozenset[int],
+    spin: bool = True,
+    outcome_text: Callable[[CheckResult], str] | None = None,
+) -> str:
+    """Tell everyone who sees the roll its result, store it, and spin the wheel.
+
+    Where the character's room has an active scene, the roll is one outcome-mode
+    Interaction written for the roller's persona, carrying the roll's line. The stored
+    roll is linked to that Interaction, so everyone who reads the Interaction reads the
+    roll. With no active scene (or no Interaction written) the stored roll is linked to
+    ``record`` and nothing is written to a feed. The wheel reaches whoever the Interaction
+    reaches, or the roller alone when there is none. ``outcome_text`` replaces the text of
+    the Interaction (see :func:`_write_roll_interaction`); the returned line is unchanged.
+
+    Returns the roll's line, for the caller to hand back to the roller. An empty string
+    when nothing rolled.
+    """
+    if check_result is None:
+        _record_challenge_outcome(
+            record=record,
+            character=character,
+            pool=pool,
+            check_type=check_type,
+            consequence=consequence,
+            breakdown=breakdown,
+        )
+        return ""
+    sheet = _sheet_or_none(character)
+    persona = None
+    if sheet is not None:
+        from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+        persona = active_persona_for_sheet(sheet)
+    who = str(persona.name) if persona is not None else str(character.key)
+    label = consequence.label if consequence.pk else ""
+    if label == check_result.outcome_name:
+        label = ""
+    line = result_text(check_result, who=who, outcome_label=label)
+
+    interaction = _write_roll_interaction(
+        character=character,
+        persona=persona,
+        line=line,
+        check_result=check_result,
+        check_type=check_type,
+        pool=pool,
+        consequence=consequence,
+        breakdown=breakdown,
+        outcome_text=outcome_text,
+    )
+    if interaction is None:
+        _record_challenge_outcome(
+            record=record,
+            character=character,
+            pool=pool,
+            check_type=check_type,
+            consequence=consequence,
+            breakdown=breakdown,
+            check_result=check_result,
+        )
+    if spin:
+        deliver_wheel(
+            title=title,
+            check_result=check_result,
+            rows=rows,
+            selected=selected,
+            landed_outcome=check_result.outcome,
+            hidden_ids=hidden_ids,
+            roller=character,
+            interaction=interaction,
+            location=character.location,
+            to_room=interaction is None and ephemeral_scene_in(character.location) is not None,
+        )
+    return line
+
+
+def _write_roll_interaction(  # noqa: PLR0913 - keyword-only roll context
+    *,
+    character: ObjectDB,
+    persona: Persona | None,
+    line: str,
+    check_result: CheckResult,
+    check_type: CheckType | None,
+    pool,  # actions.ConsequencePool | None — no import to avoid a cross-app cycle
+    consequence: Consequence,
+    breakdown: ModifierBreakdown | None,
+    outcome_text: Callable[[CheckResult], str] | None = None,
+) -> Interaction | None:
+    """The outcome line for a roll made in a scene, with the roll stored against it.
+
+    The line is ``line`` unless ``outcome_text`` is given, in which case the Interaction
+    carries ``outcome_text(check_result)``.
+
+    None when the character's room has no active scene, the character has no persona, or
+    the scene keeps no rows. Everyone in the room who is not on the web is sent the line
+    on commit, except the roller, who reads it in the action's own response. An ephemeral
+    scene keeps no rows, so the room's telnet sessions are sent the same text with no
+    Interaction. When ``outcome_text`` replaces the line there, the room is pushed the
+    roll's own line ahead of it, since no row carries the line.
+    """
+    sheet = _sheet_or_none(character)
+    if sheet is None or persona is None or check_type is None or breakdown is None:
+        return None
+    room = character.location
+    if room is None:
+        return None
+    from actions.definitions.scene_checks import roll_recorder  # noqa: PLC0415
+    from world.scenes.constants import InteractionMode, ScenePrivacyMode  # noqa: PLC0415
+    from world.scenes.interaction_services import (  # noqa: PLC0415
+        get_active_scene,
+        record_interaction,
+        send_outcome_text_to_non_web,
+    )
+
+    scene = get_active_scene(room)
+    if scene is None:
+        return None
+    content = outcome_text(check_result) if outcome_text is not None else line
+    if scene.privacy_mode == ScenePrivacyMode.EPHEMERAL and content != line:
+        # Pushed and not stored, as every ephemeral interaction is.
+        record_interaction(
+            character=character,
+            content=line,
+            mode=InteractionMode.OUTCOME,
+            scene=scene,
+            persona=persona,
+        )
+    interaction = record_interaction(
+        character=character,
+        content=content,
+        mode=InteractionMode.OUTCOME,
+        scene=scene,
+        persona=persona,
+        on_created=roll_recorder(
+            sheet,
+            check_result,
+            breakdown=breakdown,
+            pool=pool,
+            selected_consequence=consequence if consequence.pk else None,
+            check_type=check_type,
+        ),
+    )
+    if interaction is None:
+        # An ephemeral scene: the text that would have been the row goes to the room's
+        # telnet sessions, the roll's own line first when the row would have read as narration.
+        tell_room_non_web(room, [line] if content == line else [line, content], exclude=[character])
+        return None
+    if outcome_text is not None:
+        # The row reads as narration, so telnet is sent the roll's own line ahead of it.
+        tell_roll_lines_to_non_web(interaction, location=room, lines=[line], exclude=[character])
+    transaction.on_commit(
+        lambda: send_outcome_text_to_non_web(interaction, location=room, exclude=[character])
+    )
+    return interaction
+
+
 def _record_challenge_outcome(  # noqa: PLR0913 - keyword-only record context
     *,
     record: CharacterChallengeRecord,
@@ -330,6 +552,7 @@ def _record_challenge_outcome(  # noqa: PLR0913 - keyword-only record context
     check_type,  # checks.CheckType | None
     consequence: Consequence,
     breakdown: ModifierBreakdown | None,
+    check_result: CheckResult | None = None,
 ) -> None:
     """Persist a ConsequenceOutcome for a challenge resolution (#850).
 
@@ -347,6 +570,9 @@ def _record_challenge_outcome(  # noqa: PLR0913 - keyword-only record context
     applied or a once-only condition the roll just spent, and before #4629 it stored
     modifiers the roll had never counted. An empty breakdown means the roll used
     none (a gate-only template resolution).
+
+    ``check_result`` is the roll, so the stored row keeps its result and rank gap (#5373).
+    None only for a resolution that rolled nothing.
     """
     from world.checks.services import record_consequence_outcome  # noqa: PLC0415
 
@@ -363,6 +589,7 @@ def _record_challenge_outcome(  # noqa: PLR0913 - keyword-only record context
         consequence if consequence.pk else None,
         breakdown,
         challenge_record=record,
+        check_result=check_result,
     )
 
 
@@ -385,59 +612,94 @@ def _validate(
         raise ChallengeResolutionError(_ERR_WRONG_APPROACH)
 
 
+def challenge_rows(
+    approach: ChallengeApproach, template: ChallengeTemplate
+) -> list[WeightedConsequence]:
+    """The rows a challenge roll can land on, as weighted rows.
+
+    Per success level, the approach's own rows when it has any at that level, else the
+    template's. A row's weight is its consequence's weight.
+    """
+    return challenge_rows_by_approach([(approach, template)])[approach.pk]
+
+
+def challenge_rows_by_approach(
+    pairs: Sequence[tuple[ChallengeApproach, ChallengeTemplate]],
+) -> dict[int, list[WeightedConsequence]]:
+    """:func:`challenge_rows` for each (approach, template) pair, by approach pk.
+
+    One query reads every approach's own rows and one every template's, however many
+    approaches share a template.
+    """
+    from actions.types import WeightedConsequence  # noqa: PLC0415
+
+    if not pairs:
+        return {}
+    own: dict[int, list[Consequence]] = {}
+    for link in (
+        ApproachConsequence.objects.filter(approach_id__in=[a.pk for a, _ in pairs])
+        .select_related("consequence__outcome_tier")
+        .order_by("pk")
+    ):
+        own.setdefault(link.approach_id, []).append(link.consequence)
+    shared: dict[int, list[Consequence]] = {}
+    for link in (
+        ChallengeTemplateConsequence.objects.filter(
+            challenge_template_id__in={template.pk for _, template in pairs}
+        )
+        .select_related("consequence__outcome_tier")
+        .order_by("pk")
+    ):
+        shared.setdefault(link.challenge_template_id, []).append(link.consequence)
+    rows: dict[int, list[WeightedConsequence]] = {}
+    for approach, template in pairs:
+        approach_rows = own.get(approach.pk, [])
+        overridden = {consequence.outcome_tier_id for consequence in approach_rows}
+        consequences = approach_rows + [
+            consequence
+            for consequence in shared.get(template.pk, [])
+            if consequence.outcome_tier_id not in overridden
+        ]
+        rows[approach.pk] = [
+            WeightedConsequence(
+                consequence=consequence,
+                weight=consequence.weight,
+                character_loss=consequence.character_loss,
+            )
+            for consequence in consequences
+        ]
+    return rows
+
+
 def _select_consequence(
     approach: ChallengeApproach,
     template: ChallengeTemplate,
-    outcome: CheckOutcome,
+    check_result: CheckResult,
     character: ObjectDB,
-) -> tuple[Consequence, str]:
+) -> tuple[PendingResolution, Consequence, str]:
     """
-    Select a consequence for the given outcome tier.
+    Select a consequence for the roll through the one selection function.
 
-    Priority: approach-level consequences override template-level for the same tier.
-    Falls back to a synthetic unsaved consequence if no tier matches.
-
-    Returns (consequence, resolution_type) tuple.
+    The rows are :func:`challenge_rows`. Returns the pending resolution (its check result
+    carries the resolved success level), the selected consequence (a synthetic unsaved one
+    when the level has no rows) and the selected row's resolution type.
     """
-    # Check approach-level consequences first
-    approach_consequences = list(
-        ApproachConsequence.objects.filter(
-            approach=approach,
-            consequence__outcome_tier=outcome,
-        ).select_related("consequence")
+    pending = select_consequence_from_result(
+        character, check_result, challenge_rows(approach, template)
     )
-    if approach_consequences:
-        consequences = [ac.consequence for ac in approach_consequences]
-        selected = select_weighted(consequences)
-        selected = filter_character_loss(character, selected, consequences)
-        # Get resolution_type from ApproachConsequence through model
-        ac = next(ac for ac in approach_consequences if ac.consequence_id == selected.pk)
-        resolution_type = ac.resolution_type or ResolutionType.PERSONAL
-        return selected, resolution_type
-
-    # Fall back to template-level consequences
-    template_links = list(
-        ChallengeTemplateConsequence.objects.filter(
-            challenge_template=template,
-            consequence__outcome_tier=outcome,
-        ).select_related("consequence")
+    selected = pending.selected_consequence
+    consequence = selected if isinstance(selected, Consequence) else selected.consequence
+    if consequence.pk is None:
+        return pending, consequence, ResolutionType.PERSONAL
+    approach_link = ApproachConsequence.objects.filter(
+        approach=approach, consequence_id=consequence.pk
+    ).first()
+    if approach_link is not None:
+        return pending, consequence, approach_link.resolution_type or ResolutionType.PERSONAL
+    template_link = ChallengeTemplateConsequence.objects.get(
+        challenge_template=template, consequence_id=consequence.pk
     )
-    if template_links:
-        consequences = [link.consequence for link in template_links]
-        selected = select_weighted(consequences)
-        selected = filter_character_loss(character, selected, consequences)
-        # Get resolution_type from through model
-        link = next(link for link in template_links if link.consequence_id == selected.pk)
-        return selected, link.resolution_type
-
-    # No consequences for this tier — synthetic fallback
-    fallback = Consequence(
-        outcome_tier=outcome,
-        label=str(outcome.name),
-        weight=1,
-        character_loss=False,
-    )
-    return fallback, ResolutionType.PERSONAL
+    return pending, consequence, template_link.resolution_type
 
 
 def _outcome_of_pending(
@@ -494,6 +756,7 @@ def _resolve_via_template(  # noqa: PLR0913 - mirrors resolve_challenge's inputs
     *,
     extra_modifiers: int = 0,
     extra_traits: tuple[ExtraTraitTerm, ...] = (),
+    outcome_text: Callable[[CheckResult], str] | None = None,
 ) -> ChallengeResolutionResult:
     """Resolve challenge using the approach's ActionTemplate pipeline.
 
@@ -559,13 +822,22 @@ def _resolve_via_template(  # noqa: PLR0913 - mirrors resolve_challenge's inputs
     # pool=None (#865, roulette reconstructed on read from the authored links).
     # check_result may be None for a gate-only resolution; without a check_type
     # we cannot record.
-    _record_challenge_outcome(
-        record=record,
+    main = pending.main_result
+    rows, selected = _template_wheel_rows(action_template.consequence_pool, main)
+    roll_line = _announce_roll(
         character=character,
-        pool=action_template.consequence_pool,
+        record=record,
+        title=challenge_instance.template.name,
+        check_result=check_result,
         check_type=action_template.check_type,
+        pool=action_template.consequence_pool,
         consequence=consequence,
         breakdown=breakdown,
+        rows=rows,
+        selected=selected,
+        hidden_ids=main.hidden_consequence_ids if main is not None else frozenset(),
+        spin=main is not None,
+        outcome_text=outcome_text,
     )
 
     all_consequences = list(
@@ -585,4 +857,5 @@ def _resolve_via_template(  # noqa: PLR0913 - mirrors resolve_challenge's inputs
         resolution_type=resolution_type,
         challenge_deactivated=challenge_deactivated,
         display_consequences=display_consequences,
+        roll_line=roll_line,
     )

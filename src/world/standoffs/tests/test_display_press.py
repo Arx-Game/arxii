@@ -10,7 +10,7 @@ from django.test.utils import CaptureQueriesContext
 from actions.constants import ActionBackend
 from actions.player_interface import dispatch_player_action
 from actions.types import ActionRef
-from world.checks.services import collect_check_modifiers, preview_check_difficulty
+from world.checks.services import _compute_check_breakdown, collect_check_modifiers
 from world.checks.social_target import SocialDifficulty
 from world.checks.types import ExtraTraitTerm
 from world.combat.constants import FALTER_MORALE_THRESHOLD, SpectacleKind
@@ -151,8 +151,8 @@ class DisplayTechniqueSkillTests(DisplayPressBase):
 
         with (
             patch(
-                "world.standoffs.services.view.preview_check_difficulty",
-                wraps=preview_check_difficulty,
+                "world.checks.display._compute_check_breakdown",
+                wraps=_compute_check_breakdown,
             ) as previewed,
             patch(
                 "world.standoffs.services.view.collect_check_modifiers",
@@ -191,8 +191,7 @@ class DisplayTechniqueSkillTests(DisplayPressBase):
         approach = next(a for a in data["approaches"] if a["approach_id"] == self.approach.pk)
         (entry,) = approach["technique_grades"]
         self.assertEqual(entry["technique_id"], self.technique.pk)
-        self.assertTrue(entry["grade"])
-        self.assertTrue(entry["grade_label"])
+        self.assertEqual(entry["card"]["check_name"], self.approach.check_type.name)
 
 
 class DisplayRefusalTests(DisplayPressBase):

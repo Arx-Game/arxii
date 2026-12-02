@@ -2,6 +2,7 @@
 // Legacy scene action types (now slimmed — fetchSceneActions has been removed)
 // ---------------------------------------------------------------------------
 
+import type { CheckCardData } from '@/checks/types';
 import type {
   CastResonanceOption,
   PowerLedger,
@@ -136,7 +137,7 @@ export interface PlayerAction {
   backend: string;
   display_name: string;
   description: string;
-  difficulty: string | null;
+  check_card: CheckCardData | null;
   prerequisite_met: boolean;
   prerequisite_reasons: string[];
   check_type: ActionCheckType;

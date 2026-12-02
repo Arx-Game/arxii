@@ -21,10 +21,12 @@ from typing import TYPE_CHECKING
 
 from world.checks.services import (
     DifficultyTables,
+    collect_check_modifiers,
     difficulty_points,
     difficulty_step_points,
     load_difficulty_tables,
 )
+from world.checks.types import ModifierBreakdown
 from world.conditions.constants import BreakFreeMode, CompulsionWant, ControlLossFiresOn
 from world.conditions.types import (
     CompulsionActionCost,
@@ -40,6 +42,7 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from world.character_sheets.models import CharacterSheet
+    from world.checks.display import CheckCard
     from world.checks.types import CheckResult
     from world.combat.models import CombatEncounter
     from world.conditions.models import (
@@ -50,6 +53,7 @@ if TYPE_CHECKING:
         ControlLossBand,
         ControlLossTrigger,
     )
+    from world.covenants.perks.context import SituationContext
     from world.scenes.models import Scene
 
 
@@ -60,6 +64,7 @@ class _HeldRoundLine:
     encounter: CombatEncounter
     character: ObjectDB
     line: str
+    result: CheckResult
 
 
 #: The trigger lines a resolving action has set off, held until that action's own
@@ -88,7 +93,7 @@ def trigger_lines_after_action() -> Iterator[None]:
     finally:
         _HELD_ROUND_LINES.reset(token)
     for entry in held:
-        _send_round_line(entry.encounter, entry.character, entry.line)
+        _send_round_line(entry.encounter, entry.character, entry.line, entry.result)
 
 
 def active_compulsion(
@@ -249,6 +254,37 @@ def _forbidden_extra_points(
     return _step_points(row.extra_difficulty_tenths, compulsion, tables)
 
 
+def compulsion_check_cards(
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - the roller's own character
+    compulsion: Compulsion,
+    difficulties: Sequence[int],
+    *,
+    breakdown: ModifierBreakdown | None = None,
+    situation: SituationContext | None = None,
+) -> dict[int, CheckCard]:
+    """The card for *character*'s resist roll at each difficulty in points, the roller read
+    once however many difficulties there are.
+
+    A caller that already gathered the roller's ``breakdown`` or read the ``situation``
+    (``struggle_situation``) passes it.
+    """
+    from world.checks.display import describe_checks  # noqa: PLC0415
+    from world.conditions.services import struggle_situation  # noqa: PLC0415
+
+    distinct = list(dict.fromkeys(difficulties))
+    if not distinct:
+        return {}
+    # The resist roll (``world.combat.compulsion._resist``) passes this same situation.
+    cards = describe_checks(
+        character,
+        compulsion.check_type,
+        distinct,
+        breakdown=breakdown,
+        situation_ctx=situation if situation is not None else struggle_situation(character),
+    )
+    return dict(zip(distinct, cards, strict=True))
+
+
 def compulsion_summary_for(  # noqa: PLR0913 - the compulsion read and its card fields, keyword past options
     character: ObjectDB | None,  # noqa: OBJECTDB_PARAM - the forms and combat reads hold characters
     options: Sequence[CompulsionOption],
@@ -261,8 +297,9 @@ def compulsion_summary_for(  # noqa: PLR0913 - the compulsion read and its card 
     """The character's compulsion and what each of *options* costs under it.
 
     The compulsion and its forbidden rows are read once; each option's cost is derived
-    from them, so the number of options adds no queries. A caller that already found the
-    compulsion (``active_compulsion``) passes it as ``found`` and it is not looked up again.
+    from them, and each carries the card for its resist roll, built from the one set of
+    modifiers gathered for the character. A caller that already found the compulsion
+    (``active_compulsion``) passes it as ``found`` and it is not looked up again.
     ``resonance_name`` is the resonance a resonance compulsion presses, when the caller knows it.
     """
     if character is None:
@@ -274,20 +311,33 @@ def compulsion_summary_for(  # noqa: PLR0913 - the compulsion read and its card 
     compulsion, instance = found
     rows = {row.action: row for row in compulsion.forbidden.all()}
     tables = load_difficulty_tables() if options else None
-    against = []
+    breakdown = _roller_breakdown(character, compulsion, active_instances) if options else None
+    from world.conditions.services import struggle_situation  # noqa: PLC0415
+
+    # The resist cards and the Break Free card are all read in this one situation.
+    situation = struggle_situation(character) if options else None
+    priced = []
     for option in options:
         row = rows.get(option.forbidden_key) if option.forbidden_key is not None else None
-        against.append(
-            CompulsionActionCost(
-                action_key=option.action_key,
-                label=option.label,
-                difficulty=compulsion_difficulty(
-                    compulsion, instance, None, row=row, tables=tables
-                ),
-                forbidden=row is not None,
-                extra_difficulty=_forbidden_extra_points(compulsion, row, tables),
-            )
+        difficulty = compulsion_difficulty(compulsion, instance, None, row=row, tables=tables)
+        priced.append((option, row is not None, difficulty))
+    # One card per distinct difficulty: options that cost the same share it.
+    cards = compulsion_check_cards(
+        character,
+        compulsion,
+        [difficulty for _option, _forbidden, difficulty in priced],
+        breakdown=breakdown,
+        situation=situation,
+    )
+    against = [
+        CompulsionActionCost(
+            action_key=option.action_key,
+            label=option.label,
+            check_card=cards[difficulty],
+            forbidden=forbidden,
         )
+        for option, forbidden, difficulty in priced
+    ]
     return CompulsionSummary(
         condition_name=compulsion.condition.name,
         wants_label=compulsion.get_wants_display(),
@@ -297,8 +347,20 @@ def compulsion_summary_for(  # noqa: PLR0913 - the compulsion read and its card 
         wants=compulsion.wants,
         forced_burn_bands=_forced_burn_bands(compulsion),
         resonance_name=resonance_name,
-        **_break_free_fields(instance),
+        **_break_free_fields(instance, situation, active_instances),
     )
+
+
+def _roller_breakdown(
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - the roller's own character
+    compulsion: Compulsion,
+    active_instances: Sequence[ConditionInstance] | None = None,
+) -> ModifierBreakdown:
+    """The modifiers *character* brings to the compulsion's resist check, gathered once."""
+    sheet = character.character_sheet
+    if sheet is None:
+        return ModifierBreakdown()
+    return collect_check_modifiers(sheet, compulsion.check_type, active_conditions=active_instances)
 
 
 def pressed_resonance_name(
@@ -316,11 +378,24 @@ def pressed_resonance_name(
     return resonance.name if resonance is not None else None
 
 
-def _break_free_fields(instance: ConditionInstance) -> dict[str, str | int | None]:
-    """How the bearer shakes the condition off, as the Break Free action rolls it."""
+def _break_free_fields(
+    instance: ConditionInstance,
+    situation: SituationContext | None = None,
+    active_instances: Sequence[ConditionInstance] | None = None,
+) -> dict[str, str | CheckCard | None]:
+    """How the bearer shakes the condition off, as the Break Free action rolls it.
+
+    ``situation`` is ``struggle_situation`` for the bearer when the caller already read it,
+    and ``active_instances`` the bearer's active conditions.
+    """
+    from world.checks.display import describe_check  # noqa: PLC0415
     from world.conditions.services import (  # noqa: PLC0415
         break_free_check_type,
         break_free_difficulty,
+        is_place_condition,
+        loss_of_self_terms,
+        rally_bonus_contributions,
+        struggle_situation,
     )
 
     template = instance.condition
@@ -328,10 +403,25 @@ def _break_free_fields(instance: ConditionInstance) -> dict[str, str | int | Non
     check_type = break_free_check_type(template)
     if mode == BreakFreeMode.NONE or check_type is None:
         return {"break_free_mode": mode}
+    # A place condition's Break Free rolls the place's resist check and spends no rally.
+    bonus = instance.pending_rally_bonus
+    if bonus > 0 and is_place_condition(template.pk):
+        bonus = 0
     return {
         "break_free_mode": mode,
         "break_free_check_name": check_type.name,
-        "break_free_difficulty": break_free_difficulty(instance, check_type),
+        "break_free_card": describe_check(
+            instance.target,
+            check_type,
+            break_free_difficulty(instance, check_type),
+            extra_traits=loss_of_self_terms(template),
+            extra_contributions=rally_bonus_contributions(bonus),
+            active_conditions=active_instances,
+            # Break Free (``attempt_break_free``) rolls in this same situation.
+            situation_ctx=(
+                situation if situation is not None else struggle_situation(instance.target)
+            ),
+        ),
     }
 
 
@@ -509,7 +599,7 @@ def _fire(
     applied = _apply_band(character, sheet, band) if band is not None else None
     outcome = ControlLossOutcome(trigger=trigger, check_result=result, band=band, applied=applied)
     if band is not None and (applied is not None or band.control_change or band.intensity):
-        _announce(character, outcome, band, difficulty=difficulty)
+        _announce(character, outcome, band)
     return outcome
 
 
@@ -630,55 +720,107 @@ def _announce(
     character: ObjectDB,  # noqa: OBJECTDB_PARAM
     outcome: ControlLossOutcome,
     band: ControlLossBand,
-    *,
-    difficulty: int,
 ) -> None:
     """Tell the character and the room a roll moved their control or applied a condition.
 
     The line reads cause, roll, then onset, every part from rows: "Garrick falls below
-    50% health. Garrick fights to keep control. Hold the rage vs 30: Failure. Garrick
-    loses control: Berserk, severity 3, for 3 rounds · Control -6 · Intensity +4."
+    50% health. Garrick fights to keep control. [Hold the rage · Hard (-1)] Garrick:
+    Failure. Garrick loses control: Berserk, severity 3, for 3 rounds · Control -6 ·
+    Intensity +4." The roll part is ``result_text`` of the roll.
 
     The room hears the persona name the rest of combat uses, never the character key.
     Inside a combat round (the character's encounter is RESOLVING: a wound from a swing,
     a stage reached by the round tick) the line goes out as one of the round's narration
     rows, so it persists in the scene log and keeps its place among the round's lines;
-    the character reads the same row. Outside a round both lines go out once the
-    surrounding transaction commits (a hit that rolls back tells nobody about a roll
-    that never happened).
+    the character reads the same row, and the roll is recorded against it. Outside a round
+    the lines go out once the surrounding transaction commits (a hit that rolls back tells
+    nobody about a roll that never happened), through ``tell_roll_outside_round``.
     """
     from django.db import transaction  # noqa: PLC0415
 
-    trigger, applied = outcome.trigger, outcome.applied
-    roll = f"{trigger.check_type.name} vs {difficulty}: {outcome.check_result.outcome.name}."
+    from world.checks.text import result_text  # noqa: PLC0415
+
+    trigger, applied, result = outcome.trigger, outcome.applied, outcome.check_result
     onset = _onset_summary(band, applied)
     name = display_name_of(character)
     seen = " ".join(
         part
         for part in (
             _cause(trigger, name, own=False),
-            f"{name} fights to keep control. {roll}",
+            f"{name} fights to keep control. {result_text(result, who=name)}",
             f"{name} loses control: {onset}" if applied is not None else onset,
         )
         if part
     )
     encounter = _resolving_encounter_of(character)
     if encounter is not None:
-        _narrate_in_round(encounter, character, seen)
+        _narrate_in_round(encounter, character, seen, result)
         return
     own = " ".join(
         part
         for part in (
             _cause(trigger, name, own=True),
-            f"You fight to keep control. {roll}",
+            f"You fight to keep control. {result_text(result, who='You')}",
             f"You lose control: {onset}" if applied is not None else onset,
         )
         if part
     )
+    transaction.on_commit(
+        lambda: tell_roll_outside_round(character, result, seen=seen, own=own, color="|r")
+    )
+
+
+def tell_roll_outside_round(
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - the roller's own character
+    result: CheckResult,
+    *,
+    seen: str,
+    own: str | None = None,
+    color: str = "",
+) -> None:
+    """Tell the room, and the roller, a roll made outside a combat round.
+
+    ``seen`` is the line the room reads (the persona name, never "you"); ``own`` is the
+    roller's own wording, or None when the roller is told nothing here. ``color`` is a
+    telnet colour code each text is wrapped in.
+
+    Where the room has an active scene the roll is one OUTCOME interaction in it (the web
+    feed), recorded with its result through ``roll_recorder``, and the non-web sessions of
+    everyone in the room are sent their text. With no scene the room hears ``seen`` as a
+    plain message and the roller hears ``own``.
+    """
+    from actions.definitions.scene_checks import roll_recorder  # noqa: PLC0415
+    from world.scenes.constants import InteractionMode  # noqa: PLC0415
+    from world.scenes.interaction_services import (  # noqa: PLC0415
+        get_active_scene,
+        non_web_sessions,
+        record_interaction,
+    )
+
+    def colored(text: str) -> str:
+        return f"{color}{text}|n" if color else text
+
     room = character.location
-    transaction.on_commit(lambda: character.msg("|r" + own + "|n"))
-    if room is not None:
-        transaction.on_commit(lambda: room.msg_contents("|r" + seen + "|n", exclude=[character]))
+    sheet = character.character_sheet
+    scene = get_active_scene(room)
+    if room is None or sheet is None or scene is None:
+        if room is not None:
+            room.msg_contents(colored(seen), exclude=[character])
+        if own is not None:
+            character.msg(colored(own))
+        return
+    record_interaction(
+        character=character,
+        content=seen,
+        mode=InteractionMode.OUTCOME,
+        scene=scene,
+        on_created=roll_recorder(sheet, result),
+    )
+    for obj in room.contents:
+        text = own if obj.pk == character.pk else seen
+        sessions = non_web_sessions(obj)
+        if text is not None and sessions:
+            obj.msg(colored(text), session=sessions)
 
 
 def _cause(trigger: ControlLossTrigger, name: str, *, own: bool) -> str:
@@ -746,29 +888,42 @@ def _narrate_in_round(
     encounter: CombatEncounter,
     character: ObjectDB,  # noqa: OBJECTDB_PARAM
     line: str,
+    result: CheckResult,
 ) -> None:
     """Send a trigger line as a round narration row, the seam the compulsion lines use.
 
     Inside an action's hold (``trigger_lines_after_action``) the row waits for the
     action's own narration. With no room the row is still kept in the scene log and the
-    character is told directly.
+    character is told directly. The roll in ``result`` is recorded against the row.
     """
     held = _HELD_ROUND_LINES.get()
     if held is not None:
-        held.append(_HeldRoundLine(encounter=encounter, character=character, line=line))
+        held.append(
+            _HeldRoundLine(encounter=encounter, character=character, line=line, result=result)
+        )
         return
-    _send_round_line(encounter, character, line)
+    _send_round_line(encounter, character, line, result)
 
 
 def _send_round_line(
     encounter: CombatEncounter,
     character: ObjectDB,  # noqa: OBJECTDB_PARAM
     line: str,
+    result: CheckResult,
 ) -> None:
-    """Persist and push one trigger round line now."""
-    from world.combat.interaction_services import broadcast_action_outcome  # noqa: PLC0415
+    """Persist and push one trigger round line now, recording its roll against the row."""
+    from world.combat.interaction_services import (  # noqa: PLC0415
+        broadcast_action_outcome,
+        combat_roll_recorder,
+    )
 
-    broadcast_action_outcome(encounter=encounter, narration=line, target_personas=[])
+    sheet = character.character_sheet
+    broadcast_action_outcome(
+        encounter=encounter,
+        narration=line,
+        target_personas=[],
+        on_created=combat_roll_recorder(sheet, result) if sheet is not None else None,
+    )
     if encounter.room is None:
         character.msg(line)
 

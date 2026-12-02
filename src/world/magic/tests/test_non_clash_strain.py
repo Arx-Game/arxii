@@ -24,6 +24,7 @@ from actions.constants import ResolutionPhase
 from actions.factories import ActionTemplateFactory
 from actions.models import ActionEnhancement
 from actions.types import PendingActionResolution, StepResult
+from world.checks.test_helpers import make_check_double_recordable
 from world.conditions.models import ConditionInstance
 from world.magic.factories import (
     CharacterAnimaFactory,
@@ -44,6 +45,7 @@ def _make_pending_resolution(success: bool = True) -> PendingActionResolution:
     check_result.success_level = 1 if success else -1
     check_result.outcome_name = "Success" if success else "Failure"
     check_result.outcome = None
+    make_check_double_recordable(check_result)
     main_result = StepResult(
         step_label="main",
         check_result=check_result,

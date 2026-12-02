@@ -12,11 +12,8 @@ from actions.prerequisites import (
     Prerequisite,
 )
 from actions.types import ActionResult, TargetType
-from world.checks.consequence_resolution import (
-    apply_resolution,
-    resolve_pool_consequences,
-    select_consequence,
-)
+from world.checks.announce import roll_and_announce, unread_roll_line
+from world.checks.consequence_resolution import apply_resolution, resolve_pool_consequences
 from world.checks.services import difficulty_points
 from world.checks.types import ResolutionContext
 from world.gm.constants import GMLevel
@@ -62,12 +59,16 @@ class DisarmTrapAction(Action):
             return ActionResult(success=False, message="That trap is not here.")
 
         consequences = resolve_pool_consequences(trap.consequence_pool)
-        pending = select_consequence(
+        # Everyone in the room reads the roll: its row and wheel reach the room, and outside a
+        # scene the line comes back to the roller in this answer.
+        pending, announced = roll_and_announce(
             actor,
             trap.disarm_check_type,
             difficulty_points(trap.disarm_difficulty_level),
             consequences,
+            pool=trap.consequence_pool,
         )
+        line = unread_roll_line(announced)
         outcome = pending.check_result.outcome
         disarmed = outcome is not None and outcome.success_level > 0
 
@@ -75,13 +76,17 @@ class DisarmTrapAction(Action):
         if disarmed:
             trap.is_armed = False
             trap.save(update_fields=["is_armed"])
-            return ActionResult(success=True, message=f"You disarm {trap.name}.")
+            return ActionResult(
+                success=True, message="\n".join(filter(None, (line, f"You disarm {trap.name}.")))
+            )
 
         # Failed disarm - the trap goes off on the would-be disarmer.
         apply_resolution(pending, ResolutionContext(character=actor, target=actor))
         return ActionResult(
             success=False,
-            message=f"You trigger {trap.name} while trying to disarm it!",
+            message="\n".join(
+                filter(None, (line, f"You trigger {trap.name} while trying to disarm it!"))
+            ),
         )
 
 

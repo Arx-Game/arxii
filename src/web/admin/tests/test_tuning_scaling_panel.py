@@ -18,6 +18,7 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from evennia.accounts.models import AccountDB
 
+from core.table_cache import forget_table_reads
 from web.admin.tuning import scaling_settings
 from web.admin.tuning.scaling_settings import PATH_CHANGE_LEVELS, build_scaling_settings_panel
 from world.checks.constants import ModifierLane
@@ -37,6 +38,7 @@ from world.seeds.modifier_values import (
     seed_modifier_value_tables,
 )
 from world.traits.factories import ensure_level_ladder
+from world.traits.models import CheckRank
 
 
 def _seed_everything() -> None:
@@ -223,6 +225,9 @@ class ScalingPanelEmptyDatabaseTests(TestCase):
 
 class ScalingPanelQueryCountTests(TestCase):
     def _count(self) -> int:
+        # Both counts start with the cached ladder tables unread (``core.table_cache``).
+        for model in (CheckRank, LevelTier):
+            forget_table_reads(model)
         with CaptureQueriesContext(connection) as queries:
             build_scaling_settings_panel()
         return len(queries)
