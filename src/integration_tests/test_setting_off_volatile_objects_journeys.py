@@ -117,6 +117,7 @@ from world.traits.factories import (
 )
 from world.traits.models import CharacterTraitValue, CheckOutcome
 from world.vitals.models import CharacterVitals
+from world.vitals.seeds import ensure_foundational_capabilities
 from world.vitals.services import get_vitals_consequence_config
 
 BLAST = 15
@@ -130,6 +131,7 @@ class _OilOnTheLanding(JourneyCase):
     def setUp(self) -> None:
         super().setUp()
         CheckSystemSetupFactory.create()
+        ensure_foundational_capabilities()  # the move panel asks how far each fighter can move
         self.success = CheckOutcome.objects.get(name="Success")
         self.failure = CheckOutcome.objects.get(name="Failure")
         self.house = self.make_room("The Townhouse")
