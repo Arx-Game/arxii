@@ -198,7 +198,8 @@ class CmdThreads(ArxCommand):
                     custom_name=custom_name,
                     custom_description=held.holding.custom_description,
                 )
-        self.send_result(result.message, failed=not result.success)
+        if result.message:
+            self.send_result(result.message, failed=not result.success)
 
     def _list_threads(self, sheet: CharacterSheet) -> None:
         from world.magic.models import ThreadResonance  # noqa: PLC0415

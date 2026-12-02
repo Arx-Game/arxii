@@ -276,10 +276,13 @@ def vow_holder_thread_levels(candidates: list[VowHolderCandidate]) -> dict[tuple
 
 def _resolve_candidate_perks(
     candidates: list[VowHolderCandidate],
-    perks_by_role: dict[int, list[VowSituationalPerk]],
+    perks_by_role: dict[int | None, list[VowSituationalPerk]],
     resolver: _PerkResolver,
 ) -> list[FiredPerk]:
     """Resolve every fetched perk against each candidate whose beneficiaries allow it.
+
+    The ``None`` key holds perks that belong to no vow; no candidate has that role, so
+    this function never reads it.
 
     A perk with a ``focus_pick`` is skipped for a holder who did not choose it.
     """
