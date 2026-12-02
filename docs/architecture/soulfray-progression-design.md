@@ -171,6 +171,16 @@ severity = ceil(deficit_scale * deficit)   otherwise
   the severity it adds is bounded below the first death-risk stage (maintainer ruling
   2026-12-02).
 
+**The warning looks ahead (#5397).** `get_soulfray_warning(character, requested_cost=,
+anima=, lethal=)` computes the shortfall `max(requested_cost - current - glut, 0)`, runs it
+through the same `calculate_soulfray_severity` and `_bounded_advance` the charge uses, adds
+the result to the severity she already carries, and names the highest stage at or below that
+total. A cast that adds no severity (no shortfall, or nothing left under the non-lethal
+ceiling) returns no projected warning. The warning carries `anima_shortfall` and a
+`shortfall_line` sentence composed once on the server, so the web cards, the telnet accept
+step and the gift call-up all say the same thing. Every surface that asks for acceptance
+before the cast uses the existing accept step: a checkbox, never a refusal.
+
 Production can tune the scale through `deficit_scale`. The function signature:
 
 ```python

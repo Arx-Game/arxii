@@ -1677,11 +1677,15 @@ set the step and the anima-0 stage; both default off. Journeys in
 anima fell below 30% of her pool, so a new character at 10 of 100 anima took it on a cast
 that cost nothing. `calculate_soulfray_severity(deficit, config)` now returns
 `ceil(deficit_scale * deficit)`, and `SoulfrayConfig.soulfray_threshold_ratio` and
-`severity_scale` are removed (migration 0500). A cast that stays inside her anima adds no
+`severity_scale` are removed (migration 0512). A cast that stays inside her anima adds no
 Soulfray. A non-lethal cast clamps her pool at 0 and no life force is drawn, but the anima
 she lacked still counts (`deduct_anima` returns it), with the severity bounded below the
 first death-risk stage. A cast always leaves her at 0 when it adds severity, so the anima-0
-stage's cap no longer binds on a cast's own severity.
+stage's cap no longer binds on a cast's own severity. The cast card, the combat gate,
+telnet and the gift call-up now warn ahead of the cast: a cast that costs more anima than she
+has names the Soulfray stage its shortfall would leave her in and asks her to accept it
+(`get_soulfray_warning(requested_cost=, anima=)`). The blink movement list, round context,
+waiting strikes, the dodge check-in and prayer still read only the stage she is in.
 
 ## Deeper design & history
 

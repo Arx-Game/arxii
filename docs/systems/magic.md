@@ -4435,13 +4435,25 @@ lethal)` returns `ceil(SoulfrayConfig.deficit_scale * deficit)`, and 0 for no de
 size of her pool and what she has left play no part. Until #5397 severity also ramped with
 depletion once her anima fell below `soulfray_threshold_ratio` (0.30 in production) of her
 pool, which gave a new character at 10 of 100 anima Soulfray on a cast that cost nothing.
-Both `soulfray_threshold_ratio` and `severity_scale` were removed (migration 0500; the two
+Both `soulfray_threshold_ratio` and `severity_scale` were removed (migration 0512; the two
 production numbers were discarded on purpose, the maintainer's ruling of 2026-12-02). A
 non-lethal cast clamps her pool at 0 and draws no life force, but the anima she lacked
 still counts: `deduct_anima` returns that shortfall for `lethal=False` too (`use_technique`
 passes it the cast's cost before the clamp, `AnimaCostResult.requested_cost`), and
 `calculate_soulfray_severity(lethal=False)` bounds the severity below the first death-risk
 stage.
+
+**The warning names the stage a shortfall would reach (#5397) [BUILT & WIRED].**
+`get_soulfray_warning(character, requested_cost=, anima=, lethal=)` projects the severity
+the cast would add (the shortfall `requested_cost - current - glut`, through the same
+severity and non-lethal bounds as the charge, on top of the severity she carries) and
+returns the stage that total reaches, with `SoulfrayWarning.anima_shortfall` and
+`shortfall_line`. `CastPreview.soulfray_warning` carries it on the scene cast card and the
+combat descriptor; the combat gate, the scene pre-flight, telnet and the gift call-up read
+the same function (`soulfray_warning_for_cast` prices a technique first). The web scene card
+adds an accept checkbox the Cast button waits on; the combat card reuses `SoulfrayAcceptGate`.
+Not yet covered: the blink movement list, round context, waiting strikes, the dodge check-in
+and prayer still read only the stage she is in.
 
 **A surplus of the Abyss changes the draw (#5347, ADR-5347-A) [BUILT & WIRED].** When a cast burns Abyss past
 its safe amount, `use_technique` rolls one containment roll (`roll_containment`: the Soulfray resilience check,
