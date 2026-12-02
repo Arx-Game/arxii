@@ -48,7 +48,6 @@ from world.character_creation.constants import (
 )
 from world.character_creation.glimpse import GLIMPSE_MEMORY_KEY, GLIMPSE_TAG_IDS_KEY
 from world.character_creation.magic_training import (
-    path_magic_skill,
     path_skill,
     reconcile_magic_training,
 )
@@ -104,6 +103,7 @@ from world.game_clock.services import get_ic_now
 from world.magic.constants import GLIMPSE_AXIS_CONFIG, GlimpseMemory, GlimpseTagAxis
 from world.magic.models import Gift, GlimpseTag, Technique, Tradition, TraditionGiftGrant
 from world.magic.serializers import TechniqueEffectSummarySerializer
+from world.magic.services.magic_skills import path_magic_skill
 from world.magic.types.personalization import PersonalizationOptionSet
 from world.mechanics.constants import GOAL_CATEGORY_NAME, ReadsAs
 from world.roster.constants import MembershipBasis
