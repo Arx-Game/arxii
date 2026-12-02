@@ -60,6 +60,7 @@ import {
 import { isMoveAction, waitingStrikeTechniques } from '../roundActionHelpers';
 import {
   SET_OFF_META,
+  compareVolatileNames,
   isSetOffBackend,
   setOffActions,
   setOffDetail,
@@ -2394,16 +2395,23 @@ export function YourTurn({
       positionId: p.current_position?.id ?? null,
     })),
     // #4154: the volatile objects the focused technique can be aimed at, each a "Set off" row.
-    ...(focusedCastDescriptor?.volatile_object_options ?? []).map((option) => ({
-      id: option.object_id,
-      kind: 'volatile' as const,
-      name: option.object_name,
-      positionId: option.position_id,
-      detail: setOffDetail(
-        option.position_name,
-        volatileObjectById(encounter, option.object_id)?.caught_names ?? []
-      ),
-    })),
+    ...[...(focusedCastDescriptor?.volatile_object_options ?? [])]
+      .sort((a, b) =>
+        compareVolatileNames(
+          { name: a.object_name, id: a.object_id },
+          { name: b.object_name, id: b.object_id }
+        )
+      )
+      .map((option) => ({
+        id: option.object_id,
+        kind: 'volatile' as const,
+        name: option.object_name,
+        positionId: option.position_id,
+        detail: setOffDetail(
+          option.position_name,
+          volatileObjectById(encounter, option.object_id)?.caught_names ?? []
+        ),
+      })),
   ];
 
   const focusedNoTargetKey = noTargetTechniqueKey(focusedContext, focusedCastDescriptor);

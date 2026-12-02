@@ -135,6 +135,61 @@ function placeSquares(
   return squares;
 }
 
+interface VolatileChipPlacement {
+  id: number;
+  full: string;
+  text: string;
+  y: number;
+}
+
+/**
+ * One chip per volatile object, stacked from `firstY` down the place. A chip is moved down
+ * until its band meets no token's square, so it never covers a token; when no band in the
+ * place is clear it goes just beneath the place.
+ */
+function placeVolatileChips({
+  volatiles,
+  area,
+  tokens,
+  firstY,
+  chipRoom,
+}: {
+  volatiles: readonly VolatileSpot[];
+  area: MapArea;
+  tokens: PlacedToken<BattleOccupant>[];
+  firstY: number;
+  chipRoom: number;
+}): VolatileChipPlacement[] {
+  const bottom = (area.y + area.h) * CELL;
+  const left = area.x * CELL + 3;
+  const covered = (y: number, width: number) =>
+    tokens.some(
+      (t) =>
+        t.x * CELL < left + width &&
+        (t.x + 1) * CELL > left &&
+        t.y * CELL < y + 4 &&
+        (t.y + 1) * CELL > y - 11
+    );
+  const placed: VolatileChipPlacement[] = [];
+  let cursor = firstY;
+  let below = bottom + 15;
+  for (const object of volatiles) {
+    const full = `${object.name} · volatile`;
+    const text = fitChipText(full, chipRoom);
+    const width = chipWidth(text);
+    let y = cursor;
+    while (y + 4 <= bottom && covered(y, width)) y += 4;
+    if (y + 4 > bottom) {
+      y = below;
+      below += 17;
+    } else {
+      cursor = y + 17;
+    }
+    placed.push({ id: object.id, full, text, y });
+  }
+  return placed;
+}
+
 function PlaceArea({
   node,
   area,
@@ -166,15 +221,24 @@ function PlaceArea({
   const nameText = fitChipText(node.name, chipRoom);
   const heldFull = held ? `Held by ${holders!.join(', ')}` : null;
   const heldText = heldFull ? fitChipText(heldFull, chipRoom) : null;
-  // Each volatile object: its name with a "volatile" tag, then its description beneath.
+  // Each volatile object is one compact chip, "<name> · volatile"; its description is the
+  // hover title. A chip sits in the first band below the labels that no token covers.
+  const volatileChips = placeVolatileChips({
+    volatiles,
+    area,
+    tokens,
+    firstY: area.y * CELL + 32 + (heldText ? 17 : 0),
+    chipRoom,
+  });
   const volatileLines = volatiles.flatMap((object) =>
-    [`${object.name} · volatile`, object.description].filter((text) => text !== '')
+    object.description === ''
+      ? [`${object.name} · volatile`]
+      : [`${object.name} · volatile: ${object.description}`]
   );
-  const volatileTexts = volatileLines.map((full) => ({ full, text: fitChipText(full, chipRoom) }));
   const cut =
     nameText !== node.name ||
     heldText !== heldFull ||
-    volatileTexts.some((line) => line.text !== line.full);
+    volatileChips.some((chip) => chip.text !== chip.full);
   const squares = placeSquares(node, area, onPlace);
   return (
     <g
@@ -249,7 +313,7 @@ function PlaceArea({
           onClick={() => onPlace(node.id, null)}
         />
       ))}
-      {cut && (
+      {(cut || volatiles.length > 0) && (
         <title>
           {[node.name, heldFull, ...volatileLines].filter((line) => line !== null).join('. ')}
         </title>
@@ -264,12 +328,12 @@ function PlaceArea({
       {heldText && (
         <LabelChip x={area.x * CELL + 6} y={area.y * CELL + 32} text={heldText} color="#ff9aa6" />
       )}
-      {volatileTexts.map((line, index) => (
+      {volatileChips.map((chip) => (
         <LabelChip
-          key={`volatile-${node.id}-${index}`}
+          key={`volatile-${node.id}-${chip.id}`}
           x={area.x * CELL + 6}
-          y={area.y * CELL + 32 + 17 * ((heldText ? 1 : 0) + index)}
-          text={line.text}
+          y={chip.y}
+          text={chip.text}
           color={VOLATILE_TEXT}
         />
       ))}

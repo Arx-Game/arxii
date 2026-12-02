@@ -156,7 +156,7 @@ describe('BattleMap', () => {
     expect(screen.getByTestId('tactical-map-node-2')).toHaveAttribute('data-held', 'true');
   });
 
-  it('draws a volatile object at its place with its description beneath', () => {
+  it('draws one chip per volatile object, with its description as the hover title', () => {
     renderMap({
       nodes: [
         place(8, 'Landing', { area_x: 0, area_y: 0, area_w: 8, area_h: 3 }),
@@ -172,10 +172,33 @@ describe('BattleMap', () => {
     });
     const landing = screen.getByTestId('tactical-map-node-8');
     expect(within(landing).getByText('Lamp oil · volatile')).toBeInTheDocument();
-    expect(within(landing).getByText('Slick and pooled.')).toBeInTheDocument();
+    expect(within(landing).queryByText('Slick and pooled.')).not.toBeInTheDocument();
+    expect(landing.querySelector('title')?.textContent).toContain('Slick and pooled.');
     expect(
       within(screen.getByTestId('tactical-map-node-9')).queryByText(/volatile/)
     ).not.toBeInTheDocument();
+  });
+
+  it('never draws a volatile chip over a token', () => {
+    renderMap({
+      nodes: [place(8, 'Landing', { area_x: 0, area_y: 0, area_w: 8, area_h: 3 })],
+      edges: [],
+      occupantsByPosition: new Map([
+        [8, [occupant('Hunter', { side: 'enemy', square: { x: 1, y: 1 } })]],
+      ]),
+      heldPositions: [{ position_id: 8, holder_names: ['Hunter'] }],
+      moveActions: [],
+      volatileObjects: [
+        { id: 77, name: 'Lamp oil', position_id: 8, description: 'Slick.' },
+        { id: 78, name: 'Lamp oil 2', position_id: 8, description: 'Slick.' },
+      ],
+    });
+    const landing = screen.getByTestId('tactical-map-node-8');
+    // The Hunter's square is x 40-80, y 40-80; no chip band may meet it.
+    for (const text of ['Lamp oil · volatile', 'Lamp oil 2 · volatile']) {
+      const y = Number(within(landing).getByText(text).getAttribute('y'));
+      expect(y + 4 <= 40 || y - 11 >= 80).toBe(true);
+    }
   });
 
   it('fills a place with its terrain art and names a gate on its route', () => {

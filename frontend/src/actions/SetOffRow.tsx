@@ -38,14 +38,17 @@ export function SetOffRow({
       data-testid={testId}
       className={cn(
         'flex w-full items-start justify-between gap-2 rounded border px-2.5 py-1.5 text-left',
-        'border-emerald-600/70 bg-emerald-950/30 transition-colors',
-        'hover:border-emerald-500 disabled:cursor-not-allowed disabled:opacity-50',
-        selected && 'ring-1 ring-emerald-400'
+        'border-emerald-700 bg-emerald-50 dark:border-emerald-600/70 dark:bg-emerald-950/30',
+        'transition-colors',
+        'hover:border-emerald-600 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:border-emerald-500',
+        selected && 'ring-1 ring-emerald-600 dark:ring-emerald-400'
       )}
     >
       <span className="min-w-0">
         <span className="block text-xs font-medium">{label}</span>
-        {detail ? <span className="block text-[11px] text-emerald-300">{detail}</span> : null}
+        {detail ? (
+          <span className="block text-[11px] text-emerald-800 dark:text-emerald-300">{detail}</span>
+        ) : null}
       </span>
       <span className="whitespace-nowrap text-[10px] text-muted-foreground">{meta}</span>
     </button>

@@ -44,6 +44,14 @@ export interface SetOffAction {
   object: VolatileObject;
 }
 
+/** Orders volatile objects by name, then id, so rows keep their place between renders. */
+export function compareVolatileNames(
+  a: { name: string; id: number },
+  b: { name: string; id: number }
+): number {
+  return a.name.localeCompare(b.name) || a.id - b.id;
+}
+
 /**
  * The actions in `actions` that set off a volatile object: a `world_interaction` action
  * (nobody has declared it yet this round) or a `challenge` action (a participant has, and
@@ -62,7 +70,7 @@ export function setOffActions(
     const object = volatileObjectById(encounter, objectId);
     if (object !== undefined) found.push({ action, object });
   }
-  return found;
+  return found.sort((a, b) => compareVolatileNames(a.object, b.object));
 }
 
 /** Whether an action belongs to the "Set off" rows rather than the combat techniques. */
