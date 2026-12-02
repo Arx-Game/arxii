@@ -241,6 +241,12 @@ _POOL_SPECS: tuple[_PoolSpec, ...] = (
     _PoolSpec(ModifierLane.VOW_EFFECT_SEVERITY, "Vow effect severity", "vow thread rung"),
     _PoolSpec(ModifierLane.VOW_EFFECT_DURATION, "Vow effect duration", "vow thread rung"),
     _PoolSpec(ModifierLane.VOW_EFFECT_DAMAGE, "Vow effect damage", "vow thread rung"),
+    _PoolSpec(
+        ModifierLane.THREAD_PERK_POINTS,
+        "Thread perk points",
+        "thread level",
+        "no rows yet, so a thread earns no perk points",
+    ),
 )
 
 #: The kinds of number a buff can add to, after rolls: (lane, table title, unit).

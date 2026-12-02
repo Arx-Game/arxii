@@ -47,6 +47,7 @@ Submodules (see Scope 6 §4.4):
   (#5125)
 - primum: PlacePrimum, CreaturePrimum, PrimumCallUp, PrimumSighting (#5125)
 - place_conditions: SceneConditionStage (#3771, #5347)
+- perks: ThreadPerk, ThreadPerkLimit, ThreadPerkConfig (#4458)
 - sanctum: SanctumDetails, SanctumOwnerMode, SanctumPendingPayout,
   SanctumHomecomingGainAward, SanctumPurgingRetentionAward,
   SanctumDissolutionRecoveryAward (#1207)
@@ -193,6 +194,7 @@ from world.magic.models.motifs import (
     MotifResonanceAssociation,
     MotifResonanceStyle,
 )
+from world.magic.models.perks import ThreadPerk, ThreadPerkConfig, ThreadPerkLimit
 
 # a scene's memory of a character's stage against a place condition (#3771)
 from world.magic.models.place_conditions import SceneConditionStage
@@ -608,6 +610,10 @@ __all__ = [
     "Thread",
     "ThreadCrossingThreshold",
     "ThreadLevelUnlock",
+    # thread perks (#4458)
+    "ThreadPerk",
+    "ThreadPerkConfig",
+    "ThreadPerkLimit",
     "ThreadPullCost",
     "ThreadPullEffect",
     "ThreadResonance",

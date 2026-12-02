@@ -60,7 +60,7 @@ def _probe_vow_no_picks() -> ProbeResult:
     """
     from world.covenants.models import CovenantRole, VowFocusPick  # noqa: PLC0415
 
-    with_picks = set(VowFocusPick.objects.values_list("covenant_role_id", flat=True))
+    with_picks = set(VowFocusPick.objects.values_list("target_covenant_role_id", flat=True))
     rows = [
         FlaggedRow(text=role.name, url=_vow_page(role.pk))
         for role in CovenantRole.objects.order_by("name")
@@ -214,12 +214,13 @@ def _probe_pick_blank_payload() -> ProbeResult:
         VowFocusPick.objects.filter(
             ~payload(VowStatScaling), ~payload(VowSituationalPerk), ~payload(VowAddedEffect)
         )
-        .select_related("covenant_role")
-        .order_by("covenant_role__name", "pick_level", "name")
+        .select_related("target_covenant_role")
+        .order_by("target_covenant_role__name", "min_thread_level", "name")
     )
     rows = [
         FlaggedRow(
-            text=f"{pick.name} ({pick.covenant_role.name})", url=_vow_page(pick.covenant_role_id)
+            text=f"{pick.name} ({pick.target_covenant_role.name})",
+            url=_vow_page(pick.target_covenant_role_id),
         )
         for pick in picks
     ]

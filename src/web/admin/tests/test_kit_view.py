@@ -156,7 +156,7 @@ class KitPageTest(KitPageCase):
                 _know(sheet, _technique(f"Page {picks} {index}", TechniqueFunction.STRIKE))
             for index in range(picks):
                 pick = VowFocusPickFactory(
-                    covenant_role=self.vow, name=f"Page pick {picks} {index}"
+                    target_covenant_role=self.vow, name=f"Page pick {picks} {index}"
                 )
                 CharacterVowFocusPickFactory(character_role=membership, pick=pick)
                 VowAddedEffectFactory(

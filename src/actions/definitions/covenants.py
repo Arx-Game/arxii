@@ -365,7 +365,7 @@ class ChooseVowFocusPickAction(Action):
             choose_vow_focus_pick(membership, pick)
         except CovenantError as exc:
             return ActionResult(success=False, message=exc.user_message)
-        level = pick.pick_level
+        level = pick.min_thread_level
         spent = spent_at_level(membership, level)
         return ActionResult(
             success=True,

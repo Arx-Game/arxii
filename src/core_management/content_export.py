@@ -173,12 +173,10 @@ CONTENT_MODELS: frozenset[str] = frozenset(
         "covenants.covenantrolebonus",
         "covenants.covenantrolegiftgrant",
         "covenants.covenantroletechniquespecialty",
-        # #4759: a vow's focus pick catalog and its limits, and combat styles.
+        # #4759: combat styles.
         "covenants.combatstyle",
         # #4884: the weapon and armor kinds a style fights with.
         "covenants.combatstylegear",
-        "covenants.vowfocuspick",
-        "covenants.vowfocuspicklimit",
         "covenants.insighttableentry",
         "covenants.weaknesspoolentry",
         "covenants.vowaddedeffect",
@@ -243,6 +241,9 @@ CONTENT_MODELS: frozenset[str] = frozenset(
         "magic.magicalalterationtemplate",
         "magic.pathgiftgrant",
         "magic.portalanchorkind",
+        # #4458: the thread perk catalog (was the vow focus picks and their limits, #4759).
+        "magic.threadperk",
+        "magic.threadperklimit",
         "magic.resonance",
         "magic.restriction",
         "magic.resonanceconversion",

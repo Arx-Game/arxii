@@ -3,7 +3,7 @@
 Every function here is a read: the picks grouped by level, the budget per level,
 who holds each pick, which techniques the vow's added effects ride, a one-line
 summary of every payload row, and, for an edit not yet saved, which holders'
-totals it moves. The budget is read from the ``VowFocusPickConfig`` singleton
+totals it moves. The budget is read from the ``ThreadPerkConfig`` singleton
 without creating it, the same rule the Combat roles panel keeps on a GET.
 """
 
@@ -39,12 +39,12 @@ from world.covenants.models import (
     CovenantRoleTechniqueSpecialty,
     VowAddedEffect,
     VowFocusPick,
-    VowFocusPickLimit,
     VowSituationalPerk,
     VowSituationalPerkRung,
     VowSituationalPerkSituation,
     VowStatScaling,
 )
+from world.magic.models.perks import ThreadPerkLimit
 
 #: How many technique names the rail lists under a group before "N more".
 RIDES_SAMPLE = 3
@@ -207,7 +207,9 @@ def role_picks(role: CovenantRole) -> list[VowFocusPick]:
     Each pick's limits come from its own ``cached_limits``, which the identity map keeps
     between requests and a limit's save or delete clears.
     """
-    return list(VowFocusPick.objects.filter(covenant_role=role).order_by("pick_level", "name"))
+    return list(
+        VowFocusPick.objects.filter(target_covenant_role=role).order_by("min_thread_level", "name")
+    )
 
 
 def holders_by_pick(role: CovenantRole) -> dict[int, int]:
@@ -218,7 +220,7 @@ def holders_by_pick(role: CovenantRole) -> dict[int, int]:
     return dict(Counter(pick_ids))
 
 
-def limits_text(limits: list[VowFocusPickLimit]) -> str:
+def limits_text(limits: list[ThreadPerkLimit]) -> str:
     """The pick's limits in one short line: "Target ×0.5, Cost -1", or "none"."""
     parts: list[str] = []
     for limit in limits:
@@ -235,7 +237,7 @@ def picks_by_level(role: CovenantRole) -> list[LevelGroup]:
     held = holders_by_pick(role)
     groups = {level: LevelGroup(level=level) for level in VOW_FOCUS_PICK_LEVELS}
     for pick in role_picks(role):
-        group = groups.setdefault(pick.pick_level, LevelGroup(level=pick.pick_level))
+        group = groups.setdefault(pick.min_thread_level, LevelGroup(level=pick.min_thread_level))
         group.picks.append(
             PickRow(
                 pick=pick,
@@ -252,7 +254,7 @@ def budget_rows(role: CovenantRole) -> list[BudgetRow]:
     budget = focus_pick_budget()
     offered: dict[int, int] = dict.fromkeys(VOW_FOCUS_PICK_LEVELS, 0)
     for pick in role_picks(role):
-        offered[pick.pick_level] = offered.get(pick.pick_level, 0) + pick_price(pick)
+        offered[pick.min_thread_level] = offered.get(pick.min_thread_level, 0) + pick_price(pick)
     return [BudgetRow(level=level, offered=offered[level], budget=budget) for level in offered]
 
 
@@ -388,7 +390,7 @@ def stored_picks(role: CovenantRole) -> dict[int, StoredPick]:
     row, so a POST reads this before binding and hands it to ``holder_impact``.
     """
     return {
-        pick.pk: StoredPick(name=pick.name, level=pick.pick_level, price=pick_price(pick))
+        pick.pk: StoredPick(name=pick.name, level=pick.min_thread_level, price=pick_price(pick))
         for pick in role_picks(role)
     }
 
@@ -402,7 +404,7 @@ def _choices_of_holders_of(pick_ids: set[int]) -> list[CharacterVowFocusPick]:
         )
         .distinct()
         .select_related("character_role__character_sheet__character", "pick")
-        .order_by("character_role__character_sheet__character__db_key", "pick__pick_level")
+        .order_by("character_role__character_sheet__character__db_key", "pick__min_thread_level")
     )
 
 
@@ -412,7 +414,11 @@ def _group_by_membership_level(
     """Chosen picks grouped by (membership, level), the level read as stored."""
     grouped: dict[tuple[int, int], list[CharacterVowFocusPick]] = {}
     for choice in choices:
-        level = stored[choice.pick_id].level if choice.pick_id in stored else choice.pick.pick_level
+        level = (
+            stored[choice.pick_id].level
+            if choice.pick_id in stored
+            else choice.pick.min_thread_level
+        )
         grouped.setdefault((choice.character_role_id, level), []).append(choice)
     return grouped
 

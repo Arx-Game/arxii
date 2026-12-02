@@ -224,7 +224,7 @@ def _groups(
             base.setdefault(label, []).append(line)
         else:
             pick = effect.focus_pick
-            picks.setdefault((pick.pick_level, pick.name), []).append(line)
+            picks.setdefault((pick.min_thread_level, pick.name), []).append(line)
     groups = [VowGroup(label=label, lines=lines) for label, lines in sorted(base.items())]
     groups.extend(VowGroup(label=name, lines=picks[(lvl, name)]) for lvl, name in sorted(picks))
     return groups
@@ -305,13 +305,13 @@ def pick_levels(memberships: list[CharacterCovenantRole]) -> list[PickLevel]:
     choices = list(
         CharacterVowFocusPick.objects.filter(character_role_id__in=primary)
         .select_related("pick")
-        .order_by("pick__pick_level", "pick__name")
+        .order_by("pick__min_thread_level", "pick__name")
     )
     spent = spent_by_membership_level(choices)
     budget = focus_pick_budget()
     by_level: dict[tuple[int, int], list[Link]] = {}
     for choice in choices:
-        by_level.setdefault((choice.character_role_id, choice.pick.pick_level), []).append(
+        by_level.setdefault((choice.character_role_id, choice.pick.min_thread_level), []).append(
             Link(
                 label=choice.pick.name,
                 url=reverse("admin:arxii_vowfocuspick_change", args=[choice.pick_id]),

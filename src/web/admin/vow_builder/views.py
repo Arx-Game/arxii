@@ -2,7 +2,7 @@
 
 Pattern: the Distinction Builder. One vow here is a ``CovenantRole`` plus its
 ``CovenantRoleTechniqueSpecialty`` rows, its ``VowFocusPick`` catalog and each pick's
-``VowFocusPickLimit`` rows, saved in one transaction and credited to the operator's
+``ThreadPerkLimit`` rows, saved in one transaction and credited to the operator's
 linked ``ContentContributor``. Payload rows (added effects, situational perks, stat
 scalings) are summarised here and edited on their stock admin forms in the popup.
 
@@ -47,12 +47,8 @@ from world.covenants.constants import (
     VOW_FOCUS_PICK_LEVELS,
 )
 from world.covenants.focus_picks import MIN_PICK_PRICE, price_for
-from world.covenants.models import (
-    CovenantRole,
-    CovenantRoleTechniqueSpecialty,
-    VowFocusPick,
-    VowFocusPickLimit,
-)
+from world.covenants.models import CovenantRole, CovenantRoleTechniqueSpecialty, VowFocusPick
+from world.magic.models.perks import ThreadPerkLimit
 
 _DELETE = "DELETE"
 #: The POST field the "Save anyway" control sends in place of Save after the holder warning.
@@ -97,7 +93,7 @@ class _VowForms:
         objects instead, and evicts any row a rolled-back save created.
         """
         guard = CacheGuard()
-        guard.watch_created(CovenantRoleTechniqueSpecialty, VowFocusPick, VowFocusPickLimit)
+        guard.watch_created(CovenantRoleTechniqueSpecialty, VowFocusPick, ThreadPerkLimit)
         guard.keep(self.vow.instance)
         for formset in (self.specialties, self.picks, *self.limits.values()):
             guard.keep(*(form.instance for form in formset.initial_forms))
@@ -111,7 +107,7 @@ def _build_forms(request: HttpRequest, role: CovenantRole) -> _VowForms:
         data,
         instance=role,
         prefix="picks",
-        queryset=VowFocusPick.objects.order_by("pick_level", "name"),
+        queryset=VowFocusPick.objects.order_by("min_thread_level", "name"),
     )
     limits = {
         form.instance.pk: limit_formset_for(form.instance, data)
@@ -127,12 +123,12 @@ def _build_forms(request: HttpRequest, role: CovenantRole) -> _VowForms:
     )
 
 
-def _limit_from(form: object) -> VowFocusPickLimit | None:
+def _limit_from(form: object) -> ThreadPerkLimit | None:
     """An unsaved limit carrying what a valid, kept limit form would save."""
     data = form.cleaned_data
     if not data or data.get(_DELETE) or not data.get("kind"):
         return None
-    return VowFocusPickLimit(
+    return ThreadPerkLimit(
         kind=data["kind"],
         frequency_tenths=data.get("frequency_tenths") or FOCUS_PICK_LIMIT_FREQUENCY_FULL,
         reduction=data.get("reduction") or 0,
@@ -188,7 +184,7 @@ def _payload_add_links(role: CovenantRole, pick: VowFocusPick | None) -> list[tu
 
 
 def _form_level(form: object) -> int:
-    raw = form["pick_level"].value()
+    raw = form["min_thread_level"].value()
     try:
         return int(raw)
     except (TypeError, ValueError):
@@ -289,7 +285,7 @@ def _save(request: HttpRequest, forms: _VowForms, contributor: ContentContributo
         forms.specialties.save()
         saved_picks = list(forms.picks.save())
         touched = {pick.pk: pick for pick in saved_picks}
-        saved_limits: list[VowFocusPickLimit] = []
+        saved_limits: list[ThreadPerkLimit] = []
         for pick_id, limits in forms.limits.items():
             if pick_id in deleted:
                 continue
@@ -357,7 +353,7 @@ def vow_builder_review(request: HttpRequest, pk: int) -> HttpResponse:
         stamp_reviewed(role, contributor)
         for pick in role.focus_picks.all():
             stamp_reviewed(pick, contributor)
-        for limit in VowFocusPickLimit.objects.filter(pick__covenant_role=role):
+        for limit in ThreadPerkLimit.objects.filter(perk__target_covenant_role=role):
             stamp_reviewed(limit, contributor)
         messages.success(request, "Marked reviewed.")
     return redirect(reverse("admin_vow_builder", args=[pk]))

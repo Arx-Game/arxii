@@ -93,7 +93,7 @@ VOW_FOCUS_PICK_BUDGET_PER_LEVEL_DEFAULT = 4
 #: them). A pick opens once the holder's vow thread reaches its level.
 VOW_FOCUS_PICK_LEVELS = (10, 20, 30)
 #: Action points the Rite of Re-swearing takes from the weekly pool (#4940). A
-#: placeholder until staff set it on VowFocusPickConfig.
+#: placeholder until staff set it on ThreadPerkConfig.
 VOW_FOCUS_PICK_RESPEC_AP_COST_DEFAULT = 3
 #: A limit met every time (10 tenths) leaves the price whole.
 FOCUS_PICK_LIMIT_FREQUENCY_FULL = 10

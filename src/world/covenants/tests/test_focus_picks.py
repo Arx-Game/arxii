@@ -24,10 +24,11 @@ from world.covenants.factories import (
     VowStatScalingFactory,
 )
 from world.covenants.focus_picks import pick_price
-from world.covenants.models import CharacterVowFocusPick, VowFocusPickLimit
+from world.covenants.models import CharacterVowFocusPick
 from world.covenants.perks.constants import Situation
 from world.magic.constants import TargetKind
 from world.magic.factories import ResonanceFactory, ThreadFactory
+from world.magic.models.perks import ThreadPerkLimit
 from world.mechanics.factories import PropertyFactory
 
 
@@ -39,31 +40,31 @@ class PickPriceTests(TestCase):
         cls.role = CovenantRoleFactory()
 
     def test_value_four_with_no_limit_costs_four(self) -> None:
-        pick = VowFocusPickFactory(covenant_role=self.role, value=4)
+        pick = VowFocusPickFactory(target_covenant_role=self.role, value=4)
         self.assertEqual(pick_price(pick), 4)
 
     def test_value_four_with_a_target_limit_at_five_costs_two(self) -> None:
-        pick = VowFocusPickFactory(covenant_role=self.role, value=4)
-        VowFocusPickLimitFactory(pick=pick, kind=FocusPickLimitKind.TARGET, frequency_tenths=5)
+        pick = VowFocusPickFactory(target_covenant_role=self.role, value=4)
+        VowFocusPickLimitFactory(perk=pick, kind=FocusPickLimitKind.TARGET, frequency_tenths=5)
         self.assertEqual(pick_price(pick), 2)
 
     def test_frequencies_multiply_and_floor(self) -> None:
         # 5 x 0.6 x 0.5 = 1.5, floored to 1.
-        pick = VowFocusPickFactory(covenant_role=self.role, value=5)
-        VowFocusPickLimitFactory(pick=pick, kind=FocusPickLimitKind.TARGET, frequency_tenths=6)
-        VowFocusPickLimitFactory(pick=pick, kind=FocusPickLimitKind.TIMING, frequency_tenths=5)
+        pick = VowFocusPickFactory(target_covenant_role=self.role, value=5)
+        VowFocusPickLimitFactory(perk=pick, kind=FocusPickLimitKind.TARGET, frequency_tenths=6)
+        VowFocusPickLimitFactory(perk=pick, kind=FocusPickLimitKind.TIMING, frequency_tenths=5)
         self.assertEqual(pick_price(pick), 1)
 
     def test_a_cost_limit_takes_its_reduction_off(self) -> None:
-        pick = VowFocusPickFactory(covenant_role=self.role, value=6)
-        VowFocusPickLimitFactory(pick=pick, kind=FocusPickLimitKind.SETTING, frequency_tenths=5)
-        VowFocusPickReductionLimitFactory(pick=pick, kind=FocusPickLimitKind.EXPOSURE, reduction=1)
+        pick = VowFocusPickFactory(target_covenant_role=self.role, value=6)
+        VowFocusPickLimitFactory(perk=pick, kind=FocusPickLimitKind.SETTING, frequency_tenths=5)
+        VowFocusPickReductionLimitFactory(perk=pick, kind=FocusPickLimitKind.EXPOSURE, reduction=1)
         self.assertEqual(pick_price(pick), 2)
 
     def test_price_never_falls_below_one(self) -> None:
-        pick = VowFocusPickFactory(covenant_role=self.role, value=4)
-        VowFocusPickLimitFactory(pick=pick, kind=FocusPickLimitKind.TARGET, frequency_tenths=3)
-        VowFocusPickReductionLimitFactory(pick=pick, reduction=5)
+        pick = VowFocusPickFactory(target_covenant_role=self.role, value=4)
+        VowFocusPickLimitFactory(perk=pick, kind=FocusPickLimitKind.TARGET, frequency_tenths=3)
+        VowFocusPickReductionLimitFactory(perk=pick, reduction=5)
         self.assertEqual(pick_price(pick), 1)
 
 
@@ -75,13 +76,13 @@ class FocusPickLimitCleanTests(TestCase):
         cls.pick = VowFocusPickFactory()
 
     def test_a_reduction_on_a_frequency_limit_is_refused(self) -> None:
-        limit = VowFocusPickLimit(pick=self.pick, kind=FocusPickLimitKind.TARGET, reduction=1)
+        limit = ThreadPerkLimit(perk=self.pick, kind=FocusPickLimitKind.TARGET, reduction=1)
         with self.assertRaises(ValidationError) as caught:
             limit.full_clean()
         self.assertIn("reduction", caught.exception.message_dict)
 
     def test_a_frequency_on_a_cost_limit_is_refused(self) -> None:
-        limit = VowFocusPickLimit(pick=self.pick, kind=FocusPickLimitKind.COST, frequency_tenths=5)
+        limit = ThreadPerkLimit(perk=self.pick, kind=FocusPickLimitKind.COST, frequency_tenths=5)
         with self.assertRaises(ValidationError) as caught:
             limit.full_clean()
         self.assertIn("frequency_tenths", caught.exception.message_dict)
@@ -93,8 +94,8 @@ class PayloadFocusPickRoleTests(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         cls.role = CovenantRoleFactory()
-        cls.other_pick = VowFocusPickFactory(covenant_role=CovenantRoleFactory())
-        cls.own_pick = VowFocusPickFactory(covenant_role=cls.role)
+        cls.other_pick = VowFocusPickFactory(target_covenant_role=CovenantRoleFactory())
+        cls.own_pick = VowFocusPickFactory(target_covenant_role=cls.role)
 
     def test_an_added_effect_with_another_roles_pick_is_refused(self) -> None:
         effect = VowAddedEffectFactory.build(covenant_role=self.role, focus_pick=self.other_pick)
@@ -195,10 +196,18 @@ class CharacterFocusPickValidationTests(TestCase):
             target_trait=None,
             level=10,
         )
-        cls.level_one = VowFocusPickFactory(covenant_role=cls.role, pick_level=10, value=4)
-        cls.second_level_one = VowFocusPickFactory(covenant_role=cls.role, pick_level=10, value=4)
-        cls.level_two = VowFocusPickFactory(covenant_role=cls.role, pick_level=20, value=4)
-        cls.other_vow_pick = VowFocusPickFactory(covenant_role=CovenantRoleFactory(), pick_level=10)
+        cls.level_one = VowFocusPickFactory(
+            target_covenant_role=cls.role, min_thread_level=10, value=4
+        )
+        cls.second_level_one = VowFocusPickFactory(
+            target_covenant_role=cls.role, min_thread_level=10, value=4
+        )
+        cls.level_two = VowFocusPickFactory(
+            target_covenant_role=cls.role, min_thread_level=20, value=4
+        )
+        cls.other_vow_pick = VowFocusPickFactory(
+            target_covenant_role=CovenantRoleFactory(), min_thread_level=10
+        )
 
     def _clean(self, pick, membership=None) -> None:
         CharacterVowFocusPick(character_role=membership or self.membership, pick=pick).full_clean()
@@ -217,7 +226,7 @@ class CharacterFocusPickValidationTests(TestCase):
 
     def test_two_limited_picks_fit_one_budget(self) -> None:
         for pick in (self.level_one, self.second_level_one):
-            VowFocusPickLimitFactory(pick=pick, kind=FocusPickLimitKind.TARGET, frequency_tenths=5)
+            VowFocusPickLimitFactory(perk=pick, kind=FocusPickLimitKind.TARGET, frequency_tenths=5)
         CharacterVowFocusPickFactory(character_role=self.membership, pick=self.level_one)
         self._clean(self.second_level_one)
 
@@ -246,8 +255,10 @@ class SubRoleFocusPickTests(TestCase):
         cls.sub_role = SubroleCovenantRoleFactory(
             parent_role=cls.anchor, resonance=cls.resonance, unlock_thread_level=10
         )
-        cls.anchor_pick = VowFocusPickFactory(covenant_role=cls.anchor, pick_level=10)
-        cls.sub_role_pick = VowFocusPickFactory(covenant_role=cls.sub_role, pick_level=10)
+        cls.anchor_pick = VowFocusPickFactory(target_covenant_role=cls.anchor, min_thread_level=10)
+        cls.sub_role_pick = VowFocusPickFactory(
+            target_covenant_role=cls.sub_role, min_thread_level=10
+        )
 
     def _membership(self, role):
         membership = CharacterCovenantRoleFactory(
@@ -281,9 +292,9 @@ class CovenantRoleAdminFocusPickTests(TestCase):
     def setUpTestData(cls) -> None:
         cls.staff = AccountDB.objects.create_superuser("pickstaff", "ps@example.com", "pw-123456")
         cls.role = CovenantRoleFactory(name="Pick Vow")
-        VowFocusPickFactory(covenant_role=cls.role, name="Open Hand", value=4)
-        limited = VowFocusPickFactory(covenant_role=cls.role, name="Held Strike", value=4)
-        VowFocusPickLimitFactory(pick=limited, kind=FocusPickLimitKind.TARGET, frequency_tenths=5)
+        VowFocusPickFactory(target_covenant_role=cls.role, name="Open Hand", value=4)
+        limited = VowFocusPickFactory(target_covenant_role=cls.role, name="Held Strike", value=4)
+        VowFocusPickLimitFactory(perk=limited, kind=FocusPickLimitKind.TARGET, frequency_tenths=5)
 
     def test_change_page_shows_each_pick_and_its_price(self) -> None:
         self.client.force_login(self.staff)
@@ -317,8 +328,8 @@ class CharacterFocusPickAdminTests(TestCase):
             target_trait=None,
             level=10,
         )
-        cls.level_one = VowFocusPickFactory(covenant_role=cls.role, pick_level=10)
-        cls.level_two = VowFocusPickFactory(covenant_role=cls.role, pick_level=20)
+        cls.level_one = VowFocusPickFactory(target_covenant_role=cls.role, min_thread_level=10)
+        cls.level_two = VowFocusPickFactory(target_covenant_role=cls.role, min_thread_level=20)
 
     def _post(self, pick):
         self.client.force_login(self.staff)

@@ -66,19 +66,19 @@ def _counted(model: type[Model], label: str, noun: str) -> CombatRolesLink:
 
 def _budget_link() -> CombatRolesLink:
     """The focus pick budget row: the singleton's change page, or its list until it exists."""
-    from world.covenants.models import VowFocusPickConfig  # noqa: PLC0415
+    from world.magic.models.perks import ThreadPerkConfig  # noqa: PLC0415
 
-    config = VowFocusPickConfig.objects.cached_singleton()
+    config = ThreadPerkConfig.objects.cached_singleton()
     if config is None:
-        default = VowFocusPickConfig().budget_per_level
+        default = ThreadPerkConfig().budget_per_level
         return CombatRolesLink(
             label="Focus pick budget",
-            url=_changelist("vowfocuspickconfig"),
+            url=_changelist("threadperkconfig"),
             note=f"{default} points per level (default)",
         )
     return CombatRolesLink(
         label="Focus pick budget",
-        url=reverse("admin:arxii_vowfocuspickconfig_change", args=[config.pk]),
+        url=reverse("admin:arxii_threadperkconfig_change", args=[config.pk]),
         note=f"{config.budget_per_level} points per level",
     )
 
@@ -184,9 +184,9 @@ def combat_roles_links(user: AbstractBaseUser | AnonymousUser) -> list[CombatRol
         CovenantRole,
         VowAddedEffect,
         VowFocusPick,
-        VowFocusPickConfig,
         VowSituationalPerk,
     )
+    from world.magic.models.perks import ThreadPerkConfig  # noqa: PLC0415
     from world.mechanics.models import Property  # noqa: PLC0415
 
     counted = [
@@ -210,7 +210,7 @@ def combat_roles_links(user: AbstractBaseUser | AnonymousUser) -> list[CombatRol
         links.append(combo_map)
     if can_view(user, CharacterSheet):
         links.append(_kit_view_link())
-    if can_view(user, VowFocusPickConfig):
+    if can_view(user, ThreadPerkConfig):
         links.append(_budget_link())
     if user.is_superuser:
         links.append(_missing_combat_content_link())

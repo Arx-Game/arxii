@@ -170,8 +170,8 @@ extending `base_site.html` asks for it itself (#3667), and `widgets.css` with it
                 {% for hidden in picks.empty_form.hidden_fields %}{{ hidden }}{% endfor %}
                 <table class="tuning-table vb-table">
                   <tbody>
-                    <tr><th scope="row">{{ picks.empty_form.pick_level.label_tag }}</th>
-                      <td>{{ picks.empty_form.pick_level }}</td>
+                    <tr><th scope="row">{{ picks.empty_form.min_thread_level.label_tag }}</th>
+                      <td>{{ picks.empty_form.min_thread_level }}</td>
                       <th scope="row">{{ picks.empty_form.value.label_tag }}</th>
                       <td>{{ picks.empty_form.value }}</td></tr>
                     <tr><th scope="row">{{ picks.empty_form.name.label_tag }}</th>
@@ -321,7 +321,7 @@ extending `base_site.html` asks for it itself (#3667), and `widgets.css` with it
       var empty = container.querySelector("[data-empty-level]");
       if (empty) { empty.remove(); }
       var row = cloneInto(button, "picks-level-" + level);
-      var levelInput = row.querySelector('[name$="-pick_level"]');
+      var levelInput = row.querySelector('[name$="-min_thread_level"]');
       if (levelInput) { levelInput.value = level; }
     });
   });

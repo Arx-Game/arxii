@@ -6,7 +6,7 @@ level's budget from the web and through ``vow pick``, and is refused a pick over
 budget, a pick above her level, and a pick she already chose. The expected numbers
 come from the rules the covenants doc states: a pick's price is
 ``max(1, value x frequency / 10 - reductions)``, and a level's chosen picks may
-cost no more than ``VowFocusPickConfig.budget_per_level`` (4 by default).
+cost no more than ``ThreadPerkConfig.budget_per_level`` (4 by default).
 
 Imbuing her vow thread into a new level tells her how many points of new picks it
 opened, on telnet and on the web; a joiner whose vow thread already stands at a
@@ -72,7 +72,7 @@ class _VowHolderCase(JourneyCase):
         # Level 10: prices 2, 2 and 4. The Target limit met 5 times in 10 halves 4 to 2.
         self.flank = self.pick("Strike from the Flank", level=10, value=4)
         VowFocusPickLimitFactory(
-            pick=self.flank,
+            perk=self.flank,
             kind=FocusPickLimitKind.TARGET,
             frequency_tenths=5,
             description="an ally is engaging them",
@@ -88,7 +88,7 @@ class _VowHolderCase(JourneyCase):
 
     def pick(self, name: str, *, level: int, value: int, role: object = None) -> VowFocusPick:
         return VowFocusPickFactory(
-            covenant_role=role or self.vow, name=name, pick_level=level, value=value
+            target_covenant_role=role or self.vow, name=name, min_thread_level=level, value=value
         )
 
     def catalog(self, character: ObjectDB | None = None) -> list[dict]:

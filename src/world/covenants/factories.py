@@ -44,8 +44,6 @@ from world.covenants.models import (
     VowAddedEffectRemovedCondition,
     VowAddedEffectTreatment,
     VowFocusPick,
-    VowFocusPickConfig,
-    VowFocusPickLimit,
     VowSituationalPerk,
     VowSituationalPerkRung,
     VowSituationalPerkSituation,
@@ -55,6 +53,7 @@ from world.covenants.models import (
 from world.covenants.perks.constants import PerkBeneficiary, PerkEffectKind, Situation
 from world.items.constants import GearArchetype
 from world.magic.constants import TargetKind, TechniqueFunction
+from world.magic.models.perks import ThreadPerkConfig, ThreadPerkLimit
 from world.magic.models.techniques import ConditionTargetKind
 
 CHARACTER_SHEET_FACTORY = "world.character_sheets.factories.CharacterSheetFactory"
@@ -1496,22 +1495,22 @@ class VowFocusPickFactory(factory_django.DjangoModelFactory):
 
     class Meta:
         model = VowFocusPick
-        django_get_or_create = ("covenant_role", "name")
+        django_get_or_create = ("target_covenant_role", "name")
 
-    covenant_role = factory.SubFactory(CovenantRoleFactory)
-    pick_level = 10
+    target_covenant_role = factory.SubFactory(CovenantRoleFactory)
+    min_thread_level = 10
     name = factory.Sequence(lambda n: f"Focus Pick {n}")
     description = ""
     value = 4
 
 
 class VowFocusPickLimitFactory(factory_django.DjangoModelFactory):
-    """Factory for VowFocusPickLimit (#4759): a TARGET limit met half the time."""
+    """Factory for ThreadPerkLimit (#4759): a TARGET limit met half the time."""
 
     class Meta:
-        model = VowFocusPickLimit
+        model = ThreadPerkLimit
 
-    pick = factory.SubFactory(VowFocusPickFactory)
+    perk = factory.SubFactory(VowFocusPickFactory)
     kind = FocusPickLimitKind.TARGET
     frequency_tenths = 5
     reduction = 0
@@ -1527,10 +1526,10 @@ class VowFocusPickReductionLimitFactory(VowFocusPickLimitFactory):
 
 
 class VowFocusPickConfigFactory(factory_django.DjangoModelFactory):
-    """Factory for the VowFocusPickConfig singleton (#4759)."""
+    """Factory for the ThreadPerkConfig singleton (#4759)."""
 
     class Meta:
-        model = VowFocusPickConfig
+        model = ThreadPerkConfig
         django_get_or_create = ("pk",)
 
     pk = 1
@@ -1546,7 +1545,7 @@ class CharacterVowFocusPickFactory(factory_django.DjangoModelFactory):
     character_role = factory.SubFactory(CharacterCovenantRoleFactory)
     pick = factory.SubFactory(
         VowFocusPickFactory,
-        covenant_role=factory.SelfAttribute("..character_role.covenant_role"),
+        target_covenant_role=factory.SelfAttribute("..character_role.covenant_role"),
     )
 
 

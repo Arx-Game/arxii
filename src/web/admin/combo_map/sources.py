@@ -184,7 +184,7 @@ def _vow_effect_label(row: Any) -> str:
     effect = row.effect
     pick = effect.focus_pick
     where = (
-        f"{effect.covenant_role.name} pick {pick.name}, level {pick.pick_level}"
+        f"{effect.covenant_role.name} pick {pick.name}, level {pick.min_thread_level}"
         if pick is not None
         else f"{effect.covenant_role.name} base vow"
     )

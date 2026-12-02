@@ -170,7 +170,7 @@ part of.
 `RowPicker` select of every vow and an Open button, GET to `admin_vow_builder_pick`,
 superusers only, #4880), Covenant roles,
 Vow focus picks, Vow added effects, Vow situational perks, Combat styles, Conditions and
-Properties (each with its row count), the focus pick budget (the `VowFocusPickConfig`
+Properties (each with its row count), the focus pick budget (the `ThreadPerkConfig`
 singleton's change page, or its list with the default before the row exists; a GET never
 creates it), and Missing combat content (`admin_combat_content`, superusers only, its note
 "N open flags", #4906). A row whose page would refuse the viewer (no view or change permission on its model) is left out. A row holds any number of
@@ -1255,7 +1255,7 @@ gate, plain Django forms, `base_site.html`, a page-owned `extrastyle` link.
 
 **Purpose:** author one vow (a `CovenantRole`) on one page in one save: its own fields, its
 `CovenantRoleTechniqueSpecialty` rows, its `VowFocusPick` catalog grouped by pick level, and
-each pick's `VowFocusPickLimit` rows. Pattern mirrors the Distinction Builder:
+each pick's `ThreadPerkLimit` rows. Pattern mirrors the Distinction Builder:
 `superuser_required`, the contributor gate, plain Django forms, `base_site.html`, a
 page-owned `extrastyle` link to `forms.css` and `widgets.css`. Demo screens 2 and 7 of the
 #4843 spec; flags are slice 4, the power preview slice 6 (#4930) and the style module
@@ -1302,7 +1302,7 @@ slice 7 (#4932).
 - **Held-pick warning** - a POST reads `live.stored_picks(role)` before any form binds
   (validation writes the posted values onto the identity-mapped picks and limits), then,
   once every form is valid, works out each saved pick's new price from the bound forms
-  (`views._new_prices`, unsaved `VowFocusPickLimit` rows through `price_for`; a deleted pick
+  (`views._new_prices`, unsaved `ThreadPerkLimit` rows through `price_for`; a deleted pick
   is `None`). `live.holder_impact` lists every live membership (`left_at` null) holding a
   changed pick: its holder (the character's key), the level, the old and new total of
   everything chosen at that level (a sub-role holder's anchor picks too) and the budget.
@@ -1330,7 +1330,7 @@ slice 7 (#4932).
   admin `LogEntry` (CHANGE) for the vow. "Mark reviewed" stamps the vow, its picks and their
   limits in a separate POST.
 - **Rail** - "Budget by level" (each level's offered prices against `budget_per_level`, read
-  from the `VowFocusPickConfig` singleton without creating it) and "Techniques this vow
+  from the `ThreadPerkConfig` singleton without creating it) and "Techniques this vow
   rides" (each specialty, which rides every catalog technique carrying its function, then
   the vow's added effects grouped by function and narrowing; a count and three names linked
   to their admin change pages, from one `world.covenants.added_effects

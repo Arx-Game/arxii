@@ -47,7 +47,7 @@ class FocusPickFilterBase(TestCase):
     def setUp(self) -> None:
         self.covenant = CovenantFactory(covenant_type=CovenantType.DURANCE)
         self.vow = CovenantRoleFactory(covenant_type=CovenantType.DURANCE)
-        self.pick = VowFocusPickFactory(covenant_role=self.vow, name="Steady Shield")
+        self.pick = VowFocusPickFactory(target_covenant_role=self.vow, name="Steady Shield")
         self.chooser = CharacterSheetFactory()
         self.other = CharacterSheetFactory()
         chooser_vow = engage_vow_with_thread(

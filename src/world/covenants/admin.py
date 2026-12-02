@@ -34,8 +34,6 @@ from world.covenants.models import (
     VowAddedEffectRemovedCondition,
     VowAddedEffectTreatment,
     VowFocusPick,
-    VowFocusPickConfig,
-    VowFocusPickLimit,
     VowSituationalPerk,
     VowSituationalPerkRung,
     VowSituationalPerkSituation,
@@ -43,6 +41,7 @@ from world.covenants.models import (
     WeaknessPoolEntry,
 )
 from world.covenants.perks.constants import KINDLING_ONLY_SITUATIONS
+from world.magic.models.perks import ThreadPerkConfig, ThreadPerkLimit
 
 
 class _VowSituationChoices:
@@ -86,10 +85,10 @@ class VowFocusPickInline(admin.TabularInline):
 
     model = VowFocusPick
     formset = OneRowPerFormSet
-    fk_name = "covenant_role"
+    fk_name = "target_covenant_role"
     extra = 0
     show_change_link = True
-    fields = ("pick_level", "name", "value", "price")
+    fields = ("min_thread_level", "name", "value", "price")
     readonly_fields = ("price",)
 
     @admin.display(description="Price")
@@ -521,10 +520,10 @@ class VowAddedEffectAdmin(_VowSituationChoices, admin.ModelAdmin):
 # ---------------------------------------------------------------------------
 
 
-class VowFocusPickLimitInline(admin.TabularInline):
+class ThreadPerkLimitInline(admin.TabularInline):
     """The limits that lower a focus pick's price (#4759)."""
 
-    model = VowFocusPickLimit
+    model = ThreadPerkLimit
     formset = OneRowPerFormSet
     extra = 0
     fields = ("kind", "frequency_tenths", "reduction", "description")
@@ -538,29 +537,45 @@ class VowFocusPickAdmin(admin.ModelAdmin):
     through their own Focus pick field.
     """
 
-    list_display = ("name", "covenant_role", "pick_level", "value", "price")
-    list_filter = ("pick_level",)
-    list_select_related = ("covenant_role",)
-    search_fields = ("name", "covenant_role__name")
-    autocomplete_fields = ("covenant_role",)
+    list_display = ("name", "target_covenant_role", "min_thread_level", "value", "price")
+    list_filter = ("min_thread_level",)
+    list_select_related = ("target_covenant_role",)
+    search_fields = ("name", "target_covenant_role__name")
+    autocomplete_fields = ("target_covenant_role",)
+    fieldsets = (
+        (
+            None,
+            {
+                "fields": (
+                    "name",
+                    "description",
+                    "target_covenant_role",
+                    "min_thread_level",
+                    "value",
+                    "price",
+                )
+            },
+        ),
+        CREDIT_FIELDSET,
+    )
     readonly_fields = ("price",)
-    inlines = [VowFocusPickLimitInline]
+    inlines = [ThreadPerkLimitInline]
 
     @admin.display(description="Price")
     def price(self, obj: VowFocusPick | None) -> str:
         return _price_display(obj)
 
 
-@admin.register(VowFocusPickConfig)
-class VowFocusPickConfigAdmin(admin.ModelAdmin):
+@admin.register(ThreadPerkConfig)
+class ThreadPerkConfigAdmin(admin.ModelAdmin):
     """Singleton focus pick budget per pick level (#4759)."""
 
-    list_display = ("pk", "budget_per_level", "respec_ap_cost", "updated_at", "updated_by")
+    list_display = ("pk", "budget_per_level", "refund_ap_cost", "updated_at", "updated_by")
     autocomplete_fields = ["updated_by"]
 
     def has_add_permission(self, request: object) -> bool:  # noqa: ARG002
         """Prevent adding a second row; this is a pk=1 singleton."""
-        return not VowFocusPickConfig.objects.exists()
+        return not ThreadPerkConfig.objects.exists()
 
     def has_delete_permission(
         self,
@@ -583,7 +598,7 @@ class CharacterVowFocusPickAdmin(admin.ModelAdmin):
     list_select_related = (
         "character_role__character_sheet__character",
         "character_role__covenant_role",
-        "pick__covenant_role",
+        "pick__target_covenant_role",
     )
     search_fields = ("character_role__character_sheet__character__db_key", "pick__name")
     raw_id_fields = ("character_role",)

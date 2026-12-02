@@ -142,7 +142,7 @@ class ScalingPanelReaderTests(TestCase):
 
     def test_pools_show_each_lane_at_the_path_levels_and_say_when_one_has_no_rows(self) -> None:
         pools = {row.label: row for row in self.panel.pools}
-        self.assertEqual(len(pools), 12)
+        self.assertEqual(len(pools), 13)
         anima = pools["Anima pool"]
         self.assertEqual(
             [cell.value for cell in anima.cells], [100, 300, 600, 1100, 1600, 2100, 2600]

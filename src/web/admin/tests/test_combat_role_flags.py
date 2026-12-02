@@ -66,11 +66,13 @@ class CombatRoleFlagsCase(TestCase):
         cls.fulmination = CovenantRoleFactory(name="Fulmination")
         cls.choir = SubroleCovenantRoleFactory(name="Static Choir", parent_role=cls.fulmination)
 
-        cls.arcing = VowFocusPickFactory(covenant_role=cls.fulmination, name="Arcing", value=3)
-        cls.kneel = VowFocusPickFactory(covenant_role=cls.fulmination, name="Kneel", value=4)
-        VowFocusPickLimitFactory(pick=cls.kneel, frequency_tenths=5)
+        cls.arcing = VowFocusPickFactory(
+            target_covenant_role=cls.fulmination, name="Arcing", value=3
+        )
+        cls.kneel = VowFocusPickFactory(target_covenant_role=cls.fulmination, name="Kneel", value=4)
+        VowFocusPickLimitFactory(perk=cls.kneel, frequency_tenths=5)
         cls.open_sky = VowFocusPickFactory(
-            covenant_role=cls.fulmination, name="Under Open Sky", value=4
+            target_covenant_role=cls.fulmination, name="Under Open Sky", value=4
         )
         for pick in (cls.arcing, cls.kneel):
             VowStatScalingFactory(covenant_role=cls.fulmination, focus_pick=pick)
@@ -317,7 +319,9 @@ class QueryCountTest(CombatRoleFlagsCase):
         before = self._run_all()
         for index in range(5):
             role = CovenantRoleFactory(name=f"Extra vow {index}")
-            pick = VowFocusPickFactory(covenant_role=role, name=f"Extra pick {index}", value=9)
+            pick = VowFocusPickFactory(
+                target_covenant_role=role, name=f"Extra pick {index}", value=9
+            )
             self._holder(pick)
             self._condition(f"Extra set {index}", self.lonely, setters=1)
             self._condition(f"Extra unset {index}", self.indulgence, setters=0)

@@ -65,9 +65,9 @@ class KitLiveCase(TestCase):
         VowFocusPickConfigFactory(budget_per_level=4)
         cls.covenant = CovenantFactory(covenant_type=CovenantType.DURANCE)
         cls.vow = CovenantRoleFactory(name="Tempest", covenant_type=CovenantType.DURANCE)
-        cls.spark = VowFocusPickFactory(covenant_role=cls.vow, name="Spark", value=4)
-        cls.gale = VowFocusPickFactory(covenant_role=cls.vow, name="Gale", value=3)
-        cls.unchosen = VowFocusPickFactory(covenant_role=cls.vow, name="Unchosen", value=2)
+        cls.spark = VowFocusPickFactory(target_covenant_role=cls.vow, name="Spark", value=4)
+        cls.gale = VowFocusPickFactory(target_covenant_role=cls.vow, name="Gale", value=3)
+        cls.unchosen = VowFocusPickFactory(target_covenant_role=cls.vow, name="Unchosen", value=2)
 
         strike = TechniqueFunction.STRIKE
         cls.base = VowAddedEffectFactory(covenant_role=cls.vow, function=strike)
@@ -354,7 +354,7 @@ class QueryCountTest(KitLiveCase):
             _know(sheet, technique)
         for index in range(picks):
             pick = VowFocusPickFactory(
-                covenant_role=self.vow, name=f"Count pick {run} {index}", pick_level=10
+                target_covenant_role=self.vow, name=f"Count pick {run} {index}", min_thread_level=10
             )
             CharacterVowFocusPickFactory(character_role=membership, pick=pick)
             VowAddedEffectFactory(

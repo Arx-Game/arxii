@@ -91,7 +91,7 @@ class AFocusPickRidesOnlyItsChoosersHold(JourneyCase):
 
         self.dazed = ConditionTemplateFactory(name="Dazed")
         self.slowed = ConditionTemplateFactory(name="Slowed")
-        self.grip = VowFocusPickFactory(covenant_role=self.vow, name="Binding Grip")
+        self.grip = VowFocusPickFactory(target_covenant_role=self.vow, name="Binding Grip")
         self.hold_row(focus_pick=None, condition=self.dazed)
         self.hold_row(focus_pick=self.grip, condition=self.slowed)
         CharacterVowFocusPickFactory(character_role=ysmays_vow, pick=self.grip)

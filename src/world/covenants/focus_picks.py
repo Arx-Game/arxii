@@ -3,7 +3,7 @@
 A focus pick (``VowFocusPick``) is an option a vow holder chooses at pick level
 1, 2 or 3. Its price is worked out from its ``value`` and its limits, never
 stored; a character's chosen picks at one level must fit the budget on
-``VowFocusPickConfig``. ``CharacterVowFocusPick.clean()`` calls
+``ThreadPerkConfig``. ``CharacterVowFocusPick.clean()`` calls
 ``validate_character_focus_pick`` so the admin refuses a choice that breaks a
 rule, with the reason.
 
@@ -24,7 +24,6 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from math import prod
 from typing import TYPE_CHECKING
 
 from django.core.exceptions import ValidationError
@@ -34,7 +33,6 @@ from django.db.models import Q
 from world.covenants.constants import (
     FOCUS_PICK_FREQUENCY_LIMIT_KINDS,
     FOCUS_PICK_LIMIT_FREQUENCY_FULL,
-    FOCUS_PICK_REDUCTION_LIMIT_KINDS,
     VOW_FOCUS_PICK_LEVELS,
 )
 from world.covenants.exceptions import VowFocusPickRefusedError
@@ -42,8 +40,6 @@ from world.covenants.models import (
     CharacterCovenantRole,
     CharacterVowFocusPick,
     VowFocusPick,
-    VowFocusPickConfig,
-    VowFocusPickLimit,
 )
 from world.covenants.types import (
     NewPicks,
@@ -53,6 +49,12 @@ from world.covenants.types import (
     VowPickEntry,
     VowPickLevel,
 )
+from world.magic.models.perks import ThreadPerkConfig, ThreadPerkLimit
+from world.magic.services.perks import (
+    MIN_PERK_COST as MIN_PICK_PRICE,  # noqa: F401
+    perk_cost as pick_price,
+    price_for,
+)
 
 if TYPE_CHECKING:
     from world.action_points.models import ActionPointPool
@@ -60,53 +62,21 @@ if TYPE_CHECKING:
     from world.magic.models import Ritual, RitualComponentRequirement, Thread
     from world.magic.types.threads import ThreadImbueResult
 
-#: The lowest price any pick can cost, however many limits it carries.
-MIN_PICK_PRICE = 1
 
-
-def vow_focus_pick_config() -> VowFocusPickConfig:
-    """Return the VowFocusPickConfig singleton (pk=1), creating it with defaults."""
-    config = VowFocusPickConfig.objects.cached_singleton()
+def vow_focus_pick_config() -> ThreadPerkConfig:
+    """Return the ThreadPerkConfig singleton (pk=1), creating it with defaults."""
+    config = ThreadPerkConfig.objects.cached_singleton()
     if config is None:
-        config, _ = VowFocusPickConfig.objects.get_or_create(pk=1)
+        config, _ = ThreadPerkConfig.objects.get_or_create(pk=1)
     return config
 
 
 def focus_pick_budget() -> int:
     """The budget per pick level, read without creating the config row on a GET."""
-    config = VowFocusPickConfig.objects.cached_singleton()
+    config = ThreadPerkConfig.objects.cached_singleton()
     if config is None:
-        return VowFocusPickConfig().budget_per_level
+        return ThreadPerkConfig().budget_per_level
     return config.budget_per_level
-
-
-def pick_price(pick: VowFocusPick) -> int:
-    """The price of a focus pick, worked out from its value and limits (#4759).
-
-    ``max(1, floor(value x product(frequency_tenths / 10)) - sum(reduction))``. The
-    frequency product runs over SELF, TARGET, SETTING and TIMING limits; the
-    reductions over EXPOSURE and COST limits. Integer arithmetic throughout, so
-    value 4 with one limit at frequency 5 is exactly 2.
-    """
-    return price_for(pick.value, pick.cached_limits)
-
-
-def price_for(value: int, limits: Iterable[VowFocusPickLimit]) -> int:
-    """The price formula itself, for a value and limits that need not be saved yet.
-
-    ``pick_price`` calls it with a saved pick's own rows; the vow page (#4880) calls it
-    with the value and limits an unsaved edit would leave, to warn holders before the
-    save.
-    """
-    limits = list(limits)
-    frequencies = [
-        limit.frequency_tenths for limit in limits if limit.kind in FOCUS_PICK_FREQUENCY_LIMIT_KINDS
-    ]
-    reductions = sum(
-        limit.reduction for limit in limits if limit.kind in FOCUS_PICK_REDUCTION_LIMIT_KINDS
-    )
-    scaled = value * prod(frequencies) // FOCUS_PICK_LIMIT_FREQUENCY_FULL ** len(frequencies)
-    return max(MIN_PICK_PRICE, scaled - reductions)
 
 
 def spent_by_membership_level(
@@ -120,12 +90,12 @@ def spent_by_membership_level(
     over budget flag and the kit view (#4918), so both sum a level the same way.
     """
     pick_ids = {choice.pick_id for choice in choices}
-    limits: dict[int, list[VowFocusPickLimit]] = defaultdict(list)
-    for limit in VowFocusPickLimit.objects.filter(pick_id__in=pick_ids) if pick_ids else ():
-        limits[limit.pick_id].append(limit)
+    limits: dict[int, list[ThreadPerkLimit]] = defaultdict(list)
+    for limit in ThreadPerkLimit.objects.filter(perk_id__in=pick_ids) if pick_ids else ():
+        limits[limit.perk_id].append(limit)
     totals: dict[tuple[int, int], int] = defaultdict(int)
     for choice in choices:
-        key = (choice.character_role_id, choice.pick.pick_level)
+        key = (choice.character_role_id, choice.pick.min_thread_level)
         totals[key] += price_for(choice.pick.value, limits[choice.pick_id])
     return dict(totals)
 
@@ -200,7 +170,7 @@ def validate_character_focus_pick(choice: CharacterVowFocusPick) -> None:
     In order: the membership is a primary vow (a secondary vow gets no picks);
     the pick is in the held vow's catalog (or its anchor's, for a sub-role);
     the pick's level is no higher than the vow level; and the prices of the
-    membership's picks at that level fit ``VowFocusPickConfig.budget_per_level``.
+    membership's picks at that level fit ``ThreadPerkConfig.budget_per_level``.
     """
     membership = choice.character_role
     pick = choice.pick
@@ -208,28 +178,28 @@ def validate_character_focus_pick(choice: CharacterVowFocusPick) -> None:
         raise ValidationError(
             {"character_role": "This is a secondary vow, and a secondary vow gets no focus picks."}
         )
-    if pick.covenant_role_id not in choosable_role_ids(membership):
+    if pick.target_covenant_role_id not in choosable_role_ids(membership):
         raise ValidationError(
             {
                 "pick": (
-                    f"'{pick.name}' is a pick of {pick.covenant_role.name}, which is not "
+                    f"'{pick.name}' is a pick of {pick.target_covenant_role.name}, which is not "
                     f"this character's vow ({membership.covenant_role.name})."
                 )
             }
         )
     level = vow_level(membership)
-    if pick.pick_level > level:
+    if pick.min_thread_level > level:
         raise ValidationError(
             {
                 "pick": (
-                    f"'{pick.name}' is a level {pick.pick_level} pick, and this character's "
+                    f"'{pick.name}' is a level {pick.min_thread_level} pick, and this character's "
                     f"vow is at level {level}."
                 )
             }
         )
     siblings = (
         CharacterVowFocusPick.objects.filter(
-            character_role=membership, pick__pick_level=pick.pick_level
+            character_role=membership, pick__min_thread_level=pick.min_thread_level
         )
         .exclude(pk=choice.pk)
         .select_related("pick")
@@ -242,7 +212,7 @@ def validate_character_focus_pick(choice: CharacterVowFocusPick) -> None:
             {
                 "pick": (
                     f"'{pick.name}' costs {price}, and this character has already spent "
-                    f"{spent} of the {budget} points for level {pick.pick_level} picks."
+                    f"{spent} of the {budget} points for level {pick.min_thread_level} picks."
                 )
             }
         )
@@ -304,13 +274,13 @@ def spent_at_level(membership: CharacterCovenantRole, level: int) -> int:
     """What ``membership`` has spent on its picks at pick ``level``."""
     choices = list(
         CharacterVowFocusPick.objects.filter(
-            character_role=membership, pick__pick_level=level
+            character_role=membership, pick__min_thread_level=level
         ).select_related("pick")
     )
     return spent_by_membership_level(choices).get((membership.pk, level), 0)
 
 
-def limit_line(limit: VowFocusPickLimit) -> str:
+def limit_line(limit: ThreadPerkLimit) -> str:
     """One limit as a holder reads it: "Target limit: a boss, met 3 times in 10"."""
     head = f"{limit.get_kind_display()} limit"
     if limit.description:
@@ -322,7 +292,7 @@ def limit_line(limit: VowFocusPickLimit) -> str:
     return f"{head}, {tail}"
 
 
-def limits_line(limits: Iterable[VowFocusPickLimit]) -> str:
+def limits_line(limits: Iterable[ThreadPerkLimit]) -> str:
     """Every limit of a pick in one line, or "no limits"."""
     return " · ".join(limit_line(limit) for limit in limits) or "no limits"
 
@@ -380,8 +350,8 @@ def pick_effect_lines(pick_ids: set[int]) -> dict[int, list[str]]:
 
 def _locked_reason(pick: VowFocusPick, price: int, *, vow_level: int, left: int) -> str:
     """Why a pick not yet chosen cannot be chosen now, or blank when it can."""
-    if pick.pick_level > vow_level:
-        return f"opens at vow level {pick.pick_level}"
+    if pick.min_thread_level > vow_level:
+        return f"opens at vow level {pick.min_thread_level}"
     if price > left:
         return "costs more than is left"
     return ""
@@ -392,7 +362,7 @@ class _CatalogReads:
     """The rows every membership's catalog reads, each fetched once for them all."""
 
     picks: Sequence[VowFocusPick]
-    limits: dict[int, list[VowFocusPickLimit]]
+    limits: dict[int, list[ThreadPerkLimit]]
     spent: dict[tuple[int, int], int]
     effects: dict[int, list[str]]
 
@@ -411,7 +381,7 @@ def _catalog_for(
         left = max(0, budget - level_spent)
         entries = []
         for pick in sorted(reads.picks, key=_anchor_first):
-            if pick.pick_level != level or pick.covenant_role_id not in role_ids:
+            if pick.min_thread_level != level or pick.target_covenant_role_id not in role_ids:
                 continue
             pick_limits = reads.limits.get(pick.pk, [])
             price = price_for(pick.value, pick_limits)
@@ -419,7 +389,7 @@ def _catalog_for(
             entries.append(
                 VowPickEntry(
                     id=pick.pk,
-                    vow=pick.covenant_role.name,
+                    vow=pick.target_covenant_role.name,
                     name=pick.name,
                     description=pick.description,
                     price=price,
@@ -455,7 +425,11 @@ def _catalog_for(
 
 def _anchor_first(pick: VowFocusPick) -> tuple[bool, str, str]:
     """The anchor vow's picks before a sub-role's, then by vow and pick name."""
-    return (pick.covenant_role.parent_role_id is not None, pick.covenant_role.name, pick.name)
+    return (
+        pick.target_covenant_role.parent_role_id is not None,
+        pick.target_covenant_role.name,
+        pick.name,
+    )
 
 
 def vow_pick_catalogs(sheet: CharacterSheet) -> list[VowPickCatalog]:
@@ -480,13 +454,13 @@ def vow_pick_catalogs(sheet: CharacterSheet) -> list[VowPickCatalog]:
     role_ids = {m.pk: choosable_role_ids(m) for m in memberships}
     every_role_id = set().union(*role_ids.values())
     picks = list(
-        VowFocusPick.objects.filter(covenant_role_id__in=every_role_id)
-        .select_related("covenant_role")
-        .order_by("pick_level", "name")
+        VowFocusPick.objects.filter(target_covenant_role_id__in=every_role_id)
+        .select_related("target_covenant_role")
+        .order_by("min_thread_level", "name")
     )
-    limits: dict[int, list[VowFocusPickLimit]] = defaultdict(list)
-    for limit in VowFocusPickLimit.objects.filter(pick__in=picks) if picks else ():
-        limits[limit.pick_id].append(limit)
+    limits: dict[int, list[ThreadPerkLimit]] = defaultdict(list)
+    for limit in ThreadPerkLimit.objects.filter(perk__in=picks) if picks else ():
+        limits[limit.perk_id].append(limit)
     choices = list(
         CharacterVowFocusPick.objects.filter(character_role__in=memberships).select_related("pick")
     )
@@ -527,7 +501,7 @@ def resolve_pick_for_choice(
         raise VowFocusPickRefusedError(msg)
     role_ids = {m.pk: choosable_role_ids(m) for m in memberships}
     every_role_id = set().union(*role_ids.values())
-    picks = VowFocusPick.objects.filter(covenant_role_id__in=every_role_id)
+    picks = VowFocusPick.objects.filter(target_covenant_role_id__in=every_role_id)
     lookup = {"pk": pick_id} if pick_id is not None else {"name__iexact": pick_name}
     found = list(picks.filter(**lookup))
     if not found:
@@ -535,7 +509,10 @@ def resolve_pick_for_choice(
         msg = f"Your vow offers no pick{named}."
         raise VowFocusPickRefusedError(msg)
     holders = [
-        (m, pick) for pick in found for m in memberships if pick.covenant_role_id in role_ids[m.pk]
+        (m, pick)
+        for pick in found
+        for m in memberships
+        if pick.target_covenant_role_id in role_ids[m.pk]
     ]
     if len(holders) > 1:
         names = sorted({m.covenant.name for m, _ in holders})
@@ -585,7 +562,7 @@ def picks_opened_by_imbuing(
         return []
     anchor_id = thread.target_covenant_role_id
     holds_it = CharacterCovenantRole.objects.filter(
-        Q(covenant_role_id=anchor_id) | Q(covenant_role__parent_role_id=anchor_id),
+        Q(target_covenant_role_id=anchor_id) | Q(target_covenant_role__parent_role_id=anchor_id),
         character_sheet=sheet,
         left_at__isnull=True,
         is_secondary=False,
@@ -710,17 +687,17 @@ def _pick_to_take(
 ) -> VowFocusPick:
     """The pick to take instead: offered by the vow, not yet chosen, at ``old``'s level."""
     new = VowFocusPick.objects.filter(
-        pk=new_pick_id, covenant_role_id__in=choosable_role_ids(membership)
+        pk=new_pick_id, target_covenant_role_id__in=choosable_role_ids(membership)
     ).first()
     if new is None:
         raise VowFocusPickRefusedError(NO_SUCH_PICK_MESSAGE)
     if CharacterVowFocusPick.objects.filter(character_role=membership, pick=new).exists():
         msg = f"You have already chosen {new.name}."
         raise VowFocusPickRefusedError(msg)
-    if new.pick_level != old.pick_level:
+    if new.min_thread_level != old.min_thread_level:
         msg = (
-            f"{new.name} is a level {new.pick_level} pick and {old.name} is level "
-            f"{old.pick_level}; a pick changes only for one of the same level."
+            f"{new.name} is a level {new.min_thread_level} pick and {old.name} is level "
+            f"{old.min_thread_level}; a pick changes only for one of the same level."
         )
         raise VowFocusPickRefusedError(msg)
     return new
@@ -740,7 +717,7 @@ def check_reswear(
     a character in a fight; no pick named to give up or to take; a pick to give up the
     caller has not chosen; a vow they have left or a secondary vow; a pick their vow does
     not offer; one already chosen; one of another level; a swap that leaves the level
-    over its budget; and too few action points for ``respec_ap_cost``.
+    over its budget; and too few action points for ``refund_ap_cost``.
 
     Raises:
         VowFocusPickRefusedError: naming the rule the swap breaks.
@@ -764,15 +741,17 @@ def check_reswear(
         raise VowFocusPickRefusedError(SECONDARY_VOW_MESSAGE)
     new = _pick_to_take(membership, old, new_id)
     config = vow_focus_pick_config()
-    left = config.budget_per_level - spent_at_level(membership, old.pick_level) + pick_price(old)
+    left = (
+        config.budget_per_level - spent_at_level(membership, old.min_thread_level) + pick_price(old)
+    )
     price = pick_price(new)
     if price > left:
         msg = (
             f"{new.name} costs {price}; giving up {old.name} leaves {left} of the "
-            f"{config.budget_per_level} points for level {old.pick_level} picks."
+            f"{config.budget_per_level} points for level {old.min_thread_level} picks."
         )
         raise VowFocusPickRefusedError(msg)
-    ap_cost = config.respec_ap_cost
+    ap_cost = config.refund_ap_cost
     pool = ActionPointPool.get_or_create_for_character(character_sheet.character)
     if pool is None or not pool.can_afford(ap_cost):
         have = pool.current if pool is not None else 0
@@ -802,7 +781,7 @@ def reswear_vow_pick(
     The SERVICE function of the Rite of Re-swearing (#4940). Locks the membership row,
     checks the swap again under the lock (``check_reswear``), deletes the given-up
     choice, runs the admin's own rules on the new one (``validate_character_focus_pick``)
-    and saves it, then spends ``respec_ap_cost`` from the weekly pool. One transaction:
+    and saves it, then spends ``refund_ap_cost`` from the weekly pool. One transaction:
     a refusal at any step leaves the picks and the pool as they were. The rite's anima
     and components are spent by ``PerformRitualAction`` around this.
 
@@ -826,7 +805,7 @@ def reswear_vow_pick(
     if not swap.ap_pool.spend(swap.ap_cost):
         msg = f"The rite takes {swap.ap_cost} action points, and you have {swap.ap_pool.current}."
         raise VowFocusPickRefusedError(msg)
-    level = old.pick_level
+    level = old.min_thread_level
     spent = spent_at_level(swap.membership, level)
     return ReswearResult(
         membership_id=swap.membership.pk,
@@ -871,7 +850,7 @@ def reswear_options(sheet: CharacterSheet) -> ReswearOptions:
     )
     from world.magic.services.ritual_pool import ritual_visible_to  # noqa: PLC0415
 
-    config = VowFocusPickConfig.objects.cached_singleton() or VowFocusPickConfig()
+    config = ThreadPerkConfig.objects.cached_singleton() or ThreadPerkConfig()
     ritual = reswear_ritual()
     # The perform's own visibility rule: a rite the character cannot perform is not offered.
     reason = ""
@@ -882,7 +861,7 @@ def reswear_options(sheet: CharacterSheet) -> ReswearOptions:
     if ritual is None or reason:
         return ReswearOptions(
             ritual_id=None,
-            ap_cost=config.respec_ap_cost,
+            ap_cost=config.refund_ap_cost,
             anima_cost=0,
             components=[],
             component_ids=[],
@@ -907,7 +886,7 @@ def reswear_options(sheet: CharacterSheet) -> ReswearOptions:
         component_ids = list(dict.fromkeys(item.pk for item, _ in allocations))
     return ReswearOptions(
         ritual_id=ritual.pk,
-        ap_cost=config.respec_ap_cost,
+        ap_cost=config.refund_ap_cost,
         anima_cost=ritual.anima_requirement,
         components=[_requirement_label(requirement) for requirement in requirements],
         component_ids=component_ids,

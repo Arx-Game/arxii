@@ -3,7 +3,7 @@
 Ysmay holds the Quicksilver vow at vow level 20 and has chosen Strike from the Flank and
 Quick Recovery, 2 points each, which fills level 10's budget of 4. Between fights she
 performs the rite on the web and through ``vow reswear`` to give up Quick Recovery for
-Feint and Vanish (also 2 points). The rite takes ``VowFocusPickConfig.respec_ap_cost``
+Feint and Vanish (also 2 points). The rite takes ``ThreadPerkConfig.refund_ap_cost``
 action points (3 by default) plus its own anima and components. In a fight, short of
 action points, across levels, or over the level's budget after the swap, it is refused
 and nothing is spent. The numbers come from the rules the covenants doc states: a
@@ -35,7 +35,7 @@ from world.covenants.factories import (
     engage_vow_with_thread,
 )
 from world.covenants.focus_picks import chosen_pick_ids_by_holder
-from world.covenants.models import CharacterVowFocusPick, VowFocusPick, VowFocusPickConfig
+from world.covenants.models import CharacterVowFocusPick, VowFocusPick
 from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
 from world.items.models import ItemInstance
 from world.items.services.materialize import materialize_item_game_object
@@ -47,6 +47,7 @@ from world.magic.factories import (
     ThreadRetuneRiteFactory,
 )
 from world.magic.models import CharacterAnima, RitualComponentRequirement
+from world.magic.models.perks import ThreadPerkConfig
 from world.scenes.constants import RoundStatus
 
 PERFORM_URL = "/api/magic/rituals/perform/"
@@ -73,7 +74,7 @@ class _ReswearCase(JourneyCase):
         # Level 10: prices 2, 2, 2 and 4. The Target limit met 5 times in 10 halves 4 to 2.
         self.flank = self.pick("Strike from the Flank", level=10, value=4)
         VowFocusPickLimitFactory(
-            pick=self.flank, kind=FocusPickLimitKind.TARGET, frequency_tenths=5
+            perk=self.flank, kind=FocusPickLimitKind.TARGET, frequency_tenths=5
         )
         self.recovery = self.pick("Quick Recovery", level=10, value=2)
         self.feint = self.pick("Feint and Vanish", level=10, value=2)
@@ -87,7 +88,9 @@ class _ReswearCase(JourneyCase):
         self.pool.save()
 
     def pick(self, name: str, *, level: int, value: int) -> VowFocusPick:
-        return VowFocusPickFactory(covenant_role=self.vow, name=name, pick_level=level, value=value)
+        return VowFocusPickFactory(
+            target_covenant_role=self.vow, name=name, min_thread_level=level, value=value
+        )
 
     def chosen_names(self) -> set[str]:
         return set(
@@ -157,7 +160,7 @@ class ReswearingBetweenFights(_ReswearCase):
         self.assertEqual(self.ap(), 7)
 
     def test_the_cost_is_the_one_staff_set(self) -> None:
-        VowFocusPickConfig.objects.update_or_create(pk=1, defaults={"respec_ap_cost": 5})
+        ThreadPerkConfig.objects.update_or_create(pk=1, defaults={"refund_ap_cost": 5})
 
         self.telnet(
             self.ysmay, f"ritual {RITE} old_pick_id={self.recovery.pk} new_pick_id={self.feint.pk}"
@@ -261,7 +264,9 @@ class ReswearingRefused(_ReswearCase):
         )
 
     def test_another_vows_pick(self) -> None:
-        other = VowFocusPickFactory(covenant_role=CovenantRoleFactory(), pick_level=10, value=2)
+        other = VowFocusPickFactory(
+            target_covenant_role=CovenantRoleFactory(), min_thread_level=10, value=2
+        )
 
         self.assert_refused(self.perform(self.recovery, other), "Your vow offers no such pick.")
 

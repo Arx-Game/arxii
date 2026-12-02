@@ -50,18 +50,14 @@ from world.covenants.factories import (
     VowFocusPickFactory,
     VowFocusPickLimitFactory,
 )
-from world.covenants.models import (
-    CharacterVowFocusPick,
-    CovenantRole,
-    VowFocusPick,
-    VowFocusPickLimit,
-)
+from world.covenants.models import CharacterVowFocusPick, CovenantRole, VowFocusPick
 from world.magic.constants import TechniqueFunction
 from world.magic.factories import (
     TechniqueDamageProfileFactory,
     TechniqueFactory,
     TechniqueFunctionTagFactory,
 )
+from world.magic.models.perks import ThreadPerkLimit
 from world.skills.factories import SkillFactory
 from world.traits.factories import (
     CheckOutcomeFactory,
@@ -87,16 +83,16 @@ class VowPageCase(TestCase):
             covenant_role=self.role, function=TechniqueFunction.BARRIER, multiplier_tenths=15
         )
         self.charge = VowFocusPickFactory(
-            covenant_role=self.role, pick_level=10, name="Arcing Charge", value=4
+            target_covenant_role=self.role, min_thread_level=10, name="Arcing Charge", value=4
         )
         self.kneel = VowFocusPickFactory(
-            covenant_role=self.role, pick_level=30, name="Kneel", value=4
+            target_covenant_role=self.role, min_thread_level=30, name="Kneel", value=4
         )
         self.kneel_limit = VowFocusPickLimitFactory(
-            pick=self.kneel, kind=FocusPickLimitKind.TARGET, frequency_tenths=5
+            perk=self.kneel, kind=FocusPickLimitKind.TARGET, frequency_tenths=5
         )  # Kneel costs 2
         self.halo = VowFocusPickFactory(
-            covenant_role=self.role, pick_level=30, name="Static Halo", value=2
+            target_covenant_role=self.role, min_thread_level=30, name="Static Halo", value=2
         )
         self.ysolde = CharacterCovenantRoleFactory(
             covenant_role=self.role, character_sheet__character__db_key="Ysolde Marrow"
@@ -138,14 +134,18 @@ class VowPageCase(TestCase):
             "specialties-0-function": self.specialty.function,
             "specialties-0-multiplier_tenths": str(self.specialty.multiplier_tenths),
         }
-        picks = list(VowFocusPick.objects.filter(covenant_role=role).order_by("pick_level", "name"))
+        picks = list(
+            VowFocusPick.objects.filter(target_covenant_role=role).order_by(
+                "min_thread_level", "name"
+            )
+        )
         data["picks-TOTAL_FORMS"] = str(len(picks))
         data["picks-INITIAL_FORMS"] = str(len(picks))
         for index, pick in enumerate(picks):
             prefix = f"picks-{index}"
             data[f"{prefix}-id"] = str(pick.pk)
             data[f"{prefix}-covenant_role"] = str(role.pk)
-            data[f"{prefix}-pick_level"] = str(pick.pick_level)
+            data[f"{prefix}-min_thread_level"] = str(pick.min_thread_level)
             data[f"{prefix}-name"] = pick.name
             data[f"{prefix}-value"] = str(pick.value)
             data[f"{prefix}-description"] = pick.description
@@ -165,7 +165,9 @@ class VowPageCase(TestCase):
 
     def _pick_key(self, pick: VowFocusPick, field: str) -> str:
         picks = list(
-            VowFocusPick.objects.filter(covenant_role=self.role).order_by("pick_level", "name")
+            VowFocusPick.objects.filter(target_covenant_role=self.role).order_by(
+                "min_thread_level", "name"
+            )
         )
         return f"picks-{picks.index(pick)}-{field}"
 
@@ -439,7 +441,7 @@ class VowPageRestoreTests(VowPageCase):
         )
         self.assertEqual(response.status_code, 200)
         self._assert_stored_everywhere()
-        limit = VowFocusPickLimit.objects.get(pk=self.kneel_limit.pk)
+        limit = ThreadPerkLimit.objects.get(pk=self.kneel_limit.pk)
         self.assertEqual(limit.frequency_tenths, 5)
         self.assertEqual(self.kneel_limit.frequency_tenths, 5)
 
@@ -461,7 +463,7 @@ class VowPageRestoreTests(VowPageCase):
             **{
                 "picks-TOTAL_FORMS": "4",
                 "picks-3-covenant_role": str(self.role.pk),
-                "picks-3-pick_level": "20",
+                "picks-3-min_thread_level": "20",
                 "picks-3-name": "Under Open Sky",
                 "picks-3-value": "4",
                 "picks-3-description": "",

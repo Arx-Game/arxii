@@ -21,19 +21,25 @@ from world.covenants.factories import (
     VowFocusPickFactory,
     VowFocusPickLimitFactory,
 )
-from world.covenants.models import VowFocusPickConfig
+from world.magic.models.perks import ThreadPerkConfig
 
 
 class BudgetRowsTests(TestCase):
     def setUp(self) -> None:
         self.role = CovenantRoleFactory(name="Fulmination")
-        VowFocusPickFactory(covenant_role=self.role, pick_level=10, name="Arcing Charge", value=4)
-        under = VowFocusPickFactory(
-            covenant_role=self.role, pick_level=20, name="Under Open Sky", value=4
+        VowFocusPickFactory(
+            target_covenant_role=self.role, min_thread_level=10, name="Arcing Charge", value=4
         )
-        VowFocusPickLimitFactory(pick=under, kind=FocusPickLimitKind.SETTING, frequency_tenths=6)
-        VowFocusPickFactory(covenant_role=self.role, pick_level=30, name="Kneel", value=4)
-        VowFocusPickFactory(covenant_role=self.role, pick_level=30, name="Static Halo", value=2)
+        under = VowFocusPickFactory(
+            target_covenant_role=self.role, min_thread_level=20, name="Under Open Sky", value=4
+        )
+        VowFocusPickLimitFactory(perk=under, kind=FocusPickLimitKind.SETTING, frequency_tenths=6)
+        VowFocusPickFactory(
+            target_covenant_role=self.role, min_thread_level=30, name="Kneel", value=4
+        )
+        VowFocusPickFactory(
+            target_covenant_role=self.role, min_thread_level=30, name="Static Halo", value=2
+        )
 
     def test_offered_prices_per_level_against_the_default_budget(self) -> None:
         rows = live.budget_rows(self.role)
@@ -43,7 +49,7 @@ class BudgetRowsTests(TestCase):
 
     def test_reading_the_budget_never_creates_the_config(self) -> None:
         live.budget_rows(self.role)
-        self.assertFalse(VowFocusPickConfig.objects.exists())
+        self.assertFalse(ThreadPerkConfig.objects.exists())
 
     def test_a_saved_budget_is_read(self) -> None:
         VowFocusPickConfigFactory(budget_per_level=6)
@@ -54,13 +60,13 @@ class _HolderCase(TestCase):
     def setUp(self) -> None:
         self.role = CovenantRoleFactory(name="Fulmination")
         self.kneel = VowFocusPickFactory(
-            covenant_role=self.role, pick_level=30, name="Kneel", value=4
+            target_covenant_role=self.role, min_thread_level=30, name="Kneel", value=4
         )
         VowFocusPickLimitFactory(
-            pick=self.kneel, kind=FocusPickLimitKind.TARGET, frequency_tenths=5
+            perk=self.kneel, kind=FocusPickLimitKind.TARGET, frequency_tenths=5
         )  # price 2
         self.halo = VowFocusPickFactory(
-            covenant_role=self.role, pick_level=30, name="Static Halo", value=2
+            target_covenant_role=self.role, min_thread_level=30, name="Static Halo", value=2
         )
         self.ysolde = CharacterCovenantRoleFactory(
             covenant_role=self.role, character_sheet__character__db_key="Ysolde"

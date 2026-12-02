@@ -20,7 +20,8 @@ from world.covenants.factories import (
     CovenantRoleFactory,
     VowFocusPickFactory,
 )
-from world.covenants.models import CombatStyle, VowFocusPickConfig
+from world.covenants.models import CombatStyle
+from world.magic.models.perks import ThreadPerkConfig
 from world.mechanics.factories import PropertyFactory
 
 
@@ -80,7 +81,7 @@ class CombatRolesPanelTests(TestCase):
         self.assertEqual(shown(), (0, "no open flags"))
         CovenantRoleFactory(name="Warden")
         self.assertEqual(shown(), (1, "open flag"))
-        VowFocusPickFactory(covenant_role=CovenantRoleFactory(name="Aegis"), name="Bare")
+        VowFocusPickFactory(target_covenant_role=CovenantRoleFactory(name="Aegis"), name="Bare")
         # Aegis now has a pick, but that pick has no payload; Warden still has none.
         self.assertEqual(shown(), (2, "open flags"))
         body = self.client.get(reverse("admin:index")).content.decode()
@@ -131,17 +132,17 @@ class CombatRolesPanelTests(TestCase):
         self.assertEqual(styles.note, "1 style")
 
     def test_budget_row_opens_the_saved_config(self) -> None:
-        config, _ = VowFocusPickConfig.objects.get_or_create(pk=1)
+        config, _ = ThreadPerkConfig.objects.get_or_create(pk=1)
         config.budget_per_level = 6
         config.save()
         budget = next(link for link in self._links() if link.label == "Focus pick budget")
         self.assertEqual(budget.note, "6 points per level")
         self.assertEqual(
-            budget.url, reverse("admin:arxii_vowfocuspickconfig_change", args=[config.pk])
+            budget.url, reverse("admin:arxii_threadperkconfig_change", args=[config.pk])
         )
 
     def test_budget_row_before_the_config_exists_names_the_default(self) -> None:
-        VowFocusPickConfig.objects.all().delete()
+        ThreadPerkConfig.objects.all().delete()
         budget = next(link for link in self._links() if link.label == "Focus pick budget")
         self.assertTrue(budget.note.endswith("points per level (default)"))
 
