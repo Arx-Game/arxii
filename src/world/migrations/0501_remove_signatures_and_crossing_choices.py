@@ -10,6 +10,10 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
+        migrations.RemoveConstraint(
+            model_name="crossingchoice",
+            name="one_choice_per_thread_per_crossing",
+        ),
         migrations.RemoveField(
             model_name="crossingchoice",
             name="option",
@@ -17,6 +21,10 @@ class Migration(migrations.Migration):
         migrations.RemoveField(
             model_name="crossingchoice",
             name="thread",
+        ),
+        migrations.RemoveConstraint(
+            model_name="crossingoption",
+            name="one_default_crossing_option",
         ),
         migrations.AlterUniqueTogether(
             name="crossingoption",
@@ -38,6 +46,10 @@ class Migration(migrations.Migration):
             model_name="crossingoption",
             name="resonance",
         ),
+        migrations.RemoveConstraint(
+            model_name="pendingcrossingoffer",
+            name="one_pending_crossing_per_thread",
+        ),
         migrations.RemoveField(
             model_name="pendingcrossingoffer",
             name="thread",
@@ -54,9 +66,21 @@ class Migration(migrations.Migration):
             model_name="signaturemotifbonus",
             name="required_resonance",
         ),
+        migrations.RemoveConstraint(
+            model_name="signaturemotifbonusdamageprofile",
+            name="sig_bonus_damage_profile_per_type",
+        ),
+        migrations.RemoveConstraint(
+            model_name="signaturemotifbonusdamageprofile",
+            name="sig_bonus_untyped_damage_profile",
+        ),
         migrations.RemoveField(
             model_name="signaturemotifbonusdamageprofile",
             name="signature_bonus",
+        ),
+        migrations.RemoveConstraint(
+            model_name="signaturemotifbonusappliedcondition",
+            name="sig_bonus_applied_condition_unique",
         ),
         migrations.RemoveField(
             model_name="signaturemotifbonusappliedcondition",
