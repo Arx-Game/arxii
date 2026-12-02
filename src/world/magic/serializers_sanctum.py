@@ -55,12 +55,12 @@ class SanctumDetailsSerializer(serializers.ModelSerializer):
         request = self.context.get("request")
         if request is None or not request.user.is_authenticated:
             return None
-        from world.roster.models import RosterEntry  # noqa: PLC0415
+        from world.roster.services.selection import selected_character  # noqa: PLC0415
 
-        entry = RosterEntry.objects.for_account(request.user).first()
-        if entry is None:
+        character = selected_character(request.user)
+        if character is None:
             return None
-        return entry.character_sheet
+        return character.sheet_data
 
     def _pending_payout(self, obj: SanctumDetails):
         sheet = self._viewer_character_sheet()

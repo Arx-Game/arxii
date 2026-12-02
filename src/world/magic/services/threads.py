@@ -501,7 +501,14 @@ def cross_thread_xp_lock(
     enforce_advancement_gate(character_sheet)
 
     # Spend XP.
-    account = character_sheet.character.account
+    # The playing account comes from the current tenure: ``character.account`` is None
+    # whenever nobody is logged in as the character (#5288).
+    from world.magic.services.gain import account_for_sheet  # noqa: PLC0415
+
+    account = account_for_sheet(character_sheet)
+    if account is None:
+        msg = "Need " + str(locked.xp_cost) + " XP, but no player holds this character."
+        raise XPInsufficient(msg)
     xp_tracker = get_or_create_xp_tracker(account)
     if xp_tracker.current_available < locked.xp_cost:
         msg = "Need " + str(locked.xp_cost) + " XP, have " + str(xp_tracker.current_available) + "."

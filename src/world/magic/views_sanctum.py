@@ -53,19 +53,19 @@ def _active_persona_for_request(request) -> Persona:
     Sanctum actions are persona-scoped per `feedback_account_fk_wrong_for_ic_items`
     — alt personas are separate IC identities, and ownership / membership checks
     must run against the persona the player is acting as right now. Lookup:
-    account → active RosterEntry → CharacterSheet → `active_persona_for_sheet`
+    the account's selected character → its CharacterSheet → `active_persona_for_sheet`
     (the durable worn face, defaulting to PRIMARY). So a player acting as an
     ESTABLISHED alt operates on *that* identity's sanctums and their other faces
-    never leak.
+    never leak, and a second character never gets the first one's (#5288).
     """
-    from world.roster.models import RosterEntry  # noqa: PLC0415
+    from world.roster.services.selection import selected_character  # noqa: PLC0415
     from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
-    entry = RosterEntry.objects.for_account(request.user).first()
-    if entry is None:
+    character = selected_character(request.user)
+    if character is None:
         msg = "You must have an active roster entry to act on Sanctums."
         raise DRFValidationError(msg)
-    return active_persona_for_sheet(entry.character_sheet)
+    return active_persona_for_sheet(character.sheet_data)
 
 
 class SanctumViewSet(PuppetActorMixin, viewsets.ReadOnlyModelViewSet):
@@ -88,18 +88,17 @@ class SanctumViewSet(PuppetActorMixin, viewsets.ReadOnlyModelViewSet):
     def get_serializer_context(self):
         """Resolve the viewer's CharacterSheet once per request.
 
-        Without this, every serialized row re-fires
-        ``RosterEntry.for_account(...)`` inside
+        Without this, every serialized row re-reads the selected character inside
         ``SanctumDetailsSerializer._viewer_character_sheet``. With this,
         the serializer reads it from context for free.
         """
         ctx = super().get_serializer_context()
         request = self.request
         if request is not None and request.user.is_authenticated:
-            from world.roster.models import RosterEntry  # noqa: PLC0415
+            from world.roster.services.selection import selected_character  # noqa: PLC0415
 
-            entry = RosterEntry.objects.for_account(request.user).first()
-            ctx["viewer_character_sheet"] = entry.character_sheet if entry else None
+            character = selected_character(request.user)
+            ctx["viewer_character_sheet"] = character.sheet_data if character else None
         return ctx
 
     def get_queryset(self):

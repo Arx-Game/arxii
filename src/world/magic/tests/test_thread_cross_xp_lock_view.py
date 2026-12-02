@@ -13,6 +13,7 @@ Covers:
 
 from __future__ import annotations
 
+from django.test import tag
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
@@ -121,6 +122,34 @@ class CrossXPLockViewTests(APITestCase):
     # ------------------------------------------------------------------
     # Error cases
     # ------------------------------------------------------------------
+
+    @tag("regression")
+    def test_logged_out_owner_pays_from_the_tenure_account(self) -> None:
+        """Regression for #5288. The XP comes from the account holding the tenure.
+
+        ``character.account`` is None whenever nobody is logged in as the character, so
+        the old lookup handed ``None`` to the XP pool and the web unlock failed.
+        """
+        account = AccountFactory(username="xp_lock_logged_out")
+        character = CharacterFactory(db_key="XPLockLoggedOut")
+        sheet = CharacterSheetFactory(character=character)
+        RosterTenureFactory(roster_entry__character_sheet=sheet, player_data__account=account)
+        self.assertIsNone(character.db_account)
+        thread = ThreadFactory(
+            owner=sheet,
+            resonance=self.resonance,
+            as_trait_thread=True,
+            _trait_value=100,
+            _class_level=3,
+            level=0,
+        )
+        _give_xp(account, 500)
+        self.client.force_authenticate(user=account)
+
+        response = self.client.post(self._url(thread.pk), {"boundary_level": 20}, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.assertEqual(response.data["xp_spent"], 200)
 
     def test_xp_insufficient_returns_400(self) -> None:
         """Owner without enough XP gets HTTP 400."""

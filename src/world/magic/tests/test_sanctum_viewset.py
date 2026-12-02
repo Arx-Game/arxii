@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
-from django.test import TestCase, override_settings
+from django.test import TestCase, override_settings, tag
 from rest_framework.test import APIRequestFactory, force_authenticate
 
 from actions.types import ActionResult
@@ -27,7 +27,7 @@ from world.magic.models import SanctumDetails, SanctumOwnerMode, Thread
 from world.magic.views_sanctum import SanctumViewSet
 from world.room_features.constants import RoomFeatureServiceStrategy
 from world.room_features.factories import RoomFeatureInstanceFactory, RoomFeatureKindFactory
-from world.roster.factories import RosterEntryFactory, RosterTenureFactory
+from world.roster.factories import PlayerDataFactory, RosterEntryFactory, RosterTenureFactory
 from world.roster.services.selection import set_selected_entry
 
 _VIEWS = "world.magic.views_sanctum"
@@ -119,6 +119,74 @@ class SanctumViewSetTestBase(TestCase):
 
     def _fail_action_result(self, message: str = "Something went wrong.") -> ActionResult:
         return ActionResult(success=False, message=message, data={})
+
+
+# ===========================================================================
+# who is acting (#5288)
+# ===========================================================================
+
+
+class SanctumActorIsTheSelectedCharacterTests(SanctumViewSetTestBase):
+    """The actor is found through the tenure and the selection, never ``db_account``."""
+
+    def _account_playing(self, *characters, selected):
+        """An account holding a tenure on each character, with ``selected`` taken up.
+
+        ``db_account`` is left None on every character: nobody is logged in as them.
+        """
+        account = AccountFactory()
+        player_data = PlayerDataFactory(account=account)
+        for character in characters:
+            entry = RosterEntryFactory(character_sheet=character.sheet_data)
+            RosterTenureFactory(player_data=player_data, roster_entry=entry)
+            if character == selected:
+                chosen = entry
+        set_selected_entry(player_data, chosen)
+        return account
+
+    @tag("regression")
+    def test_logged_out_selected_character_can_act(self) -> None:
+        """Regression for #5288. A held character not logged in is still the actor.
+
+        ``_resolve_actor`` once required ``sheet.character.db_account_id`` to equal the
+        user, so every sanctum write answered "No active character." until the player
+        logged in as the character.
+        """
+        account = self._account_playing(self.character, selected=self.character)
+        self.assertIsNone(self.character.db_account)
+        with (
+            patch.object(SanctumViewSet, "get_object", return_value=self.sanctum),
+            patch(f"{_VIEWS}.SanctumAbsorbAction") as mock_cls,
+        ):
+            mock_cls.return_value.run.return_value = self._ok_action_result({"absorbed": 0})
+            resp = self._detail_post("absorb", account, {})
+
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(mock_cls.return_value.run.call_args.kwargs["actor"], self.character)
+
+    @tag("regression")
+    def test_persona_and_viewer_sheet_follow_the_selected_character(self) -> None:
+        """Regression for #5288. A second character gets her own persona, not the first's.
+
+        ``RosterEntry.objects.for_account(user).first()`` picked an arbitrary one of the
+        account's characters whichever was selected.
+        """
+        from types import SimpleNamespace
+
+        from world.magic.serializers_sanctum import SanctumDetailsSerializer
+        from world.magic.views_sanctum import _active_persona_for_request
+        from world.scenes.services import active_persona_for_sheet
+
+        second = CharacterFactory()
+        second_sheet = CharacterSheetFactory(character=second)
+        account = self._account_playing(self.character, second, selected=second)
+        request = SimpleNamespace(user=account)
+
+        persona = _active_persona_for_request(request)
+        viewer = SanctumDetailsSerializer(context={"request": request})._viewer_character_sheet()
+
+        self.assertEqual(persona, active_persona_for_sheet(second_sheet))
+        self.assertEqual(viewer, second_sheet)
 
 
 # ===========================================================================

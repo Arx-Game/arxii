@@ -1008,7 +1008,9 @@ class PendingAlterationViewSet(
         """
         qs = (
             PendingAlteration.objects.filter(
-                character__character__db_account=self.request.user,
+                character_id__in=RosterEntry.objects.for_account(
+                    cast(AccountDB, self.request.user)
+                ).character_ids(),
             )
             .select_related(
                 "character",

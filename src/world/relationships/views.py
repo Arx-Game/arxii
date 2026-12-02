@@ -373,6 +373,7 @@ class CharacterRelationshipViewSet(GenericViewSet):
         """Return the caller's selected character if they own its sheet."""
         from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415
 
+        from web.api.permissions import account_may_play  # noqa: PLC0415
         from world.roster.services.selection import character_for_request  # noqa: PLC0415
 
         actor = character_for_request(request, entry_id=None)
@@ -382,7 +383,8 @@ class CharacterRelationshipViewSet(GenericViewSet):
             sheet = actor.sheet_data
         except ObjectDoesNotExist:
             return None, NO_ACTIVE_CHARACTER_MESSAGE
-        if sheet.character.db_account_id != request.user.pk:
+        # The current tenure, not a live login: ``db_account`` is None when logged out (#5288).
+        if not account_may_play(request.user, sheet.pk):
             return None, NO_ACTIVE_CHARACTER_MESSAGE
         return actor, ""
 

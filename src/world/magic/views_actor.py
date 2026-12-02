@@ -14,12 +14,13 @@ class PuppetActorMixin:
     """Resolve the caller's selected character, verifying sheet ownership."""
 
     def _resolve_actor(self, request):
-        """Return the caller's selected character if they own its sheet.
+        """Return the caller's selected character if they play its sheet now.
 
         Mirrors ``world.relationships.views.CharacterRelationshipViewSet._resolve_actor``.
         Returns the ObjectDB character (puppet) or ``None`` when resolution
         fails — caller should respond with HTTP 400.
         """
+        from web.api.permissions import account_may_play  # noqa: PLC0415
         from world.roster.services.selection import character_for_request  # noqa: PLC0415
 
         actor = character_for_request(request, entry_id=None)
@@ -29,6 +30,8 @@ class PuppetActorMixin:
             sheet = actor.sheet_data
         except (AttributeError, ObjectDoesNotExist):
             return None
-        if sheet.character.db_account_id != request.user.pk:
+        # Ownership is the current tenure, not a live login: ``db_account`` is cleared
+        # when nobody is puppeting the character (#5288).
+        if not account_may_play(request.user, sheet.pk):
             return None
         return actor

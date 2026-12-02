@@ -1,7 +1,7 @@
 """Tie API (#3957): per-audience reads, the seven writes, the stream, the catalogue."""
 
 from django.db import connection
-from django.test import TestCase
+from django.test import TestCase, tag
 from django.test.utils import CaptureQueriesContext
 from rest_framework import status
 from rest_framework.test import APIClient
@@ -216,6 +216,29 @@ class TieApiTests(TestCase):
             format="json",
         )
         self.assertIn(response.status_code, (status.HTTP_200_OK, status.HTTP_400_BAD_REQUEST))
+
+    @tag("regression")
+    def test_logged_out_character_can_declare_a_label(self):
+        """Regression for #5288. A write acts as the selected character through her tenure.
+
+        Evennia clears ``db_account`` when nobody is puppeting a character, so the old
+        ``sheet.character.db_account_id == request.user.pk`` check refused every write
+        from a player who had not logged in as the character.
+        """
+        account = AccountFactory()
+        sheet, _ = _owned_sheet(account)
+        sheet.character.db_account = None
+        sheet.character.save(update_fields=["db_account"])
+        response = self._client(account).post(
+            "/api/relationships/relationships/declare/",
+            {
+                "target_persona_id": self.a.personas.first().pk,
+                "type_id": self.rival.pk,
+                "awareness": "public",
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
 
     def test_label_write_refused_for_someone_elses_label(self):
         label = RelationshipLabel.objects.get(relationship=self.ab, type=self.lover)
