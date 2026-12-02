@@ -17,8 +17,12 @@ from world.checks.constants import (
     ModifierSourceKind,
 )
 from world.checks.models import ConsequenceEffect
-from world.checks.modifier_values import ValueTable, load_value_table
-from world.checks.services import _compute_check_breakdown, collect_check_modifiers
+from world.checks.modifier_values import ValueTable, load_taper_rules, load_value_table
+from world.checks.services import (
+    _compute_check_breakdown,
+    collect_check_modifiers,
+    equipped_item_check_modifiers,
+)
 from world.checks.slide import load_ranks, resolve_standing
 from world.checks.types import ModifierBreakdown
 from world.progression.services.skill_development import get_character_path_level
@@ -377,8 +381,11 @@ def attach_template_cards(character: ObjectDB, actions: Sequence[PlayerAction]) 
     The card is the template's check with the outcomes of its consequence pool (and its
     gates'), with no difficulty: what the target will do is not known before the action is
     sent, so the card shows no word and no chances. An action that already has a card, or
-    that is not a social action backed by a template with a check, is left alone. The value
-    table and the hidden-outcome read are shared by every card.
+    that is not a social action backed by a template with a check, is left alone. The cost
+    does not grow with the number of cards: the value table, the hidden-outcome read, the
+    taper rules, the character's active conditions (the ``character.conditions`` handler's
+    list) and the worn items' modifiers on every card's check type (one read) are each loaded
+    once and handed to each card's modifier gathering.
     """
     from actions.constants import ActionCategory  # noqa: PLC0415
     from actions.services import gate_consequences  # noqa: PLC0415
@@ -403,6 +410,26 @@ def attach_template_cards(character: ObjectDB, actions: Sequence[PlayerAction]) 
         [row for template_rows in rows.values() for row in template_rows]
     )
     value_table = load_value_table()
+    sheet = character.character_sheet
+    gathered: dict[int, ModifierBreakdown] = {}
+    if sheet is not None:
+        check_types = {
+            action.action_template.check_type_id: action.action_template.check_type
+            for action in carded
+        }
+        item_modifiers = equipped_item_check_modifiers(sheet, list(check_types.values()))
+        active_conditions = character.conditions.active()
+        tapers = load_taper_rules()
+        gathered = {
+            check_type_id: collect_check_modifiers(
+                sheet,
+                check_type,
+                active_conditions=active_conditions,
+                item_modifiers=item_modifiers.get(check_type_id, []),
+                tapers=tapers,
+            )
+            for check_type_id, check_type in check_types.items()
+        }
     for action in carded:
         template = action.action_template
         action.check_card = describe_check(
@@ -413,6 +440,7 @@ def attach_template_cards(character: ObjectDB, actions: Sequence[PlayerAction]) 
             earlier_rows=gate_consequences(template),
             value_table=value_table,
             hidden_ids=hidden_ids,
+            breakdown=gathered.get(template.check_type_id),
         )
 
 

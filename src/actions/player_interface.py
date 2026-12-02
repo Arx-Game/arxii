@@ -2103,13 +2103,18 @@ def _enrich_player_actions(
     if strain_config is None:
         strain_config = StrainConfig(conversion_base=0, diminishing_step=1, diminishing_floor=0)
 
+    # The consent sweep depends on the actor and the template's consent category only, so
+    # it runs once per category however many social templates are listed.
+    consent_exclusions: dict[int | None, frozenset[int]] = {}
     for action in actions:
         enhancements = _enhancements_for_action(
             action=action,
             enhancements_by_action_key=enhancements_by_action_key,
         )
         action.enhancements = enhancements
-        action.target_spec = _target_spec_for_action(action, character=character)
+        action.target_spec = _target_spec_for_action(
+            action, character=character, consent_exclusions=consent_exclusions
+        )
         action.action_category = _action_category_for_action(action)
         if enhancements and strain_cap is not None:
             action.strain = StrainAvailability(
@@ -2615,7 +2620,9 @@ def _social_consent_exclusions(
 
 
 def _target_spec_for_action(
-    action: PlayerAction, character: ObjectDB | None = None
+    action: PlayerAction,
+    character: ObjectDB | None = None,
+    consent_exclusions: dict[int | None, frozenset[int]] | None = None,
 ) -> TargetSpec | None:
     """Synthesize a ``TargetSpec`` for *action* by inspecting available metadata.
 
@@ -2628,6 +2635,10 @@ def _target_spec_for_action(
        the technique's ``target_type`` and derived relationship. Returns ``None``
        for SELF-targeting techniques (no frontend picker needed).
     4. Anything else: ``None`` (self-action or shape we don't know yet).
+
+    ``consent_exclusions`` is a caller's dict, by consent category id, that holds each
+    category's consent sweep once the sweep has run, so a listing of many social templates
+    sweeps once per category. Without one, each call sweeps for itself.
     """
     if action.ref.registry_key:
         registry_action = get_action(action.ref.registry_key)
@@ -2640,11 +2651,15 @@ def _target_spec_for_action(
 
     template = action.action_template
     if template is not None and _template_is_social(template):
-        excluded = (
-            _social_consent_exclusions(character, template.consent_category)
-            if character is not None
-            else frozenset()
-        )
+        excluded: frozenset[int] = frozenset()
+        if character is not None:
+            category_id = template.consent_category_id
+            if consent_exclusions is not None and category_id in consent_exclusions:
+                excluded = consent_exclusions[category_id]
+            else:
+                excluded = _social_consent_exclusions(character, template.consent_category)
+                if consent_exclusions is not None:
+                    consent_exclusions[category_id] = excluded
         return TargetSpec(
             kind=TargetKind.PERSONA,
             cardinality=TargetType.SINGLE,

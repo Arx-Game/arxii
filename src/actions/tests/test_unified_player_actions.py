@@ -114,13 +114,14 @@ class UnifiedPlayerActionsQueryBudgetTests(TestCase):
     # the service-layer-only budget of 12 documented for
     # get_player_actions (test_get_player_actions_enhancements.py).
     #
-    # The listing gives each social action a check card (#5373), and a card gathers its
-    # check's modifiers: three reads per card (the character's active conditions, the item
-    # modifiers of that check, the taper rules). With three social templates that is nine
-    # reads on top of the 30 the listing had before cards. 42 keeps two spare and still
-    # catches a read per technique or per enhancement. Tighten only with a documented
-    # justification.
-    QUERY_BUDGET = 42
+    # The listing gives each social action a check card (#5373). The cards read nothing per
+    # card: the character's active conditions, the worn items' modifiers on every card's check
+    # type, the taper rules and the value table are each read once for the listing. On this
+    # test database the taper and value tables are empty, and an empty table is read again on
+    # every call, so those reads show here: 28 reads before cards, plus 3 for the value table,
+    # 1 for the item modifiers and 1 for the taper rules, with 2 spare. Tighten only with a
+    # documented justification.
+    QUERY_BUDGET = 35
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -176,6 +177,28 @@ class UnifiedPlayerActionsQueryBudgetTests(TestCase):
 
     def _url(self) -> str:
         return f"/api/actions/characters/{self.character.pk}/available/"
+
+    def _listing_query_count(self) -> int:
+        """Queries one listing request issues, after an untracked request warms the caches."""
+        self.client.get(self._url())
+        with CaptureQueriesContext(connection) as ctx:
+            response = self.client.get(self._url())
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        return len(ctx.captured_queries)
+
+    def test_query_count_does_not_grow_with_social_actions(self) -> None:
+        """Fifteen social templates cost the same reads as six.
+
+        The three templates of the setup are named for registry actions, which take their target
+        picker from the registry. The others take it from the template, so three of them are
+        listed before the first count.
+        """
+        for i in range(3):
+            _make_social_template(f"Extra {i}")
+        with_three = self._listing_query_count()
+        for i in range(3, 12):
+            _make_social_template(f"Extra {i}")
+        self.assertEqual(self._listing_query_count(), with_three)
 
     def test_endpoint_query_count_within_budget(self) -> None:
         # Warm any module-level caches by issuing one untracked request first.

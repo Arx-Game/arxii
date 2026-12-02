@@ -50,14 +50,14 @@ from world.traits.models import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Sequence
+    from collections.abc import Iterable, Mapping, Sequence
 
     from evennia.objects.models import ObjectDB
 
     from world.character_sheets.models import CharacterSheet
     from world.checks.models import CheckType, CheckTypeCapabilityModifier, Consequence
     from world.checks.slide import RankStep
-    from world.checks.types import ExtraTraitTerm, RollSnapshot
+    from world.checks.types import ExtraTraitTerm, RollSnapshot, TaperRule
     from world.conditions.models import ConditionInstance
     from world.covenants.models import VowSituationalPerk
     from world.covenants.perks.context import SituationContext
@@ -2168,6 +2168,8 @@ def collect_check_modifiers(  # noqa: PLR0913 - keyword-only check params mirror
     skip_fashion: bool = False,
     extra_traits: "Sequence[ExtraTraitTerm]" = (),
     active_conditions: "Sequence[ConditionInstance] | None" = None,
+    item_modifiers: "Sequence[ItemCheckModifier] | None" = None,
+    tapers: "Mapping[str, TaperRule] | None" = None,
 ) -> ModifierBreakdown:
     """Aggregate all modifier contributions for a check into a ModifierBreakdown.
 
@@ -2193,6 +2195,11 @@ def collect_check_modifiers(  # noqa: PLR0913 - keyword-only check params mirror
         active_conditions: The character's active condition instances when the caller
             already holds them (the encounter read does), so they are not read again.
             See ``world.conditions.services._check_modifier_for_target``.
+        item_modifiers: The worn items' modifiers on this check type when the caller
+            already holds them (``equipped_item_check_modifiers`` for several check types in
+            one read), so they are not read again. None reads them here.
+        tapers: The check lane's ``load_taper_rules()`` when the caller already holds it.
+            None reads it here.
 
     Never spends a condition: previews call this too (e.g. the standoff view). A once-only
     (UNTIL_USED) condition is spent by use, so a caller whose breakdown feeds a real roll
@@ -2255,38 +2262,12 @@ def collect_check_modifiers(  # noqa: PLR0913 - keyword-only check params mirror
         contributions.extend(_scene_check_contributions(scene_mods))
 
     # --- EQUIPMENT contributions ---
-    from world.items.models import ItemCheckModifier  # noqa: PLC0415
-
     character = character_sheet.character
     if isinstance(check_type, _DjangoModel) and character is not None:
-        # requires_attunement (#3430): a flagged template only contributes when the
-        # SAME joined ItemInstance is both equipped by this character and attuned to
-        # them. Both legs of the attuned branch live in one Q() so Django's
-        # multi-valued-relationship join-sharing binds them to one instance row
-        # (the ratified apply-once stacking rule — see ItemTemplate.requires_attunement's
-        # help_text); an unflagged template only needs the equipped leg. .distinct()
-        # still collapses multiple equipped/attuned instances of the same template
-        # to one contribution.
-        #
-        # #4628: the annotation runs over the same filtered instance join, so a row's
-        # ``item_level`` is the best quality-tier level among the instances that let it
-        # count (equipped, and attuned when required), never a carried spare's. The
-        # GROUP BY the aggregate adds is what used to be ``.distinct()``.
-        item_mods = list(
-            ItemCheckModifier.objects.filter(
-                Q(
-                    template__requires_attunement=False,
-                    template__instances__equipped_slots__character=character_sheet,
-                )
-                | Q(
-                    template__requires_attunement=True,
-                    template__instances__equipped_slots__character=character_sheet,
-                    template__instances__attuned_to_character_sheet=character_sheet,
-                ),
-                check_type=check_type,
-            )
-            .select_related("template")
-            .annotate(item_level=Max("template__instances__quality_tier__modifier_level"))
+        item_mods = (
+            list(item_modifiers)
+            if item_modifiers is not None
+            else equipped_item_check_modifiers(character_sheet, [check_type]).get(check_type.pk, [])
         )
         contributions.extend(_equipment_check_contributions(item_mods))
 
@@ -2334,8 +2315,52 @@ def collect_check_modifiers(  # noqa: PLR0913 - keyword-only check params mirror
     # the breakdown's totals apply them. No rows = a plain sum, as before.
     return ModifierBreakdown(
         contributions=contributions,
-        tapers=load_taper_rules(ModifierLane.CHECK),
+        tapers=load_taper_rules(ModifierLane.CHECK) if tapers is None else tapers,
     )
+
+
+def equipped_item_check_modifiers(
+    character_sheet: "CharacterSheet",
+    check_types: "Sequence[CheckType]",
+) -> "dict[int, list[ItemCheckModifier]]":
+    """The item check modifiers the sheet's worn items give on ``check_types``, by check type id.
+
+    One read for every check type given. A check type with no modifier has no entry.
+
+    requires_attunement (#3430): a flagged template only contributes when the SAME joined
+    ItemInstance is both equipped by this character and attuned to them. Both legs of the
+    attuned branch live in one Q() so Django's multi-valued-relationship join-sharing binds
+    them to one instance row (the ratified apply-once stacking rule, see
+    ItemTemplate.requires_attunement's help_text); an unflagged template only needs the
+    equipped leg. The GROUP BY the annotation adds collapses multiple equipped or attuned
+    instances of the same template to one contribution.
+
+    #4628: the annotation runs over the same filtered instance join, so a row's
+    ``item_level`` is the best quality-tier level among the instances that let it count
+    (equipped, and attuned when required), never a carried spare's.
+    """
+    from world.items.models import ItemCheckModifier  # noqa: PLC0415
+
+    rows = (
+        ItemCheckModifier.objects.filter(
+            Q(
+                template__requires_attunement=False,
+                template__instances__equipped_slots__character=character_sheet,
+            )
+            | Q(
+                template__requires_attunement=True,
+                template__instances__equipped_slots__character=character_sheet,
+                template__instances__attuned_to_character_sheet=character_sheet,
+            ),
+            check_type__in=list(check_types),
+        )
+        .select_related("template")
+        .annotate(item_level=Max("template__instances__quality_tier__modifier_level"))
+    )
+    by_check_type: dict[int, list[ItemCheckModifier]] = {}
+    for row in rows:
+        by_check_type.setdefault(row.check_type_id, []).append(row)
+    return by_check_type
 
 
 def _scene_check_contributions(
