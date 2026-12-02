@@ -13,9 +13,9 @@
  * - @/components/PersonaAvatar (stub)
  */
 
-import { render, screen, within, fireEvent } from '@testing-library/react';
+import { act, render, screen, within, fireEvent } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { Provider } from 'react-redux';
@@ -137,6 +137,8 @@ vi.mock('../components/ConditionBadge', () => ({
 import * as combatQueries from '@/combat/queries';
 import { DEFAULT_PLAY_PREFERENCES, savePlayPreferences } from '@/game/playPreferences';
 import { store } from '@/store/store';
+import { dismissRoulette, enqueueRoulette, setRouletteLanded } from '@/store/rouletteSlice';
+import type { CheckWheelPayload } from '@/checks/types';
 import { CombatTurnPanel } from '../CombatTurnPanel';
 import type { EncounterDetail, Participant } from '../types';
 
@@ -885,6 +887,88 @@ describe('CombatTurnPanel, aftermath digest (#3551)', () => {
     // Titles only render once there's more than one digest to distinguish (#3551).
     expect(screen.getByRole('heading', { name: 'Aerande' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Ravi' })).toBeInTheDocument();
+  });
+});
+
+describe('CombatTurnPanel, concluded panel while a wheel spins (#5373)', () => {
+  const WHEEL: CheckWheelPayload = {
+    title: '<Wheel>',
+    roller_name: 'Aerande',
+    roller_persona_id: 500,
+    check_name: '<Other check>',
+    difficulty_word: null,
+    rank_gap: null,
+    levels: [
+      {
+        success_level: -1,
+        name: 'Failure',
+        weight: 1000,
+        percent: 100,
+        can_kill: false,
+        outcomes: [],
+      },
+    ],
+    landed_level: -1,
+    landed_outcome_index: null,
+    revealed_label: null,
+    discovery: null,
+  };
+  const aftermath = {
+    outcome: 'victory',
+    consequence: {
+      outcome_id: 9,
+      roller_persona_id: 500,
+      roller_name: 'Aerande',
+      check_name: '<Melee Combat>',
+      difficulty_word: 'Normal',
+      rank_gap: 1,
+      success_level: -1,
+      success_level_name: 'Failure',
+      outcome_label: 'Bruised',
+      can_kill: false,
+      is_critical: false,
+    },
+    conditions: [],
+    legend: [],
+    beat: null,
+    peril_round_active: false,
+    won_over: [],
+  } as unknown as NonNullable<Participant['aftermath']>;
+
+  afterEach(() => {
+    act(() => {
+      while (store.getState().roulette.current) store.dispatch(dismissRoulette());
+    });
+  });
+
+  // Regression for #5373. The wheel here does not match the line's shape; the panel names
+  // the roll's result in its heading, its banner and its aftermath line.
+  it('shows nothing of the conclusion until the wheel lands', () => {
+    mockEncounter({
+      status: 'completed',
+      outcome: 'victory',
+      round_number: 0,
+      participants: [
+        makeParticipant({ id: 1, character_sheet_id: 100, character_name: 'Aerande', aftermath }),
+      ],
+    });
+    act(() => {
+      store.dispatch(enqueueRoulette(WHEEL));
+    });
+
+    render(<CombatTurnPanel encounterId={1} characterId={10} characterSheetId={100} />, {
+      wrapper: createWrapper(),
+    });
+
+    expect(screen.queryByText(/Encounter Concluded/)).toBeNull();
+    expect(screen.queryByTestId('aftermath-digest')).toBeNull();
+    expect(screen.queryByText('Bruised')).toBeNull();
+
+    act(() => {
+      store.dispatch(setRouletteLanded(true));
+    });
+    expect(screen.getByText(/Encounter Concluded/)).toBeInTheDocument();
+    expect(screen.getByTestId('check-line')).toHaveTextContent('Bruised');
   });
 });
 

@@ -70,7 +70,7 @@ export function EncounterOutcomeBanner({
         </output>
       )}
 
-      {digests && digests.length > 0 && (
+      {!held && digests && digests.length > 0 && (
         <div className="w-full space-y-3">
           {digests.map((entry) => (
             <AftermathDigest

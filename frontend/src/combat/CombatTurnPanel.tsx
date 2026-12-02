@@ -12,6 +12,7 @@
  */
 
 import { CheckLine } from '@/checks/CheckLine';
+import { useResultHeld } from '@/checks/wheelHold';
 import { isOwnRoll, useViewerPersonaIds } from '@/checks/useViewerPersonaIds';
 import { CompulsionMark } from '@/combat/components/CompulsionBanner';
 import { OwnConditionsPanel } from '@/conditions/components/OwnConditionsPanel';
@@ -536,6 +537,8 @@ function CompletedEncounter({
   characterId: number;
   onDismissOutcome?: () => void;
 }) {
+  // The panel states that the fight ended and how, so it waits for the wheel that decides it.
+  const held = useResultHeld();
   // Pre-#876 rows completed without a recorded outcome send a blank string.
   const outcome = encounter.outcome || 'abandoned';
   // The server only sends aftermath data to its owner or a GM.
@@ -546,6 +549,7 @@ function CompletedEncounter({
       characterName: participant.character_name,
       digest: participant.aftermath as AftermathDigest,
     }));
+  if (held) return null;
   return (
     <div
       className={cn('flex flex-col gap-3 rounded-lg border border-border bg-card p-3 shadow-sm')}
