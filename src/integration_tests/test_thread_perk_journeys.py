@@ -220,6 +220,7 @@ class RefundCostsActionPointsTests(ThreadPerkJourneyCase):
         self.assertEqual(self.pool_now(), 4)
 
     def test_a_refund_with_too_few_action_points_is_refused_in_the_services_words(self) -> None:
+        ThreadPerkConfig.objects.update_or_create(pk=1, defaults={"refund_ap_cost": 2})
         self.assertTrue(self.buy_on_web(self.perk_one).success)
         self.pool.current = 0
         self.pool.save()
@@ -230,7 +231,7 @@ class RefundCostsActionPointsTests(ThreadPerkJourneyCase):
 
         self.assertFalse(refused.success)
         self.assertEqual(
-            refused.message, "Refunding a perk takes 1 action points. 0 are available."
+            refused.message, "Refunding a perk takes 2 action points. 0 are available."
         )
         self.assertIsNone(self.holding_of(self.perk_one).refunded_at)
         self.assertEqual(self.pool_now(), 0)
