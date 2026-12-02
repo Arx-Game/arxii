@@ -68,18 +68,27 @@ class GrantDeedKnowledgeTests(TestCase):
         assert row.source == DeedKnowledgeSource.WITNESSED  # first vector wins
 
     @tag("regression")
-    def test_scene_witnesses_are_only_the_characters_who_posed(self) -> None:
+    def test_an_accounts_character_elsewhere_is_not_a_witness(self) -> None:
         """Regression for #5288. Scene participation is per account, so every character an
-        account plays became a witness. Only a persona that wrote in the scene is one: a
-        silent participant, and a second character on a poser's account, are not."""
-        InteractionFactory(persona=self.witness, scene=self.scene)
-        silent = make_participant(self.scene)
-        poser_data = self.witness.character_sheet.roster_entry.current_tenure.player_data
+        account plays became a witness. A poser and a silent watcher in the scene's room
+        are witnesses (#902); a second character on the poser's account standing
+        elsewhere is not."""
+        room = ObjectDBFactory(db_key="Hall", db_typeclass_path="typeclasses.rooms.Room")
+        RoomProfileFactory(objectdb=room)
+        scene = SceneFactory(room=room)
+        poser = make_participant(scene)
+        poser.character_sheet.character.location = room
+        InteractionFactory(persona=poser, scene=scene)
+        silent = make_participant(scene)
+        silent.character_sheet.character.location = room
+        poser_data = poser.character_sheet.roster_entry.current_tenure.player_data
         account_mate = RosterEntryFactory(character_sheet__character=CharacterFactory())
         RosterTenureFactory(player_data=poser_data, roster_entry=account_mate)
-        witnesses = scene_witness_personas(self.scene)
-        assert self.witness in witnesses
-        assert silent not in witnesses
+
+        witnesses = scene_witness_personas(scene)
+
+        assert poser in witnesses
+        assert silent in witnesses
         assert account_mate.character_sheet.primary_persona not in witnesses
 
     @tag("regression")

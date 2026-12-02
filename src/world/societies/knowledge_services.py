@@ -86,23 +86,32 @@ def knows_deed(*, persona: Persona, deed: LegendEntry) -> bool:
 
 
 def scene_witness_personas(scene: Scene) -> list[Persona]:
-    """Everyone who took part in the scene, as the personas they posed as (#902, #5288).
+    """Everyone "on the scene list" as personas (generous by design, #902).
 
-    The distinct personas that wrote an interaction in the scene: the face actually worn.
-    A character who never posed is not a witness, even when she shares an account with one
-    who did (#5288): scene participation rows are per account and an account can play
-    several characters, so counting the account made all of them witnesses. An ephemeral
-    scene stores no interactions, so its witnesses are the faces of the played characters
-    standing in its room, the same fallback ``took_part_personas`` uses for scene end.
+    Union of: the distinct personas that wrote an interaction in the scene (the face
+    actually worn) and the active face of each participating account's character who
+    stands in the scene's room and has not posed (silent watchers, dropped connections;
+    #981 lists them under the face they present, never an alt's primary). A
+    participation row is per account and an account can play several characters, so
+    only the characters in the room count (#5288). An ephemeral scene stores no
+    interactions, so its witnesses are the faces of the played characters in its room,
+    the same fallback ``took_part_personas`` uses for scene end.
     """
     from world.scenes.models import Interaction, Persona  # noqa: PLC0415
     from world.scenes.participation import keeps_a_log  # noqa: PLC0415
 
     if not keeps_a_log(scene):
         return scene.persona_handler.took_part_personas()
-    return list(
+    interacted = list(
         Persona.objects.filter(pk__in=Interaction.objects.filter(scene=scene).values("persona_id"))
     )
+    covered_sheet_ids = {persona.character_sheet_id for persona in interacted}
+    silent = [
+        persona
+        for persona in scene.persona_handler.active_participant_personas()
+        if persona.character_sheet_id not in covered_sheet_ids
+    ]
+    return interacted + silent
 
 
 def known_deed_ids(persona: Persona) -> QuerySet:
