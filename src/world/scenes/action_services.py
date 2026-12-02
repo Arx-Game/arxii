@@ -1732,6 +1732,7 @@ def _award_kindled_deeds_for_action(
         main.check_result.outcome,
         action_name=action_obj.name if action_obj is not None else action_request.action_key,
         check_type=main.check_result.check_type,
+        extra_traits=result.action_resolution.extra_traits,
     )
 
 

@@ -611,6 +611,8 @@ def _apply_cast_effects(  # noqa: PLR0913 - one cast's effects, bound once by it
             technique,
             resolution.main_result.check_result.outcome,
             check_type=resolution.main_result.check_result.check_type,
+            # #5394: a magic check carries its Path's stats as terms of the roll.
+            extra_traits=resolution.extra_traits,
         )
 
     # Apply technique-authored conditions to resolved targets.

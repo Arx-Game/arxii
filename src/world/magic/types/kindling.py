@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.checks.models import CheckType
+    from world.checks.types import ExtraTraitTerm
     from world.magic.models import KindledStrengthTier, KindlingSituation, Resonance
     from world.missions.models import MissionOption
 
@@ -29,6 +30,10 @@ class KindlingAct:
     ``category`` is the fatigue pool a gain from this act charges (an ``ActionCategory``
     value); blank means the one its ``kind`` implies (``act_fatigue_category``). ``check_type``
     is the act's own roll, whose heaviest stat the bonus resonance check borrows (#5327).
+    ``extra_traits`` are the terms that roll added to ``check_type`` at call time. A magic
+    check carries its Path's stats there and none on its check type (#5394), so the borrowed
+    stat is the heaviest across the check type's rows and these terms; a caller whose roll
+    added terms passes them.
     """
 
     kind: str
@@ -38,6 +43,7 @@ class KindlingAct:
     label: str = ""
     category: str = ""
     check_type: CheckType | None = None
+    extra_traits: tuple[ExtraTraitTerm, ...] = ()
 
 
 @dataclass(frozen=True)
