@@ -1513,7 +1513,8 @@ _mature_sustained_actions (resolve_round, right after _mature_pending_opponent_a
     scoped fields — else a windup declared as a dramatic entrance re-fires the
     entrance moment N rounds later; Fix 4); PRESERVE confirm_soulfray_risk and the
     cast geometry FKs (cast_destination/cast_position_a/cast_position_b/
-    redirect_opponent_target/redirect_object_target) — they describe the cast itself
+    redirect_opponent_target/redirect_object_target/volatile_object_target) — they
+    describe the cast itself
     copy CombatRoundActionTarget rows; _broadcast_sustained_held; delete
   kind == RITUAL → _mature_sustained_ritual
     dispatch_ritual(ritual, performer_sheet)                   # the extracted switch,

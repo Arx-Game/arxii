@@ -7654,7 +7654,8 @@ Unified modifier system — categories, types, sources, and per-character modifi
   (`web/admin/volatile_kind_builder/`, `_volatile_kind/<property_pk>/`, `/new/`, `/pick/`):
   edits the property, its `PropertyDetonation` (pool and `amplify_percent`) and the
   `Application` rows for it on one page in one save, and links each default challenge
-  template to the property through `ChallengeTemplateProperty`. See
+  template to the property through `ChallengeTemplateProperty` and an approach copied from the
+  template's check type. See
   `src/web/admin/CLAUDE.md`.
 - **Power Builder (#5066 item 8):** a superuser admin page per `Application`
   (`web/admin/power_builder/`, `_power_builder/<pk>/`): edits the application, compares every
@@ -9750,32 +9751,45 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
     it). `caught_by_detonation` returns only ACTIVE ENEMY-allegiance opponents at the
     object's spot (player characters and ally opponents take nothing). The redirect is
     untiered: every consequence of `PropertyDetonation.consequence_pool` fires; each
-    DEAL_DAMAGE goes to each caught enemy through `apply_damage_to_opponent`, an
-    APPLY_CONDITION effect to each caught enemy, any other effect once against the object's
-    spot. It then deletes the triggering
+    DEAL_DAMAGE goes to each caught enemy through `apply_damage_to_opponent` with no source
+    and its pre-apply band skipped (`from_redirect=True`, so no spectacle credit), a spot
+    effect once at the object's spot, any other effect to each caught enemy. It then deletes
+    the triggering
     `ObjectProperty` (one-shot). Any destination no longer valid at resolution time
     (opponent defeated, object moved/consumed/no Position) degrades to
     `_redirect_away`.
   - **Setting off a volatile object (#4154, ADR-4154-A):**
     `world/combat/services/detonation.py` — `detonate_volatile_object(encounter,
-    obj_property, *, outcome_tier, actor_label, pool_damage=True, cast_damage=None) ->
-    DetonationResult` is the one detonation for the guardian redirect, a capability attempt
-    and a technique cast. `outcome_tier=None` fires every pool consequence (the redirect);
-    a tier keeps that tier's. Pool DEAL_DAMAGE goes to each caught enemy through
+    obj_property, *, outcome_tier, actor_label, setter_sheet=None, from_redirect=False,
+    pool_damage=True, cast_damage=None, audience=None) -> DetonationResult` is the one
+    detonation for the guardian redirect, a capability attempt and a technique cast.
+    `outcome_tier=None` fires every pool consequence (the redirect); a tier keeps the pool
+    tier it lands on (`clamp_tier_to_pool`). `setter_sheet` is the damage source and, by its
+    active persona, a legend award's participant; `audience` carries a cast's concealment. Pool DEAL_DAMAGE goes to each caught enemy through
     `apply_damage_to_opponent` (`pool_damage=True`), or the cast's own per-enemy damage is
-    used (`pool_damage=False`, `cast_damage` callback). APPLY_CONDITION lands on each caught
-    enemy; other effects apply once at the object's spot; the object's `ObjectProperty` is
+    used (`pool_damage=False`, `cast_damage` callback). A spot effect (CREATE_POSITION,
+    SEVER_EDGE, CONNECT_EDGE, LEGEND_AWARD, or a LOCATION target) applies once at the
+    object's spot; every other effect lands on each caught enemy; the object's `ObjectProperty` is
     deleted and active `ChallengeInstance` rows aimed at it are deactivated, in one
     transaction; one room line, "<persona> sets off <object>: <n> caught."
     `caught_by_detonation(encounter, position)` / `caught_by_detonation_at(encounter,
     positions)` — ACTIVE ENEMY-allegiance opponents at a spot (the batch form is one query).
-    `drop_unreachable_object_actions(participant, available)` — object actions need the
-    character at the object's spot or one step away. `volatile_cast_targets(participant,
+    `fight_available_actions(participant, location)` — the fight's action list (no TECHNIQUE
+    capability sources, unreachable object actions dropped);
+    `drop_unreachable_object_actions(participant, available)` / `object_in_reach(participant,
+    obj)` — object actions need the character at the object's spot or one step away.
+    `volatile_target_of(action)` / `volatile_target_name(action)` read a cast's object
+    (None once it is gone); `tell_setter(character, line, object_name)` sends "<object> has
+    already gone up." or "<object> is out of reach." on commit.
+    `object_action_participant_ids(ids, round_number)` / `has_declared_this_round(participant,
+    round_number)` (`declarations/round_action.py`) count an object action as the round's
+    declared, ready action. `volatile_cast_targets(participant,
     techniques)` / `techniques_that_set_off(character, property_ids)` /
     `refuse_unsettable_volatile_target(participant, technique, obj)` — which objects a
     technique can be cast at. `upsert_round_action(participant, round_number, *, defaults)`
     (`declarations/round_action.py`) — the one write every declaration makes to a round row;
-    it clears `volatile_object_target`. `_set_off_volatile_object`
+    it clears `volatile_object_target` and deletes the participant's object action for the
+    round. `_set_off_volatile_object`
     (`rounds/declared_challenges.py`) sets the object off after a winning challenge check;
     `CombatTechniqueResolver._set_off_volatile_object` does it for a cast, and
     `_maybe_apply_spectacle_for_blast` (`techniques/spectacle.py`) gives the blast the
@@ -11580,7 +11594,9 @@ Self-contained game actions that own prerequisites, execution, and events.
   unchanged `resolve_challenge()`. Since #4154, in a fight with the declaration window open
   it is instead declared as the round's action (`_declare_world_interaction`: gets or mints
   the challenge instance and records a `RoundChallengeDeclaration`; returns deferred), and
-  `_reachable_available_actions` drops object actions beyond one step from the object.
+  `reachable_available_actions` drops object actions beyond one step from the object; a
+  combat WORLD_INTERACTION or CHALLENGE dispatch outside DECLARING is refused
+  (`ROUND_DECLARATION_CLOSED`).
   `PlayerAction` gains `target_object_id` and `volatile_object_options`. See
   `docs/architecture/action-template-pipeline.md`.
 - **Pattern:** `action.run(actor, **kwargs)` → applies enhancements → emits `EventName.ACTION_INTENT` (cancellable, skipped when `actor is None`) → **enforces prerequisites (hard gate)** → charges AP/fatigue → executes → runs post-effects → emits `EventName.ACTION_RESULT` → returns `ActionResult` (#3418, ADR-0243)

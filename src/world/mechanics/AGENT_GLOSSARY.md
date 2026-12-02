@@ -79,12 +79,15 @@ Said of a game object carrying an `ObjectProperty` whose `Property` has a
 fight three things set it off, all through one service
 (`world.combat.services.detonation.detonate_volatile_object`): a guardian's redirect of
 saved damage into it (`world/combat/AGENT_GLOSSARY.md`'s **Redirect**), a character whose
-capability has an `Application` on its property (a bare-object attempt declared as the
-round's action), and a technique cast at it. A detonation catches only the active
+capability from a trait or condition has an `Application` on its property (a bare-object
+attempt declared as the round's one action, within one step of the object), and a
+technique cast at it (a technique's capability is used only by casting it). A detonation catches only the active
 enemy-allegiance opponents at the object's `Position`; player characters and ally
 opponents there take nothing. A technique trigger deals the cast's own damage times
 `amplify_percent` / 100; any other trigger applies the pool's damage effects for the
-check's outcome tier. A failed attempt sets nothing off. A successful one deletes the
+check's outcome tier. The pool's other effects land on each caught enemy, except an
+effect on the place, which applies once at the spot. A failed attempt sets nothing off,
+and a setter whose object has already gone up or left reach is told so. A successful one deletes the
 triggering `ObjectProperty` and deactivates any `ChallengeInstance` aimed at the object:
 the volatility is spent, not reusable. An object with no `Position` is never volatile in
 practice for a fight (position-anchored only, no room-wide fallback).
@@ -93,7 +96,8 @@ _Avoid_: explosive, detonatable (prefer "volatile" as the canonical adjective), 
 **Set off** (#4154):
 The player-facing word for detonating a volatile object: the label on the combat screen's
 "Set off" rows, the telnet `setoff` command and the room line "<persona> sets off
-<object>: <n> caught." In code and in the glossary's other entries the same act is
+<object>: <n> caught." (or "<object> goes up: <n> caught." to a viewer the caster is
+concealed from). In code and in the glossary's other entries the same act is
 "detonate" (`detonate_volatile_object`, `PropertyDetonation`).
 _Avoid_: blow up, ignite, trigger (in player copy)
 

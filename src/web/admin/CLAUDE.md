@@ -1479,7 +1479,12 @@ that pair a capability with it, on one page in one save. `web/admin/volatile_kin
   and re-validates a set-off only when the template lists the property. The builder never
   removes an old `ChallengeTemplateProperty` link when an application's default template
   changes, because the template may be shared or the link may have been authored by hand; remove
-  a stale one in the existing admin.
+  a stale one in the existing admin. The save also creates the application's
+  `ChallengeApproach` on that template (`_ensure_approach`), copying the check type from the
+  template's first approach and crediting it; a template with no approach to copy from is
+  refused by name ("<template> has no approach to copy a check type from. Give it one
+  first."). The default-template field's help text says the template's own success effects
+  also apply when the object is set off.
 - **Credit** - the property and each application the save wrote are `stamp_written` to the
   operator's contributor; an unlinked operator sees the setup guidance and nothing saves.
 - **Ways in** - the "Open in the Volatile object kind builder" object tool on a

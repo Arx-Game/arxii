@@ -117,8 +117,8 @@ deflection broadcast. A chosen-enemy redirect applies the saved amount via
 volatile-object redirect sets the object off through the shared detonation service
 (#4154): every consequence of its `PropertyDetonation.consequence_pool` fires, the damage
 reaches the active enemy-allegiance opponents at its spot only (player characters and ally
-opponents there take nothing), then the triggering `ObjectProperty` is deleted —
-one-shot, never reusable.
+opponents there take nothing) and credits no one (no damage source, no spectacle), then
+the triggering `ObjectProperty` is deleted — one-shot, never reusable.
 _Avoid_: reflect target, bounce destination, deflection target
 
 **Succor**:

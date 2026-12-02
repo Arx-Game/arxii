@@ -1651,13 +1651,17 @@ refused (`VOLATILE_TARGET_CONFLICT`).
   fight's room, is volatile, has a spot, the technique itself grants a capability
   (`TechniqueCapabilityGrant`) with an `Application` on the object's property
   (`techniques_that_set_off`), and the technique's reach covers the object's spot.
-  The first four failures refuse with `VOLATILE_TARGET_INVALID`, the last with
-  `TARGET_OUT_OF_REACH`. A capability the character gets from a trait or condition is not the
-  technique's, and sets the object off by its own door.
+  An object out of reach refuses with `TARGET_OUT_OF_REACH`; every other failure refuses
+  with `VOLATILE_TARGET_INVALID`. A capability the character gets from a trait or condition is not the
+  technique's, and sets the object off by its own door. The focused pull checks the object
+  the same way before the pull is committed.
 - **Where it is stored** - `CombatRoundAction.volatile_object_target` (nullable FK to
   ObjectDB, `SET_NULL`, `# noqa: OBJECTDB_FIELD` because a GM can stage a property on any
   object). The reach is checked at declaration and again at resolution
-  (`finds_no_one_in_reach` fizzles the cast when the spot has left reach). Every
+  (`finds_no_one_in_reach` fizzles the cast when the spot has left reach). An object
+  already gone (`volatile_target_of` returns None) does not fizzle the cast: it resolves
+  and the setter is told "<object> has already gone up.". `CombatRoundAction.clean` allows
+  at most one of an opponent, an ally or an object. Every
   declaration writer goes through `upsert_round_action`
   (`world/combat/services/declarations/round_action.py`), which clears the object, so a
   Charge or Strike declared after a cast at oil never sets the oil off. A rider that keeps
@@ -1665,21 +1669,25 @@ refused (`VOLATILE_TARGET_CONFLICT`).
 - **Damage** - `CombatTechniqueResolver._set_off_volatile_object` runs the cast's check as
   usual. On success level 1 or more it calls `detonate_volatile_object` with
   `pool_damage=False`; each caught enemy takes the cast's own per-target damage (budget,
-  weapon part, target property bonus, success-level multiplier, through
+  target property bonus, success-level multiplier, through
   `_apply_profiles_to_target`) times `PropertyDetonation.amplify_percent` / 100 before that
   enemy's soak and resistance (`apply_damage_to_opponent`). Every enemy takes the full
-  amount; it is not divided. The charge bonus never applies. The pool's tier is picked by the
+  amount; it is not divided. The charge bonus never applies. A technique that uses the
+  equipped weapon is a strike, not a cast (`cast_into_strike`), so it cannot be aimed at an
+  object and the weapon part is never part of a set-off. The pool's tier is picked by the
   cast's outcome and its DEAL_DAMAGE effects are skipped. A failed cast pays its cost,
   posts its ordinary failure line and sets nothing off.
 - **Report** - The room line reads "<persona>'s <technique> sets off <object>: <n>
-  caught." The resolver returns the damage results, so spectacle counts the blast like any
+  caught."; a viewer the cast's concealment hides the caster from reads "<object> goes up:
+  <n> caught." The resolver returns the damage results, so spectacle counts the blast like any
   cast's damage.
 - **Declaring** - The web action list carries `PlayerAction.volatile_object_options`
   (`VolatileCastTarget`: object id and name, spot id and name; built by
   `volatile_cast_targets`) for each technique that can be cast at an object in reach; the
   picker sends the chosen id as `volatile_object_target_id`
   (`actions/definitions/cast.py`). Telnet `cast <technique> at <name>` falls back to a
-  volatile object in the room only when no opponent or ally answers to the name
+  volatile object in the room only for a technique aimed at enemies, and only when no
+  opponent or ally answers to the name
   (`CmdDeclareTechnique._resolve_volatile_object_id`).
 
 ### Technique effect summary (#2898)
