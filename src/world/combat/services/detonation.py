@@ -11,13 +11,15 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+import logging
 from typing import TYPE_CHECKING
 
+from django.core.exceptions import ObjectDoesNotExist
 from django.db import transaction
 
 from world.areas.positioning.services import position_of
-from world.checks.consequence_resolution import resolve_pool_consequences
-from world.checks.constants import EffectType
+from world.checks.consequence_resolution import clamp_tier_to_pool, resolve_pool_consequences
+from world.checks.constants import EffectTarget, EffectType
 from world.checks.types import ResolutionContext
 from world.combat.constants import CombatAllegiance, OpponentStatus
 from world.combat.models import CombatEncounter, CombatOpponent
@@ -27,13 +29,37 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from world.areas.positioning.models import Position
-    from world.checks.models import Consequence
-    from world.combat.models import CombatParticipant
+    from world.character_sheets.models import CharacterSheet
+    from world.checks.models import Consequence, ConsequenceEffect
+    from world.combat.models import CombatParticipant, CombatRoundAction
     from world.conditions.models import DamageType
     from world.magic.models import Technique
+    from world.magic.services.cast_observation import CastAudience
     from world.mechanics.models import ObjectProperty
     from world.mechanics.types import AvailableAction
+    from world.scenes.models import Persona
     from world.traits.models import CheckOutcome
+
+logger = logging.getLogger(__name__)
+
+#: Effects that change the place itself, so they apply once at the blast's spot whatever
+#: their ``target`` says. Every other effect aimed at a creature (``target`` SELF or
+#: TARGET) lands on each caught enemy; a LOCATION effect applies once at the spot.
+_SPOT_EFFECT_TYPES = frozenset(
+    {
+        EffectType.CREATE_POSITION,
+        EffectType.SEVER_EDGE,
+        EffectType.CONNECT_EDGE,
+        EffectType.LEGEND_AWARD,
+    }
+)
+
+#: What a setter is told privately when the object they meant to set off is gone (#4154).
+ALREADY_GONE_LINE = "{object} has already gone up."
+#: What a setter is told privately when they can no longer reach the object (#4154).
+OUT_OF_REACH_LINE = "{object} is out of reach."
+#: The blast line a lower concealment tier reads: the event, never who caused it (#4154).
+UNATTRIBUTED_LINE = "{object} goes up: {n} caught."
 
 
 @dataclass(frozen=True)
@@ -76,38 +102,105 @@ def caught_by_detonation(encounter: CombatEncounter, position: Position) -> list
     return caught_by_detonation_at(encounter, [position])[position.pk]
 
 
+def fight_available_actions(
+    participant: CombatParticipant,
+    location: ObjectDB,  # noqa: OBJECTDB_PARAM - a room, whatever its typeclass
+) -> list[AvailableAction]:
+    """The object actions *participant* can take in a fight, from where they stand (#4154).
+
+    ``get_available_actions`` with two fight rules on top, the one availability every reader
+    in a fight uses (the action list, dispatch, and the round's re-check at resolution):
+
+    - A capability a technique grants is not used here: the technique's door is the cast
+      (aimed at the object), so its sources are dropped before each action picks the
+      strongest source it rolls with. One row per application and object remains.
+    - The character has to reach the object (``drop_unreachable_object_actions``).
+    """
+    from world.mechanics.constants import CapabilitySourceType  # noqa: PLC0415
+    from world.mechanics.services import (  # noqa: PLC0415
+        get_available_actions,
+        get_capability_sources_for_character,
+    )
+
+    character = participant.character_sheet.character
+    sources = [
+        source
+        for source in get_capability_sources_for_character(character)
+        if source.source_type != CapabilitySourceType.TECHNIQUE
+    ]
+    if not sources:
+        return []
+    return drop_unreachable_object_actions(
+        participant, get_available_actions(character, location, sources)
+    )
+
+
+def object_in_reach(
+    participant: CombatParticipant,
+    obj: ObjectDB,  # noqa: OBJECTDB_PARAM - the target can be any object
+) -> bool:
+    """Whether *participant* can reach *obj* for an object action: the rule
+    :func:`drop_unreachable_object_actions` applies to a list, for one object."""
+    from world.mechanics.models import ObjectProperty  # noqa: PLC0415
+
+    spot = position_of(obj)
+    if spot is None:
+        return not ObjectProperty.objects.filter(
+            object=obj, property__detonation__isnull=False
+        ).exists()
+    origin = position_of(participant.character_sheet.character)
+    if origin is None:
+        return True
+    from world.areas.positioning.services import position_reachable  # noqa: PLC0415
+    from world.magic.constants import TechniqueReach  # noqa: PLC0415
+
+    return position_reachable(origin, spot, TechniqueReach.ADJACENT)
+
+
 def drop_unreachable_object_actions(
     participant: CombatParticipant, available: list[AvailableAction]
 ) -> list[AvailableAction]:
     """Keep only the object actions *participant* can reach from where they stand.
 
-    In a fight a bare-object action (one with no authored challenge yet) and any action
-    aimed at a volatile object needs the character at the object's spot or one step away
-    (``position_reachable`` with ADJACENT). Actions on an authored challenge at a
-    non-volatile object, and actions whose object or actor has no spot, are left alone.
-    A challenge minted for a volatile object counts too, so one a nearby ally's attempt
-    created cannot be set off from across the room.
+    In a fight every action aimed at an object that has a spot needs the character at that
+    spot or one step away (``position_reachable`` with ADJACENT), whether the action is on
+    a bare object, a challenge an earlier attempt minted, or an authored challenge. An
+    object with no spot: a volatile one is not offered (a blast needs a spot to centre on,
+    as a cast at it is refused), any other stays offered. A character with no spot is not
+    held back. The spots are read in one query.
     """
+    from world.areas.positioning.models import ObjectPosition  # noqa: PLC0415
     from world.areas.positioning.services import position_reachable  # noqa: PLC0415
     from world.magic.constants import TechniqueReach  # noqa: PLC0415
     from world.mechanics.models import ObjectProperty  # noqa: PLC0415
 
-    origin = position_of(participant.character_sheet.character)
-    if origin is None:
-        return available
-
     targets = [_object_action_target(action) for action in available]
+    object_ids = {obj.pk for obj in targets if obj is not None}
+    if not object_ids:
+        return available
+    spots = {
+        row.objectdb_id: row.position
+        for row in ObjectPosition.objects.filter(objectdb_id__in=object_ids).select_related(
+            "position"
+        )
+    }
     volatile_ids = set(
         ObjectProperty.objects.filter(
-            object_id__in={obj.pk for obj in targets if obj is not None},
-            property__detonation__isnull=False,
+            object_id__in=object_ids - spots.keys(), property__detonation__isnull=False
         ).values_list("object_id", flat=True)
     )
+    origin = position_of(participant.character_sheet.character)
     reachable: list[AvailableAction] = []
     for action, obj in zip(available, targets, strict=True):
-        if obj is not None and (action.challenge_instance_id is None or obj.pk in volatile_ids):
-            spot = position_of(obj)
-            if spot is not None and not position_reachable(origin, spot, TechniqueReach.ADJACENT):
+        if obj is not None:
+            spot = spots.get(obj.pk)
+            if spot is None and obj.pk in volatile_ids:
+                continue
+            if (
+                spot is not None
+                and origin is not None
+                and not position_reachable(origin, spot, TechniqueReach.ADJACENT)
+            ):
                 continue
         reachable.append(action)
     return reachable
@@ -124,16 +217,24 @@ class VolatileCastTarget:
 
 
 def volatile_objects_in_room(encounter: CombatEncounter) -> list[ObjectProperty]:
-    """Every volatile object's ``ObjectProperty`` in the encounter's room, in one query."""
+    """Each volatile object's ``ObjectProperty`` in the encounter's room, in one query.
+
+    One row per object: the first volatile row by pk, the same one
+    ``volatile_object_property`` (every other reader, and the detonation) uses, so an
+    object carrying two volatile properties is offered as the one it goes off as.
+    """
     from world.mechanics.models import ObjectProperty  # noqa: PLC0415
 
-    return list(
+    rows: dict[int, ObjectProperty] = {}
+    for row in (
         ObjectProperty.objects.filter(
             object__db_location_id=encounter.room_id, property__detonation__isnull=False
         )
         .select_related("object", "property__detonation__consequence_pool")
         .order_by("pk")
-    )
+    ):
+        rows.setdefault(row.object_id, row)
+    return list(rows.values())
 
 
 def techniques_that_set_off(
@@ -277,6 +378,53 @@ def _object_action_target(action: AvailableAction) -> ObjectDB | None:  # noqa: 
     return instance.target_object if instance is not None else None
 
 
+def volatile_target_of(
+    action: CombatRoundAction,
+) -> ObjectDB | None:  # noqa: OBJECTDB_PARAM - the declared object can be any object
+    """The object *action*'s cast is aimed at, loaded by id; None when it names none or the
+    object no longer exists.
+
+    The column is ``SET_NULL``, but a round action held in the identity map keeps the id it
+    had when the object was deleted. Every reader goes through here, so a vanished object
+    reads as "gone", the same as one already spent.
+    """
+    from evennia.objects.models import ObjectDB  # noqa: PLC0415
+
+    if action.volatile_object_target_id is None:
+        return None
+    return ObjectDB.objects.filter(pk=action.volatile_object_target_id).first()
+
+
+def volatile_target_name(action: CombatRoundAction) -> str | None:
+    """The name of the object *action* was aimed at, even once it is gone; None if unknown.
+
+    A deleted object is still named while the action holds it in hand (the declaration
+    loaded it); otherwise there is no name, and the caller says nothing rather than
+    naming it by id.
+    """
+    if action.volatile_object_target_id is None:
+        return None
+    try:
+        return action.volatile_object_target.db_key
+    except ObjectDoesNotExist:
+        return None
+
+
+def tell_setter(
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - the setter's own body
+    line: str,
+    object_name: str | None,
+) -> None:
+    """Tell the setter privately why nothing went off, once the round commits (#4154).
+
+    Nothing is said when the object has no name to give.
+    """
+    if not object_name:
+        return
+    text = line.format(object=object_name)
+    transaction.on_commit(lambda: character.msg(text))
+
+
 def _damage_effects(consequences: list[Consequence]) -> list[tuple[int, DamageType | None]]:
     """Each positive DEAL_DAMAGE effect across *consequences*, as (amount, damage_type)."""
     return [
@@ -287,59 +435,131 @@ def _damage_effects(consequences: list[Consequence]) -> list[tuple[int, DamageTy
     ]
 
 
+def _is_spot_effect(effect: ConsequenceEffect) -> bool:
+    """Whether *effect* applies once at the blast's spot rather than to each caught enemy."""
+    return effect.target == EffectTarget.LOCATION or effect.effect_type in _SPOT_EFFECT_TYPES
+
+
+def _apply_logged(effect: ConsequenceEffect, context: ResolutionContext) -> None:
+    """Apply one effect; a skip, or an award with no one to credit, is logged, never raised."""
+    from world.mechanics.effect_handlers import apply_effect  # noqa: PLC0415
+    from world.societies.exceptions import LegendAwardParticipantMissingError  # noqa: PLC0415
+
+    try:
+        applied = apply_effect(effect, context)
+    except LegendAwardParticipantMissingError:
+        logger.warning("Detonation skipped legend award effect %s: no one to credit.", effect.pk)
+        return
+    if not applied.applied:
+        logger.info(
+            "Detonation effect %s (%s) skipped: %s",
+            effect.pk,
+            effect.effect_type,
+            applied.skip_reason,
+        )
+
+
 def _apply_non_damage_effects(
     obj: ObjectDB,  # noqa: OBJECTDB_PARAM - the volatile object can be any object
     consequences: list[Consequence],
     caught: list[CombatOpponent],
+    *,
+    setter: ObjectDB | None,  # noqa: OBJECTDB_PARAM - the setter's own body
+    participants: list[Persona] | None,
 ) -> None:
-    """Apply every non-damage effect: conditions to each caught enemy, the rest at the spot.
+    """Apply every non-damage effect, routed by the effect's own target.
 
     DEAL_DAMAGE is left to :func:`_damage_each_caught`, so the normal handler never hurts a
-    character at the spot. An APPLY_CONDITION effect lands on each caught enemy's objectdb
-    (never the object, a player character or an ally). Every other effect applies once with
-    the object as actor and target, so a LOCATION effect lands on its room and a
-    position-anchored one (SEVER_EDGE) starts from its spot.
+    character at the spot. An effect aimed at a creature (``target`` SELF or TARGET: a
+    condition, its removal, a push, a property on a creature) lands on each caught enemy,
+    never on the object, a player character or an ally; a TARGET effect has the object as
+    its actor (a push goes away from the blast), a SELF effect the enemy. An effect on the
+    place (``target`` LOCATION, a cut or new path, a new spot, a legend award) applies once,
+    with the object as actor, so it lands on its room and starts from its spot. The setter
+    is the source and the one a legend award credits; a skipped effect is logged.
     """
-    from world.mechanics.effect_handlers import apply_effect  # noqa: PLC0415
-
-    spot_context = ResolutionContext(character=obj, target=obj)
+    spot_context = ResolutionContext(
+        character=obj, target=obj, source_character=setter, participants=participants
+    )
     for consequence in consequences:
         for effect in consequence.effects.order_by("execution_order", "pk"):
             if effect.effect_type == EffectType.DEAL_DAMAGE:
                 continue
-            if effect.effect_type != EffectType.APPLY_CONDITION:
-                apply_effect(effect, spot_context)
+            if _is_spot_effect(effect):
+                _apply_logged(effect, spot_context)
                 continue
             for opponent in caught:
                 enemy = opponent.objectdb
-                apply_effect(effect, ResolutionContext(character=enemy, target=enemy))
+                actor = enemy if effect.target == EffectTarget.SELF else obj
+                _apply_logged(
+                    effect,
+                    ResolutionContext(
+                        character=actor,
+                        target=enemy,
+                        source_character=setter,
+                        participants=participants,
+                    ),
+                )
 
 
-def _damage_each_caught(
+def _damage_each_caught(  # noqa: PLR0913 - keyword-only trigger options
     caught: list[CombatOpponent],
     consequences: list[Consequence],
     *,
     pool_damage: bool,
     cast_damage: Callable[[CombatOpponent], list[OpponentDamageResult]] | None,
+    source_sheet: CharacterSheet | None,
+    bypass_pre_apply: bool,
 ) -> list[OpponentDamageResult]:
     """Damage every caught enemy: the pool's DEAL_DAMAGE effects, or the cast's own damage.
 
     A cast can hurt one enemy more than once (a technique with several damage profiles), so
-    ``cast_damage`` returns every result it landed on that enemy.
+    ``cast_damage`` returns every result it landed on that enemy. Pool damage runs each
+    enemy's own pre-apply band and credits ``source_sheet``, unless ``bypass_pre_apply``
+    (the guardian redirect's loop guard). An enemy an earlier hit already took out of the
+    fight takes nothing more.
     """
     from world.combat.services import apply_damage_to_opponent  # noqa: PLC0415
 
-    if pool_damage:
-        return [
-            apply_damage_to_opponent(
-                opponent, amount, bypass_pre_apply=True, damage_type=damage_type
+    if not pool_damage:
+        if cast_damage is None:
+            return []
+        return [result for opponent in caught for result in cast_damage(opponent)]
+    results: list[OpponentDamageResult] = []
+    for amount, damage_type in _damage_effects(consequences):
+        for opponent in caught:
+            opponent.refresh_from_db()
+            if opponent.status != OpponentStatus.ACTIVE:
+                continue
+            results.append(
+                apply_damage_to_opponent(
+                    opponent,
+                    amount,
+                    bypass_pre_apply=bypass_pre_apply,
+                    damage_type=damage_type,
+                    source_sheet=source_sheet,
+                )
             )
-            for amount, damage_type in _damage_effects(consequences)
-            for opponent in caught
-        ]
-    if cast_damage is None:
+    return results
+
+
+def _pool_for_tier(
+    obj_property: ObjectProperty, outcome_tier: CheckOutcome | None
+) -> list[Consequence]:
+    """The pool's consequences for *outcome_tier*: the authored tier the roll lands on.
+
+    ``None`` is untiered (the guardian redirect): every consequence in the pool. Otherwise
+    the tier is clamped to the pool (``clamp_tier_to_pool``), as every graded pool is: a
+    pool that authors only Success fires its Success row for a roll above it.
+    """
+    pool = obj_property.property.detonation.consequence_pool
+    consequences = resolve_pool_consequences(pool)
+    if outcome_tier is None:
+        return consequences
+    tier = clamp_tier_to_pool(pool, outcome_tier)
+    if tier is None:
         return []
-    return [result for opponent in caught for result in cast_damage(opponent)]
+    return [c for c in consequences if c.outcome_tier_id == tier.pk]
 
 
 def detonate_volatile_object(  # noqa: PLR0913 - keyword-only trigger options
@@ -348,27 +568,38 @@ def detonate_volatile_object(  # noqa: PLR0913 - keyword-only trigger options
     *,
     outcome_tier: CheckOutcome | None,
     actor_label: str,
+    setter_sheet: CharacterSheet | None = None,
+    from_redirect: bool = False,
     pool_damage: bool = True,
     cast_damage: Callable[[CombatOpponent], list[OpponentDamageResult]] | None = None,
+    audience: CastAudience | None = None,
 ) -> DetonationResult:
     """Set off the object carrying *obj_property*: damage who is caught, spend it, report it.
 
-    The detonation pool's consequences are selected for *outcome_tier* (``None`` means
-    untiered, as the guardian redirect does: every consequence in the pool). Their
-    DEAL_DAMAGE effects never go through the normal effect handler, which would hurt the
-    characters at the spot; this service applies them to each caught enemy through
-    ``apply_damage_to_opponent`` instead (``pool_damage=True``), or skips them and takes
-    each enemy's damage from ``cast_damage`` (``pool_damage=False``, the technique
-    trigger, where the cast supplies the damage). A condition effect applies to each caught
-    enemy; the other effects (cut a path, add a property to the spot) apply once, against
-    the object's own spot. Effects, damage and spending the object share one transaction.
+    The detonation pool's consequences are selected for *outcome_tier*, clamped to what the
+    pool authors (``None`` means untiered, as the guardian redirect does: every consequence
+    in the pool). Their DEAL_DAMAGE effects never go through the normal effect handler,
+    which would hurt the characters at the spot; this service applies them to each caught
+    enemy through ``apply_damage_to_opponent`` instead (``pool_damage=True``), or skips them
+    and takes each enemy's damage from ``cast_damage`` (``pool_damage=False``, the technique
+    trigger, where the cast supplies the damage). The other effects are routed by their own
+    target (:func:`_apply_non_damage_effects`). Effects, damage and spending the object
+    share one transaction.
+
+    *setter_sheet* is who set it off: the damage is credited to them, they are the effects'
+    source and a legend award's participant. *from_redirect* is the guardian redirect: its
+    pool damage skips each enemy's pre-apply band (the redirect's loop guard) and credits no
+    one.
 
     The object is spent: its ``ObjectProperty`` row is deleted and any active
     ``ChallengeInstance`` aimed at it is deactivated. An object with no ``Position``
     returns an empty result and is not spent. One room line reports "n caught", then the
-    staff-authored label of each fired consequence.
+    staff-authored label of each fired consequence. *audience* is a cast's concealment
+    audience: the attributed line reaches only those who can name the caster, and the lower
+    tiers read the blast with no one named in it.
     """
     from world.combat.interaction_services import broadcast_action_outcome  # noqa: PLC0415
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
     obj = obj_property.object
     position = position_of(obj)
@@ -377,20 +608,31 @@ def detonate_volatile_object(  # noqa: PLR0913 - keyword-only trigger options
 
     caught = caught_by_detonation(encounter, position)
     # The pool is read once: the same list is applied, damaged from and narrated.
-    consequences = resolve_pool_consequences(obj_property.property.detonation.consequence_pool)
-    if outcome_tier is not None:
-        consequences = [c for c in consequences if c.outcome_tier_id == outcome_tier.pk]
+    consequences = _pool_for_tier(obj_property, outcome_tier)
+    setter = setter_sheet.character if setter_sheet is not None else None
+    participants = [active_persona_for_sheet(setter_sheet)] if setter_sheet is not None else None
 
     with transaction.atomic():
-        _apply_non_damage_effects(obj, consequences, caught)
+        _apply_non_damage_effects(
+            obj, consequences, caught, setter=setter, participants=participants
+        )
         damage_results = _damage_each_caught(
-            caught, consequences, pool_damage=pool_damage, cast_damage=cast_damage
+            caught,
+            consequences,
+            pool_damage=pool_damage,
+            cast_damage=cast_damage,
+            source_sheet=None if from_redirect else setter_sheet,
+            bypass_pre_apply=from_redirect,
         )
         _spend(obj_property)
 
+    # Posted inside the round's own transaction, like every round outcome line (#4091
+    # ordering): a round that rolls back would leave this line behind, as it would theirs.
     broadcast_action_outcome(
         encounter=encounter,
         narration=f"{actor_label} sets off {obj.db_key}: {len(caught)} caught.",
+        audience=audience,
+        unattributed_narration=UNATTRIBUTED_LINE.format(object=obj.db_key, n=len(caught)),
     )
     for consequence in consequences:
         if consequence.label:

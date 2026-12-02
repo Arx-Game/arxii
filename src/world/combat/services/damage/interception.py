@@ -984,15 +984,20 @@ def _resolve_technique_redirect(
     if saved <= 0:
         return
 
+    from world.scenes.services import persona_names_for_sheets  # noqa: PLC0415
+
     encounter = action.participant.encounter
     opponent = action.redirect_opponent_target
     obj = action.redirect_object_target
+    # Every redirect line names the guardian by the face they present. A character's sheet
+    # shares its ObjectDB's pk; an interposer with no sheet falls back to the object's key.
+    label = persona_names_for_sheets([interposer.pk]).get(interposer.pk, interposer.db_key)
 
     if opponent is not None:
         if opponent.status == OpponentStatus.ACTIVE:
-            _redirect_to_opponent(encounter, interposer, opponent, saved, damage_type=damage_type)
+            _redirect_to_opponent(encounter, label, opponent, saved, damage_type=damage_type)
         else:
-            _redirect_away(encounter, interposer)
+            _redirect_away(encounter, label)
         return
 
     if obj is not None:
@@ -1000,17 +1005,17 @@ def _resolve_technique_redirect(
 
         obj_property = volatile_object_property(obj)
         if obj.db_location_id == encounter.room_id and obj_property is not None:
-            _redirect_to_object(encounter, interposer, obj, obj_property)
+            _redirect_to_object(encounter, interposer, label, obj, obj_property)
         else:
-            _redirect_away(encounter, interposer)
+            _redirect_away(encounter, label)
         return
 
-    _redirect_away(encounter, interposer)
+    _redirect_away(encounter, label)
 
 
 def _redirect_to_opponent(
     encounter: CombatEncounter,
-    interposer: ObjectDB,  # noqa: OBJECTDB_PARAM
+    interposer_label: str,
     opponent: CombatOpponent,
     saved: int,
     *,
@@ -1020,7 +1025,7 @@ def _redirect_to_opponent(
     from world.combat.interaction_services import broadcast_action_outcome  # noqa: PLC0415
 
     _svc.apply_damage_to_opponent(opponent, saved, bypass_pre_apply=True, damage_type=damage_type)
-    narration = f"{interposer.db_key} hurls the blow back — it slams into {opponent.name}!"
+    narration = f"{interposer_label} hurls the blow back — it slams into {opponent.name}!"
     broadcast_action_outcome(encounter=encounter, narration=narration)
 
 

@@ -2530,8 +2530,10 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
 
         Read from the participant's ``RoundChallengeDeclaration``, so a set-off that is not a
         cast (which has no round action to carry it) still shows what was declared, and it
-        survives a refetch or a reload. None for a viewer with no participant here, and for
-        a participant who declared no challenge. Never another participant's declaration.
+        survives a refetch or a reload. None for a viewer with no participant here, for a
+        participant who declared no challenge, and for a declared action that sets nothing
+        off (an object action whose approach is not aimed at a volatile property). Never
+        another participant's declaration.
         A user playing two characters in the encounter gets the first one's.
         """
         viewer_ids = self.context.get("viewer_character_ids", set())
@@ -2547,6 +2549,7 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
                 encounter=obj,
                 round_number=obj.round_number,
                 participant_id__in=participant_ids,
+                challenge_approach__application__target_property__detonation__isnull=False,
             )
             .select_related("challenge_instance__target_object")
             .first()

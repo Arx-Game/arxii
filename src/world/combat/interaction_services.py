@@ -64,8 +64,9 @@ def personas_for_participants(participants: Iterable[CombatParticipant]) -> list
 def target_persona_for_round_action(action: CombatRoundAction) -> Persona | None:
     """The PC persona a resolved ``CombatRoundAction`` targeted, or None (#3787).
 
-    Exactly one of ``focused_opponent_target``/``focused_ally_target`` is ever
-    populated. An opponent target is an NPC with no Persona -- that records no
+    At most one of ``focused_opponent_target``/``focused_ally_target``/
+    ``volatile_object_target`` is ever populated. An object target (#4154) is no one, so
+    it records no target. An opponent target is an NPC with no Persona -- that records no
     target, which is correct (there is no player behind an NPC), not a gap. An ally
     target is the face that ally presents (#4802), one read for the action's one
     target; an ally sheet with no persona at all (legacy fixture content) records
@@ -244,7 +245,10 @@ def render_action_declaration_label(
         target_name = persona.name if persona is not None else "an ally"
         return f"{display_name} at {target_name}"
     if action.volatile_object_target_id is not None:
-        return f"{display_name} at {action.volatile_object_target.db_key}"
+        from world.combat.services.detonation import volatile_target_name  # noqa: PLC0415
+
+        object_name = volatile_target_name(action)
+        return f"{display_name} at {object_name}" if object_name else display_name
     return display_name
 
 

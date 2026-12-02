@@ -47,39 +47,47 @@ def _validate_redirect_declaration(
             raise ValueError(msg)
 
 
-def _redirect_away(
-    encounter: CombatEncounter,
-    interposer: ObjectDB,  # noqa: OBJECTDB_PARAM
-) -> None:
-    """Broadcast the "away" redirect outcome — a silent deflection, no target hit."""
+def _redirect_away(encounter: CombatEncounter, interposer_label: str) -> None:
+    """Broadcast the "away" redirect outcome — a silent deflection, no target hit.
+
+    ``interposer_label`` is the face the guardian presents (``_resolve_technique_redirect``).
+    """
     from world.combat.interaction_services import broadcast_action_outcome  # noqa: PLC0415
 
-    narration = f"{interposer.db_key} turns the blow aside — it goes wide, harming no one."
+    narration = f"{interposer_label} turns the blow aside — it goes wide, harming no one."
     broadcast_action_outcome(encounter=encounter, narration=narration)
 
 
 def _redirect_to_object(
     encounter: CombatEncounter,
     interposer: ObjectDB,  # noqa: OBJECTDB_PARAM
+    interposer_label: str,
     obj: ObjectDB,  # noqa: OBJECTDB_PARAM
     obj_property: ObjectProperty,
 ) -> None:
     """Detonate the declared volatile object through the shared detonation service (#4154).
 
     Untiered: every consequence in the object's pool fires, and its damage reaches the
-    enemies at the object's spot only. An object with no ``Position`` (shouldn't happen
-    for a volatile object placed in a room with staged positions, but a defensive guard)
-    degrades to "away" rather than firing at "everyone in the room."
+    enemies at the object's spot only. The blast skips each enemy's pre-apply band (the
+    redirect's loop guard) and credits no one (``from_redirect``); the guardian is still
+    the effects' source and a legend award's participant. An object with no ``Position``
+    (shouldn't happen for a volatile object placed in a room with staged positions, but a
+    defensive guard) degrades to "away" rather than firing at "everyone in the room."
     """
     from world.areas.positioning.services import position_of  # noqa: PLC0415
+    from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
     from world.combat.services.detonation import detonate_volatile_object  # noqa: PLC0415
-    from world.scenes.services import persona_names_for_sheets  # noqa: PLC0415
 
     if position_of(obj) is None:
-        _redirect_away(encounter, interposer)
+        _redirect_away(encounter, interposer_label)
         return
 
-    # A character's sheet shares its ObjectDB's pk. The name is the face they present;
-    # an interposer with no sheet falls back to the object's key, as the away line does.
-    label = persona_names_for_sheets([interposer.pk]).get(interposer.pk, interposer.db_key)
-    detonate_volatile_object(encounter, obj_property, outcome_tier=None, actor_label=label)
+    # A character's sheet shares its ObjectDB's pk.
+    detonate_volatile_object(
+        encounter,
+        obj_property,
+        outcome_tier=None,
+        actor_label=interposer_label,
+        setter_sheet=CharacterSheet.objects.filter(pk=interposer.pk).first(),
+        from_redirect=True,
+    )

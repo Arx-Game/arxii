@@ -41,6 +41,7 @@ def _resolve_declared_challenges(
     is consistent with the rest of round resolution.
     """
     from world.combat.interaction_services import broadcast_action_outcome  # noqa: PLC0415
+    from world.combat.services.detonation import fight_available_actions  # noqa: PLC0415
     from world.scenes.round_services import (  # noqa: PLC0415
         ChallengeResolutionRequest,
         resolve_challenge_declarations,
@@ -110,6 +111,10 @@ def _resolve_declared_challenges(
             encounter=encounter, narration=narration
         ),
         after_each=_set_off_after_each(encounter, participant_by_character),
+        available=lambda req: fight_available_actions(
+            participant_by_character[req.character.pk], req.challenge_instance.location
+        ),
+        on_skip=lambda req: _tell_skipped_setter(participant_by_character[req.character.pk], req),
     )
 
     # Delete all bridge rows for this round inside the outer atomic block.
@@ -119,6 +124,34 @@ def _resolve_declared_challenges(
     ).delete()
 
     return outcomes
+
+
+def _tell_skipped_setter(participant: CombatParticipant, req: ChallengeResolutionRequest) -> None:
+    """Tell a skipped setter privately why their declared set-off did nothing (#4154).
+
+    The object already went up (an earlier setter, cast or redirect spent it this round),
+    or the setter is no longer at its spot or one step away. Any other skip (a capability
+    lost since declaring) says nothing, as before.
+    """
+    from world.combat.services.detonation import (  # noqa: PLC0415
+        ALREADY_GONE_LINE,
+        OUT_OF_REACH_LINE,
+        object_in_reach,
+        tell_setter,
+    )
+    from world.mechanics.models import ObjectProperty  # noqa: PLC0415
+
+    target = req.challenge_instance.target_object
+    target_property = req.approach.application.target_property
+    character = participant.character_sheet.character
+    is_set_off = hasattr(target_property, "detonation")
+    if (
+        is_set_off
+        and not ObjectProperty.objects.filter(object=target, property=target_property).exists()
+    ):
+        tell_setter(character, ALREADY_GONE_LINE, target.db_key)
+    elif not object_in_reach(participant, target):
+        tell_setter(character, OUT_OF_REACH_LINE, target.db_key)
 
 
 def _set_off_after_each(
@@ -174,6 +207,7 @@ def _set_off_volatile_object(
         obj_property,
         outcome_tier=check.outcome,
         actor_label=req.actor_label,
+        setter_sheet=participant.character_sheet,
     )
     blast = ActionOutcome(
         entity_type=ENTITY_TYPE_PC,

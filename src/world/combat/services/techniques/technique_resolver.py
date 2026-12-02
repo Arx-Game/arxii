@@ -862,7 +862,16 @@ class CombatTechniqueResolver:
         The pool's tier is picked by the cast's own outcome. Returns the damage results, so
         spectacle counts the blast as the cast's damage.
         """
-        from world.combat.services.detonation import detonate_volatile_object  # noqa: PLC0415
+        from world.combat.services.detonation import (  # noqa: PLC0415
+            ALREADY_GONE_LINE,
+            detonate_volatile_object,
+            tell_setter,
+            volatile_target_name,
+            volatile_target_of,
+        )
+        from world.combat.services.techniques.cast_audience import (  # noqa: PLC0415
+            _resolve_combat_cast_audience,
+        )
         from world.conditions.services import get_damage_multiplier  # noqa: PLC0415
         from world.magic.services.technique_personalization import (  # noqa: PLC0415
             technique_display_name,
@@ -873,8 +882,15 @@ class CombatTechniqueResolver:
         sl = check_result.success_level or 0
         if sl < 1:
             return []
-        obj_property = volatile_object_property(self.action.volatile_object_target)
+        attacker = self.participant.character_sheet.character
+        target = volatile_target_of(self.action)
+        obj_property = volatile_object_property(target) if target is not None else None
         if obj_property is None:
+            # Spent already this round, or the object no longer exists: the caster is told.
+            tell_setter(attacker, ALREADY_GONE_LINE, volatile_target_name(self.action))
+            if target is None:
+                # A deleted object: drop the stale link, so the round row saves cleanly.
+                self.action.volatile_object_target = None
             return []
         if profiles is None:
             profiles = [(profile, 0) for profile in self._effective_damage_profiles()]
@@ -900,7 +916,6 @@ class CombatTechniqueResolver:
             weapon_landed.append(landed)
             return results
 
-        attacker = self.participant.character_sheet.character
         persona = active_persona_for_sheet(self.participant.character_sheet).name
         technique_name = technique_display_name(attacker, self.action.focused_action)
         detonation = detonate_volatile_object(
@@ -908,8 +923,12 @@ class CombatTechniqueResolver:
             obj_property,
             outcome_tier=check_result.outcome,
             actor_label=f"{persona}'s {technique_name}",
+            setter_sheet=self.participant.character_sheet,
             pool_damage=False,
             cast_damage=cast_damage,
+            # A concealed caster stays concealed: only who can name them read the
+            # attributed line; the lower tiers read the blast with no one named.
+            audience=_resolve_combat_cast_audience(self.participant, self.action.focused_action),
         )
         if any(weapon_landed):
             _wear_equipped_weapon(attacker)
@@ -969,7 +988,11 @@ class CombatTechniqueResolver:
             profile, budget, weapon, self.participant.character_sheet
         )
         budget += budget_bonus
-        if self.action.maneuver == CombatManeuver.CHARGE:
+        # A cast at a volatile object is never a charge (#4154), whatever the row's maneuver.
+        if (
+            self.action.maneuver == CombatManeuver.CHARGE
+            and self.action.volatile_object_target_id is None
+        ):
             from world.items.constants import GearArchetype  # noqa: PLC0415
 
             character = self.participant.character_sheet.character

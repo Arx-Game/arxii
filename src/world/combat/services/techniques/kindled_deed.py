@@ -60,6 +60,8 @@ def _target_name(
     if ally is not None:
         return sheet_name(viewer, ally.character_sheet)
     opponent = action.focused_opponent_target
+    # A cast at a volatile object (#4154) names no one here on purpose: the deed is the
+    # cast, and the combat list shows the enemies its blast caught.
     return opponent.name if opponent is not None else None
 
 

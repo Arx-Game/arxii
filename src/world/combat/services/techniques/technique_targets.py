@@ -98,7 +98,9 @@ def _build_affected_targets(
     - opponent target → opp.objectdb (always present after CombatOpponent refactor;
       None-guarded for pathological state)
     - ally target → ally.character_sheet.character
-    - both null → empty list
+    - both null → empty list. A cast at a volatile object (#4154) lands here on purpose:
+      the object is not a target of the technique's own effects; the detonation pool
+      supplies the non-damage effects and the combat list shows who the blast caught.
     """
     targets: list = []
     seen: set[int] = set()
@@ -323,9 +325,13 @@ def finds_no_one_in_reach(
     """
     if action.volatile_object_target_id is not None:
         from world.combat.reach import technique_can_reach  # noqa: PLC0415
+        from world.combat.services.detonation import volatile_target_of  # noqa: PLC0415
 
-        return not technique_can_reach(
-            participant.character_sheet.character, technique, action.volatile_object_target
+        target = volatile_target_of(action)
+        # An object gone since the declaration is not out of reach: the cast resolves and
+        # its caster is told it already went up.
+        return target is not None and not technique_can_reach(
+            participant.character_sheet.character, technique, target
         )
     if technique.target_type in (ActionTargetType.AREA, ActionTargetType.FILTERED_GROUP):
         candidates = aoe_opponent_candidates(participant, action, technique)

@@ -166,6 +166,8 @@ class _RoundActionEffects:
             )
 
     def _add_target_status_row(self, result: list[EffectRow]) -> None:
+        # A cast at a volatile object (#4154) adds no status row on purpose: it has no one
+        # target, and the combat list shows each enemy its blast caught.
         target_opponent = self.action.focused_opponent_target
         if target_opponent is not None and target_opponent.status == OpponentStatus.DEFEATED:
             result.append(
