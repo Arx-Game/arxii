@@ -31,6 +31,8 @@ interface ImbuePanelProps {
   /** Every resonance the character holds; with more than one, the player picks the payer. */
   held?: HeldResonance[];
   characterSheetId: number;
+  /** The thread is at its cap: only the last imbue's result is shown, with no controls. */
+  atCap?: boolean;
   onResult?: (result: ImbueResponse) => void;
 }
 
@@ -58,6 +60,7 @@ export function ImbuePanel({
   balance: leadingBalance,
   held = [],
   characterSheetId,
+  atCap = false,
   onResult,
 }: ImbuePanelProps) {
   const [amount, setAmount] = useState(1);
@@ -108,78 +111,87 @@ export function ImbuePanel({
   return (
     <div className="space-y-3 rounded-lg border p-4" data-testid="imbue-panel">
       <h3 className="text-sm font-semibold">Imbue Thread</h3>
-      <p className="text-sm text-muted-foreground">
-        Spend resonance to advance this thread. Available balance:{' '}
-        <span className="font-medium tabular-nums">{balance}</span>
-      </p>
+      {!atCap && (
+        <>
+          <p className="text-sm text-muted-foreground">
+            Spend resonance to advance this thread. Available balance:{' '}
+            <span className="font-medium tabular-nums">{balance}</span>
+          </p>
 
-      {!hasChoice && payer && payerId !== thread.resonance && (
-        <p className="text-sm" data-testid="imbue-lone-payer">
-          Spends {payer.resonance_name}
-        </p>
-      )}
+          {!hasChoice && payer && payerId !== thread.resonance && (
+            <p className="text-sm" data-testid="imbue-lone-payer">
+              Spends {payer.resonance_name}
+            </p>
+          )}
 
-      {hasChoice && (
-        <div
-          className="flex flex-wrap items-center gap-2"
-          role="radiogroup"
-          aria-label="Spend resonance"
-          data-testid="imbue-payers"
-        >
-          <span className="text-sm">Spend:</span>
-          {options.map((h) => (
-            <button
-              key={h.resonance_id}
-              type="button"
-              role="radio"
-              aria-checked={h.resonance_id === payerId}
-              onClick={() => handlePayer(h.resonance_id)}
-              disabled={isPending}
-              data-testid={`imbue-payer-${h.resonance_id}`}
-              className={pillClass(h.resonance_id === payerId)}
+          {hasChoice && (
+            <div
+              className="flex flex-wrap items-center gap-2"
+              role="radiogroup"
+              aria-label="Spend resonance"
+              data-testid="imbue-payers"
             >
-              {h.resonance_name} <span className="tabular-nums">{h.balance}</span>
-            </button>
-          ))}
-        </div>
+              <span className="text-sm">Spend:</span>
+              {options.map((h) => (
+                <button
+                  key={h.resonance_id}
+                  type="button"
+                  role="radio"
+                  aria-checked={h.resonance_id === payerId}
+                  onClick={() => handlePayer(h.resonance_id)}
+                  disabled={isPending}
+                  data-testid={`imbue-payer-${h.resonance_id}`}
+                  className={pillClass(h.resonance_id === payerId)}
+                >
+                  {h.resonance_name} <span className="tabular-nums">{h.balance}</span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Amount stepper */}
+          <div className="flex items-center gap-3">
+            <span className="text-sm">Amount:</span>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleDecrement}
+                disabled={amount <= 0 || isPending}
+                aria-label="Decrease amount"
+                data-testid="imbue-decrement"
+              >
+                -
+              </Button>
+              <span className="w-8 text-center font-medium tabular-nums" data-testid="imbue-amount">
+                {amount}
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleIncrement}
+                disabled={amount >= balance || isPending}
+                aria-label="Increase amount"
+                data-testid="imbue-increment"
+              >
+                +
+              </Button>
+            </div>
+          </div>
+
+          {/* Action button */}
+          <Button
+            type="button"
+            onClick={handleImbue}
+            disabled={isPending}
+            data-testid="imbue-button"
+          >
+            {isPending ? 'Imbuing…' : 'Imbue'}
+          </Button>
+        </>
       )}
-
-      {/* Amount stepper */}
-      <div className="flex items-center gap-3">
-        <span className="text-sm">Amount:</span>
-        <div className="flex items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={handleDecrement}
-            disabled={amount <= 0 || isPending}
-            aria-label="Decrease amount"
-            data-testid="imbue-decrement"
-          >
-            -
-          </Button>
-          <span className="w-8 text-center font-medium tabular-nums" data-testid="imbue-amount">
-            {amount}
-          </span>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={handleIncrement}
-            disabled={amount >= balance || isPending}
-            aria-label="Increase amount"
-            data-testid="imbue-increment"
-          >
-            +
-          </Button>
-        </div>
-      </div>
-
-      {/* Action button */}
-      <Button type="button" onClick={handleImbue} disabled={isPending} data-testid="imbue-button">
-        {isPending ? 'Imbuing…' : 'Imbue'}
-      </Button>
 
       {/* Error state */}
       {isError && (

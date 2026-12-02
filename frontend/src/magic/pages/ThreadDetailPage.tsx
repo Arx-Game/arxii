@@ -6,7 +6,8 @@
  *   Title with [Edit] button (opens ThreadRenameDialog)
  *   Description block
  *   Stats card: level, developed_points, effective_cap, anchor_cap, level_cap
- *   ImbuePanel (if not retired and level < effective_cap or cap unavailable)
+ *   ImbuePanel (if not retired and level < effective_cap or cap unavailable; an imbue that
+ *     reaches the cap keeps the panel up with its result and no controls)
  *   ThreadPerksPanel (if not retired)
  *   XPLockBoundaryPanel (prospect from hub summary for this thread)
  *   PullEffectPreview
@@ -44,6 +45,8 @@ export function ThreadDetailPage() {
   const [renameOpen, setRenameOpen] = useState(false);
   const [retireOpen, setRetireOpen] = useState(false);
   const [resonanceOpen, setResonanceOpen] = useState(false);
+  // The thread an imbue has just answered for; its result stays up when the imbue hit the cap.
+  const [imbuedThreadId, setImbuedThreadId] = useState<number | null>(null);
 
   const isLoading = threadLoading || summaryLoading;
 
@@ -111,7 +114,7 @@ export function ThreadDetailPage() {
     thread.effective_cap === null || thread.effective_cap === undefined
       ? true
       : thread.level < thread.effective_cap;
-  const showImbuePanel = !isRetired && belowCap;
+  const showImbuePanel = !isRetired && (belowCap || imbuedThreadId === thread.id);
 
   return (
     <div className="container mx-auto space-y-6 px-4 py-8">
@@ -234,6 +237,8 @@ export function ThreadDetailPage() {
           balance={spendableBalance}
           held={heldResonances}
           characterSheetId={characterSheetId}
+          atCap={!belowCap}
+          onResult={() => setImbuedThreadId(thread.id)}
         />
       )}
 

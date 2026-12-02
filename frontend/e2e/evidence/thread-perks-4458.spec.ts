@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { Socket } from 'node:net';
 
 import {
   test,
@@ -25,8 +26,9 @@ import {
  * so each of the three opens whichever character the account has selected.
  *
  * One named PNG per frame, each written to the test's own output folder, which `just shot` lists
- * when the run ends. The tests are independent except the imbue, which changes the main thread and
- * so runs last. Run the seed again before every run.
+ * when the run ends. The first tests only read. The last three change the main thread, in this
+ * order: a buy and a refund on the web, the same on telnet (its transcript is written beside the
+ * PNGs), then the imbue. Run the seed again before every run.
  */
 
 const ACCOUNT = 'e2e_test_account';
@@ -68,6 +70,9 @@ const CAPABILITY_PERK = '‹capability perk›';
 const LEVEL_THIRTY_PERK = '‹level 30 perk›';
 const RESONANCE_TWO = '‹resonance two›';
 const RESONANCE_THREE = '‹resonance three›';
+const BOUGHT_NAME = '‹name she gives it›';
+const BOUGHT_DESCRIPTION = '‹how it looks on her›';
+const TELNET_NAME = 'telnet name';
 
 function readSeed(): Seed {
   return JSON.parse(
@@ -131,6 +136,50 @@ async function openRefund(page: Page, panel: Locator, holdingId: number): Promis
   const dialog = page.getByTestId('thread-perk-refund-dialog');
   await expect(dialog).toBeVisible();
   return dialog;
+}
+
+/** A telnet session on the shot server: say a line, then wait for the text that answers it. */
+class Telnet {
+  private heard = '';
+  private readonly socket = new Socket();
+
+  async open(port: number): Promise<void> {
+    this.socket.on('data', (chunk) => {
+      this.heard += chunk.toString('latin1');
+    });
+    await new Promise<void>((resolve, reject) => {
+      this.socket.once('error', reject);
+      this.socket.connect(port, '127.0.0.1', () => resolve());
+    });
+    await this.pause(1500);
+  }
+
+  pause(ms: number): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  /** Sends *line* and returns what the server said, once it holds *until* (30 seconds at most). */
+  async say(line: string, until: string): Promise<string> {
+    const from = this.heard.length;
+    this.socket.write(`${line}\r\n`);
+    for (let waited = 0; waited < 30000; waited += 250) {
+      if (this.heard.slice(from).includes(until)) break;
+      await this.pause(250);
+    }
+    return this.heard.slice(from);
+  }
+
+  /** Everything heard, with colour codes and telnet negotiation bytes removed. */
+  transcript(): string {
+    return this.heard
+      .replace(new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g'), '')
+      .replace(/[^\n\r\t\u0020-\u007e]/g, '')
+      .replace(/\r/g, '');
+  }
+
+  close(): void {
+    this.socket.destroy();
+  }
 }
 
 test.use({ viewport: VIEWPORT });
@@ -256,7 +305,8 @@ test.describe('Thread perks (#4458)', () => {
     await expect(dialog.getByRole('alert')).toContainText(
       'A perk cannot be refunded during a scene.'
     );
-    await expect(dialog.getByRole('button', { name: 'Close' })).toBeVisible();
+    // The dialog has two Close buttons: its footer's and the corner one.
+    await expect(dialog.getByRole('button', { name: 'Close' }).first()).toBeVisible();
     await shot(testInfo, '03b-refund-refused-in-a-scene.png', dialog);
 
     await page.context().close();
@@ -320,6 +370,91 @@ test.describe('Thread perks (#4458)', () => {
     await page.context().close();
   });
 
+  // From here the tests change the main thread. The seed gives it 30 points earned and 13 spent,
+  // and the capability perk costs 6, so a buy leaves 19 spent and 11 free.
+  test('she buys a perk with her own name on the web, then refunds it', async ({
+    browser,
+  }, testInfo) => {
+    const seed = readSeed();
+    const page = await signedInPage(browser, ACCOUNT, PASSWORD);
+    const panel = await openThread(page, seed.main_thread_id);
+    const counters = panel.getByTestId('thread-perk-points');
+
+    await availableRow(panel, seed.perk_capability_id).getByRole('button', { name: 'Buy' }).click();
+    const dialog = page.getByTestId('thread-perk-dialog');
+    await dialog.getByLabel('Custom name').fill(BOUGHT_NAME);
+    await dialog.getByLabel('Custom description').fill(BOUGHT_DESCRIPTION);
+    await dialog.getByTestId('thread-perk-submit').click();
+    await expect(dialog).toBeHidden();
+
+    await expect(counters).toContainText('19 perk points spent');
+    await expect(counters).toContainText('11 perk points free');
+    const bought = panel
+      .getByTestId('thread-perks-owned')
+      .getByTestId(/^thread-perk-owned-\d+$/)
+      .filter({ hasText: BOUGHT_NAME });
+    await expect(bought).toBeVisible();
+    await expect(bought.getByTestId('thread-perk-custom-description')).toHaveText(
+      BOUGHT_DESCRIPTION
+    );
+    await expect(bought).toContainText(CAPABILITY_PERK);
+    await expect(availableRow(panel, seed.perk_capability_id)).toHaveCount(0);
+    await shot(testInfo, '02c-after-buy.png', page, { fullPage: true });
+
+    await bought.getByRole('button', { name: 'Refund', exact: true }).click();
+    const refund = page.getByTestId('thread-perk-refund-dialog');
+    await expect(refund.getByTestId('thread-perk-refund-points')).toContainText(
+      '6 perk points come back'
+    );
+    await refund.getByTestId('thread-perk-refund-confirm').click();
+    await expect(refund).toBeHidden();
+    await expect(counters).toContainText('13 perk points spent');
+    await expect(counters).toContainText('17 perk points free');
+    await expect(availableRow(panel, seed.perk_capability_id)).toBeVisible();
+    await expect(panel.getByTestId('thread-perks-owned')).not.toContainText(BOUGHT_NAME);
+    await shot(testInfo, '03d-after-refund.png', page, { fullPage: true });
+    await page.context().close();
+  });
+
+  test('telnet buys and refunds the same perk', async () => {
+    const testInfo = test.info();
+    const seed = readSeed();
+    const telnet = new Telnet();
+    await telnet.open(Number(process.env.ARX_PORT_BASE ?? 4100));
+    try {
+      await telnet.say(`connect ${ACCOUNT} ${PASSWORD}`, '\n');
+      await telnet.pause(3000);
+      await telnet.say(`ic ${seed.main_name}`, '\n');
+      await telnet.pause(3000);
+
+      const before = await telnet.say('threads perks Stamina', 'perk points free');
+      expect(before).toContain('30 perk points earned');
+      expect(before).toContain('17 perk points free');
+
+      const buy = await telnet.say(
+        `threads perk buy Stamina = ${seed.perk_capability_id}/${TELNET_NAME}`,
+        'Bought'
+      );
+      expect(buy).toContain(`Bought ${TELNET_NAME}.`);
+      const held = await telnet.say('threads perks Stamina', 'perk points free');
+      expect(held).toContain('19 perk points spent');
+      expect(held).toContain('11 perk points free');
+      expect(held).toContain(TELNET_NAME);
+
+      const refund = await telnet.say(
+        `threads perk refund Stamina = ${seed.perk_capability_id}`,
+        'come back'
+      );
+      expect(refund).toContain('6 perk points come back.');
+      const after = await telnet.say('threads perks Stamina', 'perk points free');
+      expect(after).toContain('13 perk points spent');
+      expect(after).toContain('17 perk points free');
+    } finally {
+      writeFileSync(testInfo.outputPath('09-telnet-buy-and-refund.txt'), telnet.transcript());
+      telnet.close();
+    }
+  });
+
   // Last: the imbue changes the main thread (level 22 to 30, 50 perk points earned), and the seed
   // has to be run again before anything reads the main thread's panel after it.
   test('an imbue climbs to level 30, earns perk points and opens new perks', async ({
@@ -331,8 +466,10 @@ test.describe('Thread perks (#4458)', () => {
 
     const imbue = page.getByTestId('imbue-panel');
     await expect(imbue).toBeVisible();
-    // The amount is a stepper, so the seed leaves only a few points of the climb to press for.
-    for (let i = 0; i < seed.imbue_amount; i += 1) {
+    // The amount is a stepper that starts at 1, so the seed leaves only a few points of the
+    // climb to press for.
+    await expect(imbue.getByTestId('imbue-amount')).toHaveText('1');
+    for (let i = 1; i < seed.imbue_amount; i += 1) {
       await imbue.getByTestId('imbue-increment').click();
     }
     await expect(imbue.getByTestId('imbue-amount')).toHaveText(String(seed.imbue_amount));
