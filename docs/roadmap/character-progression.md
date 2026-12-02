@@ -40,7 +40,7 @@ The central spine connecting every system in the game. Characters develop throug
   display any more. Authored numbers written in the old shown unit were restated x10 by
   migration `0399_one_scale_values` so every gate fires where it did: band caps
   50/60/110/160/210/250, CG stats 10-50 in steps of 10, crossings at thread levels
-  30/60/110/160/210, vow focus picks at 10/20/30, species stat bonuses, NPC preset stat lines,
+  30/60/110/160/210, vow focus picks at 10/20/30 (thread perks since #4458 open at any thread level their authors set), species stat bonuses, NPC preset stat lines,
   thread unlock and pull-effect levels. Formulas tuned per old shown level keep their numbers
   through `thread_rung` and `whole_stat_points`, internal steps never shown.
 - **Audere Majora / Crossing the Threshold (#543):** the unified tier-crossing event. Per-boundary `AudereMajoraThreshold` rows (levels 5/10/15/20) gate a cast-time offer (intensity tier + deep Soulfray + engagement + active Audere + eligible next-stage path). Accepting atomically advances the level boundary, writes `CharacterPathHistory`, records an irreversible `AudereMajoraCrossing` receipt, and applies the Audere Majora power-spike condition (DeathDeferred — consequences resolve when the blaze ends). Ceremony content is DB-authored and spoiler-private. `PathIntent` lets players pre-declare their next path; the offer pre-selects it. REST + React offer surfaces mirror the Audere offer family

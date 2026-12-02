@@ -86,7 +86,7 @@ flowchart TD
 
 | # | Stage | Source | How applied |
 |---|-------|--------|-------------|
-| 1 | **BASE** | The channeled intensity passed in: `stats.intensity` from `get_runtime_technique_stats` (identity + process modifiers, Audere intensity, tier penalty, social safety) plus the clash `power_intensity_bonus` (`strain_to_intensity` — power-only, never anima) | `SET` to channeled intensity |
+| 1 | **BASE** | The channeled intensity passed in: `stats.intensity` from `get_runtime_technique_stats` (identity + process modifiers, Audere intensity, tier penalty, social safety) plus the clash `power_intensity_bonus` (`strain_to_intensity` — power-only, never anima) and, on a cast, the summed `flat_intensity_delta` of the active thread perks on the technique's thread (`perk_intensity_delta`, `world/magic/services/perk_casts.py`, #4458; the signature bonus before it), which the cast paths pass as `power_intensity_bonus` | `SET` to channeled intensity |
 | 2 | **MULTIPLIER** | TWO percent sources composed into one delta (#2643, ADR-0158): (a) legacy `power_multiplier` `ModifierTarget` via `get_modifier_breakdown` + `get_condition_modifier_breakdown` (unbounded, immunity-blocked sources excluded), PLUS (b) the bounded `team_damage_percent` lane — its own condition-sourced deltas grouped by `ConditionInstance.source_vow` and run through vow-keyed diminishing returns (`vow_keyed_diminished_total`: 100/50/25/25%... within one vow, full stacking across distinct vows), then clamped to `±TEAM_BUFF_LANE_CAP_PERCENT`. `total_delta = lane_delta_clamped + legacy_delta`. | Single aggregate `×(1 + Σ%/100)` applied to BASE only — one `multiply` call, never per-source and never a second multiplicative stage for (b), to avoid repeated rounding drift AND the EQ2 lane-stacking failure mode |
 | 3 | **FLAT_MODIFIER** | Per-source additive power modifiers via `get_modifier_breakdown` (immunity-blocked excluded) + per-condition rows via `get_condition_modifier_breakdown` | `ADD` per non-zero source |
 | 4 | **TERM** | `get_power_term_providers()` — `level`, `aura`, and `thread` all live (#768), applied in registry order | `ADD` per provider |
@@ -186,7 +186,7 @@ flowchart TD
 
 `bypasses_wards` skips the contest for the whole technique, including conditions
 and ordinary damage rows, while preserving offense and effect-specific success gates.
-The effective profile set includes variants, active signature bonuses and eligible vow-added effects. A bypassed
+The effective profile set includes variants, active thread perks on the technique's thread (the signature bonus before #4458) and eligible vow-added effects. A bypassed
 ward is not consumed or weakened; no PENETRATION entry or power modifier is added.
 
 `barrier_strength` is the **ward gate** only; damage-type **resistance/soak** is a

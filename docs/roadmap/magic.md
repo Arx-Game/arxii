@@ -171,8 +171,8 @@ magic." Each is a filed issue — work these, not micro-hardening tickets.
    - **A list, not one resolved answer:** `available_technique_forms`
      (`world/magic/services/technique_forms.py`) returns the base form, each unlocked
      variant (at most one per GIFT-thread resonance, since `matching_variant` shadows lower
-     tiers), and the next locked form per resonance as a visible goal. The signature rides
-     beside it as a delta, never as a sibling row (ADR-0072).
+     tiers), and the next locked form per resonance as a visible goal. The thread perks ride
+     beside it (the signature did until #4458) as a delta, never as a sibling row (ADR-0072).
    - **One resolver, reused not reinvented:** every entry comes from calling
      `resolve_specialized_variant`; the `is_default` marker comes from the
      `preferred_resonance=None` call specifically, because that is the path carrying the
@@ -347,20 +347,20 @@ reaching thread level 3 in play. Built:
 - **Hold fields.** `CharacterTechnique` (the hold) gained `custom_name`,
   `custom_description`, `price` (FK `Restriction`, `kind=PRICE`), and `early_form` (FK
   `TechniqueVariant`). All four live on the hold, never on the shared catalog `Technique`.
-- **Three priced catalogs.** A signature flourish (`SignatureMotifBonus`), an early
-  specialized form (`TechniqueVariant`), and a price (`Restriction`, `kind=PRICE`) are each
+- **Three priced catalogs.** A thread perk (`ThreadPerk`, which replaced the signature flourish
+  `SignatureMotifBonus` in #4458), an early specialized form (`TechniqueVariant`), and a price (`Restriction`, `kind=PRICE`) are each
   offered in creation only when staff set that row's `creation_point_cost`; a blank cost
   means the option is not offered.
 - **The creation panel.** The Gift stage's "make it yours" panel (`PersonalizationPanel`)
   lets a player name and describe a chosen technique for free, and spend CG points on a
-  flourish, form and/or price, backed by `GET drafts/{id}/personalization-options/`.
+  perk, form and/or price, backed by `GET drafts/{id}/personalization-options/`.
 - **Price at cast.** A chosen price's `power_bonus` is added straight to every cast's power
   (`price_power_term`), and its `cast_narration` joins the cast line.
-- **Gradual flourishes.** The old hard level-3 floor on signing is gone;
-  `SignatureMotifBonus.min_crossing_level` is the only gate, and creation can weave a
-  TECHNIQUE thread up to `CREATION_PERSONALIZATION_MAX_LEVEL` (10, a new character's level cap in stored thread
-  levels, #4585/#5091) so an early flourish is
-  reachable without skipping a crossing.
+- **Gradual perks.** The old hard level-3 floor on signing is gone; the gate is the perk's
+  `min_thread_level` (`SignatureMotifBonus.min_crossing_level` until #4458), and creation can
+  weave a TECHNIQUE thread up to `CREATION_PERSONALIZATION_MAX_LEVEL` (10, a new character's
+  level cap in stored thread levels, #4585/#5091) so an early perk is reachable without
+  skipping a crossing.
 - **Early forms.** An `early_form` bought in creation applies before the gift thread
   reaches it, for its buyer only, when the cast's resolved resonance matches the form's
   own authored resonance (checked after ordinary variant matching, not before falling
@@ -370,22 +370,60 @@ reaching thread level 3 in play. Built:
   `docs/systems/magic.md`'s "Technique personalization" section,
   `docs/systems/character_creation.md`'s Magic API section.
 
+## Thread perks: one catalog replaces vow picks, signatures and crossing options (#4458, ADR-4458, BUILT 2026-12-02)
+
+Previously a thread gave a player a named choice in three separate ways: a vow focus pick paid
+from a budget per vow level (changed through the Rite of Re-swearing), one signature bonus on a
+technique thread (`signature set|clear|list`), and a choice offered at a crossing level
+(`threads crossing ...`). Now a thread earns perk points by level and buys a perk from one
+staff-authored catalog. Built:
+
+- **The catalog and the held row.** `ThreadPerk` (the vow pick table renamed and widened, with
+  seven target foreign keys, relationship types, a Soul Tether role, resonance and affinity,
+  `min_thread_level`, required resonance points, a required facet, a required earlier perk, a
+  condition, a cast payload and requirement rows) and `ThreadPerkHolding` (her own name and
+  description, the points paid, a refund date; a refund keeps the row so her words are never
+  deleted).
+- **Points.** `ModifierLane.THREAD_PERK_POINTS` gives one baseline row per thread level, and the
+  lane alone accepts a row at level 0 so a new character's latent threads can hold first
+  perks. Staff author the rows; the Required content row `thread-perk-points` fails until one
+  gives a thread points.
+- **One service module** (`world/magic/services/perks.py`): the open list, buying, refunding
+  (not in a scene or a fight, costs action points, blocked while an upgrade is held), renaming,
+  and `sync_thread_perks`, the one writer of perk conditions. A perk is active while its thread
+  is live, has the resonance points and holds the perk it requires; a retune no longer refuses
+  and the perk goes inactive instead.
+- **Surfaces.** Web: `ThreadPerksPanel` on the thread page (buy, refund and edit dialogs) and a
+  read-only held perks list on the sheet. Telnet: `threads perks <thread>` and
+  `threads perk buy|refund|rename`. API: `/api/magic/thread-perks/`. Admin: `ThreadPerkAdmin`.
+  Creation's technique picks write holdings. The imbue message says "New perks are open on this
+  thread." when a level opens one.
+- **Removed.** `SignatureMotifBonus` and its payload tables, `Thread.signature_bonus`, the
+  `signature` command, `SignatureViewSet`, `CrossingOption`, `CrossingChoice`,
+  `PendingCrossingOffer`, `threads crossing`, `VowFocusPick` as a table, `CharacterVowFocusPick`,
+  `budget_per_level`, the Rite of Re-swearing and the `vow` command. The crossing narrative beat
+  stays and points to `threads perks <thread>`.
+- **Authoring still owed to staff:** the points rows, the perks themselves and any codex entry or
+  achievement for a first holder. No perk content is seeded.
+- See `docs/systems/magic.md` "Thread perks".
+
 ## Choosing the imagery your magic is tied to (#5021, BUILT 2026-11-08)
 
-Every reader of a character's facets was built (facet-gated flourishes, the facet route
-for ritual offerings, the cast narration fallback, the sheet's Motif) and nothing wrote
-them, so no facet-gated flourish could ever qualify. Built:
+Every reader of a character's facets was built (facet-gated perks, which were flourishes before
+#4458, the facet route for ritual offerings, the cast narration fallback, the sheet's Motif) and
+nothing wrote them, so no facet-gated perk could ever qualify. Built:
 
 - **In play, any time, free.** `motif bindfacet <facet>=<resonance>` /
   `motif unbindfacet`, the Spellbook's Facets panel, and `bind-facet/` / `unbind-facet/`
   on `/api/magic/motif-styles/`: up to five facets on each claimed resonance, one facet
   on as many resonances as the player likes.
-- **Signed flourishes keep their facet.** Removing the last tie of a facet a signed
-  flourish needs is refused until the flourish is cleared.
+- **Held perks keep their facet.** Removing the last tie of a facet a held thread perk needs
+  is refused until the perk is refunded (`FacetNeededByFlourish`; it was a signed flourish
+  until #4458).
 - **Staff fix them** in the facet inline on the Motif Resonance admin page.
 - **In creation (optional).** The Gift stage's Motif takes up to five facets for the gift
-  resonance; a creation-costed flourish gated on a picked facet is then offered in "make
-  it yours", and finalize ties the facets before signing the flourish.
+  resonance; a creation-costed perk gated on a picked facet is then offered in "make
+  it yours", and finalize ties the facets before the perk is written.
 - Detail: `docs/systems/magic.md` "Player-facing facet binding (#5021)".
 
 ## Where you stand matters: a gift's substance (#5018, ADR-5018, BUILT 2026-11-09; reshaped by #5125)
@@ -1259,8 +1297,8 @@ they also ignore retired threads. Journey: `integration_tests/test_thread_resona
 
 Anchor rules (ruled on the final review): a GIFT thread moves between any resonances (a Gift's
 `resonances` list limits nothing, owner ruling 2026-11-14, #5123); a SANCTUM thread has no options (the Ritual of Purging changes
-its sanctum's resonance); a TECHNIQUE thread whose signature bonus requires a resonance is held
-until the signature is cleared.
+its sanctum's resonance); a TECHNIQUE thread was held while its signature bonus required a resonance, and since #4458
+a retune goes through and a perk made for the old resonance goes inactive instead.
 
 **Built (frontend):** `ThreadResonanceDialog` on `ThreadDetailPage` ("Change resonance" button,
 not the thread card): a "Move from" pill per resonance row and a "Points to move" stepper
@@ -1768,10 +1806,10 @@ can see. Built as one PR (the numbered steps of the spec were the build order; o
   `COVENANT_IN_BAD_SHAPE`; choosing an alternate self by command, technique or Audere pays its
   `assumption_act`. A Sinner needs only some Abyss in her aura or corruption on a resonance.
 - **A behaviour-changing condition waits for its bearer, and the cast never does.** A vow perk's nudge, a
-  technique's own charm and a signature's charm all land held on another player character
+  technique's own charm and a thread perk's charm (a signature's before #4458) all land held on another player character
   (`ConditionInstance.awaiting_consent`, telnet `nudge`, the web `NudgeConsentPrompt`, which names the part of
   the cast that offers it); the heal and the rest of the cast land at once. The old whole-cast consent for a
-  technique's or a signature's charm, and the refusal of an AREA or FILTERED_GROUP cast carrying one, are gone
+  technique's or a signature's (since #4458, a thread perk's) charm, and the refusal of an AREA or FILTERED_GROUP cast carrying one, are gone
   (ADR-5347-C). Condition resonance effects (`ConditionResonanceEffect`) and the
   wound's `source_affinity` give a healer's perk something to push and something to answer.
 - **Journeys:** `test_adding_the_abyss_journeys.py`, `test_the_abyss_wants_to_be_used_journeys.py`,
