@@ -94,7 +94,10 @@ export function StandoffCard({ standoff, encounterId, characterId }: StandoffCar
       // A Soulfray refusal is shown by the display picker, with its accept control.
       const warned = soulfrayWarningOf(result) !== null;
       if (isDispatchFailure(result)) {
-        if (!warned) toast.error(message || 'That did not work.', TOAST_OPTIONS);
+        // A roll that went badly reads as a failure too, so its toast waits for the wheel.
+        if (!warned) {
+          toastAfterWheel(() => toast.error(message || 'That did not work.', TOAST_OPTIONS));
+        }
       } else if (message) {
         toastAfterWheel(() => toast.success(message, TOAST_OPTIONS));
       }

@@ -256,6 +256,52 @@ describe('StandoffCard', () => {
     store.dispatch(dismissRoulette());
   });
 
+  it('holds the toast of a roll that went badly until the wheel lands', async () => {
+    const { store } = await import('@/store/store');
+    const { enqueueRoulette, setRouletteLanded, dismissRoulette } =
+      await import('@/store/rouletteSlice');
+    store.dispatch(
+      enqueueRoulette({
+        title: '<Wheel>',
+        roller_name: '<Roller>',
+        roller_persona_id: 1,
+        check_name: '<Check>',
+        difficulty_word: null,
+        rank_gap: null,
+        levels: [
+          {
+            success_level: -1,
+            name: 'Failure',
+            weight: 1000,
+            percent: 100,
+            can_kill: false,
+            outcomes: [],
+          },
+        ],
+        landed_level: -1,
+        landed_outcome_index: null,
+        revealed_label: null,
+        discovery: null,
+      })
+    );
+    mutateAsync.mockResolvedValue({
+      backend: 'registry',
+      deferred: false,
+      message: 'Failure.',
+      success: false,
+    });
+    const user = userEvent.setup();
+    renderCard();
+    await user.click(screen.getByRole('button', { name: /Test approach/ }));
+    await user.click(screen.getByRole('button', { name: 'Roll' }));
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalled());
+
+    expect(toastError).not.toHaveBeenCalled();
+    store.dispatch(setRouletteLanded(true));
+    expect(toastError).toHaveBeenCalledWith('Failure.', { className: 'whitespace-pre-line' });
+    store.dispatch(dismissRoulette());
+  });
+
   it('shows the terms result card in the confirm step', async () => {
     const user = userEvent.setup();
     renderCard();

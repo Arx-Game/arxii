@@ -95,7 +95,9 @@ function MenuEntries({
             })
               .then((result) => {
                 if (isDispatchFailure(result)) {
-                  toast.error(result.message ?? `Couldn't ${entry.label.toLowerCase()}.`);
+                  toastAfterWheel(() =>
+                    toast.error(result.message ?? `Couldn't ${entry.label.toLowerCase()}.`)
+                  );
                 } else if (!result.deferred) {
                   toastAfterWheel(() =>
                     toast.success(result.message ?? `${entry.label} complete.`)
@@ -223,7 +225,9 @@ export function TargetMenu({ partition, actorId, target, children }: TargetMenuP
             })
               .then((result) => {
                 if (isDispatchFailure(result))
-                  toast.error(result.message ?? `Couldn't ${authoredEntry.label.toLowerCase()}.`);
+                  toastAfterWheel(() =>
+                    toast.error(result.message ?? `Couldn't ${authoredEntry.label.toLowerCase()}.`)
+                  );
                 else if (!result.deferred)
                   toastAfterWheel(() =>
                     toast.success(result.message ?? `${authoredEntry.label} complete.`)
@@ -265,7 +269,9 @@ export function TargetMenu({ partition, actorId, target, children }: TargetMenuP
             })
               .then((result) => {
                 if (isDispatchFailure(result))
-                  toast.error(result.message ?? `Couldn't ${inputEntry.label.toLowerCase()}.`);
+                  toastAfterWheel(() =>
+                    toast.error(result.message ?? `Couldn't ${inputEntry.label.toLowerCase()}.`)
+                  );
                 else if (!result.deferred)
                   toastAfterWheel(() =>
                     toast.success(result.message ?? `${inputEntry.label} complete.`)
