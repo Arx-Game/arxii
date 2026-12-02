@@ -2017,7 +2017,7 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
         return get_drift_config().creation_points
 
     def get_age_min(self, obj: CharacterDraft) -> int:
-        """The general floor, raised by the career points the draft has spent (#5202)."""
+        # The general floor, raised by the career points the draft has spent (#5202).
         general = age_bounds(obj.selected_species, obj.selected_beginnings, get_ic_now()).minimum
         return max(general, career_minimum_age(obj))
 

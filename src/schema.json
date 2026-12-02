@@ -54458,6 +54458,9 @@ components:
         age_max:
           type: integer
           readOnly: true
+        career_points_unspent:
+          type: integer
+          readOnly: true
         ic_month_names:
           type: array
           items:
@@ -54529,6 +54532,7 @@ components:
       - age_min
       - build
       - bundled_distinctions
+      - career_points_unspent
       - cg_points_remaining
       - cg_points_spent
       - claimed_kin_pool

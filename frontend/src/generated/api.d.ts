@@ -32571,6 +32571,7 @@ export interface components {
       };
       readonly age_min: number;
       readonly age_max: number;
+      readonly career_points_unspent: number;
       readonly ic_month_names: string[];
       readonly bundled_distinctions: {
         [key: string]: unknown;
