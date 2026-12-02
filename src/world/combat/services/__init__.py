@@ -264,6 +264,7 @@ from world.combat.services.detonation import (
     DetonationResult,
     caught_by_detonation,
     detonate_volatile_object,
+    drop_unreachable_object_actions,
 )
 from world.combat.services.encounter.aftermath import (
     _apply_aftermath_rules,
@@ -823,6 +824,7 @@ __all__ = [
     "dispatch_interpose",
     "dispatch_succor",
     "drain_reactive_upkeep",
+    "drop_unreachable_object_actions",
     "effective_soak_from_armor",
     "effective_weapon_profile",
     "elevation_bonus",

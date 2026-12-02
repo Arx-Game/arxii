@@ -172,6 +172,7 @@ from commands.scene_checks import CmdCallCheck, CmdCheck  # #3295
 from commands.seance import CmdSeance
 from commands.select import CmdSelect
 from commands.servant import CmdServant  # #2989
+from commands.set_off import CmdSetOff  # #4154
 from commands.setsituation import CmdSetSituation
 from commands.setstage import CmdSetStage
 from commands.sheet_request import CmdSheetRequest  # #2628 — sheet-update requests.
@@ -613,6 +614,8 @@ class CharacterCmdSet(default_cmds.CharacterCmdSet):
             CmdStage,
             # #5018 - call up a gift's substance with no technique.
             CmdCallUp,
+            # #4154 - set off a volatile object (a pool of oil) as the round's action.
+            CmdSetOff,
             # #5125 - extract Primum from a lair or a slain creature (not field-food harvest).
             CmdExtract,
             CmdMarket,

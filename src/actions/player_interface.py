@@ -72,6 +72,7 @@ import dataclasses
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 from django.core.exceptions import ObjectDoesNotExist
+from django.db import transaction
 
 from actions.constants import ActionBackend, ActionCategory, TargetKind
 from actions.errors import ActionDispatchError
@@ -165,9 +166,12 @@ def dispatch_player_action(
     if ref.backend == ActionBackend.REGISTRY:
         return _dispatch_registry(character, ref, kwargs, ctx)
 
-    # WORLD_INTERACTION (#2503): bare-object affordance — mint + resolve immediately,
-    # no round-declaration gating (mirrors REGISTRY's always-immediate treatment).
+    # WORLD_INTERACTION (#2503): bare-object affordance — mint + resolve immediately.
+    # In a fight with the declaration window open it is the round's declared action
+    # instead (#4154): a combatant must not act outside the round.
     if ref.backend == ActionBackend.WORLD_INTERACTION:
+        if _is_open_combat_declaration(ctx):
+            return _declare_world_interaction(character, sheet, ref, ctx)  # type: ignore[arg-type] — a combat ctx exists only when a sheet resolved
         return _dispatch_world_interaction(character, ref, ctx)
 
     # SCENE_ADAPTIVE: anti-spam gated, then immediate or declaration-deferred.
@@ -424,16 +428,68 @@ def _dispatch_world_interaction(
     )
 
 
+def _is_open_combat_declaration(ctx: RoundContext | None) -> bool:
+    """True when *ctx* is a combat round whose declaration window is open."""
+    from world.combat.round_context import CombatRoundContext  # noqa: PLC0415
+
+    return isinstance(ctx, CombatRoundContext) and ctx.is_declaration_open
+
+
+def _declare_world_interaction(
+    character: ObjectDB,
+    sheet: CharacterSheet,
+    ref: ActionRef,
+    ctx: RoundContext,
+) -> DispatchResult:
+    """Declare a bare-object attempt as the character's action for the round (#4154).
+
+    Validates *ref* against current availability (the position gate included), then
+    gets or mints the challenge for the object: an active instance of the same template at
+    the same place and object is reused (a second setter joins the first's), otherwise
+    one is minted. The attempt is recorded as an ordinary challenge declaration, so the
+    round's post-pass rolls it in initiative order and revalidates it like any other.
+    Returns deferred: nothing happens until the round resolves.
+    """
+    # Deferred import: challenge_resolution imports actions.services; top-level would cycle.
+    from world.mechanics.challenge_resolution import instantiate_challenge  # noqa: PLC0415
+    from world.mechanics.models import ChallengeInstance  # noqa: PLC0415
+
+    avail = _find_available_action_for_world_interaction_ref(character, ref, allow_minted=True)
+    with transaction.atomic():
+        if avail.challenge_instance_id is None:
+            location = character.db_location
+            template = avail.resolved_default_template
+            target_object = avail.target_object
+            if location is None or template is None or target_object is None:
+                # Defensive: a bare-object AvailableAction always carries all three.
+                raise ActionDispatchError(ActionDispatchError.UNKNOWN_ACTION_REF)
+            instance = ChallengeInstance.objects.filter(
+                template=template, location=location, target_object=target_object, is_active=True
+            ).first() or instantiate_challenge(
+                template, location=location, target_object=target_object
+            )
+            avail = dataclasses.replace(
+                avail,
+                challenge_instance_id=instance.pk,
+                approach_id=avail.resolved_challenge_approach.pk,  # type: ignore[union-attr]
+                resolved_challenge_instance=instance,
+            )
+        ctx.record_declaration(sheet, _avail_to_player_action(avail), {})
+    return DispatchResult(backend=ActionBackend.WORLD_INTERACTION, deferred=True)
+
+
 def _find_available_action_for_world_interaction_ref(
-    character: ObjectDB, ref: ActionRef
+    character: ObjectDB, ref: ActionRef, *, allow_minted: bool = False
 ) -> AvailableAction:
     """Find the synthesized bare-object ``AvailableAction`` matching *ref* (#2503).
 
-    Recomputes ``get_available_actions`` fresh (no caching) and matches on
+    Recomputes the character's reachable actions fresh (no caching) and matches on
     ``(application_id, target_object_id)`` — the two ids stable before any
     ``ChallengeInstance`` exists. Only matches synthesized entries
     (``challenge_instance_id is None``); an authored CHALLENGE action can never
-    satisfy a WORLD_INTERACTION ref.
+    satisfy a WORLD_INTERACTION ref, unless ``allow_minted`` is set (#4154): a
+    declaration in a fight also matches the challenge an earlier attempt minted for the
+    same application and object, so a second setter holding the same ref still finds it.
 
     Raises:
         ActionDispatchError: With ``UNKNOWN_ACTION_REF`` if no match found.
@@ -442,17 +498,43 @@ def _find_available_action_for_world_interaction_ref(
     if location is None:
         raise ActionDispatchError(ActionDispatchError.UNKNOWN_ACTION_REF)
 
-    available = get_available_actions(character, location)
-    for avail in available:
-        if (
-            avail.challenge_instance_id is None
-            and avail.target_object is not None
-            and avail.application_id == ref.application_id
-            and avail.target_object.pk == ref.target_object_id
-        ):
+    for avail in _reachable_available_actions(character, location):
+        if avail.application_id != ref.application_id:
+            continue
+        if avail.challenge_instance_id is None:
+            target = avail.target_object
+        elif allow_minted and avail.resolved_challenge_instance is not None:
+            target = avail.resolved_challenge_instance.target_object
+        else:
+            continue
+        if target is not None and target.pk == ref.target_object_id:
             return avail
 
     raise ActionDispatchError(ActionDispatchError.UNKNOWN_ACTION_REF)
+
+
+def _reachable_available_actions(
+    character: ObjectDB,
+    location: ObjectDB,  # noqa: OBJECTDB_PARAM - a room, whatever its typeclass
+) -> list[AvailableAction]:
+    """``get_available_actions`` minus the object actions out of reach in a fight (#4154).
+
+    In a fight a character can only set something off (or use anything the bare-object
+    path offers) from the object's spot or one step away. Every read of availability a
+    player acts on goes through here: the action list and the dispatch checks, so a forged
+    ref for an object across the room is refused like one that was never offered.
+    """
+    available = get_available_actions(character, location)
+    sheet = _get_character_sheet(character)
+    if sheet is None or not available:
+        return available
+    from world.combat.round_context import resolve_combat_round_context  # noqa: PLC0415
+    from world.combat.services import drop_unreachable_object_actions  # noqa: PLC0415
+
+    combat_ctx = resolve_combat_round_context(sheet)
+    if combat_ctx is None:
+        return available
+    return drop_unreachable_object_actions(combat_ctx.participant, available)
 
 
 def _tick_scene_round_if_active(ctx: RoundContext | None) -> None:
@@ -574,7 +656,7 @@ def _challenge_actions(character: ObjectDB) -> list[PlayerAction]:
     if location is None:
         return []
 
-    available = get_available_actions(character, location)
+    available = _reachable_available_actions(character, location)
     result: list[PlayerAction] = []
 
     for avail in available:
@@ -1165,7 +1247,7 @@ def _find_available_action_for_ref(character: ObjectDB, ref: ActionRef) -> Avail
     if location is None:
         raise ActionDispatchError(ActionDispatchError.UNKNOWN_ACTION_REF)
 
-    available = get_available_actions(character, location)
+    available = _reachable_available_actions(character, location)
     for avail in available:
         if (
             avail.challenge_instance_id == ref.challenge_instance_id

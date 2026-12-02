@@ -807,6 +807,8 @@ def resolve_challenge_declarations(
     requests: list[ChallengeResolutionRequest],
     *,
     broadcast: Callable[[str], None],
+    after_each: Callable[[ChallengeResolutionRequest, ChallengeResolutionResult], None]
+    | None = None,
 ) -> list[ChallengeResolutionResult]:
     """Resolve a PRE-ORDERED list of declared challenge actions.
 
@@ -815,6 +817,8 @@ def resolve_challenge_declarations(
     1. Re-validate eligibility via ``get_available_actions`` — skip+log if no match.
     2. Call ``resolve_challenge``; skip if outcome is None.
     3. Render + broadcast the OUTCOME narration line when ``outcome.check_result`` is set.
+    4. Call ``after_each(request, outcome)`` when given, before the next request is
+       re-validated, so what one declaration changes (a spent object) is seen by the next.
 
     The caller is responsible for:
     - Ordering ``requests`` (initiative order, resolution_order, etc.).
@@ -868,6 +872,8 @@ def resolve_challenge_declarations(
                 success_level=outcome.check_result.success_level,
             )
             broadcast(narration)
+        if after_each is not None:
+            after_each(req, outcome)
     return outcomes
 
 

@@ -28,8 +28,10 @@ if TYPE_CHECKING:
 
     from world.areas.positioning.models import Position
     from world.checks.models import Consequence
+    from world.combat.models import CombatParticipant
     from world.conditions.models import DamageType
     from world.mechanics.models import ObjectProperty
+    from world.mechanics.types import AvailableAction
     from world.traits.models import CheckOutcome
 
 
@@ -62,6 +64,51 @@ def caught_by_detonation(encounter: CombatEncounter, position: Position) -> list
         ).select_related("objectdb")
         if opp.objectdb_id is not None and opp.objectdb_id in occupant_ids
     ]
+
+
+def drop_unreachable_object_actions(
+    participant: CombatParticipant, available: list[AvailableAction]
+) -> list[AvailableAction]:
+    """Keep only the object actions *participant* can reach from where they stand.
+
+    In a fight a bare-object action (one with no authored challenge yet) and any action
+    aimed at a volatile object needs the character at the object's spot or one step away
+    (``position_reachable`` with ADJACENT). Actions on an authored challenge at a
+    non-volatile object, and actions whose object or actor has no spot, are left alone.
+    A challenge minted for a volatile object counts too, so one a nearby ally's attempt
+    created cannot be set off from across the room.
+    """
+    from world.areas.positioning.services import position_reachable  # noqa: PLC0415
+    from world.magic.constants import TechniqueReach  # noqa: PLC0415
+    from world.mechanics.models import ObjectProperty  # noqa: PLC0415
+
+    origin = position_of(participant.character_sheet.character)
+    if origin is None:
+        return available
+
+    targets = [_object_action_target(action) for action in available]
+    volatile_ids = set(
+        ObjectProperty.objects.filter(
+            object_id__in={obj.pk for obj in targets if obj is not None},
+            property__detonation__isnull=False,
+        ).values_list("object_id", flat=True)
+    )
+    reachable: list[AvailableAction] = []
+    for action, obj in zip(available, targets, strict=True):
+        if obj is not None and (action.challenge_instance_id is None or obj.pk in volatile_ids):
+            spot = position_of(obj)
+            if spot is not None and not position_reachable(origin, spot, TechniqueReach.ADJACENT):
+                continue
+        reachable.append(action)
+    return reachable
+
+
+def _object_action_target(action: AvailableAction) -> ObjectDB | None:  # noqa: OBJECTDB_PARAM
+    """The object an availability entry is aimed at: a bare target, or its challenge's."""
+    if action.target_object is not None:
+        return action.target_object
+    instance = action.resolved_challenge_instance
+    return instance.target_object if instance is not None else None
 
 
 def _damage_effects(consequences: list[Consequence]) -> list[tuple[int, DamageType | None]]:
