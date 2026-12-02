@@ -9488,7 +9488,7 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   GMs and staff (a bystander gets only `id` and `narration`, and no beat at all when the
   narration is empty), the round log (the cause line over the roll caption, which reads
   `Composure check vs taunt potency 60 · Failure · Intensity +2 · control -1 · Goaded`,
-  with "bond difficulty" and "(scaled by the wound)" for a hurt ally, and
+  with "bond difficulty" and "(the wound scaled it)" for a hurt ally, and
   `· surge +N` after the intensity when a rallier's surge intensity added N), an ally taunt in the
   Combatants row menu and a "Taunting <name>" badge in Your Turn. On a player character a compulsion such as Goaded is a
   debuff `ConditionTemplate` a band applies (owner call 2026-10-27), never a declaration
@@ -9550,7 +9550,7 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   via `world.relationships.services.bond_depths`) wins, ties to the lowest participant pk.
   `try_steady` pays `steady_anima_cost` (no reaction: the Rally is her action) and rerolls,
   returning `SteadyResult` (with the `bonus` the reroll carried and the `anima_paid` the pool
-  actually lost, which the round line names: "Tomas's rally steadies Mira (+6). <check> vs 36:
+  actually lost, which the round line names: "Tomas steadies Mira. <check> vs 36:
   Success. Tomas spends 4 anima."). A strained result tells its cost from
   the band after the roll line ("Berserk drags at Mira: -4 to this action, Control -2."); the
   action penalty is named and applied only for declarations whose roll takes it

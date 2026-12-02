@@ -745,7 +745,7 @@ class AnAllyBeingWounded(_SurgeField):
         # Sixty of a hundred health is 60 percent of the Success band's 15.
         self.assertEqual(self.intensity(self.mira), 9)
         self.assertTold(self.mira, "[Composure")
-        self.assertTold(self.mira, "· Success · Intensity +9 (scaled by the wound)")
+        self.assertTold(self.mira, "· Success · Intensity +9 (the wound scaled it)")
         record = self.records(SurgeTriggerKind.ALLY_HURT).get()
         self.assertEqual(record.participant, self.mira_seat)
         self.assertEqual(record.subject_sheet, self.tomas.sheet_data)

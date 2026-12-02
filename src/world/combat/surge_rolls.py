@@ -188,7 +188,7 @@ def roll_line(  # noqa: PLR0913 - the line is built from each part of the roll
     The head is the check's name with the difficulty word and rank gap of its chart, or the
     name alone when there is no word (#5373). Parts are joined with " · ". Control appears
     only when it changed, the condition name last and only when it applied, and a hurt
-    ally's intensity says it was scaled by the wound. ``vow_scaling`` is the intensity the
+    ally's intensity says the wound scaled it. ``vow_scaling`` is the intensity the
     rallier's Rally surge intensity added above 100% (the maneuver effect catalog, #4783;
     any modifier source, not only a vow), shown right after the intensity as ``surge +N``
     when it is above 0.
@@ -198,7 +198,7 @@ def roll_line(  # noqa: PLR0913 - the line is built from each part of the roll
     word = difficulty_word(rank_gap) if rank_gap is not None else None
     intensity = f"Intensity +{amount}"
     if trigger_kind == SurgeTriggerKind.ALLY_HURT:
-        intensity += " (scaled by the wound)"
+        intensity += " (the wound scaled it)"
     parts = [check_head(check_type.public_name, word, rank_gap), outcome.name, intensity]
     if vow_scaling > 0:
         parts.append(f"surge +{vow_scaling}")

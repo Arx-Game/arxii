@@ -526,16 +526,13 @@ def _resist(
 def _steady_line(steady: SteadyResult, *, name: str) -> str:
     """The steady round line, from what the rally's steadying did: bonus, roll, anima paid.
 
-    "Tomas's rally steadies Mira (+6). [Resist compulsion · Hard (-1)] Mira: Success. Tomas
+    "Tomas steadies Mira. [Resist compulsion · Hard (-1)] Mira: Success. Tomas
     spends 4 anima." With nothing paid the spend is left out.
     """
     from world.checks.text import result_text  # noqa: PLC0415
 
     steadier = _name(steady.steadier)
-    line = (
-        f"{steadier}'s rally steadies {name} ({steady.bonus:+d}). "
-        f"{result_text(steady.check_result, who=name)}"
-    )
+    line = f"{steadier} steadies {name}. {result_text(steady.check_result, who=name)}"
     if steady.anima_paid:
         return f"{line} {steadier} spends {steady.anima_paid} anima."
     return line

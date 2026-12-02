@@ -1468,7 +1468,7 @@ class AnAllyWhoSteadies(_SteadyingAllies):
         # L2 and ruling 34: the steady line names the bonus the second roll carried, its
         # check and outcome, and the anima Brann's pool actually lost. The Rally is Brann's
         # action for the round, so no reaction is spent (#5354).
-        self.assertRoomRow("Brann's rally steadies Mira (+4). [Resist compulsion")
+        self.assertRoomRow("Brann steadies Mira. [Resist compulsion")
         self.assertRoomRow("] Mira: Success. Brann spends 3 anima.")
         self.assertNoRoomRow("Berserk wins out")
         self.assertEqual(self.anima(brann), 20 - STEADY_ANIMA)
@@ -1502,7 +1502,7 @@ class AnAllyWhoSteadies(_SteadyingAllies):
         bonus = calls[1][1]["extra_modifiers"] - calls[0][1]["extra_modifiers"]
         self.assertEqual(bonus, 4 + STEADY_PER_DEPTH * 10)
         self.assertEqual([_difficulty_of(call) for call in calls], [44, 44])
-        self.assertRoomRow("Brann's rally steadies Mira (+24). [Resist compulsion")
+        self.assertRoomRow("Brann steadies Mira. [Resist compulsion")
         self.assertRoomRow("] Mira: Success.")
         self.assertEqual(self.anima(brann), 20 - STEADY_ANIMA)
         self.assertEqual(self.anima(cade), 20)
@@ -1516,7 +1516,7 @@ class AnAllyWhoSteadies(_SteadyingAllies):
 
         self.resolve_with_rolls(self.failure, self.success)
 
-        self.assertRoomRow("Brann's rally steadies Mira (+4).")
+        self.assertRoomRow("Brann steadies Mira.")
         self.assertEqual(self.anima(cade), 20)
 
     def test_a_compelled_ally_cannot_steady(self) -> None:

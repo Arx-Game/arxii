@@ -339,13 +339,13 @@ def dodge_label(dodge: Dodge) -> str:
         parts = [f"strength {use.strength}", f"{use.anima_paid} anima"]
         if use.soulfray_added:
             parts.append(f"Soulfray +{use.soulfray_added}")
-        return f"Dodge ({dodge.source.name}: {', '.join(parts)})"
+        return f"Dodge ({dodge.source.name}: {' · '.join(parts)})"
     if use is None or use.technique is None:
         return f"Dodge ({dodge.source.name})" if dodge.source.name else "Dodge"
     parts = [f"strength {use.strength}", f"{use.anima_paid} anima"]
     if use.soulfray_added:
         parts.append(f"Soulfray +{use.soulfray_added}")
-    return f"Dodge ({dodge.source.name}: {', '.join(parts)})"
+    return f"Dodge ({dodge.source.name}: {' · '.join(parts)})"
 
 
 def land_dodge(participant: CombatParticipant, dodge: Dodge, success_level: int) -> bool:

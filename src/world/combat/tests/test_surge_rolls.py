@@ -377,7 +377,7 @@ class RollLineFormatTests(SurgeRollTestCase):
     def test_a_hurt_ally_surge_names_the_bond_difficulty_and_the_wound_scaling(self) -> None:
         self.assertEqual(
             self._line(trigger_kind=SurgeTriggerKind.ALLY_HURT, outcome=self.success),
-            "[Surge Composure] · Surge Success · Intensity +2 (scaled by the wound)",
+            "[Surge Composure] · Surge Success · Intensity +2 (the wound scaled it)",
         )
 
     def test_a_rally_roll_line_opens_with_the_check_head(self) -> None:
