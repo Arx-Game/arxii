@@ -8,10 +8,13 @@ import { test, expect, type Page } from '@playwright/test';
  * run on its database: `just shot --spec e2e/evidence/soulfray-shortfall-5397.spec.ts`.
  *
  * Expected, written from the issue before running: Vesper Shade has 3 anima and Veil of Dusk
- * costs 4, so the cast takes her 1 anima below zero. Picking Veil of Dusk shows one gate that
- * reads "This costs 1 more anima than you have, so it will leave you in Fraying." The Cast
- * button is disabled until she ticks the box beside it, and ticking enables it. The spec does
- * not cast, so it can run again on the same database.
+ * has intensity 20 and no control, so its real cost is far above 3. The card shows the cost
+ * capped at her anima ("Cost: 3 anima"). Picking Veil of Dusk shows one gate that reads "This
+ * costs N more anima than you have, so it will leave you in Fraying." with N above 0. The
+ * exact N comes from the server's cost rules, which the unit and journey tests work by hand;
+ * this spec checks the sentence, its stage name and the gate's behaviour. The Cast button is
+ * disabled until she ticks the box beside it, and ticking enables it. The spec does not cast,
+ * so it can run again on the same database.
  */
 
 const SCENE_NAME = 'Shadows in the Hall';
@@ -61,11 +64,14 @@ for (const theme of ['light', 'dark'] as const) {
 
     const gate = page.getByTestId('cast-shortfall-gate');
     await expect(gate).toBeVisible({ timeout: 15000 });
+    await gate.scrollIntoViewIfNeeded();
+    await expect(page.getByText('Cost: 3 anima')).toBeVisible();
     await expect(gate).toContainText(
-      'This costs 1 more anima than you have, so it will leave you in Fraying.'
+      /This costs [1-9]\d* more anima than you have, so it will leave you in Fraying\./
     );
 
     const cast = page.getByRole('button', { name: new RegExp(`^Cast ${TECHNIQUE}`) });
+    await cast.scrollIntoViewIfNeeded();
     await expect(cast).toBeDisabled();
     await page.screenshot({ path: testInfo.outputPath(`card-waiting-${theme}.png`) });
 

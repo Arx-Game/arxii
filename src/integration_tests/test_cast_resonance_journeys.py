@@ -785,7 +785,9 @@ class ACastPastHerAnimaIsWarnedAhead(_AYsmayWithATwoResonanceGift):
         self.ysmay = self.caster("Ysmay", primal="80", abyssal="20")
         sheet = self.ysmay.sheet_data
         grant_technique(sheet.primary_persona, self.flame)
-        CharacterAnima.objects.filter(character=sheet).update(current=3)
+        anima = CharacterAnima.objects.get(character=sheet)
+        anima.current = 3
+        anima.save(update_fields=["current"])
         template = SoulfrayTemplateFactory(has_progression=True)
         ensure_soulfray_config()
         ConditionStageFactory(
