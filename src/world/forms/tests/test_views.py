@@ -7,7 +7,7 @@ actions, so these tests prove the HTTP thin layer is wired correctly.
 
 from __future__ import annotations
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from rest_framework.test import APIRequestFactory, force_authenticate
 
 from evennia_extensions.factories import AccountFactory, CharacterFactory
@@ -21,11 +21,12 @@ from world.forms.factories import (
     CharacterFormStateFactory,
 )
 from world.forms.models import ActiveAlternateSelf, FormType
-from world.forms.views import AlternateSelfViewSet
+from world.forms.views import AlternateSelfViewSet, CharacterFormViewSet
 from world.mechanics.factories import ModifierCategoryFactory, ModifierSourceFactory
 from world.mechanics.models import CharacterModifier, ModifierTarget
 from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 from world.roster.services.selection import set_selected_entry
+from world.stories.tests.played_by import play_as
 
 
 def _sheet():
@@ -58,6 +59,29 @@ def _grant_at_will_shifting(sheet):
         source=source,
         value=1,
     )
+
+
+class CharacterFormListEndpointTests(TestCase):
+    @tag("regression")
+    def test_list_shows_selected_characters_forms_while_logged_out(self):
+        """Regression for #5288. The list shows the forms of the character the account has
+        selected with nobody logged in as her, and not those of another character the same
+        account plays."""
+        _, selected_sheet = _sheet()
+        _, other_sheet = _sheet()
+        account = AccountFactory()
+        play_as(account, other_sheet)
+        play_as(account, selected_sheet, select=True)
+        self.assertIsNone(selected_sheet.character.db_account)
+        mine = CharacterFormFactory(character=selected_sheet, name="Mine")
+        CharacterFormFactory(character=other_sheet, name="Other")
+        request = APIRequestFactory().get("/api/forms/character-forms/")
+        force_authenticate(request, user=account)
+
+        resp = CharacterFormViewSet.as_view({"get": "list"})(request)
+
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual([row["id"] for row in resp.data], [mine.pk])
 
 
 class AlternateSelfListEndpointTests(TestCase):

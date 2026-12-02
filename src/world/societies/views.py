@@ -68,15 +68,15 @@ def _active_persona_for_request(request):
     per-file helper is the established pattern here, see e.g. `_actor_persona`
     duplicated across `actions/definitions/*.py`).
     """
-    from world.roster.models import RosterEntry  # noqa: PLC0415
+    from world.roster.services.selection import selected_character  # noqa: PLC0415
     from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
     if not request.user.is_authenticated:
         return None
-    entry = RosterEntry.objects.for_account(request.user).first()
-    if entry is None:
+    character = selected_character(request.user)
+    if character is None:
         return None
-    return active_persona_for_sheet(entry.character_sheet)
+    return active_persona_for_sheet(character.sheet_data)
 
 
 class SocietiesPagination(PageNumberPagination):

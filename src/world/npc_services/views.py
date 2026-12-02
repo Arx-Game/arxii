@@ -84,6 +84,7 @@ from world.npc_services.services import (
     serialize_npc_session_state,
 )
 from world.roster.permissions import IsGMOrGuide
+from world.roster.services.selection import selected_character
 from world.scenes.models import Persona
 
 # Key under which the in-flight interaction state lives in request.session.
@@ -522,7 +523,12 @@ class RecordedProfileViewSet(viewsets.ReadOnlyModelViewSet):
         user = self.request.user
         if user.is_staff:
             return qs
-        return qs.filter(persona__character_sheet__character__db_account=user)
+        # The selected character's profiles (#5288: db_account is empty for a character
+        # nobody is logged in as)
+        character = selected_character(user)
+        if character is None:
+            return qs.none()
+        return qs.filter(persona__character_sheet_id=character.pk)
 
     @extend_schema(
         request=RecordedProfileCompleteSerializer,

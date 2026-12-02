@@ -22,6 +22,7 @@ from world.checks.serializers import (
 )
 from world.gm.permissions import IsGMOrStaff
 from world.mechanics.models import ApproachConsequence, ChallengeTemplateConsequence
+from world.roster.services.selection import selected_character
 from world.stories.pagination import StandardResultsSetPagination
 
 if TYPE_CHECKING:
@@ -233,17 +234,20 @@ class ConsequenceOutcomeViewSet(ReadOnlyModelViewSet):
         if user.is_staff:
             return qs
         # Scope to outcomes for:
-        # 1. The requesting user's own characters
-        #    (chain: CharacterSheet.character (ObjectDB) → db_account == user).
+        # 1. The character the user has selected (#5288: read through the selection, not
+        #    db_account, which is empty for a character nobody is logged in as).
         # 2. Any outcome anchored to a combat interaction in a scene the user
         #    participated in (combat_interaction.scene.participations.account == user).
         # 3. Any outcome anchored to a challenge record whose situation instance
         #    is linked to a scene the user participated in.
-        return qs.filter(
-            Q(character__character__db_account=user)
-            | Q(combat_interaction__scene__participations__account=user)
+        scene_scope = (
+            Q(combat_interaction__scene__participations__account=user)
             | Q(action_interaction__scene__participations__account=user)
             | Q(
                 challenge_record__challenge_instance__situation_instance__scene__participations__account=user
             )
-        ).distinct()
+        )
+        character = selected_character(user)
+        if character is not None:
+            scene_scope |= Q(character_id=character.pk)
+        return qs.filter(scene_scope).distinct()

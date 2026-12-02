@@ -34,6 +34,7 @@ from world.forms.serializers import (
     ShiftFormRequestSerializer,
 )
 from world.forms.services import get_apparent_form, get_cg_builds, get_cg_height_bands
+from world.roster.services.selection import selected_character
 from world.scenes.serializers import FacePortraitBodySerializer
 
 
@@ -56,12 +57,16 @@ class CharacterFormViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
-        """Filter to forms belonging to the user's characters."""
+        """Filter to forms belonging to the user's selected character."""
         if not self.request.user.is_authenticated:
             return CharacterForm.objects.none()
-        # Get characters owned by this account
+        # The selected character's forms (#5288: db_account is empty for a character
+        # nobody is logged in as)
+        character = selected_character(self.request.user)
+        if character is None:
+            return CharacterForm.objects.none()
         return (
-            CharacterForm.objects.filter(character__db_account=self.request.user)
+            CharacterForm.objects.filter(character_id=character.pk)
             .select_related("character")
             .prefetch_related(
                 Prefetch(

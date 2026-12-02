@@ -2,7 +2,7 @@
 Tests for Random Scene service functions.
 """
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from django.utils import timezone
 
 from evennia_extensions.factories import AccountFactory
@@ -18,8 +18,10 @@ from world.progression.services.random_scene import (
 from world.progression.types import ProgressionError
 from world.relationships.factories import CharacterRelationshipFactory
 from world.roster.factories import RosterTenureFactory
+from world.roster.services.selection import set_selected_entry
 from world.scenes.factories import InteractionFactory, SceneFactory
 from world.scenes.models import Interaction, SceneParticipation
+from world.stories.tests.played_by import play_as
 
 
 def _make_active_character(account=None):
@@ -226,13 +228,34 @@ class ClaimRandomSceneTest(TestCase):
     def setUpTestData(cls) -> None:
         cls.game_week = get_current_game_week()
         cls.account = AccountFactory(username="rs_claim_acct")
-        cls.own_persona, cls.own_entry, _ = _make_active_character(cls.account)
+        cls.own_persona, cls.own_entry, own_tenure = _make_active_character(cls.account)
+        set_selected_entry(own_tenure.player_data, cls.own_entry)
         cls.target_persona, cls.target_entry, cls.target_tenure = _make_active_character()
         cls.target_account = cls.target_tenure.player_data.account
 
     def setUp(self) -> None:
         RandomSceneTarget.flush_instance_cache()
         RandomSceneCompletion.flush_instance_cache()
+
+    @tag("regression")
+    def test_claim_credits_the_selected_character_not_the_first_one(self) -> None:
+        """Regression for #5288. With no entry passed, the claim credits the character the
+        account has selected, not the first character the account plays."""
+        from world.progression.models import XPTransaction
+
+        selected_entry = play_as(self.account, CharacterSheetFactory(), select=True)
+        target = RandomSceneTarget.objects.create(
+            account=self.account,
+            target_persona=self.target_persona,
+            game_week=self.game_week,
+            slot_number=1,
+        )
+        self._create_shared_scene()
+
+        claim_random_scene(self.account, target.pk)
+
+        claimer_xp = XPTransaction.objects.filter(account=self.account).order_by("-id").first()
+        self.assertEqual(claimer_xp.character, selected_entry.character_sheet)
 
     def _create_shared_scene(self) -> None:
         """Helper to create a shared scene for validation."""

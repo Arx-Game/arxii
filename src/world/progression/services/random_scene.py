@@ -22,6 +22,7 @@ from world.progression.types import ProgressionError, ProgressionReason
 from world.relationships.models import CharacterRelationship
 from world.roster.models import RosterEntry
 from world.roster.selectors import get_account_for_character
+from world.roster.services.selection import selected_character
 from world.scenes.constants import PersonaType
 from world.scenes.models import Interaction, Persona, SceneParticipation
 
@@ -300,7 +301,7 @@ def claim_random_scene(
         account: The claimer's account.
         target_id: The RandomSceneTarget PK.
         claimer_entry: The RosterEntry the claimer is playing as. If None,
-            uses the account's first active entry.
+            uses the account's selected character.
 
     Returns:
         The updated RandomSceneTarget.
@@ -323,9 +324,11 @@ def claim_random_scene(
         if not validate_random_scene_claim(account, target.target_persona, target.game_week):
             raise ProgressionError(ProgressionError.RS_NO_EVIDENCE)
 
-        # Resolve claimer entry if not provided
+        # Resolve claimer entry if not provided: the character the account has selected
         if claimer_entry is None:
-            claimer_entry = RosterEntry.objects.for_account(account).first()
+            selected = selected_character(account)
+            if selected is not None:
+                claimer_entry = selected.sheet_data.roster_entry_or_none
         if claimer_entry is None:
             raise ProgressionError(ProgressionError.RS_NOT_FOUND)
 

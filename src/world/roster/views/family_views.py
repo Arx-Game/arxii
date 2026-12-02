@@ -51,9 +51,12 @@ def _viewer_entry(request: Request) -> object:
     their RosterEntry; no character yet (mid-CG) → None (public record only)."""
     if request.user.is_staff:
         return OMNISCIENT
-    from world.roster.models import RosterEntry  # noqa: PLC0415
+    from world.roster.services.selection import selected_character  # noqa: PLC0415
 
-    return RosterEntry.objects.for_account(cast(AccountDB, request.user)).first()
+    character = selected_character(cast(AccountDB, request.user))
+    if character is None:
+        return None
+    return character.sheet_data.roster_entry_or_none
 
 
 def _inherited_by_family(families: list[Family]) -> dict[int, dict]:
