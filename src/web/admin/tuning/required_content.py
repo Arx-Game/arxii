@@ -488,6 +488,107 @@ def _probe_pool_lane_baselines() -> ProbeResult:
     )
 
 
+def _probe_perk_points_lane() -> ProbeResult:
+    """Some row of the thread perk points lane gives a thread points (#4458).
+
+    Consumer: ``world/magic/services/perks.py`` ``_earned()``. A thread earns the
+    ``baseline`` of the highest row at or below its level and nothing below the lowest row,
+    so a lane with no row, or only rows of 0, gives no thread any point and no player can
+    buy a perk. Counts exactly the rows ``_earned`` can turn into points: the lane's rows
+    with a baseline above 0.
+    """
+    from web.admin.authoring.links import admin_changelist_url  # noqa: PLC0415
+    from world.checks.constants import ModifierLane  # noqa: PLC0415
+    from world.checks.modifier_models import ModifierLevelBaseline  # noqa: PLC0415
+
+    if ModifierLevelBaseline.objects.filter(
+        lane=ModifierLane.THREAD_PERK_POINTS, baseline__gt=0
+    ).exists():
+        return ProbeResult(present=True)
+    base = admin_changelist_url("ModifierLevelBaseline")
+    link = f"{base}?lane__exact={ModifierLane.THREAD_PERK_POINTS}" if base else None
+    return ProbeResult(
+        present=False,
+        missing=("Thread perk points",),
+        detail="No row of the thread perk points lane gives a thread any points.",
+        admin_url=link,
+    )
+
+
+def _probe_perks_that_do_nothing() -> ProbeResult:
+    """A thread perk nothing in play reads: each one is listed with its edit page (#4458).
+
+    A perk does something when any of these holds, and each is counted only where the game
+    reads it:
+
+    * a vow row names it (``VowAddedEffect``, ``VowStatScaling`` or ``VowSituationalPerk``,
+      by ``focus_pick``; ``holder_has_pick`` applies them to any holder of the perk);
+    * its condition has a mechanic ``inspect_condition_template`` recognises (a modifier,
+      capability, resistance, damage, check or resonance effect, a stage, a trigger and so
+      on), which ``sync_thread_perks`` puts on the holder while the perk is active;
+    * it carries a cast payload (a non-zero intensity change, a cast line, a damage profile
+      or an applied condition), counted only for a perk that can sit on a technique thread
+      (a perk with no thread kind, or the technique kind), since a cast payload is read for
+      technique threads alone (``perk_casts._active_holdings``).
+
+    A condition with no recognised mechanic does not count. The prefetches and the vow
+    checks are a fixed number of queries however many perks there are.
+    """
+    from django.db.models import Exists, OuterRef, Q  # noqa: PLC0415
+    from django.urls import reverse  # noqa: PLC0415
+
+    from world.conditions.inspection import (  # noqa: PLC0415
+        condition_template_prefetches,
+        inspect_condition_template,
+    )
+    from world.covenants.models import (  # noqa: PLC0415
+        VowAddedEffect,
+        VowSituationalPerk,
+        VowStatScaling,
+    )
+    from world.magic.constants import TargetKind  # noqa: PLC0415
+    from world.magic.models.perks import (  # noqa: PLC0415
+        ThreadPerk,
+        ThreadPerkAppliedCondition,
+        ThreadPerkDamageProfile,
+    )
+
+    def names_it(model: type) -> Exists:
+        return Exists(model.objects.filter(focus_pick=OuterRef("pk")))
+
+    def on_perk(model: type) -> Exists:
+        return Exists(model.objects.filter(perk=OuterRef("pk")))
+
+    reaches_a_cast = Q(target_kind__isnull=True) | Q(target_kind=TargetKind.TECHNIQUE)
+    has_cast_payload = (
+        ~Q(flat_intensity_delta=0)
+        | ~Q(narrative_snippet="")
+        | Q(on_perk(ThreadPerkDamageProfile))
+        | Q(on_perk(ThreadPerkAppliedCondition))
+    )
+    candidates = (
+        ThreadPerk.objects.filter(
+            ~names_it(VowAddedEffect), ~names_it(VowStatScaling), ~names_it(VowSituationalPerk)
+        )
+        .exclude(reaches_a_cast & has_cast_payload)
+        .select_related("condition_template")
+        .prefetch_related(*condition_template_prefetches(prefix="condition_template__"))
+        .order_by("name")
+    )
+    rows = tuple(
+        FlaggedRow(text=perk.name, url=reverse("admin:arxii_threadperk_change", args=[perk.pk]))
+        for perk in candidates
+        if perk.condition_template is None
+        or not inspect_condition_template(perk.condition_template).channels
+    )
+    if not rows:
+        return ProbeResult(present=True)
+    detail = f"{len(rows)} thread perk(s) do nothing: a player who buys one gains nothing."
+    return ProbeResult(
+        present=False, missing=tuple(row.text for row in rows), detail=detail, flagged=rows
+    )
+
+
 def _technique_gap_link(gap: str) -> str | None:
     """The Technique changelist filtered to one authoring gap (#4545).
 
@@ -6894,6 +6995,33 @@ def _declarations() -> tuple[ContentDependency, ...]:
                 filters=(("creation_point_cost__isnull", False),),
                 absent_detail="No thread perk carries a creation_point_cost.",
             ),
+        ),
+        ContentDependency(
+            key="thread-perk-points",
+            label="Thread perk points per level",
+            tier=DependencyTier.REQUIRED,
+            consumer=(
+                "world/magic/services/perks.py _earned(), perk_points() and buy_thread_perk()"
+            ),
+            consequence=("No thread earns perk points, so a player cannot buy any thread perk."),
+            probe=CustomProbe(fn=_probe_perk_points_lane),
+            admin_model="ModifierLevelBaseline",
+        ),
+        ContentDependency(
+            key="thread-perks-that-do-nothing",
+            label="Thread perks that do nothing",
+            tier=DependencyTier.TUNING,
+            consumer=(
+                "world/magic/services/perks.py sync_thread_perks(); "
+                "world/magic/services/perk_casts.py; "
+                "world/covenants/focus_picks.py holder_has_pick()"
+            ),
+            consequence=(
+                "A player can buy this perk and gains nothing from it: no condition with an "
+                "effect, vow row or cast payload reaches her."
+            ),
+            probe=CustomProbe(fn=_probe_perks_that_do_nothing),
+            admin_model="ThreadPerk",
         ),
         ContentDependency(
             key="creation-forms",

@@ -169,7 +169,7 @@ part of.
 `templates/admin/index.html` draws it as the first app group, above Recent: Vow pages (a
 `RowPicker` select of every vow and an Open button, GET to `admin_vow_builder_pick`,
 superusers only, #4880), Covenant roles,
-Vow focus picks, Vow added effects, Vow situational perks, Combat styles, Conditions and
+Vow perks, Thread perks, Vow added effects, Vow situational perks, Combat styles, Conditions and
 Properties (each with its row count), the perk refund cost (the `ThreadPerkConfig`
 singleton's change page, or its list with the default before the row exists; a GET never
 creates it), and Missing combat content (`admin_combat_content`, superusers only, its note
@@ -949,6 +949,17 @@ forms, `base_site.html`, a page-owned `extrastyle` link to `forms.css`.
   row with a blank `entry_line`/`name` as missing too - the standard lines
   are shared by every Beginning, so a gap here is silent everywhere, not
   just on one Beginning's slate page.
+- **Thread perk rows (#4458)** - two Required content rows in `required_content.py`.
+  `thread-perk-points` (`REQUIRED`, `_probe_perk_points_lane`) is missing when no row of
+  `ModifierLane.THREAD_PERK_POINTS` has a baseline above 0, the rows `perks._earned` can turn into
+  points; it links the lane's rows. `thread-perks-that-do-nothing` (`TUNING`,
+  `_probe_perks_that_do_nothing`) lists each `ThreadPerk` that no vow row names (`VowAddedEffect`,
+  `VowStatScaling` or `VowSituationalPerk` by `focus_pick`), whose condition has no mechanic
+  `inspect_condition_template` recognises (or has none), and that has no cast payload (non-zero
+  `flat_intensity_delta`, a `narrative_snippet`, a damage profile or an applied condition). The cast
+  payload counts only for a perk with no thread kind or the technique kind, because only a technique
+  thread reads it (`perk_casts._active_holdings`). A fixed number of queries however many perks
+  (the condition prefetches). Tests: `ThreadPerkProbeTests` in `tests/test_required_content.py`.
 - **Magical training points (slice 2 of #4659; replaced the #4457 Magic skill floor)** - a
   schooling stance has no training input on this page. Its points are the granted distinction's
   `magic_training_points` effect (`character_creation` modifier category) at the stance's rank,
@@ -1251,11 +1262,43 @@ gate, plain Django forms, `base_site.html`, a page-owned `extrastyle` link.
 - Deliberate no-ADR: recorded in the approved #3675 spec, the same precedent
   #3660/#3675 set above.
 
+## Thread perk admin pages (#4458)
+
+**Purpose:** one catalog of thread perks, edited on one form. `world/magic/perk_admin_shared.py` holds
+the form, fieldsets and inlines both pages build on (`ThreadPerkAdminBase`), because admins never
+import other admins: the Thread perk page (`world.magic.admin.ThreadPerkAdmin`, every perk) and the
+Vow focus pick page (`world.covenants.admin.VowFocusPickAdmin`, the proxy, which fixes the thread kind
+to the covenant role and leaves the Thread kind field off). `ThreadPerkConfigAdmin` (the refund
+action point cost singleton) lives in `world.magic.admin` and points to the Scaling settings page for
+perk points; its field cannot be 0 (`MinValueValidator(1)`).
+
+- **Fieldsets** - What it is, Which threads it fits (Thread kind, the seven target fields, the two
+  relationship type fields, Soul Tether role, Trait type, Resonance, Affinity, Required facet), When it
+  can be bought (Minimum thread level, Resonance points needed, Requires), What it costs (Value, and a
+  read-only Cost in perk points, worked out by `perk_cost` from the prefetched limits), What it does
+  (Condition, a read-only list of the condition's recognised effects with an edit link, Intensity
+  change, Cast line), Extras (Creation point cost, Discovery achievement, Codex entry, and a read-only
+  Held by count: held rows only, one query), and the credit fieldset.
+- **Inlines** - limits, damage profiles and applied conditions on a technique thread (the Thread perk
+  page only), perk-only situational bonuses (`VowSituationalPerk` rows with no role, through its
+  `focus_pick` foreign key to the proxy, each with a change link to its own page for situations and
+  rungs), and one inline per requirement model that can name a perk (`PERK_REQUIREMENT_INLINES`; the
+  multi-class requirement has its own rows and is left to its own page).
+- **Form rules** (`ThreadPerkAdminForm.clean`) - a target that does not fit the Thread kind, a second
+  target, a relationship type on a kind that is not a relationship, a Soul Tether role on a kind that is
+  not the capstone, and a `requires` chain that leads back to the perk, each a field error in plain
+  words. The database constraints stay the backstop.
+- **Prefetch** - the list reads each perk's limits with a plain `Prefetch` (no `to_attr`:
+  `cached_limits` falls back to `limits.all()`, which the prefetch fills), so the Cost column costs no
+  query per row.
+- Tests: `world/magic/tests/test_thread_perk_admin.py`.
+
 ## Vow page (#4880, slice 2 of #4843)
 
 **Purpose:** author one vow (a `CovenantRole`) on one page in one save: its own fields, its
-`CovenantRoleTechniqueSpecialty` rows, its `VowFocusPick` catalog grouped by pick level, and
-each pick's `ThreadPerkLimit` rows. Pattern mirrors the Distinction Builder:
+`CovenantRoleTechniqueSpecialty` rows, its vow perks (`VowFocusPick`, the proxy of `ThreadPerk`
+for the covenant role kind) grouped by the thread level each opens at, any level allowed, and
+each perk's `ThreadPerkLimit` rows. Pattern mirrors the Distinction Builder:
 `superuser_required`, the contributor gate, plain Django forms, `base_site.html`, a
 page-owned `extrastyle` link to `forms.css` and `widgets.css`. Demo screens 2 and 7 of the
 #4843 spec; flags are slice 4, the power preview slice 6 (#4930) and the style module
@@ -1285,20 +1328,24 @@ slice 7 (#4932).
 - **Layout** - the vow's name is admin's own content title (no second heading); "The vow"
   module's chip is the covenant type and the description's first clause; the sub-roles row
   names each sub-role, linked to its own vow page; each specialty row shows how many
-  techniques it rides. The focus picks table has a Level, Pick, Value, Limits, Price,
-  Payload, Held by header row over collapsed `<details>` rows, whose Payload cell is the
+  techniques it rides. The vow perks table has a Level, Pick, Value, Limits, Cost (in perk
+  points), Payload, Held by header row over collapsed `<details>` rows, whose Payload cell is the
   first payload line plus "+N more". One submit row: "Discard changes" (admin's
   `closelink`, back to the GET page) and Save, or "Save anyway" in Save's place while the
   holder warning shows.
-- **Live price** - the server shows the stored price on a GET; `page.html`'s inline script
+- **Live cost** - the server shows the stored cost on a GET; `page.html`'s inline script
   refreshes the collapsed row's value and price on every value or limit edit, reading
   "3 (was 2)" when the price differs from the stored one (`data-stored-price`), and
   recomputes it with the same formula as
   `world.covenants.focus_picks.price_for`, reading the limit kind groupings and constants
   from a `json_script` (`views._price_rules`) built off `world.covenants.constants`, so the
-  two cannot drift. New picks are cloned from the formset's empty form with
-  `builder_formsets.js` ("+ Add pick at level N"); a pick has no limits or payload until it
-  is saved.
+  two cannot drift. New perks are cloned from the formset's empty form with
+  `builder_formsets.js`: "+ Add perk at level N" for the habitual levels 10, 20 and 30
+  (`views` passes `quick_add_levels`, which no longer limits the page), and a number box with
+  "+ Add perk at that level" for any other level. A section is drawn for every level a perk
+  sits at, in numeric order (`data-level-section`), and the script makes the section of a new
+  level in order. A perk has no limits or payload until it is saved. The perk's full form (every
+  target, requirement, condition and the cast payload) is its own admin page.
 - **Held-pick warning** - a POST reads `live.stored_picks(role)` before any form binds
   (validation writes the posted values onto the identity-mapped picks and limits), then,
   once every form is valid, works out each saved pick's new price from the bound forms
@@ -1307,13 +1354,13 @@ slice 7 (#4932).
   (not retired) that holds it (`ThreadPerkHolding.objects.held()`), with the holder's key and
   every perk the thread holds with the points spent on each.
   `live.pick_changes` groups that by pick for the "Before you save" block (header chip
-  "unsaved changes: N"): "Kneel's price goes from 2 to 3. Two characters hold it.", then per
+  "unsaved changes: N"): "Kneel's cost goes from 2 to 3 perk points. Two characters hold it.", then per
   holder "<N> points paid stay spent.", naming the other perks the thread holds. While
   it shows, the submit row's Save becomes "Save anyway" (`confirm_holders`); a POST without
   that field writes nothing. Nobody's perks are changed by the save: what a holder paid is
   stored on the holding (`points_spent`). A pick that a thread holds or once held cannot be
   deleted (`ThreadPerkHolding.perk` is PROTECT): `live.undeletable_pick_names` names them
-  and the page refuses the save with that message. Task 9 of #4458 redesigns this page.
+  and the page refuses the save with that message.
 - **Refused and warned saves** - the vow page restores in place, like the Soulfray Stage
   Builder, rather than flushing: `_VowForms.cache_guard()` keeps the vow, every specialty,
   pick and limit a form is bound to (a `CacheGuard`, plus `watch_created` on the three
@@ -1384,7 +1431,7 @@ slice 7 (#4932).
 - **Ways in** - the Combat roles panel's "Vow pages" picker, a "Vow page" column on the
   `CovenantRole` changelist, and the change form's object tool (`links.builder_url` /
   `builder_label`, "Open the vow page").
-- **Not done here** - a pick's level change is not warned for (only price changes and
+- **Not done here** - a perk's level change is not warned for (only cost changes and
   deletes are), and a new vow is made on the stock add form.
 - Tests: `web/admin/tests/test_vow_builder.py` (journeys through the test client, the
   refused and warned saves leaving the cached pick as stored, `VowBuilderStylingTest`: in
@@ -1468,6 +1515,10 @@ Demo screen 3 of the #4843 spec.
   `readers_for_property`, `readers_for_properties`, `readers_for_condition`, `property_map`,
   `condition_map` -> `ComboMap` with `set_by_nothing`/`read_by_nothing`), `views.py`.
   Templates in `web/templates/admin/combo_map/`: `page.html`, `_css.html`.
+- **Thread perks on the map (#4458)** - a perk of any kind is a setter through its `condition_template` and its
+  `ThreadPerkAppliedCondition` rows (linked to its `ThreadPerk` page), and a perk-only situational row reads a
+  property under its perk's name (the readers select `perk__focus_pick`, so a perk-only label needs no lookup per
+  row). `VowFocusPick.condition_template` is an excluded field: the proxy shares the `ThreadPerk` column.
 - **Setters and readers** - a setter lands a template (play starts it at its first stage; no
   authored row lands a stage). Config singletons count (Soulfray, Drift, Fury, Standoff,
   Vitals, Social maneuver, Audere). Draft rows, removers, play-state rows, a condition's own
@@ -1513,7 +1564,8 @@ path changes.
   panel): Vow with no picks (none of its own, nor on its anchor for a sub-role; vow page),
   Condition set, never read and Condition carrying a read property, set by
   nothing (both through the combo map's batched reads; the condition's combo map), Pick
-  with a blank payload (vow page), and Style nothing uses (#4932: a `CombatStyle` no
+  with a blank payload (a vow perk no stat scaling, situational row, added effect or condition
+  names; a situational row counts whether or not it names a vow; vow page), and Style nothing uses (#4932: a `CombatStyle` no
   `Tradition` teaches, "<style> (taught by no Tradition)", or with no `compatible_roles`,
   "<style> (works with no vow)", one row naming both when it has both; one query; the
   style's change page). Each names its rows in `ProbeResult.flagged`
@@ -1541,7 +1593,7 @@ path changes.
 ## Kit view (#4918, slice 5 of #4843)
 
 **Purpose:** demo screen 4. One real character's combat kit on one read-only page: each
-technique it knows with what its vows add, the focus picks its vow threads hold with the
+technique it knows with what its vows add, the perks its threads hold with the
 points spent on them, and the sheet facts beside them, the combat style among them (slice 7, #4932).
 
 - **Files** - `web/admin/kit_view/`: `live.py` (pure reads, frozen dataclasses: `kit_for(sheet)
@@ -1563,10 +1615,16 @@ points spent on them, and the sheet facts beside them, the combat style among th
   (`power_preview.preview_de`) at the highest thread level among their vows (a secondary
   vow's lines are priced at full potency), the technique's own DE with no line, and "n/a"
   for a technique with no function tag.
-- **Focus picks held** - per live primary vow and perk level with a held perk: "Level N
+- **Vow perks held** - per live primary vow and perk level with a held perk: "Level N
   . <picks>" (each linked to its `VowFocusPick` change page) and "<spent> points", the sum of
   `points_spent` over the held perks on the vow's thread (`ThreadPerkHolding.objects.held()`,
   one query). Links to the vow page.
+- **Perks on other threads** (`live.other_perks`) - every perk held on one of the character's live
+  threads that is not a vow thread: "<thread> . <kind> . <perk>" (linked to its `ThreadPerk` change
+  page) with "<spent> points", and "not working yet" when the perk is not active. The thread reads as
+  its own name, else the name of the trait, technique, gift, facet or mantle it is woven on, else
+  its kind. One query for the held rows (anchors selected with them), plus the batch active
+  reader `active_perk_levels_by_sheet` (one more query) when any perk is held.
 - **Sheet** - Path . Gift (newest path history row, gift names), each live vow (linked to its
   vow page, thread level, "not engaged" chip; secondary vows labelled), and Defense: the
   defense type of the sheet's combat style (#4975, the same for every vow held), or "No combat
@@ -1580,9 +1638,10 @@ points spent on them, and the sheet facts beside them, the combat style among th
   character
   with no vow, no technique or a secondary vow only renders and says what is absent.
 - **Queries** - fixed however many techniques, added effects or picks (a styled sheet adds
-  the style's own reads and one query per primary vow; an unstyled one adds none): 24 for
+  the style's own reads and one query per primary vow; an unstyled one adds none): 25 for
   the kit reads
-  (`tests/test_kit_view_live.py` `KIT_QUERIES`, four of them the preview frame), 82 for the
+  (`tests/test_kit_view_live.py` `KIT_QUERIES`, four of them the preview frame), 26 when the
+  character also holds a perk on a non-vow thread (`KIT_QUERIES_WITH_OTHER_PERKS`), 83 for the
   whole request (`tests/test_kit_view.py` `PAGE_QUERIES`, mostly admin chrome). A technique
   whose own or vow rows apply conditions costs the evaluator's per-row lookups. Function tags are read with
   one `values_list` (`function_tags_by_technique`), never prefetched onto the identity-mapped
@@ -1922,7 +1981,11 @@ nothing persistent (isolation contract in `world/combat/simulation.py`'s module 
 
 **Scaling settings panel** (`_tuning/scaling/` → `admin_tuning_scaling`, #5093): read-only; every
 rank-means-level row (baselines, tiers, level share, size fractions, development cost, fatigue,
-pools and caps, buff sizes) with an edit link each. `web/admin/tuning/scaling_settings.py`;
+pools and caps, buff sizes) with an edit link each. A pool row can carry a note under it: the
+Thread perk points row says a thread earns the points of the highest row at or below its level
+and none below the lowest row, so a row at level 1 and one at every tenth level is enough (level
+0 cannot be entered: `ModifierLevelBaseline.level` is at least 1).
+`web/admin/tuning/scaling_settings.py`;
 details in `docs/systems/tuning.md`.
 
 **Game Ops** (`_ops/` → `admin_ops`) — five HTMX-fragment panels (`tuning/ops_views.py`):
