@@ -1189,9 +1189,9 @@ The other seams in the module:
   rows and an ally's alike. Authoring no longer refuses such a condition.
 - `vow_damage_profiles(fired)` pairs each fired row's damage profiles with its
   `damage_bonus`; combat's `_apply_damage` runs them through the same per-target loop as the
-  technique's and signature's profiles, the bonus added to the budget right after the weapon
+  technique's and thread perk's profiles, the bonus added to the budget right after the weapon
   augment. A vow damage profile receives the caster's weapon augment and a CHARGE
-  maneuver's damage bonus exactly as a technique's or signature's profile does.
+  maneuver's damage bonus exactly as a technique's or thread perk's profile does.
 - `record_vow_effect_firings(fired, *, encounter)` spends the limited rows: one
   `CombatParticipant` query for the holders, one `bulk_create`; no query when no fired row is
   limited.
@@ -1268,7 +1268,7 @@ summary with a link to its own page.
 - The five `CovenantRole` switches (`grants_insight`, `reveals_weakness`, `prepares_ground`,
   `calls_out_windups`, `enhances_assessment`) stay code-owned riders and are untouched.
 - Consent folding in `world/magic/services/targeting.py` is untouched, and it still reads only the caster's own
-  technique and signature rows. A vow row's behavior-altering condition is no longer refused at authoring (#5347,
+  technique and thread perk rows (signature rows before #4458). A vow row's behavior-altering condition is no longer refused at authoring (#5347,
   ADR-5347-C); it is applied and held for the patient after the cast (`world/conditions/consent.py`).
 - The perk refactor behind this exposed `VowHolderCandidate`, `vow_holder_candidates`,
   `vow_holder_thread_levels` and `SituationCheck` in `world.covenants.perks.services`.
@@ -1277,37 +1277,50 @@ summary with a link to its own page.
 
 ## Vow focus picks and combat styles (#4759, ADR-4759)
 
-Slice 1 of #4759 added the authoring schema and admin. Slice 2 (#4806) wires focus picks
-into play [BUILT & WIRED]: a payload row whose `focus_pick` is set fires only for a holder
-who chose it (see "Focus picks in play" below). Combat styles are [BUILT & WIRED] since
-slice 5 (#4809): `world.covenants.defense.defense_style_for` reads them (see "Combat style
-decides defense" under Combat Seams).
+Previously a vow member chose focus picks from her vow's catalog, paid from a budget per vow
+level, and changed one through the Rite of Re-swearing. Now a focus pick is a thread perk made
+for a vow (#4458, ADR-4458): she buys it with the perk points her vow thread earns, through the
+one perk service in `world.magic.services.perks`, and refunds it there. The pick budget, the
+pick levels 10, 20 and 30, the Rite of Re-swearing and the `vow` telnet command are removed. The
+catalog, the thread perk points, the buy and refund rules and the screens are documented in
+`docs/systems/magic.md` "Thread perks"; this section covers what stays covenant-side. A payload
+row whose `focus_pick` is set fires only for a holder whose perk is active [BUILT & WIRED] (see
+"Focus picks in play" below). Combat styles are [BUILT & WIRED] since slice 5 (#4809):
+`world.covenants.defense.defense_style_for` reads them (see "Combat style decides defense"
+under Combat Seams).
 
-### Models (`world.covenants.models`)
+### Models
 
-- **`VowFocusPick`** (`NaturalKeyMixin` NK `(covenant_role, name)`, `CreditedContent`,
-  `covenants.vowfocuspick` in `CONTENT_MODELS`) - one entry in a vow's pick catalog:
-  `covenant_role` (CASCADE, `related_name="focus_picks"`), `pick_level` (10, 20 or 30, `VOW_FOCUS_PICK_LEVELS`, #5091), `name`
-  (unique per role), `description`, `value` (default 4, a placeholder point score until the
-  simulator sets it). Valid on anchor roles and sub-roles.
-- **`VowFocusPickLimit`** (NK `(pick, kind)`, `CreditedContent`, in `CONTENT_MODELS`) - one
-  limit on a pick: `kind` (`FocusPickLimitKind`: `SELF`/`TARGET`/`SETTING`/`TIMING`/
+- **`VowFocusPick`** (`world.covenants.models`) is a proxy model over `ThreadPerk` that returns
+  only the perks whose `target_kind` is `COVENANT_ROLE` (`VowFocusPickManager`). It has no table of
+  its own. The Vow Builder and the vow readers keep this name (the proxy rule from #5015); its
+  `save()` sets the kind on create. The fields are `ThreadPerk`'s: the vow it belongs to is
+  `target_covenant_role` (PROTECT, `related_name="focus_picks"`), the level it opens at is
+  `min_thread_level` (any thread level, no longer 10, 20 or 30), plus `name` (unique across the
+  whole catalog), `description`, `value` (default 4, a placeholder point score until the
+  simulator sets it). Valid on anchor roles and sub-roles. The table was the pick table renamed
+  in place, so every primary key survived.
+- **`ThreadPerkLimit`** (`world.magic.models.perks`, natural key `(perk, kind)`) is the former
+  `VowFocusPickLimit`: `kind` (`FocusPickLimitKind`: `SELF`/`TARGET`/`SETTING`/`TIMING`/
   `EXPOSURE`/`COST`), `frequency_tenths` (1 to 10, default 10), `reduction` (default 0),
-  `description`. One limit per kind per pick. `clean()` refuses a reduction on a frequency
-  kind and a frequency other than 10 on `EXPOSURE`/`COST`, so no authored number is ignored.
-- **`VowFocusPickConfig`** (singleton pk=1, like `SecondaryVowConfig`) - `budget_per_level`
-  (default 4) and `respec_ap_cost` (default 3, at least 1: the action points the Rite of
-  Re-swearing takes, #4940). Lazy-created by `focus_picks.vow_focus_pick_config()`.
-- **`CharacterVowFocusPick`** (play state) - `character_role` (FK `CharacterCovenantRole`,
-  CASCADE, `related_name="focus_picks"`), `pick` (CASCADE), `chosen_at`; unique
-  `(character_role, pick)`. `clean()` runs `validate_character_focus_pick`.
+  `description`. One limit per kind per perk. `clean()` refuses a reduction on a frequency kind
+  and a frequency other than 10 on `EXPOSURE`/`COST`, so no authored number is ignored.
+- **`ThreadPerkConfig`** (singleton pk=1) is the former `VowFocusPickConfig`. Only
+  `refund_ap_cost` (default 3, at least 1) remains: the action points a refund takes (#4940).
+  `budget_per_level` was removed on purpose, because a budget per vow level has no meaning under
+  perk points. Lazy-created by `perks.thread_perk_config()`.
+- **`CharacterVowFocusPick`** (play state) is removed. A held pick is now a `ThreadPerkHolding`
+  on her vow thread (`COVENANT_ROLE` thread kind), so no covenant-side choice table remains.
 - **`focus_pick`** (nullable FK, RESTRICT) on `VowAddedEffect`, `VowSituationalPerk` and
-  `VowStatScaling` (#4783 moved it here from the removed `CovenantRoleActionScaling`). Null is
-  the base vow. Each `clean()` refuses a pick from
-  another role (`focus_pick_role_error`). `focus_pick` joined the `vow_added_effect_scope_unique`
-  and `vow_stat_scaling_unique_role_target` keys (NULLS NOT DISTINCT) and both natural keys,
-  so a picked row may repeat a base row's scope. `CovenantRoleTechniqueSpecialty` gets no link:
-  the specialty is the vow's base identity.
+  `VowStatScaling` (#4783 moved it here from the removed `CovenantRoleActionScaling`) still
+  points at the same rows. Null is the base vow. Each `clean()` refuses a pick from another role
+  (`focus_pick_role_error`). `focus_pick` is in the `vow_added_effect_scope_unique` and
+  `vow_stat_scaling_unique_role_target` keys (NULLS NOT DISTINCT) and both natural keys, so a
+  picked row may repeat a base row's scope. `VowSituationalPerk.covenant_role` is nullable since
+  #4458: a row with no role belongs to its `focus_pick` alone, fires for that perk's holder on her
+  own rolls and scales by the level of the thread that holds the perk, and its natural key adds
+  `focus_pick`. `CovenantRoleTechniqueSpecialty` gets no link: the specialty is the vow's base
+  identity.
 - **`CombatStyle`** (NK `name`, `CreditedContent`, in `CONTENT_MODELS`) - `name`,
   `description`, `defense_style` (`DefenseStyle`), `armor_share_tenths` (0 to 10, default 10).
   A character's style is `CharacterSheet.combat_style` (nullable, PROTECT); it replaces the
@@ -1328,7 +1341,15 @@ decides defense" under Combat Seams).
   `CombatStyle.clean()` refuses a skill a magic skill picker (Path, Gift, technique or
   magical activity) already adds.
 
-### Price and choice rules (`world.covenants.focus_picks`)
+### Price and perk rules (`world.covenants.focus_picks`, `world.magic.services.perks`)
+
+`world.covenants.focus_picks` is now a small module over the one perk service. It holds
+`MIN_PICK_PRICE`, `pick_price` and `price_for` (re-exports of `MIN_PERK_COST`, `perk_cost` and
+`price_for`), `active_perk_ids_by_holder` and its older name `chosen_pick_ids_by_holder`,
+`holder_has_pick`, `choosable_role_ids` and `pick_effect_lines`. The helpers `vow_level`,
+`limit_line` and `limits_line`, the pick validator, the budget sums and the catalog types
+(`VowPickCatalog`, `VowPickLevel`, `VowPickEntry`, `ReswearResult`, `ReswearOptions`) were
+removed with the budget.
 
 - `pick_price(pick) -> int` - `max(1, floor(value x product(frequency_tenths / 10)) - sum(reduction))`.
   The product runs over `SELF`/`TARGET`/`SETTING`/`TIMING` limits, the sum over
@@ -1336,168 +1357,106 @@ decides defense" under Combat Seams).
   `TARGET` limit at 5 it is 2. The formula itself is `price_for(value, limits)`, which the
   vow page (#4880) calls with the value and limits an unsaved edit would leave, to warn
   holders before the save.
-- `vow_level(membership) -> int` - the COVENANT_ROLE thread level behind a membership (the
-  number players see, #5091), read on the anchor role through
-  `services._covenant_role_thread_level`.
-- `validate_character_focus_pick(choice)` - raises `ValidationError` naming the reason when
-  the membership is secondary, the pick is not in the held role's, its anchor's or its
-  resolved sub-role's catalog (`resolve_effective_role`), the pick level is above the
-  vow level, or the level's chosen prices exceed `budget_per_level`.
-
-- `chosen_pick_ids_by_holder(holder_ids) -> dict[int, set[int]]` - each holder's chosen
-  pick ids, keyed by CharacterSheet pk, from one query; only memberships the holder has not
-  left count. A holder with no pick is absent.
+- `active_perk_ids_by_holder(holder_ids) -> dict[int, set[int]]` - the perks each holder holds
+  and has active, keyed by CharacterSheet pk (also the owner of the thread that holds them),
+  in a constant number of queries (the rule is `perks.active_perk_ids_by_sheet`). A perk counts
+  only while it is held (never refunded) and active: its thread is not retired, the thread has
+  the resonance points the perk needs, and the perk it requires is active. A holder with no
+  active perk is absent.
 - `holder_has_pick(focus_pick_id, holder_id, chosen) -> bool` - True for a row with no pick
-  (the base vow), else only when the holder chose it.
-- `spent_by_membership_level(choices) -> dict[tuple[int, int], int]` (#4918) - what each
-  membership spent per pick level, keyed `(character_role_id, pick_level)`, priced through
-  `price_for` from one limits query. The Holder over budget flag and the kit view both sum
-  with it.
+  (the base vow), else only while the holder has that perk active.
+- `choosable_role_ids(membership) -> set[int]` - the roles whose catalogs a membership may
+  hold: the held role, its anchor, the sub-role she has grown into and that sub-role's anchor.
+- `pick_effect_lines(pick_ids) -> dict[int, list[str]]` - the plain-words line of every payload
+  row that names a pick (the vow page's payload summaries: `summarize_vow_added_effect`,
+  `summarize_situational_perk`, `summarize_stat_scaling` in `added_effect_summary.py`), in a
+  fixed number of queries. The perk list's effect chips reuse it
+  (`world.magic.services.perk_effects.perk_effect_lines`).
+
+A vow thread may buy a perk only while it is her primary vow (`PerkNeedsPrimaryVow`), and the
+vow's perk catalog is the perks whose `target_covenant_role` is the vow's role or its anchor
+(or grown sub-role). There is no un-choose and no re-choose rite: she refunds a perk
+(refused in a scene or a fight, costs `refund_ap_cost` action points) and buys another.
 
 ### Focus picks in play (#4806, slice 2)
 
-Four readers apply `holder_has_pick` per (holder, row), and each reads the chosen picks
-only when a row it fetched carries a pick, so a vow without picks costs no extra query:
+Readers apply `holder_has_pick` per (holder, row), and each reads the active perks only when a
+row it fetched carries a pick, so a vow without picks costs no extra query:
 
 - `added_effects.vow_added_effects_for_cast` - a gate in `_live_rows`, next to the unlock
-  level. An unchosen pick row is not live, so a base row it `upgrades` stays for that
-  holder. `vow_added_effects_on_technique` (the static view) lists a pick row only for a
-  sheet that chose it.
-- `perks.services._resolve_candidate_perks` - skips a pick perk for a holder who did not
-  choose it, so `applicable_perks` and `dormant_perk_firings` both respect picks.
+  level. A pick row whose perk the holder does not have active is not live, so a base row it
+  `upgrades` stays for that holder. `vow_added_effects_on_technique` (the static view) lists a
+  pick row only for a sheet that holds the perk.
+- `perks.services._resolve_candidate_perks` - skips a pick perk for a holder who does not have
+  it active, so `applicable_perks` and `dormant_perk_firings` both respect picks. A
+  `VowSituationalPerk` with no role is fetched by its held perk and fires only for that perk's
+  holder.
 - `mechanics.services.vow_stat_scaling_bonus` - drops a pick `VowStatScaling` row the holder
-  did not choose before summing, on a stat target and on a maneuver-effect target alike (so
+  does not have active before summing, on a stat target and on a maneuver-effect target alike (so
   `effect_value` honours picks too).
+- `perks.sync_thread_perks` puts a perk's `condition_template` on the holder while the perk is
+  active, so a vow pick can grant a condition outright.
 
 The Sphinx catalog (`sphinx.py`) still lists every perk on a role, picked or not.
 
-### Players choose their picks (#4929, slice 6 of #4844) [BUILT & WIRED]
+### How a player buys a vow pick (#4458) [BUILT & WIRED]
 
-All in `world.covenants.focus_picks`:
+Previously she chose picks from the sheet's Covenant block (`VowPicksPanel`) and `vow pick`, and
+the imbue message said "Vow level 20: 4 pts of new picks." Now a vow thread is a thread like any
+other: its page (`ThreadDetailPage`) carries the `ThreadPerksPanel` with the buy, refund and edit
+dialogs, telnet has `threads perks <thread>` and `threads perk buy|refund|rename`, and the
+character sheet shows a read-only held perks list in its Ties section. The imbue message and the
+web imbue response say "New perks are open on this thread." when a new level opens a perk
+(`new_perks_open`). Joining a covenant announces nothing about picks. A vow thread earns perk
+points like any thread (`ModifierLane.THREAD_PERK_POINTS`), so a new member buys her first vow
+perk once staff have authored the points lane and the perk. The routes, actions and refusal
+rules are in `docs/systems/magic.md` "Thread perks". The removed surfaces are
+`GET /api/covenants/character-roles/vow-picks/`, `.../reswear-options/`, `ChooseVowFocusPickAction`
+(`choose_vow_focus_pick`), `VowPicksPanel`, `ReswearDialog`, `new_picks_lines`,
+`opened_pick_levels`, `picks_opened_by_imbuing` and `announce_open_vow_picks`.
 
-- `choose_vow_focus_pick(membership, pick)` is the player's writer. It locks the membership
-  row, refuses a vow the character has left and a pick already chosen, then runs
-  `validate_character_focus_pick` (primary vow, the pick in the vow's or its anchor's or
-  grown sub-role's catalog via `choosable_role_ids`, level reached, the level's budget) and
-  raises `VowFocusPickRefusedError` with the rule's own message. There is no un-choose:
-  unspent budget waits, and changing a chosen pick is the Rite of Re-swearing (below). The
-  membership lock is a filtered `select_for_update()` (a `get()` would be answered by the
-  identity map without the lock).
-- `resolve_pick_for_choice(sheet, pick_id=|pick_name=, covenant_id=)` finds the pick among
-  the caller's own active memberships only, so no client-sent id reaches another character's
-  membership. `ChooseVowFocusPickAction` (key `choose_vow_focus_pick`, REGISTRY) wraps both;
-  the web dispatches it from the sheet, telnet through `vow pick <name> [in <covenant>]`.
-- `vow_pick_catalogs(sheet)` returns one `VowPickCatalog` per active, non-secondary
-  membership (`types.py`: `VowPickCatalog`, `VowPickLevel`, `VowPickEntry`): the vow
-  level and, for pick levels 10, 20 and 30, the budget, the spend, and every pick with its price,
-  effect lines (`pick_effect_lines`, the vow page's payload summaries:
-  `summarize_vow_added_effect`, `summarize_situational_perk`, `summarize_stat_scaling` in
-  `added_effect_summary.py`), its limits line (`limits_line`: "Target limit: a boss, met 3
-  times in 10", "Cost limit: ..., price less 1", "no limits"), whether it is chosen and why it
-  is locked ("opens at vow level N", "costs more than is left"). A sub-role holder's
-  catalog names each vow that offers a pick (`VowPickCatalog.vows`, anchor first;
-  `VowPickEntry.vow`): the budget is the membership's, one per level, shared by the anchor
-  vow's and the sub-role's picks (the validator sums every chosen pick at the level), so the
-  sheet and `vow picks` draw one budget line per level and group its picks under one heading
-  per vow. Picks, limits, choices and
-  payload rows are each one query for every membership. Read by `GET
-  /api/covenants/character-roles/vow-picks/?character_sheet=<id>` (read-only; a player reads
-  only a character they play now, staff any; 404 otherwise), the sheet's Covenant block
-  (`frontend/src/covenants/components/VowPicksPanel.tsx`, owner only) and `vow picks [in
-  <covenant>]`.
-- `new_picks_lines(levels)` ("Vow level 20: 4 pts of new picks.") and `opened_pick_levels`
-  (only levels 10, 20 and 30). `picks_opened_by_imbuing` is read by `ImbueAction` (the line is
-  appended to its message and the levels ride `data["opened_pick_levels"]`), and by
-  `PerformRitualAction` for a staff-authored SERVICE imbuing rite (which therefore says the
-  same lines on telnet and the web; `spend_resonance_for_imbuing` now absorbs the `ritual=`
-  the dispatch forwards, without which every SERVICE imbuing rite raised). The web finisher
-  and the SERVICE branch return the levels as `opened_pick_levels` and as `new_picks`
-  (`NewPicks`: level and points, whose `line` is the telnet text), and the Imbue panel
-  draws them in their own row, the points in bold, with "Choose picks" to the sheet's Ties
-  section (`?section=ties`). The rite's line names the thread's new level ("Quicksilver
-  is now level 23."), as does the panel's summary: a thread shows its stored level (#5091),
-  so `ThreadImbueResult.new_level` is the number a player reads. `announce_open_vow_picks` is called by `add_member`,
-  `assign_covenant_role`, `change_role` and the founders of `create_covenant`: a member
-  whose vow thread already stands at a level is sent the same lines as a COVENANT narrative
-  message once the joining commits (`transaction.on_commit`, so a rite rolled back tells
-  nothing); a fresh joiner has no vow thread and is told nothing until imbuing opens level 10
-  (the maintainer's "thread first" ruling, ledger row vow-picks-open-with-the-thread).
-- The catalog read and the dispatch share one rule for who may act as a character:
-  `web.api.permissions.account_may_play` (`IsCharacterOwner`'s rule: a begun tenure, a
-  borrowed NPC yes, a lent one no). The read applies it through the
-  `MayPlayCatalogSheet` permission (`query_character_sheet_id`: a missing or malformed
-  `character_sheet` is a 400; a sheet the requester may not play is a 404).
-- `focus_pick_budget()` reads the budget without creating the config row (moved here from
-  the vow page, which re-exports it).
+### The Rite of Re-swearing (#4940, slice 7 of #4844) - REMOVED in #4458
 
-### The Rite of Re-swearing (#4940, slice 7 of #4844) [BUILT & WIRED]
-
-Also in `world.covenants.focus_picks`. The only way to change a chosen pick.
-
-- The rite is a staff-authored SERVICE `Ritual` whose `service_function_path` is
-  `RESWEAR_SERVICE_PATH` (`world.covenants.focus_picks.reswear_vow_pick`); `reswear_ritual()`
-  finds it (lowest pk). Its anima requirement and components apply through
-  `PerformRitualAction` as for any SERVICE ritual. Kwargs: `old_pick_id`, `new_pick_id`,
-  optional `covenant_id`.
-- `check_reswear(sheet, old_pick_id=, new_pick_id=, covenant_id=)` writes nothing and is called
-  by `PerformRitualAction._precheck` before components and anima are spent. It refuses
-  (`VowFocusPickRefusedError`, caught by the action) a character in a fight (`in_a_fight`: an
-  ACTIVE participant in a live combat encounter or battle), a missing id, a pick the caller has
-  not chosen (looked up among their own choices only), a left or secondary vow, a pick the vow
-  does not offer (`choosable_role_ids`), one already chosen, one of another level, a swap whose
-  new price exceeds what giving up the old leaves of the level's budget, and an action point
-  pool short of `respec_ap_cost`.
-- `reswear_vow_pick` (atomic) runs the check, locks the membership, runs it again, deletes the
-  given-up `CharacterVowFocusPick`, validates the new one with `validate_character_focus_pick`
-  and saves it, then `ActionPointPool.spend(respec_ap_cost)`. It returns `ReswearResult`
-  (`types.py`), whose `message` ("You give up Quick Recovery and take Feint and Vanish. Level
-  1: 4 of 4. 3 AP spent.") `PerformRitualAction._service_result_line` appends to "You perform
-  <rite>." for telnet and the web alike.
-- `reswear_options(sheet)` (`ReswearOptions`) serves `GET
-  /api/covenants/character-roles/reswear-options/?character_sheet=<id>` (`MayPlayCatalogSheet`,
-  like `vow-picks`): the rite's id (null with `unavailable_reason` when none is authored), AP
-  and anima costs, component labels, and `component_ids`, the carried items
-  `resolve_ritual_components` picks to pay it (nothing is written; empty when they do not
-  cover it). The sheet's `ReswearDialog` (`frontend/src/covenants/components/`, opened by the
-  panel's Change picks) posts them to `/api/magic/rituals/perform/`.
-- Telnet `vow reswear <chosen>=<new> [in <covenant>]` (`CmdVow`) resolves the names among the
-  caller's own catalogs and performs the same rite with everything carried.
-- Staff make the rite on the Ritual admin page, choosing "Covenants: Rite of Re-swearing" from
-  the registered services (`world.magic.service_rituals`), with its anima and components.
-- A GM borrowing a lent NPC could perform the rite, but that is not a play path: for players
-  NPCs act only in scenes, and re-swearing is downtime work. No guard (maintainer, ledger row
-  reswear-holder-only-not-guarded).
-- Required content: `reswear-ritual` (REQUIRED), `reswear-ritual-single` and
-  `reswear-ritual-web-payable` (a target-resonance offering, which the rite never names a
-  resonance for) (TUNING).
+Previously the only way to change a chosen pick was a staff-authored SERVICE `Ritual` that
+pointed at `world.covenants.focus_picks.reswear_vow_pick`, costing anima, components and
+`respec_ap_cost` action points, and refused during a fight. Now a player refunds the perk and buys
+another, the same way on every thread. The service function, `check_reswear`, `reswear_options`, the
+telnet `vow reswear` and the `reswear-ritual`, `reswear-ritual-single` and
+`reswear-ritual-web-payable` Required content rows are removed, and so is the whole `vow` telnet
+command (`CmdVow`). A `Ritual` row in the database that still names `reswear_vow_pick` can no
+longer be performed, and staff retire it.
 
 ### Admin
 
-CovenantRole admin carries a `VowFocusPickInline` with a read-only computed price; the
-`VowFocusPick` admin has its limits inline and the price. `focus_pick` is an autocomplete on
-the added effect, situational perk and vow stat scaling admins, and `condition_property` on the
-situation and rung inlines and the added effect admin. `CombatStyle`, `VowFocusPickConfig`
-(`budget_per_level`, `respec_ap_cost`) and `CharacterVowFocusPick` (staff can set or clear a
-pick there; players choose through `choose_vow_focus_pick` and change one through the Rite of
-Re-swearing) have their own admins; `combat_style` is on the CharacterSheet admin.
+The `CovenantRole` admin carries a `VowFocusPickInline` with a read-only computed price. The
+`VowFocusPick` admin (the perks made for a vow) and the `ThreadPerk` admin (every perk) share one
+form, its fieldsets and its inlines from `world/magic/perk_admin_shared.py` (limits, cast payload,
+situational bonuses and requirement rows). `focus_pick` is an autocomplete on the added effect,
+situational perk and vow stat scaling admins, and `condition_property` on the situation and rung
+inlines and the added effect admin. `CombatStyle` and `ThreadPerkConfig` (`refund_ap_cost`) have
+their own admins; `combat_style` is on the CharacterSheet admin. `CharacterVowFocusPick` and its
+admin are removed.
 
 The vow page (`_vow_builder/<pk>/`, #4880, slice 2 of #4843) authors one vow's own fields,
-technique specialties, focus picks by level and each pick's limits in one save, shows every
-payload row as one line with its stock admin form in the popup, the budget per level and
-the techniques the vow rides, and warns before a save that changes what live holders spend.
-It is opened from a "Vow page" column and object tool on `CovenantRole` and the Combat
-roles panel's vow picker. See `src/web/admin/CLAUDE.md` "Vow page".
+technique specialties, perks by the thread level each opens at (any level) and each perk's limits
+in one save, shows every payload row as one line with its stock admin form in the popup and the
+techniques the vow rides, and warns before a save that changes what live holders paid (points
+already paid stay spent). It refuses deleting a perk a thread holds or has held. It is opened from
+a "Vow page" column and object tool on `CovenantRole` and the Combat roles panel's vow picker. See
+`src/web/admin/CLAUDE.md` "Vow page".
 
-Five Required content flags (#4906, `web/admin/tuning/combat_role_flags.py`) list a vow
-with no picks, a holder over budget at a level, a pick with no payload row, and conditions
-that are landed but never read or read but never landed, each linked to the vow page or
-the condition's combo map, on the Missing combat content page (`_combat_content/`). Flags
-only; nothing is refused for them.
+Five Required content flags (#4906, `web/admin/tuning/combat_role_flags.py`) list a vow with no
+picks to buy, a pick whose payload rows add nothing, conditions that are landed but never read or
+read but never landed, and a combat style nothing uses, each linked to the vow page or the
+condition's combo map, on the Missing combat content page (`_combat_content/`). The flags
+that named a holder over budget at a level and the Rite of Re-swearing rows are gone with the
+budget. Flags only; nothing is refused for them. Two more Required content probes cover thread perks
+(`thread-perk-points`, `thread-perks-that-do-nothing`; see `docs/systems/magic.md`).
 
-The kit view (#4918, `web/admin/kit_view/`, `_kit_view/<sheet_pk>/`) shows one real
-character's techniques with what its vows add (the batched static view, base lines then one
-group per chosen pick), its chosen picks per level against the budget, and its path, gift,
-vow and combat style defense. Read only. See `src/web/admin/CLAUDE.md` "Kit view".
+The kit view (#4918, `web/admin/kit_view/`, `_kit_view/<sheet_pk>/`) shows one real character's
+techniques with what its vows add (the batched static view, base lines then one group per held
+perk), the perks its threads hold with the points spent on them, and its path, gift, vow and
+combat style defense. Read only. See `src/web/admin/CLAUDE.md` "Kit view".
 
 ## Enums / Constants
 

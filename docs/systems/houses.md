@@ -646,7 +646,7 @@ actions telnet would.
   primary `FealtyEdge` (and its tithe) is not this rung's to delete. Returns the count moved.
   An oath to a `pledged_liege` is never re-homed by land (#4983).
 - **`move_rung(title, new_parent, *, force=False) -> Title`** — reparents a rung's `Area`; a held
-  subtree moves only with `force=True`, after which `_reswear_after_move` re-swears the moved
+  subtree moves only with `force=True`, after which `_swear_again_after_move` re-swears the moved
   chains by containment, pledged oaths excepted (#4983).
 
 The region map's border tools (#4988, `docs/systems/areas.md`: Adjust and the seat drag) are

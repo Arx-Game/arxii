@@ -294,6 +294,20 @@ modifiers downstream and is left untouched. That call also passes
 condition (so "Very Attracted" doubles it). `RELATIONSHIP`-kind contributions; empty until #1697
 seeds the conditions.
 
+## Level baselines: one lane is read from level 0 (#4458)
+
+`ModifierLevelBaseline` (`modifier_models.py`) holds the typical total at each level in a
+`ModifierLane`, read through `level_baseline(level, lane)` and `load_baselines(lane)`
+(`modifier_values.py`). Previously every lane was read from level 1 or rung 1 up, so the row's
+`level` refused 0. Now `LANES_READ_FROM_LEVEL_ZERO` (`constants.py`) names the lanes that accept a
+row at level 0, and `ModifierLevelBaseline.clean()` refuses a level 0 row in any other lane (a form
+check, not a database constraint). The only member is `ModifierLane.THREAD_PERK_POINTS`: the perk
+points a thread has earned at its level, where a thread starts at level 0 and a row there lets a
+new character buy perks on a latent thread before any imbuing. A lane that is read from level 1
+up must stay out of the set, because a row at 0 would stand in for every missing level above it.
+Staff author the lane's rows (no seed), and `world.magic.services.perks._earned` reads a level with
+no row at or below it as 0 points instead of raising. See `docs/systems/magic.md` "Thread perks".
+
 ## Integration Points
 
 - **Traits app**: Uses PointConversionRange, CheckRank, ResultChart, CheckOutcome

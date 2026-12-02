@@ -926,7 +926,7 @@ offers no gift on the Path named by `?path_id=`, or on any Path when none is nam
 - `GET /api/character-creation/gifts/?draft_id=X` - List gifts pickable for the draft's chosen tradition + path
 - `GET /api/character-creation/technique-options/?draft_id=X&gift_id=Y` - List technique options for the chosen gift: the draft's Path's list for it, less the techniques other traditions keep (`is_tradition_technique` marks the ones the draft's tradition keeps, #4555)
 - `GET /api/character-creation/drafts/{id}/personalization-options/` - For each chosen
-  technique, the flourishes/forms/prices offered in creation at the draft's gift resonance
+  technique, the perks/forms/prices offered in creation at the draft's gift resonance
   (#4099, `creation_personalization_options`; see `docs/systems/magic.md`'s "Technique
   personalization" section)
 - Magic selections (`selected_gift_id`, `selected_technique_ids`, `gift_resonance_weights` (a list of
@@ -942,15 +942,18 @@ offers no gift on the Path named by `?path_id=`, or on any Path when none is nam
 - `draft_data["technique_personalizations"]` (#4099): a dict keyed by technique id (as a
   string), one entry per technique the player chose to personalize:
   `{"<technique_id>": {"custom_name": str, "custom_description": str,
-  "signature_bonus_id": int | None, "early_form_id": int | None, "price_id": int | None}}`.
+  "perk_id": int | None, "early_form_id": int | None, "price_id": int | None}}`.
   An entry for a technique not in `selected_technique_ids` is ignored by costs, validation
   and finalize, and the frontend prunes it on deselect. Parsed by
   `parse_personalization_picks`; validated by `personalization_pick_errors`
   (`compute_magic_errors`); priced by `priced_personalization_lines`; applied at finalize by
-  `apply_creation_personalizations`.
+  `apply_creation_personalizations`. A `perk_id` names a `ThreadPerk` with a
+  `creation_point_cost`; finalize weaves the technique thread at the perk's level and writes
+  the holding at `points_spent=0` through `grant_creation_perk` (#4458; the key was
+  `signature_bonus_id`, and an in-progress draft that still holds the old key loses that pick).
 - `draft_data["selected_gift_facet_ids"]` (#5021, `GIFT_FACETS_KEY`): up to five distinct
   `Facet` ids, optional and free, picked under the Gift stage's Motif
-  (`GiftFacetsField`). They open creation-costed flourishes gated on a picked facet in
+  (`GiftFacetsField`). They open creation-costed thread perks gated on a picked facet in
   `personalization-options` (`creation_personalization_options(facet_ids=)`) and are
   tied to the gift resonance at finalize (`tie_creation_facets`).
 
