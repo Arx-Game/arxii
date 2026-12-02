@@ -39,24 +39,29 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class AnnouncedRoll:
-    """What announcing a roll produced: its text line and the row that stores it.
+    """What announcing a roll produced: its text line, the row that stores it, and whether
+    the line was already sent to the room.
 
     ``interaction`` is None when no row was written (no fight, no scene, or an ephemeral scene
-    that keeps no row). The caller then returns ``line`` to the roller in its own response,
-    since nobody reads the row.
+    that keeps no row). ``delivered`` is True when the line went to the room's telnet sessions
+    and its web frame without a row (an ephemeral scene), so the roller already reads it there.
+    With neither a row nor ``delivered`` the caller returns ``line`` to the roller in its own
+    response, since nobody else reads it.
     """
 
     line: str
     interaction: Interaction | None
+    delivered: bool = False
 
 
 def unread_roll_line(announced: AnnouncedRoll | None) -> str:
-    """The roll's line when no row holds it, else an empty string.
+    """The roll's line when nothing sent it to the roller, else an empty string.
 
-    A roll made in a fight or a scene is read in that row. One made anywhere else has no
-    row, so its caller returns the line to the roller in its own response.
+    A roll made in a fight or a scene is read in that row, and one made in an ephemeral scene
+    was sent to the room as it was rolled. One made anywhere else has no row, so its caller
+    returns the line to the roller in its own response.
     """
-    if announced is None or announced.interaction is not None:
+    if announced is None or announced.interaction is not None or announced.delivered:
         return ""
     return announced.line
 
@@ -91,12 +96,13 @@ def announce_pool_roll(
     line = result_text(check_result, who=who, outcome_label=label)
 
     encounter = encounter_for_character(character)
+    delivered = False
     if encounter is not None:
         interaction = _write_fight_line(
             encounter, character_sheet, check_type, pool, consequence, check_result, line
         )
     else:
-        interaction = _write_scene_line(
+        interaction, delivered = _write_scene_line(
             character_sheet, persona, check_type, pool, consequence, check_result, line
         )
     deliver_wheel(
@@ -111,7 +117,7 @@ def announce_pool_roll(
         location=character.location,
         to_room=interaction is None and ephemeral_scene_in(character.location) is not None,
     )
-    return AnnouncedRoll(line=line, interaction=interaction)
+    return AnnouncedRoll(line=line, interaction=interaction, delivered=delivered)
 
 
 def roll_and_announce(  # noqa: PLR0913 - mirrors select_consequence, plus the pool it rolls
@@ -182,12 +188,14 @@ def _write_scene_line(  # noqa: PLR0913 - one argument per part of the stored ro
     consequence: Consequence | None,
     check_result: CheckResult,
     line: str,
-) -> Interaction | None:
-    """The outcome line for a pool roll made in a room with an active scene.
+) -> tuple[Interaction | None, bool]:
+    """The outcome line for a pool roll made in a room with an active scene, and whether the
+    line was sent to the room without a row.
 
     Everyone in the room who is not on the web, the character included, is sent the line
     on commit. An ephemeral scene keeps no row, so its room is sent the line the same way with
-    no Interaction. None when there is no room, no active scene, no persona or no row.
+    no Interaction, and the second value is True. The row is None when there is no room, no
+    active scene, no persona or no row.
     """
     from actions.definitions.scene_checks import roll_recorder  # noqa: PLC0415
     from world.mechanics.reactions import tell_room_non_web  # noqa: PLC0415
@@ -201,10 +209,10 @@ def _write_scene_line(  # noqa: PLR0913 - one argument per part of the stored ro
     character = character_sheet.character
     room = character.location
     if room is None or persona is None:
-        return None
+        return None, False
     scene = get_active_scene(room)
     if scene is None:
-        return None
+        return None, False
     interaction = record_interaction(
         character=character,
         content=line,
@@ -221,6 +229,6 @@ def _write_scene_line(  # noqa: PLR0913 - one argument per part of the stored ro
     )
     if interaction is None:
         tell_room_non_web(room, [line])
-        return None
+        return None, True
     transaction.on_commit(lambda: send_outcome_text_to_non_web(interaction, location=room))
-    return interaction
+    return interaction, False
