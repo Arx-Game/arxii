@@ -275,9 +275,9 @@ class NaturalKeyManager(ArxSharedMemoryManager, models.Manager["NaturalKeyMixin"
 
         Deliberately does its own ``self.all()`` pass rather than reusing
         ``cached_all()``: ``cached_all()`` returns ``__instance_cache__.values()``,
-        so it goes empty if the identity map is flushed while its ``_all_loaded``
-        flag survives. Storing pks keeps this index valid across an identity-map
-        flush. The pass still primes the identity map as a side effect.
+        which an identity-map flush empties (it loads the table again on its next
+        call, #5352). Storing pks keeps this index valid across an identity-map
+        flush with no reload. The pass still primes the identity map as a side effect.
 
         Raises ``NaturalKeyConfigError`` if two rows casefold to the same key —
         a case-variant duplicate is a content bug, and this is where it surfaces.

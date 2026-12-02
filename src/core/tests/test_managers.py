@@ -1,7 +1,7 @@
 """Tests for ArxSharedMemoryManager.cached_singleton() and cached_all()."""
 
 from django.db import connection
-from django.test import TestCase
+from django.test import TestCase, tag
 from django.test.utils import CaptureQueriesContext
 
 from core.managers import SharedMemoryWriteError
@@ -108,6 +108,20 @@ class CachedAllTests(TestCase):
         second = SoulfrayConfigFactory()  # created after the cache warmed
         result = SoulfrayConfig.objects.cached_all()
         self.assertCountEqual([r.pk for r in result], [first.pk, second.pk])
+
+    @tag("regression")
+    def test_an_identity_map_flush_does_not_empty_the_table(self) -> None:
+        """Regression for #5352. Evennia flushes the identity map when the Server's
+        memory nears its ceiling, and after that ``cached_all()`` answered with only
+        the rows something else had loaded since, until the next restart."""
+        first = SoulfrayConfigFactory()
+        second = SoulfrayConfigFactory()
+        SoulfrayConfig.objects.cached_all()  # prime
+        SoulfrayConfig.flush_instance_cache()  # what Evennia's flush_cache() does per model
+        result = SoulfrayConfig.objects.cached_all()
+        self.assertCountEqual([r.pk for r in result], [first.pk, second.pk])
+        with self.assertNumQueries(0):
+            SoulfrayConfig.objects.cached_all()
 
 
 class SingletonCacheFlushHookTests(TestCase):
