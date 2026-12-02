@@ -44,6 +44,7 @@ from world.magic.models.affinity import Affinity, Resonance
 from world.magic.models.soul_tether_config import SoulTetherConfig
 from world.magic.services.aura import ensure_aura
 from world.magic.services.entity_affinity import entity_affinity
+from world.magic.services.perks import retire_threads, sync_thread_perks
 from world.magic.services.threads import thread_rung, weave_tether_bond_thread, weave_thread
 from world.magic.types.corruption import CorruptionSource
 from world.magic.types.soul_tether import (
@@ -611,13 +612,20 @@ def dissolve_soul_tether(
             ).values_list("pk", flat=True)
         )
         if ritual_capstone_ids:
-            Thread.objects.filter(
-                target_capstone_id__in=ritual_capstone_ids,
-                retired_at__isnull=True,
-            ).update_with_reason(
-                reason="issue #3817: intentional atomic write",
-                retired_at=timezone.now(),
+            # Each thread is saved, not bulk-updated: a bulk update leaves the cached Thread
+            # saying it is live, and the perk sync below reads that cached row (#4458).
+            retire_threads(
+                list(
+                    Thread.objects.filter(
+                        target_capstone_id__in=ritual_capstone_ids,
+                        retired_at__isnull=True,
+                    ).select_related("owner")
+                ),
+                timezone.now(),
             )
+            # Both halves of the tether are retired: their perks go inactive (#4458).
+            sync_thread_perks(sinner_sheet)
+            sync_thread_perks(sineater_sheet)
 
         # 3. Remove the SoulTetherActive ConditionInstance from the Sinner only
         #    if no other tethers remain.  Trigger rows cascade-delete automatically

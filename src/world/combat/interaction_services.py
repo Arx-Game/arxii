@@ -467,8 +467,8 @@ def render_action_outcome_narration(  # noqa: PLR0913 - all params describe one 
     an environment amplification. Combo and non-magic paths pass ``None`` and
     get no clause, preserving backward compatibility.
 
-    When ``signature_snippet`` is supplied (the caster's technique is signed with
-    a ``SignatureMotifBonus``, #1728), its cosmetic "— <snippet>" clause is
+    When ``signature_snippet`` is supplied (the caster's technique thread holds
+    an active thread perk with a snippet, #1728, #4458), its cosmetic "— <snippet>" clause is
     appended alongside the power clause — the combat-narration sibling of
     ``render_cast_outcome_narration``'s signature handling.
 

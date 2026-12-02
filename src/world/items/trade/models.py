@@ -8,8 +8,7 @@ Persona-keyed, and moves through PROPOSED -> ACTIVE -> COMPLETED/CANCELLED.
 ``TradeItemStake`` rows declare which items are on the table per side; plain
 coin columns on the session cover coin (no list needed — one scalar per
 side). See ``world.items.trade.services`` for the full state machine and the
-atomic ``execute_trade`` swap (mirrors ``resolve_crossing_offer``'s
-two-phase ``select_for_update`` pattern).
+atomic ``execute_trade`` swap (a two-phase ``select_for_update`` pattern).
 """
 
 from __future__ import annotations

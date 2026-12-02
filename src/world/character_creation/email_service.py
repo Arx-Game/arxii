@@ -5,8 +5,8 @@ character_creation already depends on roster (finalization creates tenures),
 and the alternative (a generic notification app) was rejected in the spec.
 CGEmailService extends EmailServiceBase rather than RosterEmailService itself:
 RosterEmailService's send_application_approved/send_application_denied take a
-different domain signature (a `tenure` arg CG doesn't have), so subclassing it
-directly and overriding those names with a narrower signature would violate
+different parameters (a `tenure` arg CG doesn't have), so subclassing it
+directly and overriding those names with a narrower parameter list would violate
 the Liskov Substitution Principle (ty: invalid-method-override).
 Plain-text bodies; no HTML templates needed at this size.
 """

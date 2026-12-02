@@ -144,7 +144,7 @@ class ScalingPanelReaderTests(TestCase):
 
     def test_pools_show_each_lane_at_the_path_levels_and_say_when_one_has_no_rows(self) -> None:
         pools = {row.label: row for row in self.panel.pools}
-        self.assertEqual(len(pools), 12)
+        self.assertEqual(len(pools), 13)
         anima = pools["Anima pool"]
         self.assertEqual(
             [cell.value for cell in anima.cells], [100, 300, 600, 1100, 1600, 2100, 2600]
@@ -154,6 +154,28 @@ class ScalingPanelReaderTests(TestCase):
         self.assertEqual(fatigue.empty_note, "no rows yet, so it adds nothing")
         for label in ("Moon tuning from a thread", "Vow effect damage", "Facet effect bonus"):
             self.assertTrue(pools[label].has_rows, label)
+
+    def test_the_perk_points_row_says_which_rows_are_enough_and_links_to_its_rows(self) -> None:
+        perk_points = {row.label: row for row in self.panel.pools}["Thread perk points"]
+        self.assertFalse(perk_points.has_rows)
+        self.assertEqual(perk_points.empty_note, "no rows yet, so a thread earns no perk points")
+        self.assertIn("one at every tenth level is enough", perk_points.note)
+        self.assertIn(f"lane__exact={ModifierLane.THREAD_PERK_POINTS}", perk_points.edit.url)
+
+    def test_authored_perk_point_rows_read_back_by_the_highest_row_at_or_below(self) -> None:
+        ModifierLevelBaseline.objects.create(
+            lane=ModifierLane.THREAD_PERK_POINTS, level=1, baseline=4
+        )
+        ModifierLevelBaseline.objects.create(
+            lane=ModifierLane.THREAD_PERK_POINTS, level=10, baseline=9
+        )
+        panel = build_scaling_settings_panel()
+        perk_points = {row.label: row for row in panel.pools}["Thread perk points"]
+        self.assertTrue(perk_points.has_rows)
+        by_level = {cell.level: cell.value for cell in perk_points.cells}
+        self.assertEqual(by_level[1], 4)
+        self.assertEqual(by_level[6], 4)
+        self.assertEqual(by_level[11], 9)
 
     def test_buff_sizes_are_points_at_the_path_levels(self) -> None:
         (rolls,) = self.panel.rolls.rows
@@ -242,6 +264,7 @@ class ScalingPanelViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         body = response.content.decode()
         self.assertIn("Level baselines", body)
+        self.assertIn("one at every tenth level is enough", body)
         self.assertNotIn("lane", body.lower().replace("lane__exact", "").replace("ladder", ""))
 
     def test_staff_who_are_not_superusers_are_refused(self) -> None:

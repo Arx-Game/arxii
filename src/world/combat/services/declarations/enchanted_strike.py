@@ -492,8 +492,8 @@ def resolve_enchanted_strike(
     )
     from world.magic.services import use_technique  # noqa: PLC0415
     from world.magic.services.magic_skills import resolve_cast_check  # noqa: PLC0415
-    from world.magic.services.signature_effects import (  # noqa: PLC0415
-        signature_intensity_delta,
+    from world.magic.services.perk_casts import (  # noqa: PLC0415
+        perk_intensity_delta,
     )
     from world.magic.services.technique_personalization import (  # noqa: PLC0415
         technique_display_name,
@@ -539,7 +539,7 @@ def resolve_enchanted_strike(
         # nobody can die in.
         surplus_waived=not participant.encounter.is_lethal,
         cast_check=cast_check,
-        power_intensity_bonus=signature_intensity_delta(character, technique)
+        power_intensity_bonus=perk_intensity_delta(character, technique)
         + _vulnerability_intensity_bonus(action),
         situation_ctx=CombatRoundContext(participant),
         target_sheet=_resolve_primary_target_sheet(action),

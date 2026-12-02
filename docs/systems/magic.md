@@ -1499,7 +1499,7 @@ may itself exceed the band, and the unclamped sum still reports on the raw
 `DamageInteractionResult`.
 
 **Defense piercing (#4575).** `AbstractDamageProfile` shares three authored
-controls across technique, draft, variant, signature, miracle and vow-added-effect damage rows:
+controls across technique, draft, variant, thread perk, miracle and vow-added-effect damage rows:
 `ignores_soak` (false), `resistance_shift` (nonnegative points, 0) and
 `bypasses_wards` (false). The builder API and draft publication preserve them.
 Soak piercing skips armor-like protection without granting an unarmored damage
@@ -1522,7 +1522,7 @@ valued on the TO_HIT lane at the cast level, as a sized buff is) and each typed 
 multiplier and the technique-scoped damage modifiers). The weapon's damage stays the
 weapon's, dealt as the weapon's own type; a typed weapon profile no longer turns it into the
 profile's type, and an untyped one still joins it. Outside a Strike (a Charge, a waiting
-strike, a vow or signature profile) a typed weapon profile deals the weapon's part as a hit
+strike, a vow or thread perk profile) a typed weapon profile deals the weapon's part as a hit
 of its own (`CombatTechniqueResolver._apply_weapon_part`). See
 `world/combat/services/declarations/enchanted_strike.py`.
 
@@ -1550,8 +1550,8 @@ inventory join later.
 
 - **Size** — `TechniqueAppliedCondition.modifier_size` (nullable `ModifierSize`; blank keeps the
   condition's flat check modifiers) and `narrow_use` (bool). `clean()` refuses Paramount (only a
-  vow's size step reaches it). The other applied-condition families (variants, drafts, signature
-  bonuses, vow added conditions) stay unsized.
+  vow's size step reaches it). The other applied-condition families (variants, drafts, thread
+  perks, vow added conditions) stay unsized.
 - **Level** — `CastPowerLevel(min_power unique, level)` and
   `CastOutcomeLevelShift(success_level unique, level_shift)` (`models/modifier_level.py`, admin
   pages beside the power configs). `services/modifier_sizing.py`: `load_cast_level_table()` (two
@@ -1660,7 +1660,7 @@ fires, never at fire time, since a reaction fires inside someone else's resoluti
 (`CombatRoundAction.confirm_soulfray_risk`), or `ConditionInstance.soulfray_consented`
 stamped at cast time (via `bulk_apply_conditions` -> `_ApplyConditionParams` ->
 `_create_instance_from_context`, from both `apply_technique_conditions` and
-`apply_signature_bonus_conditions`) for a standing ward. Three seams read that consent and
+`apply_perk_conditions`) for a standing ward. Three seams read that consent and
 branch on it - unconsented is unchanged (fizzle or lapse); consented debits through
 `deduct_anima(lethal=encounter.is_lethal)` (glut-first, deficit-capable) and accrues
 through `world.magic.services.soulfray.accumulate_soulfray`, the SAME function
@@ -1807,10 +1807,10 @@ targeting.
 cast paths. Callers build `targets_by_kind` before calling; the service iterates
 `TechniqueAppliedCondition` rows and batches them via `bulk_apply_conditions`.
 The optional `applied_condition_rows=` override was added in #1582 for the signature-bonus
-seam: when provided, those rows are applied instead of the technique's own condition rows;
+seam (now the thread perk seam, #4458): when provided, those rows are applied instead of the technique's own condition rows;
 when `None` (default), all existing callers are byte-identical.
 `compute_severity` / `compute_duration_rounds` were relocated from `TechniqueAppliedCondition`
-to `AbstractAppliedCondition` (pure upward move, no behavior change) so `SignatureMotifBonusAppliedCondition`
+to `AbstractAppliedCondition` (pure upward move, no behavior change) so `ThreadPerkAppliedCondition`
 rows can be passed through the same seam.
 (`AppliedConditionResult` lives in `world/conditions/types.py` — the neutral condition
 layer both combat and magic depend on; no deferred import needed.)
@@ -1899,19 +1899,18 @@ detail.
 
 **Player-facing facet binding (#5021) [BUILT & WIRED]:** a player ties facets (Wolf,
 Silk, Red) from the staff-authored vocabulary to the resonances they have claimed,
-writing the `MotifResonanceAssociation` rows the flourish gate
-(`SignatureMotifBonus.qualifies_for`), the ritual-offering facet route
+writing the `MotifResonanceAssociation` rows the perk facet gate
+(`ThreadPerk.required_facet`, read by `perks_open_to` and `buy_thread_perk`), the ritual-offering facet route
 (`services/drift.py` `qualifying_components_by_target`), the cast-narration fallback and
 the sheet's Motif section already read. Owner rulings (2026-11-08): in play any time and
 optionally in creation for the gift resonance; one facet may sit on several of a
 character's resonances (no move semantics, unlike styles); removing the last tie of a
-facet that a live thread's signed flourish needs is refused until the flourish is
-cleared; free. Service (`services/motif_facet.py`): `bind_motif_facet(sheet, facet,
+facet that a held thread perk needs is refused until the perk is refunded; free. Service (`services/motif_facet.py`): `bind_motif_facet(sheet, facet,
 resonance)` (claimed resonance required, lazily creates `Motif`/`MotifResonance`,
 idempotent, cap from `MotifResonanceLink.clean()`), `unbind_motif_facet(sheet, facet,
 resonance)`, `motif_facet_bindings(sheet)`, `tie_creation_facets(motif_resonance,
 facet_ids)` (CG finalize). Exceptions: `StyleResonanceUnclaimed` (reused),
-`FacetBindingCapExceeded`, `FacetNotBound`, `FacetNeededByFlourish` (names the flourish).
+`FacetBindingCapExceeded`, `FacetNotBound`, `FacetNeededByFlourish` (names the held perk; the class keeps its name, #4458).
 Actions (`actions/definitions/motif_facet.py`, REGISTRY): `BindMotifFacetAction`
 (`"bind_motif_facet"`) / `UnbindMotifFacetAction` (`"unbind_motif_facet"`);
 `ListMotifStylesAction` now lists styles and facets (`data.facet_bindings`). Telnet:
@@ -1923,110 +1922,231 @@ scoping); the Spellbook's `MotifFacetPanel`. Admin: `MotifResonanceAssociationIn
 **Creation:** `draft_data.selected_gift_facet_ids` (up to five, validated in
 `CharacterDraftSerializer._validate_gift_facets`, free) is picked under the Gift stage's
 Motif (`GiftFacetsField`); `creation_personalization_options(..., facet_ids=)` then also
-offers a creation-costed flourish gated on a picked facet (when any resonance gate is the
+offers a creation-costed perk gated on a picked facet (when the perk's resonance is the
 gift resonance), and `_finalize_technique_personalizations` ties the picks to the gift
-resonance before the flourish is signed.
+resonance before the perk is written.
 
-### Signature Motif Bonus (#1582 — ADR-0072) [BUILT & WIRED]
+### Thread perks (#4458, ADR-4458) [BUILT & WIRED]
 
-A **`SignatureMotifBonus`** is a staff-authored, facet/resonance-gated additive bonus
-that a player may attach to a TECHNIQUE-kind Thread. Signing a technique applies the
-character's Motif to that one technique above its Gift baseline — a cosmetic +
-mechanical flourish, NOT a `TechniqueVariant` and NOT a resonance divergence.
+Previously a thread gave a player a named choice in three separate ways: a vow focus pick
+paid from a budget per vow level, one signature bonus on a technique thread, and a choice
+offered at a crossing level. Now there is one catalog of staff-authored perks, `ThreadPerk`,
+and one way to get one: a thread buys it with the perk points its level earns. The three older
+systems are removed: `CharacterVowFocusPick`, `VowFocusPickConfig.budget_per_level` and the Rite
+of Re-swearing; `SignatureMotifBonus` with its two payload tables and `Thread.signature_bonus`;
+`CrossingOption`, `CrossingChoice` and `PendingCrossingOffer`. Their tables were empty in
+production (ADR-0237 disposition in ADR-4458). `VowFocusPick` stays as a proxy model over the
+perks whose `target_kind` is `COVENANT_ROLE`, so the Vow Builder and the vow readers keep their
+name for it (the proxy rule from #5015). The crossing narrative beat stays (ADR-0094) and now
+points the player to `threads perks <thread>`.
 
-**Design boundary:** `SignatureMotifBonus` must NOT inherit `AbstractSpecializedVariant`
-and must NOT participate in `fire_variant_discoveries`. It is an additive flourish; it
-never changes the technique's identity.
+**Design boundary:** a thread perk is not a `TechniqueVariant`, does not inherit
+`AbstractSpecializedVariant` and does not take part in `fire_variant_discoveries`. It is
+additive and never changes a technique's identity.
 
-**Catalog model** (`models/signature.py`):
+**The catalog** (`models/perks.py`, `ThreadPerk`, the vow pick table renamed in place so
+every primary key and the `focus_pick` foreign keys on `VowAddedEffect`, `VowSituationalPerk`
+and `VowStatScaling` stayed valid; natural key is `name`; credited content; discoverable):
 
-| Model | Purpose | Key Fields |
-|-------|---------|------------|
-| `SignatureMotifBonus` | Staff-authored bonus gated on the character's Motif | `name`, `narrative_snippet`, `required_facet` FK (Facet, nullable), `required_resonance` FK (Resonance, nullable), `flat_intensity_delta` (SmallInt, additive to effective intensity), `min_crossing_level` (a thread level, default 30; the only gate on which thread depth unlocks this bonus, #4099), `creation_point_cost` (nullable; character-creation points to weave this flourish at creation, blank = not offered in creation, #4099). At least one of `required_facet`/`required_resonance` must be set (`clean()` enforces). AND semantics when both gates set. |
-| `SignatureMotifBonusDamageProfile` | Damage profile for a bonus (inherits `AbstractDamageProfile`) | `signature_bonus` FK |
-| `SignatureMotifBonusAppliedCondition` | Applied condition for a bonus (inherits `AbstractAppliedCondition`) | `signature_bonus` FK |
+| Field | Meaning |
+|-------|---------|
+| `name` (unique), `description`, `description_guidance` | The staff name, what the perk usually looks like, and what a player's own description should keep to. |
+| `target_kind` (nullable) | The kind of thread the perk fits. Empty fits every kind. |
+| `target_trait`, `target_technique`, `target_gift`, `target_facet`, `target_covenant_role`, `target_mantle`, `target_organization` | Seven real nullable foreign keys (PROTECT), the same seven `Thread` has; no generic foreign key. A perk sets at most one (`thread_perk_at_most_one_target`) and the one it sets must match `target_kind` (`thread_perk_target_matches_kind`; a perk with a blank kind names no target, and the constraint refuses one that does). All empty fits every thread of the kind. `target_covenant_role` keeps `related_name="focus_picks"`. |
+| `target_relationship_type`, `former_relationship_type` | A relationship thread is woven into one player's tie, which staff cannot name, so a perk names a `RelationshipType` instead. It fits a relationship thread whose tie carries an open label of that type; `former_relationship_type` narrows it to a tie that carried a label of another type before. Only valid with a relationship or relationship capstone kind (`thread_perk_relationship_type_needs_relationship_kind`). |
+| `soul_tether_role` | `SoulTetherRole` or blank. Fits only the Soul Tether thread of a character in that role. Only valid with the relationship capstone kind. |
+| `trait_type` | Stat or skill, when the perk fits every stat thread or every skill thread. Set only with the Trait kind (`thread_perk_trait_type_needs_trait_kind`, and the admin form says so). |
+| `resonance`, `affinity` | The resonance, or every resonance of an affinity, the perk is made for. Both empty fits any resonance; both set is refused (`thread_perk_resonance_or_affinity`). |
+| `min_thread_level` | The lowest thread level that can buy the perk. Any level. The thread's whole level is read, not a share. |
+| `required_resonance_points` | Points of the perk's resonance or affinity the thread must have to buy the perk and to keep it active. |
+| `required_facet` | The character's Motif must hold this facet to buy the perk. She cannot untie that facet while she holds the perk (`FacetNeededByFlourish`, which names the perk). |
+| `value`, `ThreadPerkLimit` rows | The cost is `perk_cost(perk)`, never stored: `price_for(value, limits)`, the same formula vow picks used. A perk with no limits costs its value. |
+| `requires` (self FK, PROTECT) | A perk the thread must already hold. An upgrade names the earlier perk here; staff set the upgrade's value to the extra it adds. A perk cannot require itself. |
+| `condition_template` (one-to-one) | The condition put on the holder while the perk is active. One perk per template. |
+| `flat_intensity_delta`, `narrative_snippet`, `ThreadPerkDamageProfile`, `ThreadPerkAppliedCondition` | The cast payload a perk on a technique thread carries. `narrative_snippet` is the staff clause a cast line shows the room. |
+| `creation_point_cost`, `discovery_achievement`, `codex_entry` | Creation points to take it in character creation (blank means not offered there), the achievement fired for the first holder, and the codex entry a holder learns of. |
+| Requirement rows | `AbstractUnlockRequirement` has a fifth target, `thread_perk`, so every requirement kind can gate a perk (see `docs/systems/progression.md`). A perk with an unmet requirement is hidden from the player. |
 
-**Gradual unlock (#4099, ADR-4099):** `min_crossing_level` is the only gate on which
-thread depth unlocks a flourish, now that the old hard `thread.level >= 3` floor on
-`set_signature_bonus` is gone. Staff may author a bonus below level 30 for an earlier
-flourish, or above 30 for a deeper one (stored thread levels, #5091); `next_signature_bonus(thread, catalog)`
-(`services/signature.py`) returns the nearest not-yet-reached flourish for a "keep
-imbuing" progress display.
+`ThreadPerkLimit` (natural key `(perk, kind)`, one per kind) and `ThreadPerkConfig` (singleton,
+pk=1, `refund_ap_cost`, where 0 makes a refund free, lazily created by `thread_perk_config()`)
+are the renamed
+`VowFocusPickLimit` and `VowFocusPickConfig`. `VowSituationalPerk.covenant_role` is nullable:
+a row with no role belongs to its `focus_pick` alone, fires for that perk's holder and scales
+by the level of the thread that holds the perk.
 
-**Gate predicate** — `SignatureMotifBonus.qualifies_for(character_sheet) -> bool`: checks
-the character's `Motif` against `required_resonance` (via `MotifResonance`) and
-`required_facet` (via `MotifResonanceAssociation`). Returns `False` when no Motif exists.
+**The catalog is content.** `ThreadPerk` (natural key `name`), `ThreadPerkLimit`,
+`ThreadPerkDamageProfile` (natural key `(perk, damage_type)`) and `ThreadPerkAppliedCondition`
+(natural key `(perk, condition, target_kind)`) are in `CONTENT_MODELS`. A perk for one Mantle
+(`target_mantle` set) stays out of the export with its rows, because a Mantle is an item in one
+database and has no natural key. A perk for one organization exports the organization's natural
+key, and a database without that organization skips the row on load.
 
-**Thread FK** — `Thread.signature_bonus` (nullable FK to `SignatureMotifBonus`, PROTECT).
-Only settable when `thread.target_kind == TargetKind.TECHNIQUE` — enforced by `clean()`
-and DB `CheckConstraint("thread_signature_bonus_technique_only")`. Migrations: 0066 +
-0067.
+**Retiring a thread.** A service that retires threads calls `retire_threads(threads, when)` in
+`services/perks.py`, then `sync_thread_perks` for each owner it returns. It saves each row, so
+the cached `Thread` is retired too; a bulk `update` leaves the cached row live and the perks
+active until a restart. A staff save of a Thread in admin syncs the owner, and a staff save of a
+perk calls `resync_perk_holders`, which syncs every holder and removes the condition the perk
+carried before the edit.
 
-**Selection service** (`services/signature.py`):
+**Deleting a thread.** A thread's holdings are deleted with it, and `sync_thread_perks` reads
+holdings, so code that deletes threads calls `drop_perk_conditions(threads)` first and syncs
+the owners afterwards. The Thread admin and the beta reset wipe both do. A staff edit of a row
+in the thread perk points lane calls `resync_all_perk_holders`, because the points a thread
+has earned decide whether a perk that needs resonance points is active.
+
+**Lists cached on a perk or a vow row.** `ThreadPerk.cached_limits`,
+`VowSituationalPerk.cached_situations` and `VowSituationalPerk.cached_rungs` are
+`PrunedCachedProperty` lists (ADR-0298). A prefetch fills them with `to_attr`, and the child
+row's save or delete clears them. Read these lists, never `perk.limits.all()` or
+`row.situations.all()` after a plain `prefetch_related`: that parks the first list read on the
+shared row until a restart.
+
+**A held perk** (`ThreadPerkHolding`): `thread`, `perk`, `custom_name` (80 characters),
+`custom_description`, `points_spent`, `acquired_at`, `refunded_at`; unique per thread and
+perk. `points_spent` is what the thread paid on the day it bought the perk, so a later change
+to the perk's value never overdraws it; a creation pick is paid in creation points and has
+`points_spent=0`. There is no active flag. A refund sets `refunded_at` and zeroes
+`points_spent` and keeps the row, so the game never deletes the name and description the player
+wrote. A refunded row is not a held perk: it spends no points, applies nothing and does not
+meet another perk's `requires`. `ThreadPerkHolding.objects.held()` (`ThreadPerkHoldingQuerySet`)
+leaves refunded rows out, and every reader of held perks goes through it.
+
+**Points.** `ModifierLane.THREAD_PERK_POINTS` holds one `ModifierLevelBaseline` row per
+thread level, and `level_baseline(thread.level, lane)` reads it (#5093's pattern for every
+amount that follows a level). This is the one lane read from level 0, so a row at level 0 is
+allowed (`LANES_READ_FROM_LEVEL_ZERO`, `docs/systems/checks.md`). Staff give a new thread
+points by entering a row at level 0 in this lane on the Modifier level baseline admin page, or
+leave level 0 empty so a thread earns nothing until its first imbued level. A level with no row
+at or below it earns 0 points (`_earned` treats the config gap as "nothing earned"). The three
+numbers `perk_points(thread)` returns (`PerkPoints`): earned (the baseline), spent (the sum of
+`points_spent` over held rows) and free (earned less spent, never below 0). A thread's points in
+a resonance are its earned points times that resonance's share of its `ThreadResonance`
+amounts, rounded down (`resonance_points`); a thread with nothing imbued counts wholly as its
+leading resonance, and an affinity's points are the sum over its resonances.
+
+**An active perk.** Activity is derived on every read and never stored (`_active_perk_ids`): the
+thread is not retired, the thread has the resonance points the perk needs, and the perk it
+requires is held and active (a loop in `requires` is inactive). A retune of a thread to a
+resonance a perk was not made for no longer refuses; the perk goes inactive instead, and goes
+active again when the points return. Every reader applies this one rule: `holder_has_pick`,
+the cast functions and `sync_thread_perks`.
+
+**Service functions** (`services/perks.py`, the only module that writes holdings):
 
 | Function | Purpose |
 |----------|---------|
-| `available_signature_bonuses(character_sheet)` | Full catalog filtered by `qualifies_for` |
-| `set_signature_bonus(thread, bonus)` | Attach bonus; guards: TECHNIQUE-kind, qualifies, owner knows technique. Invalidates `character.threads` cache. |
-| `clear_signature_bonus(thread)` | Set `signature_bonus=None`; idempotent. Invalidates cache. |
-| `signature_bonus_for(character, technique) -> SignatureMotifBonus | None` | Cast-wiring read — finds the active TECHNIQUE thread for the technique via cached handler; returns its bonus or None. |
+| `price_for(value, limits) -> int`, `perk_cost(perk) -> int` | The cost formula and a saved perk's cost. `MIN_PERK_COST` is 1. |
+| `thread_perk_config() -> ThreadPerkConfig` | The one reader of the config row. |
+| `perk_points(thread) -> PerkPoints`, `resonance_points(thread, *, resonance=None, affinity=None) -> int` | The thread's earned, spent and free points, and its points in a resonance or affinity. |
+| `perk_fits_thread(perk, thread) -> bool` | True when the perk's target columns, kind, trait type, relationship types and Soul Tether role fit the thread. |
+| `perks_open_to(thread) -> list[OpenPerk]` | The perks the thread is offered. Left out: a perk above the thread's level, one that does not fit, one made for a resonance or affinity the thread has no points of, one with an unmet requirement row, and one already held on this thread or another of her live threads. Listed with the numbers: a perk short on resonance points (`resonance_points_needed`, `resonance_points_have`), short on perk points (`points_short`), an upgrade whose required perk is not held (`requires_held` false), a perk whose facet her Motif lacks or a perk on a vow that is not her primary vow (`blocked_reason`). `can_buy` is true only when nothing stands in the way. The query count does not grow with the catalog. It is the only source the API and telnet read, so a perk it leaves out never leaves the server. |
+| `buy_thread_perk(thread, perk, custom_name="", custom_description="") -> ThreadPerkHolding` | Locks the owner's sheet row and the thread (a refund locks the sheet row too, so two of her requests run one after the other) and refuses in this order: the perk does not fit (including a perk made for a resonance or affinity the thread has no points of), her Motif lacks the perk's facet, the thread is below the perk's level, too few resonance points, too few free perk points, the thread already holds the perk, the same perk is held on another thread, a required perk is not held, a vow thread that is not her primary vow, and an unmet requirement row (`check_requirements_for_thread_perk`). It then writes the holding through `_write_holding`; a refunded row for the same perk is reused and keeps its text unless new text is sent. A perk with a `discovery_achievement` or `codex_entry` fires the first-holder beat. Raises a `ThreadPerkError` subclass (`PerkDoesNotFit`, `PerkAlreadyHeld`, `PerkNeedsFacet`, `PerkLevelTooLow`, `PerkNeedsResonance`, `PerkPointsShort`, `PerkHeldOnAnotherThread`, `PerkNeedsPrimaryVow`, `PerkNeedsRequiredPerk`, `PerkRequirementsUnmet`, all in `exceptions.py`, each with a plain `user_message`). |
+| `grant_creation_perk(thread, perk) -> ThreadPerkHolding` | Character creation's writer: the holding at `points_spent=0`, with no fit, point or requirement check because creation checks the pick and charges creation points itself. |
+| `refund_thread_perk(holding) -> int` | Refuses while a scene runs in her room (`get_active_scene`) or she is in a fight (`in_a_fight`), and while a held perk on the thread requires this one. Spends `ThreadPerkConfig.refund_ap_cost` action points, sets `refunded_at`, zeroes `points_spent` and returns the points given back. Never deletes the row. Raises `PerkNotHeld`, `PerkRefundInScene`, `PerkRefundBlockedByUpgrade`, `PerkRefundNeedsActionPoints`. |
+| `rename_thread_perk(holding, custom_name, custom_description) -> ThreadPerkHolding` | Sets her text, at no cost. Blank shows staff's. The web route and `RenameThreadPerkAction` keep a field the request does not send. |
+| `check_custom_text(name, description)` | Raises `PerkTextTooLong` over 80 and 2000 characters. |
+| `sync_thread_perks(sheet) -> None` | The only writer of perk conditions. For each holding whose perk has a `condition_template` it applies the condition when the perk is active, unsuppresses it when it is active again, suppresses it (`suppress_condition`) when inactive, and removes it when the holding was refunded. It is called by a buy or a refund, by `refresh_leading_resonance` (which every resonance write calls) and by every writer of a thread's `retired_at`. Nothing about where she stands or what she wears changes a perk. |
+| `held_perks(thread)`, `active_perk_holdings(thread)`, `perk_is_active(holding)` | Held rows, the active ones, and one row's state. |
+| `active_perk_levels_by_sheet(sheet_ids)`, `active_perk_ids_by_sheet(sheet_ids)` | The batch forms for readers that ask about many characters (vow rows, the situational engine), in constant queries. |
+| `display_text(holding)`, `display_texts(holdings)` | The name and description shown for a holding: her own, else the text she wrote for the perk it requires (an upgrade), else staff's. |
+| `perk_is_offered(thread, perk)`, `new_perks_open(thread, old_level)` | Whether the owner may know the perk exists, and whether a level change opened a perk (reads the open list). |
+| `perk_lines_after_imbue(thread, old_level) -> tuple[bool, str]` | What an imbue result says about perks: whether perks opened, and the text to add, for example "10 perk points earned. New perks are open on this thread." The points are the earned total at the new level minus the earned total at `old_level`. `ImbueAction` and the imbuing rite in `PerformRitualAction` both add this one text. |
+| `thread_perk_listing(thread) -> ThreadPerkListing`, `held_perks_for_sheet(sheet) -> list[ThreadHeldPerks]` | What the API and telnet screens read, in a constant number of queries for any catalog. |
 
-**Cast wiring** (`services/signature_effects.py`):
+`services/perk_effects.py` `perk_effect_lines(perk_ids) -> dict[int, list[str]]` writes the
+plain-words effect line of every payload row a perk carries (its condition's checks,
+resistances, capabilities and modifiers, and the vow rows that name it through
+`pick_effect_lines`) in a fixed number of queries.
 
-| Function | Purpose |
-|----------|---------|
-| `signature_intensity_delta(character, technique) -> int` | Returns `bonus.flat_intensity_delta` or 0; added to `use_technique(power_intensity_bonus=…)` on both cast paths |
-| `apply_signature_bonus_conditions(*, character, technique, success_level, eff_intensity, targets_by_kind, source_character)` | Applies `bonus.cached_condition_applications` through the SHARED `apply_technique_conditions` seam (`applied_condition_rows=` param) — NO parallel apply path |
-| `signature_damage_profiles(character, technique) -> list` | (#1728) Returns `bonus.cached_damage_profiles` or `[]`; `CombatTechniqueResolver._apply_damage` (`world/combat/services/`) appends these to the technique's own profiles before resolving damage |
-| `resolve_signature_snippet(character, technique) -> str \| None` | (#1728) Resolves the cosmetic clause — prefers `bonus.narrative_snippet`, falls back to the first Motif facet name; shared by the non-combat cast pose and the combat OUTCOME narration |
+**Readers.** The vow readers still apply `world.covenants.focus_picks.holder_has_pick` per row,
+fed by `active_perk_ids_by_holder`, so a vow row that names a perk applies only while the perk
+is active. The cast readers in `services/perk_casts.py` read every active perk on the
+technique's thread (see "Thread perks' cast payload" in `src/world/magic/CLAUDE.md`):
+`perk_intensity_delta` adds the intensity changes, `perk_damage_profiles` joins the damage
+profiles, `apply_perk_conditions` applies every applied condition through the shared
+`apply_technique_conditions` seam (so the consent check still runs, and the offer line reads
+"Their perk {name} also offers ..." via `NudgeSource.THREAD_PERK`), `perk_offering_condition`
+reads back which perk offered a held condition, and `resolve_perk_snippet` returns the staff
+`narrative_snippet` of the costliest active perk (cost is `points_spent`; never her own text,
+because the room reads the cast line). Effect rows authored on a sub-role with no `focus_pick`
+already reach every member who holds that sub-role, which is how staff give a perk outright.
 
-`apply_technique_conditions` gained an optional `applied_condition_rows` param (default
-`None` = use the technique's own rows; when provided, applies those rows instead). This
-keeps all existing callers byte-identical while enabling the signature seam.
-`compute_severity` / `compute_duration_rounds` were relocated from
-`TechniqueAppliedCondition` to `AbstractAppliedCondition` (pure upward move — no
-behavior change).
+**Requirements.** `check_requirements_for_thread_perk(character, perk)`
+(`world.progression.services.spends`) passes `_check_requirements` the `thread_perk` target.
+`exclude_unmet_requirements(character, candidates, target_field)` (generalised from
+`exclude_unmet_technique_requirements`) batches the check with one query per requirement kind,
+and `perks_open_to` uses it.
 
-**Non-combat narration** (`narration.py`): `signature_clause(snippet) -> str` builds a
-cosmetic em-dash clause from the bonus's `narrative_snippet`. Used in
-`render_cast_outcome_narration` (standalone cast pose) via the `signature_snippet=`
-param. (#1728) Combat-path cosmetic narration now shares the same snippet resolution via
-`resolve_signature_snippet` (`services/signature_effects.py`), surfaced in
-`render_action_outcome_narration` + `_record_and_broadcast_pc_action`
-(`world/combat/services/`).
+**Actions** (`actions/definitions/thread_perks.py`, REGISTRY, `category="magic"`):
+`BuyThreadPerkAction` (`"buy_thread_perk"`, kwargs `thread_id`, `perk_id`, optional
+`custom_name`, `custom_description`), `RefundThreadPerkAction` (`"refund_thread_perk"`, kwarg
+`holding_id`) and `RenameThreadPerkAction` (`"rename_thread_perk"`, kwargs `holding_id`,
+`custom_name`, `custom_description`). Each checks in its prerequisites that the thread or
+holding is the actor's own. A buy that names a perk the thread is not offered is refused as one
+that does not fit, so a hidden perk's existence is never confirmed.
 
-**Web surface (#1728)** (`views_signature.py`): `SignatureViewSet` dispatches
-`SignatureListAction` / `SignatureSetAction` / `SignatureClearAction` through the shared
-`PuppetActorMixin` (`views_actor.py`, also used by `SanctumViewSet`). Routes (`urls.py`,
-basename `signature`): `GET /api/magic/signatures/`, `POST
-/api/magic/signatures/set/`, `POST /api/magic/signatures/clear/`.
+**API** (`ThreadPerkViewSet`, `views.py`, router basename `thread-perk`, `IsAuthenticated`,
+not paginated; the acting character is the `X-Character-ID` header's character, else the
+account's puppet; a refusal is a 400 carrying the error's own line as `detail`):
 
-**Admin:** `SignatureMotifBonusAdmin` (`admin.py`) with inlines for the three payload
-child models; each inline's `help_text` flags wiring status (capability grants are
-inert — no cast seam yet).
+| Route | Does and returns |
+|-------|------------------|
+| `GET /api/magic/thread-perks/?thread=<id>` | One of her own live threads' perk screen (`ThreadPerkListSerializer`). `thread` is required; a missing one is a 400 and a thread that is not hers or is retired is a 404. Returns `points` (`earned`, `spent`, `free`), `refund_ap_cost` (action points one refund costs), `owned` and `available`. Each `owned` row has `holding_id`, `perk_id`, `staff_name`, `staff_description`, `description_guidance`, `custom_name`, `custom_description`, `display_name` and `display_description` (her own text, else the text she wrote for the perk it upgrades, else staff's), `resonance` and `affinity` (`{id, name}` or null), `effects` (the perk's effect lines in plain words), `points_spent`, `active`, `inactive_reason` (empty while active) and `requires_name`. Each `available` row has `perk_id`, `staff_name`, `staff_description`, `description_guidance`, `resonance`, `affinity`, `cost`, `can_buy`, `blocked_reason`, `effects`, `points_short`, `resonance_points_needed`, `resonance_points_have`, `requires_name`, `requires_held`, and `refunded_custom_name` and `refunded_custom_description` (what she wrote the last time this thread held the perk, so buying it again can bring the text back). Only what `perks_open_to` lists appears. |
+| `GET /api/magic/thread-perks/held/?character_sheet=<id>` | Every held perk across one character's live threads, for the sheet (`HeldThreadPerksSerializer`): a list of `{thread_id, thread_name, target_kind, owned}` where `owned` has the same row shape as above. For an account that may play the sheet (`MayPlayCatalogSheet`: its player, the borrower of a loan, or staff; a missing or malformed id is a 400, a sheet she may not play is a 404). A thread that holds nothing is left out. Six queries however many threads. |
+| `POST /api/magic/thread-perks/buy/` | Body `{thread, perk, custom_name?, custom_description?}` (ids; the name is at most 80 characters, the description at most 2000). Runs `BuyThreadPerkAction`. 201 with `{detail, holding_id, perk_id, thread_id, points_spent}`. |
+| `POST /api/magic/thread-perks/<holding id>/refund/` | No body. Runs `RefundThreadPerkAction`. 200 with `{detail, holding_id, perk_id, thread_id, points_returned}`. |
+| `POST /api/magic/thread-perks/<holding id>/rename/` | Body `{custom_name?, custom_description?}`. Runs `RenameThreadPerkAction`. 200 with `{detail, holding_id, perk_id, thread_id}`. |
 
-**Actions** (`actions/definitions/signature.py`, REGISTRY, `category="magic"`):
-- `SignatureSetAction` (key `"signature_set"`) — attach a bonus to a thread.
-- `SignatureClearAction` (key `"signature_clear"`) — remove the current bonus.
-- `SignatureListAction` (key `"signature_list"`) — list available bonuses + current settings.
+A refused action is a 400 with the error's own line as `detail`. A request with no acting
+character is a 400 "No active character." Imbuing and the imbuing rite report a level that
+opened a perk: the `ImbueAction` message appends the text of `perk_lines_after_imbue` ("10 perk
+points earned. New perks are open on this thread.") and the web imbue response carries
+`new_perks_open`. An upgrade's `requires_name` is the name the owned row shows for the required
+perk when she holds it, and the staff name when she does not.
 
-**Telnet command** — `CmdSignature` (`commands/signature.py`, key `"signature"`, `locks
-"cmd:all()"`): routes `signature set technique=<name> bonus=<name>` / `signature clear
-technique=<name>` / bare `signature` or `signature list` through `dispatch_player_action`.
-Namespaced to avoid broad one-word key collisions (same reasoning as `CmdSanctum`).
+**Telnet** (`commands/threads.py`, `CmdThreads`): `threads perks <thread>` prints the points,
+the held perks and the open perks; `threads perk buy <thread> = <perk>[/<name>]`,
+`threads perk refund <thread> = <perk>` and `threads perk rename <thread> = <perk>/<name>`
+run the actions. A thread is named by its own name, its anchor's name or its number, and a
+perk by its name or number; more than one match asks for the number. Telnet rename sets the
+name only; the web edit dialog also sets the description. The sheet's magic section prints a
+"Perk:" line with "Named:" and "Described as:" lines under each technique that holds one.
 
-**E2E test:** `world/magic/tests/integration/test_signature_motif_e2e.py` — full journey:
-Motif → weave TECHNIQUE thread → select bonus → cast → assert cosmetic snippet in pose
-Interaction, intensity delta applied, condition lands on caster. Also tests rejection
-(`SignatureBonusNotAvailable` / `TechniqueNotOwned`) and bonus portability between threads.
+**Web.** `ThreadDetailPage` carries a `ThreadPerksPanel` with a buy dialog, a refund dialog
+and an edit dialog (the buy dialog opened on a held perk). The character sheet shows a
+read-only `HeldPerksList` in its Ties section, shown to whoever is playing the character. Character creation's technique
+picks write holdings through `grant_creation_perk` under the draft key `perk_id`
+(`CharacterDraft.draft_data["technique_personalizations"]`); the sheet's technique payload keys
+are `perks` and `next_perk`. See `frontend/src/magic/CLAUDE.md`.
 
-**Resolved (ADR-0248, #3449):** no capability-grant cast seam will be built — grants
-mean standing possession, and cast-time capability boosts are authored as applied
-conditions (`ConditionCapabilityEffect`, outcome-scaled via `compute_severity`). The
-formerly-inert `SignatureMotifBonusCapabilityGrant` family was stripped.
+**Admin.** `ThreadPerkAdmin` (all perks) and `VowFocusPickAdmin` (the perks made for a vow)
+share one form, its fieldsets and its inlines from `world/magic/perk_admin_shared.py`
+(`ThreadPerkAdminBase`), because admins never import other admins. The form shows all seven
+target fields and refuses a second target, a target that does not match the thread kind, a
+relationship type or Soul Tether role on the wrong kind, and a perk that requires itself
+directly or through the perks it requires. Inlines: limits, damage profiles, applied
+conditions, situational bonuses and the requirement rows. `ThreadPerkConfigAdmin` holds the
+refund action point cost and points to the Thread perk points lane on the scaling page.
 
-**Shipped in #1728** (see `docs/adr/0072-...` addendum): the `damage_profiles` combat
-cast seam, combat cosmetic narration, and the web `SignatureViewSet`.
+**Required content probes** (`web/admin/tuning/required_content.py`): `thread-perk-points`
+(REQUIRED) fails while no row of the thread perk points lane gives a thread any points, because
+then no player can buy a perk; `thread-perks-that-do-nothing` (TUNING) lists each perk that no
+vow row, condition mechanic or cast payload reaches, so a player could buy it and gain nothing.
+
+**Migrations** (each is schema-only or data-only; their numbers are renumbered after main's tip
+when the branch merges): `thread_perk_rename_and_widen` and `thread_perk_constraints` rename and
+widen the vow pick tables, `thread_perk_holdings_and_requirements` and
+`thread_perk_requirement_constraints` add `ThreadPerkHolding`, the cast payload tables and the
+`thread_perk` requirement target with its constraints,
+`remove_signatures_and_crossing_choices` and `remove_vow_pick_choice_and_budget` drop the old
+tables, and `baseline_rows_accept_level_zero` lets a baseline row sit at level 0 in the perk
+points lane. Reversing the rename fails once a perk of a kind other than the vow exists.
+
+**Superseded:** the signature bonus section that stood here (#1582, #1728, ADR-0072), the
+crossing option catalog (`CrossingOption`, ADR-0097) and the vow focus pick budget
+and Rite of Re-swearing (#4759, #4929, #4940) are replaced by thread perks in #4458
+(ADR-4458). The `FacetNeededByFlourish` exception, the entrance flourish and the Audere Majora
+offer keep their names and are unchanged.
 
 ### Technique personalization (#4099, ADR-4099) [BUILT & WIRED]
 
@@ -2068,7 +2188,7 @@ seam used everywhere a technique's own name/price appears):
 | `paid_price_snippet(price) -> str \| None` | The narration clause (`cast_narration`, else name) of the price a cast PAID (`TechniqueUseResult.price_paid`), never the hold's. |
 | `price_components_by_price(price_ids) -> dict[int, list[PriceComponentRequirement]]` | One bulk read of each price's components (none for no ids), used by the CG options payload and the sheet. |
 | `price_consumes_payload(components)` / `price_inflicts_name(price)` | Display shapes for a price's cost: `[{name, quantity}]` from authored template names, and the authored condition name or `None`. |
-| `seed_motif_from_gift_resonance(sheet, resonance) -> MotifResonance` | Seeds a `Motif`/`MotifResonance` for a brand-new character at finalize, so a flourish (resonance-gated via `required_resonance`; a price carries no resonance of its own) can qualify once the gift resonance resolves. |
+| `seed_motif_from_gift_resonance(sheet, resonance) -> MotifResonance` | Seeds a `Motif`/`MotifResonance` for a brand-new character at finalize, so a perk with a required facet (a price carries no resonance of its own) can be offered once the gift resonance resolves. |
 
 **Creation services** (`src/world/magic/services/creation_personalization.py`, the
 draft-time half):
@@ -2076,23 +2196,24 @@ draft-time half):
 | Function | Purpose |
 |----------|---------|
 | `parse_personalization_picks(raw, *, technique_ids) -> list[TechniquePersonalizationPick]` | Reads `draft_data["technique_personalizations"]` (keyed by technique id, a string); drops entries for a deselected technique. |
-| `creation_personalization_options(techniques, *, resonance_id) -> list[PersonalizationOptionSet]` | What creation offers (flourishes/forms/prices with a `creation_point_cost`) for each chosen technique at the draft's gift resonance. Backs `GET /drafts/{id}/personalization-options/`. |
-| `personalization_pick_errors(...) -> list[str]` | Validation: an unoffered option, a flourish/form at the wrong resonance, a malformed pick. |
+| `creation_personalization_options(techniques, *, resonance_id) -> list[PersonalizationOptionSet]` | What creation offers (perks/forms/prices with a `creation_point_cost`) for each chosen technique at the draft's gift resonance. Backs `GET /drafts/{id}/personalization-options/`. |
+| `personalization_pick_errors(...) -> list[str]` | Validation: an unoffered option, a perk/form at the wrong resonance, a malformed pick. |
 | `priced_personalization_lines(picks, *, techniques_by_id) -> list[PricedPersonalizationLine]` | One CG-points breakdown line per priced pick, read by `CharacterDraft.calculate_cg_points_breakdown`. |
-| `apply_creation_personalizations(...)` | Finalize-time write: sets the hold's name/description/price/early_form and, for a flourish pick, calls `weave_creation_technique_thread`. |
+| `apply_creation_personalizations(...)` | Finalize-time write: sets the hold's name/description/price/early_form and, for a perk pick, calls `weave_creation_technique_thread` then `grant_creation_perk` (the holding at `points_spent=0`). The pick key in the draft is `perk_id`. |
 
-**Gradual flourish** (`src/world/magic/services/threads.py`,
-`src/world/magic/services/signature.py`):
+**Gradual perk unlock** (`src/world/magic/services/threads.py`,
+`src/world/magic/services/technique_forms.py`):
 
 - `weave_creation_technique_thread(character_sheet, technique, resonance, *, level) ->
   Thread` weaves a TECHNIQUE thread at a starting level during creation, paid for in CG
   points. Raises `CreationThreadLevelTooHigh` above `CREATION_PERSONALIZATION_MAX_LEVEL`
   (10), because a new character is level 1 and a thread never exceeds ten times its
   character's level (#4585, #5091); that also keeps creation below the first crossing (30).
-- `next_signature_bonus(thread, catalog) -> SignatureMotifBonus | None` returns the
-  nearest flourish the thread has not yet reached, for a "keep imbuing" display. See
-  "Gradual unlock" above: `min_crossing_level` is the only gate on when a flourish
-  unlocks, not a hard level floor.
+- `next_perks_by_technique(sheet)` and `creation_next_perk(resonance_id, thread_level)`
+  (`technique_forms.py`) return the nearest perk the thread has not yet reached
+  (`TechniqueNextPerkPayload`: name, minimum level, thread level), for a "keep imbuing"
+  display. `ThreadPerk.min_thread_level` is the only gate on when a perk opens, not a hard
+  level floor.
 
 **Price at cast** (`src/world/magic/services/techniques.py` `use_technique`, the seam
 every cast path shares: scene cast, social enhanced action, combat round, clash, battle).
@@ -2114,7 +2235,7 @@ carries a price clause, since nothing is decided yet when they render.
 
 **Showing the cost.** The CG option payload (`CGPersonalizationOptionSerializer`) carries
 `consumes` (`[{name, quantity}]`) and `inflicts` (condition name or null) on every option
-(always empty/null for a flourish or form), and `PersonalizationPanel.tsx` shows them on
+(always empty/null for a perk or form), and `PersonalizationPanel.tsx` shows them on
 the price rows and the collapsed price summary. The sheet's `TechniquePricePayload` carries
 the same two fields, rendered by `SpellbookTab.tsx` and the telnet `sheet/magic` price
 line (`Consumes:` / `Inflicts:`). Staff author both on the Restriction admin
@@ -2135,7 +2256,7 @@ way.
 **Exceptions** (`exceptions.py`): `CreationThreadLevelTooHigh` (raised by
 `weave_creation_technique_thread`). `InvalidPersonalText` (raised by the name/description
 hygiene functions). The old `SignatureBelowCrossing` exception and its hard `thread.level <
-3` guard are removed; `min_crossing_level` is the only remaining gate.
+3` guard are removed; `ThreadPerk.min_thread_level` is the only remaining gate (#4458).
 
 **Endpoint:** `GET /api/character-creation/drafts/{id}/personalization-options/` (see
 `docs/systems/character_creation.md`'s "Magic" API section).
@@ -2144,7 +2265,7 @@ hygiene functions). The old `SignatureBelowCrossing` exception and its hard `thr
 
 | Surface | Who sees it | What it shows | Contained by |
 |---|---|---|---|
-| Sheet magic section (web and `sheet/magic` telnet) | owner; others per `magic_visibility` tier (#1271) | custom name, custom description, price, next flourish | the existing section gate; the description shows only where the technique itself is visible |
+| Sheet magic section (web and `sheet/magic` telnet) | owner; others per `magic_visibility` tier (#1271) | custom name, custom description, price, active perks (staff name and description beside her own), next perk | the existing section gate; the description shows only where the technique itself is visible |
 | Castable list (web), bare `cast` (telnet), combat technique picker | owner only | custom name plus the catalog name, as `Name (Catalog name)` | these endpoints serve only the caster |
 | Cast narration (scene and combat) | room/encounter audience | custom name plus the price's narration clause, never the description — **except when a specialized form applies: the form's own name wins over the custom name, since it describes what actually happened in THIS cast** (ruled 2026-10-02, fixing #4110 CI; `_resolve_and_pose_cast` in `world/scenes/cast_services.py`) | the technique's name was already in this line; a concealed tier names neither |
 | Combo planning panel | party | catalog name only | a shared coordination vocabulary other players read |
@@ -2162,7 +2283,7 @@ tie since #3957) / RelationshipCapstone / CovenantRole / Gift / Mantle / Sanctum
 
 | Model | Purpose | Key Fields |
 |-------|---------|------------|
-| `Thread` | Per-character attachment to one anchor, holding one or more Resonances on its `ThreadResonance` rows (one thread per anchor, #5123, ADR-5123-A) | `owner` FK CharacterSheet, `resonance` FK (the LEADING resonance: a denormalized copy of the first `ThreadResonance` row, written only by `refresh_leading_resonance`), `target_kind`, `target_trait` / `target_technique` / `target_facet` / `target_relationship` / `target_capstone` / `target_covenant_role` / `target_gift` / `target_mantle` / `target_sanctum_details` (exactly one populated per kind), `name`, `description`, `developed_points`, `level`, `created_at`, `updated_at`, `retired_at` (soft-retire), `slot_kind` (SANCTUM only: PERSONAL_OWN / COVENANT / HELPER), `signature_bonus` (nullable FK to `SignatureMotifBonus`, PROTECT — only settable on TECHNIQUE-kind threads, enforced by `clean()` + `CheckConstraint`, #1582 ADR-0072) |
+| `Thread` | Per-character attachment to one anchor, holding one or more Resonances on its `ThreadResonance` rows (one thread per anchor, #5123, ADR-5123-A) | `owner` FK CharacterSheet, `resonance` FK (the LEADING resonance: a denormalized copy of the first `ThreadResonance` row, written only by `refresh_leading_resonance`), `target_kind`, `target_trait` / `target_technique` / `target_facet` / `target_relationship` / `target_capstone` / `target_covenant_role` / `target_gift` / `target_mantle` / `target_sanctum_details` (exactly one populated per kind), `name`, `description`, `developed_points`, `level`, `created_at`, `updated_at`, `retired_at` (soft-retire), `slot_kind` (SANCTUM only: PERSONAL_OWN / COVENANT / HELPER) (the removed `signature_bonus` column is replaced by `ThreadPerkHolding` rows through `perk_holdings`, #4458) |
 | `ThreadResonance` | One resonance's cumulative imbued amount inside a thread (#5123) | `thread` FK (CASCADE, `related_name="resonance_rows"`), `resonance` FK (PROTECT), `amount` (cumulative resonance of that kind ever imbued; never lowered by a level-up, so rows do NOT sum to `developed_points`), `created_at`. Unique `(thread, resonance)`; Meta ordering `(thread, -amount, id)`, so the first row leads and a tie goes to the row created first; index `threadres_lead_idx`. Written only by services (`services/thread_rows.py`); read-only inline in admin |
 | `ThreadLevelUnlock` | Per-thread XP-locked-boundary receipt | `thread` FK, `unlocked_level`, `xp_spent`, `acquired_at` (unique per (thread, unlocked_level)) |
 
@@ -2709,7 +2830,7 @@ A cast has a safe amount of the Abyss she may burn into it. The Abyss she burns 
   the surplus". The handler (`_apply_surplus_infection` in `world/mechanics/effect_handlers.py`) moves
   `max(1, floor(surplus x surplus_percent / 100))` points through `spread_surplus`: into her **threads**, a
   trickle of each pulled thread's non-Abyssal leading resonance becomes its Abyssal counterpart
-  (`change_thread_resonance`, split evenly, the remainder to the first thread; a Sanctum or signature-locked thread
+  (`change_thread_resonance`, split evenly, the remainder to the first thread; a Sanctum thread
   refuses through `thread_resonance_refusal`); into her **aura**, resonance of the most lifetime converts to its
   Abyssal counterpart at the authored Fall rate (`convert_resonance_amount` with
   `GainSource.SURPLUS_INFECTION`, which is in `AFFINITY_RATE_EXEMPT_SOURCES`); into her **corruption**, corruption
@@ -2853,15 +2974,15 @@ and `docs/adr/adr-5347-c-one-consent-rule-for-vow-perks-techniques-and-signature
   Celestial-primary Sinner with a little Abyss passes. The Sineater gate stays: not Abyssal-primary
   (`entity_affinity(sheet, acting=False)`, so a worn alternate self never counts).
 - **A held nudge** (`world/conditions/consent.py`). Any condition a cast lands whose category `alters_behavior`
-  is a nudge, whether the technique's own applied conditions, the caster's signature bonus or a vow perk's
+  is a nudge, whether the technique's own applied conditions, a thread perk on the caster's technique thread or a vow perk's
   added effect carries it (ADR-5347-C, maintainer ruling 2026-11-30). The shared `apply_technique_conditions`
   seam applies every row at once, then `hold_behaviour_changes` holds each newly landed nudge on another player
   character (`needs_consent_hold`: not the caster, and `is_player_character`): `ConditionInstance.awaiting_consent=True`
   with `is_suppressed=True`, so the ~20 readers of a condition ignore it, and the bearer is told on commit what
   offers it (`offer_sentence`, the part named by `NudgeOffer` / `NudgeSource`): "{caster}'s {technique} mended
   you" (or "reached you" for a technique that is not a Mend), then "and offers {name}." for the technique's own
-  condition, "Their signature {signature} also offers {name}." for a signature's, or "Their vow perk {perk}
-  also offers {name}." for a vow perk's, then "Type 'nudge accept {name}' ... Decline, and you keep the heal."
+  condition, "Their perk {perk} also offers {name}." for a thread perk's (`NudgeSource.THREAD_PERK`, #4458;
+  it was "Their signature {signature}"), or "Their vow perk {perk} also offers {name}." for a vow perk's, then "Type 'nudge accept {name}' ... Decline, and you keep the heal."
   (or "Decline, and the rest of the cast stays."). The heal and every other row land at once, and no cast
   waits for consent because of a nudge. A nudge on an NPC or on
   the caster herself applies at once with no hold, for the caster's own vow rows and an ally's alike, on both
@@ -2874,7 +2995,7 @@ and `docs/adr/adr-5347-c-one-consent-rule-for-vow-perks-techniques-and-signature
   `nudge_source_name` off `ConditionInstanceSerializer` (`offer_of` reads the part back from the condition's
   provenance) so the card names the same part the telnet line does. `VowAddedEffectAppliedCondition.clean` no
   longer refuses a behaviour-altering condition. The pre-cast whole-cast consent a technique's or a
-  signature's own behaviour-altering condition used to take (`technique_alters_behavior` /
+  signature's (since #4458, a thread perk's) own behaviour-altering condition used to take (`technique_alters_behavior` /
   `cast_requires_consent`, the PENDING benign route) is removed (ADR-5347-C).
 - **Loved ones and the covenant kindle resonance.** The two thread situations of #5347 are in "Kindled
   resonances". Choosing her dark self pays its act, above.
@@ -3606,9 +3727,12 @@ returns, in order:
    strictly above the thread's current level, carried with `is_locked=True` so the
    deepening reads as a goal. One step ahead, not the whole ladder.
 
-`technique_signature_payload(character, technique) -> TechniqueSignaturePayload | None`
-returns the signature flourish *beside* the list. A signature is an additive
-modifier on whichever form is chosen, never a sibling form (ADR-0072).
+`technique_perks_by_technique(sheet)` (`technique_forms.py`, #4458; it replaced
+`technique_signature_payload`) returns the active thread perks on each technique's thread
+*beside* the list (`TechniquePerkPayload`: staff name and description, her own beside them,
+the cast line and the intensity change), and `next_perks_by_technique` the next one the
+thread will reach. A perk is an additive modifier on whichever form is chosen, never a
+sibling form (ADR-0072).
 
 **Three invariants hold this together.**
 
@@ -3645,7 +3769,7 @@ variant can never override which conditions a technique strips.
 
 | Surface | Carries |
 |---|---|
-| `sheet/magic` (telnet) + web Magic tab (`SpellbookTab`) | The full catalogue: every unlocked form with its own effect summary and intensity/control, the next locked form, and the signature line. Silent when only the base form is reachable. |
+| `sheet/magic` (telnet) + web Magic tab (`SpellbookTab`) | The full catalogue: every unlocked form with its own effect summary and intensity/control, the next locked form, and the perk lines. Silent when only the base form is reachable. |
 | bare `cast` (telnet) + web castable list (`ActionPanel`) | A compact `Forms: base \| Cinder (Ashfall Lash) (default)` affordance plus the structured `forms` payload driving the web picker. Locked forms omitted. |
 
 **The web could not choose a form at all before this.** `CastRequestSerializer`
@@ -3715,6 +3839,11 @@ kinds fire the same achievement + codex + narrative beat without an `AbstractSpe
 Called from `spend_resonance_for_imbuing` on every thread advance; also standalone-callable for
 ceremony-direct testing. (`world/covenants/discovery.py` re-exports it as
 `fire_variant_discoveries` for backwards compatibility.)
+
+Previously a crossing also opened a choice offer (`CrossingOption`, `CrossingChoice`,
+`PendingCrossingOffer`, `threads crossing ...`). Now the beat stays and the offer is gone:
+its announcement ends with "Use 'threads perks <thread>' to see the perks it can hold."
+(`crossing/handlers.py`), and the options became thread perks (ADR-4458; see "Thread perks").
 
 **GIFT thread substrate (#1578):**
 - `TargetKind.GIFT` + `Thread.target_gift` FK (PROTECT) — a thread anchored to a Gift.
@@ -3923,7 +4052,8 @@ gating technique acquisition:
   consumed by thread carry (see "Thread Carry Through Technique Prerequisites" below).
 
 `LegendRequirement` and `ItemRequirement` deliberately reject the `technique` (and
-`path`) target; they only ever gate `class_level_unlock`/`thread_crossing_threshold`.
+`path`) target; they only ever gate `class_level_unlock`, `thread_crossing_threshold` or
+`thread_perk` (#4458).
 
 **Gate wiring:** `check_requirements_for_technique(character, technique)`
 (`world.progression.services.spends`) mirrors the Path/thread-crossing/unlock
@@ -5277,7 +5407,7 @@ once and the caster reads one reveal. Only the scene `treat` path, which has no 
 charge on its own. The scene `treat` path asks for no Soulfray confirmation.
 
 **Cast pipeline ordering:** `apply_technique_treatments` fires AFTER
-`apply_technique_conditions` + `apply_signature_bonus_conditions` and BEFORE
+`apply_technique_conditions` + `apply_perk_conditions` and BEFORE
 `remove_technique_conditions`. This ordering is critical: the treatment must fire
 while the wound condition is still present. A technique author who wants "cleanse
 a wound" (remove suffering + mend HP) adds both a `TechniqueRemovedCondition` and
@@ -5412,7 +5542,7 @@ row's children through `world.covenants.added_effects.apply_vow_effect_payloads`
 these three seams per fired row with that row's bonuses and children: every row's conditions
 and treatments first, then every row's removals. Both callers call it after the technique's
 own treatments and before the technique's own removals, so the cast order is: technique
-conditions, signature conditions, technique treatments, vow conditions and treatments, vow
+conditions, thread perk conditions, technique treatments, vow conditions and treatments, vow
 removals, technique removals. Every treatment still runs before any removal, so a removal
 never strips the wound a treatment in the same cast was going to mend.
 
@@ -6146,10 +6276,11 @@ Staff author the row and its `RitualComponentRequirement` rows; code finds it wi
   resolved for every ritual; `thread_id`, `from_resonance` (the same resolver) and `amount` for the
   retune rite.
 - **Anchor rules**: `thread_resonance_refusal(thread)` holds a SANCTUM thread (its sanctum's
-  resonance; the Ritual of Purging changes it) and a TECHNIQUE thread whose `signature_bonus`
-  has a `required_resonance` (clear the signature first); `thread_resonance_options` returns
-  none for either, and narrows a GIFT thread to `gift.cached_resonances` when that set is
-  non-empty (the `weave_thread` rule). `check_thread_resonance_change` applies both, so telnet
+  resonance; the Ritual of Purging changes it), and `thread_resonance_options` returns none for
+  it and narrows a GIFT thread to `gift.cached_resonances` when that set is non-empty (the
+  `weave_thread` rule). A thread perk made for a resonance holds nothing in place: a retune
+  goes through and the perk goes inactive while the thread lacks points of its resonance
+  (#4458; before it, a signed technique thread was held). `check_thread_resonance_change` applies both, so telnet
   and web refuse alike. Service refusals carry no telnet syntax; the `ritual` command adds
   `thread=<id>` / `resonance=<id>` hints before dispatch (`_refuse_incomplete_retune`).
 - **A refusal after the spend gives the spend back, in memory too** (#4735): the perform's
@@ -6749,7 +6880,7 @@ No observer receives more than one pose, and no tier is told strictly less than 
 that rolled worse — the `vague` line folds the effect in rather than replacing it.
 `render_unattributed_action_narration` / `render_unattributed_cast_narration` build the
 unattributed line, and deliberately carry **none** of the attributed line's suffix
-clauses: the signature clause is the caster's personal flourish (#1728) and the single
+clauses: the perk clause (`resolve_perk_snippet`) is the caster's personal flourish (#1728) and the single
 strongest attribution tell there is, the power clause names "the working"/"the ward"
 (telling an `effect_only` observer that magic was involved), and the synergy clause
 narrates condition interplay that reads as authored magic.
@@ -6916,9 +7047,8 @@ reports `blocked_by="LEVEL_CAP"`; the thread serializer's field is `level_cap`.
 Every authored thread threshold is a stored thread level compared directly against
 `thread.level` (restated x10 by migration `0399_one_scale_values`): crossings (30, 60, 110,
 160, 210, `is_thread_crossing_level`: the Path crossings times ten),
-`ThreadCrossingThreshold.level`, `CrossingOption.crossing_level`,
-`TechniqueVariant`/`CovenantRole.unlock_thread_level`,
-`SignatureMotifBonus.min_crossing_level`, `ThreadPullEffect.min_thread_level`,
+`ThreadCrossingThreshold.level`, `TechniqueVariant`/`CovenantRole.unlock_thread_level`,
+`ThreadPerk.min_thread_level`, `ThreadPullEffect.min_thread_level`,
 `CovenantRoleGiftGrant.unlock_thread_level`, `VowAddedEffect.unlock_thread_level` and
 `CREATION_PERSONALIZATION_MAX_LEVEL` (10). The imbue loop and the crossing handlers check
 each level passed with `is_thread_crossing_level`. Formulas tuned "per 10 thread levels"

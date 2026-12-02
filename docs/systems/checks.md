@@ -113,6 +113,20 @@ capacity a character level adds on top of the stat terms and is not seeded, so i
 until staff author rows. Each strict lane raises `ModifierConfigError` with no row at or below
 the level, and the "Modifier level baselines (pool and cap lanes)" content sentinel reports a
 lane with a missing level. A level above the lane's top row reads the top row (seeded to 30).
+
+One more baseline-only lane, `thread_perk_points` (#4458), is the perk points a thread has earned
+at its level, read by `world.magic.services.perks` through `level_baseline(thread.level, lane)`
+(see `docs/systems/magic.md` "Thread perks"). It is not seeded: staff author its rows, and the
+Required content probe `thread-perk-points` fails while no row gives a thread any points. Previously
+every lane was read from level 1 up, so `ModifierLevelBaseline.level` refused 0. Now the thread
+perk points lane alone accepts a row at level 0 (`LANES_READ_FROM_LEVEL_ZERO` in
+`world/checks/constants.py`), because a thread starts at level 0 and a row there gives a new
+character's latent gift and technique threads perks to buy before any imbuing. Every other lane
+is still read from level 1 or rung 1 up, because a row at 0 would stand in for every missing
+level above it, so `ModifierLevelBaseline.clean()` refuses a level 0 row in those lanes (a form
+check, not a database constraint). A thread level with no row at or below it earns 0 points
+(`perks._earned` reads that config gap as "nothing earned" rather than raising
+`ModifierConfigError`).
 Fatigue capacity is `endurance stat x stat_multiplier + willpower x willpower_multiplier + the
 level bonus`, then times `well_rested_percent` / 100 when rested; the three multipliers are the
 `FatigueConfig` singleton (`world/fatigue/models.py`, defaults 10, 3 and 150, per 10 points of a
@@ -123,7 +137,7 @@ stat), read without saving a row when a database has none.
 | `ModifierSizeFraction` | How much of one level's width a modifier of `size` is worth in a lane (#5093). A size with no row has no derived value | `lane`, `size` (`ModifierSize`), `fraction` (decimal, 3 places); unique (`lane`, `size`) |
 | `CheckScaleConfig` | Singleton (pk 1, `world/checks/scale_config.py`, #5093): `level_share`, the share of a level's CHECK baseline that a character's level adds to every roll (seed 0.5). Read by `level_points(level)`; staff edit the row | `level_share` |
 | `ModifierValue` | An override of the derived value: what a modifier of `size` is worth at exactly `level`, in the lane's units. It covers only its own level (the step lookup is gone). A magnitude; the authored modifier keeps its sign | `lane`, `level`, `size` (`ModifierSize`), `value`; unique (`lane`, `level`, `size`) |
-| `ModifierLevelBaseline` | The typical total at each level in a lane, one row per level (the seed writes levels 1-30). On the check lane these rows ARE the rank ladder (rank N starts at the level-N baseline) and the gap between two levels is one level's width (#5093) | `lane`, `level`, `baseline`; unique (`lane`, `level`) |
+| `ModifierLevelBaseline` | The typical total at each level in a lane, one row per level (the seed writes levels 1-30). On the check lane these rows ARE the rank ladder (rank N starts at the level-N baseline) and the gap between two levels is one level's width (#5093) | `lane`, `level` (0 allowed only in the thread perk points lane), `baseline`; unique (`lane`, `level`) |
 | `LevelTier` | A tier jump (#5093): `bonus_points` added in full to every level from `start_level` up (a character's level term, an NPC's opposition, every staff-set difficulty level). Seeded at level 3 (0 points, no jump) and 6, 11, 16, 21 and 26 (24 points each) | `start_level` (unique), `bonus_points` |
 | `ModifierTaper` | Which source kinds taper in a lane: each further modifier of the kind counts `ratio` of the one before, never below `floor` | `lane`, `source_kind` (`ModifierSourceKind`), `ratio`, `floor`; unique (`lane`, `source_kind`) |
 

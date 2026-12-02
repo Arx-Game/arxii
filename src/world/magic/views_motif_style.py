@@ -1,8 +1,8 @@
 """Motif style-binding API views (#2030).
 
 Web DRF surface over the Motif style-binding Actions (Task 2). Both telnet
-(``commands/motif.py``) and the web converge on ``action.run()``, mirroring
-``SignatureViewSet`` (#1728 Task 4).
+(``commands/motif.py``) and the web converge on ``action.run()``, as the
+other Actor-mixin viewsets do.
 """
 
 from __future__ import annotations

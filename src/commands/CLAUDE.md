@@ -438,17 +438,6 @@ actions, backends, and service functions.
   `CovenantRoleViewSet.sphinx` makes. Typed in `AskingTheSphinx` (tranche 16; the
   hand-built `tests/test_sphinx_command.py` is gone; its no-sheet refusal is unreachable
   through the handler for a played character).
-- **`vow.py`**: `CmdVow` (`vow`, #4929): a vow holder's focus picks. `vow picks [in
-  <covenant>]` prints `world.covenants.focus_picks.vow_pick_catalogs` (the sheet's catalog):
-  per vow its level, per pick level the spend of the budget, each pick with its price,
-  description, effect and limit lines, chosen or locked with why. `vow pick <name> [in
-  <covenant>]` runs `ChooseVowFocusPickAction` (the web dispatches the same key). The
-  trailing `in <covenant>` names one of the caller's covenants. `vow reswear <chosen>=<new>
-  [in <covenant>]` (#4940) resolves both names among the caller's own catalogs and runs
-  `PerformRitualAction` with the Rite of Re-swearing (`reswear_ritual()`), the carried items
-  and `old_pick_id`/`new_pick_id`/`covenant_id`. Typed in
-  `integration_tests/test_choosing_vow_picks_journeys.py` and
-  `integration_tests/test_reswearing_vow_picks_journeys.py`.
 - **`ritual.py`**: `CmdRitual` (alias `perform`) — telnet face of
   `PerformRitualAction` and multi-participant session lifecycle:
   - `ritual <name> [k=v ...]` — single-actor ritual performance (SERVICE rituals execute
@@ -545,7 +534,7 @@ actions, backends, and service functions.
   `search_or_raise`, the same found/not-found/numbered-disambiguation convention every
   other command uses),
   `capstone=<id or title>` (one of the caller's OWN recorded `RelationshipCapstone` rows),
-  `facet=<name or id>`, `technique=<name or id>` (signature thread; caller must know it),
+  `facet=<name or id>`, `technique=<name or id>` (the thread technique perks attach to; caller must know it),
   `role=<name or id>` (covenant role), `mantle=<name or id>`. SANCTUM (own slot grammar,
   `commands/sanctum.py`) and GIFT (CG/latent-provision only) are not reachable from this
   generic grammar. `weave_thread` (`world/magic/services/threads.py`) asserts ownership on
@@ -569,11 +558,18 @@ actions, backends, and service functions.
   resolve a thread by its own name or its anchor's name (a Gift thread by the Gift's name), or
   its number; a name that fits two threads (including one thread's own name and another's
   anchor) is refused with each candidate's number, and `threads` prints `[number N]` for a
-  thread whose names another shares. `threads crossing list` shows pending crossing
-  offers + available `CrossingOption` rows; `threads crossing choose <id>` resolves a
-  pending offer via `ResolveCrossingOfferAction` (the same action the web
-  `CrossingRespondView` uses). Replaces the former standalone `crossing` command.
-  No business logic in the command.
+  thread whose names another shares. The crossing choices (`threads crossing list` and
+  `choose` and the action behind it) were removed in #4458: a crossing now fires only its
+  narrative beat, and the options it offered are thread perks. `threads perks <thread>` prints
+  the thread's perk screen (the counters line "N perk points earned · N perk points spent · N
+  perk points free", then Owned and Available, each perk with its `[number N]`) from
+  `thread_perk_listing`, the same read the web panel uses. `threads perk buy <thread> = <perk>[/<name>]`,
+  `threads perk refund <thread> = <perk>` and `threads perk rename <thread> = <perk>/<name>` run
+  `BuyThreadPerkAction`, `RefundThreadPerkAction` and `RenameThreadPerkAction`
+  (`actions/definitions/thread_perks.py`); a perk is named by its name or its number, and a name
+  that fits two perks is refused with each number. A rename keeps the description already written.
+  The command moved from `func` to `_execute` so a `CommandError` prints as a red note. No business
+  logic in the command.
 - **`resonance.py`**: `CmdResonance` (`resonance`, #2032) — read-only spendable-resonance
   visibility. Bare `resonance` lists claimed resonances (balance + lifetime earned) via
   `_build_magic_resonances` (`world/character_sheets/serializers.py`, the same builder
@@ -1189,7 +1185,7 @@ actions, backends, and service functions.
   `motif unbindstyle <style>`. Style/resonance lookup is exact-name matching
   (case-insensitive), since Evennia's partial/fuzzy search is broken on PostgreSQL.
   Namespaced subverbs avoid exit/channel/alias collisions (mirrors
-  `CmdSignature`/`CmdSanctum`). No business logic in the command. Facets (#5021):
+  `CmdSanctum`). No business logic in the command. Facets (#5021):
   `motif bindfacet <facet>=<resonance>` / `motif unbindfacet <facet>=<resonance>` reach
   `actions/definitions/motif_facet.py`; the facet resolves through `find_facet`, so an
   alias or plural ("Wolves") reaches its facet. Bare `motif` lists styles and facets.

@@ -54,3 +54,5 @@ But the option catalog, choice receipt, and pending-offer models are shared.
   don't map cleanly to `ConditionModifierEffect` (different axes).
 - Each kind's handler inherits from a shared `_CrossingChoiceHandler` base,
   differing only in `target_kind`.
+
+> Superseded by ADR-4458: crossing options are now thread perks bought with perk points, and the crossing choice offers (`CrossingOption`, `CrossingChoice`, `PendingCrossingOffer`) are removed.

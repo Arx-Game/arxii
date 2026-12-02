@@ -64,8 +64,8 @@ The magic system for Arx II. Power flows from identity and connection.
   (`entity_affinity`, `beaten_affinity`) is the one read of an entity's affinity; `services/edges.py` carries
   the additive affinity edge on a cast and the defence edge (`AuraPowerConfig.affinity_edge_percent`,
   ADR-5347-B); `services/earn_scaling.py` slows gain in a crowded aura; `world/conditions/consent.py` holds every
-  behaviour-changing condition a cast lands on another player character (the technique's own, the
-  signature's, a vow perk's) for her answer, and the cast never waits (ADR-5347-C). See `docs/systems/magic.md` "Affinity edges,
+  behaviour-changing condition a cast lands on another player character (the technique's own, a
+  thread perk's, a vow perk's) for her answer, and the cast never waits (ADR-5347-C). See `docs/systems/magic.md` "Affinity edges,
   one affinity read, a crowded aura and held nudges".
 - **ThreadWeaving**: Acquisition layer. `ThreadWeavingUnlock` is the authored
   catalog (per anchor scope); `CharacterThreadWeavingUnlock` is the per-character
@@ -759,91 +759,69 @@ for the enriched fixture-backed alternative). A fresh dev database now requires
 `CONTENT_REPO_PATH` — `seed_dev_database()` raises `ContentError` if it's unset or
 missing, before seeding anything (ADR-0142).
 
-### Signature Motif Bonus (#1582 — ADR-0072)
+### Thread perks' cast payload (#4458, was the signature bonus #1582, ADR-0072)
 
-A character may *sign* one of their TECHNIQUE-kind Threads by attaching a
-`SignatureMotifBonus` (`models/signature.py`) — a staff-authored, Motif-gated ADDITIVE
-bonus. It is NOT a `TechniqueVariant`, does NOT inherit `AbstractSpecializedVariant`, and
-does NOT participate in `execute_crossing_ceremonies` (the crossing ceremony). Invariant: this
-boundary must be preserved.
+A TECHNIQUE-kind Thread can hold thread perks (`ThreadPerkHolding` rows of a staff-authored
+`ThreadPerk`, `models/perks.py`). A perk is not a `TechniqueVariant`, does NOT inherit
+`AbstractSpecializedVariant`, and does NOT participate in `execute_crossing_ceremonies`.
+Invariant: this boundary must be preserved. The signature bonus, its two payload tables, the
+the thread's signature column, the crossing options and the pending crossing offers were
+removed in #4458; their data was empty in production. A perk's `min_thread_level` is the only
+gate on which perks open at which thread depth.
 
-**Gradual unlock (#4099):** the old hard `thread.level >= 3` floor on `set_signature_bonus`
-is gone — `SignatureMotifBonus.min_crossing_level` (a stored thread level, default 30,
-authorable lower; restated x10 by #5091) is the only gate on which bonuses unlock at which
-thread depth. Staff author higher-value bonuses with `min_crossing_level=60` (or 110, 160,
-210), and may author one below 30 for an earlier flourish. `available_signature_bonuses` accepts an optional `thread=`
-to filter by crossing level + resonance match; `next_signature_bonus(thread, catalog)`
-(`services/signature.py`) returns the nearest not-yet-reached flourish for a "keep imbuing"
-progress display. When a bonus with a `discovery_achievement` is selected,
-`set_signature_bonus` fires `execute_ceremony_beat` (gamewide first-ever or personal
-narrative). The `TechniqueCrossingHandler` still fires a narrative-only depth-milestone beat
-at level 3 (the first PathStage crossing) — but, since signing may already have happened
-below that level now, the beat no longer claims level 3 is the first time signing becomes
-possible; higher crossings produce no beat.
-
-**Creation can weave the thread too (#4099).** `SignatureMotifBonus.creation_point_cost`
-(nullable; blank = not offered in creation) is a separate authored decision from
-`min_crossing_level`: a flourish is only offered as a CG pick when staff set its creation
-cost, and creation weaves the TECHNIQUE thread no higher than
-`CREATION_PERSONALIZATION_MAX_LEVEL` (10, a new character's level cap in stored thread
-levels, #4585/#5091) via `weave_creation_technique_thread`
-(`services/threads.py`), so a creation pick never skips the first crossing. A flourish with
-no `creation_point_cost` is still reachable later in play, once a thread reaches its
-`min_crossing_level` the ordinary way.
-
-- **Catalog model:** `SignatureMotifBonus` (inherits `DiscoverableContent`) — `name`,
-  `narrative_snippet`, `required_facet` FK (Facet, nullable), `required_resonance` FK
-  (Resonance, nullable), `flat_intensity_delta`, `min_crossing_level` (a thread level, default 30),
-  `creation_point_cost` (nullable, #4099), `discovery_achievement` (nullable FK →
-  `Achievement`, from `DiscoverableContent`). At least one of `required_facet`/
-  `required_resonance` required (`clean()`). AND semantics.
-- **Payload child rows:** `SignatureMotifBonusDamageProfile` /
-  `SignatureMotifBonusAppliedCondition` — inherit the shared `Abstract*` bases from
-  `models/techniques.py`. (The capability-grant sibling was stripped per ADR-0248 —
-  capability-flavored signature effects are authored as applied conditions.)
-- **Thread FK:** `Thread.signature_bonus` (nullable FK, TECHNIQUE-kind only — enforced by
-  `clean()` + DB `CheckConstraint("thread_signature_bonus_technique_only")`). Migrations
-  0066 + 0067.
-- **Selection service** (`services/signature.py`): `available_signature_bonuses`,
-  `set_signature_bonus`, `clear_signature_bonus`, `signature_bonus_for`.
-- **Cast wiring** (`services/signature_effects.py`): `signature_intensity_delta` (folds
-  into `use_technique(power_intensity_bonus=…)`) + `apply_signature_bonus_conditions`
-  (uses shared `apply_technique_conditions` seam via `applied_condition_rows=` param added
-  in #1582). Both cast paths (non-combat + combat) wired.
-- **Consent (ADR-0024, ADR-5347-C):** a signature bonus lands its conditions on the resolved
-  target through the shared seam, so a behavior-altering one is held on another player
-  character until she answers, exactly as if the technique itself carried it, and the
-  cast resolves at once. `apply_signature_bonus_conditions` passes
-  `offer=NudgeOffer(source=NudgeSource.SIGNATURE, name=bonus.name)`, so the offer line
-  reads "Their signature {name} also offers ...". A non-behavior-altering signature
-  condition (e.g. Entangled) lands at once.
-- **Combat damage seam (#1728)** (`services/signature_effects.py`):
-  `signature_damage_profiles(character, technique)` returns the signed bonus's
-  `cached_damage_profiles` (or `[]` if unsigned); `CombatTechniqueResolver._apply_damage`
-  (`world/combat/services.py`) appends these to the technique's own profiles before
-  resolving damage — the bonus's authored damage now lands in combat.
-- **Non-combat narration** (`narration.py`): `signature_clause(snippet)` builds the
-  em-dash cosmetic line; folded into `render_cast_outcome_narration`.
-- **Combat narration (#1728)**: `resolve_signature_snippet(character, technique)`
-  (`services/signature_effects.py`) resolves the cosmetic clause (preferring
-  `bonus.narrative_snippet`, falling back to the first Motif facet name), shared by the
-  non-combat cast pose and the combat path — `render_action_outcome_narration` +
-  `_record_and_broadcast_pc_action` (`world/combat/services.py`) now surface it.
-- **Actions** (`actions/definitions/signature.py`): `SignatureSetAction` (key
-  `"signature_set"`), `SignatureClearAction` (key `"signature_clear"`),
-  `SignatureListAction` (key `"signature_list"`).
-- **Telnet:** `CmdSignature` (`commands/signature.py`, key `"signature"`) — namespaced
-  subverbs (`set`/`clear`/`list`) to avoid bare-key collisions.
-- **Web (#1728):** `SignatureViewSet` (`views_signature.py`) dispatches the same
-  Actions via the shared `PuppetActorMixin` (`views_actor.py`, also used by
-  `SanctumViewSet`). Routes (`urls.py`, basename `signature`): `GET
-  /api/magic/signatures/`, `POST /api/magic/signatures/set/`, `POST
-  /api/magic/signatures/clear/`.
-- **Admin:** `SignatureMotifBonusAdmin` with inlines for the two payload child models.
-- **Resolved (ADR-0248, #3449):** no capability-grant cast seam will be built — grants
-  mean standing possession; cast-time capability boosts are authored as applied
-  conditions (`ConditionCapabilityEffect`, outcome-scaled). The formerly-inert
-  `SignatureMotifBonusCapabilityGrant` payload family was stripped.
+- **Which perks a thread is offered and which it holds:** `services/perks.py`
+  (`perks_open_to`, `buy_thread_perk`, `active_perk_holdings`, `sync_thread_perks`). A perk is
+  ACTIVE under the rule in that module; a refunded, inactive or retired-thread perk adds
+  nothing to a cast.
+- **The list payload (#4458).** `thread_perk_listing` and `held_perks_for_sheet` carry, per perk,
+  `effects`: plain-words lines from `services/perk_effects.perk_effect_lines(perk_ids)`, one call
+  for every perk a read lists, a fixed number of queries. In order per perk: the perk's condition
+  template rows (flat check modifiers as "<check> checks +N", resistance as "<damage type>
+  resistance +N", a capability by name, modifier effects through `world.mechanics.terms.term_label`;
+  a row whose amount derives from an input or scales with severity prints its label with no number;
+  stage rows are left out), then the situational bonuses, added effects and stat scalings that
+  name the perk, written by `world.covenants.focus_picks.pick_effect_lines` (the one writer of
+  those lines; import it inside the function, `covenants` imports `perks` at module level). A
+  TECHNIQUE perk's cast payload (intensity delta, damage profiles, applied conditions) has no
+  chip line yet. The list also carries `refund_ap_cost` (from `thread_perk_config`), each held
+  perk's `display_name` and `display_description`, and each offered perk's `blocked_reason`
+  (empty unless her Motif lacks the perk's facet or the thread is not her primary vow, then the
+  `user_message` of the exception `buy_thread_perk` raises for it). An offered upgrade's
+  `requires_name` is her own name for the required perk when she holds it. The web imbue
+  response carries `new_perks_open` beside `result`, and the imbue message gets its perk
+  sentences from one helper, `perk_lines_after_imbue` ("10 perk points earned. New perks are
+  open on this thread."). `ThreadPerkConfig.refund_ap_cost` may be 0, which makes a refund
+  free.
+- **Creation can hold a perk too (#4099).** `ThreadPerk.creation_point_cost` (nullable; blank =
+  not offered in creation) is a separate authored decision from `min_thread_level`: creation
+  weaves the TECHNIQUE thread no higher than `CREATION_PERSONALIZATION_MAX_LEVEL` (10) via
+  `weave_creation_technique_thread` (`services/threads.py`), and writes each pick as a holding
+  with `points_spent=0` (`services/creation_personalization.py`). The draft payload key stays
+  `signature_bonus_id`.
+- **Cast wiring** (`services/perk_casts.py`): `perk_intensity_delta` (folds into
+  `use_technique(power_intensity_bonus=...)`) + `apply_perk_conditions` (uses the shared
+  `apply_technique_conditions` seam through its `applied_condition_rows=` parameter). Both cast
+  paths (non-combat and combat) are wired.
+- **Consent (ADR-0024, ADR-5347-C):** a perk lands its conditions on the resolved target
+  through the shared seam, so a behavior-altering one is held on another player character until
+  she answers, and the cast resolves at once. `apply_perk_conditions` passes
+  `offer=NudgeOffer(source=NudgeSource.THREAD_PERK, name=perk.name)`, so the offer line reads
+  "Their perk {name} also offers ...". A non-behavior-altering condition lands at once.
+- **Combat damage seam (#1728):** `perk_damage_profiles(character, technique)` returns the
+  active perks' `ThreadPerkDamageProfile` rows; `CombatTechniqueResolver._apply_damage`
+  (`world/combat/services.py`) appends them to the technique's own profiles before resolving.
+- **Narration:** `resolve_perk_snippet(character, technique)` is the cosmetic clause of the
+  costliest active perk with a snippet, shared by the non-combat cast pose
+  (`render_cast_outcome_narration`, `narration.py`) and the combat OUTCOME narration.
+  `costliest_active_perk` names that perk beside the technique on the spellbook and the sheet
+  (`technique_signature_payload`, `services/technique_forms.py`; the payload keys keep the
+  word signature).
+- **The crossing beat stays.** `crossing/handlers.py` fires a narrative beat at the highest
+  crossing a thread passed and points the player to `threads perks <thread>`. The choice offers
+  that crossings used to open are gone: their options are thread perks.
+- **Resolved (ADR-0248, #3449):** no capability-grant cast seam will be built. Cast-time
+  capability boosts are authored as applied conditions (`ConditionCapabilityEffect`,
+  outcome-scaled).
 
 ### Motif System
 
@@ -924,7 +902,7 @@ admin all converge on the same service layer.
   (`"list_motif_styles"`).
 - **Telnet** (`commands/motif.py`, `CmdMotif`, key `"motif"`): namespaced subverbs —
   bare `motif` / `motif list` shows bindings, `motif bindstyle <style>=<resonance>`,
-  `motif unbindstyle <style>` — mirroring `CmdSignature`/`CmdSanctum`'s namespacing to
+  `motif unbindstyle <style>` — mirroring `CmdSanctum`'s namespacing to
   avoid bare-key collisions.
 - **Web:** `MotifStyleViewSet` (`views_motif_style.py`, routes under
   `/api/magic/motif-styles/`) — `list`/`bind`/`unbind` dispatch the three Actions above.
@@ -946,11 +924,11 @@ admin all converge on the same service layer.
   `UnbindMotifFacetAction` (`actions/definitions/motif_facet.py`), `motif bindfacet|
   unbindfacet <facet>=<resonance>`, `MotifStyleViewSet` `bind-facet/` / `unbind-facet/`,
   `MotifFacetPanel`, and `MotifResonanceAssociationInline` in admin. Unlike styles a
-  facet may sit on several resonances; the last tie of a facet a signed flourish needs
-  cannot be removed (`FacetNeededByFlourish`) until the flourish is cleared. Creation
+  facet may sit on several resonances; the last tie of a facet a held perk needs
+  cannot be removed (`FacetNeededByFlourish`) until the perk is refunded. Creation
   picks facets for the gift resonance (`draft_data.selected_gift_facet_ids`), which opens
-  flourishes gated on them in `creation_personalization_options(facet_ids=)`; finalize
-  ties them before signing. See `docs/systems/magic.md`.
+  perks gated on them in `creation_personalization_options(facet_ids=)`; finalize
+  ties them before it writes the picks. See `docs/systems/magic.md`.
 
 ### Thread System (Resonance Pivot Spec A)
 
@@ -1082,10 +1060,8 @@ admin all converge on the same service layer.
   (FK Resonance: the LEADING resonance, a denormalized copy of the first `ThreadResonance` row,
   never written directly), `name`, `description`, `developed_points`, `level`, timestamps,
   `retired_at` (soft-retire), `slot_kind` (required for SANCTUM threads —
-  `SanctumSlotKind`: PERSONAL_OWN / COVENANT / HELPER),
-  `signature_bonus` (nullable FK → `SignatureMotifBonus`, PROTECT — only settable on
-  TECHNIQUE-kind threads; enforced by `clean()` + DB CheckConstraint
-  `"thread_signature_bonus_technique_only"`; #1582 ADR-0072).
+  `SanctumSlotKind`: PERSONAL_OWN / COVENANT / HELPER). The perks a thread holds are
+  `ThreadPerkHolding` rows (see "Thread perks' cast payload").
   All typed FKs use `on_delete=PROTECT`. Three layers of integrity: `clean()`, per-kind
   CheckConstraints, per-kind partial UniqueConstraints (one live thread per `(owner, anchor)`:
   resonance is not part of the key since #5123; weaving on a taken anchor raises
@@ -1245,7 +1221,7 @@ regeneration step.
 NOT replace a technique — it makes an alternate version available — so the character sheet
 and the in-scene cast list carry a **list** (base form + each unlocked variant + the next
 locked one per resonance), never one collapsed answer. `technique_signature_payload`
-returns the signature beside it, never inside it (ADR-0072).
+returns the costliest held perk beside it, never inside it (ADR-0072).
 **Invariant: every entry is produced by calling `resolve_specialized_variant`** once per
 candidate resonance — never by re-implementing `matching_variant`'s predicate. The
 `is_default` marker must come from the `preferred_resonance=None` call, since that is the
@@ -1278,8 +1254,8 @@ registry so every `TargetKind` gets a ceremony at PathStage crossings (thread
 levels 30, 60, 110, 160, 210, `is_thread_crossing_level`).
 GIFT/COVENANT_ROLE handlers wrap the existing variant-discovery logic
 (`AbstractSpecializedVariant.newly_crossed_variants` → achievement + codex + narrative). The
-other kinds use the `_CrossingChoiceHandler` base (player-choice buffs from the
-`CrossingOption` catalog) or the `TechniqueCrossingHandler` (narrative-only beat). A shared
+other kinds use the `_CrossingBeatHandler` base (a narrative beat at the highest crossing
+passed, which points the player to `threads perks <thread>`). A shared
 `execute_ceremony_beat` helper lets non-variant kinds fire the same beat without an
 `AbstractSpecializedVariant`. Called from `spend_resonance_for_imbuing` on every thread advance;
 also standalone-callable. (`world/covenants/discovery.py` re-exports it as
@@ -2692,9 +2668,9 @@ and `_spend_restored_on_raise` puts the cached items, their game objects, the ho
 and the anima row back to match, for every ritual; `perform_fall` does the same for the resonance,
 thread and thread-row state a half-done Fall moved (`conversion_restored_on_raise`). Both sit OUTSIDE the
 `transaction.atomic()` they guard, so they run after the rollback. Telnet
-`from=<id> amount=<n> resonance=<id>`, REST `GET /api/magic/threads/{id}/resonance-options/`. A SANCTUM thread or a
-TECHNIQUE thread whose signature bonus requires a resonance cannot move
-(`thread_resonance_refusal`); a GIFT thread stays within a non-empty `gift.cached_resonances`.
+`from=<id> amount=<n> resonance=<id>`, REST `GET /api/magic/threads/{id}/resonance-options/`. A SANCTUM thread cannot move
+(`thread_resonance_refusal`); a TECHNIQUE thread can, and a perk made for the resonance it left
+goes inactive on the next `sync_thread_perks`; a GIFT thread stays within a non-empty `gift.cached_resonances`.
 Required content rows `thread-resonance-ritual`, `thread-resonance-ritual-single`,
 `thread-resonance-ritual-web-payable`. Details: `docs/systems/magic.md` "Thread retune".
 

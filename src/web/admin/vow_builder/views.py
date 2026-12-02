@@ -2,14 +2,15 @@
 
 Pattern: the Distinction Builder. One vow here is a ``CovenantRole`` plus its
 ``CovenantRoleTechniqueSpecialty`` rows, its ``VowFocusPick`` catalog and each pick's
-``VowFocusPickLimit`` rows, saved in one transaction and credited to the operator's
+``ThreadPerkLimit`` rows, saved in one transaction and credited to the operator's
 linked ``ContentContributor``. Payload rows (added effects, situational perks, stat
 scalings) are summarised here and edited on their stock admin forms in the popup.
 
-A save that changes the price of a pick live characters hold, or deletes one, first
-re-renders with each holder's old and new total for that level against the budget and
-a confirm button; nothing is written until the operator confirms. Nobody's picks are
-changed by the save: a deleted pick's holder rows go with it (CASCADE).
+A save that changes the price of a pick live characters hold first re-renders with each
+holder and the points they paid, and a confirm button; nothing is written until the
+operator confirms. Nobody's perks are changed by the save: what a holder paid is stored on
+the holding. A pick a thread holds, or once held, cannot be deleted (the holding keeps its
+perk), and the page says so instead of saving.
 """
 
 from __future__ import annotations
@@ -47,12 +48,8 @@ from world.covenants.constants import (
     VOW_FOCUS_PICK_LEVELS,
 )
 from world.covenants.focus_picks import MIN_PICK_PRICE, price_for
-from world.covenants.models import (
-    CovenantRole,
-    CovenantRoleTechniqueSpecialty,
-    VowFocusPick,
-    VowFocusPickLimit,
-)
+from world.covenants.models import CovenantRole, CovenantRoleTechniqueSpecialty, VowFocusPick
+from world.magic.models.perks import ThreadPerkLimit
 
 _DELETE = "DELETE"
 #: The POST field the "Save anyway" control sends in place of Save after the holder warning.
@@ -97,7 +94,7 @@ class _VowForms:
         objects instead, and evicts any row a rolled-back save created.
         """
         guard = CacheGuard()
-        guard.watch_created(CovenantRoleTechniqueSpecialty, VowFocusPick, VowFocusPickLimit)
+        guard.watch_created(CovenantRoleTechniqueSpecialty, VowFocusPick, ThreadPerkLimit)
         guard.keep(self.vow.instance)
         for formset in (self.specialties, self.picks, *self.limits.values()):
             guard.keep(*(form.instance for form in formset.initial_forms))
@@ -111,7 +108,7 @@ def _build_forms(request: HttpRequest, role: CovenantRole) -> _VowForms:
         data,
         instance=role,
         prefix="picks",
-        queryset=VowFocusPick.objects.order_by("pick_level", "name"),
+        queryset=VowFocusPick.objects.order_by("min_thread_level", "name"),
     )
     limits = {
         form.instance.pk: limit_formset_for(form.instance, data)
@@ -127,12 +124,12 @@ def _build_forms(request: HttpRequest, role: CovenantRole) -> _VowForms:
     )
 
 
-def _limit_from(form: object) -> VowFocusPickLimit | None:
+def _limit_from(form: object) -> ThreadPerkLimit | None:
     """An unsaved limit carrying what a valid, kept limit form would save."""
     data = form.cleaned_data
     if not data or data.get(_DELETE) or not data.get("kind"):
         return None
-    return VowFocusPickLimit(
+    return ThreadPerkLimit(
         kind=data["kind"],
         frequency_tenths=data.get("frequency_tenths") or FOCUS_PICK_LIMIT_FREQUENCY_FULL,
         reduction=data.get("reduction") or 0,
@@ -188,7 +185,7 @@ def _payload_add_links(role: CovenantRole, pick: VowFocusPick | None) -> list[tu
 
 
 def _form_level(form: object) -> int:
-    raw = form["pick_level"].value()
+    raw = form["min_thread_level"].value()
     try:
         return int(raw)
     except (TypeError, ValueError):
@@ -263,13 +260,12 @@ def _render_page(
             ],
             "picks": forms.picks,
             "level_sections": _level_sections(role, forms, forms.stored, payload),
+            "quick_add_levels": VOW_FOCUS_PICK_LEVELS,
             "base_payload": payload.get(None, []),
             "base_add_links": _payload_add_links(role, None),
             "sub_roles": [
                 (sub.name, reverse("admin_vow_builder", args=[sub.pk])) for sub in sub_roles
             ],
-            "budget_rows": live.budget_rows(role),
-            "budget": live.focus_pick_budget(),
             "rides": rides.rows,
             "power_preview": vow_power_preview(role),
             "styles": styles_for_vow(role),
@@ -289,7 +285,7 @@ def _save(request: HttpRequest, forms: _VowForms, contributor: ContentContributo
         forms.specialties.save()
         saved_picks = list(forms.picks.save())
         touched = {pick.pk: pick for pick in saved_picks}
-        saved_limits: list[VowFocusPickLimit] = []
+        saved_limits: list[ThreadPerkLimit] = []
         for pick_id, limits in forms.limits.items():
             if pick_id in deleted:
                 continue
@@ -320,6 +316,13 @@ def vow_builder(request: HttpRequest, pk: int) -> HttpResponse:
         if contributor is None:
             return _render_page(request, role, forms, needs_setup=True)
         if not forms.is_valid():
+            return _render_page(request, role, forms)
+        held_names = live.undeletable_pick_names(forms.deleted_pick_ids())
+        if held_names:
+            messages.error(
+                request,
+                f"{', '.join(held_names)} cannot be deleted while a thread holds or has held it.",
+            )
             return _render_page(request, role, forms)
         changes = live.pick_changes(role, _new_prices(forms), forms.stored)
         if changes and CONFIRM_FIELD not in request.POST:
@@ -357,7 +360,7 @@ def vow_builder_review(request: HttpRequest, pk: int) -> HttpResponse:
         stamp_reviewed(role, contributor)
         for pick in role.focus_picks.all():
             stamp_reviewed(pick, contributor)
-        for limit in VowFocusPickLimit.objects.filter(pick__covenant_role=role):
+        for limit in ThreadPerkLimit.objects.filter(perk__target_covenant_role=role):
             stamp_reviewed(limit, contributor)
         messages.success(request, "Marked reviewed.")
     return redirect(reverse("admin_vow_builder", args=[pk]))

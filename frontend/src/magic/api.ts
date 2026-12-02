@@ -36,6 +36,7 @@ import type {
   AudereMajoraRespondRequest,
   AudereUltimateState,
   BindMotifStyleRequest,
+  BuyThreadPerkRequest,
   ChooseUltimateRequest,
   CharacterGift,
   CharacterResonance,
@@ -45,6 +46,7 @@ import type {
   EntryFlourishRespondRequest,
   EntryFlourishResult,
   GlimpseDistinctionLinkRequest,
+  HeldThreadPerks,
   ImbueRequest,
   ImbueResponse,
   MotifFacetRequest,
@@ -68,6 +70,7 @@ import type {
   PullPreviewRequest,
   PullPreviewResponse,
   ReadiedUltimate,
+  RenameThreadPerkRequest,
   RescueOutcome,
   RescueRequest,
   SineatingDeclineRequest,
@@ -78,6 +81,8 @@ import type {
   StageAdvanceRespondRequest,
   TechniqueCostBreakdown,
   TechniqueDesignRequest,
+  ThreadPerkList,
+  ThreadPerkResult,
   TechniqueProgressMeter,
   TetherBond,
   Thread,
@@ -123,6 +128,7 @@ const MOTIF_STYLES_URL = '/api/magic/motif-styles';
 const ITEMS_STYLES_URL = '/api/items/styles';
 const CHARACTER_AURAS_URL = '/api/magic/character-auras';
 const TECHNIQUE_PROGRESS_URL = '/api/magic/technique-progress';
+const THREAD_PERKS_URL = '/api/magic/thread-perks';
 
 // ---------------------------------------------------------------------------
 // Soul Tether reads
@@ -541,8 +547,7 @@ export async function imbueThread(body: ImbueRequest): Promise<ImbueResponse> {
   // The backend wraps the ThreadImbueResult dataclass in `result`.
   const raw = res as unknown as {
     message?: string;
-    opened_pick_levels?: number[];
-    new_picks?: { level: number; points: number }[];
+    new_perks_open?: boolean;
     result?: {
       resonance_spent?: number;
       developed_points_added?: number;
@@ -561,8 +566,7 @@ export async function imbueThread(body: ImbueRequest): Promise<ImbueResponse> {
     new_level: raw.result?.new_level,
     new_developed_points: raw.result?.new_developed_points,
     blocked_by: raw.result?.blocked_by,
-    opened_pick_levels: raw.opened_pick_levels ?? [],
-    new_picks: raw.new_picks ?? [],
+    new_perks_open: raw.new_perks_open ?? false,
   };
 }
 
@@ -1465,4 +1469,87 @@ export async function declineSineating(body: SineatingDeclineRequest): Promise<{
   });
   if (!res.ok) await readErrorDetail(res, 'Failed to decline the plea');
   return res.json() as Promise<{ detail: string }>;
+}
+
+// ---------------------------------------------------------------------------
+// Thread perks (#4458)
+//
+// The acting character is the X-Character-ID header's: a player with alts reads and
+// changes the perks of the thread's own owner, never the puppet's.
+// ---------------------------------------------------------------------------
+
+function perkHeaders(characterSheetId: number): HeadersInit {
+  return { ...jsonHeaders(), 'X-Character-ID': String(characterSheetId) };
+}
+
+/**
+ * GET /api/magic/thread-perks/?thread=<id>
+ *
+ * One thread's perk points, the perks it holds and the perks it is offered. Not paginated.
+ */
+export async function getThreadPerks(
+  threadId: number,
+  characterSheetId: number
+): Promise<ThreadPerkList> {
+  const res = await apiFetch(`${THREAD_PERKS_URL}/?thread=${threadId}`, {
+    headers: perkHeaders(characterSheetId),
+  });
+  if (!res.ok) await readErrorDetail(res, 'Failed to load thread perks');
+  return res.json() as Promise<ThreadPerkList>;
+}
+
+/**
+ * GET /api/magic/thread-perks/held/?character_sheet=<id>
+ *
+ * Every held perk on the character's live threads, one group per thread. Owner only.
+ */
+export async function getHeldPerks(characterSheetId: number): Promise<HeldThreadPerks[]> {
+  const res = await apiFetch(`${THREAD_PERKS_URL}/held/?character_sheet=${characterSheetId}`);
+  if (!res.ok) await readErrorDetail(res, 'Failed to load held perks');
+  return res.json() as Promise<HeldThreadPerks[]>;
+}
+
+/**
+ * POST /api/magic/thread-perks/buy/ (201). A refusal is a 400 with `{detail}`; a too-long
+ * custom name or description is a 400 field error.
+ */
+export async function buyThreadPerk(
+  characterSheetId: number,
+  body: BuyThreadPerkRequest
+): Promise<ThreadPerkResult> {
+  const res = await apiFetch(`${THREAD_PERKS_URL}/buy/`, {
+    method: 'POST',
+    headers: perkHeaders(characterSheetId),
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) await readErrorDetail(res, 'Failed to buy the perk');
+  return res.json() as Promise<ThreadPerkResult>;
+}
+
+/** POST /api/magic/thread-perks/<holding_id>/refund/ (200). A refusal is a 400 with `{detail}`. */
+export async function refundThreadPerk(
+  characterSheetId: number,
+  holdingId: number
+): Promise<ThreadPerkResult> {
+  const res = await apiFetch(`${THREAD_PERKS_URL}/${holdingId}/refund/`, {
+    method: 'POST',
+    headers: perkHeaders(characterSheetId),
+  });
+  if (!res.ok) await readErrorDetail(res, 'Failed to refund the perk');
+  return res.json() as Promise<ThreadPerkResult>;
+}
+
+/** POST /api/magic/thread-perks/<holding_id>/rename/ (200). Blank fields show staff's text. */
+export async function renameThreadPerk(
+  characterSheetId: number,
+  holdingId: number,
+  body: RenameThreadPerkRequest
+): Promise<ThreadPerkResult> {
+  const res = await apiFetch(`${THREAD_PERKS_URL}/${holdingId}/rename/`, {
+    method: 'POST',
+    headers: perkHeaders(characterSheetId),
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) await readErrorDetail(res, 'Failed to save the perk');
+  return res.json() as Promise<ThreadPerkResult>;
 }

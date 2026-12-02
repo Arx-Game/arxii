@@ -86,14 +86,14 @@ SECONDARY_VOW_POTENCY_TENTHS_DEFAULT = 6
 
 
 # Vow focus picks (#4759). A pick's value is a placeholder point score until the
-# simulator sets it; each pick level's budget defaults to one full-value pick.
+# simulator sets it.
 VOW_FOCUS_PICK_VALUE_DEFAULT = 4
-VOW_FOCUS_PICK_BUDGET_PER_LEVEL_DEFAULT = 4
-#: The vow thread levels a focus pick can sit at (#5091: thread levels, as players see
-#: them). A pick opens once the holder's vow thread reaches its level.
+#: The vow thread levels the Vow Builder page groups a role's picks under (#5091). Thread
+#: perks sit at any level (#4458), so nothing validates a pick against these; the Vow Builder's
+#: redesign drops them.
 VOW_FOCUS_PICK_LEVELS = (10, 20, 30)
-#: Action points the Rite of Re-swearing takes from the weekly pool (#4940). A
-#: placeholder until staff set it on VowFocusPickConfig.
+#: Action points refunding a perk takes from the weekly pool (#4940). A placeholder until
+#: staff set it on ThreadPerkConfig.
 VOW_FOCUS_PICK_RESPEC_AP_COST_DEFAULT = 3
 #: A limit met every time (10 tenths) leaves the price whole.
 FOCUS_PICK_LIMIT_FREQUENCY_FULL = 10

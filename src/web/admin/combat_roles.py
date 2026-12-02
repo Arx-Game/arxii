@@ -64,22 +64,22 @@ def _counted(model: type[Model], label: str, noun: str) -> CombatRolesLink:
     return CombatRolesLink(label=label, url=url, note=f"{count} {plural}")
 
 
-def _budget_link() -> CombatRolesLink:
-    """The focus pick budget row: the singleton's change page, or its list until it exists."""
-    from world.covenants.models import VowFocusPickConfig  # noqa: PLC0415
+def _perk_config_link() -> CombatRolesLink:
+    """The perk refund cost row: the singleton's change page, or its list until it exists."""
+    from world.magic.models.perks import ThreadPerkConfig  # noqa: PLC0415
 
-    config = VowFocusPickConfig.objects.cached_singleton()
+    config = ThreadPerkConfig.objects.cached_singleton()
     if config is None:
-        default = VowFocusPickConfig().budget_per_level
+        default = ThreadPerkConfig().refund_ap_cost
         return CombatRolesLink(
-            label="Focus pick budget",
-            url=_changelist("vowfocuspickconfig"),
-            note=f"{default} points per level (default)",
+            label="Perk refund cost",
+            url=_changelist("threadperkconfig"),
+            note=f"{default} action points (default)",
         )
     return CombatRolesLink(
-        label="Focus pick budget",
-        url=reverse("admin:arxii_vowfocuspickconfig_change", args=[config.pk]),
-        note=f"{config.budget_per_level} points per level",
+        label="Perk refund cost",
+        url=reverse("admin:arxii_threadperkconfig_change", args=[config.pk]),
+        note=f"{config.refund_ap_cost} action points",
     )
 
 
@@ -184,14 +184,15 @@ def combat_roles_links(user: AbstractBaseUser | AnonymousUser) -> list[CombatRol
         CovenantRole,
         VowAddedEffect,
         VowFocusPick,
-        VowFocusPickConfig,
         VowSituationalPerk,
     )
+    from world.magic.models.perks import ThreadPerk, ThreadPerkConfig  # noqa: PLC0415
     from world.mechanics.models import Property  # noqa: PLC0415
 
     counted = [
         (CovenantRole, "Covenant roles", "role"),
-        (VowFocusPick, "Vow focus picks", "pick"),
+        (VowFocusPick, "Vow perks", "perk"),
+        (ThreadPerk, "Thread perks", "perk"),
         (VowAddedEffect, "Vow added effects", "effect"),
         (VowSituationalPerk, "Vow situational perks", "perk"),
         (CombatStyle, "Combat styles", "style"),
@@ -210,8 +211,8 @@ def combat_roles_links(user: AbstractBaseUser | AnonymousUser) -> list[CombatRol
         links.append(combo_map)
     if can_view(user, CharacterSheet):
         links.append(_kit_view_link())
-    if can_view(user, VowFocusPickConfig):
-        links.append(_budget_link())
+    if can_view(user, ThreadPerkConfig):
+        links.append(_perk_config_link())
     if user.is_superuser:
         links.append(_missing_combat_content_link())
     return links
