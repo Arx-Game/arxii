@@ -222,7 +222,7 @@ function CanKillTag() {
 
 function rowClasses(hit: boolean): string {
   return cn(
-    'grid grid-cols-[9px_1fr_auto] items-start gap-2 rounded px-1.5 py-1 text-[13px]',
+    'grid grid-cols-[9px_1fr_2.5rem] items-start gap-2 rounded px-1.5 py-1 text-[13px]',
     hit && 'bg-muted outline outline-1 outline-border'
   );
 }
@@ -245,7 +245,7 @@ function LevelRows({
   done,
 }: LevelRowsProps) {
   return (
-    <div className="flex min-w-[170px] flex-1 flex-col gap-0.5" data-testid="check-wheel-levels">
+    <div className="flex min-w-min flex-1 flex-col gap-0.5" data-testid="check-wheel-levels">
       {levels.map((level) => {
         const hit = landed && level.success_level === landedLevel;
         return (
@@ -280,7 +280,10 @@ function LevelRows({
                 </span>
               ) : null}
             </span>
-            <span className="font-mono text-xs text-muted-foreground" data-testid="level-percent">
+            <span
+              className="text-right font-mono text-xs text-muted-foreground"
+              data-testid="level-percent"
+            >
               {`${level.percent}%`}
             </span>
           </div>
@@ -318,7 +321,9 @@ function OutcomeRows({ outcomes, slices, landedIndex, revealedLabel, landed }: O
             <span>
               <OutcomeChip outcome={outcome} revealed={hit ? revealedLabel : null} />
             </span>
-            <span className="font-mono text-xs text-muted-foreground">{`${outcome.percent}%`}</span>
+            <span className="text-right font-mono text-xs text-muted-foreground">
+              {`${outcome.percent}%`}
+            </span>
           </div>
         );
       })}
