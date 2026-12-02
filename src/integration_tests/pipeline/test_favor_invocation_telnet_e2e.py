@@ -126,7 +126,9 @@ class FavorInvocationTelnetTests(TestCase):
 
         _run(CmdInvoke, self.ysmay, "omb")
         out = _said(self.ysmay)
-        self.assertIn("Eased by You are Ombrin's Chosen, Your favor with Ombrin.", out)
+        self.assertIn(
+            "What eases this roll: You are Ombrin's Chosen · Your favor with Ombrin.", out
+        )
 
     def test_invoke_with_no_favor(self) -> None:
         _run(CmdInvoke, self.hobb, "")

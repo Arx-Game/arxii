@@ -571,13 +571,14 @@ def _intervene(  # noqa: PLR0913 - the roll's whole context, keyword-only
 
 
 def _difficulty_words(check_result: CheckResult, difficulty: InvocationDifficulty) -> str:
-    """ "[Faith · Hard (-1)] Eased by <names>.": the check's head as it rolled, then the name of
-    each ease that applied, so the player sees why the roll was as hard as it was."""
+    """ "[Faith · Hard (-1)] What eases this roll: <names>.": the check's head as it rolled,
+    then the name of each ease that applied, so the player sees why the roll was as hard as it
+    was."""
     from world.checks.text import result_head  # noqa: PLC0415
 
     head = result_head(check_result)
     names = eased_by_names(difficulty)
-    return f"{head} Eased by {', '.join(names)}." if names else head
+    return f"{head} What eases this roll: {' · '.join(names)}." if names else head
 
 
 def _cost_words(cost: InterventionCost) -> str:

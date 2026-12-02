@@ -189,7 +189,7 @@ class WearingWhatTheWindFavors(JourneyCase):
         told = self.telnet(self.linnet, "invoke Highwind")
 
         self.assertIn("What you wear: Highwind Coat", told)
-        self.assertIn("Worn: Highwind Coat (Kestrel, favored): counts", told)
+        self.assertIn("Worn: Highwind Coat (Kestrel, favored): counts toward the ease", told)
         self.assertNotIn("points x", told)
         self.assertIn(
             "Worn: kestrel brooch (Kestrel, favored): bought; no history beyond holding it", told

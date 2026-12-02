@@ -194,7 +194,7 @@ class CmdInvoke(ArxCommand):
         for option in options:
             lines.extend(_render_invocation_option(option, detailed=bool(name)))
         bonuses = " · ".join(_bonus_text(row) for row in invocation_bonus_table(sheet))
-        lines.append(f"Bonus to the next check, by result: {bonuses}")
+        lines.append(f"Bonus to the next check for each result: {bonuses}")
         lines.append("Add '/invoke <being>[=<line>]' to a check to call on one.")
         self.msg("\n".join(lines))
 
@@ -220,7 +220,7 @@ def _render_invocation_option(option: InvocationOption, *, detailed: bool) -> li
     ]
     if detailed:
         if option.eased_by:
-            lines.append(f"    Eased by {', '.join(option.eased_by)}.")
+            lines.append(f"    What eases this roll: {' · '.join(option.eased_by)}.")
         lines.extend(_render_worn(option))
     return lines
 
@@ -243,10 +243,14 @@ def _render_worn(option: InvocationOption) -> list[str]:
         if piece.counted:
             reasons = "; ".join(
                 MeaningSignalKind(signal.kind).label.lower()
-                + (f", {signal.detail}" if signal.detail else "")
+                + (f" · {signal.detail}" if signal.detail else "")
                 for signal in piece.meaning.signals
             )
-            lines.append(f"{head}: counts; {reasons}" if reasons else f"{head}: counts")
+            lines.append(
+                f"{head}: counts toward the ease; {reasons}"
+                if reasons
+                else f"{head}: counts toward the ease"
+            )
         elif piece.points == 0 and piece.source != InvocationPieceSource.WORN:
             lines.append(f"{head}: not counting yet; a keepsake counts once its wait has passed")
         elif piece.points == 0:

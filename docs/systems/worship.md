@@ -518,7 +518,7 @@ modifier: see "What she wears counts with her gods" below (#4520, which absorbed
   modifier lines use; `size` is "" for no bonus or when the value table gives no size a
   worth. The invoker's private line reads "<being>'s favor (invocation: <result>): <size>",
   and a mission's `invocation.bonus_size` carries the same word. The `invoke` command prints
-  "Bonus to the next check, by result: Success: Large · Failure: none".
+  "Bonus to the next check for each result: Success: Large · Failure: none".
 
 **What she wears counts with her gods** (`worship/worn_services.py`, #4520, slice 3 of
 #4462; folds #4333's old slice 8) [BUILT & WIRED]
