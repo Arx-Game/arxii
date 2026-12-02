@@ -20,6 +20,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Flame } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { SetOffRow } from '@/actions/SetOffRow';
+import { SET_OFF_META, setOffLabel } from '@/combat/setOff';
 import { useAvailableActionsQuery } from '@/scenes/actionQueries';
 import { SurroundingsLines } from '@/magic/components/SurroundingsLines';
 import { surroundingsForPick } from '@/magic/surroundingsForPick';
@@ -123,6 +125,24 @@ export interface ActionDeclarationCardProps {
    * (effort, cost, thread pulls) step aside; the target selection stays shared.
    */
   leadingPick?: LeadingPick;
+  /**
+   * Highlighted rows listed under the pick row in "Your action" (combat's "Set off", #4154).
+   * Each one is an action in itself: choosing it declares it.
+   */
+  rowPicks?: RowPick[];
+}
+
+export interface RowPick {
+  key: string;
+  label: string;
+  /** Second line under the label. */
+  detail?: string;
+  /** Right-hand tag. */
+  meta: string;
+  selected: boolean;
+  disabled?: boolean;
+  title?: string;
+  onSelect: () => void;
 }
 
 export interface ThreadPullBinding {
@@ -414,6 +434,9 @@ function TargetPicker(props: TargetPickerProps) {
 
   const opponents = targets.filter((t) => t.kind === 'opponent');
   const allies = targets.filter((t) => t.kind === 'ally');
+  // Volatile objects the cast can set off (#4154). The server lists only those the technique's
+  // reach covers, so no reach pre-filter applies.
+  const volatiles = targets.filter((t) => t.kind === 'volatile');
   const hasSelection = targetKind !== undefined && targetId !== undefined;
 
   const renderGroup = (label: string, options: TargetOption[]) =>
@@ -460,6 +483,22 @@ function TargetPicker(props: TargetPickerProps) {
         <>
           {renderGroup('Opponents', opponents)}
           {renderGroup('Allies', allies)}
+          {volatiles.length > 0 && (
+            <div className="space-y-1">
+              {volatiles.map((option) => (
+                <SetOffRow
+                  key={`volatile-${option.id}`}
+                  label={setOffLabel(option.name)}
+                  detail={option.detail}
+                  meta={SET_OFF_META}
+                  selected={targetKind === 'volatile' && targetId === option.id}
+                  disabled={disabled}
+                  testId={`cast-set-off-${option.id}`}
+                  onSelect={() => onTargetChange('volatile', option.id)}
+                />
+              ))}
+            </div>
+          )}
           <button
             type="button"
             disabled={disabled || !hasSelection}
@@ -749,6 +788,7 @@ export function ActionDeclarationCard({
   strainBurn,
   threadPull,
   leadingPick,
+  rowPicks,
   castResonanceId = null,
 }: ActionDeclarationCardProps) {
   // Fetch available techniques for this character.
@@ -878,6 +918,7 @@ export function ActionDeclarationCard({
 
   const hasTechnique = actionContext.techniqueId !== undefined;
   const leadingPicked = leadingPick?.selected === true;
+  const hasRowPicks = rowPicks !== undefined && rowPicks.length > 0;
 
   const renderTechniqueDetail = () => {
     if (castPreview) {
@@ -920,7 +961,7 @@ export function ActionDeclarationCard({
       return (
         <div className="space-y-2">
           <p className="text-xs italic text-muted-foreground">
-            {leadingPick === undefined ? 'Pick a technique' : 'Pick an action'}
+            {leadingPick === undefined && !hasRowPicks ? 'Pick a technique' : 'Pick an action'}
           </p>
           {picker}
         </div>
@@ -940,8 +981,25 @@ export function ActionDeclarationCard({
       </div>
 
       {/* Technique section: "Your action" when a leading pick (Strike) joins the row */}
-      <Section label={leadingPick === undefined ? 'Technique' : 'Your action'}>
+      <Section label={leadingPick === undefined && !hasRowPicks ? 'Technique' : 'Your action'}>
         {renderTechniquePicker()}
+        {hasRowPicks && (
+          <div className="mt-2 space-y-1" data-testid="row-picks">
+            {rowPicks.map((pick) => (
+              <SetOffRow
+                key={pick.key}
+                label={pick.label}
+                detail={pick.detail}
+                meta={pick.meta}
+                selected={pick.selected}
+                disabled={readOnly || pick.disabled}
+                title={pick.title}
+                testId={`row-pick-${pick.key}`}
+                onSelect={pick.onSelect}
+              />
+            ))}
+          </div>
+        )}
       </Section>
 
       {/* Target section */}

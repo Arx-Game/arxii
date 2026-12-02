@@ -14,11 +14,12 @@ export interface ActionContext {
   slot: ActionSlot;
   /** Technique PK selected for this action. */
   techniqueId?: number;
-  targetKind?: 'opponent' | 'ally' | 'social' | 'self';
+  targetKind?: 'opponent' | 'ally' | 'social' | 'self' | 'volatile';
   /**
    * Selected target's PK. In combat this is the dispatch PK — a CombatOpponent
    * PK when targetKind is 'opponent', a CombatParticipant PK when 'ally' —
    * threaded to the dispatch as focused_opponent_target_id / focused_ally_target_id.
+   * For 'volatile' it is the object's ObjectDB pk, sent as volatile_object_target_id (#4154).
    */
   targetId?: number;
   effort: EffortLevel;
@@ -52,10 +53,15 @@ export interface CastPosition {
  * them and falls back to the kind-only selector.
  */
 export interface TargetOption {
-  /** Dispatch PK: CombatOpponent PK (opponent) or CombatParticipant PK (ally). */
+  /**
+   * Dispatch PK: CombatOpponent PK (opponent), CombatParticipant PK (ally) or the volatile
+   * object's ObjectDB pk (volatile, #4154).
+   */
   id: number;
-  kind: 'opponent' | 'ally';
+  kind: 'opponent' | 'ally' | 'volatile';
   name: string;
+  /** Second line under the name; a volatile row says who setting it off would catch (#4154). */
+  detail?: string;
   /**
    * The combatant's in-world ObjectDB pk, used for the applicable-pulls API
    * (target_object_id). Present for opponents; null/undefined otherwise.

@@ -17,7 +17,11 @@ import type { SetStateAction } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { cn } from '@/lib/utils';
 import { PersonaAvatar } from '@/components/PersonaAvatar';
-import { ActionDeclarationCard, type LeadingPick } from '@/actions/ActionDeclarationCard';
+import {
+  ActionDeclarationCard,
+  type LeadingPick,
+  type RowPick,
+} from '@/actions/ActionDeclarationCard';
 import type {
   ActionContext,
   ActionSlot,
@@ -54,6 +58,14 @@ import {
   type StrikeWeaponOption,
 } from '../components/StrikeControl';
 import { isMoveAction, waitingStrikeTechniques } from '../roundActionHelpers';
+import {
+  SET_OFF_META,
+  isSetOffBackend,
+  setOffActions,
+  setOffDetail,
+  setOffLabel,
+  volatileObjectById,
+} from '../setOff';
 import { PendingAttacks } from '../components/PendingAttacks';
 import { SoulfrayAcceptGate } from '../components/SoulfrayAcceptGate';
 import { FuryDeclaration } from '../components/FuryDeclaration';
@@ -309,6 +321,8 @@ interface RoundScopedState {
   joustError: string | null;
   /** Strike is the focused pick this round (#4858), in place of a technique. */
   strikePicked: boolean;
+  /** The key of the "Set off" action declared this round (#4154); null for none. */
+  setOffDeclared: string | null;
 }
 
 /** Everything a new round must wipe — reset WHOLESALE so a missed atom is impossible (#2423). */
@@ -351,6 +365,7 @@ function initialRoundState(): RoundScopedState {
     joustTechniqueId: '',
     strikePicked: false,
     joustError: null,
+    setOffDeclared: null,
   };
 }
 
@@ -462,6 +477,9 @@ function buildFocusedJob(
       targetKwargs.focused_opponent_target_id = focusedContext.targetId;
     } else if (focusedContext.targetKind === 'ally') {
       targetKwargs.focused_ally_target_id = focusedContext.targetId;
+    } else if (focusedContext.targetKind === 'volatile') {
+      // #4154: a cast at a volatile object names the object, never an opponent.
+      targetKwargs.volatile_object_target_id = focusedContext.targetId;
     }
   }
 
@@ -2055,7 +2073,7 @@ export function YourTurn({
   characterId,
   characterSheetId,
   roundNumber,
-  availableActions,
+  availableActions: listedActions,
   readOnly = false,
   availableStrain,
   encounter = null,
@@ -2065,6 +2083,10 @@ export function YourTurn({
 }: YourTurnProps) {
   const strainMax = availableStrain ?? 10;
   const queryClient = useQueryClient();
+  // The challenge and world-interaction actions are the "Set off" rows (#4154); everything
+  // below reads only the combat techniques and moves.
+  const availableActions = listedActions.filter((a) => !isSetOffBackend(a));
+  const setOffRows = setOffActions(listedActions, encounter);
   // ---------------------------------------------------------------------------
   // Round-scoped state (#2423 finding 4) — consolidated into one object,
   // reset WHOLESALE on round advance (see initialRoundState above).
@@ -2105,6 +2127,7 @@ export function YourTurn({
     joustTechniqueId,
     joustError,
     strikePicked,
+    setOffDeclared,
   } = roundState;
 
   // Per-field setter preserving React.SetStateAction semantics so every
@@ -2181,6 +2204,7 @@ export function YourTurn({
   const setJoustTechniqueId = useMemo(() => makeFieldSetter('joustTechniqueId'), []);
   const setJoustError = useMemo(() => makeFieldSetter('joustError'), []);
   const setStrikePicked = useMemo(() => makeFieldSetter('strikePicked'), []);
+  const setSetOffDeclared = useMemo(() => makeFieldSetter('setOffDeclared'), []);
 
   // Cast-time position selection for the focused technique (#2206). Controlled
   // by the caller when castPositionProp/onCastPositionChangeProp are supplied
@@ -2190,6 +2214,7 @@ export function YourTurn({
   const [localCastPosition, setLocalCastPosition] = useState<CastPosition>({});
   const [awaitError, setAwaitError] = useState<string | null>(null);
   const [strikeError, setStrikeError] = useState<string | null>(null);
+  const [setOffError, setSetOffError] = useState<string | null>(null);
   const castPosition = castPositionProp ?? localCastPosition;
   const setCastPosition = onCastPositionChangeProp ?? setLocalCastPosition;
 
@@ -2348,6 +2373,11 @@ export function YourTurn({
   // Charge's opponent select (same source CombatantsList/focusedTargets read).
   const activeOpponents = (encounter?.opponents ?? []).filter((o) => o.status === 'active');
 
+  // The selected focused technique's action descriptor — one lookup shared by the volatile
+  // objects it can be aimed at (#4154), the reach constraint (#532), the position-targeting
+  // shape (#2206), and the soulfray/fury descriptor (#1543) below.
+  const focusedCastDescriptor = focusedActionFor(focusedContext, availableActions);
+
   // Focused-target options (#1001a): active opponents + allies. Opponents carry
   // their ObjectDB id for the applicable-pulls API; the dispatch uses the
   // CombatOpponent / CombatParticipant PK (`id`). Each option also carries
@@ -2368,12 +2398,19 @@ export function YourTurn({
       name: p.character_name,
       positionId: p.current_position?.id ?? null,
     })),
+    // #4154: the volatile objects the focused technique can be aimed at, each a "Set off" row.
+    ...(focusedCastDescriptor?.volatile_object_options ?? []).map((option) => ({
+      id: option.object_id,
+      kind: 'volatile' as const,
+      name: option.object_name,
+      positionId: option.position_id,
+      detail: setOffDetail(
+        option.position_name,
+        volatileObjectById(encounter, option.object_id)?.caught_names ?? []
+      ),
+    })),
   ];
 
-  // The selected focused technique's action descriptor — one lookup shared by
-  // the reach constraint (#532), the position-targeting shape (#2206), and the
-  // soulfray/fury descriptor (#1543) below.
-  const focusedCastDescriptor = focusedActionFor(focusedContext, availableActions);
   const focusedNoTargetKey = noTargetTechniqueKey(focusedContext, focusedCastDescriptor);
 
   // Reach constraint for the currently selected focused technique (#532).
@@ -2625,8 +2662,15 @@ export function YourTurn({
         ? { selection: selectedPull, burn: burnToSend }
         : null;
     const pullRidesClash = selectedClashRef !== null && selectedClashRef.clash_id != null;
+    // An object picked for one technique is dropped when another technique cannot set it off.
+    const objectStillOffered =
+      focusedContext.targetKind !== 'volatile' ||
+      focusedTargets.some((t) => t.kind === 'volatile' && t.id === focusedContext.targetId);
+    const castContext = objectStillOffered
+      ? focusedContext
+      : { ...focusedContext, targetKind: undefined, targetId: undefined };
     const focusedJob = buildFocusedJob(
-      focusedContext,
+      castContext,
       effortLevel,
       dispatchAction,
       pullRidesClash ? null : pull,
@@ -2897,6 +2941,27 @@ export function YourTurn({
     }
   }
 
+  async function handleSetOff(key: string, action: PlayerAction) {
+    setSetOffError(null);
+    try {
+      // The action's own ref goes back unchanged; the server knows what it is.
+      const result = await dispatchAction({ ref: action.ref, kwargs: {} });
+      if (isDispatchFailure(result)) {
+        setSetOffError(result.message ?? 'Failed to set it off.');
+        return;
+      }
+      setSetOffDeclared(key);
+      queryClient
+        .invalidateQueries({ queryKey: availableActionsKeys.forCharacter(characterId) })
+        .catch(() => {});
+      queryClient
+        .invalidateQueries({ queryKey: combatKeys.encounter(encounterId) })
+        .catch(() => {});
+    } catch (err) {
+      setSetOffError(err instanceof Error ? err.message : 'Failed to set it off.');
+    }
+  }
+
   async function handleAwaitOpening(techniqueId: number, confirmSoulfrayRisk: boolean) {
     setAwaitError(null);
     try {
@@ -2938,6 +3003,34 @@ export function YourTurn({
   // ---------------------------------------------------------------------------
 
   const isLocked = turnIsLocked(readOnly, submitted, serverReady);
+
+  // #4154: the highlighted "Set off" rows in the Your action list, one per action that sets off
+  // a volatile object. Choosing one declares it as the round's action.
+  const setOffRowPicks: RowPick[] = setOffRows.map(({ action, object }) => {
+    const key = [
+      action.ref.backend,
+      action.ref.challenge_instance_id ?? action.ref.application_id ?? 0,
+      action.ref.approach_id ?? 0,
+    ].join('-');
+    return {
+      key,
+      label: setOffLabel(object.name),
+      detail: setOffDetail(object.position_name, object.caught_names),
+      meta: SET_OFF_META,
+      selected: setOffDeclared === key,
+      disabled: isLocked || !isDeclaringPhase || dispatchPending || !action.prerequisite_met,
+      title: action.prerequisite_reasons.length > 0 ? action.prerequisite_reasons.join('; ') : '',
+      onSelect: () => {
+        handleSetOff(key, action).catch(() => {});
+      },
+    };
+  });
+  // The object a declared cast is aimed at, named where the declaration is shown.
+  const declaredSetOffName =
+    ownRoundAction?.volatile_object_target != null
+      ? (volatileObjectById(encounter, ownRoundAction.volatile_object_target)?.name ??
+        `object #${ownRoundAction.volatile_object_target}`)
+      : null;
 
   const renderDispatch = () => {
     if (dispatchPending) {
@@ -3027,6 +3120,7 @@ export function YourTurn({
                 handleStrike(opponentId, choice).catch(() => {});
               },
             })}
+            rowPicks={setOffRowPicks}
             readOnly={isLocked}
             targets={focusedTargets}
             reach={focusedTechniqueReach}
@@ -3059,6 +3153,16 @@ export function YourTurn({
             sits under its badge instead. */}
         {compulsion && chosenCompulsionKey === focusedNoTargetKey && (
           <CompulsionChosenLine compulsion={compulsion} actionKey={focusedNoTargetKey} />
+        )}
+        {declaredSetOffName !== null && (
+          <p className="mt-1.5 text-xs text-emerald-300" data-testid="declared-set-off">
+            {setOffLabel(declaredSetOffName)}
+          </p>
+        )}
+        {setOffError !== null && (
+          <p className="mt-1.5 text-xs text-destructive" role="alert" data-testid="set-off-error">
+            {setOffError}
+          </p>
         )}
         {soulfrayWarning !== null && (
           <SoulfrayAcceptGate

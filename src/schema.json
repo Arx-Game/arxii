@@ -88746,6 +88746,15 @@ components:
           - $ref: '#/components/schemas/CastPreview'
           readOnly: true
           nullable: true
+        volatile_object_options:
+          type: array
+          items:
+            $ref: '#/components/schemas/VolatileObjectOption'
+          readOnly: true
+        target_object_id:
+          type: integer
+          readOnly: true
+          nullable: true
         is_ultimate:
           type: boolean
           readOnly: true
@@ -88783,7 +88792,9 @@ components:
       - ref
       - soulfray_warning
       - strain
+      - target_object_id
       - target_spec
+      - volatile_object_options
     PlayerBoundary:
       type: object
       description: |-
@@ -104830,9 +104841,43 @@ components:
           type: string
           readOnly: true
           nullable: true
+        description:
+          type: string
+          readOnly: true
+        caught_names:
+          type: array
+          items:
+            type: string
+          readOnly: true
       required:
+      - caught_names
+      - description
       - id
       - name
+      - position_id
+      - position_name
+    VolatileObjectOption:
+      type: object
+      description: |-
+        One volatile object a cast can be aimed at: its id and name, and the spot it is at (#4154).
+
+        The picker sends ``object_id`` back as ``volatile_object_target_id``.
+      properties:
+        object_id:
+          type: integer
+          readOnly: true
+        object_name:
+          type: string
+          readOnly: true
+        position_id:
+          type: integer
+          readOnly: true
+        position_name:
+          type: string
+          readOnly: true
+      required:
+      - object_id
+      - object_name
       - position_id
       - position_name
     VowPickCatalog:

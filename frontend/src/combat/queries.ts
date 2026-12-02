@@ -16,6 +16,7 @@ import type {
 import { availableActionsKeys, useAvailableActionsQuery } from '@/scenes/actionQueries';
 import type { PlayerAction } from '@/scenes/actionTypes';
 import { isMoveAction } from '@/combat/roundActionHelpers';
+import { isSetOffBackend } from '@/combat/setOff';
 import { useAppSelector } from '@/store/hooks';
 import { markTargetMenusStale } from '@/game/target-menu/targetMenuApi';
 import { magicKeys } from '@/magic/queries';
@@ -284,7 +285,8 @@ export function useUpgradeCombo(encounterId: number) {
 
 /**
  * COMBAT-backend PlayerActions for the character, plus its moves, which carry the
- * hops left or the reason a move is refused. Thin filter over the shared
+ * hops left or the reason a move is refused, plus the challenge and world-interaction
+ * actions that "Set off" rows are made from (#4154). Thin filter over the shared
  * useAvailableActionsQuery; polls at 10s to match useCombatEncounter's
  * declaration-phase contract (#2423 finding 6) so round advances and clash
  * spawns reach the technique list within one poll period.
@@ -296,7 +298,7 @@ export function useAvailableActions(characterId: number): {
 } {
   const result = useAvailableActionsQuery(characterId, { refetchInterval: 10_000 });
   const combatActions = (result.data?.results ?? []).filter(
-    (a: PlayerAction) => a.ref.backend === 'combat' || isMoveAction(a)
+    (a: PlayerAction) => a.ref.backend === 'combat' || isMoveAction(a) || isSetOffBackend(a)
   );
   return { data: combatActions, isLoading: result.isLoading, isError: result.isError };
 }

@@ -50149,6 +50149,8 @@ export interface components {
       readonly eligible_fury_resonances: components['schemas']['FuryResonanceOption'][];
       readonly cast_resonance_options: components['schemas']['CastResonanceOption'][];
       readonly cast_preview: components['schemas']['CastPreview'] | null;
+      readonly volatile_object_options: components['schemas']['VolatileObjectOption'][];
+      readonly target_object_id: number | null;
       readonly is_ultimate: boolean;
       readonly enchants_strike: boolean;
       readonly enchant_damage_types: string[];
@@ -57833,6 +57835,19 @@ export interface components {
       readonly name: string;
       readonly position_id: number | null;
       readonly position_name: string | null;
+      readonly description: string;
+      readonly caught_names: string[];
+    };
+    /**
+     * @description One volatile object a cast can be aimed at: its id and name, and the spot it is at (#4154).
+     *
+     *     The picker sends ``object_id`` back as ``volatile_object_target_id``.
+     */
+    VolatileObjectOption: {
+      readonly object_id: number;
+      readonly object_name: string;
+      readonly position_id: number;
+      readonly position_name: string;
     };
     /** @description Every focus pick one primary vow offers its holder, by level (#4929). Read-only. */
     VowPickCatalog: {

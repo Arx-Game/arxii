@@ -93,6 +93,8 @@ export interface RoundActionTyped extends RoundAction {
   item_instance?: number | null;
   /** A declared Strike throws its weapon (#5026). */
   strike_thrown?: boolean;
+  /** ObjectDB pk of the volatile object a declared cast is aimed at (#4154); null for none. */
+  volatile_object_target?: number | null;
   /** Technique PK of the declared focused action (the held strike for "await_opening"). */
   focused_action?: number | null;
   /** ComboDefinition PK when this round's action has been upgraded to a combo, else null (#3381). */
