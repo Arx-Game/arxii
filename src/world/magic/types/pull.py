@@ -11,13 +11,13 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from world.checks.models import CheckType
+    from world.checks.types import ExtraTraitTerm
     from world.combat.models import CombatEncounter, CombatParticipant
     from world.conditions.models import CapabilityType, DamageType
     from world.forms.models import CharacterForm
     from world.magic.constants import PlaceStage, PowerLineKind
     from world.magic.models import KindledStrengthTier, Resonance, Thread
     from world.magic.types.burn import BurnPartRequest, BurnPreview, SafeAmount
-    from world.traits.models import Trait
 
 
 def involved_rooms(location_id: int | None) -> tuple[int, ...]:
@@ -68,10 +68,11 @@ class PullActionContext:
     # pull rolls (``act_stat``); None when the action rolls no one check (a pull declared on
     # its own), and the worth check then uses its own stat.
     check_type: CheckType | None = None
-    # #5394: the stat of the action's own roll, set when that roll adds a stat as a call-time
-    # term, which ``check_type`` alone cannot show (a magic check adds its Path's stats that
-    # way). When set, the worth check uses it; None means the stat is read off ``check_type``.
-    stat: Trait | None = None
+    # #5394: the terms the action's own roll adds to ``check_type`` at call time (a magic check
+    # adds its Path's stats that way, which ``check_type`` alone cannot show). Building the
+    # context reads no stat: the worth check works it out from ``check_type`` and these terms
+    # (``act_stat``), and only when it rolls.
+    extra_traits: tuple[ExtraTraitTerm, ...] = ()
 
     @cached_property
     def involved_technique_closure(self) -> frozenset[int]:

@@ -376,14 +376,16 @@ casting never hard-fails with "no template." The resolution chain:
   **Term order and how to read it.** `extra_traits` is the technique skill term first, when
   one resolves, then the Path's stats by name. Read the skill with
   `cast_skill_term(cast_check)`, never as `extra_traits[0]`: with no skill the first term is
-  a stat. Read the stat of the roll with `cast_term_stat(cast_check)` or
-  `act_stat(check_type, extra_traits)`, never off the check type alone, which holds no stat.
+  a stat. Read the stat of the roll with `act_stat(check_type, extra_traits)`, never off the
+  check type alone, which holds no stat.
   **A caller that awards or prices something from a magic check passes the terms on.** A
   check type does not keep a term, so the bonus resonance check (#5308) borrows the Path's
   stat only when the terms travel with the act: `KindlingAct.extra_traits` (through
   `award_scene_act(..., extra_traits=)`, `award_rolled`, `award_for_technique_cast(...,
-  cast_check)` and `_award_clash_contribution(..., cast_check)`), `PullActionContext.stat`
-  (set by `cast_pull_context` and `pull_action_context`), and `RecordedAct.stat`, which
+  cast_check)` and `_award_clash_contribution(..., cast_check)`),
+  `PullActionContext.extra_traits` (set by `cast_pull_context` and `pull_action_context`;
+  building the context reads no stat, the worth check calls `act_stat` when it rolls), and
+  `RecordedAct.stat`, which
   `_record_act` stores for the mark that comes later (`marking.recorded_act_stat`).
   **A mapped weapon** replaces a lone Path stat through the check engine's `stat_override`,
   which covers a STAT-type term as well as a row (`world/checks/CLAUDE.md`).
@@ -514,7 +516,7 @@ Every magical roll adds skills staff chose in admin; no skill is named in code. 
   `cast_check_type(path, technique)` (the shared "Magic Check" with a Path, else the template's;
   the rule in one place, #5394), `path_stat_terms(path)`, `path_magic_skill(path)` (the one home
   for "the magic skill of a Path": the active skill of its casting style),
-  `resolve_cast_check` / `resolve_cast_check_for_path`, `cast_skill_term`, `cast_term_stat`,
+  `resolve_cast_check` / `resolve_cast_check_for_path`, `cast_skill_term`,
   `involved_trait_ids`, `cast_involved_trait_ids`. `loss_of_self_terms(template)`
   is in `world/conditions/services.py`. Terms ride the check engine's `extra_traits`.
 - **Technique skill order:** technique override, else the `skill` of the style the cast is
@@ -1647,8 +1649,8 @@ declaring a residence, tagging a room's aura, and reaching both without a manual
   affinity (`spend_resonance_for_pull(worth_by_affinity=)` takes a worth already rolled, so one cast never
   rolls an affinity twice); `kindled_cast_power_term` scales by `PowerTermContext.resonance_worth_percent`.
   Previews never roll. Set `PullActionContext.check_type` where the action rolls a check, and
-  `PullActionContext.stat` (`cast_term_stat(cast_check)`) where the roll adds its stat as a term, as a magic
-  check does (#5394). A combat cast with a
+  `PullActionContext.extra_traits` (`cast_check.extra_traits`) where the roll adds its stat as a term, as a
+  magic check does (#5394). A combat cast with a
   pull rolls twice for one affinity (declaration and resolution), a recorded deviation.
 - **Trickles wait.** The residence and worn-piece ticks write `TrickleAccrual`, never a grant; a ritual's
   `harvest_trickles` is the only writer of `TRICKLE_HARVEST` and of `harvested_at`. Do not add a counter:

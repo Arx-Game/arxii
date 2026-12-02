@@ -1248,7 +1248,7 @@ test. With no `bonus_check_type`, every gain pays its plain amount.
 The act's own stat is the heaviest stat its roll weighed, read by `act_stat(check_type, extra_traits)`
 from the rows on the check type and from the terms the roll added (#5394, ADR-5394). A magic check
 carries its Path's stats as terms and none on its check type, so its callers pass the terms on
-(`KindlingAct.extra_traits`, `PullActionContext.stat`), and an act written down for a later mark stores
+(`KindlingAct.extra_traits`, `PullActionContext.extra_traits`), and an act written down for a later mark stores
 the stat on `RecordedAct.stat`.
 
 Spending uses the same roll for worth. A pull rolls one check per distinct paying affinity and scales

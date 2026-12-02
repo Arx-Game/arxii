@@ -32,7 +32,6 @@ if TYPE_CHECKING:
     from world.checks.models import CheckType
     from world.classes.models import Path
     from world.magic.models import Technique
-    from world.traits.models import Trait
 
 TECHNIQUE_SKILL_WEIGHT = Decimal("1.00")
 # Each of a Path's stats counts in full in a magic check (#5394).
@@ -224,24 +223,6 @@ def cast_skill_term(cast_check: CastCheck) -> ExtraTraitTerm | None:
         return None
     first = cast_check.extra_traits[0]
     return first if first.trait.trait_type == TraitType.SKILL else None
-
-
-def cast_term_stat(cast_check: CastCheck | None) -> Trait | None:
-    """The stat of a magic check's own roll, when the roll adds a stat as a term (#5394).
-
-    For ``PullActionContext.stat``: the stat a pull's worth check borrows from the action.
-    None when no term is a stat (a caster with no Path, or a Path with no stat yet); the
-    pull then reads the stat off the check type, and only if it rolls a worth check. With
-    a stat term this is ``resonance_checks.act_stat`` over the check type and the terms,
-    which costs one query.
-    """
-    if cast_check is None:
-        return None
-    if not any(term.trait.trait_type == TraitType.STAT for term in cast_check.extra_traits):
-        return None
-    from world.magic.services.resonance_checks import act_stat  # noqa: PLC0415
-
-    return act_stat(cast_check.check_type, cast_check.extra_traits)
 
 
 def involved_trait_ids(

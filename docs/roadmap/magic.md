@@ -1270,7 +1270,7 @@ bad term now and dated"), so new text says "magic check"; code names keep their 
 - The check engine's stat override (a mapped weapon) replaces the roll's one stat whether it is a
   row on the check type or a STAT-type term, so a weapon's stat replaces the Path's stat.
 - Resonance bonus checks borrow the stat a magic check rolled as a term: `act_stat` reads the
-  terms, pulls carry `PullActionContext.stat`, and a recorded act stores the stat
+  terms, pulls carry them on `PullActionContext.extra_traits`, and a recorded act stores the stat
   (`RecordedAct.stat`, migration `0499_recorded_act_stat`) for the mark that comes later.
 - Character creation: the Magic stage has no Anima Check step, finalize and staff Grant magic make
   no anima ritual, the Path card names the Path's stat and skill, and the Path's skill starts at

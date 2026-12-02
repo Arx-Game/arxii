@@ -271,12 +271,10 @@ def pull_action_context(
     thread on the technique (or a prerequisite of it). ``commit_combat_pull`` decides
     which threads may be pulled with this context, and ``round_pull_bonus`` decides
     which committed pull effects reach a use with the same one, so a pull is matched
-    by one test at both ends.
+    by one test at both ends. The roll's terms go with it, so a pull's worth check can
+    borrow the Path's stat (#5394).
     """
-    from world.magic.services.magic_skills import (  # noqa: PLC0415
-        cast_involved_trait_ids,
-        cast_term_stat,
-    )
+    from world.magic.services.magic_skills import cast_involved_trait_ids  # noqa: PLC0415
     from world.magic.types.pull import (  # noqa: PLC0415
         PullActionContext as _PullActionContext,
         involved_rooms,
@@ -292,7 +290,7 @@ def pull_action_context(
         ),
         target=target,
         check_type=cast_check.check_type if cast_check is not None else None,
-        stat=cast_term_stat(cast_check),
+        extra_traits=cast_check.extra_traits if cast_check is not None else (),
     )
 
 

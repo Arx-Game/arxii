@@ -64,6 +64,7 @@ from world.magic.models.kindling import THREAD_KINDLING_SITUATIONS
 from world.magic.services.resonance_checks import act_stat, gain_bonus_clause, roll_gain_bonus
 from world.magic.services.threads import relationship_side_from_row
 from world.magic.types.kindling import KindledResonance, KindlingAct, KindlingEvidence
+from world.traits.constants import TraitType
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -1555,14 +1556,14 @@ def _term_stat(check_type: CheckType | None, act: KindlingAct) -> Trait | None:
     A magic check adds its Path's stats as terms, and a term is not kept by the check type,
     so a recorded act stores this stat for the mark that comes later. None for an act with
     no check type or no stat term: its check type's own rows say the stat, and marking reads
-    them then. One query when a term is a stat, none otherwise.
+    them then. With a stat term this is ``act_stat`` over the check type and the terms, which
+    costs one query; otherwise none.
     """
-    if check_type is None or not act.extra_traits:
+    if check_type is None:
         return None
-    from world.magic.services.magic_skills import cast_term_stat  # noqa: PLC0415
-    from world.magic.types.magic_skills import CastCheck  # noqa: PLC0415
-
-    return cast_term_stat(CastCheck(check_type=check_type, extra_traits=act.extra_traits))
+    if not any(term.trait.trait_type == TraitType.STAT for term in act.extra_traits):
+        return None
+    return act_stat(check_type, act.extra_traits)
 
 
 def _record_act(

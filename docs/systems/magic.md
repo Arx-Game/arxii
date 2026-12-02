@@ -866,7 +866,6 @@ configs take their skill from the `RITUAL_WORKING` mapping, writing none while i
 | `path_magic_skill(path)` | `services/magic_skills.py` | The magic skill of a Path: the active skill of its casting style, or None (#5394). The one home for that fact; the Path card, the creation training pool and the sheet's magic check line read it. It takes no technique, so a technique's own skill or a Gift's own style can still differ |
 | `resolve_cast_check(character, technique)` / `resolve_cast_check_for_path(technique, path)` / `CastCheck` | `services/magic_skills.py`, `types/magic_skills.py` | Frozen `(check_type, extra_traits)` for a magic check. The terms are in a fixed order: the technique skill first, when one resolves, then the Path's stats by name |
 | `cast_skill_term(cast_check)` | `services/magic_skills.py` | The technique skill term of a magic check, or None when it adds no skill (#5394). Read the skill with this, never as `extra_traits[0]`: with no skill the first term is a stat |
-| `cast_term_stat(cast_check)` | `services/magic_skills.py` | The stat of a magic check's own roll when the roll adds a stat as a term, else None (#5394). It is `act_stat` over the check type and the terms, and it fills `PullActionContext.stat` |
 | `involved_trait_ids(check_type, extra_traits)` / `cast_involved_trait_ids(cast_check)` | `services/magic_skills.py` | Trait ids a roll or cast involves, for thread pulls. For a magic check that is the Path's stats, the technique skill and any trait on the check type |
 | `magic_category_skills()` | `services/magic_skills.py` | The active skills whose trait category is MAGIC (#4457): the set a Tradition's schooling stance lifts at finalize, the points CG refuses, and the skills the anima ritual's own check may not pick (`validate_anima_check_picks`). Staff control the set by a skill's category, never by name |
 | `loss_of_self_terms(template)` | `world/conditions/services.py` | The `RESISTING_LOSS_OF_SELF` terms for a condition template whose category is marked, else none |
@@ -920,9 +919,9 @@ with no Path gives no term, and so does an inactive skill.
 `CastCheck`; the paid pull inside `use_technique` and combat's `commit_combat_pull` do too, so the
 Path's stats, the technique skill and any trait on the check type are in
 `PullActionContext.involved_traits`. A TRAIT thread on any of them joins the cast's applicable
-threads, both as a passive tier-0 effect and as a declared pull. `PullActionContext.stat`
-(#5394) carries the stat of the magic check's own roll (`cast_term_stat`), which the pull's worth
-check borrows; when it is None the worth check reads the stat off `check_type`. A social action passes its template check plus the technique term, because that
+threads, both as a passive tier-0 effect and as a declared pull. `PullActionContext.extra_traits`
+(#5394) carries the terms of the magic check's own roll, so the pull's worth check borrows the Path's
+stat: it calls `act_stat(check_type, extra_traits)` when it rolls, and building the context reads no stat. A social action passes its template check plus the technique term, because that
 is what it rolls; its declared pull is charged by `_charge_social_pull` against the same traits.
 
 **The picker and the charge share one anchor rule (#5363).** `compute_thread_applicability`
@@ -5712,8 +5711,9 @@ that awards a magic check passes them on. `KindlingAct.extra_traits` carries the
 extra_traits=)` takes them from the scene cast and the scene action, `award_rolled` and
 `award_for_technique_cast(..., cast_check)` from a combat cast, and `_award_clash_contribution(...,
 cast_check)` from a clash. When the act is written down for a later mark, `_record_act` stores the stat
-on `RecordedAct.stat` (`_term_stat`), and only when a term was a stat. A pull's worth check reads
-`PullActionContext.stat`, which `cast_pull_context` and `pull_action_context` set with `cast_term_stat`.
+on `RecordedAct.stat` (`_term_stat`), and only when a term was a stat. A pull's worth check calls
+`act_stat` over `PullActionContext.check_type` and `PullActionContext.extra_traits`, which
+`cast_pull_context` and `pull_action_context` set from the `CastCheck`.
 
 **Only an authored choice pays at once, and a resonance in her aura gives no exception (#5327).**
 `kindled_resonances(..., include_named_unheld=True)` (set by `award_kindled_deeds` and the mission beat's

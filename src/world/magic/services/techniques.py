@@ -1224,12 +1224,10 @@ def cast_pull_context(
     The one builder the charge, the cast's applicable threads and the pull picker all use.
     The traits the cast rolls (#4450) are in it: a TRAIT thread on the caster's stat or
     skills, or on the technique skill, is in this action. So is the caster's room
-    (``location_id``), which a SANCTUM thread anchors to.
+    (``location_id``), which a SANCTUM thread anchors to. The roll's terms go with it, so
+    a pull's worth check can borrow the Path's stat (#5394).
     """
-    from world.magic.services.magic_skills import (  # noqa: PLC0415
-        cast_involved_trait_ids,
-        cast_term_stat,
-    )
+    from world.magic.services.magic_skills import cast_involved_trait_ids  # noqa: PLC0415
     from world.magic.types.pull import PullActionContext, involved_rooms  # noqa: PLC0415
 
     return PullActionContext(
@@ -1239,7 +1237,7 @@ def cast_pull_context(
         involved_traits=cast_involved_trait_ids(cast_check),
         target=target,
         check_type=cast_check.check_type if cast_check is not None else None,
-        stat=cast_term_stat(cast_check),
+        extra_traits=cast_check.extra_traits if cast_check is not None else (),
     )
 
 
