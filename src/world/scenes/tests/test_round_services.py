@@ -1,7 +1,7 @@
 from unittest import mock
 from unittest.mock import MagicMock
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from evennia_extensions.factories import RoomProfileFactory
 from world.character_sheets.factories import CharacterSheetFactory
@@ -797,6 +797,26 @@ class SceneRoundOutcomeBroadcastTests(TestCase):
         outcome.approach_name = self.approach.display_name
         outcome.check_result = check_result
         return outcome
+
+    @tag("regression")
+    def test_a_roller_with_no_persona_is_labelled_by_the_character_key(self):
+        """Regression for #5373.
+
+        A sheet with neither an active nor a primary persona still resolves; the label falls
+        back to the character's own key, as the combat round's sweep does.
+        """
+        from world.scenes.models import Persona
+
+        Persona.objects.filter(character_sheet=self.sheet).delete()
+        self._declare_challenge()
+
+        with mock.patch(
+            "world.scenes.round_services.resolve_challenge_declarations"
+        ) as resolve_declarations:
+            resolve_scene_round(self.rnd)
+
+        (requests,) = resolve_declarations.call_args.args
+        assert [request.actor_label for request in requests] == ["Kira"]
 
     def test_outcome_interaction_created_on_challenge_resolution(self):
         self._declare_challenge()
