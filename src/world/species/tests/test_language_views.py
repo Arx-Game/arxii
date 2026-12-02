@@ -6,6 +6,7 @@ band, and which one is the sticky ``current_language``. Self-scoped only: no
 empty list, never a 403/500 (mirrors the items app's visible-worn contract).
 """
 
+from django.test import tag
 from rest_framework import status
 from rest_framework.test import APITestCase
 
@@ -17,6 +18,7 @@ from world.roster.factories import (
     RosterEntryFactory,
     RosterTenureFactory,
 )
+from world.roster.services.selection import set_selected_entry
 from world.species.language_constants import FLUENT_GRANT_VALUE, Fluency, fluency_band
 from world.species.models import Language
 from world.species.tests.test_language_comprehension import (
@@ -52,6 +54,7 @@ class MyLanguagesViewTests(APITestCase):
         self.player_data = PlayerDataFactory(account=self.user)
         self.entry = RosterEntryFactory()
         RosterTenureFactory(roster_entry=self.entry, player_data=self.player_data)
+        set_selected_entry(self.player_data, self.entry)
         self.sheet = self.entry.character_sheet
 
     def test_requires_authentication(self) -> None:
@@ -60,6 +63,25 @@ class MyLanguagesViewTests(APITestCase):
             status.HTTP_401_UNAUTHORIZED,
             status.HTTP_403_FORBIDDEN,
         )
+
+    @tag("regression")
+    def test_lists_the_selected_characters_languages_not_the_first_sheets(self) -> None:
+        """Regression for #5288. An account that plays two characters sees the selected one."""
+        CharacterTraitValue.objects.create(character=self.sheet, trait=self.khatic_trait, value=15)
+        second_entry = RosterEntryFactory()
+        RosterTenureFactory(roster_entry=second_entry, player_data=self.player_data)
+        CharacterTraitValue.objects.create(
+            character=second_entry.character_sheet,
+            trait=self.arvani_trait,
+            value=FLUENT_GRANT_VALUE,
+        )
+        set_selected_entry(self.player_data, second_entry)
+
+        self.client.force_authenticate(user=self.user)
+        response = self.client.get(URL)
+
+        assert response.status_code == status.HTTP_200_OK
+        assert {row["name"] for row in response.data} == {"Arvani"}
 
     def test_lists_own_languages_with_fluency_and_band(self) -> None:
         CharacterTraitValue.objects.create(character=self.sheet, trait=self.khatic_trait, value=15)
@@ -163,13 +185,13 @@ class MyLanguagesViewTests(APITestCase):
     def test_query_count_fixed_for_one_language(self) -> None:
         self._query_count_fixture(1)
         self.client.force_authenticate(user=self.user)
-        with self.assertNumQueries(13):
+        with self.assertNumQueries(14):
             response = self.client.get(URL)
         assert response.status_code == status.HTTP_200_OK
 
     def test_query_count_fixed_for_three_languages(self) -> None:
         self._query_count_fixture(3)
         self.client.force_authenticate(user=self.user)
-        with self.assertNumQueries(13):
+        with self.assertNumQueries(14):
             response = self.client.get(URL)
         assert response.status_code == status.HTTP_200_OK

@@ -10,6 +10,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from world.character_sheets.models import CharacterSheet
+from world.roster.services.selection import selected_character
 from world.species.language_constants import fluency_band
 from world.species.models import Language
 from world.species.serializers import MyLanguageSerializer
@@ -18,22 +19,15 @@ from world.traits.models import CharacterTraitValue
 
 
 def _caller_character_sheet(request: Request) -> CharacterSheet | None:
-    """The requesting account's active character sheet, or None (#2993).
+    """The sheet of the character the requesting account has selected, or None (#2993).
 
-    Mirrors ``world.covenants.views._caller_character_sheet`` (#2640) — the
-    tenure-chain scoping that resolves "the" active character for a web
-    request, not every character the account has ever played. No active
-    tenure (account browsing with no character, or logged out) resolves to
-    ``None``.
+    Reads the account's durable character selection (``selected_character``), not
+    whichever of its sheets a query finds first: one account plays several
+    characters, and a character nobody is logged in as has no ``db_account``. No
+    selection (account browsing with no character, or logged out) resolves to ``None``.
     """
-    return (
-        CharacterSheet.objects.filter(
-            roster_entry__tenures__end_date__isnull=True,
-            roster_entry__tenures__player_data__account=request.user,
-        )
-        .distinct()
-        .first()
-    )
+    character = selected_character(request.user)
+    return character.sheet_data if character is not None else None
 
 
 @extend_schema(tags=["species"])
