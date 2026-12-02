@@ -88,12 +88,15 @@ outcome** (a closed issue or a "SHIPPED" line is not proof). See the ledger's go
   `saved = amount_before - payload.amount` after the shared tri-level grade routes to
   the destination — clean-enemy full amount, partial-enemy half, defeated-enemy or
   consumed/moved/position-less object degrades to "away" (the universal fallback).
-  Volatile-object detonation fires `PropertyDetonation.consequence_pool` at every
-  combatant positioned there (new `world.room_features.trap_services.
-  fire_pool_at_characters`; each PC takes the blast as its own context, #4376). Enemies
-  positioned there take each authored DEAL_DAMAGE through `apply_damage_to_opponent`
-  (#4376), since an enemy has no character vitals. Then the triggering `ObjectProperty`
-  is deleted, one-shot.
+  Volatile-object detonation goes through the one shared service
+  `world.combat.services.detonation.detonate_volatile_object` (#4154), which every
+  trigger uses. Only active ENEMY-allegiance opponents at the object's spot are caught
+  (`caught_by_detonation`); player characters and ally opponents there take nothing.
+  The redirect is untiered: every consequence in `PropertyDetonation.consequence_pool`
+  fires, each DEAL_DAMAGE through `apply_damage_to_opponent` per caught enemy, and the
+  other effects apply once against the object's spot. Then the triggering `ObjectProperty`
+  is deleted (one-shot) and the room gets one line, "<persona> sets off <object>: <n>
+  caught."
   Journey-proven end-to-end (`world/combat/tests/test_redirect_resolution.py`,
   `actions/tests/test_combat_maneuvers.py::InterposeRedirectDispatchSeamTest` —
   the last one drives the real `InterposeAction.run()` seam, not just the service
