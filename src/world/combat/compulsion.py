@@ -67,6 +67,7 @@ if TYPE_CHECKING:
         CombatOpponent,
         CombatParticipant,
         CombatRoundAction,
+        RoundChallengeDeclaration,
     )
     from world.conditions.models import (
         Compulsion,
@@ -261,7 +262,8 @@ def _is_compelled_attack(action: CombatRoundAction) -> bool:
     A technique at an opponent with no maneuver, or an attack maneuver with its strike
     technique: a charge, a joust, a waiting strike (a joust and a waiting strike name no
     opponent until they land). A basic Strike (#4858) needs no technique: it is an attack
-    whenever it names an opponent.
+    whenever it names an opponent. A technique cast at a volatile object (#4154) is an
+    attack: its blast catches the enemies at the object's spot.
     """
     from world.combat.services.declarations.rally import rally_survives  # noqa: PLC0415
 
@@ -271,6 +273,9 @@ def _is_compelled_attack(action: CombatRoundAction) -> bool:
         return action.focused_opponent_target_id is not None
     if action.focused_action_id is None:
         return False
+    if action.volatile_object_target_id is not None:
+        # A cast at a volatile object is an offensive cast at the enemies' spot (#4154).
+        return True
     if action.maneuver:
         return action.maneuver in _ATTACK_MANEUVERS
     return action.focused_opponent_target_id is not None
@@ -431,7 +436,7 @@ def resolve_compulsions(encounter: CombatEncounter) -> list[CompulsionRoll]:
     attack, the declaration is cancelled and the round says so.
     """
     from world.combat.constants import ParticipantStatus  # noqa: PLC0415
-    from world.combat.models import CombatRoundAction  # noqa: PLC0415
+    from world.combat.models import CombatRoundAction, RoundChallengeDeclaration  # noqa: PLC0415
     from world.roster.services.activity import is_player_character  # noqa: PLC0415
 
     actions = CombatRoundAction.objects.filter(
@@ -445,9 +450,27 @@ def resolve_compulsions(encounter: CombatEncounter) -> list[CompulsionRoll]:
         "focused_opponent_target",
     )
     actions = list(actions.order_by("participant_id"))
+    # A declared object action (#4154) is the round's action for a participant with no
+    # round row; one beside a round row (a Rally rider) is left to that row's roll.
+    with_round_row = {a.participant_id for a in actions}
+    object_actions = [
+        declaration
+        for declaration in RoundChallengeDeclaration.objects.filter(
+            encounter=encounter,
+            participant__status=ParticipantStatus.ACTIVE,
+            round_number=encounter.round_number,
+        )
+        .select_related(
+            "participant",
+            "participant__character_sheet",
+            "challenge_approach__application__target_property",
+        )
+        .order_by("participant_id")
+        if declaration.participant_id not in with_round_row
+    ]
     characters = [
         a.participant.character_sheet.character
-        for a in actions
+        for a in [*actions, *object_actions]
         if a.participant.character_sheet.character is not None
     ]
     # Every compulsion row this round needs is read once, not once per action.
@@ -457,7 +480,7 @@ def resolve_compulsions(encounter: CombatEncounter) -> list[CompulsionRoll]:
     bands = bands_by_outcome(compulsions)
     tables: DifficultyTables | None = None
     rolls: list[CompulsionRoll] = []
-    for action in actions:
+    for action in [*actions, *object_actions]:
         participant = action.participant
         character = participant.character_sheet.character
         found = found_by_character.get(character.pk) if character is not None else None
@@ -467,7 +490,10 @@ def resolve_compulsions(encounter: CombatEncounter) -> list[CompulsionRoll]:
         if tables is None:
             # Loaded on the first action that rolls, then shared by the rest of the round.
             tables = load_difficulty_tables()
-        cost = _cost(compulsion, instance, action, forbidden[compulsion.pk], tables)
+        if isinstance(action, CombatRoundAction):
+            cost = _cost(compulsion, instance, action, forbidden[compulsion.pk], tables)
+        else:
+            cost = _object_action_cost(compulsion, instance, action, tables)
         if cost is None:
             continue
         rolls.append(
@@ -476,9 +502,30 @@ def resolve_compulsions(encounter: CombatEncounter) -> list[CompulsionRoll]:
     return rolls
 
 
+def _object_action_cost(
+    compulsion: Compulsion,
+    instance: ConditionInstance,
+    declaration: RoundChallengeDeclaration,
+    tables: DifficultyTables | None,
+) -> CompulsionCost | None:
+    """What a declared object action costs under this compulsion (#4154).
+
+    Setting off a volatile object is what the compulsion wants, as a cast at one is: the
+    blast catches the enemies at its spot. Any other object action is resisted at the
+    compulsion's base difficulty (no forbidden row names it).
+    """
+    application = declaration.challenge_approach.application
+    if hasattr(application.target_property, "detonation"):
+        return None
+    return CompulsionCost(
+        difficulty=compulsion_difficulty(compulsion, instance, None, row=None, tables=tables),
+        forbidden=False,
+    )
+
+
 def _resist(
     participant: CombatParticipant,
-    action: CombatRoundAction,
+    action: CombatRoundAction | RoundChallengeDeclaration,
     compulsion: Compulsion,
     difficulty: int,
     bands: Mapping[int, CompulsionResistBand],
@@ -543,7 +590,7 @@ def _steady_line(steady: SteadyResult, *, name: str, difficulty: int) -> str:
 
 def _apply_band(
     participant: CombatParticipant,
-    action: CombatRoundAction,
+    action: CombatRoundAction | RoundChallengeDeclaration,
     compulsion: Compulsion,
     band: CompulsionResistBand | None,
     *,
@@ -553,11 +600,15 @@ def _apply_band(
 
     ``name`` is the participant's persona name, for the round line.
     """
+    from world.combat.models import CombatRoundAction  # noqa: PLC0415
+
     if band is None:
         return
     if band.result == CompulsionResult.ACTS_STRAINED:
-        penalty = band.action_penalty if takes_compulsion_penalty(action) else 0
-        if penalty:
+        # An object action's roll is the challenge's own; the penalty has nothing to land on.
+        takes = isinstance(action, CombatRoundAction) and takes_compulsion_penalty(action)
+        penalty = band.action_penalty if takes else 0
+        if penalty and isinstance(action, CombatRoundAction):
             action.compulsion_penalty = penalty
             action.save(update_fields=["compulsion_penalty"])
         strain = _strain_line(compulsion, band, penalty=penalty, name=name)
@@ -616,7 +667,7 @@ def _strain_line(
 
 def _compulsion_acts(
     participant: CombatParticipant,
-    action: CombatRoundAction,
+    action: CombatRoundAction | RoundChallengeDeclaration,
     compulsion: Compulsion,
     *,
     name: str,
@@ -655,9 +706,17 @@ def _shift_character_control(character: ObjectDB, control_change: int) -> None: 
     shift_engagement(engagement, intensity=0, control=control_change, surrendered=0)
 
 
-def _action_label(action: CombatRoundAction) -> str:
-    """The declaration as a verb phrase for the round line: "flee", "rally", "use Mend"."""
+def _action_label(action: CombatRoundAction | RoundChallengeDeclaration) -> str:
+    """The declaration as a verb phrase for the round line: "flee", "rally", "use Mend".
+
+    A declared object action (#4154) reads as its approach: "use Pry it open".
+    """
+    from world.combat.models import RoundChallengeDeclaration  # noqa: PLC0415
     from world.combat.services.declarations.rally import rally_survives  # noqa: PLC0415
+
+    if isinstance(action, RoundChallengeDeclaration):
+        approach = action.challenge_approach
+        return f"use {approach.display_name or approach.application.name}"
 
     if rally_survives(action):
         return _RALLY_OPTION_LABEL.lower()
@@ -744,7 +803,10 @@ def select_compelled_actions(encounter: CombatEncounter) -> list[CombatRoundActi
     raised, so the sweep cannot abort round resolution.
     """
     from world.combat.constants import ParticipantStatus  # noqa: PLC0415
-    from world.combat.models import CombatParticipant, CombatRoundAction  # noqa: PLC0415
+    from world.combat.models import CombatParticipant  # noqa: PLC0415
+    from world.combat.services.declarations.round_action import (  # noqa: PLC0415
+        has_declared_this_round,
+    )
 
     declared: list[CombatRoundAction] = []
     participants = list(
@@ -760,11 +822,8 @@ def select_compelled_actions(encounter: CombatEncounter) -> list[CombatRoundActi
         character = participant.character_sheet.character
         if character is None or character.pk not in compelled:
             continue
-        already = CombatRoundAction.objects.filter(
-            participant=participant,
-            round_number=encounter.round_number,
-        ).exists()
-        if already:
+        # A declared object action (a set-off, #4154) is a declaration too.
+        if has_declared_this_round(participant, encounter.round_number):
             continue
         target = _first_active_opponent(participant)
         technique = compulsion_technique_for(participant.character_sheet)

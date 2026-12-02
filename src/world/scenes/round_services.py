@@ -29,7 +29,7 @@ if TYPE_CHECKING:
 
     from world.character_sheets.models import CharacterSheet
     from world.mechanics.models import ChallengeApproach, ChallengeInstance
-    from world.mechanics.types import ChallengeResolutionResult
+    from world.mechanics.types import AvailableAction, ChallengeResolutionResult
 
 logger = logging.getLogger(__name__)
 
@@ -809,12 +809,18 @@ def resolve_challenge_declarations(
     broadcast: Callable[[str], None],
     after_each: Callable[[ChallengeResolutionRequest, ChallengeResolutionResult], None]
     | None = None,
+    available: Callable[[ChallengeResolutionRequest], list[AvailableAction]] | None = None,
+    on_skip: Callable[[ChallengeResolutionRequest], None] | None = None,
 ) -> list[ChallengeResolutionResult]:
     """Resolve a PRE-ORDERED list of declared challenge actions.
 
     For each request:
 
-    1. Re-validate eligibility via ``get_available_actions`` — skip+log if no match.
+    1. Re-validate eligibility via ``available`` (default ``get_available_actions`` at the
+       challenge's location): an action matching the declared challenge and approach whose
+       prerequisites are met. No match is skipped and logged, and ``on_skip(request)`` is
+       called when given, so the caller can tell the actor why. A fight passes its own
+       availability (``fight_available_actions``), so reach is re-checked here too (#4154).
     2. Call ``resolve_challenge``; skip if outcome is None.
     3. Render + broadcast the OUTCOME narration line when ``outcome.check_result`` is set.
     4. Call ``after_each(request, outcome)`` when given, before the next request is
@@ -835,8 +841,12 @@ def resolve_challenge_declarations(
 
     outcomes: list[ChallengeResolutionResult] = []
     for req in requests:
-        location = req.challenge_instance.location
-        available_actions = get_available_actions(req.character, location)
+        if available is None:
+            available_actions = get_available_actions(
+                req.character, req.challenge_instance.location
+            )
+        else:
+            available_actions = available(req)
         matching = next(
             (
                 a
@@ -844,6 +854,7 @@ def resolve_challenge_declarations(
                 if (
                     a.challenge_instance_id == req.challenge_instance.pk
                     and a.approach_id == req.approach.pk
+                    and a.prerequisite_met
                 )
             ),
             None,
@@ -856,6 +867,8 @@ def resolve_challenge_declarations(
                 req.challenge_instance.pk,
                 req.approach.pk,
             )
+            if on_skip is not None:
+                on_skip(req)
             continue
         outcome = resolve_challenge(
             req.character, req.challenge_instance, req.approach, matching.capability_source

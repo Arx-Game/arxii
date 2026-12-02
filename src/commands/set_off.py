@@ -39,17 +39,22 @@ class CmdSetOff(DispatchCommand):
         name, _, wanted = (self.args or "").partition("=")
         if not name.strip():
             raise CommandError(_USAGE)
-        target = self.search_or_raise(name.strip())
-        offered = self._actions_aimed_at(target.pk)
+        from world.mechanics.services import volatile_object_property  # noqa: PLC0415
+
+        # Lines echo the name the player typed, never the object's key (#4154).
+        typed = name.strip()
+        target = self.search_or_raise(typed)
+        # Only a volatile object is set off; any other object's actions are elsewhere.
+        offered = self._actions_aimed_at(target.pk) if volatile_object_property(target) else []
         wanted = wanted.strip().lower()
         if wanted:
             offered = [a for a in offered if a.display_name.lower() == wanted]
         if not offered:
-            msg = f"You have no way to set off {target.key}."
+            msg = f"You have no way to set off {typed}."
             raise CommandError(msg)
         if len(offered) > 1:
             options = ", ".join(sorted(a.display_name for a in offered))
-            msg = f"Several things you can do to {target.key}: {options}. {_USAGE}"
+            msg = f"Several things you can do to {typed}: {options}. {_USAGE}"
             raise CommandError(msg)
         return offered[0].ref
 

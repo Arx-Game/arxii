@@ -8,7 +8,7 @@ from typing import Any
 from django.core import signing
 
 from actions.constants import ActionBackend, Pipeline
-from actions.player_interface import _avail_to_player_action
+from actions.player_interface import _avail_to_player_action, reachable_available_actions
 from actions.registry import get_action
 from actions.services import get_effective_consequences
 from actions.target_menu_serializers import MenuEntrySerializer
@@ -21,7 +21,6 @@ from actions.target_menu_types import (
 from actions.target_resolution import resolve_menu_target
 from actions.types import ActionRef
 from world.mechanics.models import ApproachConsequence, ChallengeTemplateConsequence
-from world.mechanics.services import get_available_actions
 
 ACTION_GIVE = "give"
 ACTION_PUT_IN = "put_in"
@@ -327,7 +326,7 @@ def _authored_entries(actor: Any, resolved: Any) -> list[dict[str, Any]]:
         return []
     result = []
     risk_cache = _RiskProjectionCache()
-    for index, avail in enumerate(get_available_actions(actor, actor.location)):
+    for index, avail in enumerate(reachable_available_actions(actor, actor.location)):
         instance = avail.resolved_challenge_instance
         if instance is None:
             target = avail.target_object

@@ -27,6 +27,7 @@ if TYPE_CHECKING:
         ComboDefinition,
         ComboSlot,
         NpcTacticsConfig,
+        RoundChallengeDeclaration,
         ThreatPoolEntry,
     )
     from world.conditions.models import CompulsionResistBand, ConditionInstance, DamageType
@@ -812,13 +813,14 @@ class CompulsionAttempt:
 class CompulsionRoll:
     """One resist roll a compelled participant made at the round lock (#4802).
 
-    ``action`` is the declaration the roll was made for; when ``final_band`` let the
+    ``action`` is the declaration the roll was made for (a declared object action is a
+    ``RoundChallengeDeclaration``, #4154); when ``final_band`` let the
     compulsion act, that row was deleted and the compulsion attack declared instead.
     ``steadied_by`` is the ally whose steadying gave the second roll, if any.
     """
 
     participant: CombatParticipant
-    action: CombatRoundAction
+    action: CombatRoundAction | RoundChallengeDeclaration
     difficulty: int
     first_result: CheckResult
     steadied_by: CombatParticipant | None

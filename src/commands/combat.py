@@ -1106,8 +1106,11 @@ class CmdDeclareTechnique(_CombatCommandMixin, DispatchCommand):
                     if ally_id is not None:
                         kwargs["focused_ally_target_id"] = ally_id
             except NoSuchTargetError:
-                # No opponent or ally by that name: it may name a volatile object (#4154).
+                # No opponent by that name: it may name a volatile object (#4154), for an
+                # attack only. An ally or self technique keeps "No active ally named".
                 # An ambiguous name ("more than one opponent") is still reported as it was.
+                if relationship != ConditionTargetKind.ENEMY:
+                    raise
                 object_id = self._resolve_volatile_object_id()
                 if object_id is None:
                     raise

@@ -376,7 +376,8 @@ class CombatRoundContext(RoundContext):
 
         try:
             return ObjectDB.objects.get(pk=int(object_id))
-        except (TypeError, ValueError, ObjectDB.DoesNotExist) as exc:
+        # OverflowError: a websocket JSON ``Infinity`` reaches int() as a float.
+        except (TypeError, ValueError, OverflowError, ObjectDB.DoesNotExist) as exc:
             raise ActionDispatchError(ActionDispatchError.VOLATILE_TARGET_INVALID) from exc
 
     def _resolve_cast_positions(
@@ -695,18 +696,29 @@ class CombatRoundContext(RoundContext):
         kwargs: dict[str, Any],
     ) -> None:
         """Refuse invalid focused casts before changing the caster's pull balance."""
+        from actions.constants import CombatActionSlot  # noqa: PLC0415
         from world.combat.services.declarations.declaration_validation import (  # noqa: PLC0415
             DeclarationRefusedError,
         )
         from world.combat.services.declarations.declare_action import (  # noqa: PLC0415
             refuse_resonance_off_thread,
         )
+        from world.combat.services.detonation import (  # noqa: PLC0415
+            refuse_unsettable_volatile_target,
+        )
 
         _refuse_weapon_technique(technique)
         # Refused before the pull is committed, as telnet does: declare_action would
         # refuse it too, but only after the pull had changed an identity-mapped balance.
+        # A volatile object the technique cannot set off is refused here for the same
+        # reason (#4154).
+        volatile_target = self._merge_volatile_target(
+            CombatActionSlot.FOCUSED, technique, None, kwargs
+        )
         try:
             refuse_resonance_off_thread(participant, technique, cast_resonance)
+            if volatile_target is not None:
+                refuse_unsettable_volatile_target(participant, technique, volatile_target)
         except DeclarationRefusedError as exc:
             raise ActionDispatchError(exc.code) from exc
         self._commit_focused_pull(participant, technique, kwargs)

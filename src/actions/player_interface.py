@@ -169,6 +169,8 @@ def dispatch_player_action(
     # WORLD_INTERACTION (#2503): bare-object affordance — mint + resolve immediately.
     # In a fight with the declaration window open it is the round's declared action
     # instead (#4154): a combatant must not act outside the round.
+    if ref.backend in (ActionBackend.WORLD_INTERACTION, ActionBackend.CHALLENGE):
+        _refuse_closed_combat_round(ctx)
     if ref.backend == ActionBackend.WORLD_INTERACTION:
         if _is_open_combat_declaration(ctx):
             return _declare_world_interaction(character, sheet, ref, ctx)  # type: ignore[arg-type] — a combat ctx exists only when a sheet resolved
@@ -428,6 +430,22 @@ def _dispatch_world_interaction(
     )
 
 
+def _refuse_closed_combat_round(ctx: RoundContext | None) -> None:
+    """Refuse an object action from a fighter while the round is not taking declarations.
+
+    In a fight an object action is the round's declared action (#4154); while the round
+    resolves or waits between rounds it is neither declared nor resolved on the spot, so a
+    combatant never acts outside the round.
+
+    Raises:
+        ActionDispatchError: ``ROUND_DECLARATION_CLOSED`` for a combat round not DECLARING.
+    """
+    from world.combat.round_context import CombatRoundContext  # noqa: PLC0415
+
+    if isinstance(ctx, CombatRoundContext) and not ctx.is_declaration_open:
+        raise ActionDispatchError(ActionDispatchError.ROUND_DECLARATION_CLOSED)
+
+
 def _is_open_combat_declaration(ctx: RoundContext | None) -> bool:
     """True when *ctx* is a combat round whose declaration window is open."""
     from world.combat.round_context import CombatRoundContext  # noqa: PLC0415
@@ -498,7 +516,7 @@ def _find_available_action_for_world_interaction_ref(
     if location is None:
         raise ActionDispatchError(ActionDispatchError.UNKNOWN_ACTION_REF)
 
-    for avail in _reachable_available_actions(character, location):
+    for avail in reachable_available_actions(character, location):
         if avail.application_id != ref.application_id:
             continue
         if avail.challenge_instance_id is None:
@@ -507,34 +525,35 @@ def _find_available_action_for_world_interaction_ref(
             target = avail.resolved_challenge_instance.target_object
         else:
             continue
-        if target is not None and target.pk == ref.target_object_id:
+        # A greyed-out entry (unmet prerequisites) is shown, never dispatchable (#4154).
+        if target is not None and target.pk == ref.target_object_id and avail.prerequisite_met:
             return avail
 
     raise ActionDispatchError(ActionDispatchError.UNKNOWN_ACTION_REF)
 
 
-def _reachable_available_actions(
+def reachable_available_actions(
     character: ObjectDB,
     location: ObjectDB,  # noqa: OBJECTDB_PARAM - a room, whatever its typeclass
 ) -> list[AvailableAction]:
-    """``get_available_actions`` minus the object actions out of reach in a fight (#4154).
+    """The actions *character* can take at *location*, with the fight rules applied (#4154).
 
-    In a fight a character can only set something off (or use anything the bare-object
-    path offers) from the object's spot or one step away. Every read of availability a
-    player acts on goes through here: the action list and the dispatch checks, so a forged
-    ref for an object across the room is refused like one that was never offered.
+    Outside a fight this is ``get_available_actions``. In a fight it is
+    ``fight_available_actions``: a technique's capability is used by casting it, never
+    through an object action, and an object out of reach is not offered. Every read of
+    availability a player acts on goes through here (the action list, the target menu and
+    the dispatch checks), so a forged ref for an object across the room is refused like one
+    that was never offered.
     """
-    available = get_available_actions(character, location)
     sheet = _get_character_sheet(character)
-    if sheet is None or not available:
-        return available
-    from world.combat.round_context import resolve_combat_round_context  # noqa: PLC0415
-    from world.combat.services import drop_unreachable_object_actions  # noqa: PLC0415
+    if sheet is not None:
+        from world.combat.round_context import resolve_combat_round_context  # noqa: PLC0415
+        from world.combat.services.detonation import fight_available_actions  # noqa: PLC0415
 
-    combat_ctx = resolve_combat_round_context(sheet)
-    if combat_ctx is None:
-        return available
-    return drop_unreachable_object_actions(combat_ctx.participant, available)
+        combat_ctx = resolve_combat_round_context(sheet)
+        if combat_ctx is not None:
+            return fight_available_actions(combat_ctx.participant, location)
+    return get_available_actions(character, location)
 
 
 def _tick_scene_round_if_active(ctx: RoundContext | None) -> None:
@@ -656,7 +675,7 @@ def _challenge_actions(character: ObjectDB) -> list[PlayerAction]:
     if location is None:
         return []
 
-    available = _reachable_available_actions(character, location)
+    available = reachable_available_actions(character, location)
     result: list[PlayerAction] = []
 
     for avail in available:
@@ -1253,11 +1272,13 @@ def _find_available_action_for_ref(character: ObjectDB, ref: ActionRef) -> Avail
     if location is None:
         raise ActionDispatchError(ActionDispatchError.UNKNOWN_ACTION_REF)
 
-    available = _reachable_available_actions(character, location)
+    available = reachable_available_actions(character, location)
     for avail in available:
         if (
             avail.challenge_instance_id == ref.challenge_instance_id
             and avail.approach_id == ref.approach_id
+            # A greyed-out entry (unmet prerequisites) is shown, never dispatchable (#4154).
+            and avail.prerequisite_met
         ):
             return avail
 
