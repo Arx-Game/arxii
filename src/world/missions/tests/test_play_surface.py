@@ -659,34 +659,34 @@ class InstancedPlayTests(TestCase):
         assert record is None or record.status == InstanceStatus.COMPLETED
 
 
-class MaybePauseMissionForDisconnectTests(TestCase):
+class SettleMissionPauseTests(TestCase):
     def test_pauses_active_instance(self) -> None:
-        from world.missions.services.play import maybe_pause_mission_for_disconnect
+        from world.missions.services.play import settle_mission_pause
 
         instance = MissionInstanceFactory()
         sheet = CharacterSheetFactory()
         MissionParticipantFactory(instance=instance, character=sheet)
 
-        maybe_pause_mission_for_disconnect(sheet)
+        settle_mission_pause(sheet)
 
         instance.refresh_from_db()
         assert instance.is_paused is True
 
     def test_no_active_participation_is_a_noop(self) -> None:
-        from world.missions.services.play import maybe_pause_mission_for_disconnect
+        from world.missions.services.play import settle_mission_pause
 
         sheet = CharacterSheetFactory()
-        maybe_pause_mission_for_disconnect(sheet)  # No MissionParticipant row — must not raise.
+        settle_mission_pause(sheet)  # No MissionParticipant row — must not raise.
 
     def test_non_active_instance_is_not_paused(self) -> None:
         from world.missions.constants import MissionStatus
-        from world.missions.services.play import maybe_pause_mission_for_disconnect
+        from world.missions.services.play import settle_mission_pause
 
         instance = MissionInstanceFactory(status=MissionStatus.COMPLETE)
         sheet = CharacterSheetFactory()
         MissionParticipantFactory(instance=instance, character=sheet)
 
-        maybe_pause_mission_for_disconnect(sheet)
+        settle_mission_pause(sheet)
 
         instance.refresh_from_db()
         assert instance.is_paused is False
@@ -694,7 +694,7 @@ class MaybePauseMissionForDisconnectTests(TestCase):
     def test_pauses_all_concurrent_active_instances(self) -> None:
         """Regression (#1899 spec review): a naive .first() would silently
         leave a second concurrently-active mission unpaused."""
-        from world.missions.services.play import maybe_pause_mission_for_disconnect
+        from world.missions.services.play import settle_mission_pause
 
         sheet = CharacterSheetFactory()
         instance_a = MissionInstanceFactory()
@@ -702,7 +702,7 @@ class MaybePauseMissionForDisconnectTests(TestCase):
         MissionParticipantFactory(instance=instance_a, character=sheet)
         MissionParticipantFactory(instance=instance_b, character=sheet)
 
-        maybe_pause_mission_for_disconnect(sheet)
+        settle_mission_pause(sheet)
 
         instance_a.refresh_from_db()
         instance_b.refresh_from_db()

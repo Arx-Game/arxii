@@ -294,10 +294,14 @@ def beat_for(instance: MissionInstance, character: ObjectDB) -> BeatView | None:
 def _paused_message(instance: MissionInstance) -> str:
     """Why a paused run takes no pick: a scenario fight is on (an ENCOUNTER option's pick
     left a deed with no result), or else a participant disconnected."""
-    fight_on = MissionDeedRecord.objects.filter(
+    return _ERR_PAUSED_FOR_ENCOUNTER if _fight_pause_on(instance) else _ERR_PAUSED_FOR_DISCONNECT
+
+
+def _fight_pause_on(instance: MissionInstance) -> bool:
+    """Whether a scenario fight holds ``instance`` paused: an ENCOUNTER pick has no result."""
+    return MissionDeedRecord.objects.filter(
         instance=instance, outcome__isnull=True, option__option_kind=OptionKind.ENCOUNTER
     ).exists()
-    return _ERR_PAUSED_FOR_ENCOUNTER if fight_on else _ERR_PAUSED_FOR_DISCONNECT
 
 
 def _track_view(instance: MissionInstance, node: MissionNode) -> TrackView | None:
@@ -1049,30 +1053,24 @@ def declare_support_play(
     )
 
 
-def maybe_pause_mission_for_disconnect(character_sheet: CharacterSheet) -> None:
-    """Pause every active MissionInstance the character currently participates
-    in, on disconnect (#1899).
+def settle_mission_pause(character_sheet: CharacterSheet) -> None:
+    """Pause or resume every active MissionInstance ``character_sheet`` takes part in, by who
+    is present (#1899, #5373).
 
-    No scale exception — missions don't reach battle-scale participant counts.
-    Pauses *all* matching instances, not just the first: nothing in
-    world/missions/services/run.py prevents a character being an ACTIVE
-    participant in more than one MissionInstance concurrently, so a naive
-    .first() would silently leave a second concurrent mission unpaused.
+    The one rule for a pause that follows presence: a run is paused while any member of its
+    party has no session, and resumes once every member has one. It runs when a character
+    connects and when one disconnects, so a reload (a connection dropping and returning) never
+    leaves a run paused. A run a scenario fight holds paused (``_fight_pause_on``) is left as
+    it is: the fight's end lifts that one (``encounter_option``).
 
-    Deliberately per-instance ``.save(update_fields=...)`` rather than a bulk
-    ``.filter(...).update(...)``: MissionInstance is a SharedMemoryModel
-    (idmapper). A bulk queryset ``.update()`` writes the DB row directly and
-    bypasses the identity map, so an already-cached MissionInstance Python
-    object (e.g. one a caller elsewhere in the process is still holding) never
-    sees ``is_paused`` flip — confirmed empirically: the DB row shows
-    ``is_paused=True`` right after a bulk update, but the process's cached
-    instance (and thus ``refresh_from_db()`` on it, since idmapper's
-    model-construction hook returns the pre-existing cached object rather than
-    applying the freshly queried row) still reads ``False``. Loading each
-    instance and calling ``.save()`` goes through SharedMemoryModel's
-    post-save cache refresh instead, so the in-memory singleton is updated
-    too. The instance count here is bounded by one character's concurrent
-    mission count (small), so the extra queries are cheap.
+    All matching instances are settled, not just the first: nothing in
+    world/missions/services/run.py prevents a character being an ACTIVE participant in more
+    than one MissionInstance concurrently.
+
+    Each instance is written with a per-instance ``.save(update_fields=...)``, never a bulk
+    ``.update()``: MissionInstance is a SharedMemoryModel, and a bulk write bypasses the
+    identity map, so an already-cached instance would never see ``is_paused`` change. The
+    count is bounded by one character's concurrent missions, so the extra queries are cheap.
     """
     from world.missions.models import MissionInstance, MissionParticipant  # noqa: PLC0415
 
@@ -1081,5 +1079,12 @@ def maybe_pause_mission_for_disconnect(character_sheet: CharacterSheet) -> None:
         instance__status=MissionStatus.ACTIVE,
     ).values_list("instance_id", flat=True)
     for instance in MissionInstance.objects.filter(pk__in=list(instance_ids)):
-        instance.is_paused = True
-        instance.save(update_fields=["is_paused"])
+        if _fight_pause_on(instance):
+            continue
+        absent = any(
+            not member.character.character.sessions.all()
+            for member in instance.participants.select_related("character")
+        )
+        if instance.is_paused != absent:
+            instance.is_paused = absent
+            instance.save(update_fields=["is_paused"])

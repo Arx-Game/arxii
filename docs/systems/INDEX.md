@@ -6148,6 +6148,12 @@ state is node position + snapshots + already-applied consequences, never a scrat
   non-staff GM's `required_mission` write is rejected (`{"required_mission": "..."}`, 400)
   unless the template is in that same scope - see `docs/systems/stakes.md`'s API table for the
   sibling GM readiness endpoint this task also added.
+- **Presence pause (#1899, #5373):** `world.missions.services.play.settle_mission_pause(sheet)`
+  is the one rule for a pause that follows who is present. A run is `is_paused` while any
+  participant has no session and resumes once every participant has one. It is called from
+  `Character.at_post_unpuppet` (when the last session leaves) and from the first-session
+  entry step of `at_post_puppet`, so a reload does not leave a run paused. A run a scenario
+  fight holds paused (a pending ENCOUNTER deed) is skipped; the fight's end lifts that.
 - **ENCOUNTER option: objective-first (#3565, ADR-0258):** picking (or a group vote landing
   on) an ENCOUNTER option creates a `CombatEncounter` in the scene via the same service
   `RunBeatAction._run_encounter_beat` uses, spawns the option's authored
