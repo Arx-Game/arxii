@@ -85,7 +85,10 @@ const OPTIONS: InvocationOptions = {
         difficulty_word: 'Easy',
         rank_gap: 1,
       },
-      eased_by: ["You are Ombrin's Chosen", 'Favor 44'],
+      eased_by: [
+        { label: "You are Ombrin's Chosen", size: 'Large', direction: 'bonus' },
+        { label: 'Favor 44', size: '', direction: 'bonus' },
+      ],
       worn: null,
     },
     {
@@ -214,8 +217,11 @@ describe('BeatCard Call on favor', () => {
     const dialog = await screen.findByTestId('call-on-favor-dialog');
     expect(within(dialog).getAllByTestId('difficulty-word')[0]).toHaveTextContent('Easy');
     expect(within(dialog).getByTestId('invocation-eased-by')).toHaveTextContent(
-      "What eases this roll: You are Ombrin's Chosen · Favor 44"
+      'What eases this roll'
     );
+    const eases = within(dialog).getAllByTestId('invocation-ease');
+    expect(eases[0]).toHaveTextContent("You are Ombrin's ChosenLarge bonus");
+    expect(eases[1]).toHaveTextContent(/^Favor 44$/);
     expect(within(dialog).getByText('3 of 3 left this week')).toBeInTheDocument();
     expect(within(dialog).getByTestId('invocation-bonuses')).toHaveTextContent(
       'Critical Success: Large bonus · Success: Moderate bonus · Partial Success: a bonus · Failure and Critical Failure: none'

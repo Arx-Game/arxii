@@ -213,9 +213,23 @@ function CallOnFavorPicker({
             <div className="space-y-2" data-testid="invocation-difficulty">
               <CheckCard card={selected.check_card} />
               {selected.eased_by.length > 0 ? (
-                <p className="text-sm" data-testid="invocation-eased-by">
-                  What eases this roll: {selected.eased_by.join(' · ')}
-                </p>
+                <div className="space-y-1 text-sm" data-testid="invocation-eased-by">
+                  <div>What eases this roll</div>
+                  {selected.eased_by.map((ease) => (
+                    <div
+                      key={ease.label}
+                      data-testid="invocation-ease"
+                      className="flex justify-between gap-3"
+                    >
+                      <span>{ease.label}</span>
+                      {ease.size === '' ? null : (
+                        <span className="font-semibold text-emerald-700 dark:text-emerald-300">
+                          {ease.size} bonus
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                </div>
               ) : null}
             </div>
           ) : null}

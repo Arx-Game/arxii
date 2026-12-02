@@ -8,7 +8,7 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from world.character_sheets.models import CharacterSheet
-from world.checks.serializers import CheckCardSerializer
+from world.checks.serializers import CheckCardSerializer, ModifierLineSerializer
 from world.clues.models import Clue
 from world.items.types import MeaningSignal
 from world.pacts.serializers import PactOfferSummarySerializer
@@ -245,7 +245,7 @@ class InvocationOptionSerializer(serializers.Serializer):
     uses_left = serializers.IntegerField()
     uses_per_week = serializers.IntegerField()
     check_card = CheckCardSerializer(allow_null=True)
-    eased_by = serializers.ListField(child=serializers.CharField())
+    eased_by = ModifierLineSerializer(many=True)
     worn = WornMeaningSerializer(allow_null=True)
 
 

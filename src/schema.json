@@ -68927,7 +68927,7 @@ components:
         eased_by:
           type: array
           items:
-            type: string
+            $ref: '#/components/schemas/ModifierLine'
         worn:
           allOf:
           - $ref: '#/components/schemas/WornMeaning'

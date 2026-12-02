@@ -12,7 +12,7 @@ if TYPE_CHECKING:
 
     from world.ceremonies.models import CeremonyOffering
     from world.character_sheets.models import CharacterSheet
-    from world.checks.display import CheckCard
+    from world.checks.display import CheckCard, ModifierLine
     from world.checks.models import Consequence
     from world.checks.types import CheckResult, ModifierContribution
     from world.items.models import ItemInstance
@@ -186,13 +186,14 @@ class InvocationOption:
 
     ``refusal`` is the player-facing reason invoking is refused, or "" when the
     character can invoke this being now. ``check_card`` is the invocation check as the
-    character will roll it; ``eased_by`` names each ease that applied to it.
+    character will roll it; ``eased_by`` is each ease that applied to it, as a label and the
+    size word its points read as (the line a modifier gets, direction bonus).
     """
 
     being: WorshippedBeing
     favor: int
     check_card: CheckCard | None
-    eased_by: tuple[str, ...]
+    eased_by: tuple[ModifierLine, ...]
     uses_left: int
     uses_per_week: int
     refusal: str

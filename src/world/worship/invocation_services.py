@@ -53,7 +53,7 @@ from world.worship.types import (
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
-    from world.checks.display import CheckCard
+    from world.checks.display import CheckCard, ModifierLine
     from world.checks.models import CheckType
     from world.game_clock.models import GameWeek
     from world.missions.models import MissionInstance
@@ -181,6 +181,28 @@ def invocation_difficulty(
 def eased_by_names(difficulty: InvocationDifficulty) -> tuple[str, ...]:
     """The name of each ease that applied to ``difficulty``, in the order they were read."""
     return tuple(ease.label for ease in difficulty.eases if ease.points > 0)
+
+
+def eased_by_lines(
+    sheet: CharacterSheet, difficulty: InvocationDifficulty
+) -> tuple[ModifierLine, ...]:
+    """Each ease that applied to ``difficulty`` as a modifier line: its label and size word.
+
+    The size word comes from ``favor_bonus_word``, the function the bonus rows and the check
+    card's modifier lines read sizes through. A bonus with no size shows an empty word.
+    """
+    from world.checks.constants import ModifierDirection  # noqa: PLC0415
+    from world.checks.display import ModifierLine  # noqa: PLC0415
+
+    return tuple(
+        ModifierLine(
+            label=ease.label,
+            size=favor_bonus_word(sheet, ease.points),
+            direction=ModifierDirection.BONUS,
+        )
+        for ease in difficulty.eases
+        if ease.points > 0
+    )
 
 
 def invocation_check_card(
@@ -405,7 +427,7 @@ def invocation_options(sheet: CharacterSheet, scene: Scene | None = None) -> lis
                     if difficulty is not None
                     else None
                 ),
-                eased_by=eased_by_names(difficulty) if difficulty is not None else (),
+                eased_by=eased_by_lines(sheet, difficulty) if difficulty is not None else (),
                 uses_left=max(per_week - used, 0),
                 uses_per_week=per_week,
                 refusal=refusal,

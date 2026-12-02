@@ -220,7 +220,8 @@ def _render_invocation_option(option: InvocationOption, *, detailed: bool) -> li
     ]
     if detailed:
         if option.eased_by:
-            lines.append(f"    What eases this roll: {' · '.join(option.eased_by)}.")
+            eases = " · ".join(ease.label for ease in option.eased_by)
+            lines.append(f"    What eases this roll: {eases}.")
         lines.extend(_render_worn(option))
     return lines
 

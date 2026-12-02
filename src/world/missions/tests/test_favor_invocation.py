@@ -350,7 +350,13 @@ class FavorInvocationApiTests(MissionInvocationBase):
         )
         self.assertIsNotNone(ombrin["check_card"])
         self.assertNotIn("difficulty", ombrin)
-        self.assertEqual(ombrin["eased_by"], ["You are Ombrin's Chosen", "Your favor with Ombrin"])
+        self.assertEqual(
+            [(line["label"], line["size"], line["direction"]) for line in ombrin["eased_by"]],
+            [
+                ("You are Ombrin's Chosen", "Large", "bonus"),
+                ("Your favor with Ombrin", "Large", "bonus"),
+            ],
+        )
         bonuses = {row["outcome_name"]: row["size"] for row in response.json()["bonuses"]}
         self.assertEqual(bonuses, {"Success": "Moderate", "Partial Success": "Minor"})
         self.assertTrue(all(row["has_bonus"] for row in response.json()["bonuses"]))

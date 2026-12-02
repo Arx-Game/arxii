@@ -362,7 +362,7 @@ class InvocationUsesWornPiecesTests(WornPiecesTestBase):
         (option,) = invocation_options(self.sheet)
 
         self.assertEqual(option.worn.ease, 4)
-        self.assertTrue(any(name.startswith("What you wear") for name in option.eased_by))
+        self.assertTrue(any(line.label.startswith("What you wear") for line in option.eased_by))
 
     def test_the_invocation_records_the_pieces_that_counted_with_their_signals(self) -> None:
         self.made_piece(self.kestrel, days=400, template__name="riding coat")

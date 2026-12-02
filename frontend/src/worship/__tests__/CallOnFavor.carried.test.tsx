@@ -34,7 +34,7 @@ const OPTIONS: InvocationOptions = {
         ],
         modifiers: [],
       },
-      eased_by: ['frayed climbing rope'],
+      eased_by: [{ label: 'frayed climbing rope', size: 'Minor', direction: 'bonus' }],
       worn: {
         pieces: [
           {
@@ -112,7 +112,7 @@ describe('CallOnFavor keepsakes and Relic', () => {
     const being = screen.getByTestId('invocation-being');
     expect(within(being).getByTestId('difficulty-word')).toHaveTextContent('Hard');
     expect(screen.getByTestId('invocation-eased-by')).toHaveTextContent(
-      'What eases this roll: frayed climbing rope'
+      'What eases this rollfrayed climbing ropeMinor bonus'
     );
     expect(screen.getByTestId('invocation-difficulty')).not.toHaveTextContent(
       /points|\b(55|60|75)\b/

@@ -35,7 +35,7 @@ const OPTIONS: InvocationOptions = {
         ],
         modifiers: [],
       },
-      eased_by: ['riding coat'],
+      eased_by: [{ label: 'riding coat', size: 'Minor', direction: 'bonus' }],
       worn: {
         pieces: [
           {

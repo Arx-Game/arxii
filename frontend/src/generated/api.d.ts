@@ -39262,7 +39262,7 @@ export interface components {
       uses_left: number;
       uses_per_week: number;
       check_card: components['schemas']['CheckCard'] | null;
-      eased_by: string[];
+      eased_by: components['schemas']['ModifierLine'][];
       worn: components['schemas']['WornMeaning'] | null;
     };
     /** @description The Call on favor picker's data: the beings and the bonus by result. */

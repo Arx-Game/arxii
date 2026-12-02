@@ -515,10 +515,27 @@ class InvokeFavorTests(InvocationTestBase):
         self.assertTrue(options[0].can_invoke)
         self.assertEqual((options[0].uses_left, options[0].uses_per_week), (3, 3))
         self.assertIsNotNone(options[0].check_card)
-        self.assertEqual(options[0].eased_by, ("You are Ombrin's Chosen", "Your favor with Ombrin"))
+        self.assertEqual(
+            [(line.label, line.size, line.direction) for line in options[0].eased_by],
+            [
+                ("You are Ombrin's Chosen", "Large", "bonus"),
+                ("Your favor with Ombrin", "Large", "bonus"),
+            ],
+        )
         self.assertFalse(options[1].can_invoke)
         self.assertIsNone(options[1].check_card)
         self.assertEqual(options[1].eased_by, ())
+
+    def test_an_ease_the_value_table_cannot_size_has_no_word(self) -> None:
+        _make_chosen(self.sheet, self.being, favor=44)
+        ModifierSizeFraction.objects.all().delete()
+
+        (option,) = invocation_options(self.sheet)
+
+        self.assertEqual(
+            [(line.label, line.size) for line in option.eased_by],
+            [("You are Ombrin's Chosen", ""), ("Your favor with Ombrin", "")],
+        )
 
 
 class InvocationBonusTableTests(InvocationTestBase):
