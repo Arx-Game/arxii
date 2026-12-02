@@ -580,8 +580,11 @@ value), the recorded results `difficulty_points`, `resolved_difficulty` and
 
 2. Aspect bonus from path
    latest_path = CharacterPathHistory (most recent)
-   For each CheckTypeAspect with matching PathAspect:
-     bonus += int(check_aspect_weight * path_aspect_weight * character_level)
+   For each CheckTypeAspect with matching PathAspect, a non-zero match:
+     match = check_aspect_weight * path_aspect_weight * one level's width at character_level
+   bonus = round_half_up(best match + average of the other matches)   # #4775
+   Staff may list every aspect that plausibly applies; a character matching several gets
+   the best one in full and the average of the rest, never the sum of all of them.
 
 2.4. Level points (#2707, #5093): CheckScaleConfig.level_share x the CHECK baseline at
    character_level (``level_points(level)``, rounded half up) plus the level's tier bonus
@@ -846,7 +849,8 @@ the FK.
 _calculate_trait_points(handler, check_type, *, stat_override=None, extra_traits=()) -> int
 
 # Aspect bonus from character's most recent path: each matching check weight x path weight is a
-# share of one level's width at `level`, rounded half up (#5093). The acting side reads it at
+# share of one level's width at `level` (#5093). The best match counts in full plus the average
+# of the other matches, rounded half up once (#4775). The acting side reads it at
 # the roller's level and `level_opposition` reads it at the NPC's: one sizing for both.
 _calculate_aspect_bonus(character, check_type, level) -> int
 

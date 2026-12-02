@@ -13,7 +13,7 @@ fixed increment.
 from decimal import Decimal
 from unittest.mock import MagicMock, patch
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from actions.constants import ResolutionPhase
 from actions.factories import ActionTemplateFactory
@@ -123,6 +123,33 @@ class LevelOpposedSocialJourneyTests(TestCase):
             character=cls.matched_target.character_sheet, path=cls.aspect_path
         )
 
+        # #4775: Composure as production authors it, three aspects at 2, 1 and 1, and a
+        # defender whose Path weights all three.
+        cls.three_aspect_path = PathFactory(name="JourneyThreeAspectPath")
+        for name, check_weight in (
+            ("JourneyDiplomacy", Decimal("2.0")),
+            ("JourneySubterfuge", Decimal("1.0")),
+            ("JourneyPerformance", Decimal("1.0")),
+        ):
+            three = AspectFactory(name=name)
+            PathAspectFactory(character_path=cls.three_aspect_path, aspect=three, weight=1)
+            CheckTypeAspectFactory(
+                check_type=cls.composure_check_type, aspect=three, weight=check_weight
+            )
+        cls.three_aspect_target = PersonaFactory()
+        CharacterTraitValue.objects.create(
+            character=cls.three_aspect_target.character_sheet, trait=cls.willpower_trait, value=10
+        )
+        CharacterClassLevelFactory(
+            character=cls.three_aspect_target.character_sheet,
+            character_class=cls.character_class,
+            level=5,
+            is_primary=True,
+        )
+        CharacterPathHistoryFactory(
+            character=cls.three_aspect_target.character_sheet, path=cls.three_aspect_path
+        )
+
     def setUp(self) -> None:
         from world.checks.models import CheckType
         from world.mechanics.models import ModifierTarget
@@ -175,6 +202,22 @@ class LevelOpposedSocialJourneyTests(TestCase):
         high = self._resolved_difficulty_against(self.high_level_target)
         matched = self._resolved_difficulty_against(self.matched_target)
         self.assertGreater(matched, high)
+
+    @tag("regression")
+    def test_a_target_matching_three_aspects_resists_with_the_best_plus_the_average(
+        self,
+    ) -> None:
+        """Regression for #4775. A target whose Path matches all three of Composure's
+        aspects resists by the best match in full plus the average of the other two, not
+        by the sum of all three."""
+        from world.checks.modifier_values import load_baselines
+
+        width = load_baselines().width(5)
+        high = self._resolved_difficulty_against(self.high_level_target)
+        three = self._resolved_difficulty_against(self.three_aspect_target)
+        # Diplomacy 2 x 1, then the average of Subterfuge 1 x 1 and Performance 1 x 1:
+        # 3 widths. The sum of all three was 4 widths.
+        self.assertEqual(three - high, 3 * width)
 
     def test_base_difficulty_is_the_floor(self) -> None:
         """Sanity check: every resolved difficulty is at least the flat base tier."""
