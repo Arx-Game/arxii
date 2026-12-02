@@ -30549,13 +30549,13 @@ export interface components {
     /**
      * @description Read-only mirror of :class:`world.missions.types.BeatInvocation` (#4333).
      *
-     *     The acting player's own view: their call line, the outcome line, the bonus and the
+     *     The acting player's own view: their call line, the outcome line, the bonus's size word and the
      *     favor roll's check line (the fields of ``CheckLineSerializer``). Never the d100 roll.
      */
     BeatInvocation: {
       call_line: string;
       outcome_line: string;
-      bonus: number;
+      bonus_size: string;
       bonus_label: string;
       readonly check_line: components['schemas']['CheckLine'];
     };
@@ -39246,7 +39246,8 @@ export interface components {
     InvocationBonusRow: {
       outcome_name: string;
       success_level: number;
-      bonus: number;
+      has_bonus: boolean;
+      size: string;
     };
     /**
      * @description One being the acting character could call on (#4333). ``refusal`` is the

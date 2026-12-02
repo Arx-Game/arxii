@@ -50120,15 +50120,15 @@ components:
       description: |-
         Read-only mirror of :class:`world.missions.types.BeatInvocation` (#4333).
 
-        The acting player's own view: their call line, the outcome line, the bonus and the
+        The acting player's own view: their call line, the outcome line, the bonus's size word and the
         favor roll's check line (the fields of ``CheckLineSerializer``). Never the d100 roll.
       properties:
         call_line:
           type: string
         outcome_line:
           type: string
-        bonus:
-          type: integer
+        bonus_size:
+          type: string
         bonus_label:
           type: string
         check_line:
@@ -50136,8 +50136,8 @@ components:
           - $ref: '#/components/schemas/CheckLine'
           readOnly: true
       required:
-      - bonus
       - bonus_label
+      - bonus_size
       - call_line
       - check_line
       - outcome_line
@@ -68891,11 +68891,14 @@ components:
           type: string
         success_level:
           type: integer
-        bonus:
-          type: integer
+        has_bonus:
+          type: boolean
+        size:
+          type: string
       required:
-      - bonus
+      - has_bonus
       - outcome_name
+      - size
       - success_level
     InvocationOption:
       type: object
