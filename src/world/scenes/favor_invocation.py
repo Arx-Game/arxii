@@ -48,10 +48,18 @@ def broadcast_invocation(
 
     The invocation's roll is recorded against the second line, the one that names the result,
     so the row's check line travels with it; telnet is told the roll's line just before it.
+    A being's own invocation check is named by staff and could name the being, so for a
+    secret faith (a call line that names no being) the roll is recorded under the Devotion
+    config's default invocation check, and not recorded when that has no default.
     """
     from actions.definitions.scene_checks import roll_recorder  # noqa: PLC0415
     from world.mechanics.reactions import tell_recorded_rolls_to_non_web  # noqa: PLC0415
+    from world.worship.invocation_services import get_devotion_config  # noqa: PLC0415
 
+    secret = outcome.call_line != outcome.private_call_line
+    recorded_check = outcome.check_result.check_type
+    if secret:
+        recorded_check = get_devotion_config().invocation_check_type
     for line, rolled in ((outcome.call_line, False), (outcome.outcome_line, True)):
         interaction = create_interaction(
             persona=persona,
@@ -59,8 +67,10 @@ def broadcast_invocation(
             mode=InteractionMode.OUTCOME,
             scene=scene,
         )
-        if rolled:
-            roll_recorder(persona.character_sheet, outcome.check_result)(interaction)
+        if rolled and recorded_check is not None:
+            roll_recorder(persona.character_sheet, outcome.check_result, check_type=recorded_check)(
+                interaction
+            )
             tell_recorded_rolls_to_non_web(interaction, location=location)
         deliver_outcome_interaction(interaction, location=location)
 
