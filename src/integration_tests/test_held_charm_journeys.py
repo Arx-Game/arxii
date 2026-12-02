@@ -2,11 +2,11 @@
 
 Ysmay casts Honeyed Words at Hobb in the Lantern. The technique warms him (Warmed, a plain
 condition that changes nothing about how he acts) and charms him (Charmed, a condition in a
-behaviour-changing category). Her signature on the technique, Wolf's Hunger, can carry a charm
-of its own.
+behaviour-changing category). A perk her thread for the technique holds, Wolf's Hunger, can
+carry a charm of its own.
 
 The maintainer's ruling this pins (2026-11-30): every behaviour-changing condition, whether a
-vow perk's added effect, the technique's own applied conditions or a signature bonus carries it,
+vow perk's added effect, the technique's own applied conditions or a thread perk carries it,
 lands held and waits for the target's answer. Accepting lets it take hold, declining removes only
 the held condition, and the rest of the cast always resolves at once. An NPC target, or the
 caster herself, gets it at once, as for a vow perk's nudge.
@@ -36,20 +36,14 @@ from world.magic.constants import TargetKind
 from world.magic.factories import (
     BinaryEffectTypeFactory,
     CharacterAnimaFactory,
-    FacetFactory,
-    MotifFactory,
-    MotifResonanceAssociationFactory,
-    MotifResonanceFactory,
     ResonanceFactory,
     TechniqueAppliedConditionFactory,
     TechniqueFactory,
+    ThreadPerkAppliedConditionFactory,
+    ThreadPerkFactory,
+    ThreadPerkHoldingFactory,
 )
-from world.magic.models import (
-    SignatureMotifBonus,
-    SignatureMotifBonusAppliedCondition,
-    Technique,
-    Thread,
-)
+from world.magic.models import Technique, Thread
 from world.magic.models.techniques import ConditionTargetKind
 from world.roster.factories import RosterFactory
 from world.roster.models.choices import RosterType
@@ -126,30 +120,23 @@ class _YsmayCharmsHobb(JourneyCase):
         return character
 
     def sign(self, technique: Technique, *, name: str, charm: ConditionTemplate) -> None:
-        """Ysmay signs ``technique`` with a bonus that lands ``charm`` on the one it reaches."""
-        sheet = self.ysmay.sheet_data
-        resonance = ResonanceFactory()
-        facet = FacetFactory(name=f"{name} Facet")
-        motif_resonance = MotifResonanceFactory(
-            motif=MotifFactory(character=sheet), resonance=resonance
-        )
-        MotifResonanceAssociationFactory(motif_resonance=motif_resonance, facet=facet)
-        bonus = SignatureMotifBonus.objects.create(name=name, required_facet=facet)
-        SignatureMotifBonusAppliedCondition.objects.create(
-            signature_bonus=bonus,
+        """Her thread on ``technique`` holds a perk that lands ``charm`` on the one it reaches."""
+        perk = ThreadPerkFactory(name=name)
+        ThreadPerkAppliedConditionFactory(
+            perk=perk,
             condition=charm,
             target_kind=ConditionTargetKind.ALLY,
             minimum_success_level=0,
             base_severity=1,
             stack_count=1,
         )
-        Thread.objects.create(
-            owner=sheet,
-            resonance=resonance,
+        thread = Thread.objects.create(
+            owner=self.ysmay.sheet_data,
+            resonance=ResonanceFactory(),
             target_kind=TargetKind.TECHNIQUE,
             target_technique=technique,
-            signature_bonus=bonus,
         )
+        ThreadPerkHoldingFactory(thread=thread, perk=perk)
         self.ysmay.threads.invalidate()
 
     # -- the cast and what it left ----------------------------------------------
@@ -268,7 +255,7 @@ class ATechniquesCharmWaitsForHobbAndTheCastDoesNot(_YsmayCharmsHobb):
 
 
 class ASignaturesCharmWaitsTheSameWay(_YsmayCharmsHobb):
-    """Ysmay signs Honeyed Words with Wolf's Hunger, which carries Hungry for Her."""
+    """Her Honeyed Words thread holds Wolf's Hunger, a perk carrying Hungry for Her."""
 
     def setUp(self) -> None:
         super().setUp()

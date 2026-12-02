@@ -31,14 +31,15 @@ from world.items.factories import EquippedItemFactory, ItemInstanceFactory, Item
 from world.magic.constants import EffectKind, TargetKind, TechniqueFunction, VitalBonusTarget
 from world.magic.factories import (
     ResonanceFactory,
-    SignatureMotifBonusFactory,
     TechniqueAppliedConditionFactory,
     TechniqueDamageProfileFactory,
     TechniqueFunctionTagFactory,
     ThreadFactory,
+    ThreadPerkDamageProfileFactory,
+    ThreadPerkFactory,
+    ThreadPerkHoldingFactory,
     ThreadPullEffectFactory,
 )
-from world.magic.models.signature import SignatureMotifBonusDamageProfile
 from world.magic.specialization.models import TechniqueVariant, TechniqueVariantDamageProfile
 from world.vitals.factories import CharacterVitalsFactory
 from world.vitals.services import get_vitals_consequence_config
@@ -201,22 +202,21 @@ class DefensePiercingWardTests(TestCase):
         resolver.action.focused_opponent_target.refresh_from_db()
         self.assertEqual(resolver.action.focused_opponent_target.barrier_strength, 100)
 
-    def test_active_signature_provides_cast_wide_bypass(self):
+    def test_an_active_perk_provides_cast_wide_bypass(self):
         resolver = _build_resolver(barrier_strength=100)
-        bonus = SignatureMotifBonusFactory()
-        SignatureMotifBonusDamageProfile.objects.create(
-            signature_bonus=bonus, bypasses_wards=True, base_damage=7
+        perk = ThreadPerkFactory()
+        ThreadPerkDamageProfileFactory(
+            perk=perk, bypasses_wards=True, base_damage=7, minimum_success_level=1
         )
         character = resolver.participant.character_sheet.character
-        ThreadFactory(
+        thread = ThreadFactory(
             owner=resolver.participant.character_sheet,
             target_kind=TargetKind.TECHNIQUE,
             target_trait=None,
             target_technique=resolver.action.focused_action,
-            resonance=bonus.required_resonance,
-            signature_bonus=bonus,
             level=10,
         )
+        ThreadPerkHoldingFactory(thread=thread, perk=perk)
         character.threads.invalidate()
         with patch("world.combat.services.perform_check") as penetration:
             result = resolver(power=20, ledger=_ledger(20))

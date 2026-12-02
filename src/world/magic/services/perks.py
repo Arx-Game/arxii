@@ -23,7 +23,7 @@ from django.utils.functional import cached_property
 
 from world.checks.constants import ModifierLane
 from world.checks.exceptions import ModifierConfigError
-from world.checks.modifier_values import level_baseline
+from world.checks.modifier_values import level_baseline, load_baselines
 from world.covenants.constants import (
     FOCUS_PICK_FREQUENCY_LIMIT_KINDS,
     FOCUS_PICK_LIMIT_FREQUENCY_FULL,
@@ -60,6 +60,7 @@ if TYPE_CHECKING:
     from datetime import datetime
 
     from world.character_sheets.models import CharacterSheet
+    from world.checks.modifier_values import BaselineTable
     from world.conditions.models import ConditionInstance
     from world.covenants.models import CharacterCovenantRole
     from world.magic.models import Affinity, Resonance
@@ -110,13 +111,17 @@ def thread_perk_config() -> ThreadPerkConfig:
 # Points
 
 
-def _earned(level: int) -> int:
+def _earned(level: int, table: BaselineTable | None = None) -> int:
     """Perk points a thread of ``level`` has earned; 0 when staff entered no baseline row.
+
+    A caller valuing many threads passes one loaded ``table`` (``load_baselines``).
 
     A level with no baseline row at or below it is a config gap, not a player error: the
     thread simply has earned nothing yet, so the list and a buy answer "0 points earned".
     """
     try:
+        if table is not None:
+            return table.baseline(level)
         return level_baseline(level, ModifierLane.THREAD_PERK_POINTS)
     except ModifierConfigError:
         return 0
@@ -159,17 +164,29 @@ class _Standing:
         return self.earned
 
 
-def _standing(thread: Thread, earned: int) -> _Standing:
-    """Split ``earned`` by each resonance's share of the thread's ``ThreadResonance`` amounts.
+#: One ``ThreadResonance`` row as ``(resonance id, that resonance's affinity id, amount)``.
+_ResonanceRow = tuple[int, int, int]
 
-    Each share is rounded down. A thread with nothing imbued counts wholly as its leading
-    resonance.
-    """
-    rows = list(
+
+def _resonance_rows(thread: Thread) -> list[_ResonanceRow]:
+    return list(
         ThreadResonance.objects.filter(thread=thread).values_list(
             "resonance_id", "resonance__affinity_id", "amount"
         )
     )
+
+
+def _standing(
+    thread: Thread, earned: int, rows: Sequence[_ResonanceRow] | None = None
+) -> _Standing:
+    """Split ``earned`` by each resonance's share of the thread's ``ThreadResonance`` amounts.
+
+    Each share is rounded down. A thread with nothing imbued counts wholly as its leading
+    resonance. A caller that already read the thread's rows (a batch over many threads) passes
+    them as ``rows``.
+    """
+    if rows is None:
+        rows = _resonance_rows(thread)
     affinity_of = {resonance_id: affinity_id for resonance_id, affinity_id, _ in rows}
     total = sum(amount for _, _, amount in rows)
     if total > 0:
@@ -478,19 +495,25 @@ def held_perks(thread: Thread) -> list[ThreadPerkHolding]:
     return list(ThreadPerkHolding.objects.filter(thread=thread).held().select_related("perk"))
 
 
-def _active_perk_ids(thread: Thread, held: Sequence[ThreadPerkHolding]) -> set[int]:
+def _active_perk_ids(
+    thread: Thread,
+    held: Sequence[ThreadPerkHolding],
+    rows: Sequence[_ResonanceRow] | None = None,
+    table: BaselineTable | None = None,
+) -> set[int]:
     """Ids of the perks among ``held`` (one thread's held rows) that are active.
 
     Active means the thread is not retired, it has the resonance points the perk needs, and
     the perk it requires is held on the thread and active. A perk whose chain of requirements
-    loops is inactive.
+    loops is inactive. ``rows`` is the thread's ``ThreadResonance`` rows when the caller has
+    already read them for many threads at once, and ``table`` the baseline table.
     """
     if thread.retired_at is not None or not held:
         return set()
     by_perk = {holding.perk_id: holding.perk for holding in held}
     standing: _Standing | None = None
     if any(perk.required_resonance_points for perk in by_perk.values()):
-        standing = _standing(thread, _earned(thread.level))
+        standing = _standing(thread, _earned(thread.level, table), rows)
     memo: dict[int, bool] = {}
 
     def is_active(perk_id: int, path: frozenset[int]) -> bool:
@@ -511,12 +534,72 @@ def _active_perk_ids(thread: Thread, held: Sequence[ThreadPerkHolding]) -> set[i
     return {perk_id for perk_id in by_perk if is_active(perk_id, frozenset())}
 
 
+def active_perk_holdings(thread: Thread) -> list[ThreadPerkHolding]:
+    """The held rows of the thread whose perk is active, each with its perk loaded.
+
+    The cast readers' one question: which perks does this thread have working now. One query
+    for the held rows, and the resonance rows only when a held perk needs resonance points.
+    """
+    held = held_perks(thread)
+    active = _active_perk_ids(thread, held)
+    return [holding for holding in held if holding.perk_id in active]
+
+
 def perk_is_active(holding: ThreadPerkHolding) -> bool:
     """True when the holding is held and its perk works: derived on every read, never stored."""
     if holding.refunded_at is not None:
         return False
     thread = holding.thread
     return holding.perk_id in _active_perk_ids(thread, held_perks(thread))
+
+
+def active_perk_levels_by_sheet(sheet_ids: Iterable[int]) -> dict[int, dict[int, int]]:
+    """Each character's active perks, as ``{sheet id: {perk id: level of the holding thread}}``.
+
+    The batch form of ``perk_is_active`` for every reader that asks about many characters at
+    once (vow rows, the situational engine): the same rule, applied to every live thread the
+    sheets own. A character with no active perk is absent. A constant number of queries however
+    many sheets and perks: one for the held rows with their thread and perk, one for the
+    resonance rows of the threads whose perks need resonance points, and one for the baseline
+    table when there are any; none for an empty ``sheet_ids``.
+    """
+    ids = set(sheet_ids)
+    if not ids:
+        return {}
+    holdings = list(
+        ThreadPerkHolding.objects.filter(thread__owner_id__in=ids, thread__retired_at__isnull=True)
+        .held()
+        .select_related("thread__resonance", "perk")
+    )
+    held_by_thread: dict[int, list[ThreadPerkHolding]] = {}
+    for row in holdings:
+        held_by_thread.setdefault(row.thread_id, []).append(row)
+    needy = [
+        rows[0].thread_id
+        for rows in held_by_thread.values()
+        if any(row.perk.required_resonance_points for row in rows)
+    ]
+    resonance_rows: dict[int, list[_ResonanceRow]] = {}
+    if needy:
+        for thread_id, resonance_id, affinity_id, amount in ThreadResonance.objects.filter(
+            thread_id__in=needy
+        ).values_list("thread_id", "resonance_id", "resonance__affinity_id", "amount"):
+            resonance_rows.setdefault(thread_id, []).append((resonance_id, affinity_id, amount))
+    table = load_baselines(ModifierLane.THREAD_PERK_POINTS) if needy else None
+    active: dict[int, dict[int, int]] = {}
+    for thread_id, rows in held_by_thread.items():
+        thread = rows[0].thread
+        for perk_id in _active_perk_ids(thread, rows, resonance_rows.get(thread_id, []), table):
+            active.setdefault(thread.owner_id, {})[perk_id] = thread.level
+    return active
+
+
+def active_perk_ids_by_sheet(sheet_ids: Iterable[int]) -> dict[int, set[int]]:
+    """Each character's active perk ids, ``{sheet id: {perk id, ...}}``; see
+    ``active_perk_levels_by_sheet`` for the rule and the query count."""
+    return {
+        sheet_id: set(levels) for sheet_id, levels in active_perk_levels_by_sheet(sheet_ids).items()
+    }
 
 
 def display_text(holding: ThreadPerkHolding) -> tuple[str, str]:

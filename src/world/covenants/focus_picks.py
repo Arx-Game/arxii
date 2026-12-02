@@ -14,9 +14,9 @@ line imbuing and joining print when a vow level opens new picks.
 
 In play (slice 2), a payload row (``VowAddedEffect``, ``VowSituationalPerk``,
 ``VowStatScaling``) whose ``focus_pick`` is set fires only for a
-holder who chose that pick; ``chosen_pick_ids_by_holder`` answers "which picks
-has each holder chosen" for every reader in one query, and
-``holder_has_pick`` is the gate each reader applies per row.
+holder who holds that perk while it is active (#4458); ``active_perk_ids_by_holder``
+answers "which perks does each holder have active" for every reader in a constant number of
+queries, and ``holder_has_pick`` is the gate each reader applies per row.
 """
 
 from __future__ import annotations
@@ -52,6 +52,7 @@ from world.covenants.types import (
 from world.magic.models.perks import ThreadPerkConfig, ThreadPerkLimit
 from world.magic.services.perks import (
     MIN_PERK_COST as MIN_PICK_PRICE,  # noqa: F401
+    active_perk_ids_by_sheet,
     in_a_fight,  # moved to world.magic.services.perks (#4458); the reswear check still calls it
     perk_cost as pick_price,
     price_for,
@@ -99,33 +100,31 @@ def spent_by_membership_level(
     return dict(totals)
 
 
-def chosen_pick_ids_by_holder(holder_ids: Iterable[int]) -> dict[int, set[int]]:
-    """The focus picks each holder has chosen, keyed by CharacterSheet pk (#4759 slice 2).
+def active_perk_ids_by_holder(holder_ids: Iterable[int]) -> dict[int, set[int]]:
+    """The perks each holder holds and has active, keyed by CharacterSheet pk (#4458).
 
-    One query across every holder, counting only picks on a membership the
-    holder has not left. A holder with no chosen pick is absent, so callers read
-    ``.get(pk, set())``. No query when ``holder_ids`` is empty. Callers ask only
-    when a row they fetched carries a pick, so a vow with no picks costs nothing.
+    A holder id is a ``CharacterSheet`` pk, which is also the owner of a thread, so a vow member
+    and the thread that holds her perks share one key. A perk counts only while it is held
+    (never refunded) and active: its thread is not retired, the thread has the resonance points
+    the perk needs, and the perk it requires is active. The rule lives in
+    ``world.magic.services.perks.active_perk_ids_by_sheet``, a constant number of queries for
+    any number of holders and none when ``holder_ids`` is empty. A holder with no active perk
+    is absent, so callers read ``.get(pk, set())``. Callers ask only when a row they fetched
+    carries a perk, so a vow with no perk rows costs nothing.
     """
-    ids = set(holder_ids)
-    if not ids:
-        return {}
-    rows = CharacterVowFocusPick.objects.filter(
-        character_role__character_sheet_id__in=ids,
-        character_role__left_at__isnull=True,
-    ).values_list("character_role__character_sheet_id", "pick_id")
-    chosen: dict[int, set[int]] = {}
-    for sheet_id, pick_id in rows:
-        chosen.setdefault(sheet_id, set()).add(pick_id)
-    return chosen
+    return active_perk_ids_by_sheet(holder_ids)
+
+
+#: The name every vow-row reader already calls; a vow pick is a perk held on a vow thread.
+chosen_pick_ids_by_holder = active_perk_ids_by_holder
 
 
 def holder_has_pick(focus_pick_id: int | None, holder_id: int, chosen: dict[int, set[int]]) -> bool:
     """True when a payload row with ``focus_pick_id`` applies to the holder (#4759 slice 2).
 
     A row with no pick is the base vow and applies to every holder. A row with a
-    pick applies only when the holder chose it; ``chosen`` is the map
-    ``chosen_pick_ids_by_holder`` returned.
+    pick applies only while the holder holds that perk and it is active; ``chosen`` is the
+    map ``active_perk_ids_by_holder`` returned.
     """
     return focus_pick_id is None or focus_pick_id in chosen.get(holder_id, ())
 

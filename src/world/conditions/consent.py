@@ -102,9 +102,10 @@ def offer_of(instance: ConditionInstance) -> NudgeOffer:
     """Which part of the cast offered a held condition, read back from its provenance.
 
     The condition is the technique's own when the source technique applies it, the
-    signature's when the caster's signature bonus on that technique applies it, and a vow
-    perk's otherwise (named by the caster's engaged vow, ``source_vow``). The web nudge card
-    reads this, so it names the same part the telnet offer line named.
+    thread perk's (offered as the signature, as before) when an active perk on the caster's
+    thread for that technique applies it, and a vow perk's otherwise (named by the caster's
+    engaged vow, ``source_vow``). The web nudge card reads this, so it names the same part the
+    telnet offer line named.
     """
     technique = instance.source_technique
     if technique is not None:
@@ -115,14 +116,11 @@ def offer_of(instance: ConditionInstance) -> NudgeOffer:
             return NudgeOffer(source=NudgeSource.TECHNIQUE)
         caster = instance.source_character
         if caster is not None:
-            from world.magic.services.signature import signature_bonus_for  # noqa: PLC0415
+            from world.magic.services.perk_casts import perk_offering_condition  # noqa: PLC0415
 
-            bonus = signature_bonus_for(caster, technique)
-            if bonus is not None and any(
-                row.condition_id == instance.condition_id
-                for row in bonus.cached_condition_applications
-            ):
-                return NudgeOffer(source=NudgeSource.SIGNATURE, name=bonus.name)
+            perk_name = perk_offering_condition(caster, technique, instance.condition_id)
+            if perk_name is not None:
+                return NudgeOffer(source=NudgeSource.SIGNATURE, name=perk_name)
     vow = instance.source_vow
     return NudgeOffer(source=NudgeSource.VOW, name=vow.name if vow is not None else "")
 

@@ -796,17 +796,14 @@ class FacetNotBound(MagicError):
 
 
 class FacetNeededByFlourish(MagicError):
-    """Raised when unbinding would take away the last binding a signed flourish needs."""
+    """Raised when unbinding would take away the last tie of a facet a held perk needs."""
 
-    user_message = "A flourish you have chosen needs that facet. Clear the flourish first."
+    user_message = "A perk you hold needs that facet. Refund the perk first."
 
-    def __init__(self, flourish_name: str = "") -> None:
-        super().__init__(flourish_name)
-        if flourish_name:
-            self.user_message = (
-                f"Your {flourish_name} flourish needs that facet. "
-                "Clear the flourish first with 'signature clear'."
-            )
+    def __init__(self, perk_name: str = "") -> None:
+        super().__init__(perk_name)
+        if perk_name:
+            self.user_message = f"The perk {perk_name} needs that facet. Refund the perk first."
 
 
 # =============================================================================

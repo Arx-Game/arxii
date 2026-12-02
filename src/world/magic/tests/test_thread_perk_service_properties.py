@@ -27,12 +27,20 @@ from world.checks.constants import ModifierLane
 from world.checks.modifier_models import ModifierLevelBaseline
 from world.conditions.factories import ConditionTemplateFactory
 from world.conditions.models import ConditionInstance
+from world.covenants.factories import VowSituationalPerkFactory
+from world.covenants.perks.constants import PerkEffectKind
+from world.covenants.perks.services import applicable_perks
 from world.magic.exceptions import (
+    FacetNeededByFlourish,
     PerkPointsShort,
     PerkRefundBlockedByUpgrade,
     ThreadPerkError,
 )
 from world.magic.factories import (
+    FacetFactory,
+    MotifFactory,
+    MotifResonanceAssociationFactory,
+    MotifResonanceFactory,
     ResonanceFactory,
     ThreadFactory,
     ThreadPerkFactory,
@@ -41,7 +49,9 @@ from world.magic.factories import (
     ThreadResonanceFactory,
 )
 from world.magic.models.perks import ThreadPerkConfig, ThreadPerkHolding
+from world.magic.services.motif_facet import unbind_motif_facet
 from world.magic.services.perks import (
+    active_perk_ids_by_sheet,
     buy_thread_perk,
     held_perks,
     perk_cost,
@@ -171,6 +181,54 @@ class PerkIsActiveProperties(HypothesisTestCase):
 
         assert resonance_points(thread, resonance=resonance_a) == share_a
         assert perk_is_active(holding) == (not retired and enough and required_active)
+
+
+class PerkOnlySituationalRowProperties(HypothesisTestCase):
+    """A situational row with no vow role fires for its perk's holder only while it is active."""
+
+    @given(
+        amount_a=st.integers(0, 60),
+        amount_b=st.integers(0, 60),
+        needed=st.integers(0, 12),
+        retired=st.booleans(),
+        refunded=st.booleans(),
+    )
+    @settings(max_examples=40, deadline=None)
+    def test_a_role_less_row_fires_exactly_while_its_perk_is_active(
+        self, amount_a: int, amount_b: int, needed: int, retired: bool, refunded: bool
+    ) -> None:
+        _write_baselines((10, EARNED_AT_10), (20, EARNED_AT_20))
+        resonance_a = ResonanceFactory()
+        thread = ThreadFactory(level=20, resonance=resonance_a)
+        ThreadResonanceFactory(thread=thread, resonance=resonance_a, amount=amount_a)
+        ThreadResonanceFactory(thread=thread, resonance=ResonanceFactory(), amount=amount_b)
+        if retired:
+            thread.retired_at = timezone.now()
+            thread.save(update_fields=["retired_at"])
+        perk = ThreadPerkFactory(resonance=resonance_a, required_resonance_points=needed)
+        holding = ThreadPerkHoldingFactory(
+            thread=thread, perk=perk, refunded_at=timezone.now() if refunded else None
+        )
+        row = VowSituationalPerkFactory(
+            covenant_role=None,
+            focus_pick=perk,
+            effect_kind=PerkEffectKind.POWER_BONUS,
+        )
+        other = ThreadFactory(level=20).owner
+
+        fired = applicable_perks(
+            thread.owner, effect_kind=PerkEffectKind.POWER_BONUS, resolution=None, target=None
+        )
+        fired_for_other = applicable_perks(
+            other, effect_kind=PerkEffectKind.POWER_BONUS, resolution=None, target=None
+        )
+
+        active = perk_is_active(holding)
+        assert [firing.perk for firing in fired] == ([row] if active else [])
+        assert all(firing.perk_thread_level == 20 for firing in fired)
+        assert fired_for_other == []
+        batch = active_perk_ids_by_sheet({thread.owner_id}).get(thread.owner_id, set())
+        assert (perk.pk in batch) == active
 
 
 class PerkServiceExampleTests(HypothesisTestCase):
@@ -344,3 +402,24 @@ class PerkServiceExampleTests(HypothesisTestCase):
 
         assert (len(first), len(second)) == (3, 12)
         assert len(large) == len(small)
+
+    def test_a_facet_cannot_be_untied_while_a_held_perk_needs_it_and_can_once_it_is_refunded(self):
+        thread = ThreadFactory(level=20)
+        sheet = thread.owner
+        facet = FacetFactory(name="<facet>")
+        resonance = thread.resonance
+        association = MotifResonanceAssociationFactory(
+            motif_resonance=MotifResonanceFactory(
+                motif=MotifFactory(character=sheet), resonance=resonance
+            ),
+            facet=facet,
+        )
+        perk = ThreadPerkFactory(required_facet=facet)
+        holding = ThreadPerkHoldingFactory(thread=thread, perk=perk)
+
+        with self.assertRaises(FacetNeededByFlourish):
+            unbind_motif_facet(sheet, facet, association.motif_resonance.resonance)
+
+        holding.refunded_at = timezone.now()
+        holding.save(update_fields=["refunded_at"])
+        unbind_motif_facet(sheet, facet, association.motif_resonance.resonance)

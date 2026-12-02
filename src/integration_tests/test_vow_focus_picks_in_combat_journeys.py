@@ -1,10 +1,12 @@
-"""Journeys for vow focus picks in a fight (#4806, slice 2 of #4759).
+"""Journeys for vow focus picks in a fight (#4806, slice 2 of #4759; #4458).
 
 Ysmay and Hobb hold the same Durance vow. The vow carries two added effects on
 Hold casts: a base row that dazes the held enemy, and a row on the focus pick
-"Binding Grip" that also slows it. Ysmay chose the pick; Hobb did not. Each
+"Binding Grip" that also slows it. Ysmay's vow thread holds the pick; Hobb's does not. Each
 declares a Hold through dispatch at their own bandit, the round resolves, and
 the journey reads which conditions landed on which bandit.
+
+``VowHoldFixture`` is the shared scene; ``test_thread_perk_reader_journeys`` reuses it.
 """
 
 from __future__ import annotations
@@ -33,7 +35,6 @@ from world.conditions.factories import (
 from world.conditions.models import ConditionInstance, ConditionTemplate
 from world.covenants.constants import CovenantType, VowEffectContext
 from world.covenants.factories import (
-    CharacterVowFocusPickFactory,
     CovenantFactory,
     CovenantRoleFactory,
     VowAddedEffectAppliedConditionFactory,
@@ -44,7 +45,7 @@ from world.covenants.factories import (
 from world.covenants.models import CharacterCovenantRole, VowAddedEffect, VowFocusPick
 from world.covenants.perks.constants import PerkBeneficiary
 from world.fatigue.constants import EffortLevel
-from world.magic.constants import TechniqueFunction
+from world.magic.constants import TargetKind, TechniqueFunction
 from world.magic.factories import (
     CharacterAnimaFactory,
     CharacterTechniqueFactory,
@@ -52,15 +53,17 @@ from world.magic.factories import (
     GiftFactory,
     TechniqueFactory,
     TechniqueFunctionTagFactory,
+    ThreadPerkHoldingFactory,
 )
+from world.magic.models import Thread
 from world.magic.models.techniques import ConditionTargetKind
 from world.scenes.constants import RoundStatus
 from world.traits.factories import CheckSystemSetupFactory, StatTraitFactory
 from world.vitals.models import CharacterVitals
 
 
-class AFocusPickRidesOnlyItsChoosersHold(JourneyCase):
-    """Two holders of one vow; only Ysmay chose the pick."""
+class VowHoldFixture(JourneyCase):
+    """Two holders of one vow; only Ysmay's vow thread holds the pick."""
 
     def setUp(self) -> None:
         super().setUp()
@@ -84,7 +87,7 @@ class AFocusPickRidesOnlyItsChoosersHold(JourneyCase):
         self.encounter = CombatEncounterFactory(
             status=RoundStatus.DECLARING, round_number=1, room=self.yard
         )
-        self.ysmay, ysmays_vow = self.holder("Ysmay")
+        self.ysmay, _ = self.holder("Ysmay")
         self.hobb, _ = self.holder("Hobb")
         self.ysmays_bandit = CombatOpponentFactory(encounter=self.encounter)
         self.hobbs_bandit = CombatOpponentFactory(encounter=self.encounter)
@@ -94,7 +97,14 @@ class AFocusPickRidesOnlyItsChoosersHold(JourneyCase):
         self.grip = VowFocusPickFactory(target_covenant_role=self.vow, name="Binding Grip")
         self.hold_row(focus_pick=None, condition=self.dazed)
         self.hold_row(focus_pick=self.grip, condition=self.slowed)
-        CharacterVowFocusPickFactory(character_role=ysmays_vow, pick=self.grip)
+        self.ysmays_holding = ThreadPerkHoldingFactory(
+            thread=Thread.objects.get(
+                owner=self.ysmay.sheet_data,
+                target_kind=TargetKind.COVENANT_ROLE,
+                target_covenant_role=self.vow,
+            ),
+            perk=self.grip,
+        )
 
     def holder(self, name: str) -> tuple[ObjectDB, CharacterCovenantRole]:
         """A player in the fight who knows Hold and holds the vow at thread level 1."""
@@ -149,6 +159,10 @@ class AFocusPickRidesOnlyItsChoosersHold(JourneyCase):
                 "condition__name", flat=True
             )
         )
+
+
+class AFocusPickRidesOnlyItsChoosersHold(VowHoldFixture):
+    """Two holders of one vow; only Ysmay's vow thread holds the pick."""
 
     def test_only_the_holder_who_chose_the_pick_slows_her_bandit(self) -> None:
         self.declare_hold(self.ysmay, self.ysmays_bandit)

@@ -33,6 +33,9 @@ from world.magic.factories import (
     MotifResonanceAssociationFactory,
     MotifResonanceFactory,
     ResonanceFactory,
+    ThreadPerkAppliedConditionFactory,
+    ThreadPerkFactory,
+    ThreadPerkHoldingFactory,
 )
 from world.magic.models import (
     SignatureMotifBonus,
@@ -157,6 +160,29 @@ class _SignatureMotifE2EBase(CastScenarioMixin):
         return technique, thread, bonus, condition, facet, resonance
 
 
+def _hold_perk_like(thread: Thread, bonus: SignatureMotifBonus):
+    """Hold, on ``thread``, a thread perk carrying the same payload ``bonus`` carries (#4458).
+
+    The cast readers read perks held on the technique's thread, not a signature bonus.
+    """
+    perk = ThreadPerkFactory(
+        name=bonus.name,
+        flat_intensity_delta=bonus.flat_intensity_delta,
+        narrative_snippet=bonus.narrative_snippet,
+    )
+    for row in bonus.cached_condition_applications:
+        ThreadPerkAppliedConditionFactory(
+            perk=perk,
+            condition=row.condition,
+            target_kind=row.target_kind,
+            minimum_success_level=row.minimum_success_level,
+            base_severity=row.base_severity,
+            stack_count=row.stack_count,
+        )
+    ThreadPerkHoldingFactory(thread=thread, perk=perk)
+    thread.owner.character.threads.invalidate()
+
+
 # ---------------------------------------------------------------------------
 # (c) + (d) + (e): selection-service journey — SQLite fast tier
 # ---------------------------------------------------------------------------
@@ -272,7 +298,7 @@ class SignatureMotifE2ECastTests(_SignatureMotifE2EBase):
             narrative_snippet="silver threads shimmer through the strike",
             add_condition=False,
         )
-        set_signature_bonus(thread, bonus)
+        _hold_perk_like(thread, bonus)
 
         cast = request_technique_cast(
             scene=self.scene,
@@ -311,7 +337,7 @@ class SignatureMotifE2ECastTests(_SignatureMotifE2EBase):
             flat_intensity_delta=7,
             add_condition=False,
         )
-        set_signature_bonus(thread, bonus)
+        _hold_perk_like(thread, bonus)
 
         with patch("world.magic.services.use_technique") as mock_use:
             # Returning confirmed=False halts the cast before resolution — enough to
@@ -350,7 +376,7 @@ class SignatureMotifE2EConditionLandingTests(_SignatureMotifE2EBase):
         mock_resolve.return_value = _deterministic_success()
 
         technique, thread, bonus, condition, _facet, _res = self._build_signature_fixture()
-        set_signature_bonus(thread, bonus)
+        _hold_perk_like(thread, bonus)
 
         caster_obj = self.caster.character_sheet.character
         self.assertFalse(

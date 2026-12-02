@@ -108,7 +108,7 @@ def _record_and_broadcast_pc_action(  # noqa: PLR0913
                 parts=combat_result.technique_use_result.power_parts,
             )
 
-    from world.magic.services.signature_effects import resolve_signature_snippet  # noqa: PLC0415
+    from world.magic.services.perk_casts import resolve_perk_snippet  # noqa: PLC0415
     from world.magic.services.technique_personalization import (  # noqa: PLC0415
         paid_price_snippet,
         technique_display_name,
@@ -117,7 +117,7 @@ def _record_and_broadcast_pc_action(  # noqa: PLR0913
 
     target_label = target.name if target is not None else None
     caster_character = participant.character_sheet.character
-    signature_snippet = resolve_signature_snippet(caster_character, technique)
+    signature_snippet = resolve_perk_snippet(caster_character, technique)
     # #4099: the price THIS resolved cast paid (use_technique's one decision, made at
     # resolution, not declaration), never the hold's price.
     price_snippet = paid_price_snippet(

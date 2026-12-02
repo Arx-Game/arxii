@@ -3,18 +3,19 @@
 Ysmay holds the Wildfire resonance. She ties Wolf to it with ``motif bindfacet``, and
 the game starts counting it: a flourish staff gated on Wolf shows in ``signature list``
 and can be signed, and a carried item bearing Wolf becomes an offering for Wildfire. She
-cannot untie Wolf while that signed flourish needs it; once she clears the flourish she
+cannot untie Wolf while a perk she holds needs it; once she refunds the perk she
 can. The web does the same through ``/api/magic/motif-styles/bind-facet/``, and staff set
 or fix the same rows on the Motif Resonance admin page.
 
 Every expected line comes from the issue's spec and the owner's rulings: up to five
 facets on one resonance, a facet may sit on several resonances, the resonance must be
-claimed, an alias reaches its facet, and removing a facet a signed flourish needs is
-refused until the flourish is cleared.
+claimed, an alias reaches its facet, and removing a facet a held perk needs is
+refused until the perk is refunded.
 """
 
 from __future__ import annotations
 
+from django.utils import timezone
 from evennia.accounts.models import AccountDB
 
 from integration_tests.harness import JourneyCase
@@ -27,6 +28,8 @@ from world.magic.factories import (
     FacetFactory,
     ResonanceFactory,
     TechniqueFactory,
+    ThreadPerkFactory,
+    ThreadPerkHoldingFactory,
     primal_resonance,
 )
 from world.magic.models import (
@@ -157,20 +160,18 @@ class AFacetGatedFlourishBecomesReachable(_FacetCase):
         told = self.telnet(self.ysmay, "signature set technique=Frost Lash bonus=Howl of the Pack")
         self.assertIn("Signature bonus 'Howl of the Pack' set on Frost Lash.", told)
 
-    def test_wolf_cannot_be_untied_while_the_signed_flourish_needs_it(self) -> None:
+    def test_wolf_cannot_be_untied_while_a_held_perk_needs_it(self) -> None:
         self.telnet(self.ysmay, "motif bindfacet Wolf=Wildfire")
-        self.telnet(self.ysmay, "signature set technique=Frost Lash bonus=Howl of the Pack")
+        perk = ThreadPerkFactory(name="Howl of the Pack", required_facet=self.wolf)
+        holding = ThreadPerkHoldingFactory(thread=self.thread, perk=perk)
 
         told = self.telnet(self.ysmay, "motif unbindfacet Wolf=Wildfire")
 
-        self.assertIn(
-            "Your Howl of the Pack flourish needs that facet. "
-            "Clear the flourish first with 'signature clear'.",
-            told,
-        )
+        self.assertIn("The perk Howl of the Pack needs that facet. Refund the perk first.", told)
         self.assertEqual(self.facets_on(self.wildfire), ["Wolf"])
 
-        self.telnet(self.ysmay, "signature clear technique=Frost Lash")
+        holding.refunded_at = timezone.now()
+        holding.save(update_fields=["refunded_at"])
         told = self.telnet(self.ysmay, "motif unbindfacet Wolf=Wildfire")
         self.assertIn("Wolf is no longer tied to your Wildfire resonance.", told)
         self.assertEqual(self.facets_on(self.wildfire), [])

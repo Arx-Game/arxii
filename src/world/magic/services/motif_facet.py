@@ -69,8 +69,8 @@ def unbind_motif_facet(sheet: CharacterSheet, facet: Facet, resonance: Resonance
     """Remove *sheet*'s tie of *facet* to *resonance*.
 
     Raises ``FacetNotBound`` when there is no such tie, and ``FacetNeededByFlourish`` when
-    it is the motif's last tie of that facet and a live thread is signed with a flourish
-    gated on it (the flourish would stop qualifying).
+    it is the motif's last tie of that facet and she holds a thread perk that needs it (the
+    perk would stop qualifying).
     """
     with transaction.atomic():
         # Same lock as bind, so a bind and an unbind on one Motif never interleave.
@@ -90,24 +90,29 @@ def unbind_motif_facet(sheet: CharacterSheet, facet: Facet, resonance: Resonance
             .exists()
         )
         if not still_carried:
-            _refuse_if_a_signed_flourish_needs(sheet, facet)
+            _refuse_if_a_held_perk_needs(sheet, facet)
         association.delete()
 
 
-def _refuse_if_a_signed_flourish_needs(sheet: CharacterSheet, facet: Facet) -> None:
-    from world.magic.models import Thread  # noqa: PLC0415
+def _refuse_if_a_held_perk_needs(sheet: CharacterSheet, facet: Facet) -> None:
+    """Refuse while she holds a perk (held, never refunded) whose ``required_facet`` is ``facet``.
 
-    signed = (
-        Thread.objects.filter(
-            owner=sheet,
-            retired_at__isnull=True,
-            signature_bonus__required_facet=facet,
+    A perk on a retired thread never works again, so it does not hold the facet.
+    """
+    from world.magic.models import ThreadPerkHolding  # noqa: PLC0415
+
+    holding = (
+        ThreadPerkHolding.objects.filter(
+            thread__owner=sheet,
+            thread__retired_at__isnull=True,
+            perk__required_facet=facet,
         )
-        .select_related("signature_bonus")
+        .held()
+        .select_related("perk")
         .first()
     )
-    if signed is not None:
-        raise FacetNeededByFlourish(signed.signature_bonus.name)
+    if holding is not None:
+        raise FacetNeededByFlourish(holding.perk.name)
 
 
 def tie_creation_facets(
