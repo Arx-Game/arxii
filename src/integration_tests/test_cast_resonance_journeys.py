@@ -765,9 +765,12 @@ class ACastPastHerAnimaIsWarnedAhead(_AYsmayWithATwoResonanceGift):
     """Ysmay has 3 of 50 anima and no Soulfray. A cast that costs more than she has says so.
 
     Hand-worked: Quiet Flame's own cost of 1 is wiped out by its control (40 over its 20
-    intensity), so a bare cast costs 0 and she keeps her 3 anima. Adding 8 strain makes it
-    cost 8, which is 5 more anima than she has. At 5 severity per point she lacked that is 25
-    severity, which reaches Fraying (first at 1).
+    intensity), so a cast costs 0 and she keeps her 3 anima. Heavy Flame has intensity 40 and
+    no control, so its cost is far above 3 and a cast takes her below zero; any shortfall
+    severity reaches Fraying (first at 1). The exact shortfall comes from the engine's cost
+    rules, which the unit tests work by hand, so this journey checks the sentence's shape and
+    that her anima is 0 afterwards. Strain cannot make the shortfall: a scene refuses strain
+    above her anima.
     """
 
     def setUp(self) -> None:
@@ -782,9 +785,20 @@ class ACastPastHerAnimaIsWarnedAhead(_AYsmayWithATwoResonanceGift):
             damage_profile=False,
             action_template=ActionTemplateFactory(),
         )
+        self.heavy = TechniqueFactory(
+            name="Heavy Flame",
+            gift=self.gift,
+            intensity=40,
+            control=0,
+            anima_cost=5,
+            effect_type=BinaryEffectTypeFactory(),
+            damage_profile=False,
+            action_template=ActionTemplateFactory(),
+        )
         self.ysmay = self.caster("Ysmay", primal="80", abyssal="20")
         sheet = self.ysmay.sheet_data
         grant_technique(sheet.primary_persona, self.flame)
+        grant_technique(sheet.primary_persona, self.heavy)
         anima = CharacterAnima.objects.get(character=sheet)
         anima.current = 3
         anima.save(update_fields=["current"])
@@ -818,15 +832,16 @@ class ACastPastHerAnimaIsWarnedAhead(_AYsmayWithATwoResonanceGift):
         self.assertEqual(self.anima(), 3)
 
     def test_a_cast_past_her_anima_names_the_stage_and_waits_for_her(self) -> None:
-        told = self.type_line("cast Quiet Flame strain=8")
+        told = self.type_line("cast Heavy Flame")
 
-        self.assertIn(
-            "This costs 5 more anima than you have, so it will leave you in Fraying.", told
+        self.assertRegex(
+            told,
+            r"This costs [1-9]\d* more anima than you have, so it will leave you in Fraying\.",
         )
         self.assertIn("accept soulfray", told)
         # Nothing was charged and nothing was cast while the warning stands.
         self.assertEqual(self.anima(), 3)
-        self.assertFalse(SceneActionRequest.objects.filter(technique=self.flame).exists())
+        self.assertFalse(SceneActionRequest.objects.filter(technique=self.heavy).exists())
 
         told = self.type_line("accept soulfray")
 
