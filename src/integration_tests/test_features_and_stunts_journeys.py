@@ -683,6 +683,9 @@ class StaffReadWhatAFeatureTypeDoes(TestCase):
 
     def test_more_rows_cost_no_more_queries(self) -> None:
         self.make_type("Chandelier")
+        # The first admin page in a process loads each one-row config table once (#5352);
+        # warm that before counting, so both counts are repeat loads.
+        self.changelist()
         with CaptureQueriesContext(connection) as one:
             self.changelist()
         self.make_type("Rope")
