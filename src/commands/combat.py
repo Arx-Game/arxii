@@ -820,7 +820,8 @@ class CmdDeclareTechnique(_CombatCommandMixin, DispatchCommand):
         """Return the pk of the Persona named by ``self._target_name``, or None.
 
         Used on the non-combat path when ``at <name>`` names a scene participant.
-        The lookup scopes to the active scene's cached participant personas.
+        The lookup scopes to the characters who posed in the active scene (#5288), not to every
+        character on a participating account.
 
         Raises:
             CommandError: If a target name was given but no matching Persona exists
@@ -837,7 +838,7 @@ class CmdDeclareTechnique(_CombatCommandMixin, DispatchCommand):
             msg = "There is no active scene here."
             raise CommandError(msg)
 
-        for persona in scene.persona_handler.active_participant_personas():
+        for persona in scene.persona_handler.took_part_personas():
             if persona.name.lower() == name:
                 return persona.pk
 

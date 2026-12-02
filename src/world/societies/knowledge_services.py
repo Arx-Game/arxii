@@ -86,36 +86,18 @@ def knows_deed(*, persona: Persona, deed: LegendEntry) -> bool:
 
 
 def scene_witness_personas(scene: Scene) -> list[Persona]:
-    """Everyone "on the scene list" as personas (generous by design, #902).
+    """Everyone who took part in the scene, as the personas they posed as (#902, #5288).
 
-    Union of: distinct personas that have interacted in the scene (the face
-    actually worn) and the primary personas of participating accounts with
-    no interactions yet (silent watchers, dropped connections). Review note:
-    a silent masked watcher resolves to their primary persona — adjust here
-    if masquerade-strictness should win over inclusion.
+    The distinct personas that wrote an interaction in the scene: the face actually worn.
+    A character who never posed is not a witness, even when she shares an account with one
+    who did (#5288): scene participation rows are per account and an account can play
+    several characters, so counting the account made all of them witnesses.
     """
-    from world.roster.models import RosterEntry  # noqa: PLC0415
     from world.scenes.models import Interaction, Persona  # noqa: PLC0415
 
-    interacted = list(
+    return list(
         Persona.objects.filter(pk__in=Interaction.objects.filter(scene=scene).values("persona_id"))
     )
-    covered_sheet_ids = {p.character_sheet_id for p in interacted}
-
-    # #981: list each silent participant under their ACTIVE face (the persona
-    # they're presenting), never their primary — surfacing a primary for someone
-    # present as an ESTABLISHED alt would out the alt↔primary link.
-    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
-
-    silent: list[Persona] = []
-    for participation in scene.participations.select_related("account"):
-        for entry in RosterEntry.objects.for_account(participation.account):
-            sheet = entry.character_sheet
-            if sheet.pk in covered_sheet_ids:
-                continue
-            silent.append(active_persona_for_sheet(sheet))
-            covered_sheet_ids.add(sheet.pk)
-    return interacted + silent
 
 
 def known_deed_ids(persona: Persona) -> QuerySet:

@@ -143,21 +143,17 @@ class SceneViewSet(viewsets.ModelViewSet):
         idempotent behavior telnet has always had for "already active."
         """
         from actions.definitions.scenes import StartSceneAction  # noqa: PLC0415
-        from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
         from world.magic.exceptions import ProtagonismLockedError  # noqa: PLC0415
+        from world.roster.services.selection import selected_character  # noqa: PLC0415
 
-        active_sheet = CharacterSheet.objects.filter(
-            roster_entry__tenures__player_data__account=self.request.user,
-            roster_entry__tenures__end_date__isnull=True,
-        ).first()
-        if active_sheet is None:
+        actor = selected_character(self.request.user)
+        if actor is None:
             raise serializers.ValidationError(
                 {"detail": "You must be playing a character to start a scene."},
             )
-        if active_sheet.is_protagonism_locked:
+        if actor.sheet_data.is_protagonism_locked:
             raise ProtagonismLockedError
 
-        actor = active_sheet.character
         location = serializer.validated_data.get("location")
         if location is not None and actor.db_location_id != location.pk:
             raise serializers.ValidationError(
@@ -295,20 +291,16 @@ class SceneViewSet(viewsets.ModelViewSet):
         telnet and web converge on the same ``action.run()`` seam.
         """
         from actions.definitions.rounds import SetRoundModeAction  # noqa: PLC0415
-        from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
+        from world.roster.services.selection import selected_character  # noqa: PLC0415
 
         scene = self.get_object()
         serializer = SetRoundModeRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        active_sheet = CharacterSheet.objects.filter(
-            roster_entry__tenures__player_data__account=request.user,
-            roster_entry__tenures__end_date__isnull=True,
-        ).first()
-        if active_sheet is None:
+        actor = selected_character(request.user)
+        if actor is None:
             return Response({"detail": "No active character."}, status=status.HTTP_400_BAD_REQUEST)
 
-        actor = active_sheet.character
         result = SetRoundModeAction().run(actor=actor, **serializer.validated_data)
         if not result.success:
             return Response({"detail": result.message}, status=status.HTTP_400_BAD_REQUEST)
@@ -349,20 +341,16 @@ class SceneViewSet(viewsets.ModelViewSet):
         still be standing in the scene's room (see the action's docstring).
         """
         from actions.definitions.scenes import TruncatePrecaptureAction  # noqa: PLC0415
-        from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
+        from world.roster.services.selection import selected_character  # noqa: PLC0415
 
         scene = self.get_object()
         serializer = TruncatePrecaptureRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        active_sheet = CharacterSheet.objects.filter(
-            roster_entry__tenures__player_data__account=request.user,
-            roster_entry__tenures__end_date__isnull=True,
-        ).first()
-        if active_sheet is None:
+        actor = selected_character(request.user)
+        if actor is None:
             return Response({"detail": "No active character."}, status=status.HTTP_400_BAD_REQUEST)
 
-        actor = active_sheet.character
         result = TruncatePrecaptureAction().run(
             actor=actor,
             scene_id=scene.pk,
@@ -1290,7 +1278,8 @@ def _resolve_request_viewer_persona(request: Request) -> Persona | None:
     * Explicit ``viewer_persona`` query pk → must resolve to a Persona
       whose character is currently tenured by the requesting account,
       else 400/403.
-    * No query pk → first such persona alphabetically, else ``None``.
+    * No query pk → the face the selected character is presenting now, else ``None`` (#5288:
+      never the alphabetically first persona of every character the account plays).
     """
     if not request.user.is_authenticated:
         return None
@@ -1312,7 +1301,13 @@ def _resolve_request_viewer_persona(request: Request) -> Persona | None:
             return own_persona_qs.get(pk=viewer_pk)
         except Persona.DoesNotExist as exc:
             raise _ForbiddenViewerPersona from exc
-    return own_persona_qs.order_by("name").first()
+    from world.roster.services.selection import selected_character  # noqa: PLC0415
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+    character = selected_character(request.user)
+    if character is None:
+        return None
+    return active_persona_for_sheet(character.sheet_data)
 
 
 class SceneSummaryRevisionViewSet(viewsets.ModelViewSet):

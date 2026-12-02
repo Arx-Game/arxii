@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 from django.core.exceptions import ObjectDoesNotExist
 
 if TYPE_CHECKING:
+    from world.character_sheets.models import CharacterSheet
     from world.scenes.models import Persona, Scene
 
 
@@ -58,3 +59,53 @@ class ScenePersonaHandler:
                     continue
                 personas.append(persona)
         return personas
+
+    def took_part_sheets(self) -> list[CharacterSheet]:
+        """The characters who took part in this scene (#5288).
+
+        A character took part once she posed: ``world.scenes.participation.entered_sheet_ids``
+        reads that off the scene's log, so a character on a participating account who never
+        posed is not counted (a scene's participation rows are per account, and an account
+        can play several characters). An ephemeral scene keeps no log, so the characters
+        standing in its room are the only evidence there is.
+        """
+        from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
+        from world.scenes.participation import entered_sheet_ids, keeps_a_log  # noqa: PLC0415
+
+        if not keeps_a_log(self.scene):
+            return self._played_sheets_in_room()
+        return list(CharacterSheet.objects.filter(pk__in=entered_sheet_ids(self.scene)))
+
+    def took_part_personas(self) -> list[Persona]:
+        """The active persona of every character who took part in this scene (#5288).
+
+        What ``at <name>`` may name: a character who has not posed is not addressable yet
+        (``world.scenes.participation``), and one who merely shares an account with a poser
+        is not in the scene at all.
+        """
+        from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+        personas: list[Persona] = []
+        for sheet in self.took_part_sheets():
+            try:
+                personas.append(active_persona_for_sheet(sheet))
+            except ObjectDoesNotExist:
+                continue
+        return personas
+
+    def _played_sheets_in_room(self) -> list[CharacterSheet]:
+        """The sheets of the characters in the scene's room that someone plays right now."""
+        from world.roster.services.npc_lending import current_player_of  # noqa: PLC0415
+
+        room = self.scene.room
+        if room is None:
+            return []
+        sheets: list[CharacterSheet] = []
+        for occupant in room.contents:
+            try:
+                sheet = occupant.sheet_data
+            except (AttributeError, ObjectDoesNotExist):
+                continue
+            if sheet is not None and current_player_of(sheet) is not None:
+                sheets.append(sheet)
+        return sheets

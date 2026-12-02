@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from actions.constants import ActionBackend
 from commands.combat import CmdDeclareTechnique
@@ -21,7 +21,7 @@ from world.magic.factories import CharacterResonanceFactory, ThreadFactory
 from world.magic.models.techniques import ConditionTargetKind
 from world.magic.types.pull import CastPullDeclaration
 from world.roster.factories import RosterTenureFactory
-from world.scenes.factories import SceneFactory
+from world.scenes.factories import InteractionFactory, SceneFactory
 from world.scenes.models import Scene
 
 _DERIVE = "world.magic.services.targeting.derive_target_relationship"
@@ -385,6 +385,9 @@ class CmdDeclareTechniqueTargetResolverTests(TestCase):
             room=self.room,
             participants=[self.caller_account, self.target_account],
         )
+        # A character is in the scene once she has posed in it (#5288).
+        InteractionFactory(persona=self.caller_sheet.primary_persona, scene=self.scene)
+        InteractionFactory(persona=self.target_persona, scene=self.scene)
         if hasattr(self.room, "_active_scene_cache"):
             del self.room._active_scene_cache
 
@@ -402,6 +405,33 @@ class CmdDeclareTechniqueTargetResolverTests(TestCase):
         cmd._parse_args()
         persona_id = cmd._resolve_target_persona_id()
         self.assertEqual(persona_id, self.target_persona.pk)
+
+    @tag("regression")
+    def test_resolve_target_ignores_unposed_character_on_a_participating_account(self) -> None:
+        """Regression for #5288. A second character on a participating account, who never
+        posed in the scene, was targetable by name because the lookup walked the account's
+        characters. Only a character who posed in the scene can be named."""
+        other_char = ObjectDBFactory(
+            db_key="Dana",
+            db_typeclass_path="typeclasses.characters.Character",
+            location=self.room,
+        )
+        other_sheet = CharacterSheetFactory(character=other_char)
+        RosterTenureFactory(
+            player_data=self.target_account.player_data,
+            roster_entry__character_sheet=other_sheet,
+        )
+        dana = other_sheet.primary_persona
+        dana.name = "Dana"
+        dana.save()
+
+        cmd = self._make_cmd("Firebolt at Dana")
+        cmd._parse_args()
+        with self.assertRaises(CommandError):
+            cmd._resolve_target_persona_id()
+
+        InteractionFactory(persona=dana, scene=self.scene)
+        self.assertEqual(cmd._resolve_target_persona_id(), dana.pk)
 
     def test_resolve_target_requires_active_scene(self) -> None:
         """No active scene at the caller's location raises CommandError."""

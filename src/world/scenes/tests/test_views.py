@@ -14,6 +14,7 @@ from evennia_extensions.factories import (
 from world.character_sheets.factories import CharacterSheetFactory
 from world.magic.factories import DramaticMomentTagFactory
 from world.roster.factories import PlayerDataFactory, RosterEntryFactory, RosterTenureFactory
+from world.roster.services.selection import set_selected_entry
 from world.scenes.constants import (
     RoundStatus,
     ScenePrivacyMode,
@@ -84,6 +85,7 @@ class SceneViewSetTestCase(APITestCase):
         )
         roster_entry = RosterEntryFactory(character_sheet=sheet)
         RosterTenureFactory(player_data=player_data, roster_entry=roster_entry)
+        set_selected_entry(player_data, roster_entry)
         return char
 
     @suppress_permission_errors
@@ -175,6 +177,23 @@ class SceneViewSetTestCase(APITestCase):
         url = reverse("scene-list")
         response = self.client.post(url, {"location_id": room.id}, format="json")
         assert response.status_code == status.HTTP_201_CREATED
+
+    @tag("regression")
+    @suppress_permission_errors
+    def test_scene_creation_acts_as_the_selected_character(self):
+        """Regression for #5288. Starting a scene took ``.first()`` of the characters the
+        account plays, so a player whose selected character stood in another room than her
+        first one was told she was not in the room. The selected character acts."""
+        elsewhere = ObjectDBFactory(db_key="far", db_typeclass_path="typeclasses.rooms.Room")
+        here = ObjectDBFactory(db_key="near", db_typeclass_path="typeclasses.rooms.Room")
+        self._give_account_a_room_and_character(elsewhere)
+        selected = self._give_account_a_room_and_character(here)
+
+        response = self.client.post(reverse("scene-list"), {"location_id": here.id}, format="json")
+
+        assert response.status_code == status.HTTP_201_CREATED, response.data
+        assert Scene.objects.get(pk=response.data["id"]).room == here
+        assert selected.location == here
 
     @suppress_permission_errors
     def test_scene_creation_without_active_character_400s(self):
@@ -367,6 +386,7 @@ def _setup_owner_with_character(account):
     player_data, _ = PlayerDataFactory._meta.model.objects.get_or_create(account=account)
     roster_entry = RosterEntryFactory(character_sheet=sheet)
     RosterTenureFactory(player_data=player_data, roster_entry=roster_entry)
+    set_selected_entry(player_data, roster_entry)
     return char, room
 
 
@@ -433,6 +453,29 @@ class SetRoundModeViewTestCase(APITestCase):
         assert response.status_code == status.HTTP_200_OK
         rnd.refresh_from_db()
         assert rnd.mode == SceneRoundMode.POSE_ORDER
+
+    @tag("regression")
+    def test_acts_as_the_selected_character_not_the_first_on_the_account(self):
+        """Regression for #5288. The action ran as ``.first()`` of the characters the account
+        plays, which stood outside the scene's room; the selected character is the actor."""
+        account = AccountFactory()
+        self.client.force_authenticate(user=account)
+        _setup_owner_with_character(account)  # a first character, in another room
+        _char, room = _setup_owner_with_character(account)  # the selected one
+        scene = SceneFactory(room=room, is_active=True)
+        SceneOwnerParticipationFactory(scene=scene, account=account)
+        SceneRoundFactory(
+            room=RoomProfileFactory(objectdb=room),
+            scene=scene,
+            status=RoundStatus.DECLARING,
+            round_number=1,
+            mode=SceneRoundMode.POSE_ORDER,
+        )
+
+        url = reverse("scene-set-round-mode", kwargs={"pk": scene.pk})
+        response = self.client.post(url, {"mode": "strict"}, format="json")
+
+        assert response.status_code == status.HTTP_200_OK, response.data
 
     def test_no_active_character_returns_400(self):
         """Account with no active roster tenure → 400 'No active character.'"""

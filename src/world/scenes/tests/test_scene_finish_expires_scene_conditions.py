@@ -1,5 +1,6 @@
 """Tests for scene-scoped condition expiry on scene finish (#2514)."""
 
+from django.test import tag
 from evennia.utils.test_resources import EvenniaTestCase
 
 
@@ -98,15 +99,17 @@ class FinishSceneExpiresSceneConditionsTests(EvenniaTestCase):
             ConditionTemplateFactory,
         )
         from world.conditions.models import ConditionInstance
-        from world.scenes.factories import SceneFactory
+        from world.scenes.factories import InteractionFactory, SceneFactory
         from world.scenes.models import SceneParticipation
         from world.scenes.scene_admin_services import finish_scene_full
 
         scene = SceneFactory()
-        char_a, account_a, _sheet_a = _create_pc_with_sheet("Alice")
-        char_b, account_b, _sheet_b = _create_pc_with_sheet("Bob")
+        char_a, account_a, sheet_a = _create_pc_with_sheet("Alice")
+        char_b, account_b, sheet_b = _create_pc_with_sheet("Bob")
         SceneParticipation.objects.create(scene=scene, account=account_a)
         SceneParticipation.objects.create(scene=scene, account=account_b)
+        InteractionFactory(persona=sheet_a.primary_persona, scene=scene)
+        InteractionFactory(persona=sheet_b.primary_persona, scene=scene)
 
         scene_tmpl = ConditionTemplateFactory(
             name="Flustered", default_duration_type=DurationType.SCENE
@@ -135,13 +138,14 @@ class FinishSceneExpiresSceneConditionsTests(EvenniaTestCase):
             ConditionTemplateFactory,
         )
         from world.conditions.models import ConditionInstance
-        from world.scenes.factories import SceneFactory
+        from world.scenes.factories import InteractionFactory, SceneFactory
         from world.scenes.models import SceneParticipation
         from world.scenes.scene_admin_services import finish_scene_full
 
         scene = SceneFactory()
-        char, account, _sheet = _create_pc_with_sheet("Carol")
+        char, account, sheet = _create_pc_with_sheet("Carol")
         SceneParticipation.objects.create(scene=scene, account=account)
+        InteractionFactory(persona=sheet.primary_persona, scene=scene)
         tmpl = ConditionTemplateFactory(name="Irritated", default_duration_type=DurationType.SCENE)
         ConditionInstanceFactory(target=char, condition=tmpl, rounds_remaining=None)
 
@@ -173,3 +177,43 @@ class FinishSceneExpiresSceneConditionsTests(EvenniaTestCase):
         finish_scene_full(scene)
 
         self.assertTrue(ConditionInstance.objects.filter(pk=inst.pk).exists())
+
+
+class FinishSceneCountsOnlyThoseWhoPosedTests(EvenniaTestCase):
+    @tag("regression")
+    def test_finish_scene_full_spares_an_unposed_second_character_on_the_account(self):
+        """Regression for #5288. Scene participation is per account, so scene end treated
+        every character the account plays as present. Only the character who posed has her
+        scene-scoped conditions cleared; her account-mate who never posed keeps hers."""
+        from evennia_extensions.factories import CharacterFactory
+        from world.character_sheets.factories import CharacterSheetFactory
+        from world.conditions.constants import DurationType
+        from world.conditions.factories import (
+            ConditionInstanceFactory,
+            ConditionTemplateFactory,
+        )
+        from world.conditions.models import ConditionInstance
+        from world.roster.factories import RosterEntryFactory, RosterTenureFactory
+        from world.scenes.factories import InteractionFactory, SceneFactory
+        from world.scenes.models import SceneParticipation
+        from world.scenes.scene_admin_services import finish_scene_full
+
+        scene = SceneFactory()
+        poser, account, poser_sheet = _create_pc_with_sheet("Erin")
+        other = CharacterFactory(db_key="Erin's other")
+        other_sheet = CharacterSheetFactory(character=other)
+        RosterTenureFactory(
+            player_data=account.player_data,
+            roster_entry=RosterEntryFactory(character_sheet=other_sheet),
+            end_date=None,
+        )
+        SceneParticipation.objects.create(scene=scene, account=account)
+        InteractionFactory(persona=poser_sheet.primary_persona, scene=scene)
+        tmpl = ConditionTemplateFactory(name="Giddy", default_duration_type=DurationType.SCENE)
+        posed_inst = ConditionInstanceFactory(target=poser, condition=tmpl, rounds_remaining=None)
+        other_inst = ConditionInstanceFactory(target=other, condition=tmpl, rounds_remaining=None)
+
+        finish_scene_full(scene)
+
+        self.assertFalse(ConditionInstance.objects.filter(pk=posed_inst.pk).exists())
+        self.assertTrue(ConditionInstance.objects.filter(pk=other_inst.pk).exists())

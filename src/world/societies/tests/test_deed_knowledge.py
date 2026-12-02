@@ -1,6 +1,6 @@
 """Per-persona deed knowledge: vectors, union gate, echo (#902)."""
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from evennia_extensions.factories import AccountFactory, CharacterFactory
 from world.roster.factories import PlayerDataFactory, RosterEntryFactory, RosterTenureFactory
@@ -61,12 +61,20 @@ class GrantDeedKnowledgeTests(TestCase):
         row = PersonaDeedKnowledge.objects.get(persona=self.witness, deed=self.deed)
         assert row.source == DeedKnowledgeSource.WITNESSED  # first vector wins
 
-    def test_scene_witnesses_include_interactors_and_silent_participants(self) -> None:
+    @tag("regression")
+    def test_scene_witnesses_are_only_the_characters_who_posed(self) -> None:
+        """Regression for #5288. Scene participation is per account, so every character an
+        account plays became a witness. Only a persona that wrote in the scene is one: a
+        silent participant, and a second character on a poser's account, are not."""
         InteractionFactory(persona=self.witness, scene=self.scene)
         silent = make_participant(self.scene)
+        poser_data = self.witness.character_sheet.roster_entry.current_tenure.player_data
+        account_mate = RosterEntryFactory(character_sheet__character=CharacterFactory())
+        RosterTenureFactory(player_data=poser_data, roster_entry=account_mate)
         witnesses = scene_witness_personas(self.scene)
         assert self.witness in witnesses
-        assert silent in witnesses
+        assert silent not in witnesses
+        assert account_mate.character_sheet.primary_persona not in witnesses
 
 
 class KnownDeedIdsTests(TestCase):
