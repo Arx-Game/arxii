@@ -275,10 +275,12 @@ from world.stories.types import (
 )
 
 if TYPE_CHECKING:
+    from django.contrib.auth.models import AbstractBaseUser, AnonymousUser
+
     from world.gm.models import GMProfile
 
 
-def _acting_sheet_ids(user: AccountDB) -> list[int]:
+def _acting_sheet_ids(user: "AbstractBaseUser | AnonymousUser") -> list[int]:
     """The sheet id of the character ``user`` is acting as, or an empty list (#5288).
 
     A list page shows the selected character's rows. The character is found through the

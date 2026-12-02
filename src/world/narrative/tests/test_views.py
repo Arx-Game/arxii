@@ -18,10 +18,10 @@ from world.stories.tests.played_by import play_as
 MY_MESSAGES_URL = reverse("narrative-my-messages")
 
 
-def _sheet_for_account(account):
+def _sheet_for_account(account, *, select=True):
     """A sheet the account plays through a current tenure, with nobody logged in as it."""
     sheet = CharacterSheetFactory(character=CharacterFactory())
-    play_as(account, sheet)
+    play_as(account, sheet, select=select)
     return sheet
 
 
@@ -60,21 +60,20 @@ class MyNarrativeMessagesListTest(APITestCase):
         assert response.data["results"][0]["id"] == my_delivery.pk
 
     @tag("regression")
-    def test_lists_deliveries_of_every_character_the_account_plays(self):
-        """Regression for #5288. Deliveries are found through the roster tenure, so a
-        character nobody is logged in as keeps its messages."""
+    def test_lists_the_selected_characters_deliveries_only(self):
+        """Regression for #5288. Deliveries are found through the selected character, so a
+        character nobody is logged in as keeps its messages and the account's other
+        character's messages stay out."""
         user = AccountFactory()
-        first = _sheet_for_account(user)
-        second = _sheet_for_account(user)
-        assert first.character.db_account is None
-        deliveries = [
-            NarrativeMessageDeliveryFactory(recipient_character_sheet=sheet)
-            for sheet in (first, second)
-        ]
+        selected = _sheet_for_account(user)
+        other = _sheet_for_account(user, select=False)
+        assert selected.character.db_account is None
+        delivery = NarrativeMessageDeliveryFactory(recipient_character_sheet=selected)
+        NarrativeMessageDeliveryFactory(recipient_character_sheet=other)
         self.client.force_authenticate(user=user)
         response = self.client.get(MY_MESSAGES_URL)
         assert response.status_code == status.HTTP_200_OK
-        assert {row["id"] for row in response.data["results"]} == {d.pk for d in deliveries}
+        assert [row["id"] for row in response.data["results"]] == [delivery.pk]
 
     def test_excludes_ooc_note_from_player_payload(self):
         user = AccountFactory()
