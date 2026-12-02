@@ -1306,7 +1306,8 @@ under Combat Seams).
   `description`. One limit per kind per perk. `clean()` refuses a reduction on a frequency kind
   and a frequency other than 10 on `EXPOSURE`/`COST`, so no authored number is ignored.
 - **`ThreadPerkConfig`** (singleton pk=1) is the former `VowFocusPickConfig`. Only
-  `refund_ap_cost` (default 3, at least 1) remains: the action points a refund takes (#4940).
+  `refund_ap_cost` (default 3; 0 makes a refund free) remains: the action points a refund
+  takes (#4940).
   `budget_per_level` was removed on purpose, because a budget per vow level has no meaning under
   perk points. Lazy-created by `perks.thread_perk_config()`.
 - **`CharacterVowFocusPick`** (play state) is removed. A held pick is now a `ThreadPerkHolding`

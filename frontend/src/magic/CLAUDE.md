@@ -624,7 +624,9 @@ has no rows), XP-lock level, and a link to the detail page.
 
 Panel in `ThreadDetailPage` for spending resonance to imbue a thread. Calls `useImbueThread`.
 When the result has `new_perks_open` it prints "New perks are open on this thread." as its own line
-(the sentence is taken out of the message so it shows once).
+(the sentence is taken out of the message so it shows once). The message itself names the perk
+points the climb earned ("10 perk points earned."). `useImbueThread` and `useRetuneThread`
+refresh the perk lists, because an imbue earns points and a retune can make a perk inactive.
 With more than one held resonance (`held` prop) it shows a "Spend" pill per resonance with
 its balance, starting on the thread's leading resonance; the amount stepper stops at the
 picked resonance's balance and the pick goes out as `resonanceId`. Every held resonance is

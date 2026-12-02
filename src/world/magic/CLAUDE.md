@@ -720,8 +720,12 @@ gate on which perks open at which thread depth.
   chip line yet. The list also carries `refund_ap_cost` (from `thread_perk_config`), each held
   perk's `display_name` and `display_description`, and each offered perk's `blocked_reason`
   (empty unless her Motif lacks the perk's facet or the thread is not her primary vow, then the
-  `user_message` of the exception `buy_thread_perk` raises for it). The web imbue response
-  carries `new_perks_open` beside `result`.
+  `user_message` of the exception `buy_thread_perk` raises for it). An offered upgrade's
+  `requires_name` is her own name for the required perk when she holds it. The web imbue
+  response carries `new_perks_open` beside `result`, and the imbue message gets its perk
+  sentences from one helper, `perk_lines_after_imbue` ("10 perk points earned. New perks are
+  open on this thread."). `ThreadPerkConfig.refund_ap_cost` may be 0, which makes a refund
+  free.
 - **Creation can hold a perk too (#4099).** `ThreadPerk.creation_point_cost` (nullable; blank =
   not offered in creation) is a separate authored decision from `min_thread_level`: creation
   weaves the TECHNIQUE thread no higher than `CREATION_PERSONALIZATION_MAX_LEVEL` (10) via

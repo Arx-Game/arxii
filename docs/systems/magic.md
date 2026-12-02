@@ -1906,7 +1906,8 @@ and `VowStatScaling` stayed valid; natural key is `name`; credited content; disc
 | Requirement rows | `AbstractUnlockRequirement` has a fifth target, `thread_perk`, so every requirement kind can gate a perk (see `docs/systems/progression.md`). A perk with an unmet requirement is hidden from the player. |
 
 `ThreadPerkLimit` (natural key `(perk, kind)`, one per kind) and `ThreadPerkConfig` (singleton,
-pk=1, `refund_ap_cost`, at least 1, lazily created by `thread_perk_config()`) are the renamed
+pk=1, `refund_ap_cost`, where 0 makes a refund free, lazily created by `thread_perk_config()`)
+are the renamed
 `VowFocusPickLimit` and `VowFocusPickConfig`. `VowSituationalPerk.covenant_role` is nullable:
 a row with no role belongs to its `focus_pick` alone, fires for that perk's holder and scales
 by the level of the thread that holds the perk.
@@ -1959,7 +1960,8 @@ the cast functions and `sync_thread_perks`.
 | `held_perks(thread)`, `active_perk_holdings(thread)`, `perk_is_active(holding)` | Held rows, the active ones, and one row's state. |
 | `active_perk_levels_by_sheet(sheet_ids)`, `active_perk_ids_by_sheet(sheet_ids)` | The batch forms for readers that ask about many characters (vow rows, the situational engine), in constant queries. |
 | `display_text(holding)`, `display_texts(holdings)` | The name and description shown for a holding: her own, else the text she wrote for the perk it requires (an upgrade), else staff's. |
-| `perk_is_offered(thread, perk)`, `new_perks_open(thread, old_level)` | Whether the owner may know the perk exists, and whether a level change opened a perk (reads the open list, so the imbue message is "New perks are open on this thread."). |
+| `perk_is_offered(thread, perk)`, `new_perks_open(thread, old_level)` | Whether the owner may know the perk exists, and whether a level change opened a perk (reads the open list). |
+| `perk_lines_after_imbue(thread, old_level) -> tuple[bool, str]` | What an imbue result says about perks: whether perks opened, and the text to add, for example "10 perk points earned. New perks are open on this thread." The points are the earned total at the new level minus the earned total at `old_level`. `ImbueAction` and the imbuing rite in `PerformRitualAction` both add this one text. |
 | `thread_perk_listing(thread) -> ThreadPerkListing`, `held_perks_for_sheet(sheet) -> list[ThreadHeldPerks]` | What the API and telnet screens read, in a constant number of queries for any catalog. |
 
 `services/perk_effects.py` `perk_effect_lines(perk_ids) -> dict[int, list[str]]` writes the
@@ -2008,8 +2010,10 @@ account's puppet; a refusal is a 400 carrying the error's own line as `detail`):
 
 A refused action is a 400 with the error's own line as `detail`. A request with no acting
 character is a 400 "No active character." Imbuing and the imbuing rite report a level that
-opened a perk: the `ImbueAction` message appends "New perks are open on this thread." and the
-web imbue response carries `new_perks_open`.
+opened a perk: the `ImbueAction` message appends the text of `perk_lines_after_imbue` ("10 perk
+points earned. New perks are open on this thread.") and the web imbue response carries
+`new_perks_open`. An upgrade's `requires_name` is the name the owned row shows for the required
+perk when she holds it, and the staff name when she does not.
 
 **Telnet** (`commands/threads.py`, `CmdThreads`): `threads perks <thread>` prints the points,
 the held perks and the open perks; `threads perk buy <thread> = <perk>[/<name>]`,
