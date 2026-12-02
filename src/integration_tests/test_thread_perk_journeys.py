@@ -18,16 +18,20 @@ These journeys run on the Postgres tier, so CI runs them.
 from __future__ import annotations
 
 from integration_tests.harness import JourneyCase
-from world.character_sheets.factories import CharacterSheetFactory
+from world.action_points.models import ActionPointConfig, ActionPointPool
 from world.checks.constants import ModifierLane
 from world.checks.modifier_models import ModifierLevelBaseline
+from world.classes.factories import CharacterClassFactory
+from world.classes.services import set_primary_class_level
 from world.magic.factories import (
+    CharacterAuraFactory,
     CharacterResonanceFactory,
     ImbuingRitualFactory,
     ResonanceFactory,
     ThreadFactory,
     ThreadPerkFactory,
 )
+from world.magic.models import ThreadLevelUnlock
 from world.magic.models.perks import ThreadPerkConfig, ThreadPerkHolding
 from world.scenes.factories import SceneFactory
 from world.scenes.interaction_services import invalidate_active_scene_cache
@@ -51,6 +55,10 @@ class ThreadPerkJourneyCase(JourneyCase):
         self.room = self.make_room("The Lantern")
         self.ysmay = self.make_player("Ysmay", room=self.room)
         self.sheet = self.ysmay.sheet_data
+        self.pool = ActionPointPool.get_or_create_for_character(self.ysmay)
+        self.pool.current = 5
+        self.pool.maximum = 5
+        self.pool.save()
         self.resonance = ResonanceFactory(name="Warmth")
         self.thread = ThreadFactory(
             owner=self.sheet, resonance=self.resonance, level=22, name="Strand"
@@ -96,6 +104,7 @@ class BuyRenameAndRefundOnTheWebTests(ThreadPerkJourneyCase):
         )
 
         self.assertTrue(bought.success, bought.message)
+        self.assertEqual(bought.message, "Bought <her name>.")
         listed = self.read_list()
         self.assertEqual(listed["points"], {"earned": 12, "spent": 4, "free": 8})
         [owned] = listed["owned"]
@@ -113,6 +122,7 @@ class BuyRenameAndRefundOnTheWebTests(ThreadPerkJourneyCase):
             custom_description="<her second words>",
         ).detail
         self.assertTrue(renamed.success, renamed.message)
+        self.assertEqual(renamed.message, "Saved <her second name>.")
         self.assertEqual(self.read_list()["points"]["free"], 8)
         self.assertEqual(self.holding_of(self.perk_one).custom_name, "<her second name>")
 
@@ -124,6 +134,7 @@ class BuyRenameAndRefundOnTheWebTests(ThreadPerkJourneyCase):
             custom_name="<her third name>",
         ).detail
         self.assertTrue(name_only.success, name_only.message)
+        self.assertEqual(name_only.message, "Saved <her third name>.")
         kept = self.holding_of(self.perk_one)
         self.assertEqual(kept.custom_name, "<her third name>")
         self.assertEqual(kept.custom_description, "<her second words>")
@@ -134,8 +145,8 @@ class BuyRenameAndRefundOnTheWebTests(ThreadPerkJourneyCase):
         after = self.read_list()
         self.assertEqual(after["points"], {"earned": 12, "spent": 0, "free": 12})
         self.assertEqual(after["owned"], [])
-        row = holding = self.holding_of(self.perk_one)
-        self.assertIsNotNone(row.refunded_at)
+        holding = self.holding_of(self.perk_one)
+        self.assertIsNotNone(holding.refunded_at)
         self.assertEqual(holding.custom_name, "<her third name>")
 
     def test_a_perk_another_character_owns_a_thread_for_is_refused_like_a_hidden_one(self) -> None:
@@ -190,6 +201,54 @@ class BuyRenameAndRefundOnTelnetTests(ThreadPerkJourneyCase):
         self.assertFalse(ThreadPerkHolding.objects.filter(thread=self.thread).exists())
 
 
+class RefundCostsActionPointsTests(ThreadPerkJourneyCase):
+    """A refund spends the action points the config names (the case sets 1) and is refused
+    when she has fewer."""
+
+    def pool_now(self) -> int:
+        return ActionPointPool.objects.get(pk=self.pool.pk).current
+
+    def test_a_refund_spends_the_configured_action_points(self) -> None:
+        self.assertTrue(self.buy_on_web(self.perk_one).success)
+        self.assertEqual(self.pool_now(), 5)
+
+        refunded = self.web(
+            self.ysmay, "refund_thread_perk", holding_id=self.holding_of(self.perk_one).pk
+        ).detail
+
+        self.assertTrue(refunded.success, refunded.message)
+        self.assertEqual(self.pool_now(), 4)
+
+    def test_a_refund_with_too_few_action_points_is_refused_in_the_services_words(self) -> None:
+        self.assertTrue(self.buy_on_web(self.perk_one).success)
+        self.pool.current = 0
+        self.pool.save()
+
+        refused = self.web(
+            self.ysmay, "refund_thread_perk", holding_id=self.holding_of(self.perk_one).pk
+        ).detail
+
+        self.assertFalse(refused.success)
+        self.assertEqual(
+            refused.message, "Refunding a perk takes 1 action points. 0 are available."
+        )
+        self.assertIsNone(self.holding_of(self.perk_one).refunded_at)
+        self.assertEqual(self.pool_now(), 0)
+
+    def test_a_refund_costs_nothing_when_the_config_says_zero(self) -> None:
+        ThreadPerkConfig.objects.update_or_create(pk=1, defaults={"refund_ap_cost": 0})
+        self.assertTrue(self.buy_on_web(self.perk_one).success)
+        self.pool.current = 3
+        self.pool.save()
+
+        refunded = self.web(
+            self.ysmay, "refund_thread_perk", holding_id=self.holding_of(self.perk_one).pk
+        ).detail
+
+        self.assertTrue(refunded.success, refunded.message)
+        self.assertEqual(self.pool_now(), 3)
+
+
 class RefundIsRefusedInASceneTests(ThreadPerkJourneyCase):
     """A perk is never refunded while a scene runs in the room."""
 
@@ -236,7 +295,6 @@ class UpgradeNeedsItsRequiredPerkTests(ThreadPerkJourneyCase):
         self.assertEqual(refused.message, "Requires <perk one>.")
 
         self.assertTrue(self.buy_on_web(self.perk_one, custom_name="<her name>").success)
-        self.assertTrue(self.read_list()["available"])
         again = {row["perk_id"]: row for row in self.read_list()["available"]}
         # Once she holds the required perk, the row names it as she named it.
         self.assertEqual(again[self.upgrade.pk]["requires_name"], "<her name>")
@@ -393,40 +451,49 @@ class TheSheetReadsEveryHeldPerkInOneGoTests(ThreadPerkJourneyCase):
 class NewPerksOpenAfterAnImbueTests(JourneyCase):
     """Imbuing a thread from 29 with 2000 points says so when a perk opens at 30.
 
-    The points table gives 40 at level 29 and 50 from level 30 up, so the climb earns 10.
+    Ysmay types ``ritual Rite of Imbuing`` and then ``imbue thread=<id> amount=2000``. The
+    points table gives 40 at level 29 and 50 from level 30 up, so the climb earns 10. The
+    next level from 29 costs (29 - 9) x 100 = 2000 development points.
     """
 
-    def imbue(self, perk_level: int):
-        from actions.definitions.imbue import ImbueAction
-        from world.magic.models import PendingRitualEffect, ThreadLevelUnlock
-
+    def imbue(self, perk_level: int) -> str:
         for level, baseline in ((29, 40), (30, 50)):
             ModifierLevelBaseline.objects.update_or_create(
                 lane=ModifierLane.THREAD_PERK_POINTS, level=level, defaults={"baseline": baseline}
             )
-        sheet = CharacterSheetFactory(_class_level=5)
+        ActionPointConfig.objects.update_or_create(
+            name="Default", defaults={"is_active": True, "weekly_regen": 80}
+        )
+        ImbuingRitualFactory()
+        room = self.make_room("The Loom Room")
+        ysmay = self.make_player("Ysmay", room=room)
+        sheet = ysmay.sheet_data
+        CharacterAuraFactory(character=sheet)
         resonance = ResonanceFactory()
-        CharacterResonanceFactory(character_sheet=sheet, resonance=resonance, balance=9999)
-        PendingRitualEffect.objects.create(character=sheet, ritual=ImbuingRitualFactory())
+        CharacterResonanceFactory(character_sheet=sheet, resonance=resonance, balance=2000)
+        pool = ActionPointPool.get_or_create_for_character(ysmay)
+        pool.current = 500
+        pool.maximum = 500
+        pool.save()
+        set_primary_class_level(ysmay, CharacterClassFactory(), 3)
         thread = ThreadFactory(
-            owner=sheet, resonance=resonance, level=29, developed_points=0, _trait_value=999
+            owner=sheet, resonance=resonance, level=29, developed_points=0, _trait_value=200
         )
         ThreadLevelUnlock.objects.create(thread=thread, unlocked_level=30, xp_spent=0)
         ThreadPerkFactory(value=2, min_thread_level=perk_level)
-        return ImbueAction().run(actor=sheet.character, thread=thread, amount=2000)
+        self.telnet(ysmay, "ritual Rite of Imbuing")
+        told = self.telnet(ysmay, f"imbue thread={thread.pk} amount=2000")
+        thread.refresh_from_db()
+        self.assertEqual(thread.level, 30)
+        return told
 
-    def test_the_result_says_new_perks_are_open_when_the_climb_crosses_a_perk_level(self) -> None:
-        result = self.imbue(perk_level=30)
+    def test_she_is_told_new_perks_are_open_when_the_climb_crosses_a_perk_level(self) -> None:
+        told = self.imbue(perk_level=30)
 
-        self.assertTrue(result.success, result.message)
-        self.assertTrue(result.data["new_perks_open"])
-        self.assertGreaterEqual(result.data["result"].new_level, 30)
-        self.assertIn("10 perk points earned. New perks are open on this thread.", result.message)
+        self.assertIn("10 perk points earned. New perks are open on this thread.", told)
 
-    def test_the_result_is_silent_when_the_perk_opens_further_up(self) -> None:
-        result = self.imbue(perk_level=45)
+    def test_she_is_told_only_the_points_when_the_perk_opens_further_up(self) -> None:
+        told = self.imbue(perk_level=45)
 
-        self.assertTrue(result.success, result.message)
-        self.assertFalse(result.data["new_perks_open"])
-        self.assertIn("10 perk points earned.", result.message)
-        self.assertNotIn("New perks are open", result.message)
+        self.assertIn("10 perk points earned.", told)
+        self.assertNotIn("New perks are open", told)
