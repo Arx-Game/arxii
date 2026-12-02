@@ -80,8 +80,8 @@ def resolve_band_shift(
         )
     label = gm_word(shifted)
     reason = edge_reason if direction else setback_reason
-    marker = "edge" if direction else "setback"
-    return shifted, f" [{marker} -> {label}: {reason}]"
+    marker = "Edge" if direction else "Setback"
+    return shifted, f" [{marker} makes it {label}: {reason}]"
 
 
 def challenge_level_label(points: int) -> str:

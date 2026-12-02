@@ -228,13 +228,13 @@ class CallingAnImpromptuCheck(_TheLongTable):
                 self.ravenna, "gm check Ysmay Tracking=hard edge=an ally braces the ladder"
             )
         self.assertIn("] Ysmay: ", told)
-        self.assertIn(" [edge -> Normal: an ally braces the ladder]", told)
+        self.assertIn(" [Edge makes it Normal: an ally braces the ladder]", told)
         with ROLL_WELL:
             told = self.telnet(
                 self.ravenna, "gm check Ysmay Tracking=hard setback=the footing is treacherous"
             )
         self.assertIn("] Ysmay: ", told)
-        self.assertIn(" [setback -> Daunting: the footing is treacherous]", told)
+        self.assertIn(" [Setback makes it Daunting: the footing is treacherous]", told)
         self.assertIn(
             "Shift with edge or setback, not both.",
             self.telnet(self.ravenna, "gm check Ysmay Tracking=hard edge=help setback=hindrance"),

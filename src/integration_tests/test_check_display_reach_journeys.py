@@ -188,8 +188,8 @@ class TheGmsWordsAreTheChartNames(JourneyCase):
             situation_kind=kind, recommended_difficulty=DifficultyChoice.HARD
         )
         told = self.telnet(self.ravenna, "setsituation find Chase")
-        self.assertIn("-> Tough", told)
-        self.assertNotIn("-> Hard", told)
+        self.assertIn(": Tough.", told)
+        self.assertNotIn(": Hard.", told)
 
     def test_an_edge_note_names_the_shifted_difficulty_by_the_chart(self) -> None:
         """Regression for #5373. The edge note printed the picker's own label for the band."""
@@ -197,7 +197,7 @@ class TheGmsWordsAreTheChartNames(JourneyCase):
             told = self.telnet(
                 self.ravenna, "gm check Ysmay Tracking=daunting edge=a rope is rigged"
             )
-        self.assertIn(" [edge -> Tough: a rope is rigged]", told)
+        self.assertIn(" [Edge makes it Tough: a rope is rigged]", told)
 
 
 # The line of Kell's failed <Nerve> roll: the check, its word and gap, who rolled and the result.

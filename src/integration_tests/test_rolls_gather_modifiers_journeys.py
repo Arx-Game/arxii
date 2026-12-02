@@ -249,7 +249,7 @@ class AGmCheckCountsHerGear(_TheOldQuarry):
         (roll,) = rolls
         self.assertEqual(roll.total_points, GEARED)
         line = result_text(roll, who="Ysmay")
-        self.assertIn(f"{line} [edge -> Trivial: a rope is already rigged]", told)
+        self.assertIn(f"{line} [Edge makes it Trivial: a rope is already rigged]", told)
 
 
 class AChallengeCountsHerGear(_TheOldQuarry):
