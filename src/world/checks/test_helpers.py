@@ -44,6 +44,19 @@ def make_check_double_recordable(check_result: MagicMock) -> None:
     check_result.breakdown = None
 
 
+def recordable_check_double(**attributes: object) -> MagicMock:
+    """A ``MagicMock`` check result with ``attributes`` that a stored roll can hold.
+
+    ``make_check_double_recordable`` applied to a new double, for a patched roll that hands
+    back a result inline.
+    """
+    from unittest.mock import MagicMock
+
+    check_result = MagicMock(**attributes)
+    make_check_double_recordable(check_result)
+    return check_result
+
+
 def make_check_result(
     success_level: int,
     *,
