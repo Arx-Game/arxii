@@ -1065,7 +1065,15 @@ follow each level's and outcome's `weight`, and prints each `percent` the payloa
 percentage worked out from the weights. The roller's own wheel offers no skip when a level can kill;
 every other viewer can skip it. With "Other people's rolls" switched off, the scene page's feed and
 the wheel window both leave out a roll made under a face the viewer does not play. A roll's toast
-waits for the wheel to land (`toastAfterWheel`, `frontend/src/checks/`). The action panel shows a
+waits for the wheel to land (`toastAfterWheel`, `frontend/src/checks/`). A wheel's frame comes on
+the websocket and a REST response on HTTP, and either can arrive first, so each wheel carries a
+`roll_id` and `interaction_id`, and `WheelHeaderMiddleware` (`web/wheel_header.py`) lists the wheels a
+request sent to its own account in an `X-Wheels` response header. `apiFetch` records them as
+expected wheels (`frontend/src/checks/wheelExpectation.ts`, the roulette slice), and `wheelHold.ts`
+holds every surface that names a result until each expected wheel has arrived and landed; a wheel
+whose frame never comes is dropped after `EXPECTED_WHEEL_GIVE_UP_MS`. A check line is held only by
+the wheel of its own feed row. The mission lines the server tags `roll_result` wait the same way.
+The action panel shows a
 check card before any action that rolls, and rolls on the click after it; a social action's card
 (no difficulty) sits above the target list; a standoff press shows its card with a Roll button and
 the terms confirm step shows its card.

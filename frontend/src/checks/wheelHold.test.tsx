@@ -2,7 +2,13 @@ import { act, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { store } from '@/store/store';
-import { dismissRoulette, enqueueRoulette, setRouletteLanded } from '@/store/rouletteSlice';
+import {
+  dismissRoulette,
+  enqueueRoulette,
+  expectWheels,
+  giveUpExpecting,
+  setRouletteLanded,
+} from '@/store/rouletteSlice';
 import { CheckLine } from './CheckLine';
 import type { CheckLineData, CheckWheelPayload } from './types';
 
@@ -147,5 +153,43 @@ describe('a roll held until its wheel lands', () => {
 
     renderLine(makeLine({ outcome_id: 2 }), 50);
     expect(screen.queryByText('<Good>')).toBeNull();
+  });
+});
+
+describe('a wheel a response listed before its frame arrived (#5373)', () => {
+  afterEach(() => {
+    act(() => {
+      store.dispatch(giveUpExpecting(store.getState().roulette.expected.map((w) => w.rollId)));
+      while (store.getState().roulette.current) store.dispatch(dismissRoulette());
+    });
+  });
+
+  // Regression for #5373.
+  it('holds the line on the row it decides and no other line', () => {
+    act(() => {
+      store.dispatch(expectWheels([{ rollId: 'r1', interactionId: 50 }]));
+    });
+
+    const other = renderLine(makeLine({ outcome_id: 1 }), 49);
+    expect(screen.getByText('<Good>')).toBeInTheDocument();
+    other.unmount();
+
+    renderLine(makeLine({ outcome_id: 2 }), 50);
+    expect(screen.queryByText('<Good>')).toBeNull();
+  });
+
+  it('shows the line once the wheel has arrived and landed', () => {
+    act(() => {
+      store.dispatch(expectWheels([{ rollId: 'r1', interactionId: 50 }]));
+    });
+    renderLine(makeLine(), 50);
+    expect(screen.queryByText('<Good>')).toBeNull();
+
+    act(() => {
+      store.dispatch(enqueueRoulette(makeWheel({ roll_id: 'r1', interaction_id: 50 })));
+      store.dispatch(setRouletteLanded(true));
+    });
+
+    expect(screen.getByText('<Good>')).toBeInTheDocument();
   });
 });

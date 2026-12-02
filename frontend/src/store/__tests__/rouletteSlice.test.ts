@@ -1,5 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { rouletteSlice, enqueueRoulette, dismissRoulette, requestSkip } from '../rouletteSlice';
+import {
+  rouletteSlice,
+  enqueueRoulette,
+  dismissRoulette,
+  requestSkip,
+  expectWheels,
+  giveUpExpecting,
+} from '../rouletteSlice';
 import type { RoulettePayload } from '@/checks/types';
 
 const reducer = rouletteSlice.reducer;
@@ -111,6 +118,37 @@ describe('rouletteSlice', () => {
       const skipped = reducer(state, requestSkip());
 
       expect(skipped.skipRequested).toBe(true);
+    });
+  });
+
+  describe('wheels a response listed (#5373)', () => {
+    it('waits for a listed wheel until its frame arrives', () => {
+      const listed = reducer(undefined, expectWheels([{ rollId: 'r1', interactionId: 4 }]));
+      expect(listed.expected).toEqual([{ rollId: 'r1', interactionId: 4 }]);
+
+      const arrived = reducer(listed, enqueueRoulette({ ...createPayload(), roll_id: 'r1' }));
+      expect(arrived.expected).toEqual([]);
+    });
+
+    it('does not wait for a wheel whose frame already arrived', () => {
+      const arrived = reducer(undefined, enqueueRoulette({ ...createPayload(), roll_id: 'r1' }));
+
+      const listed = reducer(arrived, expectWheels([{ rollId: 'r1', interactionId: null }]));
+
+      expect(listed.expected).toEqual([]);
+    });
+
+    it('lists a wheel once however many responses name it', () => {
+      const wheel = { rollId: 'r1', interactionId: null };
+      const once = reducer(undefined, expectWheels([wheel]));
+
+      expect(reducer(once, expectWheels([wheel])).expected).toHaveLength(1);
+    });
+
+    it('stops waiting for a wheel it gives up on', () => {
+      const listed = reducer(undefined, expectWheels([{ rollId: 'r1', interactionId: null }]));
+
+      expect(reducer(listed, giveUpExpecting(['r1'])).expected).toEqual([]);
     });
   });
 });

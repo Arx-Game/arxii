@@ -5,28 +5,50 @@ import type { CheckLineData, CheckWheelPayload } from './types';
 /** How long a narrator row counts as the fresh result of the roll that opened a wheel. */
 const FRESH_ROW_MS = 30_000;
 
-const NO_WHEELS: readonly CheckWheelPayload[] = [];
+/**
+ * A wheel the viewer has not seen land. ``wheel`` is null for one a response has listed
+ * whose frame has not reached the page yet; only the row it decides is known then.
+ */
+interface PendingWheel {
+  wheel: CheckWheelPayload | null;
+  interactionId: number | null;
+}
+
+const NO_WHEELS: readonly PendingWheel[] = [];
 
 let cachedKey: unknown = null;
 let cachedQueue: unknown = null;
+let cachedExpected: unknown = null;
 let cachedLanded = false;
-let cachedPending: readonly CheckWheelPayload[] = NO_WHEELS;
+let cachedPending: readonly PendingWheel[] = NO_WHEELS;
 
 /**
- * The wheels whose result the viewer has not seen yet: the open one until it lands, and
- * every one queued behind it. The same array comes back while the roulette state is
- * unchanged, so a subscriber does not render again for nothing.
+ * The wheels whose result the viewer has not seen yet: the open one until it lands, every
+ * one queued behind it, and every one a response listed that has not arrived. The same array
+ * comes back while the roulette state is unchanged, so a subscriber does not render again
+ * for nothing.
  */
-function pendingWheels(): readonly CheckWheelPayload[] {
-  const { current, queue, landed } = store.getState().roulette;
-  if (current === cachedKey && queue === cachedQueue && landed === cachedLanded) {
+function pendingWheels(): readonly PendingWheel[] {
+  const { current, queue, landed, expected } = store.getState().roulette;
+  if (
+    current === cachedKey &&
+    queue === cachedQueue &&
+    expected === cachedExpected &&
+    landed === cachedLanded
+  ) {
     return cachedPending;
   }
   cachedKey = current;
   cachedQueue = queue;
+  cachedExpected = expected;
   cachedLanded = landed;
   const open = current !== null && !landed ? [current] : [];
-  const all = [...open, ...queue];
+  const arrived = [...open, ...queue].map((wheel) => ({
+    wheel,
+    interactionId: wheel.interaction_id ?? null,
+  }));
+  const waiting = expected.map((entry) => ({ wheel: null, interactionId: entry.interactionId }));
+  const all = [...arrived, ...waiting];
   cachedPending = all.length === 0 ? NO_WHEELS : all;
   return cachedPending;
 }
@@ -36,7 +58,7 @@ export function anyWheelPending(): boolean {
   return pendingWheels().length > 0;
 }
 
-function usePendingWheels(): readonly CheckWheelPayload[] {
+function usePendingWheels(): readonly PendingWheel[] {
   return useSyncExternalStore(store.subscribe, pendingWheels, pendingWheels);
 }
 
@@ -48,24 +70,23 @@ function wheelLandedName(wheel: CheckWheelPayload): string | null {
 /**
  * Whether a wheel the viewer has not seen land is the one that shows this roll's result.
  * A wheel that names its feed row (`interaction_id`) is never the wheel of a line on another
- * row, so older lines of the same roller, check and result keep their words.
+ * row, so older lines of the same roller, check and result keep their words. A wheel whose
+ * frame has not arrived holds the line on the row it decides.
  */
 function isHeldLine(
   line: CheckLineData,
   interactionId: number | undefined,
-  wheels: readonly CheckWheelPayload[]
+  pending: readonly PendingWheel[]
 ): boolean {
-  return wheels.some(
-    (wheel) =>
-      !(
-        wheel.interaction_id != null &&
-        interactionId !== undefined &&
-        wheel.interaction_id !== interactionId
-      ) &&
+  return pending.some(({ wheel, interactionId: wheelRow }) => {
+    if (wheel === null) return interactionId !== undefined && wheelRow === interactionId;
+    return (
+      !(wheelRow !== null && interactionId !== undefined && wheelRow !== interactionId) &&
       wheel.roller_persona_id === line.roller_persona_id &&
       wheel.check_name === line.check_name &&
       wheelLandedName(wheel) === line.success_level_name
-  );
+    );
+  });
 }
 
 /** The roll with its result taken off: what it is and how hard, nothing of how it went. */
