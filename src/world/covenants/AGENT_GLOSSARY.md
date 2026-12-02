@@ -112,7 +112,8 @@ has no fixed level of its own: its `min_thread_level` can be any thread level. R
 changes it again, and the game refuses a refund in a scene. A secondary vow gets none. A
 sub-role holder is offered the anchor's perks and the sub-role's (`choosable_role_ids`).
 _Avoid_: talent, feat, perk (a situational perk is one kind of payload a pick can carry),
-specialization (that is the resonance sub-role).
+specialization (that is the resonance sub-role), pick level, pick budget, Rite of Re-swearing (all
+removed by #4458; a thread perk is bought and refunded instead).
 
 **Combat style**:
 How a character was taught to fight with magic (`CombatStyle`, `CharacterSheet.combat_style`,

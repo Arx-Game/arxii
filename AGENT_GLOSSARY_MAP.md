@@ -10,7 +10,7 @@ term is chosen and the rest are listed under `_Avoid_`.
 
 - [character_sheets](src/world/character_sheets/AGENT_GLOSSARY.md) - also holds Bonuses band (#5206)
 - [character_creation](src/world/character_creation/AGENT_GLOSSARY.md) - beat, life stage, unknown beat, frame, strike, route, the Final Touches terms, suggested life, clear the life, and Waiting sheet (#5206: the sheet a submitted character's player reads before approval, built from the draft)
-- [magic](src/world/magic/AGENT_GLOSSARY.md) - also holds Substance, Primum, Primum step, Sighting, Calling up and Present (#5018, #5125), Charge step, Place condition, Fortified and Kind of source (#3771), technique marks (#5066), Acting aura (#4731), Glimpse Memory and Glimpse Card (#5292), and the Ultimates terms (#4098):
+- [magic](src/world/magic/AGENT_GLOSSARY.md) - also holds Thread perk, Perk points and Held perk (#4458, ADR-4458), Substance, Primum, Primum step, Sighting, Calling up and Present (#5018, #5125), Charge step, Place condition, Fortified and Kind of source (#3771), technique marks (#5066), Acting aura (#4731), Glimpse Memory and Glimpse Card (#5292), and the Ultimates terms (#4098):
   Ultimate, Known ultimate, Readied ultimate, Reveal, Owned ultimate, Bond ultimate, Gift
   ultimate (#4118); the manifestation terms (#4118): Manifestation option, Character
   manifestation; the creation-personalization terms (#4099): Hold, Price, Early form,
@@ -20,7 +20,7 @@ term is chosen and the rest are listed under `_Avoid_`.
   ADR-5123-A and B): Unsettled, Range before Unsettled (_Avoid_: room, headroom; #4751), Settled share, Leading resonance, Paying resonance; and the kindled-resonance terms (#5124, ADR-5124): Kindled (_Avoid_: stirred), Kindling situation, Kindled strength, Reflection, Embrace, Disown; and the earning terms (#5181, ADR-5181, partly superseded by ADR-5327): Drawing strength ("feed" is for Abyssal only), Earn rate, Learn rate; and the attested-gain terms (#5327, ADR-5327): Recorded act, Mark (replaces the Claim of #5181, which is gone), Proposal (a witness's pick that waits for the poser); and the Abyss terms (#5347, ADR-5347-A and B): Safe amount, Surplus, Containment roll, Infection, Forced burn (players read and type "stoke" for every burn, ruling 2026-11-30; code keeps "burn"), Affinity edge, Thread-share kindling, Crowded aura; and the Sineating terms (#5177, ADR-5177): Mire (the corruption a Sineater carries for their Sinners, held per Sinner in `MireHolding`; _Avoid_: Mire share, burden share; replaces the Mire share of #5123), Sineating, Sinner, Sineater, Burden reflection, Absolve, Condemn, Succumb, Jackpot, Fall of a Sineater, Intrusive Thoughts, and the corruption Compulsion (not the conditions app's `Compulsion` model); and the resonance-in-casting terms (#5231, ADR-5231): Worked in (the one resonance a cast is made in; _Avoid_: cast in), Own-side range (a Primal character's range on the side she leans to; _Avoid_: room, headroom), and Earn rate now read by the resonance earned; and the affinity-skill terms (#5308, ADR-5308): Affinity skill (Villainy, Heroism, Reflection; the Primal skill Reflection is not the Reflection pose or the creation step), Bonus resonance check, Resonance worth, Trickle, Trickle harvest, Reach (since #5327 a pose that names a resonance and no act; one that points at an act is a Mark); and the teaching terms (#5326, ADR-5326): Taught skill (_Avoid_: favored skill; not `favored_affinities`), Teacher, Governed skill, Self-study (of a magical skill)
 - [covenants](src/world/covenants/AGENT_GLOSSARY.md) - also holds the #4581 vow added effect terms
   (ADR-4581-A): Vow added effect, Upgrade (of a vow added effect), Added-effect firing
-  (_Avoid_: vow rider, vow switch); and Focus pick and Combat style (#4759, ADR-4759)
+  (_Avoid_: vow rider, vow switch); and Focus pick (a thread perk made for a vow, #4458) and Combat style (#4759, ADR-4759)
 - [help](src/world/help/AGENT_GLOSSARY.md) - Help entry, Mouse-over text, Alias (of a help entry), Earlier version, Edit switch (#5346, ADR-5346)
 - [scenes](src/world/scenes/AGENT_GLOSSARY.md), also holds the #4418 playing-the-cast terms (ADR-4418):
   Cast list, Crowd voice, Resist card, Flipped roll (_Avoid_: "cast" alone for the list, which is a technique cast);
@@ -373,10 +373,11 @@ Regard Modulation", "Relationship Bond Pull Modulation", "Pull Target Modulation
 framing in [covenants AGENT_GLOSSARY](src/world/covenants/AGENT_GLOSSARY.md).
 
 **Focus pick** (#4759):
-An option in a vow's catalog a holder chooses at pick level 10, 20 or 30 (`VowFocusPick`,
-#5091); the vow rows
-pointing at it through `focus_pick` reach only holders who chose it. Priced from its value and
-limits, within a per-level budget. _Avoid_: talent, feat, perk.
+A thread perk made for a vow (`VowFocusPick`, a proxy of `ThreadPerk`; #4458): a holder buys it
+with the perk points her vow thread earns, and the vow rows pointing at it through `focus_pick`
+reach only holders whose thread holds it while it is active. Priced from its value and limits.
+The pick levels 10, 20 and 30, the per-level budget and the Rite of Re-swearing are gone.
+_Avoid_: talent, feat, perk.
 Full entry: [covenants AGENT_GLOSSARY](src/world/covenants/AGENT_GLOSSARY.md).
 
 **Combat style** (#4759, ADR-4759):
@@ -583,6 +584,15 @@ resonance-divergence. A perk opens at its `min_thread_level` and is active while
 fits it. The signature bonus these perks replaced was removed in #4458. (ADR-0065, #1582,
 #4458.)
 _Avoid_: signature, signature bonus, signature variant, signature specialization.
+
+**Thread perk** (#4458, ADR-4458):
+A staff-authored perk a Thread buys with the **perk points** its level earns, held as a
+`ThreadPerkHolding` (the **held perk**, with the player's own name and description beside
+staff's). One catalog replaced the vow pick budget, the signature bonus and the crossing
+option. _Avoid_: signature, signature bonus, crossing option, flourish (for a perk; Entry
+Flourish is a different thing), vow pick budget.
+Full entry: [magic AGENT_GLOSSARY](src/world/magic/AGENT_GLOSSARY.md) ("Thread perk", "Perk
+points", "Held perk").
 
 ## Progression & legend
 
