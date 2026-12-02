@@ -219,6 +219,57 @@ class LevelOpposedSocialJourneyTests(TestCase):
         # 3 widths. The sum of all three was 4 widths.
         self.assertEqual(three - high, 3 * width)
 
+    @tag("regression")
+    def test_the_rollers_own_check_counts_the_best_plus_the_average(self) -> None:
+        """Regression for #4775. The same character rolling Composure herself, through
+        ``perform_check``, uses the best match plus the average of the other two."""
+        from world.checks.modifier_values import load_baselines
+        from world.checks.services import perform_check
+
+        width = load_baselines().width(5)
+        character = self.three_aspect_target.character_sheet.character
+        result = perform_check(character, self.composure_check_type, target_difficulty=0)
+        self.assertEqual(result.aspect_bonus, 3 * width)
+
+    @tag("regression")
+    def test_a_match_worth_nothing_is_not_averaged_in(self) -> None:
+        """Regression for #4775. A fourth Composure aspect the target's Path weights, listed
+        on the check at weight 0, leaves the resist where it was: it is not a 0 in the
+        average, which would lower the average of 1 and 1 to two thirds."""
+        without = self._resolved_difficulty_against(self.three_aspect_target)
+        nothing = AspectFactory(name="JourneyWorthNothing")
+        PathAspectFactory(character_path=self.three_aspect_path, aspect=nothing, weight=1)
+        CheckTypeAspectFactory(
+            check_type=self.composure_check_type, aspect=nothing, weight=Decimal(0)
+        )
+        self.assertEqual(self._resolved_difficulty_against(self.three_aspect_target), without)
+
+    @tag("regression")
+    def test_the_bonus_is_rounded_once_after_the_average(self) -> None:
+        """Regression for #4775. At level 5 a level is 8 points wide. Matches of 2.56 and
+        2.4 points beside the best one (16) average 2.48, so the bonus is 18.48 rounded half
+        up once: 18. Rounding each match first would give 3 and 2, an average of 2.5, and
+        19."""
+        from world.checks.factories import CheckTypeFactory
+        from world.checks.modifier_values import load_baselines
+        from world.checks.services import perform_check
+
+        self.assertEqual(load_baselines().width(5), 8)
+        check = CheckTypeFactory(name="JourneyRoundingCheck")
+        for name, check_weight in (
+            ("JourneyRoundBest", Decimal("2.00")),
+            ("JourneyRoundUp", Decimal("0.32")),
+            ("JourneyRoundDown", Decimal("0.30")),
+        ):
+            aspect = AspectFactory(name=name)
+            PathAspectFactory(character_path=self.three_aspect_path, aspect=aspect, weight=1)
+            CheckTypeAspectFactory(check_type=check, aspect=aspect, weight=check_weight)
+        character = self.three_aspect_target.character_sheet.character
+
+        result = perform_check(character, check, target_difficulty=0)
+
+        self.assertEqual(result.aspect_bonus, 18)
+
     def test_base_difficulty_is_the_floor(self) -> None:
         """Sanity check: every resolved difficulty is at least the flat base tier."""
         base = DIFFICULTY_VALUES[DifficultyChoice.NORMAL]
