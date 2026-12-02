@@ -1226,6 +1226,17 @@ class PerkRequirementsUnmet(ThreadPerkError):
             self.user_message = "This perk's requirements are not met: " + "; ".join(self.failed)
 
 
+class PerkTextTooLong(ThreadPerkError):
+    """The name or description a player gave a perk is longer than a held perk keeps."""
+
+    user_message = "That perk text is too long."
+
+    def __init__(self, field: str = "", limit: int = 0) -> None:
+        super().__init__(f"{field} limit={limit}")
+        if field and limit:
+            self.user_message = f"A perk {field} holds at most {limit} characters."
+
+
 class PerkNotHeld(ThreadPerkError):
     """The holding was refunded, so there is nothing to refund or rename."""
 

@@ -1,0 +1,410 @@
+"""Journeys for buying, refunding and renaming a thread perk (#4458).
+
+Ysmay holds one thread, "Strand", at level 22. The perk points table gives a thread 6 points
+at level 10 and 12 points from level 20, so Strand has earned 12. The perks below carry values
+with no limits, so each costs its value:
+
+* "<perk one>" costs 4 and "<perk two>" costs 5, both open from level 10.
+* "<upgrade>" costs 3, opens at level 20 and requires "<perk one>".
+* "<perk high>" opens at level 25, above Strand, so the list never shows it.
+* "<perk foreign>" is made for a resonance Strand has no points of, so the list never shows it.
+* "<perk resonant>" needs 20 points of Strand's own resonance and Strand has 12, so the list
+  shows it with both numbers and no buy.
+
+Strand's 12 points buy "<perk one>", "<perk two>" and "<upgrade>" together (4 + 5 + 3).
+These journeys run on the Postgres tier, so CI runs them.
+"""
+
+from __future__ import annotations
+
+from integration_tests.harness import JourneyCase
+from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.constants import ModifierLane
+from world.checks.modifier_models import ModifierLevelBaseline
+from world.magic.factories import (
+    CharacterResonanceFactory,
+    ImbuingRitualFactory,
+    ResonanceFactory,
+    ThreadFactory,
+    ThreadPerkFactory,
+)
+from world.magic.models.perks import ThreadPerkConfig, ThreadPerkHolding
+from world.scenes.factories import SceneFactory
+from world.scenes.interaction_services import invalidate_active_scene_cache
+
+LIST_URL = "/api/magic/thread-perks/"
+HELD_URL = "/api/magic/thread-perks/held/"
+BUY_URL = "/api/magic/thread-perks/buy/"
+IN_A_SCENE_LINE = "A perk cannot be refunded during a scene."
+
+
+class ThreadPerkJourneyCase(JourneyCase):
+    """Ysmay, her thread and the perks it is offered."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        for level, baseline in ((10, 6), (20, 12)):
+            ModifierLevelBaseline.objects.update_or_create(
+                lane=ModifierLane.THREAD_PERK_POINTS, level=level, defaults={"baseline": baseline}
+            )
+        ThreadPerkConfig.objects.update_or_create(pk=1, defaults={"refund_ap_cost": 1})
+        self.room = self.make_room("The Lantern")
+        self.ysmay = self.make_player("Ysmay", room=self.room)
+        self.sheet = self.ysmay.sheet_data
+        self.resonance = ResonanceFactory(name="Warmth")
+        self.thread = ThreadFactory(
+            owner=self.sheet, resonance=self.resonance, level=22, name="Strand"
+        )
+        self.perk_one = ThreadPerkFactory(name="<perk one>", value=4, min_thread_level=10)
+        self.perk_two = ThreadPerkFactory(name="<perk two>", value=5, min_thread_level=10)
+        self.upgrade = ThreadPerkFactory(
+            name="<upgrade>", value=3, min_thread_level=20, requires=self.perk_one
+        )
+        self.perk_high = ThreadPerkFactory(name="<perk high>", value=1, min_thread_level=25)
+        self.perk_foreign = ThreadPerkFactory(
+            name="<perk foreign>", resonance=ResonanceFactory(name="Chill"), min_thread_level=10
+        )
+        self.perk_resonant = ThreadPerkFactory(
+            name="<perk resonant>",
+            resonance=self.resonance,
+            required_resonance_points=20,
+            min_thread_level=10,
+        )
+
+    def read_list(self) -> dict:
+        response = self.api(self.account_of(self.ysmay)).get(
+            LIST_URL, {"thread": self.thread.pk}, HTTP_X_CHARACTER_ID=str(self.ysmay.pk)
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        return response.json()
+
+    def buy_on_web(self, perk, **text):
+        return self.web(
+            self.ysmay, "buy_thread_perk", thread_id=self.thread.pk, perk_id=perk.pk, **text
+        ).detail
+
+    def holding_of(self, perk) -> ThreadPerkHolding:
+        return ThreadPerkHolding.objects.get(thread=self.thread, perk=perk)
+
+
+class BuyRenameAndRefundOnTheWebTests(ThreadPerkJourneyCase):
+    """Ysmay buys a perk with her own words, renames it, then refunds it."""
+
+    def test_buy_rename_and_refund_move_the_points_and_keep_her_words(self) -> None:
+        bought = self.buy_on_web(
+            self.perk_one, custom_name="<her name>", custom_description="<her words>"
+        )
+
+        self.assertTrue(bought.success, bought.message)
+        listed = self.read_list()
+        self.assertEqual(listed["points"], {"earned": 12, "spent": 4, "free": 8})
+        [owned] = listed["owned"]
+        self.assertEqual(owned["staff_name"], "<perk one>")
+        self.assertEqual(owned["custom_name"], "<her name>")
+        self.assertEqual(owned["custom_description"], "<her words>")
+        self.assertEqual(owned["points_spent"], 4)
+        self.assertTrue(owned["active"])
+
+        renamed = self.web(
+            self.ysmay,
+            "rename_thread_perk",
+            holding_id=owned["holding_id"],
+            custom_name="<her second name>",
+            custom_description="<her second words>",
+        ).detail
+        self.assertTrue(renamed.success, renamed.message)
+        self.assertEqual(self.read_list()["points"]["free"], 8)
+        self.assertEqual(self.holding_of(self.perk_one).custom_name, "<her second name>")
+
+        refunded = self.web(self.ysmay, "refund_thread_perk", holding_id=owned["holding_id"]).detail
+        self.assertTrue(refunded.success, refunded.message)
+        self.assertEqual(refunded.message, "4 perk points come back")
+        after = self.read_list()
+        self.assertEqual(after["points"], {"earned": 12, "spent": 0, "free": 12})
+        self.assertEqual(after["owned"], [])
+        row = holding = self.holding_of(self.perk_one)
+        self.assertIsNotNone(row.refunded_at)
+        self.assertEqual(holding.custom_name, "<her second name>")
+
+    def test_a_perk_another_character_owns_a_thread_for_is_refused_like_a_hidden_one(self) -> None:
+        stranger = self.make_player("Hobb", room=self.room)
+
+        refused = self.web(
+            stranger, "buy_thread_perk", thread_id=self.thread.pk, perk_id=self.perk_one.pk
+        ).detail
+
+        self.assertFalse(refused.success)
+        self.assertEqual(refused.message, "This perk does not fit this thread.")
+        self.assertFalse(ThreadPerkHolding.objects.filter(thread=self.thread).exists())
+
+
+class BuyRenameAndRefundOnTelnetTests(ThreadPerkJourneyCase):
+    """The same three changes typed as telnet lines, and the list the screen prints."""
+
+    def test_the_lines_buy_rename_and_refund_and_the_list_shows_each_step(self) -> None:
+        self.watch(self.ysmay)
+
+        before = self.telnet(self.ysmay, "threads perks Strand")
+        self.assertIn("12 perk points earned · 0 perk points spent · 12 perk points free", before)
+        self.assertIn("Owned", before)
+        self.assertIn("Available", before)
+        self.assertIn(f"<perk one> [number {self.perk_one.pk}] - 4 perk points", before)
+        self.assertIn("This perk needs 20 points of Warmth. This thread has 12 points.", before)
+        self.assertNotIn("<perk high>", before)
+        self.assertNotIn("<perk foreign>", before)
+
+        bought = self.telnet(self.ysmay, "threads perk buy Strand = <perk one>/<her name>")
+        self.assertIn("Bought <her name>.", bought)
+        after_buy = self.telnet(self.ysmay, "threads perks Strand")
+        self.assertIn("8 perk points free", after_buy)
+        self.assertIn("<her name> (<perk one>)", after_buy)
+
+        renamed = self.telnet(
+            self.ysmay, "threads perk rename Strand = <perk one>/<her second name>"
+        )
+        self.assertIn("Saved <her second name>.", renamed)
+        self.assertEqual(self.holding_of(self.perk_one).custom_name, "<her second name>")
+
+        refunded = self.telnet(self.ysmay, "threads perk refund Strand = <perk one>")
+        self.assertIn("4 perk points come back", refunded)
+        self.assertIn("12 perk points free", self.telnet(self.ysmay, "threads perks Strand"))
+
+    def test_an_unknown_perk_is_refused_in_words(self) -> None:
+        self.watch(self.ysmay)
+
+        told = self.telnet(self.ysmay, "threads perk buy Strand = <perk high>")
+
+        self.assertIn("No perk open to this thread answers to '<perk high>'.", told)
+        self.assertFalse(ThreadPerkHolding.objects.filter(thread=self.thread).exists())
+
+
+class RefundIsRefusedInASceneTests(ThreadPerkJourneyCase):
+    """A perk is never refunded while a scene runs in the room."""
+
+    def test_refund_is_refused_in_a_scene_on_every_seam_and_allowed_after(self) -> None:
+        self.watch(self.ysmay)
+        self.assertTrue(self.buy_on_web(self.perk_one).success)
+        holding = self.holding_of(self.perk_one)
+        scene = SceneFactory(room=self.room)
+
+        web = self.web(self.ysmay, "refund_thread_perk", holding_id=holding.pk).detail
+        self.assertFalse(web.success)
+        self.assertEqual(web.message, IN_A_SCENE_LINE)
+        telnet = self.telnet(self.ysmay, "threads perk refund Strand = <perk one>")
+        self.assertIn(IN_A_SCENE_LINE, telnet)
+        api = self.api(self.account_of(self.ysmay)).post(
+            f"{LIST_URL}{holding.pk}/refund/",
+            {},
+            format="json",
+            HTTP_X_CHARACTER_ID=str(self.ysmay.pk),
+        )
+        self.assertEqual(api.status_code, 400)
+        self.assertEqual(api.json(), {"detail": IN_A_SCENE_LINE})
+        holding.refresh_from_db()
+        self.assertIsNone(holding.refunded_at)
+
+        scene.finish_scene()
+        invalidate_active_scene_cache(self.room)
+        done = self.web(self.ysmay, "refund_thread_perk", holding_id=holding.pk).detail
+        self.assertTrue(done.success, done.message)
+
+
+class UpgradeNeedsItsRequiredPerkTests(ThreadPerkJourneyCase):
+    """An upgrade waits for the perk it requires, and that perk waits for the upgrade."""
+
+    def test_upgrade_is_refused_until_its_required_perk_is_held(self) -> None:
+        listed = {row["perk_id"]: row for row in self.read_list()["available"]}
+        upgrade = listed[self.upgrade.pk]
+        self.assertEqual(upgrade["requires_name"], "<perk one>")
+        self.assertFalse(upgrade["requires_held"])
+        self.assertFalse(upgrade["can_buy"])
+
+        refused = self.buy_on_web(self.upgrade)
+        self.assertFalse(refused.success)
+        self.assertEqual(refused.message, "Requires <perk one>.")
+
+        self.assertTrue(self.buy_on_web(self.perk_one).success)
+        self.assertTrue(self.read_list()["available"])
+        again = {row["perk_id"]: row for row in self.read_list()["available"]}
+        self.assertTrue(again[self.upgrade.pk]["requires_held"])
+        self.assertTrue(again[self.upgrade.pk]["can_buy"])
+        self.assertTrue(self.buy_on_web(self.upgrade).success)
+
+    def test_the_required_perk_cannot_be_refunded_while_the_upgrade_is_held(self) -> None:
+        self.assertTrue(self.buy_on_web(self.perk_one).success)
+        self.assertTrue(self.buy_on_web(self.upgrade).success)
+
+        refused = self.web(
+            self.ysmay, "refund_thread_perk", holding_id=self.holding_of(self.perk_one).pk
+        ).detail
+
+        self.assertFalse(refused.success)
+        self.assertEqual(refused.message, "<upgrade> requires this perk. Refund <upgrade> first.")
+        self.assertIsNone(self.holding_of(self.perk_one).refunded_at)
+
+        self.assertTrue(
+            self.web(
+                self.ysmay, "refund_thread_perk", holding_id=self.holding_of(self.upgrade).pk
+            ).detail.success
+        )
+        self.assertTrue(
+            self.web(
+                self.ysmay, "refund_thread_perk", holding_id=self.holding_of(self.perk_one).pk
+            ).detail.success
+        )
+
+
+class RefundThenRebuyBringsTheTextBackTests(ThreadPerkJourneyCase):
+    """The words she wrote survive a refund, and a rebuy with none sent brings them back."""
+
+    def test_rebuy_shows_the_kept_text_and_restores_it(self) -> None:
+        self.assertTrue(
+            self.buy_on_web(
+                self.perk_one, custom_name="<her name>", custom_description="<her words>"
+            ).success
+        )
+        holding = self.holding_of(self.perk_one)
+        self.assertTrue(
+            self.web(self.ysmay, "refund_thread_perk", holding_id=holding.pk).detail.success
+        )
+
+        offered = {row["perk_id"]: row for row in self.read_list()["available"]}[self.perk_one.pk]
+        self.assertEqual(offered["refunded_custom_name"], "<her name>")
+        self.assertEqual(offered["refunded_custom_description"], "<her words>")
+
+        self.assertTrue(self.buy_on_web(self.perk_one).success)
+        [owned] = self.read_list()["owned"]
+        self.assertEqual(owned["holding_id"], holding.pk)
+        self.assertEqual(owned["custom_name"], "<her name>")
+        self.assertEqual(owned["custom_description"], "<her words>")
+        self.assertEqual(self.read_list()["points"]["spent"], 4)
+
+
+class TheListForALevelTwentyTwoThreadTests(ThreadPerkJourneyCase):
+    """What the thread is offered at level 22, 12 points earned."""
+
+    def test_the_list_hides_what_does_not_apply_and_explains_what_is_short(self) -> None:
+        listed = self.read_list()
+
+        offered = {row["staff_name"]: row for row in listed["available"]}
+        self.assertEqual(set(offered), {"<perk one>", "<perk two>", "<upgrade>", "<perk resonant>"})
+        self.assertEqual(offered["<perk one>"]["cost"], 4)
+        self.assertEqual(offered["<perk two>"]["cost"], 5)
+        resonant = offered["<perk resonant>"]
+        self.assertEqual(resonant["resonance_points_needed"], 20)
+        self.assertEqual(resonant["resonance_points_have"], 12)
+        self.assertFalse(resonant["can_buy"])
+        self.assertEqual(resonant["resonance"]["name"], "Warmth")
+
+    def test_the_points_run_out_and_the_shortfall_is_stated(self) -> None:
+        self.assertTrue(self.buy_on_web(self.perk_two).success)
+        self.assertTrue(self.buy_on_web(self.perk_one).success)
+
+        listed = {row["staff_name"]: row for row in self.read_list()["available"]}
+        self.assertEqual(self.read_list()["points"], {"earned": 12, "spent": 9, "free": 3})
+        self.assertEqual(listed["<upgrade>"]["points_short"], 0)
+        refused = self.buy_on_web(self.perk_resonant)
+        self.assertFalse(refused.success)
+        self.assertEqual(
+            refused.message, "This perk needs 20 points of Warmth. This thread has 12 points."
+        )
+
+    def test_a_name_over_the_limit_is_a_field_error_and_a_hidden_perk_is_refused(self) -> None:
+        client = self.api(self.account_of(self.ysmay))
+        header = {"HTTP_X_CHARACTER_ID": str(self.ysmay.pk)}
+
+        long_name = client.post(
+            BUY_URL,
+            {"thread": self.thread.pk, "perk": self.perk_one.pk, "custom_name": "x" * 81},
+            format="json",
+            **header,
+        )
+        hidden = client.post(
+            BUY_URL, {"thread": self.thread.pk, "perk": self.perk_high.pk}, format="json", **header
+        )
+
+        self.assertEqual(long_name.status_code, 400)
+        self.assertEqual(set(long_name.json()), {"custom_name"})
+        self.assertEqual(hidden.status_code, 400)
+        self.assertEqual(hidden.json(), {"detail": "This perk does not fit this thread."})
+        self.assertFalse(ThreadPerkHolding.objects.filter(thread=self.thread).exists())
+
+    def test_the_list_of_a_thread_that_is_not_hers_is_not_found(self) -> None:
+        stranger = self.make_player("Hobb", room=self.room)
+
+        response = self.api(self.account_of(stranger)).get(
+            LIST_URL, {"thread": self.thread.pk}, HTTP_X_CHARACTER_ID=str(stranger.pk)
+        )
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_a_list_that_names_no_thread_is_refused(self) -> None:
+        response = self.api(self.account_of(self.ysmay)).get(
+            LIST_URL, HTTP_X_CHARACTER_ID=str(self.ysmay.pk)
+        )
+
+        self.assertEqual(response.status_code, 400)
+
+
+class TheSheetReadsEveryHeldPerkInOneGoTests(ThreadPerkJourneyCase):
+    """The held read lists the perks across Ysmay's threads, for her and no one else."""
+
+    def test_held_read_groups_perks_by_thread_for_the_owner_only(self) -> None:
+        self.assertTrue(self.buy_on_web(self.perk_one, custom_name="<her name>").success)
+        other = ThreadFactory(owner=self.sheet, level=22, name="Ribbon")
+        self.assertTrue(
+            self.web(
+                self.ysmay, "buy_thread_perk", thread_id=other.pk, perk_id=self.perk_two.pk
+            ).detail.success
+        )
+
+        owner = self.api(self.account_of(self.ysmay)).get(
+            HELD_URL, {"character_sheet": self.sheet.pk}
+        )
+        stranger = self.make_player("Hobb", room=self.room)
+        denied = self.api(self.account_of(stranger)).get(
+            HELD_URL, {"character_sheet": self.sheet.pk}
+        )
+        malformed = self.api(self.account_of(self.ysmay)).get(HELD_URL, {"character_sheet": "x"})
+
+        self.assertEqual(owner.status_code, 200, owner.content)
+        groups = {group["thread_name"]: group for group in owner.json()}
+        self.assertEqual(set(groups), {"Strand", "Ribbon"})
+        self.assertEqual(groups["Strand"]["owned"][0]["custom_name"], "<her name>")
+        self.assertEqual(groups["Ribbon"]["owned"][0]["staff_name"], "<perk two>")
+        self.assertEqual(denied.status_code, 404)
+        self.assertEqual(malformed.status_code, 400)
+
+
+class NewPerksOpenAfterAnImbueTests(JourneyCase):
+    """Imbuing a thread from 29 with 2000 points says so when a perk opens at 30."""
+
+    def imbue(self, perk_level: int):
+        from actions.definitions.imbue import ImbueAction
+        from world.magic.models import PendingRitualEffect, ThreadLevelUnlock
+
+        sheet = CharacterSheetFactory(_class_level=5)
+        resonance = ResonanceFactory()
+        CharacterResonanceFactory(character_sheet=sheet, resonance=resonance, balance=9999)
+        PendingRitualEffect.objects.create(character=sheet, ritual=ImbuingRitualFactory())
+        thread = ThreadFactory(
+            owner=sheet, resonance=resonance, level=29, developed_points=0, _trait_value=999
+        )
+        ThreadLevelUnlock.objects.create(thread=thread, unlocked_level=30, xp_spent=0)
+        ThreadPerkFactory(value=2, min_thread_level=perk_level)
+        return ImbueAction().run(actor=sheet.character, thread=thread, amount=2000)
+
+    def test_the_result_says_new_perks_are_open_when_the_climb_crosses_a_perk_level(self) -> None:
+        result = self.imbue(perk_level=30)
+
+        self.assertTrue(result.success, result.message)
+        self.assertTrue(result.data["new_perks_open"])
+        self.assertGreaterEqual(result.data["result"].new_level, 30)
+        self.assertIn("New perks are open on this thread.", result.message)
+
+    def test_the_result_is_silent_when_the_perk_opens_further_up(self) -> None:
+        result = self.imbue(perk_level=45)
+
+        self.assertTrue(result.success, result.message)
+        self.assertFalse(result.data["new_perks_open"])
+        self.assertNotIn("New perks are open", result.message)

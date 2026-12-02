@@ -45,16 +45,24 @@ from world.magic.exceptions import (
     PerkRefundInScene,
     PerkRefundNeedsActionPoints,
     PerkRequirementsUnmet,
+    PerkTextTooLong,
 )
 from world.magic.models.perks import (
     PERK_TARGET_COLUMNS,
     ThreadPerk,
     ThreadPerkConfig,
     ThreadPerkHolding,
+    ThreadPerkHoldingQuerySet,
     ThreadPerkLimit,
 )
 from world.magic.models.threads import Thread, ThreadResonance
-from world.magic.types.perks import OpenPerk, PerkPoints
+from world.magic.types.perks import (
+    HeldPerkState,
+    OpenPerk,
+    PerkPoints,
+    ThreadHeldPerks,
+    ThreadPerkListing,
+)
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -71,6 +79,21 @@ COVENANT_ROLE_COLUMN = "target_covenant_role"
 
 #: The lowest cost any perk can have, however many limits it carries.
 MIN_PERK_COST = 1
+
+#: The longest name a player gives a held perk: the holding's own column length (a test pins it).
+CUSTOM_NAME_MAX_LENGTH = 80
+#: The longest description a player writes for a held perk. The column is unbounded text.
+CUSTOM_DESCRIPTION_MAX_LENGTH = 2000
+
+#: The two text fields a player fills in, as the refusal for a long one names them.
+NAME_FIELD = "name"
+DESCRIPTION_FIELD = "description"
+
+#: The line an imbuing result adds when the thread's new level opens a perk.
+NEW_PERKS_OPEN_LINE = "New perks are open on this thread."
+
+#: What a held perk on a retired thread reads as: nothing on a retired thread works.
+THREAD_RETIRED_LINE = "The thread is retired."
 
 
 def price_for(value: int, limits: Iterable[ThreadPerkLimit]) -> int:
@@ -456,7 +479,7 @@ def perks_open_to(thread: Thread) -> list[OpenPerk]:
         ThreadPerk.objects.filter(min_thread_level__lte=thread.level)
         .filter(Q(target_kind__isnull=True) | Q(target_kind=thread.target_kind))
         .exclude(pk__in=taken)
-        .select_related("requires")
+        .select_related("requires", "resonance", "affinity")
     )
     fitting = [
         perk
@@ -602,24 +625,70 @@ def active_perk_ids_by_sheet(sheet_ids: Iterable[int]) -> dict[int, set[int]]:
     }
 
 
-def display_text(holding: ThreadPerkHolding) -> tuple[str, str]:
-    """The name and description to show: her text, else the required perk's, else staff's.
+def _shown_text(
+    holding: ThreadPerkHolding, required_holding: ThreadPerkHolding | None
+) -> tuple[str, str]:
+    """Her text, else the text she wrote for the perk this one upgrades, else staff's.
 
-    Each field falls back on its own. An upgrade she has not named shows the name and
-    description she wrote for the perk it requires.
+    Each field falls back on its own. ``required_holding`` is the held row of the perk this
+    one requires, or None.
     """
     perk = holding.perk
     name, description = holding.custom_name, holding.custom_description
-    if (not name or not description) and perk.requires_id is not None:
-        required = (
-            ThreadPerkHolding.objects.filter(thread_id=holding.thread_id, perk_id=perk.requires_id)
-            .held()
-            .first()
-        )
-        if required is not None:
-            name = name or required.custom_name
-            description = description or required.custom_description
+    if required_holding is not None:
+        name = name or required_holding.custom_name
+        description = description or required_holding.custom_description
     return name or perk.name, description or perk.description
+
+
+def display_texts(holdings: Sequence[ThreadPerkHolding]) -> dict[int, tuple[str, str]]:
+    """The name and description to show for each held row, keyed by holding id.
+
+    Her text, else the text she wrote for the perk this one requires, else staff's, each field
+    on its own. ``holdings`` are held rows (each with its perk loaded). A required perk's row
+    that is among them costs no query; any other is read in one query for the whole batch, and
+    none runs when every upgrade has its own text or its required row is already in hand.
+    """
+    by_thread_perk = {(row.thread_id, row.perk_id): row for row in holdings}
+    wanted = {
+        (row.thread_id, row.perk.requires_id)
+        for row in holdings
+        if (not row.custom_name or not row.custom_description)
+        and row.perk.requires_id is not None
+        and (row.thread_id, row.perk.requires_id) not in by_thread_perk
+    }
+    if wanted:
+        for row in (
+            ThreadPerkHolding.objects.filter(
+                thread_id__in={thread_id for thread_id, _ in wanted},
+                perk_id__in={perk_id for _, perk_id in wanted},
+            )
+            .held()
+            .select_related("perk")
+        ):
+            if (row.thread_id, row.perk_id) in wanted:
+                by_thread_perk[(row.thread_id, row.perk_id)] = row
+    return {
+        row.pk: _shown_text(row, by_thread_perk.get((row.thread_id, row.perk.requires_id)))
+        for row in holdings
+    }
+
+
+def display_text(holding: ThreadPerkHolding) -> tuple[str, str]:
+    """The name and description to show for one held row; ``display_texts`` is the batch form."""
+    return display_texts([holding])[holding.pk]
+
+
+def check_custom_text(custom_name: str, custom_description: str) -> None:
+    """Refuse a name or description longer than a held perk can keep.
+
+    Raises:
+        PerkTextTooLong: naming the field that is too long.
+    """
+    if len(custom_name) > CUSTOM_NAME_MAX_LENGTH:
+        raise PerkTextTooLong(NAME_FIELD, CUSTOM_NAME_MAX_LENGTH)
+    if len(custom_description) > CUSTOM_DESCRIPTION_MAX_LENGTH:
+        raise PerkTextTooLong(DESCRIPTION_FIELD, CUSTOM_DESCRIPTION_MAX_LENGTH)
 
 
 # ---------------------------------------------------------------------------
@@ -682,6 +751,27 @@ def _fire_discovery(thread: Thread, perk: ThreadPerk) -> None:
     )
 
 
+def _fire_discovery_if_authored(thread: Thread, perk: ThreadPerk) -> None:
+    """Tell the first-holder beat when staff gave the perk an achievement or a codex entry."""
+    if perk.discovery_achievement_id is not None or perk.codex_entry_id is not None:
+        _fire_discovery(thread, perk)
+
+
+def grant_creation_perk(thread: Thread, perk: ThreadPerk) -> ThreadPerkHolding:
+    """Write the holding for a perk a new character picked in creation, at no perk points.
+
+    Creation checks the pick and charges creation points itself, so this makes no fit,
+    resonance, point or requirement check and spends nothing: ``points_spent`` is 0. It writes
+    the holding through the same writer ``buy_thread_perk`` uses, syncs the character's perk
+    conditions and tells the first-holder beat. Use ``buy_thread_perk`` for every other buy.
+    """
+    with transaction.atomic():
+        holding = _write_holding(thread, perk, 0, "", "")
+        sync_thread_perks(thread.owner)
+    _fire_discovery_if_authored(thread, perk)
+    return holding
+
+
 def buy_thread_perk(
     thread: Thread,
     perk: ThreadPerk,
@@ -721,8 +811,7 @@ def buy_thread_perk(
             raise PerkRequirementsUnmet(failed)
         holding = _write_holding(thread, perk, cost, custom_name, custom_description)
         sync_thread_perks(thread.owner)
-    if perk.discovery_achievement_id is not None or perk.codex_entry_id is not None:
-        _fire_discovery(thread, perk)
+    _fire_discovery_if_authored(thread, perk)
     return holding
 
 
@@ -913,3 +1002,172 @@ def _reconcile_condition(
             unsuppress_condition(character, template)
     elif instance is not None and not instance.is_suppressed:
         suppress_condition(character, template)
+
+
+# ---------------------------------------------------------------------------
+# What the screens read: the thread's perk list, the sheet's held perks, level news
+
+
+def perk_is_offered(thread: Thread, perk: ThreadPerk) -> bool:
+    """True when the thread's owner may know the perk exists: it is open to the thread or held.
+
+    A perk above the thread's level, for a resonance the thread has none of, or behind an unmet
+    requirement is hidden, so a buy that names one is refused as "does not fit" and never says
+    the perk exists. A perk held on this or another live thread is not hidden from its holder.
+    """
+    here, elsewhere = _held_perk_ids(thread)
+    if perk.pk in here or perk.pk in elsewhere:
+        return True
+    return any(row.perk.pk == perk.pk for row in perks_open_to(thread))
+
+
+def new_perks_open(thread: Thread, old_level: int) -> bool:
+    """True when the thread's level now opens a perk its ``old_level`` did not.
+
+    Reads the list the thread is offered now and asks whether any perk on it needs a level
+    above ``old_level``. A thread whose level did not rise opens nothing new.
+    """
+    if thread.level <= old_level:
+        return False
+    return any(row.perk.min_thread_level > old_level for row in perks_open_to(thread))
+
+
+def _inactive_reason(
+    thread: Thread,
+    holding: ThreadPerkHolding,
+    standing: _Standing | None,
+) -> str:
+    """The short plain line saying why a held perk is not working: retired, short, or blocked."""
+    perk = holding.perk
+    if thread.retired_at is not None:
+        return THREAD_RETIRED_LINE
+    needed = perk.required_resonance_points
+    if needed and standing is not None:
+        have = standing.points_for(perk.resonance_id, perk.affinity_id)
+        if have < needed:
+            named = perk.resonance or perk.affinity
+            return PerkNeedsResonance(
+                needed, have, named.name if named is not None else ""
+            ).user_message
+    if perk.requires_id is not None:
+        return f"{perk.requires.name} is inactive."
+    return "This perk is inactive."
+
+
+def _held_states(
+    thread: Thread,
+    held: Sequence[ThreadPerkHolding],
+    rows: Sequence[_ResonanceRow] | None = None,
+    table: BaselineTable | None = None,
+) -> list[HeldPerkState]:
+    """Each held row of one thread with whether it works, why not, and the words to show.
+
+    ``held`` carries its perk, the perk's required perk, resonance and affinity already loaded;
+    no query runs per row. ``rows`` and ``table`` are the thread's resonance rows and the
+    baseline table when the caller read them for many threads at once.
+    """
+    active = _active_perk_ids(thread, held, rows, table)
+    texts = display_texts(held)
+    standing: _Standing | None = None
+    if any(
+        holding.perk_id not in active and holding.perk.required_resonance_points for holding in held
+    ):
+        standing = _standing(thread, _earned(thread.level, table), rows)
+    states = []
+    for holding in held:
+        perk = holding.perk
+        is_active = holding.perk_id in active
+        name, description = texts[holding.pk]
+        states.append(
+            HeldPerkState(
+                holding=holding,
+                active=is_active,
+                inactive_reason="" if is_active else _inactive_reason(thread, holding, standing),
+                display_name=name,
+                display_description=description,
+                requires_name=perk.requires.name if perk.requires is not None else "",
+            )
+        )
+    return states
+
+
+def _display_queryset() -> ThreadPerkHoldingQuerySet:
+    """Held-row queryset with everything a held perk's line reads loaded in the one query."""
+    return ThreadPerkHolding.objects.held().select_related(
+        "perk", "perk__requires", "perk__resonance", "perk__affinity"
+    )
+
+
+def thread_perk_listing(thread: Thread) -> ThreadPerkListing:
+    """The thread's perk screen: points, the perks it holds, the perks it is offered.
+
+    The offered list is ``perks_open_to``; nothing it leaves out is read here. Held rows are read
+    through ``held()``. A refund keeps the text the player wrote, so ``refunded_text`` carries it
+    for each offered perk the thread once held.
+    """
+    held = list(_display_queryset().filter(thread=thread))
+    kept_text = {
+        row.perk_id: (row.custom_name, row.custom_description)
+        for row in ThreadPerkHolding.objects.filter(thread=thread).exclude(refunded_at__isnull=True)
+        if row.custom_name or row.custom_description
+    }
+    return ThreadPerkListing(
+        points=perk_points(thread),
+        owned=_held_states(thread, held),
+        available=perks_open_to(thread),
+        refunded_text=kept_text,
+    )
+
+
+def held_perks_for_sheet(sheet: CharacterSheet) -> list[ThreadHeldPerks]:
+    """Every held perk on the character's live threads, grouped by thread, in constant queries.
+
+    One query each for the threads, the open relationship labels their names read, the held rows,
+    the threads' resonance rows and the points baselines, however many threads there are. A
+    thread holding nothing is left out.
+    """
+    from world.magic.crossing.handlers import (  # noqa: PLC0415
+        THREAD_LABEL_RELATED,
+        open_labels_by_relationship_id,
+        thread_display_name,
+    )
+
+    threads = list(
+        Thread.objects.filter(owner=sheet, retired_at__isnull=True).select_related(
+            *THREAD_LABEL_RELATED
+        )
+    )
+    if not threads:
+        return []
+    held_by_thread: dict[int, list[ThreadPerkHolding]] = {}
+    for row in _display_queryset().filter(thread__in=threads):
+        held_by_thread.setdefault(row.thread_id, []).append(row)
+    if not held_by_thread:
+        return []
+    needy = {
+        thread_id
+        for thread_id, rows in held_by_thread.items()
+        if any(row.perk.required_resonance_points for row in rows)
+    }
+    resonance_rows: dict[int, list[_ResonanceRow]] = {}
+    if needy:
+        for thread_id, resonance_id, affinity_id, amount in ThreadResonance.objects.filter(
+            thread_id__in=needy
+        ).values_list("thread_id", "resonance_id", "resonance__affinity_id", "amount"):
+            resonance_rows.setdefault(thread_id, []).append((resonance_id, affinity_id, amount))
+    table = load_baselines(ModifierLane.THREAD_PERK_POINTS) if needy else None
+    labels = open_labels_by_relationship_id(threads)
+    return [
+        ThreadHeldPerks(
+            thread=thread,
+            thread_name=thread_display_name(thread, labels),
+            perks=_held_states(
+                thread,
+                held_by_thread[thread.pk],
+                resonance_rows.get(thread.pk, []) if thread.pk in needy else None,
+                table,
+            ),
+        )
+        for thread in threads
+        if thread.pk in held_by_thread
+    ]

@@ -551,8 +551,16 @@ actions, backends, and service functions.
   anchor) is refused with each candidate's number, and `threads` prints `[number N]` for a
   thread whose names another shares. The crossing choices (`threads crossing list` and
   `choose` and the action behind it) were removed in #4458: a crossing now fires only its
-  narrative beat, and the options it offered are thread perks. No business logic in the
-  command.
+  narrative beat, and the options it offered are thread perks. `threads perks <thread>` prints
+  the thread's perk screen (the counters line "N perk points earned · N perk points spent · N
+  perk points free", then Owned and Available, each perk with its `[number N]`) from
+  `thread_perk_listing`, the same read the web panel uses. `threads perk buy <thread> = <perk>[/<name>]`,
+  `threads perk refund <thread> = <perk>` and `threads perk rename <thread> = <perk>/<name>` run
+  `BuyThreadPerkAction`, `RefundThreadPerkAction` and `RenameThreadPerkAction`
+  (`actions/definitions/thread_perks.py`); a perk is named by its name or its number, and a name
+  that fits two perks is refused with each number. A rename keeps the description already written.
+  The command moved from `func` to `_execute` so a `CommandError` prints as a red note. No business
+  logic in the command.
 - **`resonance.py`**: `CmdResonance` (`resonance`, #2032) — read-only spendable-resonance
   visibility. Bare `resonance` lists claimed resonances (balance + lifetime earned) via
   `_build_magic_resonances` (`world/character_sheets/serializers.py`, the same builder

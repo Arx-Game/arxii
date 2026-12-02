@@ -80,7 +80,12 @@ class PerformRitualAction(Action):
             UltimateNotLearnable,
             XPInsufficient,
         )
+        from world.magic.services.perks import (  # noqa: PLC0415
+            NEW_PERKS_OPEN_LINE,
+            new_perks_open,
+        )
         from world.magic.services.ritual_dispatch import dispatch_ritual  # noqa: PLC0415
+        from world.magic.types.threads import ThreadImbueResult  # noqa: PLC0415
         from world.societies.honors import HonorRefused  # noqa: PLC0415
 
         ritual = kwargs.pop("ritual", None)
@@ -164,16 +169,18 @@ class PerformRitualAction(Action):
         result_line = _service_result_line(result)
         if result_line:
             msg = f"{msg} {result_line}"
-        # Task 6 of #4458 adds ``new_perks_open`` to this data for an imbuing rite.
-        return ActionResult(
-            success=True,
-            message=msg,
-            data={
-                "execution_kind": ritual.execution_kind,
-                "result": result,
-                "spectacular": bool(pool_gate is not None and pool_gate.spectacular),
-            },
-        )
+        data = {
+            "execution_kind": ritual.execution_kind,
+            "result": result,
+            "spectacular": bool(pool_gate is not None and pool_gate.spectacular),
+        }
+        if isinstance(result, ThreadImbueResult) and kwargs.get("thread") is not None:
+            # An imbuing rite: say so when the thread's new level opens a perk (#4458).
+            opened = new_perks_open(kwargs["thread"], result.new_level - result.levels_gained)
+            data["new_perks_open"] = opened
+            if opened:
+                msg = f"{msg} {NEW_PERKS_OPEN_LINE}"
+        return ActionResult(success=True, message=msg, data=data)
 
     # ------------------------------------------------------------------
     # Internal helpers

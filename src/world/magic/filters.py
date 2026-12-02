@@ -102,6 +102,20 @@ class ThreadFilter(django_filters.FilterSet):
         fields = ["resonance", "target_kind", "owner"]
 
 
+class ThreadPerkFilter(django_filters.FilterSet):
+    """Names the one thread whose perk screen is read (#4458).
+
+    ``thread`` is required, so a request that names no thread is a 400 and never reads the
+    first thread it finds.
+    """
+
+    thread = django_filters.NumberFilter(field_name="pk", required=True)
+
+    class Meta:
+        model = Thread
+        fields = ["thread"]
+
+
 class CharacterAuraFilter(django_filters.FilterSet):
     """Filter for CharacterAura. Allows narrowing to a specific character."""
 

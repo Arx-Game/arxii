@@ -328,12 +328,8 @@ def apply_creation_personalizations(
         CharacterTechnique,
         Restriction,
         ThreadPerk,
-        ThreadPerkHolding,
     )
-    from world.magic.services.perks import (  # noqa: PLC0415
-        _fire_discovery,
-        sync_thread_perks,
-    )
+    from world.magic.services.perks import grant_creation_perk  # noqa: PLC0415
     from world.magic.services.threads import weave_creation_technique_thread  # noqa: PLC0415
     from world.magic.specialization.models import TechniqueVariant  # noqa: PLC0415
 
@@ -348,7 +344,6 @@ def apply_creation_personalizations(
     perks = ThreadPerk.objects.in_bulk([p.perk_id for p in picks if p.perk_id])
     forms = TechniqueVariant.objects.in_bulk([p.early_form_id for p in picks if p.early_form_id])
     prices = Restriction.objects.in_bulk([p.price_id for p in picks if p.price_id])
-    bought: list[tuple] = []
     for pick in picks:
         hold = holds.get(pick.technique_id)
         if hold is None:
@@ -364,13 +359,5 @@ def apply_creation_personalizations(
             thread = weave_creation_technique_thread(
                 sheet, hold.technique, resonance, level=perk.min_thread_level
             )
-            ThreadPerkHolding.objects.get_or_create(
-                thread=thread, perk=perk, defaults={"points_spent": 0}
-            )
-            bought.append((thread, perk))
-    if bought:
-        sync_thread_perks(sheet)
-        for thread, new_perk in bought:
-            if new_perk.discovery_achievement_id or new_perk.codex_entry_id:
-                _fire_discovery(thread, new_perk)
+            grant_creation_perk(thread, perk)
     sheet.character.techniques.invalidate()

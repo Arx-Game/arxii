@@ -58,6 +58,7 @@ from world.magic.views import (
     TechniqueStyleViewSet,
     TechniqueViewSet,
     ThreadHubSummaryView,
+    ThreadPerkViewSet,
     ThreadPullPreviewView,
     ThreadViewSet,
     ThreadWeavingTeachingOfferViewSet,
@@ -104,6 +105,8 @@ router.register(
 
 # Resonance Pivot Spec A §4.5 — Thread / Ritual / Teaching offer surface
 router.register("threads", ThreadViewSet, basename="thread")
+# #4458 - a thread's perk screen, and buying, refunding and renaming a perk
+router.register("thread-perks", ThreadPerkViewSet, basename="thread-perk")
 router.register("rituals", RitualViewSet, basename="ritual")
 router.register(
     "teaching-offers",

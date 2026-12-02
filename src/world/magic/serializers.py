@@ -89,6 +89,7 @@ from world.magic.models.fall_redemption import ConversionType
 from world.magic.models.sessions import RitualSession
 from world.magic.models.techniques import ConditionTargetKind
 from world.magic.serializers_sineating import MireForSinnerSerializer
+from world.magic.services.perks import CUSTOM_DESCRIPTION_MAX_LENGTH, CUSTOM_NAME_MAX_LENGTH
 from world.roster.models import RosterEntry
 from world.vitals.constants import NEVER_TO_FULL_FRACTION
 
@@ -4892,3 +4893,141 @@ class AnimaRitualAnswerSerializer(serializers.Serializer):
     """The body of an answer: true to endorse the ritual, false to withhold."""
 
     endorse = serializers.BooleanField()
+
+
+# ---------------------------------------------------------------------------
+# Thread perks (#4458): what the perk screen reads, and the three things it writes
+
+
+class PerkTagSerializer(serializers.Serializer):
+    """A resonance or an affinity shown as a chip: its id and its name."""
+
+    id = serializers.IntegerField(read_only=True)
+    name = serializers.CharField(read_only=True)
+
+
+def _perk_tag(row) -> dict[str, object] | None:
+    """The chip for a perk's resonance or affinity, or None when the perk names neither."""
+    return None if row is None else {"id": row.pk, "name": row.name}
+
+
+class OwnedThreadPerkSerializer(serializers.Serializer):
+    """One perk a thread holds: staff's text beside the player's own, and whether it works."""
+
+    holding_id = serializers.IntegerField(source="holding.pk", read_only=True)
+    perk_id = serializers.IntegerField(source="holding.perk_id", read_only=True)
+    staff_name = serializers.CharField(source="holding.perk.name", read_only=True)
+    staff_description = serializers.CharField(source="holding.perk.description", read_only=True)
+    description_guidance = serializers.CharField(
+        source="holding.perk.description_guidance", read_only=True
+    )
+    custom_name = serializers.CharField(source="holding.custom_name", read_only=True)
+    custom_description = serializers.CharField(source="holding.custom_description", read_only=True)
+    resonance = serializers.SerializerMethodField()
+    affinity = serializers.SerializerMethodField()
+    points_spent = serializers.IntegerField(source="holding.points_spent", read_only=True)
+    active = serializers.BooleanField(read_only=True)
+    inactive_reason = serializers.CharField(read_only=True)
+    requires_name = serializers.CharField(read_only=True)
+
+    @extend_schema_field(PerkTagSerializer(allow_null=True))
+    def get_resonance(self, state) -> dict[str, object] | None:
+        return _perk_tag(state.holding.perk.resonance)
+
+    @extend_schema_field(PerkTagSerializer(allow_null=True))
+    def get_affinity(self, state) -> dict[str, object] | None:
+        return _perk_tag(state.holding.perk.affinity)
+
+
+class AvailableThreadPerkSerializer(serializers.Serializer):
+    """One perk a thread is offered: its cost, what stands in the way and any kept text.
+
+    ``refunded_custom_name`` and ``refunded_custom_description`` are what the player wrote the
+    last time this thread held the perk, so buying it again can bring the text back.
+    """
+
+    perk_id = serializers.IntegerField(source="perk.pk", read_only=True)
+    staff_name = serializers.CharField(source="perk.name", read_only=True)
+    staff_description = serializers.CharField(source="perk.description", read_only=True)
+    description_guidance = serializers.CharField(source="perk.description_guidance", read_only=True)
+    resonance = serializers.SerializerMethodField()
+    affinity = serializers.SerializerMethodField()
+    cost = serializers.IntegerField(read_only=True)
+    can_buy = serializers.BooleanField(read_only=True)
+    points_short = serializers.IntegerField(read_only=True)
+    resonance_points_needed = serializers.IntegerField(read_only=True)
+    resonance_points_have = serializers.IntegerField(read_only=True)
+    requires_name = serializers.SerializerMethodField()
+    requires_held = serializers.BooleanField(read_only=True)
+    refunded_custom_name = serializers.SerializerMethodField()
+    refunded_custom_description = serializers.SerializerMethodField()
+
+    @extend_schema_field(PerkTagSerializer(allow_null=True))
+    def get_resonance(self, row) -> dict[str, object] | None:
+        return _perk_tag(row.perk.resonance)
+
+    @extend_schema_field(PerkTagSerializer(allow_null=True))
+    def get_affinity(self, row) -> dict[str, object] | None:
+        return _perk_tag(row.perk.affinity)
+
+    def get_requires_name(self, row) -> str:
+        return row.requires.name if row.requires is not None else ""
+
+    def get_refunded_custom_name(self, row) -> str:
+        return self.context["refunded_text"].get(row.perk.pk, ("", ""))[0]
+
+    def get_refunded_custom_description(self, row) -> str:
+        return self.context["refunded_text"].get(row.perk.pk, ("", ""))[1]
+
+
+class PerkPointsSerializer(serializers.Serializer):
+    """A thread's perk points: earned from its level, spent on held perks, and what is free."""
+
+    earned = serializers.IntegerField(read_only=True)
+    spent = serializers.IntegerField(read_only=True)
+    free = serializers.IntegerField(read_only=True)
+
+
+class ThreadPerkListSerializer(serializers.Serializer):
+    """One thread's perk screen: its points, the perks it holds and the perks it is offered."""
+
+    points = PerkPointsSerializer(read_only=True)
+    owned = OwnedThreadPerkSerializer(many=True, read_only=True)
+    available = serializers.SerializerMethodField()
+
+    @extend_schema_field(AvailableThreadPerkSerializer(many=True))
+    def get_available(self, listing) -> list[dict[str, object]]:
+        return AvailableThreadPerkSerializer(
+            listing.available, many=True, context={"refunded_text": listing.refunded_text}
+        ).data
+
+
+class HeldThreadPerksSerializer(serializers.Serializer):
+    """Every held perk on one live thread, for the character sheet's read-only list."""
+
+    thread_id = serializers.IntegerField(source="thread.pk", read_only=True)
+    thread_name = serializers.CharField(read_only=True)
+    target_kind = serializers.CharField(source="thread.target_kind", read_only=True)
+    owned = OwnedThreadPerkSerializer(source="perks", many=True, read_only=True)
+
+
+class ThreadPerkRenameSerializer(serializers.Serializer):
+    """The body of a rename: the player's own name and description for a held perk."""
+
+    custom_name = serializers.CharField(
+        max_length=CUSTOM_NAME_MAX_LENGTH, required=False, allow_blank=True, default=""
+    )
+    custom_description = serializers.CharField(
+        max_length=CUSTOM_DESCRIPTION_MAX_LENGTH, required=False, allow_blank=True, default=""
+    )
+
+
+class ThreadPerkBuySerializer(ThreadPerkRenameSerializer):
+    """The body of a buy: the thread, the perk and the player's own text for it.
+
+    The thread and the perk are named by id. The action refuses a thread that is not the
+    character's own, and a perk the thread is not offered, with the same line.
+    """
+
+    thread = serializers.IntegerField(min_value=1)
+    perk = serializers.IntegerField(min_value=1)

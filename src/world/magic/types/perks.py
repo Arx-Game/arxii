@@ -6,7 +6,8 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from world.magic.models.perks import ThreadPerk
+    from world.magic.models.perks import ThreadPerk, ThreadPerkHolding
+    from world.magic.models.threads import Thread
 
 
 @dataclass(frozen=True)
@@ -40,3 +41,44 @@ class OpenPerk:
     requires_held: bool
     can_buy: bool
     points_short: int
+
+
+@dataclass(frozen=True)
+class HeldPerkState:
+    """One held perk as the owner reads it: the row, whether it works, and the words shown.
+
+    ``inactive_reason`` is a short plain line, empty while the perk is active.
+    ``display_name`` and ``display_description`` are her own text, else the text she wrote for
+    the perk this one upgrades, else staff's. ``requires_name`` names the perk this one
+    upgrades, or is empty.
+    """
+
+    holding: ThreadPerkHolding
+    active: bool
+    inactive_reason: str
+    display_name: str
+    display_description: str
+    requires_name: str
+
+
+@dataclass(frozen=True)
+class ThreadPerkListing:
+    """Everything the thread's perk screen reads: the points, the held perks, the open ones.
+
+    ``refunded_text`` maps a perk id to the ``(custom name, custom description)`` a refund
+    kept on this thread, so buying the perk again can show them.
+    """
+
+    points: PerkPoints
+    owned: list[HeldPerkState]
+    available: list[OpenPerk]
+    refunded_text: dict[int, tuple[str, str]]
+
+
+@dataclass(frozen=True)
+class ThreadHeldPerks:
+    """One live thread's held perks, for the character sheet's read-only list."""
+
+    thread: Thread
+    thread_name: str
+    perks: list[HeldPerkState]

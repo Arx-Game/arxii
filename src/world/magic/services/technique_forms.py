@@ -410,7 +410,10 @@ def technique_perks_by_technique(
     with the vow rows and the situational engine).
     """
     from world.magic.models import ThreadPerkHolding  # noqa: PLC0415
-    from world.magic.services.perks import active_perk_ids_by_sheet  # noqa: PLC0415
+    from world.magic.services.perks import (  # noqa: PLC0415
+        active_perk_ids_by_sheet,
+        display_texts,
+    )
 
     thread_technique = {
         t.pk: t.target_technique_id
@@ -427,37 +430,18 @@ def technique_perks_by_technique(
     if not holdings:
         return {}
     active = active_perk_ids_by_sheet([sheet.pk]).get(sheet.pk, set())
-    held_by_thread_perk = {(h.thread_id, h.perk_id): h for h in holdings}
+    texts = display_texts(holdings)
     working = sorted(
         (h for h in holdings if h.perk_id in active),
         key=lambda h: (-h.points_spent, h.perk.name, h.perk_id),
     )
     result: dict[int, list[TechniquePerkPayload]] = {}
     for holding in working:
-        name, description = _shown_text(holding, held_by_thread_perk)
+        name, description = texts[holding.pk]
         result.setdefault(thread_technique[holding.thread_id], []).append(
             technique_perk_payload(holding, shown_name=name, shown_description=description)
         )
     return result
-
-
-def _shown_text(
-    holding: ThreadPerkHolding, held: Mapping[tuple[int, int], ThreadPerkHolding]
-) -> tuple[str, str]:
-    """The name and description she sees for ``holding``, read from rows already loaded.
-
-    The same rule as ``perks.display_text`` (her text, else the perk it requires, else
-    staff's, each field on its own), without its query per upgrade: ``held`` is every held
-    row of the sheet's technique threads, so the required perk's row is already in hand.
-    """
-    perk = holding.perk
-    name, description = holding.custom_name, holding.custom_description
-    if (not name or not description) and perk.requires_id is not None:
-        required = held.get((holding.thread_id, perk.requires_id))
-        if required is not None:
-            name = name or required.custom_name
-            description = description or required.custom_description
-    return name or perk.name, description or perk.description
 
 
 def technique_price_payload(

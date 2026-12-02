@@ -34,6 +34,13 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.viewsets import GenericViewSet
 
+from actions.definitions.thread_perks import (
+    BuyThreadPerkAction,
+    RefundThreadPerkAction,
+    RenameThreadPerkAction,
+)
+from web.api.mixins import CharacterContextMixin
+from web.api.permissions import MayPlayCatalogSheet, query_character_sheet_id
 from world.character_sheets.models import CharacterSheet
 from world.conditions.models import ConditionInstance
 from world.distinctions.models import CharacterDistinction
@@ -75,6 +82,7 @@ from world.magic.filters import (
     ResonanceGrantFilterSet,
     RitualSessionFilterSet,
     ThreadFilter,
+    ThreadPerkFilter,
     ThreadWeavingTeachingOfferFilter,
 )
 from world.magic.models import (
@@ -167,6 +175,7 @@ from world.magic.serializers import (
     GlimpseDistinctionLinkSerializer,
     GlimpseSetProseSerializer,
     GlimpseSetTagsSerializer,
+    HeldThreadPerksSerializer,
     LibraryEntrySerializer,
     PendingAlterationSerializer,
     PoseEndorsementSerializer,
@@ -199,6 +208,9 @@ from world.magic.serializers import (
     TechniqueStyleSerializer,
     ThreadApplicabilitySerializer,
     ThreadHubSummarySerializer,
+    ThreadPerkBuySerializer,
+    ThreadPerkListSerializer,
+    ThreadPerkRenameSerializer,
     ThreadPullPreviewRequestSerializer,
     ThreadPullPreviewResponseSerializer,
     ThreadResonanceOptionsSerializer,
@@ -221,7 +233,7 @@ from world.magic.services.gain import (
     decline_pose_proposal,
     withdraw_pose_endorsement,
 )
-from world.magic.services.perks import sync_thread_perks
+from world.magic.services.perks import held_perks_for_sheet, sync_thread_perks, thread_perk_listing
 from world.magic.services.pull_applicability import PullActionContext, compute_thread_applicability
 from world.magic.services.pull_payers import resolve_pull_payers
 from world.magic.services.technique_builder import (
@@ -232,6 +244,7 @@ from world.magic.services.technique_builder import (
 )
 from world.magic.services.undo import undo_resonance_grant, undoable_in_scenes
 from world.magic.types.burn import BurnPartRequest
+from world.magic.views_actor import PuppetActorMixin
 from world.roster.models import RosterEntry
 from world.scenes.models import Interaction, Scene, SceneParticipation
 from world.stories.pagination import StandardResultsSetPagination
@@ -3705,3 +3718,131 @@ class PreparedSurgeTextViewSet(_BatchedCharacterNameListMixin, viewsets.ModelVie
             )
             .distinct()
         )
+
+
+# =============================================================================
+# Thread perks (#4458): buy, refund and rename a perk, and read what a thread holds
+# =============================================================================
+
+
+#: The refusal when a request names no character the account plays and the account has no puppet.
+NO_ACTING_CHARACTER = "No active character."
+
+
+class ThreadPerkViewSet(CharacterContextMixin, PuppetActorMixin, GenericViewSet):
+    """A thread's perk screen and the three things a player does on it (#4458).
+
+    ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``, the
+    character's own thread). ``held`` reads every held perk across one character's live threads
+    (``?character_sheet=<id>``, owner only). ``buy``, ``refund`` and ``rename`` dispatch the
+    thread perk actions, and a refusal is a 400 carrying the error's own line.
+
+    Neither read is paginated: ``list`` answers one object about one thread, and ``held`` answers
+    the whole sheet at once in a constant number of queries. The acting character is the
+    ``X-Character-ID`` header's character, else the account's puppet.
+    """
+
+    permission_classes = [IsAuthenticated]
+    pagination_class = None
+    filter_backends = [DjangoFilterBackend]
+    filterset_class = ThreadPerkFilter
+    serializer_class = ThreadPerkListSerializer
+
+    def get_permissions(self):
+        if self.action == "held":
+            return [IsAuthenticated(), MayPlayCatalogSheet()]
+        return super().get_permissions()
+
+    def get_queryset(self):
+        """The live threads of the acting character; none when no character is acting."""
+        actor = self._acting_character(self.request)
+        if actor is None:
+            return Thread.objects.none()
+        return Thread.objects.filter(owner_id=actor.pk, retired_at__isnull=True).select_related(
+            "owner__character", *THREAD_LABEL_RELATED
+        )
+
+    def _acting_character(self, request: Request):
+        """The header's character when it names one the account plays, else the puppet."""
+        if request.headers.get("X-Character-ID"):
+            return self._get_character(request)
+        return self._resolve_actor(request)
+
+    def _actor_or_refusal(self, request: Request):
+        """``(actor, None)``, or ``(None, response)`` when no character can act."""
+        actor = self._acting_character(request)
+        if actor is None:
+            return None, Response(
+                {"detail": NO_ACTING_CHARACTER}, status=status.HTTP_400_BAD_REQUEST
+            )
+        return actor, None
+
+    @extend_schema(responses=ThreadPerkListSerializer)
+    def list(self, request: Request) -> Response:
+        thread = self.filter_queryset(self.get_queryset()).first()
+        if thread is None:
+            raise NotFound
+        listing = thread_perk_listing(thread)
+        return Response(ThreadPerkListSerializer(listing).data)
+
+    @extend_schema(
+        parameters=[OpenApiParameter("character_sheet", int, required=True)],
+        responses=HeldThreadPerksSerializer(many=True),
+    )
+    @action(detail=False, methods=["get"], url_path="held", filter_backends=[])
+    def held(self, request: Request) -> Response:
+        sheet = get_object_or_404(CharacterSheet, pk=query_character_sheet_id(request))
+        groups = held_perks_for_sheet(sheet)
+        return Response(HeldThreadPerksSerializer(groups, many=True).data)
+
+    def _dispatch(self, request: Request, action_class, success_status: int, **kwargs) -> Response:
+        actor, refusal = self._actor_or_refusal(request)
+        if refusal is not None:
+            return refusal
+        result = action_class().run(actor=actor, **kwargs)
+        if not result.success:
+            return Response({"detail": result.message}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({"detail": result.message, **result.data}, status=success_status)
+
+    @extend_schema(request=ThreadPerkBuySerializer, responses={201: dict})
+    @action(detail=False, methods=["post"], url_path="buy", filter_backends=[])
+    def buy(self, request: Request) -> Response:
+        body = ThreadPerkBuySerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        data = body.validated_data
+        return self._dispatch(
+            request,
+            BuyThreadPerkAction,
+            status.HTTP_201_CREATED,
+            thread_id=data["thread"],
+            perk_id=data["perk"],
+            custom_name=data["custom_name"],
+            custom_description=data["custom_description"],
+        )
+
+    @extend_schema(request=None, responses={200: dict})
+    @action(detail=True, methods=["post"], url_path="refund", filter_backends=[])
+    def refund(self, request: Request, pk: str) -> Response:
+        return self._dispatch(
+            request, RefundThreadPerkAction, status.HTTP_200_OK, holding_id=_holding_id(pk)
+        )
+
+    @extend_schema(request=ThreadPerkRenameSerializer, responses={200: dict})
+    @action(detail=True, methods=["post"], url_path="rename", filter_backends=[])
+    def rename(self, request: Request, pk: str) -> Response:
+        body = ThreadPerkRenameSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        data = body.validated_data
+        return self._dispatch(
+            request,
+            RenameThreadPerkAction,
+            status.HTTP_200_OK,
+            holding_id=_holding_id(pk),
+            custom_name=data["custom_name"],
+            custom_description=data["custom_description"],
+        )
+
+
+def _holding_id(raw: str) -> int | None:
+    """The holding id in the URL, or None when it is not digits (the action refuses it)."""
+    return int(raw) if raw.isascii() and raw.isdigit() else None

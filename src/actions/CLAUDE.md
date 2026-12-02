@@ -42,7 +42,20 @@ They do not use the command system, dispatchers, or handlers.
   action.run() seam for SERVICE/FLOW ritual performance shared by telnet
   `CmdRitual` and the web `RitualPerformView`, #1331; its `_precheck` refuses, before
   components and anima are spent, a thread retune (`check_thread_resonance_change`) that would
-  fail, and `_service_result_line` appends the result's `message`;
+  fail, and `_service_result_line` appends the result's `message`; an imbuing rite's result
+  also carries `new_perks_open` and, when true, the line "New perks are open on this thread."
+  (the same as `ImbueAction`, via `world.magic.services.perks.new_perks_open`, #4458);
+  `thread_perks.py` (#4458): `BuyThreadPerkAction` (`"buy_thread_perk"`), `RefundThreadPerkAction`
+  (`"refund_thread_perk"`) and `RenameThreadPerkAction` (`"rename_thread_perk"`), REGISTRY,
+  `target_type=SELF`, `category="magic"`. Kwargs are ids (`thread_id`, `perk_id`, `holding_id`)
+  plus `custom_name` and `custom_description`, so the web, telnet and REST callers pass the same
+  things. `OwnsThreadPrerequisite` and `OwnsHoldingPrerequisite` check the thread or holding is the
+  actor's own (declared as `required_input_names`, so an availability read without the id passes).
+  Each calls the matching function in `world.magic.services.perks` and turns a `ThreadPerkError`
+  into a failure `ActionResult` carrying the error's `user_message`; a perk the thread is not
+  offered (`perk_is_offered`) is refused as "This perk does not fit this thread.", never as a perk
+  that exists. Shared by telnet `threads perk buy|refund|rename` and the REST `ThreadPerkViewSet`
+  (`/api/magic/thread-perks/`, `world/magic/views.py`);
   `drift_correction.py` (#4733, #5124): `PerformSettlingRiteAction` (`"perform_settling_rite"`,
   "Settle your aura"), REGISTRY, `target_type=SELF`, `category="magic"`; kwarg `components_provided`
   (the offered items, each held by the actor's own sheet); calls
