@@ -25,6 +25,7 @@ from rest_framework.views import APIView
 from rest_framework.viewsets import GenericViewSet
 
 from core_management.permissions import PlayerOrStaffPermission
+from web.api.permissions import account_may_play
 from world.character_sheets.models import CharacterSheet
 from world.conditions.services import can_perceive
 from world.items.exceptions import (
@@ -1297,7 +1298,9 @@ def _fetch_owned_observer(request: Request, user: AccountDB) -> ObjectDB | None:
     observer = _fetch_objectdb(request.query_params.get("observer"))  # noqa: USE_FILTERSET
     if observer is None:
         return None
-    if observer.db_account_id != user.id:
+    # The roster tenure says who plays the observer, so a character nobody is
+    # logged in as (``db_account`` None) can still look (#5288).
+    if not account_may_play(user, observer.pk):
         return None
     return observer
 

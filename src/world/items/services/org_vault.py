@@ -161,7 +161,8 @@ def can_embezzle_from(organization: Organization, carrier_persona: Persona) -> b
     from world.societies.models import OrganizationMembership  # noqa: PLC0415
 
     def _piloted(persona: Persona) -> bool:
-        return persona.character_sheet.character.db_account is not None
+        # A player holds the character through its current tenure, logged in or not (#5288).
+        return _persona_tenure(persona) is not None
 
     if not _piloted(carrier_persona):
         return False  # NPC collectors never skim
@@ -172,7 +173,7 @@ def can_embezzle_from(organization: Organization, carrier_persona: Persona) -> b
         organization=organization,
         left_at__isnull=True,
         exiled_at__isnull=True,
-    ).select_related("rank", "persona__character_sheet__character__db_account")
+    ).select_related("rank", "persona__character_sheet__roster_entry")
     authorities = [
         membership
         for membership in memberships

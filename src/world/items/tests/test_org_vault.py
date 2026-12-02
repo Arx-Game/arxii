@@ -1,7 +1,7 @@
 """Org-vault custody (#2540 Layer 4): deposit/withdraw services, authority, audit."""
 
 from django.core.exceptions import ValidationError
-from django.test import TestCase
+from django.test import TestCase, tag
 from evennia.objects.models import ObjectDB
 
 from world.items.constants import OrgVaultEventKind
@@ -17,6 +17,7 @@ from world.items.services.org_vault import (
 from world.magic.tests.price_cost_helpers import carry
 from world.scenes.factories import PersonaFactory
 from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
+from world.stories.tests.played_by import play_as
 
 
 def _real_held_item(persona) -> ItemInstance:
@@ -159,7 +160,6 @@ class VaultTransitTests(TestCase):
         from world.consent.factories import SocialConsentCategoryFactory
         from world.items.org_vault_models import OrgVaultEvent, VaultTransit
         from world.items.services.org_vault import get_or_create_org_vault
-        from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 
         self.org = OrganizationFactory()
         self.carrier = PersonaFactory()
@@ -174,10 +174,6 @@ class VaultTransitTests(TestCase):
                 item_instance=stone,
                 carrier_character_sheet=self.carrier.character_sheet,
             )
-        # Tenures so the consent gate can resolve both sides.
-        for persona in (self.carrier, self.head):
-            entry = RosterEntryFactory(character_sheet=persona.character_sheet)
-            RosterTenureFactory(roster_entry=entry)
         self._account_factory = AccountFactory
         self._category_factory = SocialConsentCategoryFactory
         self._consent_modes = ConsentMode
@@ -185,9 +181,8 @@ class VaultTransitTests(TestCase):
         self._transits = VaultTransit
 
     def _pilot(self, persona) -> None:
-        character = persona.character_sheet.character
-        character.db_account = self._account_factory()
-        character.save(update_fields=["db_account"])
+        """A player holds the persona's character through a current tenure, logged out."""
+        play_as(self._account_factory(), persona.character_sheet)
 
     def _seed_embezzlement(self, mode):
         return self._category_factory(key="embezzlement", default_mode=mode)
@@ -245,9 +240,6 @@ class VaultTransitTests(TestCase):
         voice = PersonaFactory()
         OrganizationMembershipFactory(persona=voice, organization=self.org, rank=2)
         self._pilot(voice)
-        from world.roster.factories import RosterEntryFactory, RosterTenureFactory
-
-        RosterTenureFactory(roster_entry=RosterEntryFactory(character_sheet=voice.character_sheet))
         category = self._seed_embezzlement(self._consent_modes.EVERYONE)
         self._rule_for(voice, category, self._consent_modes.ALLOWLIST)  # the Voice opts out
         with self.assertRaises(ValidationError):
@@ -261,17 +253,15 @@ class VaultTransitTests(TestCase):
         assistant = PersonaFactory()
         OrganizationMembershipFactory(persona=assistant, organization=self.org, rank=4)
         self._pilot(assistant)
-        from world.roster.factories import RosterEntryFactory, RosterTenureFactory
-
-        RosterTenureFactory(
-            roster_entry=RosterEntryFactory(character_sheet=assistant.character_sheet)
-        )
         category = self._seed_embezzlement(self._consent_modes.EVERYONE)
         self._rule_for(assistant, category, self._consent_modes.ALLOWLIST)  # opted out, below
         resolved = self._resolve(keep=[self.stones[0].pk])
         self.assertEqual(len(resolved), 3)  # allowed — the assistant never had to engage
 
+    @tag("regression")
     def test_carrier_as_topmost_piloted_self_deals(self) -> None:
+        """Regression for #5288. A player who holds the carrier's character through a
+        tenure is piloted while logged out (``db_account`` None), not an NPC."""
         # Unpiloted head, no other piloted members: the carrier IS the highest playable
         # authority — nobody unwilling is in the loop, the skim is their own story.
         self._pilot(self.carrier)
