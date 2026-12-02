@@ -556,7 +556,7 @@ class TermsTheaterTests(VerbBase):
             selected=None,
             landed_outcome=roll.return_value.outcome,
             roller=character,
-            location=character.location,
+            location=self.encounter.room,
             is_social_action=True,
             to_room=True,
         )
