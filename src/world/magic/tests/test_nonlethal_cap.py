@@ -38,7 +38,8 @@ from world.mechanics.factories import CharacterEngagementFactory
 
 
 class DeductAnimaNonLethalTests(TestCase):
-    """``deduct_anima`` clamps cost to available anima when ``lethal`` is False."""
+    """``deduct_anima`` clamps the spend to available anima when ``lethal`` is False, and
+    still reports the shortfall, which Soulfray counts (#5397)."""
 
     def setUp(self) -> None:
         self.anima = CharacterAnimaFactory(current=3, maximum=10)
@@ -50,9 +51,9 @@ class DeductAnimaNonLethalTests(TestCase):
         self.anima.refresh_from_db()
         self.assertEqual(self.anima.current, 0)
 
-    def test_non_lethal_clamps_cost_no_deficit(self) -> None:
+    def test_non_lethal_clamps_the_spend_and_reports_the_shortfall(self) -> None:
         deficit = deduct_anima(self.character, 10, lethal=False)
-        self.assertEqual(deficit, 0)
+        self.assertEqual(deficit, 7)
         self.anima.refresh_from_db()
         # Only the available anima is spent — no life-force draw past zero.
         self.assertEqual(self.anima.current, 0)

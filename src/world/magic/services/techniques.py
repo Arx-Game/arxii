@@ -1738,6 +1738,7 @@ def _calculate_technique_cost(  # noqa: PLR0913
         control_delta=runtime_cost.control_delta,
         current_anima=anima_current,
         deficit=max(actual_cost - anima_current, 0),
+        requested_cost=requested_cost,
     )
     effective_strain = min(strain_commitment, actual_cost) if not lethal else strain_commitment
     return stats, anima, cost, effective_strain, plan
@@ -2433,7 +2434,9 @@ def _complete_technique_cast(  # noqa: PLR0913
     defer_place_lines: bool = False,
 ) -> TechniqueUseResult:
     """Deduct anima, resolve the cast, and emit all post-cast effects."""
-    deficit = deduct_anima(character, cost.effective_cost, lethal=lethal)
+    # The cost before a non-lethal clamp: deduct_anima clamps the spend itself and reports the
+    # shortfall, which Soulfray counts (#5397).
+    deficit = deduct_anima(character, cost.requested_cost, lethal=lethal)
     # #5125: the call-up's anima rode the one deduct above; now its call-up row and the
     # room's line, before the cast resolves.
     substance_call_up = None

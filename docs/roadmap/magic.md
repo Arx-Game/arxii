@@ -1641,9 +1641,10 @@ anima fell below 30% of her pool, so a new character at 10 of 100 anima took it 
 that cost nothing. `calculate_soulfray_severity(deficit, config)` now returns
 `ceil(deficit_scale * deficit)`, and `SoulfrayConfig.soulfray_threshold_ratio` and
 `severity_scale` are removed (migration 0500). A cast that stays inside her anima adds no
-Soulfray, and a non-lethal cast, which clamps to the anima she has, adds none either. A
-cast always leaves her at 0 when it adds severity, so the anima-0 stage's cap no longer
-binds on a cast's own severity.
+Soulfray. A non-lethal cast clamps her pool at 0 and no life force is drawn, but the anima
+she lacked still counts (`deduct_anima` returns it), with the severity bounded below the
+first death-risk stage. A cast always leaves her at 0 when it adds severity, so the anima-0
+stage's cap no longer binds on a cast's own severity.
 
 ## Deeper design & history
 

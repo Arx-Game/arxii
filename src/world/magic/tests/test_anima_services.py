@@ -190,6 +190,41 @@ class CastFromALowPoolTakesNoSoulfrayTests(TestCase):
         ).exists()
 
 
+class NonLethalCastCountsItsShortfallTests(TestCase):
+    """A cast in a non-lethal fight never goes below 0, but the anima it lacked counts (#5397)."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        cls.config = SoulfrayConfigFactory(condition=SoulfrayTemplateFactory(has_progression=True))
+        # Engaged and under-controlled, so the cost is 20 - (2 - 5) = 23.
+        cls.technique = TechniqueFactory(intensity=5, control=2, anima_cost=20)
+
+    def test_the_shortfall_reaches_soulfray_and_the_pool_stops_at_zero(self) -> None:
+        from unittest.mock import patch
+
+        from world.magic.services import use_technique
+        from world.mechanics.factories import CharacterEngagementFactory
+
+        anima = CharacterAnimaFactory(current=3, maximum=10)
+        character = anima.character.character
+        CharacterEngagementFactory(character=anima.character)
+
+        with patch("world.magic.services.techniques.accumulate_soulfray") as accrue:
+            use_technique(
+                character=character,
+                technique=self.technique,
+                resolve_fn=lambda *, power, ledger, extra_modifiers=0: "resolved",  # noqa: ARG005
+                lethal=False,
+                confirm_soulfray_risk=True,
+            )
+
+        anima.refresh_from_db()
+        assert anima.current == 0
+        assert accrue.call_args.kwargs["deficit"] == 20
+        assert accrue.call_args.kwargs["lethal"] is False
+
+
 class GetSoulfrayWarningTests(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:

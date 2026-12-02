@@ -207,7 +207,9 @@ costs the caster.
   resumes the lifecycle on accept.
 - **Overburn vs safe** — when `effective_cost > current anima`, step 8 draws the
   deficit from life force and step 10's Soulfray accumulation escalates accordingly.
-  Non-lethal encounters clamp cost to available anima (no overburn).
+  Non-lethal encounters clamp the spend to available anima (no life-force draw); the anima
+  she lacked is still the deficit, and its Soulfray severity is bounded below the first
+  death-risk stage (#5397).
 - **Warded vs unwarded target** — only a target with `barrier_strength > 0` triggers
   the penetration contest (`power-derivation.md` §4); unwarded casts record no
   `PENETRATION` ledger entry.

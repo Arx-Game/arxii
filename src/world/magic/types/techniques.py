@@ -46,6 +46,12 @@ class AnimaCostResult:
     control_delta: int
     current_anima: int
     deficit: int  # 0 if no overburn
+    # The cost before a non-lethal clamp to her anima. Equal to ``effective_cost`` unless set.
+    requested_cost: int | None = None
+
+    def __post_init__(self) -> None:
+        if self.requested_cost is None:
+            self.requested_cost = self.effective_cost
 
     @property
     def is_overburn(self) -> bool:

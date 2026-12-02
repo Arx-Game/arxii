@@ -347,10 +347,12 @@ class PvpNonLethalCapFastTierTests(TestCase):
         # Clean up anima so setUpTestData sheet is reusable across tests.
         self.anima.delete()
 
-    def test_non_lethal_duel_deduct_anima_no_deficit(self):
-        """deduct_anima(lethal=False) clamps to available anima: zero deficit."""
+    def test_non_lethal_duel_deduct_anima_clamps_the_spend(self):
+        """deduct_anima(lethal=False) spends only what she has, and reports the rest (#5397)."""
         deficit = deduct_anima(self.sheet.character, 10, lethal=False)
-        self.assertEqual(deficit, 0, "Non-lethal cast must not generate overburn deficit")
+        self.assertEqual(deficit, 10, "The anima she lacked is the shortfall Soulfray counts")
+        self.anima.refresh_from_db()
+        self.assertEqual(self.anima.current, 0, "Her pool never goes below 0 in a duel")
 
     def test_lethal_cast_would_create_deficit(self):
         """Confirm lethal=True does create a deficit (control: the gate is real)."""
@@ -367,7 +369,7 @@ class PvpNonLethalCapFastTierTests(TestCase):
 
 @tag("postgres")
 class PvpNonLethalCapSoulfrayTests(TestCase):
-    """Non-lethal cast: it never goes below 0 anima, so it adds no Soulfray (#5397).
+    """Non-lethal cast: soulfray severity stays below death-risk stage.
 
     Tagged postgres because apply_condition uses DISTINCT ON (Postgres-only)
     when advancing a progressive condition.
@@ -459,32 +461,29 @@ class PvpNonLethalCapSoulfrayTests(TestCase):
             lethal=False,
         )
 
-    def test_non_lethal_cast_no_deficit(self):
-        """Non-lethal cast draws no overburn deficit (anima clamped at 0)."""
+    def test_non_lethal_cast_no_overburn_in_the_cost(self):
+        """Non-lethal cast draws no life force: the cost shows no overburn (anima clamped at 0)."""
         result = self._run_non_lethal()
         self.assertEqual(result.anima_cost.deficit, 0)
 
-    def test_non_lethal_cast_adds_no_soulfray(self):
-        """Non-lethal casts never take her below 0 anima, so they add no Soulfray (#5397).
+    def test_non_lethal_cast_severity_clamped_below_death_stage(self):
+        """Non-lethal soulfray: severity ceiling prevents reaching the death-risk stage.
 
-        Soulfray grows only by the anima a cast takes below 0, and a non-lethal cast clamps
-        to the anima she has. Even from an empty pool, two casts in a row add nothing.
+        The anima she lacked counts (#5397), but a non-lethal cast is bounded below the
+        first death-risk stage. With a single death-risk stage at severity_threshold=2 the
+        ceiling is 1. The first cast puts her at severity 1 (the ceiling). A second cast
+        adds nothing, so she never reaches the death stage and ``stage_consequence`` is None.
         """
-        from world.conditions.models import ConditionInstance
-
-        self._run_non_lethal()
+        first = self._run_non_lethal()
+        self.assertIsNotNone(first.soulfray_result)
         self.anima.refresh_from_db()
         self.anima.current = 0
         self.anima.save(update_fields=["current"])
 
         result = self._run_non_lethal()
 
-        self.assertIsNone(result.soulfray_result)
-        self.assertFalse(
-            ConditionInstance.objects.filter(
-                target=self.sheet.character, condition=self.soulfray_template
-            ).exists()
-        )
+        self.assertIsNotNone(result.soulfray_result)
+        self.assertIsNone(result.soulfray_result.stage_consequence)
 
 
 # ---------------------------------------------------------------------------

@@ -166,8 +166,10 @@ severity = ceil(deficit_scale * deficit)   otherwise
 - **Deficit casting** (anima was insufficient, current is now 0) — each point
   she lacked adds `deficit_scale` severity. Spending anima you don't have
   translates directly into severity at some scale.
-- A non-lethal cast clamps to the anima she has, so it has no deficit and adds no
-  Soulfray.
+- A non-lethal cast (a scene cast, a duel, a non-lethal fight) never takes her below 0:
+  it spends only the anima she has. The anima she lacked still counts as the deficit, but
+  the severity it adds is bounded below the first death-risk stage (maintainer ruling
+  2026-12-02).
 
 Production can tune the scale through `deficit_scale`. The function signature:
 
