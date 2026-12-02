@@ -101,12 +101,12 @@ OWNER_BEAT_KEYS = {"trigger_kind", "amount", "participant", "cause"}
 ROLL_BEAT_KEYS = {"outcome", "potency", "control_change", "condition", "roll"}
 
 
-@override_settings(SEED_SAMPLE_CONTENT=True)  # the curve factory and trigger wiring gate on #2698
 def _pushed_rows(box) -> list[dict]:
     """The interaction frames pushed to a watched object, oldest first."""
     return [kwargs["interaction"][1] for _args, kwargs in box.calls if "interaction" in kwargs]
 
 
+@override_settings(SEED_SAMPLE_CONTENT=True)  # the curve factory and trigger wiring gate on #2698
 class _SurgeField(JourneyCase):
     """An escalating encounter with Mira and Tomas on the road, and a Bandit Captain."""
 
