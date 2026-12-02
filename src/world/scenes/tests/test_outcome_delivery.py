@@ -144,10 +144,19 @@ class _ScenePipelineTestCase(TestCase):
         self.mock_accrue = self.accrue_patcher.start()
         self.addCleanup(self.accrue_patcher.stop)
 
-    def _accept(self, *, delivery: str = "", mock_resolve: MagicMock) -> None:
+    def _accept(
+        self, *, delivery: str = "", mock_resolve: MagicMock, outcome: object = None
+    ) -> None:
+        """Accept an intimidate request; ``outcome`` is the stored outcome of its one roll.
+
+        A roll with no stored outcome has no text line, so a test that reads the line gives
+        the roll a saved ``CheckOutcome``.
+        """
         from world.scenes.tests.test_action_services import _make_pending_resolution
 
         pending = _make_pending_resolution(success=True)
+        if outcome is not None:
+            pending.main_result.check_result.outcome = outcome
         mock_resolve.return_value = pending
         template = ActionTemplateFactory()
         request = create_action_request(
@@ -230,7 +239,7 @@ class TelnetSessionDeliveryTests(_ScenePipelineTestCase):
         telnet_session = MagicMock()
         telnet_session.protocol_key = "telnet"
         with _patch_sessions({bystander_char.pk: [telnet_session]}):
-            self._accept(mock_resolve=mock_resolve)
+            self._accept(mock_resolve=mock_resolve, outcome=CheckOutcomeFactory(success_level=1))
 
         text_calls = [
             c for c in bystander_char.msg.call_args_list if c.args and "interaction" not in c.kwargs
