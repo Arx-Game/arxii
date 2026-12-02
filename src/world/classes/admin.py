@@ -1,4 +1,6 @@
+from django import forms
 from django.contrib import admin, messages
+from django.core.exceptions import ValidationError
 
 from world.admin_utils import OneRowPerFormSet
 from world.classes.models import (
@@ -8,6 +10,7 @@ from world.classes.models import (
     DistinctionPathAspectGrant,
     Path,
     PathAspect,
+    PathStage,
 )
 from world.codex.admin import GrantReachOnSaveMixin
 from world.codex.models import PathCodexGrant
@@ -15,6 +18,7 @@ from world.contributors.admin import CREDIT_FIELDSET
 from world.magic.models import PathGiftGrant
 from world.progression.models import CodexKnowledgeRequirement, TraitRequirement
 from world.skills.models import PathSkillSuggestion
+from world.traits.models import TraitType
 
 
 class PathAspectInline(admin.TabularInline):
@@ -84,10 +88,53 @@ class PathGiftGrantInline(admin.TabularInline):
     show_change_link = True
 
 
+class PathAdminForm(forms.ModelForm):
+    """Holds a Path to the stats its stage allows (#5394).
+
+    Owner ruling: "Level 1-2 paths have 1 stat ... Level 21 paths gain one, so 6", and
+    ``PathStage`` values 1 to 6 equal those counts. The rule lives here because an M2M
+    is saved after its row, so neither a database constraint nor ``Path.clean()`` can
+    see the list. Fewer stats than the stage number is allowed: it means the stats are
+    not all decided yet.
+    """
+
+    class Meta:
+        model = Path
+        fields = "__all__"  # noqa: DJ007 - admin form mirrors the model
+
+    def clean(self) -> dict:
+        cleaned = super().clean()
+        stats = list(cleaned.get("stats") or [])
+        if not stats:
+            return cleaned
+        # limit_choices_to narrows the picker, and a write outside the picker skips it.
+        not_stats = sorted(trait.name for trait in stats if trait.trait_type != TraitType.STAT)
+        if not_stats:
+            raise ValidationError(
+                {"stats": f"A Path's stats must be stats. Remove: {', '.join(not_stats)}."}
+            )
+        stage = cleaned.get("stage")
+        if stage is not None and len(stats) > stage:
+            stage_label = PathStage(stage).label
+            raise ValidationError(
+                {
+                    "stats": (
+                        f"A {stage_label} Path holds at most {stage} "
+                        f"{'stat' if stage == 1 else 'stats'}, and {len(stats)} are chosen."
+                    )
+                }
+            )
+        return cleaned
+
+
 @admin.register(Path)
 class PathAdmin(GrantReachOnSaveMixin, admin.ModelAdmin):
-    """Admin for character paths. A Path's cast skill is its style's (#5002)."""
+    """Admin for character paths.
 
+    A Path's cast skill is its style's (#5002), and its cast stats are its own (#5394).
+    """
+
+    form = PathAdminForm
     list_display = [
         "name",
         "stage",
@@ -99,7 +146,7 @@ class PathAdmin(GrantReachOnSaveMixin, admin.ModelAdmin):
     ]
     list_filter = ["stage", "is_active", "style"]
     search_fields = ["name", "description"]
-    filter_horizontal = ["parent_paths"]
+    filter_horizontal = ["parent_paths", "stats"]
     autocomplete_fields = ["style"]
     list_select_related = ["style"]
     inlines = [
@@ -112,11 +159,21 @@ class PathAdmin(GrantReachOnSaveMixin, admin.ModelAdmin):
     ]
     fieldsets = (
         (None, {"fields": ("name", "description", "stage", "minimum_level")}),
-        ("Casting", {"fields": ("style", "action_category")}),
+        ("Casting", {"fields": ("style", "stats", "action_category")}),
         ("Display", {"fields": ("icon_url", "icon_name", "sort_order", "is_active")}),
         ("Evolution", {"fields": ("parent_paths",)}),
         CREDIT_FIELDSET,
     )
+
+    def save_related(self, request, form, formsets, change) -> None:
+        """Drop the Path's remembered stats once the new list is saved (#5394).
+
+        A Path is a SharedMemoryModel, so the row that answered ``cached_stats`` earlier
+        in the process keeps that answer. Without this, a stat staff set here would not
+        reach a cast until the server restarted.
+        """
+        super().save_related(request, form, formsets, change)
+        form.instance.__dict__.pop("cached_stats", None)
 
     @admin.display(description="Parents")
     def parent_count(self, obj):
