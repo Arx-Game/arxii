@@ -149,7 +149,8 @@ def _berserk_of(character):
 # viewer's capacity, and the CHECK baselines and the level tiers once for every option's cost.
 # One reads the compulsion's struggle rows (#5347). The steady plan and its capability reads
 # are gone: steadying is part of the one Rally action (#5354).
-COMPELLED_READ_QUERIES = 31
+# One reads the viewer's own declared set-off for the round (#4154).
+COMPELLED_READ_QUERIES = 32
 
 
 def knock_out_condition():
