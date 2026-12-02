@@ -588,7 +588,7 @@ class StoryViewSet(viewsets.ModelViewSet):
         """POST /api/stories/{id}/detach-from-table/ — clear a story's primary_table.
 
         Allowed by: current Lead GM (story.primary_table.gm), the story's
-        character-scope owner (character_sheet.character.db_account == user),
+        character-scope owner (the user plays character_sheet),
         or staff. Story history and participations are preserved; the story
         enters 'seeking GM' state. Returns 200 with the updated Story.
         """
@@ -729,7 +729,7 @@ class StoryViewSet(viewsets.ModelViewSet):
         The serializer enforces:
         - story.scope == CHARACTER
         - story.primary_table is None
-        - story.character_sheet.character.db_account == request.user (or staff)
+        - the requesting user plays story.character_sheet (or is staff)
 
         Returns 201 with the StoryGMOffer on success.
         """
