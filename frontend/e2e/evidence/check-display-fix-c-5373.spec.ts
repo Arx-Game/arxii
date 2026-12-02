@@ -92,7 +92,10 @@ for (const theme of THEMES) {
       await expect(climb).toBeVisible({ timeout: 30000 });
       await shot(testInfo, `01-action-panel-${theme}.png`, page);
       await climb.click();
-      const roll = page.getByRole('button', { name: 'Roll', exact: true });
+      // The card's button is named for the action.
+      const roll = page.getByTestId('action-confirm-card').getByRole('button', {
+        name: /Climb the face/,
+      });
       await expect(roll).toBeVisible();
       await expect(page.getByText('Results').first()).toBeVisible();
       await shot(testInfo, `02-challenge-card-before-roll-${theme}.png`, page);
