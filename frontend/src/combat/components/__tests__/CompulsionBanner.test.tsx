@@ -125,7 +125,7 @@ describe('CompulsionChosenLine', () => {
     const box = screen.getByTestId('compulsion-chosen-line');
     expect(box).toHaveTextContent('Against Berserk. Berserk forbids Flee.');
     expect(box).toHaveTextContent(
-      'If the check fails, you strike Bandit Captain with your simplest attack, as things stand.'
+      'You strike Bandit Captain with your simplest attack if you fail the check.'
     );
     expect(within(box).getByTestId('difficulty-word')).toHaveTextContent('Daunting');
     expect(box).toHaveTextContent('Results');
@@ -142,7 +142,7 @@ describe('CompulsionChosenLine', () => {
       />
     );
     expect(screen.getByTestId('compulsion-chosen-line')).toHaveTextContent(
-      'If the check fails, you do not act, as things stand.'
+      'You do not act if you fail the check.'
     );
   });
 });

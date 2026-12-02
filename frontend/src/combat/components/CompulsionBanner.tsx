@@ -191,8 +191,8 @@ export function CompulsionChosenLine({
         <span className="font-semibold">Against {name}.</span>{' '}
         {cost.forbidden ? `${name} forbids ${cost.label}. ` : ''}
         {compulsion.attack_target_name
-          ? `If the check fails, you strike ${compulsion.attack_target_name} with your simplest attack, as things stand.`
-          : 'If the check fails, you do not act, as things stand.'}
+          ? `You strike ${compulsion.attack_target_name} with your simplest attack if you fail the check.`
+          : 'You do not act if you fail the check.'}
       </p>
       <CheckCard card={cost.check_card} />
     </div>

@@ -9,7 +9,7 @@
  * names no being and drops it).
  *
  * The choice is held by the caller and sent with the check; nothing rolls here. Once chosen,
- * the control reads "Invoking Ombrin first" and the difficulty word, with a way to take it back.
+ * the control reads "Invoke Ombrin before you roll." and the difficulty word, with a way to take it back.
  */
 
 import { Check } from 'lucide-react';
@@ -214,7 +214,7 @@ function CallOnFavorPicker({
               <CheckCard card={selected.check_card} />
               {selected.eased_by.length > 0 ? (
                 <p className="text-sm" data-testid="invocation-eased-by">
-                  Eased by {selected.eased_by.join(', ')}
+                  What eases this roll: {selected.eased_by.join(' · ')}
                 </p>
               ) : null}
             </div>
@@ -223,7 +223,7 @@ function CallOnFavorPicker({
             <WornPieces worn={selected.worn} beingName={selected.being_name} />
           ) : null}
           <div className="space-y-1">
-            <Label>Bonus to the next check, by result</Label>
+            <Label>Bonus to the next check for each result</Label>
             <p className="text-sm" data-testid="invocation-bonuses">
               {bonusLine(data?.bonuses ?? [])}
             </p>
@@ -287,7 +287,7 @@ export function CallOnFavor({
     <>
       {value ? (
         <span className="inline-flex items-center gap-2 text-xs" data-testid="invocation-chosen">
-          <span className="text-muted-foreground">Invoking {value.beingName} first</span>
+          <span className="text-muted-foreground">Invoke {value.beingName} before you roll.</span>
           {value.difficultyWord !== null ? (
             <DifficultyWord word={value.difficultyWord} gap={value.rankGap} />
           ) : null}

@@ -60,8 +60,8 @@ describe('ActionResult', () => {
 
     expect(screen.getByTestId('anima-recovery-panel')).toBeInTheDocument();
     expect(screen.getByText(/recovered 3 anima/i)).toBeInTheDocument();
-    expect(screen.getByText(/2 soulfray reduced/i)).toBeInTheDocument();
-    expect(screen.getByText(/pool now 8/i)).toBeInTheDocument();
+    expect(screen.getByText(/soulfray lowered by 2/i)).toBeInTheDocument();
+    expect(screen.getByText(/anima pool is now 8/i)).toBeInTheDocument();
   });
 
   it('does not render anima_recovery panel when absent', () => {
@@ -83,7 +83,7 @@ describe('ActionResult', () => {
 
     expect(screen.getByTestId('anima-recovery-panel')).toBeInTheDocument();
     expect(screen.getByText(/recovered 5 anima/i)).toBeInTheDocument();
-    expect(screen.queryByText(/soulfray reduced/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/soulfray lowered/i)).not.toBeInTheDocument();
   });
   describe('containment panel (#5347)', () => {
     function resultWith(containmentLines: string[]): ActionResultData {

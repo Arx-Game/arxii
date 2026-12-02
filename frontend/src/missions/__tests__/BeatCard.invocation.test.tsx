@@ -214,7 +214,7 @@ describe('BeatCard Call on favor', () => {
     const dialog = await screen.findByTestId('call-on-favor-dialog');
     expect(within(dialog).getAllByTestId('difficulty-word')[0]).toHaveTextContent('Easy');
     expect(within(dialog).getByTestId('invocation-eased-by')).toHaveTextContent(
-      "Eased by You are Ombrin's Chosen, Favor 44"
+      "What eases this roll: You are Ombrin's Chosen · Favor 44"
     );
     expect(within(dialog).getByText('3 of 3 left this week')).toBeInTheDocument();
     expect(within(dialog).getByTestId('invocation-bonuses')).toHaveTextContent(
@@ -228,7 +228,9 @@ describe('BeatCard Call on favor', () => {
     await user.click(within(dialog).getByTestId('invocation-confirm'));
 
     await waitFor(() =>
-      expect(screen.getByTestId('invocation-chosen')).toHaveTextContent('Invoking Ombrin first')
+      expect(screen.getByTestId('invocation-chosen')).toHaveTextContent(
+        'Invoke Ombrin before you roll.'
+      )
     );
     expect(
       within(screen.getByTestId('invocation-chosen')).getByTestId('difficulty-word')

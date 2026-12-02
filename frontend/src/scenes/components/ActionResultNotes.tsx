@@ -19,10 +19,10 @@ function AnimaRecoveryLine({ data }: { data: AnimaRecoveryData }) {
         ) : null}
         {data.soulfray_reduced > 0 && (
           <span className="ml-2 text-emerald-700 dark:text-emerald-400">
-            · {data.soulfray_reduced} soulfray reduced
+            · Soulfray lowered by {data.soulfray_reduced}
           </span>
         )}
-        <span className="ml-2 text-muted-foreground">· Pool now {data.new_pool}</span>
+        <span className="ml-2 text-muted-foreground">· Anima pool is now {data.new_pool}</span>
       </span>
     </div>
   );

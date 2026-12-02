@@ -214,7 +214,7 @@ for (const theme of THEMES) {
       await sceneLink.click();
       const prompt = page.getByTestId('check-call-prompt-card');
       await expect(prompt).toBeVisible({ timeout: 20000 });
-      await expect(prompt.getByText('Check called')).toBeVisible();
+      await expect(prompt.getByText('calls for a check', { exact: false })).toBeVisible();
       await expect(prompt.getByText('Results')).toHaveCount(0);
       await expect(prompt.getByRole('button', { name: 'Roll', exact: true })).toBeVisible();
       await expect(prompt.getByRole('button', { name: 'Decline' })).toBeVisible();

@@ -112,7 +112,7 @@ describe('CallOnFavor keepsakes and Relic', () => {
     const being = screen.getByTestId('invocation-being');
     expect(within(being).getByTestId('difficulty-word')).toHaveTextContent('Hard');
     expect(screen.getByTestId('invocation-eased-by')).toHaveTextContent(
-      'Eased by frayed climbing rope'
+      'What eases this roll: frayed climbing rope'
     );
     expect(screen.getByTestId('invocation-difficulty')).not.toHaveTextContent(
       /points|\b(55|60|75)\b/

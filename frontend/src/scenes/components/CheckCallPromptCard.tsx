@@ -19,7 +19,7 @@ import { useDispatchPlayerAction } from '@/combat/queries';
 import { isDispatchFailure } from '@/combat/types';
 import type { DispatchResult } from '@/combat/types';
 import { useQueryClient } from '@tanstack/react-query';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { CheckCard } from '@/checks/CheckCard';
 import { toastAfterWheel } from '@/checks/toastAfterWheel';
@@ -100,10 +100,7 @@ export function CheckCallPromptCard({ className }: CheckCallPromptCardProps) {
 
   return (
     <Card className={className} data-testid="check-call-prompt-card">
-      <CardHeader>
-        <CardTitle className="text-base">Check called</CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-2">
+      <CardContent className="space-y-2 pt-6">
         {calls.map((call) => (
           <CheckCallRow key={call.id} call={call} characterId={characterId} />
         ))}

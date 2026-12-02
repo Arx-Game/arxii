@@ -162,7 +162,7 @@ export function StewardAnswerPanel({
                 <p className="text-xs text-muted-foreground" data-testid="sacrifice-odds-note">
                   {item.points} points
                   {item.effective_points !== item.points
-                    ? `, ${item.facet_name} favored = ${item.effective_points} points`
+                    ? `, ${item.facet_name} favored: ${item.effective_points} points`
                     : ''}
                   .
                   {item.counted && item.odds
@@ -172,7 +172,7 @@ export function StewardAnswerPanel({
                     : null}
                   {item.counted
                     ? ` This roll: ${item.outcome_name || 'none'}.`
-                    : " Past the week's limit: given up for nothing."}
+                    : " You are past the week's limit and this sacrifice gives nothing."}
                 </p>
               )}
             </div>

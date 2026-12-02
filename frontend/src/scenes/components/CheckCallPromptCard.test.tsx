@@ -54,7 +54,7 @@ import { CheckCallPromptCard } from './CheckCallPromptCard';
 test('the prompt draws the caller, the card word with its gap, and Roll and Decline', () => {
   render(<CheckCallPromptCard />);
 
-  expect(screen.getByText('Check called')).toBeInTheDocument();
+  expect(screen.queryByText('Check called')).not.toBeInTheDocument();
   expect(screen.getByText('calls for a check', { exact: false })).toHaveTextContent(
     '<The GM> calls for a check'
   );
